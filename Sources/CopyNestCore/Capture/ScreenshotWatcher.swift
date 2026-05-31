@@ -1,0 +1,258 @@
+// CopyNest: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyNest.
+// Licensed under the GNU GPL v3 or later; see the LICENSE file.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#if canImport(AppKit)
+import AppKit
+import Darwin
+import Foundation
+
+public actor ScreenshotWatcher {
+    public static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tiff", "tif", "gif"]
+
+    private let coordinator: CaptureCoordinator
+    private var settings: AppSettings
+    private var folderStates: [UUID: FolderState] = [:]
+    private var monotonicChangeCount: Int = 1
+    private var isStarted: Bool = false
+
+    public init(coordinator: CaptureCoordinator, settings: AppSettings) {
+        self.coordinator = coordinator
+        self.settings = settings
+    }
+
+    /// Testability hook: bypass security-scoped bookmarks and watch a single URL directly.
+    /// Production code path always uses `init(coordinator:settings:)` + `start()`.
+    internal init(coordinator: CaptureCoordinator, settings: AppSettings, directURL: URL, folder: WatchedFolder) {
+        self.coordinator = coordinator
+        self.settings = settings
+        let baseline = Self.listImages(at: directURL)
+        let state = FolderState(folder: folder, url: directURL, securityScoped: false, lastSeen: baseline, stream: nil)
+        self.folderStates = [folder.id: state]
+    }
+
+    public func updateSettings(_ settings: AppSettings) async {
+        let wasEnabled = self.settings.screenshotAutoCaptureEnabled
+        self.settings = settings
+        if !wasEnabled, settings.screenshotAutoCaptureEnabled {
+            await start()
+        } else if wasEnabled, !settings.screenshotAutoCaptureEnabled {
+            stop()
+        } else if isStarted {
+            await reconcileFolders()
+        }
+    }
+
+    public func start() async {
+        guard !isStarted, settings.screenshotAutoCaptureEnabled else { return }
+        isStarted = true
+        await reconcileFolders()
+    }
+
+    public func stop() {
+        isStarted = false
+        for state in folderStates.values {
+            release(state)
+        }
+        folderStates.removeAll()
+    }
+
+    private func reconcileFolders() async {
+        let desired = Set(settings.watchedFolders.map(\.id))
+
+        for id in folderStates.keys where !desired.contains(id) {
+            if let state = folderStates.removeValue(forKey: id) {
+                release(state)
+            }
+        }
+
+        for folder in settings.watchedFolders {
+            if folderStates[folder.id] != nil { continue }
+            await startWatching(folder)
+        }
+    }
+
+    private func release(_ state: FolderState) {
+        state.stream?.invalidate()
+        if state.securityScoped {
+            state.url.stopAccessingSecurityScopedResource()
+        }
+    }
+
+    private func startWatching(_ folder: WatchedFolder) async {
+        do {
+            let (url, _) = try FolderAccess.resolve(bookmark: folder.bookmarkData)
+            let started = url.startAccessingSecurityScopedResource()
+            let baseline = Self.listImages(at: url)
+            let stream = DirectoryStream(url: url) { [weak self] changed in
+                Task { await self?.handleEvent(folderID: folder.id, urls: changed) }
+            }
+            let state = FolderState(folder: folder, url: url, securityScoped: started, lastSeen: baseline, stream: stream)
+            folderStates[folder.id] = state
+            stream.start()
+        } catch {
+            // Bookmark stale or denied. Leave the entry out; the UI surfaces the failure.
+        }
+    }
+
+    internal func handleEvent(folderID: UUID, urls: [URL]) async {
+        guard var state = folderStates[folderID] else { return }
+        let current = Self.listImages(at: state.url)
+        let newly = current.subtracting(state.lastSeen)
+        state.lastSeen = current
+        folderStates[folderID] = state
+
+        _ = urls // FSEvent payload is advisory; truth is rederived from listImages above.
+        let folderSnapshot = state.folder
+        await withTaskGroup(of: Void.self) { group in
+            for fileURL in newly.map({ URL(fileURLWithPath: $0) }) {
+                guard Self.imageExtensions.contains(fileURL.pathExtension.lowercased()) else { continue }
+                group.addTask { [weak self] in
+                    guard let self else { return }
+                    guard await Self.awaitStableSize(at: fileURL) else { return }
+                    await self.ingest(fileURL: fileURL, folder: folderSnapshot)
+                }
+            }
+        }
+    }
+
+    /// Test seam. Drains a single event cycle on demand.
+    internal func pumpForTesting(folderID: UUID) async {
+        await handleEvent(folderID: folderID, urls: [])
+    }
+
+    static func awaitStableSize(at url: URL) async -> Bool {
+        guard let first = try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int else { return false }
+        try? await Task.sleep(nanoseconds: 250_000_000)
+        guard let second = try? FileManager.default.attributesOfItem(atPath: url.path)[.size] as? Int else { return false }
+        return first > 0 && first == second
+    }
+
+    private func ingest(fileURL: URL, folder: WatchedFolder) async {
+        guard let data = try? Data(contentsOf: fileURL) else { return }
+        if data.count > settings.maxImageBytes { return }
+
+        let uti = Self.uti(forExtension: fileURL.pathExtension.lowercased())
+        let snapshot = InMemoryPasteboardSnapshot(
+            changeCount: nextChangeCount(),
+            payload: [uti: data]
+        )
+
+        let (sourceBundleID, sourceAppName) = await attribution(for: fileURL, folder: folder)
+        await coordinator.handle(
+            snapshot: snapshot,
+            sourceBundleID: sourceBundleID,
+            sourceAppName: sourceAppName
+        )
+    }
+
+    private func attribution(for fileURL: URL, folder: WatchedFolder) async -> (String?, String?) {
+        if let bundle = Self.extendedAttribute(name: "com.apple.metadata:kMDItemCFBundleIdentifier", at: fileURL) {
+            let resolved = await Self.appName(forBundleID: bundle)
+            return (bundle, resolved ?? folder.displayName)
+        }
+        return ("file.watcher", folder.displayName)
+    }
+
+    /// Launch Services lookup. Returns the localized app name (e.g. `Slack`) for a known
+    /// bundle ID, or nil if the system has no app registered for it.
+    @MainActor
+    private static func appName(forBundleID bundleID: String) -> String? {
+        guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID) else {
+            return nil
+        }
+        let display = FileManager.default.displayName(atPath: url.path)
+        return display.isEmpty ? nil : display
+    }
+
+    private func nextChangeCount() -> Int {
+        monotonicChangeCount += 1
+        return monotonicChangeCount
+    }
+
+    static func listImages(at url: URL) -> Set<String> {
+        let fm = FileManager.default
+        guard let entries = try? fm.contentsOfDirectory(atPath: url.path) else { return [] }
+        return Set(entries.compactMap { name -> String? in
+            let lower = (name as NSString).pathExtension.lowercased()
+            guard imageExtensions.contains(lower) else { return nil }
+            return url.appendingPathComponent(name).path
+        })
+    }
+
+    public static func uti(forExtension ext: String) -> String {
+        switch ext.lowercased() {
+        case "png":         return "public.png"
+        case "jpg", "jpeg": return "public.jpeg"
+        case "heic":        return "public.heic"
+        case "tiff", "tif": return "public.tiff"
+        case "gif":         return "com.compuserve.gif"
+        default:            return "public.image"
+        }
+    }
+
+    private static func extendedAttribute(name: String, at url: URL) -> String? {
+        let bufSize = getxattr(url.path, name, nil, 0, 0, 0)
+        guard bufSize > 0 else { return nil }
+        var buf = [UInt8](repeating: 0, count: bufSize)
+        let read = getxattr(url.path, name, &buf, bufSize, 0, 0)
+        guard read > 0 else { return nil }
+        let data = Data(buf.prefix(read))
+        // Spotlight `com.apple.metadata:*` xattrs are bplist-wrapped. If the data sniffs
+        // as a bplist, only the parsed value counts; a fall-through UTF-8 decode of the
+        // bplist bytes would yield "bplist00…" garbage and become a bogus bundle ID.
+        if data.starts(with: [0x62, 0x70, 0x6C, 0x69, 0x73, 0x74]) { // "bplist"
+            guard let plist = try? PropertyListSerialization.propertyList(from: data, options: [], format: nil) else {
+                return nil
+            }
+            if let s = plist as? String { return s }
+            if let arr = plist as? [String], let first = arr.first { return first }
+            return nil
+        }
+        return String(data: data, encoding: .utf8)?.trimmingCharacters(in: CharacterSet(charactersIn: "\0"))
+    }
+}
+
+private struct FolderState {
+    let folder: WatchedFolder
+    let url: URL
+    let securityScoped: Bool
+    var lastSeen: Set<String>
+    var stream: DirectoryStream?
+}
+
+private final class DirectoryStream {
+    private let url: URL
+    private let onChange: @Sendable ([URL]) -> Void
+    private var source: DispatchSourceFileSystemObject?
+    private var descriptor: Int32 = -1
+
+    init(url: URL, onChange: @escaping @Sendable ([URL]) -> Void) {
+        self.url = url
+        self.onChange = onChange
+    }
+
+    func start() {
+        let fd = open(url.path, O_EVTONLY)
+        guard fd >= 0 else { return }
+        descriptor = fd
+        let queue = DispatchQueue(label: "ai.copynest.screenshot-watcher.\(url.lastPathComponent)")
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename], queue: queue)
+        let captured = url
+        src.setEventHandler { [onChange] in
+            onChange([captured])
+        }
+        src.setCancelHandler { [fd] in
+            close(fd)
+        }
+        source = src
+        src.resume()
+    }
+
+    func invalidate() {
+        source?.cancel()
+        source = nil
+    }
+}
+#endif
