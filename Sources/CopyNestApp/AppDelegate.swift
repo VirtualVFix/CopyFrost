@@ -106,6 +106,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             case .quit: NSApp.terminate(nil)
             }
         }
+
+        // Global ⌥⌘V opens the same panel as the menu (previously unwired).
+        GlobalHotkey.registerShowHistory { [weak self] in self?.openPanel() }
     }
 
     private func openPanel() {
@@ -164,12 +167,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         menuBar?.updateState(itemCount: 0, paused: paused, syncStatus: paused ? "Paused" : "Up to date")
     }
 
+    private var settingsWindow: NSWindow?
+
     private func openSettings() {
+        // The SwiftUI `Settings` scene doesn't reliably surface for an .accessory
+        // app: with no regular activation the window never becomes key and the open
+        // action no-ops (verified: the menu fires but no window appears). Host the
+        // SettingsView in our own NSWindow instead. Switch to .regular while it's up
+        // so it can become key, then drop back to .accessory on close to stay a
+        // menu-bar-only app.
+        NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        if #available(macOS 14, *) {
-            NSApp.sendAction(Selector(("showSettingsWindow:")), to: nil, from: nil)
-        } else {
-            NSApp.sendAction(Selector(("showPreferencesWindow:")), to: nil, from: nil)
+
+        if let settingsWindow {
+            settingsWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+
+        let window = NSWindow(contentViewController: NSHostingController(rootView: SettingsRoot(delegate: self)))
+        window.title = "CopyNest Settings"
+        window.styleMask = [.titled, .closable, .miniaturizable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        self.settingsWindow = window
+        restoreAccessoryPolicyWhenSettingsCloses(window)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Drops back to .accessory once the Settings window closes so the app doesn't
+    /// keep a Dock icon. Self-free closure (only touches NSApp) to stay clear of
+    /// Swift 6 capture rules; the window is reused, not recreated.
+    private func restoreAccessoryPolicyWhenSettingsCloses(_ window: NSWindow) {
+        var token: NSObjectProtocol?
+        token = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: .main
+        ) { _ in
+            if let token { NotificationCenter.default.removeObserver(token) }
+            MainActor.assumeIsolated { NSApp.setActivationPolicy(.accessory) }
         }
     }
 
