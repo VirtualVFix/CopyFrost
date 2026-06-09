@@ -7,6 +7,7 @@
 import SwiftUI
 import AppKit
 import CopyNestCore
+import KeyboardShortcuts
 
 public struct SettingsView: View {
     @Binding var settings: AppSettings
@@ -18,6 +19,8 @@ public struct SettingsView: View {
         TabView {
             GeneralTab(settings: $settings)
                 .tabItem { Label("General", systemImage: "gearshape") }
+            ViewTab(settings: $settings)
+                .tabItem { Label("View", systemImage: "slider.horizontal.3") }
             CaptureTab(settings: $settings)
                 .tabItem { Label("Capture", systemImage: "doc.on.clipboard") }
             SecurityTab(settings: $settings)
@@ -32,12 +35,63 @@ public struct SettingsView: View {
     }
 }
 
+/// The view-settings controls, shared verbatim between the Settings View tab and the
+/// panel's view-options popover so the two surfaces can never drift. Both bind to the
+/// same `AppSettings`; the popover's binding routes writes through the panel view model.
+struct ViewSettingsControls: View {
+    @Binding var settings: AppSettings
+    var body: some View {
+        // Row density (ui-01), Type indicator (ui-04), Inline row actions (ui-03), and
+        // Quick-strip mode (ui-06) are live. Flipping Quick-strip snaps the open panel
+        // to/from the strip in place (and resizes the window). Preview pane and
+        // paste-on-select stay disabled until ui-05 makes preview-off reachable; flipping
+        // them today would do nothing visible, and we don't show a switch that silently
+        // does nothing.
+        Picker("Row density", selection: $settings.rowDensity) {
+            Text("Compact").tag(RowDensity.compact)
+            Text("Comfortable").tag(RowDensity.comfortable)
+            Text("Rich").tag(RowDensity.rich)
+        }
+        Picker("Type indicator", selection: $settings.typeIndicator) {
+            Text("Icon chip").tag(TypeIndicator.chip)
+            Text("Color bar").tag(TypeIndicator.bar)
+        }
+        Toggle("Inline row actions", isOn: $settings.inlineActions)
+        Toggle("Quick-strip mode", isOn: $settings.quickStripMode)
+        Group {
+            Toggle("Show preview pane", isOn: $settings.previewPaneEnabled)
+            Toggle("Paste on select", isOn: $settings.pasteOnSelect)
+        }
+        .disabled(true)
+        Text("Dimmed options turn on as their features ship.")
+            .font(.caption)
+            .foregroundStyle(.secondary)
+    }
+}
+
+private struct ViewTab: View {
+    @Binding var settings: AppSettings
+    var body: some View {
+        Form {
+            Section {
+                ViewSettingsControls(settings: $settings)
+            } footer: {
+                Text("The same controls are in the panel's view-options popover; both stay in sync.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+        }
+    }
+}
+
 private struct GeneralTab: View {
     @Binding var settings: AppSettings
     var body: some View {
         Form {
             Section {
-                Toggle("Launch CopyNest at login", isOn: .constant(true))
+                Toggle("Launch CopyNest at login", isOn: $settings.launchAtLogin)
+            }
+            Section {
                 Toggle("Show menu-bar icon", isOn: .constant(true))
                 Toggle("Start panel in search-focused mode", isOn: .constant(true))
             } footer: {
@@ -206,7 +260,10 @@ private struct KeyboardTab: View {
     var body: some View {
         Form {
             Section("Global shortcuts") {
-                LabeledRow("Open history panel", value: "⌥⌘V")
+                HStack {
+                    Text("Open history panel").frame(width: 200, alignment: .leading)
+                    KeyboardShortcuts.Recorder(for: .showHistory)
+                }
                 LabeledRow("Lock now (panic)", value: "⌃⌥⌘L")
                 LabeledRow("Toggle plain-text mode", value: "⌥⌘T")
             }

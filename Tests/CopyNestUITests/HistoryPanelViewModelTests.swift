@@ -22,5 +22,467 @@ final class HistoryPanelViewModelTests: XCTestCase {
         XCTAssertEqual(CategoryFilter.all.label, "All")
         XCTAssertEqual(CategoryFilter.credential.label, "Secrets")
     }
+
+    private func makeViewModel(
+        settings: AppSettings = .default,
+        onSettingsChange: @escaping (AppSettings) -> Void = { _ in },
+        onPaste: @escaping (UUID, Bool) -> Void = { _, _ in },
+        onClose: @escaping () -> Void = {},
+        onPin: @escaping (UUID) -> Void = { _ in },
+        onDelete: @escaping (UUID) -> Void = { _ in }
+    ) throws -> HistoryPanelViewModel {
+        try makeViewModelWithStore(
+            settings: settings,
+            onSettingsChange: onSettingsChange,
+            onPaste: onPaste,
+            onClose: onClose,
+            onPin: onPin,
+            onDelete: onDelete
+        ).vm
+    }
+
+    /// Like `makeViewModel`, but also hands back the SAME in-memory `ClipStore` and
+    /// `HistoryQuery` the view model reads from, so a test can insert/delete/setPinned
+    /// real rows and then `await vm.reload()` to observe the effect (cases 7-9).
+    private func makeViewModelWithStore(
+        settings: AppSettings = .default,
+        onSettingsChange: @escaping (AppSettings) -> Void = { _ in },
+        onPaste: @escaping (UUID, Bool) -> Void = { _, _ in },
+        onClose: @escaping () -> Void = {},
+        onPin: @escaping (UUID) -> Void = { _ in },
+        onDelete: @escaping (UUID) -> Void = { _ in }
+    ) throws -> (vm: HistoryPanelViewModel, store: ClipStore, query: HistoryQuery, crypto: CryptoBox) {
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+        let query = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
+        let vm = HistoryPanelViewModel(
+            query: query,
+            settings: settings,
+            onClose: onClose,
+            onSettingsChange: onSettingsChange,
+            onPaste: onPaste,
+            onPin: onPin,
+            onDelete: onDelete
+        )
+        return (vm, store, query, crypto)
+    }
+
+    /// Inserts a single plain-text item into the store, mirroring the shape of
+    /// `ClipStoreTestCase.insertTextItem` (which lives in the Core test target and
+    /// isn't importable here). `content_hash` is UNIQUE, so each call gets a distinct
+    /// random hash; otherwise INSERT OR REPLACE would collapse rows. Returns the id.
+    @discardableResult
+    private func insertTextItem(
+        _ text: String,
+        into store: ClipStore,
+        crypto: CryptoBox
+    ) async throws -> UUID {
+        let bytes = Data(text.utf8)
+        let item = ClipItem(
+            contentRefs: [ContentRef(uti: PasteboardUTI.utf8PlainText, storage: .inline(bytes), byteSize: bytes.count)],
+            primaryType: .text,
+            byteSize: bytes.count,
+            contentHash: Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }),
+            encryption: EncryptionMetadata(keyID: crypto.keyID)
+        )
+        try await store.insert(item)
+        return item.id
+    }
+
+    // setSettings is what the panel's view-options popover calls. It must update the
+    // published value (so the open panel re-renders) AND propagate to the app (so the
+    // change persists and the Settings window reflects it) -- the "stay in sync" contract.
+    func testSetSettingsUpdatesPublishedValueAndPropagates() throws {
+        var propagated: AppSettings?
+        let vm = try makeViewModel(onSettingsChange: { propagated = $0 })
+
+        var changed = AppSettings.default
+        changed.rowDensity = .compact
+        changed.previewPaneEnabled = false
+        vm.setSettings(changed)
+
+        XCTAssertEqual(vm.settings.rowDensity, .compact)
+        XCTAssertFalse(vm.settings.previewPaneEnabled)
+        XCTAssertEqual(propagated?.rowDensity, .compact)
+        XCTAssertEqual(propagated?.previewPaneEnabled, false)
+    }
+
+    // A direct assignment (the path AppDelegate uses to push a Settings-window change
+    // into the open panel) must NOT loop back through onSettingsChange.
+    func testDirectSettingsAssignmentDoesNotPropagate() throws {
+        var callbackFired = false
+        let vm = try makeViewModel(onSettingsChange: { _ in callbackFired = true })
+
+        vm.settings.rowDensity = .rich
+
+        XCTAssertEqual(vm.settings.rowDensity, .rich)
+        XCTAssertFalse(callbackFired)
+    }
+
+    // infra-02: ↩ pastes the selected row; ⌥↩ passes asPlainText through.
+    func testPasteSelectedInvokesCallbackWithSelectionAndMode() throws {
+        var captured: (UUID, Bool)?
+        let vm = try makeViewModel(onPaste: { captured = ($0, $1) })
+        let id = UUID()
+        vm.selectedID = id
+
+        vm.pasteSelected(asPlainText: true)
+
+        XCTAssertEqual(captured?.0, id)
+        XCTAssertEqual(captured?.1, true)
+    }
+
+    func testPasteSelectedIsNoOpWithoutSelection() throws {
+        var fired = false
+        let vm = try makeViewModel(onPaste: { _, _ in fired = true })
+        vm.selectedID = nil
+
+        vm.pasteSelected(asPlainText: false)
+
+        XCTAssertFalse(fired)
+    }
+
+    private func makeRow(
+        primaryType: PrimaryType = .text,
+        redacted: Bool = false,
+        preview: String = "x"
+    ) -> HistoryRow {
+        HistoryRow(
+            id: UUID(), primaryType: primaryType, sourceBundleID: nil, sourceAppName: nil,
+            capturedAt: Date(), expiresAt: nil, pinned: false, redacted: redacted,
+            byteSize: 0, preview: preview, labels: []
+        )
+    }
+
+    // ui-02: the quick-number keys map a 0-based index to the Nth visible row.
+    func testPasteRowAtIndexPastesThatRow() throws {
+        var captured: UUID?
+        let vm = try makeViewModel(onPaste: { id, _ in captured = id })
+        let r0 = makeRow(); let r1 = makeRow()
+        vm.rows = [r0, r1]
+
+        vm.pasteRow(at: 1, asPlainText: false)
+
+        XCTAssertEqual(captured, r1.id)
+    }
+
+    func testPasteRowAtOutOfRangeIsNoOp() throws {
+        var fired = false
+        let vm = try makeViewModel(onPaste: { _, _ in fired = true })
+        vm.rows = [makeRow()]
+
+        vm.pasteRow(at: 5, asPlainText: false)
+
+        XCTAssertFalse(fired)
+    }
+
+    // MARK: - ui-03: inline actions + paste-on-select
+
+    // 1. The Pin button reaches the app with the right row id, exactly once.
+    func testTogglePinInvokesOnPinWithRowID() throws {
+        var captured: [UUID] = []
+        let vm = try makeViewModel(onPin: { captured.append($0) })
+        let id = UUID()
+
+        vm.togglePin(rowID: id)
+
+        XCTAssertEqual(captured, [id])
+    }
+
+    // 2. The Delete button reaches the app with the right row id, exactly once.
+    func testDeleteInvokesOnDeleteWithRowID() throws {
+        var captured: [UUID] = []
+        let vm = try makeViewModel(onDelete: { captured.append($0) })
+        let id = UUID()
+
+        vm.delete(rowID: id)
+
+        XCTAssertEqual(captured, [id])
+    }
+
+    // 3. Inline Paste uses the secure onPaste path (not a new one), passing the mode.
+    func testInlinePasteRoutesThroughOnPaste() throws {
+        var captured: (UUID, Bool)?
+        let vm = try makeViewModel(onPaste: { captured = ($0, $1) })
+        let id = UUID()
+
+        vm.pasteRow(id: id, asPlainText: false)
+
+        XCTAssertEqual(captured?.0, id)
+        XCTAssertEqual(captured?.1, false)
+    }
+
+    // 4. Pin/Delete are exceptions: they never paste and never close the panel.
+    func testTogglePinAndDeleteDoNotPasteOrClose() throws {
+        var pasted = false
+        var closed = false
+        let vm = try makeViewModel(
+            onPaste: { _, _ in pasted = true },
+            onClose: { closed = true }
+        )
+
+        vm.togglePin(rowID: UUID())
+        vm.delete(rowID: UUID())
+
+        XCTAssertFalse(pasted)
+        XCTAssertFalse(closed)
+    }
+
+    // 5. The body-tap decision matrix: paste only when paste-on-select is ON and the
+    // preview pane is OFF; the other three combinations select.
+    func testTapActionPastesOnlyWhenPasteOnSelectAndPreviewOff() throws {
+        func action(pasteOnSelect: Bool, previewPaneEnabled: Bool) throws -> RowTapAction {
+            var settings = AppSettings.default
+            settings.pasteOnSelect = pasteOnSelect
+            settings.previewPaneEnabled = previewPaneEnabled
+            return try makeViewModel(settings: settings).tapAction()
+        }
+
+        XCTAssertEqual(try action(pasteOnSelect: true, previewPaneEnabled: false), .paste)
+        XCTAssertEqual(try action(pasteOnSelect: true, previewPaneEnabled: true), .select)
+        XCTAssertEqual(try action(pasteOnSelect: false, previewPaneEnabled: false), .select)
+        XCTAssertEqual(try action(pasteOnSelect: false, previewPaneEnabled: true), .select)
+    }
+
+    // 6. The shipped defaults (paste-on-select off, preview pane on) select.
+    func testTapActionDefaultsToSelect() throws {
+        let vm = try makeViewModel(settings: .default)
+        XCTAssertEqual(vm.tapAction(), .select)
+    }
+
+    // 7. After a real delete + reload over the in-memory store, the deleted row is gone
+    // and the selection repoints to a surviving row (refilter falls back to .first).
+    func testSelectionRepointsToFirstAfterDelete() async throws {
+        let (vm, store, _, crypto) = try makeViewModelWithStore()
+        try await insertTextItem("alpha", into: store, crypto: crypto)
+        let middle = try await insertTextItem("bravo", into: store, crypto: crypto)
+        try await insertTextItem("charlie", into: store, crypto: crypto)
+
+        await vm.reload()
+        vm.select(middle)
+        XCTAssertEqual(vm.selectedID, middle)
+
+        try await store.delete(id: middle)
+        await vm.reload()
+
+        XCTAssertEqual(vm.rows.count, 2)
+        XCTAssertFalse(vm.rows.contains { $0.id == middle })
+        XCTAssertNotNil(vm.selectedID)
+        XCTAssertEqual(vm.selectedID, vm.rows.first?.id)
+        XCTAssertTrue(vm.rows.contains { $0.id == vm.selectedID })
+    }
+
+    // 8. Deleting the only row clears the list and the selection (no dangling id).
+    func testSelectionNilAfterDeletingLastRow() async throws {
+        let (vm, store, _, crypto) = try makeViewModelWithStore()
+        let only = try await insertTextItem("lonely", into: store, crypto: crypto)
+
+        await vm.reload()
+        vm.select(only)
+        XCTAssertEqual(vm.selectedID, only)
+
+        try await store.delete(id: only)
+        await vm.reload()
+
+        XCTAssertTrue(vm.rows.isEmpty)
+        XCTAssertNil(vm.selectedID)
+    }
+
+    // 9. (integration) The pin handler's read-then-negate round-trip: isPinned reflects
+    // setPinned, and a missing row reads back nil.
+    func testIsPinnedReflectsSetPinnedRoundTrip() async throws {
+        let (_, store, query, crypto) = try makeViewModelWithStore()
+        let id = try await insertTextItem("pin me", into: store, crypto: crypto)
+
+        let initial = try await query.isPinned(id)
+        XCTAssertEqual(initial, false)
+
+        try await store.setPinned(true, id: id)
+        let afterPin = try await query.isPinned(id)
+        XCTAssertEqual(afterPin, true)
+
+        try await store.setPinned(false, id: id)
+        let afterUnpin = try await query.isPinned(id)
+        XCTAssertEqual(afterUnpin, false)
+
+        let missing = try await query.isPinned(UUID())
+        XCTAssertNil(missing)
+    }
+
+    // MARK: - ui-06: quick-strip mode (display mode + transitions)
+
+    // 1. A fresh VM (every test, and a non-quick-strip user) renders the full list.
+    func testDefaultDisplayModeIsFull() throws {
+        let vm = try makeViewModel()
+        XCTAssertEqual(vm.displayMode, .full)
+    }
+
+    // 2. The open-mode decision reads the flag: strip iff quick-strip is on, else full.
+    func testOpenModeIsStripWhenQuickStripOn() throws {
+        var on = AppSettings.default
+        on.quickStripMode = true
+        XCTAssertEqual(try makeViewModel(settings: on).openModeForCurrentSettings(), .strip)
+
+        var off = AppSettings.default
+        off.quickStripMode = false
+        XCTAssertEqual(try makeViewModel(settings: off).openModeForCurrentSettings(), .full)
+    }
+
+    // 3. requestOpen (open-from-closed) picks the mode from settings.
+    func testRequestOpenSetsModeFromSettings() throws {
+        var on = AppSettings.default
+        on.quickStripMode = true
+        let stripVM = try makeViewModel(settings: on)
+        stripVM.requestOpen()
+        XCTAssertEqual(stripVM.displayMode, .strip)
+
+        var off = AppSettings.default
+        off.quickStripMode = false
+        let fullVM = try makeViewModel(settings: off)
+        fullVM.requestOpen()
+        XCTAssertEqual(fullVM.displayMode, .full)
+    }
+
+    // 4. Strip -> full expansion, and a second call stays full (idempotent, no thrash).
+    func testExpandToFullSetsFull() throws {
+        let vm = try makeViewModel()
+        vm.displayMode = .strip
+
+        vm.expandToFull()
+        XCTAssertEqual(vm.displayMode, .full)
+
+        vm.expandToFull()
+        XCTAssertEqual(vm.displayMode, .full)
+    }
+
+    // 5. A fresh open always re-derives from settings: even after expanding to full this
+    // session, requestOpen starts the next open as a strip (doesn't remember "we were full").
+    func testRequestOpenReDerivesAfterExpand() throws {
+        var on = AppSettings.default
+        on.quickStripMode = true
+        let vm = try makeViewModel(settings: on)
+
+        vm.requestOpen()
+        XCTAssertEqual(vm.displayMode, .strip)
+
+        vm.expandToFull()
+        XCTAssertEqual(vm.displayMode, .full)
+
+        vm.requestOpen()
+        XCTAssertEqual(vm.displayMode, .strip)
+    }
+
+    // Post-review fix: flipping the quick-strip toggle live-snaps the OPEN panel's mode
+    // (the bug was that the toggle only took effect on the next open). Setting `settings`
+    // is the path both the popover (setSettings) and the Settings window (direct push) use.
+    func testQuickStripToggleSnapsDisplayModeLive() throws {
+        let vm = try makeViewModel()           // default: quick-strip off, displayMode .full
+        XCTAssertEqual(vm.displayMode, .full)
+
+        var on = AppSettings.default
+        on.quickStripMode = true
+        vm.settings = on
+        XCTAssertEqual(vm.displayMode, .strip)
+
+        var off = on
+        off.quickStripMode = false
+        vm.settings = off
+        XCTAssertEqual(vm.displayMode, .full)
+    }
+
+    // An unrelated settings edit (quick-strip unchanged) must NOT undo an expand-to-full
+    // the user did this session, so the live-snap only fires on a real quick-strip flip.
+    func testUnrelatedSettingsChangeDoesNotResetExpandedMode() throws {
+        var on = AppSettings.default
+        on.quickStripMode = true
+        let vm = try makeViewModel(settings: on)
+        vm.requestOpen()
+        vm.expandToFull()
+        XCTAssertEqual(vm.displayMode, .full)
+
+        var changed = on
+        changed.rowDensity = .compact          // unrelated; quick-strip still on
+        vm.settings = changed
+        XCTAssertEqual(vm.displayMode, .full)  // stays full, not snapped back to strip
+    }
+
+    // 6. The strip shows the first <= 9 rows, in order (one per 1-9 quick-number key).
+    func testStripRowsCapsAtNine() throws {
+        let vm = try makeViewModel()
+        let rows = (0..<12).map { _ in makeRow() }
+        vm.rows = rows
+
+        XCTAssertEqual(vm.stripRows.count, 9)
+        XCTAssertEqual(vm.stripRows.map(\.id), rows.prefix(9).map(\.id))
+    }
+
+    // 7. Fewer than nine rows -> all of them, no padding.
+    func testStripRowsReturnsAllWhenFewerThanNine() throws {
+        let vm = try makeViewModel()
+        let rows = (0..<4).map { _ in makeRow() }
+        vm.rows = rows
+
+        XCTAssertEqual(vm.stripRows.count, 4)
+        XCTAssertEqual(vm.stripRows.map(\.id), rows.map(\.id))
+    }
+
+    // 8. A strip cell's tap/quick-number reuses the same secure pasteRow(at:) -> onPaste
+    // path the list uses; the strip introduces no new paste path.
+    func testStripQuickNumberPasteRoutesThroughOnPaste() throws {
+        var captured: (UUID, Bool)?
+        let vm = try makeViewModel(onPaste: { captured = ($0, $1) })
+        let rows = (0..<5).map { _ in makeRow() }
+        vm.rows = rows
+
+        vm.pasteRow(at: 2, asPlainText: false)
+
+        XCTAssertEqual(captured?.0, rows[2].id)
+        XCTAssertEqual(captured?.1, false)
+    }
+
+    // MARK: - ui-06: the shared mask gate (security-critical; the strip must mask secrets)
+
+    // 9. A credential row masks (renders blocks), never its preview text.
+    func testMaskedDisplayMasksCredential() {
+        let row = makeRow(primaryType: .credential, preview: "sk-secret-token-value")
+        if case .masked = maskedDisplay(for: row, isMasked: false) { return }
+        XCTFail("a credential row must mask, got \(maskedDisplay(for: row, isMasked: false))")
+    }
+
+    // 10. A redacted row masks regardless of type.
+    func testMaskedDisplayMasksRedacted() {
+        let row = makeRow(primaryType: .text, redacted: true, preview: "was a secret")
+        if case .masked = maskedDisplay(for: row, isMasked: false) { return }
+        XCTFail("a redacted row must mask, got \(maskedDisplay(for: row, isMasked: false))")
+    }
+
+    // 11. Recording-mask mode masks any normal row (the on-air privacy guard).
+    func testMaskedDisplayMasksWhenRecording() {
+        let row = makeRow(primaryType: .text, redacted: false, preview: "ordinary text")
+        if case .masked = maskedDisplay(for: row, isMasked: true) { return }
+        XCTFail("recording mode must mask, got \(maskedDisplay(for: row, isMasked: true))")
+    }
+
+    // 12. A plain, non-redacted text row with isMasked off shows its preview (no over-masking).
+    func testMaskedDisplayShowsPlainPreviewOtherwise() {
+        let row = makeRow(primaryType: .text, redacted: false, preview: "hello world")
+        XCTAssertEqual(maskedDisplay(for: row, isMasked: false), .text("hello world"))
+    }
+
+    // 13. An empty preview renders the "(empty)" marker, not blank.
+    func testMaskedDisplayEmptyPreviewShowsEmptyMarker() {
+        let row = makeRow(primaryType: .text, redacted: false, preview: "")
+        XCTAssertEqual(maskedDisplay(for: row, isMasked: false), .text("(empty)"))
+    }
+
+    // 14. The masked block count is clamped to [8, 28], so it never reveals the true
+    // length of the underlying secret beyond the clamp (same guard the shipped row uses).
+    func testMaskedDisplayCountClamped() {
+        let long = makeRow(primaryType: .credential, preview: String(repeating: "a", count: 100))
+        XCTAssertEqual(maskedDisplay(for: long, isMasked: false), .masked(count: 28))
+
+        let short = makeRow(primaryType: .credential, preview: "ab")
+        XCTAssertEqual(maskedDisplay(for: short, isMasked: false), .masked(count: 8))
+    }
 }
 #endif

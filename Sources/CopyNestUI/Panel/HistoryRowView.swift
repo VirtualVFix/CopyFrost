@@ -11,21 +11,111 @@ struct HistoryRowView: View {
     let row: HistoryRow
     let isSelected: Bool
     let isMasked: Bool
+    var density: RowDensity = .comfortable
+    var typeIndicator: TypeIndicator = .chip
+    /// 1-9 for the first nine rows (ui-02 quick numbers); nil otherwise. Reserves its
+    /// slot even when nil so the type icons stay aligned down the list.
+    var quickNumber: Int? = nil
+    /// ui-03: when on, the selected/hovered row grows a Paste·Pin·Delete cluster.
+    var inlineActions: Bool = false
+    /// Inline-cluster callbacks. The row passes only its `id` semantics up; it never
+    /// reads `row.preview` to act, so a masked credential row stays masked.
+    var onPasteRow: () -> Void = {}
+    var onPinRow: () -> Void = {}
+    var onDeleteRow: () -> Void = {}
+
+    @State private var isHovered = false
+
+    private var metrics: RowDensityMetrics { RowDensityMetrics.forDensity(density) }
+
+    /// Reveal the inline cluster on the active row only: selected covers the keyboard
+    /// path, hovered covers a mouse user gliding the list without clicking.
+    private var showsInlineActions: Bool {
+        inlineActions && (isSelected || isHovered)
+    }
+
+    /// The leading type column reserves double width when pinned so the pin marker and
+    /// the glyph/bar sit side by side without shoving the preview text. Shared by the
+    /// chip and bar so the two stay column-aligned.
+    private var typeSlotWidth: CGFloat {
+        row.pinned ? metrics.typeSlotSize * 2 : metrics.typeSlotSize
+    }
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
             selectionIndicator
-            typeIcon
+            quickNumberBadge
+            typeIndicatorView
+            primaryColumn
+            Spacer(minLength: 0)
+            if showsInlineActions {
+                inlineActionCluster
+            }
+            trailingMeta
+        }
+        .padding(.horizontal, 12)
+        .padding(.vertical, metrics.verticalPadding)
+        .contentShape(Rectangle())
+        .onHover { isHovered = $0 }
+    }
+
+    /// Paste · Pin · Delete on the active row. Each control is a concrete `.plain`
+    /// Button with `.contentShape` on its label, so it consumes its own hit and never
+    /// falls through to the list's row-body `.onTapGesture`. The cluster reads no
+    /// content: it renders fixed symbols and acts on the row id via the closures.
+    /// Kept as a separate `@ViewBuilder` so `body` stays inside the type-checker budget.
+    @ViewBuilder private var inlineActionCluster: some View {
+        HStack(spacing: 8) {
+            inlineActionButton(
+                systemName: "arrow.right.doc.on.clipboard",
+                help: "Paste",
+                action: onPasteRow
+            )
+            inlineActionButton(
+                systemName: row.pinned ? "pin.slash" : "pin",
+                help: row.pinned ? "Unpin" : "Pin",
+                action: onPinRow
+            )
+            inlineActionButton(
+                systemName: "trash",
+                help: "Delete",
+                action: onDeleteRow
+            )
+        }
+    }
+
+    private func inlineActionButton(
+        systemName: String,
+        help: String,
+        action: @escaping () -> Void
+    ) -> some View {
+        Button(action: action) {
+            Image(systemName: systemName)
+                .font(.system(size: 12))
+                .frame(width: 22, height: 22)
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .foregroundStyle(.secondary)
+        .help(help)
+    }
+
+    /// `compact` reads as one visual line: the preview keeps layout priority and
+    /// truncates before the trailing metadata is squeezed out. `comfortable`/`rich`
+    /// keep the two-line stacked layout (preview over metadata).
+    @ViewBuilder private var primaryColumn: some View {
+        if metrics.isSingleLine {
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                content
+                    .layoutPriority(1)
+                compactMetadata
+            }
+        } else {
             VStack(alignment: .leading, spacing: 4) {
                 content
                 metadata
             }
-            Spacer(minLength: 0)
-            trailingMeta
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 10)
-        .contentShape(Rectangle())
     }
 
     @ViewBuilder private var selectionIndicator: some View {
@@ -34,28 +124,65 @@ struct HistoryRowView: View {
             .frame(width: 3)
     }
 
-    private var typeIcon: some View {
+    private var quickNumberBadge: some View {
+        Group {
+            if let quickNumber {
+                QuickNumberBadge(number: quickNumber)
+            } else {
+                Color.clear.frame(width: 15, height: 15)
+            }
+        }
+    }
+
+    /// Leading type element. `chip` is the colored SF Symbol; `bar` is a color-only
+    /// vertical bar (the color carries the type signal, so the symbol is dropped).
+    /// Both branches read `row.primaryType.indicatorColor` so chip and bar can't drift.
+    @ViewBuilder private var typeIndicatorView: some View {
+        switch typeIndicator {
+        case .chip:
+            typeIconChip
+        case .bar:
+            HStack(spacing: 4) {
+                if row.pinned {
+                    Image(systemName: "pin.fill")
+                        .foregroundStyle(.orange)
+                        .font(.system(size: metrics.typeSlotSize * 0.7))
+                }
+                Capsule()
+                    .fill(row.primaryType.indicatorColor)
+                    .frame(width: 3)
+                    .frame(maxHeight: .infinity)
+            }
+            .frame(width: typeSlotWidth, alignment: .leading)
+        }
+    }
+
+    private var typeIconChip: some View {
         Group {
             if row.pinned {
                 Image(systemName: "pin.fill")
                     .foregroundStyle(.orange)
             }
             Image(systemName: row.primaryType.iconName)
-                .foregroundStyle(row.primaryType.iconColor)
+                .foregroundStyle(row.primaryType.indicatorColor)
         }
-        .font(.system(size: 14))
-        .frame(width: row.pinned ? 36 : 18, alignment: .leading)
+        .font(.system(size: metrics.typeSlotSize * 0.78))
+        .frame(width: typeSlotWidth, alignment: .leading)
     }
 
     @ViewBuilder private var content: some View {
-        if isMasked || row.redacted {
-            Text(String(repeating: "▓", count: min(28, max(8, row.preview.count))))
+        // The mask gate is the shared `maskedDisplay` helper, so the strip cell can't
+        // diverge from the row. A credential carries an empty preview (feature-01 never
+        // decrypts it), so it masks like a redacted row instead of rendering "(empty)".
+        switch maskedDisplay(for: row, isMasked: isMasked) {
+        case .masked(let count):
+            Text(String(repeating: "▓", count: count))
                 .font(.system(size: 13, design: .monospaced))
                 .foregroundStyle(.secondary)
-        } else {
-            Text(row.preview.isEmpty ? "(empty)" : row.preview)
-                .font(.system(size: 13))
-                .lineLimit(2)
+        case .text(let preview):
+            Text(preview)
+                .font(.system(size: metrics.previewFontSize))
+                .lineLimit(metrics.previewLineLimit)
                 .truncationMode(.tail)
         }
     }
@@ -82,6 +209,26 @@ struct HistoryRowView: View {
             }
         }
         .font(.system(size: 11))
+    }
+
+    /// Condensed metadata for the compact single-line row: source app (if it fits)
+    /// and the relative capture time, kept on the preview's line. It yields to the
+    /// preview (lower layout priority) so the preview truncates first.
+    private var compactMetadata: some View {
+        HStack(spacing: 4) {
+            if let name = row.sourceAppName {
+                Text(name)
+                    .lineLimit(1)
+                    .layoutPriority(-1)
+                Text("·")
+                    .foregroundStyle(.tertiary)
+            }
+            Text(row.capturedAt, style: .relative)
+                .lineLimit(1)
+        }
+        .font(.system(size: 10))
+        .foregroundStyle(.secondary)
+        .fixedSize(horizontal: true, vertical: false)
     }
 
     private var trailingMeta: some View {
@@ -113,30 +260,5 @@ enum ByteSizeFormat {
         f.countStyle = .file
         return f
     }()
-}
-
-private extension PrimaryType {
-    var iconName: String {
-        switch self {
-        case .text: return "text.alignleft"
-        case .link: return "link"
-        case .image: return "photo"
-        case .file: return "doc"
-        case .color: return "paintpalette"
-        case .code: return "chevron.left.forwardslash.chevron.right"
-        case .credential: return "lock.fill"
-        case .other: return "doc.text"
-        }
-    }
-    var iconColor: Color {
-        switch self {
-        case .credential: return .red
-        case .link: return .blue
-        case .code: return .purple
-        case .image: return .pink
-        case .color: return .indigo
-        default: return .secondary
-        }
-    }
 }
 #endif

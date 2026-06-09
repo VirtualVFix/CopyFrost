@@ -27,6 +27,15 @@ public actor HistoryQuery {
     // Preview is built from the plain-text payload only; never from rtf/html/image/file UTIs.
     private static let previewUTI = PasteboardUTI.utf8PlainText
     private static let previewCharBudget = 140
+    // The UTI half of the seal AAD is constant; cache its bytes so previewText doesn't
+    // re-encode the same string on every row of a fetch.
+    private static let previewUTIBytes = Data(previewUTI.utf8)
+
+    /// Decode the stored `labels_json` blob into the typed set, tolerating malformed JSON.
+    private static func decodeLabels(_ json: String) -> Set<ClassifierLabel> {
+        let raw = (try? JSONDecoder().decode([String].self, from: Data(json.utf8))) ?? []
+        return Set(raw.compactMap(ClassifierLabel.init(rawValue:)))
+    }
 
     public init(dbQueue: DatabaseQueue, crypto: CryptoBox) {
         self.dbQueue = dbQueue
@@ -65,11 +74,9 @@ public actor HistoryQuery {
                 // A row whose primary key won't parse is corrupt; skip it rather than
                 // minting a fresh UUID, which would surface as a phantom item every fetch.
                 guard let id = UUID(uuidString: row["id"]) else { return nil }
-                let labelsJSON: String = row["labels_json"] ?? "[]"
-                let decodedLabels = (try? JSONDecoder().decode([String].self, from: Data(labelsJSON.utf8))) ?? []
                 let primaryType = PrimaryType(rawValue: row["primary_type"]) ?? .other
                 let redacted: Bool = row["redacted"]
-                let labels = Set(decodedLabels.compactMap(ClassifierLabel.init(rawValue:)))
+                let labels = Self.decodeLabels(row["labels_json"] ?? "[]")
 
                 let preview = Self.previewText(
                     db: db,
@@ -94,6 +101,63 @@ public actor HistoryQuery {
                     labels: labels
                 )
             }
+        }
+    }
+
+    /// Decrypts a row's full content for pasting. Unlike the preview, this returns the
+    /// actual bytes of every inline payload so the caller can place them on the
+    /// pasteboard. `concealed` uses the same secret predicate as the preview gate, so a
+    /// re-placed credential is marked ConcealedType downstream. Returns nil if the row
+    /// is gone or has no decryptable inline payload.
+    public func pasteRequest(for id: UUID) async throws -> PasteRequest? {
+        try await dbQueue.read { db in
+            guard let itemRow = try Row.fetchOne(
+                db,
+                sql: "SELECT primary_type, source_bundle_id, redacted, labels_json FROM items WHERE id = ?",
+                arguments: [id.uuidString]
+            ) else { return nil }
+
+            let primaryType = PrimaryType(rawValue: itemRow["primary_type"]) ?? .other
+            let redacted: Bool = itemRow["redacted"]
+            let labels = Self.decodeLabels(itemRow["labels_json"] ?? "[]")
+            let concealed = Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
+
+            let payloadRows = try Row.fetchAll(
+                db,
+                sql: "SELECT uti, ciphertext, nonce, tag FROM payloads WHERE item_id = ?",
+                arguments: [id.uuidString]
+            )
+            var formats: [PasteRequest.Format] = []
+            var plainText: String?
+            let idBytes = Data(id.uuidString.utf8) // constant across this item's payloads
+            for prow in payloadRows {
+                let uti: String = prow["uti"]
+                guard
+                    let ciphertext = prow["ciphertext"] as Data?,
+                    let nonce = prow["nonce"] as Data?,
+                    let tag = prow["tag"] as Data?
+                else { continue } // external blob refs carry no inline ciphertext
+                let aad = idBytes + Data(uti.utf8)
+                let sealed = SealedPayload(ciphertext: ciphertext, nonce: nonce, tag: tag, keyID: crypto.keyID)
+                guard let data = try? crypto.open(sealed, aad: aad) else { continue }
+                formats.append(PasteRequest.Format(uti: uti, data: data))
+                if uti == Self.previewUTI { plainText = String(data: data, encoding: .utf8) }
+            }
+            guard !formats.isEmpty else { return nil }
+            return PasteRequest(
+                formats: formats,
+                plainText: plainText,
+                concealed: concealed,
+                sourceBundleID: itemRow["source_bundle_id"]
+            )
+        }
+    }
+
+    /// The pinned flag for one row, for the pin-toggle path. Metadata only (one
+    /// boolean column, no payload, no decrypt). nil if the row is gone.
+    public func isPinned(_ id: UUID) async throws -> Bool? {
+        try await dbQueue.read { db in
+            try Bool.fetchOne(db, sql: "SELECT pinned FROM items WHERE id = ?", arguments: [id.uuidString])
         }
     }
 
@@ -141,7 +205,7 @@ public actor HistoryQuery {
         else { return "" }
 
         // AAD must byte-match what ClipStore.insert sealed (id + UTI), or AES.GCM.open throws.
-        let aad = Data(itemID.uuidString.utf8) + Data(previewUTI.utf8)
+        let aad = Data(itemID.uuidString.utf8) + previewUTIBytes
         let sealed = SealedPayload(ciphertext: ciphertext, nonce: nonce, tag: tag, keyID: crypto.keyID)
         guard
             let plaintext = try? crypto.open(sealed, aad: aad),

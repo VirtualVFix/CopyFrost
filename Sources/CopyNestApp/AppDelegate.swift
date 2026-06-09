@@ -23,12 +23,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var store: ClipStore?
     private var dbQueue: DatabaseQueue?
     private var crypto: CryptoBox?
+    private var historyQuery: HistoryQuery?
     private var panel: PanelWindow?
     private var panelVM: HistoryPanelViewModel?
+    /// Resizes the window when the panel's display mode flips (strip ↔ full). The app
+    /// owns the window, so the app maps a mode to an `NSSize`; the VM/View stay window-free.
+    private var displayModeObserver: AnyCancellable?
     private var pasteCoordinator: PasteCoordinator?
     private var recordingDetector: ScreenRecordingDetector?
     private var screenshotWatcher: ScreenshotWatcher?
     private var paused: Bool = false
+    private let loginItems = LoginItemController(manager: SMAppServiceLoginItemManager())
+    private let settingsStore = SettingsStore()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory) // LSUIElement equivalent.
@@ -41,13 +47,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func update(settings: AppSettings) {
+        let previousLaunchAtLogin = self.settings.launchAtLogin
         self.settings = settings
+        settingsStore.save(settings)
+        // Reflect a Settings-window change in an open panel live (and re-affirm a
+        // popover change harmlessly). Setting it directly, not via setSettings, so
+        // this push doesn't loop back through onSettingsChange.
+        panelVM?.settings = settings
         Task { await poller?.updateSettings(settings) }
         Task { await coordinator?.updateSettings(settings) }
         Task { await screenshotWatcher?.updateSettings(settings) }
+        // Only touch the OS login item when the flag actually changed; this method
+        // fires on every settings write. reconcile is idempotent regardless.
+        if settings.launchAtLogin != previousLaunchAtLogin {
+            loginItems.reconcile(enabled: settings.launchAtLogin)
+        }
     }
 
     private func bootstrap() throws {
+        // Load persisted settings before building anything that reads them, so the
+        // poller, coordinator, and watcher start from the user's saved values rather
+        // than the in-memory defaults. The login-item flag is re-hydrated from OS
+        // state below, since that registration can drift from the stored flag.
+        self.settings = settingsStore.load()
+
         let keyStore = KeychainMasterKeyStore()
         let (key, keyID) = try keyStore.loadOrCreate()
         let crypto = CryptoBox(key: key, keyID: keyID)
@@ -61,6 +84,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // Share the store's configured queue so HistoryQuery sees the same prepareDatabase
         // (and, once enabled, the SQLCipher key) as writers.
         self.dbQueue = store.dbQueue
+        // One query instance, reused by the panel and the paste path (same dbQueue + crypto).
+        self.historyQuery = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
 
         let classifier = Classifier()
         let coordinator = CaptureCoordinator(
@@ -92,13 +117,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         Task { await screenshotWatcher.start() }
 
         configureMenuBar()
+
+        // Settings are loaded above, but the OS login-item registration is the
+        // authoritative state for this one flag: the user can change it in System
+        // Settings independently of the app. Read OS state INTO settings to reconcile
+        // any drift, rather than forcing the stored flag onto the OS (which could
+        // unregister an item the user enabled, or miss one they removed outside the app).
+        settings.launchAtLogin = loginItems.isEnabled
     }
 
     private func configureMenuBar() {
         self.menuBar = MenuBarController { [weak self] action in
             guard let self else { return }
             switch action {
-            case .openHistory: self.openPanel()
+            case .openHistory: self.showOrToggleStrip()
             case .lockNow: self.lockNow()
             case .togglePause: self.togglePause()
             case .openSettings: self.openSettings()
@@ -107,25 +139,121 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             }
         }
 
-        // Global ⌥⌘V opens the same panel as the menu (previously unwired).
-        GlobalHotkey.registerShowHistory { [weak self] in self?.openPanel() }
+        // Global ⌥⌘V and the menu both run the same toggle (previously the hotkey was
+        // unwired and the menu called openPanel directly).
+        GlobalHotkey.registerShowHistory { [weak self] in self?.showOrToggleStrip() }
+    }
+
+    /// The ⌥⌘V / menu matrix. Closed → open at the settings-default mode. Visible strip
+    /// → expand to full (the $displayMode sub resizes the window). Visible full → re-show
+    /// (raise/focus), never close: ⌥⌘V is "show me my clipboard", and close has the X,
+    /// click-away, the menu, and now ⎋.
+    private func showOrToggleStrip() {
+        if panel?.isVisible == true, let vm = panelVM {
+            if vm.displayMode == .strip {
+                vm.expandToFull()
+            } else {
+                panel?.show()
+            }
+            return
+        }
+        openPanel()
+    }
+
+    private func sizeWindow(for mode: PanelDisplayMode) {
+        // NSSize is a typealias for CGSize on macOS, so the mode constants pass straight through.
+        let size = mode == .strip ? QuickStripView.stripSize : QuickStripView.fullSize
+        panel?.setContentSize(size, anchoredTopLeft: true)
+    }
+
+    private func sizeWindowToMode() {
+        sizeWindow(for: panelVM?.displayMode ?? .full)
     }
 
     private func openPanel() {
         if let panel {
+            // Re-derive the mode from settings on every open-from-hidden, then size the
+            // window to it BEFORE show so a quick-strip user sees the strip each fresh open
+            // (the panel is built once and retained, so this re-show branch must re-pick).
+            panelVM?.requestOpen()
+            sizeWindowToMode()
             panel.show()
             panelVM?.onAppear()
             return
         }
-        guard let dbQueue, let crypto else { return }
-        let query = HistoryQuery(dbQueue: dbQueue, crypto: crypto)
-        let vm = HistoryPanelViewModel(query: query) { [weak self] in self?.panel?.hide() }
+        guard let query = historyQuery else { return }
+        let vm = HistoryPanelViewModel(
+            query: query,
+            settings: settings,
+            onClose: { [weak self] in self?.panel?.hide() },
+            onSettingsChange: { [weak self] in self?.update(settings: $0) },
+            onPaste: { [weak self] id, asPlainText in self?.paste(rowID: id, asPlainText: asPlainText) },
+            onPin: { [weak self] id in self?.pin(rowID: id) },
+            onDelete: { [weak self] id in self?.delete(rowID: id) }
+        )
         vm.showsAccessibilityHint = !AccessibilityPermission.isGranted
+        // Pick the mode from settings before the first show so the panel appears at the
+        // right size with no resize flash.
+        vm.requestOpen()
         self.panelVM = vm
         let window = PanelWindow(rootView: HistoryPanelView(viewModel: vm))
         self.panel = window
+        // Resize the window whenever the mode FLIPS (strip → full on the second ⌥⌘V, or a
+        // live quick-strip toggle). dropFirst() skips the subscription-time value: the
+        // initial size is set synchronously by sizeWindowToMode() before show(), so we
+        // don't want a deferred async resize racing the show from the status-menu tracking
+        // run loop. removeDuplicates() skips a no-op resize; .receive(on:) keeps the window
+        // mutation on the main actor.
+        displayModeObserver = vm.$displayMode
+            .dropFirst()
+            .removeDuplicates()
+            .receive(on: RunLoop.main)
+            .sink { [weak self] mode in self?.sizeWindow(for: mode) }
         pasteCoordinator?.rememberActiveApp()
+        sizeWindowToMode()
         window.show()
+    }
+
+    /// Decrypt a row's full content and paste it: rewrite the system clipboard and, if
+    /// auto-paste is on, synthesize ⌘V into the previously focused app. A credential is
+    /// re-placed with the ConcealedType marker (set in PasteCoordinator) so it isn't
+    /// re-captured. The panel hides once the paste is queued.
+    private func paste(rowID: UUID, asPlainText: Bool) {
+        guard let query = historyQuery, let pasteCoordinator else { return }
+        let autoPaste = settings.autoPasteEnabled
+        Task { [weak self] in
+            guard let request = try? await query.pasteRequest(for: rowID) else { return }
+            _ = await pasteCoordinator.paste(
+                request,
+                mode: asPlainText ? .plainTextOnly : .fullFormats,
+                autoPasteEnabled: autoPaste
+            )
+            self?.panel?.hide()
+        }
+    }
+
+    /// Toggle a row's pinned flag, then refresh the open panel so the inline pin glyph
+    /// and the pinned-DESC ordering update. Reads the row's current state from the
+    /// query (single writer of truth) so the VM never has to carry the toggle. Metadata
+    /// only, no decrypt. Does not hide the panel.
+    private func pin(rowID: UUID) {
+        guard let store, let query = historyQuery else { return }
+        Task { [weak self] in
+            let current = (try? await query.isPinned(rowID)) ?? false
+            try? await store.setPinned(!current, id: rowID)
+            await self?.refreshPanelIfNeeded()
+        }
+    }
+
+    /// Delete a row and its encrypted payload (FK ON DELETE CASCADE), then refresh the
+    /// open panel. Instant and irreversible (see the plan's delete decision). Does not
+    /// hide the panel; the reload repoints the selection to the first surviving row.
+    private func delete(rowID: UUID) {
+        guard let store else { return }
+        Task { [weak self] in
+            try? await store.delete(id: rowID)
+            await self?.refreshPanelIfNeeded()
+        }
     }
 
     private func refreshPanelIfNeeded() async {

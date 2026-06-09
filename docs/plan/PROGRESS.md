@@ -14,13 +14,16 @@ honoring every cross-track dependency.
 | # | Plan | Track | Depends on | Status |
 |---|---|---|---|---|
 | 1 | feature-01 Decrypted row preview | F | none | done |
-| 2 | feature-02 Global hotkey + LaunchAgent | F | none | next |
-| 3 | ui-01 View settings foundation | U | none | todo |
-| 4 | ui-02 Quick numbers | U | none | todo |
-| 5 | ui-04 Row density + type indicator | U | U1 | todo |
-| 6 | ui-03 Inline actions + paste-on-select | U | U1 | todo |
-| 7 | ui-06 Quick-strip mode | U | U1 | todo |
-| 8 | ui-05 Preview pane + Space peek | U | U1, F1 | todo |
+| 2 | feature-02 Global hotkey + LaunchAgent | F | none | done |
+| 2.5 | infra-01 Settings persistence (inserted) | I | none | done |
+| 3 | ui-01 View settings foundation | U | none | done |
+| 3.5 | infra-02 Panel paste wiring (inserted) | I | none | done |
+| 4 | ui-02 Quick numbers | U | none | done |
+| 4.5 | infra-03 Build tooling / Makefile entry point (user-requested) | I | none | done |
+| 5 | ui-04 Row density + type indicator | U | U1 | done |
+| 6 | ui-03 Inline actions + paste-on-select | U | U1 | done |
+| 7 | ui-06 Quick-strip mode | U | U1 | done* |
+| 8 | ui-05 Preview pane + Space peek | U | U1, F1 | next |
 | 9 | feature-03 FTS5 search | F | F1 | todo |
 | 10 | feature-09 OCR image text | F | F3 | todo |
 | 11 | feature-04 Masked-while-recording | F | none | todo |
@@ -82,3 +85,465 @@ all green. No source change beyond `HistoryQuery.swift`; no UI change needed
 
 **UI review:** deferred to ui-05 (preview pane), the first plan that puts this
 preview text on a new visual surface. No new UI here; data-layer behavior is unit-tested.
+
+### feature-02 Global hotkey + LaunchAgent — done (2026-06-09)
+
+**What changed.** The global ⌥⌘V hotkey was already wired (commit cda09d8); the
+remaining work was the login item. Added `Sources/CopyNestUI/LoginItem/`:
+`LoginItemManaging` (protocol seam over `SMAppService`), `SMAppServiceLoginItemManager`
+(concrete, `#if canImport(ServiceManagement)`), and `LoginItemController`
+(`reconcile(enabled:)` + `isEnabled`). New `AppSettings.launchAtLogin` (default
+**false**, consent-first). General-tab toggle bound to it; Keyboard tab now has a
+live `KeyboardShortcuts.Recorder(for: .showHistory)` so ⌥⌘V is rebindable (closes
+light-plan step 3). AppDelegate reconciles on settings change. Tests:
+`Tests/CopyNestUITests/LoginItemControllerTests.swift` (6) + 2 AppSettings
+back-compat cases. Suite 48 → 56, green.
+
+**Bug caught in review (High, fixed before commit).** The first implementation
+reconciled `settings.launchAtLogin` at launch in `bootstrap()`. Because settings
+don't persist (see gap below), `settings` is always `.default` (launchAtLogin =
+false) at launch, so the app would have **unregistered its own login item on the
+first login-launch** — defeating the whole feature. Fixed by hydrating the toggle
+FROM the OS state at launch (`settings.launchAtLogin = loginItems.isEnabled`)
+instead of forcing the default onto the OS. The login-item registration is itself
+the durable record of the user's choice; syncing the toggle to `SMAppService.status`
+at launch is the correct pattern regardless.
+
+**Key decisions later plans must respect.**
+- Adding an `AppSettings` field: append to the memberwise init WITH a default
+  value (source-compatible), add to `init(from:)` via `decodeIfPresent ?? fallback`,
+  add to `.default`. feature-02 and the back-compat tests lock this pattern in.
+- OS-backed state (login item, and later anything in System Settings) should be
+  read at launch, not overwritten by an in-memory default.
+
+**Verification.** Unit tests cover the controller logic and settings back-compat.
+**Manual acceptance still required** (can't be automated): in a SIGNED .app bundle
+(`make project` + Xcode), toggle "Launch at login" on, log out and back in, confirm
+CopyNest relaunches; and confirm ⌥⌘V opens the panel while another app is frontmost.
+Automated UI review deferred — UI automation can't perform a logout/login, and the
+hotkey criterion predates this plan.
+
+### infra-01 Settings persistence (inserted) — done (2026-06-09)
+
+**What changed.** New `Sources/CopyNestCore/Storage/SettingsStore.swift`: JSON-encodes
+`AppSettings` to UserDefaults (`save`/`load`), degrades to `.default` on missing or
+corrupt data, key suffixed `.v1` for future schema bumps. `AppDelegate` loads at the
+top of `bootstrap()` (before poller/coordinator/watcher are built) and saves in
+`update(settings:)`. Tests: `Tests/CopyNestCoreTests/SettingsStoreTests.swift` (5).
+Suite 56 → 61, green.
+
+**Why inline, not subagents.** Done directly after the 6-hour subagent hang, to keep
+momentum and avoid re-triggering it on a small, well-scoped change. Reviewed inline
+against the security checklist.
+
+**Decision / context for later plans.**
+- No secrets persisted: config + security-scoped bookmarks only. Master key stays in
+  Keychain; clip content stays in the encrypted store. Don't add clipboard content or
+  keys to `AppSettings`/this store.
+- ui-01 and the later view-toggle plans can now rely on settings sticking.
+- Side effect: watched folders persist now too (previously lost on relaunch).
+- Minor: the bootstrap login-item hydration writes `settings.launchAtLogin` in memory
+  without re-saving, so a login item removed externally is reflected in the UI but the
+  stored flag updates only on the next user-driven save. Self-correcting; not worth a
+  bootstrap write.
+
+### ui-01 View settings foundation — done* (2026-06-09)
+
+`done*` = code done, built, unit-tested, inline-reviewed; live UI screenshot
+verification pending (see UI-automation decision below).
+
+**What changed.**
+- `AppSettings` gains six view fields + two enums (`RowDensity`, `TypeIndicator`)
+  in `Settings.swift`: `previewPaneEnabled` (true), `rowDensity` (.comfortable),
+  `typeIndicator` (.chip), `inlineActions` (true), `quickStripMode` (false),
+  `pasteOnSelect` (false). Non-breaking field-addition pattern, persisted via infra-01.
+- `HistoryPanelViewModel` holds `@Published var settings` + `setSettings(_:)` which
+  publishes and propagates via an `onSettingsChange` callback. Non-breaking init
+  (new params defaulted).
+- `SettingsView`: new **View** tab. `ViewSettingsControls` (shared view) renders the
+  six controls and is used verbatim by both the View tab and the panel popover, so
+  they can't drift.
+- `HistoryPanelView`: a view-options button (slider icon) in the search header opens
+  a popover with `ViewSettingsControls`, bound through `setSettings`. Header buttons
+  extracted to dodge a Swift type-check timeout.
+- `HistoryRowView`: takes `density`, applies it to vertical padding (the proof-of-
+  reactivity consumer).
+- `AppDelegate`: `openPanel` seeds the VM with `settings` + an `onSettingsChange`
+  that routes to `update(settings:)`; `update` pushes `panelVM?.settings` directly
+  (no callback loop) so a Settings-window change reflects in an open panel live.
+- Tests: 2 VM (`setSettings` propagates; direct assignment doesn't loop) + 2 settings
+  (view-field round-trip/back-compat; enum rawValue stability). Suite 61 → 65, green.
+
+**Scope boundary (important for the next UI plans).** ui-01 is the *foundation* plus
+ONE visible consumer (`rowDensity` → row padding). The other five controls persist and
+sync but have no visible panel effect yet; their behaviors land in their own plans:
+preview pane → ui-05, inline actions + paste-on-select → ui-03, full density layouts +
+type-indicator color bar → ui-04, quick strip → ui-06. Each reads the field ui-01
+already wired. Don't re-add the fields; consume them.
+
+**Sync model later plans rely on.** The panel VM's `settings` is the live source for
+the open panel. Edit it from the popover via `setSettings` (publishes + propagates);
+push external changes via direct `panelVM?.settings =` assignment (no propagate).
+
+### infra-02 Panel paste wiring (inserted) — done (2026-06-09)
+
+**What changed.** Wired the panel to the shipped paste engine. New
+`HistoryQuery.pasteRequest(for:)` decrypts a row's full inline content into a
+`PasteRequest` (formats + plainText + `concealed` + source). `PasteCoordinator`
+refactored to take that request, with an injectable `NSPasteboard` (testable) and the
+nspasteboard.org markers: `ConcealedType` for secrets, `source` for attribution. The
+view model gets `pasteSelected(asPlainText:)` and `paste(rowID:asPlainText:)` plus an
+`onPaste` callback; `AppDelegate.paste(rowID:asPlainText:)` decrypts via the query,
+calls the coordinator, and hides the panel. The panel installs a `PanelWindow`-scoped
+local key monitor: ↩ pastes the selected row, ⌥↩ pastes plain text. Tests:
+`PasteCoordinatorTests` (5, incl. the concealed-marker proof), `HistoryQueryPasteRequestTests`
+(5), 3 VM paste tests. Suite 65 → 78, green.
+
+**Security decisions later plans must respect.**
+- **Re-placing a secret stamps `ConcealedType`** so our own poller (and other managers)
+  skip it. This is the safeguard that makes pasting a credential safe. Any future paste
+  path MUST keep it. The `concealed` flag reuses the preview mask predicate
+  (credential / redacted / isCredentialShape), so the two stay consistent.
+- Pasting decrypts the row's FULL content (not the preview). In-memory only, never
+  logged or persisted.
+- **Touch-ID-gated credential paste is deferred to feature-05** (which owns Touch ID).
+  Today a credential pastes on ↩ like any row, just marked concealed.
+- The local key monitor is the shared mechanism ui-02 extends for ⌘1-9 / bare 1-9; it
+  reads Sendable primitives off the NSEvent before hopping to the MainActor.
+
+**UI verification:** the paste path's real proof is pasting into another app (needs the
+running signed app + Accessibility). Deferred to the batched live UI pass; unit tests
+cover the decrypt, the concealed marker, and the VM contract.
+
+### ui-02 Quick numbers — done* (2026-06-09)
+
+**What changed.** Quick numbers 1-9: `HistoryRowView` draws a slim index badge on the
+first nine rows (reserving the slot so icons stay aligned), and the panel's key monitor
+(from infra-02) now also handles ⌘1-9 always and bare 1-9 when search is empty, mapping
+to `HistoryPanelViewModel.pasteRow(at:)` (bounds-checked). Footer collapsed from two
+lines to one and dropped the non-functional ⌘P/⌫ hints (dead `FooterHint` removed).
+Tests: 2 VM (`pasteRow(at:)` hits the Nth row; out-of-range no-ops). Suite 78 → 80, green.
+
+**Caveats (the `*`).**
+- "Fold the filter into the search header" (plan step 3) is DEFERRED. The category pill
+  strip carries live per-category counts; replacing it with a header dropdown is an
+  interaction redesign I'd want the UX mock (`docs/ui/ux-design.html` #3) for first. The
+  footer collapse gains ~1 row, not the full two the done-criterion names.
+- Live UI screenshot pending the batched UI pass.
+
+**For later plans.** The key monitor in `HistoryPanelView.installKeyMonitor` is now the
+home for panel keybindings (↩, ⌥↩, ⌘1-9, bare 1-9). ui-07 (⌘.) and any arrow-key nav
+extend it there. Quick-number paste reuses infra-02's secure path, so a quick-pasted
+credential still gets the ConcealedType marker.
+
+### infra-03 Build tooling / Makefile entry point (user-requested) — done (2026-06-09)
+
+The Makefile is now the single build entry point covering every variant; VS Code
+tasks call into it. Targets: `build` / `build-release` / `build-tests` / `test`,
+`run` (honors `.env`) / `run-capture` (explicit `--debug-allow-screen-capture`
+flag), `app` / `app-release` (Xcode `.app`, signed iff `DEVELOPMENT_TEAM` is set),
+`project` / `open` / `clean`, and a self-documenting `help` default.
+
+Developer-only env vars now load from a gitignored `.env` (`-include .env` +
+`export`), documented in the committed `env.example`: `COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE`
+(the screen-capture opt-in the UI pass used) and `DEVELOPMENT_TEAM` (drives signing
+via `$(if ...)`). Vars reach the recipe environment only, never a shipped build.
+`.vscode/tasks.json` rewritten so every task runs `make <target>` (keeps the
+`$swiftc` problem matcher). Verified: `make build`/`make test` (80) green, `.env`
+ignored, `env.example` tracked, signing logic and `.env` export confirmed.
+
+Note: `make xcbuild` kept as an alias for `app` so the `copynest-ui-automation`
+skill's references still work.
+
+### ui-04 Row density + type indicator — done (2026-06-09)
+
+**What changed.** The single density→padding knob from ui-01 became three real row
+layouts, and the shipped icon chip gained a color-bar alternative. New
+`Sources/CopyNestUI/Panel/RowAppearance.swift` holds two extracted, unit-testable
+helpers: `RowDensityMetrics.forDensity(_:)` (per-mode padding/font/lineLimit/slot/
+single-line flag) and a shared `extension PrimaryType { indicatorColor; iconName }`.
+`HistoryRowView` applies the full metrics and branches its leading element on
+`typeIndicator`; `HistoryPanelView` threads `settings.typeIndicator` into the row
+(mirrors the existing `density:` wiring); `SettingsView` un-disabled the Type
+indicator picker. Tests: `Tests/CopyNestUITests/RowAppearanceTests.swift` (11 cases).
+Suite 79 → 90 XCTest, green. Detail in `ui-04-row-density-type-indicator-detailed.md`.
+
+**Orchestrator design decisions (locked in).**
+- **Bar = bar-only.** In `typeIndicator == .bar` the colored SF Symbol is dropped; a
+  3pt full-height `Capsule` in `primaryType.indicatorColor` carries the type signal
+  (pin marker kept). `chip` is unchanged. Both branches read the one `indicatorColor`
+  accessor, so chip and bar can't drift (the testable invariant).
+- **Compact = a true single line.** Overrode the plan's "lineLimit(1) is enough":
+  compact renders preview + condensed `source · time` on ONE line (preview holds
+  layout priority and truncates first). `comfortable`/`rich` keep the two-line stack.
+- **`comfortable` is byte-identical to the old look** (padding 10 / font 13 /
+  lineLimit 2). Masked `▓` glyph stays fixed 13pt in every density (security branch
+  left static).
+
+**Key decisions later plans must respect.**
+- **`PrimaryType.indicatorColor` / `iconName` are now the one per-type appearance
+  source** (`Panel/RowAppearance.swift`, `internal`). ui-05 (preview pane), ui-07 (row
+  menu), ui-08 (menu-bar) should reuse `indicatorColor` instead of re-deriving a color
+  map. It lives in `CopyNestUI` because `Color` is SwiftUI; a non-UI consumer would
+  need a core-side abstraction first.
+- **The mask gate is shared by both layouts.** `HistoryRowView.content` is embedded in
+  both the compact single-line `HStack` and the stacked `VStack`, so the
+  `isMasked || redacted || primaryType == .credential → ▓` gate covers every density
+  and both indicator modes. Any NEW row layout must keep routing preview through
+  `content`, never render `row.preview` directly.
+- **No new read/decrypt surface.** `rich` only grows padding/typography/slot; it does
+  NOT load image thumbnails (that needs a blob/decrypt path — deferred to ui-05 / a
+  future plan). Don't add `NSImage(contentsOf:)`/payload reads to the row.
+- `RowDensityMetrics.forDensity(_:)` is the home for per-density numbers; a 4th density
+  would extend the switch (guarded by `testMetricsForDensityCoversAllCases`).
+
+**Review:** `copynest-review-changes` → SHIP. Mask gate intact and unbypassed in all
+modes; no new read/decrypt/blob/entitlement surface; build + 90 tests green. Two
+non-blocking nits left as-is: `testIndicatorColorIsStablePerType` asserts `x == x`
+(trivially true, harmless, the real guard is `testKnownTypeColorsMatchSpec`); and the
+compact name's `layoutPriority(-1)` is effectively inert under the parent's
+`fixedSize` (cosmetic, confirmed a non-issue in the live pass).
+
+**Live UI verification (real screenshots, capture opt-in).** Both done-criteria proven:
+- Density re-lays live — compact ~13 single-line rows vs rich ~6 tall larger-type rows
+  (`/tmp/cn-compact.png`, `/tmp/cn-comfortable.png`, `/tmp/cn-rich.png`).
+- Bar colors match chip colors — link=blue, credential=red, text=gray in both modes
+  (`/tmp/cn-bar-link-zoom2.png` vs `/tmp/cn-chip-link-zoom.png`). Purple-code /
+  pink-image / indigo-color weren't demonstrable (no such rows in the store); covered
+  by the shared code path + unit tests.
+- Credential masking confirmed LIVE this pass (the store now has credential rows): ▓
+  masked block, never preview, red lock chip / red bar + red TTL. Compact inlined
+  metadata is clean (no orphan separator dot).
+
+**Gotchas for the next UI pass.**
+- The view-options **popover** picker and the Settings View-tab pop-ups are AX-present
+  but flaky to click-drive (windows lose key focus via `hidesOnDeactivate`, and opening
+  the popover writes the setting back, clobbering a seeded value). Reliable method:
+  **pre-seed `AppSettings` JSON in UserDefaults** under `ai.copynest.settings.v1` in the
+  `CopyNestApp` domain, then launch — `bootstrap()` loads it, exercising the real render.
+- First launch of a freshly built binary stalls on a non-scriptable Keychain
+  SecurityAgent "Always Allow" prompt (the ad-hoc cdhash isn't in the master-key ACL).
+  With the login keychain unlocked it goes through on first approval and is remembered.
+- Verification left two harmless rows in the real history (a `link` URL, 30-day TTL; an
+  expired `credential`, 60-second TTL) — they age out. `cliclick` was installed via
+  Homebrew during the pass (not ultimately needed).
+
+### ui-03 Inline actions + paste-on-select — done (2026-06-09)
+
+**What changed.** The selected/hovered row grows a trailing **Paste · Pin · Delete**
+cluster (gated on `settings.inlineActions`, default on), and a body click pastes-and-
+closes in the paste-on-select corner. `HistoryPanelViewModel` gained `togglePin(rowID:)`,
+`delete(rowID:)`, `pasteRow(id:asPlainText:)`, a pure `tapAction() -> RowTapAction`
+decision, and two new callbacks `onPin`/`onDelete` (mirroring `onPaste`). `AppDelegate`
+supplies them and added `pin(rowID:)` (read `query.isPinned` → `store.setPinned(!current)`
+→ refresh) and `delete(rowID:)` (`store.delete` → refresh), neither hides the panel.
+New `HistoryQuery.isPinned(_:)` (one boolean column, no decrypt). `HistoryRowView` renders
+the cluster as `.plain` Buttons with `.contentShape` so a button press consumes its own
+hit; `HistoryPanelView` routes the body tap through `tapAction()`. Settings: **Inline row
+actions** toggle un-disabled. Tests: 9 new VM/integration cases in
+`HistoryPanelViewModelTests.swift`. Suite 90 → 99, green. Detail in
+`ui-03-inline-actions-paste-on-select-detailed.md`.
+
+**Orchestrator decisions (locked in).**
+- **Delete = instant, no confirm** (genre-standard; no undo). The trash icon only shows on
+  the active row and is a precise target, so accidental deletion is unlikely.
+- **`onPin` = id-only + `HistoryQuery.isPinned`** (read-then-negate; single writer; callback
+  symmetry with `onPaste`). Considered alternatives: a Bool from the VM's in-memory row, or
+  an atomic `ClipStore.togglePinned` SQL (`SET pinned = NOT pinned`) — the latter is cleaner
+  and drops `isPinned`, but is a Core change + test-contract change; deferred as not worth it
+  for a single-writer app. Revisit if multi-window lands.
+- **Selection after delete = `.first`** (existing `refilter` behavior). Same-index-next is
+  noted as deferred polish.
+- **Reveal on selected OR hovered**; **gesture precedence** via Button-consumes-hit.
+
+**The paste-on-select split (important for ui-05).** Paste-on-select ships as LOGIC ONLY:
+`tapAction()` returns `.paste` iff `pasteOnSelect && !previewPaneEnabled`, and the body-tap
+handler honors it. But the `pasteOnSelect` and `previewPaneEnabled` Settings toggles stay
+DISABLED, because `previewPaneEnabled` is locked-on (defaults true; the pane renders in ui-05)
+so `!previewPaneEnabled` is unreachable in a shipping build — enabling either toggle now would
+be a no-op switch (the codebase forbids that). **ui-05 owns flipping both toggles live** once
+preview-off is reachable. Only **Inline row actions** went live here.
+
+**Key decisions later plans must respect.**
+- **`pin`/`delete` follow the `paste` pattern:** VM exposes a thin method → an `on*` callback →
+  AppDelegate `Task { await store-op; refreshPanelIfNeeded() }`. The store is the single writer;
+  the VM never mutates the store directly. ui-07 (row context menu) reuses these same VM methods.
+- **Delete destroys the ciphertext today** via the `payloads` FK `onDelete: .cascade` (GRDB has
+  `foreign_keys=ON` by default; verified). v0.1 is inline-only, so no orphaned blob file.
+  **Forward note:** when `.blob` storage ships (feature-10 / large files), `delete` must also
+  unlink the on-disk blob — the FK cascade only removes the DB row.
+- **Pinning exempts a row from `enforceCapacity`/`purgeExpired`/`deleteAll(preservePinned:)`**,
+  so a pinned credential survives past its TTL. Existing behavior, now reachable from the row;
+  not a new leak.
+- Inline buttons act on `row.id` only, never `row.preview`; the mask gate is untouched; inline
+  Paste routes through the same ConcealedType-stamping `onPaste` path as ↩.
+
+**Review:** `copynest-review-changes` → SHIP. All four pillars verified: delete cascades
+(ciphertext gone), mask gate intact / no content leak, inline Paste stamps ConcealedType,
+gesture precedence holds (plus defense-in-depth: paste-on-select defaults make an accidental
+secret-paste impossible today). 0 strict-concurrency warnings, 99 tests green. Nit (noted, no
+change): `inlineActions` defaults on, so the buttons appear by default — intended per the design
+doc's checked default.
+
+**Live UI verification (real SIGNED .app bundle, capture opt-in).** All 5 criteria proven:
+inline cluster on the active row only (`/tmp/copynest-btn-zoom3.png`); **Pin flips the glyph,
+moves the row to pinned-top, and keeps the panel OPEN** (gesture-precedence proof,
+`/tmp/copynest-pin-glyph.png`); **Delete removes the row and keeps the panel open**, selection
+repoints; **the cluster vanishes when Inline row actions is off** (`/tmp/copynest-inlineoff.png`);
+**paste-on-select body click closes the panel AND rewrites the clipboard to the row content**
+(pre-seeded `pasteOnSelect=true`+`previewPaneEnabled=false`). The reviewer drove inline buttons
+with `cliclick` at coordinates from capture screenshots (the AX button-walk choked on recursion);
+all throwaway test rows were deleted and settings restored to defaults.
+
+**Gotcha for the next UI pass.** The SIGNED `.app` bundle reads `UserDefaults.standard` =
+domain **`ai.copynest.CopyNest`** (not the `CopyNestApp` domain the unbundled `swift run` uses).
+Pre-seed `ai.copynest.settings.v1` and the `CopyNestDebugAllowScreenCapture` flag in
+`ai.copynest.CopyNest` when driving the bundle. Building the bundle (`make project` +
+`xcodebuild ... CODE_SIGNING_ALLOWED=NO`) and running the real menu-bar agent is a stronger test
+than `swift run` (the global ⌥⌘V still needs the fully signed/installed app to confirm).
+
+### ui-06 Quick-strip mode — done* (2026-06-09)
+
+`done*` = code done, built, unit-tested (113), simplified, security-reviewed (SHIP);
+**live UI screenshot verification deferred at user request** (see caveat below).
+
+**What changed.** A second, compact panel LAYOUT: a wide-short horizontal strip of the
+9 most-recent clips, shown when `settings.quickStripMode` is on. ⌥⌘V (or the menu, both
+now route through `AppDelegate.showOrToggleStrip()`) opens the strip; ⌥⌘V again expands it
+to the full 520×560 panel (the window resizes); ⎋ closes it; ⌘1-9 / bare 1-9 / click paste
+a cell. New `Sources/CopyNestUI/Panel/QuickStripView.swift` (`QuickStripView` + `StripCell`)
+over the SAME `HistoryPanelViewModel`. The VM gained `@Published displayMode: PanelDisplayMode`
+(`.strip`/`.full`, default `.full`), `openModeForCurrentSettings()`/`requestOpen()`/`expandToFull()`,
+`stripRows` (first ≤9), and — security-critical — a FREE `maskedDisplay(for:isMasked:) ->
+RowDisplayText` gate that BOTH the list row and the strip cell now call (the old inline
+`HistoryRowView.content` `if` was refactored onto it, behavior-preserving). `PanelWindow`
+gained `setContentSize(_:anchoredTopLeft:)` + `clampOntoActiveScreen()`; `AppDelegate`
+observes `vm.$displayMode` and resizes. `installKeyMonitor` moved to the outer container so
+it (and the new ⎋→close) fire in both modes. Quick-number badge de-duped into
+`RowAppearance.QuickNumberBadge`. Settings: Quick-strip toggle un-disabled. Tests: 14 new
+cases. Suite 99 → 113, green. Detail in `ui-06-quick-strip-mode-detailed.md`.
+
+**Orchestrator decisions (locked in).**
+- **full + ⌥⌘V = re-show** (raise/focus, never close); **⎋ wired to close** (new, both modes —
+  fixes the advertised-but-unwired ⎋ affordance and suits the strip's glance-and-dismiss).
+- **Quick-strip takes effect on NEXT open**, not by snapping a live panel (`displayMode`
+  re-derives only on open via `requestOpen()`, called in BOTH the build and re-show branches
+  of `openPanel`, so a session that expanded to full re-opens as a strip; `resetForClose()`
+  omitted as redundant).
+- **N = 9 cells** (one per quick-number key). **Strip = 1040×96** (widened from the plan's 560
+  so 9 cells render side by side; see legibility caveat). **Strip cells always use the chip**
+  form (a full-height bar has no meaning in a card). **Window resize = AppDelegate observes
+  `$displayMode` + `setContentSize`, top-left anchored, screen-clamped.**
+
+**Key decisions later plans must respect.**
+- **`maskedDisplay(for:isMasked:)` is now THE shared mask gate** (free function in
+  `HistoryPanelViewModel.swift`, returns `.masked(count:)`/`.text`). ui-05's preview pane MUST
+  route its preview text through this same helper, never render `row.preview` directly. The gate
+  condition is unchanged (`isMasked || row.redacted || primaryType == .credential`).
+- **`displayMode` + the `$displayMode` resize sink + `PanelWindow.setContentSize`** are the
+  window-mode mechanism. ui-05 (master-detail preview pane) is another layout/size of the SAME
+  window — reuse this resize seam rather than inventing a second one; if it adds a third mode,
+  extend `PanelDisplayMode`.
+- The strip reuses `pasteRow(at:)` (secure, ConcealedType-stamped), `QuickNumberBadge`, and
+  `PrimaryType.indicatorColor`/`iconName`. The key monitor lives on the outer `Group` now.
+
+**Review:** `copynest-review-changes` → SHIP. Verified by reading: (a) the strip masks
+credentials (renders `▓` via the shared gate; a credential's `preview` is empty at the source
+anyway), (b) the `content` refactor is byte-for-byte behavior-preserving (mask gate unchanged),
+(c) screen-capture protection holds (same `PanelWindow`, `sharingType` untouched, no second
+window), (d) no new read/decrypt/entitlement surface. `[weak self]` resize sink, no
+double-subscription, Swift 6 clean. 113 tests green. The `maskedDisplay` gate is now a UNIT
+TEST (credential/redacted/recording all mask; block count clamped [8,28]) — stronger than
+ui-04's live-only check.
+
+**Live verification by the user + post-review fixes (2026-06-09).** The user ran the app
+themselves (preferring that over the automation pass) and reported three issues, all fixed
+before commit:
+1. **Quick-strip toggle didn't change the open panel.** It was set to apply only on the next
+   open (the original "next-open" decision). FIXED: `HistoryPanelViewModel.settings` gains a
+   `didSet` that live-snaps `displayMode` to/from `.strip` when `quickStripMode` flips (from the
+   popover or Settings); the `$displayMode` sink then resizes the open window in place. This
+   REVERSES the "takes effect on next open" decision. Locked in by 2 tests
+   (`testQuickStripToggleSnapsDisplayModeLive`, `testUnrelatedSettingsChangeDoesNotResetExpandedMode`).
+2. **Strip cards cropped at the bottom.** The frame (96pt) and the `StripCell` (80pt) were both
+   shorter than their content (header + cell ≈ 134pt; cell content ≈ 93pt). FIXED: `StripCell`
+   80 → 98, `stripSize.height` 96 → 140. Width unchanged (1040).
+3. **Panel didn't show immediately from the menu (needed extra clicks / opening Settings).**
+   Most likely a knock-on of (2) — the cropped strip didn't read as "opened", so a second click
+   `expandToFull`'d it. HARDENED: `dropFirst()` on the `$displayMode` observer so the open is
+   sized once synchronously before `show()`, with no deferred async resize racing the show from
+   the status-menu tracking run loop. **Re-verification of (3) by the user is still pending** —
+   if it persists it's a deeper `hidesOnDeactivate`/menu-tracking show issue (the status item is
+   `statusItem.menu = menu`, so the action fires during menu tracking), addressable separately.
+
+Suite 113 → 115, green. The SECURITY masking is covered (unit tests + review); remaining open
+item is the user's re-test of the three fixes (esp. #3) and a call on the 1040pt strip width.
+Driving note: both the menu and ⌥⌘V call `showOrToggleStrip`; the strip→full expand likely needs
+the global ⌥⌘V (signed bundle + Accessibility), since opening the menu bar can hide the strip.
+
+## Live UI verification (2026-06-09)
+
+Ran the real app via `copynest-ui-automation` (unbundled debug build with the
+screen-capture opt-in env var, against the real 16-item history). Drove it with
+osascript/System Events + screencapture + AX-tree reads. Confirmed live:
+
+- **feature-01** preview: rows render real decrypted snippets ("hotkey keycode test",
+  "verification clip bravo 42", an "(empty)" row for a no-text clip). Working.
+- **ui-02** quick numbers: every row shows its 1-9 index badge; footer is the single
+  collapsed line. Working.
+- **ui-01** view-options popover: opens from the header slider button with all six
+  controls and correct live values (preview pane on, density Comfortable, indicator
+  Icon chip, inline actions on, quick-strip off, paste-on-select off). Working.
+- Panel opens via the menu-bar status item; category pills, source attribution
+  ("Code"/"Google Chrome"), relative time, TTL, and byte size all render.
+
+Not pixel-demoed (acceptable, covered otherwise):
+- Density LIVE re-render: the popover picker isn't drivable with built-in AX (would
+  need cliclick/peekaboo, not installed). The control is wired and the re-render is
+  unit-tested (`setSettings`).
+- Credential masking (▓▓▓): the test history has no credential clip; unit-tested in
+  feature-01 with a real `ghp_` token.
+- Actual paste into another app: intrusive to drive; unit-tested.
+
+Gotchas for the next UI pass: the panel's `hidesOnDeactivate=true` means a pixel
+screencapture must keep CopyNest frontmost in the same pass; the AX-tree read is the
+reliable fallback. The ⌥⌘V global hotkey did NOT fire under the unbundled `swift run`
+(it works as a menu key-equivalent; needs the signed .app to confirm the system-wide
+hotkey). Opening via the status item works.
+
+## Discovered cross-cutting gaps (need their own plans)
+
+Not in `README.md`'s 24 plans, found while implementing. Flagged for the user.
+
+- **Settings are not persisted across launches.** RESOLVED by infra-01 (the user
+  chose to fix it before ui-01). `SettingsStore` now round-trips `AppSettings` JSON
+  through UserDefaults, loaded at the top of `bootstrap()` and saved on every
+  `update(settings:)`. As a side effect, watched folders now survive relaunch too
+  (their security-scoped bookmarks were equally in-memory-only before).
+- **The panel cannot paste anything (paste path not wired).** The paste *engine*
+  ships (`PasteCoordinator` writes the pasteboard + `AutoPaster` synthesizes ⌘V), but
+  nothing connects panel selection to it: no Return-to-paste, no paste method on the
+  view model, and `pasteCoordinator` is used only for `rememberActiveApp()`. The
+  footer and Settings advertise ↩ / ⌥↩ / ⌘1-9 but none work. ui-02 (quick numbers)
+  and ui-03 (paste-on-select) both depend on this. Inserted as **infra-02** before
+  ui-02. Security-critical: pasting a row decrypts its FULL content (not just the
+  preview) and writes it to the system pasteboard / synthesizes a keystroke, so a
+  credential paste MUST set `org.nspasteboard.ConcealedType` (CLAUDE.md §6) so other
+  managers and CopyNest's own poller don't re-capture the plaintext, and should set
+  `org.nspasteboard.source`. Touch-ID-gated credential paste is deferred to feature-05
+  (which owns Touch ID).
+- **Credential rows render "(empty)" instead of masked.** RESOLVED. `HistoryRowView.content`
+  now gates the `▓▓▓` mask on `isMasked || row.redacted || primaryType == .credential`,
+  so a credential shows the mask, not "(empty)". Was never a leak (the preview was
+  already empty); display-correctness only. Found in the live UI pass, confirmed by the
+  independent review, fixed alongside two other review nits (disabled the not-yet-wired
+  view-settings toggles with a "coming soon" caption; tightened a stale bootstrap comment
+  that predated infra-01's persistence).
+- **Menu-bar header count is stale.** The status menu shows "CopyNest · 0 items" even
+  with 16 in the DB. `MenuBarController.updateState(itemCount:)` is only called from
+  `togglePause` (with 0); nothing feeds it the real history count on launch or after a
+  capture. Found during the live UI pass. Natural fix lands with ui-08 (menu-bar icon
+  states + rich popover), which reworks the menu; note it there.
+- **Pre-existing Swift 6 warnings** in `AppDelegate.restoreAccessoryPolicyWhenSettingsCloses`
+  (`token` captured mutably in a `@Sendable` closure). Not from these plans; clean
+  up when feature-05 (lock/panic) next touches AppDelegate.

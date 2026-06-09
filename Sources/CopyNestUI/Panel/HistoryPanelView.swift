@@ -5,16 +5,36 @@
 
 #if canImport(SwiftUI)
 import SwiftUI
+import AppKit
 import CopyNestCore
 
 public struct HistoryPanelView: View {
     @ObservedObject var viewModel: HistoryPanelViewModel
+    @State private var showViewOptions = false
+    @State private var keyMonitor: Any?
 
     public init(viewModel: HistoryPanelViewModel) {
         self.viewModel = viewModel
     }
 
     public var body: some View {
+        // One hosting view, two layouts over the same VM. The key monitor and
+        // onAppear/onDisappear live on the outer Group so they install once for the
+        // panel's lifetime and survive a strip↔full mode flip (a re-run on every flip
+        // would tear down and re-add the monitor).
+        Group {
+            switch viewModel.displayMode {
+            case .strip:
+                QuickStripView(viewModel: viewModel)
+            case .full:
+                fullBody
+            }
+        }
+        .onAppear { viewModel.onAppear(); installKeyMonitor() }
+        .onDisappear { removeKeyMonitor() }
+    }
+
+    private var fullBody: some View {
         VStack(spacing: 0) {
             searchHeader
             Divider()
@@ -29,7 +49,60 @@ public struct HistoryPanelView: View {
         }
         .frame(width: 520, height: 560)
         .background(.regularMaterial)
-        .onAppear { viewModel.onAppear() }
+    }
+
+    /// Local key monitor for the panel's own key events. ↩ pastes the selected row,
+    /// ⌥↩ pastes it as plain text. Scoped to `PanelWindow` so it never fires for the
+    /// Settings window, and installed once (guarded) for the panel's lifetime.
+    /// ui-02 extends this with the ⌘1-9 / bare-1-9 quick-number keys.
+    private func installKeyMonitor() {
+        guard keyMonitor == nil else { return }
+        keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            guard event.window is PanelWindow else { return event }
+            // Read the Sendable primitives off the event before hopping isolation; the
+            // non-Sendable NSEvent itself never crosses the MainActor boundary.
+            let flags = event.modifierFlags
+            let isOption = flags.contains(.option)
+
+            if event.keyCode == 53 { // Escape -> close the panel (advertised in Settings)
+                MainActor.assumeIsolated { viewModel.close() }
+                return nil
+            }
+
+            if event.keyCode == 36 { // Return -> paste selected; ⌥↩ -> plain text
+                MainActor.assumeIsolated { viewModel.pasteSelected(asPlainText: isOption) }
+                return nil
+            }
+
+            // Quick numbers: ⌘1-9 always; bare 1-9 only when search is empty (so a digit
+            // can still start a search). Both paste the Nth visible row.
+            if let digit = event.charactersIgnoringModifiers.flatMap({ Int($0) }), (1...9).contains(digit) {
+                let isCommand = flags.contains(.command)
+                let bare = flags.intersection([.command, .option, .control, .shift]).isEmpty
+                let handled = MainActor.assumeIsolated { () -> Bool in
+                    if isCommand {
+                        viewModel.pasteRow(at: digit - 1, asPlainText: isOption)
+                        return true
+                    }
+                    if bare && viewModel.searchText.isEmpty {
+                        // Bare digit carries no modifier, so always a full-format paste
+                        // (the plain-text variant is ⌥⌘-digit, handled above).
+                        viewModel.pasteRow(at: digit - 1, asPlainText: false)
+                        return true
+                    }
+                    return false
+                }
+                if handled { return nil }
+            }
+            return event
+        }
+    }
+
+    private func removeKeyMonitor() {
+        if let keyMonitor {
+            NSEvent.removeMonitor(keyMonitor)
+            self.keyMonitor = nil
+        }
     }
 
     private var searchHeader: some View {
@@ -42,15 +115,39 @@ public struct HistoryPanelView: View {
             Text("⌥⌘V")
                 .font(.system(size: 11, weight: .medium, design: .monospaced))
                 .foregroundStyle(.tertiary)
-            Button {
-                viewModel.close()
-            } label: {
-                Image(systemName: "xmark")
-            }
-            .buttonStyle(.borderless)
+            viewOptionsButton
+            closeButton
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
+    }
+
+    private var viewOptionsButton: some View {
+        Button { showViewOptions.toggle() } label: {
+            Image(systemName: "slider.horizontal.3")
+        }
+        .buttonStyle(.borderless)
+        .help("View options")
+        .popover(isPresented: $showViewOptions, arrowEdge: .top) {
+            viewOptionsPopover
+        }
+    }
+
+    private var closeButton: some View {
+        Button { viewModel.close() } label: {
+            Image(systemName: "xmark")
+        }
+        .buttonStyle(.borderless)
+    }
+
+    /// Same controls as the Settings View tab, writing through the view model so a
+    /// change here re-renders the panel immediately and propagates to the app.
+    private var viewOptionsPopover: some View {
+        Form {
+            ViewSettingsControls(settings: viewModel.settingsBinding)
+        }
+        .padding(12)
+        .frame(width: 280)
     }
 
     private var categoryPills: some View {
@@ -74,13 +171,28 @@ public struct HistoryPanelView: View {
     private var rowList: some View {
         ScrollView {
             LazyVStack(spacing: 0) {
-                ForEach(viewModel.rows) { row in
+                ForEach(Array(viewModel.rows.enumerated()), id: \.element.id) { index, row in
                     HistoryRowView(
                         row: row,
                         isSelected: viewModel.selectedID == row.id,
-                        isMasked: viewModel.isMaskedForRecording
+                        isMasked: viewModel.isMaskedForRecording,
+                        density: viewModel.settings.rowDensity,
+                        typeIndicator: viewModel.settings.typeIndicator,
+                        quickNumber: index < 9 ? index + 1 : nil,
+                        inlineActions: viewModel.settings.inlineActions,
+                        onPasteRow: { viewModel.pasteRow(id: row.id, asPlainText: false) },
+                        onPinRow: { viewModel.togglePin(rowID: row.id) },
+                        onDeleteRow: { viewModel.delete(rowID: row.id) }
                     )
-                    .onTapGesture { viewModel.select(row.id) }
+                    .onTapGesture {
+                        // A click on the row BODY: select today; paste-and-close only in
+                        // the paste-on-select + preview-off corner (ui-05 makes it
+                        // reachable). The inline buttons consume their own hits, so this
+                        // never fires for a Paste/Pin/Delete press.
+                        viewModel.tapAction() == .paste
+                            ? viewModel.pasteRow(id: row.id, asPlainText: false)
+                            : viewModel.select(row.id)
+                    }
                     .background(viewModel.selectedID == row.id ? Color.accentColor.opacity(0.12) : Color.clear)
                     Divider()
                 }
@@ -88,46 +200,24 @@ public struct HistoryPanelView: View {
         }
     }
 
+    // One-line footer (ui-02 minimal chrome): ↩ paste and ⌥↩ paste-as-text are now
+    // discoverable from the row hints, so the footer keeps just the count, the ⌘.
+    // actions affordance (wired in ui-07), the accessibility nudge, and sync status.
     private var footer: some View {
-        VStack(spacing: 4) {
-            HStack(spacing: 16) {
-                FooterHint(key: "↩", label: "paste")
-                FooterHint(key: "⌥↩", label: "paste as text")
-                FooterHint(key: "⌘P", label: "pin")
-                FooterHint(key: "⌫", label: "delete")
+        HStack(spacing: 10) {
+            Text("\(viewModel.rows.count) items · \(viewModel.totalBytesPretty)")
+            Text("⌘. actions").foregroundStyle(.tertiary)
+            Spacer()
+            if viewModel.showsAccessibilityHint {
+                Text("Enable one-key paste in Settings")
+                    .foregroundStyle(.orange)
             }
-            .font(.system(size: 11))
-            .foregroundStyle(.secondary)
-
-            HStack {
-                Text("\(viewModel.rows.count) items · \(viewModel.totalBytesPretty)")
-                Spacer()
-                if viewModel.showsAccessibilityHint {
-                    Text("Enable one-key paste in Settings")
-                        .foregroundStyle(.orange)
-                }
-                Text(viewModel.cloudStatusText)
-            }
-            .font(.system(size: 11))
-            .foregroundStyle(.tertiary)
+            Text(viewModel.cloudStatusText)
         }
+        .font(.system(size: 11))
+        .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-    }
-}
-
-private struct FooterHint: View {
-    let key: String
-    let label: String
-    var body: some View {
-        HStack(spacing: 4) {
-            Text(key)
-                .font(.system(size: 11, design: .monospaced))
-                .padding(.horizontal, 4)
-                .padding(.vertical, 1)
-                .background(Color.secondary.opacity(0.15), in: RoundedRectangle(cornerRadius: 3))
-            Text(label)
-        }
+        .padding(.vertical, 6)
     }
 }
 
