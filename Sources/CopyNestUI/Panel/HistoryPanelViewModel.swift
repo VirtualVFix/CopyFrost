@@ -10,10 +10,37 @@ import CopyNestCore
 
 @MainActor
 public final class HistoryPanelViewModel: ObservableObject {
+    /// Schedules one MainActor action at a wall-clock date and returns a cancellation
+    /// handle. Production wraps a sleeping Task (`systemExpiryScheduler`); tests inject
+    /// a spy that records the date and fires on command, so no test ever sleeps.
+    public typealias ExpiryReloadScheduler = @MainActor (
+        _ fireAt: Date,
+        _ action: @escaping @MainActor () async -> Void
+    ) -> AnyCancellable
+
     @Published public var searchText: String = ""
     @Published public var activeFilter: CategoryFilter = .all
     @Published public var rows: [HistoryRow] = []
-    @Published public var selectedID: UUID?
+    @Published public var selectedID: UUID? {
+        didSet {
+            // Skip no-op re-assignments (refilter re-affirming the same selection, a
+            // click on the already-selected row) so they don't close an open peek or
+            // restart an in-flight detail load.
+            guard oldValue != selectedID else { return }
+            // Arrowing or clicking away closes a peek: Space is an explicit reveal each
+            // time (the decided UX). One seam covers every selection writer.
+            peekedID = nil
+            refreshDetailForSelection()
+        }
+    }
+    /// The row whose in-list peek is open (pane-off Space surface), or nil. Always nil or
+    /// equal to `selectedID`: the `selectedID` didSet clears it on any real change, and
+    /// `togglePeek` only ever sets it to the current selection.
+    @Published public var peekedID: UUID?
+    /// The loaded detail for the pane (or the open peek). In-memory plaintext for a
+    /// non-secret row; nil when nothing is selected, the pane is off with no peek, or the
+    /// selected row went away. Every close/flip/expiry path nils it.
+    @Published public var detail: ItemDetail?
     @Published public var isMaskedForRecording: Bool = false
     @Published public var showsAccessibilityHint: Bool = false
     @Published public var cloudStatusText: String = "Synced"
@@ -33,10 +60,32 @@ public final class HistoryPanelViewModel: ObservableObject {
             if settings.quickStripMode != oldValue.quickStripMode {
                 displayMode = settings.quickStripMode ? .strip : .full
             }
+            // Live-apply the preview-pane toggle: the pane replaces (or removes) the peek
+            // surface, and the detail follows. Guarded on a real change so the
+            // update(settings:) push the app does on every settings write is a no-op
+            // unless the flag actually flipped.
+            if settings.previewPaneEnabled != oldValue.previewPaneEnabled {
+                peekedID = nil
+                refreshDetailForSelection()
+            }
         }
     }
 
     private let query: HistoryQuery
+    /// Clock seam. `reload()` passes this into `recent(now:)` so the expiry gate and
+    /// the schedule derivation read the same instant; tests move it without sleeping.
+    private let now: @MainActor () -> Date
+    private let scheduleReload: ExpiryReloadScheduler
+    /// The pending expiry reload, if any. Assigning a replacement (or nil) cancels the
+    /// previous schedule via AnyCancellable's release-cancels semantics, which is the
+    /// cancel-on-reschedule and cancel-on-hide rule in one mechanism.
+    private var expiryReloadHandle: AnyCancellable?
+    /// How far past the earliest expires_at the follow-up reload fires. The visibility
+    /// gate is `expires_at >= now` (fix-02's boundary rule), so a reload at exactly
+    /// expires_at would still see the row and re-schedule the same instant; landing
+    /// 0.1 s past the boundary hides it on the first fire. Well inside the light plan's
+    /// "within ~1 s" allowance. Internal so tests compute the expected date.
+    static let expiryReloadSlack: TimeInterval = 0.1
     private let onClose: () -> Void
     /// Propagates a popover edit back to the app's single source of truth (persist +
     /// fan out). Defaulted to a no-op so tests can build a view model without it.
@@ -52,10 +101,28 @@ public final class HistoryPanelViewModel: ObservableObject {
     private let onDelete: (UUID) -> Void
     private var cancellables: Set<AnyCancellable> = []
     private var allRows: [HistoryRow] = []
+    /// In-flight detail load. Internal, not private, so tests `await detailTask?.value`
+    /// for determinism instead of sleeping (the fix-03 rule: no sleeps, no timeouts).
+    var detailTask: Task<Void, Never>?
+    private let searchIndex: SearchIndexing?
+    /// The search-matched superset of `rows` (category filter not yet applied);
+    /// `count(for:)` reads it so the pills show live per-category counts of the
+    /// MATCHED set while searching. Equal to allRows when the search is empty.
+    private var searchMatchedRows: [HistoryRow] = []
+    /// In-flight index query. Internal, not private, so tests `await searchTask?.value`
+    /// for determinism instead of sleeping (the fix-03 rule: no sleeps, no timeouts).
+    var searchTask: Task<Void, Never>?
 
+    /// `now` and `scheduleReload` are a pair: production uses the real clock for both
+    /// (`{ Date() }` + `systemExpiryScheduler`), tests inject both (a mutable clock + a
+    /// scheduler spy). Never inject one without the other, or the schedule date and the
+    /// expiry gate read different clocks.
     public init(
         query: HistoryQuery,
         settings: AppSettings = .default,
+        now: @escaping @MainActor () -> Date = { Date() },
+        scheduleReload: @escaping ExpiryReloadScheduler = HistoryPanelViewModel.systemExpiryScheduler,
+        searchIndex: SearchIndexing? = nil,
         onClose: @escaping () -> Void = {},
         onSettingsChange: @escaping (AppSettings) -> Void = { _ in },
         onPaste: @escaping (UUID, Bool) -> Void = { _, _ in },
@@ -64,14 +131,21 @@ public final class HistoryPanelViewModel: ObservableObject {
     ) {
         self.query = query
         self.settings = settings
+        self.now = now
+        self.scheduleReload = scheduleReload
+        self.searchIndex = searchIndex
         self.onClose = onClose
         self.onSettingsChange = onSettingsChange
         self.onPaste = onPaste
         self.onPin = onPin
         self.onDelete = onDelete
+        // Use the values the publishers deliver, never self.searchText / self.activeFilter.
+        // @Published fires in willSet, so reading the property back here returns the OLD
+        // value and the list lags one change behind (the category-pill "needs two clicks"
+        // bug). searchText hid it only because its debounce defers the read past willSet.
         Publishers.CombineLatest($searchText.debounce(for: .milliseconds(120), scheduler: RunLoop.main),
                                  $activeFilter)
-            .sink { [weak self] _, _ in self?.refilter() }
+            .sink { [weak self] search, filter in self?.refilter(searchText: search, filter: filter) }
             .store(in: &cancellables)
     }
 
@@ -153,6 +227,18 @@ public final class HistoryPanelViewModel: ObservableObject {
         (settings.pasteOnSelect && !settings.previewPaneEnabled) ? .paste : .select
     }
 
+    /// Reflect the outcome of an auto-paste attempt in the one-key-paste hint. `.notPermitted`
+    /// (Accessibility missing) turns the hint on so the user learns why nothing pasted; a
+    /// `.posted` success clears it. `.disabled` (auto-paste off) and `.eventCreationFailed`
+    /// leave the hint as-is: neither is an Accessibility-grant problem.
+    public func notePasteResult(_ result: AutoPasteResult) {
+        switch result {
+        case .notPermitted: showsAccessibilityHint = true
+        case .posted: showsAccessibilityHint = false
+        case .disabled, .eventCreationFailed: break
+        }
+    }
+
     public func onAppear() {
         Task { await reload() }
     }
@@ -161,13 +247,77 @@ public final class HistoryPanelViewModel: ObservableObject {
         selectedID = id
     }
 
+    /// Space. Peek is the pane-off surface: with the pane on, the detail is already
+    /// visible, so this is a no-op. Opening loads the detail; closing drops it (no
+    /// plaintext lingers in the published value behind a closed peek).
+    public func togglePeek() {
+        guard !settings.previewPaneEnabled else { return }
+        if let id = peekedID, id == selectedID {
+            peekedID = nil
+            clearDetail()
+            return
+        }
+        guard let id = selectedID else { return }   // empty list -> no-op
+        peekedID = id
+        loadDetail(for: id)
+    }
+
+    /// Drop any loaded detail and cancel an in-flight load, so no decrypted text sits in a
+    /// published property nothing renders. Does NOT touch `peekedID`: the seam and
+    /// `togglePeek` own that flag and clear it before they get here.
+    private func clearDetail() {
+        detailTask?.cancel()
+        detail = nil
+    }
+
+    /// Pane on: (re)load the detail for the current selection. Pane off (and no peek,
+    /// which the callers guarantee): drop it.
+    private func refreshDetailForSelection() {
+        guard settings.previewPaneEnabled, let id = selectedID else {
+            clearDetail()
+            return
+        }
+        loadDetail(for: id)
+    }
+
+    func loadDetail(for id: UUID) {
+        detailTask?.cancel()
+        detailTask = Task { [weak self] in
+            guard let self else { return }
+            // Same injected clock as reload() -> recent(now:), so the expiry gate and
+            // the schedule derivation can never disagree about "now" (fix-03 rule).
+            let loaded = try? await self.query.fullPreview(for: id, now: self.now())
+            // Discard a stale result: the selection may have moved while the actor read
+            // ran. Without this, a slow load for row A could land after the user arrowed
+            // to row B and show A's content under B's highlight.
+            guard !Task.isCancelled, self.selectedID == id else { return }
+            self.detail = loaded
+        }
+    }
+
+    /// Move the selection by `offset` within the currently navigable rows, clamped to the
+    /// ends (no wrap). The navigable set follows the layout: the full list navigates all
+    /// `rows`, the strip navigates only its visible cells (`stripRows`, the first ≤9) so the
+    /// selection can't run off into rows the strip doesn't render. No-op on an empty set;
+    /// lands on the first item when nothing is selected yet. Pure → unit-tested.
+    public func moveSelection(by offset: Int) {
+        let navigable = displayMode == .strip ? stripRows : rows
+        guard !navigable.isEmpty else { return }
+        guard let current = navigable.firstIndex(where: { $0.id == selectedID }) else {
+            selectedID = navigable.first?.id
+            return
+        }
+        let target = min(max(current + offset, 0), navigable.count - 1)
+        selectedID = navigable[target].id
+    }
+
     public func close() {
         onClose()
     }
 
     public func count(for filter: CategoryFilter) -> Int {
-        guard let mapped = filter.primaryType else { return allRows.count }
-        return allRows.filter { $0.primaryType == mapped }.count
+        guard let mapped = filter.primaryType else { return searchMatchedRows.count }
+        return searchMatchedRows.filter { $0.primaryType == mapped }.count
     }
 
     public var totalBytesPretty: String {
@@ -177,25 +327,118 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     public func reload() async {
         do {
-            allRows = try await query.recent(limit: 500)
+            allRows = try await query.recent(limit: 500, now: now())
             refilter()
         } catch {
             allRows = []
             rows = []
         }
+        scheduleExpiryReload()
     }
 
-    private func refilter() {
-        var working = allRows
-        if let type = activeFilter.primaryType {
-            working = working.filter { $0.primaryType == type }
+    /// After every reload: cancel any pending expiry reload and re-derive ONE follow-up
+    /// at the earliest expires_at among the loaded UNPINNED rows. Pinned rows survive
+    /// TTL by design (ui-03/fix-02) and never drive a schedule; nothing is scheduled
+    /// when no unpinned row carries a TTL. Derived from allRows, not the filtered rows:
+    /// a filtered-out row still feeds the category-pill counts (`count(for:)`), so its
+    /// expiry also wants a reload.
+    private func scheduleExpiryReload() {
+        expiryReloadHandle = nil // cancel-on-reschedule
+        guard let earliest = allRows.filter({ !$0.pinned }).compactMap(\.expiresAt).min()
+        else { return }
+        expiryReloadHandle = scheduleReload(earliest.addingTimeInterval(Self.expiryReloadSlack)) { [weak self] in
+            // The query gate does the hiding; this only re-runs it. reload() then
+            // re-derives the NEXT earliest expiry, so a panel left open walks each
+            // TTL boundary with exactly one pending schedule at a time.
+            await self?.reload()
         }
-        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        if !needle.isEmpty {
-            working = working.filter { row in
-                row.preview.lowercased().contains(needle)
-                || (row.sourceAppName?.lowercased().contains(needle) ?? false)
+    }
+
+    /// The app calls this when the panel window hides. Cancels the pending expiry
+    /// reload so no timer survives a hidden panel; the next open's onAppear -> reload
+    /// re-derives it from fresh rows. Idempotent. `searchTask` is deliberately NOT
+    /// cancelled here: a search finishing against a hidden panel only writes VM state
+    /// nothing renders, and the next open refilters anyway (same rationale as the
+    /// fix-03 fire race).
+    public func panelDidHide() {
+        expiryReloadHandle = nil
+    }
+
+    /// Production scheduler: one cancellable Task that sleeps until `fireAt`, then runs
+    /// the action on the MainActor. Cancellation (re-schedule or panel hide) aborts the
+    /// sleep via CancellationError; a cancel that lands between sleep-end and the action
+    /// is caught by the isCancelled check.
+    @MainActor
+    public static func systemExpiryScheduler(
+        fireAt: Date,
+        action: @escaping @MainActor () async -> Void
+    ) -> AnyCancellable {
+        let task = Task { @MainActor in
+            let interval = fireAt.timeIntervalSinceNow
+            if interval > 0 {
+                do { try await Task.sleep(for: .seconds(interval)) } catch { return }
             }
+            guard !Task.isCancelled else { return }
+            await action()
+        }
+        return AnyCancellable { task.cancel() }
+    }
+
+    /// Called from `reload()` (async, so the properties have settled) and from the
+    /// Combine sink (which passes the delivered values to dodge the willSet staleness).
+    private func refilter() {
+        refilter(searchText: searchText, filter: activeFilter)
+    }
+
+    /// Internal (not private) as the test seam that bypasses the 120 ms debounce;
+    /// production callers (the Combine sink and `reload()`) still funnel through it.
+    /// The empty needle applies synchronously (the common case, and the path the
+    /// pill-on-empty-search test asserts immediately); a non-empty needle with a
+    /// wired index runs the trigram query in a cancellable `searchTask`.
+    func refilter(searchText: String, filter: CategoryFilter) {
+        searchTask?.cancel()
+        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+        guard !needle.isEmpty else {
+            apply(matched: allRows, filter: filter)   // synchronous, exactly today
+            return
+        }
+        guard let searchIndex else {
+            // No index wired (tests, or a future caller): today's behavior, synchronous.
+            apply(matched: allRows.filter { Self.rowMatches($0, needle: needle, contentIDs: nil) },
+                  filter: filter)
+            return
+        }
+        searchTask = Task { [weak self] in
+            // nil = unavailable or unqualified needle -> the fallback predicate below.
+            let ids = await searchIndex.matchingIDs(for: needle)
+            guard let self, !Task.isCancelled else { return }
+            self.apply(matched: self.allRows.filter { Self.rowMatches($0, needle: needle, contentIDs: ids) },
+                       filter: filter)
+        }
+    }
+
+    /// THE search predicate, pure and unit-tested. Content half: the FTS id set when
+    /// the index answered (it can only narrow allRows, never add to it: a row absent
+    /// from the gated recent(now:) result is not here to be matched); otherwise
+    /// today's preview substring. Metadata half (the union): the source-app name,
+    /// exactly the scope the rendered list already shows for every row, masked rows
+    /// included. `needle` is pre-trimmed and lowercased.
+    static func rowMatches(_ row: HistoryRow, needle: String, contentIDs: Set<UUID>?) -> Bool {
+        if let contentIDs {
+            if contentIDs.contains(row.id) { return true }
+        } else if row.preview.lowercased().contains(needle) {
+            return true
+        }
+        return row.sourceAppName?.lowercased().contains(needle) ?? false
+    }
+
+    /// The single place `rows`, the matched superset, and the selection fallback are
+    /// written, for both the sync and async paths (so they cannot drift).
+    private func apply(matched: [HistoryRow], filter: CategoryFilter) {
+        searchMatchedRows = matched
+        var working = matched
+        if let type = filter.primaryType {
+            working = working.filter { $0.primaryType == type }
         }
         rows = working
         // Keep a valid selection: if the previously selected row was filtered out
@@ -236,6 +479,40 @@ public func maskedDisplay(for row: HistoryRow, isMasked: Bool) -> RowDisplayText
         return .masked(count: min(28, max(8, row.preview.count)))
     }
     return .text(row.preview.isEmpty ? "(empty)" : row.preview)
+}
+
+/// The detail counterpart of `maskedDisplay`: one routing for the pane and the peek,
+/// so neither can leak with its own `if`. A masked body (the Core gate fired before
+/// decrypt, so there is no content here at all) or recording-masked mode renders blocks.
+/// The count is a CONSTANT: the detail must not leak any length signal for a secret (the
+/// row clamps on its snippet; the detail has none to clamp on).
+public func detailDisplay(for detail: ItemDetail, isMasked: Bool) -> RowDisplayText {
+    if isMasked { return .masked(count: 12) }
+    switch detail.body {
+    case .masked: return .masked(count: 12)
+    case .text(let text): return .text(text.isEmpty ? "(empty)" : text)
+    }
+}
+
+/// In-preview match highlighting (feature-03 v1). Bolds and tints each
+/// case-insensitive occurrence of each whitespace-separated search term inside a
+/// preview string. Callers pass text from maskedDisplay's .text branch ONLY; the
+/// .masked branch never reaches here, so highlighting cannot leak a secret or its
+/// length. Case-insensitive but diacritic-SENSITIVE, matching what the trigram
+/// index folds, so the highlight never claims a match the index would not make.
+public func highlightedPreview(_ text: String, needle: String) -> AttributedString {
+    var attributed = AttributedString(text)
+    for term in needle.split(whereSeparator: \.isWhitespace).map(String.init) {
+        var searchRange = text.startIndex..<text.endIndex
+        while let found = text.range(of: term, options: .caseInsensitive, range: searchRange) {
+            if let attrRange = Range(found, in: attributed) {
+                attributed[attrRange].inlinePresentationIntent = .stronglyEmphasized
+                attributed[attrRange].foregroundColor = .accentColor
+            }
+            searchRange = found.upperBound..<text.endIndex
+        }
+    }
+    return attributed
 }
 
 public enum CategoryFilter: String, CaseIterable, Identifiable {

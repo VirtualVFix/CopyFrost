@@ -89,6 +89,47 @@ final class HistoryPanelViewModelTests: XCTestCase {
         return item.id
     }
 
+    /// Inserts an image item so a filter test has a non-text `primaryType` to select.
+    @discardableResult
+    private func insertImageItem(
+        into store: ClipStore,
+        crypto: CryptoBox
+    ) async throws -> UUID {
+        let bytes = Data((0..<16).map { _ in UInt8.random(in: .min ... .max) })
+        let item = ClipItem(
+            contentRefs: [ContentRef(uti: PasteboardUTI.png, storage: .inline(bytes), byteSize: bytes.count)],
+            primaryType: .image,
+            byteSize: bytes.count,
+            contentHash: Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }),
+            encryption: EncryptionMetadata(keyID: crypto.keyID)
+        )
+        try await store.insert(item)
+        return item.id
+    }
+
+    // Regression: a single category-pill click must apply the filter on the FIRST click,
+    // not lag one behind. The bug was that the CombineLatest sink re-read self.activeFilter,
+    // which @Published updates in willSet AFTER the publisher fires, so refilter saw the
+    // previous value. searchText escaped it only because its .debounce defers the read.
+    func testCategoryFilterAppliesOnFirstChange() async throws {
+        let (vm, store, _, crypto) = try makeViewModelWithStore()
+        try await insertTextItem("a note", into: store, crypto: crypto)
+        try await insertImageItem(into: store, crypto: crypto)
+        await vm.reload()
+        XCTAssertEqual(vm.rows.count, 2)
+
+        // Prime the CombineLatest pipeline the way an open panel is: let the debounced
+        // searchText emit its initial "" (RunLoop.main) while the filter is still .all.
+        try await Task.sleep(nanoseconds: 250_000_000)
+        XCTAssertEqual(vm.rows.count, 2, "priming with the .all filter keeps both rows")
+
+        // One pill click.
+        vm.activeFilter = .image
+
+        XCTAssertEqual(vm.rows.count, 1, "filter must apply on the first change, not lag a click")
+        XCTAssertEqual(vm.rows.first?.primaryType, .image)
+    }
+
     // setSettings is what the panel's view-options popover calls. It must update the
     // published value (so the open panel re-renders) AND propagate to the app (so the
     // change persists and the Settings window reflects it) -- the "stay in sync" contract.
@@ -174,6 +215,67 @@ final class HistoryPanelViewModelTests: XCTestCase {
         vm.pasteRow(at: 5, asPlainText: false)
 
         XCTAssertFalse(fired)
+    }
+
+    // MARK: - Arrow-key selection navigation
+
+    func testMoveSelectionDownAdvancesAndClampsAtLast() throws {
+        let vm = try makeViewModel()
+        let r0 = makeRow(); let r1 = makeRow()
+        vm.rows = [r0, r1]
+        vm.selectedID = r0.id
+
+        vm.moveSelection(by: 1)
+        XCTAssertEqual(vm.selectedID, r1.id)
+
+        vm.moveSelection(by: 1) // already last -> clamp, no wrap
+        XCTAssertEqual(vm.selectedID, r1.id)
+    }
+
+    func testMoveSelectionUpRetreatsAndClampsAtFirst() throws {
+        let vm = try makeViewModel()
+        let r0 = makeRow(); let r1 = makeRow()
+        vm.rows = [r0, r1]
+        vm.selectedID = r1.id
+
+        vm.moveSelection(by: -1)
+        XCTAssertEqual(vm.selectedID, r0.id)
+
+        vm.moveSelection(by: -1) // already first -> clamp, no wrap
+        XCTAssertEqual(vm.selectedID, r0.id)
+    }
+
+    func testMoveSelectionWithNoSelectionLandsOnFirst() throws {
+        let vm = try makeViewModel()
+        let r0 = makeRow(); let r1 = makeRow()
+        vm.rows = [r0, r1]
+        vm.selectedID = nil
+
+        vm.moveSelection(by: 1)
+        XCTAssertEqual(vm.selectedID, r0.id)
+    }
+
+    func testMoveSelectionOnEmptyListIsNoOp() throws {
+        let vm = try makeViewModel()
+        vm.rows = []
+        vm.selectedID = nil
+
+        vm.moveSelection(by: 1)
+        XCTAssertNil(vm.selectedID)
+    }
+
+    func testMoveSelectionInStripClampsToVisibleCells() throws {
+        let vm = try makeViewModel()
+        let rows = (0..<12).map { _ in makeRow() }
+        vm.rows = rows
+        vm.displayMode = .strip
+        vm.selectedID = rows.first?.id
+
+        // The strip shows only the first `cellCount` rows; navigation must not run past them
+        // into rows the strip doesn't render.
+        for _ in 0..<20 { vm.moveSelection(by: 1) }
+
+        XCTAssertEqual(vm.selectedID, rows[QuickStripView.cellCount - 1].id)
     }
 
     // MARK: - ui-03: inline actions + paste-on-select
@@ -483,6 +585,204 @@ final class HistoryPanelViewModelTests: XCTestCase {
 
         let short = makeRow(primaryType: .credential, preview: "ab")
         XCTAssertEqual(maskedDisplay(for: short, isMasked: false), .masked(count: 8))
+    }
+
+    // MARK: - Auto-paste result -> Accessibility hint
+
+    func testNotPermittedTurnsOnAccessibilityHint() throws {
+        let vm = try makeViewModel()
+        vm.showsAccessibilityHint = false
+        vm.notePasteResult(.notPermitted)
+        XCTAssertTrue(vm.showsAccessibilityHint, "a missing Accessibility grant must surface the hint")
+    }
+
+    func testPostedClearsAccessibilityHint() throws {
+        let vm = try makeViewModel()
+        vm.showsAccessibilityHint = true
+        vm.notePasteResult(.posted)
+        XCTAssertFalse(vm.showsAccessibilityHint)
+    }
+
+    func testDisabledLeavesAccessibilityHintUnchanged() throws {
+        let vm = try makeViewModel()
+        vm.showsAccessibilityHint = true
+        vm.notePasteResult(.disabled)
+        XCTAssertTrue(vm.showsAccessibilityHint, "auto-paste being off is not an Accessibility problem")
+    }
+
+    // MARK: - ui-05: Space peek + the selectedID didSet seam
+
+    private func paneOff(_ settings: AppSettings = .default) -> AppSettings {
+        var s = settings
+        s.previewPaneEnabled = false
+        return s
+    }
+
+    private func paneOn(_ settings: AppSettings = .default) -> AppSettings {
+        var s = settings
+        s.previewPaneEnabled = true
+        return s
+    }
+
+    // 1. Space peeks the selected row; Space again closes it and drops the detail (no
+    // plaintext lingers behind a closed peek).
+    func testTogglePeekOpensThenClosesOnSelected() throws {
+        let vm = try makeViewModel(settings: paneOff())
+        let a = makeRow(); let b = makeRow()
+        vm.rows = [a, b]
+        vm.select(b.id)
+
+        vm.togglePeek()
+        XCTAssertEqual(vm.peekedID, b.id, "Space peeks the selected row")
+
+        vm.togglePeek()
+        XCTAssertNil(vm.peekedID, "Space again closes the peek")
+        XCTAssertNil(vm.detail, "closing the peek drops the detail so no plaintext lingers")
+    }
+
+    // 2. Space on an empty list (no selection) does nothing.
+    func testTogglePeekIsNoOpWithoutSelection() throws {
+        let vm = try makeViewModel(settings: paneOff())
+        vm.rows = []
+        vm.selectedID = nil
+
+        vm.togglePeek()
+        XCTAssertNil(vm.peekedID, "no selection -> no peek")
+    }
+
+    // 3. Peek is the pane-OFF surface: with the pane on the detail is already visible,
+    // so Space is a no-op (it must never open a second surface).
+    func testTogglePeekIsNoOpWhenPaneIsOn() throws {
+        let vm = try makeViewModel(settings: paneOn())
+        let b = makeRow()
+        vm.rows = [b]
+        vm.select(b.id)
+
+        vm.togglePeek()
+        XCTAssertNil(vm.peekedID, "the pane is on; Space must not open a peek")
+    }
+
+    // 4. Arrowing away clears an open peek (the explicit-reveal UX: Space reveals each
+    // time). The clear lives in the selectedID didSet, which covers the arrow writer.
+    func testMoveSelectionClearsPeek() throws {
+        let vm = try makeViewModel(settings: paneOff())
+        let a = makeRow(); let b = makeRow()
+        vm.rows = [a, b]
+        vm.select(a.id)
+        vm.togglePeek()
+        XCTAssertEqual(vm.peekedID, a.id)
+
+        vm.moveSelection(by: 1)
+        XCTAssertNil(vm.peekedID, "arrowing to another row clears the peek")
+    }
+
+    // 5. The click path clears the peek too: the didSet seam covers EVERY selection
+    // writer, not just the arrow one.
+    func testSelectDifferentRowClearsPeek() throws {
+        let vm = try makeViewModel(settings: paneOff())
+        let b = makeRow(); let c = makeRow()
+        vm.rows = [b, c]
+        vm.select(b.id)
+        vm.togglePeek()
+        XCTAssertEqual(vm.peekedID, b.id)
+
+        vm.select(c.id)
+        XCTAssertNil(vm.peekedID, "clicking another row clears the peek")
+    }
+
+    // 6. The `oldValue != selectedID` guard: re-selecting the already-selected row is a
+    // no-op that must NOT close an open peek (or restart an in-flight load).
+    func testReselectingSameRowKeepsPeek() throws {
+        let vm = try makeViewModel(settings: paneOff())
+        let b = makeRow()
+        vm.rows = [b]
+        vm.select(b.id)
+        vm.togglePeek()
+        XCTAssertEqual(vm.peekedID, b.id)
+
+        vm.select(b.id) // same id -> didSet early-returns
+        XCTAssertEqual(vm.peekedID, b.id, "a no-op re-selection must not close the peek")
+    }
+
+    // 7. Pane on: a selection change re-targets the detail load to the new row (the
+    // didSet -> refreshDetailForSelection -> loadDetail seam). Store-backed so a real
+    // fullPreview runs; awaited via the internal detailTask handle (no sleeps).
+    func testSelectionChangeLoadsDetailForNewSelection() async throws {
+        let (vm, store, _, crypto) = try makeViewModelWithStore(settings: paneOn())
+        let id = try await insertTextItem("detail body", into: store, crypto: crypto)
+        await vm.reload()
+
+        vm.select(id)
+        await vm.detailTask?.value
+
+        XCTAssertEqual(vm.detail?.id, id, "the detail re-targets to the newly selected row")
+        XCTAssertEqual(vm.detail?.body, .text("detail body"))
+    }
+
+    // 8. A slow load for A must never publish under B: selecting A then immediately B and
+    // awaiting both leaves the detail on B (the stale-result discard via selectedID == id).
+    func testStaleDetailResultIsDiscarded() async throws {
+        let (vm, store, _, crypto) = try makeViewModelWithStore(settings: paneOn())
+        let a = try await insertTextItem("aaa", into: store, crypto: crypto)
+        let b = try await insertTextItem("bbb", into: store, crypto: crypto)
+        await vm.reload()
+
+        vm.select(a)
+        let firstTask = vm.detailTask
+        vm.select(b)
+        await firstTask?.value        // the A load (cancelled, must not publish)
+        await vm.detailTask?.value    // the B load (the live one)
+
+        XCTAssertEqual(vm.detail?.id, b, "the live selection's detail wins")
+        XCTAssertNotEqual(vm.detail?.id, a, "a stale A result must never publish under B")
+    }
+
+    // 9. Settings flip: turning the pane OFF clears the detail and any peek; turning it
+    // back ON reloads the detail for the current selection (the settings didSet branch).
+    func testPaneFlipOffClearsDetailAndPeek() async throws {
+        let (vm, store, _, crypto) = try makeViewModelWithStore(settings: paneOn())
+        let id = try await insertTextItem("body text", into: store, crypto: crypto)
+        await vm.reload()
+        vm.select(id)
+        await vm.detailTask?.value
+        XCTAssertEqual(vm.detail?.id, id, "precondition: the detail is loaded with the pane on")
+
+        vm.settings = paneOff(vm.settings)
+        XCTAssertNil(vm.detail, "flipping the pane off clears the detail")
+        XCTAssertNil(vm.peekedID, "flipping the pane off clears any peek")
+
+        vm.settings = paneOn(vm.settings)
+        await vm.detailTask?.value
+        XCTAssertEqual(vm.detail?.id, vm.selectedID, "flipping the pane back on reloads the detail")
+    }
+
+    // MARK: - ui-05: detailDisplay (the pane/peek mask shim, security-critical)
+
+    private func detail(body: ItemDetail.Body) -> ItemDetail {
+        ItemDetail(
+            id: UUID(), body: body, formats: [], sourceAppName: nil, sourceBundleID: nil,
+            capturedAt: Date(), expiresAt: nil, byteSize: 0
+        )
+    }
+
+    // 10. A masked body renders blocks with the CONSTANT count 12 (no length signal),
+    // never text -- defense in depth on top of the Core gate that already dropped content.
+    func testDetailDisplayMasksCredentialDetail() {
+        let d = detail(body: .masked)
+        XCTAssertEqual(detailDisplay(for: d, isMasked: false), .masked(count: 12))
+    }
+
+    // 11. Recording-masked mode masks the pane body regardless of type (the on-air guard).
+    func testDetailDisplayMasksWhenRecording() {
+        let d = detail(body: .text("plain"))
+        XCTAssertEqual(detailDisplay(for: d, isMasked: true), .masked(count: 12), "recording masks even a plain body")
+    }
+
+    // 12. No over-masking: a non-secret body shows its full text (newlines kept), and an
+    // empty body renders the "(empty)" marker.
+    func testDetailDisplayShowsTextOtherwise() {
+        XCTAssertEqual(detailDisplay(for: detail(body: .text("a\nb")), isMasked: false), .text("a\nb"), "newlines preserved")
+        XCTAssertEqual(detailDisplay(for: detail(body: .text("")), isMasked: false), .text("(empty)"), "empty body -> marker")
     }
 }
 #endif

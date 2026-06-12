@@ -125,6 +125,41 @@ public final class ClipStore: ClipStoring {
         }
     }
 
+    public func attachOCRText(itemID: UUID, text: String, now: Date = Date()) async throws -> Bool {
+        try await dbQueue.write { db in
+            // Fifth notExpiredCondition carrier: OCR completes after capture, so the row
+            // may have been purged, evicted, deleted, or expired meanwhile. A dead row
+            // gets no new ciphertext.
+            let alive = try Bool.fetchOne(
+                db,
+                sql: "SELECT EXISTS(SELECT 1 FROM items WHERE id = ? AND \(HistoryQuery.notExpiredCondition))",
+                arguments: [itemID.uuidString, now.timeIntervalSince1970]
+            ) ?? false
+            guard alive else { return false }
+
+            let plaintext = Data(text.utf8)
+            // Same AAD discipline as insert(): id + uti, byte-for-byte, or open() throws.
+            let aad = Data(itemID.uuidString.utf8) + Data(PasteboardUTI.ocrText.utf8)
+            let sealed = try self.crypto.seal(plaintext, aad: aad)
+            // OR REPLACE on the (item_id, uti) PK: a re-attach (shouldn't happen in v1,
+            // but the task is fire-and-forget) replaces rather than crashing on a
+            // constraint violation. items.byte_size is deliberately NOT updated: it
+            // records what the user copied; this row carries its own byte_size.
+            try db.execute(sql: """
+                INSERT OR REPLACE INTO payloads (item_id, uti, byte_size, ciphertext, blob_path, nonce, tag)
+                VALUES (?, ?, ?, ?, NULL, ?, ?)
+                """, arguments: [
+                    itemID.uuidString,
+                    PasteboardUTI.ocrText,
+                    plaintext.count,
+                    sealed.ciphertext,
+                    sealed.nonce,
+                    sealed.tag
+                ])
+            return true
+        }
+    }
+
     public func recentHash() async -> Data? {
         try? await dbQueue.read { db in
             try Data.fetchOne(db, sql: "SELECT content_hash FROM items ORDER BY captured_at DESC LIMIT 1")
@@ -140,31 +175,53 @@ public final class ClipStore: ClipStoring {
         }
     }
 
-    public func enforceCapacity(maxItems: Int) async throws {
+    /// Returns the ids it evicted so the caller can drop them from the in-memory
+    /// search index (feature-03). SELECT-then-DELETE inside the one write transaction:
+    /// same snapshot, no race; RETURNING was skipped to dodge SQLite-version sensitivity.
+    @discardableResult
+    public func enforceCapacity(maxItems: Int) async throws -> [UUID] {
         try await dbQueue.write { db in
             let unpinnedCount = try Int.fetchOne(
                 db, sql: "SELECT COUNT(*) FROM items WHERE pinned = 0"
             ) ?? 0
-            guard unpinnedCount > maxItems else { return }
-            let toEvict = unpinnedCount - maxItems
-            try db.execute(sql: """
-                DELETE FROM items WHERE id IN (
-                  SELECT id FROM items WHERE pinned = 0
-                  ORDER BY captured_at ASC LIMIT ?
-                )
-                """, arguments: [toEvict])
+            guard unpinnedCount > maxItems else { return [] }
+            let ids = try String.fetchAll(
+                db,
+                sql: "SELECT id FROM items WHERE pinned = 0 ORDER BY captured_at ASC LIMIT ?",
+                arguments: [unpinnedCount - maxItems]
+            )
+            return try Self.deleteItems(ids: ids, in: db)
         }
     }
 
-    public func purgeExpired(now: Date = Date()) async throws {
+    /// Returns the ids it purged so the caller can drop them from the in-memory
+    /// search index (feature-03). SELECT-then-DELETE inside the one write transaction.
+    @discardableResult
+    public func purgeExpired(now: Date = Date()) async throws -> [UUID] {
         try await dbQueue.write { db in
-            try db.execute(
-                sql: "DELETE FROM items WHERE pinned = 0 AND expires_at IS NOT NULL AND expires_at < ?",
+            let ids = try String.fetchAll(
+                db,
+                sql: "SELECT id FROM items WHERE pinned = 0 AND expires_at IS NOT NULL AND expires_at < ?",
                 arguments: [now.timeIntervalSince1970]
             )
+            return try Self.deleteItems(ids: ids, in: db)
         }
     }
 
+    /// Deletes the given item ids in one IN-clause statement and returns them parsed
+    /// back to UUIDs (the form callers forward to the search index). Shared by the
+    /// purge and capacity paths; runs inside the caller's existing write transaction.
+    private static func deleteItems(ids: [String], in db: Database) throws -> [UUID] {
+        guard !ids.isEmpty else { return [] }
+        try db.execute(
+            sql: "DELETE FROM items WHERE id IN (\(ids.map { _ in "?" }.joined(separator: ",")))",
+            arguments: StatementArguments(ids)
+        )
+        return ids.compactMap(UUID.init(uuidString:))
+    }
+
+    /// No call sites today (Clear History is not yet wired). Whichever plan wires it
+    /// must also wipe or prune the in-memory search index for the rows it deletes.
     public func deleteAll(preservePinned: Bool) async throws {
         try await dbQueue.write { db in
             if preservePinned {

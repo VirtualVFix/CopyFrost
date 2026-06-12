@@ -43,12 +43,31 @@ public struct HistoryPanelView: View {
             if viewModel.isMaskedForRecording {
                 MaskedRecordingBanner()
             }
-            rowList
+            listArea
             Divider()
             footer
         }
-        .frame(width: 520, height: 560)
+        // The window width is the single-source pair (ui-06): full alone, or full + the
+        // pane. The hosted frame and the AppKit window size read the same constants.
+        .frame(width: paneOn ? QuickStripView.fullWithPaneSize.width : QuickStripView.fullSize.width,
+               height: QuickStripView.fullSize.height)
         .background(.regularMaterial)
+    }
+
+    private var paneOn: Bool { viewModel.settings.previewPaneEnabled }
+
+    /// Pane on: the list and the detail pane side by side. Pane off: the list alone (the
+    /// peek renders inline inside `rowList`).
+    @ViewBuilder private var listArea: some View {
+        if paneOn {
+            HStack(spacing: 0) {
+                rowList
+                Divider()
+                DetailPaneView(detail: viewModel.detail, isMaskedForRecording: viewModel.isMaskedForRecording)
+            }
+        } else {
+            rowList
+        }
     }
 
     /// Local key monitor for the panel's own key events. ↩ pastes the selected row,
@@ -72,6 +91,26 @@ public struct HistoryPanelView: View {
             if event.keyCode == 36 { // Return -> paste selected; ⌥↩ -> plain text
                 MainActor.assumeIsolated { viewModel.pasteSelected(asPlainText: isOption) }
                 return nil
+            }
+
+            // Arrow navigation, axis matched to the layout: ↑/↓ in the full list, ←/→ in the
+            // quick strip (ArrowNavigation maps the keycode per mode; nil = not our axis).
+            let navigated = MainActor.assumeIsolated { () -> Bool in
+                guard let offset = ArrowNavigation.selectionOffset(keyCode: event.keyCode, mode: viewModel.displayMode)
+                else { return false }
+                viewModel.moveSelection(by: offset)
+                return true
+            }
+            if navigated { return nil }
+
+            if event.keyCode == 49 { // Space -> peek; never steals a space mid-search
+                let handled = MainActor.assumeIsolated { () -> Bool in
+                    guard viewModel.displayMode == .full, viewModel.searchText.isEmpty
+                    else { return false }                  // typing a query: Space types a space
+                    viewModel.togglePeek()                 // no-ops when the pane is on
+                    return true
+                }
+                if handled { return nil }
             }
 
             // Quick numbers: ⌘1-9 always; bare 1-9 only when search is empty (so a digit
@@ -169,33 +208,56 @@ public struct HistoryPanelView: View {
     }
 
     private var rowList: some View {
-        ScrollView {
-            LazyVStack(spacing: 0) {
-                ForEach(Array(viewModel.rows.enumerated()), id: \.element.id) { index, row in
-                    HistoryRowView(
-                        row: row,
-                        isSelected: viewModel.selectedID == row.id,
-                        isMasked: viewModel.isMaskedForRecording,
-                        density: viewModel.settings.rowDensity,
-                        typeIndicator: viewModel.settings.typeIndicator,
-                        quickNumber: index < 9 ? index + 1 : nil,
-                        inlineActions: viewModel.settings.inlineActions,
-                        onPasteRow: { viewModel.pasteRow(id: row.id, asPlainText: false) },
-                        onPinRow: { viewModel.togglePin(rowID: row.id) },
-                        onDeleteRow: { viewModel.delete(rowID: row.id) }
-                    )
-                    .onTapGesture {
-                        // A click on the row BODY: select today; paste-and-close only in
-                        // the paste-on-select + preview-off corner (ui-05 makes it
-                        // reachable). The inline buttons consume their own hits, so this
-                        // never fires for a Paste/Pin/Delete press.
-                        viewModel.tapAction() == .paste
-                            ? viewModel.pasteRow(id: row.id, asPlainText: false)
-                            : viewModel.select(row.id)
+        // ScrollViewReader so ↑/↓ keyboard navigation can keep the selected row on screen
+        // (the selection can otherwise move out of view in a long list).
+        ScrollViewReader { proxy in
+            ScrollView {
+                LazyVStack(spacing: 0) {
+                    ForEach(Array(viewModel.rows.enumerated()), id: \.element.id) { index, row in
+                        HistoryRowView(
+                            row: row,
+                            isSelected: viewModel.selectedID == row.id,
+                            isMasked: viewModel.isMaskedForRecording,
+                            density: viewModel.settings.rowDensity,
+                            typeIndicator: viewModel.settings.typeIndicator,
+                            quickNumber: index < 9 ? index + 1 : nil,
+                            inlineActions: viewModel.settings.inlineActions,
+                            onPasteRow: { viewModel.pasteRow(id: row.id, asPlainText: false) },
+                            onPinRow: { viewModel.togglePin(rowID: row.id) },
+                            onDeleteRow: { viewModel.delete(rowID: row.id) },
+                            searchNeedle: viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                        )
+                        .onTapGesture {
+                            // A click on the row BODY: select today; paste-and-close only in
+                            // the paste-on-select + preview-off corner (ui-05 makes it
+                            // reachable). The inline buttons consume their own hits, so this
+                            // never fires for a Paste/Pin/Delete press.
+                            viewModel.tapAction() == .paste
+                                ? viewModel.pasteRow(id: row.id, asPlainText: false)
+                                : viewModel.select(row.id)
+                        }
+                        .background(viewModel.selectedID == row.id ? Color.accentColor.opacity(0.12) : Color.clear)
+                        .id(row.id)
+                        Divider()
+                        // Pane-off Space peek: the same DetailPaneView, inline under its
+                        // row. The detail?.id == row.id guard is belt-and-braces so a
+                        // stale detail can never render under the wrong row.
+                        if viewModel.peekedID == row.id, viewModel.detail?.id == row.id {
+                            DetailPaneView(
+                                detail: viewModel.detail,
+                                isMaskedForRecording: viewModel.isMaskedForRecording,
+                                fixedPaneWidth: false
+                            )
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .background(Color.secondary.opacity(0.06))
+                            Divider()
+                        }
                     }
-                    .background(viewModel.selectedID == row.id ? Color.accentColor.opacity(0.12) : Color.clear)
-                    Divider()
                 }
+            }
+            .onChange(of: viewModel.selectedID) { _, id in
+                guard let id else { return }
+                withAnimation(.easeInOut(duration: 0.12)) { proxy.scrollTo(id, anchor: .center) }
             }
         }
     }

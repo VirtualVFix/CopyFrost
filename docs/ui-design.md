@@ -38,10 +38,11 @@ table; **when this doc and the code disagree, the code wins** and both should be
 updated. The status notes here were checked against `Sources/CopyNestUI/` and
 `Sources/CopyNestCore/`.
 
-One caveat that applies to the whole panel: **⌥⌘V is currently a menu
-key-equivalent, not a system-wide hotkey.** The `KeyboardShortcuts` dependency is
-declared but unused, and there is no `SMAppService` LaunchAgent, so the shortcut
-only fires while the menu-bar menu is frontmost. A true global hotkey is planned.
+**⌥⌘V is a true system-wide hotkey** (feature-02): `KeyboardShortcuts` drives it
+and it's rebindable in Settings ▸ Keyboard. A `SMAppService` login item ships
+alongside it (consent-first, default off). Note the global hotkey needs the
+signed `.app` bundle; under an unbundled `swift run` it only fires as a menu
+key-equivalent.
 
 ## 2. Surface inventory
 
@@ -51,19 +52,19 @@ For permissions and full build requirements per row, see
 
 | # | Surface | Opens via | Status | Source |
 |---|---|---|---|---|
-| 0 | View settings (preview, density, indicator, inline/strip, paste-on-select) | View tab + panel popover | **PLANNED** | — |
+| 0 | View settings (preview, density, indicator, inline/strip, paste-on-select) | View tab + panel popover | **SHIPPED** (preview-pane + paste-on-select toggles enable with ui-05) | `Settings/SettingsView.swift`, `Panel/HistoryPanelView.swift` |
 | 1 | Menu-bar menu | Click menu-bar icon | **SHIPPED** | `MenuBar/MenuBarController.swift` |
 | 1 | Menu-bar icon state overlays | (automatic) | **PLANNED** | `MenuBar/MenuBarController.swift` |
 | 1 | Rich popover (last clip + quick row) | Click menu-bar icon | **PLANNED** | `MenuBar/MenuBarController.swift` (plain `NSMenu` today) |
 | 2 | History panel — default view | ⌥⌘V | **SHIPPED** | `Panel/HistoryPanelView.swift`, `Panel/PanelWindow.swift`, `Panel/HistoryPanelViewModel.swift`, `Panel/HistoryRowView.swift` |
 | 2 | Category pills + filtering | (in panel) | **SHIPPED** | `Components/CategoryPill.swift`, `Panel/HistoryPanelViewModel.swift` |
-| 2 | Paste on select (preview off) | Click a row | **PLANNED** | — |
-| 3 | Fast access: quick numbers 1–9 | (in panel) | **PLANNED** | — |
-| 3 | Fast access: inline actions / quick strip | View setting | **PLANNED** | — |
+| 2 | Paste on select (preview off) | Click a row | **SHIPPED** (logic; the toggle enables with ui-05) | `Panel/HistoryPanelViewModel.swift` (`tapAction`) |
+| 3 | Fast access: quick numbers 1–9 | (in panel) | **SHIPPED** | `Panel/HistoryRowView.swift`, `Panel/HistoryPanelView.swift` (key monitor) |
+| 3 | Fast access: inline actions / quick strip | View setting | **SHIPPED** | `Panel/HistoryRowView.swift`, `Panel/QuickStripView.swift` |
 | 4 | Search-active state | Type in panel | **PARTIAL** | `Panel/HistoryPanelView.swift`, `Panel/HistoryPanelViewModel.swift` |
 | 5 | Preview pane / Space peek | Preview on, or Space on a row | **PLANNED** | — |
 | 6 | Row action menu | ⌃click / ⌘. | **PLANNED** | — |
-| 7 | Screen-recording masked mode | (automatic) | **PARTIAL** | `Security/ScreenRecordingDetector.swift` (built, not wired) |
+| 7 | Screen-recording masked mode | (automatic) | **PARTIAL** | `Security/ScreenRecordingDetector.swift` (heuristic detector wired to the mask, fix-02; SCStream + Touch ID re-reveal are feature-04) |
 | 8 | Credential masking + inline reveal | (in panel) | **PARTIAL** | `Panel/HistoryRowView.swift` (mask only; no Touch ID) |
 | 9 | Lock / Touch-ID-to-open / panic | (automatic, ⌃⌥⌘L) | **PARTIAL** | `AppDelegate.lockNow` hides only; no wipe or re-auth |
 | 10 | Onboarding (4 screens) | First launch | **SHIPPED** | `Onboarding/OnboardingView.swift` |
@@ -114,7 +115,6 @@ Conventions used in the sketches below:
 
 - `█` = filled accent / selection highlight.
 - `░` = secondary surface.
-- `▌` = focus indicator on left edge of selected row.
 - `•` = bullet / separator dot.
 - `␥` = panic hotkey-style glyph (placeholder).
 
@@ -182,7 +182,7 @@ pills, a scrollable row list, and the contextual footer.
 
 **Reality:** row content **preview text is not decrypted yet** (the `preview`
 field is always empty in v0.1), and the credential ⌘R reveal is not wired (see
-§6.5 / §9). The TTL "expires in" countdown renders from the stored expiry.
+§6.5 / §9). The TTL countdown renders from the stored expiry.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -190,22 +190,22 @@ field is always empty in v0.1), and the credential ⌘R reveal is not wired (see
 ├──────────────────────────────────────────────────────────┤
 │  All  ·  Text  ·  Links  ·  Images  ·  Code  ·  Secrets  │  ← category pills
 ├──────────────────────────────────────────────────────────┤
-│▌[T]  "Hey team. Pushed the fix for the rate-limiter…"    │  ← SELECTED (▌ marker)
-│      Slack          ·  2 min ago        ·  324 B  ·  ↩ │
+│ [T]  "Hey team. Pushed the fix for the rate-limiter…"    │  ← SELECTED (background tint)
+│      Slack          ·  2m ago           ·  324 B  ·  ↩ │
 ├──────────────────────────────────────────────────────────┤
 │ [L]  https://github.com/virtualvfix/CopyNest/pull/42     │
-│      Firefox        ·  4 min ago        ·  48 B          │
+│      Firefox        ·  4m ago           ·  48 B          │
 ├──────────────────────────────────────────────────────────┤
 │ [I]  ┌──────┐                                            │
 │      │░░░░░░│  IMG_2841.png · 1024 × 768 · 412 KB        │
-│      │░░░░░░│  Screenshot     ·  11 min ago              │
+│      │░░░░░░│  Screenshot     ·  11m ago                 │
 │      └──────┘                                            │
 ├──────────────────────────────────────────────────────────┤
 │ [S]  •••••••••••••••••• (credential, 24 chars)           │
-│      1Password      ·  18 min ago  ·  expires in 42s     │
+│      1Password      ·  18m ago  ·  324 B  ·  ⏱ 42s      │
 ├──────────────────────────────────────────────────────────┤
 │ [pin] [C]  `git rebase -i HEAD~5`                        │
-│            Terminal       ·  yesterday    ·  pinned      │
+│            Terminal       ·  1d ago       ·  pinned      │
 ├──────────────────────────────────────────────────────────┤
 │ [#]  #FF6B35                                             │
 │      Figma          ·  2d ago           ·  swatch        │
@@ -218,7 +218,8 @@ field is always empty in v0.1), and the credential ⌘R reveal is not wired (see
 **Notes on the row design:**
 - Left column: type tag. `[T]` text, `[L]` link, `[I]` image, `[S]` secret/credential, `[C]` code, `[#]` color, `[F]` file.
 - Pinned items get an extra `[pin]` tag before the type tag.
-- Right column shows source app icon + name, relative time, and either size or TTL countdown.
+- Second line shows source app name, relative time, byte size, and the TTL countdown when the item has one (size and TTL coexist). Times are coarse single units: `Ns ago` / `Nm ago` / `Nh ago` / `Nd ago` for capture time, and a bare `Ns` / `Nm` / `Nh` / `Nd` for the TTL countdown (buckets 1-59s, 1-59m, 1-23h, 1-99d).
+- The selected row is marked by a faint accent background tint, not a left-edge bar.
 - The credential row shows **only metadata** by default. To reveal: focus the row and press `⌘R` → Touch ID sheet → contents shown until panel closes.
 - Image rows include an inline thumbnail (max 64 × 64 pt) with EXIF stripped.
 
@@ -230,9 +231,10 @@ view model and triggers `refilter()` to narrow rows by `PrimaryType`
 ### 6.2 Search-active state
 
 **Status: PARTIAL.** Typing updates `searchText` and (debounced) re-filters.
-Today search is **substring only** and matches the **source app name only** —
-not item content (`preview` is empty in v0.1) and not via FTS5. Full-text search
-over decrypted content + OCR text is PLANNED (see `design.md` §0.5).
+Search is **substring only**, matching the source app name (SQL `LIKE`) and the
+decrypted in-memory preview snippet (view-model filter, feature-01) — so short
+content matches, but only what fits the preview. FTS5 over full decrypted
+content + OCR text is PLANNED (feature-03; see `design.md` §0.5).
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -240,14 +242,14 @@ over decrypted content + OCR text is PLANNED (see `design.md` §0.5).
 ├──────────────────────────────────────────────────────────┤
 │  All (3)  ·  Text (2)  ·  Code (1)                       │  ← live counts
 ├──────────────────────────────────────────────────────────┤
-│▌[T]  "pushed the fix for the **rate-limit**er retry…"    │  ← match highlighted **bold**
-│      Slack          ·  2 min ago                         │
+│ [T]  "pushed the fix for the **rate-limit**er retry…"    │  ← match highlighted **bold**
+│      Slack          ·  2m ago                            │
 ├──────────────────────────────────────────────────────────┤
 │ [C]  `RATE_LIMIT_PER_MIN = 60`                           │
 │      VS Code        ·  3h ago                            │
 ├──────────────────────────────────────────────────────────┤
 │ [T]  "ratelimiter.go: drop the leaky-bucket, use…"       │
-│      VS Code        ·  yesterday                         │
+│      VS Code        ·  1d ago                            │
 └──────────────────────────────────────────────────────────┘
 │  ↩ paste  ·  ⌘F clear search  ·  ⎋ close panel           │
 └──────────────────────────────────────────────────────────┘
@@ -268,7 +270,7 @@ Press **Space** on any row to expand a preview without leaving the panel:
 ┌──────────────────────────────────────────────────────────┐
 │  [search]  Search history…                       ⌥⌘V X   │
 ├──────────────────────────────────────────────────────────┤
-│▌[T]  "Hey team. Pushed the fix for the rate-limiter…"    │
+│ [T]  "Hey team. Pushed the fix for the rate-limiter…"    │
 ├──────────────────────────────────────────────────────────┤
 │  ┌────────────────────────────────────────────────────┐  │
 │  │  Hey team. Pushed the fix for the rate-limiter     │  │
@@ -291,9 +293,12 @@ Press **Space** on any row to expand a preview without leaving the panel:
 
 ### 6.4 Row action menu (right-click / ⌃click / `⌘.`)
 
-**Status: PLANNED.** The panel currently has only an `.onTapGesture` to select a
-row; there is no context menu and the footer's keyboard actions are not yet
-wired as handlers.
+**Status: PLANNED** (the ⌃click / ⌘. context menu itself). The row interactions
+that were folded into ui-02/ui-03/infra-02 ARE shipped: body tap selects (or
+pastes, per `tapAction()` when paste-on-select applies), the inline
+Paste · Pin · Delete cluster shows on the active row, and ↩ / ⌥↩ / ⌘1-9 /
+bare 1-9 paste through the key monitor. The context menu (ui-07) will reuse the
+same view-model methods.
 
 ```
                           ┌──────────────────────────────────┐
@@ -319,11 +324,12 @@ wired as handlers.
 
 ### 6.5 Screen-recording masked mode
 
-**Status: PLANNED.** `ScreenRecordingDetector` is fully built (it exposes an
-`isRecording` flag and polls), but it is never observed by the panel view model
-— `isMaskedForRecording` is hardcoded `false`, so the `MaskedRecordingBanner`
-never displays. There is also no `SCStream` / `CGDisplayStream` lifecycle
-subscription yet (see `design.md` §6.5).
+**Status: PARTIAL** (minimal version shipped in fix-02). `ScreenRecordingDetector`'s
+heuristic `isRecording` flag is bound to the panel view model's
+`isMaskedForRecording`, so rows mask and the `MaskedRecordingBanner` shows while
+a recording is detected. Still missing (feature-04): the `SCStream` /
+`CGDisplayStream` lifecycle subscription `design.md` §6.5 describes, and the
+Touch-ID per-item re-reveal in the mock's footer.
 
 When `SCStream`/`CGDisplayStream` is detected as active, the panel switches to
 masked mode automatically:
@@ -334,15 +340,15 @@ masked mode automatically:
 ├──────────────────────────────────────────────────────────┤
 │  Recording detected. Contents hidden.                    │
 ├──────────────────────────────────────────────────────────┤
-│▌[T]  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ (text · 324 B)       │
-│      Slack          ·  2 min ago                         │
+│ [T]  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ (text · 324 B)       │
+│      Slack          ·  2m ago                            │
 ├──────────────────────────────────────────────────────────┤
 │ [L]  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ (link)                       │
-│      Firefox        ·  4 min ago                         │
+│      Firefox        ·  4m ago                            │
 ├──────────────────────────────────────────────────────────┤
 │ [I]  ┌──────┐                                            │
 │      │ ▓▓▓▓ │  Hidden while recording                    │
-│      └──────┘  Screenshot   ·  11 min ago                │
+│      └──────┘  Screenshot   ·  11m ago                   │
 └──────────────────────────────────────────────────────────┘
 │  Press Touch ID to reveal an item                        │
 └──────────────────────────────────────────────────────────┘
@@ -676,8 +682,8 @@ Inline reveal for a single credential row (panel itself stays unlocked):
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│▌[S]  •••••••••••••••••• (credential, 24 chars)           │
-│      1Password      ·  18 min ago  ·  expires in 42s     │
+│ [S]  •••••••••••••••••• (credential, 24 chars)           │
+│      1Password      ·  18m ago  ·  ⏱ 42s                │
 │      ┌────────────────────────────────────────────────┐  │
 │      │  Touch ID to reveal this item                  │  │
 │      │  [ Cancel ]                        [ Reveal ]  │  │
@@ -703,7 +709,7 @@ or from the app icon:
 │  ──────────────        │
 │  Search…               │
 │  ──────────────        │
-│ ▌[T] "Hey team. pus…"  │
+│  [T] "Hey team. pus…"  │
 │  ──────────────        │
 │  [L] github.com/…/42   │
 │  ──────────────        │
@@ -729,9 +735,10 @@ iOS does not allow synthesized paste keystrokes.
 
 ## 11. View settings (cross-cutting, ux-design.html #0)
 
-**Status: PLANNED.** This is the configuration surface for everything the panel
-lets the user tune. Instead of each look-and-feel decision being fixed in code,
-they collect here behind one source of truth.
+**Status: SHIPPED** (ui-01 foundation; consumers in ui-03/ui-04/ui-06). The View
+tab and the panel popover render the same shared `ViewSettingsControls`, both
+write `AppSettings`, and the open panel re-renders live. The preview-pane and
+paste-on-select toggles stay disabled until ui-05 makes preview-off reachable.
 
 Five controls, surfaced both as a new **View** tab in Settings and as a light
 popover pulled from the panel itself. Both write the same `AppSettings` state and
@@ -763,15 +770,16 @@ click only selects. See [`feature-implementation.md`](feature-implementation.md)
 
 ## 12. Fast access & quick numbers (ux-design.html #3)
 
-**Status: PLANNED.** Tuning for the high-frequency path: most of the time the user
-wants one of the newest few clips. Two pieces ship in the default panel (quick
-numbers, minimal chrome), two are View settings (inline actions, quick strip).
+**Status: SHIPPED** (ui-02 quick numbers, ui-03 inline actions, ui-06 quick
+strip). Quick-number badges sit on the first nine rows; the panel key monitor
+binds ⌘1-9 always and bare 1-9 when search is empty; the quick strip opens as a
+horizontal 9-cell bar and ⌥⌘V expands it to the full panel.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
 │  [search]  Search history…                       ⌥⌘V X   │
 ├──────────────────────────────────────────────────────────┤
-│ 1 ▌[T]  "Hey team. Pushed the fix for the rate-limiter…" │  ← 1–9 index on first nine rows
+│ 1  [T]  "Hey team. Pushed the fix for the rate-limiter…" │  ← 1–9 index on first nine rows
 │ 2  [L]  github.com/virtualvfix/CopyNest/pull/42          │
 │ 3  [C]  `git rebase -i HEAD~5`                           │
 └──────────────────────────────────────────────────────────┘

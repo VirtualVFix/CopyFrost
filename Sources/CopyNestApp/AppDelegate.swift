@@ -9,12 +9,18 @@ import SwiftUI
 import Combine
 import CryptoKit
 import GRDB
+import os
 import CopyNestCore
 import CopyNestUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var settings: AppSettings = .default
+
+    /// Maintenance logging (the panel-open purge cadence). Same discipline as the
+    /// capture logger: error TYPE only, never content or localizedDescription
+    /// (CLAUDE.md §6 telemetry rule; a GRDB description can embed SQL and bound args).
+    private static let log = Logger(subsystem: "ai.copynest.CopyNest", category: "maintenance")
 
     private var menuBar: MenuBarController?
     private var poller: PasteboardPoller?
@@ -24,15 +30,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var dbQueue: DatabaseQueue?
     private var crypto: CryptoBox?
     private var historyQuery: HistoryQuery?
+    private var searchIndex: SearchIndex?
     private var panel: PanelWindow?
     private var panelVM: HistoryPanelViewModel?
     /// Resizes the window when the panel's display mode flips (strip ↔ full). The app
     /// owns the window, so the app maps a mode to an `NSSize`; the VM/View stay window-free.
     private var displayModeObserver: AnyCancellable?
+    /// Mirrors ScreenRecordingDetector.isRecording into the panel VM's mask flag.
+    private var recordingMaskObserver: AnyCancellable?
     private var pasteCoordinator: PasteCoordinator?
     private var recordingDetector: ScreenRecordingDetector?
     private var screenshotWatcher: ScreenshotWatcher?
     private var paused: Bool = false
+    /// Set once we've shown the Accessibility prompt this launch, so a string of failed
+    /// auto-pastes doesn't pop the system dialog repeatedly.
+    private var promptedAccessibilityThisSession: Bool = false
     private let loginItems = LoginItemController(manager: SMAppServiceLoginItemManager())
     private let settingsStore = SettingsStore()
 
@@ -87,12 +99,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // One query instance, reused by the panel and the paste path (same dbQueue + crypto).
         self.historyQuery = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
 
+        // The in-memory FTS5 search index (feature-03). Built before the coordinator,
+        // which writes new captures into it; populated in the background below.
+        let searchIndex = SearchIndex()
+        self.searchIndex = searchIndex
+
         let classifier = Classifier()
+        // The coordinator logs skips and store failures itself (reason + UTI types only,
+        // never content); `log stream --predicate 'category == "capture"'` shows why a copy
+        // wasn't stored. onSkip stays nil here (it's the test/metrics hook, not the logger).
         let coordinator = CaptureCoordinator(
             settings: settings,
             store: store,
             classifier: classifier,
-            crypto: crypto
+            crypto: crypto,
+            indexer: searchIndex,
+            ocr: VisionOCRExtractor()
         )
         self.coordinator = coordinator
 
@@ -106,7 +128,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         self.poller = poller
         startPolling(poller, coordinator: coordinator)
 
-        self.pasteCoordinator = PasteCoordinator()
+        // Report each paste write's changeCount to the poller so our own re-place isn't
+        // re-captured as a duplicate top row.
+        self.pasteCoordinator = PasteCoordinator(
+            onPasteboardWrite: { [weak poller] count in await poller?.skipChangeCount(count) }
+        )
 
         let recordingDetector = ScreenRecordingDetector()
         recordingDetector.start()
@@ -124,6 +150,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // any drift, rather than forcing the stored flag onto the OS (which could
         // unregister an item the user enabled, or miss one they removed outside the app).
         settings.launchAtLogin = loginItems.isEnabled
+
+        // Populate the search index in the background; search falls back to the
+        // preview-substring predicate until it lands.
+        rebuildSearchIndexIfNeeded()
+    }
+
+    /// Build (or rebuild after lock/degrade) the in-memory search index in the
+    /// background. The entries provider runs the mask+expiry-gated decrypt loop in
+    /// HistoryQuery; the panel searches via the fallback predicate until this lands.
+    private func rebuildSearchIndexIfNeeded() {
+        guard let searchIndex, let query = historyQuery else { return }
+        Task(priority: .utility) {
+            await searchIndex.rebuildIfNeeded { try await query.indexableEntries(now: Date()) }
+        }
     }
 
     private func configureMenuBar() {
@@ -147,34 +187,52 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// The ⌥⌘V / menu matrix. Closed → open at the settings-default mode. Visible strip
     /// → expand to full (the $displayMode sub resizes the window). Visible full → re-show
     /// (raise/focus), never close: ⌥⌘V is "show me my clipboard", and close has the X,
-    /// click-away, the menu, and now ⎋.
+    /// click-away, the menu, and now ⎋. The step list comes from the pure `PanelShowPolicy`
+    /// so "every invocation re-targets paste and re-raises" is unit-locked.
     private func showOrToggleStrip() {
-        if panel?.isVisible == true, let vm = panelVM {
-            if vm.displayMode == .strip {
-                vm.expandToFull()
-            } else {
-                panel?.show()
+        let visible = panel?.isVisible == true
+        for step in PanelShowPolicy.steps(isVisible: visible, mode: panelVM?.displayMode ?? .full) {
+            switch step {
+            case .rememberPasteTarget: pasteCoordinator?.rememberActiveApp()
+            case .openFromClosed: openPanel()
+            case .expandToFull: panelVM?.expandToFull()
+            case .raise: panel?.show()
             }
-            return
         }
-        openPanel()
     }
 
-    private func sizeWindow(for mode: PanelDisplayMode) {
-        // NSSize is a typealias for CGSize on macOS, so the mode constants pass straight through.
-        let size = mode == .strip ? QuickStripView.stripSize : QuickStripView.fullSize
+    private func sizeWindow(for mode: PanelDisplayMode, previewPaneEnabled: Bool) {
+        // The window size is a function of the PAIR: the mode (strip/full) and, on full,
+        // whether the preview pane is on (ui-05). The pane never applies to the strip.
+        // NSSize is a typealias for CGSize on macOS, so the constants pass straight through.
+        let size: CGSize
+        switch mode {
+        case .strip: size = QuickStripView.stripSize
+        case .full:  size = previewPaneEnabled ? QuickStripView.fullWithPaneSize
+                                               : QuickStripView.fullSize
+        }
         panel?.setContentSize(size, anchoredTopLeft: true)
     }
 
     private func sizeWindowToMode() {
-        sizeWindow(for: panelVM?.displayMode ?? .full)
+        sizeWindow(for: panelVM?.displayMode ?? .full,
+                   previewPaneEnabled: panelVM?.settings.previewPaneEnabled
+                       ?? settings.previewPaneEnabled)
     }
 
     private func openPanel() {
+        purgeExpiredClips()
+        // Restore the index after a lock (no-op once it's live). Until feature-05 adds
+        // the auth gate, panel open is the post-lock rebuild trigger.
+        rebuildSearchIndexIfNeeded()
         if let panel {
             // Re-derive the mode from settings on every open-from-hidden, then size the
             // window to it BEFORE show so a quick-strip user sees the strip each fresh open
             // (the panel is built once and retained, so this re-show branch must re-pick).
+            // Re-check Accessibility each open: a dev rebuild can revoke it (TCC identity
+            // churn), so the one-key-paste hint must reflect the current grant, not the
+            // value captured when the panel was first built.
+            panelVM?.showsAccessibilityHint = !AccessibilityPermission.isGranted
             panelVM?.requestOpen()
             sizeWindowToMode()
             panel.show()
@@ -185,6 +243,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         let vm = HistoryPanelViewModel(
             query: query,
             settings: settings,
+            searchIndex: searchIndex,
             onClose: { [weak self] in self?.panel?.hide() },
             onSettingsChange: { [weak self] in self?.update(settings: $0) },
             onPaste: { [weak self] id, asPlainText in self?.paste(rowID: id, asPlainText: asPlainText) },
@@ -198,18 +257,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         self.panelVM = vm
         let window = PanelWindow(rootView: HistoryPanelView(viewModel: vm))
         self.panel = window
-        // Resize the window whenever the mode FLIPS (strip → full on the second ⌥⌘V, or a
-        // live quick-strip toggle). dropFirst() skips the subscription-time value: the
-        // initial size is set synchronously by sizeWindowToMode() before show(), so we
-        // don't want a deferred async resize racing the show from the status-menu tracking
-        // run loop. removeDuplicates() skips a no-op resize; .receive(on:) keeps the window
-        // mutation on the main actor.
-        displayModeObserver = vm.$displayMode
+        // Every hide path funnels through PanelWindow.hide() (including the resignKey
+        // click-away the app never sees), so this one hook cancels the VM's pending
+        // expiry reload on every dismiss.
+        window.onHide = { [weak self] in self?.panelVM?.panelDidHide() }
+        // Resize whenever the (mode, pane) pair changes: strip ↔ full flips (ui-06) and
+        // live preview-pane toggles (ui-05). combineLatest, not merge: the size is a
+        // function of the PAIR, and reading the other half off self inside the sink would
+        // hit @Published's willSet staleness (the same trap the VM's CombineLatest init
+        // comment documents). The inner removeDuplicates keep the unrelated settings
+        // writes update(settings:) pushes on every edit from re-emitting; dropFirst()
+        // skips the subscription-time pair (the initial size is set synchronously by
+        // sizeWindowToMode() before show(), exactly as today).
+        displayModeObserver = vm.$displayMode.removeDuplicates()
+            .combineLatest(vm.$settings.map(\.previewPaneEnabled).removeDuplicates())
             .dropFirst()
-            .removeDuplicates()
+            .removeDuplicates(by: ==)
             .receive(on: RunLoop.main)
-            .sink { [weak self] mode in self?.sizeWindow(for: mode) }
-        pasteCoordinator?.rememberActiveApp()
+            .sink { [weak self] mode, paneOn in
+                self?.sizeWindow(for: mode, previewPaneEnabled: paneOn)
+            }
+        // Mask rows while a screen recording is live. No dropFirst: @Published replays the
+        // current value on subscription, so a panel built mid-recording starts masked
+        // instead of flashing plaintext for a frame.
+        recordingMaskObserver = recordingDetector?.$isRecording
+            .removeDuplicates()
+            .sink { [weak self] isRecording in
+                self?.panelVM?.isMaskedForRecording = isRecording
+            }
+        // The paste target is snapshotted by showOrToggleStrip's rememberPasteTarget step
+        // before this runs (and before the window takes key), so it isn't repeated here.
         sizeWindowToMode()
         window.show()
     }
@@ -217,19 +294,43 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// Decrypt a row's full content and paste it: rewrite the system clipboard and, if
     /// auto-paste is on, synthesize ⌘V into the previously focused app. A credential is
     /// re-placed with the ConcealedType marker (set in PasteCoordinator) so it isn't
-    /// re-captured. The panel hides once the paste is queued.
+    /// re-captured. The panel hides once the paste is queued, EXCEPT when auto-paste needs
+    /// the Accessibility grant we don't have: then it stays open showing the hint (a hint on
+    /// a hidden panel is useless) and we prompt for the grant once per session.
     private func paste(rowID: UUID, asPlainText: Bool) {
         guard let query = historyQuery, let pasteCoordinator else { return }
         let autoPaste = settings.autoPasteEnabled
         Task { [weak self] in
-            guard let request = try? await query.pasteRequest(for: rowID) else { return }
-            _ = await pasteCoordinator.paste(
+            guard let request = try? await query.pasteRequest(for: rowID) else {
+                // The row stopped being pasteable between render and click, usually a TTL
+                // boundary (fix-02's gate returns nil rather than decrypting an expired row).
+                // Reload so the stale row drops; the panel stays open and the disappearance
+                // IS the feedback. No alert, no decrypt.
+                await self?.refreshPanelIfNeeded()
+                return
+            }
+            let result = await pasteCoordinator.paste(
                 request,
                 mode: asPlainText ? .plainTextOnly : .fullFormats,
                 autoPasteEnabled: autoPaste
             )
-            self?.panel?.hide()
+            guard let self else { return }
+            self.panelVM?.notePasteResult(result)
+            if result == .notPermitted {
+                self.promptForAccessibilityOnce()
+            } else {
+                self.panel?.hide()
+            }
         }
+    }
+
+    /// Show the system Accessibility prompt at most once per launch. Auto-paste needs the
+    /// grant to synthesize ⌘V; we ask the first time it's actually missing rather than
+    /// nagging at launch.
+    private func promptForAccessibilityOnce() {
+        guard !promptedAccessibilityThisSession else { return }
+        promptedAccessibilityThisSession = true
+        AccessibilityPermission.prompt()
     }
 
     /// Toggle a row's pinned flag, then refresh the open panel so the inline pin glyph
@@ -252,7 +353,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard let store else { return }
         Task { [weak self] in
             try? await store.delete(id: rowID)
+            await self?.searchIndex?.remove(ids: [rowID])
             await self?.refreshPanelIfNeeded()
+        }
+    }
+
+    /// Delete expired rows when the panel opens. recent()'s expiry filter is the
+    /// visibility gate, so no panel refresh is needed here (onAppear reloads on every
+    /// open anyway); this is the on-disk deletion cadence that removes the ciphertext.
+    private func purgeExpiredClips() {
+        guard let store else { return }
+        Task { [weak self] in
+            do {
+                let purged = try await store.purgeExpired(now: Date())
+                await self?.searchIndex?.remove(ids: purged)
+            } catch {
+                // A failed purge leaves expired ciphertext on disk with no other trace
+                // (rows stay invisible via the query gate, so nothing looks wrong).
+                Self.log.error("purgeExpired failed: \(String(describing: type(of: error)), privacy: .public)")
+            }
         }
     }
 
@@ -282,7 +401,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     private func lockNow() {
         panel?.hide()
-        // §6.4: wipe in-memory plaintext. Bound to follow-up work alongside the FTS5 in-memory index.
+        // §6.4 in-memory hygiene: the search index dies with the lock. The next panel
+        // open rebuilds it (feature-05 will gate that behind auth and add the
+        // remaining wipes: panelVM detail/peekedID and re-auth on open).
+        Task { await searchIndex?.wipe() }
     }
 
     private func togglePause() {

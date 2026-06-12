@@ -22,11 +22,14 @@ honoring every cross-track dependency.
 | 4.5 | infra-03 Build tooling / Makefile entry point (user-requested) | I | none | done |
 | 5 | ui-04 Row density + type indicator | U | U1 | done |
 | 6 | ui-03 Inline actions + paste-on-select | U | U1 | done |
-| 7 | ui-06 Quick-strip mode | U | U1 | done* |
-| 8 | ui-05 Preview pane + Space peek | U | U1, F1 | next |
-| 9 | feature-03 FTS5 search | F | F1 | todo |
-| 10 | feature-09 OCR image text | F | F3 | todo |
-| 11 | feature-04 Masked-while-recording | F | none | todo |
+| 7 | ui-06 Quick-strip mode | U | U1 | done |
+| 7.6 | fix-01 Panel show / hotkey / paste / capture (inserted) | X | U6, I2 | implemented* |
+| 7.7 | fix-02 TTL enforcement / recording mask / doc sync (inserted) | X | none | implemented* |
+| 7.8 | fix-03 Expired-row UX in open panel + purge logging (inserted) | X | 7.7 | done |
+| 8 | ui-05 Preview pane + Space peek | U | U1, F1 | done* |
+| 9 | feature-03 FTS5 search | F | F1 | done |
+| 10 | feature-09 OCR image text | F | F3 | done |
+| 11 | feature-04 Masked-while-recording | F | none | done* |
 | 12 | feature-05 Lock, Touch ID & panic | F | none | todo |
 | 13 | ui-07 Row action context menu | U | none | todo |
 | 14 | feature-06 Paste transform engine | F | none | todo |
@@ -481,6 +484,420 @@ item is the user's re-test of the three fixes (esp. #3) and a call on the 1040pt
 Driving note: both the menu and ⌥⌘V call `showOrToggleStrip`; the strip→full expand likely needs
 the global ⌥⌘V (signed bundle + Accessibility), since opening the menu bar can hide the strip.
 
+### fix-01 Panel show / hotkey / paste / capture — implemented* (2026-06-11)
+
+`implemented*` = code done, built, unit-tested (133), user live pass pending. Resolves the
+three user-reported regressions and the open ui-06 item #3 (panel not showing immediately).
+
+**Root causes found (code read + live machine state).**
+- **Panel ghosting / shows only with Settings, hotkey "dead".** `PanelWindow.hidesOnDeactivate`
+  was `true`. CopyNest is `.accessory` showing a `.nonactivatingPanel`, so it's almost always
+  inactive; once Settings/About activated the app and it deactivated, AppKit captured the panel
+  into its hide-on-deactivate set, `makeKeyAndOrderFront` while inactive stopped surfacing it,
+  and it re-appeared on the next activation (i.e. with Settings). This is the deeper issue ui-06
+  flagged as pending.
+- **"Needs several calls".** Leftover defaults from the ui-06 automation session
+  (`{"quickStripMode":true}`, plus `CopyNestDebugAllowScreenCapture=1`) made ⌥⌘V open the strip;
+  a second press expanded it. Cleaned from the user's `ai.copynest.CopyNest` domain; quick-strip
+  off by default again.
+- **Paste lands in the wrong app.** `rememberActiveApp()` ran only on the panel's first creation,
+  so later pastes re-activated a stale app before ⌘V.
+- **Paste silently no-ops.** `AutoPasteResult` was discarded; a missing Accessibility grant gave
+  no feedback (common with dev-build TCC churn).
+- **Capture had no observability.** `onSkip` nil and `store.insert` errors swallowed in an empty
+  catch — a skip or failure was invisible. No static capture defect found; DB mtime matched the
+  test-session evening (consistent with "app wasn't running").
+
+**What changed.**
+- `PanelWindow`: `hidesOnDeactivate = false`; `resignKey()` closes on click-away, gated by
+  `keyWindowBelongsToPanel` (pure `ancestryContains` core) so the view-options popover (a child
+  window) doesn't dismiss the panel.
+- New pure `PanelShowPolicy.steps(isVisible:mode:)`: every invocation re-targets paste, every
+  visible one re-raises. `showOrToggleStrip` interprets it (the visible-strip branch now raises,
+  not just resizes). `openPanel` re-show refreshes the Accessibility hint.
+- `PasteCoordinator.rememberActiveApp`: injectable `frontmost`; ignores our own pid so a
+  CopyNest-frontmost moment (Settings up) doesn't clobber the real target.
+- `HistoryPanelViewModel.notePasteResult` + `AppDelegate.paste`: `.notPermitted` keeps the panel
+  open with the hint and prompts for Accessibility once per session; else hide as before.
+- Capture observability: privacy-safe `onSkip` log (reason + UTI types only) and an error-TYPE
+  log in the catch. Never clipboard content (CLAUDE.md §6 telemetry).
+- Self-recapture skip: `PasteCoordinator` reports its write's changeCount to
+  `PasteboardPoller.skipChangeCount`, so a pasted older clip isn't re-captured as a duplicate.
+
+**Arrow-key selection (found in the user's live pass).** The panel's key monitor never
+handled arrows, though `ui-design.md` specs "keyboard-first… move with arrows". Added
+`HistoryPanelViewModel.moveSelection(by:)` (clamped, no wrap, lands on first when nothing
+selected) and a pure `ArrowNavigation.selectionOffset(keyCode:mode:)` that matches the axis
+to the layout — ↑/↓ in the full list, ←/→ in the quick strip. `moveSelection` clamps to the
+navigable set (all rows in full, the visible cells in strip), and the full list is wrapped
+in a `ScrollViewReader` so the selection stays visible. +8 tests.
+
+**Tests.** +26 (115 → 141): `PanelDismissalTests` (ancestry walk + window-flag lock),
+`PanelShowPolicyTests` (the matrix + arrow-axis mapping), `PasteCoordinatorTests` (paste targeting
+incl. own-pid guard), `HistoryPanelViewModelTests` (`notePasteResult` + `moveSelection`), `CaptureCoordinatorTests`
+(throwing store doesn't crash/skip), `PasteboardPollerTests` (skipChangeCount). Note: `addChildWindow`
+segfaults under `swift test`, so the ancestry test uses a fake node tree, not real windows.
+
+**Skill hardening.** `copynest-ui-automation` gained a defaults snapshot/restore teardown so a
+live pass can't leave `quickStripMode`/debug flags in the user's real domain again; its stale
+`hidesOnDeactivate` guidance was updated (the panel now closes on click-away).
+
+Detail in `fix-01-panel-show-paste-capture.md`. Branch `claude/fix-01-panel-show-paste-capture`.
+
+### fix-02 TTL enforcement / recording mask / doc sync — implemented* (2026-06-13)
+
+`implemented*` = code done, built, unit-tested (159), simplified, security-reviewed
+(SHIP); user live pass of the recording mask pending. Born from a repo audit
+(code vs docs vs this ledger) that found two security gaps and a stale doc chain.
+
+**What changed.**
+- **TTL is now enforced** (it was dead code: `purgeExpired` had zero callers and no
+  query filtered `expires_at`, so a 60-second credential sat visible and pasteable
+  forever). Three layers: `ClipStoring` gained `purgeExpired(now:)` and
+  `CaptureCoordinator` calls it between `insert` and `enforceCapacity` (purge FIRST
+  so an expired row can't hold a capacity slot and evict a live one — order-locked
+  by `testSuccessfulCaptureRunsPurgeThenCapacity`); `HistoryQuery.recent(now:)` and
+  `pasteRequest(for:now:)` share one `notExpiredCondition` predicate
+  (`pinned = 1 OR expires_at IS NULL OR expires_at >= ?`) hiding expired unpinned
+  rows the instant they expire; `AppDelegate.openPanel()` fires a background
+  `purgeExpiredClips()` (no refresh — onAppear reloads on every open; the query
+  gate is the visibility guarantee, the purge is the ciphertext-deletion cadence).
+- **Recording mask engages.** One Combine sink in the panel-creation branch binds
+  `recordingDetector.$isRecording` → `panelVM.isMaskedForRecording` (no `dropFirst`,
+  so a panel built mid-recording starts masked; both `@MainActor`, delivery stays
+  synchronous on main). The banner + `maskedDisplay` gate were already built/tested.
+- **Marker skips are now proven, not assumed.** New `ContentReadRecordingPasteboard`
+  permits `types()` but records every content accessor; the concealed test asserts
+  zero reads and a new sibling covers transient/auto-generated. Verified by mutation:
+  moving the marker check below a content read fails all three tests.
+- **Doc chain synced** (was frozen pre-2026-06-09): `design.md` §0 macOS-floor claim
+  (Package floor is 15, not 14), §0.5 Shipped/Stubbed/UX-surfaces lists;
+  `ui-design.md` hotkey caveat + 8 stale statuses; `feature-implementation.md`
+  status sheet; README "What's in v0.1" (it over-claimed "masked recording mode" and
+  "TTL" as Done before they worked); CLAUDE.md §2 docs/ tree + §6 expiry bullet.
+
+**Key decisions / invariants later plans must respect.**
+- **`HistoryQuery.notExpiredCondition` is the one expiry predicate.** Any new
+  content-returning query against `items` must include it (and bind `now`). Its `>=`
+  deliberately mirrors `purgeExpired`'s `<` so filter and purge can never disagree
+  at the boundary (`testRowExpiringExactlyNowIsStillVisible`).
+- **Pinned rows survive TTL everywhere** (visibility, purge, capacity — the ui-03
+  rule). Consequence, confirmed intentional: pinning a stale expired row that's
+  still rendered resurrects it; pin is an explicit user keep.
+- **Purge cadences:** every successful capture (before `enforceCapacity`) and every
+  panel open. No background timer — an idle app retains expired ciphertext until the
+  next cadence; rows are never visible or pasteable meanwhile. Revisit (timer or
+  `items_expires_at_idx` in an append-only migration) only if profiling demands.
+- `recent()` always has a WHERE clause now; the old `conditions.isEmpty` check is gone.
+
+**Review (engineering + security, both SHIP).** Reviewer independently re-ran the
+mutation proof and the suite. Tracked follow-ups, not blockers: (a) a row that
+expires while the panel sits open stays rendered until the next reload and Paste
+on it silently no-ops (`pasteRequest` → nil) — consider feeding that into
+`notePasteResult` or dropping the row when its TTL badge hits zero; (b)
+`purgeExpiredClips()` swallows errors (`try?`, matches pin/delete) — the capture
+cadence logs failures (`store write failed`, type-only) so purge failure is
+observable there.
+
+**Verification.** `swift build` + `swift test` green: 159 tests (149 → 159: 8
+`HistoryQueryExpiryTests` incl. ciphertext-cascade-on-purge, 1 purge-order, 1
+marker no-read). **Manual acceptance pending (user):** copy a credential → masked
+row with 60s TTL → gone after expiry + reopen; pinned row survives TTL; QuickTime
+recording → rows mask + banner, stop → restore. The mask needs the live app; the
+detector is heuristic (CGWindowList + app-name hints), so prefer QuickTime for
+the check.
+
+### fix-03 Expired-row UX in open panel + purge observability — done (2026-06-13)
+
+Closes both fix-02 review follow-ups. Detail in `fix-03-expired-row-ux-detailed.md`.
+
+**What changed.**
+- **An open panel now drops expired rows live.** After every `reload()`,
+  `HistoryPanelViewModel.scheduleExpiryReload()` schedules ONE follow-up reload at
+  the earliest `expiresAt` among the loaded UNPINNED rows plus a 0.1 s slack
+  (`expiryReloadSlack`, internal for tests). The fire just re-runs `recent(now:)`;
+  fix-02's query gate does the hiding, so there is no second expiry predicate. No
+  per-second timer; an all-pinned or no-TTL row set schedules nothing; each fire
+  re-derives the next boundary, so an open panel walks TTL boundaries one shot at
+  a time. Seams: injected `now: () -> Date` + `scheduleReload: ExpiryReloadScheduler`
+  (defaulted init params after `settings:`, non-breaking), `AnyCancellable` handle
+  (release-cancels = cancel-on-reschedule and cancel-on-hide in one mechanism).
+  Production `Task.sleep` lives only in the static `systemExpiryScheduler`.
+- **Hide cancels the schedule.** New `PanelWindow.onHide` callback fired at the end
+  of `hide()` (the single funnel all four dismiss paths use: X/⎋, paste success,
+  lockNow, resignKey click-away), wired to a new idempotent `vm.panelDidHide()`.
+  SwiftUI `.onDisappear` does NOT fire on `orderOut`, hence the window-level hook
+  (see `findings.md`).
+- **Pasting a just-expired row no longer silently no-ops.** The nil-`pasteRequest`
+  guard in `AppDelegate.paste` now calls `refreshPanelIfNeeded()`; the stale row
+  drops and the panel stays open. The disappearance is the feedback; no alert, no
+  decrypt (the nil came before `crypto.open`).
+- **Purge failures on the panel-open cadence are observable.**
+  `purgeExpiredClips()` swapped `try?` for do/catch logging the error TYPE only
+  (`String(describing: type(of: error))`, `privacy: .public`) on a new
+  `Logger(subsystem: "ai.copynest.CopyNest", category: "maintenance")`.
+
+**Key decisions / invariants later plans must respect.**
+- **The slack exists because the gate is `>=`.** A reload at exactly `expires_at`
+  still sees the row and would loop. Don't "fix" by changing the predicate; fix-02
+  paired `>=` with purge's `<` deliberately.
+- **Schedule derivation reads `allRows`, not `rows`** (filtered-out rows still feed
+  pill counts) and touches only `pinned`/`expiresAt` metadata; no content, no decrypt.
+- **`PanelWindow.onHide` is now THE hide hook.** Anything that must react to the
+  panel hiding (including click-away, which never reaches AppDelegate) goes through
+  it, not through per-call-site code.
+- **The `maintenance` log category is the home for AppDelegate store-upkeep logging**
+  (capacity, deleteAll); `capture` stays the coordinator's.
+- **`now`/`scheduleReload` pair.** Inject both or neither; production reads the real
+  clock in both.
+
+**Verification.** `swift build` + `swift test` green: 166 tests (159 → 166, new
+`HistoryPanelExpiryReloadTests`, 7 cases, injected clock, zero sleeps). Review
+(`copynest-review-changes`): SHIP, no findings; reviewer independently re-ran the
+suite and spot-checked the boundary-drop tests against the real query gate. /simplify
+applied one test-harness hoist; production diff untouched. Optional nice-to-see for
+the next live pass (not blocking, fully unit-covered): a 60 s credential visibly
+vanishing from an open panel at its boundary.
+
+### ui-05 Preview pane + Space peek — done* (2026-06-13)
+
+`done*` = code done, built, unit-tested (188), simplified, security-reviewed (SHIP);
+**user live pass pending** (this loop runs no live automation; checklist below).
+
+**What changed.** The panel gained a master-detail preview pane (pane on) and an
+in-list Space peek (pane off), both reading ONE new mask-gated read. Detail in
+`ui-05-preview-pane-peek-detailed.md` (revised 2026-06-13 against fix-01/02/03
+before implementation; the security fork was taken to the user, who chose the
+full-content Option B).
+
+- **`HistoryQuery.fullPreview(for:now:)` + `ItemDetail`** (Core): the one new
+  decrypt-for-display surface. Ordering locked: expiry gate (`notExpiredCondition`
+  bound to `now`, the fix-02 rule — expired unpinned → nil, no metadata, no decrypt)
+  → `shouldMaskPreview` BEFORE any ciphertext read (credential/redacted/shaped-label
+  → `body == .masked`, never reaches `crypto.open`) → full un-capped multi-line
+  decrypt for non-secret rows only. Formats/UTIs from a metadata-only SELECT.
+  /simplify extracted a shared `decryptPreviewText` prologue used by `previewText`
+  and `fullText`; the mask gate stays OUTSIDE the helper (callers gate first; the
+  review verified `previewText` byte-identical).
+- **VM state**: `@Published peekedID`/`detail`, internal awaitable `detailTask`
+  (test seam, fix-03 determinism style), `loadDetail` with the stale-result discard
+  (`!Task.isCancelled && selectedID == id`), `togglePeek()` (pane-on no-op; close
+  drops the detail), a `selectedID` `didSet` (the ONE seam covering all three
+  selection writers: arrows, clicks, refilter re-point) that clears the peek and
+  re-targets the detail, and the `settings` didSet branch for pane flips.
+  `detailDisplay(for:isMasked:)` sits next to `maskedDisplay`: same predicate
+  family, constant block count 12 (no length signal; the Core gate already
+  guaranteed a masked detail carries no content — the shim is defense in depth +
+  the recording mask).
+- **`DetailPaneView`** (new, shared by pane and peek): renders only `detailDisplay`
+  output, never `detail.body`; lock + "Hidden (credential)" + metadata (size, UTI
+  list, source + bundle, captured absolute, TTL) for masked rows.
+- **Layout/window**: pane-on `HStack` (list | divider | 200pt pane), window
+  520↔721 from `(displayMode, previewPaneEnabled)` — no third `PanelDisplayMode`
+  case; resize via `$displayMode.combineLatest($settings.map(\.previewPaneEnabled))`
+  (values read off the publishers, dodging the willSet trap). Space (keyCode 49)
+  peek gated like bare-1-9 (`displayMode == .full && searchText.isEmpty`).
+- **Settings**: `previewPaneEnabled` + `pasteOnSelect` toggles un-disabled (the
+  empty `.disabled` group removed). All six ui-01 view controls now live.
+  paste-on-select stays click-safe: `.paste` only when `pasteOnSelect &&
+  !previewPaneEnabled`, defaults unchanged.
+
+**Key decisions / invariants later plans must respect.**
+- **`fullPreview` is the third content query carrying `notExpiredCondition`**
+  (with `recent` and `pasteRequest`). Any future content query joins them.
+- **The detail predicate family must not fork**: `shouldMaskPreview` (Core) +
+  `maskedDisplay`/`detailDisplay` (UI). New surfaces render through one of these,
+  never a local `if`.
+- **`decryptPreviewText`'s contract**: caller MUST run `shouldMaskPreview` first;
+  the helper itself does not gate.
+- **`ItemDetail` deliberately carries no pinned flag** (every field immutable for a
+  row's lifetime, so a reload that keeps the selection never re-fetches).
+- **Closed-panel plaintext retention (accepted residual risk, review nit):**
+  `panelDidHide()` keeps `detail` for the next open. feature-05's lock/panic wipe
+  list MUST clear `detail` + `peekedID` — noted in `feature-05-lock-touchid-panic.md`.
+- ⌥⌘V cycle, strip behavior, purge cadences, screen-capture protection: untouched.
+
+**Verification.** `swift build` + `swift test` green: 188 tests (166 → 188: 9
+`HistoryQueryFullPreviewTests` security cases incl. the expired-unpinned-nil /
+expired-pinned-works pair, 12 VM peek/detail cases incl. stale-discard, 1 expiry
+case: a selected row expiring out via the fix-03 fire clears its detail). Review
+(`copynest-review-changes`): SHIP; reviewer independently re-ran the suite,
+traced the gate ordering in SQL/control flow, and spot-checked that the security
+tests fail under the bugs they lock out.
+
+**User live checklist (the done-criteria items with no headless surface):**
+1. Pane on: ↑/↓ arrows move the selection and the right-hand detail follows.
+2. Pane off: Space expands the in-list peek on the selected row; Space again
+   closes it; typing a space in search still inserts a space.
+3. A credential row's pane/peek shows lock + metadata only (▓ blocks, no content).
+4. Toggling "Show preview pane" live grows/shrinks the window 520↔~721, top-left
+   anchored, staying on-screen.
+5. Pane off + "Paste on select" on: a body click pastes and closes; pane on: a
+   click only selects.
+
+### feature-03 FTS5 search — done (2026-06-13)
+
+Content search is real: an in-memory trigram FTS5 index over decrypted clip text,
+never on disk, gated everywhere by the shipped predicates. Detail in
+`feature-03-fts5-search-detailed.md` (8 locked decisions).
+
+**What changed.**
+- **`SearchIndex` (new Core actor):** optional in-memory GRDB `DatabaseQueue`
+  (`PRAGMA temp_store = MEMORY` on every connection, so sort/merge scratch can't
+  spill to /tmp) holding one trigram FTS5 table (`text` + UNINDEXED `id`).
+  `rebuildIfNeeded`/`add`/`remove`/`matchingIDs`/`wipe`. Any index error degrades
+  to unavailable (search falls back, type-only log on the new `search` category);
+  the index can never crash or fail anything else. Trigram = true case-insensitive
+  substring + multi-term AND; every term must be >= 3 chars or `matchingIDs`
+  returns nil (unqualified) and the VM falls back to the old preview-substring
+  path. Fuzzy matching is NOT delivered (FTS5 has none); named non-goal.
+- **`HistoryQuery.indexableEntries(now:)`:** the populate read, FOURTH carrier of
+  `notExpiredCondition` (expired unpinned rows are never decrypted even for
+  indexing) with `shouldMaskPreview` (promoted to internal) BEFORE any decrypt:
+  masked rows contribute NOTHING to the index, not even their id.
+- **Incrementality:** `ClipStore.purgeExpired`/`enforceCapacity` now return the
+  deleted `[UUID]`s (SELECT-then-DELETE in one transaction, `@discardableResult`);
+  `CaptureCoordinator` takes an `indexer:` seam, adds after a successful insert
+  (reusing the in-memory plaintext, same mask gate) and forwards purge+capacity
+  removals; index failures are absorbed, capture is insulated.
+- **VM search flow:** content half (FTS ids when the index answers, preview-
+  substring fallback when nil) union'd with the existing source-app metadata
+  predicate, so masked/empty/image rows stay findable by source exactly as today.
+  **The FTS id set only ever FILTERS the gated `allRows` (narrows-never-adds)**:
+  a stale index entry cannot surface a row `recent(now:)` wouldn't return. Pill
+  counts moved to the matched superset (`searchMatchedRows`) — identical to old
+  behavior when search is empty. Injected `SearchIndexing` seam + awaitable
+  `searchTask`; `refilter` promoted to internal as the debounce-bypassing test
+  entry.
+- **Highlighting v1:** client-side `highlightedPreview` on the row's `.text`
+  branch only; masked output untouched. FTS `snippet()`/`highlight()` deferred
+  (offsets map to index text, not the rendered preview).
+- **Wiring:** AppDelegate builds the index, populates in the background on launch
+  and `rebuildIfNeeded` on panel open (search degrades gracefully until ready);
+  `lockNow()` calls `wipe()`.
+
+**Key decisions / invariants later plans must respect.**
+- **The index is a cache of gated reads, never an authority.** Visibility always
+  comes from `recent(now:)`; FTS results only narrow it. Any future search surface
+  must keep this shape.
+- **Four `notExpiredCondition` carriers** now: `recent`, `pasteRequest`,
+  `fullPreview`, `indexableEntries`.
+- **`deleteAll` (Clear History) does NOT prune the index** — it has zero call
+  sites today; the future Clear-History plan MUST `wipe()` or forward ids (inline
+  doc comment at the method + `findings.md` entry; review nit, accepted).
+- **feature-05 (lock) wipe list:** `searchIndex.wipe()` is already wired in
+  `lockNow`; the VM-side `detail`/`peekedID` note from ui-05 still stands.
+- **feature-09 (OCR)** adds its text through `indexableEntries`/the capture add,
+  inheriting the same gates; it must not invent a second populate path.
+- Search reach is bounded by the panel's `recent(limit: 500)` window (moot at
+  maxItems 25; revisit if capacity grows past 500).
+
+**Verification.** `swift build` + `swift test` green: 226 tests (188 → 226: 12
+SearchIndex contract incl. in-memory/wipe/escaping/diacritic-sensitivity, 9
+populate-gate security cases incl. the end-to-end build-real-index-and-query-for-
+the-secret proof, 2 id-return, 4 capture hooks incl. credential-adds-nothing and
+throwing-index-never-fails-capture, 10 VM flow incl. narrows-never-adds, 1
+expiry-fire-vs-active-search). Review (`copynest-review-changes`):
+SHIP-WITH-NITS — all invariants verified incl. the wipe-during-rebuild race
+(traced safe); nits triaged: Clear-History gap documented (above), pill-count
+semantics noted, `panelDidHide`/`searchTask` asymmetry got its why-comment.
+
+### feature-09 OCR image text — done (2026-06-13)
+
+Image clips are searchable by the text inside them, opt-in, with the recognized
+text treated as derived clipboard content end to end. Detail in
+`feature-09-ocr-image-text-detailed.md`.
+
+**What changed.**
+- **`OCRExtracting` seam + `VisionOCRExtractor`** (new, Core): the macOS 15
+  struct `RecognizeTextRequest` API (`.accurate`, auto language detection +
+  correction), `perform(on: Data)` in-memory, no temp files. Unit tests inject
+  fakes; real Vision never runs headless.
+- **Capture hook:** opt-in (`AppSettings.ocrImageText`, default FALSE,
+  consent-first decode pattern). The pure `ocrCandidate` gate runs
+  `shouldMaskPreview` BEFORE recognition (a screenshot of a password manager is
+  never OCR'd) and only fires for image-only clips. Recognition runs post-insert
+  in an awaitable `ocrTask` (capture never blocked or failed by OCR; the task
+  captures only `itemID`, not the clip). Recognized text is re-run through the
+  classifier: **any credential-shaped hit drops the text entirely** (no store, no
+  index, fixed-string log only).
+- **Storage:** `ClipStore.attachOCRText(itemID:text:now:)` writes a SECOND
+  `payloads` row under `PasteboardUTI.ocrText` (`ai.copynest.ocr-text`), sealed
+  with the standard `id + uti` AAD, INSERT OR REPLACE, FK-cascaded on delete.
+  Its liveness check is the FIFTH `notExpiredCondition` carrier (expired
+  unpinned rows refuse the attach; `notExpiredCondition` promoted to internal).
+- **Search integration, no second populate path:** capture-side `indexer.add`
+  after a successful attach; rebuild-side `indexableEntries` prefers the plain
+  text payload, falls back to the OCR payload (`decryptPreviewText` generalized
+  to `decryptPayloadText(uti:)`). The read-side mask gate covers OCR payloads.
+- **Boundaries:** the OCR payload is search-only. `pasteRequest` and
+  `fullPreview.formats` exclude it via the shared `publicPayloadCondition` (the
+  derivative never reaches the pasteboard or the detail pane); the preview path
+  reads only the preview UTI. Image rows still render as today.
+- Settings: Capture-tab "Image text" toggle; help text states no-backfill (only
+  new captures) and the credential-discard rule. Toggle-off stops extraction but
+  keeps already-stored OCR payloads.
+
+**Key invariants later plans must respect.**
+- **Five `notExpiredCondition` carriers**: `recent`, `pasteRequest`,
+  `fullPreview`, `indexableEntries`, `attachOCRText`.
+- **`publicPayloadCondition` is the one exclusion predicate** for internal/
+  derived payload UTIs in content-returning reads; any new payload enumeration
+  must use it (or justify why not).
+- **OCR text is derived clipboard content**: any future surface for it (preview,
+  detail, FTS snippets) must route through the predicate family and re-run the
+  classifier question.
+- **feature-08 (PII/NL tagging) owns image masking policy** — the v1 credential-
+  shape drop on OCR text is the conservative placeholder; the single-token
+  entropy-fallback gap (high-entropy secret among other OCR lines) is feature-08
+  territory, documented in the plan's risks.
+- No backfill in v1: flipping the toggle on OCRs only new captures.
+
+**Verification.** `swift build` + `swift test` green: 250 tests (226 → 250: 10
+coordinator incl. masked-never-OCR'd / credential-drop / opt-out-default /
+throwing-extractor-never-fails-capture, 6 attach incl. ciphertext-at-rest read
+from the raw column + expired-row refusal + FK cascade, 4 indexableEntries incl.
+the end-to-end real-index screenshot-word proof, 2 exclusions (paste + detail
+formats), 1 watcher relay, 1 settings back-compat). Review
+(`copynest-review-changes`): SHIP, no actionable findings; reviewer verified
+only three `FROM payloads` reads exist and all are gated, and that the
+credential-drop has no partial-store path. Manual nice-to-have (not blocking):
+live Vision recognition quality on a real screenshot.
+
+### feature-04 Masked-while-recording — done* (2026-06-13)
+
+`done*` = scope satisfied at HEAD by audit; user live pass pending (the detector
+heuristic and the no-prompt claim need a real recording to prove).
+
+**What happened.** An Opus audit against HEAD found all three plan steps already
+shipped: fix-02 bound `recordingDetector.$isRecording` → `isMaskedForRecording`
+(no `dropFirst`, so a panel built mid-recording starts masked); the flag threads
+to ALL five content surfaces (list rows, banner, strip cells, ui-05 detail pane,
+in-list peek); and the detector reads only `CGWindowList` owner names + sharing
+state (no SCStream, no window titles, so no Screen Recording TCC prompt). No
+plan-detail or implement cycle was warranted. Two additions landed:
+
+- **Detector testability seam** (the one untested link in the masking chain):
+  `ScreenRecordingDetector.detect()` split into a thin live-fetch caller and a
+  pure internal `detect(windows:)` with identical logic. 5 new tests, including
+  the one locking the sharing-state AND condition. Suite 250 → 255.
+- **Doc de-conflation:** README, `feature-implementation.md`, and `plan/README.md`
+  wrongly said "SCStream lifecycle + Touch ID re-reveal are feature-04". SCStream
+  is deliberately NOT used (TCC prompt; `feature-implementation.md` §risk table
+  already said so), and Touch ID re-reveal belongs to feature-05. Fixed.
+
+**Detector-quality observations (logged in `findings.md`, NOT fixed — tuning
+needs live evidence, and loosening the AND risks false positives):** the hint
+list misses CleanShot and probably normal Zoom screen-share (hint is
+"ZoomShare", typical owner is "zoom.us"); the `kCGWindowSharingState != .none`
+AND-condition may suppress true positives (a recorder's own windows can report
+`.none`); the detector polls every 2 s for the app's lifetime regardless of
+panel visibility (cheap, but gate-on-visibility is a candidate optimization).
+
+**User live checklist:** start a QuickTime (or ⇧⌘5) recording → open the panel →
+rows/strip/pane mask + banner shows; stop → restore; no Screen Recording
+permission prompt on a clean TCC state.
+
 ## Live UI verification (2026-06-09)
 
 Ran the real app via `copynest-ui-automation` (unbundled debug build with the
@@ -505,11 +922,14 @@ Not pixel-demoed (acceptable, covered otherwise):
   feature-01 with a real `ghp_` token.
 - Actual paste into another app: intrusive to drive; unit-tested.
 
-Gotchas for the next UI pass: the panel's `hidesOnDeactivate=true` means a pixel
-screencapture must keep CopyNest frontmost in the same pass; the AX-tree read is the
-reliable fallback. The ⌥⌘V global hotkey did NOT fire under the unbundled `swift run`
-(it works as a menu key-equivalent; needs the signed .app to confirm the system-wide
-hotkey). Opening via the status item works.
+Gotchas for the next UI pass: ~~the panel's `hidesOnDeactivate=true` means a pixel
+screencapture must keep CopyNest frontmost in the same pass~~ (UPDATED by fix-01:
+`hidesOnDeactivate` is now `false` and the panel closes on click-away/resign-key, so a
+screencapture pass must still keep the panel key — clicking elsewhere now dismisses it —
+but the ghosting that needed the workaround is gone; AX-tree read remains the reliable
+fallback). The ⌥⌘V global hotkey did NOT fire under the unbundled `swift run` (it works as
+a menu key-equivalent; needs the signed .app to confirm the system-wide hotkey). Opening
+via the status item works.
 
 ## Discovered cross-cutting gaps (need their own plans)
 

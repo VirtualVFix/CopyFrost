@@ -23,6 +23,9 @@ struct HistoryRowView: View {
     var onPasteRow: () -> Void = {}
     var onPinRow: () -> Void = {}
     var onDeleteRow: () -> Void = {}
+    /// The active search needle (trimmed), highlighted inside the preview's `.text`
+    /// branch only. Empty by default, so a no-search render is byte-identical.
+    var searchNeedle: String = ""
 
     @State private var isHovered = false
 
@@ -43,7 +46,6 @@ struct HistoryRowView: View {
 
     var body: some View {
         HStack(alignment: .top, spacing: 10) {
-            selectionIndicator
             quickNumberBadge
             typeIndicatorView
             primaryColumn
@@ -51,7 +53,6 @@ struct HistoryRowView: View {
             if showsInlineActions {
                 inlineActionCluster
             }
-            trailingMeta
         }
         .padding(.horizontal, 12)
         .padding(.vertical, metrics.verticalPadding)
@@ -118,12 +119,6 @@ struct HistoryRowView: View {
         }
     }
 
-    @ViewBuilder private var selectionIndicator: some View {
-        Rectangle()
-            .fill(isSelected ? Color.accentColor : .clear)
-            .frame(width: 3)
-    }
-
     private var quickNumberBadge: some View {
         Group {
             if let quickNumber {
@@ -180,11 +175,15 @@ struct HistoryRowView: View {
                 .font(.system(size: 13, design: .monospaced))
                 .foregroundStyle(.secondary)
         case .text(let preview):
-            Text(preview)
+            Text(highlightedPreview(preview, needle: searchNeedle))
                 .font(.system(size: metrics.previewFontSize))
                 .lineLimit(metrics.previewLineLimit)
                 .truncationMode(.tail)
         }
+    }
+
+    private var separatorDot: some View {
+        Text("·").foregroundStyle(.tertiary)
     }
 
     private var metadata: some View {
@@ -193,15 +192,16 @@ struct HistoryRowView: View {
                 Text(name)
                     .foregroundStyle(.secondary)
             }
-            Text("·")
-                .foregroundStyle(.tertiary)
-            Text(row.capturedAt, style: .relative)
+            separatorDot
+            Text(RelativeTimeFormat.age(of: row.capturedAt))
                 .foregroundStyle(.secondary)
+            separatorDot
+            Text(byteSizePretty)
+                .foregroundStyle(.tertiary)
             if let expiresAt = row.expiresAt {
-                Text("·")
-                    .foregroundStyle(.tertiary)
+                separatorDot
                 Label {
-                    Text(expiresAt, style: .relative)
+                    Text(RelativeTimeFormat.remaining(until: expiresAt))
                 } icon: {
                     Image(systemName: "timer")
                 }
@@ -211,30 +211,25 @@ struct HistoryRowView: View {
         .font(.system(size: 11))
     }
 
-    /// Condensed metadata for the compact single-line row: source app (if it fits)
-    /// and the relative capture time, kept on the preview's line. It yields to the
-    /// preview (lower layout priority) so the preview truncates first.
+    /// Condensed metadata for the compact single-line row: source app (if it fits),
+    /// the relative capture time, and the byte size, kept on the preview's line. It
+    /// yields to the preview (lower layout priority) so the preview truncates first.
     private var compactMetadata: some View {
         HStack(spacing: 4) {
             if let name = row.sourceAppName {
                 Text(name)
                     .lineLimit(1)
                     .layoutPriority(-1)
-                Text("·")
-                    .foregroundStyle(.tertiary)
+                separatorDot
             }
-            Text(row.capturedAt, style: .relative)
+            Text(RelativeTimeFormat.age(of: row.capturedAt))
                 .lineLimit(1)
+            separatorDot
+            Text(byteSizePretty)
         }
         .font(.system(size: 10))
         .foregroundStyle(.secondary)
         .fixedSize(horizontal: true, vertical: false)
-    }
-
-    private var trailingMeta: some View {
-        Text(byteSizePretty)
-            .font(.system(size: 11, design: .monospaced))
-            .foregroundStyle(.tertiary)
     }
 
     private var byteSizePretty: String {

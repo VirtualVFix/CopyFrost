@@ -20,6 +20,32 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     public let labels: Set<ClassifierLabel>
 }
 
+/// The pane/peek's read model. Value-type Sendable so it crosses the HistoryQuery
+/// actor -> MainActor boundary; Equatable so tests compare directly. Deliberately
+/// carries NO pinned flag: every field is immutable for a row's lifetime, so a
+/// reload that keeps the selection never needs to re-fetch the detail.
+public struct ItemDetail: Equatable, Sendable {
+    public enum Body: Equatable, Sendable {
+        /// The mask gate fired before any decrypt; the detail carries no content.
+        case masked
+        /// The full decrypted plain text (newlines preserved, no length cap).
+        /// In memory only; never persisted, never logged.
+        case text(String)
+    }
+    public struct Format: Equatable, Sendable {
+        public let uti: String
+        public let byteSize: Int
+    }
+    public let id: UUID
+    public let body: Body
+    public let formats: [Format]      // metadata read; no decrypt
+    public let sourceAppName: String?
+    public let sourceBundleID: String?
+    public let capturedAt: Date
+    public let expiresAt: Date?
+    public let byteSize: Int
+}
+
 public actor HistoryQuery {
     private let dbQueue: DatabaseQueue
     private let crypto: CryptoBox
@@ -27,9 +53,6 @@ public actor HistoryQuery {
     // Preview is built from the plain-text payload only; never from rtf/html/image/file UTIs.
     private static let previewUTI = PasteboardUTI.utf8PlainText
     private static let previewCharBudget = 140
-    // The UTI half of the seal AAD is constant; cache its bytes so previewText doesn't
-    // re-encode the same string on every row of a fetch.
-    private static let previewUTIBytes = Data(previewUTI.utf8)
 
     /// Decode the stored `labels_json` blob into the typed set, tolerating malformed JSON.
     private static func decodeLabels(_ json: String) -> Set<ClassifierLabel> {
@@ -42,7 +65,27 @@ public actor HistoryQuery {
         self.crypto = crypto
     }
 
-    public func recent(limit: Int = 200, filter: PrimaryType? = nil, search: String? = nil) async throws -> [HistoryRow] {
+    /// Expiry visibility gate, shared by every content query and by
+    /// ClipStore.attachOCRText (the post-capture OCR attach must not write to a row
+    /// that died while recognition ran). Internal so ClipStore reuses the ONE
+    /// predicate; forking it is how filter and purge drift. Pinned rows are exempt
+    /// (pinning means "keep past TTL", ui-03). `>= now` mirrors purgeExpired's `< now`.
+    /// Binds one argument: `now.timeIntervalSince1970`.
+    static let notExpiredCondition = "(pinned = 1 OR expires_at IS NULL OR expires_at >= ?)"
+
+    /// Excludes CopyNest-internal payload UTIs (e.g. the feature-09 OCR derivative) from a
+    /// payloads read. The OCR text is an extra encrypted row, never a pasteboard format the
+    /// user copied, so every public read of a row's payloads (paste, detail formats) hides
+    /// it through this ONE predicate; forking the literal across reads is how one path leaks
+    /// it. Binds one argument: `PasteboardUTI.ocrText`.
+    private static let publicPayloadCondition = "uti <> ?"
+
+    public func recent(
+        limit: Int = 200,
+        filter: PrimaryType? = nil,
+        search: String? = nil,
+        now: Date = Date()
+    ) async throws -> [HistoryRow] {
         try await dbQueue.read { db in
             var sql = """
                 SELECT items.id, primary_type, source_bundle_id, source_app_name,
@@ -50,7 +93,9 @@ public actor HistoryQuery {
                   FROM items
             """
             var args: [DatabaseValueConvertible] = []
-            var conditions: [String] = []
+            // Hide expired rows at the query so they can't be seen even before a purge runs.
+            var conditions: [String] = [Self.notExpiredCondition]
+            args.append(now.timeIntervalSince1970)
             if let filter {
                 conditions.append("primary_type = ?")
                 args.append(filter.rawValue)
@@ -63,9 +108,7 @@ public actor HistoryQuery {
                 args.append(like)
                 args.append(like)
             }
-            if !conditions.isEmpty {
-                sql += " WHERE " + conditions.joined(separator: " AND ")
-            }
+            sql += " WHERE " + conditions.joined(separator: " AND ")
             sql += " ORDER BY pinned DESC, captured_at DESC LIMIT ?"
             args.append(limit)
 
@@ -109,12 +152,17 @@ public actor HistoryQuery {
     /// pasteboard. `concealed` uses the same secret predicate as the preview gate, so a
     /// re-placed credential is marked ConcealedType downstream. Returns nil if the row
     /// is gone or has no decryptable inline payload.
-    public func pasteRequest(for id: UUID) async throws -> PasteRequest? {
+    public func pasteRequest(for id: UUID, now: Date = Date()) async throws -> PasteRequest? {
         try await dbQueue.read { db in
+            // Same expiry gate as recent(): a row that expired while the panel sat open
+            // must not be decryptable for paste.
             guard let itemRow = try Row.fetchOne(
                 db,
-                sql: "SELECT primary_type, source_bundle_id, redacted, labels_json FROM items WHERE id = ?",
-                arguments: [id.uuidString]
+                sql: """
+                    SELECT primary_type, source_bundle_id, redacted, labels_json FROM items
+                     WHERE id = ? AND \(Self.notExpiredCondition)
+                    """,
+                arguments: [id.uuidString, now.timeIntervalSince1970]
             ) else { return nil }
 
             let primaryType = PrimaryType(rawValue: itemRow["primary_type"]) ?? .other
@@ -122,10 +170,12 @@ public actor HistoryQuery {
             let labels = Self.decodeLabels(itemRow["labels_json"] ?? "[]")
             let concealed = Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
 
+            // Pasting reproduces the original clip; the OCR derivative (feature-09) never
+            // reaches the pasteboard, so exclude internal UTIs from the payload read.
             let payloadRows = try Row.fetchAll(
                 db,
-                sql: "SELECT uti, ciphertext, nonce, tag FROM payloads WHERE item_id = ?",
-                arguments: [id.uuidString]
+                sql: "SELECT uti, ciphertext, nonce, tag FROM payloads WHERE item_id = ? AND \(Self.publicPayloadCondition)",
+                arguments: [id.uuidString, PasteboardUTI.ocrText]
             )
             var formats: [PasteRequest.Format] = []
             var plainText: String?
@@ -153,6 +203,93 @@ public actor HistoryQuery {
         }
     }
 
+    /// The pane/peek read model: full decrypted text for a non-secret row, or a masked
+    /// body for a secret-shaped one, plus metadata. The ordering IS the security: (1) the
+    /// `items` fetch carries `notExpiredCondition` bound to `now`, so an expired unpinned
+    /// row returns nil before any metadata read or decrypt (the fix-02 gate, same as
+    /// `pasteRequest`); (2) the format list is a metadata-only SELECT (no ciphertext
+    /// column); (3) `shouldMaskPreview` runs before any ciphertext SELECT / `crypto.open`,
+    /// so a masked row returns `body == .masked` and `fullText` is never called. Full text
+    /// is in memory only, never persisted, never logged.
+    public func fullPreview(for id: UUID, now: Date = Date()) async throws -> ItemDetail? {
+        try await dbQueue.read { db in
+            guard let itemRow = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT primary_type, source_bundle_id, source_app_name, captured_at,
+                           expires_at, redacted, byte_size, labels_json FROM items
+                     WHERE id = ? AND \(Self.notExpiredCondition)
+                    """,
+                arguments: [id.uuidString, now.timeIntervalSince1970]
+            ) else { return nil }
+
+            // The detail's format list shows pasteboard formats the user copied; the OCR
+            // derivative (feature-09) is an internal payload, not one of them.
+            let formats = try Row.fetchAll(
+                db,
+                sql: "SELECT uti, byte_size FROM payloads WHERE item_id = ? AND \(Self.publicPayloadCondition)",
+                arguments: [id.uuidString, PasteboardUTI.ocrText]
+            ).map { ItemDetail.Format(uti: $0["uti"], byteSize: $0["byte_size"]) }
+
+            let primaryType = PrimaryType(rawValue: itemRow["primary_type"]) ?? .other
+            let redacted: Bool = itemRow["redacted"]
+            let labels = Self.decodeLabels(itemRow["labels_json"] ?? "[]")
+
+            // Mask gate BEFORE any ciphertext SELECT / decrypt: a secret never reaches
+            // fullText, so body == .masked carries no content.
+            let body: ItemDetail.Body = Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
+                ? .masked
+                : .text(Self.fullText(db: db, itemID: id, crypto: crypto))
+
+            return ItemDetail(
+                id: id,
+                body: body,
+                formats: formats,
+                sourceAppName: itemRow["source_app_name"],
+                sourceBundleID: itemRow["source_bundle_id"],
+                capturedAt: Date(timeIntervalSince1970: itemRow["captured_at"]),
+                expiresAt: (itemRow["expires_at"] as Double?).map { Date(timeIntervalSince1970: $0) },
+                byteSize: itemRow["byte_size"]
+            )
+        }
+    }
+
+    /// Everything the in-memory search index may hold: one normalized text entry
+    /// per visible, non-secret row. The ordering IS the security, same as
+    /// fullPreview: (1) the SELECT carries notExpiredCondition bound to `now`, so an
+    /// expired unpinned row is never read or decrypted, even for indexing; (2)
+    /// shouldMaskPreview runs on metadata BEFORE any ciphertext read, so a
+    /// secret-shaped row contributes nothing, not even its id; (3) only the
+    /// plain-text payload is opened (decryptPreviewText, same AAD as the preview).
+    /// Rows with no decryptable text (images, empty, tampered) are skipped.
+    public func indexableEntries(now: Date = Date()) async throws -> [SearchIndexEntry] {
+        try await dbQueue.read { db in
+            let rows = try Row.fetchAll(
+                db,
+                sql: """
+                    SELECT id, primary_type, redacted, labels_json FROM items
+                     WHERE \(Self.notExpiredCondition)
+                    """,
+                arguments: [now.timeIntervalSince1970]
+            )
+            return rows.compactMap { row -> SearchIndexEntry? in
+                guard let id = UUID(uuidString: row["id"]) else { return nil }
+                let primaryType = PrimaryType(rawValue: row["primary_type"]) ?? .other
+                let redacted: Bool = row["redacted"]
+                let labels = Self.decodeLabels(row["labels_json"] ?? "[]")
+                guard !Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
+                else { return nil }
+                // Plain text speaks for the row when present; an image row falls back to its
+                // recognized-text payload (feature-09). Never both: the capture-side eligibility
+                // only OCRs clips with no plain text, and this preference mirrors it.
+                guard let text = Self.decryptPreviewText(db: db, itemID: id, crypto: crypto)
+                    ?? Self.decryptPayloadText(db: db, itemID: id, uti: PasteboardUTI.ocrText, crypto: crypto)
+                else { return nil }
+                return SearchIndex.normalizedEntryText(text).map { SearchIndexEntry(id: id, text: $0) }
+            }
+        }
+    }
+
     /// The pinned flag for one row, for the pin-toggle path. Metadata only (one
     /// boolean column, no payload, no decrypt). nil if the row is gone.
     public func isPinned(_ id: UUID) async throws -> Bool? {
@@ -163,7 +300,10 @@ public actor HistoryQuery {
 
     /// Mask-by-default gate. Runs before any decrypt so a secret-shaped row is never
     /// opened for preview; the masked row keeps `preview == ""` and renders as `▓▓▓`.
-    private static func shouldMaskPreview(
+    /// Internal (not private) so the capture path can reuse the SAME predicate when it
+    /// decides whether a freshly captured row may enter the search index; static members
+    /// of an actor are nonisolated, so callers invoke it synchronously.
+    static func shouldMaskPreview(
         primaryType: PrimaryType,
         redacted: Bool,
         labels: Set<ClassifierLabel>
@@ -189,36 +329,61 @@ public actor HistoryQuery {
             return ""
         }
 
+        guard let text = decryptPreviewText(db: db, itemID: itemID, crypto: crypto) else { return "" }
+
+        let collapsed = collapseToSingleLine(text)
+        guard !collapsed.isEmpty else { return "" }
+        return collapsed.count > previewCharBudget
+            ? String(collapsed.prefix(previewCharBudget))
+            : collapsed
+    }
+
+    /// Single-line whitespace collapse shared by the row preview and the search
+    /// index entry text, so a preview substring is always a substring of the
+    /// indexed text (the fallback path can never out-match the index path).
+    static func collapseToSingleLine(_ text: String) -> String {
+        text.components(separatedBy: .whitespacesAndNewlines)
+            .filter { !$0.isEmpty }
+            .joined(separator: " ")
+    }
+
+    /// The full-content counterpart of `previewText` for the pane/peek: the same
+    /// plain-text payload, but with NO mask gate (the caller ran `shouldMaskPreview`
+    /// first), NO whitespace collapse, and NO length cap. In memory only. Any
+    /// fetch/decrypt/decode failure degrades to "" so it never throws out of `fullPreview`.
+    private static func fullText(db: Database, itemID: UUID, crypto: CryptoBox) -> String {
+        decryptPreviewText(db: db, itemID: itemID, crypto: crypto) ?? ""
+    }
+
+    /// Fetch and decrypt one payload row's bytes to a String, in memory only.
+    /// nil on a missing payload or any decrypt/decode failure; callers degrade.
+    /// Caller MUST run `shouldMaskPreview` first: this does NO mask gate of its own.
+    private static func decryptPayloadText(db: Database, itemID: UUID, uti: String, crypto: CryptoBox) -> String? {
         // O(rows) point lookup on the (item_id, uti) primary-key index, run per row at the
         // panel's 500 limit: cheap (indexed hit + one GCM open). Fold into a LEFT JOIN
         // payloads ... AND uti = ? if profiling ever shows this hot.
         let payloadRow = try? Row.fetchOne(
             db,
             sql: "SELECT ciphertext, nonce, tag FROM payloads WHERE item_id = ? AND uti = ? LIMIT 1",
-            arguments: [itemID.uuidString, previewUTI]
+            arguments: [itemID.uuidString, uti]
         )
         guard
             let payloadRow,
             let ciphertext = payloadRow["ciphertext"] as Data?,
             let nonce = payloadRow["nonce"] as Data?,
             let tag = payloadRow["tag"] as Data?
-        else { return "" }
+        else { return nil }
 
-        // AAD must byte-match what ClipStore.insert sealed (id + UTI), or AES.GCM.open throws.
-        let aad = Data(itemID.uuidString.utf8) + previewUTIBytes
+        // AAD must byte-match what was sealed (id + UTI), or AES.GCM.open throws.
+        let aad = Data(itemID.uuidString.utf8) + Data(uti.utf8)
         let sealed = SealedPayload(ciphertext: ciphertext, nonce: nonce, tag: tag, keyID: crypto.keyID)
-        guard
-            let plaintext = try? crypto.open(sealed, aad: aad),
-            let text = String(data: plaintext, encoding: .utf8)
-        else { return "" }
+        guard let plaintext = try? crypto.open(sealed, aad: aad) else { return nil }
+        return String(data: plaintext, encoding: .utf8)
+    }
 
-        let collapsed = text
-            .components(separatedBy: .whitespacesAndNewlines)
-            .filter { !$0.isEmpty }
-            .joined(separator: " ")
-        guard !collapsed.isEmpty else { return "" }
-        return collapsed.count > previewCharBudget
-            ? String(collapsed.prefix(previewCharBudget))
-            : collapsed
+    /// The plain-text (`previewUTI`) specialization of `decryptPayloadText`, shared by
+    /// `previewText` (collapses + caps) and `fullText` (verbatim). Same mask-gate contract.
+    private static func decryptPreviewText(db: Database, itemID: UUID, crypto: CryptoBox) -> String? {
+        decryptPayloadText(db: db, itemID: itemID, uti: previewUTI, crypto: crypto)
     }
 }

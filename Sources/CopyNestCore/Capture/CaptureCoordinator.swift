@@ -7,13 +7,24 @@
 import AppKit
 import Foundation
 import CryptoKit
+import os
 import UniformTypeIdentifiers
 
 public protocol ClipStoring: Sendable {
     func insert(_ item: ClipItem) async throws
     func recentHash() async -> Data?
     func touchLastSeen(hash: Data) async throws
-    func enforceCapacity(maxItems: Int) async throws
+    /// Returns the evicted ids so the caller can prune the search index.
+    @discardableResult
+    func enforceCapacity(maxItems: Int) async throws -> [UUID]
+    /// Returns the purged ids so the caller can prune the search index.
+    @discardableResult
+    func purgeExpired(now: Date) async throws -> [UUID]
+    /// Seals and stores the recognized text of an image clip as a second payload row.
+    /// Returns false (storing nothing) when the row is gone or expired-unpinned, so
+    /// the caller skips the index add. Never called for masked rows (the capture-side
+    /// gate runs before OCR); the read-side gates are the disclosure boundary.
+    func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool
 }
 
 public protocol ClassifierProtocol: Sendable {
@@ -43,6 +54,8 @@ public struct SealedPayload: Hashable, Sendable {
 }
 
 public actor CaptureCoordinator {
+    private static let log = Logger(subsystem: "ai.copynest.CopyNest", category: "capture")
+
     public enum SkipReason: String, Sendable {
         case concealedMarker
         case transientMarker
@@ -61,19 +74,30 @@ public actor CaptureCoordinator {
     private let store: ClipStoring
     private let classifier: ClassifierProtocol
     private let crypto: CryptoBoxing
+    private let indexer: SearchIndexing?
+    private let ocr: OCRExtracting?
     private let onSkip: SkipHandler?
+
+    /// The in-flight post-insert OCR task, if any. Internal so tests can await it for
+    /// determinism (fix-03 rule: no sleeps). Production is fire-and-forget; the handle
+    /// tracks only the most recent capture's task, which is all the tests drive.
+    private(set) var ocrTask: Task<Void, Never>?
 
     public init(
         settings: AppSettings,
         store: ClipStoring,
         classifier: ClassifierProtocol,
         crypto: CryptoBoxing,
+        indexer: SearchIndexing? = nil,
+        ocr: OCRExtracting? = nil,
         onSkip: SkipHandler? = nil
     ) {
         self.settings = settings
         self.store = store
         self.classifier = classifier
         self.crypto = crypto
+        self.indexer = indexer
+        self.ocr = ocr
         self.onSkip = onSkip
     }
 
@@ -85,19 +109,19 @@ public actor CaptureCoordinator {
         let types = snapshot.types()
 
         if let skip = markerSkipReason(in: types) {
-            onSkip?(skip, types)
+            noteSkip(skip, types)
             return
         }
 
         if let bundleID = sourceBundleID, settings.deniedBundleIDs.contains(bundleID) {
-            onSkip?(.deniedSource, types)
+            noteSkip(.deniedSource, types)
             return
         }
 
         let text = snapshot.string(forType: PasteboardUTI.utf8PlainText)
         let outcome = classifier.classify(text: text, types: types)
         if outcome.rule == .drop {
-            onSkip?(.classifierDrop, types)
+            noteSkip(.classifierDrop, types)
             return
         }
 
@@ -109,26 +133,30 @@ public actor CaptureCoordinator {
         for type in types {
             guard let payload = snapshot.data(forType: type), !payload.isEmpty else { continue }
 
-            if isImageUTI(type) {
+            if Self.isImageUTI(type) {
                 if payload.count > settings.maxImageBytes {
-                    onSkip?(.oversizedImage, [type])
+                    noteSkip(.oversizedImage, [type])
                     return
                 }
             } else if payload.count > settings.maxInlineTextBytes {
-                onSkip?(.oversizedText, [type])
+                noteSkip(.oversizedText, [type])
                 return
             }
 
             refs.append(ContentRef(uti: type, storage: .inline(payload), byteSize: payload.count))
             totalBytes += payload.count
             hashInput.append(payload)
-            primary = derivePrimaryType(current: primary, uti: type, hasText: text != nil)
+            primary = Self.derivePrimaryType(current: primary, uti: type, hasText: text != nil)
         }
 
         if refs.isEmpty {
-            onSkip?(.empty, types)
+            noteSkip(.empty, types)
             return
         }
+
+        // Computed from the stored refs (not the snapshot string) so it matches exactly
+        // what indexableEntries will later find decryptable for this row.
+        let hasPlainText = refs.contains { $0.uti == PasteboardUTI.utf8PlainText }
 
         // Keyed fingerprint (HMAC) rather than a bare SHA-256: the on-disk hash can't be
         // used to confirm "was value X copied?" without the Keychain key. Dedupe is
@@ -140,7 +168,7 @@ public actor CaptureCoordinator {
         let hashDigest = crypto.mac(hashInput)
         if await store.recentHash() == hashDigest {
             try? await store.touchLastSeen(hash: hashDigest)
-            onSkip?(.duplicate, types)
+            noteSkip(.duplicate, types)
             return
         }
 
@@ -170,10 +198,46 @@ public actor CaptureCoordinator {
 
         do {
             try await store.insert(item)
-            try await store.enforceCapacity(maxItems: settings.maxItems)
+            // Index AFTER the insert succeeds (a failed insert must not leave a ghost
+            // entry) and BEFORE the eviction forwarding (so a maxItems edge that evicts
+            // the brand-new row also removes its entry). The gate is the SAME predicate
+            // the preview/paste/detail reads use; a secret never reaches the index, and
+            // the raw `text` captured above is reused, so indexing adds no decrypt.
+            if let indexer, let text,
+               !HistoryQuery.shouldMaskPreview(
+                   primaryType: item.primaryType,
+                   redacted: item.redacted,
+                   labels: item.classifierLabels
+               ),
+               let normalized = SearchIndex.normalizedEntryText(text) {
+                await indexer.add(id: item.id, text: normalized)
+            }
+            // Purge before capacity: an expired row must not occupy a slot and evict a
+            // live row. Capture is the high-frequency purge cadence; panel-open is the other.
+            let purged = try await store.purgeExpired(now: Date())
+            let evicted = try await store.enforceCapacity(maxItems: settings.maxItems)
+            await indexer?.remove(ids: purged + evicted)
+            // Post-insert, after the same-tick purge/eviction so the attach's liveness
+            // check sees the truth: an opt-in background OCR of an image-only clip. The
+            // capture above already succeeded and is never affected by what follows.
+            if let ocr, let imageData = Self.ocrCandidate(item: item, hasPlainText: hasPlainText, ocrEnabled: settings.ocrImageText) {
+                scheduleOCR(ocr: ocr, item: item, imageData: imageData)
+            }
         } catch {
-            // Errors flow through OSLog elsewhere; never surface payload data.
+            // A store write failed (disk full, read-only, crypto/key trouble): a copy is
+            // silently lost otherwise. Log the error TYPE only, never `localizedDescription`
+            // (a GRDB message can embed the SQL and bound arguments, i.e. payload). For the
+            // SQLite result code, ClipStore (which owns GRDB) is the place to add it.
+            Self.log.error("store write failed: \(String(describing: type(of: error)), privacy: .public)")
         }
+    }
+
+    /// Log a skip (reason + UTI types only, never content — CLAUDE.md §6 telemetry) and
+    /// forward to the optional external hook. Logging lives here, where the skip decision is
+    /// made, so callers don't each have to wire a logger.
+    private func noteSkip(_ reason: SkipReason, _ types: [String]) {
+        Self.log.info("skip \(reason.rawValue, privacy: .public): \(types.joined(separator: ","), privacy: .public)")
+        onSkip?(reason, types)
     }
 
     private func markerSkipReason(in types: [String]) -> SkipReason? {
@@ -189,7 +253,7 @@ public actor CaptureCoordinator {
         return nil
     }
 
-    private func isImageUTI(_ uti: String) -> Bool {
+    static func isImageUTI(_ uti: String) -> Bool {
         if let type = UTType(uti), type.conforms(to: .image) { return true }
         // Fallback for any synthesized or legacy UTI the system doesn't resolve.
         return uti == PasteboardUTI.png
@@ -200,12 +264,79 @@ public actor CaptureCoordinator {
             || uti == "com.compuserve.gif"
     }
 
-    private func derivePrimaryType(current: PrimaryType, uti: String, hasText: Bool) -> PrimaryType {
+    static func derivePrimaryType(current: PrimaryType, uti: String, hasText: Bool) -> PrimaryType {
         if isImageUTI(uti) { return .image }
         if uti == PasteboardUTI.fileURL { return .file }
         if uti == PasteboardUTI.url { return .link }
         if hasText, current == .other { return .text }
         return current
+    }
+
+    /// The OCR gate, decided on capture-time facts only. Returns the image bytes to
+    /// recognize, or nil when OCR must not run: opt-in off, not an image clip, the
+    /// clip carries its own plain text (the text half is already indexed; OCRing the
+    /// image half would collide with it in the per-id index upsert), or the row is
+    /// masked (never extract text from a secret-shaped capture). The mask inputs are
+    /// the item's final fields, so this matches the DB row byte-for-byte.
+    static func ocrCandidate(item: ClipItem, hasPlainText: Bool, ocrEnabled: Bool) -> Data? {
+        guard ocrEnabled, item.primaryType == .image, !hasPlainText,
+              !HistoryQuery.shouldMaskPreview(
+                  primaryType: item.primaryType,
+                  redacted: item.redacted,
+                  labels: item.classifierLabels
+              )
+        else { return nil }
+        for ref in item.contentRefs {
+            if Self.isImageUTI(ref.uti), case .inline(let data) = ref.storage { return data }
+        }
+        return nil
+    }
+
+    /// Post-insert, off the capture hot path: recognize -> re-classify -> attach ->
+    /// index. Reuses the in-memory image bytes from the capture (no decrypt). Every
+    /// failure degrades to "no OCR text" with a type-only log; the capture already
+    /// succeeded and is never affected. Dependencies are hoisted into locals so the
+    /// task body does not touch actor state.
+    private func scheduleOCR(ocr: OCRExtracting, item: ClipItem, imageData: Data) {
+        // Capture only the id, not the whole ClipItem: its contentRefs hold the same
+        // image bytes as `imageData`, and the Task is long-lived (Vision can take
+        // seconds), so capturing `item` would double-retain the image for that span.
+        let itemID = item.id
+        let classifier = self.classifier
+        let store = self.store
+        let indexer = self.indexer
+        ocrTask = Task {
+            let recognized: String?
+            do {
+                recognized = try await ocr.recognizeText(in: imageData)
+            } catch {
+                Self.log.error("ocr failed: \(String(describing: type(of: error)), privacy: .public)")
+                return
+            }
+            guard let recognized else { return } // no text in the image: nothing to store
+
+            // Recognized text is content like any other: the SAME classifier the typed
+            // path uses re-runs over it. A credential-shaped hit (a token visible in a
+            // screenshot) drops the text entirely: no payload, no index entry. The row
+            // itself is not re-typed (feature-08 owns image masking policy).
+            let outcome = classifier.classify(text: recognized, types: [])
+            guard !outcome.labels.contains(where: { $0.isCredentialShape }) else {
+                Self.log.info("ocr text dropped: credential-shaped")
+                return
+            }
+
+            do {
+                guard try await store.attachOCRText(itemID: itemID, text: recognized, now: Date()) else {
+                    return // row expired/purged/deleted while OCR ran: store and index nothing
+                }
+            } catch {
+                Self.log.error("ocr attach failed: \(String(describing: type(of: error)), privacy: .public)")
+                return
+            }
+            if let indexer, let normalized = SearchIndex.normalizedEntryText(recognized) {
+                await indexer.add(id: itemID, text: normalized)
+            }
+        }
     }
 }
 #endif

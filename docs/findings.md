@@ -1,0 +1,157 @@
+# Findings
+
+Non-obvious things learned while working on CopyNest: tradeoffs, gotchas, and
+"watch out for this" notes that aren't bugs and don't belong in a plan. Add a dated
+entry when you discover something a future change would otherwise trip over. Keep
+the security lens: if a finding touches clipboard data, say so.
+
+## Findings
+
+### The recording detector's heuristic has known blind spots; tune it with live evidence, not guesses (2026-06-13)
+
+`ScreenRecordingDetector` decides "a recording is active" from `CGWindowList`
+owner names AND `kCGWindowSharingState != .none`. Found during the feature-04
+audit, deliberately NOT changed (loosening the AND trades false negatives for
+false positives, and only a live pass can tell which way to lean):
+
+- The hint list misses CleanShot entirely, and the Zoom hint is "ZoomShare"
+  while a normal Zoom screen-share's window owner is typically "zoom.us".
+- `kCGWindowSharingState` describes whether a window's content is offered to
+  other apps; it is not a reliable proxy for "this app is recording". A
+  recorder's own control windows can report `.none`, so the AND-condition can
+  suppress a true positive.
+- The detector polls every 2 s for the app's whole lifetime, even with no panel
+  open. Cheap but nonzero; gating on panel visibility is a candidate
+  optimization if battery ever matters.
+
+The pure decision is now unit-testable (`detect(windows:)` seam, feature-04).
+Any hint-list or condition change should come with a live QuickTime/⇧⌘5/Zoom
+verification and new cases on that seam.
+
+Files: `Sources/CopyNestCore/Security/ScreenRecordingDetector.swift`,
+`Tests/CopyNestCoreTests/ScreenRecordingDetectorTests.swift`.
+
+Security: directly relevant; a missed detection leaves clip previews visible in
+a recorded/shared screen (the panel window itself is still capture-excluded via
+`sharingType`, so the exposure is on OTHER capture paths the window exclusion
+doesn't cover, e.g. a phone camera or a future non-excluded surface).
+
+### The search index is a second home for clip text: every delete path must prune it (2026-06-13)
+
+feature-03's `SearchIndex` holds decrypted (non-secret) clip text in memory. The
+store's delete paths forward removals to it (capture purge/capacity via
+`CaptureCoordinator`, row delete and panel-open purge via `AppDelegate`, lock via
+`wipe()`), but **`ClipStore.deleteAll` (Clear History) does not** — it has zero
+call sites today, so nothing is wrong yet. Whoever wires Clear History MUST also
+`wipe()` the index (or forward the ids), or freshly-cleared content stays
+content-searchable in memory until the next lock or relaunch. There's an inline
+doc comment on `deleteAll`; this entry is the second tripwire.
+
+General rule this locks in: the index is a cache of gated reads, never an
+authority (FTS ids only ever FILTER the gated `recent(now:)` rows), so a stale
+entry can't make anything visible. Pruning is memory hygiene, not visibility —
+but for Clear History, the hygiene IS the feature.
+
+Files: `Sources/CopyNestCore/Storage/SearchIndex.swift`,
+`Sources/CopyNestCore/Storage/ClipStore.swift` (`deleteAll`),
+`Sources/CopyNestApp/AppDelegate.swift`.
+
+Security: directly relevant; clipboard text retention after a user asked to
+clear it would break the "under the user's control" promise.
+
+### SwiftUI `.onDisappear` does not fire when a window orders out (2026-06-13)
+
+Hiding the panel via `orderOut(nil)` keeps the SwiftUI hosting view installed in
+the window, so `.onDisappear` never fires. Any "panel just hid" reaction must hook
+the window, not the view. fix-03 added `PanelWindow.onHide`, called at the end of
+`hide()`; because every dismiss path funnels through `hide()` (X/⎋ via `onClose`,
+paste success, `lockNow`, and the `resignKey()` click-away that never reaches
+AppDelegate), one callback covers them all. Use that hook for future hide-time
+cleanup instead of sprinkling per-call-site code; the click-away path is the one
+everybody forgets.
+
+Files: `Sources/CopyNestUI/Panel/PanelWindow.swift`,
+`Sources/CopyNestApp/AppDelegate.swift`.
+
+Security: indirectly relevant. fix-03 uses the hook to cancel the pending expiry
+reload so no timer outlives a hidden panel.
+
+### Scheduling work at exactly `expires_at` loops, because visibility is `>=` (2026-06-13)
+
+fix-02's expiry gate keeps a row visible while `expires_at >= now` (paired
+deliberately with `purgeExpired`'s `<` so filter and purge agree at the boundary).
+So a reload scheduled for exactly `expires_at` still sees the row and re-derives
+the same fire date forever. fix-03's expiry reload therefore fires at
+`expires_at + expiryReloadSlack` (0.1 s), strictly past the boundary. If you ever
+schedule anything off a TTL boundary, land past it; do not "fix" the loop by
+flipping the predicate to `>`, which would break the locked filter/purge pairing
+(`testRowExpiringExactlyNowIsStillVisible`).
+
+Files: `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`,
+`Sources/CopyNestCore/Storage/HistoryQuery.swift`.
+
+Security: the slack only delays the row's disappearance by 0.1 s; visibility and
+pasteability are still gated by the query predicate the whole time.
+
+### `@Published` fires in willSet: never re-read the property in its own Combine sink (2026-06-12)
+
+`@Published` publishes the new value in the property's `willSet`, before the stored
+property is updated. So a subscriber that reads `self.theProperty` synchronously gets
+the OLD value. This bit the category filter: a `CombineLatest(...).sink { _, _ in self.refilter() }`
+where `refilter()` read `self.activeFilter` filtered by the previous value, so the
+list lagged one click. See [`fixes.md`](fixes.md) for the full fix.
+
+Rules of thumb:
+- In a sink subscribed to `$x`, use the value the publisher delivers
+  (`sink { x in ... }`), not `self.x`.
+- A `.debounce` / `.receive(on:)` between the publisher and the sink hides this bug,
+  because the deferred delivery happens after `willSet` completes. That's why the
+  debounced `searchText` worked while the un-debounced `activeFilter` didn't. Don't
+  rely on that accident.
+- Test the live publisher path, not just the method it calls. The filtering logic was
+  tested through `reload()` (which reads settled values), so the willSet bug slipped
+  through. The regression test primes the pipeline, then changes the input once.
+
+Files: `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`.
+
+Security: none. Pure view-model state timing.
+
+### Relative-time strings are static now, not live (2026-06-12)
+
+`Text(date, style: .relative)` is a live timeline view: SwiftUI re-renders it on a
+timer so "2 minutes ago" updates on its own. The new `RelativeTimeFormat.age` /
+`.remaining` return a plain `String` computed once at render time. So row times no
+longer tick. They refresh only when the view re-renders: the panel reopens, the list
+refilters, or the selection moves.
+
+This is fine for the ⌥⌘V panel because it's ephemeral (opens, you act, it closes).
+If a long-lived surface ever needs the time to tick (a pinned always-on strip, say),
+wrap the `Text` in a `TimelineView(.periodic(...))` and recompute inside it. Don't
+reach for a per-row `Date()` timer.
+
+Files: `Sources/CopyNestCore/Models/RelativeTimeFormat.swift`,
+`Sources/CopyNestUI/Panel/HistoryRowView.swift`,
+`Sources/CopyNestUI/Panel/QuickStripView.swift`.
+
+Security: none. Formatter only reads timestamps, never clipboard content.
+
+### Selection styling lives in three places (2026-06-12)
+
+There is no single "selected row" style. The blue treatment is spread across:
+- the 3pt left accent bar, `HistoryRowView.selectionIndicator` (removed 2026-06-12),
+- the row background tint `Color.accentColor.opacity(0.12)` in `HistoryPanelView`,
+- the quick-strip cell border/background `Color.accentColor.opacity(0.5)` in
+  `QuickStripView`.
+
+Anyone changing how selection looks has to touch all three or they drift. The state
+itself is clean (`HistoryPanelViewModel.selectedID` → `isSelected` per row); only the
+rendering is scattered. Worth centralizing into one modifier if selection styling
+changes again.
+
+### No shared time/duration formatter existed before (2026-06-12)
+
+Until 2026-06-12 every time display used SwiftUI's built-in `.relative` style inline;
+there was no shared helper. `RelativeTimeFormat` (CopyNestCore) is now the one place
+that owns the format and the "ago" vs bare-countdown distinction. Route any new time
+display through it instead of adding another inline formatter, so the panel doesn't
+drift back to mixed styles.
