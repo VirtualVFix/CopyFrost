@@ -19,8 +19,8 @@ lives in [`../feature-implementation.md`](../feature-implementation.md),
 | 2 | [Global hotkey + LaunchAgent](feature-02-global-hotkey-launchagent.md) | Done | none |
 | 3 | [FTS5 search](feature-03-fts5-search.md) | Done | F1 |
 | 4 | [Masked-while-recording wiring](feature-04-masked-while-recording.md) | Done (user live pass pending) | none |
-| 5 | [Lock, Touch ID & panic](feature-05-lock-touchid-panic.md) | Partial | none |
-| 6 | [Paste transform engine](feature-06-paste-transform-engine.md) | Planned | none |
+| 5 | [Lock, Touch ID & panic](feature-05-lock-touchid-panic.md) | Done (user live pass pending) | none |
+| 6 | [Paste transform engine](feature-06-paste-transform-engine.md) | Done (engine + built-ins + JS sandbox; authoring UI deferred) | none |
 | 7 | [macOS 26 detect APIs](feature-07-macos26-detect-apis.md) | Planned | none |
 | 8 | [NaturalLanguage PII tagging](feature-08-natural-language-pii.md) | Planned | none |
 | 9 | [OCR image text (Vision)](feature-09-ocr-image-text.md) | Done | F3 |
@@ -39,10 +39,10 @@ lives in [`../feature-implementation.md`](../feature-implementation.md),
 | 4 | [Row density + type indicator](ui-04-row-density-type-indicator.md) | Done | U1 |
 | 5 | [Preview pane + Space peek](ui-05-preview-pane-peek.md) | Done (user live pass pending) | U1, F1 |
 | 6 | [Quick-strip mode](ui-06-quick-strip-mode.md) | Done | U1 |
-| 7 | [Row action context menu](ui-07-row-action-menu.md) | Planned | none |
-| 8 | [Menu-bar icon states + rich popover](ui-08-menubar-icon-popover.md) | Planned | none |
-| 9 | [Settings sidebar nav](ui-09-settings-sidebar-nav.md) | Planned | U1 |
-| 10 | [Update notes](ui-10-update-notes.md) | Planned | U8 |
+| 7 | [Row action context menu](ui-07-row-action-menu.md) | Done (partial: 9 wired, 5 hidden; user live pass pending) | none |
+| 8 | [Menu-bar icon states + rich popover](ui-08-menubar-icon-popover.md) | Done (sync-busy + sparkle stubbed; user live pass pending) | none |
+| 9 | [Settings sidebar nav](ui-09-settings-sidebar-nav.md) | Done (user live pass pending) | U1 |
+| 10 | [Update notes](ui-10-update-notes.md) | Done (window form; popover/banner deferred; user live pass pending) | U8 |
 | 11 | [Custom About + Acknowledgements](ui-11-about-window.md) | Partial | U8, U10 |
 
 ## Fix track (inserted)

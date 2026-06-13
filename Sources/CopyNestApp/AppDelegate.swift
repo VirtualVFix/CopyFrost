@@ -47,6 +47,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var promptedAccessibilityThisSession: Bool = false
     private let loginItems = LoginItemController(manager: SMAppServiceLoginItemManager())
     private let settingsStore = SettingsStore()
+    /// The paste-transform engine and its persisted config (feature-06). The engine runs off the
+    /// main actor; the config holds the user scripts + per-source-app rules loaded in bootstrap.
+    /// Both are nil/empty until bootstrap so a paste before launch finishes simply doesn't transform.
+    private var transformEngine: TransformEngine?
+    private var transformConfig: TransformConfig = .empty
+    private let transformStore = TransformStore()
+
+    // Update notes (ui-10). The loader reads the bundled release-notes.json once (Bundle.module
+    // in production); the store holds the lastSeenVersion marker the launch check advances. The
+    // window is built once and retained, like the Settings window.
+    private let updateNotesStore = UpdateNotesStore()
+    private let releaseNotes = ReleaseNotesLoader()
+    private var whatsNewWindow: NSWindow?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory) // LSUIElement equivalent.
@@ -82,6 +95,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // than the in-memory defaults. The login-item flag is re-hydrated from OS
         // state below, since that registration can drift from the stored flag.
         self.settings = settingsStore.load()
+
+        // Load the transforms config and build the engine (feature-06). Default is empty: no
+        // user scripts and no rules, so JS never runs until a user adds and enables a script.
+        transformConfig = transformStore.load()
+        transformEngine = TransformEngine(userScripts: transformConfig.userScripts)
 
         let keyStore = KeychainMasterKeyStore()
         let (key, keyID) = try keyStore.loadOrCreate()
@@ -152,8 +170,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         settings.launchAtLogin = loginItems.isEnabled
 
         // Populate the search index in the background; search falls back to the
-        // preview-substring predicate until it lands.
-        rebuildSearchIndexIfNeeded()
+        // preview-substring predicate until it lands. Build it at launch only when the
+        // panel itself is ungated; with Touch-ID-on-open set, the first build waits for
+        // the first successful unlock (nothing decrypts before auth, ux #9).
+        if !settings.requireTouchIDOnOpen { rebuildSearchIndexIfNeeded() }
+
+        // Seed the menu-bar header with the real count at launch (metadata-only, no decrypt),
+        // fixing the "0 items" header against a populated DB. The first feed leaves
+        // lastKnownCount set, so no spurious capturing pulse fires for the launch seed.
+        refreshMenuBarCount()
+
+        // Decide whether to pop the What's New notes, badge, or silently advance the marker
+        // (ui-10). Runs last in bootstrap, after the menu is up; re-feeds the menu bar itself.
+        runUpdateNotesCheckAtLaunch()
     }
 
     /// Build (or rebuild after lock/degrade) the in-memory search index in the
@@ -176,12 +205,72 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             case .openSettings: self.openSettings()
             case .about: self.showAbout()
             case .quit: NSApp.terminate(nil)
+            case .pasteLastClip: self.pasteLastClip()
+            case .whatsNew: self.showWhatsNew()
             }
+        }
+        // Refresh the count + last-clip model just before the popover opens, so a capture that
+        // landed while the menu sat idle is reflected (the count feed also runs on every capture).
+        // Also remember the paste target NOW (the click moment): the previously-focused app is
+        // still frontmost, so a one-tap Paste auto-pastes into it, not a stale target. Mirrors
+        // the panel's PanelShowPolicy.rememberPasteTarget; rememberActiveApp ignores our own pid.
+        self.menuBar?.onPopoverWillShow = { [weak self] in
+            self?.refreshMenuBarCount()
+            self?.pasteCoordinator?.rememberActiveApp()
         }
 
         // Global ⌥⌘V and the menu both run the same toggle (previously the hotkey was
         // unwired and the menu called openPanel directly).
         GlobalHotkey.registerShowHistory { [weak self] in self?.showOrToggleStrip() }
+        // Global ⌃⌥⌘L panic: fires with the panel closed and CopyNest not frontmost.
+        // The menu's Lock Now shares the same forceReauthOnNextOpen: true path.
+        GlobalHotkey.registerPanicLock { [weak self] in self?.lockNow() }
+    }
+
+    /// Refresh the menu-bar header count + popover model from the current store/VM state. The
+    /// count is the metadata-only HistoryQuery.count (no decrypt); the last clip is the newest
+    /// VISIBLE row from the SAME gated recent() read the panel uses (its preview is already
+    /// empty for a secret). Fed on launch, after every capture, and on popover-open. The
+    /// controller flashes the capturing pulse when the count grew between feeds (a real commit).
+    private func refreshMenuBarCount() {
+        guard let query = historyQuery else { return }
+        Task { [weak self] in
+            let now = Date()
+            let count = (try? await query.count(now: now)) ?? 0
+            let last = (try? await query.recent(limit: 1, now: now))?.first
+            guard let self else { return }
+            self.menuBar?.updateState(
+                itemCount: count,
+                paused: self.paused,
+                syncStatus: self.paused ? "Paused" : "Up to date",
+                isLocked: self.panelVM?.isLocked ?? self.mustAuthenticateOnOpen,
+                lastClip: last,
+                isMaskedForRecording: self.recordingDetector?.isRecording ?? false,
+                cloudStatusText: self.panelVM?.cloudStatusText ?? "Synced",
+                updateAvailable: self.hasUnseenUpdateNotes
+            )
+        }
+    }
+
+    /// One-tap Paste of the last clip from the popover. It must drive the SHARED panel VM's
+    /// gated `pasteRow` (not AppDelegate.paste directly): `deliverGated` lives on the VM and
+    /// AppDelegate.paste is its DOWNSTREAM onPaste target, so a direct call would skip the
+    /// Touch ID gate. So a credential demands Touch ID and re-places ConcealedType, a row
+    /// revealed this session pastes without a second prompt, a nil gate fails closed. The VM is
+    /// built + reloaded first (without showing the panel) so `deliverGated`'s secret-shape
+    /// check sees the row even on a fresh launch, reusing the one VM (decision 3).
+    private func pasteLastClip() {
+        buildPanelIfNeeded()                     // sets self.panelVM if it wasn't built yet (only when the query is ready)
+        guard let vm = panelVM else { return }
+        // A locked VM no-ops every action (including paste); don't quietly bypass it.
+        guard !vm.isLocked else { return }
+        Task {
+            await vm.reload()   // refresh allRows so deliverGated classifies the row correctly
+            // Resolve the last clip from the SAME snapshot reload() just built (not a second
+            // recent() read): a credential captured in the gap can't slip its paste past the gate.
+            guard let id = vm.newestRowID else { return }
+            vm.pasteRow(id: id, asPlainText: false)
+        }
     }
 
     /// The ⌥⌘V / menu matrix. Closed → open at the settings-default mode. Visible strip
@@ -221,39 +310,62 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     private func openPanel() {
-        purgeExpiredClips()
-        // Restore the index after a lock (no-op once it's live). Until feature-05 adds
-        // the auth gate, panel open is the post-lock rebuild trigger.
-        rebuildSearchIndexIfNeeded()
-        if let panel {
-            // Re-derive the mode from settings on every open-from-hidden, then size the
-            // window to it BEFORE show so a quick-strip user sees the strip each fresh open
-            // (the panel is built once and retained, so this re-show branch must re-pick).
-            // Re-check Accessibility each open: a dev rebuild can revoke it (TCC identity
-            // churn), so the one-key-paste hint must reflect the current grant, not the
-            // value captured when the panel was first built.
-            panelVM?.showsAccessibilityHint = !AccessibilityPermission.isGranted
-            panelVM?.requestOpen()
-            sizeWindowToMode()
-            panel.show()
-            panelVM?.onAppear()
-            return
-        }
-        guard let query = historyQuery else { return }
+        purgeExpiredClips()                       // metadata-only deletion; safe while locked
+        let opensLocked = settings.requireTouchIDOnOpen || mustAuthenticateOnOpen
+        // The post-lock rebuild moves behind the gate (the feature-03 hand-off):
+        // building the index decrypts every non-secret row, which must not happen
+        // before the user authenticates.
+        if !opensLocked { rebuildSearchIndexIfNeeded() }
+        guard let panel = buildPanelIfNeeded(), let vm = panelVM else { return }
+        // Re-derive the mode from settings on every open-from-hidden, then size the
+        // window to it BEFORE show so a quick-strip user sees the strip each fresh open
+        // (the panel is built once and retained, so this re-show branch must re-pick).
+        // Re-check Accessibility each open: a dev rebuild can revoke it (TCC identity
+        // churn), so the one-key-paste hint must reflect the current grant, not the
+        // value captured when the panel was first built.
+        vm.showsAccessibilityHint = !AccessibilityPermission.isGranted
+        vm.setLocked(opensLocked)             // locked-implies-wiped: drops last session's plaintext
+        vm.requestOpen()
+        sizeWindowToMode()
+        panel.show()
+        vm.onAppear()
+        if opensLocked { vm.requestUnlock() }     // auto-prompt; Unlock button = retry
+    }
+
+    /// Build the panel window + VM once and retain them, returning the window. Idempotent:
+    /// a second call returns the existing window without rebuilding (so `openPanel` and the
+    /// popover's gated paste share the ONE VM, the single source of truth for paste/reveal
+    /// state). Construction only; showing and the per-open mode/lock re-derivation stay in
+    /// `openPanel`. nil only if the query isn't ready yet (pre-bootstrap).
+    @discardableResult
+    private func buildPanelIfNeeded() -> PanelWindow? {
+        if let panel { return panel }
+        guard let query = historyQuery else { return nil }
         let vm = HistoryPanelViewModel(
             query: query,
             settings: settings,
             searchIndex: searchIndex,
+            authGate: SystemAuthGate(),
             onClose: { [weak self] in self?.panel?.hide() },
             onSettingsChange: { [weak self] in self?.update(settings: $0) },
-            onPaste: { [weak self] id, asPlainText in self?.paste(rowID: id, asPlainText: asPlainText) },
+            onPaste: { [weak self] id, asPlainText, transform in
+                self?.paste(rowID: id, asPlainText: asPlainText, transform: transform)
+            },
             onPin: { [weak self] id in self?.pin(rowID: id) },
-            onDelete: { [weak self] id in self?.delete(rowID: id) }
+            onDelete: { [weak self] id in self?.delete(rowID: id) },
+            onCopy: { [weak self] id in self?.copy(rowID: id) },
+            onSetTTL: { [weak self] id, interval in self?.setTTL(rowID: id, interval: interval) },
+            availableTransforms: transformConfig.availableTransforms(),
+            onUnlock: { [weak self] in
+                self?.mustAuthenticateOnOpen = false
+                self?.rebuildSearchIndexIfNeeded()
+                self?.refreshMenuBarCount()   // clear the lock badge once unlocked
+            },
+            onIdleLock: { [weak self] in self?.lockNow(forceReauthOnNextOpen: false) }
         )
-        vm.showsAccessibilityHint = !AccessibilityPermission.isGranted
-        // Pick the mode from settings before the first show so the panel appears at the
-        // right size with no resize flash.
-        vm.requestOpen()
+        // showsAccessibilityHint / requestOpen() are per-open state; openPanel sets them
+        // before every show. The builder only constructs, so a build-via-paste (the popover's
+        // gated path) doesn't touch hint/mode on a panel it never shows.
         self.panelVM = vm
         let window = PanelWindow(rootView: HistoryPanelView(viewModel: vm))
         self.panel = window
@@ -285,10 +397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             .sink { [weak self] isRecording in
                 self?.panelVM?.isMaskedForRecording = isRecording
             }
-        // The paste target is snapshotted by showOrToggleStrip's rememberPasteTarget step
-        // before this runs (and before the window takes key), so it isn't repeated here.
-        sizeWindowToMode()
-        window.show()
+        return window
     }
 
     /// Decrypt a row's full content and paste it: rewrite the system clipboard and, if
@@ -297,9 +406,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// re-captured. The panel hides once the paste is queued, EXCEPT when auto-paste needs
     /// the Accessibility grant we don't have: then it stays open showing the hint (a hint on
     /// a hidden panel is useless) and we prompt for the grant once per session.
-    private func paste(rowID: UUID, asPlainText: Bool) {
+    ///
+    /// `transform` is non-nil for an explicit "Paste with transform" pick; when nil, a
+    /// source-app rule may still apply (feature-06). The transform NEVER runs on a concealed
+    /// request (the credential's original plaintext pastes, ConcealedType intact) and produces
+    /// plain-text-only output; the stored clip is never touched (history keeps the original).
+    private func paste(rowID: UUID, asPlainText: Bool, transform: TransformID? = nil) {
         guard let query = historyQuery, let pasteCoordinator else { return }
         let autoPaste = settings.autoPasteEnabled
+        let config = transformConfig
+        let engine = transformEngine
         Task { [weak self] in
             guard let request = try? await query.pasteRequest(for: rowID) else {
                 // The row stopped being pasteable between render and click, usually a TTL
@@ -309,8 +425,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 await self?.refreshPanelIfNeeded()
                 return
             }
+            // The concealed guard is BOTH here (don't even resolve a transform for a secret) and
+            // inside transformedPaste (defense in depth). Resolution precedence lives on the
+            // config: explicit pick first, then a source-app rule, then none.
+            var toWrite = request
+            if !request.concealed, let engine,
+               let picked = config.resolve(explicit: transform, bundleID: request.sourceBundleID) {
+                toWrite = await engine.transformedPaste(request, transform: picked)
+            }
             let result = await pasteCoordinator.paste(
-                request,
+                toWrite,
+                // A transformed request is already plain-text-only; ⌥↩ still forces plain text here.
                 mode: asPlainText ? .plainTextOnly : .fullFormats,
                 autoPasteEnabled: autoPaste
             )
@@ -358,6 +483,33 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
+    /// "Copy without pasting" (ui-07): decrypt and place on the pasteboard with the same
+    /// markers as a paste (ConcealedType for secrets, source attribution, poller skip),
+    /// but no app activation and no synthesized ⌘V. The nil-request branch is the same
+    /// TTL-boundary feedback as paste (fix-03): the stale row drops, no alert, no decrypt.
+    private func copy(rowID: UUID) {
+        guard let query = historyQuery, let pasteCoordinator else { return }
+        Task { [weak self] in
+            guard let request = try? await query.pasteRequest(for: rowID) else {
+                await self?.refreshPanelIfNeeded()
+                return
+            }
+            await pasteCoordinator.copyToClipboard(request)
+            self?.panel?.hide()
+        }
+    }
+
+    /// Set (interval from NOW) or clear (nil) one row's TTL, then refresh so the TTL
+    /// badge and the panel's expiry schedule re-derive from the new value. Metadata
+    /// only; no decrypt, no index work (purge forwards removals when the row later dies).
+    private func setTTL(rowID: UUID, interval: TimeInterval?) {
+        guard let store else { return }
+        Task { [weak self] in
+            try? await store.setExpiry(interval.map { Date().addingTimeInterval($0) }, id: rowID)
+            await self?.refreshPanelIfNeeded()
+        }
+    }
+
     /// Delete expired rows when the panel opens. recent()'s expiry filter is the
     /// visibility gate, so no panel refresh is needed here (onAppear reloads on every
     /// open anyway); this is the on-disk deletion cadence that removes the ciphertext.
@@ -395,16 +547,34 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                     sourceAppName: frontmost?.localizedName
                 )
                 await self.refreshPanelIfNeeded()
+                // The poll callback is the one place the app learns a capture happened
+                // (fix-01's observability seam). Refresh the header count here so it tracks
+                // captures, and the controller flashes the capturing pulse when it grows.
+                // The callback runs off the main actor, so hop back to feed the controller.
+                await MainActor.run { self.refreshMenuBarCount() }
             }
         }
     }
 
-    private func lockNow() {
+    /// True after a panic / Lock Now until the next successful unlock: the next panel
+    /// open must authenticate even when requireTouchIDOnOpen is off ("I locked it;
+    /// unlocking takes me"). Also covers a panic fired before the VM ever existed.
+    private var mustAuthenticateOnOpen = false
+
+    /// Panic (⌃⌥⌘L), the menu's Lock Now (both forceReauthOnNextOpen: true), and the
+    /// idle timer (false: wipe always, re-auth only if requireTouchIDOnOpen). Order:
+    /// flag, snap-hide (onHide clears revealed + schedules), VM wipe, index wipe.
+    /// ocrTask is deliberately not cancelled: a late index add no-ops against the
+    /// wiped index, and the encrypted attach is wanted (see the plan's decision 7).
+    private func lockNow(forceReauthOnNextOpen: Bool = true) {
+        if forceReauthOnNextOpen { mustAuthenticateOnOpen = true }
         panel?.hide()
-        // §6.4 in-memory hygiene: the search index dies with the lock. The next panel
-        // open rebuilds it (feature-05 will gate that behind auth and add the
-        // remaining wipes: panelVM detail/peekedID and re-auth on open).
+        panelVM?.setLocked(true)
+        // §6.4 in-memory hygiene: the search index dies with the lock. The post-unlock
+        // rebuild now runs only behind the auth gate (openPanel / onUnlock).
         Task { await searchIndex?.wipe() }
+        // Re-feed so the menu-bar icon gains the lock badge promptly (the model reads isLocked).
+        refreshMenuBarCount()
     }
 
     private func togglePause() {
@@ -414,7 +584,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         } else if let poller, let coordinator {
             startPolling(poller, coordinator: coordinator)
         }
-        menuBar?.updateState(itemCount: 0, paused: paused, syncStatus: paused ? "Paused" : "Up to date")
+        // Refresh with the REAL count (and the live last clip) so pausing no longer zeroes
+        // the header; the quick row's Pause/Resume label flips from the fed `paused`.
+        refreshMenuBarCount()
     }
 
     private var settingsWindow: NSWindow?
@@ -444,22 +616,128 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         window.makeKeyAndOrderFront(nil)
     }
 
+    /// The willClose observer for the (reused) Settings window. Registered once when
+    /// the window is first created and intentionally never removed: the window lives
+    /// for the app's lifetime (isReleasedWhenClosed = false). The previous shape
+    /// removed it inside the handler via a mutable `token` local, which was both the
+    /// Swift 6 Sendable warning and a bug: after the first close the observer was
+    /// gone, so later Settings closes left the .regular policy (lingering Dock icon).
+    private var settingsCloseObserver: NSObjectProtocol?
+
     /// Drops back to .accessory once the Settings window closes so the app doesn't
     /// keep a Dock icon. Self-free closure (only touches NSApp) to stay clear of
     /// Swift 6 capture rules; the window is reused, not recreated.
     private func restoreAccessoryPolicyWhenSettingsCloses(_ window: NSWindow) {
-        var token: NSObjectProtocol?
-        token = NotificationCenter.default.addObserver(
+        settingsCloseObserver = NotificationCenter.default.addObserver(
             forName: NSWindow.willCloseNotification, object: window, queue: .main
         ) { _ in
-            if let token { NotificationCenter.default.removeObserver(token) }
-            MainActor.assumeIsolated { NSApp.setActivationPolicy(.accessory) }
+            MainActor.assumeIsolated { _ = NSApp.setActivationPolicy(.accessory) }
         }
     }
 
     private func showAbout() {
         NSApp.activate(ignoringOtherApps: true)
         NSApp.orderFrontStandardAboutPanel(nil)
+    }
+
+    // MARK: - Update notes (ui-10)
+
+    /// The current marketing version from the bundle ("0.1.0"). A missing key (never in a real
+    /// build) reads as "0.0.0", which the decision treats as not-an-advance, so nothing pops.
+    private var currentVersion: String {
+        Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
+    }
+
+    /// The pure update-notes decision for the CURRENT state (version, marker, flag, whether the
+    /// version has notes). One place builds the four inputs so the launch check and the badge
+    /// query can't drift apart.
+    private var currentUpdateOutcome: UpdateNotesDecision.Outcome {
+        UpdateNotesDecision.evaluate(
+            currentVersion: currentVersion,
+            lastSeenVersion: updateNotesStore.lastSeenVersion,
+            showUpdateNotesOnLaunch: settings.showUpdateNotesOnLaunch,
+            hasNotesForCurrent: releaseNotes.notes.entry(for: currentVersion) != nil
+        )
+    }
+
+    /// Whether there are notes the user hasn't seen (drives the menu-bar sparkle + What's New
+    /// row). A badge-only query the menu feed can call any time; it never auto-shows.
+    private var hasUnseenUpdateNotes: Bool { currentUpdateOutcome.badge }
+
+    /// On launch: decide whether to pop the notes, badge, or silently advance the marker. Runs
+    /// after the store/menu are up; does not block launch (the notes file is small and bundled).
+    private func runUpdateNotesCheckAtLaunch() {
+        let outcome = currentUpdateOutcome
+        if outcome.storeSilently {
+            updateNotesStore.lastSeenVersion = currentVersion   // fresh install / no-notes advance
+        }
+        if outcome.autoShow {
+            showWhatsNew()                                       // writes lastSeenVersion on show
+        }
+        // The badge needs no extra call beyond this re-feed: refreshMenuBarCount reads
+        // hasUnseenUpdateNotes, so the sparkle lights immediately even before the first capture.
+        refreshMenuBarCount()
+    }
+
+    /// The willClose observer for the (reused) What's New window. Kept SEPARATE from the
+    /// Settings observer: both windows flip the policy to .regular while up and restore
+    /// .accessory on close, and sharing one observer would let closing one window clobber the
+    /// other's restore (a lingering Dock icon). Registered once; never removed (the window
+    /// lives for the app's lifetime, isReleasedWhenClosed = false).
+    private var whatsNewCloseObserver: NSObjectProtocol?
+
+    /// Present the What's New window (the auto-popup and the menu's What's New both call this).
+    /// Writes lastSeenVersion = current ON SHOW (the user has been given the notes), then
+    /// re-feeds the menu bar so the sparkle + the What's New row clear immediately. Shows no
+    /// clipboard content, so no ScreenCapturePolicy exclusion (decision 7). Reuses the
+    /// openSettings window pattern: build once, retain, flip to .regular while up so an
+    /// .accessory app's window can become key, back to .accessory on its own close.
+    private func showWhatsNew() {
+        let version = currentVersion
+        guard let entry = releaseNotes.notes.entry(for: version) else { return }  // nothing to show
+
+        // The viewed transition: mark seen on show, then clear the badge.
+        updateNotesStore.lastSeenVersion = version
+        refreshMenuBarCount()
+
+        NSApp.setActivationPolicy(.regular)
+        NSApp.activate(ignoringOtherApps: true)
+        if let whatsNewWindow {
+            whatsNewWindow.makeKeyAndOrderFront(nil)
+            return
+        }
+        // One inversion point per surface: the checkbox is opt-OUT, so it binds to the inverse
+        // of showUpdateNotesOnLaunch and routes the write back through update(settings:).
+        let suppressBinding = Binding(
+            get: { [weak self] in !(self?.settings.showUpdateNotesOnLaunch ?? true) },
+            set: { [weak self] suppress in
+                guard let self else { return }
+                var s = self.settings
+                s.showUpdateNotesOnLaunch = !suppress
+                self.update(settings: s)
+            }
+        )
+        let view = WhatsNewView(version: version, entry: entry, suppressAutoPopup: suppressBinding) {
+            [weak self] in self?.whatsNewWindow?.close()
+        }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        window.title = "What's New in CopyNest"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        self.whatsNewWindow = window
+        restoreAccessoryPolicyWhenWhatsNewCloses(window)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    /// Drops back to .accessory once the What's New window closes. Mirrors the Settings
+    /// restorer but stores its own observer so the two windows don't clobber each other.
+    private func restoreAccessoryPolicyWhenWhatsNewCloses(_ window: NSWindow) {
+        whatsNewCloseObserver = NotificationCenter.default.addObserver(
+            forName: NSWindow.willCloseNotification, object: window, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { _ = NSApp.setActivationPolicy(.accessory) }
+        }
     }
 
     private static func databaseDirectory() throws -> URL {

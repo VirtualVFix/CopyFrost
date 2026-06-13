@@ -254,6 +254,31 @@ public actor HistoryQuery {
         }
     }
 
+    /// THE ONE SANCTIONED MASK BYPASS (feature-05 inline reveal). Decrypts a row's
+    /// plain-text payload WITHOUT running shouldMaskPreview, so it can return a
+    /// credential's content. The compiler cannot enforce the call rules (any Core API
+    /// is callable by future code); this contract, the single call site, and the
+    /// feature-05 tests are the protection:
+    ///   1. The caller MUST have passed the AuthGating gate on this same invocation
+    ///      path. The only sanctioned caller is HistoryPanelViewModel.toggleReveal,
+    ///      after authenticate() returned true.
+    ///   2. The result is in-memory only, renders only through the display shims'
+    ///      revealedText slot, is never logged, never indexed, never persisted, and
+    ///      is cleared on panel hide and lock.
+    ///   3. The expiry gate still applies (sixth notExpiredCondition carrier): an
+    ///      expired unpinned secret stays unrevealable; reveal must not resurrect it.
+    /// Returns nil for a missing/expired row or one with no decryptable plain text.
+    public func revealContentBypassingMask(for id: UUID, now: Date = Date()) async throws -> String? {
+        try await dbQueue.read { db in
+            guard try Row.fetchOne(
+                db,
+                sql: "SELECT 1 FROM items WHERE id = ? AND \(Self.notExpiredCondition)",
+                arguments: [id.uuidString, now.timeIntervalSince1970]
+            ) != nil else { return nil }
+            return Self.decryptPreviewText(db: db, itemID: id, crypto: crypto)
+        }
+    }
+
     /// Everything the in-memory search index may hold: one normalized text entry
     /// per visible, non-secret row. The ordering IS the security, same as
     /// fullPreview: (1) the SELECT carries notExpiredCondition bound to `now`, so an
@@ -295,6 +320,20 @@ public actor HistoryQuery {
     public func isPinned(_ id: UUID) async throws -> Bool? {
         try await dbQueue.read { db in
             try Bool.fetchOne(db, sql: "SELECT pinned FROM items WHERE id = ?", arguments: [id.uuidString])
+        }
+    }
+
+    /// The count of VISIBLE rows for the menu-bar header. Carries notExpiredCondition (the
+    /// SAME visibility gate recent() uses), so the header counts exactly what the panel would
+    /// show: expired unpinned rows are excluded, pinned rows past TTL still count. Metadata
+    /// only -- COUNT over the items table, no payload read, no decrypt.
+    public func count(now: Date = Date()) async throws -> Int {
+        try await dbQueue.read { db in
+            try Int.fetchOne(
+                db,
+                sql: "SELECT COUNT(*) FROM items WHERE \(Self.notExpiredCondition)",
+                arguments: [now.timeIntervalSince1970]
+            ) ?? 0
         }
     }
 

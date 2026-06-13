@@ -5,6 +5,7 @@
 
 #if canImport(SwiftUI)
 import SwiftUI
+import AppKit
 import Combine
 import CopyNestCore
 
@@ -20,6 +21,15 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     @Published public var searchText: String = ""
     @Published public var activeFilter: CategoryFilter = .all
+    /// The locked state: the app sets it on every open and on lockNow. While set, the
+    /// panel renders only `LockView`, `onAppear` does not reload, and every VM action
+    /// (reveal, paste, etc.) is a no-op. `setLocked(true)` always runs the full
+    /// plaintext wipe, so "locked implies no plaintext in the VM" is one invariant.
+    @Published public private(set) var isLocked: Bool = false
+    /// Post-auth revealed plaintext, keyed by row id: THE only UI-layer home of a
+    /// masked row's content. Populated exclusively by toggleReveal after the auth
+    /// gate passes; cleared on every panel hide and lock; pruned on reload.
+    @Published public private(set) var revealedContent: [UUID: String] = [:]
     @Published public var rows: [HistoryRow] = []
     @Published public var selectedID: UUID? {
         didSet {
@@ -44,6 +54,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     @Published public var isMaskedForRecording: Bool = false
     @Published public var showsAccessibilityHint: Bool = false
     @Published public var cloudStatusText: String = "Synced"
+    /// The transforms the row menu offers (built-ins + enabled user scripts), handed in by the
+    /// app from the TransformStore. Set once at init and read at menu-build time; not @Published
+    /// because it never changes during a session (a future live-reload would add that).
+    public private(set) var availableTransforms: [Transform] = []
+    /// The most-recently-applied transform this session, for the ⌥⌘↩ "paste with last transform"
+    /// hotkey. In-memory only (no persisted "last transform" in v1; see Non-goals). Cleared by
+    /// the lock wipe like any session state.
+    public private(set) var lastTransformID: TransformID?
     /// Which layout the panel renders: the wide-short quick strip or the full list.
     /// Default `.full` so a VM built without quick-strip (every test, and a
     /// non-quick-strip user) behaves exactly as today. Set from settings on every open
@@ -86,21 +104,53 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// 0.1 s past the boundary hides it on the first fire. Well inside the light plan's
     /// "within ~1 s" allowance. Internal so tests compute the expected date.
     static let expiryReloadSlack: TimeInterval = 0.1
+    private let authGate: AuthGating?
+    /// App hook on a successful unlock: clear the re-auth flag, rebuild the index.
+    private let onUnlock: () -> Void
+    /// App hook when the idle timer fires against a hidden panel: lockNow(false).
+    private let onIdleLock: () -> Void
+    /// Awaitable handles, internal for tests (the fix-03 rule: no sleeps).
+    var unlockTask: Task<Void, Never>?
+    var revealTask: Task<Void, Never>?
+    var pasteGateTask: Task<Void, Never>?
+    /// The pending idle auto-lock, armed on hide, cancelled on open. Same
+    /// release-cancels mechanism as expiryReloadHandle, same injected scheduler.
+    private var idleLockHandle: AnyCancellable?
     private let onClose: () -> Void
     /// Propagates a popover edit back to the app's single source of truth (persist +
     /// fan out). Defaulted to a no-op so tests can build a view model without it.
     private let onSettingsChange: (AppSettings) -> Void
     /// Asks the app to paste a row by id (the app owns decrypt + pasteboard + ⌘V).
-    /// Args: row id, and whether to paste plain text only. No-op default for tests.
-    private let onPaste: (UUID, Bool) -> Void
+    /// Args: row id, whether to paste plain text only, and the transform to apply (nil = a plain
+    /// paste, or a source-app rule the app decides; feature-06). No-op default for tests.
+    private let onPaste: (UUID, Bool, TransformID?) -> Void
     /// Asks the app to pin/unpin a row. The app reads the row's current `pinned` and
     /// writes the negation (single writer), then refreshes the panel. No-op default.
     private let onPin: (UUID) -> Void
     /// Asks the app to delete a row. The app owns the store write + panel refresh.
     /// No-op default for tests.
     private let onDelete: (UUID) -> Void
+    /// Asks the app to copy a row to the pasteboard WITHOUT pasting (ui-07). The app
+    /// decrypts via pasteRequest and writes through the marker-stamping path. No-op
+    /// default for tests.
+    private let onCopy: (UUID) -> Void
+    /// Asks the app to set (interval from now) or clear (nil) one row's TTL. The app
+    /// owns the clock and the store write. No-op default for tests.
+    private let onSetTTL: (UUID, TimeInterval?) -> Void
+    /// Opens a validated URL. Production: NSWorkspace. Tests inject a spy so no test
+    /// ever launches a browser.
+    private let urlOpener: @MainActor (URL) -> Void
+    /// In-flight Open URL read. Internal for tests (fix-03 rule: await, never sleep).
+    var openURLTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
     private var allRows: [HistoryRow] = []
+
+    /// The newest visible (non-expired) row's id, from the SAME snapshot `reload()` built.
+    /// The menu-bar one-tap Paste resolves the last clip through this, not a second
+    /// `recent` query, so the id and `deliverGated`'s secret-shape classification come from
+    /// one `allRows` snapshot: a credential captured between two reads can't slip its paste
+    /// past Touch ID. `allRows` is newest-first (`recent` order).
+    public var newestRowID: UUID? { allRows.first?.id }
     /// In-flight detail load. Internal, not private, so tests `await detailTask?.value`
     /// for determinism instead of sleeping (the fix-03 rule: no sleeps, no timeouts).
     var detailTask: Task<Void, Never>?
@@ -123,22 +173,36 @@ public final class HistoryPanelViewModel: ObservableObject {
         now: @escaping @MainActor () -> Date = { Date() },
         scheduleReload: @escaping ExpiryReloadScheduler = HistoryPanelViewModel.systemExpiryScheduler,
         searchIndex: SearchIndexing? = nil,
+        authGate: AuthGating? = nil,
         onClose: @escaping () -> Void = {},
         onSettingsChange: @escaping (AppSettings) -> Void = { _ in },
-        onPaste: @escaping (UUID, Bool) -> Void = { _, _ in },
+        onPaste: @escaping (UUID, Bool, TransformID?) -> Void = { _, _, _ in },
         onPin: @escaping (UUID) -> Void = { _ in },
-        onDelete: @escaping (UUID) -> Void = { _ in }
+        onDelete: @escaping (UUID) -> Void = { _ in },
+        onCopy: @escaping (UUID) -> Void = { _ in },
+        onSetTTL: @escaping (UUID, TimeInterval?) -> Void = { _, _ in },
+        urlOpener: @escaping @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) },
+        availableTransforms: [Transform] = [],
+        onUnlock: @escaping () -> Void = {},
+        onIdleLock: @escaping () -> Void = {}
     ) {
         self.query = query
         self.settings = settings
         self.now = now
         self.scheduleReload = scheduleReload
         self.searchIndex = searchIndex
+        self.authGate = authGate
         self.onClose = onClose
         self.onSettingsChange = onSettingsChange
         self.onPaste = onPaste
         self.onPin = onPin
         self.onDelete = onDelete
+        self.onCopy = onCopy
+        self.onSetTTL = onSetTTL
+        self.urlOpener = urlOpener
+        self.availableTransforms = availableTransforms
+        self.onUnlock = onUnlock
+        self.onIdleLock = onIdleLock
         // Use the values the publishers deliver, never self.searchText / self.activeFilter.
         // @Published fires in willSet, so reading the property back here returns the OLD
         // value and the list lags one change behind (the category-pill "needs two clicks"
@@ -163,24 +227,77 @@ public final class HistoryPanelViewModel: ObservableObject {
         Binding(get: { self.settings }, set: { self.setSettings($0) })
     }
 
-    /// Paste the currently selected row. `asPlainText` maps to ⌥↩. No-op if nothing
-    /// is selected (e.g. an empty list).
-    public func pasteSelected(asPlainText: Bool) {
+    /// Paste the currently selected row. `asPlainText` maps to ⌥↩. `transform` carries the
+    /// ⌥⌘↩ "last transform" id (nil for a plain ↩/⌥↩). No-op if nothing is selected.
+    public func pasteSelected(asPlainText: Bool, transform: TransformID? = nil) {
         guard let id = selectedID else { return }
-        onPaste(id, asPlainText)
+        requestPaste(id: id, asPlainText: asPlainText, transform: transform)
     }
 
     /// Paste the row at a zero-based position in the visible list (the quick-number
     /// keys). Out-of-range indices are ignored, so ⌘5 with four rows does nothing.
     public func pasteRow(at index: Int, asPlainText: Bool) {
         guard rows.indices.contains(index) else { return }
-        onPaste(rows[index].id, asPlainText)
+        requestPaste(id: rows[index].id, asPlainText: asPlainText)
     }
 
     /// Paste a specific row by id (the inline Paste button). Routes through the same
-    /// secure onPaste path as ↩ / quick numbers; the app decrypts, places, and hides.
+    /// secure path as ↩ / quick numbers; the app decrypts, places, and hides.
     public func pasteRow(id: UUID, asPlainText: Bool) {
-        onPaste(id, asPlainText)
+        requestPaste(id: id, asPlainText: asPlainText)
+    }
+
+    /// THE paste chokepoint: ↩, ⌥↩, ⌘1-9, bare digits, the inline button, the strip
+    /// cell, and paste-on-select all funnel here (they already converge on the three
+    /// paste* methods; those now call this). A secret-shaped row with the credential
+    /// gate on must pass auth before onPaste fires; a row revealed this session is
+    /// pre-authed (revealedContent[id] is the proof of a seconds-old grant). Closes
+    /// the infra-02 deferral of Touch-ID-gated credential paste.
+    private func requestPaste(id: UUID, asPlainText: Bool, transform: TransformID? = nil) {
+        deliverGated(id: id, reason: "paste a stored credential") { [weak self] in
+            self?.onPaste(id, asPlainText, transform)
+        }
+    }
+
+    /// "Copy without pasting" (ui-07): place the row's full content on the pasteboard
+    /// with NO synthesized ⌘V. A copy of a credential is exactly as sensitive as a paste
+    /// (same plaintext, same system pasteboard), so it shares the SAME gate funnel:
+    /// secret-shaped + gate on -> auth first; revealed row -> no second prompt; nil gate
+    /// fails closed. The app side stamps ConcealedType via the shared write path.
+    public func copyRow(id: UUID) {
+        deliverGated(id: id, reason: "copy a stored credential") { [weak self] in
+            self?.onCopy(id)
+        }
+    }
+
+    /// "Paste with transform" (the ui-07 menu entry + ⌥⌘↩). Records the pick as the session's
+    /// last transform (for ⌥⌘↩), then funnels through the same gated path as a plain paste. A
+    /// concealed row never reaches a transform app-side, and the menu also never offers this
+    /// entry for a secret-shaped row, so a credential cannot be transformed.
+    public func pasteWithTransform(rowID: UUID, transform: TransformID) {
+        lastTransformID = transform
+        requestPaste(id: rowID, asPlainText: false, transform: transform)
+    }
+
+    /// The one content-delivery gate (feature-05's requestPaste, generalized for ui-07's
+    /// copy). Non-secret rows, gate-off, and already-revealed rows deliver synchronously,
+    /// byte-identical to the pre-refactor paste behavior. pasteGateTask is shared by
+    /// paste and copy on purpose: one auth prompt in flight at a time.
+    private func deliverGated(id: UUID, reason: String, deliver: @escaping @MainActor () -> Void) {
+        guard !isLocked else { return }
+        let secretShaped = allRows.first { $0.id == id }.map(isSecretShaped) ?? false
+        guard settings.requireTouchIDForCredentials, secretShaped, revealedContent[id] == nil else {
+            deliver()  // non-secret, gate off, or already revealed: as today
+            return
+        }
+        pasteGateTask?.cancel()
+        pasteGateTask = Task { [weak self] in
+            guard let self, let gate = self.authGate else { return }  // fail closed for secrets
+            guard await gate.authenticate(reason: reason),
+                  !Task.isCancelled, !self.isLocked
+            else { return }
+            deliver()
+        }
     }
 
     /// The mode a fresh open (from closed) should start in: strip iff quick-strip is on.
@@ -188,10 +305,92 @@ public final class HistoryPanelViewModel: ObservableObject {
         settings.quickStripMode ? .strip : .full
     }
 
-    /// Open-from-closed: pick the mode from settings. The app calls this before show, so
-    /// the panel re-derives its mode on every open rather than remembering a prior expand.
+    /// Open-from-closed: a locked panel always presents the lock screen in the full
+    /// layout (the strip never renders locked cells); otherwise pick the mode from
+    /// settings. The app calls this before show, so the panel re-derives its mode on
+    /// every open rather than remembering a prior expand. Unlock restores the settings
+    /// mode via requestUnlock.
     public func requestOpen() {
-        displayMode = openModeForCurrentSettings()
+        displayMode = isLocked ? .full : openModeForCurrentSettings()
+    }
+
+    /// The app sets the lock state on EVERY open and on lockNow. Locking wipes:
+    /// "locked implies no plaintext in the VM" is the invariant the tests assert, so
+    /// a panel that opens locked cannot hold last session's rows behind the lock
+    /// screen. Unlocking only clears the flag; requestUnlock owns the reload.
+    public func setLocked(_ locked: Bool) {
+        isLocked = locked
+        guard locked else { return }
+        idleLockHandle = nil          // already locked; nothing left for the timer to wipe
+        wipeInMemoryPlaintext()
+    }
+
+    /// Every in-memory plaintext holder the VM owns, dropped in one place (the
+    /// feature-05 wipe list). In-flight tasks are cancelled FIRST so a late result
+    /// cannot repopulate a wiped field.
+    private func wipeInMemoryPlaintext() {
+        detailTask?.cancel()
+        searchTask?.cancel()
+        revealTask?.cancel()
+        openURLTask?.cancel()
+        pasteGateTask?.cancel()
+        unlockTask?.cancel(); unlockTask = nil   // a resolving gate must not unlock a wiped panel
+        detail = nil
+        peekedID = nil
+        revealedContent = [:]
+        allRows = []
+        rows = []
+        searchMatchedRows = []
+        selectedID = nil
+        searchText = ""               // a typed needle can itself be sensitive (feature-03 rule)
+        lastTransformID = nil         // session state: the ⌥⌘↩ memory drops on lock like the rest
+    }
+
+    /// Run the auth gate and unlock on success. One attempt in flight at a time (a
+    /// second ⌥⌘V while the system sheet is up must not stack prompts). Failure or
+    /// cancel keeps the lock screen; the Unlock button retries; nil gate fails closed.
+    public func requestUnlock() {
+        guard isLocked, unlockTask == nil else { return }
+        unlockTask = Task { [weak self] in
+            defer { self?.unlockTask = nil }
+            guard let self, let gate = self.authGate else { return }
+            guard await gate.authenticate(reason: "unlock your clipboard history"),
+                  !Task.isCancelled
+            else { return }
+            self.isLocked = false
+            self.displayMode = self.openModeForCurrentSettings()
+            self.onUnlock()           // app: clear mustAuthenticateOnOpen, rebuild the index
+            await self.reload()
+        }
+    }
+
+    /// The eye / ⌘R. Hide is instant and unprompted (re-concealing needs no proof).
+    /// Reveal: only for a masked-shape row, gated by requireTouchIDForCredentials
+    /// (default on; off means the explicit eye click is the consent), then the ONE
+    /// sanctioned bypass read. Auth strictly precedes the decrypt: on a failed or
+    /// cancelled gate the query is never reached.
+    public func toggleReveal(rowID: UUID?) {
+        guard !isLocked, let id = rowID else { return }
+        if revealedContent[id] != nil {
+            revealedContent[id] = nil
+            return
+        }
+        guard let row = allRows.first(where: { $0.id == id }), isSecretShaped(row)
+        else { return }               // non-secret rows have nothing to reveal
+        revealTask?.cancel()
+        revealTask = Task { [weak self] in
+            guard let self else { return }
+            if self.settings.requireTouchIDForCredentials {
+                guard let gate = self.authGate,
+                      await gate.authenticate(reason: "reveal a stored credential")
+                else { return }       // fail closed; revealedContent stays empty
+            }
+            guard !Task.isCancelled, !self.isLocked,
+                  let text = try? await self.query.revealContentBypassingMask(for: id, now: self.now()),
+                  !text.isEmpty
+            else { return }
+            self.revealedContent[id] = text
+        }
     }
 
     /// Strip → full expansion (the second ⌥⌘V while the strip is showing). Idempotent: a
@@ -219,6 +418,89 @@ public final class HistoryPanelViewModel: ObservableObject {
         onDelete(rowID)
     }
 
+    /// "Set TTL": forward the choice's interval (nil = keep forever) to the app, which
+    /// owns the clock and the store write (the ui-03 pin/delete pattern). Counted from
+    /// NOW by the app; see the plan's decision 5.
+    func setTTL(rowID: UUID, choice: RowMenuTTL) {
+        guard !isLocked else { return }
+        onSetTTL(rowID, choice.interval)
+    }
+
+    /// "Never capture from X": the menu click is the consent (user-initiated, reversible
+    /// in Settings -> Capture). Writes through setSettings so the change publishes,
+    /// persists, and reaches the live CaptureCoordinator via update(settings:), all
+    /// existing plumbing. Blocks FUTURE captures only; rows already stored stay.
+    public func neverCaptureFrom(rowID: UUID) {
+        guard !isLocked,
+              let bundleID = allRows.first(where: { $0.id == rowID })?.sourceBundleID
+        else { return }
+        var updated = settings
+        updated.deniedBundleIDs.insert(bundleID)
+        setSettings(updated)
+    }
+
+    /// "Show details": pane on -> selecting IS showing (the pane follows selectedID);
+    /// pane off -> select and open the peek. Idempotent, unlike Space's toggle: invoking
+    /// it on an already-peeked row keeps the peek open.
+    public func showDetails(rowID: UUID) {
+        guard !isLocked, allRows.contains(where: { $0.id == rowID }) else { return }
+        select(rowID)
+        if !settings.previewPaneEnabled, peekedID != rowID {
+            peekedID = rowID
+            loadDetail(for: rowID)
+        }
+    }
+
+    /// "Open URL" (link rows only). The read reuses fullPreview, which carries BOTH
+    /// gates (expiry, then mask before any decrypt), so an expired or secret-shaped row
+    /// yields nothing even if the menu raced a state change. http/https only: a
+    /// clipboard string must never fire arbitrary URL-scheme handlers. Opens, then
+    /// closes the panel (the browser takes focus anyway). The URL is never logged.
+    public func openLinkRow(id: UUID) {
+        guard !isLocked,
+              let row = allRows.first(where: { $0.id == id }),
+              row.primaryType == .link, !isSecretShaped(row)
+        else { return }
+        openURLTask?.cancel()
+        openURLTask = Task { [weak self] in
+            guard let self else { return }
+            guard let detail = try? await self.query.fullPreview(for: id, now: self.now()),
+                  case .text(let text) = detail.body,
+                  !Task.isCancelled, !self.isLocked,
+                  let url = Self.openableURL(from: text)
+            else { return }
+            self.urlOpener(url)
+            self.close()
+        }
+    }
+
+    /// Pure and unit-tested: trim, parse, allow only http/https.
+    static func openableURL(from text: String) -> URL? {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard let url = URL(string: trimmed),
+              let scheme = url.scheme?.lowercased(),
+              scheme == "http" || scheme == "https"
+        else { return nil }
+        return url
+    }
+
+    /// The single dispatch for both menu surfaces (.contextMenu and the ⌘. NSMenu).
+    func performMenuAction(_ action: RowMenuAction, rowID: UUID) {
+        guard !isLocked else { return }
+        switch action {
+        case .paste: pasteRow(id: rowID, asPlainText: false)
+        case .pastePlainText: pasteRow(id: rowID, asPlainText: true)
+        case .copyWithoutPasting: copyRow(id: rowID)
+        case .togglePin: togglePin(rowID: rowID)
+        case .setTTL(let choice): setTTL(rowID: rowID, choice: choice)
+        case .pasteWithTransform(let id): pasteWithTransform(rowID: rowID, transform: id)
+        case .openURL: openLinkRow(id: rowID)
+        case .neverCaptureFromApp: neverCaptureFrom(rowID: rowID)
+        case .showDetails: showDetails(rowID: rowID)
+        case .delete: delete(rowID: rowID)
+        }
+    }
+
     /// What a click on the row BODY should do, given the view settings. Pastes only
     /// when paste-on-select is on AND the preview pane is off (a body click can't both
     /// paste and drive a master-detail preview). Otherwise it selects (today's
@@ -240,6 +522,8 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     public func onAppear() {
+        idleLockHandle = nil          // the panel is in use; idle starts at the next hide
+        guard !isLocked else { return }   // nothing decrypts until auth (ux #9)
         Task { await reload() }
     }
 
@@ -326,8 +610,15 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     public func reload() async {
+        // Locked implies wiped: a capture tick (refreshPanelIfNeeded) calls this directly
+        // on every change, so guard here, not just at onAppear, or it repopulates decrypted
+        // previews behind the lock screen.
+        guard !isLocked else { return }
         do {
             allRows = try await query.recent(limit: 500, now: now())
+            revealedContent = revealedContent.filter { entry in
+                allRows.contains { $0.id == entry.key }   // a departed (expired/deleted) row leaves no orphaned plaintext
+            }
             refilter()
         } catch {
             allRows = []
@@ -359,9 +650,20 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// re-derives it from fresh rows. Idempotent. `searchTask` is deliberately NOT
     /// cancelled here: a search finishing against a hidden panel only writes VM state
     /// nothing renders, and the next open refilters anyway (same rationale as the
-    /// fix-03 fire race).
+    /// fix-03 fire race). Revealed plaintext re-masks on close (ux #8); the idle
+    /// auto-lock is armed at `now + idleLockSeconds` (0 = Never, and never on an
+    /// already-locked panel) via the same injected scheduler as the expiry reload.
     public func panelDidHide() {
         expiryReloadHandle = nil
+        revealedContent = [:]         // revealed plaintext re-masks on close (ux #8)
+        revealTask?.cancel()
+        openURLTask?.cancel()
+        pasteGateTask?.cancel()
+        unlockTask?.cancel()          // ⎋ during the auth sheet: drop the pending unlock
+        let idle = TimeInterval(settings.idleLockSeconds)
+        idleLockHandle = (idle > 0 && !isLocked)
+            ? scheduleReload(now().addingTimeInterval(idle)) { [weak self] in self?.onIdleLock() }
+            : nil
     }
 
     /// Production scheduler: one cancellable Task that sleeps until `fireAt`, then runs
@@ -474,20 +776,44 @@ public enum RowDisplayText: Equatable {
 /// leak a masked secret with its own divergent `if`. A credential (whose preview is
 /// empty because feature-01 never decrypts it), a redacted row, or recording-masked
 /// mode yields `.masked`; otherwise the preview text. Pure → unit-testable.
-public func maskedDisplay(for row: HistoryRow, isMasked: Bool) -> RowDisplayText {
-    if isMasked || row.redacted || row.primaryType == .credential {
+/// `revealedText` is the ONE sanctioned mask bypass (feature-05). Callers pass it
+/// only from HistoryPanelViewModel.revealedContent, which is populated exclusively
+/// after the auth gate; the shim itself never decrypts. Precedence: the recording
+/// mask beats the reveal beats the credential mask, so a revealed secret still hides
+/// from a live recording.
+public func maskedDisplay(for row: HistoryRow, isMasked: Bool, revealedText: String? = nil) -> RowDisplayText {
+    if isMasked {
+        return .masked(count: min(28, max(8, row.preview.count)))
+    }
+    if let revealedText {
+        return .text(revealedText)
+    }
+    if row.redacted || row.primaryType == .credential {
         return .masked(count: min(28, max(8, row.preview.count)))
     }
     return .text(row.preview.isEmpty ? "(empty)" : row.preview)
+}
+
+/// Whether a row is the masked SHAPE that grows the reveal eye and triggers the
+/// credential paste/reveal gate, derived from the one mask gate (never a second
+/// predicate). `isMasked: false` asks the type/redaction shape only, so a live
+/// recording mask doesn't mark every row secret. The reveal eye, the paste gate, and
+/// the reveal gate all read THIS, so they cannot drift on what counts as a secret.
+public func isSecretShaped(_ row: HistoryRow) -> Bool {
+    if case .masked = maskedDisplay(for: row, isMasked: false) { return true }
+    return false
 }
 
 /// The detail counterpart of `maskedDisplay`: one routing for the pane and the peek,
 /// so neither can leak with its own `if`. A masked body (the Core gate fired before
 /// decrypt, so there is no content here at all) or recording-masked mode renders blocks.
 /// The count is a CONSTANT: the detail must not leak any length signal for a secret (the
-/// row clamps on its snippet; the detail has none to clamp on).
-public func detailDisplay(for detail: ItemDetail, isMasked: Bool) -> RowDisplayText {
+/// row clamps on its snippet; the detail has none to clamp on). `revealedText` is the
+/// same sanctioned bypass as the row shim, with the same precedence: recording mask
+/// beats reveal beats the credential mask.
+public func detailDisplay(for detail: ItemDetail, isMasked: Bool, revealedText: String? = nil) -> RowDisplayText {
     if isMasked { return .masked(count: 12) }
+    if let revealedText { return .text(revealedText) }
     switch detail.body {
     case .masked: return .masked(count: 12)
     case .text(let text): return .text(text.isEmpty ? "(empty)" : text)

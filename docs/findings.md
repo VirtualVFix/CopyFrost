@@ -7,6 +7,75 @@ the security lens: if a finding touches clipboard data, say so.
 
 ## Findings
 
+### The transform watchdog uses a PRIVATE JavaScriptCore symbol: a 2.5.1 distribution decision, not a code fix (2026-06-13)
+
+feature-06's ~200 ms runaway-script abort uses `JSContextGroupSetExecutionTimeLimit`,
+which is exported by the JavaScriptCore binary but declared ONLY in WebKit's private
+`JSContextRefPrivate.h` (the macOS SDK doesn't ship it). CopyNest re-declares the exact
+prototype in the `CJSCPrivate` C shim and links it. The shim's signature was verified
+byte-for-byte against WebKit's real declaration (return type, param order, the
+`bool (JSContextRef, void*)` callback), so there's no ABI risk.
+
+The catch is distribution, not correctness: private-API use is an App Store **Guideline
+2.5.1** rejection vector (Apple's static binary scan sees the undefined symbol). This is
+SEPARATE from the 2.5.2 "downloaded code" concern the plan and `feature-implementation.md`
+§4 already addressed. The security review surfaced it; it was a conscious call, not an
+oversight.
+
+**Recommendation (recorded, not yet actioned):** distribute as Developer ID / notarized,
+which keeps the App Sandbox but isn't gated by 2.5.1 — the natural fit for a clipboard
+security tool. The current watchdog is the strongest *technical* option, so keep it.
+If the Mac App Store becomes a hard requirement, swap the JS watchdog for a public-API
+cooperative interrupt (a `Task` timeout that abandons the JS worker thread; weaker, leaks
+that thread on a true `while(true)` until process exit) BEHIND the `TransformEngine` seam
+so nothing else changes. Do NOT remove the `CJSCPrivate` shim without that replacement in
+place: a JS transform with no watchdog can hang the paste path.
+
+Files: `Sources/CJSCPrivate/`, `Sources/CopyNestCore/Transform/TransformEngine.swift`,
+`Package.swift`, `docs/feature-implementation.md` §4.
+
+Security: positive (the watchdog prevents a runaway user script from hanging the app);
+the only open item is the distribution-channel decision above.
+
+### One paste-targeting test is order-dependent: `NSRunningApplication.current.processIdentifier` is -1 under `--filter` (2026-06-13)
+
+`PasteCoordinatorTests.testOwnProcessFrontmostDoesNotClobberPreviousTarget` passes
+in the full `swift test` run but FAILS when run alone via `--filter`. In a filtered
+test process `NSRunningApplication.current.processIdentifier` resolves to `-1`, so
+the coordinator's "don't re-activate ourselves" guard (which compares against our
+own pid) misfires. Pre-existing, surfaced during ui-07 test work, not caused by it.
+Not fixed (the assertions are out of that change's scope). If you touch this test:
+guard the case on `NSRunningApplication.current.processIdentifier >= 0` (skip when
+the env can't report a real pid) rather than trusting the comparison. Lesson: a
+test that reads live process/AppKit state can pass in aggregate and fail in
+isolation; don't assume `--filter` green/red matches the full-suite result.
+
+Files: `Tests/CopyNestCoreTests/PasteCoordinatorTests.swift`,
+`Sources/CopyNestCore/Security/PasteCoordinator.swift` (`rememberActiveApp` own-pid guard).
+
+Security: none. Test-harness environment dependence only; the guard itself is correct in the real app.
+
+### Guard security state at the data entry point, not at one caller (2026-06-13)
+
+feature-05's review caught a near-miss: `onAppear()` guarded `!isLocked`, but
+`AppDelegate.refreshPanelIfNeeded` (the capture tick) calls `reload()` directly,
+so a clipboard copy during the locked pre-auth window quietly repopulated
+decrypted previews behind the lock screen. The state existed, the guard existed,
+but it lived at one of several callers. The fix put `guard !isLocked` at the top
+of `reload()` itself, covering every present and future caller.
+
+Rule of thumb: when a published security flag (`isLocked`,
+`isMaskedForRecording`) is supposed to suppress a data operation, the guard
+belongs in the method that performs the operation, not in the UI paths that
+happen to trigger it today. The fix-02 expiry gate got this right by living in
+the QUERY (`notExpiredCondition`); the lock guard now follows the same shape.
+
+Files: `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` (`reload()`),
+`Sources/CopyNestApp/AppDelegate.swift` (`refreshPanelIfNeeded`).
+
+Security: directly relevant; the miss broke the "locked implies wiped"
+invariant (plaintext previews in memory behind the lock screen, not rendered).
+
 ### The recording detector's heuristic has known blind spots; tune it with live evidence, not guesses (2026-06-13)
 
 `ScreenRecordingDetector` decides "a recording is active" from `CGWindowList`

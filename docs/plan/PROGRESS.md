@@ -30,12 +30,12 @@ honoring every cross-track dependency.
 | 9 | feature-03 FTS5 search | F | F1 | done |
 | 10 | feature-09 OCR image text | F | F3 | done |
 | 11 | feature-04 Masked-while-recording | F | none | done* |
-| 12 | feature-05 Lock, Touch ID & panic | F | none | todo |
-| 13 | ui-07 Row action context menu | U | none | todo |
-| 14 | feature-06 Paste transform engine | F | none | todo |
-| 15 | ui-08 Menu-bar icon + rich popover | U | none | todo |
-| 16 | ui-09 Settings sidebar nav | U | U1 | todo |
-| 17 | ui-10 Update notes | U | U8 | todo |
+| 12 | feature-05 Lock, Touch ID & panic | F | none | done* |
+| 13 | ui-07 Row action context menu | U | none | done* |
+| 14 | feature-06 Paste transform engine | F | none | done |
+| 15 | ui-08 Menu-bar icon + rich popover | U | none | done* |
+| 16 | ui-09 Settings sidebar nav | U | U1 | done* |
+| 17 | ui-10 Update notes | U | U8 | done* |
 | 18 | ui-11 Custom About + Acknowledgements | U | U8, U10 | todo |
 | 19 | feature-07 macOS 26 detect APIs | F | none | todo |
 | 20 | feature-08 NaturalLanguage PII tagging | F | none | todo |
@@ -897,6 +897,335 @@ panel visibility (cheap, but gate-on-visibility is a candidate optimization).
 **User live checklist:** start a QuickTime (or ⇧⌘5) recording → open the panel →
 rows/strip/pane mask + banner shows; stop → restore; no Screen Recording
 permission prompt on a clean TCC state.
+
+### feature-05 Lock, Touch ID & panic — done* (2026-06-13)
+
+`done*` = code done, built (0 warnings), unit-tested (292), simplified, reviewed
+(S1 fixed); **user live pass pending** (real Touch ID/password prompts need the
+live machine; checklist below). Detail in `feature-05-lock-touchid-panic-detailed.md`.
+
+**What changed.**
+- **Auth seam:** `AuthGating` + `SystemAuthGate` (Core/Security):
+  `.deviceOwnerAuthentication` (biometry with password fallback per ux #9), a
+  FRESH `LAContext` per evaluation (no grant caching), fail-closed on every
+  error path, no entitlement. Never constructed in tests.
+- **Locked state:** VM `isLocked`; **`setLocked(true)` always runs the full
+  plaintext wipe** ("locked implies wiped" is the single invariant): detail,
+  peekedID, revealedContent, allRows/rows/searchMatchedRows, selectedID,
+  searchText, and ALL task handles cancelled (incl. `unlockTask`, so a resolving
+  gate can't unlock a wiped panel). Locked panel renders only `LockView` (same
+  capture-protected window), forced `.full`; key monitor passes only ⎋/↩; no
+  reload (guarded AT `reload()` itself — see S1 below), no index rebuild while
+  locked; launch index build gated when `requireTouchIDOnOpen`.
+- **The reveal:** `HistoryQuery.revealContentBypassingMask(for:now:)` — THE one
+  sanctioned `shouldMaskPreview` bypass (sixth `notExpiredCondition` carrier, so
+  an expired secret can't resurrect; loud contract comment; exactly one call
+  site). `toggleReveal` runs the auth gate FIRST; revealed plaintext lives in
+  one VM dict, rendered via the `revealedText:` slot on `maskedDisplay`/
+  `detailDisplay`. Precedence: **recording mask > reveal > credential mask**.
+  The strip never receives `revealedText`. Cleared on hide and lock, pruned on
+  reload.
+- **Gated credential paste** (closes the infra-02/ui-03 deferral): all three
+  paste methods funnel through `requestPaste`; secret-shaped rows (shared
+  `isSecretShaped` predicate) consult the gate when `requireTouchIDForCredentials`
+  is on; a revealed row pastes without a second prompt; non-secrets never prompt.
+- **Panic:** `.panicLock` (⌃⌥⌘L, global, rebindable Recorder in Keyboard tab);
+  menu Lock Now shares `lockNow(forceReauthOnNextOpen: true)`: flag → hide →
+  wipe → `searchIndex.wipe()`. `mustAuthenticateOnOpen` clears only on
+  successful auth. In-flight `ocrTask` deliberately untouched (late index add
+  no-ops against the wiped queue; the encrypted attach is wanted).
+- **Idle auto-lock:** `idleLockSeconds` (existing setting) armed in
+  `panelDidHide` via the fix-03 scheduler seam, cancelled on open;
+  `idleLockSeconds = 0` arms nothing.
+- **Sendable cleanup:** `restoreAccessoryPolicyWhenSettingsCloses` rebuilt with
+  an instance-stored observer — kills the last two build warnings (suite now
+  builds at ZERO warnings) and fixes the latent restore-once bug (the
+  activation policy stopped restoring after the first Settings close).
+
+**Review (SHIP-WITH-NITS → fixed).** S1 (medium): `reload()` had no `isLocked`
+guard, so a capture tick during the pre-auth window repopulated decrypted
+previews behind the lock screen. Fixed at the source (`guard !isLocked` in
+`reload()`, covering every caller) + `testReloadWhileLockedStaysEmpty`. The
+unlock-task hardening nit applied. Reviewer verified auth-before-decrypt on all
+three gates, the bypass's single call site, wipe completeness, and
+recording>reveal precedence in both shims.
+
+**Key invariants later plans must respect.**
+- `revealContentBypassingMask` keeps exactly ONE call site (post-gate
+  `toggleReveal`). Any new reveal surface reuses `revealedContent`, never the
+  read directly. The API isn't compiler-gated; review + the single-call-site
+  check are the protection.
+- Six `notExpiredCondition` carriers now: recent, pasteRequest, fullPreview,
+  indexableEntries, attachOCRText, revealContentBypassingMask.
+- Security-state guards live AT the data entry point (`reload()`), not only at
+  UI callers (the S1 lesson, see findings.md).
+- `isSecretShaped` (UI) is the one secret-shape predicate for gates (paste,
+  reveal, row eye); don't re-derive.
+
+**User live checklist:** ⌥⌘V with `requireTouchIDOnOpen` on → LockView → Touch
+ID/password unlocks (cancel keeps it locked+empty); eye on a credential row →
+prompt → plaintext until panel close; credential ↩ with
+`requireTouchIDForCredentials` on → prompt (revealed row: no second prompt);
+⌃⌥⌘L anywhere → panel gone, reopen requires auth regardless of the open flag;
+idle: open+close, wait `idleLockSeconds`, reopen requires auth iff the open
+flag is on; Settings open/close twice → menu-bar-only mode still restores.
+
+### ui-07 Row action context menu — done* (2026-06-13)
+
+`done*` = code done, built (0 warnings), unit-tested (329), simplified, reviewed
+(SHIP); **user live pass pending** (menu placement / ⌃click-vs-paste-on-select are
+visual). Detail in `ui-07-row-action-menu-detailed.md`.
+
+**What changed.**
+- **One menu, two surfaces.** `RowMenuModel.sections(for:isLocked:)` (pure, UI
+  layer) is the single source of truth, rendered by both the SwiftUI `.contextMenu`
+  (⌃click / right-click) and an AppKit `RowMenuPresenter` NSMenu popped from the
+  key monitor on ⌘. at the selected row's frame. `performMenuAction` is the one
+  dispatch, so the surfaces can't drift.
+- **9 entries wired:** Paste, Paste as plain text, Copy without pasting, Pin/Unpin,
+  Set TTL (1h/1d/7d/30d/Keep forever), Open URL (link rows only), Never capture
+  from this app, Show details, Delete. **5 hidden, not disabled** (Add tag, Move to
+  Secure, Edit before paste, Save to file, Paste with transform) — macOS reserves
+  disabled for "not applicable now"; the owning plans add them. Locked by
+  `testUnbuiltEntriesAreAbsent`.
+- **Copy without pasting** is a new full-content-to-pasteboard path, routed through
+  the SAME feature-05 `deliverGated` funnel as paste (generalized from `requestPaste`):
+  a secret-shaped row demands Touch ID when `requireTouchIDForCredentials`, a
+  revealed row skips the second prompt, nil gate fails closed. `PasteCoordinator.copyToClipboard`
+  stamps `ConcealedType` + `source` via the shared write path and reports its
+  changeCount to the poller (no self-recapture), with NO ⌘V synthesis (the
+  structural difference from paste IS the feature).
+- **Open URL** reads via the double-gated `fullPreview` (expiry, then mask before
+  decrypt), only for `.link` rows that aren't secret-shaped, and only opens
+  http/https (`openableURL` rejects every other scheme — a clipboard string can't
+  fire `file://`/`javascript:`/etc).
+- **Set TTL** is `ClipStore.setExpiry` (one UPDATE, concrete class only, no
+  `ClipStoring` ripple), intervals counted FROM NOW so a choice can't instantly
+  expire a row; pinned rows still survive past expiry; the new value flows through
+  the existing query gate + purge.
+- **Never capture from this app** inserts the row's `sourceBundleID` into
+  `deniedBundleIDs` via `setSettings` (publishes + persists + reaches the live
+  coordinator); a no-bundle row hides the entry. **Show details** selects (pane on)
+  or selects + opens the peek (pane off), idempotent.
+- **Lock gating at three layers:** the model returns `[]` when locked, the ⌘.
+  handler sits behind the lock branch, and every VM action method guards `!isLocked`.
+
+**Key invariants later plans must respect.**
+- `RowMenuModel` is the ONE place that decides which entries a row shows; add new
+  entries there (and route through an existing or clearly-gated VM method), never a
+  second menu builder.
+- A copy of a credential is as sensitive as a paste: any new pasteboard-write path
+  goes through `deliverGated` + the ConcealedType-stamping write, never a bare
+  `NSPasteboard` write.
+- `performMenuAction` decrypts/mutates nothing inline; it dispatches to gated
+  methods. Keep it that way.
+- `setExpiry` lives on the concrete `ClipStore` (it's an app-driven edit, not a
+  capture-seam concern); don't push it onto `ClipStoring`.
+
+**Review (SHIP).** Reviewer traced the copy chain (decrypt strictly after the
+gate), the ConcealedType stamp, the URL scheme allowlist, and the three lock
+layers; all hold. Non-blocking nit (now closed): the plan's doc-sync step was
+done after review — `ui-design.md` §6.4 / §6.5 and `feature-implementation.md`
+updated to SHIPPED. The hidden set was already locked in code, so the product
+never misadvertised.
+
+**User live checklist:** ⌃click a row → menu; ⌘. on the selected row → same menu
+at the row; Copy without pasting a credential → Touch ID prompt, clipboard holds
+it ConcealedType-marked (CopyNest doesn't re-capture); Open URL on a link →
+browser opens, panel closes; Set TTL → the row's countdown updates; Never capture
+from X → copying from X stops appearing; a ⌃click doesn't trigger paste-on-select.
+
+### feature-06 Paste transform engine — done (2026-06-13)
+
+Reshape a clip just before it pastes, with the credential-skip and the runaway-script
+abort both real. Detail in `feature-06-paste-transform-engine-detailed.md`. Planning ran
+on Opus this round (Fable was unavailable in the session); all other steps Opus per the
+user's mid-session routing change.
+
+**What changed.**
+- **`TransformEngine` actor** (Core/Transform): 8 PURE-Swift built-ins (trim/collapse,
+  strip-rich→plain, smart→straight quotes, JSON pretty/minify, base64 enc/dec, URL
+  decode) that never touch JavaScriptCore, plus a user-JS path. The JS runs in a FRESH
+  `JSContext` per call with NO host objects added (the whole sandbox is "add nothing":
+  no require/fetch/process/fs/net), the input bound as a JS VALUE argument (never
+  string-interpolated into source, so a clip can't inject code), and the output
+  validated as a string.
+- **The watchdog is real.** A ~200 ms abort via `JSContextGroupSetExecutionTimeLimit`
+  on a C-API-constructed context group (`JSContextGroupCreate` →
+  `JSGlobalContextCreateInGroup` → `JSContext(jsGlobalContextRef:)`). That symbol is
+  private (declared only in WebKit's `JSContextRefPrivate.h`), so a new `CJSCPrivate`
+  C target re-declares the exact prototype and links JavaScriptCore. A `while(true)`
+  script is interrupted and throws in ~0.2 s, proven by a REAL-JSContext test.
+- **THE security invariant: a concealed paste is NEVER transformed.** Guarded at three
+  layers: `RowMenuModel` hides "Paste with transform" for secret-shaped rows;
+  `AppDelegate.paste` guards `!request.concealed` before resolving any transform; and
+  `TransformEngine.transformedPaste` returns the ORIGINAL bytes for a concealed request.
+  Proven by byte-equality tests. A transformed paste is plain-text-only (the transform
+  operated on plain text; rich/image formats are dropped) and `concealed: false`.
+- **Transform output never persists** (stored clip stays the original ciphertext;
+  transform runs on the decrypted copy at paste time, in memory, never logged).
+- **`TransformStore`** (JSON→UserDefaults like SettingsStore): user scripts default
+  DISABLED, per-`sourceBundleID` auto-apply rules; resolution (explicit pick → rule →
+  none) lives in Core (`TransformConfig.resolve`), unit-tested for precedence.
+- **ui-07 menu + hotkey:** the previously-hidden "Paste with transform" submenu now
+  lists the built-ins + enabled user scripts; ⌥⌘↩ pastes with the last transform
+  (session-only `lastTransformID`, cleared on lock).
+
+**Key invariants later plans must respect.**
+- A concealed/secret-shaped request is never transformed (the done-criterion). Any new
+  transform trigger reuses the engine guard, never bypasses it.
+- The JS sandbox adds NO host objects and binds input as a value. Never `setObject` a
+  host bridge onto the context; never `evaluateScript` a string built from clip content.
+- The watchdog must stay armed for every JS path. Don't add a JS execution path that
+  skips the group/time-limit setup.
+- **App Store 2.5.1 (private symbol):** distribution decision recorded in `findings.md`
+  and `feature-implementation.md` §4. Recommendation: ship Developer ID / notarized
+  (App Sandbox kept, not 2.5.1-gated); if MAS is required, swap to a public-API
+  cooperative interrupt behind the engine seam. Don't drop the shim without a
+  replacement watchdog.
+- The authoring UI (a script manager window) is DEFERRED to a follow-up; the engine,
+  built-ins, rules, menu entry, and hotkey ship now.
+
+**Verification.** `swift build` (0 warnings) + `swift test` green: 372 tests (329 → 372:
+14 built-ins, 8 real-JSContext sandbox/watchdog incl. the `while(true)` abort, 5+1
+concealed/resolve invariant, 6 store, 9 menu model+action). Review
+(`copynest-review-changes`): SHIP-WITH-NITS — all four high-risk axes (concealed skip,
+no JS injection, real watchdog, C-shim ABI) verified clean; the only finding was the
+2.5.1 distribution call-out above (not a code defect). simplify consolidated resolution
+into Core + dropped a dead `@Published`.
+
+### ui-08 Menu-bar icon states + rich popover — done* (2026-06-13)
+
+`done*` = code done, built (0 warnings), unit-tested (400), reviewed (SHIP after the
+nit-1 fix); **user live pass pending** (the NSStatusItem/NSPopover/badge rendering and
+the one-frame capture behavior aren't unit-reachable headless). Also closes the
+"menu-bar header count is stale" cross-cutting gap. Detail in
+`ui-08-menubar-icon-popover-detailed.md`.
+
+**What changed.**
+- **Rich popover replaces the `NSMenu`.** Left-click the menu-bar icon opens an
+  `NSPopover` (last clip + one-tap Paste, quick row Pause · Lock · Settings, count
+  header, Open history, iCloud status line, About, Quit); right-click keeps a minimal
+  fallback `NSMenu` (Open history · Settings · Quit) built with the shared
+  `ClosureMenuItem` (ui-07's `RowMenuPresenter` keeps compiling). Click model moved off
+  `statusItem.menu` to `statusItem.button.action` (the fix-01 menu-tracking-runloop
+  trap is gone). The popover rebuilds from live `paused`/`isLocked` on every open.
+- **The popover is a new clipboard-content surface, gated like the panel:**
+  (1) the last-clip preview routes through the shared `maskedDisplay` gate — a
+  credential/recording last clip renders masked, never plaintext (no new decrypt);
+  (2) its backing window gets `sharingType` from `ScreenCapturePolicy` in
+  `popoverDidShow` (release `.none`, never hard-coded, so the DEBUG opt-in still works);
+  (3) one-tap Paste routes through the SHIPPED gated funnel (`pasteRow` → `deliverGated`
+  → Touch ID for secrets → ConcealedType), a locked VM no-ops it.
+- **Icon states:** pure `MenuBarIconState` enum + a pure state→SF-Symbol map with
+  precedence locked > capturing > syncBusy > updateAvailable > idle; the ~150 ms
+  capture pulse uses an injected scheduler seam (pure state, impure timer). sync-busy
+  and update-sparkle are modeled but never set true (feature-12 / ui-10 stubs);
+  "What's New" hidden until ui-10.
+- **Stale-count fix (the cross-cutting gap):** new metadata-only `HistoryQuery.count(now:)`
+  (the 7TH `notExpiredCondition` carrier, no decrypt), fed on launch, after every
+  capture, and on popover-open; `togglePause` now passes the real count instead of 0.
+
+**Review (SHIP-WITH-NITS → nit-1 fixed).** The reviewer verified all seven security
+areas clean. Nit 1 (closed here): `pasteLastClip` resolved the last-clip id via a SECOND
+`recent(limit:1)` query after `reload()`, so a credential captured in the microsecond
+gap could skip Touch ID. Fixed with `HistoryPanelViewModel.newestRowID` (reads the head
+of the SAME `allRows` snapshot `reload()` built), + a regression test. The orchestrator
+also added (pre-review) the `onPopoverWillShow → rememberActiveApp` paste-target capture,
+so a one-tap Paste auto-pastes into the previously-focused app, not a stale target
+(mirrors the panel; the own-pid guard from fix-01 applies). Nit 2 (the one-frame capture
+window on popover show, before `sharingType` lands) is the plan's accepted Risk 1: the
+masked credential case is immune (no plaintext ever); deferred for v1 with a
+pre-built-`.none`-window mitigation noted.
+
+**Key invariants later plans must respect.**
+- The popover masks the last clip through `maskedDisplay` and pastes through
+  `deliverGated`. Any new menu-bar content surface reuses both, never a raw read/write.
+- Seven `notExpiredCondition` carriers now: recent, pasteRequest, fullPreview,
+  indexableEntries, attachOCRText, revealContentBypassingMask, count.
+- `MenuBarController` can't be constructed under `swift test` (real `NSStatusItem`),
+  so menu-bar logic lives in pure seams (`MenuBarIconState`, the pulse scheduler, the
+  popover model, `count`) that ARE testable. Keep new logic in those seams.
+- `newestRowID` is the single-snapshot last-clip resolver; don't reintroduce a second
+  `recent` read for the one-tap Paste.
+
+**Verification.** `swift build` (0 warnings) + `swift test` green: 400 tests (372 → 400:
+10 icon-state, 13 popover model incl. masked-last-clip + gated-paste, 4 `count` gate, 1
+`newestRowID`). Docs synced (`ui-design.md` §2/§5, `feature-implementation.md` §9), and
+the §2 surface inventory's other stale rows (preview pane, recording mask, lock,
+transform) brought to shipped reality while there.
+
+### ui-09 Settings sidebar nav — done* (2026-06-13)
+
+`done*` = code done, built (0 warnings), unit-tested (405), self-reviewed (SHIP, no
+security surface); user live pass of the sidebar pending. Small shell refactor.
+
+**What changed.** The Settings window moved from a top `TabView` to a
+`NavigationSplitView` (sidebar `List` + grouped-form detail), driven by a new pure
+`SettingsSection` enum (General · View · Capture · Security · Sync · Keyboard, titles +
+SF Symbols lifted verbatim from the old `.tabItem` labels). Selection persists via
+`@SceneStorage`, default General. Window widened to ~720pt. ONLY `SettingsView.body`
+changed: the six tab body structs, `ViewSettingsControls` (the ui-01 shared view), and
+every `$settings` binding are byte-for-byte preserved, so the View-tab/panel-popover
+sharing can't drift and no data flow changed. No `AppDelegate` change (the window
+derives size from the root frame).
+
+**Verification.** `swift build` (0 warnings) + `swift test` green: 405 tests (400 → 405,
+`SettingsSectionTests`: order, titles, symbols, rawValue stability for `@SceneStorage`,
+round-trip). Review: SHIP (read the diff; the six bodies and bindings are untouched, the
+`detail(for:)` switch keeps each branch one subview to dodge a type-check timeout). Docs
+synced (`ui-design.md` §3/§8, `feature-implementation.md` §2/§9). No security surface
+(no clipboard content, paste path, or crypto touched).
+
+### ui-10 Update notes — done* (2026-06-13)
+
+`done*` = code done, built (0 warnings), unit-tested (438), reviewed (SHIP after the
+project.yml guard-comment nit); user live pass of the What's New window pending. Detail
+in `ui-10-update-notes-detailed.md`. Low security surface (bundled notes, no network, no
+clipboard content).
+
+**What changed.**
+- **Version-compare + decision (pure, the core):** `Version.compare` is numeric per dotted
+  component (`1.10 > 1.9`, not lexical; zero-pads; non-numeric → 0), feeding
+  `UpdateNotesDecision.evaluate(current:lastSeen:showOnLaunch:) -> (autoShow, badge,
+  storeSilently)`. Fresh install (nil lastSeen) NEVER auto-pops and never badges, but
+  stores the current version silently, so the first real upgrade is the first pop
+  (onboarding greets a first-run user, not a changelog). Opt-out (flag off) → no auto-pop
+  but the badge + menu stay until viewed (the done-criterion).
+- **`ReleaseNotes` + bundling:** a Codable (versions → {features, fixes}) loaded from a
+  bundled `release-notes.json` (features above fixes; v0.1.0 entry shipped). The loader is
+  injectable (`init(data:)` for tests) with a production `init()` reading `Bundle.module`.
+  The JSON ships on the `CopyNestCore` SPM target via `.process`; project.yml pulls
+  CopyNestCore as a package PRODUCT so the resource travels into the .app automatically
+  (NO sources entry, which would double-bundle and break `Bundle.module`). A real-bundle
+  canary test proves it ships.
+- **`lastSeenVersion`** lives in a tiny `UpdateNotesStore` (UserDefaults key
+  `ai.copynest.lastSeenVersion.v1`), NOT in AppSettings — it's app-version bookkeeping, not
+  a preference (so it won't ride feature-12's iCloud settings sync). `showUpdateNotesOnLaunch`
+  IS a preference (AppSettings, default true, three-touch-point pattern).
+- **What's New window (form A)** reused for the launch auto-show and the menu trigger;
+  viewing writes `lastSeenVersion = current` ON SHOW, then re-feeds the menu bar so the
+  sparkle + entry clear. Its OWN close observer (`whatsNewCloseObserver`), separate from
+  the Settings one, so one window's close can't clobber the other's Dock-icon restore.
+- **ui-08 activation:** `updateState` gained `updateAvailable` (sets the ex-stub → indigo
+  sparkle); the popover un-hides "What's New" when set; `Action.whatsNew` dispatches.
+  `refreshMenuBarCount` passes `hasUnseenUpdateNotes`, so launch/capture/open/lock/pause
+  all feed the real badge.
+
+**Deferred (non-goals):** popover form B and panel banner form C (the window covers both
+the auto-show and manual-open need); no remote changelog (bundled only).
+
+**Verification.** `swift build` (0 warnings) + `swift test` green: 438 tests (405 → 438:
+17 decision/version-compare incl. `1.10 > 1.9` and fresh-install-no-pop, 9 loader incl.
+malformed-degrades + the real-bundle canary, 4 store, 3 settings back-compat). Review:
+SHIP; the observer fix is correct (separate restorers), bundling correct, fresh-install
+policy correct. Added the project.yml guard comment the review flagged.
+
+**Key invariants later plans must respect.**
+- `lastSeenVersion` stays OUT of AppSettings (app-version state, not synced preference).
+- A bundled resource read by Core code rides `Bundle.module` on the CopyNestCore SPM
+  target; never add it to the app target's project.yml sources (double-bundle trap).
+- Version comparisons go through `Version.compare` (numeric), never string `<`.
 
 ## Live UI verification (2026-06-09)
 

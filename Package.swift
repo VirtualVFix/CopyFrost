@@ -17,12 +17,31 @@ let package = Package(
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts.git", from: "2.0.0")
     ],
     targets: [
+        // Re-exports the JavaScriptCore execution-time-limit watchdog symbol that the
+        // public SDK headers omit (see Sources/CJSCPrivate/include/CJSCPrivate.h), so
+        // TransformEngine can arm a real abort on a runaway user script.
+        .target(
+            name: "CJSCPrivate",
+            path: "Sources/CJSCPrivate",
+            linkerSettings: [
+                .linkedFramework("JavaScriptCore")
+            ]
+        ),
         .target(
             name: "CopyNestCore",
             dependencies: [
-                .product(name: "GRDB", package: "GRDB.swift")
+                .product(name: "GRDB", package: "GRDB.swift"),
+                "CJSCPrivate"
             ],
-            path: "Sources/CopyNestCore"
+            path: "Sources/CopyNestCore",
+            resources: [
+                // The bundled update notes (ui-10), read via Bundle.module in ReleaseNotesLoader.
+                // `.process` copies it flat into the target's resource bundle, which is exactly
+                // what bundle.url(forResource:withExtension:) expects. The signable .app gets it
+                // for free because project.yml pulls CopyNestCore as a package product, so this
+                // resource bundle travels in -- do NOT also list it in project.yml's app sources.
+                .process("Resources/release-notes.json")
+            ]
         ),
         .target(
             name: "CopyNestUI",
