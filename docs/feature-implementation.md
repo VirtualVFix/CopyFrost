@@ -68,9 +68,10 @@ What exists today, grouped by area, with the file that owns it.
 | Source deny-list (never capture from app X) | Shipped | `Models/Settings.swift` `deniedBundleIDs`, `CaptureCoordinator.handle` |
 | Classifier: 12 regex formats + Luhn | Shipped | `Classifier/FormatMatcher.swift`, `Luhn` |
 | Classifier: Shannon entropy layer | Shipped | `Classifier/ShannonEntropy.swift`, `Classifier/Classifier.swift` |
-| NaturalLanguage PII tagging layer | Planned | absent (feature-08) |
+| NaturalLanguage PII tagging layer | Shipped (feature-08) | `Classifier/PIITagging.swift` (`NLTagger` names + `NSDataDetector` phone/address behind the `PIITagging` seam), `Classifier/Classifier.swift` (the post-entropy stage); tags `.personalInfo`, EN names v1 |
 | OCR (Vision) over image clips | Planned | absent |
-| macOS 26 `detectPatterns` / `detectValues` / `accessBehavior` | Planned | absent |
+| `accessBehavior` reflection (`pasteboardAccess` seam, gated `15.4+`; `.alwaysDeny` → `accessDenied` skip) | Shipped (feature-07) | `Capture/PasteboardAccess.swift`, `PasteboardPoller.swift` (`SystemPasteboardSnapshot`), `CaptureCoordinator.handle` |
+| Async `detectPatterns` / `detectMetadata` / `detectValues` | Deferred (feature-07b) | absent |
 | Screenshot relay (watched folders, FSEvents) | Shipped | `Capture/ScreenshotWatcher.swift`, `Capture/WatchedFolder.swift`, `Security/FolderAccess.swift`, `Settings/WatchedFoldersList.swift` |
 
 ### B. Storage, encryption, lock
@@ -85,7 +86,7 @@ What exists today, grouped by area, with the file that owns it.
 | Decrypted preview text on rows | Shipped | `HistoryQuery.previewText` (feature-01); secret rows masked before decrypt |
 | FTS5 search over content + OCR | Shipped | in-memory trigram `Storage/SearchIndex.swift` (feature-03) + OCR payload via `Transform`-free `indexableEntries` (feature-09) |
 | SQLCipher whole-DB encryption | Planned | `prepareDatabase` no-op; `PRAGMA key` commented out |
-| Secure Enclave key wrap | Planned | absent (key is a plain Keychain item) |
+| Secure Enclave key wrap | Shipped | `Security/SecureEnclaveMasterKeyStore.swift` + `SecureEnclaveKeyWrap.swift` + `MasterKeyStoreFactory.swift` (ECIES wrap on SE hardware, software fallback on Intel; SE path verified manually in the signed app) |
 | Panel screen-capture opt-out (`sharingType = .none`) | Shipped | `Panel/PanelWindow.swift` |
 | Screen-recording detection | Shipped | `Security/ScreenRecordingDetector.swift` (heuristic); feeds the panel VM via AppDelegate (fix-02) |
 | Masked-while-recording mode | Shipped (feature-04) | rows, strip, pane, and peek mask + banner while recording; SCStream deliberately not used (TCC prompt); Touch ID re-reveal is feature-05 |
@@ -143,8 +144,8 @@ What exists today, grouped by area, with the file that owns it.
 |---|---|---|
 | Paste transform | Shipped (feature-06) | `CopyNestCore/Transform/{Transform,TransformEngine}.swift`, `Storage/TransformStore.swift` |
 | Update notes (window form) | Shipped (ui-10) | `CopyNestCore/Updates/{ReleaseNotes,UpdateNotesDecision}.swift`, `Storage/UpdateNotesStore.swift`, `CopyNestUI/Updates/WhatsNewView.swift`; popover (B) / banner (C) deferred |
-| About window (custom) | Partial | `AppDelegate.showAbout` calls `orderFrontStandardAboutPanel` |
-| Acknowledgements sheet | Planned | absent |
+| About window (custom) | Shipped (ui-11) | `AppDelegate.showAbout` builds `CopyNestUI/About/{AboutView,AboutCopy,AboutLinks}.swift`; Check-for-Updates omitted (no updater) |
+| Acknowledgements sheet | Shipped (ui-11) | `CopyNestUI/About/AcknowledgementsView.swift`, `CopyNestCore/About/Acknowledgements.swift`; GPL v3 + GRDB/KeyboardShortcuts MIT texts bundled (`.process`), read via `LicenseTextLoader` |
 
 ### G. Sync & cross-device
 
@@ -166,7 +167,8 @@ string.
 |---|---|---|---|---|---|
 | `com.apple.security.app-sandbox` | Sandbox entitlement | everything (MAS requires it) | required | required | Used |
 | `NSPasteboardUsageDescription` | Info.plist string | capture | unused on 15.0–15.3; dev-preview opt-in on 15.4 | shown to the user with `accessBehavior` | Present |
-| `accessBehavior` + `detectPatterns` / `detectValues` | AppKit API (no entitlement) | capture | available 15.4+ | primary read path | Planned |
+| `accessBehavior` (reflected via `pasteboardAccess`) | AppKit API (no entitlement) | capture | reflected on 15.4+, `.unknown` below | reflected; `.alwaysDeny` short-circuits | Shipped (feature-07) |
+| `detectPatterns` / `detectMetadata` / `detectValues` | AppKit API (no entitlement) | capture | available 15.4+ | no-read shape via `types()`; async detect deferred | Deferred (feature-07b) |
 | Accessibility (`AXIsProcessTrusted`) | TCC runtime grant, **not** an entitlement | auto-paste | one-time prompt | one-time prompt | Used, gated |
 | `keychain-access-groups` | Entitlement | master key | yes | yes | Used |
 | `com.apple.security.files.user-selected.read-only` | Sandbox entitlement | `NSOpenPanel` folder pick | yes | yes | Used |
@@ -235,19 +237,38 @@ are ordered by how likely they are to draw a reviewer question.
 
 ## 5. Capture & classification (area A)
 
-Most of this is shipped. The work left is the macOS 26 read path and the two
-optional classifier layers.
+Most of this is shipped, including the NaturalLanguage PII layer (feature-08). The
+main work left here is the async detect APIs (feature-07b).
 
-**macOS 26 detect APIs + `accessBehavior`**: Planned. Fork the read in
-`CaptureCoordinator` behind `if #available(macOS 26.0, *)`: call `detectPatterns` /
-`detectValues` to learn the clip's shape without reading bytes, then read contents
-only for an item the user keeps. On 15.0–15.3 the legacy read stays. No new
-entitlement; the gain is avoiding the Tahoe privacy alert. Risk: low.
+**`accessBehavior` reflection**: Shipped (feature-07). `SystemPasteboardSnapshot`
+reflects `NSPasteboard.general.accessBehavior` through the `pasteboardAccess` member on
+`PasteboardSnapshotting`, behind `if #available(macOS 15.4, *)` (`.unknown` below 15.4,
+where there is neither the API nor the alert). 15.4 is where the API ships
+(`API_AVAILABLE(macos(15.4))`); 26 Tahoe is where the OS enforces the prompt, and the
+same `15.4+` code runs there. A `.alwaysDeny` choice short-circuits `CaptureCoordinator.handle`
+as the `accessDenied` skip before any byte read (the hardest stop); `allow` / `ask` /
+`unknown` proceed, with the OS owning the ask prompt. No new entitlement. Risk: low.
 
-**NaturalLanguage PII layer**: Planned. Add an `NLTagger` stage after the entropy
-layer that tags names, addresses, and phone numbers for filtering and
-category-TTL, not auto-redaction (design §6.3). Framework only, no permission.
-Location: new stage in `Classifier/Classifier.swift`.
+**Async detect APIs** (`detectPatterns` / `detectMetadata` / `detectValues`): Deferred
+(feature-07b). All three are `async throws` in the SDK; only `detectPatterns` /
+`detectMetadata` are no-read/no-alert (`detectValues` reads contents and alerts, so it is
+off the shape-learning path). None of the 11 `DetectionPattern` cases is a secret shape,
+so they add marginal signal to our marker + entropy/Luhn model, and threading an async
+call through the synchronous capture seam is an async-aware refactor in its own right. The
+existing synchronous `types()` funnel is already the no-read shape-learning channel (it
+filters markers / denied-source / classifier without reading storable bytes), so the
+no-read goal is met today without them.
+
+**NaturalLanguage PII layer**: Shipped (feature-08). A stage after the entropy layer
+tags person names (`NLTagger` `.nameType`, EN-gated via `NLLanguageRecognizer`), phone
+numbers, and postal addresses (`NSDataDetector`, language-agnostic) for filtering and
+category-TTL, not auto-redaction (design §6.3). It runs behind an injectable `PIITagging`
+seam (default `SystemPIITagger`, a fake for tests) mirroring `ScreenRecordingDetector`'s
+live-edge/pure-decision split, emits rule `Tag` only, and files the clip under
+`PrimaryType.personalInfo` (the "Personal" pill + a 7-day default category TTL; nothing
+auto-dropped). Email stays the format layer's (no double-emit). EN names are v1;
+RU/ES/DE/FR is feature-08b. Framework only, no permission, no entitlement. Location:
+`Classifier/PIITagging.swift` + the stage in `Classifier/Classifier.swift`.
 
 **OCR (Vision) for image search**: Planned. Run `VNRecognizeTextRequest` on image
 clips so their text lands in the FTS5 index. Framework only, no permission. Gate it
@@ -277,9 +298,19 @@ This encrypts the metadata columns too, not just payload bytes. Acceptance test:
 copy `clipboard.sqlite` off-device, confirm it is unreadable without the Keychain
 key. No permission. Location: `Storage/ClipStore.swift`.
 
-**Secure Enclave key wrap**: Planned. On Apple silicon, wrap the master key with a
-`kSecAttrTokenIDSecureEnclave` EC key; software-only fallback on Intel (Tahoe still
-runs on Intel). No permission. Location: `Security/MasterKeyStore.swift`.
+**Secure Enclave key wrap**: Shipped (feature-11). On Apple-silicon / T2 hardware the
+256-bit master key is ECIES-wrapped (`SecKeyCreateEncryptedData`/`SecKeyCreateDecryptedData`,
+`.eciesEncryptionCofactorVariableIVX963SHA256AESGCM`) under a permanent, non-extractable
+`kSecAttrTokenIDSecureEnclave` P-256 key with `.privateKeyUsage` only (no biometric — silent
+unwrap, NOT the Touch-ID lock, which is feature-05). Only the 113-byte wrapped blob + the `keyID`
+persist; on older Intel without an SE the software `KeychainMasterKeyStore` (raw key, unchanged) is
+used via `MasterKeyStoreFactory`. A one-time idempotent migration lifts any existing raw key,
+re-wraps it under the SE key preserving the `keyID` (AAD unchanged, existing rows still open), then
+deletes the raw item last (crash-safe). No new entitlement (`keychain-access-groups` already ships)
+and no permission. The permanent SE key returns `-34018` from any non-signed binary, so
+`loadOrCreate()`/`rotate()` fall back to software under `swift test`/`make run`; the permanent SE
+path is verified manually in the signed app. Locations: `Security/SecureEnclaveMasterKeyStore.swift`,
+`Security/SecureEnclaveKeyWrap.swift`, `Security/MasterKeyStoreFactory.swift`.
 
 **Touch ID, lock, panic**: surfaces #8 and #9. Three pieces, all Planned:
 
@@ -476,16 +507,29 @@ notes are viewed (viewing writes `lastSeenVersion = current` on show). Locations
 `Models/Settings.swift` (`showUpdateNotesOnLaunch`); the badge + What's New row in
 `MenuBar/MenuBarController.swift`; the launch check + window in `App/AppDelegate.swift`.
 
-**About window** (#14): Partial today, custom panel planned. Replace `orderFrontStandardAboutPanel`
-with a SwiftUI About panel: icon, name, version + build (`CFBundleShortVersionString`
-/ `CFBundleVersion`), tagline, the CopyNest acronym line, a one-line security
-statement, and copyright + GPL v3. Buttons: Website, Source, License, What's New
-(opens #13), Check for Updates, and Acknowledgements. No permission. Locations: new
-`About/AboutView.swift`, opened from `MenuBar/MenuBarController.swift`.
+**About window** (#14): Shipped (ui-11). `AppDelegate.showAbout` builds a custom SwiftUI
+panel (`CopyNestUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPanel`: icon,
+name, version + build (`CFBundleShortVersionString` / `CFBundleVersion`, formatted by the
+pure `AboutCopy.versionLine`), tagline, the CopyNest acronym line (the pure
+`AboutCopy.acronymAttributed()`, whose bold runs spell `COPYNeST` with the lowercase sixth
+`e` of "Needs", unit-pinned), a one-line security statement, and copyright + GPL v3. Buttons:
+Website / Source (`NSWorkspace.open` the placeholder `AboutLinks` URLs), License (opens the
+Acknowledgements reader on the GPL entry), What's New (opens #13 via the existing
+`showWhatsNew()`), and Acknowledgements. Check-for-Updates is omitted (honest: there is no
+Sparkle/remote-update mechanism, so a button faking one is dishonest; What's New is the
+changelog surface). The window mirrors the What's New pattern with its OWN `aboutWindow` +
+`aboutCloseObserver`. No permission, no clipboard content. Locations:
+`CopyNestUI/About/{AboutView,AboutCopy,AboutLinks}.swift`, wired from `App/AppDelegate.swift`.
 
-**Acknowledgements sheet** (#14): Planned. Lists the SPM dependencies (GRDB,
-KeyboardShortcuts) with licenses; full texts bundled for GPL compliance. No
-permission. Location: new `About/Acknowledgements.swift`.
+**Acknowledgements sheet** (#14): Shipped (ui-11). `CopyNestUI/About/AcknowledgementsView.swift`
+lists the app's own GPL v3 first, then the SPM dependencies (GRDB.swift, KeyboardShortcuts,
+both MIT), and shows each full license text scrollably/selectably. The metadata is the static
+`Acknowledgement.all` (`CopyNestCore/About/Acknowledgements.swift`); the full texts are bundled
+`.txt` resources on CopyNestCore (`.process`: `copynest-gpl`, `grdb-license`,
+`keyboardshortcuts-license`), read through an injectable `LicenseTextLoader` (mirrors
+`ReleaseNotesLoader`). A real-bundle canary test proves all three ship -- the GPL-compliance
+guarantee. No permission. Location: `CopyNestCore/About/Acknowledgements.swift`,
+`CopyNestUI/About/AcknowledgementsView.swift`.
 
 ---
 

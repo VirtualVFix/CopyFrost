@@ -22,7 +22,7 @@
 
 > Apple skipped numbering 16–25 to align macOS naming with iOS year-based versions (iOS 26, macOS 26, etc.). There is no macOS 16, 17, 18, 19, 20, 21, 22, 23, 24, or 25.
 
-**Implication:** the app must run cleanly on Sequoia without triggering the dev-preview alert, and should use the new detect/`accessBehavior` APIs on Tahoe and forward. Deployment floors today: both the SwiftPM libraries (`Package.swift`, `.macOS(.v15)`) and the shipping `.app` target with its `Info.plist` (`project.yml`) are pinned at **macOS 15**; CLAUDE.md §5 requires the two to stay in sync. The detect-API capture fork (`if #available(macOS 26.0, *)`) is planned but not yet implemented (see §0.5).
+**Implication:** the app must run cleanly on Sequoia without triggering the dev-preview alert, and should use the new detect/`accessBehavior` APIs on Tahoe and forward. Deployment floors today: both the SwiftPM libraries (`Package.swift`, `.macOS(.v15)`) and the shipping `.app` target with its `Info.plist` (`project.yml`) are pinned at **macOS 15**; CLAUDE.md §5 requires the two to stay in sync. `accessBehavior` is reflected behind `if #available(macOS 15.4, *)` (the version that ships the API; `.unknown` below, and 26 Tahoe enforces the prompt on the same code); a `.alwaysDeny` choice short-circuits capture (feature-07, see §0.5). The async detect APIs are deferred (feature-07b).
 
 ---
 
@@ -57,16 +57,16 @@ The repository now contains a working v0.1 scaffold, not just design text. This 
 | Screenshot folder-watch | Working. Watches user-granted folders for new image files and ingests them. New feature, not in the original design. | `ScreenshotWatcher`, `FolderAccess` |
 | Menu bar + Settings + Onboarding | Working UI. | `MenuBarController`, `SettingsView`, `OnboardingView` |
 | Panel screen-capture opt-out | Working. `NSWindow.sharingType = .none`. | `PanelWindow` |
+| Secure Enclave key wrap | Working (feature-11). On Apple-silicon / T2 the master key is ECIES-wrapped under a permanent, non-extractable SE P-256 key (`.privateKeyUsage` only, silent unwrap); only the wrapped blob + `keyID` persist. Software `KeychainMasterKeyStore` fallback on older Intel and under unsigned `swift test`/`make run` (`-34018`). Migration preserves the `keyID`. SE path verified manually in the signed app. | `SecureEnclaveMasterKeyStore`, `SecureEnclaveKeyWrap`, `MasterKeyStoreFactory` |
 
 ### Stubbed or not yet built (planned below, absent in code)
 
 - **SQLCipher whole-DB encryption.** `prepareDatabase` is a no-op and the `PRAGMA key` line is commented out. Today only payload bytes are encrypted, not the metadata columns.
-- **Secure Enclave key wrap.** The master key sits in the Keychain unwrapped; no SE-resident key yet.
 - **FTS5 search.** No virtual table. `HistoryQuery` does a SQL `LIKE` over metadata (source app / bundle id); the panel's in-memory filter substring-matches the decrypted preview, so short content IS searchable, but only what fits the preview snippet. FTS5 (feature-03) replaces that with a real in-memory index.
-- **macOS 26 detect APIs / `accessBehavior`.** Not called; no `if #available(macOS 26)` capture fork.
+- **macOS detect APIs / `accessBehavior`.** `accessBehavior` is reflected via the `pasteboardAccess` member on `PasteboardSnapshotting`, gated `if #available(macOS 15.4, *)` in `SystemPasteboardSnapshot` (`.unknown` below; 26 Tahoe enforces on the same code); a `.alwaysDeny` choice short-circuits `CaptureCoordinator.handle` as the `accessDenied` skip before any byte read (feature-07). The async `detectPatterns`/`detectMetadata`/`detectValues` APIs are deferred (feature-07b); the synchronous `types()` funnel is the no-read shape-learning channel meanwhile.
 - **iCloud / CloudKit sync.** `CloudSyncService` is a no-op placeholder; the Sync settings tab only flips flags.
 - **iOS companion.** Not in the repo.
-- **OCR (Vision) and the NaturalLanguage classifier layer.** Absent. The classifier has only the format-regex and entropy layers; no PII/NL tagging. (The design's "source layer" does exist, but as the capture-time deny-list above, not as a classifier stage.)
+- **NaturalLanguage classifier layer (PII tagging).** Shipped (feature-08): the format-regex and entropy layers are now followed by a NaturalLanguage/`NSDataDetector` stage that tags person names (EN), phone numbers, and postal addresses and files them under `PrimaryType.personalInfo` for filtering + a category TTL (tag-only, nothing auto-dropped). v1 is EN-only for names (RU/ES/DE/FR is feature-08b). (The design's "source layer" also exists, but as the capture-time deny-list above, not as a classifier stage.)
 - **Screen-recording masked mode (full version).** The heuristic detector (over `CGWindowListCopyWindowInfo` sharing-state plus recorder app-name hints) now drives masked mode (fix-02), but there's no `SCStream` / `CGDisplayStream` lifecycle subscription as §6.5 describes, and no Touch ID re-reveal. Both are feature-04.
 - **Idle auto-lock / panic wipe.** `lockNow` only hides the panel; it does not yet wipe in-memory plaintext.
 
@@ -143,9 +143,9 @@ Items 13–19 are the gaps this design closes.
 
 ### 2.3 The macOS 26 Pasteboard Privacy Model
 
-- **`NSPasteboard.accessBehavior`** (read-only): `alwaysAllow` / `neverAllow` / `askEveryTime`. Reflects the user's choice for our app.
-- **Detect APIs** examine the *types/UTIs* on the pasteboard without reading bytes — **does not** trigger the alert.
-- **Reading bytes** outside a user-recognized paste gesture **may** trigger the alert if `accessBehavior` ≠ `alwaysAllow`.
+- **`NSPasteboard.accessBehavior`** (read-only, `API_AVAILABLE(macos(15.4))`): the SDK cases are `default` / `ask` / `alwaysAllow` / `alwaysDeny`. Reflects the user's choice for our app; the OS owns it and CopyNest never sets it. CopyNest maps it to its own `PasteboardAccess` (`allow` / `ask` / `deny` / `unknown`) at the seam edge, with `.alwaysDeny` → `deny` (the hardest stop) and `.default` → `ask` (proceed).
+- **Detect APIs** examine the pasteboard without reading bytes (the synchronous `types()` UTI list today; the async `detectPatterns`/`detectMetadata` are no-read/no-alert and deferred to feature-07b). Asking for types **does not** trigger the alert.
+- **Reading bytes** outside a user-recognized paste gesture **may** trigger the alert if `accessBehavior` ≠ `alwaysAllow`; an `alwaysDeny` choice is honored before any read.
 - Reset via `tccutil reset Pasteboard <bundle-id>`.
 - Apple has not (as of writing) finalized the public Info.plist key for the usage string. Treat as emerging API.
 
@@ -281,7 +281,7 @@ This mirrors Windows 11's capacity defaults exactly while giving the user a gene
 - **Primary DB**: SQLite via [GRDB.swift](https://github.com/groue/GRDB.swift) with **SQLCipher** for whole-database AES-256 encryption.
 - **Location**: `~/Library/Group Containers/<TeamID>.<bundle>/db/clipboard.sqlite` — excluded from Time Machine and iCloud Drive via xattr.
 - **Large blobs (images > 256 KB, files)**: separate AES-256-GCM-encrypted blob files in the same Group Container, key-wrapped by the master key.
-- **Master key**: 256-bit symmetric, generated on first launch, stored in the **login keychain** with `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`, and on Apple silicon **wrapped by a Secure Enclave-resident** EC key.
+- **Master key**: 256-bit symmetric, generated on first launch, with `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`. On Apple-silicon / T2 hardware it is **ECIES-wrapped by a permanent, non-extractable Secure Enclave-resident** P-256 key (`.privateKeyUsage` only); only the wrapped blob + `keyID` persist in the Keychain (`SecureEnclaveMasterKeyStore`, feature-11). On older Intel without an SE it stays a raw Keychain generic password (`KeychainMasterKeyStore`, software fallback). The `keyID` is preserved across the raw→wrapped migration so existing sealed rows still open.
 - **Search index**: SQLite **FTS5** virtual table over decrypted content, **rebuilt in memory** on unlock, never persisted in plaintext.
 - **In-memory representation**: bounded LRU; plaintext purged on lock, on idle timeout, or on the panic hotkey.
 
@@ -324,7 +324,7 @@ XPC notify UI  +  CloudKit queue (if sync enabled)
 
 Two design points:
 
-- The `detect` step happens **before** any byte read. On macOS 26+, asking for types is free (no privacy alert); reading bytes is the gated action. Marker-tagged items are filtered without ever reading their content.
+- The `detect` step happens **before** any byte read. Asking for types is free (no privacy alert) on the privacy-aware releases (the API ships on 15.4 and 26 Tahoe enforces the prompt); reading bytes is the gated action. Marker-tagged items are filtered without ever reading their content. Before even that, `CaptureCoordinator.handle` reflects the user's `accessBehavior` via `pasteboardAccess` (gated `15.4+`): an `.alwaysDeny` choice short-circuits as the `accessDenied` skip with no read at all (feature-07).
 - **Adaptive polling**: 1 Hz at idle, 4 Hz briefly after focused-app change (`NSWorkspace.didActivateApplicationNotification`), back to 1 Hz after 5 s of no copy activity. CPU and battery cost is negligible; perceived latency stays under 250 ms.
 
 ---
@@ -352,7 +352,7 @@ Two design points:
 - **Key rotation**: master key rotation lazily re-encrypts items in a background queue. Sync passphrase rotation re-encrypts the wrapping layer and pushes new ciphertext to CloudKit.
 - **Secure deletion**: deleting an item destroys its key wrap entry — the on-disk ciphertext becomes unrecoverable. Periodic `VACUUM` after bulk deletes.
 
-**Implementation status (v0.1).** Live today: per-item **AES-256-GCM** (`CryptoBox`, key in the Keychain) and a **keyed-HMAC dedupe fingerprint** so the on-disk `content_hash` cannot be used to confirm guessed values. Not yet wired: **SQLCipher** DB-file encryption (which would also encrypt the metadata columns) and the **Secure Enclave** key wrap on Apple silicon (the master key is currently a Keychain generic password, `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`). SQLCipher is the next security task; acceptance test: copy `clipboard.sqlite` off-device and confirm it is unreadable (no metadata, no hashes) without the Keychain key.
+**Implementation status (v0.1).** Live today: per-item **AES-256-GCM** (`CryptoBox`, key in the Keychain), a **keyed-HMAC dedupe fingerprint** so the on-disk `content_hash` cannot be used to confirm guessed values, and the **Secure Enclave key wrap** on Apple-silicon / T2 hardware (feature-11). With the SE wrap shipped the master key no longer sits in the Keychain as plaintext: a permanent, non-extractable SE P-256 key (`.privateKeyUsage` only — silent unwrap, never the Touch-ID lock) ECIES-wraps the 256-bit master key (`SecKeyCreateEncryptedData`/`SecKeyCreateDecryptedData`, `.eciesEncryptionCofactorVariableIVX963SHA256AESGCM`), and only the 113-byte wrapped blob + the `keyID` persist (`service = ai.copynest.MasterKey.wrapped`). A `MasterKeyStoreFactory` picks `SecureEnclaveMasterKeyStore` on SE hardware and the software `KeychainMasterKeyStore` (raw key, unchanged) on older Intel. A one-time idempotent migration lifts any existing raw Keychain key, re-wraps it under the SE key **preserving the `keyID`** (so `CryptoBox`'s AAD is unchanged and every existing sealed row still opens), writes the wrapped blob durably, then deletes the raw item last (crash-safe). The permanent SE key only succeeds in the properly-signed, sandboxed `.app`; under `swift test`/`make run` the create returns `-34018` and the store falls back to the software path, so the SE path is verified manually in the signed app (the unsigned smoke run keeps using the raw key). Not yet wired: **SQLCipher** DB-file encryption (which would also encrypt the metadata columns); acceptance test: copy `clipboard.sqlite` off-device and confirm it is unreadable (no metadata, no hashes) without the Keychain key.
 
 ### 6.3 Sensitive-Content Detection (layered, all on-device)
 
@@ -360,7 +360,7 @@ Two design points:
 2. **Source layer**: bundle-id allowlist of known credential-stamping apps (1Password, Bitwarden, Dashlane, KeePassXC, Apple Passwords) → treat as credential category even without markers.
 3. **Format layer (regex)**: API keys, JWTs, AWS keys (AKIA…), GCP service account JSON, SSH private blocks, credit cards (Luhn-validated), IBAN, US SSN, GitHub PATs (`ghp_…`), Slack tokens (`xox[baprs]-…`), `.env` lines, `Authorization: Bearer …`.
 4. **Entropy layer**: Shannon entropy ≥ **4.0 bits/char** on tokens of length ≥ 20 and no whitespace → classify as **high-entropy secret**. Tuned to fire on random tokens (`A8f...`) and not on natural-language prose. Skipped when the format layer already labeled the item.
-5. **Natural-language layer**: Apple's **NaturalLanguage** framework (`NLTagger` + `NLLanguageRecognizer`) detects person names, postal addresses, and phone numbers; these are **not** auto-redacted but are tagged so the user can filter or set category-specific TTLs. Locale-aware (EN/RU/ES/DE/FR for v1).
+5. **Natural-language layer** (shipped, feature-08): person names via `NLTagger` `.nameType` (EN-gated through `NLLanguageRecognizer`); phone numbers and postal addresses via Foundation's `NSDataDetector` (language-agnostic). A hit is **not** auto-redacted but tagged (`.personName` / `.phoneNumber` / `.postalAddress`, rule `Tag`) and files the clip under `PrimaryType.personalInfo` so the user can filter it ("Personal" pill) or set its category TTL (default 7 days). The stage runs behind an injectable `PIITagging` seam (`Classifier/PIITagging.swift`, mirroring `ScreenRecordingDetector`'s live-edge/pure-decision split) and is skipped when the format or entropy layer already claimed the item (they return first). v1 scope: person names are **EN only** (RU/ES/DE/FR is feature-08b); `NLTagger`'s `.placeName` / `.organizationName` are **out of scope** (noisy, not a personal contact detail); email stays the format layer's (no double-emit). On-device, no permission, no entitlement.
 
 > Each layer's outcome maps to a **RedactionRule**: `Drop` (never store), `StoreMasked` (metadata only — kind, length, source app — content discarded), `ShortTTL` (store encrypted with TTL = 60 s, masked in list, Touch ID to reveal), or `Tag` (store normally, attach a label for filtering). Defaults: marker → `Drop`. source → `ShortTTL`. format → `ShortTTL` for credentials, `Tag` for PII. entropy → `ShortTTL`. NL → `Tag`. All defaults are user-overridable per category in Settings → Security.
 
@@ -407,7 +407,7 @@ hard-code `.none`, so the opt-in keeps covering "all UI".
 - **CryptoKit** for AES-GCM, HKDF, P-256 key wrap. **swift-argon2** (vetted) for the iCloud-sync KDF.
 - **Security framework** for Keychain + Secure Enclave (`SecKeyCreateRandomKey` with `kSecAttrTokenIDSecureEnclave`).
 - **Vision** for OCR over image clips (so image content is searchable in FTS5).
-- **NaturalLanguage** for the NL classifier layer.
+- **NaturalLanguage** (`NLTagger` + `NLLanguageRecognizer`) for person-name tagging and **NSDataDetector** (Foundation) for phone/address in the NL classifier layer (shipped, feature-08).
 - **ScreenCaptureKit / CoreGraphics** for active-recording detection.
 
 ### 7.2 Storage

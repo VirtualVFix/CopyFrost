@@ -21,11 +21,11 @@ lives in [`../feature-implementation.md`](../feature-implementation.md),
 | 4 | [Masked-while-recording wiring](feature-04-masked-while-recording.md) | Done (user live pass pending) | none |
 | 5 | [Lock, Touch ID & panic](feature-05-lock-touchid-panic.md) | Done (user live pass pending) | none |
 | 6 | [Paste transform engine](feature-06-paste-transform-engine.md) | Done (engine + built-ins + JS sandbox; authoring UI deferred) | none |
-| 7 | [macOS 26 detect APIs](feature-07-macos26-detect-apis.md) | Planned | none |
-| 8 | [NaturalLanguage PII tagging](feature-08-natural-language-pii.md) | Planned | none |
+| 7 | [macOS detect APIs](feature-07-macos26-detect-apis.md) | Done (accessBehavior core; async detect → feature-07b; on-Tahoe prototype pending) | none |
+| 8 | [NaturalLanguage PII tagging](feature-08-natural-language-pii.md) | Done (tag-only; masking policy → feature-08b; user live pass pending) | none |
 | 9 | [OCR image text (Vision)](feature-09-ocr-image-text.md) | Done | F3 |
-| 10 | [SQLCipher whole-DB encryption](feature-10-sqlcipher-db-encryption.md) | Planned | none |
-| 11 | [Secure Enclave key wrap](feature-11-secure-enclave-key-wrap.md) | Planned | none |
+| 10 | [SQLCipher whole-DB encryption](feature-10-sqlcipher-db-encryption.md) | Blocked (feasibility proven; needs a GRDB-fork strategy decision — see -detailed) | none |
+| 11 | [Secure Enclave key wrap](feature-11-secure-enclave-key-wrap.md) | Done (ECIES wrap + sw fallback; permanent-SE-key verified manually in the signed .app) | none |
 | 12 | [CloudKit E2EE sync](feature-12-cloudkit-sync.md) | Stub | provisioning |
 | 13 | [iOS companion](feature-13-ios-companion.md) | Planned | F12 |
 
@@ -43,7 +43,7 @@ lives in [`../feature-implementation.md`](../feature-implementation.md),
 | 8 | [Menu-bar icon states + rich popover](ui-08-menubar-icon-popover.md) | Done (sync-busy + sparkle stubbed; user live pass pending) | none |
 | 9 | [Settings sidebar nav](ui-09-settings-sidebar-nav.md) | Done (user live pass pending) | U1 |
 | 10 | [Update notes](ui-10-update-notes.md) | Done (window form; popover/banner deferred; user live pass pending) | U8 |
-| 11 | [Custom About + Acknowledgements](ui-11-about-window.md) | Partial | U8, U10 |
+| 11 | [Custom About + Acknowledgements](ui-11-about-window.md) | Done (placeholder Website/Source URLs are TODO(ship); user live pass pending) | U8, U10 |
 
 ## Fix track (inserted)
 

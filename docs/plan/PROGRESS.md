@@ -36,11 +36,11 @@ honoring every cross-track dependency.
 | 15 | ui-08 Menu-bar icon + rich popover | U | none | done* |
 | 16 | ui-09 Settings sidebar nav | U | U1 | done* |
 | 17 | ui-10 Update notes | U | U8 | done* |
-| 18 | ui-11 Custom About + Acknowledgements | U | U8, U10 | todo |
-| 19 | feature-07 macOS 26 detect APIs | F | none | todo |
-| 20 | feature-08 NaturalLanguage PII tagging | F | none | todo |
-| 21 | feature-10 SQLCipher whole-DB encryption | F | none | todo |
-| 22 | feature-11 Secure Enclave key wrap | F | none | todo |
+| 18 | ui-11 Custom About + Acknowledgements | U | U8, U10 | done* |
+| 19 | feature-07 macOS detect APIs (accessBehavior core) | F | none | done* |
+| 20 | feature-08 NaturalLanguage PII tagging (tag-only) | F | none | done* |
+| 21 | feature-10 SQLCipher whole-DB encryption | F | fork-strategy decision | blocked |
+| 22 | feature-11 Secure Enclave key wrap | F | none | done* |
 | 23 | feature-12 CloudKit E2EE sync | F | provisioning | blocked |
 | 24 | feature-13 iOS companion | F | F12 | blocked |
 
@@ -49,6 +49,14 @@ Status values: `todo` / `next` / `in progress` / `done` / `blocked`.
 `feature-12` and `feature-13` are blocked on external provisioning (a real
 `DEVELOPMENT_TEAM` and a CloudKit container). Skipped per the prompt's Loop rule;
 revisit if provisioning lands.
+
+`feature-10` (SQLCipher) is blocked on a one-time DEPENDENCY-STRATEGY decision, not
+provisioning: its feasibility is PROVEN (a 2026-06-14 spike passed a 3-part ciphertext
+test under GRDB 7 + SPM via the official `sqlcipher/SQLCipher.swift` XCFramework), but
+shipping it requires forking GRDB (in-tree vendored fork / your own GitHub fork /
+a vetted third-party fork). That supply-chain choice for the crypto layer is the user's
+to make, so it's skipped per the Loop rule with the full proven recipe captured in
+`feature-10-sqlcipher-detailed.md`. Recommended: your own GitHub fork (option B).
 
 ## Per-plan log
 
@@ -85,6 +93,10 @@ all green. No source change beyond `HistoryQuery.swift`; no UI change needed
 - **For feature-08 (NL/PII classifier):** SSN/IBAN/email currently preview as
   plaintext because the classifier tags them `Tag`/visible (`isCredentialShape ==
   false`). Tightening that masking policy is feature-08's call, not a preview bug.
+  RESOLVED-PARTIAL (2026-06-14): feature-08 shipped TAG-ONLY (email now tags
+  `.personalInfo`; SSN/IBAN stay `.text`), and deliberately did NOT change masking
+  policy. Whether to mask SSN/IBAN/email in preview is still open, tracked as
+  feature-08b in the gaps section.
 
 **UI review:** deferred to ui-05 (preview pane), the first plan that puts this
 preview text on a new visual surface. No new UI here; data-layer behavior is unit-tested.
@@ -850,7 +862,9 @@ text treated as derived clipboard content end to end. Detail in
 - **feature-08 (PII/NL tagging) owns image masking policy** — the v1 credential-
   shape drop on OCR text is the conservative placeholder; the single-token
   entropy-fallback gap (high-entropy secret among other OCR lines) is feature-08
-  territory, documented in the plan's risks.
+  territory, documented in the plan's risks. UPDATE (2026-06-14): feature-08
+  shipped tag-only and did NOT take this masking/entropy-fallback decision; it
+  stays open under feature-08b (gaps section).
 - No backfill in v1: flipping the toggle on OCRs only new captures.
 
 **Verification.** `swift build` + `swift test` green: 250 tests (226 → 250: 10
@@ -1227,6 +1241,240 @@ policy correct. Added the project.yml guard comment the review flagged.
   target; never add it to the app target's project.yml sources (double-bundle trap).
 - Version comparisons go through `Version.compare` (numeric), never string `<`.
 
+### ui-11 Custom About + Acknowledgements — done* (2026-06-14)
+
+`done*` = code done, clean build (0 warnings), unit-tested (452), reviewed (SHIP after the
+multi-window activation-policy fix); user live pass of the About + Acknowledgements windows
+pending. Detail in `ui-11-about-window-detailed.md`. Low security surface (static app
+metadata + bundled license text; no clipboard content, no crypto, no network).
+
+**What changed.**
+- **The acronym (the load-bearing detail):** `AboutCopy.acronymAttributed()` renders the
+  CLAUDE.md §1 promise `Copy Once · Paste Your Needs · Secure and Trust` from an explicit
+  run list; the bold runs spell the literal `COPYNeST` — sixth letter the LOWERCASE `e` from
+  "Ne**e**ds", NOT `COPYNEST`. A test reconstructs the plain text (== the promise) AND the
+  bold concatenation (== `COPYNeST`) AND asserts exactly 8 bold runs, so a stray or missing
+  emphasis fails even if the strings coincidentally lined up.
+- **Custom About window** replaces `orderFrontStandardAboutPanel`: a retained NSWindow
+  hosting `AboutView` (icon, name, version line, tagline, the acronym, a one-line security
+  statement, two button rows, copyright), built once and reused. Buttons: Website / Source
+  (`NSWorkspace.open` placeholder URLs), License + Acknowledgements (open the bundled-text
+  reader), What's New (the existing `showWhatsNew()`). Check-for-Updates is omitted (no
+  network updater).
+- **Acknowledgements reader** (`AcknowledgementsView`) lists `Acknowledgement.all` and shows
+  each full license text, scrollable and selectable. GPL compliance is the point: the app's
+  own GPL v3 plus both dependency licenses (GRDB MIT, KeyboardShortcuts MIT) all ship and are
+  viewable from the running app.
+- **Bundling:** the three license `.txt` files ride the `CopyNestCore` SPM target via
+  `.process` (NO project.yml sources entry — the ui-10 double-bundle trap), read through an
+  injectable `LicenseTextLoader` mirroring `ReleaseNotesLoader`'s three-init shape. A
+  real-bundle canary asserts each text ships with its signature substring.
+- **Multi-window activation policy (review fix):** all four windows that flip the app to
+  `.regular` (Settings, What's New, About, Acknowledgements) now share
+  `restoreAccessoryUnlessOtherPolicyWindowVisible(closing:)` — restore `.accessory` only when
+  no OTHER policy-window is still visible, excluding the just-closing one (willClose fires
+  while it's still `isVisible`). Closing one while another is open keeps the Dock icon;
+  closing the last drops it. Each window keeps its OWN close observer (the ui-10 own-observer
+  invariant is untouched).
+
+**Deferred (non-goals):** the placeholder Website/Source URLs (`copynest.ai`,
+`github.com/copynest/CopyNest`) are `TODO(ship)` — for a GPL app the Source button must point
+at the real public repo before any distribution (release-checklist gate, not a dev gate).
+
+**Verification.** Clean `swift build` (0 warnings) + `swift test` green: 452 tests (438 →
+452: 6 AboutCopy incl. the acronym exactness + version-line formatting, 8 Acknowledgements
+incl. model order + injectable loader + the real-bundle canaries). Review: SHIP, no
+security/GPL/correctness blocker; the one HIGH (multi-window Dock-icon early-restore) was
+fixed and verified.
+
+**Key invariants later plans must respect.**
+- New policy-flipping windows must restore `.accessory` through
+  `restoreAccessoryUnlessOtherPolicyWindowVisible(closing:)` (excluding the closer), and own
+  their own close observer — never a shared one (ui-10 clobber bug).
+- The About/Acknowledgements path shows only static metadata + bundled license text: keep
+  clipboard content, decrypt, and HistoryQuery out of it (that's why it correctly needs no
+  screen-capture exclusion).
+- Dependency licenses ship via `.process` on CopyNestCore and load via `Bundle.module`; the
+  app's own GPL must stay reachable from About → Acknowledgements (GPL compliance).
+
+### feature-07 macOS detect APIs (accessBehavior core) — done* (2026-06-14)
+
+`done*` = code done, clean build (0 warnings), unit-tested (460), reviewed (APPROVE, no
+findings); the on-Tahoe ≤50-LOC no-byte-read prototype is the one MANUAL verification still
+pending (it can only run on real macOS 26 / a 15.4 dev-preview host, NOT in CI). Detail in
+`feature-07-macos26-detect-apis-detailed.md` (SDK-revised). This is a SECURITY feature.
+
+**The SDK reality (why the plan was revised before coding).** The first detailed plan was
+written without the SDK headers and modeled the API wrong. This machine has the macOS 26.2
+SDK; the real surface is: `accessBehavior` is a SYNCHRONOUS readonly property
+(`API_AVAILABLE(macos(15.4))`) with cases `default/ask/alwaysAllow/alwaysDeny`; the three
+detection methods (`detectPatterns`/`detectMetadata`/`detectValues`) are ALL async
+(`NS_REFINED_FOR_SWIFT` → Swift `async throws`) and pattern/metadata-based, and `detectValues`
+READS contents + alerts (the other two don't). The existing synchronous `types()` UTI list is
+already the no-read shape-learning channel the markers→denied→classifier funnel runs on.
+
+**What shipped (the sync core).**
+- **`PasteboardAccess`** enum (`allow`/`ask`/`deny`/`unknown`, `Sendable`) + a 15.4-gated
+  mapper from `NSPasteboard.AccessBehavior`: `.alwaysDeny→.deny`, `.alwaysAllow→.allow`,
+  `.ask→.ask`, `.default→.ask` (an UNSET choice must PROCEED, never silently stop capture),
+  `@unknown default→.unknown` (a future OS value degrades to proceed, never silently `.deny`).
+  AppKit is confined to the mapper edge (`#if canImport(AppKit)`).
+- **Seam:** `pasteboardAccess` is a new read-only member on `PasteboardSnapshotting` with a
+  protocol-extension default `.unknown`, so every existing conformer and test fake compiles
+  UNEDITED. Only `SystemPasteboardSnapshot` overrides it, reading `NSPasteboard.general.accessBehavior`
+  behind `if #available(macOS 15.4, *)` (`.unknown` below 15.4 — those OS versions have no
+  privacy alert to honor). Review traced the live wiring and confirmed the real app honors
+  `.deny` (the default does NOT silently no-op the override).
+- **Capture short-circuit:** a new `accessDenied` `SkipReason`; `CaptureCoordinator.handle`
+  returns at its FIRST statement when `pasteboardAccess == .deny`, before `types()` and before
+  any `data(forType:)`/`string(forType:)` read. `noteSkip` logs reason + UTI only, never
+  content. `.allow`/`.ask`/`.unknown` fall through to the unchanged funnel.
+
+**Deferred (feature-07b, recorded below, NOT scheduled):** the async
+`detectPatterns`/`detectMetadata`/`detectValues` probe. It's async (the poll tick is sync),
+its 11 patterns contain no secret shape (marginal for our classifier model), `detectValues`
+reads+alerts, and none of it is headless-verifiable — so it's deliberately out of feature-07.
+
+**Verification.** Clean `swift build` (0 warnings) + `swift test` green: 460 tests (452 → 460:
+5 capture cases incl. the `.deny` zero-content-read proof that fails iff the short-circuit is
+removed, + `.deny` beating a concealed marker AND a denied source; 3 mapper cases, 15.4-gated
+with an `XCTFail` else so they can't pass vacuously). Review: APPROVE, no findings; confirmed
+no poller busy-loop (the poller advances `lastChangeCount` before the tick, so a `.deny` clip
+is handled once per real copy, not once per poll).
+
+**Key invariants later plans must respect.**
+- `.alwaysDeny` is the HARDEST stop: read `pasteboardAccess` (sync, no byte read, no alert)
+  first, skip before any content read. Never weaken this to a post-read check.
+- New `PasteboardSnapshotting` members that touch the OS go on `SystemPasteboardSnapshot` with
+  a safe protocol-extension default; the default must PROCEED (`.unknown`-like), never fail
+  toward stopping capture or toward reading.
+- 15.4+ AppKit symbols compile against the 26.2 SDK but gate at runtime with
+  `#available(macOS 15.4, *)`; the deployment floor stays 15.0 (legacy path = `.unknown`).
+
+### feature-08 NaturalLanguage PII tagging (tag-only) — done* (2026-06-14)
+
+`done*` = code done, clean build (0 warnings), unit-tested (475), reviewed (SHIP, no
+blockers, two small fixes applied); user live pass of the new "Personal" filter pill +
+Settings TTL row pending. Detail in `feature-08-natural-language-pii-detailed.md`. The
+model layer was already pre-wired (the PII `ClassifierLabel` cases existed); this built the
+EMITTING stage + filter/TTL integration.
+
+**Framework split (the light plan conflated two frameworks).** `NLTagger` `.nameType` does
+person/place/org NAMES, not phone numbers or addresses; phone + postal address are
+`NSDataDetector` (Foundation) result types. So person names come from `NLTagger`
+(`.personalName` only, EN-gated via `NLLanguageRecognizer`), and phone/address from
+`NSDataDetector` (`.phoneNumber`→`.phoneNumber`, `.address`→`.postalAddress`). `.email`
+stays owned by `FormatMatcher` (runs first, returns early — no double-emit). `.placeName`/
+`.organizationName` are EXCLUDED in v1 (noisy: "London"/"Apple", not personal-contact PII).
+
+**What shipped.**
+- **`PIITagging` seam** + real `SystemPIITagger` (the only NaturalLanguage/NSDataDetector
+  surface; mirrors the `ScreenRecordingDetector` live-edge/pure-decision split). `NSDataDetector`
+  is a `static let try?` that degrades to a no-op on a malformed mask (no crash); reused for
+  matching (thread-safe for read-only `enumerateMatches`).
+- **Classifier stage** injected via `pii: PIITagging = SystemPIITagger()` (DEFAULTED, so every
+  existing `Classifier()` call site — incl. the one production site `AppDelegate.swift:132` —
+  compiles unedited and is on-by-default). The stage runs AFTER entropy, before `.none`, caps
+  input at 8 KB (`String(text.prefix(8192))`, O(cap) not an O(n) `count` walk), emits rule
+  `.tag` ONLY.
+- **`PrimaryType.personalInfo`** derived from PII labels at the credential-derivation point
+  (`isCredentialShape` checked FIRST, then `isPII` — credentials always win). Makes the clip
+  filterable (the "Personal" pill; filter/count are PrimaryType-keyed, data-driven) and gives
+  it the default `.days(7)` category TTL. Row indicator teal + `person.text.rectangle` icon.
+  Nothing is auto-dropped.
+
+**Scope it shipped as: TAG-ONLY.** Two earlier ledger notes (feature-01 invariants;
+feature-09 OCR) had punted MASKING-policy decisions to "feature-08" (mask SSN/IBAN/email in
+preview? OCR single-token entropy-fallback?). feature-08 deliberately did NOT take them — it
+tags, it does not redact or mask. Those decisions stay OPEN as **feature-08b** (gaps section).
+So today: an SSN/IBAN clip files under `.text` (not PII, not masked); an email tags
+`.personalInfo` but previews in plaintext like any non-credential row. Only credentials mask.
+
+**Security.** Runs on the SAME decrypted text the classifier already sees, fully on-device
+(NaturalLanguage + NSDataDetector, no network, no new permission/entitlement, no telemetry);
+the detection text is never logged (only labels/PrimaryType, and a stored PII clip never hits
+`noteSkip`). PII labels land in cleartext metadata columns (the documented posture until
+feature-10/SQLCipher); they're a low-sensitivity category flag (a name/phone/address is
+PRESENT), not the PII text. All three APIs are far below the 15.0 floor — no `#available`.
+
+**Verification.** Clean `swift build` (0 warnings) + `swift test` green: 475 tests (460 → 475:
+10 fake-tagger `ClassifierPIITests` incl. stage-ordering 0-call proofs + the 8 KB cap proof +
+credential precedence + no-auto-drop, 5 drift-tolerant real-tagger `SystemPIITaggerTests`
+contains-only). Review: SHIP. Fixes applied: de-fragilized the pre-existing
+`testPlainProseIsNotFlagged` (it ran the real default NER and asserted strict emptiness — now
+injects a `NoopPIITagger`), and clarified the `isPII` v1-scope doc-comment.
+
+**Key invariants later plans must respect.**
+- PII is TAG-ONLY: rule `.tag`, never drop/mask/shortTTL, never promote to `.credential`
+  (`isCredentialShape` precedence). Do not silently change this to masking — that's feature-08b.
+- New classifier detectors that touch the OS go behind the `PIITagging`-style seam with a
+  defaulted real impl, so `Classifier()` call sites and headless tests stay stable.
+- Real-OS-model assertions are drift-tolerant (`contains`-only, never set-emptiness); a strict
+  emptiness assert on the default `Classifier()` is now a live-NER assert and will flake.
+
+### feature-11 Secure Enclave key wrap — done* (2026-06-14)
+
+`done*` = code done, clean build (0 warnings), unit-tested (493), reviewed (one HIGH +
+two LOW found, HIGH and one LOW fixed); the permanent persisted SE key is the one MANUAL
+signed-app verification pending (it cannot run under `swift test`/`make run` — see below).
+Detail in `feature-11-secure-enclave-detailed.md` (probe-revised). The most security-critical
+change in the project: how the master encryption key is stored.
+
+**Probe findings that shaped it.** A live SE probe on the build host (Apple silicon) settled
+two things: (1) ECIES wrap/unwrap of the 256-bit master key works exactly (32 B → 113 B,
+round-trip); (2) a PERMANENT SE key (`isPermanent: true`) CANNOT be created from a `swift
+test`/unsigned/ad-hoc binary — it returns `-34018 errSecMissingEntitlement` (ad-hoc claiming
+`keychain-access-groups` gets SIGKILLed by AMFI). So the real persisted SE key is signed-app
+only; the transient-key crypto + the migration/fallback LOGIC are headless-testable.
+
+**What shipped.**
+- **`SecureEnclaveKeyWrap`** (the only `SecKey…` edge): a permanent, non-extractable SE P-256
+  key (`kSecAttrTokenIDSecureEnclave`, `.privateKeyUsage` ONLY — silent unwrap, NOT the
+  Touch-ID lock, which is feature-05; `WhenUnlockedThisDeviceOnly`), ECIES
+  (`.eciesEncryptionCofactorVariableIVX963SHA256AESGCM`): wrap with the public key, unwrap
+  inside the enclave. Behind a `KeyWrapping` protocol (injectable, mirrors
+  `ScreenRecordingDetector`). `SecureEnclaveProbe.isAvailable()` = a transient-key probe.
+- **`SecureEnclaveMasterKeyStore`** (a NEW `MasterKeyStoring` conformer) persists ONLY the
+  wrapped blob + `keyID`. Migration is idempotent and `keyID`-PRESERVING: raw → wrap →
+  storeWrapped → delete-raw-LAST (crash-safe) → return the same `(key, keyID)`, so `CryptoBox`'s
+  AAD and every existing sealed row are unchanged.
+- **`MasterKeyStoreFactory.make()`** picks the SE store on SE hardware, else the existing
+  `KeychainMasterKeyStore` (software, unchanged). AppDelegate swaps its one construction line.
+- **Runtime fallback (review-corrected, the subtle part):** the SE store falls back to the
+  software store ONLY on the create/migration paths when the permanent key can't be made
+  (`-34018`/`errSecUnimplemented` — i.e. unsigned `make run`/`swift test`, so the smoke run
+  still works). The steady-state (wrapped-present) unwrap THROWS LOUD on failure and never
+  mints a new key — the review caught that a broad fallback there would silently orphan
+  SE-wrapped history and downgrade to an unwrapped key at rest.
+
+**Verification.** Clean `swift build` (0 warnings) + `swift test` green: 493 tests (475 → 493:
+12 fake-provider store cases incl. keyID/AAD continuity, raw-deleted-last crash safety, the
+`-34018`/`errSecUnimplemented` fallback, non-fallback-error propagation, and the new
+steady-state-unwrap-throws regression; 2 factory; 3 availability-gated transient-SE crypto,
+residue-free). Review: SHIP after the HIGH fix. No key material is ever logged (the one new
+log is `type(of:)` only).
+
+**Open / follow-on (NOT done here).**
+- **MANUAL signed-app gate:** verify the permanent SE key + the `keychain-access-groups`
+  access group behave correctly under the App Sandbox in the provisioned `.app`, and that the
+  software fallback works on a non-SE Mac. Cannot be CI'd.
+- **SE-key-loss = data-loss (product decision):** a Keychain reset / Erase-All-Content / new
+  machine makes the wrapped master key unrecoverable — same device-bound property the raw key
+  already had, but worth a decision: optional user-passphrase escrow? This pairs with the
+  planned iCloud sync (key portability). Tracked, not scheduled.
+- **`rotate()` latent (LOW, review):** `rotate()` on an SE store that already holds wrapped
+  history still falls back to software on an SE fault (downgrade). No production caller fires
+  it mid-history today; revisit when a "Rotate encryption key" UI lands (re-wrap under the SE
+  key, don't silently fall back).
+- **NIT:** `isAvailable()` mints+discards a transient SE key per call; could cache.
+
+**Key invariants later plans must respect.**
+- The master `keyID` is `CryptoBox` AAD: NEVER change it except via `rotate()`, or every sealed
+  row becomes undecryptable. Migration must stay keyID-preserving.
+- Once a WRAPPED item exists, a failed unwrap must FAIL LOUD — never fall back to minting a new
+  key (silent history loss + at-rest downgrade). Software fallback is for create/migration only.
+- The SE wrap is silent (`.privateKeyUsage`, no biometric); the Touch-ID gate is feature-05's.
+
 ## Live UI verification (2026-06-09)
 
 Ran the real app via `copynest-ui-automation` (unbundled debug build with the
@@ -1296,3 +1544,24 @@ Not in `README.md`'s 24 plans, found while implementing. Flagged for the user.
 - **Pre-existing Swift 6 warnings** in `AppDelegate.restoreAccessoryPolicyWhenSettingsCloses`
   (`token` captured mutably in a `@Sendable` closure). Not from these plans; clean
   up when feature-05 (lock/panic) next touches AppDelegate.
+- **feature-07b: async pasteboard pattern/metadata detection (DEFERRED, not scheduled).**
+  Split out of feature-07 once the real macOS 26.2 SDK showed `detectPatterns` /
+  `detectMetadata` / `detectValues` are all async (`async throws`) and pattern/metadata-based,
+  not the synchronous type list the first plan assumed. `detectPatterns`/`detectMetadata` read
+  no contents and don't alert; `detectValues` reads + alerts (off the no-read path). Value is
+  marginal for CopyNest's sensitivity model (the 11 patterns include URL/number/phone/email/
+  address/etc. but NO secret/password shape), and wiring an async probe into the synchronous
+  poll tick is real complexity with no headless-testable gain. The exact `async throws`
+  signatures + the no-alert-vs-reads-and-alerts split are recorded in
+  `feature-07-macos26-detect-apis-detailed.md` for whoever picks this up. Revisit only if a
+  concrete need appears (e.g. classifying without a content read on a `.ask` host).
+- **feature-08b: PII masking policy + SSN/IBAN classification (DEFERRED, needs a product call).**
+  feature-08 shipped tag-only. Two open masking-policy questions that earlier notes had punted
+  to it remain unresolved: (1) should highly-sensitive identifiers (SSN, IBAN) be masked in
+  preview and/or tagged as PII? Today they file under `.text` (`isCredentialShape == false`,
+  `isPII == false`) so they preview in plaintext. (2) Should `.email`/`.personName`/`.postalAddress`/
+  `.phoneNumber` rows mask in preview, or stay visible (current behavior)? (3) The feature-09 OCR
+  single-token entropy-fallback gap (a high-entropy secret among other OCR lines) — also punted
+  here. These are security-relevant UX trade-offs (masking is more conservative but hurts the
+  "glance and paste" flow), so they want an explicit decision, not a default. Recommend a small
+  plan if/when the user wants to tighten preview masking for personal identifiers.

@@ -163,8 +163,12 @@ This is the single most important platform change for a clipboard manager:
 - **Status in this codebase:** `CaptureCoordinator` checks the type list first
   (markers, denied-source, and the classifier all run on types), then reads contents
   only once per real `changeCount` change — so a normal copy triggers at most the
-  expected one-time per-app prompt. Adopting the 15.4 `detectPatterns`/`detectValues`
-  APIs is a tracked enhancement, not yet wired.
+  expected one-time per-app prompt. The `types()` funnel is the no-read shape-learning
+  channel. `accessBehavior` is now reflected through the `pasteboardAccess` member on
+  `PasteboardSnapshotting` (gated `15.4+` in `SystemPasteboardSnapshot`, `.unknown`
+  below), and a `.alwaysDeny` choice short-circuits capture as the `accessDenied` skip
+  before any byte read (feature-07). The async `detectPatterns`/`detectMetadata`/
+  `detectValues` APIs remain deferred (feature-07b).
 
 ### Version-specific aspects to keep in mind
 - **`MenuBarExtra`** requires macOS 13+. Below that you must fall back to
@@ -218,10 +222,28 @@ managers don't capture it.
 - **Encrypt history at rest.** Payload contents are sealed with AES-256-GCM
   (`CryptoBox`); the master key lives in the **Keychain** (this-device-only), never in
   UserDefaults/plist. The dedupe fingerprint is a keyed HMAC, not a bare hash, so the
-  store can't be used to confirm guessed values. Full-database encryption (SQLCipher),
-  which would also cover the metadata columns, is a tracked follow-up.
+  store can't be used to confirm guessed values. On Apple-silicon / T2 hardware the
+  master key is **hardware-wrapped (feature-11):** it is ECIES-wrapped under a permanent,
+  non-extractable Secure Enclave P-256 key (`.privateKeyUsage` only — silent unwrap on
+  launch, NOT the Touch-ID lock, which is feature-05), and only the wrapped blob + `keyID`
+  persist (`SecureEnclaveMasterKeyStore` via `MasterKeyStoreFactory`); older Intel without
+  an SE uses the software `KeychainMasterKeyStore` (raw key, unchanged). The one-time
+  migration preserves the `keyID` byte-for-byte, so `CryptoBox`'s AAD and every existing
+  sealed row are unchanged. The permanent SE key only succeeds in the signed sandboxed
+  `.app`; under `swift test`/`make run` the store falls back to software, so the SE path is
+  verified manually in the signed app. Full-database encryption (SQLCipher), which would
+  also cover the metadata columns, is a tracked follow-up.
 - **Concealed-by-default mindset.** Provide a per-app/per-source ignore list and
   auto-expiry for stored items; default to conservative retention.
+- **PII tagging is tag-only, never redaction (feature-08, shipped).** The classifier's
+  NaturalLanguage layer (`Classifier/PIITagging.swift`: `NLTagger` person names EN-gated,
+  `NSDataDetector` phone/address) tags a clip as `PrimaryType.personalInfo` so the user can
+  filter it and set its category TTL. It emits rule `.tag` only: a PII row is a normal,
+  previewable, pasteable row, never auto-dropped, never masked, and never promotes a row to
+  `.credential` (PII labels are `isCredentialShape == false`). On-device, no permission/
+  entitlement; the detection text is never logged. Names are EN-only in v1 (RU/ES/DE/FR is a
+  v1.1 follow-on); email stays the format layer's. Behind the injectable `PIITagging` seam so
+  the classifier stays headless-unit-testable, mirroring `ScreenRecordingDetector`.
 - **Auto-clear and auto-expiry.** History can be cleared, and per-category TTLs
   are enforced: expired unpinned items are hidden at query time and purged
   (ciphertext included) on every capture and panel open. Pinning is the explicit
