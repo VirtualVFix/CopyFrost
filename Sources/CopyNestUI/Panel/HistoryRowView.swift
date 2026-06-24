@@ -5,6 +5,7 @@
 
 #if canImport(SwiftUI)
 import SwiftUI
+import AppKit
 import CopyNestCore
 
 struct HistoryRowView: View {
@@ -32,8 +33,13 @@ struct HistoryRowView: View {
     /// The active search needle (trimmed), highlighted inside the preview's `.text`
     /// branch only. Empty by default, so a no-search render is byte-identical.
     var searchNeedle: String = ""
+    /// Loads a decoded thumbnail for an image row, gated + cached in the view model. nil for
+    /// a non-image/secret row or while loading; the row falls back to the type icon. Optional
+    /// so the strip cell and previews that don't need thumbnails compile unchanged.
+    var thumbnailProvider: ((HistoryRow) async -> NSImage?)? = nil
 
     @State private var isHovered = false
+    @State private var thumbnail: NSImage?
 
     private var metrics: RowDensityMetrics { RowDensityMetrics.forDensity(density) }
 
@@ -162,6 +168,17 @@ struct HistoryRowView: View {
                     .frame(maxHeight: .infinity)
             }
             .frame(width: typeSlotWidth, alignment: .leading)
+        case .none:
+            // Plain list: no type icon, no color bar. The pin (a user-set state, not a type
+            // signal) still shows; the slot keeps its width so rows stay aligned.
+            Group {
+                if row.pinned {
+                    Image(systemName: "pin.fill")
+                        .foregroundStyle(.orange)
+                        .font(.system(size: metrics.typeSlotSize * 0.78))
+                }
+            }
+            .frame(width: typeSlotWidth, alignment: .leading)
         }
     }
 
@@ -190,6 +207,34 @@ struct HistoryRowView: View {
                 .font(.system(size: metrics.previewFontSize))
                 .lineLimit(metrics.previewLineLimit)
                 .truncationMode(.tail)
+        case .image:
+            imageThumbnail
+        }
+    }
+
+    /// The row's image preview: a small decoded thumbnail, loaded lazily and cached in the
+    /// VM. Falls back to a labeled icon while loading or if the decode fails, so the row is
+    /// never blank. The `.task` re-runs per row id (LazyVStack reuse).
+    @ViewBuilder private var imageThumbnail: some View {
+        Group {
+            if let thumbnail {
+                Image(nsImage: thumbnail)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 180, alignment: .leading)
+                    .frame(maxHeight: metrics.isSingleLine ? 18 : 52, alignment: .leading)
+                    .clipShape(RoundedRectangle(cornerRadius: 4))
+            } else {
+                Label(imageDisplayName(for: row), systemImage: "photo")
+                    .font(.system(size: metrics.previewFontSize))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(1)
+                    .truncationMode(.middle)
+            }
+        }
+        .task(id: row.id) {
+            guard thumbnail == nil, let thumbnailProvider else { return }
+            thumbnail = await thumbnailProvider(row)
         }
     }
 
@@ -204,8 +249,8 @@ struct HistoryRowView: View {
                     .foregroundStyle(.secondary)
             }
             separatorDot
-            Text(RelativeTimeFormat.age(of: row.capturedAt))
-                .foregroundStyle(.secondary)
+            RelativeAgeText(capturedAt: row.capturedAt)
+                .foregroundStyle(.tertiary)
             separatorDot
             Text(byteSizePretty)
                 .foregroundStyle(.tertiary)
@@ -216,7 +261,9 @@ struct HistoryRowView: View {
                 } icon: {
                     Image(systemName: "timer")
                 }
-                .foregroundStyle(.orange)
+                // Gray, not orange: the TTL is ambient metadata, not a warning. Matches the
+                // muted age/size next to it so the row's preview stays the focal point.
+                .foregroundStyle(.tertiary)
             }
         }
         .font(.system(size: 11))
@@ -233,8 +280,9 @@ struct HistoryRowView: View {
                     .layoutPriority(-1)
                 separatorDot
             }
-            Text(RelativeTimeFormat.age(of: row.capturedAt))
+            RelativeAgeText(capturedAt: row.capturedAt)
                 .lineLimit(1)
+                .foregroundStyle(.tertiary)
             separatorDot
             Text(byteSizePretty)
         }

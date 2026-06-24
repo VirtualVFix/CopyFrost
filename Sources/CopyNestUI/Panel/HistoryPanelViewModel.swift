@@ -6,6 +6,7 @@
 #if canImport(SwiftUI)
 import SwiftUI
 import AppKit
+import ImageIO
 import Combine
 import CopyNestCore
 
@@ -52,8 +53,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// selected row went away. Every close/flip/expiry path nils it.
     @Published public var detail: ItemDetail?
     @Published public var isMaskedForRecording: Bool = false
+    /// ui-12: the live notice to show as a banner above the list, fed by an AppDelegate
+    /// subscription to the NoticeCenter (like `isMaskedForRecording`). nil = no banner.
+    @Published public var notice: UserNotice?
     @Published public var showsAccessibilityHint: Bool = false
     @Published public var cloudStatusText: String = "Synced"
+    /// ui-12: forwards a banner action up to the AppDelegate's NoticeCenter handler (the same
+    /// handler the menu-bar popover card uses). Set after construction in buildPanelIfNeeded.
+    public var onNoticeAction: ((NoticeAction) -> Void)?
     /// The transforms the row menu offers (built-ins + enabled user scripts), handed in by the
     /// app from the TransformStore. Set once at init and read at menu-build time; not @Published
     /// because it never changes during a session (a future live-reload would add that).
@@ -154,6 +161,15 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// In-flight detail load. Internal, not private, so tests `await detailTask?.value`
     /// for determinism instead of sleeping (the fix-03 rule: no sleeps, no timeouts).
     var detailTask: Task<Void, Never>?
+    /// Decoded row thumbnails keyed by row id, so scrolling re-renders don't re-decrypt.
+    /// NSCache bounds the count and evicts the least-useful entries under memory pressure on
+    /// its own (no all-or-nothing clear), and is dropped by `wipeInMemoryPlaintext` (lock)
+    /// like every other content holder.
+    private let imageThumbnailCache: NSCache<NSUUID, NSImage> = {
+        let cache = NSCache<NSUUID, NSImage>()
+        cache.countLimit = 300
+        return cache
+    }()
     private let searchIndex: SearchIndexing?
     /// The search-matched superset of `rows` (category filter not yet applied);
     /// `count(for:)` reads it so the pills show live per-category counts of the
@@ -338,6 +354,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         detail = nil
         peekedID = nil
         revealedContent = [:]
+        imageThumbnailCache.removeAllObjects()
         allRows = []
         rows = []
         searchMatchedRows = []
@@ -579,6 +596,45 @@ public final class HistoryPanelViewModel: ObservableObject {
         }
     }
 
+    /// The decoded thumbnail for an image row, or nil. Cached after the first load. Gated
+    /// the same way the previews are: a secret-shaped row, a non-image row, or recording-mask
+    /// mode returns nil and never decrypts; `query.imagePayload` re-checks the expiry + mask
+    /// gates in Core. The decoded bytes are held in memory only.
+    public func thumbnail(for row: HistoryRow) async -> NSImage? {
+        // The live recording mask is checked BEFORE the cache: a thumbnail decoded while
+        // recording was off must never be served back once the mask engages. (The type/secret
+        // gates are immutable per row, but re-checking them here is cheap and keeps the method
+        // safe for any caller, not just the row view that already gates at the display layer.)
+        guard !isMaskedForRecording, row.primaryType == .image, !isSecretShaped(row) else { return nil }
+        if let cached = imageThumbnailCache.object(forKey: row.id as NSUUID) { return cached }
+        guard let data = try? await query.imagePayload(for: row.id, now: now()),
+              let thumbData = await Self.makeThumbnailData(from: data, maxPixel: 192),
+              let thumb = NSImage(data: thumbData) else { return nil }
+        imageThumbnailCache.setObject(thumb, forKey: row.id as NSUUID)
+        return thumb
+    }
+
+    /// Decode and downscale to a thumbnail OFF the main actor (a nonisolated async function runs
+    /// on the global executor, not the caller's). ImageIO decodes straight to the target size, so
+    /// a large screenshot never fully decodes and never touches the main thread - scrolling can't
+    /// hitch on it. Returns small PNG bytes: `Data` is Sendable, so the result crosses back to the
+    /// main actor with no non-Sendable `NSImage` race, and the caller rebuilds a cheap image from
+    /// them. nil on any decode failure, matching the degrade-not-crash contract of the preview path.
+    nonisolated private static func makeThumbnailData(from data: Data, maxPixel: Int) async -> Data? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
+        let options: [CFString: Any] = [
+            kCGImageSourceCreateThumbnailFromImageAlways: true,
+            kCGImageSourceThumbnailMaxPixelSize: maxPixel,
+            kCGImageSourceCreateThumbnailWithTransform: true,
+        ]
+        guard let cgImage = CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary) else { return nil }
+        let output = NSMutableData()
+        guard let destination = CGImageDestinationCreateWithData(output, PasteboardUTI.png as CFString, 1, nil) else { return nil }
+        CGImageDestinationAddImage(destination, cgImage, nil)
+        guard CGImageDestinationFinalize(destination) else { return nil }
+        return output as Data
+    }
+
     /// Move the selection by `offset` within the currently navigable rows, clamped to the
     /// ends (no wrap). The navigable set follows the layout: the full list navigates all
     /// `rows`, the strip navigates only its visible cells (`stripRows`, the first ≤9) so the
@@ -770,6 +826,10 @@ public enum PanelDisplayMode: String, Equatable, Sendable {
 public enum RowDisplayText: Equatable {
     case masked(count: Int)
     case text(String)
+    /// An unmasked image clip: render the image, not text. Carries no bytes — the detail
+    /// pane reads them from `ItemDetail.body`, the row loads a thumbnail asynchronously —
+    /// so the marker stays cheap to compare and the mask decision stays the one gate.
+    case image
 }
 
 /// The single mask gate shared by the list row and the strip cell, so neither can
@@ -791,7 +851,20 @@ public func maskedDisplay(for row: HistoryRow, isMasked: Bool, revealedText: Str
     if row.redacted || row.primaryType == .credential {
         return .masked(count: min(28, max(8, row.preview.count)))
     }
+    // An unmasked image row shows a thumbnail instead of "(empty)". Reached only after the
+    // recording/reveal/credential branches above, so a secret image never lands here.
+    if row.primaryType == .image {
+        return .image
+    }
     return .text(row.preview.isEmpty ? "(empty)" : row.preview)
+}
+
+/// The display name for an image clip: its stored filename (a watched-folder screenshot's real
+/// name, or the synthesized "Image.png" set at capture), falling back to "Image" for an older
+/// row captured before the name column. Plaintext metadata, never clipboard content.
+public func imageDisplayName(for row: HistoryRow) -> String {
+    if let name = row.fileName, !name.isEmpty { return name }
+    return "Image"
 }
 
 /// Whether a row is the masked SHAPE that grows the reveal eye and triggers the
@@ -816,6 +889,7 @@ public func detailDisplay(for detail: ItemDetail, isMasked: Bool, revealedText: 
     if let revealedText { return .text(revealedText) }
     switch detail.body {
     case .masked: return .masked(count: 12)
+    case .image: return .image
     case .text(let text): return .text(text.isEmpty ? "(empty)" : text)
     }
 }

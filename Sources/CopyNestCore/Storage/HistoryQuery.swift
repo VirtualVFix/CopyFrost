@@ -18,6 +18,39 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     public let byteSize: Int
     public let preview: String
     public let labels: Set<ClassifierLabel>
+    /// Display name for image/file clips (a screenshot's filename or a synthesized "Image.png");
+    /// nil for text. Plaintext metadata, not clipboard content.
+    public let fileName: String?
+
+    // Explicit init so `fileName` can default to nil; otherwise the synthesized memberwise init
+    // would force every existing call site (and test) to pass it.
+    public init(
+        id: UUID,
+        primaryType: PrimaryType,
+        sourceBundleID: String?,
+        sourceAppName: String?,
+        capturedAt: Date,
+        expiresAt: Date?,
+        pinned: Bool,
+        redacted: Bool,
+        byteSize: Int,
+        preview: String,
+        labels: Set<ClassifierLabel>,
+        fileName: String? = nil
+    ) {
+        self.id = id
+        self.primaryType = primaryType
+        self.sourceBundleID = sourceBundleID
+        self.sourceAppName = sourceAppName
+        self.capturedAt = capturedAt
+        self.expiresAt = expiresAt
+        self.pinned = pinned
+        self.redacted = redacted
+        self.byteSize = byteSize
+        self.preview = preview
+        self.labels = labels
+        self.fileName = fileName
+    }
 }
 
 /// The pane/peek's read model. Value-type Sendable so it crosses the HistoryQuery
@@ -31,6 +64,10 @@ public struct ItemDetail: Equatable, Sendable {
         /// The full decrypted plain text (newlines preserved, no length cap).
         /// In memory only; never persisted, never logged.
         case text(String)
+        /// The full decrypted image bytes (PNG/TIFF/...), for the detail-pane preview.
+        /// Same contract as `.text`: in memory only, never persisted, never logged. Only
+        /// produced for a non-masked image row (the mask gate runs first).
+        case image(Data)
     }
     public struct Format: Equatable, Sendable {
         public let uti: String
@@ -44,6 +81,32 @@ public struct ItemDetail: Equatable, Sendable {
     public let capturedAt: Date
     public let expiresAt: Date?
     public let byteSize: Int
+    /// Display name for image/file clips (a screenshot's filename or a synthesized "Image.png");
+    /// nil for text. Plaintext metadata, not clipboard content.
+    public let fileName: String?
+
+    // Explicit init so `fileName` defaults to nil and existing call sites/tests need no change.
+    public init(
+        id: UUID,
+        body: Body,
+        formats: [Format],
+        sourceAppName: String?,
+        sourceBundleID: String?,
+        capturedAt: Date,
+        expiresAt: Date?,
+        byteSize: Int,
+        fileName: String? = nil
+    ) {
+        self.id = id
+        self.body = body
+        self.formats = formats
+        self.sourceAppName = sourceAppName
+        self.sourceBundleID = sourceBundleID
+        self.capturedAt = capturedAt
+        self.expiresAt = expiresAt
+        self.byteSize = byteSize
+        self.fileName = fileName
+    }
 }
 
 public actor HistoryQuery {
@@ -89,7 +152,7 @@ public actor HistoryQuery {
         try await dbQueue.read { db in
             var sql = """
                 SELECT items.id, primary_type, source_bundle_id, source_app_name,
-                       captured_at, expires_at, pinned, redacted, byte_size, labels_json
+                       captured_at, expires_at, pinned, redacted, byte_size, labels_json, file_name
                   FROM items
             """
             var args: [DatabaseValueConvertible] = []
@@ -141,7 +204,8 @@ public actor HistoryQuery {
                     redacted: redacted,
                     byteSize: row["byte_size"],
                     preview: preview,
-                    labels: labels
+                    labels: labels,
+                    fileName: row["file_name"]
                 )
             }
         }
@@ -217,7 +281,7 @@ public actor HistoryQuery {
                 db,
                 sql: """
                     SELECT primary_type, source_bundle_id, source_app_name, captured_at,
-                           expires_at, redacted, byte_size, labels_json FROM items
+                           expires_at, redacted, byte_size, labels_json, file_name FROM items
                      WHERE id = ? AND \(Self.notExpiredCondition)
                     """,
                 arguments: [id.uuidString, now.timeIntervalSince1970]
@@ -236,10 +300,16 @@ public actor HistoryQuery {
             let labels = Self.decodeLabels(itemRow["labels_json"] ?? "[]")
 
             // Mask gate BEFORE any ciphertext SELECT / decrypt: a secret never reaches
-            // fullText, so body == .masked carries no content.
-            let body: ItemDetail.Body = Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
-                ? .masked
-                : .text(Self.fullText(db: db, itemID: id, crypto: crypto))
+            // fullText/decryptBestImagePayload, so body == .masked carries no content. An
+            // image clip previews its bytes; everything else previews its plain text.
+            let body: ItemDetail.Body
+            if Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels) {
+                body = .masked
+            } else if primaryType == .image, let imageData = Self.decryptBestImagePayload(db: db, itemID: id, crypto: crypto) {
+                body = .image(imageData)
+            } else {
+                body = .text(Self.fullText(db: db, itemID: id, crypto: crypto))
+            }
 
             return ItemDetail(
                 id: id,
@@ -249,7 +319,8 @@ public actor HistoryQuery {
                 sourceBundleID: itemRow["source_bundle_id"],
                 capturedAt: Date(timeIntervalSince1970: itemRow["captured_at"]),
                 expiresAt: (itemRow["expires_at"] as Double?).map { Date(timeIntervalSince1970: $0) },
-                byteSize: itemRow["byte_size"]
+                byteSize: itemRow["byte_size"],
+                fileName: itemRow["file_name"]
             )
         }
     }
@@ -276,6 +347,35 @@ public actor HistoryQuery {
                 arguments: [id.uuidString, now.timeIntervalSince1970]
             ) != nil else { return nil }
             return Self.decryptPreviewText(db: db, itemID: id, crypto: crypto)
+        }
+    }
+
+    /// Decrypts a row's best image payload for the preview (detail pane + row thumbnail),
+    /// in memory only. Gated exactly like the text preview: the expiry gate
+    /// (`notExpiredCondition`) AND `shouldMaskPreview` run BEFORE any ciphertext SELECT, so an
+    /// expired or secret-shaped row yields nil and is never decrypted. This is NOT a mask
+    /// bypass (unlike `revealContentBypassingMask`); a masked row returns nil. nil for a
+    /// missing/expired/masked row or one with no decodable image payload. The bytes are in
+    /// memory only, never persisted, never logged.
+    public func imagePayload(for id: UUID, now: Date = Date()) async throws -> Data? {
+        try await dbQueue.read { db in
+            guard let itemRow = try Row.fetchOne(
+                db,
+                sql: """
+                    SELECT primary_type, redacted, labels_json FROM items
+                     WHERE id = ? AND \(Self.notExpiredCondition)
+                    """,
+                arguments: [id.uuidString, now.timeIntervalSince1970]
+            ) else { return nil }
+
+            let primaryType = PrimaryType(rawValue: itemRow["primary_type"]) ?? .other
+            let redacted: Bool = itemRow["redacted"]
+            let labels = Self.decodeLabels(itemRow["labels_json"] ?? "[]")
+            // Mask gate before any ciphertext SELECT: a secret-shaped image is never decrypted.
+            if Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels) {
+                return nil
+            }
+            return Self.decryptBestImagePayload(db: db, itemID: id, crypto: crypto)
         }
     }
 
@@ -394,10 +494,11 @@ public actor HistoryQuery {
         decryptPreviewText(db: db, itemID: itemID, crypto: crypto) ?? ""
     }
 
-    /// Fetch and decrypt one payload row's bytes to a String, in memory only.
-    /// nil on a missing payload or any decrypt/decode failure; callers degrade.
-    /// Caller MUST run `shouldMaskPreview` first: this does NO mask gate of its own.
-    private static func decryptPayloadText(db: Database, itemID: UUID, uti: String, crypto: CryptoBox) -> String? {
+    /// Fetch and decrypt one payload row's raw bytes, in memory only. nil on a missing
+    /// payload or any decrypt failure. Caller MUST run `shouldMaskPreview` first: this does
+    /// NO mask gate of its own. The byte-level primitive under both the text preview
+    /// (`decryptPayloadText`) and the image preview (`decryptBestImagePayload`).
+    private static func decryptPayloadData(db: Database, itemID: UUID, uti: String, crypto: CryptoBox) -> Data? {
         // O(rows) point lookup on the (item_id, uti) primary-key index, run per row at the
         // panel's 500 limit: cheap (indexed hit + one GCM open). Fold into a LEFT JOIN
         // payloads ... AND uti = ? if profiling ever shows this hot.
@@ -411,18 +512,55 @@ public actor HistoryQuery {
             let ciphertext = payloadRow["ciphertext"] as Data?,
             let nonce = payloadRow["nonce"] as Data?,
             let tag = payloadRow["tag"] as Data?
-        else { return nil }
+        else { return nil } // external blob refs carry no inline ciphertext
 
         // AAD must byte-match what was sealed (id + UTI), or AES.GCM.open throws.
         let aad = Data(itemID.uuidString.utf8) + Data(uti.utf8)
         let sealed = SealedPayload(ciphertext: ciphertext, nonce: nonce, tag: tag, keyID: crypto.keyID)
-        guard let plaintext = try? crypto.open(sealed, aad: aad) else { return nil }
-        return String(data: plaintext, encoding: .utf8)
+        return try? crypto.open(sealed, aad: aad)
+    }
+
+    /// Fetch and decrypt one payload row's bytes to a String, in memory only.
+    /// nil on a missing payload or any decrypt/decode failure; callers degrade.
+    /// Caller MUST run `shouldMaskPreview` first: this does NO mask gate of its own.
+    private static func decryptPayloadText(db: Database, itemID: UUID, uti: String, crypto: CryptoBox) -> String? {
+        guard let data = decryptPayloadData(db: db, itemID: itemID, uti: uti, crypto: crypto) else { return nil }
+        return String(data: data, encoding: .utf8)
     }
 
     /// The plain-text (`previewUTI`) specialization of `decryptPayloadText`, shared by
     /// `previewText` (collapses + caps) and `fullText` (verbatim). Same mask-gate contract.
     private static func decryptPreviewText(db: Database, itemID: UUID, crypto: CryptoBox) -> String? {
         decryptPayloadText(db: db, itemID: itemID, uti: previewUTI, crypto: crypto)
+    }
+
+    /// Image pasteboard UTIs in decode-preference order: PNG first (small, lossless, fast),
+    /// then TIFF (always present for a screenshot but large), then common others. An image
+    /// type not listed sorts last.
+    private static let imageUTIPreference: [String] = [
+        PasteboardUTI.png, PasteboardUTI.tiff, "public.jpeg", "public.heic", "com.compuserve.gif",
+    ]
+
+    /// Decrypt the best available image payload for a row (preview only), in memory only.
+    /// Reads the row's payload UTIs (metadata, excluding the internal OCR derivative), picks
+    /// the most decode-friendly image type, and decrypts it. Caller MUST run the expiry +
+    /// mask gates first. nil when the row has no decodable image payload.
+    private static func decryptBestImagePayload(db: Database, itemID: UUID, crypto: CryptoBox) -> Data? {
+        let utis = ((try? Row.fetchAll(
+            db,
+            sql: "SELECT uti FROM payloads WHERE item_id = ? AND \(publicPayloadCondition)",
+            arguments: [itemID.uuidString, PasteboardUTI.ocrText]
+        )) ?? []).compactMap { $0["uti"] as String? }
+
+        let ordered = utis.filter(PasteboardUTI.isImage).sorted { imageRank($0) < imageRank($1) }
+        for uti in ordered {
+            if let data = decryptPayloadData(db: db, itemID: itemID, uti: uti, crypto: crypto) { return data }
+        }
+        return nil
+    }
+
+    /// Sort key for `imageUTIPreference`: listed types by index, everything else after.
+    private static func imageRank(_ uti: String) -> Int {
+        imageUTIPreference.firstIndex(of: uti) ?? imageUTIPreference.count
     }
 }

@@ -22,6 +22,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// (CLAUDE.md §6 telemetry rule; a GRDB description can embed SQL and bound args).
     private static let log = Logger(subsystem: "ai.copynest.CopyNest", category: "maintenance")
 
+    /// Folder-grant diagnostics: which branch the "Grant Access…" flow takes and whether the
+    /// freshly picked bookmark verifies as readable. Metadata only (a folder UUID + booleans),
+    /// never a path or content, so it's safe to leave in. Pairs with the watcher's
+    /// "folder-access" log so one run localizes a stuck access-lost notice to grant vs. notify.
+    private static let grantLog = Logger(subsystem: "ai.copynest.CopyNest", category: "folder-access")
+
     private var menuBar: MenuBarController?
     private var poller: PasteboardPoller?
     private var workspace: WorkspaceObserver?
@@ -41,6 +47,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var pasteCoordinator: PasteCoordinator?
     private var recordingDetector: ScreenRecordingDetector?
     private var screenshotWatcher: ScreenshotWatcher?
+    /// ui-12: the single live-notice center the menu bar + panel observe. Owned here; the
+    /// capture coordinator and screenshot watcher post into it via their callbacks.
+    private var noticeCenter: NoticeCenter?
+    /// Mirrors the center's current notice (permission outranks advisory) into the panel VM
+    /// and re-badges the menu bar, like recordingMaskObserver.
+    private var noticeObserver: AnyCancellable?
     private var paused: Bool = false
     /// Set once we've shown the Accessibility prompt this launch, so a string of failed
     /// auto-pastes doesn't pop the system dialog repeatedly.
@@ -130,17 +142,53 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         let searchIndex = SearchIndex()
         self.searchIndex = searchIndex
 
+        // ui-12: one notice center, created before the coordinator/watcher so their callbacks
+        // can post into it. It reads/writes settings through closures so Core never imports the
+        // store; mutate persists via update(settings:), which also re-feeds the capture pipeline.
+        let noticeCenter = NoticeCenter(
+            settings: { [weak self] in self?.settings ?? .default },
+            mutate: { [weak self] transform in
+                guard let self else { return }
+                var updated = self.settings
+                transform(&updated)
+                self.update(settings: updated)
+            }
+        )
+        self.noticeCenter = noticeCenter
+        // Re-badge the menu bar and refresh the panel banner whenever the live notice changes
+        // (permission outranks advisory). combineLatest replays current values on subscribe.
+        noticeObserver = noticeCenter.$advisory.combineLatest(noticeCenter.$permissionNotices)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] advisory, permissionNotices in
+                guard let self else { return }
+                self.panelVM?.notice = permissionNotices.last ?? advisory
+                self.refreshMenuBarCount()
+            }
+
         let classifier = Classifier()
-        // The coordinator logs skips and store failures itself (reason + UTI types only,
-        // never content); `log stream --predicate 'category == "capture"'` shows why a copy
-        // wasn't stored. onSkip stays nil here (it's the test/metrics hook, not the logger).
+        // The coordinator logs skips and store failures itself (reason + UTI types only, never
+        // content). onSkip forwards an oversize skip to the notice center as the req-3 advisory;
+        // onFailure forwards a non-size failure as the req-4 action-needed notice. Both hop to
+        // the main actor (the coordinator is an actor) before touching the @MainActor center.
         let coordinator = CaptureCoordinator(
             settings: settings,
             store: store,
             classifier: classifier,
             crypto: crypto,
             indexer: searchIndex,
-            ocr: VisionOCRExtractor()
+            ocr: VisionOCRExtractor(),
+            onSkip: { [weak self] reason, _ in
+                guard reason == .oversizedImage else { return }
+                Task { @MainActor in self?.postOversizeNotice() }
+            },
+            onFailure: { [weak self] failure, _ in
+                Task { @MainActor in self?.postCaptureFailureNotice(failure) }
+            },
+            // Every committed capture (fresh insert or dedup-bump, from any path) refreshes the
+            // open panel + header count and pulses the icon. Replaces the old count-grew guess.
+            onCapture: { [weak self] in
+                Task { @MainActor in await self?.handleCaptureCommitted() }
+            }
         )
         self.coordinator = coordinator
 
@@ -164,7 +212,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         recordingDetector.start()
         self.recordingDetector = recordingDetector
 
-        let screenshotWatcher = ScreenshotWatcher(coordinator: coordinator, settings: settings)
+        let screenshotWatcher = ScreenshotWatcher(
+            coordinator: coordinator,
+            settings: settings,
+            onNotice: { [weak self] notice in
+                Task { @MainActor in self?.noticeCenter?.post(notice) }
+            },
+            // The watcher is the authority on folder access: it clears its own access-lost notice
+            // once a folder is readable again, dropped, or capture is turned off, so the notice
+            // never lingers past the condition that raised it.
+            onResolveNotice: { [weak self] folderID in
+                Task { @MainActor in
+                    self?.noticeCenter?.resolvePermission(id: UserNotice.watchedFolderAccessLostID(folderID: folderID))
+                }
+            }
+        )
         self.screenshotWatcher = screenshotWatcher
         Task { await screenshotWatcher.start() }
 
@@ -226,6 +288,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             self?.refreshMenuBarCount()
             self?.pasteCoordinator?.rememberActiveApp()
         }
+        // ui-12: the popover card's actions route through the same handler the panel banner uses.
+        self.menuBar?.onNoticeAction = { [weak self] action in self?.handleNoticeAction(action) }
 
         // Global ⌥⌘V and the menu both run the same toggle (previously the hotkey was
         // unwired and the menu called openPanel directly).
@@ -238,8 +302,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// Refresh the menu-bar header count + popover model from the current store/VM state. The
     /// count is the metadata-only HistoryQuery.count (no decrypt); the last clip is the newest
     /// VISIBLE row from the SAME gated recent() read the panel uses (its preview is already
-    /// empty for a secret). Fed on launch, after every capture, and on popover-open. The
-    /// controller flashes the capturing pulse when the count grew between feeds (a real commit).
+    /// empty for a secret). Fed on launch, after every capture (via handleCaptureCommitted),
+    /// and on popover-open. The capturing pulse is fired separately by the capture-commit hook.
     private func refreshMenuBarCount() {
         guard let query = historyQuery else { return }
         Task { [weak self] in
@@ -255,9 +319,145 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 lastClip: last,
                 isMaskedForRecording: self.recordingDetector?.isRecording ?? false,
                 cloudStatusText: self.panelVM?.cloudStatusText ?? "Synced",
-                updateAvailable: self.hasUnseenUpdateNotes
+                updateAvailable: self.hasUnseenUpdateNotes,
+                notice: self.noticeCenter.map { $0.permission ?? $0.advisory } ?? nil
             )
         }
+    }
+
+    // MARK: - User notifications (ui-12)
+
+    /// An image over the cap was skipped: post the req-3 advisory. Metadata only (the cap), and
+    /// suppressed kinds are dropped inside the center, so a muted advisory never reappears.
+    private func postOversizeNotice() {
+        noticeCenter?.post(.oversizedImage(limitBytes: settings.maxImageBytes))
+    }
+
+    /// A capture failed for a non-size reason: post the req-4 action-needed notice (no mute).
+    private func postCaptureFailureNotice(_ failure: CaptureCoordinator.CaptureFailure) {
+        let reason: CaptureFailureReason = failure == .storeWriteFailed ? .storeWrite : .unreadable
+        noticeCenter?.post(.captureFailed(reason: reason))
+    }
+
+    /// One handler for both the popover card and the panel banner, so the two surfaces stay
+    /// in lockstep. `dismiss` is "Later" for a permission notice and "acknowledge" for an
+    /// advisory (the shown card is permission-first, matching what the user is looking at).
+    private func handleNoticeAction(_ action: NoticeAction) {
+        guard let noticeCenter else { return }
+        switch action {
+        case .raiseLimit:
+            openSettings()   // the cap lives in Settings ▸ Capture
+        case .disableCapture:
+            noticeCenter.disableClipboardImageCapture()
+        case .suppressAdvisory:
+            noticeCenter.suppress(.oversizedImageSkipped)
+        case .dismiss:
+            noticeCenter.dismissCurrent()
+        case .grantFolderAccess:
+            Task { await grantWatchedFolderAccess() }
+        case .stopWatchingFolder:
+            stopWatchingFolderFromNotice()
+        case .disableFolderWatching:
+            noticeCenter.disableFolderWatching()
+        }
+    }
+
+    /// The current permission notice and its folder id, if it is a folder-access loss.
+    private func currentFolderNotice() -> (notice: UserNotice, folderID: UUID)? {
+        guard let permission = noticeCenter?.permission,
+              case .watchedFolderAccessLost(let folderID, _) = permission.detail
+        else { return nil }
+        return (permission, folderID)
+    }
+
+    /// "Grant Access…": re-run the directory picker, re-bookmark, and replace the folder's stale
+    /// bookmark in settings (same id). update(settings:) restarts the watcher. We then confirm the
+    /// new bookmark is actually usable (FolderAccess.isAccessible: resolves + scope activates + the
+    /// directory lists, the same capability test the watcher uses so they can't disagree). On
+    /// success we clear the notice here rather than waiting on the watcher's async reconcile. On
+    /// failure access genuinely didn't take: we keep the notice and show an error, so the button
+    /// never reads as a silent no-op (the user's recurring complaint).
+    @MainActor
+    private func grantWatchedFolderAccess() async {
+        guard let (notice, folderID) = currentFolderNotice() else {
+            Self.grantLog.info("grant: no current folder notice; nothing to grant")
+            return
+        }
+        // The folder was removed from settings since the notice posted (e.g. via Settings): the
+        // notice is stale, so clear it rather than prompt a picker that would resurrect a folder
+        // the user dropped.
+        guard settings.watchedFolders.contains(where: { $0.id == folderID }) else {
+            Self.grantLog.info("grant: folder \(folderID, privacy: .public) gone from settings; resolving stale notice")
+            noticeCenter?.resolve(notice)
+            return
+        }
+        guard let url = await FolderAccess.presentPicker(
+            message: "Choose the folder again so CopyNest can resume capturing screenshots from it."
+        ) else {
+            Self.grantLog.info("grant: folder \(folderID, privacy: .public) picker cancelled; notice kept")
+            return
+        }
+        guard let bookmark = try? FolderAccess.makeBookmark(for: url) else {
+            // makeBookmark throwing means security-scoped bookmarking failed (the app isn't signed
+            // with an effective bookmarks.app-scope entitlement on this machine). Not a user
+            // cancel, so tell the user instead of leaving a dead button + a stuck notice.
+            Self.grantLog.error("grant: folder \(folderID, privacy: .public) makeBookmark FAILED")
+            presentFolderGrantFailed(folderName: url.lastPathComponent)
+            return
+        }
+        var updated = settings
+        // Re-find the index after the async picker; settings may have changed while it was open.
+        guard let idx = updated.watchedFolders.firstIndex(where: { $0.id == folderID }) else {
+            Self.grantLog.info("grant: folder \(folderID, privacy: .public) index gone after picker; resolving notice")
+            noticeCenter?.resolve(notice)
+            return
+        }
+        updated.watchedFolders[idx].bookmarkData = bookmark
+        updated.watchedFolders[idx].displayName = url.lastPathComponent
+        update(settings: updated)
+        // Verified grant: the bookmark resolves AND the directory lists (the same capability test
+        // the watcher uses, so they can't disagree and re-post what we just cleared). On success
+        // clear the notice now rather than waiting on the watcher's async reconcile. On failure
+        // the access genuinely didn't take, so keep the notice and surface why -- otherwise the
+        // button looks broken (it's the user's recurring complaint).
+        let granted = FolderAccess.isAccessible(bookmark: bookmark)
+        Self.grantLog.info("grant: folder \(folderID, privacy: .public) verified granted=\(granted, privacy: .public)")
+        if granted {
+            noticeCenter?.resolve(notice)
+        } else {
+            presentFolderGrantFailed(folderName: url.lastPathComponent)
+        }
+    }
+
+    /// A folder grant the user actively made didn't take: macOS handed back a folder CopyNest
+    /// still can't read (most often because this build isn't code-signed with effective
+    /// folder-access entitlements). Shown only after a real pick (never on cancel), so
+    /// "Grant Access…" never reads as a silent no-op. The access-lost notice stays up on purpose:
+    /// access really did fail, and the user can retry or turn folder watching off from it.
+    private func presentFolderGrantFailed(folderName: String) {
+        let alert = NSAlert()
+        alert.alertStyle = .warning
+        alert.messageText = "CopyNest still can’t read “\(folderName)”."
+        alert.informativeText = """
+            macOS didn’t grant access to that folder, so screenshot capture from it can’t resume. \
+            Try choosing it again, or turn off folder watching. If this keeps happening, the app \
+            may not be signed with folder-access permissions on this Mac.
+            """
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
+    }
+
+    /// "Stop watching": drop the folder from settings (restarts the watcher without it) and
+    /// resolve the notice for good. Unlike the grant path, resolving here is unconditional: a
+    /// removed folder can't become readable on its own, so we clear it on this runloop tick for
+    /// immediate feedback. The watcher's reconcile-drop sweep also resolves the same id moments
+    /// later — a harmless idempotent no-op, kept so removal via Settings is covered too.
+    private func stopWatchingFolderFromNotice() {
+        guard let (notice, folderID) = currentFolderNotice() else { return }
+        var updated = settings
+        updated.watchedFolders.removeAll { $0.id == folderID }
+        update(settings: updated)
+        noticeCenter?.resolve(notice)
     }
 
     /// One-tap Paste of the last clip from the popover. It must drive the SHARED panel VM's
@@ -375,6 +575,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // before every show. The builder only constructs, so a build-via-paste (the popover's
         // gated path) doesn't touch hint/mode on a panel it never shows.
         self.panelVM = vm
+        // ui-12: seed the banner with the current notice and route its actions through the same
+        // handler the menu-bar popover card uses. The noticeObserver keeps `notice` live after.
+        vm.notice = noticeCenter.map { $0.permission ?? $0.advisory } ?? nil
+        vm.onNoticeAction = { [weak self] action in self?.handleNoticeAction(action) }
         let window = PanelWindow(rootView: HistoryPanelView(viewModel: vm))
         self.panel = window
         // Every hide path funnels through PanelWindow.hide() (including the resignKey
@@ -540,26 +744,44 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         await panelVM.reload()
     }
 
+    /// A refresh is running; another commit arrived while it ran, so loop once more.
+    private var captureRefreshInFlight = false
+    private var captureRefreshPending = false
+
+    /// A capture was committed (fresh insert or dedup-bump), from any path. Pulse the menu-bar
+    /// icon (per commit, unless muted), then refresh the open panel + header count. The single
+    /// capture→UI hook. The panel/count refresh is trailing-coalesced: a burst (folder-watch
+    /// drop, rapid re-copy) collapses to one in-flight refresh plus one final pass, so N commits
+    /// don't trigger N store reads, while the last commit still sees final state.
+    @MainActor
+    private func handleCaptureCommitted() async {
+        if settings.captureAnimationEnabled { menuBar?.pulseCapture() }
+        guard !captureRefreshInFlight else { captureRefreshPending = true; return }
+        captureRefreshInFlight = true
+        defer { captureRefreshInFlight = false }
+        repeat {
+            captureRefreshPending = false
+            await refreshPanelIfNeeded()
+            refreshMenuBarCount()
+        } while captureRefreshPending
+    }
+
     /// Starts the pasteboard poll loop. `self` is captured weakly so the running
     /// loop never keeps the delegate alive. Shared by `bootstrap()` and the
     /// resume path of `togglePause()` so both stay in sync — same weak capture and
     /// the same per-tick panel refresh.
     private func startPolling(_ poller: PasteboardPoller, coordinator: CaptureCoordinator) {
         Task {
-            await poller.start { [weak self] snapshot in
-                guard let self else { return }
+            await poller.start { snapshot in
                 let frontmost = await MainActor.run { NSWorkspace.shared.frontmostApplication }
                 await coordinator.handle(
                     snapshot: snapshot,
                     sourceBundleID: frontmost?.bundleIdentifier,
                     sourceAppName: frontmost?.localizedName
                 )
-                await self.refreshPanelIfNeeded()
-                // The poll callback is the one place the app learns a capture happened
-                // (fix-01's observability seam). Refresh the header count here so it tracks
-                // captures, and the controller flashes the capturing pulse when it grows.
-                // The callback runs off the main actor, so hop back to feed the controller.
-                await MainActor.run { self.refreshMenuBarCount() }
+                // No panel/count refresh here: the coordinator's onCapture hook
+                // (handleCaptureCommitted) drives that for EVERY capture path (poll, image,
+                // folder-watch, dedup-bump), so a skip no longer triggers a needless reload.
             }
         }
     }

@@ -23,6 +23,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public var pollingBoostSeconds: TimeInterval
     public var screenshotAutoCaptureEnabled: Bool
     public var watchedFolders: [WatchedFolder]
+    /// Capture images/screenshots that arrive on the clipboard (⌘⇧⌃3 / ⌘⇧⌃4 and any copied
+    /// image). Default on (opt-out), independent of the folder-watch `screenshotAutoCaptureEnabled`.
+    /// There is no reliable way to tell a clipboard screenshot from a pasted image, so this
+    /// gates all clipboard image capture. The oversize/failure notices link to it.
+    public var captureClipboardImages: Bool
     public var launchAtLogin: Bool
 
     // View settings (ui-01): one source of truth for what the panel lets the user
@@ -34,10 +39,18 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public var inlineActions: Bool
     public var quickStripMode: Bool
     public var pasteOnSelect: Bool
+    /// Whether the menu-bar icon plays a brief pulse when a clip is captured. Default on;
+    /// the user can mute it. Only the animation is gated; the count + open panel still update.
+    public var captureAnimationEnabled: Bool
 
     // Capture-pipeline behavior (feature-09). Opt-in: recognize the text inside
     // newly captured images so search can find them. Default false; see `.default`.
     public var ocrImageText: Bool
+
+    // User notifications (ui-12). Raw values of advisory notice kinds the user muted via
+    // "Don't show this again". Permission/action-needed kinds can NEVER enter this set (the
+    // guard lives in NoticeCenter), so silencing them is impossible by construction.
+    public var suppressedNotices: Set<String>
 
     // Update notes (ui-10). When true, an upgrade pops the What's New window once on
     // launch; the "Never show update notes again" opt-out (General) flips it false.
@@ -72,8 +85,12 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.pollingIdleHz = try c.decodeIfPresent(Double.self, forKey: .pollingIdleHz) ?? fallback.pollingIdleHz
         self.pollingBoostHz = try c.decodeIfPresent(Double.self, forKey: .pollingBoostHz) ?? fallback.pollingBoostHz
         self.pollingBoostSeconds = try c.decodeIfPresent(TimeInterval.self, forKey: .pollingBoostSeconds) ?? fallback.pollingBoostSeconds
-        self.screenshotAutoCaptureEnabled = try c.decodeIfPresent(Bool.self, forKey: .screenshotAutoCaptureEnabled) ?? fallback.screenshotAutoCaptureEnabled
-        self.watchedFolders = try c.decodeIfPresent([WatchedFolder].self, forKey: .watchedFolders) ?? fallback.watchedFolders
+        // Conservative on absence, deliberately NOT `.default` (which now ships Desktop-on for
+        // fresh installs): an upgrading user whose blob predates these fields must not have
+        // screenshot folder-watch silently switched on. Fresh installs get `.default` (no decode).
+        self.screenshotAutoCaptureEnabled = try c.decodeIfPresent(Bool.self, forKey: .screenshotAutoCaptureEnabled) ?? false
+        self.watchedFolders = try c.decodeIfPresent([WatchedFolder].self, forKey: .watchedFolders) ?? []
+        self.captureClipboardImages = try c.decodeIfPresent(Bool.self, forKey: .captureClipboardImages) ?? fallback.captureClipboardImages
         self.launchAtLogin = try c.decodeIfPresent(Bool.self, forKey: .launchAtLogin) ?? fallback.launchAtLogin
         self.previewPaneEnabled = try c.decodeIfPresent(Bool.self, forKey: .previewPaneEnabled) ?? fallback.previewPaneEnabled
         self.rowDensity = try c.decodeIfPresent(RowDensity.self, forKey: .rowDensity) ?? fallback.rowDensity
@@ -81,7 +98,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.inlineActions = try c.decodeIfPresent(Bool.self, forKey: .inlineActions) ?? fallback.inlineActions
         self.quickStripMode = try c.decodeIfPresent(Bool.self, forKey: .quickStripMode) ?? fallback.quickStripMode
         self.pasteOnSelect = try c.decodeIfPresent(Bool.self, forKey: .pasteOnSelect) ?? fallback.pasteOnSelect
+        self.captureAnimationEnabled = try c.decodeIfPresent(Bool.self, forKey: .captureAnimationEnabled) ?? fallback.captureAnimationEnabled
         self.ocrImageText = try c.decodeIfPresent(Bool.self, forKey: .ocrImageText) ?? fallback.ocrImageText
+        self.suppressedNotices = try c.decodeIfPresent(Set<String>.self, forKey: .suppressedNotices) ?? fallback.suppressedNotices
         self.showUpdateNotesOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .showUpdateNotesOnLaunch) ?? fallback.showUpdateNotesOnLaunch
     }
 
@@ -103,6 +122,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         pollingBoostSeconds: TimeInterval,
         screenshotAutoCaptureEnabled: Bool,
         watchedFolders: [WatchedFolder],
+        captureClipboardImages: Bool = true,   // appended, defaulted -> keeps the positional init source-compatible
         launchAtLogin: Bool = false,      // appended, defaulted -> keeps the positional init source-compatible
         previewPaneEnabled: Bool = true,
         rowDensity: RowDensity = .comfortable,
@@ -110,7 +130,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         inlineActions: Bool = true,
         quickStripMode: Bool = false,
         pasteOnSelect: Bool = false,
+        captureAnimationEnabled: Bool = true,
         ocrImageText: Bool = false,
+        suppressedNotices: Set<String> = [],
         showUpdateNotesOnLaunch: Bool = true
     ) {
         self.maxItems = maxItems
@@ -130,6 +152,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.pollingBoostSeconds = pollingBoostSeconds
         self.screenshotAutoCaptureEnabled = screenshotAutoCaptureEnabled
         self.watchedFolders = watchedFolders
+        self.captureClipboardImages = captureClipboardImages
         self.launchAtLogin = launchAtLogin
         self.previewPaneEnabled = previewPaneEnabled
         self.rowDensity = rowDensity
@@ -137,7 +160,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.inlineActions = inlineActions
         self.quickStripMode = quickStripMode
         self.pasteOnSelect = pasteOnSelect
+        self.captureAnimationEnabled = captureAnimationEnabled
         self.ocrImageText = ocrImageText
+        self.suppressedNotices = suppressedNotices
         self.showUpdateNotesOnLaunch = showUpdateNotesOnLaunch
     }
 
@@ -167,8 +192,15 @@ public struct AppSettings: Codable, Hashable, Sendable {
         pollingIdleHz: 1.0,
         pollingBoostHz: 4.0,
         pollingBoostSeconds: 5.0,
-        screenshotAutoCaptureEnabled: false,
-        watchedFolders: [],
+        // Screenshot folder-watch ships on, watching Desktop (macOS's default screenshot
+        // location). The signed sandbox build needs a one-time Desktop grant; the unbundled
+        // build watches it immediately. A privacy-relevant default, consistent with
+        // captureClipboardImages being opt-out. Disable both here.
+        screenshotAutoCaptureEnabled: true,
+        watchedFolders: [.defaultDesktop],
+        // Opt-out, not opt-in: clipboard screenshots are a core use case, so capture is on by
+        // default. The user can disable it here or straight from an oversize/failure notice.
+        captureClipboardImages: true,
         // Consent-first: never install a login item the user didn't ask for (CLAUDE.md §1/§6).
         // It's a one-toggle opt-in in General settings instead.
         launchAtLogin: false,
@@ -178,9 +210,12 @@ public struct AppSettings: Codable, Hashable, Sendable {
         inlineActions: true,
         quickStripMode: false,
         pasteOnSelect: false,
+        captureAnimationEnabled: true,
         // Consent-first and cost-aware: recognizing text in every image is extra work
         // and extra derived content; the user opts in (CLAUDE.md §6 concealed-by-default).
         ocrImageText: false,
+        // Nothing muted until the user explicitly checks "Don't show this again" on an advisory.
+        suppressedNotices: [],
         // The notes pop on an upgrade by default; opt out in General settings. Defaulting
         // to true on absence is safe (unlike a capture toggle): it only shows a changelog.
         showUpdateNotesOnLaunch: true
@@ -193,10 +228,10 @@ public enum RowDensity: String, Codable, Hashable, Sendable, CaseIterable {
     case compact, comfortable, rich
 }
 
-/// How a row signals its category: an icon chip (shipped) or a leading color bar
-/// (ui-04). The field is the source of truth; ui-04 renders the bar variant.
+/// How a row signals its category: an icon chip (shipped), a leading color bar (ui-04), or
+/// nothing at all (`none`, a plain text-only list). The field is the source of truth.
 public enum TypeIndicator: String, Codable, Hashable, Sendable, CaseIterable {
-    case chip, bar
+    case chip, bar, none
 }
 
 public enum TTLOption: Codable, Hashable, Sendable {

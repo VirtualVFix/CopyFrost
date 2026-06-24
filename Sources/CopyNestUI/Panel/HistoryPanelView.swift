@@ -54,6 +54,11 @@ public struct HistoryPanelView: View {
             if viewModel.isMaskedForRecording {
                 MaskedRecordingBanner()
             }
+            if let notice = viewModel.notice {
+                NoticeBanner(notice: notice) { [weak viewModel] action in
+                    viewModel?.onNoticeAction?(action)
+                }
+            }
             listArea
             Divider()
             footer
@@ -303,7 +308,8 @@ public struct HistoryPanelView: View {
                             onPinRow: { viewModel.togglePin(rowID: row.id) },
                             onDeleteRow: { viewModel.delete(rowID: row.id) },
                             onToggleReveal: { viewModel.toggleReveal(rowID: row.id) },
-                            searchNeedle: viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+                            searchNeedle: viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines),
+                            thumbnailProvider: { await viewModel.thumbnail(for: $0) }
                         )
                         .onTapGesture {
                             // A click on the row BODY: select today; paste-and-close only in

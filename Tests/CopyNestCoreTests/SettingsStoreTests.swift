@@ -114,10 +114,79 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(loaded.ocrImageText, AppSettings.default.ocrImageText)
     }
 
+    // The clipboard image/screenshot capture toggle round-trips, and (unlike the OCR opt-in)
+    // a pre-feature blob loads it ON. Capture is a core use case, so the field is opt-OUT: a
+    // false default on absence would silently stop capturing screenshots on upgrade.
+    func testCaptureClipboardImagesRoundTripAndBackCompatDefaultsOn() {
+        let (store, defaults, key) = makeStore()
+        var s = AppSettings.default
+        s.captureClipboardImages = false
+        store.save(s)
+        XCTAssertFalse(store.load().captureClipboardImages, "the off choice round-trips")
+
+        defaults.set(Data(#"{"maxItems": 25}"#.utf8), forKey: key)
+        XCTAssertTrue(store.load().captureClipboardImages,
+                      "a pre-feature blob loads capture ON (opt-out default), not off")
+    }
+
+    // ui-12: muted advisory kinds persist, and a pre-feature blob loads an empty set (nothing
+    // muted), so an upgrade never silently hides a notice the user never dismissed.
+    func testSuppressedNoticesRoundTripAndBackCompatEmpty() {
+        let (store, defaults, key) = makeStore()
+        var s = AppSettings.default
+        s.suppressedNotices = [NoticeKind.oversizedImageSkipped.rawValue]
+        store.save(s)
+        XCTAssertEqual(store.load().suppressedNotices, [NoticeKind.oversizedImageSkipped.rawValue])
+
+        defaults.set(Data(#"{"maxItems": 25}"#.utf8), forKey: key)
+        XCTAssertEqual(store.load().suppressedNotices, [], "a pre-feature blob loads nothing muted")
+    }
+
+    // Fix #3 + #8: a fresh install (no stored blob -> `.default`) watches Desktop and animates
+    // captures. The seeded Desktop entry carries no bookmark yet (granted on first use).
+    func testFreshDefaultWatchesDesktopAndAnimatesCapture() {
+        let d = AppSettings.default
+        XCTAssertTrue(d.screenshotAutoCaptureEnabled, "screenshot folder-watch ships on for fresh installs")
+        XCTAssertTrue(d.captureAnimationEnabled)
+        XCTAssertEqual(d.watchedFolders.count, 1)
+        XCTAssertEqual(d.watchedFolders.first?.isDefault, true)
+        XCTAssertEqual(d.watchedFolders.first?.displayName, "Desktop")
+        XCTAssertNil(d.watchedFolders.first?.bookmarkData, "the seeded default has no bookmark until granted")
+    }
+
+    // Upgrade safety: an existing blob that predates the screenshot fields must NOT have
+    // folder-watch silently switched on, even though fresh installs default it on. The capture
+    // animation, harmless to default on, follows `.default`.
+    func testOldBlobKeepsScreenshotOffButAnimationOn() {
+        let (store, defaults, key) = makeStore()
+        defaults.set(Data(#"{"maxItems": 25}"#.utf8), forKey: key)
+        let loaded = store.load()
+        XCTAssertFalse(loaded.screenshotAutoCaptureEnabled, "upgrade must not silently enable folder-watch")
+        XCTAssertTrue(loaded.watchedFolders.isEmpty)
+        XCTAssertTrue(loaded.captureAnimationEnabled, "a pre-feature blob defaults the animation on")
+    }
+
+    func testDefaultDesktopIsUngrantedSeedEntry() {
+        let desktop = WatchedFolder.defaultDesktop
+        XCTAssertTrue(desktop.isDefault)
+        XCTAssertNil(desktop.bookmarkData)
+        XCTAssertEqual(desktop.displayName, "Desktop")
+    }
+
+    // A legacy WatchedFolder blob (non-optional bookmarkData, no isDefault key) still decodes:
+    // bookmarkData carries through and isDefault defaults to false.
+    func testWatchedFolderDecodesLegacyBlobWithoutIsDefault() throws {
+        let json = #"{"id":"11111111-1111-1111-1111-111111111111","displayName":"Old Shots","bookmarkData":"AQIDBA=="}"#
+        let folder = try JSONDecoder().decode(WatchedFolder.self, from: Data(json.utf8))
+        XCTAssertFalse(folder.isDefault, "a legacy folder blob without isDefault defaults to false")
+        XCTAssertEqual(folder.bookmarkData, Data([1, 2, 3, 4]))
+        XCTAssertEqual(folder.displayName, "Old Shots")
+    }
+
     // These rawValues land in persisted JSON, so reordering or renaming a case would
     // silently break old blobs. Pin them.
     func testViewEnumRawValuesAreStable() {
         XCTAssertEqual(RowDensity.allCases.map(\.rawValue), ["compact", "comfortable", "rich"])
-        XCTAssertEqual(TypeIndicator.allCases.map(\.rawValue), ["chip", "bar"])
+        XCTAssertEqual(TypeIndicator.allCases.map(\.rawValue), ["chip", "bar", "none"])
     }
 }

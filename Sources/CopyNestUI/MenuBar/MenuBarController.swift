@@ -37,18 +37,18 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private var locked = false
     private var syncBusy = false            // feature-12 stub; never set true in v1
     private var updateAvailable = false     // set by ui-10's unseen-notes flag via updateState
+    private var notice: UserNotice?         // ui-12: the live notice to badge + surface, if any
     private let popover = NSPopover()
     private var popoverModel = MenuBarPopoverModel(lastClip: nil)
-    /// The last count fed through updateState, so a real capture (count grew) flashes the
-    /// capturing pulse. nil until the first feed, so the launch seed (nil -> N) does not
-    /// pulse; only an increase between two real feeds does (the plan's count-grew heuristic).
-    private var lastKnownCount: Int?
 
     public private(set) var paused: Bool = false
     public private(set) var itemCount: Int = 0
     public private(set) var syncStatus: String = "Up to date"
     /// Called when the popover is about to show, so the app can refresh the count/model.
     public var onPopoverWillShow: (() -> Void)?
+    /// ui-12: a user choice on the live notice from the popover card. Wired in AppDelegate to
+    /// the NoticeCenter; the panel banner shares the same handler.
+    public var onNoticeAction: ((NoticeAction) -> Void)?
 
     public init(
         pulse: @escaping ButtonPulseScheduler = MenuBarController.systemPulseScheduler,
@@ -71,18 +71,18 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         lastClip: HistoryRow?,
         isMaskedForRecording: Bool,
         cloudStatusText: String,
-        updateAvailable: Bool          // ui-10: unseen-notes flag (was a hard-coded-false stub)
+        updateAvailable: Bool,         // ui-10: unseen-notes flag (was a hard-coded-false stub)
+        notice: UserNotice? = nil      // ui-12: the notice to badge + show, or nil
     ) {
-        // A real capture is the only thing that grows the visible count between two feeds;
-        // flash the capturing badge on it (skipped/duplicate copies don't grow the count).
-        if let previous = lastKnownCount, itemCount > previous { pulseCapture() }
-        lastKnownCount = itemCount
-
+        // updateState only feeds display state. The capturing pulse is fired explicitly by
+        // AppDelegate's capture-commit hook (gated by the user's animation setting), so a feed
+        // never guesses a capture from the count.
         self.itemCount = itemCount
         self.paused = paused
         self.syncStatus = syncStatus
         self.locked = isLocked
         self.updateAvailable = updateAvailable     // resolve() maps this to the indigo sparkle
+        self.notice = notice
         self.popoverModel = MenuBarPopoverModel(
             lastClip: lastClip,
             isMaskedForRecording: isMaskedForRecording,
@@ -90,7 +90,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             isLocked: isLocked,
             itemCount: itemCount,
             cloudStatusText: cloudStatusText,
-            updateAvailable: updateAvailable        // drives the popover's What's New row
+            updateAvailable: updateAvailable,       // drives the popover's What's New row
+            notice: notice                          // drives the popover's notice card
         )
         // If the popover is open, reflect the fresh model live (e.g. a capture while it's up).
         if popover.isShown { popover.contentViewController = makeContentController() }
@@ -132,10 +133,17 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private func makeContentController() -> NSViewController {
         NSHostingController(
-            rootView: MenuBarPopoverContent(model: popoverModel) { [weak self] action in
-                self?.popover.performClose(nil)        // a chosen action closes the popover
-                self?.onAction(action)
-            }
+            rootView: MenuBarPopoverContent(
+                model: popoverModel,
+                onAction: { [weak self] action in
+                    self?.popover.performClose(nil)        // a chosen action closes the popover
+                    self?.onAction(action)
+                },
+                onNoticeAction: { [weak self] action in
+                    self?.popover.performClose(nil)
+                    self?.onNoticeAction?(action)
+                }
+            )
         )
     }
 
@@ -154,6 +162,14 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// statusItem.menu, so it never reinstates the during-tracking action firing fix-01 removed.
     private func showFallbackMenu() {
         let menu = NSMenu()
+        // ui-12: surface a live notice in the menu too. Opening history shows the banner with
+        // its actions; the popover card is the richer surface, but the menu must not hide it.
+        if let notice {
+            addItem(menu, title: "⚠ \(notice.title)", keyEquivalent: "") { [weak self] in
+                self?.onAction(.openHistory)
+            }
+            menu.addItem(.separator())
+        }
         addItem(menu, title: "Open history…", keyEquivalent: "v", modifiers: [.option, .command]) { [weak self] in
             self?.onAction(.openHistory)
         }
@@ -177,7 +193,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             locked: locked,
             capturing: isCapturePulsing,
             syncBusy: syncBusy,
-            updateAvailable: updateAvailable
+            updateAvailable: updateAvailable,
+            notice: notice?.severity
         )
     }
 
@@ -189,16 +206,41 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         statusItem.button?.image = Self.composeIcon(base: base, badge: badge)
     }
 
-    /// Flip to the capturing badge briefly on a real capture, reverting via the injected
-    /// scheduler. State-only here (pure-testable: isCapturePulsing true then false); the
-    /// animation is the timer. Re-pulsing while already pulsing just resets the revert.
+    /// Flip to the capturing glyph briefly on a real capture (the filled clipboard + green
+    /// dot, clearly distinct from idle), plus a one-shot scale pop, reverting via the injected
+    /// scheduler. State-only is pure-testable (isCapturePulsing true then false); the icon swap
+    /// and the pop are the visible motion. Re-pulsing while already pulsing resets the revert.
+    /// Glyph swap + scale pop share this duration, so the badge reverts exactly as the pop
+    /// settles. One constant keeps them from drifting apart.
+    private static let captureAnimationDuration: TimeInterval = 0.35
+
     public func pulseCapture() {
         isCapturePulsing = true
         applyIcon()
-        pulseHandle = pulse(0.15) { [weak self] in
+        bounceButton()
+        pulseHandle = pulse(Self.captureAnimationDuration) { [weak self] in
             self?.isCapturePulsing = false
             self?.applyIcon()
         }
+    }
+
+    /// A brief scale pop on the status-item button so a capture reads as motion, not just a
+    /// glyph swap. The keyframe starts and ends at identity, so it self-reverts with no
+    /// permanent transform (and no anchor-point drift across repeated pulses). No-op if the
+    /// button has no backing layer yet.
+    private func bounceButton() {
+        guard let button = statusItem.button else { return }
+        button.wantsLayer = true
+        guard let layer = button.layer else { return }
+        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
+        pop.values = [1.0, 1.22, 1.0]
+        pop.keyTimes = [0.0, 0.4, 1.0]
+        pop.duration = Self.captureAnimationDuration
+        pop.timingFunctions = [
+            CAMediaTimingFunction(name: .easeOut),
+            CAMediaTimingFunction(name: .easeIn),
+        ]
+        layer.add(pop, forKey: "capturePop")
     }
 
     private func addItem(_ menu: NSMenu, title: String, keyEquivalent: String, modifiers: NSEvent.ModifierFlags = [.command], action: @escaping @MainActor () -> Void) {
@@ -251,6 +293,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         case .neutral:   return .secondaryLabelColor
         case .accent:    return .controlAccentColor
         case .update:    return .systemIndigo
+        case .advisory:  return .systemOrange
+        case .permission: return .systemRed
         }
     }
 

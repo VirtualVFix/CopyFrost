@@ -102,13 +102,85 @@ final class MenuBarIconStateTests: XCTestCase {
         XCTAssertNil(state.symbol.badge)
     }
 
-    // 9. The base glyph is stable across every state, so the icon never "jumps" between
-    // states; only the badge changes.
-    func testSymbolBaseIsStableAcrossStates() {
-        let states: [MenuBarIconState] = [.idle, .capturing, .locked, .syncBusy, .updateAvailable]
-        for state in states {
+    // 9. The base glyph is stable across every RESTING state, so the icon never "jumps"
+    // between them; only the badge changes. `.capturing` is the deliberate exception (test 9b).
+    func testSymbolBaseIsStableAcrossRestingStates() {
+        let resting: [MenuBarIconState] = [.idle, .locked, .syncBusy, .updateAvailable,
+                                           .noticeAdvisory, .noticePermission]
+        for state in resting {
             XCTAssertEqual(state.symbol.base, "doc.on.clipboard", "\(state) must keep the clipboard base")
         }
+    }
+
+    // 9b. The capturing transient must look clearly different from idle — the ui-12 fix for a
+    // 150 ms corner dot nobody noticed. It swaps to the filled clipboard (still a clipboard
+    // glyph) and keeps the green badge, so a copy is visible.
+    func testCapturingIsVisiblyDistinctFromIdle() {
+        XCTAssertNotEqual(MenuBarIconState.capturing.symbol.base, MenuBarIconState.idle.symbol.base)
+        XCTAssertTrue(MenuBarIconState.capturing.symbol.base.hasPrefix("doc.on.clipboard"))
+        XCTAssertNil(MenuBarIconState.idle.symbol.badge)
+        XCTAssertEqual(MenuBarIconState.capturing.symbol.badge?.tint, .capturing)
+    }
+
+    // MARK: - ui-12 notice badges + precedence
+
+    // An advisory notice -> the amber notice badge, top-trailing.
+    func testAdvisoryNoticeBadge() {
+        let state = MenuBarIconState.resolve(
+            paused: false, locked: false, capturing: false, syncBusy: false, updateAvailable: false,
+            notice: .advisory
+        )
+        XCTAssertEqual(state, .noticeAdvisory)
+        XCTAssertEqual(state.symbol.badge?.tint, .advisory)
+        XCTAssertEqual(state.symbol.badge?.corner, .topTrailing)
+    }
+
+    // A permission/action-needed notice -> the red notice badge.
+    func testPermissionNoticeBadge() {
+        let state = MenuBarIconState.resolve(
+            paused: false, locked: false, capturing: false, syncBusy: false, updateAvailable: false,
+            notice: .permission
+        )
+        XCTAssertEqual(state, .noticePermission)
+        XCTAssertEqual(state.symbol.badge?.tint, .permission)
+    }
+
+    // Precedence: locked and capturing both outrank any notice (security/transient first).
+    func testLockedAndCapturingOutrankNotice() {
+        XCTAssertEqual(
+            MenuBarIconState.resolve(paused: false, locked: true, capturing: false,
+                                     syncBusy: false, updateAvailable: false, notice: .permission),
+            .locked)
+        XCTAssertEqual(
+            MenuBarIconState.resolve(paused: false, locked: false, capturing: true,
+                                     syncBusy: false, updateAvailable: false, notice: .permission),
+            .capturing)
+    }
+
+    // Precedence: a permission notice outranks a passive sync; an advisory sits below sync but
+    // above the update sparkle.
+    func testNoticePrecedenceAgainstSyncAndUpdate() {
+        XCTAssertEqual(
+            MenuBarIconState.resolve(paused: false, locked: false, capturing: false,
+                                     syncBusy: true, updateAvailable: true, notice: .permission),
+            .noticePermission, "an action-needed notice outranks a passive sync/update")
+        XCTAssertEqual(
+            MenuBarIconState.resolve(paused: false, locked: false, capturing: false,
+                                     syncBusy: true, updateAvailable: false, notice: .advisory),
+            .syncBusy, "a passive advisory sits below an active sync")
+        XCTAssertEqual(
+            MenuBarIconState.resolve(paused: false, locked: false, capturing: false,
+                                     syncBusy: false, updateAvailable: true, notice: .advisory),
+            .noticeAdvisory, "but an advisory outranks the update sparkle")
+    }
+
+    // No notice -> the notice never changes the prior resolution (back-compat default).
+    func testNilNoticeLeavesPriorBehavior() {
+        let state = MenuBarIconState.resolve(
+            paused: false, locked: false, capturing: false, syncBusy: false, updateAvailable: true,
+            notice: nil
+        )
+        XCTAssertEqual(state, .updateAvailable)
     }
 
     // MARK: - the pulse seam (the injected-scheduler shape, headless-safe)

@@ -46,7 +46,7 @@ key-equivalent.
 
 ## 2. Surface inventory
 
-The numbering follows the 14 surfaces in [`ux-design.html`](ui/ux-design.html).
+The numbering follows the 15 surfaces in [`ux-design.html`](ui/ux-design.html).
 For permissions and full build requirements per row, see
 [`feature-implementation.md`](feature-implementation.md).
 
@@ -72,6 +72,7 @@ For permissions and full build requirements per row, see
 | 12 | Paste transform (JavaScriptCore) | Transform ▾ / wand / ⌥⌘↩ | **SHIPPED** (feature-06; authoring UI deferred) | `CopyNestCore/Transform/`, `RowMenuModel` submenu |
 | 13 | Update notes (window / popover / banner) | After update; What's New menu | **PLANNED** | — |
 | 14 | About window (custom) + Acknowledgements | About CopyNest | **PARTIAL** | `AppDelegate.showAbout` (standard panel only) |
+| 15 | User notifications (advisory size-cap skip / permission folder access) | (automatic) + menu rows | **PLANNED** (ui-12) | popover + panel banner; — |
 | — | Screenshot relay (watched folders) | Settings → Capture | **SHIPPED** | `Capture/ScreenshotWatcher.swift`, `Security/FolderAccess.swift`, `Settings/WatchedFoldersList.swift` |
 | — | iOS companion | — | **PLANNED** | (no iOS code in repo) |
 
@@ -126,14 +127,24 @@ Conventions used in the sketches below:
 **Status: SHIPPED (partial)** (ui-08, `MenuBar/MenuBarIconState.swift` +
 `MenuBar/MenuBarController.swift`). The icon is a pure `MenuBarIconState` mapped to
 a layered SF Symbol (base `doc.on.clipboard` template glyph + an optional tinted
-corner badge). Precedence, highest first: **locked > capturing > syncBusy >
-updateAvailable > idle** (locked must show even mid-capture; capturing is the only
-real transient today). The pure `resolve()` + `symbol` mapping is unit-tested; the
-NSImage composition and the `button.image` assignment are the impure edge.
+corner badge). Precedence, highest first: **locked > capturing > permissionNotice >
+syncBusy > advisoryNotice > updateAvailable > idle** (locked must show even mid-capture;
+capturing is the only real transient today; the two notice badges are planned, ui-12).
+The pure `resolve()` + `symbol` mapping is unit-tested; the NSImage composition and the
+`button.image` assignment are the impure edge.
 
-Wired today: **idle** (no badge), **capturing** (a ~150 ms green dot on a real
-capture commit, driven by the count growing between poll-callback feeds; a
-duplicate/skipped copy does not pulse), **locked** (a gray lock badge from the
+Wired today: **idle** (no badge), **capturing** (a ~350 ms transient on a real
+capture commit: the base swaps to the filled `doc.on.clipboard.fill` glyph plus a
+green dot, with a short scale pop on the button so it reads as motion, not a glyph
+nobody notices. Driven by an EXPLICIT capture-commit signal: `CaptureCoordinator`'s
+`onCapture` hook fires on a fresh insert AND a dedup-bump (re-copying the same thing),
+from every path (poll, clipboard image, folder-watch screenshot); `AppDelegate`'s
+`handleCaptureCommitted` pulses the icon. This replaced the older "count grew between
+feeds" heuristic, which missed folder-watch captures and dedup-bumps. A skipped/dropped
+copy does not pulse. The user can mute the pulse with the "Animate menu-bar icon on copy"
+setting (General); the count + open panel still refresh. The filled glyph is the one
+deliberate break from the otherwise-stable base, since a corner dot alone was too easy to
+miss), **locked** (a gray lock badge from the
 fed `isLocked`), and **updateAvailable** (ui-10: an indigo sparkle when there are
 bundled release notes the user hasn't seen; `updateState(updateAvailable:)` carries
 the flag, computed from `UpdateNotesDecision`, and it clears the moment the notes are
@@ -146,13 +157,16 @@ Idle:        ┌─────────────────┐
              │ … ⌘ 100% [bat] [CN] │   ← [CN] is the clipboard glyph, template-tinted
              └─────────────────┘
 
-Capturing:   [CN]·   (green dot, ~150 ms, only when a new item is committed)
+Capturing:   [CN]·   (filled glyph + green dot + scale pop, ~350 ms, on every committed copy)
 
 Locked:      [CN]L   (gray lock badge; shown whenever isLocked is fed true)
 
 Sync busy:   [CN]↻   (accent rotating arrow; STUB, never set in v1 - feature-12)
 
 Update:      [CN]✦   (indigo sparkle; SHIPPED ui-10 - lit while there are unseen notes)
+
+Advisory:    [CN]!   (amber dot; PLANNED ui-12 - a clip was skipped, e.g. a >10 MB image)
+Action:      [CN]!   (red dot; PLANNED ui-12 - a permission is missing, e.g. folder access)
 ```
 
 ### 5.2 Popover
@@ -187,11 +201,14 @@ is still a no-op placeholder (`CloudSyncService`), so it is cosmetic. **What's N
 is intentionally absent (hidden, not disabled) until ui-10 ships the update-notes
 surface and a `lastSeenVersion`.
 
+**Screenshot auto-capture switch (ui-16).** A toggle row sits just below the quick row, bound to `AppSettings.screenshotAutoCaptureEnabled` — the same flag as Settings → Capture (§8.1). Flipping it writes through the settings plumbing (publish → persist → live `ScreenshotWatcher` start/stop), so the user can pause folder-watch screenshot capture from the menu bar without opening Settings. It reflects the current on/off state on every popover open, like the quick-row labels.
+
 ```
 ┌────────────────────────────────────────┐
 │  [icon] last clip preview…   [ Paste ] │  ← masked ▓ if credential / recording
 │  ────────────────────────────────────  │
 │  [Pause]  [Lock]  [Settings]           │  ← quick row (these live ONLY here)
+│  Auto-capture screenshots         (●)  │  ← switch (mirrors Settings → Capture)
 │  ────────────────────────────────────  │
 │  CopyNest · 25 items                   │  ← live count (notExpiredCondition)
 │  Open history…                         │
@@ -215,9 +232,10 @@ translucent surfaces.
 **Status: SHIPPED** (`Panel/*`). The panel renders the search header, category
 pills, a scrollable row list, and the contextual footer.
 
-**Reality:** row content **preview text is not decrypted yet** (the `preview`
-field is always empty in v0.1), and the credential ⌘R reveal is not wired (see
-§6.5 / §9). The TTL countdown renders from the stored expiry.
+**Reality:** text rows show a decrypted, length-capped preview snippet; image rows
+show a decoded thumbnail (≤96 pt, loaded lazily and cached, decrypted through the same
+mask + expiry gates as text); a credential/redacted/recording-masked row shows blocks.
+The TTL countdown renders from the stored expiry.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -256,7 +274,23 @@ field is always empty in v0.1), and the credential ⌘R reveal is not wired (see
 - Second line shows source app name, relative time, byte size, and the TTL countdown when the item has one (size and TTL coexist). Times are coarse single units: `Ns ago` / `Nm ago` / `Nh ago` / `Nd ago` for capture time, and a bare `Ns` / `Nm` / `Nh` / `Nd` for the TTL countdown (buckets 1-59s, 1-59m, 1-23h, 1-99d).
 - The selected row is marked by a faint accent background tint, not a left-edge bar.
 - The credential row shows **only metadata** by default. To reveal: focus the row and press `⌘R` → Touch ID sheet → contents shown until panel closes.
-- Image rows include an inline thumbnail (max 64 × 64 pt) with EXIF stripped.
+- Image rows show an inline decoded thumbnail (aspect-fit, ≤96 pt) in place of the
+  preview text, loaded lazily off the encrypted payload and cached (NSCache) so scrolling
+  doesn't re-decrypt; the detail pane shows the full image (with the image's name above it).
+  The quick-strip cells show the SAME gated thumbnail (via the shared `thumbnail(for:)`). A
+  masked/recording-hidden image shows blocks, never a thumbnail. (EXIF stripping is a follow-up,
+  not done in v1.)
+- Image/file clips carry a display name with extension (`HistoryRow.fileName`): a watched-folder
+  screenshot keeps its real filename; a clipboard image with no name gets a synthesized
+  "Image.png" from its best image UTI. It shows in the detail-pane header, the row/strip thumbnail
+  fallback, and the menu-bar popover's last-clip line (which now shows ONE type icon + the name,
+  not a duplicate photo glyph). Plaintext metadata, never clipboard content.
+- Times are dimmed (`.tertiary`) so the preview text stays the focus.
+- **Type indicator** has three modes (`Settings.TypeIndicator`): `chip` (icon), `bar` (color
+  capsule), and `none` (a plain list with no icon and no color bar; the pin still shows).
+- The selected/hovered row reveals the **inline action cluster** (ui-03): Paste · Pin ·
+  **Move to Secure** (shield) · Delete. Move to Secure reclassifies the row to a secret in
+  place (§6.4); the shield is hidden on rows that are already secret.
 
 The **category pills** (All / Text / Links / Images / Code / Secrets) are
 **SHIPPED** and wired to filtering: tapping a pill sets `activeFilter` on the
@@ -335,9 +369,13 @@ pasting, Pin/Unpin, Set TTL (1h/1d/7d/30d/Keep forever, counted from now), Open
 URL (link rows only, http/https only), Never capture from this app, Show details,
 Delete. All paste/copy entries route through the feature-05 gated funnel, so a
 credential still demands Touch ID. **Pending entries are hidden, not disabled**
-(macOS menus reserve disabled for "not applicable now"): Add tag, Move to Secure,
-Edit before paste, Save to file, and Paste with transform land with their owning
-plans (tags, secure store, edit, save-to-file, feature-06). The row interactions
+(macOS menus reserve disabled for "not applicable now"): Add tag, Edit before paste,
+Save to file, and Paste with transform land with their owning plans (tags, edit,
+save-to-file, feature-06). **Move to Secure** is wired (feature-14): it reclassifies
+the row to the Secrets category in place — keeps its position, masks the content, and
+applies the credential TTL — and switches the active filter to Secrets when needed so
+the row stays on screen. It is also an inline shield button in the row-action cluster
+(ui-17), hidden on rows that are already secret. The row interactions
 folded into ui-02/ui-03/infra-02 remain shipped (body tap, inline cluster, the
 key monitor); the menu reuses those same view-model methods.
 
@@ -587,6 +625,9 @@ which the mockup below predates.
 │   Maximum image size:  [ 10 ▾ ] MB                       │
 │   Larger images will be skipped with a brief notice.     │
 │                                                          │
+│   Auto-capture screenshots saved to disk         (●)     │
+│   Watches your screenshot folder; also in the menu bar.  │
+│                                                          │
 │   ─────────────────────────────────────────              │
 │                                                          │
 │   Never capture from these apps:                         │
@@ -599,6 +640,8 @@ which the mockup below predates.
 │                                                          │
 └──────────────────────────────────────────────────────────┘
 ```
+
+The **Auto-capture screenshots** toggle (`screenshotAutoCaptureEnabled`) is also surfaced as a switch in the menu-bar popover (§5.2, ui-16); both bind to the same setting.
 
 ### 8.2 Settings → Security
 
@@ -802,15 +845,21 @@ the open panel re-renders live, no relaunch.
 │   Type indicator        [ Icon chip              ▾ ]     │
 │   ☑  Inline row actions     Show Paste · Pin · Delete    │
 │   ☐  Quick-strip mode       Open as a compact clip bar   │
-│   ☐  Paste on select        Click pastes when preview off│
+│   ☐  Paste on select        (disabled while preview on)  │
 │                                                          │
 └──────────────────────────────────────────────────────────┘
 ```
 
 New `AppSettings` fields: `previewPaneEnabled` (default true), `rowDensity`
 (`compact`/`comfortable`/`rich`, default comfortable), `typeIndicator`
-(`chip`/`bar`, default chip), `inlineActions` (default true), `quickStripMode`
-(default false), `pasteOnSelect` (default false).
+(`chip`/`bar`/`none`, default chip), `inlineActions` (default true), `quickStripMode`
+(default false), `pasteOnSelect` (default false). The "Animate menu-bar icon on copy"
+toggle (`captureAnimationEnabled`, default true) lives in **General**, not here, since it's
+a menu-bar behavior, not a panel-view option.
+
+**Paste on select** is DISABLED in the UI while the preview pane is on (and inert even if a
+saved blob has it true): a body click can't both paste and drive a master-detail preview, so
+`tapAction()` selects in that combination.
 
 **Paste on select**: with the preview pane off and this on, a click on the row body
 pastes the item and closes the panel. Pin and Delete inline buttons stay exceptions;
@@ -945,3 +994,65 @@ then the SPM dependencies (GRDB, KeyboardShortcuts, both MIT), and shows each fu
 license text scrollably. The texts ride `Bundle.module` on CopyNestCore (`.process`
 resources), read through an injectable `LicenseTextLoader`; a real-bundle canary test
 proves all three ship (the GPL-compliance guarantee).
+
+## 16. User notifications (ux-design.html #15)
+
+**Status: PLANNED (ui-12).** In-app notices that tell the user when CopyNest skipped
+something or needs a decision, without ever showing clipboard content. Two kinds, one
+visual language (the What's New card from §14). An **advisory** is informational and
+suppressible; a **permission** notice is action-required and never suppressible. The
+chosen forms are the **popover** (a card under the menu-bar icon) and the **panel
+banner** (a slim bar at the top of the history panel); the window form explored in
+`gallery.html` is dropped. Both kinds also surface as a menu-bar icon badge and a menu
+row, so a notice is always reachable.
+
+**Advisory: the 10 MB image skip.** This is the notification design.md §4 already
+promised for oversized images. When `CaptureCoordinator` skips an image over
+`maxImageBytes` (10 MB; the `.oversizedImage` `SkipReason`), or `ScreenshotWatcher`
+drops an oversized watched screenshot, the notice posts. It carries metadata only
+(byte size + source app), never the image.
+
+```
+┌──────────────────────────────────────────────┐
+│  ⚠  Screenshot not saved                      │
+│     Over the 10 MB capture limit              │
+│                                              │
+│  A 14.2 MB image from Shottr was skipped to   │
+│  keep history light. Raise it in Settings ▸   │
+│  Capture.                                     │
+│                                              │
+│  ☐ Don't show this again          [ Got it ]  │
+└──────────────────────────────────────────────┘
+Panel banner:  ⚠ Screenshot not saved — over the 10 MB cap   Details  ✕
+```
+
+**Permission: watched-folder access lost.** The screenshot relay watches user-granted
+folders via security-scoped bookmarks. When a bookmark goes stale or access is denied,
+`ScreenshotWatcher` today swallows the failure in an empty `catch` ("the UI surfaces the
+failure", but nothing does). This notice is that surface. No **Don't show this again**:
+muting it would silently disable a feature the user turned on.
+
+```
+┌──────────────────────────────────────────────┐
+│  📁  Folder access needed                     │
+│      Screenshot relay paused                  │
+│                                              │
+│  CopyNest can't read ~/Pictures/Screenshots,  │
+│  so new screenshots there aren't captured.    │
+│                                              │
+│  [ Later ]        Stop watching  Grant Access…│
+└──────────────────────────────────────────────┘
+Panel banner:  📁 Grant access to Screenshots to resume capture   Grant…  Stop watching
+```
+
+**Suppression and the invariant.** Advisory "Don't show this again" writes the notice's
+kind into `AppSettings.suppressedNotices: Set<NoticeKind>`; a General-tab "Show all
+notifications again" reset clears it. **Only advisory kinds may enter the set**: a
+permission kind is guard-rejected, so a missing-access prompt can never be silenced into
+a broken feature. A pure `NoticeDecision` answers "present this kind?" and sets the badge
+precedence (permission outranks advisory), mirroring `UpdateNotesDecision`. A live
+`@MainActor NoticeCenter` holds the state the menu bar, popover, and banner observe.
+Notices carry metadata only, so they need no screen-capture exclusion. Re-granting folder
+access reuses the existing bookmark flow (`FolderAccess.presentPicker()`); no new
+permission, no network, nothing logged with content. Full build detail:
+`feature-implementation.md` §10 and `docs/plan/ui-12-user-notifications-detailed.md`.

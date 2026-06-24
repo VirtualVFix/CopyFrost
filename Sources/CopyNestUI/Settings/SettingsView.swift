@@ -103,11 +103,21 @@ struct ViewSettingsControls: View {
         Picker("Type indicator", selection: $settings.typeIndicator) {
             Text("Icon chip").tag(TypeIndicator.chip)
             Text("Color bar").tag(TypeIndicator.bar)
+            Text("None").tag(TypeIndicator.none)
         }
         Toggle("Inline row actions", isOn: $settings.inlineActions)
         Toggle("Quick-strip mode", isOn: $settings.quickStripMode)
         Toggle("Show preview pane", isOn: $settings.previewPaneEnabled)
+        // Paste-on-select can't coexist with the preview pane: a body click can't both paste
+        // and drive a master-detail preview (HistoryPanelViewModel.tapAction already enforces
+        // this), so the toggle is disabled while the pane is on.
         Toggle("Paste on select", isOn: $settings.pasteOnSelect)
+            .disabled(settings.previewPaneEnabled)
+        if settings.previewPaneEnabled {
+            Text("Disabled while the preview pane is on — selecting a row previews it instead.")
+                .font(.callout)
+                .foregroundStyle(.secondary)
+        }
     }
 }
 
@@ -132,6 +142,7 @@ private struct GeneralTab: View {
         Form {
             Section {
                 Toggle("Launch CopyNest at login", isOn: $settings.launchAtLogin)
+                Toggle("Animate menu-bar icon on copy", isOn: $settings.captureAnimationEnabled)
             }
             Section("Updates") {
                 // Opt-OUT: ticked = don't auto-pop. Binds to the INVERSE of the stored
@@ -142,6 +153,17 @@ private struct GeneralTab: View {
                     set: { settings.showUpdateNotesOnLaunch = !$0 }
                 ))
                 Text("Turning this off only stops the pop-up. What's New stays in the menu-bar icon, badged, until you've seen the latest notes.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Section("Notifications") {
+                // Suppression is never a one-way trap: this re-enables every advisory the user
+                // muted with "Don't show this again". Disabled when nothing is muted.
+                Button("Show all notifications again") {
+                    settings.suppressedNotices.removeAll()
+                }
+                .disabled(settings.suppressedNotices.isEmpty)
+                Text("Re-enables advisories you dismissed with \u{201C}Don\u{2019}t show this again\u{201D}. Action-needed alerts (like a lost folder) can\u{2019}t be muted.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -201,10 +223,11 @@ private struct CaptureTab: View {
                     .foregroundStyle(.secondary).font(.callout)
             }
             Section("Screenshots") {
-                Toggle("Auto-capture screenshots saved to disk", isOn: $settings.screenshotAutoCaptureEnabled)
-                Text("Clipboard screenshots (⌘⇧⌃3 / ⌘⇧⌃4) are already captured automatically.")
+                Toggle("Capture screenshots & images copied to the clipboard", isOn: $settings.captureClipboardImages)
+                Text("Clipboard screenshots (⌘⇧⌃3 / ⌘⇧⌃4) and any copied image. Turn off to skip images entirely. Independent of the folder option below.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
+                Toggle("Auto-capture screenshots saved to disk", isOn: $settings.screenshotAutoCaptureEnabled)
                 if settings.screenshotAutoCaptureEnabled {
                     if settings.watchedFolders.isEmpty {
                         Text("No folders watched yet. Add one below.")

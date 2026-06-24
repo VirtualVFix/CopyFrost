@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
+import UniformTypeIdentifiers
 
 public enum PasteboardMarker: String, CaseIterable, Sendable {
     case concealed = "org.nspasteboard.ConcealedType"
@@ -34,4 +35,35 @@ public enum PasteboardUTI {
     /// pasteboard, never listed in a detail's formats, and read only by
     /// indexableEntries. Not a real pasteboard type.
     public static let ocrText = "ai.copynest.ocr-text"
+
+    /// Whether a pasteboard UTI is an image type, via UTType with a literal fallback for
+    /// synthesized/legacy UTIs the system can't resolve. The ONE definition shared by the
+    /// capture classifier (`CaptureCoordinator.isImageUTI`) and the preview decrypt
+    /// (`HistoryQuery.decryptBestImagePayload`), so "what counts as an image" can't drift
+    /// between what we store and what we preview.
+    public static func isImage(_ uti: String) -> Bool {
+        if let type = UTType(uti), type.conforms(to: .image) { return true }
+        return uti == png
+            || uti == tiff
+            || uti.hasPrefix("public.image")
+            || uti == "public.jpeg"
+            || uti == "public.heic"
+            || uti == "com.compuserve.gif"
+    }
+
+    /// The conventional filename extension for a pasteboard UTI (e.g. `public.png` -> "png"),
+    /// used to build a display name for a clipboard image that carries no real filename. Prefers
+    /// the system's `preferredFilenameExtension`, with literal fallbacks for the synthesized UTIs
+    /// the system can't resolve. nil when the UTI maps to no sensible extension.
+    public static func fileExtension(forUTI uti: String) -> String? {
+        if let ext = UTType(uti)?.preferredFilenameExtension { return ext }
+        switch uti {
+        case png: return "png"
+        case tiff: return "tiff"
+        case "public.jpeg": return "jpg"
+        case "public.heic": return "heic"
+        case "com.compuserve.gif": return "gif"
+        default: return nil
+        }
+    }
 }
