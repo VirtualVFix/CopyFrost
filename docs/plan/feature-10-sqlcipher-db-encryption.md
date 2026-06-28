@@ -1,6 +1,6 @@
 # Feature 10 · SQLCipher whole-DB encryption
 
-**Track:** Feature  **Order:** 10  **Status:** Planned  **Depends on:** none
+**Track:** Feature  **Order:** 10  **Status:** Blocked (feasibility proven; needs a GRDB-fork strategy decision; see PROGRESS.md + the -detailed plan)  **Depends on:** none
 
 ## Goal
 
@@ -22,6 +22,16 @@ No new permission. Build-system change (link SQLCipher).
 - `docs/feature-implementation.md` §6 (SQLCipher)
 - `docs/design.md` §0.5, §5.3, §6.2 (implementation status note)
 - code: `Storage/ClipStore.swift` (`prepareDatabase`, the commented `PRAGMA key`)
+
+## Logging (feature-16)
+
+- When the SQLCipher migration runs, log it once as a metadata-only `maintenance`
+  `AppLog` line through the existing migration trail, e.g. `Encrypted store
+  migrated (SQLCipher)`, next to the `Database migrated (vN)` lines. One line, no
+  content, no key.
+- feature-16's `app_log` table lives in the SAME database as `items`/`payloads`,
+  so once `PRAGMA key` is set this whole-DB encryption covers the activity log for
+  free, resolving the log's plaintext-at-rest note (metadata only, no second key).
 
 ## Done when
 

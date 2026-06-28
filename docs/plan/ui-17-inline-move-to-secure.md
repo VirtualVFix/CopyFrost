@@ -1,6 +1,6 @@
 # UI 17 · Inline Move to Secure + Secrets-filter follow
 
-**Track:** UI  **Order:** 17  **Status:** Planned  **Depends on:** U3 (inline actions), U7 (row menu), F14 (reclassify core)
+**Track:** UI  **Order:** 17  **Status:** Done* (2026-06-28; inline `lock.shield` button + ⌘. menu entry, both gated to non-secret rows, routing to `HistoryPanelViewModel.moveToSecure`; Secrets-filter follow after the guard; thin layer over F14, no store/crypto/log path; 742 tests green, reviewed approve; user live UI pass pending)  **Depends on:** U3 (inline actions), U7 (row menu), F14 (reclassify core)
 
 ## Goal
 
@@ -35,6 +35,14 @@ ui-03 inline cluster and the shipped `activeFilter` → `refilter()` pipeline.
 - `docs/ui/gallery.html` #affordances (variant B, the chosen design)
 - code: `Panel/HistoryRowView.swift` (shield button), `Panel/HistoryPanelViewModel.swift`
   (`moveToSecure`, `activeFilter`), `Panel/RowMenuModel.swift` (un-hide the menu item)
+
+## Logging (feature-16)
+
+- The inline shield and the ⌘. row-menu item both call `moveToSecure(rowID:)`, so
+  the activity-log entry is feature-14's single `security` `AppLog` line
+  (`Reclassified a clip to Secret`). This plan wires no logging of its own.
+- The filter-follow (switching to the Secrets pill) is a view change, not a
+  settings write, so it logs nothing, and nothing content-bearing leaves the row UI.
 
 ## Done when
 

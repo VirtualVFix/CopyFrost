@@ -1,6 +1,6 @@
 # UI 15 · Defer first-launch permission prompts
 
-**Track:** UI  **Order:** 15  **Status:** Planned (2026-06-23)  **Depends on:** U12 (NoticeCenter + permission notices), U13 (Permissions settings pane + `settings.selectedSection` deep-link), and the permission seams (`PasteboardAccess`, `ScreenRecordingDetector`, `AccessibilityPermission`, `FolderAccess`)
+**Track:** UI  **Order:** 15  **Status:** Done* (2026-06-28; no TCC dialog at launch — detector preflights + starts on panel open, clipboard read gated on `.alwaysAllow`, two never-suppressible permission notices deep-linking to the ui-13 pane, OnboardingView removed; 710 tests green, reviewed; user live UI pass pending)  **Depends on:** U12 (NoticeCenter + permission notices), U13 (Permissions settings pane + `settings.selectedSection` deep-link), and the permission seams (`PasteboardAccess`, `ScreenRecordingDetector`, `AccessibilityPermission`, `FolderAccess`)
 
 ## Goal
 
@@ -84,6 +84,22 @@ deep-link to System Settings. Nothing logged with content; notices carry metadat
   `App/AppDelegate.swift` (`bootstrap`, `recordingDetector.start`, `openPanel`),
   `UI/Onboarding/OnboardingView.swift` (decide: wire as opt-in walkthrough or remove)
 
+## Logging (feature-16)
+
+- The two new `.permission` NoticeKinds (`clipboardAccessNeeded`,
+  `screenRecordingNeeded`) are logged for free: `NoticeCenter` emits their post
+  and resolve transitions through `noticeCenter.onLog`, which feature-16 already
+  persists. No notice-logging wiring here.
+- Add two metadata-only app lines via the `AppLog` shim (`.info`): the
+  dormant-start decision (e.g. `Started dormant: clipboard access undecided`,
+  `Started dormant: screen recording not granted`) and the grant resolution
+  (e.g. `Clipboard access granted, capture started`, `Screen recording granted,
+  detector started`). No content.
+- The "no permission prompt during launch" invariant is observable in the log: a
+  clean launch records the dormant-start line(s) and NO TCC-triggering action, so
+  a regression that reintroduces a launch-time probe shows up as a launch the user
+  never consented to.
+
 ## Done when
 
 - A fresh launch on a clean machine shows the menu-bar icon and pops NO system permission
@@ -99,6 +115,9 @@ deep-link to System Settings. Nothing logged with content; notices carry metadat
 - Notices clear automatically when their permission is granted (re-checked on capture / on
   Permissions-pane appearance), matching the watched-folder resolve pattern.
 - `OnboardingView` is either wired as a user-initiated walkthrough or removed (no dead UI).
+- The dormant-start decision and the later grant-resolution each emit one
+  metadata-only `AppLog` line, and a clean launch's log shows no pre-consent read,
+  giving observable proof of the no-launch-prompt invariant.
 - `swift build` / `swift test` green, including a coordinator test that `.ask` skips the
   content read and posts `clipboardAccessNeeded`, and a detector test that a
   preflight-denied state does not probe the window list.

@@ -6,6 +6,7 @@
 #if canImport(SwiftUI) && canImport(AppKit)
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import CopyNestCore
 import KeyboardShortcuts
 
@@ -14,30 +15,41 @@ import KeyboardShortcuts
 /// the order/labels are unit-tested. String-raw so it drives List(selection:) and
 /// @AppStorage; raw values are stable identifiers (renaming a case would reset a
 /// persisted selection to .general, which is safe - see the test).
-enum SettingsSection: String, CaseIterable, Identifiable {
-    case general, view, capture, security, sync, keyboard
+public enum SettingsSection: String, CaseIterable, Identifiable {
+    // ui-13 inserts `.permissions` at index 6, between `.keyboard` and `.logs`: `.logs` STAYS last and
+    // the first six keep their raw values, so a persisted selection can't shift (two guard tests).
+    case general, view, capture, security, sync, keyboard, permissions, logs
 
-    var id: String { rawValue }
+    public var id: String { rawValue }
+
+    /// The @AppStorage key for the persisted sidebar selection. Exposed as one constant (and public,
+    /// so the app-module deep-link helper `AppDelegate.openSettings(to:)` and the @AppStorage write the
+    /// SAME string). ui-15 reuses this + `openSettings(to: .permissions)` to land notices on the pane.
+    public static let selectionDefaultsKey = "settings.selectedSection"
 
     var title: String {
         switch self {
-        case .general:  return "General"
-        case .view:     return "View"
-        case .capture:  return "Capture"
-        case .security: return "Security"
-        case .sync:     return "Sync"
-        case .keyboard: return "Keyboard"
+        case .general:     return "General"
+        case .view:        return "View"
+        case .capture:     return "Capture"
+        case .security:    return "Security"
+        case .sync:        return "Sync"
+        case .keyboard:    return "Keyboard"
+        case .permissions: return "Permissions"
+        case .logs:        return "Logs"
         }
     }
 
     var systemImage: String {
         switch self {
-        case .general:  return "gearshape"
-        case .view:     return "slider.horizontal.3"
-        case .capture:  return "doc.on.clipboard"
-        case .security: return "lock"
-        case .sync:     return "icloud"
-        case .keyboard: return "keyboard"
+        case .general:     return "gearshape"
+        case .view:        return "slider.horizontal.3"
+        case .capture:     return "doc.on.clipboard"
+        case .security:    return "lock"
+        case .sync:        return "icloud"
+        case .keyboard:    return "keyboard"
+        case .permissions: return "checkmark.shield"
+        case .logs:        return "list.bullet.rectangle"
         }
     }
 }
@@ -50,10 +62,23 @@ public struct SettingsView: View {
     // selection writes, so the sidebar highlights a row but the detail snaps back to .general
     // and every tab past General appears to do nothing. @AppStorage is UserDefaults-backed,
     // works in a scene-less host, and still persists the choice across launches.
-    @AppStorage("settings.selectedSection") private var selectedSection: SettingsSection = .general
+    @AppStorage(SettingsSection.selectionDefaultsKey) private var selectedSection: SettingsSection = .general
 
-    public init(settings: Binding<AppSettings>) {
+    /// ui-19: builds the Logs view model over the app's real LogStore + live notice center. Returns
+    /// nil before bootstrap (the store isn't up yet); Settings can only open after bootstrap, so in
+    /// practice it is non-nil. Defaulted so other call sites stay unchanged.
+    private let makeLogsViewModel: @MainActor () -> LogsViewModel?
+
+    /// ui-13: builds the Permissions view model over the app's real permission probes. Same
+    /// nil-before-bootstrap shape as makeLogsViewModel; defaulted so other call sites stay unchanged.
+    private let makePermissionsViewModel: @MainActor () -> PermissionsViewModel?
+
+    public init(settings: Binding<AppSettings>,
+                makeLogsViewModel: @escaping @MainActor () -> LogsViewModel? = { nil },
+                makePermissionsViewModel: @escaping @MainActor () -> PermissionsViewModel? = { nil }) {
         self._settings = settings
+        self.makeLogsViewModel = makeLogsViewModel
+        self.makePermissionsViewModel = makePermissionsViewModel
     }
 
     public var body: some View {
@@ -62,17 +87,25 @@ public struct SettingsView: View {
                 Label(section.title, systemImage: section.systemImage)
                     .tag(section)
             }
-            .navigationSplitViewColumnWidth(min: 170, ideal: 190, max: 220)
+            // Pin the sidebar to a single width (min == ideal == max). A min..max range let the
+            // split view reflow the sidebar when a detail pane (e.g. Logs, with fixed-size toolbar
+            // pickers) demanded more width, so switching tabs visibly resized the left panel. A fixed
+            // width keeps it identical for every section.
+            .navigationSplitViewColumnWidth(SettingsLayout.sidebarWidth)
         } detail: {
             detail(for: selectedSection)
                 .formStyle(.grouped)   // grouped-box look for every section (ux #11)
                 .navigationTitle(selectedSection.title)
         }
-        .frame(minWidth: 680, idealWidth: 720, maxWidth: 820,
-               minHeight: 460, idealHeight: 480, maxHeight: 700)
+        .frame(minWidth: SettingsLayout.windowMinWidth,
+               idealWidth: SettingsLayout.windowIdealWidth,
+               maxWidth: SettingsLayout.windowMaxWidth,
+               minHeight: SettingsLayout.windowMinHeight,
+               idealHeight: SettingsLayout.windowIdealHeight,
+               maxHeight: SettingsLayout.windowMaxHeight)
     }
 
-    @ViewBuilder
+    @MainActor @ViewBuilder
     private func detail(for section: SettingsSection) -> some View {
         switch section {
         case .general:  GeneralTab(settings: $settings)
@@ -81,6 +114,18 @@ public struct SettingsView: View {
         case .security: SecurityTab(settings: $settings)
         case .sync:     SyncTab(settings: $settings)
         case .keyboard: KeyboardTab()
+        case .permissions:
+            if let viewModel = makePermissionsViewModel() {
+                PermissionsTab(settings: $settings, viewModel: viewModel)
+            } else {
+                ContentUnavailableView("Permissions unavailable", systemImage: "checkmark.shield")
+            }
+        case .logs:
+            if let viewModel = makeLogsViewModel() {
+                LogsTab(viewModel: viewModel)
+            } else {
+                ContentUnavailableView("Logs unavailable", systemImage: "list.bullet.rectangle")
+            }
         }
     }
 }
@@ -144,6 +189,20 @@ private struct GeneralTab: View {
                 Toggle("Launch CopyNest at login", isOn: $settings.launchAtLogin)
                 Toggle("Animate menu-bar icon on copy", isOn: $settings.captureAnimationEnabled)
             }
+            Section("Pulse for these categories") {
+                // The checked state reads set membership directly, so a greyed list still shows the
+                // user's choices (ui-14 decision 5). The pulse looks identical for every category;
+                // this only chooses WHICH categories pulse. The whole section greys when the master
+                // is off.
+                ForEach(CaptureAnimationCategoryList.categories, id: \.self) { type in
+                    Toggle(CaptureAnimationCategoryList.settingsLabel(for: type),
+                           isOn: categoryToggleBinding($settings, \.captureAnimationCategories, type))
+                }
+                Text("Unchecked categories still appear in history and update the count; they just don't pulse the icon.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            .disabled(!CaptureAnimationCategoryList.controlsEnabled(settings))
             Section("Updates") {
                 // Opt-OUT: ticked = don't auto-pop. Binds to the INVERSE of the stored
                 // preference, the same inversion the What's New window's checkbox uses, so
@@ -167,6 +226,14 @@ private struct GeneralTab: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
+            Section("Menu bar") {
+                Stepper(value: $settings.menuRecentItemCount, in: AppSettings.menuRecentItemRange) {
+                    Text("Recent items in menu: \(settings.menuRecentItemCount)")
+                }
+                Text("How many recent clips the menu-bar popover lists, newest first. 0 hides the list; use Open history for the rest.")
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
             Section {
                 Toggle("Show menu-bar icon", isOn: .constant(true))
                 Toggle("Start panel in search-focused mode", isOn: .constant(true))
@@ -182,32 +249,29 @@ private struct GeneralTab: View {
                     Text("Copy to clipboard, I'll press ⌘V").tag(false)
                 }
                 .pickerStyle(.radioGroup)
+                // ui-13 moved the Accessibility GRANT status to Settings ▸ Permissions (single home,
+                // no drift). General keeps only the auto-paste PREFERENCE + a pointer to it.
                 if settings.autoPasteEnabled {
-                    HStack {
-                        Image(systemName: AccessibilityPermission.isGranted ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
-                            .foregroundStyle(AccessibilityPermission.isGranted ? .green : .orange)
-                        Text(AccessibilityPermission.isGranted ? "Accessibility granted." : "Auto-paste requires the Accessibility permission.")
-                        Button("Open System Settings…") {
-                            if let url = URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility") {
-                                NSWorkspace.shared.open(url)
-                            }
-                        }
-                    }
-                    .font(.callout)
+                    Text("Auto-paste needs Accessibility. See Settings ▸ Permissions for its status.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
                 }
             }
         }
     }
 }
 
-private struct CaptureTab: View {
+// Internal (not file-private) so the pure `appDisplayName(forBundleID:lookup:)` fallback can be
+// unit-tested via @testable import; the SwiftUI body itself stays review-/live-verified.
+struct CaptureTab: View {
     @Binding var settings: AppSettings
 
     var body: some View {
         Form {
             Section("History size") {
                 Slider(value: Binding(get: { Double(settings.maxItems) }, set: { settings.maxItems = Int($0) }),
-                       in: 25...5000, step: 25)
+                       in: Double(AppSettings.maxItemsRange.lowerBound)...Double(AppSettings.maxItemsRange.upperBound),
+                       step: Double(AppSettings.maxItemsStep))
                 Text("\(settings.maxItems) items. Pinned items don't count toward this limit.")
                     .foregroundStyle(.secondary).font(.callout)
             }
@@ -246,19 +310,60 @@ private struct CaptureTab: View {
             }
 
             Section("Never capture from these apps") {
-                ForEach(Array(settings.deniedBundleIDs).sorted(), id: \.self) { bundle in
-                    HStack {
-                        Image(systemName: "key.fill").foregroundStyle(.orange)
-                        Text(bundle)
-                        Spacer()
-                        Button {
-                            settings.deniedBundleIDs.remove(bundle)
-                        } label: { Image(systemName: "minus.circle") }
-                            .buttonStyle(.borderless)
+                if settings.deniedBundleIDs.isEmpty {
+                    Text("No apps ignored yet. Add one to stop capturing anything copied from it. Password managers are usually added here.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                } else {
+                    ForEach(Array(settings.deniedBundleIDs).sorted(), id: \.self) { bundle in
+                        HStack {
+                            Image(systemName: "nosign").foregroundStyle(.orange)
+                            Text(Self.appDisplayName(forBundleID: bundle))
+                            Spacer()
+                            Button {
+                                settings.deniedBundleIDs.remove(bundle)
+                            } label: { Image(systemName: "minus.circle") }
+                                .buttonStyle(.borderless)
+                                .help("Stop ignoring \(Self.appDisplayName(forBundleID: bundle))")
+                        }
                     }
+                }
+                Button {
+                    addDeniedApp()
+                } label: {
+                    Label("Add app…", systemImage: "plus")
                 }
             }
         }
+    }
+
+    /// Pick an app to add to the deny list. Reads the chosen bundle's identifier (the key the capture
+    /// path matches on); a bundle with no identifier is ignored. The menu's per-row "Never capture
+    /// from X" is the other entry point; this is the Settings-side manual add the design calls for.
+    private func addDeniedApp() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.application]
+        panel.allowsMultipleSelection = false
+        panel.canChooseDirectories = false
+        panel.canChooseFiles = true
+        panel.directoryURL = URL(fileURLWithPath: "/Applications")
+        panel.prompt = "Add"
+        panel.message = "Choose an app CopyNest should never capture from."
+        guard panel.runModal() == .OK, let url = panel.url,
+              let bundleID = Bundle(url: url)?.bundleIdentifier else { return }
+        settings.deniedBundleIDs.insert(bundleID)
+    }
+
+    /// A friendly name for a denied bundle id when the app is installed, else the bundle id itself
+    /// (e.g. a default-list app the user hasn't installed). Metadata only; touches no clipboard data.
+    /// `lookup` is injectable so the fallback branch is unit-testable without NSWorkspace; the call
+    /// sites pass nothing and get the real resolver.
+    static func appDisplayName(
+        forBundleID bundleID: String,
+        lookup: (String) -> URL? = { NSWorkspace.shared.urlForApplication(withBundleIdentifier: $0) }
+    ) -> String {
+        guard let url = lookup(bundleID) else { return bundleID }
+        return FileManager.default.displayName(atPath: url.path)
     }
 }
 
@@ -278,13 +383,12 @@ private struct SecurityTab: View {
                 Toggle("Mask history while screen recording is active", isOn: $settings.maskWhileRecording)
             }
             Section("Per-category retention (TTL)") {
-                CategoryTTLRow(label: "Text", binding: ttlBinding(for: .text))
-                CategoryTTLRow(label: "Links", binding: ttlBinding(for: .link))
-                CategoryTTLRow(label: "Images", binding: ttlBinding(for: .image))
-                CategoryTTLRow(label: "Code", binding: ttlBinding(for: .code))
-                CategoryTTLRow(label: "Credentials", binding: ttlBinding(for: .credential))
-                CategoryTTLRow(label: "Personal Info", binding: ttlBinding(for: .personalInfo))
-                CategoryTTLRow(label: "Colors", binding: ttlBinding(for: .color))
+                // Labels routed through the shared ui-14 helper so the TTL list, the Sync list, and
+                // the animation checklist don't type the same names three times.
+                ForEach([PrimaryType.text, .link, .image, .code, .credential, .personalInfo, .color], id: \.self) { type in
+                    CategoryTTLRow(label: CaptureAnimationCategoryList.settingsLabel(for: type),
+                                   binding: ttlBinding(for: type))
+                }
             }
             HStack {
                 Button("Rotate encryption key…") {}
@@ -306,7 +410,7 @@ private struct CategoryTTLRow: View {
     @Binding var binding: TTLOption
     var body: some View {
         HStack {
-            Text(label).frame(width: 140, alignment: .leading)
+            Text(label).frame(width: SettingsLayout.ttlLabelColumnWidth, alignment: .leading)
             Picker("", selection: $binding) {
                 Text("60 seconds").tag(TTLOption.seconds(60))
                 Text("5 minutes").tag(TTLOption.minutes(5))
@@ -328,13 +432,8 @@ private struct SyncTab: View {
             Toggle("Sync via iCloud (end-to-end encrypted)", isOn: $settings.syncEnabled)
             Section("Categories to sync") {
                 ForEach(PrimaryType.allCases, id: \.self) { type in
-                    Toggle(type.rawValue.capitalized, isOn: Binding(
-                        get: { settings.syncedCategories.contains(type) },
-                        set: { isOn in
-                            if isOn { settings.syncedCategories.insert(type) }
-                            else { settings.syncedCategories.remove(type) }
-                        }
-                    ))
+                    Toggle(CaptureAnimationCategoryList.settingsLabel(for: type),
+                           isOn: categoryToggleBinding($settings, \.syncedCategories, type))
                 }
             }
         }
@@ -346,11 +445,11 @@ private struct KeyboardTab: View {
         Form {
             Section("Global shortcuts") {
                 HStack {
-                    Text("Open history panel").frame(width: 200, alignment: .leading)
+                    Text("Open history panel").frame(width: SettingsLayout.shortcutLabelColumnWidth, alignment: .leading)
                     KeyboardShortcuts.Recorder(for: .showHistory)
                 }
                 HStack {
-                    Text("Lock now (panic)").frame(width: 200, alignment: .leading)
+                    Text("Lock now (panic)").frame(width: SettingsLayout.shortcutLabelColumnWidth, alignment: .leading)
                     KeyboardShortcuts.Recorder(for: .panicLock)
                 }
                 LabeledRow("Toggle plain-text mode", value: "⌥⌘T")
@@ -368,6 +467,22 @@ private struct KeyboardTab: View {
             }
         }
     }
+}
+
+/// A `Binding<Bool>` over membership of `type` in one of AppSettings' `Set<PrimaryType>` fields, so
+/// the animation checklist and the sync checklist share the insert/remove boilerplate (ui-14).
+private func categoryToggleBinding(
+    _ settings: Binding<AppSettings>,
+    _ keyPath: WritableKeyPath<AppSettings, Set<PrimaryType>>,
+    _ type: PrimaryType
+) -> Binding<Bool> {
+    Binding(
+        get: { settings.wrappedValue[keyPath: keyPath].contains(type) },
+        set: { isOn in
+            if isOn { settings.wrappedValue[keyPath: keyPath].insert(type) }
+            else { settings.wrappedValue[keyPath: keyPath].remove(type) }
+        }
+    )
 }
 
 private struct LabeledRow: View {

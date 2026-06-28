@@ -28,7 +28,9 @@ lives in [`../feature-implementation.md`](../feature-implementation.md),
 | 11 | [Secure Enclave key wrap](feature-11-secure-enclave-key-wrap.md) | Done (ECIES wrap + sw fallback; permanent-SE-key verified manually in the signed .app) | none |
 | 12 | [CloudKit E2EE sync](feature-12-cloudkit-sync.md) | Stub | provisioning |
 | 13 | [iOS companion](feature-13-ios-companion.md) | Planned | F12 |
-| 14 | [Move to Secure reclassify](feature-14-move-to-secure-reclassify.md) | Planned | none |
+| 14 | [Move to Secure reclassify](feature-14-move-to-secure-reclassify.md) | Done (2026-06-28; in-place reclassify to credential, no re-encrypt, one-way, search-index drop; engine only, inline UI is ui-17) | none |
+| 15 | [Generic notice engine (actions as data)](feature-15-notice-engine.md) | Done (2026-06-27; engine + 4-state lifecycle + onLog seam; rendering is ui-18) | none |
+| 16 | [Notice + app log store](feature-16-notice-log-store.md) | Done (2026-06-27; app_log table, build-keyed retention, onLog + AppLog instrumentation; metadata only) | F15 |
 
 ## UI track
 
@@ -46,11 +48,13 @@ lives in [`../feature-implementation.md`](../feature-implementation.md),
 | 10 | [Update notes](ui-10-update-notes.md) | Done (window form; popover/banner deferred; user live pass pending) | U8 |
 | 11 | [Custom About + Acknowledgements](ui-11-about-window.md) | Done (placeholder Website/Source URLs are TODO(ship); user live pass pending) | U8, U10 |
 | 12 | [User notifications](ui-12-user-notifications.md) | Planned (advisory size-cap skip + permission folder-access; popover + panel banner) | U8 |
-| 13 | [Permissions settings](ui-13-permissions-settings.md) | Planned (consolidated grant/revoke section; status + System Settings deep-links) | U1, U9, U12 |
-| 14 | [Capture-animation by category](ui-14-capture-animation-by-category.md) | Planned (per-`PrimaryType` icon-pulse toggles under the master animation switch) | U1, U8 |
-| 15 | [Defer first-launch permission prompts](ui-15-defer-launch-permission-prompts.md) | Planned (start dormant, notify instead of prompting; defer SR detector + gate clipboard reads on consent) | U12, U13 |
-| 16 | [Screenshot capture toggle in popover](ui-16-screenshot-capture-toggle.md) | Planned | U8 |
-| 17 | [Inline Move to Secure + filter follow](ui-17-inline-move-to-secure.md) | Planned | U3, U7, F14 |
+| 13 | [Permissions settings](ui-13-permissions-settings.md) | Done* (2026-06-27; consolidated pane, 4 groups, live status + System Settings deep-links, headless PermissionsViewModel; live pass pending) | U1, U9, U12 |
+| 14 | [Capture-animation by category](ui-14-capture-animation-by-category.md) | Done* (2026-06-28; per-`PrimaryType` toggles under the master switch, same-visual rule, escalated-type seam; default all-on; live pass pending) | U1, U8 |
+| 15 | [Defer first-launch permission prompts](ui-15-defer-launch-permission-prompts.md) | Done* (2026-06-28; no TCC dialog at launch — SR detector preflights + starts on panel open, clipboard reads gated on consent; OnboardingView removed; live pass pending) | U12, U13 |
+| 16 | [Screenshot capture toggle in popover](ui-16-screenshot-capture-toggle.md) | Done* (2026-06-28; popover switch over the shipped screenshotAutoCaptureEnabled, refreshed per open; live pass pending) | U8 |
+| 17 | [Inline Move to Secure + filter follow](ui-17-inline-move-to-secure.md) | Done* (2026-06-28; inline shield + menu entry gated to non-secret rows, Secrets-filter follow; thin layer over F14, no store/crypto path; live pass pending) | U3, U7, F14 |
+| 18 | [Notice rendering across surfaces](ui-18-notice-rendering.md) | Done* (2026-06-27; data-driven buttons, per-notice dispatch, slice→surface routing, click→popover; live pass pending) | F15, U8 |
+| 19 | [Settings ▸ Logs section](ui-19-settings-logs.md) | Planned (notice rebuild; metadata-only audit view) | F16, U9 |
 
 ## Fix track (inserted)
 
@@ -59,3 +63,15 @@ lives in [`../feature-implementation.md`](../feature-implementation.md),
 | 7.6 | [Panel show / hotkey / paste / capture](fix-01-panel-show-paste-capture.md) | Implemented (user live pass pending) | U6, I2 |
 | 7.7 | [TTL enforcement / recording mask / doc sync](fix-02-expiry-mask-doc-sync.md) | Implemented (user live pass of the mask pending) | none |
 | 7.8 | [Expired-row UX in open panel + purge logging](fix-03-expired-row-ux.md) | Done | fix-02 |
+| 36 | [Launch perms / screen-capture grant / reentrancy](fix-04-launch-perms-grant-reentrancy.md) | Done (8acef59; reviewed SHIP) | ui-15, ui-13, ui-16, F15/F16, extra-04 |
+| 37 | [Menu-bar + Settings UI corrections](fix-05-menubar-settings-ui-corrections.md) | Done (fad1a5f; reviewed approve) | fix-04, U8/U16, U9, U19, U7 |
+| 38 | [Notice resolution on a disable action](fix-06-notice-resolution-on-disable.md) | Done (d2e4694; test-first, reviewed SHIP) | fix-04, F15, F16, U19 |
+| 39 | [Deterministic LogStore ordering (rowid tiebreak)](fix-07-logstore-deterministic-order.md) | Next (surfaced by the fix-06 review) | fix-06, F16, U19 |
+
+**Issues-fix batch (2026-06-28).** `fix-04`/`fix-05`/`fix-06` cover the ten "Issues
+fix details" items in the owner's notes (all ten now fixed). A concurrent review
+agent implemented nine of them (1,2,3,5,6,7,8,9,10) plus three extra bugs directly in the
+working tree; `fix-04`/`fix-05` adopted, reviewed, and committed that batch in focused
+commits; `fix-06` added the one behaviour the agent did not touch (item 4a: disable notice
+actions emit `.resolved` so the Logs pill updates). `fix-07` is a rare ordering residual the
+fix-06 review surfaced, not one of the original ten. See PROGRESS.md.

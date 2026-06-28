@@ -112,7 +112,7 @@ final class MenuBarIconStateTests: XCTestCase {
         }
     }
 
-    // 9b. The capturing transient must look clearly different from idle — the ui-12 fix for a
+    // 9b. The capturing transient must look clearly different from idle, the ui-12 fix for a
     // 150 ms corner dot nobody noticed. It swaps to the filled clipboard (still a clipboard
     // glyph) and keeps the green badge, so a copy is visible.
     func testCapturingIsVisiblyDistinctFromIdle() {
@@ -120,6 +120,19 @@ final class MenuBarIconStateTests: XCTestCase {
         XCTAssertTrue(MenuBarIconState.capturing.symbol.base.hasPrefix("doc.on.clipboard"))
         XCTAssertNil(MenuBarIconState.idle.symbol.badge)
         XCTAssertEqual(MenuBarIconState.capturing.symbol.badge?.tint, .capturing)
+    }
+
+    // 5 (ui-14 SECURITY): the capturing pulse is ONE fixed visual for every category. ui-14 gates
+    // only WHETHER it fires, never HOW it looks; the captured category is consumed by the
+    // AppDelegate gate (shouldAnimateCapture) and never reaches MenuBarIconState, so a per-category
+    // pulse (e.g. a distinct "credential captured" badge a shoulder-surfer could read) is
+    // structurally impossible. `MenuBarIconState.capturing` takes no category input. Pinning the
+    // exact base + badge here means changing the capturing visual must consciously update this test.
+    func testCapturingVisualIsFixedAndCarriesNoCategory() {
+        let (base, badge) = MenuBarIconState.capturing.symbol
+        XCTAssertEqual(base, "doc.on.clipboard.fill")
+        XCTAssertEqual(badge, BadgeSpec(symbol: "circle.fill", corner: .topTrailing, tint: .capturing),
+                       "the capturing pulse is one fixed glyph+badge, identical for every category")
     }
 
     // MARK: - ui-12 notice badges + precedence
@@ -172,6 +185,24 @@ final class MenuBarIconStateTests: XCTestCase {
             MenuBarIconState.resolve(paused: false, locked: false, capturing: false,
                                      syncBusy: false, updateAvailable: true, notice: .advisory),
             .noticeAdvisory, "but an advisory outranks the update sparkle")
+    }
+
+    // Test 27 (feature-15): the icon reads whatever notice SEVERITY it is handed; that the source
+    // is now the Active slice only is proven at the center/decision level (tests 11/12/18). Here we
+    // just pin that resolve maps an Active severity to the right badge state and nil to none.
+    func testIconStateReadsActiveSeverity() {
+        XCTAssertEqual(
+            MenuBarIconState.resolve(paused: false, locked: false, capturing: false,
+                                     syncBusy: false, updateAvailable: false, notice: .advisory),
+            .noticeAdvisory)
+        XCTAssertEqual(
+            MenuBarIconState.resolve(paused: false, locked: false, capturing: false,
+                                     syncBusy: false, updateAvailable: false, notice: .permission),
+            .noticePermission)
+        XCTAssertEqual(
+            MenuBarIconState.resolve(paused: false, locked: false, capturing: false,
+                                     syncBusy: false, updateAvailable: false, notice: nil),
+            .idle, "no active notice -> no notice badge")
     }
 
     // No notice -> the notice never changes the prior resolution (back-compat default).

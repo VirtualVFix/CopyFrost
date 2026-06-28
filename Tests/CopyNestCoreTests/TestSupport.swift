@@ -49,9 +49,34 @@ final class FailureRecorder: @unchecked Sendable {
     var last: CaptureCoordinator.CaptureFailure? { failures.last }
 }
 
-/// Thread-safe counter for the `@Sendable` `CaptureCoordinator.onCapture` callback (a
-/// committed capture: fresh insert or dedup-bump). Same box pattern as `SkipRecorder`.
+/// Thread-safe recorder for the `@Sendable` `CaptureCoordinator.onCapture` callback (a
+/// committed capture: fresh insert or dedup-bump). Records the carried committed `PrimaryType`
+/// (ui-14: metadata only, never content) and keeps `commits` (the count) for the existing
+/// fire-once assertions. Same box pattern as `SkipRecorder`.
 final class CaptureRecorder: @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [PrimaryType] = []
+
+    func record(_ category: PrimaryType) {
+        lock.lock()
+        defer { lock.unlock() }
+        storage.append(category)
+    }
+
+    var categories: [PrimaryType] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    var commits: Int { categories.count }
+
+    var last: PrimaryType? { categories.last }
+}
+
+/// Thread-safe counter for the `@Sendable` `CaptureCoordinator.onClipboardAccessResolved` callback
+/// (ui-15: the .ask-blocked -> usable flip). Same box pattern as `CaptureRecorder`.
+final class ResolveRecorder: @unchecked Sendable {
     private let lock = NSLock()
     private var count = 0
 
@@ -61,7 +86,7 @@ final class CaptureRecorder: @unchecked Sendable {
         count += 1
     }
 
-    var commits: Int {
+    var resolves: Int {
         lock.lock()
         defer { lock.unlock() }
         return count
@@ -105,6 +130,29 @@ final class FolderIDRecorder: @unchecked Sendable {
         defer { lock.unlock() }
         return storage
     }
+}
+
+/// Thread-safe recording spy for the `@Sendable` `AppLogging` seam (feature-16). Captures the
+/// metadata-only `LogEntry` each call produces so a test can assert the SHAPE of an app-action line
+/// and prove no clipboard content leaked. Stamps `source: .app` like the production `AppLog`.
+final class RecordingAppLog: AppLogging, @unchecked Sendable {
+    private let lock = NSLock()
+    private var storage: [LogEntry] = []
+
+    func log(_ level: LogLevel, category: String, _ message: String) {
+        lock.lock()
+        defer { lock.unlock() }
+        storage.append(LogEntry(timestamp: Date(), level: level, category: category, source: .app, message: message))
+    }
+
+    var entries: [LogEntry] {
+        lock.lock()
+        defer { lock.unlock() }
+        return storage
+    }
+
+    var messages: [String] { entries.map(\.message) }
+    var last: LogEntry? { entries.last }
 }
 
 /// A byte buffer that begins with the PNG magic header, used wherever a capture/OCR test

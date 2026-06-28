@@ -23,11 +23,16 @@ public enum NoticeKind: String, Codable, CaseIterable, Sendable {
     case clipboardCaptureFailed
     /// A watched screenshot folder can no longer be read (stale/denied bookmark). Action-needed.
     case watchedFolderAccessLost
+    /// Per-app pasteboard access is still `.ask` (15.4+), so capture is deferred until granted (ui-15).
+    case clipboardAccessNeeded
+    /// The recording mask wants Screen Recording, but the preflight is denied (ui-15).
+    case screenRecordingNeeded
 
     public var severity: NoticeSeverity {
         switch self {
         case .oversizedImageSkipped: return .advisory
-        case .clipboardCaptureFailed, .watchedFolderAccessLost: return .permission
+        case .clipboardCaptureFailed, .watchedFolderAccessLost,
+             .clipboardAccessNeeded, .screenRecordingNeeded: return .permission
         }
     }
 
@@ -45,6 +50,13 @@ public enum CaptureFailureReason: String, Codable, Sendable {
     case unreadable
 }
 
+/// Which not-yet-granted capability a permission notice is about (ui-15). A content-free tag: the
+/// notice's `title`/`message` are computed from it, and it carries no folder id, bytes, or content.
+public enum PermissionCapability: String, Codable, Sendable, Equatable {
+    case clipboard
+    case screenRecording
+}
+
 /// A user-facing notice. Carries METADATA ONLY, by construction: there is no clipboard-content
 /// field, and `title`/`message` are computed from the metadata. A notice must never embed copied
 /// text, an image, or a preview, and its strings must never be logged with content.
@@ -60,6 +72,8 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
         case oversizedImage(limitBytes: Int, sourceApp: String?)
         case captureFailed(reason: CaptureFailureReason, sourceApp: String?)
         case watchedFolderAccessLost(folderID: UUID, folderDisplayName: String)
+        /// ui-15: a not-yet-granted capability. Metadata only: no id, no bytes, no content.
+        case permissionNeeded(capability: PermissionCapability)
     }
 
     public init(kind: NoticeKind, detail: Detail, count: Int = 1) {
@@ -69,6 +83,59 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
     }
 
     public var severity: NoticeSeverity { kind.severity }
+
+    /// The ordered affirmative buttons for this notice, as data, computed from kind + detail.
+    /// `.later` (snooze) is appended to EVERY notice. The ✕ close (`.dismiss`) is NOT here: it is
+    /// universal chrome the surface renders separately. Titles are metadata only (the folder
+    /// display name, never content). This is the data that replaces NoticeActionButtons' per-kind
+    /// switch; adding a NoticeKind needs only an entry here, no view edit (ui-18 just loops over it).
+    public var actions: [NoticeActionDescriptor] {
+        var list: [NoticeActionDescriptor]
+        switch detail {
+        case .oversizedImage:
+            list = [
+                .init(id: .raiseLimit, title: "Raise limit", role: .primary),
+                .init(id: .disableCapture, title: "Disable capture", role: .standard),
+                .init(id: .suppressAdvisory, title: "Don't show again", role: .destructive),
+            ]
+        case .captureFailed(let reason, _):
+            switch reason {
+            case .unreadable:
+                // "Disable capture" is the only remedy for an unreadable image -> primary.
+                list = [.init(id: .disableCapture, title: "Disable capture", role: .primary)]
+            case .storeWrite:
+                // A store-write failure (disk full / crypto) has no image-only remedy: Later + the
+                // ✕ chrome are the only moves.
+                list = []
+            }
+        case .watchedFolderAccessLost(_, let folderDisplayName):
+            list = [
+                .init(id: .grantFolderAccess, title: "Grant Access…", role: .primary),
+                // The folder display name is interpolated from detail metadata, never content.
+                .init(id: .stopWatchingFolder, title: "Stop watching \(folderDisplayName)", role: .standard),
+                .init(id: .disableFolderWatching, title: "Turn off folder watching", role: .destructive),
+            ]
+        case .permissionNeeded(let capability):
+            switch capability {
+            case .clipboard:
+                list = [
+                    .init(id: .grantClipboardAccess, title: "Grant access…", role: .primary),
+                    .init(id: .reviewPermissions, title: "Review permissions…", role: .standard),
+                ]
+            case .screenRecording:
+                // Primary action triggers the in-process grant (CGRequestScreenCaptureAccess shows the
+                // system prompt + registers the app), falling back to the System Settings deep-link if
+                // the prompt can't grant. The action id stays `.openScreenRecordingSettings` (its
+                // on-disk log token), but the behavior is now "grant, then settings" (see AppDelegate).
+                list = [
+                    .init(id: .openScreenRecordingSettings, title: "Grant access…", role: .primary),
+                    .init(id: .reviewPermissions, title: "Review permissions…", role: .standard),
+                ]
+            }
+        }
+        list.append(.init(id: .later, title: "Later", role: .cancel))
+        return list
+    }
 
     /// Stable dedupe identity: one advisory per kind, one permission per folder, one capture
     /// failure overall. `NoticeCenter` keys live notices on this.
@@ -100,6 +167,11 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             }
         case .watchedFolderAccessLost:
             return "Folder access needed"
+        case .permissionNeeded(let capability):
+            switch capability {
+            case .clipboard:       return "Clipboard access needed"
+            case .screenRecording: return "Recording mask needs permission"
+            }
         }
     }
 
@@ -116,6 +188,13 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             }
         case .watchedFolderAccessLost(_, let folderDisplayName):
             return "CopyNest can't read \(folderDisplayName), so new screenshots there aren't captured."
+        case .permissionNeeded(let capability):
+            switch capability {
+            case .clipboard:
+                return "CopyNest reads your clipboard to save what you copy. macOS hasn't been told to allow that yet. Grant access to start capturing."
+            case .screenRecording:
+                return "CopyNest masks your history while your screen is recorded, which needs Screen Recording permission to detect a recording. The panel is hidden from capture either way."
+            }
         }
     }
 
@@ -139,6 +218,14 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
     public static func watchedFolderAccessLost(folderID: UUID, folderDisplayName: String) -> UserNotice {
         UserNotice(kind: .watchedFolderAccessLost,
                    detail: .watchedFolderAccessLost(folderID: folderID, folderDisplayName: folderDisplayName))
+    }
+
+    public static func clipboardAccessNeeded() -> UserNotice {
+        UserNotice(kind: .clipboardAccessNeeded, detail: .permissionNeeded(capability: .clipboard))
+    }
+
+    public static func screenRecordingNeeded() -> UserNotice {
+        UserNotice(kind: .screenRecordingNeeded, detail: .permissionNeeded(capability: .screenRecording))
     }
 
     private static func formatBytes(_ bytes: Int) -> String {

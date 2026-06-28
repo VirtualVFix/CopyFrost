@@ -142,16 +142,38 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.load().suppressedNotices, [], "a pre-feature blob loads nothing muted")
     }
 
-    // Fix #3 + #8: a fresh install (no stored blob -> `.default`) watches Desktop and animates
-    // captures. The seeded Desktop entry carries no bookmark yet (granted on first use).
-    func testFreshDefaultWatchesDesktopAndAnimatesCapture() {
+    // ui-14, test 10: a subset of animated categories round-trips through the store.
+    func testCaptureAnimationCategoriesRoundTrip() {
+        let (store, _, _) = makeStore()
+        var s = AppSettings.default
+        s.captureAnimationCategories.remove(.credential)
+        s.captureAnimationCategories.remove(.personalInfo)
+        store.save(s)
+        XCTAssertEqual(store.load().captureAnimationCategories, s.captureAnimationCategories)
+        XCTAssertFalse(store.load().captureAnimationCategories.contains(.credential))
+    }
+
+    // ui-14, test 6 (SECURITY/back-compat): a pre-feature blob (no captureAnimationCategories key)
+    // loads with EVERY category animating, so an upgrade keeps pulsing for everything, byte-for-byte
+    // today's master-on behavior. A field that defaulted to empty on absence would silently stop
+    // pulsing for an existing user.
+    func testCaptureAnimationCategoriesBackCompatLoadsAllOn() {
+        let (store, defaults, key) = makeStore()
+        defaults.set(Data(#"{"maxItems": 25}"#.utf8), forKey: key)
+        XCTAssertEqual(store.load().captureAnimationCategories, Set(PrimaryType.allCases),
+                       "a pre-feature blob loads every category animating (no silent behavior change)")
+    }
+
+    // Bug A / consent-first: a fresh install must NOT watch any folder, so launch never probes a
+    // TCC-protected directory (~/Desktop) and never trips a folder permission prompt. Folder-watch
+    // is opt-in (like launch-at-login): the user enables it and picks the folder in Settings ▸
+    // Capture. Clipboard image capture stays opt-out (no permission needed); animation stays on.
+    func testFreshDefaultHasFolderWatchOff() {
         let d = AppSettings.default
-        XCTAssertTrue(d.screenshotAutoCaptureEnabled, "screenshot folder-watch ships on for fresh installs")
+        XCTAssertFalse(d.screenshotAutoCaptureEnabled, "folder-watch is opt-in; a fresh install watches nothing")
+        XCTAssertTrue(d.watchedFolders.isEmpty, "no seeded folder, so launch probes nothing")
         XCTAssertTrue(d.captureAnimationEnabled)
-        XCTAssertEqual(d.watchedFolders.count, 1)
-        XCTAssertEqual(d.watchedFolders.first?.isDefault, true)
-        XCTAssertEqual(d.watchedFolders.first?.displayName, "Desktop")
-        XCTAssertNil(d.watchedFolders.first?.bookmarkData, "the seeded default has no bookmark until granted")
+        XCTAssertTrue(d.captureClipboardImages, "clipboard image capture stays opt-out (no permission needed)")
     }
 
     // Upgrade safety: an existing blob that predates the screenshot fields must NOT have

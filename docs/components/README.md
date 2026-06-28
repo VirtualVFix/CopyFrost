@@ -1,0 +1,45 @@
+# CopyNest component docs
+#copynest/index #overview
+
+Per-component architecture docs for CopyNest, one doc per `Sources/` component. Each covers
+the component's purpose, its key types, the data flow, the security invariants it upholds,
+its public seams, and the plans and tests that own it. The two big docs stay the overview:
+[[design]] for architecture / security / storage / platform, and [[ui-design]] for the UI
+spec. These component docs are the detail.
+
+## Components
+
+> [[notifications-arch]]: the notice engine (actions as data, the Active/Snoozed/Closed/Resolved lifecycle, the slices + Active-only badge, the onLog seam) and the ui-18 cross-surface rendering (the data-driven button loop, slice→surface routing, click→popover)
+> [[logging-arch]]: the metadata-only activity log store (feature-16) and the Settings ▸ Logs Timeline view (ui-19): the `app_log` table + v3 migration, build-keyed retention + level-floor-at-write, the AppLog shim + onLog ingress, the no-content invariant, and the `LogsViewModel`/`LogsTab` read surface (noticeID grouping, the four-state pill, the ui-18 action loop + `actionState` overlay)
+> [[ui-settings-arch]]: the Settings sidebar shell (`SettingsSection` enum + the `selectionDefaultsKey` deep-link seam), the Permissions pane (ui-13): the headless `PermissionsViewModel` (probes → published → pure section builders), the four permission groups and who controls each grant, the status-pip map, and the two metadata-only log lines; plus the ui-14 capture-animation category checklist (the `shouldAnimateCapture` predicate, the `onCapture` escalated-type seam, and the same-visual security rule)
+> [[permission-deferral-arch]]: the ui-15 no-launch-prompt flow: the `.accessUndecided` clipboard defer gate in `CaptureCoordinator`, the `ScreenRecordingDetector` preflight seam that moves the detector off the launch path to first panel open, the two never-suppressible `.permission` notice kinds, and the notice → deep-link → resolve loop
+> [[move-to-secure-arch]]: the feature-14 in-place reclassify (Move to Secure): the VM intent → `onMoveToSecure` closure → AppDelegate → `ClipStore.reclassifyAsCredential` seam, the no-re-encrypt rationale (AAD/HMAC/keyID byte-identical), the search-index drop, the credential-TTL recompute, the one-way guard, and the one metadata-only `security` log line (ui-17 is the UI consumer)
+
+---
+*Generated: 2026-06-27*
+*Based: docs/components/notifications-arch.md, the copynest-docs skill component taxonomy*
+*Prompt: Create the components index alongside the feature-15 notice-engine component doc.*
+
+*Updated: 2026-06-27*
+*Based: docs/components/logging-arch.md (feature-16 activity log store)*
+*Prompt: Add the logging-arch component doc to the index.*
+
+*Updated: 2026-06-27*
+*Based: docs/components/logging-arch.md (ui-19 Settings ▸ Logs view shipped)*
+*Prompt: Note the ui-19 Logs view now covered in logging-arch.*
+
+*Updated: 2026-06-27*
+*Based: docs/components/ui-settings-arch.md (ui-13 Settings ▸ Permissions pane shipped)*
+*Prompt: Add the ui-settings-arch component doc (Settings shell + Permissions pane) to the index.*
+
+*Updated: 2026-06-28*
+*Based: docs/components/permission-deferral-arch.md (ui-15 defer first-launch permission prompts shipped)*
+*Prompt: Add the permission-deferral-arch component doc to the index.*
+
+*Updated: 2026-06-28*
+*Based: docs/components/move-to-secure-arch.md (feature-14 Move to Secure reclassify shipped)*
+*Prompt: Add the move-to-secure-arch component doc to the index.*
+
+*Updated: 2026-06-28*
+*Based: docs/components/ui-settings-arch.md (ui-14 capture-animation by category shipped)*
+*Prompt: Note the ui-14 capture-animation category checklist now covered in ui-settings-arch.*

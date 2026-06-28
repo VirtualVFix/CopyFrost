@@ -42,6 +42,12 @@ public struct AppSettings: Codable, Hashable, Sendable {
     /// Whether the menu-bar icon plays a brief pulse when a clip is captured. Default on;
     /// the user can mute it. Only the animation is gated; the count + open panel still update.
     public var captureAnimationEnabled: Bool
+    /// Which captured categories make the menu-bar icon pulse, when `captureAnimationEnabled` is on
+    /// (ui-14). Default = every PrimaryType, so the master toggle alone behaves exactly as before. A
+    /// muted category (removed from the set) stops the pulse for that kind only; the header count and
+    /// the open panel still update for it. Metadata only: the gate sees the clip's category, never its
+    /// content. A Set, not nine Bools, mirroring `syncedCategories`.
+    public var captureAnimationCategories: Set<PrimaryType>
 
     // Capture-pipeline behavior (feature-09). Opt-in: recognize the text inside
     // newly captured images so search can find them. Default false; see `.default`.
@@ -58,6 +64,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
     // until the current notes are viewed regardless of this flag. Default true; see `.default`.
     public var showUpdateNotesOnLaunch: Bool
 
+    // Menu bar: how many recent clips the menu-bar popover lists (click-to-paste). A user setting
+    // (General ▸ Menu bar), not a build constant. Range 0...25: 0 hides the recent list, 25 is the
+    // floor of `maxItems`. Default 5; clamped on decode so a stale/hand-edited blob can't exceed it.
+    public var menuRecentItemCount: Int
+
     public static let defaultDeniedBundleIDs: Set<String> = [
         "com.agilebits.onepassword7",
         "com.agilebits.onepassword-osx-helper",
@@ -66,6 +77,13 @@ public struct AppSettings: Codable, Hashable, Sendable {
         "org.keepassxc.keepassxc",
         "com.apple.Passwords"
     ]
+
+    /// Allowed ranges/steps for the numeric settings, defined once and shared by the decode clamps
+    /// (this file) and the Settings controls (SettingsView), so a bound can't drift between them.
+    /// These are value bounds; the Settings window's LAYOUT dimensions live in `SettingsLayout`.
+    public static let maxItemsRange: ClosedRange<Int> = 25...5000
+    public static let maxItemsStep: Int = 25
+    public static let menuRecentItemRange: ClosedRange<Int> = 0...25
 
     public init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
@@ -85,9 +103,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.pollingIdleHz = try c.decodeIfPresent(Double.self, forKey: .pollingIdleHz) ?? fallback.pollingIdleHz
         self.pollingBoostHz = try c.decodeIfPresent(Double.self, forKey: .pollingBoostHz) ?? fallback.pollingBoostHz
         self.pollingBoostSeconds = try c.decodeIfPresent(TimeInterval.self, forKey: .pollingBoostSeconds) ?? fallback.pollingBoostSeconds
-        // Conservative on absence, deliberately NOT `.default` (which now ships Desktop-on for
-        // fresh installs): an upgrading user whose blob predates these fields must not have
-        // screenshot folder-watch silently switched on. Fresh installs get `.default` (no decode).
+        // Folder-watch is opt-in and off on absence, matching `.default`: an upgrading user whose
+        // blob predates these fields must not have screenshot folder-watch silently switched on,
+        // and a fresh install watches nothing either (consent-first; the user enables it explicitly).
         self.screenshotAutoCaptureEnabled = try c.decodeIfPresent(Bool.self, forKey: .screenshotAutoCaptureEnabled) ?? false
         self.watchedFolders = try c.decodeIfPresent([WatchedFolder].self, forKey: .watchedFolders) ?? []
         self.captureClipboardImages = try c.decodeIfPresent(Bool.self, forKey: .captureClipboardImages) ?? fallback.captureClipboardImages
@@ -99,9 +117,17 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.quickStripMode = try c.decodeIfPresent(Bool.self, forKey: .quickStripMode) ?? fallback.quickStripMode
         self.pasteOnSelect = try c.decodeIfPresent(Bool.self, forKey: .pasteOnSelect) ?? fallback.pasteOnSelect
         self.captureAnimationEnabled = try c.decodeIfPresent(Bool.self, forKey: .captureAnimationEnabled) ?? fallback.captureAnimationEnabled
+        // A pre-feature blob (no key) loads all nine, so the master-on default keeps pulsing for
+        // everything: byte-for-byte the old behavior (the syncedCategories/categoryTTLs precedent).
+        self.captureAnimationCategories = try c.decodeIfPresent(Set<PrimaryType>.self, forKey: .captureAnimationCategories) ?? fallback.captureAnimationCategories
         self.ocrImageText = try c.decodeIfPresent(Bool.self, forKey: .ocrImageText) ?? fallback.ocrImageText
         self.suppressedNotices = try c.decodeIfPresent(Set<String>.self, forKey: .suppressedNotices) ?? fallback.suppressedNotices
         self.showUpdateNotesOnLaunch = try c.decodeIfPresent(Bool.self, forKey: .showUpdateNotesOnLaunch) ?? fallback.showUpdateNotesOnLaunch
+        // Clamp to `menuRecentItemRange` on load: 0 hides the menu's recent list, 25 is the smallest
+        // history cap. A hand-edited or out-of-range blob is pulled back into range rather than trusted.
+        let decodedRecent = try c.decodeIfPresent(Int.self, forKey: .menuRecentItemCount) ?? fallback.menuRecentItemCount
+        self.menuRecentItemCount = min(Self.menuRecentItemRange.upperBound,
+                                       max(Self.menuRecentItemRange.lowerBound, decodedRecent))
     }
 
     public init(
@@ -131,9 +157,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
         quickStripMode: Bool = false,
         pasteOnSelect: Bool = false,
         captureAnimationEnabled: Bool = true,
+        captureAnimationCategories: Set<PrimaryType> = Set(PrimaryType.allCases),
         ocrImageText: Bool = false,
         suppressedNotices: Set<String> = [],
-        showUpdateNotesOnLaunch: Bool = true
+        showUpdateNotesOnLaunch: Bool = true,
+        menuRecentItemCount: Int = 5
     ) {
         self.maxItems = maxItems
         self.maxImageBytes = maxImageBytes
@@ -161,9 +189,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.quickStripMode = quickStripMode
         self.pasteOnSelect = pasteOnSelect
         self.captureAnimationEnabled = captureAnimationEnabled
+        self.captureAnimationCategories = captureAnimationCategories
         self.ocrImageText = ocrImageText
         self.suppressedNotices = suppressedNotices
         self.showUpdateNotesOnLaunch = showUpdateNotesOnLaunch
+        self.menuRecentItemCount = menuRecentItemCount
     }
 
     public static let `default` = AppSettings(
@@ -192,12 +222,13 @@ public struct AppSettings: Codable, Hashable, Sendable {
         pollingIdleHz: 1.0,
         pollingBoostHz: 4.0,
         pollingBoostSeconds: 5.0,
-        // Screenshot folder-watch ships on, watching Desktop (macOS's default screenshot
-        // location). The signed sandbox build needs a one-time Desktop grant; the unbundled
-        // build watches it immediately. A privacy-relevant default, consistent with
-        // captureClipboardImages being opt-out. Disable both here.
-        screenshotAutoCaptureEnabled: true,
-        watchedFolders: [.defaultDesktop],
+        // Folder-watch is OPT-IN (consent-first, CLAUDE.md §1/§6). A fresh install watches
+        // nothing, so launch never probes a TCC-protected directory (~/Desktop) and never trips
+        // a folder permission prompt at startup. The user enables it and picks the folder in
+        // Settings ▸ Capture, where the OS prompt at that moment is the expected consent gesture.
+        // (Clipboard image capture below stays opt-out: it needs no folder/permission grant.)
+        screenshotAutoCaptureEnabled: false,
+        watchedFolders: [],
         // Opt-out, not opt-in: clipboard screenshots are a core use case, so capture is on by
         // default. The user can disable it here or straight from an oversize/failure notice.
         captureClipboardImages: true,
@@ -211,6 +242,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         quickStripMode: false,
         pasteOnSelect: false,
         captureAnimationEnabled: true,
+        // Every category animates by default, so the master toggle alone behaves exactly as it
+        // did before ui-14; muting a category is an explicit opt-out.
+        captureAnimationCategories: Set(PrimaryType.allCases),
         // Consent-first and cost-aware: recognizing text in every image is extra work
         // and extra derived content; the user opts in (CLAUDE.md §6 concealed-by-default).
         ocrImageText: false,
@@ -218,8 +252,130 @@ public struct AppSettings: Codable, Hashable, Sendable {
         suppressedNotices: [],
         // The notes pop on an upgrade by default; opt out in General settings. Defaulting
         // to true on absence is safe (unlike a capture toggle): it only shows a changelog.
-        showUpdateNotesOnLaunch: true
+        showUpdateNotesOnLaunch: true,
+        // 5 recent clips in the menu by default; user-tunable 0...25 in General ▸ Menu bar.
+        menuRecentItemCount: 5
     )
+}
+
+public extension AppSettings {
+    /// The ui-14 pulse gate: pulse only when the master animation is on AND this category is animated.
+    /// Pure, so the menu-bar pulse decision is unit-tested without a status item. The master `&&` is
+    /// first, so a muted master silences every category regardless of the set (the single off switch).
+    func shouldAnimateCapture(for category: PrimaryType) -> Bool {
+        captureAnimationEnabled && captureAnimationCategories.contains(category)
+    }
+
+    /// The menu-bar "capture screenshots & images" master toggle (ui-16, bug G), as a pure decision so
+    /// it is unit-tested without an AppDelegate. If ANY capture is on (clipboard images OR folder-watch)
+    /// it clears both; otherwise it turns on only the permissionless clipboard-image path.
+    ///
+    /// SECURITY INVARIANT: the result's `screenshotAutoCaptureEnabled` is ALWAYS false. The popover
+    /// master can never silently arm folder-watch, which needs its own folder grant in Settings ▸
+    /// Capture; turning the master back on re-enables only the clipboard-image path.
+    func togglingScreenshotMaster() -> AppSettings {
+        var updated = self
+        let anyOn = captureClipboardImages || screenshotAutoCaptureEnabled
+        if anyOn {
+            updated.captureClipboardImages = false
+            updated.screenshotAutoCaptureEnabled = false
+        } else {
+            updated.captureClipboardImages = true
+        }
+        return updated
+    }
+
+    /// One metadata-only "Setting changed: …" line per field that differs from `old`. Pure, so the
+    /// feature-16 settings observer can emit it from the single `update(settings:)` choke point and
+    /// the "every field is covered" guard is a unit test. Settings hold no clipboard content, so
+    /// every line is metadata (field name + new value, deny-list/synced counts, folder names).
+    ///
+    /// `suppressedNotices` is deliberately NOT reported here: the suppress action is already recorded
+    /// through the notice trail, so emitting it again would double the entry.
+    func changeMessages(since old: AppSettings) -> [String] {
+        var messages: [String] = []
+        func note(_ message: String) { messages.append("Setting changed: \(message)") }
+        func bool(_ name: String, _ oldValue: Bool, _ newValue: Bool) {
+            if oldValue != newValue { note("\(name) \(newValue ? "on" : "off")") }
+        }
+
+        if old.maxItems != maxItems { note("History limit \(old.maxItems) to \(maxItems)") }
+        if old.maxImageBytes != maxImageBytes {
+            note("Image cap \(LogMessage.formatBytes(old.maxImageBytes)) to \(LogMessage.formatBytes(maxImageBytes))")
+        }
+        if old.maxInlineTextBytes != maxInlineTextBytes {
+            note("Text cap \(LogMessage.formatBytes(old.maxInlineTextBytes)) to \(LogMessage.formatBytes(maxInlineTextBytes))")
+        }
+        bool("Auto-paste", old.autoPasteEnabled, autoPasteEnabled)
+        bool("Touch ID on open", old.requireTouchIDOnOpen, requireTouchIDOnOpen)
+        bool("Touch ID for credentials", old.requireTouchIDForCredentials, requireTouchIDForCredentials)
+        bool("Mask while recording", old.maskWhileRecording, maskWhileRecording)
+        if old.idleLockSeconds != idleLockSeconds { note("Idle lock \(old.idleLockSeconds)s to \(idleLockSeconds)s") }
+
+        for type in PrimaryType.allCases where old.categoryTTLs[type] != categoryTTLs[type] {
+            note("\(type.rawValue) TTL \(Self.ttlDescription(old.categoryTTLs[type])) to \(Self.ttlDescription(categoryTTLs[type]))")
+        }
+
+        if old.deniedBundleIDs != deniedBundleIDs {
+            let added = deniedBundleIDs.subtracting(old.deniedBundleIDs).count
+            let removed = old.deniedBundleIDs.subtracting(deniedBundleIDs).count
+            note("Deny list +\(added) -\(removed)")
+        }
+        bool("Sync", old.syncEnabled, syncEnabled)
+        if old.syncedCategories != syncedCategories {
+            let added = syncedCategories.subtracting(old.syncedCategories).count
+            let removed = old.syncedCategories.subtracting(syncedCategories).count
+            note("Synced categories +\(added) -\(removed)")
+        }
+        if old.pollingIdleHz != pollingIdleHz { note("Idle polling \(old.pollingIdleHz) to \(pollingIdleHz) Hz") }
+        if old.pollingBoostHz != pollingBoostHz { note("Boost polling \(old.pollingBoostHz) to \(pollingBoostHz) Hz") }
+        if old.pollingBoostSeconds != pollingBoostSeconds { note("Boost window \(old.pollingBoostSeconds)s to \(pollingBoostSeconds)s") }
+        bool("Screenshot folder watch", old.screenshotAutoCaptureEnabled, screenshotAutoCaptureEnabled)
+
+        if old.watchedFolders != watchedFolders {
+            let oldIDs = Set(old.watchedFolders.map(\.id))
+            let newIDs = Set(watchedFolders.map(\.id))
+            for folder in watchedFolders where !oldIDs.contains(folder.id) {
+                note("Watched folder added \(folder.displayName)")
+            }
+            for folder in old.watchedFolders where !newIDs.contains(folder.id) {
+                note("Watched folder removed \(folder.displayName)")
+            }
+        }
+        bool("Clipboard image capture", old.captureClipboardImages, captureClipboardImages)
+        bool("Launch at login", old.launchAtLogin, launchAtLogin)
+        bool("Preview pane", old.previewPaneEnabled, previewPaneEnabled)
+        if old.rowDensity != rowDensity { note("Row density \(old.rowDensity.rawValue) to \(rowDensity.rawValue)") }
+        if old.typeIndicator != typeIndicator { note("Type indicator \(old.typeIndicator.rawValue) to \(typeIndicator.rawValue)") }
+        bool("Inline actions", old.inlineActions, inlineActions)
+        bool("Quick strip mode", old.quickStripMode, quickStripMode)
+        bool("Paste on select", old.pasteOnSelect, pasteOnSelect)
+        bool("Capture animation", old.captureAnimationEnabled, captureAnimationEnabled)
+        if old.captureAnimationCategories != captureAnimationCategories {
+            let added = captureAnimationCategories.subtracting(old.captureAnimationCategories).count
+            let removed = old.captureAnimationCategories.subtracting(captureAnimationCategories).count
+            note("Animated categories +\(added) -\(removed)")
+        }
+        bool("OCR image text", old.ocrImageText, ocrImageText)
+        bool("Show update notes on launch", old.showUpdateNotesOnLaunch, showUpdateNotesOnLaunch)
+        if old.menuRecentItemCount != menuRecentItemCount {
+            note("Menu recent items \(old.menuRecentItemCount) to \(menuRecentItemCount)")
+        }
+
+        return messages
+    }
+
+    /// Human, content-free rendering of a category TTL for the settings-change line.
+    private static func ttlDescription(_ option: TTLOption?) -> String {
+        guard let option else { return "default" }
+        switch option {
+        case .seconds(let s): return "\(s)s"
+        case .minutes(let m): return "\(m)m"
+        case .hours(let h): return "\(h)h"
+        case .days(let d): return "\(d)d"
+        case .forever: return "forever"
+        }
+    }
 }
 
 /// Row height/spacing in the history panel. ui-01 wires this to row padding; the

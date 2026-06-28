@@ -1,6 +1,6 @@
 # Feature 14 · Move to Secure (reclassify a clip as a secret)
 
-**Track:** Feature  **Order:** 14  **Status:** Planned  **Depends on:** none (relates F8 classifier)
+**Track:** Feature  **Order:** 14  **Status:** Done (2026-06-28; `ClipStore.reclassifyAsCredential` one atomic metadata UPDATE, no re-encryption, one-way, credential-TTL-from-now, search-index drop; `HistoryPanelViewModel.moveToSecure` seam for ui-17; 731 tests green, reviewed with the OCR-re-index and detail-staleness leaks fixed)  **Depends on:** none (relates F8 classifier)
 
 ## Goal
 
@@ -41,6 +41,17 @@ No permission, on-device. Reuses `ClipStore`, `PrimaryType`, and the category-TT
   `Panel/HistoryPanelViewModel.swift` (`moveToSecure` intent), and the app-layer
   wiring that owns `onPin` / `onDelete`
 
+## Logging (feature-16)
+
+- Reclassifying a clip to Secret is a security action, so emit one metadata-only
+  line through the injected `AppLog` shim (`source: .app`, category `security`,
+  `.info`), e.g. `Reclassified a clip to Secret` / `Moved a clip to Secure`.
+  feature-16 forward-declared this line; this plan owns wiring it.
+- Metadata only: never a preview, decrypted text, or payload, and not even the
+  row id (a bare id buys nothing and could correlate to a known secret).
+- This is the one app-action line this plan adds; the store mutation and TTL
+  recompute log nothing further.
+
 ## Done when
 
 - A reclassified row persists as `.credential`, masks in the list and detail, and keeps
@@ -48,4 +59,6 @@ No permission, on-device. Reuses `ClipStore`, `PrimaryType`, and the category-TT
 - Its `expires_at` reflects the credential TTL from the reclassify moment (unless pinned).
 - Only `primary_type` (and `expires_at`) change; the encrypted payload and content HMAC
   are byte-identical — pinned by a store-level test.
+- Reclassifying emits exactly one `security` `AppLog` line (`Reclassified a clip
+  to Secret`) that carries no content and no row id, pinned by a test.
 - Un-marking is out of scope (deliberate v1 follow-up).

@@ -53,14 +53,19 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// selected row went away. Every close/flip/expiry path nils it.
     @Published public var detail: ItemDetail?
     @Published public var isMaskedForRecording: Bool = false
-    /// ui-12: the live notice to show as a banner above the list, fed by an AppDelegate
-    /// subscription to the NoticeCenter (like `isMaskedForRecording`). nil = no banner.
-    @Published public var notice: UserNotice?
+    /// ui-18: the Listed slice (Active ∪ Snoozed) shown as banners above the list, fed by an
+    /// AppDelegate subscription to the NoticeCenter (like `isMaskedForRecording`). One banner per
+    /// notice; empty = no banners. Replaces ui-12's single `notice`.
+    @Published public var listedNotices: [UserNotice] = []
     @Published public var showsAccessibilityHint: Bool = false
     @Published public var cloudStatusText: String = "Synced"
-    /// ui-12: forwards a banner action up to the AppDelegate's NoticeCenter handler (the same
-    /// handler the menu-bar popover card uses). Set after construction in buildPanelIfNeeded.
-    public var onNoticeAction: ((NoticeAction) -> Void)?
+    /// ui-18: forwards a SPECIFIC notice's banner action up to the AppDelegate's NoticeCenter
+    /// handler (the same handler the menu-bar popover + fallback menu use). The notice is carried so
+    /// Later/✕/suppress act per-banner. Set after construction in buildPanelIfNeeded.
+    public var onNoticeAction: ((NoticeAction, UserNotice) -> Void)?
+    /// ui-18: a click on a banner's body opens the menu-bar popover focused on that notice WITHOUT
+    /// changing its state. AppDelegate maps this to `noteOpened` + `openPopover(focusing:)`.
+    public var onNoticeOpen: ((UserNotice) -> Void)?
     /// The transforms the row menu offers (built-ins + enabled user scripts), handed in by the
     /// app from the TransformStore. Set once at init and read at menu-build time; not @Published
     /// because it never changes during a session (a future live-reload would add that).
@@ -112,6 +117,9 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// "within ~1 s" allowance. Internal so tests compute the expected date.
     static let expiryReloadSlack: TimeInterval = 0.1
     private let authGate: AuthGating?
+    /// feature-16 seam: the reveal logs a metadata-only "Revealed a credential" line (no content,
+    /// no row id). Injected, defaulted nil, like the capture/watcher paths.
+    private let appLog: AppLogging?
     /// App hook on a successful unlock: clear the re-auth flag, rebuild the index.
     private let onUnlock: () -> Void
     /// App hook when the idle timer fires against a hidden panel: lockNow(false).
@@ -144,6 +152,9 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// Asks the app to set (interval from now) or clear (nil) one row's TTL. The app
     /// owns the clock and the store write. No-op default for tests.
     private let onSetTTL: (UUID, TimeInterval?) -> Void
+    /// Asks the app to reclassify a row to the Secrets category (feature-14). The app owns the
+    /// store write, the credential-TTL recompute, the search-index drop, and the reload. No-op default.
+    private let onMoveToSecure: (UUID) -> Void
     /// Opens a validated URL. Production: NSWorkspace. Tests inject a spy so no test
     /// ever launches a browser.
     private let urlOpener: @MainActor (URL) -> Void
@@ -197,11 +208,14 @@ public final class HistoryPanelViewModel: ObservableObject {
         onDelete: @escaping (UUID) -> Void = { _ in },
         onCopy: @escaping (UUID) -> Void = { _ in },
         onSetTTL: @escaping (UUID, TimeInterval?) -> Void = { _, _ in },
+        onMoveToSecure: @escaping (UUID) -> Void = { _ in },
         urlOpener: @escaping @MainActor (URL) -> Void = { _ = NSWorkspace.shared.open($0) },
         availableTransforms: [Transform] = [],
         onUnlock: @escaping () -> Void = {},
-        onIdleLock: @escaping () -> Void = {}
+        onIdleLock: @escaping () -> Void = {},
+        appLog: AppLogging? = nil
     ) {
+        self.appLog = appLog
         self.query = query
         self.settings = settings
         self.now = now
@@ -215,6 +229,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         self.onDelete = onDelete
         self.onCopy = onCopy
         self.onSetTTL = onSetTTL
+        self.onMoveToSecure = onMoveToSecure
         self.urlOpener = urlOpener
         self.availableTransforms = availableTransforms
         self.onUnlock = onUnlock
@@ -407,6 +422,9 @@ public final class HistoryPanelViewModel: ObservableObject {
                   !text.isEmpty
             else { return }
             self.revealedContent[id] = text
+            // Metadata-only security line (feature-16): the sanctioned reveal happened. No content,
+            // no row id, no length - the fact of the reveal is the whole record.
+            self.appLog?.info("security", "Revealed a credential")
         }
     }
 
@@ -441,6 +459,41 @@ public final class HistoryPanelViewModel: ObservableObject {
     func setTTL(rowID: UUID, choice: RowMenuTTL) {
         guard !isLocked else { return }
         onSetTTL(rowID, choice.interval)
+    }
+
+    /// "Move to Secure": escalate a row to the Secrets category in place (feature-14). One-way, so a
+    /// no-op on a row that is already `.credential`; also a no-op when locked or when the id is gone.
+    /// The app owns the store write, the credential-TTL recompute, the search-index drop, and the
+    /// reload (which re-fetches the row masked). Clearing `revealedContent[rowID]` here re-masks a row
+    /// the user had revealed at once, rather than waiting for the next hide/lock. When the row's detail
+    /// is the one on screen (pane selection or an open peek), drop it at once too: the detail follows
+    /// `selectedID`, which does not change on an in-place escalation, so the cached plaintext body
+    /// would otherwise keep rendering until the selection moved. The post-reload re-derive then loads
+    /// the now-masked detail (see `reloadClearedOpenDetail`).
+    public func moveToSecure(rowID: UUID) {
+        guard !isLocked,
+              let row = allRows.first(where: { $0.id == rowID }),
+              row.primaryType != .credential
+        else { return }
+        revealedContent[rowID] = nil
+        // Drop the row's decoded thumbnail too: it's plaintext keyed by id, and once the row is a
+        // secret `thumbnail(for:)` won't serve it, so the cached bytes would just linger until lock.
+        // Symmetric with the revealed/detail cleanup below (CLAUDE.md §6: no plaintext cache for secrets).
+        imageThumbnailCache.removeObject(forKey: rowID as NSUUID)
+        if selectedID == rowID || peekedID == rowID {
+            detailTask?.cancel()
+            detailTask = nil
+            detail = nil
+        }
+        // ui-17 filter-follow: keep the just-secured row on screen. Past the guard, so only a real
+        // escalation moves the filter. From a specific non-Secrets category the reload would re-file
+        // the row under Secrets and the current filter would hide it, so switch to the Secrets pill;
+        // from All (still visible) or Secrets (where it lands) leave the filter alone. A pure
+        // view-state change: it only re-selects which rows show, never reveals masked content.
+        if activeFilter != .all && activeFilter != .credential {
+            activeFilter = .credential
+        }
+        onMoveToSecure(rowID)
     }
 
     /// "Never capture from X": the menu click is the consent (user-initiated, reversible
@@ -514,6 +567,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         case .openURL: openLinkRow(id: rowID)
         case .neverCaptureFromApp: neverCaptureFrom(rowID: rowID)
         case .showDetails: showDetails(rowID: rowID)
+        case .moveToSecure: moveToSecure(rowID: rowID)
         case .delete: delete(rowID: rowID)
         }
     }
@@ -614,6 +668,13 @@ public final class HistoryPanelViewModel: ObservableObject {
         return thumb
     }
 
+    /// Test seam: the decoded thumbnail currently cached for `id`, or nil. Internal (not public)
+    /// so the eviction tests can prove a secured image's decoded bytes are dropped from the cache,
+    /// without exposing the cache to app callers (they go through the gated `thumbnail(for:)`).
+    func cachedThumbnail(for id: UUID) -> NSImage? {
+        imageThumbnailCache.object(forKey: id as NSUUID)
+    }
+
     /// Decode and downscale to a thumbnail OFF the main actor (a nonisolated async function runs
     /// on the global executor, not the caller's). ImageIO decodes straight to the target size, so
     /// a large screenshot never fully decodes and never touches the main thread - scrolling can't
@@ -680,7 +741,23 @@ public final class HistoryPanelViewModel: ObservableObject {
             allRows = []
             rows = []
         }
+        reloadClearedOpenDetail()
         scheduleExpiryReload()
+    }
+
+    /// Re-derive the detail for the currently open surface (the pane's selection, or an open peek)
+    /// when a reload left it cleared. `moveToSecure` drops the shown row's plaintext detail at once;
+    /// once the store write has landed and reload ran, this loads the now-masked `ItemDetail` so the
+    /// surface shows blocks rather than staying blank. Guarded on `detailTask == nil` so a normal
+    /// reload (detail already loaded, or a load already in flight from the `selectedID` didSet) never
+    /// re-decrypts.
+    private func reloadClearedOpenDetail() {
+        guard detail == nil, detailTask == nil else { return }
+        if settings.previewPaneEnabled, let id = selectedID {
+            loadDetail(for: id)
+        } else if let id = peekedID {
+            loadDetail(for: id)
+        }
     }
 
     /// After every reload: cancel any pending expiry reload and re-derive ONE follow-up
@@ -826,8 +903,8 @@ public enum PanelDisplayMode: String, Equatable, Sendable {
 public enum RowDisplayText: Equatable {
     case masked(count: Int)
     case text(String)
-    /// An unmasked image clip: render the image, not text. Carries no bytes — the detail
-    /// pane reads them from `ItemDetail.body`, the row loads a thumbnail asynchronously —
+    /// An unmasked image clip: render the image, not text. Carries no bytes (the detail
+    /// pane reads them from `ItemDetail.body`, the row loads a thumbnail asynchronously),
     /// so the marker stays cheap to compare and the mask decision stays the one gate.
     case image
 }

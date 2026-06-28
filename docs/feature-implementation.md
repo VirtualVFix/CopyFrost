@@ -92,6 +92,7 @@ What exists today, grouped by area, with the file that owns it.
 | Masked-while-recording mode | Shipped (feature-04) | rows, strip, pane, and peek mask + banner while recording; SCStream deliberately not used (TCC prompt); Touch ID re-reveal is feature-05 |
 | Credential masking render (`▓▓▓`) | Shipped | `Panel/HistoryRowView.swift` |
 | Credential inline reveal + Touch ID | Shipped | `Security/AuthGate.swift` + the eye / ⌘R reveal, gated (feature-05) |
+| Move to Secure (reclassify a stored clip to `.credential`) | Shipped (feature-14 engine + ui-17 surfaces) | `ClipStore.reclassifyAsCredential` (one atomic metadata UPDATE, no re-encryption, one-way) + `HistoryPanelViewModel.moveToSecure` + `AppDelegate.moveToSecure` (TTL-from-now, search-index drop, one `security` log line). ui-17 adds the two surfaces (the inline `lock.shield` button + the ⌘./context-menu entry, both non-secret rows only) and the Secrets-filter follow, all routed through the one VM intent. No new permission. Detail: `docs/components/move-to-secure-arch.md` |
 | Idle auto-lock + panic wipe | Shipped | `lockNow` wipes the VM plaintext + search index; ⌃⌥⌘L panic + idle timer (feature-05) |
 | Touch-ID-to-open lock screen | Shipped | `Panel/LockView.swift` + `requireTouchIDOnOpen` (feature-05) |
 
@@ -110,10 +111,10 @@ What exists today, grouped by area, with the file that owns it.
 | Row density (compact / comfortable / rich) | Shipped | `Panel/RowAppearance.swift` `RowDensityMetrics` (ui-04) |
 | Type indicator: icon chip | Shipped | `HistoryRowView` |
 | Type indicator: color-bar option | Shipped | `Panel/RowAppearance.swift` `indicatorColor` (ui-04) |
-| Inline row actions (Paste · Pin · Delete) | Shipped | `HistoryRowView` cluster on the active row (ui-03) |
+| Inline row actions (Paste · Pin · Secure · Delete) | Shipped | `HistoryRowView` cluster on the active row (ui-03); the `lock.shield` Secure button is ui-17, shown on non-secret rows only |
 | Quick-strip mode | Shipped | `Panel/QuickStripView.swift`, `PanelDisplayMode` (ui-06) |
 | Quick numbers 1–9 | Shipped | row badges + panel key monitor, ⌘1-9 / bare 1-9 (ui-02) |
-| Row action context menu (⌃click / ⌘.) | Shipped (partial, ui-07) | `RowMenuModel` + `.contextMenu` + `RowMenuPresenter` (⌘. NSMenu); 9 entries wired, 5 hidden |
+| Row action context menu (⌃click / ⌘.) | Shipped (partial, ui-07; Move to Secure entry ui-17) | `RowMenuModel` + `.contextMenu` + `RowMenuPresenter` (⌘. NSMenu); 11 entries wired (Move to Secure un-hidden in ui-17), 3 still hidden (add tag, edit before paste, save to file) |
 
 ### D. Paste pipeline
 
@@ -130,13 +131,17 @@ What exists today, grouped by area, with the file that owns it.
 | Feature | Status | Location |
 |---|---|---|
 | Menu-bar menu | Shipped | `MenuBar/MenuBarController.swift` |
-| Icon state overlays (capturing / locked / sync / update) | Shipped (partial) | ui-08 + ui-10: idle / capturing pulse / locked / update (indigo sparkle on unseen notes) wired; sync modeled but never set (feature-12 stub). `MenuBar/MenuBarIconState.swift` |
-| Rich popover (last clip + quick row) | Shipped | ui-08: left-click opens the popover (screen-capture-excluded, masked last clip, gated one-tap Paste); right-click = minimal fallback menu; live count. ui-10 added the What's New row, shown when unseen notes exist. `MenuBar/MenuBarPopoverContent.swift` |
-| Onboarding, 4 steps | Shipped | `Onboarding/OnboardingView.swift` |
+| Icon state overlays (capturing / locked / sync / update) | Shipped (partial) | ui-08 + ui-10: idle / capturing pulse / locked / update (indigo sparkle on unseen notes) wired; sync modeled but never set (feature-12 stub). ui-14: the capturing pulse is now per-category gated (`shouldAnimateCapture`), same fixed visual for every category. `MenuBar/MenuBarIconState.swift` |
+| Capture animation by category | Shipped | ui-14: `AppSettings.captureAnimationCategories` (`Set<PrimaryType>`, all-on default, additive decode) under the master `captureAnimationEnabled`; pure `shouldAnimateCapture(for:)` gate; General-tab per-category checklist + shared `CaptureAnimationCategoryList.settingsLabel`. Same pulse visual for every category (category never reaches `MenuBarController`); the `onCapture` seam carries the escalated committed `PrimaryType`, metadata only. No new permission/entitlement/schema. `Models/Settings.swift`, `Capture/CaptureCoordinator.swift`, `Settings/{SettingsView,CaptureAnimationCategoryList}.swift`. Detail: `docs/components/ui-settings-arch.md` |
+| Rich popover (last clip + quick row) | Shipped | ui-08: left-click opens the popover (screen-capture-excluded, masked last clip, gated one-tap Paste); right-click = minimal fallback menu; live count. ui-10 added the What's New row, shown when unseen notes exist. ui-16 added a screenshot/image capture `.switch`; bug G made it a MASTER over BOTH `captureClipboardImages` and `screenshotAutoCaptureEnabled` (off turns both off; on re-enables only the permissionless clipboard-image path), shown on when either is active, refreshed per open, routed through `AppDelegate.toggleScreenshotCapture` -> `update(settings:)`. The quick row (Pause/Lock/Settings) is full-width, icon-over-label, and tall per the design (bug H). `MenuBar/MenuBarPopoverContent.swift`, `MenuBar/MenuBarController.swift`, `AppDelegate.toggleScreenshotCapture` |
+| Onboarding walkthrough | Removed (ui-15) | The 4-step launch flow demanded permissions up front; ui-15 replaces it with dormant-start + in-app notices. `Onboarding/OnboardingView.swift` deleted. |
+| Defer first-launch permission prompts | Shipped | ui-15: no TCC dialog at launch. SR detector preflights + starts on panel open; capture defers under clipboard `.ask`. `Capture/CaptureCoordinator.swift`, `Security/ScreenRecordingDetector.swift`. Detail: `docs/components/permission-deferral-arch.md` |
 | Settings: General / Capture / Security / Sync / Keyboard | Shipped | `Settings/SettingsView.swift` |
 | Settings: View tab | Shipped | `Settings/SettingsView.swift` (ui-01) |
 | Settings persistence across launches | Shipped | `Storage/SettingsStore.swift`, UserDefaults JSON (infra-01) |
 | Settings: sidebar nav (variant B) | Shipped | ui-09: `NavigationSplitView` sidebar, `Settings/SettingsView.swift` |
+| Settings: Permissions pane | Shipped | ui-13: `Settings/{PermissionsViewModel,PermissionsTab}.swift`, the `.permissions` case + `selectionDefaultsKey` deep-link seam in `Settings/SettingsView.swift`, `AppDelegate.makePermissionsViewModel`/`openSettings(to:)`. Read-only grant view, four groups by controller, deep-links to System Settings, no new permission. Detail: `docs/components/ui-settings-arch.md` |
+| Settings: Logs view | Shipped | ui-19: see area F "Activity log" below and `docs/components/logging-arch.md` |
 
 ### F. New proposed surfaces
 
@@ -146,7 +151,8 @@ What exists today, grouped by area, with the file that owns it.
 | Update notes (window form) | Shipped (ui-10) | `CopyNestCore/Updates/{ReleaseNotes,UpdateNotesDecision}.swift`, `Storage/UpdateNotesStore.swift`, `CopyNestUI/Updates/WhatsNewView.swift`; popover (B) / banner (C) deferred |
 | About window (custom) | Shipped (ui-11) | `AppDelegate.showAbout` builds `CopyNestUI/About/{AboutView,AboutCopy,AboutLinks}.swift`; Check-for-Updates omitted (no updater) |
 | Acknowledgements sheet | Shipped (ui-11) | `CopyNestUI/About/AcknowledgementsView.swift`, `CopyNestCore/About/Acknowledgements.swift`; GPL v3 + GRDB/KeyboardShortcuts MIT texts bundled (`.process`), read via `LicenseTextLoader` |
-| User notifications | Planned (ui-12) | new `CopyNestCore/Notifications/{UserNotice,NoticeCenter,NoticeDecision}.swift`, `CopyNestUI/Notifications/UserNoticeView.swift` + panel banner; advisory size-cap skip (suppressible) + permission folder-access (never suppressible); popover + panel banner |
+| User notifications | Shipped (ui-12) + engine rebuilt (feature-15) + rendering shipped (ui-18) | `CopyNestCore/Notifications/{NoticeAction,UserNotice,NoticeLifecycle,NoticeDecision,NoticeCenter}.swift`, `CopyNestUI/Notifications/UserNoticeView.swift` + panel banner; advisory size-cap skip (suppressible) + permission folder-access/capture-failure (never suppressible); feature-15 = actions-as-data + Active/Snoozed/Closed/Resolved lifecycle + Active-only badge + `onLog` seam; ui-18 = `ForEach(notice.actions)` loop + `noticeActionStyle(for:)` role map + compact truncation + per-slice surfaces + per-notice `(NoticeAction, UserNotice)` dispatch + `noteOpened`/`.opened` click-to-popover; log store = feature-16 (shipped), logs view = ui-19 (shipped). Detail: `docs/components/notifications-arch.md`, `docs/components/logging-arch.md` |
+| Activity log (store + Logs view) | Shipped (feature-16 store + ui-19 Settings ▸ Logs view) | `CopyNestCore/Logging/{LogLevel,LogEntry,LogRetentionPolicy,AppLog,LogMessage,LogStore,LogReading}.swift`, the `v3` `app_log` migration in `Storage/ClipStore.swift`, `AppSettings.changeMessages(since:)` in `Models/Settings.swift`, `NoticeAction.logToken`; instrumentation in `Capture/{CaptureCoordinator,ScreenshotWatcher}.swift`, `Panel/HistoryPanelViewModel.swift`, and the `AppDelegate` wiring (LogStore construction, the `onLog` swap, the app-action + lifecycle/security/settings/purge/migration lines, `makeLogsViewModel`). The ui-19 view: `Settings/{LogsViewModel,LogsTab}.swift`, the `.logs` case in `Settings/SettingsView.swift`, and the `actionState`/`NoticeActionState` overlay in `Notifications/UserNoticeView.swift`. Metadata-only by construction (capture line = source app + type + size + filenames, never the payload; export is metadata only, no decrypt, no screen-capture exclusion); build-keyed retention + level-floor-at-write; `recent`/`clear`/`export` back the Timeline. Detail: `docs/components/logging-arch.md` |
 
 ### G. Sync & cross-device
 
@@ -377,13 +383,23 @@ The panel features that hang off those fields:
 rows; a local key monitor (while the panel is key) binds ⌘1–9, and bare 1–9 when
 search is empty, to paste that row. Highest value-to-cost change in the panel.
 
-**Row action menu** (#6): Shipped (partial, ui-07). A `.contextMenu`
-(right-click / ⌃click) and the `⌘.` binding render one shared `RowMenuModel`.
-Wired: paste, paste-as-plain, copy-without-pasting (all through the feature-05
-gated funnel, so a credential still needs Touch ID), pin/unpin, set TTL (from now),
-open URL (link rows, http/https only), never-capture-from-app, show details, delete.
-Hidden until their owning plans land (not disabled): add tag, move to secure, edit
-before paste, save to file, paste-with-transform (feature-06).
+**Row action menu** (#6): Shipped (partial, ui-07; Move to Secure entry ui-17). A
+`.contextMenu` (right-click / ⌃click) and the `⌘.` binding render one shared
+`RowMenuModel`. Wired: paste, paste-as-plain, copy-without-pasting (all through the
+feature-05 gated funnel, so a credential still needs Touch ID), pin/unpin, set TTL
+(from now), move to secure (non-secret rows only, ui-17), open URL (link rows,
+http/https only), never-capture-from-app, show details, delete. Paste-with-transform
+is also wired (feature-06); its submenu shows only when at least one transform is
+enabled and the row is not a secret. Hidden until their owning plans land (not
+disabled): add tag, edit before paste, save to file. Move to Secure couples the
+feature-14 engine (`ClipStore.reclassifyAsCredential` + `HistoryPanelViewModel.moveToSecure`,
+wired and tested) with the ui-17 surfaces: the menu entry sits after Set TTL in the
+pin/ttl section, ui-17 also adds the inline `lock.shield` button to the row cluster
+(same non-secret gate), and `moveToSecure` follows the Secrets filter (securing a row
+while a specific category is filtered switches the active filter to Secrets so the row
+stays on screen; All and Secrets are left alone). Both surfaces call the one VM intent,
+so there is still one `security` log line per escalation. See
+`docs/components/move-to-secure-arch.md`.
 
 **Search** (#4): Partial today (substring over app name). Target: substring +
 token + fuzzy over the §6 FTS5 index, subsecond on 5000 items, with match
@@ -445,19 +461,33 @@ flowchart TD
 
 ## 9. Menu bar, onboarding, settings (area E)
 
-Onboarding (4 steps) and the five settings tabs are shipped. The menu bar and the
+The settings tabs are shipped (seven sections now: the five original plus Permissions
+and Logs). The launch onboarding walkthrough was removed in ui-15. The menu bar and the
 settings shell both grow.
 
 **Icon state overlays** (#1): Shipped (partial) (ui-08). A pure `MenuBarIconState`
 (`MenuBar/MenuBarIconState.swift`) maps to a layered SF Symbol (base
 `doc.on.clipboard` template + an optional tinted corner badge); precedence is
 locked > capturing > syncBusy > updateAvailable > idle. Wired: idle, capturing
-(~150 ms green pulse on a real commit, driven by the visible count growing between
-poll feeds via an injected `ButtonPulseScheduler`), locked (gray lock badge from the
+(~350 ms filled-glyph + green-dot pulse plus a scale pop on a real commit, fired by
+`CaptureCoordinator`'s explicit `onCapture` hook through `AppDelegate.handleCaptureCommitted`
+and the injected `ButtonPulseScheduler`; this replaced the older "count grew between feeds"
+heuristic that missed folder-watch captures and dedup-bumps), locked (gray lock badge from the
 fed `isLocked`), and update (indigo sparkle, ui-10: lit while there are bundled notes
 the user hasn't seen, fed through `updateState(updateAvailable:)`, cleared on view).
 Stub (mapped, never set in v1): sync busy (accent arrow, feature-12). Pause shows in
 the quick-row label, not the icon. No permission.
+
+**ui-14 (per-category gating):** whether the capturing pulse fires now runs through two gates,
+the master `captureAnimationEnabled` and the per-category `captureAnimationCategories` set,
+combined by the pure `AppSettings.shouldAnimateCapture(for:)` predicate (master on AND the
+captured category checked). **Same fixed visual for every category:** the captured category is
+consumed at the `AppDelegate` gate and never reaches `MenuBarController` (`pulseCapture()` stays
+parameterless; `MenuBarIconState.capturing` has no category input), so a distinct
+"credential captured" pulse is structurally impossible. The `onCapture` seam carries the
+ESCALATED committed `PrimaryType` (a re-copied password is treated as `.credential`, not
+`.text`, on both the fresh-insert and dedup-bump paths), and the enum only, never content. No new
+permission. Detail: `docs/components/ui-settings-arch.md`.
 
 **Rich popover** (#1): Shipped (ui-08, `MenuBar/MenuBarPopoverContent.swift`). An
 `NSPopover` hosting SwiftUI replaces the `NSMenu`: left-click opens it, right-click
@@ -477,11 +507,59 @@ flag-driven) and opens the What's New window; the sync icon state is still a stu
 **Settings: View tab + sidebar nav**: Shipped. The View tab shipped in ui-01; the
 sidebar shipped in ui-09. The chrome moved from a top `TabView` to a
 `NavigationSplitView` sidebar (variant B): a pure `SettingsSection` enum drives the
-sidebar list and the detail pane reuses the six existing tab bodies unchanged. No
-permission. Location: `Settings/SettingsView.swift`.
+sidebar list and the detail pane reuses the existing tab bodies. No permission.
+Location: `Settings/SettingsView.swift`.
 
-Onboarding stays as-is (welcome → pasteboard → accessibility → sync), already
-matching the UX doc.
+**Settings: Permissions pane** (ui-13): Shipped. A `Permissions` section (the enum's
+new `.permissions` case, inserted at index 6 between Keyboard and Logs so `.logs`
+stays last and the first six raw values can't shift) is the single home for every
+grant CopyNest depends on. A headless `PermissionsViewModel` reads the live probes
+(Accessibility, the macOS 15.4+ clipboard `accessBehavior`, the login-item state,
+watched-folder health, and the settings snapshot) and builds four grouped row sets;
+`PermissionsTab` renders them. The groups are split by **who controls the grant**:
+*Managed by CopyNest* (real toggles bound to the existing `$settings.<field>`, plus
+folder-health and ignored-apps rows that jump to Capture), *Managed by macOS*
+(Accessibility + clipboard access, where the OS owns the grant so the pane shows the
+live status and an "Open System Settings…" deep-link, Accessibility adding a one-time
+"Request…"), *Always on* (sandbox, Keychain + Secure Enclave wrap, screen-capture
+exclusion, recording mask, all read-only transparency), and *Not in use yet* (the
+declared-but-inactive iCloud/CloudKit set, off until feature-12). The Accessibility
+grant status moved here out of General. **No new permission and no new entitlement:**
+the app cannot grant a TCC permission in process, so the OS-managed rows reflect and
+deep-link rather than offering a fake in-app grant; the launch-at-login row reads the
+live OS state, not the stored flag; the pane carries metadata only (counts + status
+pips, never a folder name, bundle id, or clipboard content) and keeps the default
+window `sharingType`. It adds no persisted field. Two metadata-only activity-log lines
+(a deep-link open, a detected grant/revoke on refresh; the first read is the baseline);
+app-managed toggle writes are logged by the existing `changeMessages` observer. The
+`SettingsSection.selectionDefaultsKey` deep-link seam (`AppDelegate.openSettings(to:)`)
+lets a permission notice land on this pane (used by ui-15's clipboard / screen-recording
+notices). **App Store risk:
+none** beyond the existing Accessibility ask (this is a transparency surface, not a new
+capability). Locations: `Settings/{PermissionsViewModel,PermissionsTab,SettingsView}.swift`,
+`AppDelegate.{makePermissionsViewModel,watchedFolderHealth,openSettings(to:)}`. Detail:
+`docs/components/ui-settings-arch.md`.
+
+**Defer first-launch permission prompts** (ui-15): Shipped. CopyNest now launches with no
+macOS permission dialog; two launch-time prompts were removed. The recording-mask detector
+no longer probes `CGWindowListCopyWindowInfo` at launch: `ScreenRecordingDetector.start()`
+preflights with `CGPreflightScreenCaptureAccess()` (no prompt) and starts only on first
+panel open (stopping on hide), and when the mask is wanted but ungranted it posts a
+`screenRecordingNeeded` notice instead of probing. The capture path no longer reads
+clipboard contents under `accessBehavior == .ask` (15.4+): it skips with the content-free
+`.accessUndecided` reason and posts `clipboardAccessNeeded`, reading only once access is
+`.alwaysAllow`; below 15.4 (`.unknown`) behavior is unchanged. Both are never-suppressible
+`.permission` notices carrying a content-free `PermissionCapability` tag; their actions
+deep-link to the Permissions pane (`reviewPermissions`), open System Settings
+(`openScreenRecordingSettings`), or perform one user-initiated read so the OS prompt
+appears on click (`grantClipboardAccess`), and they auto-resolve (edge-triggered) when the
+grant lands. The `applicationDidFinishLaunching` no-permission-prompt invariant is
+documented inline, and two metadata-only activity-log lines record the dormant-start
+decision and the grant resolution. The old onboarding walkthrough (`OnboardingView.swift`)
+was deleted as dead UI this replaces. **App Store risk: none** (fewer launch prompts is a
+positive for review). Locations: `Capture/CaptureCoordinator.swift`,
+`Security/ScreenRecordingDetector.swift`, `Notifications/{UserNotice,NoticeAction}.swift`,
+`AppDelegate`. Detail: `docs/components/permission-deferral-arch.md`.
 
 ---
 
@@ -532,7 +610,7 @@ both MIT), and shows each full license text scrollably/selectably. The metadata 
 guarantee. No permission. Location: `CopyNestCore/About/Acknowledgements.swift`,
 `CopyNestUI/About/AcknowledgementsView.swift`.
 
-**User notifications** (#15): Planned (ui-12). Two in-app notice kinds that report skips
+**User notifications** (#15): Shipped (ui-12), engine rebuilt (feature-15). Two in-app notice kinds that report skips
 and missing permissions without ever showing clipboard content. **Advisory** (the 10 MB
 image skip): `CaptureCoordinator` already returns `.oversizedImage` through its nil-today
 `onSkip` hook when an image exceeds `maxImageBytes` (10 MB), and `ScreenshotWatcher` has a
@@ -557,6 +635,49 @@ notice, nothing logged with content.** Locations:
 + `Capture/ScreenshotWatcher.swift`; badge/rows in `MenuBar/MenuBarController.swift` +
 `MenuBar/MenuBarIconState.swift`; re-grant via `Security/FolderAccess.swift` +
 `Settings/WatchedFoldersList.swift`.
+
+**Notice rebuild** (engine shipped in feature-15, rendering shipped in ui-18, log store
+shipped in feature-16, logs view shipped in ui-19): ui-12 shipped with the action buttons hardcoded
+per kind in `NoticeActionButtons`. **feature-15 rebuilt the Core engine and the model** (spec:
+the owner's notes "Notification rebuild"; detail
+`docs/components/notifications-arch.md`): `NoticeAction` moved from the UI into
+`CopyNestCore/Notifications/NoticeAction.swift` (gained `.later`, now `Hashable`), and each
+kind declares its actions as data (`UserNotice.actions: [NoticeActionDescriptor]`, no per-kind
+UI switch). `NoticeCenter` collapsed its `advisory` slot + `permissionNotices` array into one
+ordered, id-deduped `[NoticeEntry]` store with a four-state lifecycle: `snooze` ("Later")
+clears the icon badge but keeps the notice listed, `dismiss` (✕) drops it from the listed
+slice but keeps it in the popover inbox, both re-trigger to Active on the next `post`,
+`resolve` removes it from every slice, and `suppress` stays the advisory-only mute (still the
+only writer of `suppressedNotices`). `NoticeDecision` exposes three slices (active / listed /
+inbox); the menu-bar badge now derives from the **Active slice only**
+(`MenuBarController.updateState` takes a distinct `badgeSeverity`), so a snoozed/closed notice
+no longer lights the icon. An injected `onLog: ((NoticeLogEvent) -> Void)?` on the center
+fires a metadata-only event per post/transition/action (feature-16 wired it to the `LogStore`,
+replacing feature-15's content-free `os.Logger` stub). **ui-18 shipped the rendering:** the per-kind
+switch in `NoticeActionButtons` is gone, replaced by one `ForEach(notice.actions)` loop styled
+by the pure `noticeActionStyle(for:)` role map (so a permission kind renders no suppress button
+from the data alone); compact surfaces truncate labels with a `.help` tooltip; each surface
+reads its slice (badge = Active, menu rows + panel banners = Listed, popover = the Inbox of
+`NoticeEntry`s styled by lifecycle state); the dispatch widened to `(NoticeAction, UserNotice)`
+so two listed notices act on their own folder/state (fixing a latent two-folders bug); and a
+body click opens the popover focused on the notice via the new `NoticeCenter.noteOpened`
+(the previously-unfired `.opened` transition), with NO state change. **feature-16 shipped the
+store:** the metadata-only `LogStore` the `onLog` seam feeds, over the new `v3` `app_log` table,
+plus the `AppLog` shim for app actions, build-keyed retention with the level floor enforced at
+write, and the app-action / lifecycle / security / settings-diff / purge / migration lines
+(detail: `docs/components/logging-arch.md`). **ui-19 shipped the Logs view:** the Settings ▸ Logs
+**Timeline** (`ux-design.html` §16), a headless `LogsViewModel` over an injected `LogReading`
+seam (`extension LogStore: LogReading`) plus a live `NoticeCenter` snapshot, rendered by a dumb
+`LogsTab`. App rows are one line; notice rows group one notice's transitions by
+`LogEntry.noticeID` and stay interactive, reusing ui-18's `notice.actions` loop with a per-action
+`NoticeActionState` overlay (used = disabled + past-tense label + time; live Active/Snoozed =
+enabled and dispatches the LIVE notice; otherwise dimmed) and a four-state pill (Active / Snoozed
+/ Closed / Resolved) read from the newest transition. Client-side level/source/search filter (the
+level filter can't drop below the build floor), Clear all (confirm) + Export… (NSSavePanel), and
+a footer build chip + retention line from `LogRetentionPolicy.current`. Same invariants: metadata
+only (a capture line carries source / type / size / filenames, never the payload; no decrypt; the
+export is metadata only; no screen-capture exclusion), no permission kind in `suppressedNotices`,
+Core UI-free with injectable handlers/sinks. See the plan files and `docs/plan/PROGRESS.md`.
 
 ---
 
@@ -598,3 +719,15 @@ A suggested order that respects dependencies. Each step is independently shippab
 *Generated: 2026-06-08*
 *Based: docs/ui/ux-design.html, docs/design.md, docs/ui-design.md, Sources/CopyNestCore, Sources/CopyNestUI, Sources/CopyNestApp/Resources/{CopyNest.entitlements,Info.plist}*
 *Prompt: Analyze ux-design.html, write a feature-implementation spec with per-feature build requirements, target-platform permissions, App Store risks, and current implementation status with code locations.*
+
+*Updated: 2026-06-28*
+*Based: feature-14 Move to Secure (ClipStore.reclassifyAsCredential, HistoryPanelViewModel.moveToSecure, AppDelegate.moveToSecure), docs/components/move-to-secure-arch.md*
+*Prompt: Flip feature-14 Move to Secure (in-place reclassify engine) to Shipped: the storage status row, the row-action-menu note (engine ships, ui-17 surfaces it), no new permission.*
+
+*Updated: 2026-06-28*
+*Based: ui-17 (HistoryRowView lock.shield button, RowMenuModel move-to-secure entry, HistoryPanelViewModel.moveToSecure filter-follow)*
+*Prompt: Flip ui-17 Move to Secure surfaces to Shipped: inline shield + ⌘./context-menu entry (non-secret rows only), the Secrets-filter follow, one VM intent. Correct the row-action-menu wired/hidden counts (transform already wired).*
+
+*Updated: 2026-06-28*
+*Based: ui-16 (MenuBarPopoverContent screenshotCaptureRow + screenshotCaptureBinding, MenuBarController.Action.toggleScreenshotCapture + screenshotCaptureEnabled, AppDelegate.toggleScreenshotCapture over update(settings:))*
+*Prompt: Flip ui-16 to Shipped: the rich-popover row gains the folder-watch screenshot-capture switch over the existing screenshotAutoCaptureEnabled, refreshed per open, no new setting/permission/log line.*

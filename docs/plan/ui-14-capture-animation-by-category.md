@@ -1,6 +1,6 @@
 # UI 14 · Capture-animation by category
 
-**Track:** UI  **Order:** 14  **Status:** Planned (2026-06-23)  **Depends on:** U1 (settings foundation), U8 (menu-bar icon states + `pulseCapture`), the capture-commit hook (`CaptureCoordinator.onCapture` → `AppDelegate.handleCaptureCommitted`)
+**Track:** UI  **Order:** 14  **Status:** Done* (2026-06-28; `captureAnimationCategories: Set<PrimaryType>` default all-on under the master switch, pure `shouldAnimateCapture(for:)`, escalated-type `onCapture` seam, same-visual rule — category never reaches `MenuBarController`; 758 tests green, reviewed approve; user live UI pass pending)  **Depends on:** U1 (settings foundation), U8 (menu-bar icon states + `pulseCapture`), the capture-commit hook (`CaptureCoordinator.onCapture` → `AppDelegate.handleCaptureCommitted`)
 
 ## Goal
 
@@ -51,6 +51,18 @@ never its content, and nothing new is logged (consistent with CLAUDE.md §6 tele
   `MenuBar/MenuBarController.swift` (`pulseCapture`),
   `App/AppDelegate.swift` (`handleCaptureCommitted`),
   `Settings/SettingsView.swift` (`GeneralTab`, `CategoryTTLRow`, `ttlBinding(for:)`)
+
+## Logging (feature-16)
+
+- This is a settings change, so feature-16's single `changeMessages` observer at
+  `AppDelegate.update(settings:)` logs the toggle automatically. No new logging
+  wiring.
+- It DOES add a new `AppSettings` field (`captureAnimationCategories`), so add
+  that field to `AppSettings.changeMessages(since:)` (one metadata-only `Setting
+  changed: …` line per edit) and update the field-count tripwire test, or the
+  "every field is covered" guard fails.
+- Metadata only: the line names the setting and its new value (the animated
+  category set), never any clip content.
 
 ## Done when
 

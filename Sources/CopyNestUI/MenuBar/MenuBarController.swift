@@ -15,10 +15,11 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         case openHistory
         case lockNow
         case togglePause
+        case toggleScreenshotCapture   // ui-16: flip the folder-watch screenshot capture gate
         case openSettings
         case quit
         case about
-        case pasteLastClip
+        case pasteClip(UUID)           // paste a specific recent clip by id (re-gated app-side)
         case whatsNew
     }
 
@@ -37,18 +38,31 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private var locked = false
     private var syncBusy = false            // feature-12 stub; never set true in v1
     private var updateAvailable = false     // set by ui-10's unseen-notes flag via updateState
-    private var notice: UserNotice?         // ui-12: the live notice to badge + surface, if any
+    /// ui-18: the Listed slice (Active ∪ Snoozed) drives the right-click fallback-menu rows; the
+    /// Inbox slice drives the popover. A snoozed notice stays listed with no badge.
+    private var listedNotices: [UserNotice] = []
+    private var inbox: [NoticeEntry] = []
+    /// The click->popover scroll/highlight target, set by `openPopover(focusing:)` and carried into
+    /// every popover model build so an async re-feed keeps the focus. Cleared when the popover closes.
+    private var focusedNoticeID: String?
+    /// feature-15: the badge severity, derived from the ACTIVE slice only, so a snoozed/closed
+    /// notice can still surface in the menu/popover without lighting the icon badge.
+    private var badgeSeverity: NoticeSeverity?
     private let popover = NSPopover()
-    private var popoverModel = MenuBarPopoverModel(lastClip: nil)
+    private var popoverModel = MenuBarPopoverModel(recentClips: [])
 
     public private(set) var paused: Bool = false
     public private(set) var itemCount: Int = 0
     public private(set) var syncStatus: String = "Up to date"
     /// Called when the popover is about to show, so the app can refresh the count/model.
     public var onPopoverWillShow: (() -> Void)?
-    /// ui-12: a user choice on the live notice from the popover card. Wired in AppDelegate to
-    /// the NoticeCenter; the panel banner shares the same handler.
-    public var onNoticeAction: ((NoticeAction) -> Void)?
+    /// ui-18: a user choice on a SPECIFIC notice from the popover inbox or the fallback menu. Wired
+    /// in AppDelegate to the NoticeCenter; the panel banner shares the same handler. Carries the
+    /// notice so Later/✕/suppress/folder-actions act per-notice, not on a single "current" winner.
+    public var onNoticeAction: ((NoticeAction, UserNotice) -> Void)?
+    /// ui-18: a click on a notice's body (a fallback-menu title row) opens the popover focused on it
+    /// WITHOUT changing its state. AppDelegate maps this to `noteOpened` + `openPopover(focusing:)`.
+    public var onNoticeOpen: ((UserNotice) -> Void)?
 
     public init(
         pulse: @escaping ButtonPulseScheduler = MenuBarController.systemPulseScheduler,
@@ -68,11 +82,14 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         paused: Bool,
         syncStatus: String,
         isLocked: Bool,
-        lastClip: HistoryRow?,
+        recentClips: [HistoryRow] = [],
         isMaskedForRecording: Bool,
+        screenshotCaptureEnabled: Bool = false,   // ui-16: the live folder-watch gate the popover switch shows
         cloudStatusText: String,
         updateAvailable: Bool,         // ui-10: unseen-notes flag (was a hard-coded-false stub)
-        notice: UserNotice? = nil      // ui-12: the notice to badge + show, or nil
+        listedNotices: [UserNotice] = [],   // ui-18: Active ∪ Snoozed -> the fallback-menu rows
+        inbox: [NoticeEntry] = [],          // ui-18: the popover Inbox slice
+        badgeSeverity: NoticeSeverity? = nil  // feature-15: the icon badge, Active-slice only
     ) {
         // updateState only feeds display state. The capturing pulse is fired explicitly by
         // AppDelegate's capture-commit hook (gated by the user's animation setting), so a feed
@@ -82,16 +99,20 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         self.syncStatus = syncStatus
         self.locked = isLocked
         self.updateAvailable = updateAvailable     // resolve() maps this to the indigo sparkle
-        self.notice = notice
+        self.listedNotices = listedNotices
+        self.inbox = inbox
+        self.badgeSeverity = badgeSeverity
         self.popoverModel = MenuBarPopoverModel(
-            lastClip: lastClip,
+            recentClips: recentClips,
             isMaskedForRecording: isMaskedForRecording,
             paused: paused,
+            screenshotCaptureEnabled: screenshotCaptureEnabled,
             isLocked: isLocked,
             itemCount: itemCount,
             cloudStatusText: cloudStatusText,
             updateAvailable: updateAvailable,       // drives the popover's What's New row
-            notice: notice                          // drives the popover's notice card
+            inbox: inbox,                           // drives the popover's notice Inbox
+            focusedNoticeID: focusedNoticeID        // keep the click->popover focus across a re-feed
         )
         // If the popover is open, reflect the fresh model live (e.g. a capture while it's up).
         if popover.isShown { popover.contentViewController = makeContentController() }
@@ -128,7 +149,24 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         onPopoverWillShow?()        // app refreshes the count + model just-in-time
         popover.contentViewController = makeContentController()
         guard let button = statusItem.button else { return }
+        // LSUIElement (.accessory) apps stay inactive when their status item is clicked, so the
+        // popover never takes key focus and AppKit's transient monitor doesn't reliably dismiss it
+        // on an outside click. Activate first so the popover opens focused and closes like a menu.
+        NSApp.activate(ignoringOtherApps: true)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+    }
+
+    /// ui-18 click->popover: open (or refresh, if already open) the popover scrolled/highlighted to
+    /// `noticeID`. The focus is stored so the async re-feed (`updateState`) keeps it. Opening does
+    /// NOT change the notice's state; AppDelegate fires `noteOpened` alongside this for the log.
+    public func openPopover(focusing noticeID: String?) {
+        focusedNoticeID = noticeID
+        popoverModel.focusedNoticeID = noticeID
+        if popover.isShown {
+            popover.contentViewController = makeContentController()
+        } else {
+            showPopover()
+        }
     }
 
     private func makeContentController() -> NSViewController {
@@ -136,12 +174,22 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             rootView: MenuBarPopoverContent(
                 model: popoverModel,
                 onAction: { [weak self] action in
-                    self?.popover.performClose(nil)        // a chosen action closes the popover
-                    self?.onAction(action)
+                    guard let self else { return }
+                    // The capture switch flips in place: the popover stays open and AppDelegate
+                    // re-feeds it live, so the switch shows the new state without drift. Every other
+                    // command dismisses the popover first.
+                    switch action {
+                    case .toggleScreenshotCapture: break
+                    default: self.popover.performClose(nil)
+                    }
+                    self.onAction(action)
                 },
-                onNoticeAction: { [weak self] action in
-                    self?.popover.performClose(nil)
-                    self?.onNoticeAction?(action)
+                // A notice action does NOT close the popover: the inbox is the home the notice
+                // persists in, so a Later/✕/suppress restyles the entry in place (the $entries
+                // re-feed rebuilds the content while shown). Actions that open another window
+                // (Settings, the folder picker) dismiss the transient popover on their own.
+                onNoticeAction: { [weak self] action, notice in
+                    self?.onNoticeAction?(action, notice)
                 }
             )
         )
@@ -152,8 +200,18 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// panel, through the SAME ScreenCapturePolicy (release = .none, debug opt-in = .readOnly).
     /// Never hard-code .none here: the debug automation path must be able to screenshot it.
     public func popoverDidShow(_ notification: Notification) {
-        popover.contentViewController?.view.window?.sharingType =
+        let window = popover.contentViewController?.view.window
+        window?.sharingType =
             ScreenCapturePolicy.allowsCaptureOfProtectedWindows ? .readOnly : .none
+        // Make the popover key now that its window exists: gives keyboard focus on open and lets
+        // the transient behavior dismiss it on an outside click (see showPopover's activate call).
+        window?.makeKey()
+    }
+
+    /// Drop the click->popover focus when the popover closes so a later open doesn't resurrect a
+    /// stale highlight.
+    public func popoverDidClose(_ notification: Notification) {
+        focusedNoticeID = nil
     }
 
     /// Right-click escape hatch: the few "just get me out" commands, in case the popover can't
@@ -162,12 +220,31 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// statusItem.menu, so it never reinstates the during-tracking action firing fix-01 removed.
     private func showFallbackMenu() {
         let menu = NSMenu()
-        // ui-12: surface a live notice in the menu too. Opening history shows the banner with
-        // its actions; the popover card is the richer surface, but the menu must not hide it.
-        if let notice {
-            addItem(menu, title: "⚠ \(notice.title)", keyEquivalent: "") { [weak self] in
-                self?.onAction(.openHistory)
+        // ui-18: one section per LISTED notice (Active ∪ Snoozed). The title row opens the popover
+        // focused on it (no state change); the indented rows carry the notice's own actions
+        // (`notice.actions`, the same data the popover loops) plus a Dismiss. Each item sets its
+        // full text as the toolTip so an AppKit-truncated title still reveals itself on hover. Flat
+        // rows are the v1 default since there is usually 0-1 listed notice (a submenu is the
+        // fallback if it ever reads long).
+        for notice in listedNotices {
+            let titleItem = ClosureMenuItem(title: "⚠ \(notice.title)") { [weak self] in
+                self?.onNoticeOpen?(notice)
             }
+            titleItem.toolTip = notice.title
+            menu.addItem(titleItem)
+            for descriptor in notice.actions {
+                let actionItem = ClosureMenuItem(title: descriptor.title) { [weak self] in
+                    self?.onNoticeAction?(descriptor.id, notice)
+                }
+                actionItem.indentationLevel = 1
+                actionItem.toolTip = descriptor.title
+                menu.addItem(actionItem)
+            }
+            let dismissItem = ClosureMenuItem(title: "Dismiss") { [weak self] in
+                self?.onNoticeAction?(.dismiss, notice)
+            }
+            dismissItem.indentationLevel = 1
+            menu.addItem(dismissItem)
             menu.addItem(.separator())
         }
         addItem(menu, title: "Open history…", keyEquivalent: "v", modifiers: [.option, .command]) { [weak self] in
@@ -194,7 +271,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             capturing: isCapturePulsing,
             syncBusy: syncBusy,
             updateAvailable: updateAvailable,
-            notice: notice?.severity
+            notice: badgeSeverity
         )
     }
 

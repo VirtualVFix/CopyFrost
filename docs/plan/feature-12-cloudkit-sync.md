@@ -1,6 +1,6 @@
 # Feature 12 · CloudKit E2EE sync
 
-**Track:** Feature  **Order:** 12  **Status:** Stub  **Depends on:** provisioning (DEVELOPMENT_TEAM + container)
+**Track:** Feature  **Order:** 12  **Status:** Blocked (provisioning: needs a real DEVELOPMENT_TEAM + CloudKit container; see PROGRESS.md)  **Depends on:** provisioning (DEVELOPMENT_TEAM + container)
 
 ## Goal
 
@@ -28,6 +28,17 @@ The four forward-declared entitlements: `network.client`, `icloud-services`
 - `docs/feature-implementation.md` §11 (CloudKit E2EE sync), §3 entitlements
 - `docs/design.md` §6.2, §7.3, §8, §10 (build order step 8)
 - code: `Sync/CloudSyncService.swift` (`DisabledCloudSyncService` today)
+
+## Logging (feature-16)
+
+- Log the sync lifecycle through the `AppLog` shim as metadata-only `sync` lines
+  (`.info` / `.error`): e.g. `Sync: pushed N records`, `Sync: pulled N records`,
+  `Sync: paused`, and failures recorded BY TYPE only (`Sync failed: network` /
+  `quota` / `auth`), never an error string that could echo data.
+- CRITICAL: sync is zero-knowledge E2EE, so a log line may carry ONLY counts and
+  status. Never log plaintext, never ciphertext, never a record payload, never the
+  derived key. The metadata-only invariant feature-16 enforces for capture lines
+  applies here too, and it is a release blocker.
 
 ## Done when
 

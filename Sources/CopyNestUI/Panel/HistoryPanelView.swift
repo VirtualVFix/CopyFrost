@@ -54,10 +54,15 @@ public struct HistoryPanelView: View {
             if viewModel.isMaskedForRecording {
                 MaskedRecordingBanner()
             }
-            if let notice = viewModel.notice {
-                NoticeBanner(notice: notice) { [weak viewModel] action in
-                    viewModel?.onNoticeAction?(action)
-                }
+            // ui-18: one banner per LISTED notice (Active ∪ Snoozed). A body tap opens the popover
+            // focused on it; each banner's actions act on its own notice (per-notice dispatch).
+            ForEach(viewModel.listedNotices) { notice in
+                NoticeBanner(
+                    notice: notice,
+                    density: .compact,
+                    onOpen: { [weak viewModel] in viewModel?.onNoticeOpen?(notice) },
+                    onAction: { [weak viewModel] action, _ in viewModel?.onNoticeAction?(action, notice) }
+                )
             }
             listArea
             Divider()
@@ -306,6 +311,7 @@ public struct HistoryPanelView: View {
                             revealedText: viewModel.revealedContent[row.id],
                             onPasteRow: { viewModel.pasteRow(id: row.id, asPlainText: false) },
                             onPinRow: { viewModel.togglePin(rowID: row.id) },
+                            onMoveToSecureRow: { viewModel.moveToSecure(rowID: row.id) },
                             onDeleteRow: { viewModel.delete(rowID: row.id) },
                             onToggleReveal: { viewModel.toggleReveal(rowID: row.id) },
                             searchNeedle: viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines),

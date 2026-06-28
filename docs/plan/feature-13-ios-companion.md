@@ -1,6 +1,6 @@
 # Feature 13 · iOS companion
 
-**Track:** Feature  **Order:** 13  **Status:** Planned  **Depends on:** F12 (sync)
+**Track:** Feature  **Order:** 13  **Status:** Blocked (depends on F12 + provisioning; see PROGRESS.md)  **Depends on:** F12 (sync)
 
 ## Goal
 
@@ -26,6 +26,12 @@ Keyboard extension needs "Allow Full Access" (disclosed).
 - `docs/feature-implementation.md` §11 (iOS companion)
 - `docs/design.md` §8.3 (iOS companion), §10 (build order step 9)
 - code: new iOS target; shares `Sources/CopyNestCore/`
+
+## Logging (feature-16)
+
+- The iOS app would carry its own equivalent activity log built on the shared
+  `CopyNestCore` logging types; the shared rule holds: metadata only, never
+  clipboard content or synced plaintext.
 
 ## Done when
 

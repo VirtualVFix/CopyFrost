@@ -12,18 +12,24 @@ public final class ClipStore: ClipStoring {
     public let dbQueue: DatabaseQueue
     private let crypto: CryptoBox
 
+    /// The migration identifiers that newly applied during this launch's migration, in order.
+    /// AppDelegate logs one "Database migrated (vN)" per entry (feature-16); empty on a no-op launch.
+    /// A `let` because ClipStore is `Sendable`: it is set once in init and never mutated after.
+    public let appliedMigrationsThisLaunch: [String]
+
     public init(databasePath: String, crypto: CryptoBox) throws {
         var config = Configuration()
         config.prepareDatabase { db in
             // SQLCipher PRAGMA `key` is set here when linked against SQLCipher.
             // try db.execute(sql: "PRAGMA key = '<base64 master key>'")
         }
-        self.dbQueue = try DatabaseQueue(path: databasePath, configuration: config)
+        let queue = try DatabaseQueue(path: databasePath, configuration: config)
+        self.dbQueue = queue
         self.crypto = crypto
-        try migrate()
+        self.appliedMigrationsThisLaunch = try Self.runMigrations(on: queue)
     }
 
-    private func migrate() throws {
+    private static func runMigrations(on dbQueue: DatabaseQueue) throws -> [String] {
         var migrator = DatabaseMigrator()
         migrator.registerMigration("v1") { db in
             try db.create(table: "items") { t in
@@ -65,7 +71,35 @@ public final class ClipStore: ClipStoring {
                 t.add(column: "file_name", .text)
             }
         }
+        // v3: the metadata-only activity log (feature-16). Same DB as items/payloads, so SQLCipher
+        // (feature-10) encrypts it for free when it lands; until then plaintext at rest is fine
+        // because every column is metadata (kind/action/level/category + a content-free message),
+        // the same posture as source_app_name and the os.log lines.
+        migrator.registerMigration("v3") { db in
+            try db.create(table: "app_log") { t in
+                t.column("id", .text).primaryKey()
+                t.column("timestamp", .double).notNull()
+                t.column("level", .text).notNull()
+                t.column("category", .text).notNull()
+                t.column("source", .text).notNull()
+                t.column("kind", .text)        // nullable: notice rows only
+                t.column("action", .text)      // nullable: notice .action transitions only
+                // Threads a notice's transitions in the Logs view; metadata, never content.
+                t.column("notice_id", .text)   // nullable: notice rows only
+                t.column("message", .text).notNull()
+            }
+            // Newest-first reads and the age purge both order/filter by timestamp.
+            try db.create(index: "app_log_timestamp_idx", on: "app_log", columns: ["timestamp"])
+        }
+        // Capture which identifiers actually ran this launch so AppDelegate can emit a one-line
+        // "Database migrated (vN)". DatabaseMigrator does not surface "what I just ran", so diff the
+        // applied set across migrate(). `appliedIdentifiers` order is not registration order, so we
+        // filter our own ordered list to log newly-applied migrations in registration order.
+        let registered = ["v1", "v2", "v3"]
+        let before = try dbQueue.read { try Set(migrator.appliedIdentifiers($0)) }
         try migrator.migrate(dbQueue)
+        let after = try dbQueue.read { try Set(migrator.appliedIdentifiers($0)) }
+        return registered.filter { after.contains($0) && !before.contains($0) }
     }
 
     public func insert(_ item: ClipItem) async throws {
@@ -137,13 +171,23 @@ public final class ClipStore: ClipStoring {
         try await dbQueue.write { db in
             // Fifth notExpiredCondition carrier: OCR completes after capture, so the row
             // may have been purged, evicted, deleted, or expired meanwhile. A dead row
-            // gets no new ciphertext.
-            let alive = try Bool.fetchOne(
+            // gets no new ciphertext. We read the row's CURRENT mask state in the SAME
+            // transaction: if the user moved this image to Secure (feature-14) while OCR was
+            // in flight, the row is now a secret, and attaching its recognized text (then
+            // indexing it, since the caller gates the index add on this return) would re-expose
+            // a now-secret screenshot's plaintext as a searchable confirmation oracle. The
+            // OCR-side classifier alone misses this: it only drops credential-SHAPED text, not
+            // an ordinary screenshot the user secured by hand. One read, no TOCTOU window.
+            guard let row = try Row.fetchOne(
                 db,
-                sql: "SELECT EXISTS(SELECT 1 FROM items WHERE id = ? AND \(HistoryQuery.notExpiredCondition))",
+                sql: "SELECT primary_type, redacted, labels_json FROM items WHERE id = ? AND \(HistoryQuery.notExpiredCondition)",
                 arguments: [itemID.uuidString, now.timeIntervalSince1970]
-            ) ?? false
-            guard alive else { return false }
+            ) else { return false }
+            let primaryType = PrimaryType(rawValue: row["primary_type"]) ?? .other
+            let redacted: Bool = row["redacted"]
+            let labels = HistoryQuery.decodeLabels(row["labels_json"] ?? "[]")
+            guard !HistoryQuery.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
+            else { return false } // secured mid-OCR: no OCR ciphertext, and (via the return) no index add
 
             let plaintext = Data(text.utf8)
             // Same AAD discipline as insert(): id + uti, byte-for-byte, or open() throws.
@@ -263,6 +307,47 @@ public final class ClipStore: ClipStoring {
                 sql: "UPDATE items SET expires_at = ? WHERE id = ?",
                 arguments: [expiresAt?.timeIntervalSince1970, id.uuidString]
             )
+        }
+    }
+
+    /// Move-to-secure (feature-14): escalate one stored clip to the Secrets category in place.
+    /// One-way (an already-`.credential` row is a no-op) and atomic: the `primary_type` flip and the
+    /// credential-TTL recompute land in a single write transaction so a reader never sees a
+    /// half-secured row (masked-but-long-TTL, or old-category-but-short-TTL). It touches ONLY
+    /// metadata columns: the ciphertext, nonce, tag, `content_hash` HMAC, and `key_id` stay
+    /// byte-identical, so the payload still decrypts (the AAD is id+uti, category-free) and the
+    /// dedupe fingerprint is unchanged. `credentialExpiresAt` is the credential-category TTL the
+    /// caller counted FROM NOW (nil = the Secrets category is "forever"); it is applied only to
+    /// UNPINNED rows, since pinning is the explicit "keep past TTL" override. Returns true when a
+    /// row was escalated, false when it is gone or already `.credential`, so the caller logs +
+    /// reloads only on a real change. Deliberately NOT on `ClipStoring`: that protocol is the
+    /// capture seam, and capture never reclassifies (same call as `setExpiry`/`setPinned`).
+    /// `now` gates the notExpiredCondition: an expired-but-unpurged unpinned row is a no-op, so the
+    /// credential-TTL recompute can never un-expire (resurrect) a row already past its TTL (same
+    /// discipline as `attachOCRText`); a pinned row is exempt, since pinning is the "keep past TTL".
+    public func reclassifyAsCredential(id: UUID, credentialExpiresAt: Date?, now: Date = Date()) async throws -> Bool {
+        try await dbQueue.write { db in
+            guard let row = try Row.fetchOne(
+                db,
+                sql: "SELECT primary_type, pinned FROM items WHERE id = ? AND \(HistoryQuery.notExpiredCondition)",
+                arguments: [id.uuidString, now.timeIntervalSince1970]
+            ) else { return false }                                   // gone or expired (purged/deleted/past TTL)
+            let primaryType = PrimaryType(rawValue: row["primary_type"]) ?? .other
+            guard primaryType != .credential else { return false }    // one-way: already secret
+            try db.execute(
+                sql: "UPDATE items SET primary_type = ? WHERE id = ?",
+                arguments: [PrimaryType.credential.rawValue, id.uuidString]
+            )
+            let pinned: Bool = row["pinned"]
+            if !pinned {
+                // Pinned rows keep their override (purge ignores pinned anyway); an unpinned row gets
+                // the credential TTL from now, so a secured clip can't outlive credential retention.
+                try db.execute(
+                    sql: "UPDATE items SET expires_at = ? WHERE id = ?",
+                    arguments: [credentialExpiresAt?.timeIntervalSince1970, id.uuidString]
+                )
+            }
+            return true
         }
     }
 }
