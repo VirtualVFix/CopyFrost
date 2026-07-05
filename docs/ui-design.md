@@ -156,7 +156,12 @@ so a re-copied password counts as `.credential`, not `.text`, and the per-catego
 on both the fresh-insert and dedup-bump paths. The filled glyph is the one
 deliberate break from the otherwise-stable base, since a corner dot alone was too easy to
 miss), **locked** (a gray lock badge from the
-fed `isLocked`), and **updateAvailable** (ui-10: an indigo sparkle when there are
+fed `isLocked`; fix-10 unified this with the popover's own lock check, one `PopoverLockPolicy`
+predicate in `CopyNestCore/Security` that ORs a locked panel VM, a pending re-auth, and
+`requireTouchIDOnOpen` itself, so the badge no longer misses the Touch-ID-on-open case; while
+"Require Touch ID on open" is enabled, the badge stays lit even through an authenticated
+session, since the popover feed itself stays locked by policy), and
+**updateAvailable** (ui-10: an indigo sparkle when there are
 bundled release notes the user hasn't seen; `updateState(updateAvailable:)` carries
 the flag, computed from `UpdateNotesDecision`, and it clears the moment the notes are
 viewed). Stub (modeled + mapped, never set true in v1): **syncBusy** (accent rotating
@@ -189,8 +194,11 @@ menu (Open history · Settings · Quit) for the "just get me out" case. The stat
 item moved off `statusItem.menu` to a `button.action` with `sendAction(on:
 [.leftMouseUp, .rightMouseUp])`, sidestepping the during-menu-tracking action
 firing fix-01 removed. The popover is rebuilt from the live `paused`/`isLocked` on
-every open, so the quick-row label and lock state are never stale. The panel
-itself still uses ⌥⌘V.
+every open, so the quick-row label and lock state are never stale. The quick-row
+lock control is itself stateful (fix-24): unlocked it reads Lock and locks
+immediately; locked it reads Unlock (`lock.open.fill`) and sends `.openHistory`,
+the same route as the locked placeholder row, landing on the panel's auth prompt
+instead of being a dead second Lock. The panel itself still uses ⌥⌘V.
 
 **Security:** the popover lists the most recent clips (clipboard content on a new
 on-screen surface), so its backing window is screen-capture-excluded exactly like
@@ -198,11 +206,31 @@ the panel: `popoverDidShow` sets `sharingType` from
 `ScreenCapturePolicy.allowsCaptureOfProtectedWindows` (release `.none`, the only
 flip is the `#if DEBUG` automation opt-in), never a hard-coded literal. Each row's
 preview routes through the shared `maskedDisplay` gate (a credential or a live
-recording masks to `▓`, no new decrypt path). Clicking a row drives the panel VM's
+recording masks to `•` bullets, no new decrypt path); fix-10 made this mask
+trustworthy in a popover-only session too: `AppDelegate` calls the detector's
+one-shot `probeNow()` right before the popover shows, so a recording is caught
+without ever opening the history panel. Clicking a row drives the panel VM's
 gated `pasteRow` by id (`.pasteClip(id)` → reload → deliverGated → onPaste →
 PasteCoordinator), so a credential demands Touch ID and re-places ConcealedType; a
 paste closes the popover. How many rows show is the `menuRecentItemCount` user
 setting (General ▸ Menu bar, range 0-25, default 5; 0 hides the list).
+
+**Locked (fix-10):** the recent-clips block honors the same lock model as the
+panel, through one pure predicate, `PopoverLockPolicy.isLocked` in
+`CopyNestCore/Security`: locked whenever the panel VM is locked, a re-auth is
+pending (`mustAuthenticateOnOpen`), or `requireTouchIDOnOpen` is on (that last
+term is the raw setting, not a per-session flag, since `openPanel` re-locks on
+every open while it's set). While it holds, `refreshMenuBarCount` collapses the
+recent-clips fetch to `LIMIT 0`, zero preview decrypts, not masked-and-hidden
+ones, and the block renders ONE locked placeholder row ("Locked, open history to
+unlock") instead of the clip list; tapping it sends `.openHistory`, the same
+route "Open history…" uses. This distinguishes a locked popover from "no clips
+yet," which still hides the block entirely. Click-to-paste on a real row checks
+the identical predicate: while locked, `pasteClip` never builds an unlocked VM,
+it opens the real panel (where the auth gate applies) instead of pasting. A
+freshly built panel view model is seeded locked whenever either auth setting is
+on, so no caller can ever reach a born-unlocked VM. This also fixed the
+menu-bar badge (§5.1), which previously ignored `requireTouchIDOnOpen`.
 
 **Count is live:** the "CopyNest · N items" header is fed by the metadata-only
 `HistoryQuery.count(now:)` (carries `notExpiredCondition`, no decrypt) on launch,
@@ -219,7 +247,7 @@ surface and a `lastSeenVersion`.
 ```
 ┌────────────────────────────────────────┐
 │  [icon] most recent clip…              │  ← newest first; click a row to paste
-│  [icon] previous clip…                 │  ← masked ▓ if credential / recording
+│  [icon] previous clip…                 │  ← masked • if credential / recording
 │  [icon] older clip…                    │  ← list size: General ▸ Menu bar (0-25)
 │  ────────────────────────────────────  │
 │  [⏸ Pause] [🔒 Lock] [⚙ Settings]      │  ← quick row: full-width, icon-over-label, tall
@@ -229,6 +257,25 @@ surface and a `lastSeenVersion`.
 │  Open history…                         │
 │  ────────────────────────────────────  │
 │  iCloud Sync: Synced                   │  ← cosmetic stub (feature-12)
+│  About CopyNest                        │
+│  Quit                                  │
+└────────────────────────────────────────┘
+```
+
+**Locked state** (fix-10): the recent-clips block collapses to one row, never a
+masked list:
+
+```
+┌────────────────────────────────────────┐
+│  🔒 Locked, open history to unlock     │  ← one row, no previews; tap → .openHistory
+│  ────────────────────────────────────  │
+│  [⏸ Pause] [🔓 Unlock] [⚙ Settings]    │  ← quick row; Lock toggled to Unlock (fix-24)
+│  📷 Capture screenshots            (●)  │
+│  ────────────────────────────────────  │
+│  CopyNest · 25 items                   │  ← count still shows (metadata only)
+│  Open history…                         │
+│  ────────────────────────────────────  │
+│  iCloud Sync: Synced                   │
 │  About CopyNest                        │
 │  Quit                                  │
 └────────────────────────────────────────┘
@@ -288,7 +335,7 @@ The TTL countdown renders from the stored expiry.
 - Pinned items get an extra `[pin]` tag before the type tag.
 - Second line shows source app name, relative time, byte size, and the TTL countdown when the item has one (size and TTL coexist). Times are coarse single units: `Ns ago` / `Nm ago` / `Nh ago` / `Nd ago` for capture time, and a bare `Ns` / `Nm` / `Nh` / `Nd` for the TTL countdown (buckets 1-59s, 1-59m, 1-23h, 1-99d).
 - The selected row is marked by a faint accent background tint, not a left-edge bar.
-- The credential row shows **only metadata** by default. To reveal: focus the row and press `⌘R` → Touch ID sheet → contents shown until panel closes.
+- The credential row shows **only metadata** by default. To reveal: focus the row and press `⌘R` → Touch ID sheet → contents shown until panel closes. Any hide of the panel (Esc, the global hotkey, or a click-away) or a lock wipes the revealed value; the one exception is a click-away while the Touch ID/password prompt itself is in flight (fix-09), which is suppressed so the sheet taking key doesn't read as a click-away and cancel the reveal. Revealing another row re-masks this one, only one secret is ever shown at a time. Pressing the eye (show or hide) also moves the selection to that row, immediately on press, so the row the auth sheet is about is the highlighted one.
 - Image rows show an inline decoded thumbnail (aspect-fit, ≤96 pt) in place of the
   preview text, loaded lazily off the encrypted payload and cached (NSCache) so scrolling
   doesn't re-decrypt; the detail pane shows the full image (with the image's name above it).
@@ -303,9 +350,12 @@ The TTL countdown renders from the stored expiry.
 - Times are dimmed (`.tertiary`) so the preview text stays the focus.
 - **Type indicator** has three modes (`Settings.TypeIndicator`): `chip` (icon), `bar` (color
   capsule), and `none` (a plain list with no icon and no color bar; the pin still shows).
-- The selected/hovered row reveals the **inline action cluster** (ui-03): Paste · Pin ·
-  **Move to Secure** (shield) · Delete. Move to Secure reclassifies the row to a secret in
-  place (§6.4); the shield is hidden on rows that are already secret.
+- The selected/hovered row reveals the **inline action cluster** (ui-03): **Move to Secure**
+  (shield) · Paste · Pin · Delete. Move to Secure reclassifies the row to a secret in
+  place (§6.4). On a row that's already secret, the leading slot is the reveal eye instead
+  of the shield, never both. fix-09 fixed the two into the same slot so the control no
+  longer jumps position as a row's secret shape changes (it used to render the eye first
+  and the shield third, after Paste and Pin).
 
 The **category pills** (All / Text / Links / Images / Code / Secrets) are
 **SHIPPED** and wired to filtering: tapping a pill sets `activeFilter` on the
@@ -389,11 +439,12 @@ and Save to file land with their owning plans. Paste with transform is shipped
 (feature-06); its submenu shows only when at least one transform is enabled and the
 row is not a secret. **Move to Secure** is shipped: the engine is feature-14, the
 surfaces are ui-17. It reclassifies the row to the Secrets category in place, so the
-row keeps its position, the content masks, and the credential TTL applies. The move is
-one-way (escalate-only) and the entry is offered only on rows that are not already
-secret; it sits after Set TTL in the Pin section. ui-17 also adds an inline
-`lock.shield` button to the row-action cluster (Paste · Pin · Secure · Delete), with
-the same non-secret gate, and a Secrets-filter follow: securing a row while a specific
+row keeps its position, the content masks, and it keeps its original expiry (fix-09):
+it no longer gets cut down to the 60-second credential-category default the moment it's
+secured. The move is one-way (escalate-only) and the entry is offered only on rows that
+are not already secret; it sits after Set TTL in the Pin section. ui-17 also adds an
+inline `lock.shield` button to the row-action cluster (Secure · Paste · Pin · Delete),
+with the same non-secret gate, and a Secrets-filter follow: securing a row while a specific
 category is filtered switches the active filter to Secrets so the just-secured row
 stays on screen, while All and Secrets are left alone (no-op escalations never move the
 filter). The row interactions folded into ui-02/ui-03/infra-02 remain shipped (body
@@ -443,14 +494,14 @@ masked mode automatically:
 ├──────────────────────────────────────────────────────────┤
 │  Recording detected. Contents hidden.                    │
 ├──────────────────────────────────────────────────────────┤
-│ [T]  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ (text · 324 B)       │
+│ [T]  •••••••••••••••••••••••••••••••••• (text · 324 B)  │
 │      Slack          ·  2m ago                            │
 ├──────────────────────────────────────────────────────────┤
-│ [L]  ▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓▓ (link)                       │
+│ [L]  •••••••••••••••••••••••••• (link)                  │
 │      Firefox        ·  4m ago                            │
 ├──────────────────────────────────────────────────────────┤
 │ [I]  ┌──────┐                                            │
-│      │ ▓▓▓▓ │  Hidden while recording                    │
+│      │ •••• │  Hidden while recording                    │
 │      └──────┘  Screenshot   ·  11m ago                   │
 └──────────────────────────────────────────────────────────┘
 │  Press Touch ID to reveal an item                        │
@@ -853,7 +904,7 @@ deep-link seam is shared so a future permission notice (ui-12) lands here via
 Settings, but it is not checked on open, and `lockNow()` only hides the panel —
 it does not re-auth on next open or wipe in-memory plaintext. The inline
 credential reveal is also not wired; only the `redacted`/masked **rendering**
-(▓) exists in `Panel/HistoryRowView.swift`.
+(•) exists in `Panel/RowAppearance.swift`.
 
 When `requireTouchIDOnOpen` is on, the panel opens locked:
 

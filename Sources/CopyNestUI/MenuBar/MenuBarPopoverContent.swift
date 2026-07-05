@@ -32,6 +32,48 @@ struct MenuBarPopoverModel: Equatable {
 }
 
 struct MenuBarPopoverContent: View {
+    /// fix-10 (Decision 4): what the recent-clips block renders, exposed as a pure decision so
+    /// the view's branch ORDER is unit-tested, not just review-verified (mirrors how `clipPreview`
+    /// exposes its per-row decision through the shared `maskedDisplay`). Locked wins over "has
+    /// clips": AppDelegate always feeds an empty `recentClips` while locked (`PopoverLockPolicy`
+    /// zeroes the fetch), but the view itself must not trust that -- it never renders N rows,
+    /// masked or not, while locked. One placeholder row instead, so a locked popover reads as
+    /// "locked," never as a fresh, empty history.
+    enum RecentBlockState: Equatable {
+        case hidden
+        case locked
+        case clips([HistoryRow])
+    }
+
+    static func recentBlockState(for model: MenuBarPopoverModel) -> RecentBlockState {
+        if model.isLocked { return .locked }
+        if model.recentClips.isEmpty { return .hidden }
+        return .clips(model.recentClips)
+    }
+
+    /// The locked placeholder row cannot paste (there is nothing decrypted to paste): its only
+    /// affordance routes to the real auth gate, the same `.openHistory` the "Open history…"
+    /// command row already sends.
+    static let lockedPlaceholderAction: MenuBarController.Action = .openHistory
+
+    /// fix-24: what the quick-row Lock/Unlock control renders and routes to, a pure decision
+    /// (mirrors `recentBlockState`) so the branch is unit-tested, not just review-verified.
+    /// Locked routes to the SAME `.openHistory` gate the locked placeholder row uses (fix-10):
+    /// opening the panel while locked auto-fires `requestUnlock`, so there is no second,
+    /// popover-local auth path to build or audit.
+    struct LockControlSpec {
+        let title: String
+        let systemImage: String
+        let action: MenuBarController.Action
+    }
+
+    static func lockControlSpec(for model: MenuBarPopoverModel) -> LockControlSpec {
+        if model.isLocked {
+            return LockControlSpec(title: "Unlock", systemImage: "lock.open.fill", action: .openHistory)
+        }
+        return LockControlSpec(title: "Lock", systemImage: "lock.fill", action: .lockNow)
+    }
+
     let model: MenuBarPopoverModel
     let onAction: (MenuBarController.Action) -> Void
     var onNoticeAction: (NoticeAction, UserNotice) -> Void = { _, _ in }
@@ -57,9 +99,15 @@ struct MenuBarPopoverContent: View {
                 }
                 Divider()
             }
-            if !model.recentClips.isEmpty {
-                ForEach(model.recentClips) { row in
-                    recentClipRow(row)      // masked via maskedDisplay; click the row to paste it
+            switch Self.recentBlockState(for: model) {
+            case .hidden:
+                EmptyView()
+            case .locked:
+                lockedPlaceholderRow          // fix-10: one row, never N -- locked wins over clips
+                Divider()
+            case .clips(let rows):
+                ForEach(rows) { row in
+                    recentClipRow(row)        // masked via maskedDisplay; click the row to paste it
                 }
                 Divider()
             }
@@ -87,9 +135,25 @@ struct MenuBarPopoverContent: View {
         .frame(width: 300)
     }
 
+    /// fix-10 (Decision 4): the ONE row a locked popover shows instead of clips. It carries no
+    /// clip content (there is none to carry -- `recentClips` is fed empty while locked), so it
+    /// cannot leak a preview; the whole row is a click target that routes to the real auth gate,
+    /// distinct from `MaskedBlocks`, which is a masked CLIP, not a lock state.
+    private var lockedPlaceholderRow: some View {
+        Button { onAction(MenuBarPopoverContent.lockedPlaceholderAction) } label: {
+            HStack(spacing: 8) {
+                Image(systemName: "lock.fill").foregroundStyle(.secondary).font(.system(size: 13))
+                Text("Locked, open history to unlock").font(.system(size: 12)).foregroundStyle(.secondary)
+                Spacer(minLength: 8)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+    }
+
     /// One recent clip as a click-to-paste row: type icon + masked-aware preview, the whole row is
     /// the hit target. The preview routes through the SHARED `maskedDisplay` gate (never a local if),
-    /// so a credential/redacted clip shows `▓` blocks (and a recording masks every clip) exactly like
+    /// so a credential/redacted clip shows masked bullets (and a recording masks every clip) exactly like
     /// a panel row -- no plaintext leak on this surface. Pasting routes the row's id up through
     /// `.pasteClip`, so AppDelegate re-gates it on a fresh snapshot before any secret is delivered.
     @ViewBuilder private func recentClipRow(_ row: HistoryRow) -> some View {
@@ -131,10 +195,11 @@ struct MenuBarPopoverContent: View {
     /// times taller than a plain text button. (Was a row of small text-only buttons hugging their
     /// labels.)
     private var quickRow: some View {
-        HStack(spacing: 8) {
+        let lockControl = Self.lockControlSpec(for: model)
+        return HStack(spacing: 8) {
             quickButton(model.paused ? "Resume" : "Pause",
                         systemImage: model.paused ? "play.fill" : "pause.fill", action: .togglePause)
-            quickButton("Lock", systemImage: "lock.fill", action: .lockNow)
+            quickButton(lockControl.title, systemImage: lockControl.systemImage, action: lockControl.action)
             quickButton("Settings", systemImage: "gearshape.fill", action: .openSettings)
         }
     }

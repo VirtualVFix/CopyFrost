@@ -381,5 +381,82 @@ final class MenuBarPopoverModelTests: XCTestCase {
             return XCTFail("flipping the switch emits exactly one .toggleScreenshotCapture action")
         }
     }
+
+    // MARK: - fix-10: the locked recent-clips block (Decision 4)
+
+    // The pure decision `clipPreview` makes for the recent-clips block, mirroring how `display`
+    // above mirrors `clipPreview`'s per-row masking. Locked wins over "has clips" -- a locked
+    // popover renders ONE placeholder row, never N (masked or not); this is the seam that proves
+    // the view's branch ORDER, not just the model's fields.
+    private func recentBlockState(for model: MenuBarPopoverModel) -> MenuBarPopoverContent.RecentBlockState {
+        MenuBarPopoverContent.recentBlockState(for: model)
+    }
+
+    // 18. Locked + empty renders the locked placeholder, not the "no clips yet" hidden state:
+    // the two must stay distinguishable (the plan's F1 fix -- a locked popover must say so, not
+    // silently look like a fresh, empty history).
+    func testLockedEmptyShowsLockedPlaceholderNotHidden() {
+        let model = MenuBarPopoverModel(recentClips: [], isLocked: true)
+        XCTAssertEqual(recentBlockState(for: model), .locked,
+                       "locked + no clips must render the locked placeholder, distinct from hidden")
+    }
+
+    // 19. Unlocked + empty stays hidden (today's "no clips yet" behavior, case 4, unchanged).
+    func testUnlockedEmptyStaysHidden() {
+        let model = MenuBarPopoverModel(recentClips: [], isLocked: false)
+        XCTAssertEqual(recentBlockState(for: model), .hidden)
+    }
+
+    // 20. Locked wins over "has clips": even if a caller somehow fed non-empty recentClips
+    // alongside isLocked (AppDelegate never does -- PopoverLockPolicy zeroes the fetch -- but the
+    // VIEW must not trust that), the view must still show the ONE locked placeholder, never the
+    // clip list. This is the defense-in-depth precedence the plan calls for.
+    func testLockedWithClipsStillShowsLockedPlaceholder() {
+        let model = MenuBarPopoverModel(recentClips: [makeRow(preview: "should never render")], isLocked: true)
+        XCTAssertEqual(recentBlockState(for: model), .locked,
+                       "locked must win over a non-empty recentClips: never N rows while locked")
+    }
+
+    // 21. Unlocked + clips renders the clip list (today's normal behavior, unchanged).
+    func testUnlockedWithClipsShowsClips() {
+        let rows = [makeRow(preview: "a note")]
+        let model = MenuBarPopoverModel(recentClips: rows, isLocked: false)
+        XCTAssertEqual(recentBlockState(for: model), .clips(rows))
+    }
+
+    // 22. The locked placeholder routes to the SAME gate `.openHistory` uses: the popover cannot
+    // paste from a locked state, so the only affordance is "go authenticate in the real panel."
+    func testLockedPlaceholderActionRoutesToOpenHistory() {
+        guard case .openHistory = MenuBarPopoverContent.lockedPlaceholderAction else {
+            return XCTFail("the locked placeholder row must route to .openHistory, the real auth gate")
+        }
+    }
+
+    // MARK: - fix-24: the quick-row Lock/Unlock control
+
+    // 23. Unlocked: the quick-row control reads Lock and dispatches .lockNow -- today's
+    // immediate-lock behavior, pinned so it can't regress while fixing the locked side.
+    func testLockControlUnlockedReadsLockAndLocksImmediately() {
+        let spec = MenuBarPopoverContent.lockControlSpec(
+            for: MenuBarPopoverModel(recentClips: [], isLocked: false))
+        XCTAssertEqual(spec.title, "Lock")
+        XCTAssertEqual(spec.systemImage, "lock.fill")
+        guard case .lockNow = spec.action else {
+            return XCTFail("unlocked control must dispatch .lockNow")
+        }
+    }
+
+    // 24. Locked: the quick-row control reads Unlock and routes to the SAME .openHistory gate
+    // the locked placeholder row uses (fix-10) -- no new popover-local auth path. Opening the
+    // panel while locked auto-fires requestUnlock, so this IS the unlock affordance.
+    func testLockControlLockedReadsUnlockAndRoutesToOpenHistory() {
+        let spec = MenuBarPopoverContent.lockControlSpec(
+            for: MenuBarPopoverModel(recentClips: [], isLocked: true))
+        XCTAssertEqual(spec.title, "Unlock")
+        XCTAssertEqual(spec.systemImage, "lock.open.fill")
+        guard case .openHistory = spec.action else {
+            return XCTFail("locked control must dispatch .openHistory, the real auth gate")
+        }
+    }
 }
 #endif

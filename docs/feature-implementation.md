@@ -90,9 +90,9 @@ What exists today, grouped by area, with the file that owns it.
 | Panel screen-capture opt-out (`sharingType = .none`) | Shipped | `Panel/PanelWindow.swift` |
 | Screen-recording detection | Shipped | `Security/ScreenRecordingDetector.swift` (heuristic); feeds the panel VM via AppDelegate (fix-02) |
 | Masked-while-recording mode | Shipped (feature-04) | rows, strip, pane, and peek mask + banner while recording; SCStream deliberately not used (TCC prompt); Touch ID re-reveal is feature-05 |
-| Credential masking render (`▓▓▓`) | Shipped | `Panel/HistoryRowView.swift` |
+| Credential masking render (`•••`) | Shipped | `Panel/HistoryRowView.swift` |
 | Credential inline reveal + Touch ID | Shipped | `Security/AuthGate.swift` + the eye / ⌘R reveal, gated (feature-05) |
-| Move to Secure (reclassify a stored clip to `.credential`) | Shipped (feature-14 engine + ui-17 surfaces) | `ClipStore.reclassifyAsCredential` (one atomic metadata UPDATE, no re-encryption, one-way) + `HistoryPanelViewModel.moveToSecure` + `AppDelegate.moveToSecure` (TTL-from-now, search-index drop, one `security` log line). ui-17 adds the two surfaces (the inline `lock.shield` button + the ⌘./context-menu entry, both non-secret rows only) and the Secrets-filter follow, all routed through the one VM intent. No new permission. Detail: `docs/components/move-to-secure-arch.md` |
+| Move to Secure (reclassify a stored clip to `.credential`) | Shipped (feature-14 engine + ui-17 surfaces) | `ClipStore.reclassifyAsCredential` (one atomic metadata UPDATE, no re-encryption, one-way) + `HistoryPanelViewModel.moveToSecure` + `AppDelegate.moveToSecure` (keeps the record's original `expires_at`, fix-09 dropped the old TTL-from-now recompute; search-index drop, one `security` log line). ui-17 adds the two surfaces (the inline `lock.shield` button + the ⌘./context-menu entry, both non-secret rows only) and the Secrets-filter follow, all routed through the one VM intent. No new permission. Detail: `docs/components/move-to-secure-arch.md` |
 | Idle auto-lock + panic wipe | Shipped | `lockNow` wipes the VM plaintext + search index; ⌃⌥⌘L panic + idle timer (feature-05) |
 | Touch-ID-to-open lock screen | Shipped | `Panel/LockView.swift` + `requireTouchIDOnOpen` (feature-05) |
 
@@ -111,7 +111,7 @@ What exists today, grouped by area, with the file that owns it.
 | Row density (compact / comfortable / rich) | Shipped | `Panel/RowAppearance.swift` `RowDensityMetrics` (ui-04) |
 | Type indicator: icon chip | Shipped | `HistoryRowView` |
 | Type indicator: color-bar option | Shipped | `Panel/RowAppearance.swift` `indicatorColor` (ui-04) |
-| Inline row actions (Paste · Pin · Secure · Delete) | Shipped | `HistoryRowView` cluster on the active row (ui-03); the `lock.shield` Secure button is ui-17, shown on non-secret rows only |
+| Inline row actions (Secure · Paste · Pin · Delete) | Shipped | `HistoryRowView` cluster on the active row (ui-03); the `lock.shield` Secure button is ui-17, shown on non-secret rows only, sharing the fixed leading slot with the reveal eye on secret rows (fix-09) so the control never jumps position |
 | Quick-strip mode | Shipped | `Panel/QuickStripView.swift`, `PanelDisplayMode` (ui-06) |
 | Quick numbers 1–9 | Shipped | row badges + panel key monitor, ⌘1-9 / bare 1-9 (ui-02) |
 | Row action context menu (⌃click / ⌘.) | Shipped (partial, ui-07; Move to Secure entry ui-17) | `RowMenuModel` + `.contextMenu` + `RowMenuPresenter` (⌘. NSMenu); 11 entries wired (Move to Secure un-hidden in ui-17), 3 still hidden (add tag, edit before paste, save to file) |
@@ -473,7 +473,9 @@ locked > capturing > syncBusy > updateAvailable > idle. Wired: idle, capturing
 `CaptureCoordinator`'s explicit `onCapture` hook through `AppDelegate.handleCaptureCommitted`
 and the injected `ButtonPulseScheduler`; this replaced the older "count grew between feeds"
 heuristic that missed folder-watch captures and dedup-bumps), locked (gray lock badge from the
-fed `isLocked`), and update (indigo sparkle, ui-10: lit while there are bundled notes
+fed `isLocked`; fix-10 unified this with the popover's own lock check into one
+`PopoverLockPolicy` predicate, so the badge now also lights for `requireTouchIDOnOpen`, which
+it previously missed), and update (indigo sparkle, ui-10: lit while there are bundled notes
 the user hasn't seen, fed through `updateState(updateAvailable:)`, cleared on view).
 Stub (mapped, never set in v1): sync busy (accent arrow, feature-12). Pause shows in
 the quick-row label, not the icon. No permission.
@@ -499,10 +501,23 @@ during-tracking firing). Content: the last clip + a one-tap Paste, a quick row
 iCloud status line, About, and Quit. **Security:** the popover's backing window is
 screen-capture-excluded via `ScreenCapturePolicy` in `popoverDidShow` (never a
 hard-coded `.none`); the last clip masks through the shared `maskedDisplay` gate
-(credential / recording → `▓`, no new decrypt); one-tap Paste drives the panel VM's
+(credential / recording → `•` bullets, no new decrypt); one-tap Paste drives the panel VM's
 gated `pasteRow` (Touch ID for a credential, ConcealedType stamped). The What's New
 row (ui-10) is shown when there are unseen notes (still hidden-not-disabled, now
 flag-driven) and opens the What's New window; the sync icon state is still a stub.
+**fix-10 (lock/auth gating):** the recent-clips block now honors one shared
+predicate, `PopoverLockPolicy.isLocked` (`CopyNestCore/Security`, ORs a locked
+panel VM, a pending re-auth, and `requireTouchIDOnOpen`). Locked collapses the
+feed to `LIMIT 0` (zero preview decrypts) and swaps in a single locked
+placeholder row that sends `.openHistory` (routed through `showOrToggleStrip` /
+`PanelShowPolicy`, the same route "Open history…" uses); a real-row tap while locked
+instead calls `openPanel()` directly instead of building an unlocked VM, and a freshly built
+VM is now seeded locked whenever either auth setting is on. The same predicate
+now also drives the menu-bar lock badge described above (Icon state overlays),
+which previously ignored `requireTouchIDOnOpen`. Fixed alongside: `ScreenRecordingDetector.stop()` resets
+`isRecording`, and a one-shot `probeNow()` runs on popover-open, so the
+recording mask reflects live state even in a popover-only session (previously
+the detector, and therefore the mask, only ran while the panel was open).
 
 **Settings: View tab + sidebar nav**: Shipped. The View tab shipped in ui-01; the
 sidebar shipped in ui-09. The chrome moved from a top `TabView` to a
@@ -731,3 +746,7 @@ A suggested order that respects dependencies. Each step is independently shippab
 *Updated: 2026-06-28*
 *Based: ui-16 (MenuBarPopoverContent screenshotCaptureRow + screenshotCaptureBinding, MenuBarController.Action.toggleScreenshotCapture + screenshotCaptureEnabled, AppDelegate.toggleScreenshotCapture over update(settings:))*
 *Prompt: Flip ui-16 to Shipped: the rich-popover row gains the folder-watch screenshot-capture switch over the existing screenshotAutoCaptureEnabled, refreshed per open, no new setting/permission/log line.*
+
+*Updated: 2026-07-04*
+*Based: fix-09 (RowAppearance.MaskedBlocks bullet glyph, HistoryRowView.inlineActionOrder, ClipStore.reclassifyAsCredential(id:now:), AppDelegate.moveToSecure)*
+*Prompt: Correct the stale claims fix-09 left behind: the mask glyph is `•`, not `▓`; the inline row-action order is Secure/Reveal first, then Paste · Pin · Delete; Move to Secure keeps the record's original expiry instead of recomputing a TTL-from-now.*
