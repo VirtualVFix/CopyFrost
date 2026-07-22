@@ -12,7 +12,9 @@ import os
 public protocol ClipStoring: Sendable {
     func insert(_ item: ClipItem) async throws
     func recentHash() async -> Data?
-    func touchLastSeen(hash: Data) async throws
+    /// feature-17: refreshes `char_count`/`mask_head`/`mask_tail` alongside `last_seen_at` on a
+    /// dedupe bump, from the SAME `SecretMaskPolicy.storedFragments` call the insert path used.
+    func touchLastSeen(hash: Data, charCount: Int?, maskHead: String?, maskTail: String?) async throws
     /// Returns the evicted ids so the caller can prune the search index.
     @discardableResult
     func enforceCapacity(maxItems: Int) async throws -> [UUID]
@@ -68,6 +70,10 @@ public actor CaptureCoordinator {
         case empty
         case duplicate
         case classifierDrop
+        /// fix-13: the pasteboard's changeCount moved between the first `types()` read and the
+        /// last payload read, so the capture window was not atomic. Discard everything -- the
+        /// next tick sees the new content on its own, clean changeCount generation.
+        case staleRead
     }
 
     /// A capture that was accepted by policy but could not be completed: not a user/policy
@@ -87,9 +93,10 @@ public actor CaptureCoordinator {
     /// pulse per category; never any content, preview, or bytes. Runs off the main actor; the
     /// handler hops as needed.
     public typealias CaptureHandler = @Sendable (PrimaryType) -> Void
-    /// Fired when per-app clipboard access leaves the .ask-blocked state (the user granted -> .allow,
-    /// or explicitly denied -> .deny). Edge-triggered; the app maps it to resolvePermission(id:) for
-    /// the clipboardAccessNeeded notice. Carries nothing, runs off the main actor; the app hops.
+    /// Fired when per-app clipboard access leaves the .ask-blocked state: the user explicitly denied
+    /// -> .deny, or the behavior flips to any proceed value (.allow, .systemDefault, .unknown).
+    /// Edge-triggered; the app maps it to resolvePermission(id:) for the clipboardAccessNeeded notice.
+    /// Carries nothing, runs off the main actor; the app hops.
     public typealias AccessResolvedHandler = @Sendable () -> Void
 
     private var settings: AppSettings
@@ -148,19 +155,24 @@ public actor CaptureCoordinator {
     /// which has its own `screenshotAutoCaptureEnabled` gate upstream and must not be re-gated by
     /// the clipboard toggle (the two are independent settings, CLAUDE.md §6 ui-12).
     public func handle(snapshot: PasteboardSnapshotting, sourceBundleID: String?, sourceAppName: String?, suggestedName: String? = nil, gateClipboardImages: Bool = true) async {
+        // fix-13: the changeCount this whole capture is pinned to. Every gate below reads only
+        // the ONE `types` list captured next; every payload read happens at most once; the D3
+        // recheck at the end of the read phase compares the live snapshot back against this
+        // value, so any pasteboard mutation anywhere in the window discards the whole capture.
+        let changeCount0 = snapshot.changeCount
+        let types = snapshot.types()
+
         // accessBehavior == .alwaysDeny: the user told the OS not to let us read. Stop BEFORE any
         // content read, including the classifier's text read below. This is the hardest stop; we
-        // reflect the choice and never write it (the OS owns it). `types()` is metadata only (no
+        // reflect the choice and never write it (the OS owns it). `types` is metadata only (no
         // byte read, no alert), so logging the skip with the UTI list still reads no content.
         if snapshot.pasteboardAccess == .deny {
             // A flip to .deny also clears a pending clipboardAccessNeeded: the undecided ask is over
             // (the user chose deny), so resolve the notice before the hard stop.
             clearClipboardBlockIfNeeded()
-            noteSkip(.accessDenied, snapshot.types(), app: sourceAppName)
+            noteSkip(.accessDenied, types, app: sourceAppName)
             return
         }
-
-        let types = snapshot.types()
 
         if let skip = markerSkipReason(in: types) {
             noteSkip(skip, types, app: sourceAppName)
@@ -176,8 +188,8 @@ public actor CaptureCoordinator {
         // now would trip the OS prompt, so DEFER: read nothing, surface the in-app notice via
         // onSkip(.accessUndecided). Edge-triggered (one notice per blocked period). This sits AFTER
         // the type-only marker/denied checks (a concealed copy under .ask still skips as its precise
-        // marker, no spurious nag) and BEFORE the first content read below. .allow / .unknown
-        // (pre-15.4) fall through and read exactly as before, clearing any pending block first.
+        // marker, no spurious nag) and BEFORE the first content read below. .allow / .systemDefault /
+        // .unknown fall through and read exactly as before, clearing any pending block first.
         if snapshot.pasteboardAccess == .ask {
             if !clipboardAccessBlocked {
                 clipboardAccessBlocked = true
@@ -187,34 +199,56 @@ public actor CaptureCoordinator {
         }
         clearClipboardBlockIfNeeded()
 
-        let text = snapshot.string(forType: PasteboardUTI.utf8PlainText)
+        // Whether an image representation is advertised at all (type list only, no byte read).
+        // Drives both the capture-disabled gate below and the unreadable-image failure further down.
+        let hasImageType = types.contains(where: { Self.isImageUTI($0) })
+
+        // The user turned off clipboard image/screenshot capture. Type-only, so it belongs with
+        // the no-read gates above (moved up from after the text read/classifier, fix-13 D2): a
+        // disabled feature now costs zero content reads instead of one, and a clip that is both
+        // classifier-droppable and image-disabled skips as .clipboardImageDisabled, not
+        // .classifierDrop. Skipped for the folder-watch path (gateClipboardImages == false),
+        // which obeys screenshotAutoCaptureEnabled instead.
+        if gateClipboardImages, !settings.captureClipboardImages, hasImageType {
+            noteSkip(.clipboardImageDisabled, types, app: sourceAppName)
+            return
+        }
+
+        // Phase 1: the ONE gated plain-text read, only if the type list advertises it. No
+        // `string(forType:)` call anywhere in the capture path anymore -- decoding UTF-8 data by
+        // hand is byte-equivalent for `public.utf8-plain-text` and lets this same read feed both
+        // the classifier and (via `refs` below) storage.
+        let utf8Payload = types.contains(PasteboardUTI.utf8PlainText)
+            ? snapshot.data(forType: PasteboardUTI.utf8PlainText)
+            : nil
+        // fix-11 D2: transient plaintext -- lives to the end of this call; must never be
+        // captured by a handler closure, a Task, or a log line.
+        let text = utf8Payload.flatMap { String(data: $0, encoding: .utf8) }
+
         let outcome = classifier.classify(text: text, types: types)
         if outcome.rule == .drop {
             noteSkip(.classifierDrop, types, app: sourceAppName)
             return
         }
 
-        // Whether an image representation is advertised at all (type list only, no byte read).
-        // Drives both the capture-disabled gate and the unreadable-image failure below.
-        let hasImageType = types.contains(where: { Self.isImageUTI($0) })
-
-        // The user turned off clipboard image/screenshot capture. Gate BEFORE the size check, so
-        // a disabled feature never emits an oversize/failure notice. A normal user choice:
-        // logged, never surfaced as a notice. Skipped for the folder-watch path
-        // (gateClipboardImages == false), which obeys screenshotAutoCaptureEnabled instead.
-        if gateClipboardImages, !settings.captureClipboardImages, hasImageType {
-            noteSkip(.clipboardImageDisabled, types, app: sourceAppName)
-            return
-        }
-
+        // Phase 2: every other advertised type gets exactly ONE `data(forType:)` read; the utf8
+        // representation reuses the phase-1 bytes above and is never re-read. Each read is appended
+        // to `refs` in advertised order, so a clip is judged and stored by one frozen read pass.
+        // `seenTypes` makes that read-once structural: `NSPasteboard.types` isn't known to ever
+        // repeat a UTI, but if it did, a duplicate must not be read (or counted into refs/hashInput)
+        // twice. Order is preserved: only a UTI's FIRST occurrence is processed, later repeats are
+        // skipped outright, so the dedupe MAC still hashes the advertised order, just without repeats.
         var refs: [ContentRef] = []
         var totalBytes = 0
         var hashInput = Data()
         var primary: PrimaryType = .other
         var oversizedImageTypes: [String] = []
+        var seenTypes: Set<String> = []
 
         for type in types {
-            guard let payload = snapshot.data(forType: type), !payload.isEmpty else { continue }
+            guard seenTypes.insert(type).inserted else { continue }
+            let payload = type == PasteboardUTI.utf8PlainText ? utf8Payload : snapshot.data(forType: type)
+            guard let payload, !payload.isEmpty else { continue }
 
             if Self.isImageUTI(type) {
                 // TODO(sync): image bytes are stored verbatim, EXIF and all. Fine while
@@ -230,6 +264,8 @@ public actor CaptureCoordinator {
                     continue
                 }
             } else if payload.count > settings.maxInlineTextBytes {
+                // Stores nothing and logs metadata only, so unlike every other exit below it
+                // needs no changeCount recheck (fix-13 D2.8).
                 noteSkip(.oversizedText, [type], app: sourceAppName)
                 return
             }
@@ -238,6 +274,17 @@ public actor CaptureCoordinator {
             totalBytes += payload.count
             hashInput.append(payload)
             primary = Self.derivePrimaryType(current: primary, uti: type, hasText: text != nil)
+        }
+
+        // fix-13 D3: the read phase is over. If ANY writer replaced the pasteboard anywhere in
+        // this window (a marker-bearing secret included -- the types gate above can't see a
+        // marker that appears mid-read, since types was read exactly once, before any content
+        // read), the count differs and the WHOLE capture is discarded here: no notice, no index,
+        // no insert, no onCapture. Compared on the LIVE injected snapshot against the pinned
+        // `changeCount0`, never the pinned value against itself (which would always match).
+        guard snapshot.changeCount == changeCount0 else {
+            noteSkip(.staleRead, types, app: sourceAppName)
+            return
         }
 
         if refs.isEmpty {
@@ -260,6 +307,10 @@ public actor CaptureCoordinator {
         // Computed from the stored refs (not the snapshot string) so it matches exactly
         // what indexableEntries will later find decryptable for this row.
         let hasPlainText = refs.contains { $0.uti == PasteboardUTI.utf8PlainText }
+        // feature-17: the character count (not byte count) of the plain-text representation,
+        // for the masked-row hidden-length render. nil for a clip with no plain-text rep
+        // (image-only); `text` is already the decoded string read above.
+        let charCount = text?.count
 
         // The committed category, escalated exactly as the stored row's primaryType is (below): a
         // credential/PII label wins over the raw type. Computed ONCE here, before the dedup check, so
@@ -272,6 +323,12 @@ public actor CaptureCoordinator {
           : outcome.labels.contains(where: { $0.isPII }) ? .personalInfo
           : primary
 
+        // feature-17 R2: whether this row is secret-shaped -- the SAME predicate `maskedDisplay`'s
+        // `row.redacted || .credential` branch uses. Pure (derived from the classification already
+        // done above), so it's safe to fix before the suspension below; only the STYLE-dependent
+        // fragments themselves must be recomputed after it (see the TOCTOU note there).
+        let isSecretShaped = committedType == .credential || outcome.rule == .storeMasked
+
         // Keyed fingerprint (HMAC) rather than a bare SHA-256: the on-disk hash can't be
         // used to confirm "was value X copied?" without the Keychain key. Dedupe is
         // unaffected because identical content yields the same MAC under the same key.
@@ -280,8 +337,25 @@ public actor CaptureCoordinator {
         // meaning any old SHA-256 row simply won't dedupe against a new MAC row. If a release
         // ships before this lands, add a one-time history clear or re-fingerprint pass instead.
         let hashDigest = crypto.mac(hashInput)
-        if await store.recentHash() == hashDigest {
-            try? await store.touchLastSeen(hash: hashDigest)
+        let isDuplicate = await store.recentHash() == hashDigest
+
+        // F2b fix: recompute AFTER the suspension above, from the LIVE actor settings, not
+        // before it. `updateSettings` runs on this same actor and can land while `handle()` was
+        // suspended in `recentHash()`, so a value computed earlier (pre-suspension) could carry a
+        // style the coordinator already abandoned into storage -- a partial-style fragment
+        // surviving a switch to hideAll. `text` is still the already-decoded local from above, so
+        // recomputing here costs nothing extra. It is reused by BOTH the dedupe-bump path below and
+        // the fresh-insert path, so the two can never disagree on what a re-copy would have stored
+        // under the style live right now. Written ONLY for secret-shaped rows, so a previewable
+        // row never grows new at-rest plaintext (its preview is decrypted per query, never
+        // stored); image-only or non-secret clips fall through to nil/nil.
+        let maskFragments: MaskFragments? = (isSecretShaped ? text : nil)
+            .flatMap { SecretMaskPolicy.storedFragments(text: $0, style: settings.secretMaskStyle) }
+
+        if isDuplicate {
+            try? await store.touchLastSeen(
+                hash: hashDigest, charCount: charCount, maskHead: maskFragments?.head, maskTail: maskFragments?.tail
+            )
             // A re-copy of the same content is still a user copy: signal it so the icon pulses
             // and the open panel refreshes, even though no new row is added.
             onCapture?(committedType)
@@ -314,7 +388,10 @@ public actor CaptureCoordinator {
             contentHash: hashDigest,
             classifierLabels: outcome.labels,
             encryption: EncryptionMetadata(keyID: crypto.keyID),
-            fileName: Self.displayName(suggestedName: suggestedName, primary: primary, refs: refs)
+            fileName: Self.displayName(suggestedName: suggestedName, primary: primary, refs: refs),
+            charCount: charCount,
+            maskHead: maskFragments?.head,
+            maskTail: maskFragments?.tail
         )
 
         // ONLY the insert may raise a capture failure: a throw here means the copy was lost.
@@ -327,8 +404,11 @@ public actor CaptureCoordinator {
             // SQLite result code, ClipStore (which owns GRDB) is the place to add it.
             Self.log.error("store write failed: \(String(describing: type(of: error)), privacy: .public)")
             // A copy was accepted then lost to an infrastructure failure: surface it (req-4)
-            // so the user isn't left thinking it was captured. Types only, never content.
-            noteFailure(.storeWriteFailed, snapshot.types())
+            // so the user isn't left thinking it was captured. Types only, never content -- and
+            // the pinned `types` list, not a fresh `snapshot.types()` re-read (fix-13: no content
+            // read may precede a gate, and no metadata read should re-touch the live pasteboard
+            // once the read phase is over).
+            noteFailure(.storeWriteFailed, types)
             return
         }
 
@@ -398,8 +478,9 @@ public actor CaptureCoordinator {
     }
 
     /// Edge-trigger out of the .ask-blocked state: if we'd posted clipboardAccessNeeded, clear the
-    /// flag and fire onClipboardAccessResolved once (the user granted -> .allow/.unknown, or denied
-    /// -> .deny). A no-op when nothing was blocked, so below 15.4 this never fires.
+    /// flag and fire onClipboardAccessResolved once (the state moved off .ask to a proceed value
+    /// -> .allow/.unknown/.systemDefault, or denied -> .deny). A no-op when nothing was blocked, so
+    /// below 15.4 this never fires.
     private func clearClipboardBlockIfNeeded() {
         guard clipboardAccessBlocked else { return }
         clipboardAccessBlocked = false

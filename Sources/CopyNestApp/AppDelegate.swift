@@ -113,7 +113,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // this push doesn't loop back through onSettingsChange.
         panelVM?.settings = settings
         Task { await poller?.updateSettings(settings) }
-        Task { await coordinator?.updateSettings(settings) }
         Task { await screenshotWatcher?.updateSettings(settings) }
         // Only touch the OS login item when the flag actually changed; this method
         // fires on every settings write. reconcile is idempotent regardless.
@@ -126,11 +125,40 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if previous.maskWhileRecording && !settings.maskWhileRecording {
             resolvePermissionNotice(.screenRecordingNeeded, log: "Recording mask off; screen-recording notice cleared")
         }
-        // fix-10 review finding 2: requireTouchIDOnOpen feeds popoverIsLocked's predicate directly.
-        // Toggling it without re-feeding would leave pre-toggle plaintext previews (and an unlit
-        // badge) sitting in the stored popover model until the next capture or popover open.
-        if previous.requireTouchIDOnOpen != settings.requireTouchIDOnOpen {
+        // fix-10 review finding 2 (F3 generalizes it): requireTouchIDOnOpen feeds popoverIsLocked's
+        // predicate directly, and secretMaskStyle feeds the popover's own row rendering the same
+        // way. Toggling either without re-feeding would leave a stale popover model (pre-toggle
+        // plaintext previews, an unlit badge, or bullets drawn in the OLD style) sitting until the
+        // next capture or popover open.
+        if previous.requireTouchIDOnOpen != settings.requireTouchIDOnOpen
+            || previous.secretMaskStyle != settings.secretMaskStyle {
             refreshMenuBarCount()
+        }
+        // feature-17 R4 / F2a: the coordinator update and any style-change purge are sequenced into
+        // ONE ordered flow (SecretMaskPolicy.applyStyleChange) instead of two independent
+        // fire-and-forget tasks -- a purge that raced ahead of the coordinator actually seeing the
+        // new style could otherwise let a stale in-flight capture re-store fragments under the old
+        // style AFTER the purge ran. A partial-to-partial or hideAll -> partial change purges
+        // nothing (R3.5/R4.3-4); only a partial -> hideAll transition does.
+        Task { [weak self] in
+            guard let self else { return }
+            let outcome = await SecretMaskPolicy.applyStyleChange(
+                old: previous.secretMaskStyle,
+                new: settings.secretMaskStyle,
+                updateCoordinator: { await self.coordinator?.updateSettings(settings) },
+                clearStoredFragments: { try await self.store?.clearMaskFragments() }
+            )
+            switch outcome {
+            case .notApplicable:
+                break
+            case .purged:
+                // Fact-only (feature-16): never a count or any content.
+                self.appLog?.info("security", "Mask fragments cleared")
+            case .purgeFailed:
+                // F4: distinct from the success line above -- a swallowed `try?` used to log
+                // "cleared" even when the purge threw, hiding a real storage failure.
+                self.appLog?.error("security", "Mask fragments clear FAILED")
+            }
         }
     }
 
@@ -266,11 +294,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             onCapture: { [weak self] category in
                 Task { @MainActor in await self?.handleCaptureCommitted(category: category) }
             },
-            // ui-15: the .ask-blocked -> usable flip (the user granted, or denied). Resolve the
-            // pending clipboardAccessNeeded notice and log the grant, once, metadata only.
+            // ui-15: the .ask-blocked -> usable flip (a flip to any proceed state -- .allow,
+            // .systemDefault, .unknown -- or an explicit .deny). Resolve the pending
+            // clipboardAccessNeeded notice and log the transition, once, metadata only.
             onClipboardAccessResolved: { [weak self] in
                 Task { @MainActor in
-                    self?.resolvePermissionNotice(.clipboardAccessNeeded, log: "Clipboard access granted, capture started")
+                    self?.resolvePermissionNotice(.clipboardAccessNeeded, log: "Clipboard access resolved, capture unblocked")
                 }
             }
         )
@@ -286,10 +315,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         self.poller = poller
         startPolling(poller, coordinator: coordinator)
 
-        // Report each paste write's changeCount to the poller so our own re-place isn't
-        // re-captured as a duplicate top row.
+        // fix-13 D5: register the self-write with the poller BEFORE the synchronous pasteboard
+        // write (onBeforePasteboardWrite -> beginSelfWrite), then confirm its changeCount after
+        // (onPasteboardWrite -> endSelfWrite), so no poll tick can land in between and re-capture
+        // our own re-place as a duplicate top row.
         self.pasteCoordinator = PasteCoordinator(
-            onPasteboardWrite: { [weak poller] count in await poller?.skipChangeCount(count) }
+            onBeforePasteboardWrite: { [weak poller] in await poller?.beginSelfWrite() },
+            onPasteboardWrite: { [weak poller] count in await poller?.endSelfWrite(count) }
         )
         // fix-09 S2: hide the panel just before the synthesized ⌘V. The nonactivating panel
         // holds key focus without activating CopyNest, so a keystroke posted while it is up
@@ -415,7 +447,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // a second lifecycle for a surface that's up for a few seconds.
         self.menuBar?.onPopoverWillShow = { [weak self] in
             self?.recordingDetector?.probeNow()
-            self?.refreshMenuBarCount()
+            // fix-11 D9: popover.isShown is still false at this instant (will-show, not shown
+            // yet), so the visibility gate needs the override -- without it this very feed would
+            // read as "closed" and fetch nothing.
+            self?.refreshMenuBarCount(popoverOpening: true)
             self?.pasteCoordinator?.rememberActiveApp()
         }
         // ui-18: the popover inbox + fallback-menu actions route through the same per-notice handler
@@ -453,10 +488,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// requireTouchIDOnOpen itself) -- locked collapses the fetch to `LIMIT 0` (zero decrypts,
     /// `HistoryQuery.recent` only decrypts a row it actually fetches) and feeds `isLocked: true`,
     /// so the popover renders its locked placeholder instead of previews (root causes F1, F3).
-    private func refreshMenuBarCount() {
+    ///
+    /// fix-11 D9: the fetch also collapses to `LIMIT 0` while the popover is CLOSED, so a capture
+    /// landing while nobody is looking at it no longer decrypts previews for a surface nobody can
+    /// see. `popoverOpening` covers the one instant `MenuBarController.isPopoverShown` is still
+    /// false (will-show); every other caller reads the live flag via the default `false`.
+    private func refreshMenuBarCount(popoverOpening: Bool = false) {
         guard let query = historyQuery else { return }
         let locked = popoverIsLocked
-        let recentLimit = PopoverLockPolicy.recentFetchLimit(isLocked: locked, configured: settings.menuRecentItemCount)
+        let popoverVisible = popoverOpening || menuBar?.isPopoverShown == true
+        let recentLimit = PopoverLockPolicy.recentFetchLimit(
+            isLocked: locked, popoverVisible: popoverVisible, configured: settings.menuRecentItemCount
+        )
         Task { [weak self] in
             let now = Date()
             let count = (try? await query.count(now: now)) ?? 0
@@ -468,15 +511,24 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             // race (capture-commit vs. panic lockNow), and OR-ing in the live state means a lock
             // that lands mid-flight always wins over a stale pre-lock delivery.
             let lockedNow = locked || self.popoverIsLocked
+            // fix-11 review finding 3: re-derive VISIBILITY at delivery too, the same way lock is
+            // re-derived above -- `popoverVisible` (used only to pick `recentLimit` before this
+            // Task started) can go stale if the user closes the popover while the fetch is in
+            // flight; without this re-check a feed that was visible at enqueue would still
+            // deliver decrypted previews into a model nobody can see anymore.
+            let visibleNow = self.menuBar?.isPopoverShown == true
             self.menuBar?.updateState(
                 itemCount: count,
                 paused: self.paused,
                 syncStatus: self.paused ? "Paused" : "Up to date",
                 isLocked: lockedNow,
-                recentClips: lockedNow ? [] : recent,
+                recentClips: (lockedNow || !visibleNow) ? [] : recent,
                 isMaskedForRecording: self.recordingDetector?.isRecording ?? false,
                 // Bug G: the popover switch reflects whether ANY screenshot capture is active.
                 screenshotCaptureEnabled: self.settings.captureClipboardImages || self.settings.screenshotAutoCaptureEnabled,
+                // feature-17 R7: popover parity with the panel, fed from the live settings same as
+                // screenshotCaptureEnabled above.
+                secretMaskStyle: self.settings.secretMaskStyle,
                 cloudStatusText: self.panelVM?.cloudStatusText ?? "Synced",
                 updateAvailable: self.hasUnseenUpdateNotes,
                 listedNotices: self.noticeCenter?.listed ?? [],   // fallback-menu rows
@@ -835,6 +887,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // before every show. The builder only constructs, so a build-via-paste (the popover's
         // gated path) doesn't touch hint/mode on a panel it never shows.
         self.panelVM = vm
+        // fix-11 Fable re-review MINOR: seed the fresh VM as never-opened. pasteClip can reach
+        // this builder and call reload() for a popover one-tap paste WITHOUT ever showing the
+        // panel; openPanel's own requestOpen()/onAppear() (called right after, on every real
+        // show) clear this immediately, so a legitimate open is unaffected.
+        vm.markNeverOpened()
         // fix-10 (Decision 2, belt and braces): seed the fresh VM locked whenever either auth
         // setting is on, so NO caller can ever meet a born-unlocked VM. pasteClip's own policy
         // check already routes to openPanel() before reaching this builder, but this closes the
@@ -1029,8 +1086,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// re-fetches masked, keeping its position. Metadata only; no decrypt.
     private func moveToSecure(rowID: UUID) {
         guard let store else { return }
+        let style = settings.secretMaskStyle   // feature-17 R3.3: the live style at escalation time
         Task { [weak self] in
-            let changed = (try? await store.reclassifyAsCredential(id: rowID)) ?? false
+            let changed = (try? await store.reclassifyAsCredential(id: rowID, style: style)) ?? false
             guard changed else { return }
             await self?.searchIndex?.remove(ids: [rowID])
             self?.appLog?.info("security", "Reclassified a clip to Secret")

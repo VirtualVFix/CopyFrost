@@ -44,27 +44,45 @@ final class MenuBarPopoverModelTests: XCTestCase {
         id: UUID = UUID(),
         primaryType: PrimaryType = .text,
         redacted: Bool = false,
-        preview: String = "hello world"
+        preview: String = "hello world",
+        charCount: Int? = nil,
+        maskHead: String? = nil,
+        maskTail: String? = nil
     ) -> HistoryRow {
         HistoryRow(
             id: id, primaryType: primaryType, sourceBundleID: nil, sourceAppName: nil,
             capturedAt: base, expiresAt: nil, pinned: false, redacted: redacted,
-            byteSize: 0, preview: preview, labels: []
+            byteSize: 0, preview: preview, labels: [], charCount: charCount,
+            maskHead: maskHead, maskTail: maskTail
         )
     }
 
     /// The masking decision the popover makes for its current model, byte-identical to
-    /// `MenuBarPopoverContent.clipPreview`.
+    /// `MenuBarPopoverContent.clipPreview` (feature-17 R7: the popover now follows the panel's
+    /// mask rules, fragments included -- fed from the model's own `secretMaskStyle`, not a
+    /// hard-coded nil).
     private func display(for model: MenuBarPopoverModel) -> RowDisplayText? {
         guard let row = model.recentClips.first else { return nil }
-        return maskedDisplay(for: row, isMasked: model.isMaskedForRecording)
+        return maskedDisplay(
+            for: row, isMasked: model.isMaskedForRecording,
+            fragments: SecretMaskPolicy.renderFragments(
+                style: model.secretMaskStyle, head: row.maskHead, tail: row.maskTail, charCount: row.charCount
+            )
+        )
     }
 
     /// The masking decision the popover makes for EVERY recent row, in order. The `ForEach`
     /// in `clipPreview` runs `maskedDisplay` per row, so this mirrors the whole list, not just
     /// the head row -- a secret at any position must mask.
     private func displays(for model: MenuBarPopoverModel) -> [RowDisplayText] {
-        model.recentClips.map { maskedDisplay(for: $0, isMasked: model.isMaskedForRecording) }
+        model.recentClips.map { row in
+            maskedDisplay(
+                for: row, isMasked: model.isMaskedForRecording,
+                fragments: SecretMaskPolicy.renderFragments(
+                    style: model.secretMaskStyle, head: row.maskHead, tail: row.maskTail, charCount: row.charCount
+                )
+            )
+        }
     }
 
     // MARK: - Last-clip masking (the shared gate, no fork)
@@ -94,6 +112,32 @@ final class MenuBarPopoverModelTests: XCTestCase {
         guard case .masked = display(for: model) else {
             return XCTFail("a redacted last clip must mask")
         }
+    }
+
+    // 2f. Default settings (hideAll) still render the flat default-16, matching
+    // the pre-revision behavior for a user who never opts in.
+    func testCredentialLastClipDefaultSettingsStillRendersFlatSixteen() {
+        let model = MenuBarPopoverModel(recentClips: [
+            makeRow(primaryType: .credential, preview: "", charCount: 6, maskHead: nil, maskTail: "abc")
+        ])
+        guard case .masked(let spec) = display(for: model) else {
+            return XCTFail("a credential last clip must mask")
+        }
+        XCTAssertEqual(spec, MaskSpec(bulletCount: 16, head: nil, tail: nil),
+                       "hideAll (the default) ignores stored fragments/charCount entirely")
+    }
+
+    // 2g. Recording beats fragments: the constant 16, no fragments, matching the panel.
+    func testRecordingRendersConstantSixteenIgnoringFragments() {
+        let row = makeRow(primaryType: .credential, preview: "", charCount: 16, maskHead: "1234", maskTail: "3456")
+        let model = MenuBarPopoverModel(
+            recentClips: [row], isMaskedForRecording: true, secretMaskStyle: .showEnds
+        )
+        guard case .masked(let spec) = display(for: model) else {
+            return XCTFail("a credential last clip must mask")
+        }
+        XCTAssertEqual(spec, MaskSpec(bulletCount: 16, head: nil, tail: nil),
+                       "recording ignores fragments entirely, same as the panel")
     }
 
     // 2c. A credential anywhere in the list masks, not just the head row: the popover renders
@@ -457,6 +501,37 @@ final class MenuBarPopoverModelTests: XCTestCase {
         guard case .openHistory = spec.action else {
             return XCTFail("locked control must dispatch .openHistory, the real auth gate")
         }
+    }
+
+    // MARK: - fix-25: the popover mask never discloses a secret's real length either
+    //
+    // The popover follows the same rule as the panel: a masked recent clip renders the constant
+    // 16-glyph total, independent of `row.charCount`, on this menu-bar surface too. The durable pin
+    // mirrors `clipPreview` minus the (removed) `realSize` argument, so it COMPILES and stays
+    // GREEN before and after fix-25.
+
+    /// The popover's per-row mask decision minus the `realSize`/`showRealSecretSize` plumbing fix-25
+    /// deletes, so this helper survives the removal unchanged. Fragments are passed CONSTANT to
+    /// isolate the length-disclosure question from `renderFragments`' charCount-gated guard.
+    private func fix25PopoverMask(_ model: MenuBarPopoverModel, fragments: MaskFragments?) -> RowDisplayText? {
+        guard let row = model.recentClips.first else { return nil }
+        return maskedDisplay(for: row, isMasked: model.isMaskedForRecording, fragments: fragments)
+    }
+
+    // DURABLE (green today AND after fix-25): the popover renders the SAME masked spec for a
+    // credential clip whose charCount is 6, 42, or nil -- the constant 16 total, never the length.
+    func testFix25PopoverMaskIndependentOfCharCount() {
+        let fixed = MaskFragments(head: "1234", tail: "3456")
+        let specs: [RowDisplayText?] = [6, 42, nil].map { cc in
+            let row = makeRow(primaryType: .credential, preview: "", charCount: cc,
+                              maskHead: "1234", maskTail: "3456")
+            let model = MenuBarPopoverModel(recentClips: [row], secretMaskStyle: .showEnds)
+            return fix25PopoverMask(model, fragments: fixed)
+        }
+        XCTAssertEqual(specs[0], specs[1], "the popover mask must not vary with charCount (6 vs 42)")
+        XCTAssertEqual(specs[1], specs[2], "the popover mask must not vary with charCount (42 vs nil)")
+        XCTAssertEqual(specs[0], .masked(MaskSpec(bulletCount: 8, head: "1234", tail: "3456")),
+                       "16 - 8 visible = 8 bullets, the constant total")
     }
 }
 #endif

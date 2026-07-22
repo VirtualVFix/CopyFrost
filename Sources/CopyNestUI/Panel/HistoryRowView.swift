@@ -33,6 +33,9 @@ struct HistoryRowView: View {
     /// Post-auth revealed plaintext for this row (feature-05), or nil. Passed straight
     /// into `maskedDisplay`'s sanctioned bypass slot; nil by default keeps masking.
     var revealedText: String? = nil
+    /// feature-17: any guarded head/tail fragments the VM decrypted for this row. Defaults to
+    /// the conservative nil so a caller that doesn't opt in renders exactly as before.
+    var fragments: MaskFragments? = nil
     /// Inline-cluster callbacks. The row passes only its `id` semantics up; it never
     /// reads `row.preview` to act, so a masked credential row stays masked.
     var onPasteRow: () -> Void = {}
@@ -51,6 +54,10 @@ struct HistoryRowView: View {
     var thumbnailProvider: ((HistoryRow) async -> NSImage?)? = nil
 
     @State private var isHovered = false
+    /// fix-11 D6: accepted residue. The panel window is built once and hidden via `orderOut`,
+    /// so this survives a plain hide even after the VM's `imageThumbnailCache` clears (no
+    /// `onDisappear` fires in a hidden retained hierarchy). Lock clears it structurally
+    /// (`rows = []` destroys this row's identity); do not add a per-view wipe hook for it.
     @State private var thumbnail: NSImage?
 
     private var metrics: RowDensityMetrics { RowDensityMetrics.forDensity(density) }
@@ -228,9 +235,10 @@ struct HistoryRowView: View {
         // The mask gate is the shared `maskedDisplay` helper, so the strip cell can't
         // diverge from the row. A credential carries an empty preview (feature-01 never
         // decrypts it), so it masks like a redacted row instead of rendering "(empty)".
-        switch maskedDisplay(for: row, isMasked: isMasked, revealedText: revealedText) {
-        case .masked(let count):
-            MaskedBlocks(count: count)
+        switch maskedDisplay(for: row, isMasked: isMasked, revealedText: revealedText,
+                             fragments: fragments) {
+        case .masked(let spec):
+            MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail, lineLimit: metrics.previewLineLimit)
         case .text(let preview):
             Text(highlightedPreview(preview, needle: searchNeedle))
                 .font(.system(size: metrics.previewFontSize))

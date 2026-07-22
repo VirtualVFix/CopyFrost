@@ -256,12 +256,13 @@ final class HistoryPanelViewModelTests: XCTestCase {
     private func makeRow(
         primaryType: PrimaryType = .text,
         redacted: Bool = false,
-        preview: String = "x"
+        preview: String = "x",
+        charCount: Int? = nil
     ) -> HistoryRow {
         HistoryRow(
             id: UUID(), primaryType: primaryType, sourceBundleID: nil, sourceAppName: nil,
             capturedAt: Date(), expiresAt: nil, pinned: false, redacted: redacted,
-            byteSize: 0, preview: preview, labels: []
+            byteSize: 0, preview: preview, labels: [], charCount: charCount
         )
     }
 
@@ -647,14 +648,31 @@ final class HistoryPanelViewModelTests: XCTestCase {
         XCTAssertEqual(maskedDisplay(for: row, isMasked: false), .text("(empty)"))
     }
 
-    // 14. The masked block count is clamped to [8, 28], so it never reveals the true
-    // length of the underlying secret beyond the clamp (same guard the shipped row uses).
-    func testMaskedDisplayCountClamped() {
+    // 14. feature-17: the credential/redacted branch's default rendering (real-size off, no
+    // fragments) is the FLAT default 16, regardless of the row's preview length -- the branch
+    // now reads `row.charCount`, never `row.preview`, so a stray long/short preview can no
+    // longer leak (even approximately) the secret's real size.
+    func testMaskedDisplayDefaultIgnoresPreviewLength() {
         let long = makeRow(primaryType: .credential, preview: String(repeating: "a", count: 100))
-        XCTAssertEqual(maskedDisplay(for: long, isMasked: false), .masked(count: 28))
+        XCTAssertEqual(maskedDisplay(for: long, isMasked: false), .masked(count: 16))
 
         let short = makeRow(primaryType: .credential, preview: "ab")
-        XCTAssertEqual(maskedDisplay(for: short, isMasked: false), .masked(count: 8))
+        XCTAssertEqual(maskedDisplay(for: short, isMasked: false), .masked(count: 16))
+    }
+
+    // 14b. R6.6 (2026-07-05 revision): the recording branch (isMasked: true) renders the
+    // CONSTANT default 16 for every row, regardless of preview length -- the old preview-derived
+    // clamp (floor 16, cap 28) is gone. Zero on-air length signal, matching detailDisplay's
+    // recording branch.
+    func testMaskedDisplayRecordingRendersConstantSixteenRegardlessOfPreviewLength() {
+        let long = makeRow(primaryType: .text, preview: String(repeating: "a", count: 100))
+        XCTAssertEqual(maskedDisplay(for: long, isMasked: true), .masked(count: 16))
+
+        let short = makeRow(primaryType: .text, preview: "ab")
+        XCTAssertEqual(maskedDisplay(for: short, isMasked: true), .masked(count: 16))
+
+        let empty = makeRow(primaryType: .text, preview: "")
+        XCTAssertEqual(maskedDisplay(for: empty, isMasked: true), .masked(count: 16))
     }
 
     // MARK: - Auto-paste result -> Accessibility hint
@@ -835,17 +853,18 @@ final class HistoryPanelViewModelTests: XCTestCase {
         )
     }
 
-    // 10. A masked body renders blocks with the CONSTANT count 12 (no length signal),
-    // never text -- defense in depth on top of the Core gate that already dropped content.
+    // 10. A masked body renders blocks with the default count 16 (feature-17 raised it from 12;
+    // no length signal without real-size), never text -- defense in depth on top of the Core
+    // gate that already dropped content.
     func testDetailDisplayMasksCredentialDetail() {
         let d = detail(body: .masked)
-        XCTAssertEqual(detailDisplay(for: d, isMasked: false), .masked(count: 12))
+        XCTAssertEqual(detailDisplay(for: d, isMasked: false), .masked(count: 16))
     }
 
     // 11. Recording-masked mode masks the pane body regardless of type (the on-air guard).
     func testDetailDisplayMasksWhenRecording() {
         let d = detail(body: .text("plain"))
-        XCTAssertEqual(detailDisplay(for: d, isMasked: true), .masked(count: 12), "recording masks even a plain body")
+        XCTAssertEqual(detailDisplay(for: d, isMasked: true), .masked(count: 16), "recording masks even a plain body")
     }
 
     // 12. No over-masking: a non-secret body shows its full text (newlines kept), and an

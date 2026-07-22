@@ -69,6 +69,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
     // floor of `maxItems`. Default 5; clamped on decode so a stale/hand-edited blob can't exceed it.
     public var menuRecentItemCount: Int
 
+    // feature-17: the mask style for secret-shaped rows. Conservative-by-default (CLAUDE.md
+    // §6): hideAll shows no fragment; the bullet count is always the neutral default length,
+    // never the secret's real size (fix-25 removed the disclosure toggle entirely).
+    public var secretMaskStyle: SecretMaskStyle
+
     public static let defaultDeniedBundleIDs: Set<String> = [
         "com.agilebits.onepassword7",
         "com.agilebits.onepassword-osx-helper",
@@ -128,6 +133,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
         let decodedRecent = try c.decodeIfPresent(Int.self, forKey: .menuRecentItemCount) ?? fallback.menuRecentItemCount
         self.menuRecentItemCount = min(Self.menuRecentItemRange.upperBound,
                                        max(Self.menuRecentItemRange.lowerBound, decodedRecent))
+        // Deliberate deviation from decodeIfPresent (Decision 4): `try?` swallows BOTH a missing
+        // key (older blob) and an unknown raw value (a future style this build doesn't know),
+        // degrading only THIS key to the conservative default instead of throwing the whole
+        // decode away and resetting every other security setting.
+        self.secretMaskStyle = (try? c.decode(SecretMaskStyle.self, forKey: .secretMaskStyle)) ?? .hideAll
     }
 
     public init(
@@ -161,7 +171,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         ocrImageText: Bool = false,
         suppressedNotices: Set<String> = [],
         showUpdateNotesOnLaunch: Bool = true,
-        menuRecentItemCount: Int = 5
+        menuRecentItemCount: Int = 5,
+        secretMaskStyle: SecretMaskStyle = .hideAll
     ) {
         self.maxItems = maxItems
         self.maxImageBytes = maxImageBytes
@@ -194,6 +205,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.suppressedNotices = suppressedNotices
         self.showUpdateNotesOnLaunch = showUpdateNotesOnLaunch
         self.menuRecentItemCount = menuRecentItemCount
+        self.secretMaskStyle = secretMaskStyle
     }
 
     public static let `default` = AppSettings(
@@ -254,7 +266,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
         // to true on absence is safe (unlike a capture toggle): it only shows a changelog.
         showUpdateNotesOnLaunch: true,
         // 5 recent clips in the menu by default; user-tunable 0...25 in General ▸ Menu bar.
-        menuRecentItemCount: 5
+        menuRecentItemCount: 5,
+        // Conservative by construction (CLAUDE.md §6): no fragment shown until the user opts in
+        // from Settings ▸ Security ▸ Secret display. The real secret length is never shown at all.
+        secretMaskStyle: .hideAll
     )
 }
 
@@ -361,6 +376,9 @@ public extension AppSettings {
         if old.menuRecentItemCount != menuRecentItemCount {
             note("Menu recent items \(old.menuRecentItemCount) to \(menuRecentItemCount)")
         }
+        if old.secretMaskStyle != secretMaskStyle {
+            note("Secret mask style \(old.secretMaskStyle.rawValue) to \(secretMaskStyle.rawValue)")
+        }
 
         return messages
     }
@@ -388,6 +406,14 @@ public enum RowDensity: String, Codable, Hashable, Sendable, CaseIterable {
 /// nothing at all (`none`, a plain text-only list). The field is the source of truth.
 public enum TypeIndicator: String, Codable, Hashable, Sendable, CaseIterable {
     case chip, bar, none
+}
+
+/// feature-17: how a masked secret's row/detail rendering partially identifies the underlying
+/// value. `.hideAll` (default) shows no fragment; the other three reveal a head and/or tail
+/// substring, gated by `SecretMaskPolicy`'s short-secret guard. String-raw so it round-trips
+/// through `AppSettings`' JSON blob.
+public enum SecretMaskStyle: String, Codable, CaseIterable, Sendable {
+    case hideAll, showTail, showHead, showEnds
 }
 
 public enum TTLOption: Codable, Hashable, Sendable {
