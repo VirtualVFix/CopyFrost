@@ -6,6 +6,7 @@
 #if canImport(AppKit)
 import XCTest
 import CryptoKit
+import GRDB
 @testable import CopyNestCore
 
 final class CaptureCoordinatorTests: XCTestCase {
@@ -104,8 +105,10 @@ final class CaptureCoordinatorTests: XCTestCase {
                                       data: [PasteboardUTI.utf8PlainText: payload])
 
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
-        let storedHash = await store.recentHash()
-        XCTAssertEqual(storedHash, crypto.mac(payload), "stored fingerprint must be the keyed MAC, not a bare hash")
+        let storedHash = await store.lastInsertedItem?.contentHash
+        XCTAssertEqual(storedHash,
+                       crypto.mac(CaptureCoordinator.fingerprintInput([(uti: PasteboardUTI.utf8PlainText, payload: payload)])),
+                       "stored fingerprint must be the keyed MAC of the framed v2 input, not a bare hash")
 
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
         let inserted = await store.insertedCount
@@ -126,7 +129,7 @@ final class CaptureCoordinatorTests: XCTestCase {
         )
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
         let ops = await store.ops
-        XCTAssertEqual(ops, ["insert", "purgeExpired", "enforceCapacity"],
+        XCTAssertEqual(ops, ["insertOrBump", "purgeExpired", "enforceCapacity"],
                        "purge must run on every successful capture, before capacity eviction")
     }
 
@@ -176,6 +179,169 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(inserted, 1, "the credential is still stored (masked), it just isn't indexed")
         let added = await indexer.added
         XCTAssertTrue(added.isEmpty, "a credential-shaped capture must never reach the search index")
+    }
+
+    // fix-17 (SECURITY PIN, CLAUDE.md §6 auto-expiry): a captured credential must expire on the
+    // user's categoryTTLs[.credential] -- the SAME number Move-to-Secure honors -- not a constant.
+    // Today the .shortTTL branch hardcodes 60s and ignores the setting, so a user who chose 300s
+    // gets 60s at capture: one category, two retentions. RED until the branch reads the setting.
+    func testCredentialCaptureHonorsCustomCredentialTTL() async throws {
+        var settings = AppSettings.default
+        settings.categoryTTLs[.credential] = .seconds(300)
+
+        let token = "ghp_" + String(repeating: "A", count: 40)   // a real GitHub PAT shape
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data(token.utf8)])
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        )
+
+        let before = Date()
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.primaryType, .credential, "the ghp_ token must classify as a credential")
+        let expiresAt = try XCTUnwrap(item?.expiresAt, "a credential always expires")
+        // No wall-clock wait: pin the offset against a bracket time. 300s vs the hardcoded 60s
+        // differ by 240s, far outside sub-second bracket jitter, so accuracy 5 cleanly separates them.
+        let offset = expiresAt.timeIntervalSince(before)
+        XCTAssertEqual(offset, 300, accuracy: 5,
+                       "capture must honor the custom credential TTL (300s), not the hardcoded 60s")
+    }
+
+    // fix-17 fallback guard (NOT a red: holds before and after the fix). When categoryTTLs carries
+    // NO .credential entry, the .shortTTL branch keeps its 60s default. Decode-time backfill makes an
+    // absent entry unreachable in production, but a directly-constructed settings value reaches it,
+    // so this pins the constant's role and stops green from deleting the 60s fallback.
+    func testCredentialCaptureFallsBackTo60WhenCredentialTTLAbsent() async throws {
+        var settings = AppSettings.default
+        settings.categoryTTLs.removeValue(forKey: .credential)
+
+        let token = "ghp_" + String(repeating: "B", count: 40)
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data(token.utf8)])
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        )
+
+        let before = Date()
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.primaryType, .credential)
+        let expiresAt = try XCTUnwrap(item?.expiresAt)
+        let offset = expiresAt.timeIntervalSince(before)
+        XCTAssertEqual(offset, 60, accuracy: 5, "an absent credential TTL falls back to the 60s constant")
+    }
+
+    // fix-17 (SECURITY PIN): the user may set a credential TTL of .forever (an explicit keep-past-TTL
+    // choice, same as the categoryTTLs value Move-to-Secure reads). forever.ttl() is nil, so the
+    // committed row must carry no expiry. This exercises the .shortTTL branch's nil-ttl arm, which
+    // the seconds/days cases don't.
+    func testCredentialCaptureWithForeverTTLNeverExpires() async {
+        var settings = AppSettings.default
+        settings.categoryTTLs[.credential] = .forever
+
+        let token = "ghp_" + String(repeating: "C", count: 40)
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data(token.utf8)])
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        )
+
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.primaryType, .credential, "the ghp_ token must classify as a credential")
+        XCTAssertNil(item?.expiresAt,
+                     "a .forever credential TTL means the row never expires (expires_at nil)")
+    }
+
+    // fix-17: a custom credential TTL expressed in a coarser unit (.days) is honored verbatim, not
+    // just .seconds. Pins that the branch runs the value through TTLOption.ttl() (days -> 86400s)
+    // rather than assuming a seconds payload. 2 days = 172800s, nowhere near the 60s constant.
+    func testCredentialCaptureHonorsCustomDaysTTL() async throws {
+        var settings = AppSettings.default
+        settings.categoryTTLs[.credential] = .days(2)
+
+        let token = "ghp_" + String(repeating: "D", count: 40)
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data(token.utf8)])
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        )
+
+        let before = Date()
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.primaryType, .credential)
+        let expiresAt = try XCTUnwrap(item?.expiresAt, "a .days(2) credential still expires")
+        XCTAssertEqual(expiresAt.timeIntervalSince(before), 172800, accuracy: 5,
+                       "a custom .days(2) credential TTL yields a 2-day expiry, not the 60s constant")
+    }
+
+    // fix-17 x fix-16 interaction (SECURITY PIN): capture and the dedupe bump must agree on ONE
+    // credential retention. A re-copy of a still-live credential bumps the existing row rather than
+    // inserting, and fix-16 refreshes its expires_at from the row handed to insertOrBump -- which the
+    // coordinator recomputes from the CURRENT categoryTTLs[.credential] each call. If capture and bump
+    // read different numbers, a bumped credential could outlive (or under-live) a freshly captured
+    // one. This proves both paths use the same 300s.
+    func testCredentialCaptureAndDedupeBumpAgreeOnCredentialTTL() async throws {
+        var settings = AppSettings.default
+        settings.categoryTTLs[.credential] = .seconds(300)
+
+        let token = "ghp_" + String(repeating: "E", count: 40)
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data(token.utf8)])
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        )
+
+        // First copy: a fresh insert.
+        let beforeInsert = Date()
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        let inserted = await store.lastInsertedItem
+        let insertOffset = try XCTUnwrap(inserted?.expiresAt).timeIntervalSince(beforeInsert)
+
+        // Same content again: the live twin bumps (no second row), and the bumped item carries a
+        // freshly computed expiry off the same credential TTL.
+        let beforeBump = Date()
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        let insertedCount = await store.insertedCount
+        let bumped = await store.bumpedItems
+        XCTAssertEqual(insertedCount, 1, "the re-copy bumps the live twin, it does not insert a second row")
+        XCTAssertEqual(bumped.count, 1, "exactly one bump")
+        let bumpOffset = try XCTUnwrap(bumped.last?.expiresAt).timeIntervalSince(beforeBump)
+
+        XCTAssertEqual(insertOffset, 300, accuracy: 5, "capture uses the custom 300s credential TTL")
+        XCTAssertEqual(bumpOffset, 300, accuracy: 5,
+                       "the dedupe bump refreshes expiry from the SAME 300s TTL capture used")
     }
 
     // feature-03: the purge + capacity id lists the store reports are forwarded to the
@@ -1045,6 +1211,341 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertNil(failure.last, "oversize is a skip, not a failure")
     }
 
+    // MARK: - fix-19: oversized non-image sibling policy
+
+    // fix-19 (SECURITY, CLAUDE.md §6): the headline defect. A browser image copy puts a small
+    // plain text, a huge public.html data-URI, AND a fitting PNG on the pasteboard. Today one
+    // oversized NON-image representation aborts the WHOLE capture (.oversizedText), silently losing
+    // both the small text and the fitting PNG -- a user copy vanishes with no notice. The oversized
+    // html must be dropped per-sibling exactly like an oversized image, and the capture must proceed
+    // with every representation that fit.
+    func testOversizedNonImageSiblingDroppedNotWholeCaptureAborted() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16          // small text cap so the html is deterministically oversized
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.utf8PlainText, PasteboardUTI.html, PasteboardUTI.png],
+            data: [
+                PasteboardUTI.utf8PlainText: Data("hello".utf8),                          // 5 bytes, fits
+                PasteboardUTI.html: Data(String(repeating: "x", count: 64).utf8),          // 64 bytes, oversized
+                PasteboardUTI.png: makeFakePNG(),                                          // fits the image cap
+            ]
+        )
+        let store = FakeStore()
+        let skip = SkipRecorder(); let failure = FailureRecorder()
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skip, failure: failure)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 1, "the fitting text + png are captured; the oversized html is not a whole-capture abort")
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.contentRefs.map(\.uti), [PasteboardUTI.utf8PlainText, PasteboardUTI.png],
+                       "only the representations that fit are stored, in advertised order; the oversized html is dropped")
+        XCTAssertNil(skip.last, "a sibling that fit means no skip -- the copy is not lost")
+        XCTAssertNil(failure.last)
+    }
+
+    // fix-19 (SECURITY, CLAUDE.md §6): the no-image variant of the same data-loss defect. A fitting
+    // plain text followed by a huge non-image sibling (no image on the board at all). The small text
+    // must survive; today the oversized sibling aborts the whole capture and the text is lost silently.
+    func testFittingTextSurvivesOversizedNonImageSibling() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.utf8PlainText, PasteboardUTI.html],
+            data: [
+                PasteboardUTI.utf8PlainText: Data("hello".utf8),                          // fits
+                PasteboardUTI.html: Data(String(repeating: "x", count: 64).utf8),          // oversized
+            ]
+        )
+        let store = FakeStore()
+        let skip = SkipRecorder(); let failure = FailureRecorder()
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skip, failure: failure)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 1, "the fitting text is captured; the oversized sibling does not abort the copy")
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.contentRefs.map(\.uti), [PasteboardUTI.utf8PlainText],
+                       "only the plain text fit; the oversized html is dropped, not stored")
+        XCTAssertNil(skip.last, "a sibling that fit means no skip")
+        XCTAssertNil(failure.last)
+    }
+
+    // fix-19: nothing fits AND an image representation was among those considered -> the ONE
+    // advisory is the existing oversizedImage kind (an image was present), never two notices. The
+    // html is dropped per-sibling, the oversized png is dropped per-sibling, and the empty-refs exit
+    // reports .oversizedImage. Today the html aborts first and reports .oversizedText even though an
+    // image was on the board.
+    func testNothingFitsWithImagePresentSkipsAsOversizedImage() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16
+        settings.maxImageBytes = 1024
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.html, PasteboardUTI.png],   // html first: it must not short-circuit the image accounting
+            data: [
+                PasteboardUTI.html: Data(String(repeating: "x", count: 64).utf8),   // oversized non-image
+                PasteboardUTI.png: makeFakePNG(),                                    // 4096 bytes, over the 1024 image cap
+            ]
+        )
+        let store = FakeStore()
+        let skip = SkipRecorder(); let failure = FailureRecorder()
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skip, failure: failure)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        XCTAssertEqual(skip.reasons.count, 1, "exactly one advisory for one capture, never two")
+        XCTAssertEqual(skip.last, .oversizedImage,
+                       "an image was among the considered reps, so the image advisory covers the nothing-fits case")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0)
+        XCTAssertNil(failure.last)
+    }
+
+    // fix-19 (SECURITY, CLAUDE.md §6: notices are metadata-only, exactly one per capture): nothing
+    // fits and there is NO image representation -- a text-only clip whose every representation is
+    // oversized. Exactly one advisory fires, and it accounts for ALL the oversized non-image reps,
+    // not just the first. Today the loop aborts on the FIRST oversized rep (html) and never even
+    // reads the rtf, so the second oversized sibling is invisible to the skip. The reason is NOT the
+    // image advisory (no image was present); its exact spelling is green's call (the plan lets
+    // .oversizedText survive for the nothing-fits case, or be renamed) -- this pins the observable
+    // shape, not the enum name.
+    func testNothingFitsTextOnlyFiresOneAdvisoryCoveringAllOversizedReps() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16
+        let skip = SkipRecorder(); let typeList = TypeListRecorder(); let failure = FailureRecorder()
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.html, PasteboardUTI.rtf],   // no image, both oversized
+            data: [
+                PasteboardUTI.html: Data(String(repeating: "x", count: 64).utf8),
+                PasteboardUTI.rtf: Data(String(repeating: "y", count: 64).utf8),
+            ]
+        )
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, types in skip.record(reason); typeList.record(types) },
+            onFailure: { f, _ in failure.record(f) }
+        )
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        XCTAssertEqual(skip.reasons.count, 1, "nothing-fits fires exactly one advisory, never one-per-oversized-rep")
+        XCTAssertNotEqual(skip.last, .oversizedImage, "no image was present, so the image advisory must not be used")
+        let reportedTypes = Set(typeList.last ?? [])
+        XCTAssertTrue(reportedTypes.contains(PasteboardUTI.html) && reportedTypes.contains(PasteboardUTI.rtf),
+                      "the single advisory accounts for every oversized non-image rep, not just the first one read")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0)
+        XCTAssertNil(failure.last)
+    }
+
+    // fix-19 empty-refs ORDERING PIN: an image type is advertised but unreadable (no bytes) AND a
+    // non-image sibling is oversized. Both conditions are true at the refs.isEmpty exit, but the arms
+    // run image-oversized -> unreadable-image-FAILURE -> non-image-oversized -> empty, so the
+    // unreadable-image failure wins. Decision (CLAUDE.md §6): the failure is the louder, action-needed,
+    // NEVER-suppressible notice, while .oversizedText is a muteable advisory -- firing the failure first
+    // is the protective direction (the user is told the image couldn't be read, not left thinking a
+    // copy silently vanished). This pins CURRENT behavior; if the arm order is ever reworked, decide
+    // deliberately, don't let it drift.
+    func testUnreadableImageWinsOverOversizedNonImageSibling() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.png, PasteboardUTI.html],   // png advertised but no bytes; html oversized
+            data: [PasteboardUTI.html: Data(String(repeating: "x", count: 64).utf8)]   // png absent -> unreadable
+        )
+        let store = FakeStore()
+        let skip = SkipRecorder(); let failure = FailureRecorder()
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skip, failure: failure)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        XCTAssertEqual(failure.last, .unreadableImage,
+                       "the unreadable-image failure arm wins over the oversized-text advisory arm")
+        XCTAssertNil(skip.last, "no .oversizedText skip fires when the louder failure claims the empty-refs exit")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0)
+    }
+
+    // fix-19 x ui-12 gate: the clipboard-image disable gate is a TYPE-ONLY, no-content-read gate
+    // (fix-13 D2), placed before phase-1, so when captureClipboardImages is off and ANY image type is
+    // advertised it drops the WHOLE clip as .clipboardImageDisabled -- it cannot read the text to know
+    // it would fit, so a mixed {oversized image + fitting text} clip is skipped in full and the text is
+    // NOT stored. This pins the actual, conservative (drops more) behavior; the reworked oversized-loop
+    // is never reached here (the gate returns first), so no oversize/oversizedText notice fires either.
+    func testImageDisabledGateDropsMixedImageTextClipWithoutStoringText() async {
+        var settings = AppSettings.default
+        settings.captureClipboardImages = false
+        settings.maxImageBytes = 1024
+        settings.maxInlineTextBytes = 16
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.utf8PlainText, PasteboardUTI.png],
+            data: [
+                PasteboardUTI.utf8PlainText: Data("hello".utf8),          // 5 bytes, would fit the text cap
+                PasteboardUTI.png: Data(count: 4096),                     // over the 1024 image cap
+            ]
+        )
+        let store = FakeStore()
+        let skip = SkipRecorder(); let failure = FailureRecorder()
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skip, failure: failure)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        XCTAssertEqual(skip.reasons, [.clipboardImageDisabled],
+                       "the type-only disable gate drops the whole clip; the fitting text does not save it")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0, "the fitting text is NOT stored: the gate returns before the payload loop")
+        XCTAssertNil(failure.last)
+    }
+
+    // fix-19 x fix-13 D3 recheck PRIORITY: the changeCount recheck sits BEFORE the refs.isEmpty branch
+    // where the oversizedText arm lives, so a nothing-fits-text clip whose pasteboard is replaced
+    // mid-read (count moves) discards as the silent .staleRead, never surfaces the .oversizedText
+    // advisory. The red pins used a fixed changeCount; this exercises the moving case for the new path.
+    func testStaleReadWinsOverOversizedTextWhenChangeCountMovesMidRead() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16
+        let snapshot = MutatingPasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.html, PasteboardUTI.rtf],   // no image, both oversized
+            data: [
+                PasteboardUTI.html: Data(String(repeating: "x", count: 64).utf8),
+                PasteboardUTI.rtf: Data(String(repeating: "y", count: 64).utf8),
+            ],
+            mutateAfterReads: 1                               // bump the count after the first rep read
+        ) {
+            (
+                types: [PasteboardUTI.html, PasteboardUTI.rtf],
+                data: [
+                    PasteboardUTI.html: Data(String(repeating: "x", count: 64).utf8),
+                    PasteboardUTI.rtf: Data(String(repeating: "y", count: 64).utf8),
+                ],
+                changeCount: 2
+            )
+        }
+        let store = FakeStore()
+        let skip = SkipRecorder(); let failure = FailureRecorder()
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skip, failure: failure)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        XCTAssertEqual(skip.reasons, [.staleRead],
+                       "a mid-read count move discards as staleRead, before the oversizedText arm is ever reached")
+        XCTAssertNotEqual(skip.last, .oversizedText, "the stale discard wins; no oversizedText advisory fires")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0)
+        XCTAssertNil(failure.last)
+    }
+
+    // fix-19 per-sibling byte accounting BOUNDARY (both directions): the cap test is `> maxInlineTextBytes`,
+    // so a non-image rep EXACTLY at the cap fits and stores, and one byte over drops. An all-dropped
+    // clip then exits as the .oversizedText advisory.
+    func testNonImageSiblingExactlyAtCapFitsOneByteOverDrops() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16
+
+        // Exactly at the cap: 16 bytes is NOT > 16, so it fits and stores.
+        let atCap = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.html],
+            data: [PasteboardUTI.html: Data(String(repeating: "x", count: 16).utf8)]
+        )
+        let atCapStore = FakeStore()
+        let atCapSkip = SkipRecorder(); let atCapFailure = FailureRecorder()
+        let atCapCoordinator = imageCoordinator(settings: settings, store: atCapStore, skip: atCapSkip, failure: atCapFailure)
+        await atCapCoordinator.handle(snapshot: atCap, sourceBundleID: nil, sourceAppName: nil)
+
+        let atCapInserted = await atCapStore.insertedCount
+        XCTAssertEqual(atCapInserted, 1, "a rep exactly at the cap fits (the check is strictly `>`)")
+        let atCapItem = await atCapStore.lastInsertedItem
+        XCTAssertEqual(atCapItem?.contentRefs.map(\.uti), [PasteboardUTI.html])
+        XCTAssertNil(atCapSkip.last)
+
+        // One byte over the cap: 17 bytes IS > 16, so it drops; html-only means refs empty -> oversizedText.
+        let overCap = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.html],
+            data: [PasteboardUTI.html: Data(String(repeating: "x", count: 17).utf8)]
+        )
+        let overStore = FakeStore()
+        let overSkip = SkipRecorder(); let overFailure = FailureRecorder()
+        let overCoordinator = imageCoordinator(settings: settings, store: overStore, skip: overSkip, failure: overFailure)
+        await overCoordinator.handle(snapshot: overCap, sourceBundleID: nil, sourceAppName: nil)
+
+        let overInserted = await overStore.insertedCount
+        XCTAssertEqual(overInserted, 0, "one byte over the cap drops the rep")
+        XCTAssertEqual(overSkip.last, .oversizedText, "an all-dropped non-image clip exits as the oversizedText advisory")
+        XCTAssertNil(overFailure.last)
+    }
+
+    // fix-19: a fitting text with MULTIPLE oversized non-image siblings stores just the text and fires
+    // NO notice (a sibling fit, so nothing was lost). The red covered a single oversized sibling; this
+    // pins that every oversized sibling is dropped per-rep, not just the first, without aborting.
+    func testFittingTextSurvivesMultipleOversizedNonImageSiblings() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.utf8PlainText, PasteboardUTI.html, PasteboardUTI.rtf],
+            data: [
+                PasteboardUTI.utf8PlainText: Data("hello".utf8),                   // fits
+                PasteboardUTI.html: Data(String(repeating: "x", count: 64).utf8),   // oversized
+                PasteboardUTI.rtf: Data(String(repeating: "y", count: 64).utf8),    // oversized
+            ]
+        )
+        let store = FakeStore()
+        let skip = SkipRecorder(); let failure = FailureRecorder()
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skip, failure: failure)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 1, "the fitting text survives two oversized siblings")
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.contentRefs.map(\.uti), [PasteboardUTI.utf8PlainText],
+                       "only the fitting text stores; both oversized siblings are dropped per-rep")
+        XCTAssertNil(skip.last, "a sibling fit -> nothing was lost -> no advisory")
+        XCTAssertNil(failure.last)
+    }
+
+    // fix-19: the nothing-fits-text advisory forwards EXACTLY the oversized non-image types, in
+    // advertised order -- not the full advertised `types` list. A read-but-empty sibling (url with no
+    // bytes) is present in `types` but never enters the forwarded list, since only reps that were read
+    // AND exceeded the cap accumulate. Strengthens the red's `contains` check to exact-order equality.
+    func testNothingFitsTextForwardsExactlyOversizedTypesInAdvertisedOrder() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16
+        let skip = SkipRecorder(); let typeList = TypeListRecorder(); let failure = FailureRecorder()
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.url, PasteboardUTI.html, PasteboardUTI.rtf],   // url advertised but has no bytes
+            data: [
+                PasteboardUTI.html: Data(String(repeating: "x", count: 64).utf8),
+                PasteboardUTI.rtf: Data(String(repeating: "y", count: 64).utf8),
+            ]
+        )
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, types in skip.record(reason); typeList.record(types) },
+            onFailure: { f, _ in failure.record(f) }
+        )
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        XCTAssertEqual(skip.reasons, [.oversizedText], "exactly one advisory")
+        XCTAssertEqual(typeList.last, [PasteboardUTI.html, PasteboardUTI.rtf],
+                       "the forwarded list is exactly the oversized non-image reps in order; the unread url is excluded")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0)
+        XCTAssertNil(failure.last)
+    }
+
     // req-4: an image type advertised on the pasteboard but with no readable bytes (promised /
     // lazy data) is a capture FAILURE, not a silent empty.
     func testUnreadableImageFiresFailure() async {
@@ -1413,8 +1914,8 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertNil(item?.maskTail)
     }
 
-    // Dedupe-bump refresh: a second identical copy under a partial style backfills the SAME
-    // storedFragments the fresh-insert path would have written, via touchLastSeen.
+    // Dedupe-bump refresh: a second identical copy under a partial style hands the SAME
+    // storedFragments the fresh-insert path would have written to insertOrBump on the bump.
     func testDedupeBumpUnderPartialStyleRefreshesMaskColumns() async {
         var settings = AppSettings.default
         settings.secretMaskStyle = .showHead
@@ -1430,11 +1931,11 @@ final class CaptureCoordinatorTests: XCTestCase {
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil) // dedupe bump
 
-        let calls = await store.touchLastSeenCalls
-        XCTAssertEqual(calls.count, 1, "precondition: the second copy deduped, not re-inserted")
-        XCTAssertEqual(calls.first?.charCount, token.count)
-        XCTAssertEqual(calls.first?.maskHead, "ghp_", "n>=16 backfills the retroactive superset head")
-        XCTAssertEqual(calls.first?.maskTail, "CCCC")
+        let bumps = await store.bumpedItems
+        XCTAssertEqual(bumps.count, 1, "precondition: the second copy deduped (bumped), not re-inserted")
+        XCTAssertEqual(bumps.first?.charCount, token.count)
+        XCTAssertEqual(bumps.first?.maskHead, "ghp_", "n>=16 backfills the retroactive superset head")
+        XCTAssertEqual(bumps.first?.maskTail, "CCCC")
     }
 
     // A second copy under hideAll NULLs any fragment the bump would otherwise carry (there is
@@ -1453,27 +1954,26 @@ final class CaptureCoordinatorTests: XCTestCase {
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
 
-        let calls = await store.touchLastSeenCalls
-        XCTAssertEqual(calls.count, 1)
-        XCTAssertNil(calls.first?.maskHead)
-        XCTAssertNil(calls.first?.maskTail)
+        let bumps = await store.bumpedItems
+        XCTAssertEqual(bumps.count, 1)
+        XCTAssertNil(bumps.first?.maskHead)
+        XCTAssertNil(bumps.first?.maskTail)
     }
 
-    // F2b: a style-switch TOCTOU. `handle()` used to compute `maskFragments` from the
-    // actor's settings BEFORE the `await store.recentHash()` suspension, then carry that
-    // pre-suspension value across the suspension into the insert -- so a settings write that
-    // lands DURING the suspension (updateSettings runs on the same actor and can interleave at
-    // any await point) got silently dropped, and a stale partial-style fragment reached storage
-    // even though the coordinator had already moved to hideAll. This pins that the insert
-    // reflects the style live AT THE RESUME POINT, not the one live when `handle()` started.
-    func testStyleSwitchDuringRecentHashSuspensionDropsStaleFragments() async {
+    // fix-16 F2b re-expression: with recentHash() gone there is NO store suspension between reading
+    // the live style and the single write. `handle()` computes maskFragments from the live style
+    // and immediately calls insertOrBump with the built item, so what the store receives reflects
+    // the style at CALL time. This parks inside insertOrBump and flips the style DURING that write:
+    // the already-built item must still carry the call-time (showHead) fragments -- a flip landing
+    // while the write is in flight cannot rewrite it.
+    func testFragmentsReflectStyleAtInsertOrBumpCallTime() async {
         var settings = AppSettings.default
-        settings.secretMaskStyle = .showHead   // a partial style in effect when handle() starts
+        settings.secretMaskStyle = .showHead   // a partial style in effect when handle() runs
         let token = Self.credentialToken("E")
         let snapshot = FakePasteboard(changeCount: 1,
                                       types: [PasteboardUTI.utf8PlainText],
                                       data: [PasteboardUTI.utf8PlainText: Data(token.utf8)])
-        let store = GatedRecentHashStore()
+        let store = GatedInsertOrBumpStore()
         let coordinator = CaptureCoordinator(
             settings: settings, store: store, classifier: Classifier(),
             crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
@@ -1482,11 +1982,11 @@ final class CaptureCoordinatorTests: XCTestCase {
         let handleTask = Task {
             await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
         }
-        // Wait until handle() is genuinely parked inside store.recentHash() -- the exact
-        // suspension point the old code carried its pre-computed maskFragments across.
+        // Wait until handle() is genuinely parked inside store.insertOrBump -- the item was already
+        // built from the call-time style before this suspension.
         while await !store.isWaiting { await Task.yield() }
 
-        // Flip to hideAll WHILE handle() is suspended: the F2b race window.
+        // Flip to hideAll WHILE the write is parked: too late to affect the already-built item.
         var hideAll = settings
         hideAll.secretMaskStyle = .hideAll
         await coordinator.updateSettings(hideAll)
@@ -1495,9 +1995,210 @@ final class CaptureCoordinatorTests: XCTestCase {
 
         let item = await store.lastInsertedItem
         XCTAssertEqual(item?.primaryType, .credential, "precondition: the token still classifies as a credential")
-        XCTAssertNil(item?.maskHead,
-                     "the style flipped to hideAll during the recentHash suspension; the insert must not carry the pre-suspension partial-style fragments")
-        XCTAssertNil(item?.maskTail)
+        XCTAssertEqual(item?.maskHead, "ghp_",
+                       "the item carries the call-time showHead fragment; a flip during the write does not rewrite it")
+    }
+
+    // MARK: - fix-16: insertOrBump coordinator wiring
+
+    // E14. Amnesty, end to end: a pre-fix row carries the v1 digest (a MAC over the raw payload
+    // concatenation). Re-copying that content computes the framed v2 digest, which never matches
+    // the v1 row, so a fresh row is inserted and the old row is left untouched.
+    func testRecopyOfSeededV1RowInsertsFreshRowAndLeavesOldUntouched() async {
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let payload = Data("pre-fix clip".utf8)
+        let v1Hash = crypto.mac(payload) // old scheme: MAC over the raw concatenation, no framing
+        let store = FakeStore()
+        let seededID = UUID()
+        await store.seedRow(contentHash: v1Hash, id: seededID)
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(), crypto: crypto
+        )
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: payload])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 1, "the re-copy inserts a fresh v2 row beside the un-matched v1 row")
+        let v2Hash = crypto.mac(CaptureCoordinator.fingerprintInput([(uti: PasteboardUTI.utf8PlainText, payload: payload)]))
+        XCTAssertNotEqual(v1Hash, v2Hash, "the v1 and v2 fingerprints differ, so no bump could occur")
+        let oldRowID = await store.rowID(forHash: v1Hash)
+        XCTAssertEqual(oldRowID, seededID, "the pre-fix row is left untouched (not bumped, not replaced)")
+        let newRowID = await store.rowID(forHash: v2Hash)
+        let insertedID = await store.lastInsertedID
+        XCTAssertEqual(newRowID, insertedID, "the fresh row is stored under the v2 fingerprint")
+    }
+
+    // E15. SECURITY PIN: a ghost is decrypted text lingering in the in-memory index for a dead id.
+    // When insertOrBump reports an expired-twin purge, the coordinator removes that id from the
+    // index BEFORE it adds the fresh row's entry.
+    func testExpiredTwinReplacementForwardsTwinIdToSearchIndex() async {
+        let twinID = UUID()
+        let store = ExpiredTwinReplacingStore(purgedTwin: twinID)
+        let index = FakeSearchIndex()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            indexer: index
+        )
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data("re-copied after expiry".utf8)])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let removed = await index.removed
+        let order = await index.callOrder
+        XCTAssertTrue(removed.contains([twinID]), "the expired twin id is forwarded to the index for removal")
+        if let firstRemove = order.firstIndex(of: "remove"), let firstAdd = order.firstIndex(of: "add") {
+            XCTAssertLessThan(firstRemove, firstAdd, "the twin removal precedes the fresh row's index add")
+        } else {
+            XCTFail("expected both a remove (the twin) and an add (the fresh row)")
+        }
+    }
+
+    // E16. After a bump the index holds exactly the original id: no duplicate entry, no removal.
+    func testBumpAddsNoIndexEntryAndLeavesNoGhost() async {
+        let store = FakeStore()
+        let index = FakeSearchIndex()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            indexer: index
+        )
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data("index me once".utf8)])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil) // fresh insert -> one add
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil) // bump -> no index op
+
+        let added = await index.added
+        let removed = await index.removed
+        let insertedID = await store.lastInsertedID
+        XCTAssertEqual(added.count, 1, "the bump adds no second index entry")
+        XCTAssertEqual(added.first?.id, insertedID, "the sole entry is the original row")
+        XCTAssertTrue(removed.isEmpty, "a bump removes nothing: no ghost id is forwarded")
+    }
+
+    // E17. A bump still fires onCapture(committedType) and records a .duplicate skip (UX preserved).
+    func testBumpPulsesOnCaptureAndLogsDuplicateSkip() async {
+        let store = FakeStore()
+        let captured = CaptureRecorder()
+        let skipped = SkipRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { r, _ in skipped.record(r) },
+            onCapture: { captured.record($0) }
+        )
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data("pulse on re-copy".utf8)])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 1, "the second copy bumps, not re-inserts")
+        XCTAssertEqual(captured.commits, 2, "the bump still fires onCapture (icon pulse / panel refresh)")
+        XCTAssertEqual(skipped.last, .duplicate, "the bump records a .duplicate skip line")
+    }
+
+    // E18. An insertOrBump throw surfaces the loud storeWriteFailed notice and never fires onCapture
+    // (the copy was lost, so the UI must not think it was committed).
+    func testInsertOrBumpThrowSurfacesStoreWriteFailedNotice() async {
+        let failure = FailureRecorder()
+        let captured = CaptureRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: ThrowingStore(), classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onFailure: { f, _ in failure.record(f) },
+            onCapture: { captured.record($0) }
+        )
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data("boom".utf8)])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        XCTAssertEqual(failure.last, .storeWriteFailed, "an insertOrBump throw surfaces the loud store-write-failed notice")
+        XCTAssertEqual(captured.commits, 0, "a lost capture never signals onCapture")
+    }
+
+    // COVERAGE (fix-16 B: the .bumped arm runs NO maintenance/OCR/index-add). The fresh insert runs
+    // insertOrBump -> purgeExpired -> enforceCapacity; the following bump must run insertOrBump ALONE
+    // (the existing row was already fully processed on its own capture). Pins the op sequence so a
+    // stray purge/eviction on the bump path can't slip back in.
+    func testBumpRunsNoPurgeOrCapacityMaintenance() async {
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        )
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data("run once".utf8)])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil) // fresh insert
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil) // bump
+
+        let ops = await store.ops
+        XCTAssertEqual(ops, ["insertOrBump", "purgeExpired", "enforceCapacity", "insertOrBump"],
+                       "the fresh insert runs the maintenance pair; the bump runs insertOrBump alone (no purge/capacity)")
+    }
+
+    // COVERAGE (plan A, first-occurrence discipline at the fingerprint level): a UTI advertised twice
+    // contributes to the dedupe fingerprint exactly once, in first-occurrence order.
+    // testDuplicateAdvertisedTypeReadOnce pins the READ count; this pins the stored fingerprint
+    // equals the single-occurrence framed input, so a repeat can't inflate or perturb the MAC.
+    func testDuplicateAdvertisedTypeContributesOnceToFingerprint() async {
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let utf8 = Data("hello".utf8)
+        let rtf = Data("rtf-bytes".utf8)
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.utf8PlainText, PasteboardUTI.rtf, PasteboardUTI.rtf, PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: utf8, PasteboardUTI.rtf: rtf]
+        )
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(), crypto: crypto
+        )
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        let storedHash = await store.lastInsertedItem?.contentHash
+        let expected = crypto.mac(CaptureCoordinator.fingerprintInput([
+            (uti: PasteboardUTI.utf8PlainText, payload: utf8),
+            (uti: PasteboardUTI.rtf, payload: rtf)
+        ]))
+        XCTAssertEqual(storedHash, expected,
+                       "a duplicated advertised type contributes once, in first-occurrence order, to the v2 fingerprint")
+    }
+
+    // COVERAGE (fix-16 B step 6, §6): a UNIQUE-constraint DatabaseError (the realistic conflict type)
+    // is caught by the SAME loud path as any store throw -- .storeWriteFailed, no onCapture -- and the
+    // failure NOTICE carries only the UTI types, never the content-bearing GRDB message (which embeds
+    // the SQL + bound payload arguments). The error TYPE-only os.Logger line is a code guarantee
+    // (`type(of: error)`, never `localizedDescription`), not unit-observable; this pins the observable
+    // no-content surface.
+    func testConflictDatabaseErrorSurfacesLoudFailureWithoutLeakingContent() async {
+        let secret = "ghp_" + String(repeating: "Z", count: 40)
+        let failure = FailureRecorder()
+        let captured = CaptureRecorder()
+        let forwardedTypes = TypeListRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: ConflictThrowingStore(secret: secret), classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onFailure: { f, types in failure.record(f); forwardedTypes.record(types) },
+            onCapture: { captured.record($0) }
+        )
+        let snapshot = FakePasteboard(changeCount: 1,
+                                      types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data(secret.utf8)])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+        XCTAssertEqual(failure.last, .storeWriteFailed, "a DatabaseError conflict surfaces the loud store-write-failed notice")
+        XCTAssertEqual(captured.commits, 0, "a lost capture never signals onCapture")
+        let types = forwardedTypes.last ?? []
+        XCTAssertEqual(types, [PasteboardUTI.utf8PlainText], "the failure notice carries the UTI list only")
+        XCTAssertFalse(types.contains(where: { $0.contains(secret) }), "no clipboard content reaches the failure surface")
     }
 
     // MARK: - feature-16: metadata-only app-action logging
@@ -1966,15 +2667,374 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(inserted, 1, "the second identical multi-rep copy dedupes via the frozen-order MAC")
         XCTAssertEqual(skipped.last, .duplicate)
     }
+
+    // MARK: - fix-14: deny-list + declared-source (org.nspasteboard.source) attribution
+
+    // A (SECURITY, the bug): a deny-listed password manager copying in the background declares its
+    // bundle id via org.nspasteboard.source while an ALLOWED app is frontmost. The old deny check
+    // consulted only the frontmost sample, so the secret was stored. The fix ORs the declared source
+    // into the deny check: it must skip as .deniedSource BEFORE any content byte is read. The
+    // declared-source value read is metadata (not counted in contentReads).
+    func testDeniedDeclaredSourceSkipsBeforeAnyContentRead() async {
+        let snapshot = ContentReadRecordingPasteboard(
+            types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("hunter2-fake-secret".utf8)],
+            declaredSource: "com.fake.passwordmanager"
+        )
+        var settings = AppSettings.default
+        settings.deniedBundleIDs = ["com.fake.passwordmanager"]
+        let store = FakeStore()
+        let skipped = SkipRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, _ in skipped.record(reason) }
+        )
+        // Frontmost is an allowed app: the frontmost-only deny check would let this through.
+        await coordinator.handle(snapshot: snapshot,
+                                 sourceBundleID: "com.fake.frontmostapp",
+                                 sourceAppName: "Frontmost App")
+        XCTAssertEqual(skipped.last, .deniedSource,
+                       "a denied declared source skips even when an allowed app is frontmost")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0, "the denied background copy must not be stored")
+        XCTAssertEqual(snapshot.contentReads, [],
+                       "the deny skip fires before any pasteboard content read")
+    }
+
+    // B (the OR's other arm): a denied FRONTMOST app is still skipped even when the declared source
+    // is allowed -- an allowed declared source must not RESCUE a denied frontmost. Guards that the
+    // green OR-refactor keeps the frontmost arm (this already holds under the frontmost-only code).
+    func testDeniedFrontmostStillSkipsWithAllowedDeclaredSource() async {
+        let snapshot = ContentReadRecordingPasteboard(
+            types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("hunter2-fake-secret".utf8)],
+            declaredSource: "com.fake.frontmostapp"   // allowed
+        )
+        var settings = AppSettings.default
+        settings.deniedBundleIDs = ["com.fake.passwordmanager"]
+        let store = FakeStore()
+        let skipped = SkipRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, _ in skipped.record(reason) }
+        )
+        await coordinator.handle(snapshot: snapshot,
+                                 sourceBundleID: "com.fake.passwordmanager",   // denied frontmost
+                                 sourceAppName: "Fake Password Manager")
+        XCTAssertEqual(skipped.last, .deniedSource,
+                       "a denied frontmost is skipped even when the declared source is allowed")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0)
+        XCTAssertEqual(snapshot.contentReads, [], "the deny skip fires before any content read")
+    }
+
+    // C (the attribution fix): when the pasteboard declares a source that differs from the frontmost
+    // sample, the DECLARED source wins the row's sourceBundleID. The app NAME is not derivable from a
+    // bundle id headlessly, and the frontmost name would misattribute, so it falls to nil.
+    func testDeclaredSourceWinsAttributionOverFrontmost() async {
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("just text".utf8)],
+            declaredSource: "com.fake.declaredsource"
+        )
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: .default,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        )
+        await coordinator.handle(snapshot: snapshot,
+                                 sourceBundleID: "com.fake.frontmostapp",
+                                 sourceAppName: "Frontmost App")
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.sourceBundleID, "com.fake.declaredsource",
+                       "the pasteboard-declared source wins attribution over the frontmost sample")
+        XCTAssertNil(item?.sourceAppName,
+                     "a declared source differing from frontmost has no headless-derivable app name")
+    }
+
+    // D (attribution, matching case): when the declared source equals the frontmost bundle id, the
+    // frontmost app name still describes it, so attribution keeps the display name. Guards that the
+    // green attribution change doesn't drop the name in the common (self-declared) case.
+    func testDeclaredSourceMatchingFrontmostKeepsAppName() async {
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("just text".utf8)],
+            declaredSource: "com.fake.frontmostapp"
+        )
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: .default,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        )
+        await coordinator.handle(snapshot: snapshot,
+                                 sourceBundleID: "com.fake.frontmostapp",
+                                 sourceAppName: "Frontmost App")
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.sourceBundleID, "com.fake.frontmostapp")
+        XCTAssertEqual(item?.sourceAppName, "Frontmost App",
+                       "a declared source matching frontmost keeps the frontmost's display name")
+    }
+
+    // E (fallback guardrail): with no declared source on the pasteboard, attribution falls back to
+    // the frontmost sample -- the current behavior, pinned so the fix doesn't regress the common case.
+    func testNoDeclaredSourceFallsBackToFrontmostAttribution() async {
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("just text".utf8)],
+            declaredSource: nil
+        )
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(
+            settings: .default,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        )
+        await coordinator.handle(snapshot: snapshot,
+                                 sourceBundleID: "com.fake.frontmostapp",
+                                 sourceAppName: "Frontmost App")
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.sourceBundleID, "com.fake.frontmostapp")
+        XCTAssertEqual(item?.sourceAppName, "Frontmost App")
+    }
+
+    // F (ordering guardrail, fix-14 x feature-07): the .deny hard stop must remain the FIRST gate.
+    // It wins over a denied declared source, and the declared-source metadata read itself must not
+    // happen before it (0 declaredSource reads under .deny). Pins the deny-before-any-read ordering
+    // the 15.4+ access reflection depends on, so the green step's declared-source read lands AFTER
+    // the .deny short-circuit.
+    func testAccessDenyStopsBeforeReadingDeclaredSource() async {
+        let snapshot = ContentReadRecordingPasteboard(
+            types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("hunter2-fake-secret".utf8)],
+            declaredSource: "com.fake.passwordmanager",
+            pasteboardAccess: .deny
+        )
+        var settings = AppSettings.default
+        settings.deniedBundleIDs = ["com.fake.passwordmanager"]
+        let store = FakeStore()
+        let skipped = SkipRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, _ in skipped.record(reason) }
+        )
+        await coordinator.handle(snapshot: snapshot,
+                                 sourceBundleID: "com.fake.frontmostapp",
+                                 sourceAppName: "Frontmost App")
+        XCTAssertEqual(skipped.last, .accessDenied,
+                       "the .deny short-circuit wins over the denied declared source")
+        XCTAssertEqual(snapshot.declaredSourceReads, 0,
+                       "the declared-source read must not happen before the .deny hard stop")
+        XCTAssertEqual(snapshot.contentReads, [])
+    }
+
+    // G (KEY GAP, ui-15 x fix-14): under .ask the per-app choice is still undecided, so the
+    // coordinator DEFERS before reading anything -- including the fix-14 declared-source metadata.
+    // Even a DENIED declared source is not read under .ask: the skip is .accessUndecided (defer),
+    // NOT .deniedSource, and declaredSourceReads stays 0. Pins the orchestrator's conservative
+    // ordering (the declared read sits AFTER the .ask defer), so a future reorder that read the
+    // source under .ask -- reintroducing the very pasteboard prompt ui-15 avoids -- turns this red.
+    func testAskDefersWithoutReadingDeclaredSource() async {
+        let snapshot = ContentReadRecordingPasteboard(
+            types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("hunter2-fake-secret".utf8)],
+            declaredSource: "com.fake.passwordmanager",   // denied, yet must not be read under .ask
+            pasteboardAccess: .ask
+        )
+        var settings = AppSettings.default
+        settings.deniedBundleIDs = ["com.fake.passwordmanager"]
+        let store = FakeStore()
+        let skipped = SkipRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, _ in skipped.record(reason) }
+        )
+        await coordinator.handle(snapshot: snapshot,
+                                 sourceBundleID: "com.fake.frontmostapp",
+                                 sourceAppName: "Frontmost App")
+        XCTAssertEqual(skipped.last, .accessUndecided,
+                       "under .ask the coordinator defers; it does not skip as .deniedSource")
+        XCTAssertEqual(snapshot.declaredSourceReads, 0,
+                       "the declared-source metadata read must not happen under the .ask defer")
+        XCTAssertEqual(snapshot.contentReads, [],
+                       "no pasteboard content is read while access is undecided")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0)
+    }
+
+    // H (fix pin): an EMPTY or WHITESPACE-ONLY org.nspasteboard.source ("", "  ") is normalized to
+    // nil at the read site in CaptureCoordinator, so it is treated as ABSENT, not present.
+    // Attribution falls back to the frontmost sample unchanged, and neither value is ever checked
+    // against the deny list -- a whitespace-only value must not win attribution as a junk bundle id.
+    func testEmptyDeclaredSourceIsTreatedAsAbsentAndFallsBackToFrontmost() async {
+        for declared in ["", "  "] {
+            let snapshot = FakePasteboard(
+                changeCount: 1,
+                types: [PasteboardUTI.utf8PlainText],
+                data: [PasteboardUTI.utf8PlainText: Data("just text".utf8)],
+                declaredSource: declared
+            )
+            let store = FakeStore()
+            let coordinator = CaptureCoordinator(
+                settings: .default,
+                store: store,
+                classifier: Classifier(),
+                crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+            )
+            await coordinator.handle(snapshot: snapshot,
+                                     sourceBundleID: "com.fake.frontmostapp",
+                                     sourceAppName: "Frontmost App")
+            let item = await store.lastInsertedItem
+            XCTAssertNotNil(item, "declared source \"\(declared)\" is not a deny-list match, so the clip still stores")
+            XCTAssertEqual(item?.sourceBundleID, "com.fake.frontmostapp",
+                           "declared source \"\(declared)\" falls back to the frontmost bundle id")
+            XCTAssertEqual(item?.sourceAppName, "Frontmost App",
+                           "declared source \"\(declared)\" falls back to the frontmost app name, not nil")
+        }
+    }
+
+    // I (deny parity, both arms case-sensitive): deniedBundleIDs is a Set<String>; `.contains` is an
+    // EXACT, case-sensitive match on the frontmost arm AND the declared-source arm (the same
+    // `settings.deniedBundleIDs.contains(...)` call), so a case-differing bundle id matches NEITHER.
+    // Pins that the two arms share semantics: neither a frontmost nor a declared "com.Fake.PasswordManager"
+    // is denied against a lowercase deny entry. If one arm ever gained case-folding without the other,
+    // this catches the divergence. (Whether the deny match SHOULD be case-insensitive is a separate,
+    // pre-existing question flagged in the report; this only pins parity.)
+    func testDenyMatchIsCaseSensitiveOnBothArms() async {
+        var settings = AppSettings.default
+        settings.deniedBundleIDs = ["com.fake.passwordmanager"]   // lowercase deny entry
+
+        // Frontmost arm: a case-differing frontmost id is NOT denied (stores).
+        let frontStore = FakeStore()
+        let frontSkip = SkipRecorder()
+        let frontCoordinator = CaptureCoordinator(
+            settings: settings, store: frontStore, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, _ in frontSkip.record(reason) }
+        )
+        let frontSnap = FakePasteboard(changeCount: 1, types: [PasteboardUTI.utf8PlainText],
+                                       data: [PasteboardUTI.utf8PlainText: Data("just text".utf8)])
+        await frontCoordinator.handle(snapshot: frontSnap,
+                                      sourceBundleID: "com.Fake.PasswordManager",   // case differs
+                                      sourceAppName: "Fake Password Manager")
+        let frontInserted = await frontStore.insertedCount
+        XCTAssertEqual(frontInserted, 1, "the frontmost deny match is case-sensitive: a differing case is not denied")
+        XCTAssertNotEqual(frontSkip.last, .deniedSource)
+
+        // Declared-source arm: a case-differing declared id is likewise NOT denied (stores), and it
+        // still wins attribution over the allowed frontmost sample it differs from.
+        let declStore = FakeStore()
+        let declSkip = SkipRecorder()
+        let declCoordinator = CaptureCoordinator(
+            settings: settings, store: declStore, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, _ in declSkip.record(reason) }
+        )
+        let declSnap = FakePasteboard(changeCount: 1, types: [PasteboardUTI.utf8PlainText],
+                                      data: [PasteboardUTI.utf8PlainText: Data("just text".utf8)],
+                                      declaredSource: "com.Fake.PasswordManager")   // case differs
+        await declCoordinator.handle(snapshot: declSnap,
+                                     sourceBundleID: "com.fake.frontmostapp",   // allowed frontmost
+                                     sourceAppName: "Frontmost App")
+        let declInserted = await declStore.insertedCount
+        XCTAssertEqual(declInserted, 1, "the declared-source deny match is case-sensitive, exactly like the frontmost arm")
+        XCTAssertNotEqual(declSkip.last, .deniedSource)
+        let declItem = await declStore.lastInsertedItem
+        XCTAssertEqual(declItem?.sourceBundleID, "com.Fake.PasswordManager",
+                       "the (not-denied) declared source still wins attribution over the frontmost sample")
+    }
+
+    // J (activity log, feature-16 x fix-14): a MISATTRIBUTED row (declared source differs from the
+    // frontmost sample) logs its stored line from attributedAppName (nil), so the line reads
+    // "from an app", NEVER the wrong frontmost name. Guards that the fix threaded the ATTRIBUTED name
+    // (not the raw frontmost `sourceAppName`) into LogMessage.stored.
+    func testMisattributedStoredLogLineDoesNotNameFrontmost() async {
+        let text = "just text"
+        let snapshot = FakePasteboard(
+            changeCount: 1,
+            types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data(text.utf8)],
+            declaredSource: "com.fake.declaredsource"
+        )
+        let appLog = RecordingAppLog()
+        let coordinator = CaptureCoordinator(
+            settings: .default,
+            store: FakeStore(),
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            appLog: appLog
+        )
+        await coordinator.handle(snapshot: snapshot,
+                                 sourceBundleID: "com.fake.frontmostapp",
+                                 sourceAppName: "Frontmost App")
+        let stored = appLog.entries.first { $0.message.hasPrefix("Copied") }
+        XCTAssertEqual(stored?.message, "Copied \(text.utf8.count) bytes from an app · text",
+                       "a misattributed row logs the nil-attributed placeholder, not the frontmost name")
+        for message in appLog.messages {
+            XCTAssertFalse(message.contains("Frontmost App"),
+                           "no logged line may name the wrong frontmost app for a misattributed row")
+        }
+    }
+
+    // K (marker interplay): a denied declared source on an item that ALSO carries ConcealedType. The
+    // marker skip is checked BEFORE the declared-source read, so the recorded reason is
+    // deterministically .concealedMarker (the marker wins), nothing stores, and the declared-source
+    // metadata is never even read (declaredSourceReads == 0). Either skip would be safe; this pins
+    // WHICH one fires so the reason stays deterministic and no read precedes the marker stop.
+    func testConcealedMarkerWinsOverDeniedDeclaredSource() async {
+        let snapshot = ContentReadRecordingPasteboard(
+            types: [PasteboardMarker.concealed.rawValue, PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("hunter2-fake-secret".utf8)],
+            declaredSource: "com.fake.passwordmanager"
+        )
+        var settings = AppSettings.default
+        settings.deniedBundleIDs = ["com.fake.passwordmanager"]
+        let store = FakeStore()
+        let skipped = SkipRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: settings,
+            store: store,
+            classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, _ in skipped.record(reason) }
+        )
+        await coordinator.handle(snapshot: snapshot,
+                                 sourceBundleID: "com.fake.frontmostapp",
+                                 sourceAppName: "Frontmost App")
+        XCTAssertEqual(skipped.last, .concealedMarker,
+                       "the ConcealedType marker skip wins and is the deterministic recorded reason")
+        XCTAssertEqual(snapshot.declaredSourceReads, 0,
+                       "a marker skip fires before the declared-source metadata read")
+        XCTAssertEqual(snapshot.contentReads, [], "nothing is read for a concealed item")
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0, "a concealed item is never stored")
+    }
 }
 
 private struct FakeStoreError: Error {}
 
 private actor ThrowingStore: ClipStoring {
     private(set) var ocrAttaches: [(id: UUID, text: String)] = []
-    func insert(_ item: ClipItem) async throws { throw FakeStoreError() }
-    func recentHash() async -> Data? { nil }
-    func touchLastSeen(hash: Data, charCount: Int?, maskHead: String?, maskTail: String?) async throws {}
+    func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome { throw FakeStoreError() }
     func enforceCapacity(maxItems: Int) async throws -> [UUID] { [] }
     func purgeExpired(now: Date) async throws -> [UUID] { [] }
     func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool {
@@ -1983,15 +3043,43 @@ private actor ThrowingStore: ClipStoring {
     }
 }
 
-/// Insert succeeds, but a post-insert maintenance step (purge) throws. Proves a stored capture
+/// Throws a realistic GRDB `DatabaseError` (a UNIQUE content_hash conflict) whose message + sql +
+/// bound arguments carry the clipboard content, the way GRDB's own error does. Lets a test prove the
+/// coordinator surfaces the loud failure while the failure NOTICE stays metadata-only (§6): no path
+/// forwards that content-bearing message onward.
+private actor ConflictThrowingStore: ClipStoring {
+    private let secret: String
+    init(secret: String) { self.secret = secret }
+    func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome {
+        throw DatabaseError(resultCode: .SQLITE_CONSTRAINT,
+                            message: "UNIQUE constraint failed: items.content_hash",
+                            sql: "INSERT INTO items (content_hash, ...) VALUES (?, ...)",
+                            arguments: [secret])
+    }
+    func enforceCapacity(maxItems: Int) async throws -> [UUID] { [] }
+    func purgeExpired(now: Date) async throws -> [UUID] { [] }
+    func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool { true }
+}
+
+/// The commit succeeds, but a post-insert maintenance step (purge) throws. Proves a stored capture
 /// is not reported as a failure and still fires onCapture (the post-insert-throw fix).
 private actor InsertOKPurgeThrowsStore: ClipStoring {
-    private var lastHash: Data?
-    func insert(_ item: ClipItem) async throws { lastHash = item.contentHash }
-    func recentHash() async -> Data? { lastHash }
-    func touchLastSeen(hash: Data, charCount: Int?, maskHead: String?, maskTail: String?) async throws {}
+    func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome { .inserted(purgedExpiredTwin: nil) }
     func enforceCapacity(maxItems: Int) async throws -> [UUID] { [] }
     func purgeExpired(now: Date) async throws -> [UUID] { throw FakeStoreError() }
+    func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool { true }
+}
+
+/// Reports a fixed expired-twin purge from insertOrBump, so a test can assert the coordinator
+/// forwards that twin id to the search index for removal BEFORE the fresh row's index add.
+private actor ExpiredTwinReplacingStore: ClipStoring {
+    private let purgedTwin: UUID
+    init(purgedTwin: UUID) { self.purgedTwin = purgedTwin }
+    func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome {
+        .inserted(purgedExpiredTwin: purgedTwin)
+    }
+    func enforceCapacity(maxItems: Int) async throws -> [UUID] { [] }
+    func purgeExpired(now: Date) async throws -> [UUID] { [] }
     func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool { true }
 }
 
@@ -2005,15 +3093,20 @@ private final class ContentReadRecordingPasteboard: PasteboardSnapshotting, @unc
     private let _types: [String]
     private let _data: [String: Data]
     let pasteboardAccess: PasteboardAccess
+    private let _declaredSource: String?
     private let lock = NSLock()
     private var _contentReads: [String] = []
+    private var _declaredSourceReads = 0
 
     /// `data` defaults to empty (every read returns nil), the shape every existing skip-before-
     /// read test relies on. fix-13 D7.4 passes real bytes so a test can pin the exact read
-    /// SEQUENCE for a path that does proceed to read content.
-    init(types: [String], data: [String: Data] = [:], pasteboardAccess: PasteboardAccess = .unknown) {
+    /// SEQUENCE for a path that does proceed to read content. fix-14: `declaredSource` is the
+    /// `org.nspasteboard.source` value; reading it is metadata, so it is NOT recorded in
+    /// `contentReads` (only in the separate `declaredSourceReads` counter).
+    init(types: [String], data: [String: Data] = [:], declaredSource: String? = nil, pasteboardAccess: PasteboardAccess = .unknown) {
         self._types = types
         self._data = data
+        self._declaredSource = declaredSource
         self.pasteboardAccess = pasteboardAccess
     }
 
@@ -2022,9 +3115,22 @@ private final class ContentReadRecordingPasteboard: PasteboardSnapshotting, @unc
         return _contentReads
     }
 
+    /// How many times `declaredSource()` was read: lets a test pin that the declared-source
+    /// metadata read happens AFTER the .deny hard stop (0 reads under .deny), never before it.
+    var declaredSourceReads: Int {
+        lock.lock(); defer { lock.unlock() }
+        return _declaredSourceReads
+    }
+
     func types() -> [String] { _types }
     func data(forType type: String) -> Data? { note("data", type); return _data[type] }
     func string(forType type: String) -> String? { note("string", type); return _data[type].flatMap { String(data: $0, encoding: .utf8) } }
+
+    func declaredSource() -> String? {
+        lock.lock(); defer { lock.unlock() }
+        _declaredSourceReads += 1
+        return _declaredSource
+    }
 
     private func note(_ accessor: String, _ type: String) {
         lock.lock(); defer { lock.unlock() }
@@ -2037,17 +3143,20 @@ private final class FakePasteboard: PasteboardSnapshotting, @unchecked Sendable 
     let _types: [String]
     let _data: [String: Data]
     let pasteboardAccess: PasteboardAccess
+    let _declaredSource: String?
 
-    init(changeCount: Int, types: [String], data: [String: Data], pasteboardAccess: PasteboardAccess = .unknown) {
+    init(changeCount: Int, types: [String], data: [String: Data], declaredSource: String? = nil, pasteboardAccess: PasteboardAccess = .unknown) {
         self.changeCount = changeCount
         self._types = types
         self._data = data
+        self._declaredSource = declaredSource
         self.pasteboardAccess = pasteboardAccess
     }
 
     func types() -> [String] { _types }
     func data(forType type: String) -> Data? { _data[type] }
     func string(forType type: String) -> String? { _data[type].flatMap { String(data: $0, encoding: .utf8) } }
+    func declaredSource() -> String? { _declaredSource }
 }
 
 /// fix-13: settable types/data/changeCount, with a mutation that fires after N content reads
@@ -2148,9 +3257,8 @@ private actor FakeStore: ClipStoring {
     private(set) var insertedCount: Int = 0
     private(set) var lastInsertedID: UUID?
     private(set) var lastInsertedItem: ClipItem?
-    /// Call order, to lock the insert -> purge -> capacity sequence.
+    /// Call order, to lock the insertOrBump -> purge -> capacity sequence.
     private(set) var ops: [String] = []
-    private var lastHash: Data?
 
     /// feature-09: records every `attachOCRText` call (id + text) so a test can prove
     /// the OCR pipeline attached the recognized text to the right row, and a settable
@@ -2158,23 +3266,50 @@ private actor FakeStore: ClipStoring {
     private(set) var ocrAttaches: [(id: UUID, text: String)] = []
     var attachReturns: Bool = true
 
-    /// feature-17: every `touchLastSeen` call (a dedupe-bump), so a test can assert the SAME
-    /// storedFragments-derived values the fresh-insert path would have written.
-    private(set) var touchLastSeenCalls: [(hash: Data, charCount: Int?, maskHead: String?, maskTail: String?)] = []
+    /// fix-16: every item handed to `insertOrBump` whose call returned `.bumped` (a dedupe bump),
+    /// so a test can assert the mask fragments the bump carried (feature-17 R3.1, formerly the
+    /// `touchLastSeen` arguments).
+    private(set) var bumpedItems: [ClipItem] = []
+
+    /// Twin table keyed on content_hash. Reproduces the store contract the coordinator now
+    /// delegates dedupe to: a live twin bumps in place, an expired-unpinned twin is purged and
+    /// replaced, no twin inserts fresh. Liveness mirrors HistoryQuery.notExpiredCondition
+    /// (pinned, or no expiry, or expiry still in the future relative to the injected `now`).
+    private var rows: [Data: (id: UUID, expiresAt: Date?, pinned: Bool)] = [:]
 
     func setAttachReturns(_ value: Bool) { attachReturns = value }
 
-    func insert(_ item: ClipItem) async throws {
+    /// Seed a pre-existing row without going through insertOrBump (e.g. a v1-fingerprint row for
+    /// the amnesty test), so `insertedCount` counts only capture-path inserts.
+    func seedRow(contentHash: Data, id: UUID = UUID(), expiresAt: Date? = nil, pinned: Bool = false) {
+        rows[contentHash] = (id, expiresAt, pinned)
+    }
+    func rowID(forHash hash: Data) -> UUID? { rows[hash]?.id }
+
+    func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome {
+        ops.append("insertOrBump")
+        if let existing = rows[item.contentHash] {
+            let live = existing.pinned || (existing.expiresAt.map { $0 >= now } ?? true)
+            if live {
+                bumpedItems.append(item)
+                rows[item.contentHash] = (existing.id, item.expiresAt, existing.pinned)
+                return .bumped
+            }
+            rows[item.contentHash] = (item.id, item.expiresAt, item.pinned)
+            recordInsert(item)
+            return .inserted(purgedExpiredTwin: existing.id)
+        }
+        rows[item.contentHash] = (item.id, item.expiresAt, item.pinned)
+        recordInsert(item)
+        return .inserted(purgedExpiredTwin: nil)
+    }
+
+    private func recordInsert(_ item: ClipItem) {
         insertedCount += 1
         lastInsertedID = item.id
         lastInsertedItem = item
-        lastHash = item.contentHash
-        ops.append("insert")
     }
-    func recentHash() async -> Data? { lastHash }
-    func touchLastSeen(hash: Data, charCount: Int?, maskHead: String?, maskTail: String?) async throws {
-        touchLastSeenCalls.append((hash, charCount, maskHead, maskTail))
-    }
+
     func enforceCapacity(maxItems: Int) async throws -> [UUID] { ops.append("enforceCapacity"); return [] }
     func purgeExpired(now: Date) async throws -> [UUID] { ops.append("purgeExpired"); return [] }
     func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool {
@@ -2183,30 +3318,22 @@ private actor FakeStore: ClipStoring {
     }
 }
 
-/// F2b (style-switch TOCTOU): a store whose `recentHash()` suspends until the test calls
-/// `release()`, parking `handle()` at exactly the await feature-17's mask-fragment computation
-/// used to precede. `isWaiting` lets a test poll (a `Task.yield()` loop, no sleep -- mirrors
-/// `BlockingAuthGate.isWaiting` in HistoryPanelLockTests) until `handle()` is genuinely parked
-/// here before flipping the coordinator's style and releasing, proving the resume path re-reads
-/// the LIVE style rather than trusting a value computed before this suspension.
-private actor GatedRecentHashStore: ClipStoring {
+/// fix-16 F2b re-expression: with `recentHash()` gone, the only store suspension is `insertOrBump`
+/// itself, and the mask fragments are computed from live settings immediately BEFORE that call.
+/// This store parks inside `insertOrBump` until `release()`, so a test can flip the coordinator's
+/// style DURING the write and prove the item already handed to the store carries the call-time
+/// style's fragments (no mid-write recompute). `isWaiting` lets a test poll (a `Task.yield()`
+/// loop, no sleep) until `handle()` is genuinely parked here.
+private actor GatedInsertOrBumpStore: ClipStoring {
     private(set) var lastInsertedItem: ClipItem?
-    private(set) var touchLastSeenCalls: [(hash: Data, charCount: Int?, maskHead: String?, maskTail: String?)] = []
-    private var lastHash: Data?
     private var continuation: CheckedContinuation<Void, Never>?
 
     var isWaiting: Bool { continuation != nil }
 
-    func insert(_ item: ClipItem) async throws {
-        lastInsertedItem = item
-        lastHash = item.contentHash
-    }
-    func recentHash() async -> Data? {
+    func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome {
         await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in continuation = c }
-        return lastHash
-    }
-    func touchLastSeen(hash: Data, charCount: Int?, maskHead: String?, maskTail: String?) async throws {
-        touchLastSeenCalls.append((hash, charCount, maskHead, maskTail))
+        lastInsertedItem = item
+        return .inserted(purgedExpiredTwin: nil)
     }
     func enforceCapacity(maxItems: Int) async throws -> [UUID] { [] }
     func purgeExpired(now: Date) async throws -> [UUID] { [] }
@@ -2272,16 +3399,13 @@ private actor GatedOCRExtractor: OCRExtracting {
 private actor ReportingStore: ClipStoring {
     private let purgeReturns: [UUID]
     private let capacityReturns: [UUID]
-    private var lastHash: Data?
 
     init(purgeReturns: [UUID], capacityReturns: [UUID]) {
         self.purgeReturns = purgeReturns
         self.capacityReturns = capacityReturns
     }
 
-    func insert(_ item: ClipItem) async throws { lastHash = item.contentHash }
-    func recentHash() async -> Data? { lastHash }
-    func touchLastSeen(hash: Data, charCount: Int?, maskHead: String?, maskTail: String?) async throws {}
+    func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome { .inserted(purgedExpiredTwin: nil) }
     func enforceCapacity(maxItems: Int) async throws -> [UUID] { capacityReturns }
     func purgeExpired(now: Date) async throws -> [UUID] { purgeReturns }
     func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool { true }

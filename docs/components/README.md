@@ -9,12 +9,17 @@ spec. These component docs are the detail.
 
 ## Components
 
-> [[notifications-arch]]: the notice engine (actions as data, the Active/Snoozed/Closed/Resolved lifecycle, the slices + Active-only badge, the onLog seam) and the ui-18 cross-surface rendering (the data-driven button loop, slice→surface routing, click→popover)
+> [[notifications-arch]]: the notice engine (actions as data, the Active/Snoozed/Closed/Resolved lifecycle, the slices + Active-only badge, the onLog seam) and the ui-18 cross-surface rendering (the data-driven button loop, slice→surface routing, click→popover); fix-19 added the `oversizedTextSkipped` advisory
 > [[logging-arch]]: the metadata-only activity log store (feature-16) and the Settings ▸ Logs Timeline view (ui-19): the `app_log` table + v3 migration, build-keyed retention + level-floor-at-write, the AppLog shim + onLog ingress, the no-content invariant, and the `LogsViewModel`/`LogsTab` read surface (noticeID grouping, the four-state pill, the ui-18 action loop + `actionState` overlay)
 > [[ui-settings-arch]]: the Settings sidebar shell (`SettingsSection` enum + the `selectionDefaultsKey` deep-link seam), the Permissions pane (ui-13): the headless `PermissionsViewModel` (probes → published → pure section builders), the four permission groups and who controls each grant, the status-pip map, and the two metadata-only log lines; plus the ui-14 capture-animation category checklist (the `shouldAnimateCapture` predicate, the `onCapture` escalated-type seam, and the same-visual security rule)
 > [[permission-deferral-arch]]: the ui-15 no-launch-prompt flow: the `.accessUndecided` clipboard defer gate in `CaptureCoordinator`, the `ScreenRecordingDetector` preflight seam that moves the detector off the launch path to first panel open, the two never-suppressible `.permission` notice kinds, and the notice → deep-link → resolve loop
 > [[move-to-secure-arch]]: the feature-14 in-place reclassify (Move to Secure): the VM intent → `onMoveToSecure` closure → AppDelegate → `ClipStore.reclassifyAsCredential` seam, the no-re-encrypt rationale (AAD/HMAC/keyID byte-identical), the search-index drop, keeping the record's original expiry (fix-09), the one-way guard, and the one metadata-only `security` log line (ui-17 is the UI consumer)
 > [[paste-delivery-arch]]: the paste delivery pipeline: `PasteRequest` → `PasteCoordinator` (markers, poller self-write skip, target remembering) → `AutoPaster` ⌘V, and the fix-09 S2 ordering rule (grant checked upfront, the panel hidden via `onBeforeKeystroke` BEFORE the keystroke, `.notPermitted` keeps the panel open for the hint)
+> [[storage-arch]]: `ClipStore`/`HistoryQuery`: the schema and its migrations through v6, the fix-16 bump-based dedupe (`insertOrBump`, no more `OR REPLACE`), the v2 framed fingerprint and its one-time amnesty, the `last_seen_at` recency sort key, and the search-index ghost audit
+> [[capture-arch]]: `CaptureCoordinator`: the `handle()` detect-before-read gate pipeline, the fix-16 v2 fingerprint framing and `insertOrBump` commit, the `ClipStoring` protocol seam, the F2b suspension-window tightening, and the fix-19 accumulate-and-continue oversized-sibling policy
+> [[classifier-arch]]: `Classifier`: the format/entropy/PII rule stages in call order, the fix-18 alphabet-aware `.hexSecret` shape rule and its guards/accepted false positives, the narrow IBAN-precedence exception, and the `RedactionRule`/`PrimaryType` mapping downstream code depends on
+> [[settings-arch]]: `AppSettings`/`SettingsStore`: the fix-17 per-field tolerant decode replacing whole-blob-or-default, the `categoryTTLs` backfill-vs-report distinction, the metadata-only `SettingsFallbackReport`, the `settingsReset` advisory, and the credential-TTL unification at capture
+> [[security-arch]]: the fix-20 `KeychainItemClient`/`KeychainItemEngine` seam behind both master-key stores: the factory's committed-state-first precedence table, race-safe add-only key creation (no more `rotate()`), the data-protection-keychain migration with its legacy-tombstone guard, and the `corruptItem` error that replaced a lying `errSecSuccess`
 
 ---
 *Generated: 2026-06-27*
@@ -52,3 +57,23 @@ spec. These component docs are the detail.
 *Updated: 2026-07-05*
 *Based: docs/components/paste-delivery-arch.md (fix-09 S2 hide-before-keystroke ordering)*
 *Prompt: Add the paste-delivery-arch component doc to the index.*
+
+*Updated: 2026-07-24*
+*Based: docs/components/storage-arch.md, docs/components/capture-arch.md (fix-16 dedupe bump correctness)*
+*Prompt: Add the storage-arch and capture-arch component docs to the index, created for fix-16 (dedupe correctness: bump-based insertOrBump, v2 framed fingerprint, last_seen_at recency, migration v6).*
+
+*Updated: 2026-07-24*
+*Based: docs/components/settings-arch.md (fix-17 TTL and settings decode resilience)*
+*Prompt: Add the settings-arch component doc to the index, created for fix-17 (per-field tolerant AppSettings decode, categoryTTLs backfill, the settingsReset advisory, credential-TTL unification at capture).*
+
+*Updated: 2026-07-24*
+*Based: docs/components/classifier-arch.md (fix-18 alphabet-aware hex secret detection)*
+*Prompt: Add the classifier-arch component doc to the index, created for fix-18 (the format/entropy/PII rule stages, the new .hexSecret shape rule, the IBAN-precedence exception, the RedactionRule/PrimaryType mapping).*
+
+*Updated: 2026-07-24*
+*Based: docs/components/capture-arch.md, docs/components/notifications-arch.md (fix-19 uniform oversized-sibling policy)*
+*Prompt: Note fix-19 in the capture-arch and notifications-arch TOC lines: the accumulate-and-continue policy for oversized non-image representations, and the new oversizedTextSkipped advisory it posts.*
+
+*Updated: 2026-07-24*
+*Based: docs/components/security-arch.md (fix-20 master key store hardening)*
+*Prompt: Add the security-arch component doc to the index, created for fix-20 (the KeychainItemClient/KeychainItemEngine seam, factory committed-state precedence, race-safe creation, data-protection-keychain migration, corruptItem).*

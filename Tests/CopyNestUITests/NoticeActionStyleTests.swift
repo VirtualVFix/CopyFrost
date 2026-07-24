@@ -98,6 +98,10 @@ final class NoticeActionStyleTests: XCTestCase {
             return .clipboardAccessNeeded()
         case .screenRecordingNeeded:
             return .screenRecordingNeeded()
+        case .settingsReset:
+            return .settingsReset()
+        case .oversizedTextSkipped:
+            return .oversizedText(limitBytes: 64)
         }
     }
 }

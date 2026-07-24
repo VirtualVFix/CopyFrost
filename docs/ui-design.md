@@ -358,7 +358,7 @@ The TTL countdown renders from the stored expiry.
 **Notes on the row design:**
 - Left column: type tag. `[T]` text, `[L]` link, `[I]` image, `[S]` secret/credential, `[C]` code, `[#]` color, `[F]` file.
 - Pinned items get an extra `[pin]` tag before the type tag.
-- Second line shows source app name, relative time, byte size, and the TTL countdown when the item has one (size and TTL coexist). Times are coarse single units: `Ns ago` / `Nm ago` / `Nh ago` / `Nd ago` for capture time, and a bare `Ns` / `Nm` / `Nh` / `Nd` for the TTL countdown (buckets 1-59s, 1-59m, 1-23h, 1-99d).
+- Second line shows source app name, relative time, byte size, and the TTL countdown when the item has one (size and TTL coexist). The relative time is keyed on `last_seen_at`, not first capture (fix-16 C): re-copying a live row bumps it, so it reads "just now" and sorts back to the top, matching where `recent()` now places it. The detail pane's "Captured" field (§6.3) is unaffected, it stays the original first-copy timestamp. Times are coarse single units: `Ns ago` / `Nm ago` / `Nh ago` / `Nd ago` for last-seen time, and a bare `Ns` / `Nm` / `Nh` / `Nd` for the TTL countdown (buckets 1-59s, 1-59m, 1-23h, 1-99d).
 - The selected row is marked by a faint accent background tint, not a left-edge bar.
 - The credential row shows **only metadata** by default. To reveal: focus the row and press `⌘R` → Touch ID sheet → contents shown until panel closes. Any hide of the panel (Esc, the global hotkey, or a click-away) or a lock wipes the revealed value; the one exception is a click-away while the Touch ID/password prompt itself is in flight (fix-09), which is suppressed so the sheet taking key doesn't read as a click-away and cancel the reveal. Revealing another row re-masks this one, only one secret is ever shown at a time. Pressing the eye (show or hide) also moves the selection to that row, immediately on press, so the row the auth sheet is about is the highlighted one. **Hide's wipe is broader than just the reveal (fix-11):** the shared `wipeTransientContent()` also drops the open detail body, the peek, the search needle, and the thumbnail cache, and cancels any in-flight detail/search/reveal load so a late decrypt can't land into a hidden panel. It deliberately keeps the row list itself, which holds only mask-gated preview strings, so a hide doesn't blank the list on every reopen; a lock is the structural wipe for the rows, and the idle-lock timer is the backstop that turns a hidden-and-forgotten panel into a locked one.
 - **Secret display (feature-17, 2026-07-05 revision: fragments as stored metadata; fix-25, 2026-07-22, removed the real-size disclosure).** The masked bullets default to 16 (not the old effective 8), for every masked-shape row (credential, redacted, or PII-adjacent secret) across the list, strip, detail, and popover; the old fixed 28-glyph cap is gone. One opt-in disclosure lives in Settings ▸ Security ▸ "Secret display" (§8.2): a mask-style picker (hide all, default; show tail `•••••••••••••456`; show head `1234••••••••••••`; show both ends `1234••••••••3456`). The partial-style head/tail fragments come from plaintext metadata columns (`mask_head`, `mask_tail`) written at CAPTURE time, from the plaintext already in hand, not from a display-time decrypt. A short-secret guard (at least 4 characters stay masked, at most half ever visible) is enforced when those columns are written and re-checked defensively when they render. The rendered run is ALWAYS the constant 16 minus the visible fragment width, on every surface, for every style, locked or recording or not; a secret's real character count is metadata the app stores and reads internally (`char_count` still feeds the render guard) but fix-25 removed every path that displayed it, including the old detail-pane "N characters" caption. Every surface (list, strip, detail, and the popover) renders identically through the one shared shim, fragments included: there is no fragment-free carve-out left anywhere (§5.2). While screen recording, every masked row renders the constant 16 bullets regardless of style. This is identification, not reveal: the auth-gated `⌘R` full reveal above is unchanged.
@@ -1230,9 +1230,9 @@ drops an oversized watched screenshot, the notice posts. It carries metadata onl
 │  ⚠  Screenshot not saved                      │
 │     Over the 10 MB capture limit              │
 │                                              │
-│  A 14.2 MB image from Shottr was skipped to   │
-│  keep history light. Raise it in Settings ▸   │
-│  Capture.                                     │
+│  An image from Shottr was over the 10 MB      │
+│  capture limit and wasn't saved. Raise it in  │
+│  Settings ▸ Capture.                          │
 │                                              │
 │  ☐ Don't show this again          [ Got it ]  │
 └──────────────────────────────────────────────┘
@@ -1257,6 +1257,54 @@ muting it would silently disable a feature the user turned on.
 └──────────────────────────────────────────────┘
 Panel banner:  📁 Grant access to Screenshots to resume capture   Grant…  Stop watching
 ```
+
+**Advisory: some settings were reset (fix-17).** Settings decode is per-field tolerant,
+not whole-blob-or-default: a corrupt or unreadable saved blob degrades only the fields
+that actually fail, and if any of those are security-relevant (an auth gate, a category
+TTL, the deny list, notice suppression), this notice fires once at launch. A
+cosmetic-only fallback (row density, say) stays silent: no notice, no log line.
+
+```
+┌──────────────────────────────────────────────┐
+│  ↺  Some settings were reset                  │
+│                                                │
+│  CopyNest couldn't read part of your saved    │
+│  settings and reset those to safe defaults.   │
+│  Check Settings to confirm your preferences.  │
+│                                                │
+│  ☐ Don't show this again          [ Later ]   │
+└──────────────────────────────────────────────┘
+```
+
+Unlike the two permission kinds, this one IS suppressible: muting "some settings were
+reset" only silences the one-time nudge to check Settings, it doesn't hide a denied
+capability. Decode/report detail: [[settings-arch]].
+
+**Advisory: oversized text skip (fix-19).** The non-image twin of the 10 MB image skip
+above. A copy can advertise several non-image representations at once (plain text, HTML,
+RTF); capture keeps whatever fits `maxInlineTextBytes` and drops an oversized sibling on
+its own, so a fitting plain text next to a huge inline-data-URI HTML still captures. This
+notice fires only when NOTHING at all fits (no fitting image either -- when an image
+representation is in play, the image advisory above wins instead). Metadata only (byte
+cap + source app), never the text.
+
+```
+┌──────────────────────────────────────────────┐
+│  ⚠  Copy not saved                            │
+│     Over the 4 MB capture limit               │
+│                                              │
+│  A copy from Notes was over the 4 MB capture  │
+│  limit and wasn't saved. Raise it in          │
+│  Settings ▸ Capture.                          │
+│                                              │
+│  ☐ Don't show this again          [ Got it ]  │
+└──────────────────────────────────────────────┘
+Panel banner:  ⚠ Copy not saved — over the 4 MB cap   Details  ✕
+```
+
+Unlike the image advisory, there is no "Disable capture" action: there is no
+text-capture toggle to turn off, so Raise limit and Don't show again are the only
+affirmative moves. Detail: [[notifications-arch]], [[capture-arch]].
 
 **Suppression and the invariant.** Advisory "Don't show this again" writes the notice's
 kind into `AppSettings.suppressedNotices: Set<NoticeKind>`; a General-tab "Show all

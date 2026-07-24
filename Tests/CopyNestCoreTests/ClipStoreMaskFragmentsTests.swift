@@ -9,17 +9,11 @@ import GRDB
 
 /// feature-17 (2026-07-05 revision): the v5 `mask_head`/`mask_tail` columns are stored metadata,
 /// not a decrypt result -- these tests exercise the store-side lifecycle: migration, the
-/// insert -> `recent()` round trip, the `touchLastSeen` dedupe-bump refresh, the style-downgrade
-/// purge, and the panic-wipe invariant (a secret's fragments die with its row, no separate wipe
-/// path needed since they live on `items` itself).
+/// insert -> `recent()` round trip, the style-downgrade purge, and the panic-wipe invariant (a
+/// secret's fragments die with its row, no separate wipe path needed since they live on `items`
+/// itself). The dedupe-bump fragment refresh moved to `ClipStoreInsertOrBumpTests` (fix-16 E7)
+/// when `touchLastSeen` was folded into `insertOrBump`.
 final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
-    private func rawMaskColumns(for id: UUID) async throws -> (head: String?, tail: String?) {
-        try await store.dbQueue.read { db in
-            let row = try Row.fetchOne(db, sql: "SELECT mask_head, mask_tail FROM items WHERE id = ?", arguments: [id.uuidString])!
-            return (row["mask_head"], row["mask_tail"])
-        }
-    }
-
     @discardableResult
     private func insertItem(
         _ text: String,
@@ -72,43 +66,8 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
         XCTAssertNil(row?.maskTail)
     }
 
-    // MARK: - touchLastSeen (dedupe bump)
-
-    func testTouchLastSeenWritesCharCountAndMaskColumns() async throws {
-        let bytes = Data("1234567890123456".utf8)
-        let hash = Self.randomHash()
-        let item = ClipItem(
-            contentRefs: [ContentRef(uti: PasteboardUTI.utf8PlainText, storage: .inline(bytes), byteSize: bytes.count)],
-            primaryType: .credential, byteSize: bytes.count, contentHash: hash,
-            encryption: EncryptionMetadata(keyID: crypto.keyID)
-        )
-        try await store.insert(item)
-
-        try await store.touchLastSeen(hash: hash, charCount: 16, maskHead: "1234", maskTail: "3456")
-
-        let row = try await query.recent().first(where: { $0.id == item.id })
-        XCTAssertEqual(row?.charCount, 16)
-        XCTAssertEqual(row?.maskHead, "1234")
-        XCTAssertEqual(row?.maskTail, "3456")
-    }
-
-    // A bump under hideAll passes nil/nil (the capture side's storedFragments output for
-    // .hideAll), which must NULL out any previously stored fragment -- purge-by-bump.
-    func testTouchLastSeenWithNilArgumentsNullsOutExistingFragments() async throws {
-        let hash = Self.randomHash()
-        let id = try await insertItem("1234567890123456", charCount: 16, maskHead: "1234", maskTail: "3456")
-        try await store.dbQueue.write { db in
-            try db.execute(sql: "UPDATE items SET content_hash = ? WHERE id = ?", arguments: [hash, id.uuidString])
-        }
-        let before = try await rawMaskColumns(for: id)
-        XCTAssertNotNil(before.head, "precondition: fragments are stored")
-
-        try await store.touchLastSeen(hash: hash, charCount: 16, maskHead: nil, maskTail: nil)
-
-        let after = try await rawMaskColumns(for: id)
-        XCTAssertNil(after.head, "a hideAll-styled bump NULLs the columns")
-        XCTAssertNil(after.tail)
-    }
+    // The dedupe-bump fragment refresh (formerly two `touchLastSeen` tests here) moved to
+    // ClipStoreInsertOrBumpTests as fix-16 E7 when the store gained `insertOrBump`.
 
     // MARK: - clearMaskFragments (R4 style-downgrade purge)
 
@@ -127,6 +86,43 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
         // must not throw or otherwise disturb it.
         let rowUntouched = try await rawMaskColumns(for: untouched)
         XCTAssertNil(rowUntouched.head); XCTAssertNil(rowUntouched.tail)
+    }
+
+    // fix-26: clearMaskFragments reports the number of rows it actually changed, the signal the
+    // self-healing launch sweep (SecretMaskPolicy.reconcileStoredFragmentsAtLaunch) keys its
+    // fact-only log on. The first sweep changes exactly the rows carrying a fragment; a second
+    // sweep over the now-clean table changes nothing -- the idempotent no-op the every-launch
+    // reconcile relies on to stay silent (never a count in the log, never noise).
+    func testClearMaskFragmentsReturnsChangedRowCountAndIsIdempotent() async throws {
+        try await insertItem("aaaabbbbccccdddd", charCount: 16, maskHead: "aaaa", maskTail: "dddd")
+        try await insertItem("eeeeffffgggghhhh", charCount: 16, maskHead: "eeee", maskTail: "hhhh")
+        try await insertItem("no fragments at all", primaryType: .text)   // never carried a fragment
+
+        let firstRun = try await store.clearMaskFragments()
+        XCTAssertEqual(firstRun, 2, "the first sweep changes exactly the two rows carrying fragments")
+
+        let secondRun = try await store.clearMaskFragments()
+        XCTAssertEqual(secondRun, 0, "a second sweep changes nothing: the idempotent no-op the launch sweep relies on")
+    }
+
+    // fix-26: a partial style can store a fragment on ONE side only -- storedFragments returns
+    // head-only for a guard-legal showHead (8 <= n < 16) and tail-only for showTail (7 <= n < 16).
+    // clearMaskFragments' WHERE `mask_head IS NOT NULL OR mask_tail IS NOT NULL` must count and
+    // clear those single-sided rows too; an AND there would silently skip them, leaving a lone
+    // plaintext fragment at rest under a hide-all launch sweep. Pins both OR arms independently.
+    func testClearMaskFragmentsCountsAndClearsHeadOnlyAndTailOnlyRows() async throws {
+        let headOnly = try await insertItem("aaaabbbbcccc", charCount: 12, maskHead: "aaaa", maskTail: nil)
+        let tailOnly = try await insertItem("ddddeeeeffff", charCount: 12, maskHead: nil, maskTail: "fff")
+
+        let changed = try await store.clearMaskFragments()
+        XCTAssertEqual(changed, 2, "a head-only and a tail-only row each satisfy the OR and are both counted")
+
+        let head = try await rawMaskColumns(for: headOnly)
+        XCTAssertNil(head.head, "the lone head fragment is cleared, not left at rest")
+        XCTAssertNil(head.tail)
+        let tail = try await rawMaskColumns(for: tailOnly)
+        XCTAssertNil(tail.tail, "the lone tail fragment is cleared, not left at rest")
+        XCTAssertNil(tail.head)
     }
 
     func testClearMaskFragmentsLeavesCharCountAndPrimaryTypeUntouched() async throws {
@@ -245,17 +241,18 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
 
     // MARK: - Migration chain (existing-user upgrade path)
 
-    // A brand-new DB applies the FULL ordered chain, v1 through v5. Pins the registration order and
-    // catches a dropped or mis-ordered migration (the `.contains("v5")` pins don't).
+    // A brand-new DB applies the FULL ordered chain, v1 through v6 (fix-16 C's index-only
+    // migration). Pins the registration order and catches a dropped or mis-ordered migration
+    // (the `.contains("v5")` pins don't).
     func testFreshDatabaseAppliesTheFullOrderedMigrationChain() {
-        XCTAssertEqual(store.appliedMigrationsThisLaunch, ["v1", "v2", "v3", "v4", "v5"],
+        XCTAssertEqual(store.appliedMigrationsThisLaunch, ["v1", "v2", "v3", "v4", "v5", "v6"],
                        "a fresh DB applies every migration in registration order")
     }
 
     // A real pre-feature-17 database (schema stopped at v3, no char_count / mask columns) opened by
     // the current ClipStore applies ONLY the new migrations, in order, and then round-trips a
     // secret's fragments -- an existing user's history survives the upgrade.
-    func testUpgradeFromPreV4DatabaseAppliesOnlyV4AndV5ThenRoundTrips() async throws {
+    func testUpgradeFromPreV4DatabaseAppliesOnlyV4ThroughV6ThenRoundTrips() async throws {
         let path = NSTemporaryDirectory() + "copynest-mask-migration-\(UUID().uuidString).sqlite"
         defer { try? FileManager.default.removeItem(atPath: path) }
 
@@ -311,7 +308,7 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
         } // release the seed connection before ClipStore opens the same file
 
         let upgraded = try ClipStore(databasePath: path, crypto: crypto)
-        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v4", "v5"],
+        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v4", "v5", "v6"],
                        "only the un-applied migrations run, in order; v1-v3 are left as they were")
 
         let bytes = Data("1234567890123456".utf8)

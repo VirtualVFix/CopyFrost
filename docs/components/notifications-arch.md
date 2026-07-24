@@ -7,6 +7,8 @@
 > [[ui-design]]: UI spec (§16 covers the notice surfaces)
 > [[feature-15-notice-engine-detailed]]: the engine plan (actions-as-data, lifecycle, slices)
 > [[ui-18-notice-rendering-detailed]]: the cross-surface rendering plan this layer lands
+> [[settings-arch]]: the `SettingsFallbackReport` -> `SettingsResetNotice.mapping` -> this engine's `post` seam that posts the fix-17 `settingsReset` advisory
+> [[capture-arch]]: the fix-19 oversized-sibling policy that posts the `oversizedTextSkipped` kind below
 > [[README]]: components index
 
 The notice engine is the Core subsystem that decides what to tell the user when CopyNest
@@ -88,7 +90,7 @@ feature-15 so `UserNotice.actions` can be computed in Core; the UI now reference
 | Type | File | Role |
 |------|------|------|
 | `NoticeSeverity` | `UserNotice.swift` | `.advisory` (mutable) or `.permission` (never mutable). |
-| `NoticeKind` | `UserNotice.swift` | The closed kind set, string-raw for back-compat: `oversizedImageSkipped`, `clipboardCaptureFailed`, `watchedFolderAccessLost`. `severity` and `isSuppressible` derive from it. |
+| `NoticeKind` | `UserNotice.swift` | The closed kind set, string-raw for back-compat: `oversizedImageSkipped`, `clipboardCaptureFailed`, `watchedFolderAccessLost`, plus the two ui-15 permission kinds, fix-17's `settingsReset` (advisory), and fix-19's `oversizedTextSkipped` (advisory) -- see [[settings-arch]], [[capture-arch]]. `severity` and `isSuppressible` derive from it. |
 | `CaptureFailureReason` | `UserNotice.swift` | Content-free cause token (`storeWrite` / `unreadable`); keeps system error strings (which can embed SQL + args) out of a notice. |
 | `UserNotice` | `UserNotice.swift` | The metadata-only value: `kind`, `Detail`, coalescing `count`, computed `id` / `title` / `message` / `actions`. No content field. |
 | `NoticeAction` | `NoticeAction.swift` | The stable dispatch contract a surface emits; `Sendable, Hashable`. feature-15 added `.later`. |
@@ -115,11 +117,28 @@ surfaces below), so the old per-kind switch is gone.
 | `clipboardCaptureFailed` `.unreadable` (permission) | Disable capture · Later | primary · cancel | yes |
 | `clipboardCaptureFailed` `.storeWrite` (permission) | Later | cancel | yes |
 | `watchedFolderAccessLost` (permission) | Grant Access… · Stop watching FOLDER · Turn off folder watching · Later | primary · standard · destructive · cancel | yes |
+| `settingsReset` (advisory, fix-17) | Don't show again · Later | destructive · cancel | yes |
+| `oversizedTextSkipped` (advisory, fix-19) | Raise limit · Don't show again · Later | primary · destructive · cancel | yes |
+
+This table covers the kinds shipped alongside feature-15/ui-18; the two ui-15 permission
+kinds (`clipboardAccessNeeded`, `screenRecordingNeeded`) are documented in
+[[permission-deferral-arch]] rather than duplicated here.
 
 The `storeWrite` failure intentionally has no affirmative action: a disk-full or crypto
 write error has no image-only remedy, so Later plus the ✕ are the only moves. The
 `stopWatchingFolder` title is the one that interpolates metadata (`"Stop watching
 \(folderDisplayName)"`), and the folder display name is the only thing it interpolates.
+
+`oversizedTextSkipped` (fix-19) is `oversizedImageSkipped`'s non-image twin: same
+metadata-only `Detail.oversizedText(limitBytes:sourceApp:)` shape, keyed off
+`AppSettings.maxInlineTextBytes` instead of `maxImageBytes`. It deliberately drops the
+"Disable capture" action -- there is no text-capture toggle to turn off, unlike clipboard
+images -- so Raise limit and Don't show again are the only affirmative moves. Exactly one
+advisory fires per capture: `CaptureCoordinator`'s empty-refs arm order (see
+[[capture-arch]]) means `oversizedImageSkipped` wins whenever an image representation was
+among those considered, even if the image itself was the one that didn't fit;
+`oversizedTextSkipped` only fires for a text-only clip where every representation was
+oversized.
 
 ## Lifecycle and the badge source
 A live notice's presentation state is runtime state the center owns, keyed by `notice.id`,
@@ -207,6 +226,23 @@ the exception (fix-08): `buildPanelIfNeeded` wires its `onNoticeOpen` LOG-ONLY t
 notice card locally and must not open the menu-bar popover (see Rendering across surfaces).
 `onNoticeAction` is still shared by all three surfaces and routes to
 `handleNoticeAction(_:on:)`.
+
+### The `settingsReset` advisory (fix-17)
+
+One notice kind is posted from bootstrap rather than from a capture-time trigger.
+`settingsStore.loadReporting()` itself runs early in `AppDelegate.bootstrap()`, but the
+mapping call sits later: after `store`/`appLog`/`noticeCenter` are constructed (posting
+and logging need them to exist), and before the coordinator or watcher are built.
+`AppDelegate.bootstrap()` calls the pure `SettingsResetNotice.mapping(for:)` and,
+if it returns non-nil, does exactly what every other trigger does: `noticeCenter.post(notice)`
+plus one `appLog.info("security", logMessage)` line. The mapping fires at most once per
+launch and only when the settings decode fell back on a security-relevant field; a clean
+or cosmetic-only load posts nothing. `settingsReset` is `.advisory` (unlike the
+watched-folder/clipboard/recording kinds above), so it is mutable through the ordinary
+"Don't show again" -- muting it only silences the one-time nudge to check Settings, it
+doesn't hide a denied capability the way muting a permission kind would. Decode-side
+detail (the two corruption tiers, the `categoryTTLs` backfill, the metadata-only report):
+[[settings-arch]].
 
 ## Rendering across surfaces (ui-18)
 feature-15 landed the data and the slices; ui-18 is the rendering consumer that ships them
@@ -376,3 +412,11 @@ forwards.
 *Updated: 2026-06-28*
 *Based: Sources/CopyNestUI/Notifications/UserNoticeView.swift (NoticeBanner local card popover), Sources/CopyNestApp/AppDelegate.swift (buildPanelIfNeeded onNoticeOpen log-only vs handleNoticeOpen)*
 *Prompt: fix-08. The history-panel banner tap now shows the notice card in a local popover anchored to the banner (riding PanelWindow.keyWindowBelongsToPanel, so the panel stays put) and its onNoticeOpen is log-only; the menu-bar icon popover and right-click fallback menu still open the menu-bar popover via handleNoticeOpen. Updated the Wiring and Click-to-popover sections.*
+
+*Updated: 2026-07-24*
+*Based: Sources/CopyNestCore/Notifications/{UserNotice,SettingsResetNotice}.swift, Sources/CopyNestApp/AppDelegate.swift (bootstrap), docs/plan/fix-17-ttl-settings-resilience.md*
+*Prompt: fix-17 added a sixth NoticeKind, settingsReset (advisory, suppressible): a security-relevant settings-decode fallback maps to one notice + one log line via the pure SettingsResetNotice.mapping, called once from AppDelegate.bootstrap(). Added the kind to the NoticeKind row and the actions table, a new "The settingsReset advisory" subsection under Wiring, and a settings-arch cross-link.*
+
+*Updated: 2026-07-24*
+*Based: Sources/CopyNestCore/Notifications/UserNotice.swift (oversizedTextSkipped), Sources/CopyNestApp/AppDelegate.swift (postOversizedTextNotice), Sources/CopyNestCore/Logging/LogStore.swift, Sources/CopyNestUI/{Notifications/UserNoticeView,Settings/LogsViewModel}.swift, docs/components/capture-arch.md (fix-19 oversized-sibling policy)*
+*Prompt: fix-19 added a seventh NoticeKind, oversizedTextSkipped (advisory, suppressible): the non-image twin of oversizedImageSkipped, keyed off maxInlineTextBytes, no "Disable capture" action. Added the kind to the NoticeKind row, a new actions-table row, a paragraph on how it differs from oversizedImageSkipped and the one-advisory-per-capture precedence, and a capture-arch cross-link both ways.*

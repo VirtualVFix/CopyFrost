@@ -192,7 +192,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // poller, coordinator, and watcher start from the user's saved values rather
         // than the in-memory defaults. The login-item flag is re-hydrated from OS
         // state below, since that registration can drift from the stored flag.
-        self.settings = settingsStore.load()
+        //
+        // fix-17: loadReporting() (not the plain load()) so a corrupt blob or a corrupt field
+        // within it is visible instead of silent. The report is metadata-only (field names, never
+        // a value); it is posted as one advisory notice + one log line once noticeCenter/appLog
+        // exist, further down.
+        let settingsLoad = settingsStore.loadReporting()
+        self.settings = settingsLoad.settings
 
         // Load the transforms config and build the engine (feature-06). Default is empty: no
         // user scripts and no rules, so JS never runs until a user adds and enables a script.
@@ -228,6 +234,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // Which key store actually unwrapped the master key (metadata only, never the key).
         appLog.info("security", keyStore is SecureEnclaveMasterKeyStore
                     ? "Master key unwrapped (Secure Enclave)" : "Master key unwrapped (software)")
+
+        // fix-26: self-heals a partial->hideAll fragment purge (applyStyleChange, in update(settings:))
+        // that threw or never ran because the app quit before its fire-and-forget Task landed. Unlike
+        // that settings-time purge, firing this one-shot is safe: reconcileStoredFragmentsAtLaunch is
+        // idempotent (a clean table is a no-op UPDATE) and re-runs every launch, so a lost race here
+        // just gets caught next time instead of leaving stale plaintext fragments at rest forever.
+        Task { [style = settings.secretMaskStyle] in
+            let outcome = await SecretMaskPolicy.reconcileStoredFragmentsAtLaunch(
+                style: style,
+                clearStoredFragments: { try await store.clearMaskFragments() }
+            )
+            switch outcome {
+            case .notApplicable, .swept(changed: false):
+                break
+            case .swept(changed: true):
+                appLog.info("security", "Mask fragments cleared at launch")
+            case .sweepFailed:
+                appLog.error("security", "Mask fragments clear FAILED at launch")
+            }
+        }
 
         // The in-memory FTS5 search index (feature-03). Built before the coordinator,
         // which writes new captures into it; populated in the background below.
@@ -266,6 +292,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 self.refreshMenuBarCount()                                       // feeds badge + listed + inbox
             }
 
+        // fix-17: a security-relevant settings fallback (a corrupt blob, or a corrupt field within
+        // it) gets exactly ONE advisory notice, never silence and never one per field. This writes
+        // two metadata-only log lines, not one: the explicit line below, and the standard
+        // notice-trail entry noticeCenter.onLog appends for every post. `SettingsResetNotice.mapping`
+        // is the pure, unit-tested decision; this is the thin caller. A clean load or a cosmetic-only
+        // fallback (e.g. rowDensity) maps to nil, so nothing is posted or logged.
+        if let (notice, logMessage) = SettingsResetNotice.mapping(for: settingsLoad.report) {
+            noticeCenter.post(notice)
+            appLog.info("security", logMessage)
+        }
+
         let classifier = Classifier()
         // The coordinator logs skips and store failures itself (reason + UTI types only, never
         // content). onSkip forwards an oversize skip to the notice center as the req-3 advisory;
@@ -282,6 +319,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             onSkip: { [weak self] reason, _ in
                 switch reason {
                 case .oversizedImage:  Task { @MainActor in self?.postOversizeNotice() }
+                case .oversizedText:   Task { @MainActor in self?.postOversizedTextNotice() }
                 case .accessUndecided: Task { @MainActor in self?.noticeCenter?.post(.clipboardAccessNeeded()) }
                 default: break
                 }
@@ -544,6 +582,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// suppressed kinds are dropped inside the center, so a muted advisory never reappears.
     private func postOversizeNotice() {
         noticeCenter?.post(.oversizedImage(limitBytes: settings.maxImageBytes))
+    }
+
+    /// fix-19: a text-only clip whose every representation was over the inline-text cap. Same
+    /// metadata-only shape as `postOversizeNotice`, keyed off `maxInlineTextBytes` instead.
+    private func postOversizedTextNotice() {
+        noticeCenter?.post(.oversizedText(limitBytes: settings.maxInlineTextBytes))
     }
 
     /// A capture failed for a non-size reason: post the req-4 action-needed notice (no mute).
@@ -1150,10 +1194,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         } while captureRefreshPending
     }
 
-    /// Starts the pasteboard poll loop. `self` is captured weakly so the running
-    /// loop never keeps the delegate alive. Shared by `bootstrap()` and the
-    /// resume path of `togglePause()` so both stay in sync (same weak capture and
-    /// the same per-tick panel refresh).
+    /// Starts the pasteboard poll loop once, at `bootstrap()`. `self` is captured weakly so the
+    /// running loop never keeps the delegate alive. fix-15: the loop is started exactly once and
+    /// never stopped/restarted for pause/resume anymore -- `togglePause()` calls `poller.setPaused`
+    /// instead, so this function has no resume caller to stay in sync with.
     private func startPolling(_ poller: PasteboardPoller, coordinator: CaptureCoordinator) {
         Task {
             await poller.start { snapshot in
@@ -1201,12 +1245,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         refreshMenuBarCount()
     }
 
+    /// fix-15: a single idempotent `setPaused` call on each actor, not the old stop-then-start
+    /// Task pair. That pair raced: pause spawned a Task to call `poller.stop()`, resume spawned a
+    /// separate Task to call `startPolling` -> `poller.start()`; if the resume Task won the actor
+    /// and ran first, `start()` saw a live task and no-op'd, then the still-pending pause Task's
+    /// `stop()` landed after and killed the loop for good -- pause could not be resumed. One Task
+    /// awaiting both `setPaused` calls in order has no such ordering to lose, and covers folder
+    /// watch too (previously pause never touched `screenshotWatcher` at all).
     private func togglePause() {
         paused.toggle()
-        if paused {
-            Task { [weak self] in await self?.poller?.stop() }
-        } else if let poller, let coordinator {
-            startPolling(poller, coordinator: coordinator)
+        Task { [weak self] in
+            guard let self else { return }
+            // Read `paused` here, not a value captured before this Task was scheduled: a rapid
+            // second toggle can enqueue another Task first, so only a live read inside the body
+            // guarantees whichever Task runs last applies the latest UI state, not a stale snapshot.
+            let isPaused = self.paused
+            await self.poller?.setPaused(isPaused)
+            await self.screenshotWatcher?.setPaused(isPaused)
         }
         // Refresh with the REAL count (and the live last clip) so pausing no longer zeroes
         // the header; the quick row's Pause/Resume label flips from the fed `paused`.

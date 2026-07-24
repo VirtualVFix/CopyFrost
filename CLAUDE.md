@@ -161,10 +161,14 @@ This is the single most important platform change for a clipboard manager:
   will spam permission prompts on modern macOS — design around detect-then-read
   from day one.
 - **Status in this codebase:** `CaptureCoordinator` checks the type list first
-  (markers, denied-source, and the classifier all run on types), then reads contents
-  only once per real `changeCount` change — so a normal copy triggers at most the
-  expected one-time per-app prompt. The `types()` funnel is the no-read shape-learning
-  channel. `accessBehavior` is now reflected through the `pasteboardAccess` member on
+  (markers, the frontmost-sampled denied-source arm, and the classifier all run on
+  types), then, on a path that proceeds past the `.ask` defer, reads one more piece of
+  metadata: the pasteboard-declared `org.nspasteboard.source` value, ORed into the deny
+  check and preferred for attribution when present (fix-14) -- a live pasteboard value
+  read, metadata by convention rather than clip content. Only after that does it read contents, once per real
+  `changeCount` change — so a normal copy triggers at most the expected one-time
+  per-app prompt. The `types()` funnel is the no-read shape-learning channel.
+  `accessBehavior` is now reflected through the `pasteboardAccess` member on
   `PasteboardSnapshotting` (gated `15.4+` in `SystemPasteboardSnapshot`, `.unknown`
   below), and a `.alwaysDeny` choice short-circuits capture as the `accessDenied` skip
   before any byte read (feature-07). The async `detectPatterns`/`detectMetadata`/
@@ -236,8 +240,25 @@ managers don't capture it.
   migration preserves the `keyID` byte-for-byte, so `CryptoBox`'s AAD and every existing
   sealed row are unchanged. The permanent SE key only succeeds in the signed sandboxed
   `.app`; under `swift test`/`make run` the store falls back to software, so the SE path is
-  verified manually in the signed app. Full-database encryption (SQLCipher), which would
-  also cover the metadata columns, is a tracked follow-up.
+  verified manually in the signed app. **fix-20 hardened the Keychain access itself:** both
+  stores now read/write through a shared `KeychainItemEngine` that prefers the
+  data-protection keychain (where `ThisDeviceOnly` is actually enforced) and migrates a
+  legacy-file item into it lazily (add → byte-verify read-back → delete legacy last → write
+  a `<service>.dpMigrated` tombstone), so a later unsigned run that can't reach DP fails
+  loud instead of minting a duplicate key over migrated history. The tombstone is consulted
+  whenever DP fails to answer `.present`, not only on a DP `.error`: an empirical audit
+  (ad-hoc-signed probe binary) found an unsigned process's DP presence/fetch reads return
+  `errSecItemNotFound` (mapped to `.absent`), only a DP ADD returns `errSecMissingEntitlement`
+  (-34018), so the `.absent` arm needed the same tombstone check as `.error` (dated correction,
+  2026-07-25; the shipped mechanism at first only checked `.error`). `MasterKeyStoreFactory`
+  now picks the store from COMMITTED Keychain state before consulting the SE probe, so a
+  transient probe blip can never orphan SE-wrapped history; key creation is add-only with
+  duplicate-refetch convergence, and `rotate()` is gone (an unconditional delete-then-add
+  could destroy a key another process just committed; the planned re-key feature needs its
+  own re-encrypting two-phase API). A present-but-unparseable Keychain item now throws
+  `corruptItem` naming the field shape and is never treated as absent, never minted over.
+  Detail: `docs/components/security-arch.md`. Full-database encryption (SQLCipher), which
+  would also cover the metadata columns, is a tracked follow-up.
 - **Concealed-by-default mindset.** Provide a per-app/per-source ignore list and
   auto-expiry for stored items; default to conservative retention.
 - **PII tagging is tag-only, never redaction (feature-08, shipped).** The classifier's
@@ -257,16 +278,23 @@ managers don't capture it.
   opt-out toggle (`AppSettings.captureClipboardImages`, default on), independent of the folder-watch
   `screenshotAutoCaptureEnabled`. There is no reliable screenshot-vs-pasted-image signal, so it
   gates ALL clipboard images, and it gates BEFORE the size check in `CaptureCoordinator.handle()`
-  so a disabled feature never emits a notice. The capture loop stores every image representation
-  that fits the cap and drops oversized siblings (a screenshot's `public.tiff` may be huge while
-  its `public.png` fits); it only skips+notifies when nothing fits. When CopyNest skips or fails a
-  capture it tells the user via the in-app `NoticeCenter` (CopyNestCore, UI-free; surfaces: menu-bar
-  badge, popover card, fallback-menu row, panel `NoticeBanner`). Three `NoticeKind`s: advisory
-  `oversizedImageSkipped` (suppressible), action-needed `clipboardCaptureFailed` and
-  `watchedFolderAccessLost` (never suppressible). **Invariant:** a permission/action-needed kind can
-  never enter `AppSettings.suppressedNotices` (guard in `NoticeCenter.suppress`; unit-pinned, a
-  release blocker if violated). A notice carries METADATA ONLY (kind, byte cap, source name, folder
-  name), never clipboard content, and nothing is logged with content.
+  so a disabled feature never emits a notice (it also drops any fitting text on that same clip,
+  since the gate can't read the text to check it fits without giving up its no-read property). The
+  capture loop stores every representation, image or not, that fits its cap and drops an oversized
+  sibling on its own (a screenshot's `public.tiff` may be huge while its `public.png` fits, and
+  fix-19 applies the identical policy to non-image siblings like a huge inline-data-URI
+  `public.html`); it only skips+notifies when nothing at all fits, in a fixed arm order
+  (`.oversizedImage` > `.unreadableImage` > `.oversizedText` > `.empty`; the never-suppressible
+  failure deliberately outranks the muteable advisory). When CopyNest skips or fails a capture it
+  tells the user via the in-app `NoticeCenter` (CopyNestCore, UI-free; surfaces: menu-bar badge,
+  popover card, fallback-menu row, panel `NoticeBanner`). `NoticeKind` currently has seven cases,
+  split by severity: advisory and suppressible (`oversizedImageSkipped`, fix-19's
+  `oversizedTextSkipped`, fix-17's `settingsReset`) and permission/action-needed, never suppressible
+  (`clipboardCaptureFailed`, `watchedFolderAccessLost`, and the two ui-15 access-consent kinds).
+  **Invariant:** a permission/action-needed kind can never enter `AppSettings.suppressedNotices`
+  (guard in `NoticeCenter.suppress`; unit-pinned, a release blocker if violated). A notice carries
+  METADATA ONLY (kind, byte cap, source name, folder name), never clipboard content, and nothing is
+  logged with content.
 - **Plaintext never leaves the device.** Clipboard *contents* must never leave the
   device in readable form, and no telemetry may ever include clipboard content. The
   only bytes permitted to leave are zero-knowledge end-to-end-encrypted ciphertext that
@@ -281,7 +309,9 @@ managers don't capture it.
   check **first** (see §5 — avoids the macOS 15.4+/Tahoe access prompt), and only
   then read contents.
 - **Set `org.nspasteboard.source`** to the originating app when re-placing data,
-  per the nspasteboard.org convention.
+  per the nspasteboard.org convention. CopyNest also honors it on capture (fix-14):
+  the declared value, when present, is OR'd into the deny-list check and preferred
+  over the frontmost-sampled app for attribution.
 - **Screen-capture protection (and its debug-only opt-in).** The history panel and
   any window holding clipboard contents are excluded from screen capture
   (`NSWindow.sharingType = .none`, see `docs/design.md` §6.5). A single

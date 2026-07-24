@@ -273,6 +273,14 @@ SQLite `rowid` (insertion order); tracked as fix-07
 (`docs/plan/fix-07-logstore-deterministic-order.md`). Don't assume `Date()`-stamped log
 rows preserve emit order at sub-microsecond spacing.
 
+**Resolved (2026-07-23, fix-07).** `LogStore` fetch and purge now order
+`timestamp DESC, rowid DESC` through one shared `newestFirstOrder` constant, and
+`LogEntry` carries the row's SQLite `rowid` back as a fetch-only field (never encoded,
+`nil` for anything not read from the store). `LogsViewModel.buildTimeline`/`newestEntry`
+share one `isOlder` comparator: timestamp first, then `rowid` when both entries have one,
+falling back to `id.uuidString` only for in-memory-only entries. No migration, no new
+logged value, metadata only. See `docs/components/logging-arch.md`.
+
 ### A secret's decoded thumbnail can be re-cached by an in-flight decode after Move to Secure (2026-06-28)
 
 `HistoryPanelViewModel.moveToSecure` evicts the row's decoded thumbnail from the in-memory
@@ -296,3 +304,634 @@ mask either. Pre-existing, not introduced by fix-25; the "324 B" credential line
 is deliberate in the ui-design.md mockups, so suppressing or bucketing it for
 secret-shaped rows (e.g. "< 1 KB", or dropping the segment) is an owner decision.
 Flagged by the fix-25 review; no plan exists yet.
+
+### fix-14's deny check still has two known gaps: no-declared-source background copies, and case-sensitive matching (2026-07-23)
+
+fix-14 ORs the pasteboard-declared `org.nspasteboard.source` into the deny check
+alongside the frontmost-sampled bundle id, closing the case where a denied app
+copies from the background while an allowed app stays frontmost. Two gaps remain,
+both known going in and left as-is:
+
+1. **No declared source, background copy.** An app that never sets
+`org.nspasteboard.source` and copies while a different app is frontmost is still
+attributed to, and evades the deny check under, whichever app is frontmost.
+`NSPasteboard` offers no third signal here; closing it needs the copying app to
+declare a source, which is outside CopyNest's control.
+
+2. **Both arms are case-sensitive.** `deniedBundleIDs` is a `Set<String>`, and
+`.contains` does an exact match on both the frontmost arm (`sourceBundleID`) and
+the new declared-source arm. A bundle id differing only in case (`com.Fake.App`
+vs. a deny entry `com.fake.app`) matches neither arm
+(`testDenyMatchIsCaseSensitiveOnBothArms` pins the parity). Pre-existing on the
+frontmost arm since the deny list shipped; fix-14 kept the new arm symmetric
+rather than folding case on only one side. Whether the match should fold case is
+an owner call, not addressed here.
+
+Files: `Sources/CopyNestCore/Capture/CaptureCoordinator.swift`,
+`Sources/CopyNestCore/Models/Settings.swift` (`deniedBundleIDs`).
+
+Security: informational. Neither gap is a regression from fix-14; both are
+residual limits worth knowing before treating the deny list as a hard guarantee.
+
+### fix-15's pause edges are real but production-unreachable, pinned by direct actor tests anyway (2026-07-23)
+
+fix-15 replaced `AppDelegate.togglePause`'s racy stop()/start() Task pair with
+`PasteboardPoller.setPaused`/`ScreenshotWatcher.setPaused`. Writing the actor-level
+tests surfaced two edges in `PasteboardPoller` itself; neither is reachable through the
+real app, but both are pinned by test so they don't resurface later as mystery reports.
+
+1. **`stop()` doesn't clear `isPaused`.** A poller stopped while paused
+(`testStopWhilePausedThenStartStaysPausedUntilResume`) comes back from a later `start()`
+still paused: `stop()` only cancels the running `Task`, it never touches `isPaused`. This
+is the secure direction (a restart never accidentally un-pauses into capturing), and
+there is no live call site for `poller.stop()` in `Sources/` today (`AppDelegate` never
+stops the poller; the only `stop()` mention there is a doc comment describing the
+pre-fix-15 pause mechanism it replaced). Worth remembering if a future feature adds a
+real stop/restart path: a poller born from `stop()` while paused stays paused until an
+explicit `setPaused(false)`.
+2. **A copy landing between two back-to-back resumes would be dropped.** `setPaused(false)`
+re-syncs `lastChangeCount` to the live `changeCount` every time it runs, so calling it
+twice with a real copy in between drops that copy on the second call
+(`testDoubleResumeStaysCapturingAndDropsPausedClip`). Unreachable in the shipped app:
+`togglePause` toggles `paused` once per call and awaits both `setPaused` calls in a
+single `Task`, so nothing in `AppDelegate` can issue two `setPaused(false)` calls back
+to back without an intervening `setPaused(true)`. Worth knowing if `setPaused` ever
+gets a second caller.
+
+Files: `Sources/CopyNestCore/Capture/PasteboardPoller.swift`,
+`Sources/CopyNestApp/AppDelegate.swift` (`togglePause`),
+`Tests/CopyNestCoreTests/PasteboardPollerTests.swift`.
+
+Security: informational, and if anything the safer direction: the stop()-stays-paused
+edge means a hypothetical restart can never accidentally un-pause, and the
+double-resume edge only ever drops a clip, never captures one it shouldn't.
+
+### `ClipStore.deleteAll(preservePinned:)` has no callers and returns no ids (2026-07-24)
+
+fix-16's search-index ghost audit (step D) confirmed every current removal path
+forwards its deleted ids to `SearchIndexing.remove`, EXCEPT `deleteAll`, which has
+no call sites today (Clear History is not wired yet) and returns `Void`. Whichever
+plan wires a Clear History action must either change the signature to return the
+deleted ids (mirroring `enforceCapacity`/`purgeExpired`) or have the caller wipe the
+whole in-memory index outright. Either is fine; silently deleting rows without
+pruning the index would leave every cleared row's plaintext still matchable by
+search until the next lock.
+
+Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`deleteAll`).
+
+Security: informational, forward-looking. Not a live leak today (no caller), but a
+trap for whichever plan wires Clear History.
+
+### `last_seen_at` was write-only since schema v1; fix-16 makes it load-bearing (2026-07-24)
+
+The `last_seen_at` column has existed since the v1 migration and was written on
+every insert (equal to `captured_at`) and by the now-removed `touchLastSeen`, but
+until fix-16 nothing ever read it: `recent()` sorted by `captured_at`, and
+`enforceCapacity` evicted by `captured_at` too. fix-16 C is the first code to
+depend on the column's values being correct. There's no known way it could have
+drifted pre-fix-16 (it was always set in lockstep with `captured_at` or by
+`touchLastSeen`), but it's worth remembering that a column that used to be inert
+now directly drives sort order and eviction.
+
+Files: `Sources/CopyNestCore/Storage/ClipStore.swift`, `Sources/CopyNestCore/Storage/HistoryQuery.swift`.
+
+Security: none. Correctness/observability note only.
+
+### A dedupe bump overwrites a per-row custom TTL set via ui-07 Set TTL (2026-07-24)
+
+fix-16 B's bump arm refreshes a live twin's `expires_at` from the INCOMING
+capture's current category TTL, not from whatever `expires_at` the row already
+had. So if a user sets a custom per-row TTL through ui-07's Set TTL action
+(`ClipStore.setExpiry`) and later re-copies the same content, the bump silently
+overwrites that custom TTL with the category default. This is a decided
+semantic, not an oversight: a re-copy is treated as a fresh capture event that
+keeps identity but carries the category TTL, the same rule fix-09 already applies
+to Move to Secure's `expires_at` handling. Pinned by
+`testBumpOverwritesPerRowCustomTTL`. If the owner ever wants
+preserve-custom-TTL-on-bump instead, that's a follow-up toggle, not a defect in
+this fix.
+
+Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`insertOrBump`),
+`Tests/CopyNestCoreTests/ClipStoreInsertOrBumpTests.swift`.
+
+Security: none, a retention-policy decision. Worth flagging since it can surprise
+a user: "I set a 30-day TTL, then re-copied it, and it reset to the default."
+
+### Expired-but-unpurged rows keep search-index entries until a purge cadence runs (2026-07-24)
+
+fix-16's search-index ghost audit (step D) found this pre-existing and accepted,
+not something the fix needs to close: a row that expires between purge cadences
+(capture and panel open) still has an in-memory search-index entry for its text,
+even though `HistoryQuery.recent`/`pasteRequest`/`fullPreview` all gate visibility
+on `notExpiredCondition` and would hide it from every read surface regardless. The
+index contract is "narrows, never adds" (an index hit can only ever rule a row IN;
+the visible-row query is what actually decides), so nothing is disclosed: a search
+hit on an expired row still fails the same expiry gate before any content reaches
+the UI. Recorded so a future pass doesn't mistake this window for a ghost fix-16
+was supposed to close.
+
+Files: `Sources/CopyNestCore/Storage/SearchIndex.swift`,
+`Sources/CopyNestCore/Storage/HistoryQuery.swift` (`notExpiredCondition`).
+
+Security: none, by design. The visible-row query is the real disclosure boundary,
+not the index.
+
+### `attachOCRText`'s `INSERT OR REPLACE` is not a fix-16 destroy hazard (2026-07-24)
+
+fix-16 removed `INSERT OR REPLACE` from the `items` table because a `content_hash`
+collision there could silently destroy an unrelated existing row. `ClipStore.attachOCRText`
+still uses `INSERT OR REPLACE INTO payloads` on the `(item_id, uti)` primary key, but
+that targets a derived payload row of the SAME item (the OCR text of an image already
+in the table), not a different item's row: at most it replaces its own prior OCR-attach
+attempt, and the per-id search-index upsert downstream is already delete-then-insert, so
+there's no ghost either way. Recorded so fix-16's "no `OR REPLACE`" rule isn't reflexively
+applied here in some future pass; it was audited during fix-16 and is fine as-is.
+
+Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`attachOCRText`).
+
+Security: none. Confirms an existing pattern is safe; changes nothing.
+
+### A dedupe bump never escalates a previewable row's classification, even after a classifier upgrade (2026-07-24)
+
+fix-16's bump arm deliberately never touches `primary_type`, `redacted`, or
+`labels_json`, so a row stored previewable by an older classifier keeps its
+previewable label, keeps its index entry, and only gets a `.text`-category TTL
+refresh when the same content is re-copied after a classifier upgrade (fix-18's
+entropy detection is queued). The fix-18 plan must decide whether a
+more-protective incoming classification should escalate the row on bump, or
+whether the current behavior is accepted and documented as-is. Pinned today by
+`testBumpLeavesEveryImmutableColumnUntouched`; the less-disclosure mirror (a
+secured row's mask columns NULLed by bump) is already documented.
+
+Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`insertOrBump`),
+`Tests/CopyNestCoreTests/ClipStoreInsertOrBumpTests.swift`.
+
+Security: informational, forward-looking. Not a live leak today (the fix-18
+entropy detector doesn't exist yet), but the reason fix-18 must decide the
+escalate-on-bump question explicitly rather than silently inheriting fix-16's
+accept-and-document choice.
+
+### fix-17's audit premise about Move to Secure was stale; the live defect was capture's hardcoded 60s (2026-07-24)
+
+The 2026-07-04 audit line behind fix-17 step 3 read: "capture hardcodes `ttl = 60` for
+`.shortTTL` while Move-to-Secure honors `categoryTTLs[.credential]`
+(`AppDelegate.swift:961`)". That was already inaccurate by the time fix-17 landed:
+`ClipStore.reclassifyAsCredential` (feature-14) does NOT read `categoryTTLs[.credential]`
+at all, and hasn't since fix-09 (2026-07-04, the same day as the audit) deliberately
+removed that recompute so escalating an already-stored clip keeps its original expiry,
+pinned or not, instead of being cut down to the credential TTL the instant it's
+protected. `docs/plan/fix-09-secrets-reveal-ux.md` and `move-to-secure-arch.md` both
+already record this as intentional, not a defect.
+
+So the two-numbers-for-one-category problem the audit described was really
+one-numbers-vs-none: capture had a real, live hardcoded 60s (now fixed by fix-17 reading
+`categoryTTLs[.credential]` at capture time), and Move to Secure had no TTL logic to
+disagree with it. The fix as shipped is still correct and closes the real defect (capture
+ignoring the user's setting); only the plan's stated premise needed this correction.
+
+**Open question, not decided here:** whether Move to Secure should ALSO adopt
+`categoryTTLs[.credential]` when it escalates a clip (recreating the pre-fix-09 behavior,
+just reading the current setting instead of a stale one) is a product decision for
+whoever owns that feature next, not something fix-17 changes. The current, deliberate
+behavior is: capture assigns the credential TTL at capture time; Move to Secure never
+touches `expires_at`.
+
+Files: `docs/plan/fix-17-ttl-settings-resilience.md`, `docs/plan/fix-09-secrets-reveal-ux.md`,
+`Sources/CopyNestCore/Storage/ClipStore.swift` (`reclassifyAsCredential`),
+`Sources/CopyNestCore/Capture/CaptureCoordinator.swift`.
+
+Security: none. A planning-accuracy note; the shipped code (both fix-09's and fix-17's
+halves) already reflects the intended, documented behavior.
+
+### The odd-length `categoryTTLs` dangling-key arm was silently unreported; the fix-17 review caught it before this landed (2026-07-24)
+
+`Settings.decodeCategoryTTLs` walks the wire-format alternating key/value array one
+element at a time. An odd-length array -- a trailing category key with no paired value,
+e.g. a write cut short mid-object -- hits the malformed-pair guard and `break`s: every
+complete pair before the dangling key still decodes, and the dangling category itself
+keeps whatever value it was seeded with from `AppSettings.default.categoryTTLs`. That
+seeded value is always an explicit entry, never a `nil`/keep-forever one -- but it is not
+always finite (`.color`'s seeded default is `.forever` by design), so the safety property
+fix-17 guarantees is "never absent," not "always finite." That property holds for this
+arm exactly like every other one.
+
+What didn't hold, when this finding was first written, was observability: unlike a
+present-but-CORRUPT value at the same array position (which calls
+`box?.record(CodingKeys.categoryTTLs.stringValue)` and so shows up in the fallback report
+and, if security-relevant, the `settingsReset` notice), the dangling-key `break` recorded
+nothing. A structurally truncated `categoryTTLs` blob self-healed with no visible trace
+while a same-position wrong-TYPE value was reported -- an inconsistency this document
+first proposed leaving alone as an accepted, observability-only gap. The fix-17 review
+disagreed and treated it as a real defect: silence on a security-relevant corruption path
+is not something to accept just because the safety property still holds.
+
+The fix: `decodeCategoryTTLs` now sets the same `corrupted` flag on the malformed-pair
+`break` that the corrupt-VALUE branch already sets, so a dangling key and a mid-array
+non-string key both report identically to a corrupt value. Pinned by the updated
+`testOddLengthCategoryTTLArrayStopsAtDanglingKeyKeepsSafeDefault` (now asserts the report
+names `categoryTTLs` instead of asserting it stays empty) and the new
+`testMidArrayCorruptCategoryTTLKeyIsReportedAndLaterPairsCovered`.
+
+Files: `Sources/CopyNestCore/Models/Settings.swift` (`decodeCategoryTTLs`),
+`Tests/CopyNestCoreTests/SettingsResilienceTests.swift`.
+
+Security: closed. Every `categoryTTLs` corruption shape -- corrupt value, non-array
+container, and now the malformed-pair/dangling-key break -- reports identically, so none
+of them can silently reset a retention setting without the `settingsReset` notice firing.
+
+### fix-16's S1 escalate-on-bump question is decided for fix-18: accept-and-document (2026-07-24)
+
+fix-16 left one question open (S1 in its ledger fold): a dedupe bump never touches
+`primary_type`/`redacted`/`labels_json`, so a row stored previewable under an older
+classifier keeps its previewable classification even after a later classifier upgrade
+makes the same content detectable, and stays that way until it ages out or the user
+Moves it to Secure. fix-18 is exactly that kind of upgrade (it makes single-case
+hex >= 32 chars detectable for the first time), so the question is live now, not
+hypothetical. The decision: **accept and document, don't escalate on bump.**
+
+Rows stored between fix-16 and fix-18 that hold a now-detectable hex secret and get
+re-copied keep their existing `.text` classification; the bump arm only refreshes
+`last_seen_at`, `expires_at`, and the mask columns, never the classification. Reasons
+this is acceptable rather than a defect:
+
+- The affected window is narrow: only rows captured before fix-18 shipped, whose
+  content happens to be single-case hex >= 32 characters, that get re-copied before
+  they age out.
+- The row ages out on its own `.text` category TTL regardless; nothing is retained
+  forever.
+- The user has an explicit escape hatch: Move to Secure (feature-14) reclassifies any
+  stored row to `.credential` in place, one click, and works exactly the same on a
+  pre-fix-18 hex row as on anything else.
+- Escalating classification on bump is a bigger, separate design question (it would
+  mean re-running the classifier against every incoming re-copy even when the
+  fingerprint already matches, and deciding what happens to a row's existing
+  `mask_head`/`mask_tail`/`char_count` when its category changes after the fact) that
+  deserves its own plan, not a side effect bolted onto fix-18's shape rule.
+
+**Still an owner decision, not resolved here:** whether a future fix should make
+`insertOrBump` re-classify and escalate a bumped row when the incoming capture's
+classification is strictly more protective than the stored one. Proposed for the
+fix-22 triage discussion (listed in the fix-22 plan's proposed-candidates section;
+owner decides).
+
+Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`insertOrBump`),
+`Sources/CopyNestCore/Classifier/Classifier.swift` (`hexSecretMatch`),
+`Tests/CopyNestCoreTests/ClipStoreInsertOrBumpTests.swift`
+(`testBumpLeavesEveryImmutableColumnUntouched`).
+
+Security: informational, accepted residual. A previously-.text hex secret that gets
+re-copied inside the narrow pre-fix-18-to-re-copy window stays previewable and indexed
+until it ages out or the user manually secures it; every row captured fresh after
+fix-18 shipped is protected immediately.
+
+### Hex-secret precedence over IBAN: the structural justification and the collision odds (2026-07-24)
+
+fix-18's `hexSecretMatch` runs after `FormatMatcher` and normally never overrides a
+format hit. The one exception: when `FormatMatcher` returns exactly `[.iban]` and the
+hex rule also fires on the same text, `.hexSecret` wins over `.iban`. The trade: masking
+a real IBAN as a credential costs the user nothing but an extra reveal click (IBANs are
+already not sensitive enough to need a mask, so this is a minor annoyance, not a
+disclosure), while missing a real hex secret because IBAN's format layer claimed it
+first would ship a live credential previewable and full-text indexed.
+
+**Why the exception can't eat real IBANs.** IBAN's regex requires 2 letters, 2 digits,
+then 1-30 more alphanumerics (34 chars max). The hex-secret floor is 32 chars. A
+genuine IBAN whose letters happen to be confined to hex's A-F range (so it could also
+read as hex-only) tops out far below that floor: Germany's published example
+(`DE89370400440532013000`) is 22 characters, Andorra 24, UAE 23, Belgium 16. So the
+window where both rules could even see the same candidate is exactly uppercase,
+hex-only, 32-34 characters -- a length band no real hex-only IBAN reaches. Below 32,
+`hexSecretMatch` can't fire at all, so `.iban` always wins; the 22-char DE example is
+pinned as a regression guard for exactly this boundary.
+
+**How often would the two shapes collide by chance?** For a uniformly random single-case
+uppercase hex string, IBAN's regex only constrains the first four characters (the
+`[A-Z0-9]{1,30}` tail already matches anything hex-only, since hex's alphabet is a
+subset of `A-Z0-9`): the first two characters must both be letters (`A`-`F`, 6 of hex's
+16 symbols) and the next two must be digits (`0`-`9`, 10 of the 16).
+
+```
+P(first four chars look like an IBAN prefix) = (6/16)^2 * (10/16)^2 ~= 5.5%
+```
+
+Roughly one in eighteen random 32-34-char uppercase hex tokens would shape-collide with
+IBAN's prefix pattern by chance alone. That is common enough that leaving the collision
+unresolved (letting IBAN's format-layer precedence silently win) would have meant a
+non-trivial fraction of real hex secrets in that length-and-case band shipping
+previewable instead of masked -- which is why the fix picks the protective direction
+instead of accepting the collision as noise.
+
+Files: `Sources/CopyNestCore/Classifier/Classifier.swift` (the `formatLabels == [.iban]`
+scoped exception, `hexSecretMatch`), `Sources/CopyNestCore/Classifier/FormatMatcher.swift`
+(the IBAN pattern), `Tests/CopyNestCoreTests/ClassifierHexEntropyTests.swift`
+(`testHexSecretWinsOverIbanShapedUppercaseHex`, `testGenuineHexOnlyIbanUnder32StaysIban`).
+
+Security: directly relevant, protective direction. The exception only ever moves a
+candidate from tag-only (`.iban`) to masked (`.hexSecret`); it never removes protection
+from anything, and it is scoped tightly enough (`formatLabels == [.iban]` exactly) that
+no other format rule's precedence is affected.
+
+### fix-19's empty-refs arm order: the never-suppressible failure deliberately outranks the muteable advisory (2026-07-24)
+
+`CaptureCoordinator`'s phase-2 payload loop now drops an oversized representation per
+sibling instead of aborting the whole capture (fix-19), so the empty-refs branch only
+runs when NOTHING at all fit. Two of its conditions can be true at the same time: an
+advertised image type produced no usable bytes (`.unreadableImage`, a `CaptureFailure`)
+AND a non-image sibling was oversized (`.oversizedText`, a `SkipReason`). The arms run
+in a fixed order -- `.oversizedImage` first, then `.unreadableImage`, then
+`.oversizedText`, then `.empty` -- so when both are true, `.unreadableImage` wins and no
+`.oversizedText` skip fires at all.
+
+The decision: keep it that way. `.unreadableImage` maps to `clipboardCaptureFailed`, an
+action-needed permission notice that can never be suppressed; `.oversizedText` maps to
+the new advisory `oversizedTextSkipped`, which the user can mute. Firing the louder,
+non-suppressible notice first is the protective direction -- the user is told the image
+specifically couldn't be read, rather than shown a muteable "copy not saved" that a
+prior "Don't show again" click could have silenced, leaving them to wonder why a copy
+silently vanished. Pinned by
+`testUnreadableImageWinsOverOversizedNonImageSibling` (`CaptureCoordinatorTests.swift`)
+so a future reordering has to be a deliberate choice, not drift.
+
+Files: `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` (the empty-refs branch),
+`Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift`.
+
+Security: protective, no open item. The ordering never hides a failure behind an
+advisory; it only ever picks the louder of two true conditions.
+
+### The `captureClipboardImages`-off gate still drops a fitting text sibling in full, and that's judged correct (2026-07-24)
+
+Coverage for fix-19 turned up a second gate whose behavior doesn't match the new
+per-representation policy, and it's upstream of it entirely. The clipboard-image
+disable gate (fix-13 D2) is TYPE-ONLY and runs before phase 1: if `captureClipboardImages`
+is off and the advertised type list includes ANY image type, the whole clip skips as
+`.clipboardImageDisabled` right there. With a mixed clip -- a small plain text that
+would fit `maxInlineTextBytes` next to an image, oversized or not -- the text is not
+stored either, even though fix-19's own payload loop would have kept it if the gate had
+let the clip through.
+
+Judged intentional, not a fix-19 regression to close. The gate's whole point is to
+decide "capture this or not" without reading any content (the same no-read discipline
+CLAUDE.md §5/§6 require of every gate ahead of the phase-1 text read); to keep the text
+selectively it would have to read the text to know it fits, which defeats the gate's
+no-read property for the sake of a narrower drop. Between "drop more, stay no-read" and
+"read a little to drop less," dropping more is the conservative, protective choice for a
+gate that exists to enforce a user's explicit opt-out. Pinned by
+`testImageDisabledGateDropsMixedImageTextClipWithoutStoringText`
+(`CaptureCoordinatorTests.swift`), which documents the actual (conservative) behavior
+rather than the theoretically-nicer one.
+
+A surgical "keep the fitting text when the gate fires" change is possible (split the
+gate to read text-only types up front, still without reading the image), but it is a
+separate production change with its own trade-offs to weigh -- not something to fold
+into fix-19's data-loss fix. Left as the owner's call.
+
+Files: `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` (the
+`captureClipboardImages`-off gate, before phase 1),
+`Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift`.
+
+Security: informational, accepted trade-off. The gate drops strictly more than a
+content-aware version would, never less, so nothing that should be blocked slips
+through; the only cost is a fitting text representation the user might have expected to
+keep.
+
+### "AAD continuity" was the wrong invariant name; key-material continuity is what opens rows (2026-07-24)
+
+Detailing fix-20 (master key store hardening) surfaced an imprecise premise carried in
+both `CLAUDE.md` §6 and `docs/design.md` §6.2: text describing the feature-11 SE-wrap
+migration as preserving "AAD continuity." The AAD passed to `CryptoBox.seal`/`open` is
+`item.id.uuidString + ref.uti` (`ClipStore.swift`, the `insertRow` payload loop) -- the
+keyID is not part of any AAD, and never has been. What actually keeps an existing sealed
+row opening after a migration is byte-identical key MATERIAL: `AES.GCM.SealedBox.open`
+only needs the right key, and the AAD it checks never changed in the first place.
+
+keyID preservation still matters, for two separate reasons that have nothing to do with
+AAD: the `key_id` column has to stay truthful so fix-21's planned mismatch classification
+(is this row's stored `key_id` the key that decrypted it) means something, and both
+`CLAUDE.md` §6 and `docs/design.md` §6.2 state keyID preservation as an explicit migration
+invariant in its own right. fix-20 preserves both key bytes and keyID through every path
+(software-to-SE-wrap, legacy-to-DP-keychain, and the composite of both) and proves each
+separately -- but the two are independent invariants, not one. Naming them correctly
+matters because a future change could preserve one and silently drop the other while
+"AAD continuity" reads as satisfied either way.
+
+Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (the AAD construction),
+`Sources/CopyNestCore/Security/KeychainItemEngine.swift` (byte-verify migration),
+`docs/plan/fix-20-master-key-store-hardening-detailed.md` (Current state, precision notes).
+
+Security: informational, no defect. The actual behavior was already correct (key
+material and keyID were both preserved before fix-20's detailing pass); this closes an
+imprecise description of why, so the next change doesn't reason from the wrong invariant.
+
+### The light plan's raw-only cell would have made feature-11's migration permanently unreachable (2026-07-24)
+
+`docs/plan/fix-20-master-key-store-hardening.md` (the light plan) states the factory's
+raw-only cell as "software item present and no wrapped blob -> software store." Read
+literally, that routes every machine with an existing raw key straight to
+`KeychainMasterKeyStore` and never again to `SecureEnclaveMasterKeyStore` -- the class
+that owns the entire raw-to-SE-wrap migration logic. On real hardware nothing would ever
+migrate again; the migration arm feature-11 shipped would be dead code from the moment
+fix-20 landed, on every existing install.
+
+The detailed plan (section A) assigns the raw-only cell to the SE store instead. This
+costs nothing on any hardware: SE-capable signed runs migrate as designed, and everything
+else (Intel, unsigned processes) degrades through the existing `-34018`/`errSecUnimplemented`
+fallback-status recognition to the same raw load the software store would have done. The
+light plan's actual INTENT -- committed state must never let a probe blip mint a new key --
+is preserved exactly; only the specific cell assignment was corrected.
+
+Files: `docs/plan/fix-20-master-key-store-hardening.md` (step 1, the raw-only cell as
+originally stated), `docs/plan/fix-20-master-key-store-hardening-detailed.md` (section A,
+the corrected table and the "light-plan refinement" note),
+`Sources/CopyNestCore/Security/MasterKeyStoreFactory.swift`.
+
+Security: protective, caught before landing. Had the literal light-plan wording shipped,
+every future SE-capable install with a pre-existing raw key would stay on the software
+store forever, silently losing the SE hardware-wrap protection feature-11 promised.
+
+### `.keychain(status)` no longer triggers the SE store's software fallback, and that's a deliberate tightening (2026-07-24)
+
+Before fix-20, the SE store's fallback recognition (`isSoftwareFallbackError`) was
+scoped by exclusion and could be read as covering any wrap-path error. fix-20's version
+recognizes exactly two statuses -- `errSecMissingEntitlement` and `errSecUnimplemented`,
+the two shapes that mean "this binary cannot use the permanent SE key" -- and deliberately
+does NOT match `.keychain(status)` (a Keychain-item read fault) or `.corruptItem` (a
+present-but-unparseable item). A `.keychain`/`.corruptItem` error reaching
+`loadOrCreate()`'s outer catch now propagates loud instead of falling back to a legacy
+load that could mint a NEW key over history the wrapped item still points at -- the same
+orphaning shape finding 1 closes, reachable through a different error type if the match
+had stayed broad.
+
+This is a green-step deviation from a literal reading of the light plan (which did not
+itemize the fallback-match set this precisely) rather than a correction of a stated
+decision; it tightens a boundary the light plan left implicit. Pinned by the
+fallback-matrix tests so a future broadening of the match set has to be a deliberate,
+reviewed choice.
+
+Files: `Sources/CopyNestCore/Security/SecureEnclaveMasterKeyStore.swift`
+(`isSoftwareFallbackError`), `Tests/CopyNestCoreTests/SecureEnclaveFallbackMatrixTests.swift`.
+
+Security: protective. Narrowing the fallback match set closes a door that could have let
+a transient or corrupt Keychain read silently degrade to a fresh key mint.
+
+### The migration tombstone is also written on a direct-DP create, protecting fresh signed installs too (2026-07-24)
+
+The tombstone (`<service>.dpMigrated`) was designed as a migration side effect (C decision
+5): a legacy item that moves into the data-protection keychain leaves a tombstone behind
+so a later unsigned run can tell "committed state exists here that I can't read" apart
+from "nothing here yet." fix-20's implementation also writes the tombstone on a **direct
+DP create** -- a fresh signed install that never had a legacy item at all
+(`KeychainItemEngine.create`, the DP-domain branch). Without that, a fresh signed install
+followed by an unsigned `make run` would see no tombstone, read "DP unreachable, nothing
+committed," and mint a duplicate key over a real signed installation's history -- the
+orphaning defect surfacing on a fresh-install path the migration-only design didn't cover.
+
+Green-step deviation, protective: it extends section C's stated guarantee (an unsigned
+run after ANY DP-committed state fails loud) to a case the written decision described only
+for the migration path. Pinned by
+`testSignedFreshInstallWritesToDataProtectionDomain`-adjacent coverage in
+`MasterKeyDataProtectionMigrationTests.swift`.
+
+Files: `Sources/CopyNestCore/Security/KeychainItemEngine.swift` (`create`, the DP-domain
+tombstone write), `Tests/CopyNestCoreTests/MasterKeyDataProtectionMigrationTests.swift`.
+
+Security: protective, closes a gap the written decision didn't explicitly cover.
+
+**Amended (2026-07-25), following an empirical audit.** The mechanism above was still
+incomplete: the tombstone was consulted only inside the DP `.error`-shaped arm. A
+probe-binary audit found an unsigned process's DP presence/fetch reads actually return
+`errSecItemNotFound`, which the real client maps to `.absent`, not `.error(errSecMissingEntitlement)`;
+only a DP ADD returns `-34018`. So a real unsigned run over a DP-migrated machine hit the
+`.absent` arm, which never checked the tombstone at all, and silently minted a duplicate
+key, finding 1 reborn at the DP door in production. `KeychainItemEngine.resolve()`/
+`peekAcrossDomains()` and `MasterKeyStoreFactory.combinedPresence()` now consult the
+tombstone whenever DP fails to answer `.present`, covering both the `.absent` and
+`.error`-34018 shapes; the DP-present arm also now repairs a missing tombstone
+(presence-gated). See the next entry for the full empirical writeup.
+
+### fix-20's accepted residuals, recorded so they aren't rediscovered as bugs (2026-07-24)
+
+From the detailed plan's scope fences (section F), carried here as a single dated entry
+rather than five separate ones since none is independently actionable without a new
+plan:
+
+- **Unsigned runs (`swift test`, `make run`) stay on the legacy file keychain**, where
+  `ThisDeviceOnly` accessibility is stored but not enforced. The shipping posture is the
+  signed `.app`; this is the same accepted gap feature-11 already carried for the SE wrap.
+- **Real DP-keychain acceptance is manual-pass-only.** `swift test` cannot prove real
+  securityd's behavior on the exact DP attribute dictionaries from a sandboxed signed app,
+  the real `-34018` shapes, the access-group default, or the SE+DP composite on real
+  hardware. These extend the existing feature-11 manual checklist.
+- **The tombstone discloses that a DP-migrated key exists, plus its keyID.** This is
+  metadata of the same class as today's item attributes (never key material); the keyID
+  is not a secret.
+- **A cross-domain byte mismatch is handled conservatively, not auto-healed.** If a future
+  bug ever left DP and legacy copies diverging, the migration code deletes nothing and
+  keeps legacy authoritative rather than guessing which copy is right. This code path
+  cannot arise from fix-20's own logic (nothing rewrites a committed item after section B),
+  so the conservative branch is a defensive backstop, not a known-reachable state.
+- **The duplicate-then-vanished creation cell throws loud rather than retrying.** A
+  `SecItemAdd` duplicate whose winner then disappears before the re-fetch is a
+  theoretical window, real only if something outside this code still issues production
+  deletes (nothing does, post-fix-20).
+
+Files: `docs/plan/fix-20-master-key-store-hardening-detailed.md` (section F).
+
+Security: informational. Each residual was a deliberate scope decision weighed against
+the "never mint over committed state" invariant, not an oversight; recorded here so a
+future audit doesn't re-flag them as unaddressed findings.
+
+### An unsigned process's DP presence/fetch reads return .absent, not .error: empirically probed, and it changed where the tombstone check had to live (2026-07-25)
+
+fix-20 shipped on an unverified assumption: that `errSecMissingEntitlement` (-34018) is
+what an unsigned process gets from EVERY data-protection-keychain `SecItem*` call,
+including reads. A follow-up review tested this empirically with an ad-hoc-signed probe
+binary (unsigned/dev-loop shaped, same signing posture as `swift test`/`make run`) that
+called `SecItemCopyMatching` (presence and fetch) and `SecItemAdd` against
+`kSecUseDataProtectionKeychain` items directly. The observed statuses:
+
+- DP presence check, unsigned: `errSecItemNotFound` (-25300), not `errSecMissingEntitlement`.
+- DP fetch, unsigned: `errSecItemNotFound` (-25300), same as above.
+- DP `SecItemAdd`, unsigned: `errSecMissingEntitlement` (-34018), as originally assumed.
+
+Only the ADD path matches the original assumption. `SystemKeychainItemClient.presence`/
+`fetch` map `errSecItemNotFound` to `.absent`, so an unsigned process reading a
+DP-migrated coordinate gets a clean `.absent`, never `.error`. The shipped tombstone guard
+(`KeychainItemEngine.resolve()`/`peekAcrossDomains()`, `MasterKeyStoreFactory.combinedPresence()`)
+consulted the tombstone only inside the `.error(status)`-plus-`isDataProtectionUnreachable`
+arm, which made it dead code in the exact scenario it was built for: after a signed app
+migrates an item to DP, a `make run` launch sees DP `.absent`, never reaches the tombstone
+check, and silently mints a duplicate legacy key. The next signed launch's
+`cleanupAcrossBothDomains()` then deletes that duplicate as a "stray legacy copy" once DP
+resolves again, orphaning every row sealed under it in between: finding 1 (the original
+fix-20 audit target), reborn through the DP door the fix was supposed to close.
+
+**What changed.** `resolveLegacyOnly()`/`peekLegacyOnly()` now consult the tombstone
+whenever the legacy domain is also empty, regardless of which DP shape (`.absent` or
+`.error`) got them there; `MasterKeyStoreFactory.combinedPresence()`'s `.absent` arm falls
+through to the tombstone the same way its `.error` arm already did; a tombstone presence
+read that itself returns `.error` now fails loud too (it was previously read the same as
+absent, silently). The `.error`-34018 arm is kept, not removed: it is harmless, and may be
+the real shape on some OS version this audit didn't probe. `KeychainItemEngine.create()`'s
+legacy-fallback arm also gained a defense-in-depth tombstone check before adding, closing
+the race window between a resolve-time check and a later create-time add (theoretical,
+since `resolve()` already fails loud first on every production path, but cheap to close).
+Every new/extended test scripts the `.absent` shape with NOTHING overridden on the DP
+coordinate (the fake's un-seeded default already IS `.absent`), matching the real client;
+the existing `.error`-34018 tests are kept unmodified as the secondary-shape pin.
+
+**LOW 5, same review: an unwrap failure after a successful `wrappedEngine.create` commit
+must fail loud, not fall back to software.** `SecureEnclaveMasterKeyStore.loadOrCreate()`'s
+create/migrate arm used to run `wrap.unwrap(stored.value)` INSIDE the same `do` block whose
+`catch` falls back to the software store on a capability-shaped wrap error. But by the time
+`wrappedEngine.create` has returned, the wrapped item is already durable in the Keychain;
+falling back from there mints a second, different key while the just-committed wrapped item
+sits unwrappable, and a later launch that CAN unwrap it returns the ORIGINAL key and cleans
+up the raw coordinate, orphaning everything sealed under the fallback key in between --
+finding 1 through the unwrap-error door. The unwrap (and the `validate` after it) now run
+OUTSIDE the fallback-guarded `do`/`catch`, so every unwrap failure fails loud, whether on
+the steady-state (already-wrapped) arm or the create/migrate arm; only pre-commit `wrap()`
+failures (the probe/keyCreate/wrap shapes) still fall back. `SecureEnclaveFallbackMatrixTests.
+testUnwrapFailedOnCreateArmFallsBackToSoftware` pinned the wrong direction and is flipped to
+`testUnwrapFailedAfterCreateCommitFailsLoudNoSecondMint`.
+
+Also fixed in the same pass (audit MEDIUM 3): the DEBUG-only production-Keychain guard
+(`KeychainGuard.isForbiddenTestConstruction`) only ever backed the production-identifier
+CONVENIENCE inits; the client-injecting inits both stores also expose carried no guard at
+all, so `MasterKeyStoreFactory.make(isAvailable:)` (real `SystemKeychainItemClient()` at
+production coordinates, reachable from a test) went completely unguarded -- exactly the
+finding-3 bug class fix-20 was supposed to have closed structurally. A new
+`KeychainGuard.assertNotForbidden(client:coordinates:)` fires the same DEBUG-only
+precondition whenever a REAL `SystemKeychainItemClient` meets a production coordinate under
+XCTest, now called from both client-injecting inits; `make(isAvailable:)` (which existed
+only to route around this) is deleted. Note for future verification: this guard's real
+trigger condition is unreachable under `swift test` itself, SwiftPM's own test runner does
+not set `XCTestConfigurationFilePath`/`XCTestBundlePath` in the process environment (verified
+directly this session), so the trap can only fire under `xcodebuild test`. This matches the
+plan's own stated design ("the trap itself is enforcement, deliberately untestable"); it is
+not a gap introduced by this fix.
+
+**Deferred.** The detailed plan's step 8 promised a "one metadata-only log line" on the
+`-34018`/DP-add failure path (section C, decision 4). No logging call exists yet anywhere in
+`KeychainItemEngine`/`MasterKeyStoreFactory` (grep-verified, matching the module's existing
+no-log discipline for this surface). Surfacing failures, including this log line, is fix-21's
+stated boundary (`docs/plan/fix-21-decrypt-failure-surfacing.md`); this fold does not build
+it, consistent with fix-20's own section F scope fence ("fix-21's surface, untouched").
+
+Files: `Sources/CopyNestCore/Security/KeychainItemEngine.swift` (`resolve`, `peekAcrossDomains`,
+`resolveLegacyOnly`/`peekLegacyOnly`, `create`, the new `tombstoneBlocksFallthrough`/
+`failIfTombstoned`/`repairTombstoneIfAbsent` helpers, `KeychainGuard.assertNotForbidden`),
+`Sources/CopyNestCore/Security/MasterKeyStoreFactory.swift` (`combinedPresence`,
+`legacyThenTombstonePresence`, non-optional `wrappedCoordinates`/`rawCoordinates`,
+`make(isAvailable:)` removed), `Sources/CopyNestCore/Security/MasterKeyStore.swift` and
+`SecureEnclaveMasterKeyStore.swift` (the guard call in both client-injecting inits;
+`loadOrCreate()`'s restructured commit-then-unwrap ordering),
+`Tests/CopyNestCoreTests/MasterKeyDataProtectionMigrationTests.swift`,
+`MasterKeyMigrationFailureTests.swift`, `MasterKeyFactoryErrorArmTests.swift` (the
+`.absent`-shaped twin tests), `SecureEnclaveFallbackMatrixTests.swift` (the flipped test).
+
+Security: MAJOR, protective. This closes finding 1 at the DP door for real: the shipped
+guard was dead code on the exact path (an unsigned run over a DP-migrated machine) it
+existed to protect. Every fix in this entry is a "never mint / never fork a second key"
+tightening; none weakens an existing pin except the two explicitly flipped (the LOW-5 test
+above) or extended (the crash-convergence test now also asserting tombstone repair) as part
+of this same pass.
