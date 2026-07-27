@@ -26,7 +26,7 @@ lives in [`../feature-implementation.md`](../feature-implementation.md),
 | 9 | [OCR image text (Vision)](feature-09-ocr-image-text.md) | Done | F3 |
 | 10 | [SQLCipher whole-DB encryption](feature-10-sqlcipher-db-encryption.md) | Blocked (feasibility proven; needs a GRDB-fork strategy decision — see -detailed) | none |
 | 11 | [Secure Enclave key wrap](feature-11-secure-enclave-key-wrap.md) | Done (ECIES wrap + sw fallback; permanent-SE-key verified manually in the signed .app) | none |
-| 12 | [CloudKit E2EE sync](feature-12-cloudkit-sync.md) | Stub | provisioning |
+| 12 | [CloudKit E2EE sync](feature-12-cloudkit-sync.md) | Blocked (provisioning: real DEVELOPMENT_TEAM + CloudKit container) | provisioning |
 | 13 | [iOS companion](feature-13-ios-companion.md) | Blocked (F12 + provisioning) | F12 |
 | 14 | [Move to Secure reclassify](feature-14-move-to-secure-reclassify.md) | Done (2026-06-28; in-place reclassify to credential, no re-encrypt, one-way, search-index drop; engine only, inline UI is ui-17) | none |
 | 15 | [Generic notice engine (actions as data)](feature-15-notice-engine.md) | Done (2026-06-27; engine + 4-state lifecycle + onLog seam; rendering is ui-18) | none |
@@ -84,8 +84,8 @@ lives in [`../feature-implementation.md`](../feature-implementation.md),
 | 48 | [Alphabet-aware entropy detection (hex secrets)](fix-18-classifier-alphabet-entropy.md) | Done (2026-07-24; single-case hex >= 32 → .hexSecret credential-shaped, hex-over-IBAN precedence, accepted FPs pinned; review SHIP) | none |
 | 49 | [Oversized non-image sibling policy](fix-19-capture-payload-policy.md) | Done (2026-07-24; per-sibling drop for oversized non-image reps, oversizedTextSkipped advisory, Settings text-cap picker; review SHIP) | fix-13 |
 | 50 | [Master key store hardening](fix-20-master-key-store-hardening.md) | Done (2026-07-25; committed-state-first factory, race-safe add-only creation, DP keychain + tombstone, corruptItem; review MAJOR folded empirically, re-review SHIP) | F11 |
-| 51 | [Decrypt-failure surfacing](fix-21-decrypt-failure-surfacing.md) | Planned | fix-20, F15 |
-| 52 | [Low-priority hardening grab-bag](fix-22-low-priority-hardening.md) | Planned | none |
+| 51 | [Decrypt-failure surfacing](fix-21-decrypt-failure-surfacing.md) | Done (2026-07-25; metadata-only decrypt-failure signals, unreadable row state, truthful key provenance, unmutable SE-fallback notice; review CRITICAL folded, re-review SHIP) | fix-20, F15 |
+| 52 | [Low-priority hardening grab-bag](fix-22-low-priority-hardening.md) | Done (2026-07-25; LIKE escaping, os_log UTI allowlist, watcher size-gate-before-read + disable recheck, ScreenCaptureExclusion choke point; review SHIP; proposed candidates unbuilt, owner decides) | none |
 | 53 | [Docs status sync (post-audit)](fix-23-docs-status-sync.md) | Planned | after fix-09..fix-22 |
 
 ## Infra track (inserted)
