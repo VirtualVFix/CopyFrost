@@ -11,6 +11,7 @@ import CopyNestCore
 public struct WatchedFoldersList: View {
     @Binding var folders: [WatchedFolder]
     @State private var isPickingFolder: Bool = false
+    @State private var grantFailed = false
 
     public init(folders: Binding<[WatchedFolder]>) {
         self._folders = folders
@@ -39,6 +40,7 @@ public struct WatchedFoldersList: View {
                         folders.removeAll { $0.id == folder.id }
                     } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(.borderless)
+                        .accessibilityLabel("Remove watched folder")
                 }
                 .padding(.vertical, 4)
                 Divider()
@@ -52,6 +54,25 @@ public struct WatchedFoldersList: View {
             .buttonStyle(.borderless)
             .disabled(isPickingFolder)
         }
+        .alert("Couldn’t save folder access", isPresented: $grantFailed) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text("Choose the folder again and check that CopyNest has permission to read it.")
+        }
+    }
+
+    private func makeBookmark(_ url: URL) -> Data? {
+        do {
+            let bookmark = try FolderAccess.makeBookmark(for: url)
+            guard FolderAccess.isAccessible(bookmark: bookmark) else {
+                grantFailed = true
+                return nil
+            }
+            return bookmark
+        } catch {
+            grantFailed = true
+            return nil
+        }
     }
 
     @MainActor
@@ -62,7 +83,7 @@ public struct WatchedFoldersList: View {
             suggested: nil,
             message: "Choose a folder to watch for new screenshots."
         ) else { return }
-        guard let bookmark = try? FolderAccess.makeBookmark(for: url) else { return }
+        guard let bookmark = makeBookmark(url) else { return }
         // Already watching this path? If it matches an ungranted seed (the Desktop default, no
         // bookmark yet), grant that entry in place instead of appending a duplicate row.
         if let idx = folders.firstIndex(where: { Self.watches($0, url: url) }) {
@@ -106,7 +127,7 @@ public struct WatchedFoldersList: View {
                 suggested: suggested,
                 message: "Grant access to \(folder.displayName) so CopyNest can watch it for screenshots."
             ),
-            let bookmark = try? FolderAccess.makeBookmark(for: url),
+            let bookmark = makeBookmark(url),
             let idx = folders.firstIndex(where: { $0.id == folder.id })
         else { return }
         folders[idx].bookmarkData = bookmark

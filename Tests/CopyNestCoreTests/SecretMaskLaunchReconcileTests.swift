@@ -10,7 +10,7 @@ import GRDB
 
 /// fix-26: the self-healing launch sweep for the partial->hideAll fragment purge. feature-17 R4
 /// runs that purge once, inside a fire-and-forget Task in AppDelegate; if it throws (purgeFailed,
-/// nothing retries) or the app quits before the Task lands, plaintext mask_head/mask_tail
+/// nothing retries) or the app quits before the Task lands, encrypted mask_head/mask_tail
 /// fragments sit at rest under hide-all forever, because every later settings write compares
 /// old == new style and purgesStoredFragments never fires again. `reconcileStoredFragmentsAtLaunch`
 /// is the pure orchestration AppDelegate runs on bootstrap once the store opens: if the active
@@ -103,7 +103,7 @@ final class SecretMaskLaunchReconcileTests: ClipStoreTestCase {
 
             XCTAssertEqual(outcome, .notApplicable, "\(style): a partial style never sweeps at launch")
             XCTAssertEqual(calls.count, 0, "\(style): the clear closure is never invoked, so no store write runs")
-            let cols = try await rawMaskColumns(for: id)
+            let cols = try await storedMaskFragments(for: id)
             XCTAssertEqual(cols.head, "aaaa", "\(style): the stored head survives an untriggered sweep")
             XCTAssertEqual(cols.tail, "dddd", "\(style): the stored tail survives an untriggered sweep")
 
@@ -142,11 +142,34 @@ final class SecretMaskLaunchReconcileTests: ClipStoreTestCase {
 
     // MARK: - Contract 5: the sweep never reads or decrypts payloads
 
-    // A ClipStore keyed with the WRONG CryptoBox cannot open any payload sealed by another key. If
-    // the launch sweep still clears fragments through that store WITHOUT error, it proves the sweep
-    // path touches only mask_head/mask_tail and never reads/decrypts a payload -- the store-level
-    // analogue of capture's ContentReadRecordingPasteboard no-read proof. Belt and braces: the
-    // ciphertext bytes are byte-for-byte identical afterward, so the sweep rewrites no payload.
+    func testPopulatedV7RejectsUnrelatedKeyBeforeCleanupOrCapture() async throws {
+        let path = NSTemporaryDirectory() + "copynest-reopen-\(UUID().uuidString).sqlite"
+        defer { try? FileManager.default.removeItem(atPath: path) }
+        let box = try XCTUnwrap(crypto)
+        let original = try ClipStore(databasePath: path, crypto: box)
+        let id = try await insertSecret(into: original, crypto: box, "aaaabbbbccccdddd", maskHead: "aaaa", maskTail: "dddd")
+        func snapshot() async throws -> [String] {
+            try await original.dbQueue.read { db in
+                try String.fetchAll(db, sql: """
+                    SELECT id || hex(policy_mac) || mask_head || mask_tail || hex(ciphertext)
+                    FROM items JOIN payloads ON items.id = payloads.item_id
+                    """)
+            }
+        }
+        let before = try await snapshot()
+        XCTAssertEqual(before.count, 1)
+        for keyID in [UUID(), box.keyID] {
+            let wrong = CryptoBox(key: SymmetricKey(size: .bits256), keyID: keyID)
+            XCTAssertThrowsError(try ClipStore(databasePath: path, crypto: wrong))
+        }
+        let after = try await snapshot()
+        XCTAssertEqual(before, after)
+        let reopened = try ClipStore(databasePath: path, crypto: box)
+        let query = HistoryQuery(dbQueue: reopened.dbQueue, crypto: box)
+        let request = try await query.pasteRequest(for: id)
+        XCTAssertEqual(request?.plainText, "aaaabbbbccccdddd")
+    }
+
     func testLaunchSweepNeverReadsOrDecryptsPayloads() async throws {
         let path = NSTemporaryDirectory() + "copynest-fix26-nodecrypt-\(UUID().uuidString).sqlite"
         defer { try? FileManager.default.removeItem(atPath: path) }
@@ -159,17 +182,19 @@ final class SecretMaskLaunchReconcileTests: ClipStoreTestCase {
         }
         XCTAssertNotNil(cipherBefore, "precondition: the row has a sealed ciphertext payload")
 
-        // A second store over the SAME file with an unrelated key: it cannot decrypt storeA's rows.
-        let keyB = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
-        let storeB = try ClipStore(databasePath: path, crypto: keyB)
-
+        let storeB = try ClipStore(databasePath: path, crypto: keyA)
+        try await storeB.dbQueue.write { db in
+            try db.execute(sql: "ALTER TABLE payloads RENAME TO unavailable_payloads")
+        }
         let outcome = await SecretMaskPolicy.reconcileStoredFragmentsAtLaunch(
             style: .hideAll,
             clearStoredFragments: { try await storeB.clearMaskFragments() }
         )
 
-        XCTAssertEqual(outcome, .swept(changed: true),
-                       "the sweep clears through a store that CANNOT decrypt: it never attempted a decrypt")
+        XCTAssertEqual(outcome, .swept(changed: true), "The sweep works with no accessible payload table")
+        try await storeB.dbQueue.write { db in
+            try db.execute(sql: "ALTER TABLE unavailable_payloads RENAME TO payloads")
+        }
         let cipherAfter = try await storeB.dbQueue.read { db in
             try Data.fetchOne(db, sql: "SELECT ciphertext FROM payloads WHERE item_id = ?", arguments: [id.uuidString])
         }

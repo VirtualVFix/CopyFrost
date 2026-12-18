@@ -148,6 +148,41 @@ final class SearchIndexTests: XCTestCase {
         XCTAssertEqual(shared, [keep], "only the survivor remains for the shared term")
     }
 
+    func testRebuildHonorsMutationsAfterSnapshot() async {
+        let index = SearchIndex()
+        let removed = entry("discarded notebook")
+        let changed = entry("previous notebook")
+        let kept = entry("retained notebook")
+        await index.rebuildIfNeeded {
+            let snapshot = [removed, changed, kept]
+            await index.remove(ids: [removed.id])
+            await index.add(id: changed.id, text: "updated notebook")
+            let partial = await index.matchingIDs(for: "notebook")
+            XCTAssertNil(partial, "An incomplete index must fall back to preview search")
+            return snapshot
+        }
+
+        let survivors = await index.matchingIDs(for: "notebook")
+        let updated = await index.matchingIDs(for: "updated")
+        let stale = await index.matchingIDs(for: "previous")
+        XCTAssertEqual(survivors, [changed.id, kept.id])
+        XCTAssertEqual(updated, [changed.id])
+        XCTAssertEqual(stale, [])
+    }
+
+    func testFailureOfWipedRebuildCannotDropNewIndex() async {
+        struct Interrupted: Error {}
+        let index = SearchIndex()
+        let fresh = entry("reopened notebook")
+        await index.rebuildIfNeeded {
+            await index.wipe()
+            await index.rebuildIfNeeded { [fresh] }
+            throw Interrupted()
+        }
+        let hits = await index.matchingIDs(for: "reopened")
+        XCTAssertEqual(hits, [fresh.id])
+    }
+
     // 11. wipe() (the lock path) makes the index unavailable -> matchingIDs returns nil;
     // a subsequent rebuildIfNeeded with fresh entries restores answering. The full
     // lock -> reopen cycle.

@@ -20,6 +20,36 @@ public final class HistoryPanelViewModel: ObservableObject {
         _ action: @escaping @MainActor () async -> Void
     ) -> AnyCancellable
 
+    public enum LoadState: Equatable, Sendable { case loading, loaded, failed }
+    @Published public private(set) var loadState: LoadState = .loading
+    private var generation = UUID()
+    private var reloadID = UUID()
+    private var deliveryID = UUID()
+    public var beginDelivery: (@MainActor () -> PasteCoordinator.Intent?)?
+    public private(set) var deliveryApproval: (id: UUID, isProtected: Bool, intent: PasteCoordinator.Intent?)?
+
+    // The delegate must validate this decision again after awaiting storage.
+    private func authorize(_ row: HistoryRow, intent: PasteCoordinator.Intent?, action: () -> Void) {
+        deliveryApproval = (row.id, row.isProtected, intent)
+        defer { deliveryApproval = nil }
+        action()
+    }
+
+    private struct PageKey: Equatable {
+        let needle: String
+        let filter: CategoryFilter
+
+        init(_ text: String, _ filter: CategoryFilter) {
+            needle = text.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
+            self.filter = filter
+        }
+    }
+
+    private var displayedPage: PageKey? = PageKey("", .all)
+    private var firstPage: HistoryPage?
+    private var matchedCounts: [PrimaryType: Int] = [:]
+    private var allRows: [HistoryRow] { firstPage?.rows ?? [] }
+
     @Published public var searchText: String = ""
     @Published public var activeFilter: CategoryFilter = .all
     /// The locked state: the app sets it on every open and on lockNow. While set, the
@@ -57,18 +87,17 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// non-secret row; nil when nothing is selected, the pane is off with no peek, or the
     /// selected row went away. Every close/flip/expiry path nils it.
     @Published public var detail: ItemDetail?
-    /// fix-11 D7: on a false->true flip (recording starts), drop any already-revealed plaintext
-    /// and cancel an in-flight reveal. The reveal guard (`!isMaskedForRecording`) only stops
-    /// reveals that BEGIN during recording; one already past it, awaiting its decrypt, would
-    /// otherwise land fresh plaintext into the slot after the flip. `detail` is intentionally
-    /// NOT touched here: the render shims already mask it on-air (recording is an on-screen
-    /// event, not a heap event), and the reveal slot is special only because it exists solely by
-    /// explicit consent. Recording end changes nothing -- the user re-reveals with fresh consent.
     @Published public var isMaskedForRecording: Bool = false {
         didSet {
-            guard isMaskedForRecording, !oldValue else { return }
-            revealTask?.cancel()
-            revealedContent = [:]
+            guard isMaskedForRecording != oldValue else { return }
+            invalidateContent()
+            if !isPanelHidden && !isLocked {
+                let current = generation
+                Task { [weak self] in
+                    guard let self, self.generation == current else { return }
+                    await self.reload()
+                }
+            }
         }
     }
     /// ui-18: the Listed slice (Active ∪ Snoozed) shown as banners above the list, fed by an
@@ -76,7 +105,6 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// notice; empty = no banners. Replaces ui-12's single `notice`.
     @Published public var listedNotices: [UserNotice] = []
     @Published public var showsAccessibilityHint: Bool = false
-    @Published public var cloudStatusText: String = "Synced"
     /// ui-18: forwards a SPECIFIC notice's banner action up to the AppDelegate's NoticeCenter
     /// handler (the same handler the menu-bar popover + fallback menu use). The notice is carried so
     /// Later/✕/suppress act per-banner. Set after construction in buildPanelIfNeeded.
@@ -96,20 +124,18 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// Default `.full` so a VM built without quick-strip (every test, and a
     /// non-quick-strip user) behaves exactly as today. Set from settings on every open
     /// (`requestOpen`) and live-snapped when the quick-strip toggle flips (see `settings`).
-    @Published public var displayMode: PanelDisplayMode = .full
-    /// View settings the panel renders from. The Settings View tab and the panel's
-    /// own view-options popover both edit this; changes re-render the panel live.
-    /// fix-11 review BLOCKER (finding 1): true from `panelDidHide` until the next open re-derives
-    /// state (`requestOpen`/`onAppear`, `openPanel`'s two-call reopen sequence). Guards the two
-    /// decrypt entry points (`loadDetail`, `refreshDetailForSelection`) so a Combine sink that
-    /// fires AFTER hide -- `wipeTransientContent`'s `searchText = ""` re-arms the debounced
-    /// `$searchText` sink, which widens back to `allRows` ~120 ms later -- cannot land a fresh
-    /// decrypt into a hidden panel via the nil-selection fallback in `apply`. Keyed on
-    /// hidden-ness, not on `detailTask` presence (finding 4 owns that), so a real reopen still
-    /// re-derives the detail: reopen clears this BEFORE the reload runs.
+    @Published public var displayMode: PanelDisplayMode = .full {
+        didSet { if displayMode != oldValue { reconcileSelection() } }
+    }
     @Published public private(set) var isPanelHidden: Bool = false
     @Published public var settings: AppSettings {
         didSet {
+            if settings.requireTouchIDForCredentials != oldValue.requireTouchIDForCredentials {
+                deliveryID = UUID()
+                revealTask?.cancel()
+                pasteGateTask?.cancel()
+                revealedContent = [:]
+            }
             // Live-apply the quick-strip toggle: flipping it (popover or Settings) snaps
             // the OPEN panel to/from the strip in place; the app's $displayMode sub then
             // resizes the window. Only on a real change, so an expand-to-full this session
@@ -157,6 +183,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     private let onIdleLock: () -> Void
     /// Awaitable handles, internal for tests (the fix-03 rule: no sleeps).
     var unlockTask: Task<Void, Never>?
+    private var unlockID: UUID?
     var revealTask: Task<Void, Never>?
     var pasteGateTask: Task<Void, Never>?
     /// The pending idle auto-lock, armed on hide, cancelled on open. Same
@@ -192,13 +219,6 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// In-flight Open URL read. Internal for tests (fix-03 rule: await, never sleep).
     var openURLTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
-    private var allRows: [HistoryRow] = []
-
-    /// The newest visible (non-expired) row's id, from the SAME snapshot `reload()` built.
-    /// The menu-bar one-tap Paste resolves the last clip through this, not a second
-    /// `recent` query, so the id and `deliverGated`'s secret-shape classification come from
-    /// one `allRows` snapshot: a credential captured between two reads can't slip its paste
-    /// past Touch ID. `allRows` is newest-first (`recent` order).
     public var newestRowID: UUID? { allRows.first?.id }
     /// In-flight detail load. Internal, not private, so tests `await detailTask?.value`
     /// for determinism instead of sleeping (the fix-03 rule: no sleeps, no timeouts).
@@ -217,10 +237,6 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// being typed) drops there. The haystack dies on lock (`lockNow` -> `searchIndex.wipe()`,
     /// rebuild gated behind auth).
     private let searchIndex: SearchIndexing?
-    /// The search-matched superset of `rows` (category filter not yet applied);
-    /// `count(for:)` reads it so the pills show live per-category counts of the
-    /// MATCHED set while searching. Equal to allRows when the search is empty.
-    private var searchMatchedRows: [HistoryRow] = []
     /// In-flight index query. Internal, not private, so tests `await searchTask?.value`
     /// for determinism instead of sleeping (the fix-03 rule: no sleeps, no timeouts).
     var searchTask: Task<Void, Never>?
@@ -275,8 +291,10 @@ public final class HistoryPanelViewModel: ObservableObject {
         // @Published fires in willSet, so reading the property back here returns the OLD
         // value and the list lags one change behind (the category-pill "needs two clicks"
         // bug). searchText hid it only because its debounce defers the read past willSet.
-        Publishers.CombineLatest($searchText.debounce(for: .milliseconds(120), scheduler: RunLoop.main),
-                                 $activeFilter)
+        let searches = $searchText.dropFirst()
+            .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
+            .prepend("")
+        Publishers.CombineLatest(searches, $activeFilter)
             .sink { [weak self] search, filter in self?.refilter(searchText: search, filter: filter) }
             .store(in: &cancellables)
     }
@@ -322,6 +340,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// pre-authed (revealedContent[id] is the proof of a seconds-old grant). Closes
     /// the infra-02 deferral of Touch-ID-gated credential paste.
     private func requestPaste(id: UUID, asPlainText: Bool, transform: TransformID? = nil) {
+        guard let row = rows.first(where: { $0.id == id }), (!asPlainText && transform == nil) || row.hasPlainText else { return }
         deliverGated(id: id, reason: "paste a stored credential") { [weak self] in
             self?.onPaste(id, asPlainText, transform)
         }
@@ -352,33 +371,46 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// byte-identical to the pre-refactor paste behavior. pasteGateTask is shared by
     /// paste and copy on purpose: one auth prompt in flight at a time.
     private func deliverGated(id: UUID, reason: String, deliver: @escaping @MainActor () -> Void) {
-        guard !isLocked else { return }
-        let secretShaped = allRows.first { $0.id == id }.map(isSecretShaped) ?? false
-        guard settings.requireTouchIDForCredentials, secretShaped, revealedContent[id] == nil else {
-            deliver()  // non-secret, gate off, or already revealed: as today
+        guard canActOnRow(id), let row = rows.first(where: { $0.id == id }), !row.unreadable else { return }
+        let intent = beginDelivery?()
+        deliveryID = UUID()
+        pasteGateTask?.cancel()
+        guard settings.requireTouchIDForCredentials, row.isProtected, revealedContent[id] == nil else {
+            authorize(row, intent: intent, action: deliver)
             return
         }
-        pasteGateTask?.cancel()
+        let current = generation
         pasteGateTask = Task { [weak self] in
-            guard let self else { return }
-            guard await self.authenticate(reason: reason),  // fail closed for secrets
-                  !Task.isCancelled, !self.isLocked
+            guard let self, !Task.isCancelled,
+                  await self.authenticate(reason: reason),
+                  !Task.isCancelled, self.generation == current, !self.isLocked,
+                  let live = try? await self.query.deliveryRow(for: id, now: self.now()),
+                  !Task.isCancelled, self.generation == current, live.isLive(at: self.now()),
+                  live.isProtected, self.canActOnRow(id), self.rows.contains(where: { $0.id == id && $0.isProtected })
             else { return }
-            deliver()
+            self.authorize(live, intent: intent, action: deliver)
         }
     }
 
-    /// fix-11 Fable re-review MINOR: `AppDelegate.buildPanelIfNeeded` calls this once, right
-    /// after construction, for every VM it builds -- including the headless one-tap-paste path
-    /// (`pasteClip`) that calls `reload()` without ever showing the panel. Without it, a fresh
-    /// VM's `isPanelHidden` defaults false, so `apply`'s nil-selection fallback on that first
-    /// `reload()` would decrypt the newest row's detail into a panel nothing ever displays. Kept
-    /// separate from `isPanelHidden`'s declaration-time default (rather than defaulting it to
-    /// true there) because a large slice of the VM's own unit tests construct a VM directly and
-    /// assert on `reload()`-driven detail load without simulating an open -- flipping the default
-    /// would defeat that whole test class rather than fixing the one caller that actually skips
-    /// the open. `requestOpen()`/`onAppear()` -- always called before any REAL show -- clear the
-    /// flag immediately after, so this only ever gates the never-shown case.
+    /// The popover only needs current authorization metadata. A hidden panel keeps no preview rows.
+    public func pasteFromPopover(id: UUID, intent selection: PasteCoordinator.Intent? = nil) async {
+        guard !Task.isCancelled, !isLocked else { return }
+        let intent = selection ?? beginDelivery?()
+        pasteGateTask?.cancel()
+        let token = UUID()
+        deliveryID = token
+        let current = generation
+        guard let live = try? await query.deliveryRow(for: id, now: now()),
+              !Task.isCancelled, current == generation, deliveryID == token, live.isLive(at: now()) else { return }
+        if live.isProtected && settings.requireTouchIDForCredentials && revealedContent[id] == nil {
+            guard await authenticate(reason: "paste a stored credential"),
+                  !Task.isCancelled, current == generation, deliveryID == token,
+                  let checked = try? await query.deliveryRow(for: id, now: now()), checked == live else { return }
+        }
+        guard !Task.isCancelled, current == generation, deliveryID == token, !isLocked, live.isLive(at: now()) else { return }
+        authorize(live, intent: intent) { onPaste(id, false, nil) }
+    }
+
     public func markNeverOpened() {
         isPanelHidden = true
     }
@@ -415,43 +447,35 @@ public final class HistoryPanelViewModel: ObservableObject {
         wipeInMemoryPlaintext()
     }
 
-    /// fix-11 D4: cancels every task that could still land plaintext into a wiped surface,
-    /// THEN drops the transient content holders. Shared by hide (`panelDidHide`) and lock
-    /// (`wipeInMemoryPlaintext`); the row arrays and `lastTransformID` are NOT here -- hide
-    /// deliberately keeps them (Decision 5), only lock wipes them.
-    ///
-    /// fix-11 review finding 4: cancelling `detailTask` is not enough -- it must also be NILED,
-    /// or `reloadClearedOpenDetail`'s `detailTask == nil` guard sees the stale (cancelled but
-    /// non-nil) handle on the next reload and refuses to re-derive the detail, leaving a pane-on
-    /// reopen blank until the selection moves. Paired with finding 1's `isPanelHidden` guard on
-    /// `loadDetail`, so nil-ing this here cannot let a hidden-panel reload decrypt early: the
-    /// guard is keyed on hidden-ness, not on this handle.
-    private func wipeTransientContent() {
-        detailTask?.cancel()
-        detailTask = nil
+    private func cancelContentWork() {
+        generation = UUID()
+        reloadID = UUID()
+        clearDetail()
         searchTask?.cancel()
+        displayedPage = nil
         revealTask?.cancel()
         openURLTask?.cancel()
         pasteGateTask?.cancel()
-        detail = nil
-        peekedID = nil
-        revealedContent = [:]
-        searchText = ""               // a typed needle can itself be sensitive (feature-03 rule)
         imageThumbnailCache.removeAllObjects()
     }
 
-    /// Every in-memory plaintext holder the VM owns, dropped in one place (the feature-05 wipe
-    /// list, extended by fix-11 D4): `wipeTransientContent()` plus the lock-only extras -- the
-    /// row arrays (mask-gated previews, kept on a plain hide per Decision 5, but not through a
-    /// lock), the pending unlock task, the selection, and the session's last-used transform.
-    private func wipeInMemoryPlaintext() {
-        wipeTransientContent()
-        unlockTask?.cancel(); unlockTask = nil   // a resolving gate must not unlock a wiped panel
-        allRows = []
+    public func invalidateContent() {
+        cancelContentWork()
+        expiryReloadHandle = nil
+        revealedContent = [:]
+        peekedID = nil
+        firstPage = nil
+        matchedCounts = [:]
         rows = []
-        searchMatchedRows = []
         selectedID = nil
-        lastTransformID = nil         // session state: the ⌥⌘↩ memory drops on lock like the rest
+        loadState = .loading
+    }
+
+    private func wipeInMemoryPlaintext() {
+        invalidateContent()
+        searchText = ""
+        cancelUnlock()
+        lastTransformID = nil
     }
 
     /// How many `authenticate` calls are currently in flight. revealTask/pasteGateTask/
@@ -483,17 +507,30 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// Run the auth gate and unlock on success. One attempt in flight at a time (a
     /// second ⌥⌘V while the system sheet is up must not stack prompts). Failure or
     /// cancel keeps the lock screen; the Unlock button retries; nil gate fails closed.
+    private func cancelUnlock() {
+        unlockID = nil
+        unlockTask?.cancel()
+        unlockTask = nil
+    }
+
     public func requestUnlock() {
-        guard isLocked, unlockTask == nil else { return }
+        guard isLocked, !isPanelHidden, unlockTask == nil else { return }
+        let attempt = UUID()
+        unlockID = attempt
         unlockTask = Task { [weak self] in
-            defer { self?.unlockTask = nil }
-            guard let self else { return }
+            guard let self, self.unlockID == attempt, !Task.isCancelled else { return }
+            defer {
+                if self.unlockID == attempt {
+                    self.unlockTask = nil
+                    self.unlockID = nil
+                }
+            }
             guard await self.authenticate(reason: "unlock your clipboard history"),
-                  !Task.isCancelled
+                  !Task.isCancelled, self.unlockID == attempt, self.isLocked, !self.isPanelHidden
             else { return }
             self.isLocked = false
             self.displayMode = self.openModeForCurrentSettings()
-            self.onUnlock()           // app: clear mustAuthenticateOnOpen, rebuild the index
+            self.onUnlock()
             await self.reload()
         }
     }
@@ -504,42 +541,33 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// sanctioned bypass read. Auth strictly precedes the decrypt: on a failed or
     /// cancelled gate the query is never reached.
     public func toggleReveal(rowID: UUID?) {
-        guard !isLocked, let id = rowID else { return }
+        guard !isLocked, !isPanelHidden, !isMaskedForRecording, let id = rowID else { return }
         if revealedContent[id] != nil {
             revealedContent[id] = nil
             select(id)                // focus follows the row being re-masked (fix-09 follow-up)
             return
         }
-        guard let row = allRows.first(where: { $0.id == id }), isSecretShaped(row)
+        guard let row = row(for: id), row.isProtected, row.isLive(at: now())
         else { return }               // non-secret rows have nothing to reveal
         // Focus follows the eye press at once (not after auth), so the row highlights while the
         // auth sheet is up. View state only: the selection's detail loads through the masked
         // Core gate, so selecting a secret never decrypts anything.
         select(id)
         revealTask?.cancel()
+        let current = generation
         revealTask = Task { [weak self] in
-            guard let self else { return }
+            guard let self, !Task.isCancelled, self.generation == current else { return }
             if self.settings.requireTouchIDForCredentials {
                 guard await self.authenticate(reason: "reveal a stored credential")
                 else { return }       // fail closed; revealedContent stays empty
             }
-            // fix-11 D7: refuse to store fresh plaintext when a recording is active. The didSet
-            // cancels a reveal that was in flight when recording STARTED, but a reveal begun AFTER
-            // it started (the eye/⌘R stay live during a recording) sees no flip, so this guard --
-            // checked before the decrypt, mirroring `!self.isLocked` -- is what keeps the slot empty
-            // and prevents the secret re-appearing on screen the instant recording ends.
-            guard !Task.isCancelled, !self.isLocked, !self.isMaskedForRecording,
+            guard !Task.isCancelled, current == self.generation,
                   let text = try? await self.revealBypass.revealContentBypassingMask(for: id, now: self.now()),
-                  !text.isEmpty
+                  !text.isEmpty, !Task.isCancelled, current == self.generation,
+                  let live = try? await self.query.deliveryRow(for: id, now: self.now()),
+                  !Task.isCancelled, current == self.generation, !self.isLocked, !self.isMaskedForRecording,
+                  !self.isPanelHidden, live.isProtected, live.isLive(at: self.now()), self.row(for: id) != nil
             else { return }
-            // fix-11 review finding 2: re-check the SAME three conditions again, immediately
-            // before the store and main-actor-synchronous with it. The guard above runs BEFORE
-            // the decrypt suspends; a lock, a recording start, or a hide can land while it's
-            // parked in the actor's DB read, and without this second check the resumed
-            // continuation would store fresh plaintext into a slot the intervening state change
-            // was supposed to keep empty (mirrors the post-await `!Task.isCancelled, !self.isLocked`
-            // re-check `openLinkRow` already does after ITS decrypt).
-            guard !Task.isCancelled, !self.isLocked, !self.isMaskedForRecording else { return }
             // fix-09 #4: one secret revealed at a time -- an overwrite, not an additive insert,
             // so revealing a second secret re-masks whatever was showing before it.
             self.revealedContent = [id: text]
@@ -565,12 +593,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// current `pinned` (single writer) and writes the negation. Does NOT close the
     /// panel, since the user often pins several in a row.
     public func togglePin(rowID: UUID) {
+        guard canActOnRow(rowID) else { return }
         onPin(rowID)
     }
 
     /// Delete a row. Instant and irreversible (no undo); the app does the store delete
     /// then reloads, which repoints the selection. Does NOT close the panel.
     public func delete(rowID: UUID) {
+        guard canActOnRow(rowID) else { return }
         onDelete(rowID)
     }
 
@@ -578,7 +608,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// owns the clock and the store write (the ui-03 pin/delete pattern). Counted from
     /// NOW by the app; see the plan's decision 5.
     func setTTL(rowID: UUID, choice: RowMenuTTL) {
-        guard !isLocked else { return }
+        guard canActOnRow(rowID) else { return }
         onSetTTL(rowID, choice.interval)
     }
 
@@ -593,19 +623,11 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// the now-masked detail (see `reloadClearedOpenDetail`).
     public func moveToSecure(rowID: UUID) {
         guard !isLocked,
-              let row = allRows.first(where: { $0.id == rowID }),
+              let row = row(for: rowID),
               row.primaryType != .credential
         else { return }
+        cancelContentWork()
         revealedContent[rowID] = nil
-        // Drop the row's decoded thumbnail too: it's plaintext keyed by id, and once the row is a
-        // secret `thumbnail(for:)` won't serve it, so the cached bytes would just linger until lock.
-        // Symmetric with the revealed/detail cleanup below (CLAUDE.md §6: no plaintext cache for secrets).
-        imageThumbnailCache.removeObject(forKey: rowID as NSUUID)
-        if selectedID == rowID || peekedID == rowID {
-            detailTask?.cancel()
-            detailTask = nil
-            detail = nil
-        }
         // ui-17 filter-follow: keep the just-secured row on screen. Past the guard, so only a real
         // escalation moves the filter. From a specific non-Secrets category the reload would re-file
         // the row under Secrets and the current filter would hide it, so switch to the Secrets pill;
@@ -623,7 +645,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// existing plumbing. Blocks FUTURE captures only; rows already stored stay.
     public func neverCaptureFrom(rowID: UUID) {
         guard !isLocked,
-              let bundleID = allRows.first(where: { $0.id == rowID })?.sourceBundleID
+              let bundleID = row(for: rowID)?.sourceBundleID
         else { return }
         var updated = settings
         updated.deniedBundleIDs.insert(bundleID)
@@ -634,7 +656,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// pane off -> select and open the peek. Idempotent, unlike Space's toggle: invoking
     /// it on an already-peeked row keeps the peek open.
     public func showDetails(rowID: UUID) {
-        guard !isLocked, allRows.contains(where: { $0.id == rowID }) else { return }
+        guard !isLocked, row(for: rowID) != nil else { return }
         select(rowID)
         if !settings.previewPaneEnabled, peekedID != rowID {
             peekedID = rowID
@@ -648,16 +670,16 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// clipboard string must never fire arbitrary URL-scheme handlers. Opens, then
     /// closes the panel (the browser takes focus anyway). The URL is never logged.
     public func openLinkRow(id: UUID) {
-        guard !isLocked,
-              let row = allRows.first(where: { $0.id == id }),
-              row.primaryType == .link, !isSecretShaped(row)
+        guard !isLocked, !isPanelHidden, !isMaskedForRecording,
+              let row = row(for: id), row.isLive(at: now()),
+              row.primaryType == .link, !row.isProtected
         else { return }
         openURLTask?.cancel()
         openURLTask = Task { [weak self] in
             guard let self else { return }
             guard let detail = try? await self.query.fullPreview(for: id, now: self.now()),
                   case .text(let text) = detail.body,
-                  !Task.isCancelled, !self.isLocked,
+                  !Task.isCancelled, !self.isLocked, row.isLive(at: self.now()),
                   let url = Self.openableURL(from: text)
             else { return }
             self.urlOpener(url)
@@ -677,7 +699,7 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     /// The single dispatch for both menu surfaces (.contextMenu and the ⌘. NSMenu).
     func performMenuAction(_ action: RowMenuAction, rowID: UUID) {
-        guard !isLocked else { return }
+        guard canActOnRow(rowID) else { return }
         switch action {
         case .paste: pasteRow(id: rowID, asPlainText: false)
         case .pastePlainText: pasteRow(id: rowID, asPlainText: true)
@@ -709,7 +731,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         switch result {
         case .notPermitted: showsAccessibilityHint = true
         case .posted: showsAccessibilityHint = false
-        case .disabled, .eventCreationFailed: break
+        default: break
         }
     }
 
@@ -747,6 +769,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// `togglePeek` own that flag and clear it before they get here.
     private func clearDetail() {
         detailTask?.cancel()
+        detailTask = nil
         detail = nil
     }
 
@@ -772,17 +795,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// `refreshDetailForSelection`. A real reopen clears the flag before `reload()` runs
     /// (`requestOpen`/`onAppear`), so this never blocks the legitimate re-derive (finding 4).
     func loadDetail(for id: UUID) {
-        guard !isPanelHidden else { return }
-        detailTask?.cancel()
+        guard !isPanelHidden, !isLocked, !isMaskedForRecording else { return }
+        clearDetail()
+        let current = generation
         detailTask = Task { [weak self] in
-            guard let self else { return }
-            // Same injected clock as reload() -> recent(now:), so the expiry gate and
-            // the schedule derivation can never disagree about "now" (fix-03 rule).
+            guard let self, !Task.isCancelled, current == self.generation else { return }
             let loaded = try? await self.query.fullPreview(for: id, now: self.now())
-            // Discard a stale result: the selection may have moved while the actor read
-            // ran. Without this, a slow load for row A could land after the user arrowed
-            // to row B and show A's content under B's highlight.
-            guard !Task.isCancelled, self.selectedID == id else { return }
+            guard !Task.isCancelled, current == self.generation, self.selectedID == id,
+                  let row = self.row(for: id), row.isLive(at: self.now()) else { return }
             self.detail = loaded
         }
     }
@@ -792,14 +812,16 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// mode returns nil and never decrypts; `query.imagePayload` re-checks the expiry + mask
     /// gates in Core. The decoded bytes are held in memory only.
     public func thumbnail(for row: HistoryRow) async -> NSImage? {
-        // The live recording mask is checked BEFORE the cache: a thumbnail decoded while
-        // recording was off must never be served back once the mask engages. (The type/secret
-        // gates are immutable per row, but re-checking them here is cheap and keeps the method
-        // safe for any caller, not just the row view that already gates at the display layer.)
-        guard !isMaskedForRecording, row.primaryType == .image, !isSecretShaped(row) else { return nil }
+        let current = generation
+        func eligible() -> Bool {
+            !Task.isCancelled && generation == current && !isLocked && !isPanelHidden && !isMaskedForRecording
+                && row.primaryType == .image && !row.isProtected && row.isLive(at: now())
+                && self.row(for: row.id) == row
+        }
+        guard eligible() else { return nil }
         if let cached = imageThumbnailCache.object(forKey: row.id as NSUUID) { return cached }
-        guard let data = try? await query.imagePayload(for: row.id, now: now()),
-              let thumbData = await Self.makeThumbnailData(from: data, maxPixel: 192),
+        guard let data = try? await query.imagePayload(for: row.id, now: now()), eligible(),
+              let thumbData = await Self.makeThumbnailData(from: data, maxPixel: 192), eligible(),
               let thumb = NSImage(data: thumbData) else { return nil }
         imageThumbnailCache.setObject(thumb, forKey: row.id as NSUUID)
         return thumb
@@ -845,6 +867,9 @@ public final class HistoryPanelViewModel: ObservableObject {
             selectedID = navigable.first?.id
             return
         }
+        if displayMode == .full, current + offset >= rows.count, hasMoreRows {
+            loadMore()
+        }
         let target = min(max(current + offset, 0), navigable.count - 1)
         selectedID = navigable[target].id
     }
@@ -854,8 +879,8 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     public func count(for filter: CategoryFilter) -> Int {
-        guard let mapped = filter.primaryType else { return searchMatchedRows.count }
-        return searchMatchedRows.filter { $0.primaryType == mapped }.count
+        guard let mapped = filter.primaryType else { return matchedCounts.values.reduce(0, +) }
+        return matchedCounts[mapped, default: 0]
     }
 
     public var totalBytesPretty: String {
@@ -878,7 +903,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// metadata -- no decrypt, no cache, no wipe list entry needed: `rows`/`allRows` already
     /// carry (and already get wiped along with) these columns.
     func rowMaskFragments(_ row: HistoryRow) -> MaskFragments? {
-        guard !isLocked, !isMaskedForRecording else { return nil }
+        guard !isLocked, !isPanelHidden, !isMaskedForRecording, row.isLive(at: now()) else { return nil }
         return SecretMaskPolicy.renderFragments(
             style: settings.secretMaskStyle, head: row.maskHead, tail: row.maskTail, charCount: row.charCount
         )
@@ -891,22 +916,32 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     public func reload() async {
-        // Locked implies wiped: a capture tick (refreshPanelIfNeeded) calls this directly
-        // on every change, so guard here, not just at onAppear, or it repopulates decrypted
-        // previews behind the lock screen.
-        guard !isLocked else { return }
+        guard !isLocked, !isPanelHidden, !Task.isCancelled else { return }
+        let request = UUID()
+        reloadID = request
+        searchTask?.cancel()
+        displayedPage = nil
+        if firstPage == nil { loadState = .loading }
         do {
-            allRows = try await query.recent(limit: 500, now: now())
-            revealedContent = revealedContent.filter { entry in
-                allRows.contains { $0.id == entry.key }   // a departed (expired/deleted) row leaves no orphaned plaintext
+            let page = try await query.panelPage(includePreviews: !isMaskedForRecording, now: now())
+            guard request == reloadID, !Task.isCancelled else { return }
+            cancelContentWork()
+            firstPage = page
+            revealedContent = revealedContent.filter { id, _ in
+                page.rows.contains { $0.id == id && $0.isProtected && $0.isLive(at: now()) }
+            }
+            scheduleExpiryReload()
+            loadState = .loaded
+            if !searchText.isEmpty || (activeFilter != .all && page.total > page.rows.count) {
+                matchedCounts = [:]
+                rows = []
             }
             refilter()
         } catch {
-            allRows = []
-            rows = []
+            guard request == reloadID, !Task.isCancelled else { return }
+            invalidateContent()
+            loadState = .failed
         }
-        reloadClearedOpenDetail()
-        scheduleExpiryReload()
     }
 
     /// Re-derive the detail for the currently open surface (the pane's selection, or an open peek)
@@ -924,15 +959,10 @@ public final class HistoryPanelViewModel: ObservableObject {
         }
     }
 
-    /// After every reload: cancel any pending expiry reload and re-derive ONE follow-up
-    /// at the earliest expires_at among the loaded UNPINNED rows. Pinned rows survive
-    /// TTL by design (ui-03/fix-02) and never drive a schedule; nothing is scheduled
-    /// when no unpinned row carries a TTL. Derived from allRows, not the filtered rows:
-    /// a filtered-out row still feeds the category-pill counts (`count(for:)`), so its
-    /// expiry also wants a reload.
+    /// Include deadlines outside the visible page and current filter.
     private func scheduleExpiryReload() {
         expiryReloadHandle = nil // cancel-on-reschedule
-        guard let earliest = allRows.filter({ !$0.pinned }).compactMap(\.expiresAt).min()
+        guard let earliest = firstPage?.nextExpiry
         else { return }
         expiryReloadHandle = scheduleReload(earliest.addingTimeInterval(Self.expiryReloadSlack)) { [weak self] in
             // The query gate does the hiding; this only re-runs it. reload() then
@@ -942,30 +972,11 @@ public final class HistoryPanelViewModel: ObservableObject {
         }
     }
 
-    /// The app calls this when the panel window hides. Cancels the pending expiry reload (no
-    /// timer survives a hidden panel) and the pending unlock, then wipes the full transient
-    /// content tier via `wipeTransientContent()` (fix-11 D4). That now also cancels `detailTask`
-    /// and `searchTask`, so a hide mid-load or mid-search can no longer let a late result land
-    /// plaintext (or a typed needle) into a hidden panel.
-    ///
-    /// Deliberately KEEPS `rows`/`allRows`/`searchMatchedRows`, `selectedID`, and
-    /// `lastTransformID` (fix-11 D5): the row arrays hold only mask-gated preview strings, the
-    /// same exposure class the popover model carries, and clearing them on every hide (hide
-    /// fires on every paste) would blank the list on every reopen for no secret gained.
-    /// `selectedID` is metadata; the pane re-derives its detail on reopen through the gated
-    /// `loadDetail`. Lock is the structural wipe for those; the idle auto-lock armed below is
-    /// the backstop that converts "hidden and idle" into "locked and wiped". Idempotent.
-    ///
-    /// fix-11 review finding 1: sets `isPanelHidden` FIRST, before the wipe -- `wipeTransientContent`
-    /// clears `searchText`, which re-arms the debounced `$searchText` Combine sink. When that sink
-    /// fires later (the panel now hidden), the guard on `loadDetail`/`refreshDetailForSelection`
-    /// must already be up, or the nil-selection fallback in `apply` could decrypt a fresh detail
-    /// into this now-hidden VM.
     public func panelDidHide() {
         isPanelHidden = true
-        expiryReloadHandle = nil
-        unlockTask?.cancel()          // ⎋ during the auth sheet: drop the pending unlock
-        wipeTransientContent()
+        cancelUnlock()
+        invalidateContent()
+        searchText = ""
         let idle = TimeInterval(settings.idleLockSeconds)
         idleLockHandle = (idle > 0 && !isLocked)
             ? scheduleReload(now().addingTimeInterval(idle)) { [weak self] in self?.onIdleLock() }
@@ -998,63 +1009,102 @@ public final class HistoryPanelViewModel: ObservableObject {
         refilter(searchText: searchText, filter: activeFilter)
     }
 
-    /// Internal (not private) as the test seam that bypasses the 120 ms debounce;
-    /// production callers (the Combine sink and `reload()`) still funnel through it.
-    /// The empty needle applies synchronously (the common case, and the path the
-    /// pill-on-empty-search test asserts immediately); a non-empty needle with a
-    /// wired index runs the trigram query in a cancellable `searchTask`.
+    /// Reuse a complete first page when possible. Larger histories filter before paging.
     func refilter(searchText: String, filter: CategoryFilter) {
         searchTask?.cancel()
-        let needle = searchText.trimmingCharacters(in: .whitespacesAndNewlines).lowercased()
-        guard !needle.isEmpty else {
-            apply(matched: allRows, filter: filter)   // synchronous, exactly today
-            return
+        guard !isPanelHidden, !isLocked, let firstPage else { return }
+        let key = PageKey(searchText, filter)
+        let complete = firstPage.total == firstPage.rows.count
+        if key.needle.isEmpty && (filter == .all || complete) {
+            apply(firstPage, key: key)
+        } else if searchIndex == nil && complete {
+            let matches = allRows.filter { Self.rowMatches($0, needle: key.needle, contentIDs: nil) }
+            let counts = Dictionary(grouping: matches, by: Self.category).mapValues(\.count)
+            apply(HistoryPage(rows: matches, counts: counts, nextExpiry: firstPage.nextExpiry), key: key)
+        } else {
+            fetchPage(key, offset: 0)
         }
-        guard let searchIndex else {
-            // No index wired (tests, or a future caller): today's behavior, synchronous.
-            apply(matched: allRows.filter { Self.rowMatches($0, needle: needle, contentIDs: nil) },
-                  filter: filter)
-            return
-        }
+    }
+
+    public var hasMoreRows: Bool {
+        displayedPage == PageKey(searchText, activeFilter) && rows.count < count(for: activeFilter)
+    }
+
+    public func loadMore() {
+        guard hasMoreRows, let displayedPage, !isLocked, !isPanelHidden, loadState == .loaded else { return }
+        fetchPage(displayedPage, offset: rows.count)
+    }
+
+    private func fetchPage(_ key: PageKey, offset: Int) {
+        searchTask?.cancel()
+        // The visible rows belong to the previous query until a replacement has finished.
+        displayedPage = nil
+        let current = generation
         searchTask = Task { [weak self] in
-            // nil = unavailable or unqualified needle -> the fallback predicate below.
-            let ids = await searchIndex.matchingIDs(for: needle)
             guard let self, !Task.isCancelled else { return }
-            self.apply(matched: self.allRows.filter { Self.rowMatches($0, needle: needle, contentIDs: ids) },
-                       filter: filter)
+            var ids: Set<UUID>?
+            if !key.needle.isEmpty && !self.isMaskedForRecording {
+                ids = await self.searchIndex?.matchingIDs(for: key.needle)
+            }
+            guard !Task.isCancelled, self.generation == current else { return }
+            do {
+                let page = try await self.query.panelPage(
+                    offset: offset, filter: key.filter.primaryType, needle: key.needle, contentIDs: ids,
+                    includePreviews: !self.isMaskedForRecording, now: self.now()
+                )
+                guard !Task.isCancelled, self.generation == current else { return }
+                if offset > 0 {
+                    guard offset == self.rows.count, key == PageKey(self.searchText, self.activeFilter) else { return }
+                }
+                self.apply(page, key: key, append: offset > 0)
+            } catch {
+                guard !Task.isCancelled, self.generation == current else { return }
+                self.invalidateContent()
+                self.loadState = .failed
+            }
         }
     }
 
-    /// THE search predicate, pure and unit-tested. Content half: the FTS id set when
-    /// the index answered (it can only narrow allRows, never add to it: a row absent
-    /// from the gated recent(now:) result is not here to be matched); otherwise
-    /// today's preview substring. Metadata half (the union): the source-app name,
-    /// exactly the scope the rendered list already shows for every row, masked rows
-    /// included. `needle` is pre-trimmed and lowercased.
     static func rowMatches(_ row: HistoryRow, needle: String, contentIDs: Set<UUID>?) -> Bool {
-        if let contentIDs {
-            if contentIDs.contains(row.id) { return true }
-        } else if row.preview.lowercased().contains(needle) {
-            return true
-        }
-        return row.sourceAppName?.lowercased().contains(needle) ?? false
+        if row.sourceAppName?.lowercased().contains(needle) == true { return true }
+        guard !row.isProtected else { return false }
+        return contentIDs?.contains(row.id) ?? row.preview.lowercased().contains(needle)
     }
 
-    /// The single place `rows`, the matched superset, and the selection fallback are
-    /// written, for both the sync and async paths (so they cannot drift).
-    private func apply(matched: [HistoryRow], filter: CategoryFilter) {
-        searchMatchedRows = matched
-        var working = matched
-        if let type = filter.primaryType {
-            working = working.filter { $0.primaryType == type }
+    nonisolated private static func category(_ row: HistoryRow) -> PrimaryType {
+        row.isProtected ? .credential : row.primaryType
+    }
+
+    private func apply(_ page: HistoryPage, key: PageKey, append: Bool = false) {
+        displayedPage = key
+        let filter = key.filter
+        matchedCounts = page.counts
+        let visible = page.rows.filter { row in
+            row.isLive(at: now()) && (filter.primaryType == nil || Self.category(row) == filter.primaryType)
         }
+        let existing = append ? rows.filter { $0.isLive(at: now()) } : []
+        let ids = Set(existing.map(\.id))
+        let working = existing + visible.filter { !ids.contains($0.id) }
         rows = working
-        // Keep a valid selection: if the previously selected row was filtered out
-        // (or nothing was selected yet), fall back to the first visible row so
-        // keyboard navigation/actions still have a target.
-        if selectedID == nil || !working.contains(where: { $0.id == selectedID }) {
-            selectedID = working.first?.id
+        reconcileSelection()
+        reloadClearedOpenDetail()
+    }
+
+    private func reconcileSelection() {
+        let visible = displayMode == .strip ? stripRows : rows
+        if !visible.contains(where: { $0.id == selectedID }) {
+            selectedID = visible.first?.id
         }
+    }
+
+    var hasCurrentResults: Bool {
+        !isLocked && !isPanelHidden && displayedPage == PageKey(searchText, activeFilter)
+    }
+
+    private func canActOnRow(_ id: UUID) -> Bool {
+        guard hasCurrentResults else { return false }
+        let visible = displayMode == .strip ? stripRows : rows
+        return visible.contains { $0.id == id && $0.isLive(at: now()) }
     }
 }
 
@@ -1151,7 +1201,7 @@ public func maskedDisplay(
     if let revealedText {
         return .text(revealedText)
     }
-    if row.redacted || row.primaryType == .credential {
+    if row.isProtected {
         return .masked(secretMaskSpec(charCount: row.charCount, fragments: fragments))
     }
     // fix-21 E2: a broken row's caption, before the empty-text branch (a genuine empty copy is
@@ -1175,14 +1225,8 @@ public func imageDisplayName(for row: HistoryRow) -> String {
     return "Image"
 }
 
-/// Whether a row is the masked SHAPE that grows the reveal eye and triggers the
-/// credential paste/reveal gate, derived from the one mask gate (never a second
-/// predicate). `isMasked: false` asks the type/redaction shape only, so a live
-/// recording mask doesn't mark every row secret. The reveal eye, the paste gate, and
-/// the reveal gate all read THIS, so they cannot drift on what counts as a secret.
 public func isSecretShaped(_ row: HistoryRow) -> Bool {
-    if case .masked = maskedDisplay(for: row, isMasked: false) { return true }
-    return false
+    row.isProtected
 }
 
 /// The detail counterpart of `maskedDisplay`: one routing for the pane and the peek,

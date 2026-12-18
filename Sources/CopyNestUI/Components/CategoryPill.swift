@@ -32,6 +32,9 @@ struct CategoryPill: View {
             .foregroundStyle(isSelected ? Color.accentColor : .primary)
         }
         .buttonStyle(.plain)
+        .accessibilityLabel(filter.label)
+        .accessibilityValue(itemCountLabel(count))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
     }
 }
 #endif

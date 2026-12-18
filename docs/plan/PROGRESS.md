@@ -1,7 +1,17 @@
 # Implementation progress ledger
 
+## Swift delivery, 17 December 2026
+
+The [local history contract](../engineering/local-history.md) and [manager and curator workflow](../engineering/copynest-delivery.md)
+supersede the older status and serial workflow below. The Swift line now includes explicit consent, durable lock,
+a v7 history upgrade, a confirmed clear of unpinned rows, a working Logs pane, seven Settings sections and
+a separate native test fixture. The app and original work use GNU GPL v3 or later. Signing, device and platform checks
+remain separate from the [unsigned guest checks](../engineering/copynest-tests.md).
+
+## Earlier plan log
+
 Orchestrator-maintained record of the plan loop from the owner's notes.
-One plan at a time, in dependency order, on `dev`. Each plan: detail → implement →
+The original loop ran plans in dependency order on the former `dev` branch. Each plan: detail → implement →
 test → review → fix → (UI review) → summarize → commit.
 
 Verification bar: `swift build` and `swift test` green before a plan is marked done.

@@ -67,6 +67,10 @@ struct RowMenuEntry: Identifiable, Equatable {
     }
 }
 
+extension HistoryRow {
+    var canTransformText: Bool { hasPlainText && !isProtected && !unreadable }
+}
+
 /// One row's action menu, as data. Pure so the matrix (which entries show for which
 /// row shape/state) unit-tests without SwiftUI or AppKit, and so the .contextMenu and
 /// the ⌘. NSMenu render IDENTICAL menus from one source. Entries whose backing feature
@@ -79,20 +83,24 @@ enum RowMenuModel {
     /// `transforms` is the available list (built-ins + enabled user scripts) the app passes
     /// from the TransformStore; it defaults to empty so callers that predate feature-06 (and the
     /// existing matrix tests) compile unchanged and surface no transform submenu.
-    static func sections(for row: HistoryRow, isLocked: Bool, transforms: [Transform] = []) -> [[RowMenuEntry]] {
+    static func sections(for row: HistoryRow, isLocked: Bool, transforms: [Transform] = [],
+                         isMasked: Bool = false) -> [[RowMenuEntry]] {
         guard !isLocked else { return [] }
         var sections: [[RowMenuEntry]] = []
 
-        sections.append([
-            RowMenuEntry(id: "paste", title: "Paste",
-                         systemImage: "arrow.right.doc.on.clipboard",
-                         keyHint: .returnKey, action: .paste),
-            RowMenuEntry(id: "paste-plain", title: "Paste as plain text",
-                         systemImage: "doc.plaintext",
-                         keyHint: .optionReturn, action: .pastePlainText),
-            RowMenuEntry(id: "copy", title: "Copy without pasting",
-                         systemImage: "doc.on.doc", action: .copyWithoutPasting)
-        ])
+        if !row.unreadable {
+            var delivery = [RowMenuEntry(id: "paste", title: "Paste",
+                                         systemImage: "arrow.right.doc.on.clipboard",
+                                         keyHint: .returnKey, action: .paste)]
+            if row.hasPlainText {
+                delivery.append(RowMenuEntry(id: "paste-plain", title: "Paste as plain text",
+                                             systemImage: "doc.plaintext",
+                                             keyHint: .optionReturn, action: .pastePlainText))
+            }
+            delivery.append(RowMenuEntry(id: "copy", title: "Copy without pasting",
+                                         systemImage: "doc.on.doc", action: .copyWithoutPasting))
+            sections.append(delivery)
+        }
 
         var stateSection: [RowMenuEntry] = [
             RowMenuEntry(id: "pin",
@@ -109,7 +117,7 @@ enum RowMenuModel {
         // already-secret row has nothing to escalate), the same isSecretShaped gate the inline
         // shield reads, so the menu and the cluster never disagree. No keyHint: there is no global
         // hotkey for this, and the no-dead-hints rule forbids advertising a key that does nothing.
-        if !isSecretShaped(row) {
+        if !row.isProtected {
             stateSection.append(RowMenuEntry(id: "move-to-secure", title: "Move to Secure",
                                              systemImage: "lock.shield", action: .moveToSecure))
         }
@@ -119,7 +127,7 @@ enum RowMenuModel {
         // so it is offered ONLY for non-secret rows, and only when at least one transform exists.
         // The ⌥⌘↩ hint sits on the submenu PARENT (the hotkey applies the last transform); the
         // children carry no hint.
-        if !isSecretShaped(row), !transforms.isEmpty {
+        if row.canTransformText, !transforms.isEmpty {
             sections.append([
                 RowMenuEntry(id: "transform", title: "Paste with transform",
                              systemImage: "wand.and.stars",
@@ -135,7 +143,7 @@ enum RowMenuModel {
         // Open URL only for link rows that are not secret-shaped: a redacted or
         // credential-labelled link must not offer a content-reading action. The read
         // itself (fullPreview) still fail-closes if this races a state change.
-        if row.primaryType == .link, !isSecretShaped(row) {
+        if row.primaryType == .link, row.canTransformText {
             sections.append([
                 RowMenuEntry(id: "open-url", title: "Open URL",
                              systemImage: "arrow.up.right.square", action: .openURL)
@@ -145,8 +153,9 @@ enum RowMenuModel {
         var info: [RowMenuEntry] = []
         if let bundleID = row.sourceBundleID {
             let appName = row.sourceAppName ?? bundleID
-            info.append(RowMenuEntry(id: "never-capture",
-                                     title: "Never capture from \u{201C}\(appName)\u{201D}",
+            let title = isMasked || row.isProtected
+                ? "Never capture from this app" : "Never capture from \u{201C}\(appName)\u{201D}"
+            info.append(RowMenuEntry(id: "never-capture", title: title,
                                      systemImage: "nosign", action: .neverCaptureFromApp))
         }
         info.append(RowMenuEntry(id: "details", title: "Show details",

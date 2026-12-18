@@ -10,16 +10,12 @@ import UniformTypeIdentifiers
 import CopyNestCore
 import KeyboardShortcuts
 
-/// The Settings sidebar sections, in display order (matches the pre-refactor TabView).
-/// Pure and CaseIterable so the sidebar list and the detail switch read one source, and
-/// the order/labels are unit-tested. String-raw so it drives List(selection:) and
-/// @AppStorage; raw values are stable identifiers (renaming a case would reset a
-/// persisted selection to .general, which is safe - see the test).
-public enum SettingsSection: String, CaseIterable, Identifiable {
-    // ui-13 inserts `.permissions` at index 6, between `.keyboard` and `.logs`: `.logs` STAYS last and
-    // the first six keep their raw values, so a persisted selection can't shift (two guard tests).
+public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     case general, view, capture, security, sync, keyboard, permissions, logs
 
+    // Keep decoding saved Sync selections without exposing an unavailable section.
+    public static let allCases: [SettingsSection] = [.general, .view, .capture, .security, .keyboard, .permissions, .logs]
+    var availableSection: Self { self == .sync ? .general : self }
     public var id: String { rawValue }
 
     /// The @AppStorage key for the persisted sidebar selection. Exposed as one constant (and public,
@@ -73,17 +69,24 @@ public struct SettingsView: View {
     /// nil-before-bootstrap shape as makeLogsViewModel; defaulted so other call sites stay unchanged.
     private let makePermissionsViewModel: @MainActor () -> PermissionsViewModel?
 
+    private let onClearUnpinned: (@MainActor () -> Void)?
+
     public init(settings: Binding<AppSettings>,
+                onClearUnpinned: (@MainActor () -> Void)? = nil,
                 makeLogsViewModel: @escaping @MainActor () -> LogsViewModel? = { nil },
                 makePermissionsViewModel: @escaping @MainActor () -> PermissionsViewModel? = { nil }) {
         self._settings = settings
+        self.onClearUnpinned = onClearUnpinned
         self.makeLogsViewModel = makeLogsViewModel
         self.makePermissionsViewModel = makePermissionsViewModel
     }
 
     public var body: some View {
         NavigationSplitView {
-            List(SettingsSection.allCases, selection: $selectedSection) { section in
+            List(SettingsSection.allCases, selection: Binding<SettingsSection>(
+                get: { selectedSection.availableSection },
+                set: { selectedSection = $0.availableSection }
+            )) { section in
                 Label(section.title, systemImage: section.systemImage)
                     .tag(section)
             }
@@ -93,9 +96,9 @@ public struct SettingsView: View {
             // width keeps it identical for every section.
             .navigationSplitViewColumnWidth(SettingsLayout.sidebarWidth)
         } detail: {
-            detail(for: selectedSection)
+            detail(for: selectedSection.availableSection)
                 .formStyle(.grouped)   // grouped-box look for every section (ux #11)
-                .navigationTitle(selectedSection.title)
+                .navigationTitle(selectedSection.availableSection.title)
         }
         .frame(minWidth: SettingsLayout.windowMinWidth,
                idealWidth: SettingsLayout.windowIdealWidth,
@@ -108,11 +111,10 @@ public struct SettingsView: View {
     @MainActor @ViewBuilder
     private func detail(for section: SettingsSection) -> some View {
         switch section {
-        case .general:  GeneralTab(settings: $settings)
+        case .general, .sync: GeneralTab(settings: $settings)
         case .view:     ViewTab(settings: $settings)
         case .capture:  CaptureTab(settings: $settings)
-        case .security: SecurityTab(settings: $settings)
-        case .sync:     SyncTab(settings: $settings)
+        case .security: SecurityTab(settings: $settings, onClearUnpinned: onClearUnpinned)
         case .keyboard: KeyboardTab()
         case .permissions:
             if let viewModel = makePermissionsViewModel() {
@@ -194,9 +196,9 @@ private struct GeneralTab: View {
                 // user's choices (ui-14 decision 5). The pulse looks identical for every category;
                 // this only chooses WHICH categories pulse. The whole section greys when the master
                 // is off.
-                ForEach(CaptureAnimationCategoryList.categories, id: \.self) { type in
+                ForEach(CaptureAnimationCategoryList.categories.filter { $0 != .code && $0 != .color }, id: \.self) { type in
                     Toggle(CaptureAnimationCategoryList.settingsLabel(for: type),
-                           isOn: categoryToggleBinding($settings, \.captureAnimationCategories, type))
+                           isOn: categoryToggleBinding($settings.captureAnimationCategories, type))
                 }
                 Text("Unchecked categories still appear in history and update the count; they just don't pulse the icon.")
                     .font(.callout)
@@ -211,7 +213,7 @@ private struct GeneralTab: View {
                     get: { !settings.showUpdateNotesOnLaunch },
                     set: { settings.showUpdateNotesOnLaunch = !$0 }
                 ))
-                Text("Turning this off only stops the pop-up. What's New stays in the menu-bar icon, badged, until you've seen the latest notes.")
+                Text("Turning this on stops the pop-up. What's New stays in the menu-bar icon, badged, until you've seen the latest notes.")
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
@@ -234,15 +236,6 @@ private struct GeneralTab: View {
                     .font(.callout)
                     .foregroundStyle(.secondary)
             }
-            Section {
-                Toggle("Show menu-bar icon", isOn: .constant(true))
-                Toggle("Start panel in search-focused mode", isOn: .constant(true))
-            } footer: {
-                Text("Not yet configurable. Wired up in a later build.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            .disabled(true)
             Section("When I pick an item") {
                 Picker("", selection: $settings.autoPasteEnabled) {
                     Text("Auto-paste into the active app").tag(true)
@@ -338,7 +331,7 @@ struct CaptureTab: View {
                                 settings.deniedBundleIDs.remove(bundle)
                             } label: { Image(systemName: "minus.circle") }
                                 .buttonStyle(.borderless)
-                                .help("Stop ignoring \(Self.appDisplayName(forBundleID: bundle))")
+                                .accessibilityLabel("Stop ignoring \(Self.appDisplayName(forBundleID: bundle))")
                         }
                     }
                 }
@@ -383,6 +376,7 @@ struct CaptureTab: View {
 
 private struct SecurityTab: View {
     @Binding var settings: AppSettings
+    let onClearUnpinned: (@MainActor () -> Void)?
     var body: some View {
         Form {
             Section {
@@ -394,12 +388,18 @@ private struct SecurityTab: View {
                 }
                 Toggle("Require Touch ID to open the panel", isOn: $settings.requireTouchIDOnOpen)
                 Toggle("Require Touch ID to reveal credential rows", isOn: $settings.requireTouchIDForCredentials)
-                Toggle("Mask history while screen recording is active", isOn: $settings.maskWhileRecording)
+                Toggle("Mask history when recording is detected", isOn: $settings.maskWhileRecording)
+                Text("Detection can miss recordings and screen sharing. Lock CopyNest before sharing your screen.")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .font(.callout).foregroundStyle(.secondary)
             }
             // feature-17: conservative-by-default disclosures (CLAUDE.md §6). The style picker's
             // rows render STATIC sample previews built from a hard-coded literal, never a real
             // clip -- see `SecretMaskSampleText`.
             Section("Secret display") {
+                Text("Partial styles can save encrypted fragments of secrets and show some characters without unlocking each item. Choosing Hide all conceals those characters and starts removing saved fragments.")
+                    .fixedSize(horizontal: false, vertical: true)
+                    .font(.callout).foregroundStyle(.secondary)
                 Picker("Secret mask style", selection: $settings.secretMaskStyle) {
                     ForEach(SecretMaskStyle.allCases, id: \.self) { style in
                         Text(style.displayLabel).tag(style)
@@ -417,17 +417,18 @@ private struct SecurityTab: View {
                 }
                 .font(.system(size: 11))
             }
+            if let onClearUnpinned {
+                Section("History") {
+                    Button("Clear unpinned history…", role: .destructive, action: onClearUnpinned)
+                    Text("Clears unpinned items across all filters. Pinned items and the system clipboard stay unchanged.")
+                        .font(.callout).foregroundStyle(.secondary)
+                }
+            }
             Section("Per-category retention (TTL)") {
-                // Labels routed through the shared ui-14 helper so the TTL list, the Sync list, and
-                // the animation checklist don't type the same names three times.
-                ForEach([PrimaryType.text, .link, .image, .code, .credential, .personalInfo, .color], id: \.self) { type in
+                ForEach([PrimaryType.text, .link, .image, .credential, .personalInfo], id: \.self) { type in
                     CategoryTTLRow(label: CaptureAnimationCategoryList.settingsLabel(for: type),
                                    binding: ttlBinding(for: type))
                 }
-            }
-            HStack {
-                Button("Rotate encryption key…") {}
-                Button("Wipe all history…", role: .destructive) {}
             }
         }
     }
@@ -493,21 +494,6 @@ private struct CategoryTTLRow: View {
     }
 }
 
-private struct SyncTab: View {
-    @Binding var settings: AppSettings
-    var body: some View {
-        Form {
-            Toggle("Sync via iCloud (end-to-end encrypted)", isOn: $settings.syncEnabled)
-            Section("Categories to sync") {
-                ForEach(PrimaryType.allCases, id: \.self) { type in
-                    Toggle(CaptureAnimationCategoryList.settingsLabel(for: type),
-                           isOn: categoryToggleBinding($settings, \.syncedCategories, type))
-                }
-            }
-        }
-    }
-}
-
 private struct KeyboardTab: View {
     var body: some View {
         Form {
@@ -520,35 +506,32 @@ private struct KeyboardTab: View {
                     Text("Lock now (panic)").frame(width: SettingsLayout.shortcutLabelColumnWidth, alignment: .leading)
                     KeyboardShortcuts.Recorder(for: .panicLock)
                 }
-                LabeledRow("Toggle plain-text mode", value: "⌥⌘T")
             }
             Section("In the panel") {
                 LabeledRow("↩", value: "Paste selected item")
-                LabeledRow("⌥↩", value: "Paste as plain text")
-                LabeledRow("Space", value: "Show preview")
+                LabeledRow("⌥↩", value: "Paste available plain text")
+                LabeledRow("⌥⌘↩", value: "Repeat last text transform")
+                LabeledRow("⌘.", value: "Show row actions in full history")
+                LabeledRow("Space", value: "Peek outside search with preview pane off")
                 LabeledRow("⌘P", value: "Pin / unpin")
-                LabeledRow("⌫", value: "Delete")
+                LabeledRow("⌫", value: "Delete selected item outside search")
                 LabeledRow("⌘R", value: "Reveal credential")
                 LabeledRow("⌘F", value: "Focus search")
-                LabeledRow("⌘1-9", value: "Paste Nth item")
+                LabeledRow("⌘1–9", value: "Paste numbered item")
+                LabeledRow("⌥⌘1–9", value: "Paste numbered item as plain text")
+                LabeledRow("1–9", value: "Paste in the quick strip only")
                 LabeledRow("⎋", value: "Close panel")
             }
         }
     }
 }
 
-/// A `Binding<Bool>` over membership of `type` in one of AppSettings' `Set<PrimaryType>` fields, so
-/// the animation checklist and the sync checklist share the insert/remove boilerplate (ui-14).
-private func categoryToggleBinding(
-    _ settings: Binding<AppSettings>,
-    _ keyPath: WritableKeyPath<AppSettings, Set<PrimaryType>>,
-    _ type: PrimaryType
-) -> Binding<Bool> {
+private func categoryToggleBinding(_ categories: Binding<Set<PrimaryType>>, _ type: PrimaryType) -> Binding<Bool> {
     Binding(
-        get: { settings.wrappedValue[keyPath: keyPath].contains(type) },
-        set: { isOn in
-            if isOn { settings.wrappedValue[keyPath: keyPath].insert(type) }
-            else { settings.wrappedValue[keyPath: keyPath].remove(type) }
+        get: { categories.wrappedValue.contains(type) },
+        set: { enabled in
+            if enabled { categories.wrappedValue.insert(type) }
+            else { categories.wrappedValue.remove(type) }
         }
     )
 }
@@ -559,8 +542,8 @@ private struct LabeledRow: View {
     init(_ title: String, value: String) { self.title = title; self.value = value }
     var body: some View {
         HStack {
-            Text(title).frame(width: 200, alignment: .leading)
-            Text(value).font(.system(.body, design: .monospaced)).foregroundStyle(.secondary)
+            Text(title).frame(width: 100, alignment: .leading)
+            Text(value).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
 }

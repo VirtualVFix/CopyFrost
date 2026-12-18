@@ -30,7 +30,7 @@ public struct AboutView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 6) {
+        VStack(spacing: 10) {
             // App icon: NSImage(named: "AppIcon") via the app bundle, or an SF Symbol fallback
             // (the asset is in the .app, not the SPM module; under `swift run` the symbol shows).
             appIcon
@@ -45,29 +45,33 @@ public struct AboutView: View {
             Text(AboutCopy.acronymAttributed())
                 .font(.caption).foregroundStyle(.secondary)
                 .multilineTextAlignment(.center).padding(.top, 4)
-            securityLine.padding(.top, 12)
-            Spacer(minLength: 8)
+            securityLine.padding(.vertical, 9)
             HStack(spacing: 8) {
                 Button("Website", action: onWebsite)
                 Button("Source", action: onSource)
                 Button("License", action: onLicense)
             }
-            HStack(spacing: 4) {
+            HStack(spacing: 16) {
                 Button("What's New", action: onWhatsNew).buttonStyle(.link)
                 Button("Acknowledgements", action: onAcknowledgements).buttonStyle(.link)
             }.padding(.top, 4)
-            Text("© 2026 CopyNest · GNU GPL v3")
+            Text("© 2026 CopyNest · GNU GPL v3 or later")
                 .font(.caption2).foregroundStyle(.tertiary).padding(.top, 12)
         }
         .padding(28)
-        .frame(width: 360, height: 520)
+        .frame(width: 380)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
     private var securityLine: some View {
-        Label("Encrypted on device · the key lives in your Keychain · nothing leaves the device",
-              systemImage: "lock.fill")
-            .font(.caption2).foregroundStyle(.secondary)
-            .multilineTextAlignment(.center)
+        HStack(spacing: 8) {
+            Image(systemName: "lock.fill").foregroundStyle(.green).accessibilityHidden(true)
+            Text("History payloads are encrypted on this Mac. Keys are managed by Keychain.")
+                .multilineTextAlignment(.center)
+                .font(.caption).foregroundStyle(.secondary)
+        }
+        .padding(10)
+        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
     }
 
     @ViewBuilder

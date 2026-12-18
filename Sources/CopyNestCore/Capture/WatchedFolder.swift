@@ -8,13 +8,9 @@ import Foundation
 public struct WatchedFolder: Codable, Hashable, Sendable, Identifiable {
     public let id: UUID
     public var displayName: String
-    /// nil for a seeded default entry (e.g. Desktop) that hasn't been granted a
-    /// security-scoped bookmark yet. ScreenshotWatcher resolves a default entry's real path
-    /// directly (works unsandboxed); the signed sandbox build prompts for a one-time grant.
+    /// Legacy entries without a bookmark need a grant before any directory access.
     public var bookmarkData: Data?
-    /// True for the built-in Desktop entry seeded by `AppSettings.default`. Distinguishes a
-    /// not-yet-granted default from a user-picked folder so the watcher and settings UI can
-    /// resolve/grant it specially.
+    /// Retained for decoding old Desktop entries and suggesting a folder in the picker.
     public var isDefault: Bool
 
     public init(id: UUID = UUID(), displayName: String, bookmarkData: Data?, isDefault: Bool = false) {
@@ -37,10 +33,7 @@ public struct WatchedFolder: Codable, Hashable, Sendable, Identifiable {
 }
 
 public extension WatchedFolder {
-    /// The built-in Desktop entry seeded into a fresh `AppSettings.default` (macOS saves
-    /// screenshots there). Fixed id so it's stable across setting reloads and recognizable by
-    /// the watcher/settings UI. No bookmark yet: the unsandboxed build resolves the real Desktop
-    /// directly; the signed sandbox build prompts for a one-time grant.
+    /// Stable identity of the former default. New installations start with no folders.
     static var defaultDesktop: WatchedFolder {
         WatchedFolder(
             id: UUID(uuidString: "00000000-0000-0000-0000-0000000DE5C0")!,

@@ -27,8 +27,13 @@ public struct TransformConfig: Codable, Hashable, Sendable {
     /// The transforms the menu offers: every built-in, then every ENABLED user script. A disabled
     /// or absent user script is never offered and never auto-applied.
     public func availableTransforms() -> [Transform] {
-        BuiltinTransform.allCases.map(Transform.builtin) +
-        userScripts.filter(\.enabled).map(Transform.userScript)
+        #if DEBUG && canImport(JavaScriptCore)
+        let counts = Dictionary(grouping: userScripts, by: \.transformID)
+        let enabled = userScripts.filter { $0.enabled && counts[$0.transformID]?.count == 1 }
+        return BuiltinTransform.allCases.map(Transform.builtin) + enabled.map(Transform.userScript)
+        #else
+        return BuiltinTransform.allCases.map(Transform.builtin)
+        #endif
     }
 
     /// Resolve an id against the currently-available set. Returns nil for an id that is not a

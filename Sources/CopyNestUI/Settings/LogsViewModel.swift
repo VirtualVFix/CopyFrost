@@ -47,6 +47,8 @@ public final class LogsViewModel: ObservableObject {
     /// The loaded feed (newest-first, already floored at the build level by the store).
     @Published public private(set) var entries: [LogEntry] = []
     @Published public private(set) var isLoading = false
+    @Published private(set) var clearFailed = false
+    @Published private(set) var loadFailed = false
 
     /// Client-side filters. `levelFilter` nil = All; it can never drop below the build floor because
     /// nothing below the floor was ever written (feature-16 floors at the INSERT).
@@ -81,25 +83,35 @@ public final class LogsViewModel: ObservableObject {
 
     func load() { scheduleReload() }
 
-    /// Schedule a reload off the current event loop. Both the isLoading flip and the fetch must land
-    /// AFTER the table finishes its event: load()/clear()/dispatch() all fire from inside a List row or
-    /// button action (the NSTableView delegate), so a synchronous `isLoading = true` swaps the content
-    /// mid-event -> "reentrant operation in NSTableView delegate". `before` runs between the flag flip
-    /// and the fetch (clear() empties the store there). loadTask is assigned synchronously, so
-    /// callers/tests can still `await loadTask?.value`.
-    private func scheduleReload(before: @escaping () async -> Void = {}) {
+    // Defer published mutations until the NSTableView event finishes and serialize read-back after clear.
+    private func scheduleReload(clearing: Bool = false) {
+        let pending = loadTask
         loadTask = Task { [weak self] in
-            self?.isLoading = true
-            await before()
-            await self?.fetch()
+            await pending?.value
+            guard let self, !Task.isCancelled else { return }
+            isLoading = true
+            defer { self.isLoading = false }
+            let previousIDs = clearing ? Set(entries.map(\.id)) : []
+            if clearing {
+                do {
+                    try await store.clearAll()
+                    entries = []
+                    clearFailed = false
+                } catch {
+                    clearFailed = true
+                }
+            }
+            do {
+                let rows = try await store.readRecent(limit: policy.maxEntries, source: nil, minLevel: nil)
+                guard !Task.isCancelled else { return }
+                // Legacy nonthrowing readers can leave old entries behind. New activity is valid.
+                if clearing && rows.contains(where: { previousIDs.contains($0.id) }) { clearFailed = true }
+                entries = rows
+                loadFailed = false
+            } catch {
+                loadFailed = true
+            }
         }
-    }
-
-    private func fetch() async {
-        let rows = await store.recent(limit: policy.maxEntries, source: nil, minLevel: nil)
-        guard !Task.isCancelled else { return }
-        entries = rows
-        isLoading = false
     }
 
     /// The filtered + grouped feed the view renders, newest-first.
@@ -119,10 +131,9 @@ public final class LogsViewModel: ObservableObject {
 
     /// Clear all (no undo): empty the store, then reload to the now-empty feed.
     public func clear() {
-        scheduleReload { [weak self] in await self?.store.clear() }
+        scheduleReload(clearing: true)
     }
 
-    /// Export... the metadata-only JSON. The store builds it; the view writes it to the chosen URL.
     public func exportData() async -> Data { await store.export() }
 
     /// Dispatch a still-live notice's action from the Logs, then reload so the thread reflects the

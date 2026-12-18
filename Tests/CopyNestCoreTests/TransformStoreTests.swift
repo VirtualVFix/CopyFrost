@@ -69,7 +69,11 @@ final class TransformStoreTests: XCTestCase {
         var enabled = imported
         enabled.enabled = true
         let withEnabled = TransformConfig(userScripts: [enabled]).availableTransforms()
-        XCTAssertTrue(withEnabled.contains { $0.id == enabled.transformID }, "an enabled script becomes available")
+        #if DEBUG
+        XCTAssertTrue(withEnabled.contains { $0.id == enabled.transformID })
+        #else
+        XCTAssertFalse(withEnabled.contains { $0.id == enabled.transformID })
+        #endif
     }
 
     // 4. A rule resolves to the mapped transform for a matching bundle id; an unmapped bundle
@@ -106,8 +110,11 @@ final class TransformStoreTests: XCTestCase {
         var enabled = script
         enabled.enabled = true
         let live = TransformConfig(userScripts: [enabled], rulesByBundleID: ["com.example.app": enabled.transformID])
-        XCTAssertEqual(live.autoTransform(forBundleID: "com.example.app")?.id, enabled.transformID,
-                       "enabling the script lets its rule fire")
+        #if DEBUG
+        XCTAssertEqual(live.autoTransform(forBundleID: "com.example.app")?.id, enabled.transformID)
+        #else
+        XCTAssertNil(live.autoTransform(forBundleID: "com.example.app"))
+        #endif
     }
 
     // 6. resolve(explicit:bundleID:) precedence (the rule the paste path runs): an explicit pick

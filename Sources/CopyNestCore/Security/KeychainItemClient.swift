@@ -89,11 +89,7 @@ func isDataProtectionUnreachable(_ status: OSStatus) -> Bool {
     status == errSecMissingEntitlement
 }
 
-/// Thin real `SecItem*` wrapper, the only file in the module that spells
-/// `kSecUseDataProtectionKeychain`. Presence checks request no attributes/data (metadata only); the
-/// real DP keychain deterministically fails every call with `errSecMissingEntitlement` from an
-/// unsigned process (reads included), which `KeychainItemEngine` recognises via
-/// `isDataProtectionUnreachable`.
+/// Force a domain for each operation, including cleanup during migration.
 public struct SystemKeychainItemClient: KeychainItemClient {
     public init() {}
 
@@ -146,9 +142,7 @@ public struct SystemKeychainItemClient: KeychainItemClient {
             kSecAttrService as String: coords.service,
             kSecAttrAccount as String: coords.account
         ]
-        if domain == .dataProtection {
-            query[kSecUseDataProtectionKeychain as String] = true
-        }
+        query[kSecUseDataProtectionKeychain as String] = domain == .dataProtection
         return query
     }
 }

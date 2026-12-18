@@ -11,6 +11,7 @@ import XCTest
 // itself when the app is not installed (a default-list app the user never had). The real lookup is
 // NSWorkspace, which a unit test can't drive, so the lookup is injectable; here we feed a lookup
 // that returns nil to pin the fallback. Metadata only; the helper never touches clipboard content.
+@MainActor
 final class CaptureTabAppNameTests: XCTestCase {
 
     // Unknown bundle id (lookup returns nil) -> the bundle id is shown verbatim, unchanged.

@@ -12,6 +12,7 @@ public struct HistoryPanelView: View {
     @ObservedObject var viewModel: HistoryPanelViewModel
     @State private var showViewOptions = false
     @State private var keyMonitor: Any?
+    @FocusState private var searchFocused: Bool
     /// The selected row's on-screen frame, fed by SelectedRowFrameKey, used only to
     /// place the ⌘. NSMenu. nil when no row is selected or the selected row is
     /// scrolled out of the lazy list; the presenter falls back to a header-relative point.
@@ -29,7 +30,7 @@ public struct HistoryPanelView: View {
         Group {
             if viewModel.isLocked {
                 LockView(viewModel: viewModel)
-                    .frame(width: fullLayoutSize.width, height: fullLayoutSize.height)
+                    .frame(maxWidth: fullLayoutSize.width, maxHeight: fullLayoutSize.height)
                     .background(.regularMaterial)
             } else {
                 switch viewModel.displayMode {
@@ -54,21 +55,25 @@ public struct HistoryPanelView: View {
             if viewModel.isMaskedForRecording {
                 MaskedRecordingBanner()
             }
-            // ui-18: one banner per LISTED notice (Active ∪ Snoozed). A body tap opens the popover
-            // focused on it; each banner's actions act on its own notice (per-notice dispatch).
-            ForEach(viewModel.listedNotices) { notice in
-                NoticeBanner(
-                    notice: notice,
-                    density: .compact,
-                    onOpen: { [weak viewModel] in viewModel?.onNoticeOpen?(notice) },
-                    onAction: { [weak viewModel] action, _ in viewModel?.onNoticeAction?(action, notice) }
-                )
+            if !viewModel.listedNotices.isEmpty {
+                BoundedScrollView(maximumHeight: 128) {
+                    VStack(spacing: 4) {
+                        ForEach(viewModel.listedNotices) { notice in
+                            NoticeBanner(
+                                notice: notice,
+                                onOpen: { [weak viewModel] in viewModel?.onNoticeOpen?(notice) },
+                                onAction: { [weak viewModel] action, _ in viewModel?.onNoticeAction?(action, notice) }
+                            )
+                        }
+                    }
+                }
             }
             listArea
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
             Divider()
             footer
         }
-        .frame(width: fullLayoutSize.width, height: fullLayoutSize.height)
+        .frame(maxWidth: fullLayoutSize.width, maxHeight: fullLayoutSize.height)
         .background(.regularMaterial)
     }
 
@@ -84,12 +89,15 @@ public struct HistoryPanelView: View {
     /// Pane on: the list and the detail pane side by side. Pane off: the list alone (the
     /// peek renders inline inside `rowList`).
     @ViewBuilder private var listArea: some View {
-        if paneOn {
+        if viewModel.rows.isEmpty {
+            emptyState
+        } else if paneOn {
             HStack(spacing: 0) {
                 rowList
                 Divider()
                 DetailPaneView(
                     detail: viewModel.detail,
+                    row: selectedRow,
                     isMaskedForRecording: viewModel.isMaskedForRecording,
                     revealedText: viewModel.detail.flatMap { viewModel.revealedContent[$0.id] },
                     fragments: viewModel.detailMaskFragments
@@ -100,107 +108,102 @@ public struct HistoryPanelView: View {
         }
     }
 
-    /// Local key monitor for the panel's own key events. ↩ pastes the selected row,
-    /// ⌥↩ pastes it as plain text. Scoped to `PanelWindow` so it never fires for the
-    /// Settings window, and installed once (guarded) for the panel's lifetime.
-    /// ui-02 extends this with the ⌘1-9 / bare-1-9 quick-number keys.
+    @ViewBuilder private var emptyState: some View {
+        switch viewModel.loadState {
+        case .loading:
+            ProgressView("Loading history…")
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+        case .failed:
+            ContentUnavailableView {
+                Label("Couldn’t load history", systemImage: "exclamationmark.triangle")
+            } actions: {
+                Button("Try again") { Task { await viewModel.reload() } }
+            }
+        case .loaded:
+            if viewModel.activeFilter != .all || !viewModel.searchText.isEmpty {
+                ContentUnavailableView {
+                    Label("No matching items", systemImage: "magnifyingglass")
+                } actions: {
+                    Button("Clear search and filters") {
+                        viewModel.searchText = ""
+                        viewModel.activeFilter = .all
+                        searchFocused = true
+                    }
+                    .accessibilityIdentifier("history.resetSearch")
+                }
+            } else {
+                ContentUnavailableView("No history yet", systemImage: "doc.on.clipboard",
+                                       description: Text("New copies appear here when capture is enabled."))
+            }
+        }
+    }
+
     private func installKeyMonitor() {
         guard keyMonitor == nil else { return }
         keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
-            guard event.window is PanelWindow else { return event }
-            // Read the Sendable primitives off the event before hopping isolation; the
-            // non-Sendable NSEvent itself never crosses the MainActor boundary.
+            guard let window = event.window as? PanelWindow else { return event }
+            let key = event.keyCode
             let flags = event.modifierFlags
-            let isOption = flags.contains(.option)
-
-            // While locked the panel shows only LockView (no list, no text field): ⎋
-            // closes, ↩ retries the unlock, every other key is inert so nothing reaches
-            // the paste/peek handlers behind the lock screen.
-            let locked = MainActor.assumeIsolated { viewModel.isLocked }
-            if locked {
-                if event.keyCode == 53 { MainActor.assumeIsolated { viewModel.close() }; return nil }
-                if event.keyCode == 36 { MainActor.assumeIsolated { viewModel.requestUnlock() }; return nil }
-                return event
-            }
-
-            if event.keyCode == 53 { // Escape -> close the panel (advertised in Settings)
-                MainActor.assumeIsolated { viewModel.close() }
-                return nil
-            }
-
-            // ⌥⌘↩ -> paste the selected row with the last-used transform (feature-06). Placed
-            // BEFORE the bare Return handler so ⌥⌘↩ is not read as a plain ⌥↩ plain-text paste.
-            // No-ops when there is no last transform this session.
-            if event.keyCode == 36, flags.contains(.command), flags.contains(.option) {
-                MainActor.assumeIsolated {
-                    guard let last = viewModel.lastTransformID else { return }
-                    viewModel.pasteSelected(asPlainText: false, transform: last)
-                }
-                return nil
-            }
-
-            if event.keyCode == 36 { // Return -> paste selected; ⌥↩ -> plain text
-                MainActor.assumeIsolated { viewModel.pasteSelected(asPlainText: isOption) }
-                return nil
-            }
-
-            // ⌘R reveals (or re-hides) the selected secret-shaped row, gated like the
-            // inline eye. Placed before the digit handling so it never reads as a paste.
-            if flags.contains(.command), event.charactersIgnoringModifiers == "r" {
-                MainActor.assumeIsolated { viewModel.toggleReveal(rowID: viewModel.selectedID) }
-                return nil
-            }
-
-            // ⌘. opens the action menu for the selected row (the keyboard mirror of ⌃click).
-            // Sits in the unlocked section so the locked branch's pass-through keeps the
-            // menu unreachable while locked.
-            if flags.contains(.command), event.charactersIgnoringModifiers == "." {
-                let window = event.window
-                MainActor.assumeIsolated { presentActionMenu(in: window) }
-                return nil
-            }
-
-            // Arrow navigation, axis matched to the layout: ↑/↓ in the full list, ←/→ in the
-            // quick strip (ArrowNavigation maps the keycode per mode; nil = not our axis).
-            let navigated = MainActor.assumeIsolated { () -> Bool in
-                guard let offset = ArrowNavigation.selectionOffset(keyCode: event.keyCode, mode: viewModel.displayMode)
-                else { return false }
-                viewModel.moveSelection(by: offset)
+            let characters = event.charactersIgnoringModifiers
+            let handled = MainActor.assumeIsolated {
+                let editor = window.firstResponder as? NSTextView
+                guard editor?.hasMarkedText() != true,
+                      let command = PanelKeyCommand.resolve(
+                        key: key, characters: characters, flags: flags, mode: viewModel.displayMode,
+                        editing: editor != nil || searchFocused, locked: viewModel.isLocked
+                      ) else { return false }
+                perform(command, in: window)
                 return true
             }
-            if navigated { return nil }
+            return handled ? nil : event
+        }
+    }
 
-            if event.keyCode == 49 { // Space -> peek; never steals a space mid-search
-                let handled = MainActor.assumeIsolated { () -> Bool in
-                    guard viewModel.displayMode == .full, viewModel.searchText.isEmpty
-                    else { return false }                  // typing a query: Space types a space
-                    viewModel.togglePeek()                 // no-ops when the pane is on
-                    return true
-                }
-                if handled { return nil }
-            }
+    private var selectedRow: HistoryRow? {
+        guard let id = viewModel.selectedID else { return nil }
+        return viewModel.rows.first { $0.id == id }
+    }
 
-            // Quick numbers: ⌘1-9 always; bare 1-9 only when search is empty (so a digit
-            // can still start a search). Both paste the Nth visible row.
-            if let digit = event.charactersIgnoringModifiers.flatMap({ Int($0) }), (1...9).contains(digit) {
-                let isCommand = flags.contains(.command)
-                let bare = flags.intersection([.command, .option, .control, .shift]).isEmpty
-                let handled = MainActor.assumeIsolated { () -> Bool in
-                    if isCommand {
-                        viewModel.pasteRow(at: digit - 1, asPlainText: isOption)
-                        return true
-                    }
-                    if bare && viewModel.searchText.isEmpty {
-                        // Bare digit carries no modifier, so always a full-format paste
-                        // (the plain-text variant is ⌥⌘-digit, handled above).
-                        viewModel.pasteRow(at: digit - 1, asPlainText: false)
-                        return true
-                    }
-                    return false
-                }
-                if handled { return nil }
+    private func perform(_ command: PanelKeyCommand, in window: NSWindow) {
+        switch command {
+        case .close, .unlock, .search: break
+        default: guard viewModel.hasCurrentResults else { return }
+        }
+        switch command {
+        case .close: viewModel.close()
+        case .unlock: viewModel.requestUnlock()
+        case .search:
+            if viewModel.displayMode == .strip {
+                viewModel.expandToFull()
+                DispatchQueue.main.async { searchFocused = true }
+            } else {
+                searchFocused = true
             }
-            return event
+        case .navigate(let offset): viewModel.moveSelection(by: offset)
+        case .actions: presentActionMenu(in: window)
+        case .peek: viewModel.togglePeek()
+        case .pin:
+            if let row = selectedRow { viewModel.togglePin(rowID: row.id) }
+        case .delete:
+            if let row = selectedRow { viewModel.delete(rowID: row.id) }
+        case .reveal:
+            if let row = selectedRow, row.isProtected, row.hasPlainText {
+                viewModel.toggleReveal(rowID: row.id)
+            }
+        case .repeatTransform:
+            guard let row = selectedRow, row.canTransformText, let last = viewModel.lastTransformID,
+                  viewModel.availableTransforms.contains(where: { $0.id == last }) else { return }
+            viewModel.pasteSelected(asPlainText: false, transform: last)
+        case .paste(let index, let plain):
+            let target: HistoryRow?
+            if let index {
+                guard viewModel.rows.indices.contains(index) else { return }
+                target = viewModel.rows[index]
+            } else {
+                target = selectedRow
+            }
+            guard let row = target, !row.unreadable, !plain || row.hasPlainText else { return }
+            viewModel.pasteRow(id: row.id, asPlainText: plain)
         }
     }
 
@@ -218,13 +221,15 @@ public struct HistoryPanelView: View {
         guard let window,
               !viewModel.isLocked,
               viewModel.displayMode == .full,
-              let id = viewModel.selectedID,
-              let row = viewModel.rows.first(where: { $0.id == id })
+              let id = viewModel.selectedID
         else { return }
-        let sections = RowMenuModel.sections(for: row, isLocked: viewModel.isLocked,
-                                             transforms: viewModel.availableTransforms)
         let frame = selectedRowFrame
         DispatchQueue.main.async { [viewModel] in
+            guard window.isVisible, !viewModel.isLocked, viewModel.selectedID == id,
+                  let row = viewModel.rows.first(where: { $0.id == id }) else { return }
+            let sections = RowMenuModel.sections(for: row, isLocked: viewModel.isLocked,
+                                                 transforms: viewModel.availableTransforms,
+                                                 isMasked: viewModel.isMaskedForRecording)
             RowMenuPresenter.popUp(sections: sections, at: frame, in: window) { action in
                 viewModel.performMenuAction(action, rowID: id)
             }
@@ -238,9 +243,19 @@ public struct HistoryPanelView: View {
             TextField("Search history…", text: $viewModel.searchText)
                 .textFieldStyle(.plain)
                 .font(.system(size: 14))
-            Text("⌥⌘V")
-                .font(.system(size: 11, weight: .medium, design: .monospaced))
-                .foregroundStyle(.tertiary)
+                .focused($searchFocused)
+                .accessibilityLabel("Search history")
+                .accessibilityIdentifier("history.search")
+            if !viewModel.searchText.isEmpty {
+                Button {
+                    viewModel.searchText = ""
+                    searchFocused = true
+                } label: {
+                    Image(systemName: "xmark.circle.fill")
+                }
+                .buttonStyle(.borderless)
+                .accessibilityLabel("Clear search")
+            }
             viewOptionsButton
             closeButton
         }
@@ -254,6 +269,7 @@ public struct HistoryPanelView: View {
         }
         .buttonStyle(.borderless)
         .help("View options")
+        .accessibilityLabel("View options")
         .popover(isPresented: $showViewOptions, arrowEdge: .top) {
             viewOptionsPopover
         }
@@ -264,6 +280,7 @@ public struct HistoryPanelView: View {
             Image(systemName: "xmark")
         }
         .buttonStyle(.borderless)
+        .accessibilityLabel("Close history")
     }
 
     /// Same controls as the Settings View tab, writing through the view model so a
@@ -276,10 +293,16 @@ public struct HistoryPanelView: View {
         .frame(width: 280)
     }
 
+    private var visibleFilters: [CategoryFilter] {
+        CategoryFilter.allCases.filter { filter in
+            filter != .code || viewModel.activeFilter == filter || viewModel.count(for: filter) > 0
+        }
+    }
+
     private var categoryPills: some View {
         ScrollView(.horizontal, showsIndicators: false) {
             HStack(spacing: 6) {
-                ForEach(CategoryFilter.allCases) { filter in
+                ForEach(visibleFilters) { filter in
                     CategoryPill(
                         filter: filter,
                         isSelected: viewModel.activeFilter == filter,
@@ -311,6 +334,7 @@ public struct HistoryPanelView: View {
                             inlineActions: viewModel.settings.inlineActions,
                             revealedText: viewModel.revealedContent[row.id],
                             fragments: viewModel.rowMaskFragments(row),
+                            onSelectRow: { viewModel.select(row.id) },
                             onPasteRow: { viewModel.pasteRow(id: row.id, asPlainText: false) },
                             onPinRow: { viewModel.togglePin(rowID: row.id) },
                             onMoveToSecureRow: { viewModel.moveToSecure(rowID: row.id) },
@@ -324,7 +348,8 @@ public struct HistoryPanelView: View {
                             // the paste-on-select + preview-off corner (ui-05 makes it
                             // reachable). The inline buttons consume their own hits, so this
                             // never fires for a Paste/Pin/Delete press.
-                            viewModel.tapAction() == .paste
+                            searchFocused = false
+                            viewModel.tapAction() == .paste && !row.unreadable
                                 ? viewModel.pasteRow(id: row.id, asPlainText: false)
                                 : viewModel.select(row.id)
                         }
@@ -349,6 +374,7 @@ public struct HistoryPanelView: View {
                         if viewModel.peekedID == row.id, viewModel.detail?.id == row.id {
                             DetailPaneView(
                                 detail: viewModel.detail,
+                                row: row,
                                 isMaskedForRecording: viewModel.isMaskedForRecording,
                                 fixedPaneWidth: false,
                                 revealedText: viewModel.detail.flatMap { viewModel.revealedContent[$0.id] },
@@ -359,6 +385,10 @@ public struct HistoryPanelView: View {
                             Divider()
                         }
                     }
+                    if viewModel.hasMoreRows {
+                        Button("Load more") { viewModel.loadMore() }
+                            .padding(8)
+                    }
                 }
             }
             .onChange(of: viewModel.selectedID) { _, id in
@@ -368,24 +398,70 @@ public struct HistoryPanelView: View {
         }
     }
 
-    // One-line footer (ui-02 minimal chrome): ↩ paste and ⌥↩ paste-as-text are now
-    // discoverable from the row hints, so the footer keeps just the count, the ⌘.
-    // actions affordance (wired in ui-07), the accessibility nudge, and sync status.
     private var footer: some View {
         HStack(spacing: 10) {
-            Text("\(viewModel.rows.count) items · \(viewModel.totalBytesPretty)")
-            Text("⌘. actions").foregroundStyle(.tertiary)
-            Spacer()
+            if viewModel.loadState == .loaded {
+                Text(itemCountLabel(viewModel.count(for: viewModel.activeFilter)))
+            }
+            if let row = selectedRow {
+                if !row.unreadable {
+                    Text("↩ Paste")
+                    if row.hasPlainText { Text("⌥↩ Plain text") }
+                }
+                Text("⌘. Actions")
+            }
+            Spacer(minLength: 0)
             if viewModel.showsAccessibilityHint {
                 Text("Enable one-key paste in Settings")
                     .foregroundStyle(.orange)
             }
-            Text(viewModel.cloudStatusText)
         }
         .font(.system(size: 11))
         .foregroundStyle(.secondary)
         .padding(.horizontal, 14)
         .padding(.vertical, 6)
+    }
+}
+
+enum PanelKeyCommand: Equatable {
+    case close, unlock, search, actions, peek, pin, delete, reveal, repeatTransform
+    case navigate(Int)
+    case paste(index: Int?, plain: Bool)
+
+    static func resolve(key: UInt16, characters: String?, flags: NSEvent.ModifierFlags,
+                        mode: PanelDisplayMode, editing: Bool, locked: Bool) -> Self? {
+        let modifiers = flags.intersection([.command, .option, .shift, .control])
+        if key == 53, modifiers.isEmpty { return .close }
+        let enter = key == 36 || key == 76
+        if locked { return enter && modifiers.isEmpty ? .unlock : nil }
+        if enter {
+            if modifiers == [.option, .command] { return .repeatTransform }
+            if modifiers.isEmpty || modifiers == .option {
+                return .paste(index: nil, plain: modifiers == .option)
+            }
+            return nil
+        }
+        if modifiers == .command {
+            switch characters?.lowercased() {
+            case "f": return .search
+            case "p": return .pin
+            case "r": return .reveal
+            case "." where mode == .full: return .actions
+            default: break
+            }
+        }
+        if modifiers.isEmpty {
+            if let offset = ArrowNavigation.selectionOffset(keyCode: key, mode: mode) {
+                return .navigate(offset)
+            }
+            guard !editing else { return nil }
+            if key == 51 || key == 117 { return .delete }
+            if key == 49, mode == .full { return .peek }
+        }
+        guard modifiers == .command || modifiers == [.option, .command] ||
+              (mode == .strip && modifiers.isEmpty && !editing),
+              let digit = characters.flatMap({ Int($0) }), (1...9).contains(digit) else { return nil }
+        return .paste(index: digit - 1, plain: modifiers.contains(.option))
     }
 }
 
@@ -404,7 +480,7 @@ private struct MaskedRecordingBanner: View {
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "exclamationmark.triangle.fill")
-            Text("Recording detected. Contents hidden.")
+            Text("Possible recording detected. Previews hidden.")
                 .font(.system(size: 12, weight: .medium))
             Spacer()
         }

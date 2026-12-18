@@ -6,6 +6,7 @@
 import XCTest
 import CryptoKit
 import GRDB
+import os
 @testable import CopyNestCore
 
 /// Shared harness for tests that drive a real `ClipStore` + `HistoryQuery` over an
@@ -64,13 +65,31 @@ class ClipStoreTestCase: XCTestCase {
         return item.id
     }
 
+    // Exercise revocation before queueing, at transaction entry and after the write before commit.
+    static func validForChecks(_ count: Int) -> @Sendable () -> Bool {
+        let remaining = OSAllocatedUnfairLock(initialState: count)
+        return {
+            remaining.withLock { checks in
+                guard checks > 0 else { return false }
+                checks -= 1
+                return true
+            }
+        }
+    }
+
     static func randomHash() -> Data {
         Data((0..<32).map { _ in UInt8.random(in: .min ... .max) })
     }
 
-    /// Reads `mask_head`/`mask_tail` straight off the row, bypassing `HistoryQuery`'s decrypt
-    /// path -- the fragments are stored plaintext metadata, not part of the encrypted payload.
-    /// Shared by every suite that pins fragment at-rest state (mask lifecycle, launch reconcile).
+    func storedMaskFragments(for id: UUID) async throws -> (head: String?, tail: String?) {
+        let box = try XCTUnwrap(crypto)
+        let stored = try await rawMaskColumns(for: id)
+        return (
+            StoredPolicy.open(stored.head, id: id.uuidString, side: "head", crypto: box),
+            StoredPolicy.open(stored.tail, id: id.uuidString, side: "tail", crypto: box)
+        )
+    }
+
     func rawMaskColumns(for id: UUID) async throws -> (head: String?, tail: String?) {
         try await store.dbQueue.read { db in
             let row = try Row.fetchOne(db, sql: "SELECT mask_head, mask_tail FROM items WHERE id = ?", arguments: [id.uuidString])!

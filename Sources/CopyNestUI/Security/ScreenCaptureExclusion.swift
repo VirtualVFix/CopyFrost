@@ -17,7 +17,7 @@ public enum ScreenCaptureExclusion {
         ScreenCapturePolicy.allowsCaptureOfProtectedWindows ? .readOnly : .none
     }
 
-    public static func apply(to window: NSWindow) {
+    @MainActor public static func apply(to window: NSWindow) {
         window.sharingType = sharingType
     }
 }

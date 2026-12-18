@@ -29,6 +29,15 @@ final class ScreenRecordingDetectorTests: XCTestCase {
         XCTAssertFalse(ScreenRecordingDetector.detect(windows: windows))
     }
 
+    func testRecorderNameMustBeAnEntireOwnerName() {
+        for owner in ["Obsidian", "Bloomberg", "Looming deadlines"] {
+            let windows = [[ownerKey: owner, sharingKey: nonNoneSharing] as [String: Any]]
+            XCTAssertFalse(ScreenRecordingDetector.detect(windows: windows))
+        }
+        let windows = [[ownerKey: "obs studio", sharingKey: nonNoneSharing] as [String: Any]]
+        XCTAssertTrue(ScreenRecordingDetector.detect(windows: windows))
+    }
+
     func testHintOwnerWithNoneSharingNotDetected() {
         // Locks the AND: a recorder-named owner that is not sharing must not trip.
         let windows = [[ownerKey: "OBS", sharingKey: noneSharing] as [String: Any]]

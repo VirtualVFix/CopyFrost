@@ -41,6 +41,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var logStore: LogStore?
     private var appLog: AppLog?
     private var historyQuery: HistoryQuery?
+    private var historyRevision: HistoryRevision?
     private var searchIndex: SearchIndex?
     private var panel: PanelWindow?
     private var panelVM: HistoryPanelViewModel?
@@ -58,7 +59,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// Mirrors the center's current notice (permission outranks advisory) into the panel VM
     /// and re-badges the menu bar, like recordingMaskObserver.
     private var noticeObserver: AnyCancellable?
-    private var paused: Bool = false
+    private let session = HistorySession()
+    private var captureTransition: Task<Void, Never>?
+    private var settingsAuthorization: Task<Void, Never>?
+    private var menuRefresh: Task<Void, Never>?
+    private var delivery: Task<Void, Never>?
+    private var popoverDelivery: Task<Void, Never>?
+    private var indexBuild: Task<Void, Never>?
+    private var expiryTimer: Task<Void, Never>?
+    private var startupItem: NSStatusItem?
+    private var hidingForDelivery = false
     /// Tracks the last recording state we logged, so the mask observer logs only real flips
     /// (feature-16), not the @Published replay on panel build.
     private var lastLoggedRecordingState: Bool = false
@@ -89,16 +99,51 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var acknowledgementsCloseObserver: NSObjectProtocol?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
-        NSApp.setActivationPolicy(.accessory) // LSUIElement equivalent.
+        NSApp.setActivationPolicy(.accessory)
+        retryStartup()
+    }
 
+    @objc private func retryStartup() {
         do {
             try bootstrap()
+            if let startupItem { NSStatusBar.system.removeStatusItem(startupItem) }
+            startupItem = nil
         } catch {
-            NSApp.presentError(error)
+            // Leave retry and quit reachable even when the key or store cannot be opened.
+            let item = startupItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+            startupItem = item
+            item.button?.title = "CopyNest ⚠"
+            let menu = NSMenu()
+            menu.addItem(withTitle: "History unavailable. Capture stopped.", action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: "Check Keychain access and the installed app.", action: nil, keyEquivalent: "")
+            menu.addItem(.separator())
+            menu.addItem(withTitle: "Retry", action: #selector(retryStartup), keyEquivalent: "r").target = self
+            menu.addItem(withTitle: "Quit CopyNest", action: #selector(NSApplication.terminate(_:)),
+                         keyEquivalent: "q").target = NSApp
+            item.menu = menu
+            Self.log.error("History startup failed: \(String(describing: type(of: error)), privacy: .public)")
         }
     }
 
-    func update(settings: AppSettings) {
+    func update(settings proposed: AppSettings) {
+        settingsAuthorization?.cancel()
+        let current = settings
+        guard proposed.weakensProtection(from: current) else {
+            apply(settings: proposed)
+            return
+        }
+        panelVM?.settings = current
+        guard !session.isLocked else { openPanel(); return }
+        let ticket = session.generation
+        settingsAuthorization = Task { [weak self] in
+            guard await SystemAuthGate().authenticate(reason: "change your clipboard protection"),
+                  let self, self.session.permitsDelivery(ticket), self.settings == current else { return }
+            self.apply(settings: proposed)
+        }
+    }
+
+    private func apply(settings: AppSettings) {
+
         let previous = self.settings
         let previousLaunchAtLogin = previous.launchAtLogin
         self.settings = settings
@@ -112,8 +157,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // popover change harmlessly). Setting it directly, not via setSettings, so
         // this push doesn't loop back through onSettingsChange.
         panelVM?.settings = settings
-        Task { await poller?.updateSettings(settings) }
-        Task { await screenshotWatcher?.updateSettings(settings) }
+        if settings.requireTouchIDOnOpen != previous.requireTouchIDOnOpen ||
+            settings.requireTouchIDForCredentials != previous.requireTouchIDForCredentials ||
+            settings.secretMaskStyle != previous.secretMaskStyle ||
+            settings.autoPasteEnabled != previous.autoPasteEnabled {
+            session.invalidate()
+            cancelDelivery()
+            if settings.requireTouchIDOnOpen && !previous.requireTouchIDOnOpen {
+                lockNow()
+            }
+        }
+        if previous.maskWhileRecording != settings.maskWhileRecording {
+            if !settings.maskWhileRecording {
+                recordingDetector?.stop()
+                panelVM?.isMaskedForRecording = false
+            } else if panel?.isVisible == true || menuBar?.isPopoverShown == true {
+                attemptStartRecordingDetector()
+            }
+        }
+        refreshMenuBarCount()
         // Only touch the OS login item when the flag actually changed; this method
         // fires on every settings write. reconcile is idempotent regardless.
         if settings.launchAtLogin != previousLaunchAtLogin {
@@ -125,23 +187,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if previous.maskWhileRecording && !settings.maskWhileRecording {
             resolvePermissionNotice(.screenRecordingNeeded, log: "Recording mask off; screen-recording notice cleared")
         }
-        // fix-10 review finding 2 (F3 generalizes it): requireTouchIDOnOpen feeds popoverIsLocked's
-        // predicate directly, and secretMaskStyle feeds the popover's own row rendering the same
-        // way. Toggling either without re-feeding would leave a stale popover model (pre-toggle
-        // plaintext previews, an unlit badge, or bullets drawn in the OLD style) sitting until the
-        // next capture or popover open.
-        if previous.requireTouchIDOnOpen != settings.requireTouchIDOnOpen
-            || previous.secretMaskStyle != settings.secretMaskStyle {
-            refreshMenuBarCount()
-        }
-        // feature-17 R4 / F2a: the coordinator update and any style-change purge are sequenced into
-        // ONE ordered flow (SecretMaskPolicy.applyStyleChange) instead of two independent
-        // fire-and-forget tasks -- a purge that raced ahead of the coordinator actually seeing the
-        // new style could otherwise let a stale in-flight capture re-store fragments under the old
-        // style AFTER the purge ran. A partial-to-partial or hideAll -> partial change purges
-        // nothing (R3.5/R4.3-4); only a partial -> hideAll transition does.
-        Task { [weak self] in
+        scheduleCaptureTransition(rebaseline: settings.changesCapturePolicy(from: previous)) { [weak self] in
             guard let self else { return }
+
             let outcome = await SecretMaskPolicy.applyStyleChange(
                 old: previous.secretMaskStyle,
                 new: settings.secretMaskStyle,
@@ -178,7 +226,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// (the panel-open path, attemptStartRecordingDetector, starts it normally otherwise). Idempotent.
     private func resolveScreenRecordingGranted(log: String) {
         resolvePermissionNotice(.screenRecordingNeeded, log: log)
-        if panel?.isVisible == true { recordingDetector?.start() }
+        if settings.maskWhileRecording && (panel?.isVisible == true || menuBar?.isPopoverShown == true) { recordingDetector?.start() }
     }
 
     private func bootstrap() throws {
@@ -203,9 +251,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // Load the transforms config and build the engine (feature-06). Default is empty: no
         // user scripts and no rules, so JS never runs until a user adds and enables a script.
         transformConfig = transformStore.load()
-        transformEngine = TransformEngine(userScripts: transformConfig.userScripts)
+        transformEngine = TransformEngine()
 
-        let keyStore = MasterKeyStoreFactory.make()
+        let dbURL = try Self.databaseDirectory().appendingPathComponent("clipboard.sqlite")
+        let requiresKey = try HistoryOpening.requiresExistingKey(at: dbURL)
+        let keyStore = MasterKeyStoreFactory.make(requiresExistingKey: requiresKey)
         Self.log.info("key store: \(String(describing: type(of: keyStore)), privacy: .public)")
         // fix-21 C3/F6: loadOrCreateReporting(), not the plain loadOrCreate(), so the launch log
         // line below can be truthful about what actually unwrapped the key (the type-check it
@@ -213,17 +263,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // provenance). The report also carries the DP-migration-deferred events.
         let keyReport = try keyStore.loadOrCreateReporting()
         let crypto = CryptoBox(key: keyReport.key, keyID: keyReport.keyID)
+        let store = try ClipStore(databasePath: dbURL.path, crypto: crypto)
         self.crypto = crypto
 
-        let dbDir = try Self.databaseDirectory()
-        let dbPath = dbDir.appendingPathComponent("clipboard.sqlite").path
-
-        let store = try ClipStore(databasePath: dbPath, crypto: crypto)
         self.store = store
         // Share the store's configured queue so HistoryQuery sees the same prepareDatabase
         // (and, once enabled, the SQLCipher key) as writers.
         self.dbQueue = store.dbQueue
         // One query instance, reused by the panel and the paste path (same dbQueue + crypto).
+        self.historyRevision = HistoryRevision(queue: store.dbQueue)
         self.historyQuery = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
 
         // feature-16: the metadata-only activity log over the shared queue (the v3 app_log table).
@@ -276,7 +324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
         // The in-memory FTS5 search index (feature-03). Built before the coordinator,
         // which writes new captures into it; populated in the background below.
-        let searchIndex = SearchIndex()
+        let searchIndex = SearchIndex(query: historyQuery)
         self.searchIndex = searchIndex
 
         // ui-12: one notice center, created before the coordinator/watcher so their callbacks
@@ -395,6 +443,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             },
             // Every committed capture (fresh insert or dedup-bump, from any path) refreshes the
             // open panel + header count and pulses the icon. Replaces the old count-grew guess.
+            onHistoryCommit: { [weak self] in
+                Task { @MainActor in self?.scheduleExpiry() }
+            },
             onCapture: { [weak self] category in
                 Task { @MainActor in await self?.handleCaptureCommitted(category: category) }
             },
@@ -417,7 +468,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
         let poller = PasteboardPoller(settings: settings)
         self.poller = poller
-        startPolling(poller, coordinator: coordinator)
+
 
         // fix-13 D5: register the self-write with the poller BEFORE the synchronous pasteboard
         // write (onBeforePasteboardWrite -> beginSelfWrite), then confirm its changeCount after
@@ -425,7 +476,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // our own re-place as a duplicate top row.
         self.pasteCoordinator = PasteCoordinator(
             onBeforePasteboardWrite: { [weak poller] in await poller?.beginSelfWrite() },
-            onPasteboardWrite: { [weak poller] count in await poller?.endSelfWrite(count) }
+            onPasteboardWrite: { [weak poller] count in await poller?.endSelfWrite(count) },
+            onPasteboardWriteAborted: { [weak poller] in await poller?.abortSelfWrite() }
         )
         // fix-09 S2: hide the panel just before the synthesized ⌘V. The nonactivating panel
         // holds key focus without activating CopyNest, so a keystroke posted while it is up
@@ -434,17 +486,30 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // The isVisible guard keeps a popover-initiated paste (panel built but hidden) from
         // re-running panelDidHide and re-arming the idle lock for nothing.
         self.pasteCoordinator?.onBeforeKeystroke = { [weak self] in
-            guard let panel = self?.panel, panel.isVisible else { return }
+            guard let self, let panel = self.panel, panel.isVisible else { return }
+            self.hidingForDelivery = true
+            defer { self.hidingForDelivery = false }
             panel.hide()
         }
 
         let recordingDetector = ScreenRecordingDetector()
         self.recordingDetector = recordingDetector
-        // ui-15: do NOT start the detector here. Starting it reads CGWindowList, which can trip the
-        // Screen Recording prompt at launch. The mask only matters while the panel is visible, so the
-        // detector starts on first panel open (attemptStartRecordingDetector), gated by a no-prompt
-        // preflight. The window stays hidden from capture via sharingType = .none regardless
-        // (design.md §6.5 layer 1), so deferring the detector never exposes panel content.
+        // A popover can be the first history surface, before any panel exists.
+        recordingMaskObserver = recordingDetector.$isRecording
+            .removeDuplicates()
+            .sink { [weak self] isRecording in
+                guard let self else { return }
+                self.panelVM?.isMaskedForRecording = self.settings.maskWhileRecording && isRecording
+                guard self.lastLoggedRecordingState != isRecording else { return }
+                self.lastLoggedRecordingState = isRecording
+                if isRecording {
+                    self.cancelDelivery()
+                    self.applyMenuState(count: 0, recent: [])
+                }
+                // @Published emits before the detector has committed the new value.
+                Task { @MainActor [weak self] in self?.refreshMenuBarCount() }
+                self.appLog?.info("security", isRecording ? "Recording mask engaged" : "Recording mask cleared")
+            }
         if settings.maskWhileRecording && !recordingDetector.isScreenRecordingGranted() {
             appLog.info("permissions", "Started dormant: screen recording not granted")
         }
@@ -469,7 +534,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             appLog: appLog
         )
         self.screenshotWatcher = screenshotWatcher
-        Task { await screenshotWatcher.start() }
+        scheduleCaptureTransition(rebaseline: true)
+        NSWorkspace.shared.notificationCenter.addObserver(
+            self, selector: #selector(didWake), name: NSWorkspace.didWakeNotification, object: nil
+        )
+        scheduleExpiry(purgeNow: true)
 
         configureMenuBar()
 
@@ -484,7 +553,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // preview-substring predicate until it lands. Build it at launch only when the
         // panel itself is ungated; with Touch-ID-on-open set, the first build waits for
         // the first successful unlock (nothing decrypts before auth, ux #9).
-        if !settings.requireTouchIDOnOpen { rebuildSearchIndexIfNeeded() }
+        if !settings.requireTouchIDOnOpen && !session.isLocked { rebuildSearchIndexIfNeeded() }
 
         // Seed the menu-bar header with the real count at launch (metadata-only, no decrypt),
         // fixing the "0 items" header against a populated DB. The first feed leaves
@@ -517,8 +586,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// background. The entries provider runs the mask+expiry-gated decrypt loop in
     /// HistoryQuery; the panel searches via the fallback predicate until this lands.
     private func rebuildSearchIndexIfNeeded() {
-        guard let searchIndex, let query = historyQuery else { return }
-        Task(priority: .utility) {
+        guard !session.isLocked, let searchIndex, let query = historyQuery else { return }
+        indexBuild = Task(priority: .utility) {
+            guard !Task.isCancelled else { return }
             await searchIndex.rebuildIfNeeded { try await query.indexableEntries(now: Date()) }
         }
     }
@@ -529,6 +599,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             switch action {
             case .openHistory: self.showOrToggleStrip()
             case .lockNow: self.lockNow(reason: .menu)
+            case .enableCapture: self.enableCapture()
             case .togglePause: self.togglePause()
             case .toggleScreenshotCapture: self.toggleScreenshotCapture()
             case .openSettings: self.openSettings()
@@ -544,13 +615,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // still frontmost, so a one-tap Paste auto-pastes into it, not a stale target. Mirrors
         // the panel's PanelShowPolicy.rememberPasteTarget; rememberActiveApp ignores our own pid.
         //
-        // fix-10 (Decision 3, root cause F4): probe the recording detector FIRST. The detector
-        // only runs while the panel is visible (start on show, stop on hide), so a popover-only
-        // session would otherwise read a stopped detector's stale last-known state. A one-shot
-        // preflight-gated probe is cheap enough to run at every popover open instead of managing
-        // a second lifecycle for a surface that's up for a few seconds.
+        self.menuBar?.onPopoverDidClose = { [weak self] in
+            guard let self, self.panel?.isVisible != true else { return }
+            self.recordingDetector?.stop()
+        }
         self.menuBar?.onPopoverWillShow = { [weak self] in
-            self?.recordingDetector?.probeNow()
+            self?.attemptStartRecordingDetector()
             // fix-11 D9: popover.isShown is still false at this instant (will-show, not shown
             // yet), so the visibility gate needs the override -- without it this very feed would
             // read as "closed" and fetch nothing.
@@ -576,70 +646,49 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private var popoverIsLocked: Bool {
         PopoverLockPolicy.isLocked(
             vmIsLocked: panelVM?.isLocked ?? false,
-            mustAuthenticateOnOpen: mustAuthenticateOnOpen,
+            mustAuthenticateOnOpen: session.isLocked,
             requireTouchIDOnOpen: settings.requireTouchIDOnOpen
         )
     }
 
-    /// Refresh the menu-bar header count + popover model from the current store/VM state. The
-    /// count is the metadata-only HistoryQuery.count (no decrypt); the recent clips are the
-    /// newest VISIBLE rows from the SAME gated recent() read the panel uses (each preview is
-    /// already empty for a secret). Fed on launch, after every capture (via
-    /// handleCaptureCommitted), and on popover-open. The capturing pulse is fired separately by
-    /// the capture-commit hook.
-    ///
-    /// fix-10: `PopoverLockPolicy` is the ONE lock predicate (locked VM, a pending re-auth, or
-    /// requireTouchIDOnOpen itself) -- locked collapses the fetch to `LIMIT 0` (zero decrypts,
-    /// `HistoryQuery.recent` only decrypts a row it actually fetches) and feeds `isLocked: true`,
-    /// so the popover renders its locked placeholder instead of previews (root causes F1, F3).
-    ///
-    /// fix-11 D9: the fetch also collapses to `LIMIT 0` while the popover is CLOSED, so a capture
-    /// landing while nobody is looking at it no longer decrypts previews for a surface nobody can
-    /// see. `popoverOpening` covers the one instant `MenuBarController.isPopoverShown` is still
-    /// false (will-show); every other caller reads the live flag via the default `false`.
     private func refreshMenuBarCount(popoverOpening: Bool = false) {
         guard let query = historyQuery else { return }
+        menuRefresh?.cancel()
         let locked = popoverIsLocked
-        let popoverVisible = popoverOpening || menuBar?.isPopoverShown == true
-        let recentLimit = PopoverLockPolicy.recentFetchLimit(
-            isLocked: locked, popoverVisible: popoverVisible, configured: settings.menuRecentItemCount
+        let visible = popoverOpening || menuBar?.isPopoverShown == true
+        let masking = settings.maskWhileRecording && recordingDetector?.isRecording == true
+        let limit = PopoverLockPolicy.recentFetchLimit(
+            isLocked: locked || masking, popoverVisible: visible, configured: settings.menuRecentItemCount
         )
-        Task { [weak self] in
-            let now = Date()
-            let count = (try? await query.count(now: now)) ?? 0
-            // A 0 limit (locked, or the user hid the menu's recent list) is a cheap SQL
-            // LIMIT 0 -> [], no guard.
-            let recent = (try? await query.recent(limit: recentLimit, now: now)) ?? []
-            guard let self else { return }
-            // fix-10 review finding 1: re-derive at delivery, not just at enqueue -- two feeds can
-            // race (capture-commit vs. panic lockNow), and OR-ing in the live state means a lock
-            // that lands mid-flight always wins over a stale pre-lock delivery.
-            let lockedNow = locked || self.popoverIsLocked
-            // fix-11 review finding 3: re-derive VISIBILITY at delivery too, the same way lock is
-            // re-derived above -- `popoverVisible` (used only to pick `recentLimit` before this
-            // Task started) can go stale if the user closes the popover while the fetch is in
-            // flight; without this re-check a feed that was visible at enqueue would still
-            // deliver decrypted previews into a model nobody can see anymore.
-            let visibleNow = self.menuBar?.isPopoverShown == true
-            self.menuBar?.updateState(
-                itemCount: count,
-                paused: self.paused,
-                syncStatus: self.paused ? "Paused" : "Up to date",
-                isLocked: lockedNow,
-                recentClips: (lockedNow || !visibleNow) ? [] : recent,
-                isMaskedForRecording: self.recordingDetector?.isRecording ?? false,
-                // Bug G: the popover switch reflects whether ANY screenshot capture is active.
-                screenshotCaptureEnabled: self.settings.captureClipboardImages || self.settings.screenshotAutoCaptureEnabled,
-                // feature-17 R7: popover parity with the panel, fed from the live settings same as
-                // screenshotCaptureEnabled above.
-                secretMaskStyle: self.settings.secretMaskStyle,
-                cloudStatusText: self.panelVM?.cloudStatusText ?? "Synced",
-                updateAvailable: self.hasUnseenUpdateNotes,
-                listedNotices: self.noticeCenter?.listed ?? [],   // fallback-menu rows
-                inbox: self.noticeCenter?.inbox ?? [],            // popover Inbox
-                badgeSeverity: self.noticeCenter?.badgeSeverity   // icon badge (Active-only, unchanged)
-            )
+        if locked || masking { applyMenuState(count: 0, recent: []) }
+        menuRefresh = Task { [weak self] in
+            do {
+                let count = try await query.count()
+                guard !Task.isCancelled else { return }
+                let recent = limit == 0 ? [] : try await query.recent(limit: limit)
+                guard let self, !Task.isCancelled else { return }
+                let showPreviews = !self.popoverIsLocked && self.menuBar?.isPopoverShown == true
+                self.applyMenuState(count: count, recent: showPreviews ? recent.filter { $0.isLive(at: Date()) } : [])
+            } catch {
+                guard !Task.isCancelled else { return }
+                self?.applyMenuState(count: 0, recent: [])
+                self?.appLog?.error("history", "Could not refresh the menu")
+            }
         }
+    }
+
+    private func applyMenuState(count: Int, recent: [HistoryRow]) {
+        menuBar?.updateState(
+            itemCount: count, paused: session.paused, captureEnabled: session.captureEnabled,
+            isLocked: popoverIsLocked, recentClips: recent,
+            isMaskedForRecording: settings.maskWhileRecording && recordingDetector?.isRecording == true,
+            captureClipboardImages: settings.captureClipboardImages,
+            screenshotAutoCaptureEnabled: settings.screenshotAutoCaptureEnabled,
+            watchedFolderCount: settings.watchedFolders.count,
+            secretMaskStyle: settings.secretMaskStyle, updateAvailable: hasUnseenUpdateNotes,
+            listedNotices: noticeCenter?.listed ?? [], inbox: noticeCenter?.inbox ?? [],
+            badgeSeverity: noticeCenter?.badgeSeverity
+        )
     }
 
     // MARK: - User notifications (ui-12)
@@ -717,15 +766,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    /// The user clicked "Grant access…": perform ONE user-initiated pasteboard read so the macOS
-    /// pasteboard-privacy prompt appears at a moment the user expects it (they asked for it). This is
-    /// the ONLY place CopyNest reads pasteboard CONTENT before accessBehavior is .alwaysAllow, and it
-    /// is strictly in response to the user's click (the consent gesture). We read and discard; we
-    /// store nothing. After the user picks "Always Allow", the next copy's capture tick sees .allow,
-    /// reads + stores normally, and the coordinator's resolve seam clears the notice.
     private func requestClipboardAccessOnce() {
-        if #available(macOS 15.4, *) {
-            _ = NSPasteboard.general.string(forType: .string)
+        // Never read the current clipboard merely to prompt for access.
+        if let url = URL(string: PermissionsViewModel.clipboardURL) {
+            NSWorkspace.shared.open(url)
         }
     }
 
@@ -788,22 +832,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             noticeCenter?.resolve(notice)
             return
         }
+        guard FolderAccess.isAccessible(bookmark: bookmark) else {
+            presentFolderGrantFailed(folderName: url.lastPathComponent)
+            return
+        }
         updated.watchedFolders[idx].bookmarkData = bookmark
         updated.watchedFolders[idx].displayName = url.lastPathComponent
         update(settings: updated)
-        // Verified grant: the bookmark resolves AND the directory lists (the same capability test
-        // the watcher uses, so they can't disagree and re-post what we just cleared). On success
-        // clear the notice now rather than waiting on the watcher's async reconcile. On failure
-        // the access genuinely didn't take, so keep the notice and surface why -- otherwise the
-        // button looks broken (it's the user's recurring complaint).
-        let granted = FolderAccess.isAccessible(bookmark: bookmark)
-        Self.grantLog.info("grant: folder \(folderID, privacy: .public) verified granted=\(granted, privacy: .public)")
-        if granted {
-            noticeCenter?.noteAction(.grantFolderAccess, on: notice)
-            noticeCenter?.resolve(notice)
-        } else {
-            presentFolderGrantFailed(folderName: url.lastPathComponent)
-        }
+        noticeCenter?.noteAction(.grantFolderAccess, on: notice)
+        noticeCenter?.resolve(notice)
     }
 
     /// A folder grant the user actively made didn't take: macOS handed back a folder CopyNest
@@ -838,40 +875,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         noticeCenter?.resolve(notice)
     }
 
-    /// One-tap Paste of the last clip from the popover. It must drive the SHARED panel VM's
-    /// gated `pasteRow` (not AppDelegate.paste directly): `deliverGated` lives on the VM and
-    /// AppDelegate.paste is its DOWNSTREAM onPaste target, so a direct call would skip the
-    /// Touch ID gate. So a credential demands Touch ID and re-places ConcealedType, a row
-    /// revealed this session pastes without a second prompt, a nil gate fails closed. The VM is
-    /// built + reloaded first (without showing the panel) so `deliverGated`'s secret-shape
-    /// check sees the row even on a fresh launch, reusing the one VM (decision 3).
-    ///
-    /// fix-10 (Decision 2): when the SAME `PopoverLockPolicy` that gates the feed holds, this
-    /// does NOT build-and-use the VM at all -- it opens the real panel (which applies the auth
-    /// gate: `opensLocked`, `setLocked`, the auto `requestUnlock`) and returns. No paste-after-
-    /// auth continuation: an auto-paste firing after an auth sheet is a surprise delivery into a
-    /// possibly-changed frontmost app, so the user picks the row in the panel once it unlocks.
     private func pasteClip(id: UUID) {
         guard !popoverIsLocked else { openPanel(); return }
-        buildPanelIfNeeded()                     // sets self.panelVM if it wasn't built yet (only when the query is ready)
-        guard let vm = panelVM else { return }
-        // A locked VM no-ops every action (including paste); don't quietly bypass it. Belt and
-        // braces alongside the policy check above (buildPanelIfNeeded also seeds fresh VMs locked).
-        guard !vm.isLocked else { return }
-        Task {
-            await vm.reload()   // refresh allRows so deliverGated re-classifies the row before paste
-            // Paste through the SAME gated funnel a panel row uses: reload first so a credential
-            // captured (or expired) in the gap is re-classified, then pasteRow re-gates by id. A row
-            // that vanished between the popover render and the click simply no-ops (no decrypt).
-            vm.pasteRow(id: id, asPlainText: false)
-        }
+        guard buildPanelIfNeeded() != nil, let vm = panelVM, !vm.isLocked else { return }
+        cancelDelivery()
+        guard let intent = pasteCoordinator?.beginIntent() else { return }
+        popoverDelivery = Task { await vm.pasteFromPopover(id: id, intent: intent) }
     }
 
-    /// The ⌥⌘V / menu matrix. Closed → open at the settings-default mode. Visible strip
-    /// → expand to full (the $displayMode sub resizes the window). Visible full → re-show
-    /// (raise/focus), never close: ⌥⌘V is "show me my clipboard", and close has the X,
-    /// click-away, the menu, and now ⎋. The step list comes from the pure `PanelShowPolicy`
-    /// so "every invocation re-targets paste and re-raises" is unit-locked.
     private func showOrToggleStrip() {
         let visible = panel?.isVisible == true
         for step in PanelShowPolicy.steps(isVisible: visible, mode: panelVM?.displayMode ?? .full) {
@@ -904,8 +915,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     private func openPanel() {
-        purgeExpiredClips()                       // metadata-only deletion; safe while locked
-        let opensLocked = settings.requireTouchIDOnOpen || mustAuthenticateOnOpen
+        scheduleExpiry(purgeNow: true)                       // metadata-only deletion; safe while locked
+        let opensLocked = settings.requireTouchIDOnOpen || session.isLocked
         // The post-lock rebuild moves behind the gate (the feature-03 hand-off):
         // building the index decrypts every non-secret row, which must not happen
         // before the user authenticates.
@@ -930,14 +941,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// Try to bring up the recording-mask detector for the visible panel. start() preflights with no
     /// prompt: granted -> it runs (and we resolve any pending notice + log the first transition);
     /// ungranted with the mask wanted -> we post screenRecordingNeeded once (deduped by inbox id). The
-    /// panel is excluded from capture by .none either way; this only drives the extra in-content mask.
+    /// heuristic is a best-effort aid and cannot guarantee capture exclusion.
     private func attemptStartRecordingDetector() {
-        guard let recordingDetector else { return }
+        guard settings.maskWhileRecording, let recordingDetector else { return }
         if recordingDetector.start() {
+            recordingDetector.probeNow()
             resolvePermissionNotice(.screenRecordingNeeded, log: "Screen recording granted, detector started")
             return
         }
-        guard settings.maskWhileRecording else { return }
         if noticeCenter?.contains(kind: .screenRecordingNeeded) != true {
             noticeCenter?.post(.screenRecordingNeeded())
         }
@@ -979,7 +990,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             onMoveToSecure: { [weak self] id in self?.moveToSecure(rowID: id) },
             availableTransforms: transformConfig.availableTransforms(),
             onUnlock: { [weak self] in
-                self?.mustAuthenticateOnOpen = false
+                self?.session.didAuthenticate()
+                self?.scheduleCaptureTransition(rebaseline: true)
                 self?.rebuildSearchIndexIfNeeded()
                 // Re-feed the popover model. This clears the lock badge only when
                 // requireTouchIDOnOpen is off; when it's on, popoverIsLocked stays true by the
@@ -1001,6 +1013,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // this builder and call reload() for a popover one-tap paste WITHOUT ever showing the
         // panel; openPanel's own requestOpen()/onAppear() (called right after, on every real
         // show) clear this immediately, so a legitimate open is unaffected.
+        vm.beginDelivery = { [weak self] in
+            self?.delivery?.cancel()
+            return self?.pasteCoordinator?.beginIntent()
+        }
         vm.markNeverOpened()
         // fix-10 (Decision 2, belt and braces): seed the fresh VM locked whenever either auth
         // setting is on, so NO caller can ever meet a born-unlocked VM. pasteClip's own policy
@@ -1008,7 +1024,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // hole structurally rather than relying on every future caller remembering the check.
         // A wipe on an empty, never-loaded VM is harmless; openPanel's own setLocked (per-open)
         // still applies on every real show.
-        vm.setLocked(settings.requireTouchIDOnOpen || mustAuthenticateOnOpen)
+        vm.setLocked(settings.requireTouchIDOnOpen || session.isLocked)
         // ui-18: seed the banners with the current Listed slice and route each banner's actions +
         // body-tap through the same per-notice handlers the menu-bar surfaces use. The noticeObserver
         // keeps `listedNotices` live after.
@@ -1028,8 +1044,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // click-away the app never sees), so this one hook cancels the VM's pending
         // expiry reload on every dismiss.
         window.onHide = { [weak self] in
+            if self?.hidingForDelivery == false { self?.cancelDelivery() }
             self?.panelVM?.panelDidHide()
-            self?.recordingDetector?.stop()   // ui-15: the mask is only needed while the panel is visible
+            if self?.menuBar?.isPopoverShown != true { self?.recordingDetector?.stop() }
         }
         // Resize whenever the (mode, pane) pair changes: strip ↔ full flips (ui-06) and
         // live preview-pane toggles (ui-05). combineLatest, not merge: the size is a
@@ -1047,82 +1064,102 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             .sink { [weak self] mode, paneOn in
                 self?.sizeWindow(for: mode, previewPaneEnabled: paneOn)
             }
-        // Mask rows while a screen recording is live. No dropFirst: @Published replays the
-        // current value on subscription, so a panel built mid-recording starts masked
-        // instead of flashing plaintext for a frame.
-        // Seed the log-state to the current value before subscribing so the initial replay matches
-        // and we log only real flips (feature-16), not a spurious "cleared" on panel build.
-        lastLoggedRecordingState = recordingDetector?.isRecording ?? false
-        recordingMaskObserver = recordingDetector?.$isRecording
-            .removeDuplicates()
-            .sink { [weak self] isRecording in
-                guard let self else { return }
-                self.panelVM?.isMaskedForRecording = isRecording
-                if self.lastLoggedRecordingState != isRecording {
-                    self.lastLoggedRecordingState = isRecording
-                    self.appLog?.info("security", isRecording ? "Recording mask engaged" : "Recording mask cleared")
-                }
-            }
+        vm.isMaskedForRecording = settings.maskWhileRecording && recordingDetector?.isRecording == true
         return window
     }
 
-    /// Decrypt a row's full content and paste it: rewrite the system clipboard and, if
-    /// auto-paste is on, synthesize ⌘V into the previously focused app. A credential is
-    /// re-placed with the ConcealedType marker (set in PasteCoordinator) so it isn't
-    /// re-captured. The panel hides once the paste is queued, EXCEPT when auto-paste needs
-    /// the Accessibility grant we don't have: then it stays open showing the hint (a hint on
-    /// a hidden panel is useless) and we prompt for the grant once per session.
-    ///
-    /// `transform` is non-nil for an explicit "Paste with transform" pick; when nil, a
-    /// source-app rule may still apply (feature-06). The transform NEVER runs on a concealed
-    /// request (the credential's original plaintext pastes, ConcealedType intact) and produces
-    /// plain-text-only output; the stored clip is never touched (history keeps the original).
+    private func cancelDelivery() {
+        pasteCoordinator?.invalidateIntents()
+        delivery?.cancel()
+        popoverDelivery?.cancel()
+        delivery = nil
+        popoverDelivery = nil
+    }
+
     private func paste(rowID: UUID, asPlainText: Bool, transform: TransformID? = nil) {
-        guard let query = historyQuery, let pasteCoordinator else { return }
-        let autoPaste = settings.autoPasteEnabled
+        deliver(rowID, mode: asPlainText ? .plainTextOnly : .fullFormats, transform: transform)
+    }
+
+    private func copy(rowID: UUID) {
+        deliver(rowID, mode: nil, transform: nil)
+    }
+
+    private func deliver(_ id: UUID, mode: PasteCoordinator.Mode?, transform: TransformID?) {
+        guard let query = historyQuery, let pasteCoordinator, !session.isLocked,
+              let approval = panelVM?.deliveryApproval, approval.id == id,
+              let intent = approval.intent, let historyRevision else { return }
+        let revision = historyRevision.current
+        delivery?.cancel()
+        let ticket = session.generation
         let config = transformConfig
-        let engine = transformEngine
-        Task { [weak self] in
-            guard let request = try? await query.pasteRequest(for: rowID) else {
-                // The row stopped being pasteable between render and click, usually a TTL
-                // boundary (fix-02's gate returns nil rather than decrypting an expired row).
-                // Reload so the stale row drops; the panel stays open and the disappearance
-                // IS the feedback. No alert, no decrypt.
-                await self?.refreshPanelIfNeeded()
-                return
-            }
-            // The concealed guard is BOTH here (don't even resolve a transform for a secret) and
-            // inside transformedPaste (defense in depth). Resolution precedence lives on the
-            // config: explicit pick first, then a source-app rule, then none.
-            var toWrite = request
-            if !request.concealed, let engine,
-               let picked = config.resolve(explicit: transform, bundleID: request.sourceBundleID) {
-                toWrite = await engine.transformedPaste(request, transform: picked)
-            }
-            let result = await pasteCoordinator.paste(
-                toWrite,
-                // A transformed request is already plain-text-only; ⌥↩ still forces plain text here.
-                mode: asPlainText ? .plainTextOnly : .fullFormats,
-                autoPasteEnabled: autoPaste
-            )
-            guard let self else { return }
-            self.panelVM?.notePasteResult(result)
-            // feature-16: the clipboard was written for every result except .notPermitted (where we
-            // failed and prompt). A credential line carries no byte size; built from the target app
-            // + shape only, never request.plainText.
-            if result != .notPermitted {
-                let targetApp = pasteCoordinator.targetAppDisplayName ?? "an app"
-                self.appLog?.info("paste", LogMessage.paste(request: toWrite, targetApp: targetApp))
-            }
-            if result == .notPermitted {
-                self.promptForAccessibilityOnce()
-            } else if self.panel?.isVisible == true {
-                // Still visible only on the no-keystroke paths (.disabled, .eventCreationFailed):
-                // a .posted paste was already hidden by onBeforeKeystroke, and hiding again would
-                // re-run panelDidHide's bookkeeping (idle-lock re-arm) for nothing.
-                self.panel?.hide()
+        let autoPaste = settings.autoPasteEnabled
+        delivery = Task { [weak self] in
+            guard let self, self.session.permitsDelivery(ticket) else { return }
+            do {
+                guard let live = try await query.deliveryRow(for: id),
+                      live.isProtected == approval.isProtected, live.isLive(at: Date()),
+                      self.session.permitsDelivery(ticket),
+                      var request = try await query.pasteRequest(for: id),
+                      live.isProtected == request.concealed,
+                      self.session.permitsDelivery(ticket) else {
+                    if self.session.permitsDelivery(ticket) { await self.refreshPanelIfNeeded() }
+                    return
+                }
+                if let _ = mode, !request.concealed, let engine = self.transformEngine,
+                   let choice = config.resolve(explicit: transform, bundleID: request.sourceBundleID) {
+                    request = try await engine.preparePaste(request, transform: choice)
+                }
+                guard self.session.permitsDelivery(ticket),
+                      let current = try await query.deliveryRow(for: id),
+                      current == live else { return }
+                let valid = { @MainActor in
+                    self.session.permitsDelivery(ticket) && revision == historyRevision.current && current.isLive(at: Date())
+                }
+                let result: AutoPasteResult
+                if let mode {
+                    result = await pasteCoordinator.paste(request, mode: mode,
+                        autoPasteEnabled: autoPaste, intent: intent, isCurrent: valid)
+                } else {
+                    result = await pasteCoordinator.copyToClipboard(request, intent: intent, isCurrent: valid)
+                }
+                guard self.session.permitsDelivery(ticket) else { return }
+                self.panelVM?.notePasteResult(result)
+                switch result {
+                case .posted:
+                    self.appLog?.info("paste", LogMessage.paste(request: request,
+                        targetApp: pasteCoordinator.targetAppDisplayName ?? "an app"))
+                case .copied, .disabled, .notPermitted:
+                    self.appLog?.info("paste", LogMessage.copyToClipboard(request: request))
+                    if result == .notPermitted {
+                        self.promptForAccessibilityOnce()
+                    } else {
+                        self.panel?.hide()
+                    }
+                case .eventCreationFailed, .targetUnavailable:
+                    self.reportFailure("Copied to the clipboard. Press ⌘V in the intended app.")
+                case .unsupportedFormat, .writeFailed:
+                    self.reportFailure("Could not copy this format. Select another item or format.")
+                case .clipboardChanged:
+                    self.reportFailure("The clipboard changed. Paste was cancelled.")
+                case .cancelled, .cancelledAfterWrite:
+                    break
+                }
+            } catch {
+                if self.session.permitsDelivery(ticket) {
+                    self.reportFailure("Could not prepare this item. Try again without a transform.")
+                }
             }
         }
+    }
+
+    private func reportFailure(_ message: String) {
+        appLog?.error("history", message)
+        guard !session.isLocked else { return }
+        let alert = NSAlert()
+        alert.messageText = "CopyNest"
+        alert.informativeText = message
+        alert.addButton(withTitle: "OK")
+        alert.runModal()
     }
 
     /// Show the system Accessibility prompt at most once per launch. Auto-paste needs the
@@ -1134,105 +1171,146 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         AccessibilityPermission.prompt()
     }
 
-    /// Toggle a row's pinned flag, then refresh the open panel so the inline pin glyph
-    /// and the pinned-DESC ordering update. Reads the row's current state from the
-    /// query (single writer of truth) so the VM never has to carry the toggle. Metadata
-    /// only, no decrypt. Does not hide the panel.
-    private func pin(rowID: UUID) {
-        guard let store, let query = historyQuery else { return }
-        Task { [weak self] in
-            let current = (try? await query.isPinned(rowID)) ?? false
-            try? await store.setPinned(!current, id: rowID)
-            await self?.refreshPanelIfNeeded()
-        }
-    }
+    private var confirmingClear = false
 
-    /// Delete a row and its encrypted payload (FK ON DELETE CASCADE), then refresh the
-    /// open panel. Instant and irreversible (see the plan's delete decision). Does not
-    /// hide the panel; the reload repoints the selection to the first surviving row.
-    private func delete(rowID: UUID) {
-        guard let store else { return }
+    func confirmClearUnpinned() {
+        guard !confirmingClear, let store else { return }
+        guard !session.isLocked else { openPanel(); return }
+        confirmingClear = true
+        let valid = session.commitPermission()
         Task { [weak self] in
-            try? await store.delete(id: rowID)
-            await self?.searchIndex?.remove(ids: [rowID])
-            await self?.refreshPanelIfNeeded()
-        }
-    }
-
-    /// "Copy without pasting" (ui-07): decrypt and place on the pasteboard with the same
-    /// markers as a paste (ConcealedType for secrets, source attribution, poller skip),
-    /// but no app activation and no synthesized ⌘V. The nil-request branch is the same
-    /// TTL-boundary feedback as paste (fix-03): the stale row drops, no alert, no decrypt.
-    private func copy(rowID: UUID) {
-        guard let query = historyQuery, let pasteCoordinator else { return }
-        Task { [weak self] in
-            guard let request = try? await query.pasteRequest(for: rowID) else {
-                await self?.refreshPanelIfNeeded()
-                return
-            }
-            await pasteCoordinator.copyToClipboard(request)
-            // feature-16: copy-without-paste (ui-07). Same concealed/no-size discipline as paste.
-            self?.appLog?.info("paste", LogMessage.copyToClipboard(request: request))
-            self?.panel?.hide()
-        }
-    }
-
-    /// Set (interval from NOW) or clear (nil) one row's TTL, then refresh so the TTL
-    /// badge and the panel's expiry schedule re-derive from the new value. Metadata
-    /// only; no decrypt, no index work (purge forwards removals when the row later dies).
-    private func setTTL(rowID: UUID, interval: TimeInterval?) {
-        guard let store else { return }
-        Task { [weak self] in
-            try? await store.setExpiry(interval.map { Date().addingTimeInterval($0) }, id: rowID)
-            await self?.refreshPanelIfNeeded()
-        }
-    }
-
-    /// Escalate a row to the Secrets category in place (feature-14). fix-09: no TTL recompute --
-    /// the record keeps its original expiry (or none), pinned or not; manually securing a clip is
-    /// not a fresh credential capture. On a real change: drop the now-secret row from the
-    /// in-memory search index (its plaintext must not stay searchable this session), log one
-    /// metadata-only security line (no content, no row id), and refresh the open panel so the row
-    /// re-fetches masked, keeping its position. Metadata only; no decrypt.
-    private func moveToSecure(rowID: UUID) {
-        guard let store else { return }
-        let style = settings.secretMaskStyle   // feature-17 R3.3: the live style at escalation time
-        Task { [weak self] in
-            let changed = (try? await store.reclassifyAsCredential(id: rowID, style: style)) ?? false
-            guard changed else { return }
-            await self?.searchIndex?.remove(ids: [rowID])
-            self?.appLog?.info("security", "Reclassified a clip to Secret")
-            await self?.refreshPanelIfNeeded()
-        }
-    }
-
-    /// Delete expired rows when the panel opens. recent()'s expiry filter is the
-    /// visibility gate, so no panel refresh is needed here (onAppear reloads on every
-    /// open anyway); this is the on-disk deletion cadence that removes the ciphertext.
-    private func purgeExpiredClips() {
-        guard let store else { return }
-        Task { [weak self] in
+            guard let self else { return }
+            defer { self.confirmingClear = false }
             do {
-                let purged = try await store.purgeExpired(now: Date())
-                await self?.searchIndex?.remove(ids: purged)
-                // feature-16: log the expiry count (metadata only) and trim the activity log on the
-                // same panel-open cadence the clip purge rides.
-                if !purged.isEmpty { self?.appLog?.info("maintenance", "Purged \(purged.count) expired clips (TTL)") }
-                await self?.logStore?.purge(now: Date())
+                let plan = try await store.planUnpinnedClear()
+                guard valid() else { return }
+                let alert = NSAlert()
+                if plan.count == 0 {
+                    alert.messageText = "No unpinned items to clear"
+                    alert.runModal()
+                    return
+                }
+                alert.alertStyle = .warning
+                alert.messageText = plan.count == 1 ? "Clear 1 unpinned item?" : "Clear \(plan.count) unpinned items?"
+                alert.informativeText = "This removes unpinned items across all filters. Pins and the system clipboard stay unchanged. This cannot be undone."
+                alert.addButton(withTitle: "Cancel")
+                alert.addButton(withTitle: "Clear unpinned history").hasDestructiveAction = true
+                guard alert.runModal() == .alertSecondButtonReturn, valid() else { return }
+                if self.settings.requireTouchIDOnOpen || (plan.includesProtected && self.settings.requireTouchIDForCredentials) {
+                    guard await SystemAuthGate().authenticate(reason: "clear unpinned clipboard history") else { return }
+                }
+                guard valid() else { return }
+                self.cancelDelivery()
+                let deleted = try await store.clearUnpinned(confirming: plan, ifCurrent: valid)
+                self.panelVM?.invalidateContent()
+                await self.searchIndex?.remove(ids: deleted)
+                await self.refreshPanelIfNeeded()
+                self.refreshMenuBarCount()
+                self.scheduleExpiry()
+                self.appLog?.info("history", "Cleared unpinned history")
+            } catch is CancellationError {
+                return
+            } catch ClipStore.ClearFailure.historyChanged {
+                self.reportFailure("History changed. Review the current items and confirm again.")
             } catch {
-                // A failed purge leaves expired ciphertext on disk with no other trace
-                // (rows stay invisible via the query gate, so nothing looks wrong).
-                Self.log.error("purgeExpired failed: \(String(describing: type(of: error)), privacy: .public)")
+                self.reportFailure("Could not clear unpinned history. No changes were committed.")
             }
+        }
+    }
+
+    private func mutate(
+        _ operation: @escaping @MainActor (ClipStore, HistoryQuery, @escaping @Sendable () -> Bool) async throws -> Bool
+    ) {
+        guard let store, let query = historyQuery, !session.isLocked else { return }
+        cancelDelivery()
+        let valid = session.commitPermission()
+        Task { [weak self] in
+            guard let self, valid() else { return }
+            do {
+                let changed = try await operation(store, query, valid)
+                if !changed {
+                    self.appLog?.info("history", "The selected item is no longer available")
+                }
+                await self.refreshPanelIfNeeded()
+                self.refreshMenuBarCount()
+                self.scheduleExpiry()
+            } catch is CancellationError {
+                return
+            } catch {
+                self.reportFailure("Could not update history. The change was not confirmed.")
+                await self.refreshPanelIfNeeded()
+            }
+        }
+    }
+
+    private func pin(rowID: UUID) {
+        mutate { store, query, valid in
+            guard let current = try await query.isPinned(rowID) else { return false }
+            return try await store.setPinned(!current, id: rowID, ifCurrent: valid)
+        }
+    }
+
+    private func delete(rowID: UUID) {
+        mutate { [weak self] store, _, valid in
+            let deleted = try await store.delete(id: rowID, ifCurrent: valid)
+            if deleted { await self?.searchIndex?.remove(ids: [rowID]) }
+            return deleted
+        }
+    }
+
+    private func setTTL(rowID: UUID, interval: TimeInterval?) {
+        mutate { store, _, valid in
+            try await store.setExpiry(interval.map { Date().addingTimeInterval($0) }, id: rowID, ifCurrent: valid)
+        }
+    }
+
+    private func moveToSecure(rowID: UUID) {
+        let style = settings.secretMaskStyle
+        mutate { [weak self] store, _, valid in
+            let changed = try await store.reclassifyAsCredential(id: rowID, style: style, ifCurrent: valid)
+            if changed {
+                await self?.searchIndex?.remove(ids: [rowID])
+                self?.appLog?.info("security", "Reclassified a clip to Secret")
+            }
+            return changed
+        }
+    }
+
+    @objc private func didWake() {
+        scheduleExpiry(purgeNow: true)
+    }
+
+    private func scheduleExpiry(purgeNow: Bool = false) {
+        expiryTimer?.cancel()
+        guard let query = historyQuery, let store else { return }
+        expiryTimer = Task { [weak self] in
+            await HistoryExpiryMaintenance.run(
+                purgeNow: purgeNow,
+                nextExpiry: { try await query.nextExpiry() },
+                purge: {
+                    let purged = try await store.purgeExpired(now: Date())
+                    await self?.searchIndex?.remove(ids: purged)
+                    if !purged.isEmpty {
+                        self?.appLog?.info("maintenance", "Purged \(purged.count) expired clips")
+                        await self?.refreshPanelIfNeeded()
+                        self?.refreshMenuBarCount()
+                    }
+                    await self?.logStore?.purge(now: Date())
+                },
+                onFailure: { failure in
+                    self?.appLog?.error("maintenance", failure == .lookup
+                        ? "Could not determine the next history expiry" : "Could not purge expired history")
+                    self?.refreshMenuBarCount()
+                }
+            )
         }
     }
 
     private func refreshPanelIfNeeded() async {
-        guard let panelVM, panel?.isVisible == true else { return }
+        guard let panelVM, panel?.isVisible == true, !session.isLocked else { return }
         await panelVM.reload()
     }
 
-    /// A refresh is running; another commit arrived while it ran, so loop once more.
     private var captureRefreshInFlight = false
     private var captureRefreshPending = false
 
@@ -1246,6 +1324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // ui-14: pulse only when the master animation is on AND this category is animated. The
         // category is consumed HERE and never passed to pulseCapture()/MenuBarController, so the
         // pulse can't vary by category (a per-category visual would signal "a secret was copied").
+        guard session.canCapture else { return }
         if settings.shouldAnimateCapture(for: category) { menuBar?.pulseCapture() }
         // feature-16: trim the activity log on the capture cadence (the other neighbour of the
         // ClipStore purge), so the ring-buffer rides the same high-frequency hook.
@@ -1260,88 +1339,87 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         } while captureRefreshPending
     }
 
-    /// Starts the pasteboard poll loop once, at `bootstrap()`. `self` is captured weakly so the
-    /// running loop never keeps the delegate alive. fix-15: the loop is started exactly once and
-    /// never stopped/restarted for pause/resume anymore -- `togglePause()` calls `poller.setPaused`
-    /// instead, so this function has no resume caller to stay in sync with.
-    private func startPolling(_ poller: PasteboardPoller, coordinator: CaptureCoordinator) {
-        Task {
-            await poller.start { snapshot in
-                let frontmost = await MainActor.run { NSWorkspace.shared.frontmostApplication }
-                await coordinator.handle(
-                    snapshot: snapshot,
-                    sourceBundleID: frontmost?.bundleIdentifier,
-                    sourceAppName: frontmost?.localizedName
-                )
-                // No panel/count refresh here: the coordinator's onCapture hook
-                // (handleCaptureCommitted) drives that for EVERY capture path (poll, image,
-                // folder-watch, dedup-bump), so a skip no longer triggers a needless reload.
+    // Serialize the two producers so a fast resume cannot overtake the preceding pause.
+    private func scheduleCaptureTransition(
+        rebaseline: Bool,
+        beforeUpdate: @escaping @MainActor () async -> Void = {}
+    ) {
+        let prior = captureTransition
+        let snapshot = settings
+        let suspended = !session.canCapture
+        let transition = suspended || rebaseline ? coordinator?.invalidatePendingCaptures() : nil
+        captureTransition = Task { [weak self] in
+            await prior?.value
+            guard let self, let coordinator = self.coordinator,
+                  let poller = self.poller, let watcher = self.screenshotWatcher else { return }
+            if let transition {
+                await coordinator.setSuspended(true, transition: transition)
+                await poller.setPaused(true)
+                await watcher.setPaused(true)
+            }
+            await beforeUpdate()
+            await poller.updateSettings(snapshot)
+            var folders = snapshot
+            if suspended || !self.session.canCapture { folders.screenshotAutoCaptureEnabled = false }
+            await watcher.updateSettings(folders)
+            guard !suspended, self.session.canCapture else { return }
+            await watcher.start()
+            if rebaseline {
+                guard let transition, self.session.canCapture,
+                      await coordinator.setSuspended(false, transition: transition) else { return }
+                await watcher.setPaused(false)
+                await poller.setPaused(false)
+                await poller.start { [weak self] board in
+                    let source = await MainActor.run { () -> (String?, String?)? in
+                        guard self?.session.canCapture == true else { return nil }
+                        let active = NSWorkspace.shared.frontmostApplication
+                        return (active?.bundleIdentifier, active?.localizedName)
+                    }
+                    guard let source else { return }
+                    await coordinator.handle(snapshot: board, sourceBundleID: source.0, sourceAppName: source.1)
+                }
             }
         }
     }
 
-    /// True after a panic / Lock Now until the next successful unlock: the next panel
-    /// open must authenticate even when requireTouchIDOnOpen is off ("I locked it;
-    /// unlocking takes me"). Also covers a panic fired before the VM ever existed.
-    private var mustAuthenticateOnOpen = false
-
-    /// Why a lock fired, so feature-16 can log the trigger. `lockNow` does NOT clear history (it
-    /// hides + wipes the in-memory index + forces re-auth); a true history-clear line is forward-
-    /// declared for when Clear History wires `ClipStore.deleteAll`.
     private enum LockReason { case panic, menu, idle }
 
-    /// Panic (⌃⌥⌘L), the menu's Lock Now (both forceReauthOnNextOpen: true), and the
-    /// idle timer (false: wipe always, re-auth only if requireTouchIDOnOpen). Order:
-    /// flag, snap-hide (onHide clears revealed + schedules), VM wipe, index wipe.
-    /// ocrTask is deliberately not cancelled: a late index add no-ops against the
-    /// wiped index, and the encrypted attach is wanted (see the plan's decision 7).
     private func lockNow(forceReauthOnNextOpen: Bool = true, reason: LockReason = .menu) {
-        if forceReauthOnNextOpen { mustAuthenticateOnOpen = true }
+        let requiresUnlock = forceReauthOnNextOpen || settings.requireTouchIDOnOpen
+        if requiresUnlock {
+            session.lock()
+        } else {
+            session.invalidate()
+        }
+        cancelDelivery()
+        settingsAuthorization?.cancel()
+        indexBuild?.cancel()
         panel?.hide()
         panelVM?.setLocked(true)
-        // §6.4 in-memory hygiene: the search index dies with the lock. The post-unlock
-        // rebuild now runs only behind the auth gate (openPanel / onUnlock).
+        if requiresUnlock { scheduleCaptureTransition(rebaseline: true) }
         Task { await searchIndex?.wipe() }
         switch reason {
-        case .panic: appLog?.warning("security", "Locked (panic ⌃⌥⌘L)")
+        case .panic: appLog?.warning("security", "Locked (panic)")
         case .menu: appLog?.info("security", "Locked (Lock Now)")
-        case .idle: appLog?.info("security", "Locked (idle \(settings.idleLockSeconds / 60)m)")
+        case .idle: appLog?.info("security", "Idle timeout")
         }
-        // Re-feed so the menu-bar icon gains the lock badge promptly (the model reads isLocked).
         refreshMenuBarCount()
     }
 
-    /// fix-15: a single idempotent `setPaused` call on each actor, not the old stop-then-start
-    /// Task pair. That pair raced: pause spawned a Task to call `poller.stop()`, resume spawned a
-    /// separate Task to call `startPolling` -> `poller.start()`; if the resume Task won the actor
-    /// and ran first, `start()` saw a live task and no-op'd, then the still-pending pause Task's
-    /// `stop()` landed after and killed the loop for good -- pause could not be resumed. One Task
-    /// awaiting both `setPaused` calls in order has no such ordering to lose, and covers folder
-    /// watch too (previously pause never touched `screenshotWatcher` at all).
+    private func enableCapture() {
+        guard !session.isLocked else { openPanel(); return }
+        session.enableCapture()
+        scheduleCaptureTransition(rebaseline: true)
+        refreshMenuBarCount()
+    }
+
     private func togglePause() {
-        paused.toggle()
-        Task { [weak self] in
-            guard let self else { return }
-            // Read `paused` here, not a value captured before this Task was scheduled: a rapid
-            // second toggle can enqueue another Task first, so only a live read inside the body
-            // guarantees whichever Task runs last applies the latest UI state, not a stale snapshot.
-            let isPaused = self.paused
-            await self.poller?.setPaused(isPaused)
-            await self.screenshotWatcher?.setPaused(isPaused)
-        }
-        // Refresh with the REAL count (and the live last clip) so pausing no longer zeroes
-        // the header; the quick row's Pause/Resume label flips from the fed `paused`.
+        session.togglePause()
+        cancelDelivery()
+        scheduleCaptureTransition(rebaseline: true)
         refreshMenuBarCount()
     }
 
-    /// Bug G: the popover switch is a MASTER for all screenshot/image capture, not just the folder
-    /// path. Turning it OFF stops capture entirely (clipboard images AND folder-watch). Turning it ON
-    /// re-enables only the permissionless clipboard image path; folder-watch stays user-controlled in
-    /// Settings ▸ Capture (it needs an explicit folder grant, so we never silently switch it on here).
-    /// Routes through the same update(settings:) path, so it persists, re-feeds the coordinator +
-    /// watcher, and is logged by the settings observer (one metadata line per changed field, so an
-    /// any-on -> off flip that clears both gates emits two lines). The master decision is the pure,
-    /// unit-tested `AppSettings.togglingScreenshotMaster()`.
     private func toggleScreenshotCapture() {
         update(settings: settings.togglingScreenshotMaster())
         // The popover stays open on this toggle (unlike the other commands), so re-feed the menu-bar
@@ -1386,7 +1464,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// unsandboxed) is treated as accessible. Metadata only (a display name + a bool), never content.
     private func watchedFolderHealth() -> [WatchedFolderHealth] {
         settings.watchedFolders.map { folder in
-            let accessible = folder.bookmarkData.map(FolderAccess.isAccessible(bookmark:)) ?? folder.isDefault
+            let accessible = folder.bookmarkData.map(FolderAccess.isAccessible(bookmark:)) ?? false
             return WatchedFolderHealth(displayName: folder.displayName, isAccessible: accessible)
         }
     }
@@ -1501,7 +1579,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             versionLine: version,
             onWebsite: { NSWorkspace.shared.open(AboutLinks.website) },
             onSource: { NSWorkspace.shared.open(AboutLinks.sourceRepo) },
-            onLicense: { [weak self] in self?.showAcknowledgements(focus: .copyNestGPL) },
+            onLicense: { [weak self] in self?.showAcknowledgements(focus: .applicationLicense) },
             onWhatsNew: { [weak self] in self?.showWhatsNew() },
             onAcknowledgements: { [weak self] in self?.showAcknowledgements(focus: nil) }
         )
@@ -1533,13 +1611,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     /// Present the Acknowledgements window (the bundled-license reader). `focus` pre-selects an
-    /// entry: the About "License" button passes `.copyNestGPL` so it opens on the app's own GPL;
+    /// entry: the About "License" button passes `.applicationLicense` so it opens on the app's license;
     /// the "Acknowledgements" button passes nil (starts on the first entry). Same window pattern as
     /// About/What's New, own retained window + observer. No clipboard content.
     private func showAcknowledgements(focus: Acknowledgement?) {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         if let acknowledgementsWindow {
+            if let focus {
+                acknowledgementsWindow.contentViewController = NSHostingController(
+                    rootView: AcknowledgementsView(focus: focus)
+                )
+            }
             acknowledgementsWindow.makeKeyAndOrderFront(nil)
             return
         }

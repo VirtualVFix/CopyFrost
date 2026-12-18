@@ -41,12 +41,6 @@ let package = Package(
                 // for free because project.yml pulls CopyNestCore as a package product, so this
                 // resource bundle travels in -- do NOT also list it in project.yml's app sources.
                 .process("Resources/release-notes.json"),
-                // The About window's Acknowledgements reader (ui-11). The app's own GPL v3 plus the
-                // bundled dependency licenses (GRDB MIT, KeyboardShortcuts MIT), read via
-                // Bundle.module in LicenseTextLoader. Bundling the dependency licenses + showing the
-                // app's GPL is the GPL-compliance point. `.process` copies each flat into the resource
-                // bundle, which is what bundle.url(forResource:withExtension:"txt") expects. They ride
-                // into the signed .app via the CopyNestCore package product (no project.yml change).
                 .process("Resources/copynest-gpl.txt"),
                 .process("Resources/grdb-license.txt"),
                 .process("Resources/keyboardshortcuts-license.txt")
@@ -64,7 +58,7 @@ let package = Package(
             name: "CopyNestApp",
             dependencies: ["CopyNestCore", "CopyNestUI"],
             path: "Sources/CopyNestApp",
-            exclude: ["Resources/Info.plist", "Resources/CopyNest.entitlements"],
+            exclude: ["Resources/Info.plist", "Resources/CopyNest.entitlements", "Resources/PrivacyInfo.xcprivacy"],
             resources: [
                 .process("Resources/Assets.xcassets")
             ]

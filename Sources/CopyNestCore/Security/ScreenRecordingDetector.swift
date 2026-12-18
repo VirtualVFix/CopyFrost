@@ -89,7 +89,7 @@ public final class ScreenRecordingDetector: ObservableObject {
             if let sharingState = window[kCGWindowSharingState as String] as? Int,
                sharingState != Int(CGWindowSharingType.none.rawValue) {
                 if let ownerName = window[kCGWindowOwnerName as String] as? String,
-                   recordingOwnerHints.contains(where: { ownerName.localizedCaseInsensitiveContains($0) }) {
+                   recordingOwnerHints.contains(ownerName.lowercased()) {
                     return true
                 }
             }
@@ -97,9 +97,10 @@ public final class ScreenRecordingDetector: ObservableObject {
         return false
     }
 
-    private static let recordingOwnerHints = [
-        "screencapture", "QuickTime", "Loom", "OBS", "ScreenCaptureKit",
-        "ScreenFlow", "Camtasia", "ZoomShare", "Webex Screen"
+    private static let recordingOwnerHints: Set<String> = [
+        "screencapture", "screencaptureui", "quicktime", "quicktime player",
+        "loom", "loom desktop", "obs", "obs studio", "screencapturekit",
+        "screenflow", "camtasia", "zoomshare", "webex screen", "webex screen sharing"
     ]
 }
 #endif

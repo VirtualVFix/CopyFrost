@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
-#if canImport(JavaScriptCore)
+#if DEBUG && canImport(JavaScriptCore)
 import JavaScriptCore
 // Re-exports JSContextGroupSetExecutionTimeLimit (the watchdog), which the public
 // JavaScriptCore SDK headers omit. See Sources/CJSCPrivate/include/CJSCPrivate.h.
@@ -17,36 +17,25 @@ import CJSCPrivate
 /// payload (the central security invariant, see transformedPaste); it persists nothing and logs
 /// no content.
 public actor TransformEngine {
-    public enum EngineError: Error { case notAString, aborted, scriptThrew(String) }
-
-    /// The user scripts available to run by id. The store hands these in; the engine looks a
-    /// user-script id up here. Built-ins need no lookup.
-    private var userScripts: [TransformID: UserScript]
+    public enum EngineError: Error { case notAString, aborted, unavailable, scriptThrew(String) }
 
     /// Wall-clock budget for a user script before the watchdog aborts it. ~200 ms is generous
     /// for a string reshape and short enough that a runaway is interrupted promptly.
     public static let scriptTimeLimit: TimeInterval = 0.2
 
-    public init(userScripts: [UserScript] = []) {
-        self.userScripts = Dictionary(uniqueKeysWithValues: userScripts.map { ($0.transformID, $0) })
-    }
+    public init() {}
 
-    public func updateUserScripts(_ scripts: [UserScript]) {
-        userScripts = Dictionary(uniqueKeysWithValues: scripts.map { ($0.transformID, $0) })
-    }
-
-    /// THE concealed guard + the plain-text-only rebuild. Returns the ORIGINAL request untouched
-    /// (same formats, same concealed flag, same markers) when:
-    ///   - the request is concealed (a credential is NEVER transformed: the done-criterion), or
-    ///   - there is no plain text to transform, or
-    ///   - the transform throws / aborts (fall back to the original; the missing cleanup is the
-    ///     only feedback, no alert).
-    /// Otherwise returns a NEW request carrying ONLY the transformed text as plain text
-    /// (concealed: false, same sourceBundleID, rich/image formats dropped because they no longer
-    /// match the transformed bytes).
+    /// Legacy callers keep their original request on failure. Live delivery uses the throwing API.
     public func transformedPaste(_ request: PasteRequest, transform: Transform) async -> PasteRequest {
-        guard !request.concealed, let plain = request.plainText else { return request }
-        guard let output = try? await apply(transform, to: plain) else { return request }
+        (try? await preparePaste(request, transform: transform)) ?? request
+    }
+
+    public func preparePaste(_ request: PasteRequest, transform: Transform) async throws -> PasteRequest {
+        guard !request.concealed, let plain = request.plainText else { throw EngineError.unavailable }
+        try Task.checkCancellation()
+        let output = try await apply(transform, to: plain)
+        try Task.checkCancellation()
+        guard !output.isEmpty else { throw EngineError.aborted }
         return PasteRequest(
             formats: [PasteRequest.Format(uti: PasteboardUTI.utf8PlainText, data: Data(output.utf8))],
             plainText: output,
@@ -74,7 +63,7 @@ public actor TransformEngine {
     /// only `input` (a string) goes in and only a string comes out. The watchdog
     /// (JSContextGroupSetExecutionTimeLimit) aborts a runaway after scriptTimeLimit.
     private func runSandboxed(source: String, input: String) throws -> String {
-        #if canImport(JavaScriptCore)
+        #if DEBUG && canImport(JavaScriptCore)
         // Build the context from a fresh group via the C-API so the time-limit watchdog applies;
         // the plain JSContext() initializer gives no group handle to arm.
         let group = JSContextGroupCreate()
@@ -105,7 +94,7 @@ public actor TransformEngine {
         }
         return string
         #else
-        throw EngineError.aborted   // no JavaScriptCore (non-Apple platforms); built-ins still work
+        throw EngineError.unavailable
         #endif
     }
 }

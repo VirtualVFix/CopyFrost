@@ -25,6 +25,10 @@ Two sibling documents go further:
 
 ---
 
+## Current implementation
+
+Use [local history](engineering/local-history.md) for the current behavior. Keep the existing layout and native materials. The remaining mockups are historical where they show cloud UI, a launch wizard, a password field, unavailable actions or guaranteed capture exclusion. Authentication always belongs to macOS.
+
 ## 1. Status legend
 
 Each surface below is tagged with one of:
@@ -60,18 +64,18 @@ For permissions and full build requirements per row, see
 | 2 | Paste on select (preview off) | Click a row | **SHIPPED** (logic; the toggle enables with ui-05) | `Panel/HistoryPanelViewModel.swift` (`tapAction`) |
 | 3 | Fast access: quick numbers 1–9 | (in panel) | **SHIPPED** | `Panel/HistoryRowView.swift`, `Panel/HistoryPanelView.swift` (key monitor) |
 | 3 | Fast access: inline actions / quick strip | View setting | **SHIPPED** | `Panel/HistoryRowView.swift`, `Panel/QuickStripView.swift` |
-| 4 | Search-active state | Type in panel | **PARTIAL** | `Panel/HistoryPanelView.swift`, `Panel/HistoryPanelViewModel.swift` |
+| 4 | Search | Type in the panel | **SHIPPED** | Paged results, separate empty, no-match and retry states. |
 | 5 | Preview pane / Space peek | Preview on, or Space on a row | **SHIPPED** (ui-05) | `Panel/DetailPaneView.swift`, `HistoryPanelViewModel` (`togglePeek`, `fullPreview`) |
 | 6 | Row action menu | ⌃click / ⌘. | **SHIPPED** (partial, ui-07; Move to Secure surfaces ui-17) | §6.4 |
 | 7 | Screen-recording masked mode | (automatic) | **SHIPPED** (feature-04) | `Security/ScreenRecordingDetector.swift` heuristic wired to the mask across rows/strip/pane/peek; SCStream deliberately not used (TCC); Touch ID reveal is feature-05 |
 | 8 | Credential masking + inline reveal | (in panel) | **SHIPPED** (feature-05) | `Panel/HistoryRowView.swift` mask + the eye/⌘R reveal gated by `Security/AuthGate.swift` |
 | 9 | Lock / Touch-ID-to-open / panic | (automatic, ⌃⌥⌘L) | **SHIPPED** (feature-05) | `Panel/LockView.swift`, `AppDelegate.lockNow` wipes + re-auths; idle timer + panic hotkey |
-| 10 | Onboarding (4 screens) | First launch | **SHIPPED** | `Onboarding/OnboardingView.swift` |
-| 11 | Settings window (General/Capture/Security/Sync/Keyboard) | ⌘, | **SHIPPED** | `Settings/SettingsView.swift`, `Settings/WatchedFoldersList.swift` |
+| 10 | First-use consent | Status menu | **SHIPPED** | Enable capture in the menu. The four-step wizard was removed. |
+| 11 | Settings window | Status menu | **SHIPPED** | Seven sections including Permissions and Logs. Security can clear unpinned history. |
 | 11 | Settings: View tab + sidebar nav | ⌘, | **SHIPPED** (ui-01 View tab, ui-09 sidebar) | `NavigationSplitView` sidebar, `Settings/SettingsView.swift` |
-| 12 | Paste transform (JavaScriptCore) | Transform ▾ / wand / ⌥⌘↩ | **SHIPPED** (feature-06; authoring UI deferred) | `CopyNestCore/Transform/`, `RowMenuModel` submenu |
-| 13 | Update notes (window / popover / banner) | After update; What's New menu | **PLANNED** | — |
-| 14 | About window (custom) + Acknowledgements | About CopyNest | **PARTIAL** | `AppDelegate.showAbout` (standard panel only) |
+| 12 | Paste transforms | Row menu | **SHIPPED** | Built-ins plus Debug-only scripts. |
+| 13 | Scrollable update notes | About or launch after version change | **SHIPPED** | `Updates/WhatsNewView.swift` |
+| 14 | About and Acknowledgements | About CopyNest | **SHIPPED** | GNU GPL v3 or later and both dependency notices. |
 | 15 | User notifications (advisory size-cap skip / permission folder access) | (automatic) + menu rows | **SHIPPED** (ui-12 + feature-15 engine + ui-18 rendering + ui-19 Settings ▸ Logs) | popover + panel banner + fallback menu; `Notifications/UserNoticeView.swift`, `MenuBar/MenuBarPopoverContent.swift`, `Panel/HistoryPanelView.swift`, `CopyNestCore/Notifications/`, `Settings/{LogsViewModel,LogsTab}.swift`; detail `components/notifications-arch.md`, `components/logging-arch.md` |
 | — | Screenshot relay (watched folders) | Settings → Capture | **SHIPPED** | `Capture/ScreenshotWatcher.swift`, `Security/FolderAccess.swift`, `Settings/WatchedFoldersList.swift` |
 | — | iOS companion | — | **PLANNED** | (no iOS code in repo) |
@@ -569,14 +573,7 @@ them from accidentally leaking history.
 deleted in ui-15. It was dead UI (never wired onto the launch path) and its model
 was exactly the launch-time, permission-demanding flow ui-15 exists to replace.
 
-CopyNest now starts **dormant**: `applicationDidFinishLaunching` brings up the menu
-bar with no system permission dialog. When a not-yet-granted capability is actually
-exercised, an in-app notice (the ui-12 engine) explains what is needed and deep-links
-to the Permissions pane (ui-13) or straight to System Settings. The clipboard notice's
-"Grant access…" performs one user-initiated read so the OS prompt appears when the user
-expects it; the user grants on their own terms and the notice clears when the grant
-lands. Detail: [[permission-deferral-arch]]. The screens below are kept only as a record
-of the retired flow.
+CopyNest waits for **Enable capture** in the status menu. The clipboard at enable time is skipped. When the OS requires a decision, the notice links to permission guidance without sampling the clipboard. The screens below record the retired flow.
 
 ### 7.1 Screen 1: Welcome
 
@@ -706,18 +703,7 @@ one constant so the ui-13 deep-link helper writes the same string), defaulting t
 General. Built on a pure `SettingsSection` enum (the testable seam); the section
 bodies reuse the structs the old `TabView` used.
 
-**Reality:** eight sections exist — **General, View, Capture, Security, Sync,
-Keyboard, Permissions, Logs**. The View section landed in ui-01, the sidebar in
-ui-09, **Permissions** in ui-13 (§8.5 below), and **Logs** in ui-19 (the
-metadata-only activity-log Timeline, documented in [[logging-arch]]). `.permissions`
-is inserted at index 6 and `.logs` stays last, so the first six sections keep their
-persisted raw values. The mockup below predates the sidebar and shows the old top
-toolbar with "Appr." (Appearance) and "About" tabs; those are **not built**. The
-real **Capture** section also includes screenshot folder-watch controls and the
-denied-bundle-ID list (`Settings/WatchedFoldersList.swift`), which the mockup below
-predates. ui-13 also moved the Accessibility grant status out of General into
-Permissions (General now keeps only the auto-paste preference plus a pointer to the
-new pane).
+The current sections are **General, View, Capture, Security, Keyboard, Permissions and Logs**. Older Sync selections resolve to General. Permission notices can open the corresponding pane. The original sketches below retain the previous options for reference.
 
 The General section also holds the capture-animation controls (ui-14): the master "Animate
 menu-bar icon on copy" toggle and, under it, a "Pulse for these categories" checklist (one
@@ -845,7 +831,7 @@ hand. The default is hide-all (CLAUDE.md §6 concealed-by-default); an older
 settings blob decodes to the same default, and an unrecognized future style
 value degrades to hide-all rather than resetting the rest of the settings blob.
 
-### 8.3 Settings → Sync
+### 8.3 Settings → Sync (retired sketch)
 
 ```
 ┌──────────────────────────────────────────────────────────┐
@@ -971,11 +957,7 @@ deep-link seam is shared so a future permission notice (ui-12) lands here via
 
 ## 9. Lock & Touch ID reveal
 
-**Status: PLANNED.** The "Require Touch ID to open the panel" toggle exists in
-Settings, but it is not checked on open, and `lockNow()` only hides the panel —
-it does not re-auth on next open or wipe in-memory plaintext. The inline
-credential reveal is also not wired; only the `redacted`/masked **rendering**
-(•) exists in `Panel/RowAppearance.swift`.
+**Implemented.** The lock screen uses macOS authentication. A cancelled attempt cannot authorize a later session. Protected text, including a revealed value in the pane or Space peek, has no native selection Copy action. An explicit lock cancels pending operations and stops capture across launches. A cancelled prompt leaves history locked. Both the reveal action and credential restore check the current authentication policy. The sketches below show the intended interaction. macOS owns the authentication prompt.
 
 When `requireTouchIDOnOpen` is on, the panel opens locked:
 
@@ -1119,9 +1101,7 @@ horizontal bar of the last N clips; ⌥⌘V again expands to the full panel.
 
 ## 13. Paste transform (ux-design.html #12)
 
-**Status: PLANNED (new).** Run a small, safe script on a clip just before it pastes,
-to clean or reshape it. The headline case: code copied from a web console pastes
-back in its original shape, with the injected spaces and tabs stripped.
+**Built-in actions are available.** Only Debug supports developer scripts. Failed conversions cancel delivery. The earlier script authoring concepts below are outside this build.
 
 ```
    Original (in editor)          Clipboard (from console)        After transform
@@ -1186,7 +1166,7 @@ no new permission.
 window (`CopyNestUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPanel`:
 icon, name, `Version 0.1.0 (build 1)` (from `CFBundleShortVersionString` /
 `CFBundleVersion`), the tagline, the CopyNest acronym line, a one-line security
-statement, and `© 2026 CopyNest · GNU GPL v3`. It mirrors the What's New window
+statement, and `© 2026 CopyNest · GNU GPL v3 or later`. It mirrors the What's New window
 (a retained `NSWindow`, `.regular` while up) with its OWN `aboutCloseObserver` so
 closing it can't clobber another window's `.accessory` restore.
 
@@ -1205,7 +1185,7 @@ closing it can't clobber another window's `.accessory` restore.
 │                                     │
 │  [ Website ] [ Source ] [ License ] │
 │  What's New · Acknowledgements      │
-│  © 2026 CopyNest · GNU GPL v3       │
+│  © 2026 CopyNest · GNU GPL v3 or later       │
 └────────────────────────────────────┘
 ```
 
@@ -1217,11 +1197,11 @@ button faking one would be dishonest; **What's New** carries the changelog need
 instead. The acronym renders via `AboutCopy.acronymAttributed()`, an `AttributedString`
 built from an explicit run list whose bold letters spell `COPYNeST` (the sixth is the
 lowercase `e` of "Ne**e**ds"); the emphasis is unit-pinned so it can't drift. An
-**Acknowledgements** window (`AcknowledgementsView`) lists the app's own GPL v3 first,
+**Acknowledgements** window (`AcknowledgementsView`) lists the app's own GNU GPL v3 or later first,
 then the SPM dependencies (GRDB, KeyboardShortcuts, both MIT), and shows each full
 license text scrollably. The texts ride `Bundle.module` on CopyNestCore (`.process`
 resources), read through an injectable `LicenseTextLoader`; a real-bundle canary test
-proves all three ship (the GPL-compliance guarantee).
+proves all three ship (the license guarantee).
 
 ## 16. User notifications (ux-design.html #15)
 

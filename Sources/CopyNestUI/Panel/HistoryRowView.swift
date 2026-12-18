@@ -19,6 +19,24 @@ enum InlineRowAction: Equatable {
     case delete
 }
 
+func clipAccessibilityLabel(_ row: HistoryRow, masked: Bool, number: Int? = nil) -> String {
+    var parts: [String] = []
+    if let number { parts.append("Item \(number)") }
+    if row.pinned { parts.append("Pinned") }
+    if masked || row.isProtected {
+        parts.append("Protected item")
+    } else if row.unreadable {
+        parts.append("Can’t read this item")
+    } else {
+        parts.append(CaptureAnimationCategoryList.settingsLabel(for: row.primaryType))
+        if !row.preview.isEmpty, row.primaryType != .image, row.primaryType != .file {
+            parts.append(String(row.preview.prefix(120)))
+        }
+        if let source = row.sourceAppName { parts.append(source) }
+    }
+    return parts.joined(separator: ", ")
+}
+
 struct HistoryRowView: View {
     let row: HistoryRow
     let isSelected: Bool
@@ -38,6 +56,7 @@ struct HistoryRowView: View {
     var fragments: MaskFragments? = nil
     /// Inline-cluster callbacks. The row passes only its `id` semantics up; it never
     /// reads `row.preview` to act, so a masked credential row stays masked.
+    var onSelectRow: () -> Void = {}
     var onPasteRow: () -> Void = {}
     var onPinRow: () -> Void = {}
     var onMoveToSecureRow: () -> Void = {}
@@ -54,10 +73,6 @@ struct HistoryRowView: View {
     var thumbnailProvider: ((HistoryRow) async -> NSImage?)? = nil
 
     @State private var isHovered = false
-    /// fix-11 D6: accepted residue. The panel window is built once and hidden via `orderOut`,
-    /// so this survives a plain hide even after the VM's `imageThumbnailCache` clears (no
-    /// `onDisappear` fires in a hidden retained hierarchy). Lock clears it structurally
-    /// (`rows = []` destroys this row's identity); do not add a per-view wipe hook for it.
     @State private var thumbnail: NSImage?
 
     private var metrics: RowDensityMetrics { RowDensityMetrics.forDensity(density) }
@@ -89,6 +104,20 @@ struct HistoryRowView: View {
         .padding(.vertical, metrics.verticalPadding)
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(clipAccessibilityLabel(row, masked: isMasked, number: quickNumber))
+        .accessibilityAddTraits(isSelected ? .isSelected : [])
+        .accessibilityAction { onSelectRow() }
+        .accessibilityActions {
+            if !row.unreadable { Button("Paste", action: onPasteRow) }
+            Button(row.pinned ? "Unpin" : "Pin", action: onPinRow)
+            if !row.isProtected {
+                Button("Move to Secure", action: onMoveToSecureRow)
+            } else if !isMasked && row.hasPlainText {
+                Button(revealedText == nil ? "Reveal" : "Hide", action: onToggleReveal)
+            }
+            Button("Delete", role: .destructive, action: onDeleteRow)
+        }
     }
 
     /// The fixed inline-action order (fix-09 #2): a mutually exclusive leading slot -- reveal
@@ -106,7 +135,7 @@ struct HistoryRowView: View {
     /// Kept as a separate `@ViewBuilder` so `body` stays inside the type-checker budget.
     @ViewBuilder private var inlineActionCluster: some View {
         let actions = Self.inlineActionOrder(
-            isSecretShaped: isSecretShaped(row), revealed: revealedText != nil, pinned: row.pinned
+            isSecretShaped: row.isProtected, revealed: revealedText != nil, pinned: row.pinned
         )
         HStack(spacing: 8) {
             ForEach(Array(actions.enumerated()), id: \.offset) { _, action in
@@ -123,12 +152,14 @@ struct HistoryRowView: View {
                 help: revealed ? "Hide" : "Reveal (Touch ID)",
                 action: onToggleReveal
             )
+            .disabled(isMasked || !row.hasPlainText)
         case .moveToSecure:
             // ui-17: escalate a non-secret row to the Secrets category. Reads no content: a
             // fixed symbol acting on the row id via the closure.
             inlineActionButton(systemName: "lock.shield", help: "Move to Secure", action: onMoveToSecureRow)
         case .paste:
             inlineActionButton(systemName: "arrow.right.doc.on.clipboard", help: "Paste", action: onPasteRow)
+                .disabled(row.unreadable)
         case .pin(let pinned):
             inlineActionButton(
                 systemName: pinned ? "pin.slash" : "pin",
@@ -154,6 +185,7 @@ struct HistoryRowView: View {
         .buttonStyle(.plain)
         .foregroundStyle(.secondary)
         .help(help)
+        .accessibilityLabel(help)
     }
 
     /// `compact` reads as one visual line: the preview keeps layout priority and
@@ -276,7 +308,9 @@ struct HistoryRowView: View {
         }
         .task(id: row.id) {
             guard thumbnail == nil, let thumbnailProvider else { return }
-            thumbnail = await thumbnailProvider(row)
+            let image = await thumbnailProvider(row)
+            guard !Task.isCancelled else { return }
+            thumbnail = image
         }
     }
 
@@ -286,16 +320,18 @@ struct HistoryRowView: View {
 
     private var metadata: some View {
         HStack(spacing: 6) {
-            if let name = row.sourceAppName {
+            if let name = visibleSource {
                 Text(name)
+                    .lineLimit(1)
                     .foregroundStyle(.secondary)
+                separatorDot
             }
-            separatorDot
             RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt)
                 .foregroundStyle(.tertiary)
-            separatorDot
-            Text(byteSizePretty)
-                .foregroundStyle(.tertiary)
+            if let size = byteSizePretty {
+                separatorDot
+                Text(size).foregroundStyle(.tertiary)
+            }
             if let expiresAt = row.expiresAt {
                 separatorDot
                 Label {
@@ -316,7 +352,7 @@ struct HistoryRowView: View {
     /// yields to the preview (lower layout priority) so the preview truncates first.
     private var compactMetadata: some View {
         HStack(spacing: 4) {
-            if let name = row.sourceAppName {
+            if let name = visibleSource {
                 Text(name)
                     .lineLimit(1)
                     .layoutPriority(-1)
@@ -325,16 +361,22 @@ struct HistoryRowView: View {
             RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt)
                 .lineLimit(1)
                 .foregroundStyle(.tertiary)
-            separatorDot
-            Text(byteSizePretty)
+            if let size = byteSizePretty {
+                separatorDot
+                Text(size)
+            }
         }
         .font(.system(size: 10))
         .foregroundStyle(.secondary)
-        .fixedSize(horizontal: true, vertical: false)
     }
 
-    private var byteSizePretty: String {
-        ByteSizeFormat.row.string(fromByteCount: Int64(row.byteSize))
+    var visibleSource: String? {
+        isMasked || row.isProtected ? nil : row.sourceAppName
+    }
+
+    var byteSizePretty: String? {
+        guard !isMasked, !row.isProtected else { return nil }
+        return ByteSizeFormat.row.string(fromByteCount: Int64(row.byteSize))
     }
 }
 

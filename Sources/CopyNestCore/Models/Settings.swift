@@ -75,6 +75,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public var secretMaskStyle: SecretMaskStyle
 
     public static let defaultDeniedBundleIDs: Set<String> = [
+        "com.1password.1password",
         "com.agilebits.onepassword7",
         "com.agilebits.onepassword-osx-helper",
         "com.bitwarden.desktop",
@@ -88,6 +89,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
     /// These are value bounds; the Settings window's LAYOUT dimensions live in `SettingsLayout`.
     public static let maxItemsRange: ClosedRange<Int> = 25...5000
     public static let maxItemsStep: Int = 25
+    static let pollingRange = 0.1...60.0
+    static let maximumImageBytes = 50 * 1024 * 1024
+    static let maximumTextBytes = 16 * 1024 * 1024
+    var imageBudget: Int { min(maxImageBytes, Self.maximumImageBytes) }
+    var textBudget: Int { min(maxInlineTextBytes, Self.maximumTextBytes) }
     public static let menuRecentItemRange: ClosedRange<Int> = 0...25
 
     /// Explicit, not synthesized: the fix-17 decode helpers take `CodingKeys` as a parameter type
@@ -121,14 +127,14 @@ public struct AppSettings: Codable, Hashable, Sendable {
         let fallback = AppSettings.default
         let box = decoder.userInfo[SettingsCodingUserInfo.fallbackReportKey] as? SettingsFallbackBox
 
-        self.maxItems = Self.decodeOrDefault(Int.self, key: .maxItems, default: fallback.maxItems, from: c, into: box)
-        self.maxImageBytes = Self.decodeOrDefault(Int.self, key: .maxImageBytes, default: fallback.maxImageBytes, from: c, into: box)
-        self.maxInlineTextBytes = Self.decodeOrDefault(Int.self, key: .maxInlineTextBytes, default: fallback.maxInlineTextBytes, from: c, into: box)
+        self.maxItems = Self.decodeOrDefault(Int.self, key: .maxItems, default: fallback.maxItems, from: c, into: box) { Self.maxItemsRange.contains($0) }
+        self.maxImageBytes = Self.decodeOrDefault(Int.self, key: .maxImageBytes, default: fallback.maxImageBytes, from: c, into: box) { (1...Self.maximumImageBytes).contains($0) }
+        self.maxInlineTextBytes = Self.decodeOrDefault(Int.self, key: .maxInlineTextBytes, default: fallback.maxInlineTextBytes, from: c, into: box) { (1...Self.maximumTextBytes).contains($0) }
         self.autoPasteEnabled = Self.decodeOrDefault(Bool.self, key: .autoPasteEnabled, default: fallback.autoPasteEnabled, from: c, into: box)
         self.requireTouchIDOnOpen = Self.decodeOrDefault(Bool.self, key: .requireTouchIDOnOpen, default: fallback.requireTouchIDOnOpen, from: c, into: box)
         self.requireTouchIDForCredentials = Self.decodeOrDefault(Bool.self, key: .requireTouchIDForCredentials, default: fallback.requireTouchIDForCredentials, from: c, into: box)
         self.maskWhileRecording = Self.decodeOrDefault(Bool.self, key: .maskWhileRecording, default: fallback.maskWhileRecording, from: c, into: box)
-        self.idleLockSeconds = Self.decodeOrDefault(Int.self, key: .idleLockSeconds, default: fallback.idleLockSeconds, from: c, into: box)
+        self.idleLockSeconds = Self.decodeOrDefault(Int.self, key: .idleLockSeconds, default: fallback.idleLockSeconds, from: c, into: box) { (0...86_400).contains($0) }
         // Per-CATEGORY tolerant, not just per-field: a missing category key backfills silently (a
         // normal upgrade, e.g. a pre-.personalInfo blob), but a present, corrupt entry backfills
         // AND reports -- see `decodeCategoryTTLs`.
@@ -136,9 +142,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.deniedBundleIDs = Self.decodeOrDefault(Set<String>.self, key: .deniedBundleIDs, default: fallback.deniedBundleIDs, from: c, into: box)
         self.syncEnabled = Self.decodeOrDefault(Bool.self, key: .syncEnabled, default: fallback.syncEnabled, from: c, into: box)
         self.syncedCategories = Self.decodeOrDefault(Set<PrimaryType>.self, key: .syncedCategories, default: fallback.syncedCategories, from: c, into: box)
-        self.pollingIdleHz = Self.decodeOrDefault(Double.self, key: .pollingIdleHz, default: fallback.pollingIdleHz, from: c, into: box)
-        self.pollingBoostHz = Self.decodeOrDefault(Double.self, key: .pollingBoostHz, default: fallback.pollingBoostHz, from: c, into: box)
-        self.pollingBoostSeconds = Self.decodeOrDefault(TimeInterval.self, key: .pollingBoostSeconds, default: fallback.pollingBoostSeconds, from: c, into: box)
+        self.pollingIdleHz = Self.decodeOrDefault(Double.self, key: .pollingIdleHz, default: fallback.pollingIdleHz, from: c, into: box) { Self.pollingRange.contains($0) }
+        self.pollingBoostHz = Self.decodeOrDefault(Double.self, key: .pollingBoostHz, default: fallback.pollingBoostHz, from: c, into: box) { Self.pollingRange.contains($0) }
+        self.pollingBoostSeconds = Self.decodeOrDefault(TimeInterval.self, key: .pollingBoostSeconds, default: fallback.pollingBoostSeconds, from: c, into: box) { (0...3600).contains($0) }
         // Folder-watch is opt-in and off on absence, matching `.default`: an upgrading user whose
         // blob predates these fields must not have screenshot folder-watch silently switched on,
         // and a fresh install watches nothing either (consent-first; the user enables it explicitly).
@@ -182,10 +188,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
         key: CodingKeys,
         default defaultValue: T,
         from container: KeyedDecodingContainer<CodingKeys>,
-        into box: SettingsFallbackBox?
+        into box: SettingsFallbackBox?,
+        valid: (T) -> Bool = { _ in true }
     ) -> T {
         guard container.contains(key) else { return defaultValue }
-        if let decoded = try? container.decode(T.self, forKey: key) {
+        if let decoded = try? container.decode(T.self, forKey: key), valid(decoded) {
             return decoded
         }
         box?.record(key.stringValue)
@@ -231,7 +238,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
 
             guard let category = PrimaryType(rawValue: rawKey) else { continue }   // forward-compat category name
 
-            if let value = try? TTLOption(from: valueDecoder) {
+            if let value = try? TTLOption(from: valueDecoder), value.isValid {
                 result[category] = value
             } else {
                 corrupted = true   // this one entry stays at its seeded default
@@ -548,12 +555,17 @@ public enum TTLOption: Codable, Hashable, Sendable {
     case days(Int)
     case forever
 
+    fileprivate var isValid: Bool {
+        guard let seconds = ttl() else { return true }
+        return (1...31_536_000).contains(seconds)
+    }
+
     public func ttl() -> TimeInterval? {
         switch self {
         case .seconds(let s): return TimeInterval(s)
-        case .minutes(let m): return TimeInterval(m * 60)
-        case .hours(let h): return TimeInterval(h * 3600)
-        case .days(let d): return TimeInterval(d * 86400)
+        case .minutes(let m): return TimeInterval(m) * 60
+        case .hours(let h): return TimeInterval(h) * 3600
+        case .days(let d): return TimeInterval(d) * 86400
         case .forever: return nil
         }
     }

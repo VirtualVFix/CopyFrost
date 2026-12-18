@@ -84,32 +84,45 @@ public final class LogStore: Sendable {
         )
     }
 
-    /// Newest first. ui-19 reads this; the level/source filters are optional so the same query backs
-    /// the unfiltered feed and the filtered views. The level filter can never drop below the build
-    /// floor because nothing below the floor was ever written.
     public func recent(limit: Int = 500, source: LogSource? = nil, minLevel: LogLevel? = nil) async -> [LogEntry] {
-        (try? await dbQueue.read { db in
-            var conditions: [String] = []
-            var arguments: [DatabaseValueConvertible] = []
-            if let source {
-                conditions.append("source = ?")
-                arguments.append(source.rawValue)
+        do {
+            return try await readRecent(limit: limit, source: source, minLevel: minLevel)
+        } catch {
+            Self.log.error("Could not read the activity log")
+            return []
+        }
+    }
+
+    public func readRecent(limit: Int = 500, source: LogSource? = nil, minLevel: LogLevel? = nil) async throws -> [LogEntry] {
+        do {
+            return try await dbQueue.read { db in
+                var conditions: [String] = []
+                var arguments: [DatabaseValueConvertible] = []
+                if let source {
+                    conditions.append("source = ?")
+                    arguments.append(source.rawValue)
+                }
+                if let minLevel {
+                    let allowed = LogLevel.allCases.filter { $0 >= minLevel }.map(\.rawValue)
+                    conditions.append("level IN (\(allowed.map { _ in "?" }.joined(separator: ",")))")
+                    arguments.append(contentsOf: allowed)
+                }
+                let whereClause = conditions.isEmpty ? "" : "WHERE \(conditions.joined(separator: " AND "))"
+                arguments.append(limit)
+                let rows = try Row.fetchAll(db, sql: """
+                    SELECT rowid, id, timestamp, level, category, source, kind, action, notice_id, message
+                    FROM app_log \(whereClause)
+                    ORDER BY \(Self.newestFirstOrder)
+                    LIMIT ?
+                    """, arguments: StatementArguments(arguments))
+                return try rows.map { row in
+                    guard let entry = Self.entry(from: row) else { throw LogStoreError.read }
+                    return entry
+                }
             }
-            if let minLevel {
-                let allowed = LogLevel.allCases.filter { $0 >= minLevel }.map(\.rawValue)
-                conditions.append("level IN (\(allowed.map { _ in "?" }.joined(separator: ",")))")
-                arguments.append(contentsOf: allowed)
-            }
-            let whereClause = conditions.isEmpty ? "" : "WHERE \(conditions.joined(separator: " AND "))"
-            arguments.append(limit)
-            let rows = try Row.fetchAll(db, sql: """
-                SELECT rowid, id, timestamp, level, category, source, kind, action, notice_id, message
-                FROM app_log \(whereClause)
-                ORDER BY \(Self.newestFirstOrder)
-                LIMIT ?
-                """, arguments: StatementArguments(arguments))
-            return rows.compactMap(Self.entry(from:))
-        }) ?? []
+        } catch {
+            throw LogStoreError.read
+        }
     }
 
     /// The ring-buffer, run on the existing purge cadence (capture commit + panel open). Deletes
@@ -130,9 +143,20 @@ public final class LogStore: Sendable {
         }
     }
 
-    /// ui-19's "Clear all". Empties the table; does NOT re-add a "cleared" entry (the test pins empty).
     public func clear() async {
-        try? await dbQueue.write { db in try db.execute(sql: "DELETE FROM app_log") }
+        do {
+            try await clearAll()
+        } catch {
+            Self.log.error("Could not clear the activity log")
+        }
+    }
+
+    public func clearAll() async throws {
+        do {
+            try await dbQueue.write { db in try db.execute(sql: "DELETE FROM app_log") }
+        } catch {
+            throw LogStoreError.clear
+        }
     }
 
     /// ui-19's "Export…": pretty-printed JSON of the recent entries, newest first. Metadata only BY

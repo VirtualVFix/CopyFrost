@@ -9,11 +9,10 @@ import SwiftUI
 import CopyNestCore
 
 /// Borderless floating NSPanel that hosts the ⌥⌘V history view.
-/// `sharingType = .none` excludes it from screen recordings (§6.5). In debug
-/// builds only, `ScreenCapturePolicy` can opt into `.readOnly` so UI automation
-/// can screenshot the panel; release builds are always `.none`.
 @MainActor
 public final class PanelWindow: NSPanel {
+    private var requestedSize = QuickStripView.fullSize
+
     public init<Content: View>(rootView: Content) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
@@ -56,6 +55,10 @@ public final class PanelWindow: NSPanel {
             hosting.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
         self.contentView = container
+        NotificationCenter.default.addObserver(self, selector: #selector(displayChanged(_:)),
+                                               name: NSWindow.didChangeScreenNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(displayChanged(_:)),
+                                               name: NSApplication.didChangeScreenParametersNotification, object: nil)
     }
 
     public func show(near point: NSPoint? = nil) {
@@ -64,6 +67,7 @@ public final class PanelWindow: NSPanel {
         } else {
             center()
         }
+        fitToActiveScreen()
         makeKeyAndOrderFront(nil)
     }
 
@@ -139,20 +143,29 @@ public final class PanelWindow: NSPanel {
     /// safe: clamps against the screen the panel is currently on, the same active-screen
     /// discipline `center()` / `show(near:)` already follow.
     public func setContentSize(_ size: NSSize, anchoredTopLeft: Bool) {
-        let topLeft = NSPoint(x: frame.minX, y: frame.maxY)
-        super.setContentSize(size)
-        if anchoredTopLeft {
-            setFrameTopLeftPoint(topLeft)
-        }
-        clampOntoActiveScreen()
+        requestedSize = size
+        fitToActiveScreen(anchoredTopLeft: anchoredTopLeft)
     }
 
-    private func clampOntoActiveScreen() {
-        guard let visible = (screen ?? NSScreen.main)?.visibleFrame else { return }
-        var f = frame
-        f.origin.x = min(max(f.minX, visible.minX), visible.maxX - f.width)
-        f.origin.y = min(max(f.minY, visible.minY), visible.maxY - f.height)
-        setFrame(f, display: true)
+    @objc private func displayChanged(_ notification: Notification) {
+        if isVisible { fitToActiveScreen() }
+    }
+
+    static func fittedSize(_ size: CGSize, visibleFrame: CGRect) -> CGSize {
+        CGSize(width: min(size.width, visibleFrame.width), height: min(size.height, visibleFrame.height))
+    }
+
+    private func fitToActiveScreen(anchoredTopLeft: Bool = true) {
+        guard let visible = (screen ?? NSScreen.main)?.visibleFrame else {
+            super.setContentSize(requestedSize)
+            return
+        }
+        let size = Self.fittedSize(requestedSize, visibleFrame: visible)
+        var next = frameRect(forContentRect: CGRect(origin: frame.origin, size: size))
+        if anchoredTopLeft { next.origin.y = frame.maxY - next.height }
+        next.origin.x = min(max(next.minX, visible.minX), visible.maxX - next.width)
+        next.origin.y = min(max(next.minY, visible.minY), visible.maxY - next.height)
+        if frame != next { setFrame(next, display: true) }
     }
 }
 #endif

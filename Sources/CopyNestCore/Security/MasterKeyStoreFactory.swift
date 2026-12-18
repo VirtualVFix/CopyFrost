@@ -23,37 +23,24 @@ public enum MasterKeyStoreFactory {
     static var wrappedCoordinates: ItemCoordinates { productionWrappedCoordinates }
     static var rawCoordinates: ItemCoordinates { productionRawCoordinates }
 
-    public static func make() -> MasterKeyStoring {
-        make(client: SystemKeychainItemClient(), probe: SecureEnclaveProbe.isAvailable, wrap: SecureEnclaveKeyWrap())
+    public static func make(requiresExistingKey: Bool = false) -> MasterKeyStoring {
+        make(client: SystemKeychainItemClient(), probe: SecureEnclaveProbe.isAvailable,
+             wrap: SecureEnclaveKeyWrap(), requiresExistingKey: requiresExistingKey)
     }
 
-    /// The committed-state precedence table (fix-20 section A). W/R presence is checked via
-    /// metadata-only reads (never `kSecReturnData`); an indeterminate `error(status)` on either
-    /// coordinate is NOT absence; it routes to the SE store, whose own read hits the same fault and
-    /// fails loud, rather than risk minting over unreadable committed state.
-    static func make(client: KeychainItemClient, probe: () -> Bool, wrap: KeyWrapping) -> MasterKeyStoring {
-        func routeToSE() -> MasterKeyStoring { makeSEStore(client: client, wrap: wrap) }
-        switch combinedPresence(client, productionWrappedCoordinates) {
-        case .present, .error:
-            return routeToSE()
-        case .absent:
-            switch combinedPresence(client, productionRawCoordinates) {
-            case .present, .error:
-                return routeToSE()
-            case .absent:
-                return probe() ? routeToSE() : makeSoftwareStore(client: client)
-            }
+    static func make(client: KeychainItemClient, probe: () -> Bool, wrap: KeyWrapping,
+                     requiresExistingKey: Bool = false) -> MasterKeyStoring {
+        // An indeterminate read must resolve via the store before considering a new key.
+        if combinedPresence(client, productionWrappedCoordinates) == .absent,
+           combinedPresence(client, productionRawCoordinates) == .absent,
+           !probe() {
+            return KeychainMasterKeyStore(client: client, coordinates: productionRawCoordinates,
+                                          requiresExistingKey: requiresExistingKey)
         }
-    }
-
-    private static func makeSEStore(client: KeychainItemClient, wrap: KeyWrapping) -> SecureEnclaveMasterKeyStore {
-        SecureEnclaveMasterKeyStore(client: client, wrap: wrap,
-                                     wrappedCoordinates: productionWrappedCoordinates,
-                                     rawCoordinates: productionRawCoordinates)
-    }
-
-    private static func makeSoftwareStore(client: KeychainItemClient) -> KeychainMasterKeyStore {
-        KeychainMasterKeyStore(client: client, coordinates: productionRawCoordinates)
+        return SecureEnclaveMasterKeyStore(client: client, wrap: wrap,
+                                           wrappedCoordinates: productionWrappedCoordinates,
+                                           rawCoordinates: productionRawCoordinates,
+                                           requiresExistingKey: requiresExistingKey)
     }
 
     /// DP presence first. Empirically (fix-20 audit correction) an unsigned process's DP presence read

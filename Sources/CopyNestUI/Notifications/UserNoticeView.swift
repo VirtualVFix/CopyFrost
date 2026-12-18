@@ -46,14 +46,10 @@ func noticeActionStyle(for role: NoticeActionRole) -> NoticeActionStyle {
     }
 }
 
-/// Which density a surface renders notices at. `truncatesLabels` is the truncation decision the
-/// views actually call: a compact surface (the panel banner) truncates a long label and leans on
-/// the tooltip; the popover card has room for the full label. `NoticeActionButtons.label(for:)`
-/// reads this exact property, so the unit test that pins it pins the render path too.
 public enum NoticeSurfaceDensity: Equatable {
     case popover
     case compact
-    public var truncatesLabels: Bool { self == .compact }
+    public var truncatesLabels: Bool { false }
 }
 
 /// The per-action overlay ui-19 (Settings ▸ Logs) feeds the otherwise-unchanged action loop. A live
@@ -86,18 +82,7 @@ public func noticeActionPastTenseLabel(for action: NoticeAction) -> String {
     }
 }
 
-/// The affirmative action buttons for a notice, rendered generically from `notice.actions`
-/// (feature-15 data). There is NO per-kind branch: a new kind surfaces its buttons by adding an
-/// `actions` entry in Core, nothing here changes, and the data already omits the suppress
-/// affordance for a permission kind, so "no Don't-show-again on a permission notice" needs no UI
-/// `if`. The ✕ close is NOT in this loop: it is the universal `NoticeDismissButton` chrome, kept
-/// separate so "Later" (a snooze in the row) stays distinct from "✕" (close). A `.compact` density
-/// truncates labels where space is tight; the full label is always the tooltip, so a truncated
-/// button still reveals itself on hover. Each button dispatches `(descriptor.id, notice)` so the
-/// action acts on the specific notice it belongs to (ui-18 per-notice dispatch).
-///
-/// `actionState` (ui-19) overlays a per-action enabled/used/not-applicable state; it DEFAULTS to
-/// `.enabled` so every existing call site (the live card + banner) renders unchanged.
+/// The Core descriptors decide which actions are available, including suppression.
 struct NoticeActionButtons: View {
     let notice: UserNotice
     var density: NoticeSurfaceDensity = .popover
@@ -105,6 +90,14 @@ struct NoticeActionButtons: View {
     let onAction: (NoticeAction, UserNotice) -> Void
 
     var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) { buttons }.fixedSize()
+            VStack(alignment: .leading, spacing: 6) { buttons }
+        }
+        .controlSize(density == .compact ? .small : .regular)
+    }
+
+    private var buttons: some View {
         ForEach(notice.actions) { descriptor in
             actionButton(descriptor)
         }
@@ -117,8 +110,7 @@ struct NoticeActionButtons: View {
         case .used(let text, let at):
             styledButton(descriptor, enabled: false) { usedLabel(text, at: at) }
         case .notApplicable:
-            styledButton(descriptor, enabled: false) { label(for: descriptor) }
-                .opacity(0.38)
+            EmptyView()
         }
     }
 
@@ -141,14 +133,10 @@ struct NoticeActionButtons: View {
         }
     }
 
-    /// A compact surface truncates the tail (`Stop watching ScreenshotsArchive2024` -> `Stop
-    /// watching Screensh…`) and relies on the `.help` tooltip; the popover renders the full label.
-    /// A button is never wrapped or dropped, only truncated. The title is metadata only (a folder
-    /// display name, a byte cap), never clipboard content.
     private func label(for descriptor: NoticeActionDescriptor) -> some View {
         Text(descriptor.title)
             .lineLimit(density.truncatesLabels ? 1 : nil)
-            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: true)
     }
 
     /// A used action's disabled label: a check + the spelled-out past tense + the time it happened
@@ -158,14 +146,11 @@ struct NoticeActionButtons: View {
             Image(systemName: "checkmark")
             Text("\(text) · \(at.formatted(date: .omitted, time: .shortened))")
                 .lineLimit(density.truncatesLabels ? 1 : nil)
-                .truncationMode(.tail)
+                .fixedSize(horizontal: false, vertical: true)
         }
     }
 }
 
-/// The trailing dismiss control shared by both surfaces. The ✕ closes the notice: it drops from
-/// the menu + history (kept in the inbox this session) and re-triggers on the next post, never at
-/// launch. It carries its notice so the close acts per-notice, like the action loop.
 private struct NoticeDismissButton: View {
     let notice: UserNotice
     let onAction: (NoticeAction, UserNotice) -> Void
@@ -175,6 +160,7 @@ private struct NoticeDismissButton: View {
         }
         .buttonStyle(.borderless)
         .help("Dismiss")
+        .accessibilityLabel("Dismiss notice")
     }
 }
 
@@ -220,6 +206,7 @@ public struct UserNoticeView: View {
             HStack(spacing: 8) {
                 Image(systemName: notice.iconName).foregroundStyle(notice.accent)
                 Text(notice.title).font(.system(size: 13, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
                 if let pill = state.pillLabel { StatePill(text: pill) }
                 Spacer(minLength: 8)
                 NoticeDismissButton(notice: notice, onAction: onAction)
@@ -228,10 +215,7 @@ public struct UserNoticeView: View {
                 .font(.system(size: 12))
                 .foregroundStyle(.secondary)
                 .fixedSize(horizontal: false, vertical: true)
-            HStack(spacing: 6) {
-                NoticeActionButtons(notice: notice, density: density, onAction: onAction)
-            }
-            .controlSize(.small)
+            NoticeActionButtons(notice: notice, density: density, onAction: onAction)
         }
         .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -257,7 +241,7 @@ private struct StatePill: View {
 }
 
 /// The slim panel form, sitting above the row list (same slot shape as MaskedRecordingBanner). A
-/// compact surface, so its action labels truncate + tooltip. A body tap fires `onOpen`.
+/// title opens the full notice.
 struct NoticeBanner: View {
     let notice: UserNotice
     var density: NoticeSurfaceDensity = .compact
@@ -265,35 +249,33 @@ struct NoticeBanner: View {
     let onAction: (NoticeAction, UserNotice) -> Void
     @State private var showCard = false
 
+    static func openDetails(isPresented: inout Bool, onOpen: (() -> Void)?) {
+        guard !isPresented else { return }
+        isPresented = true
+        onOpen?()
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            Image(systemName: notice.iconName).foregroundStyle(notice.accent)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(notice.title)
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(notice.accent)
-                Text(notice.message)
-                    .font(.system(size: 11))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
+        VStack(alignment: .leading, spacing: 6) {
+            HStack(spacing: 8) {
+                Button {
+                    Self.openDetails(isPresented: &showCard, onOpen: onOpen)
+                } label: {
+                    Label(notice.title, systemImage: notice.iconName)
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(notice.accent)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                .buttonStyle(.plain)
+                .help(notice.message)
+                .popover(isPresented: $showCard, arrowEdge: .top) {
+                    UserNoticeView(notice: notice, onAction: onAction)
+                        .frame(width: 320)
+                }
+                Spacer(minLength: 8)
+                NoticeDismissButton(notice: notice, onAction: onAction)
             }
-            // The title/message region is the open target; the buttons + ✕ keep their own hits. A tap
-            // logs the open (onOpen) and shows the full notice card in a popover anchored HERE, inside
-            // the panel. Not the menu-bar popover, which opens at the status item away from the panel
-            // and dismisses the floating panel.
-            .contentShape(Rectangle())
-            .onTapGesture { onOpen?(); showCard = true }
-            .popover(isPresented: $showCard, arrowEdge: .top) {
-                UserNoticeView(notice: notice, density: .popover, onAction: onAction)
-                    .frame(width: 320)
-            }
-            Spacer(minLength: 8)
-            HStack(spacing: 6) {
-                NoticeActionButtons(notice: notice, density: density, onAction: onAction)
-            }
-            .controlSize(.small)
-            NoticeDismissButton(notice: notice, onAction: onAction)
+            NoticeActionButtons(notice: notice, density: density, onAction: onAction)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 6)

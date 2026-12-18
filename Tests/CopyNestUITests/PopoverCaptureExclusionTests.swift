@@ -9,20 +9,6 @@ import AppKit
 @testable import CopyNestCore
 @testable import CopyNestUI
 
-/// fix-22 item 4 (one-frame capture-exclusion gap on popover show). The popover carries clipboard
-/// content, so it must get the SAME screen-capture exclusion as the panel, applied as early as its
-/// window exists. Today `MenuBarController.popoverDidShow` applies `sharingType` AFTER the window is
-/// on screen, and the mapping (`allowsCaptureOfProtectedWindows ? .readOnly : .none`) is duplicated
-/// inline in both `PanelWindow` and the popover -- a hand-inlined `.none` in any new window path is
-/// the risk.
-///
-/// The AppKit lifecycle (when the popover's backing window first exists) is not unit-reachable
-/// without a live status item, so the EARLIEST-application timing is verified in the signed app (the
-/// plan's "4 is verified in the signed app"). What IS pinnable is the policy ROUTING: a single
-/// choke point every capture-protected window derives its sharingType from, sourced from
-/// `ScreenCapturePolicy`, never a hard-coded `.none`. These drive that helper --
-/// `ScreenCaptureExclusion.sharingType` / `.apply(to:)` -- which does not exist yet, so this file is
-/// COMPILE-FAIL red until the green step adds it and routes the popover (and the panel) through it.
 @MainActor
 final class PopoverCaptureExclusionTests: XCTestCase {
 
@@ -53,16 +39,8 @@ final class PopoverCaptureExclusionTests: XCTestCase {
                        "apply(to:) excludes the window from screen capture via the policy-derived type")
     }
 
-    // MARK: - coverage: the DEBUG opt-in actually flips the derived sharingType
-
-    // Drive the ScreenCapturePolicy input (its UserDefaults flag) and prove the exclusion follows it
-    // both ways. In DEBUG: opting in makes sharingType/apply(to:) resolve to .readOnly (so UI
-    // automation can screenshot the protected window), and clearing the opt-in returns .none. In a
-    // RELEASE build the opt-in is compiled out, so even with the flag set the type stays .none -- the
-    // hard-wired protection with no escape hatch (§6.5). The suite runs debug, so the #else arm is a
-    // compile-correct pin for a `-c release` run, not exercised here.
     func testDebugOptInFlipsSharingTypeElseReleaseStaysProtected() {
-        let key = ScreenCapturePolicy.userDefaultsKey
+        let key = "CopyNestDebugAllowScreenCapture"
         let prior = UserDefaults.standard.object(forKey: key)
         addTeardownBlock {
             if let prior {
@@ -75,7 +53,7 @@ final class PopoverCaptureExclusionTests: XCTestCase {
         // ScreenCapturePolicy also ORs in COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE, so a ui-automation
         // environment that happens to export it would make the "cleared opt-in restores protection"
         // assertions below fail spuriously. Neutralize it for this test only, restored after.
-        let envKey = ScreenCapturePolicy.environmentKey
+        let envKey = "COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE"
         let priorEnv = ProcessInfo.processInfo.environment[envKey]
         unsetenv(envKey)
         addTeardownBlock {

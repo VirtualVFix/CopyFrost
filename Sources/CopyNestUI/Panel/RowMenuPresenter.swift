@@ -17,7 +17,8 @@ struct RowContextMenuContent: View {
 
     var body: some View {
         let sections = RowMenuModel.sections(for: row, isLocked: viewModel.isLocked,
-                                             transforms: viewModel.availableTransforms)
+                                             transforms: viewModel.availableTransforms,
+                                             isMasked: viewModel.isMaskedForRecording)
         ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
             if index > 0 { Divider() }
             ForEach(section) { entry in

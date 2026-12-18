@@ -73,7 +73,7 @@ struct KeychainItemEngine {
         case .present:
             guard let dp = try fetchDomain(.dataProtection) else { return try resolveLegacyOnly() }
             let keyID = try validate(dp)
-            cleanupIfPresent(in: .legacyFile)
+            cleanupMatching(dp, domains: [.legacyFile])
             repairTombstoneIfAbsent(dp)
             return (dp, keyID)
         case .absent:
@@ -185,6 +185,9 @@ struct KeychainItemEngine {
         }
         do {
             try client.add(record, coordinates, domain: domain)
+            guard try fetchDomain(domain) == record else {
+                throw KeychainEngineError.status(errSecInvalidItemRef)
+            }
             if domain == .dataProtection {
                 // A tombstone marks every item actually committed to DP (fresh or migrated). Without
                 // it a later unsigned run sees "DP unreachable, nothing here" and mints a duplicate key.
@@ -204,6 +207,15 @@ struct KeychainItemEngine {
     }
 
     // MARK: - cleanup
+
+    func cleanupMatching(_ expected: KeyItemRecord,
+                         domains: [KeychainDomain] = [.dataProtection, .legacyFile]) {
+        for domain in domains where client.presence(coordinates, domain: domain) == .present {
+            guard let existing = try? client.fetch(coordinates, domain: domain),
+                  existing == expected else { continue }
+            try? client.delete(coordinates, domain: domain)
+        }
+    }
 
     func cleanupAcrossBothDomains() {
         cleanupIfPresent(in: .dataProtection)

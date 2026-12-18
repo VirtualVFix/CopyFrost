@@ -58,18 +58,11 @@ struct PermissionsTab: View {
                 Button("Request…") { viewModel.requestAccessibility() }
                 Button("Open System Settings…") { viewModel.openSystemSettings(for: row) }
             }
-        case .folderHealth(let summary):
-            // Folder LIST editing + re-grant live in Capture (one editor, no drift), so this is a single
-            // deep-link, not two buttons that both jump to the same place. With no watched folders there
-            // is nothing to re-grant or manage, so the action is hidden and only the health line shows.
+        case .folderHealth:
             rowWithControls(row) {
-                if summary.total > 0 {
-                    // Defer the sidebar-selection write off this Form row's button action: it mutates
-                    // the sidebar List (a second NSTableView) mid-event otherwise (reentrancy warning).
-                    Button("Manage in Capture…") { Task { @MainActor in selectedSection = .capture } }
-                }
+                Button("Manage in Capture…") { Task { @MainActor in selectedSection = .capture } }
             } overrideDetail: {
-                Text("\(summary.total) folders · \(summary.needingAccess) need access")
+                Text(row.detail)
                     .font(.callout).foregroundStyle(.secondary)
             }
         case .ignoreCount(let count):
@@ -96,8 +89,10 @@ struct PermissionsTab: View {
             HStack {
                 if let status = row.status { StatusPip(status: status) }
                 Text(row.title)
-                Spacer()
-                controls()
+            }
+            ViewThatFits(in: .horizontal) {
+                HStack { controls() }.fixedSize()
+                VStack(alignment: .leading) { controls() }
             }
             overrideDetail()
         }
@@ -148,6 +143,17 @@ private struct StatusPip: View {
     let status: PermissionStatus
     var body: some View {
         Image(systemName: symbol).foregroundStyle(tint)
+            .accessibilityLabel(label)
+    }
+    private var label: String {
+        switch status {
+        case .on: "On"
+        case .off: "Off"
+        case .attention: "Needs attention"
+        case .ask: "Ask each time"
+        case .unavailable: "Unavailable"
+        case .info: "Information"
+        }
     }
     private var symbol: String {
         switch status {

@@ -63,7 +63,7 @@ final class PermissionsViewModelTests: XCTestCase {
         vm.sections.flatMap(\.rows).first { $0.id == id }
     }
 
-    // MARK: - 1-4. The four grouped row sets
+    // MARK: - Permission groups
 
     func testAppManagedGroupRows() {
         let vm = makeVM()
@@ -80,22 +80,24 @@ final class PermissionsViewModelTests: XCTestCase {
         XCTAssertEqual(section(vm, .systemManaged)?.rows.map(\.id), [.accessibility, .clipboard])
     }
 
-    func testAlwaysOnGroupRows() {
-        let vm = makeVM()
+    func testAlwaysOnExcludesRecordingMaskAndCaptureGuarantees() {
+        var settings = AppSettings.default
+        settings.maskWhileRecording = false
+        let vm = makeVM(settings: { settings })
         vm.onAppear()
         let rows = section(vm, .alwaysOn)?.rows ?? []
-        XCTAssertEqual(rows.map(\.id), [.sandbox, .encryption, .screenCaptureProtection, .recordingMask])
+        XCTAssertEqual(rows.map(\.id), [.sandbox, .encryption])
         XCTAssertTrue(rows.allSatisfy { $0.status == .info }, "always-on rows are informational")
         XCTAssertTrue(rows.allSatisfy { $0.control == .readOnly }, "always-on rows have no control")
     }
 
-    func testNotInUseGroupRow() {
-        let vm = makeVM()
+    func testPermissionsOmitUnavailableSyncEvenWithLegacyOptIn() {
+        var settings = AppSettings.default
+        settings.syncEnabled = true
+        let vm = makeVM(settings: { settings })
         vm.onAppear()
-        let rows = section(vm, .notInUse)?.rows ?? []
-        XCTAssertEqual(rows.map(\.id), [.iCloudSync])
-        XCTAssertEqual(rows.first?.status, .info)
-        XCTAssertEqual(rows.first?.control, .readOnly)
+        XCTAssertNotNil(row(vm, .clipboard))
+        XCTAssertNil(row(vm, .iCloudSync))
     }
 
     // MARK: - 5-6. System-managed status maps (security: OS truth, never optimism)
@@ -179,6 +181,38 @@ final class PermissionsViewModelTests: XCTestCase {
     }
 
     // MARK: - 8. Watched-folder health summary
+
+    func testEnabledFolderWatchNeedsConfiguredAccessibleFolders() {
+        var settings = AppSettings.default
+        settings.screenshotAutoCaptureEnabled = true
+        let absent = makeVM(settings: { settings })
+        absent.onAppear()
+        XCTAssertEqual(row(absent, .watchFolders)?.status, .attention)
+        for granted in [false, true] {
+            let vm = makeVM(folders: { [WatchedFolderHealth(displayName: "Synthetic", isAccessible: granted)] },
+                            settings: { settings })
+            vm.onAppear()
+            XCTAssertEqual(row(vm, .watchFolders)?.status, granted ? .on : .attention)
+        }
+    }
+
+    func testNoFolderSelectedDoesNotSuggestAProblemWithZeroGrants() {
+        let vm = makeVM()
+        vm.onAppear()
+        XCTAssertEqual(row(vm, .watchFolders)?.detail, "No folders selected")
+        XCTAssertEqual(FolderAccessSummary(total: 1, needingAccess: 0).detail, "1 folder selected")
+        XCTAssertEqual(FolderAccessSummary(total: 2, needingAccess: 0).detail, "2 folders selected")
+        XCTAssertEqual(FolderAccessSummary(total: 2, needingAccess: 1).detail, "Access needed for 1 of 2 folders")
+    }
+
+    func testSandboxInformationDoesNotAssumeTheInstalledProcessIsSandboxed() {
+        let vm = makeVM()
+        vm.onAppear()
+        XCTAssertEqual(row(vm, .sandbox)?.title, "App Sandbox")
+        XCTAssertNotEqual(PermissionGroup.alwaysOn.title, "Always on")
+        XCTAssertTrue(PermissionsViewModel.sandboxDetail(verified: true).contains("has the App Sandbox entitlement"))
+        XCTAssertTrue(PermissionsViewModel.sandboxDetail(verified: false).contains("could not be verified"))
+    }
 
     func testWatchedFolderHealthSummary() {
         let vm = makeVM(folders: {

@@ -40,6 +40,49 @@ final class ClassifierTests: XCTestCase {
         XCTAssertEqual(outcome.rule, .shortTTL)
     }
 
+    func testPathUncertaintyAndRecognizedSecretsUseDifferentRetention() {
+        for text in ["https://example.org/guides/Local-Notes-2026", "/Users/Example/Archive/Local-Notes-2026"] {
+            let result = classifier.classify(text: text, types: [])
+            XCTAssertEqual(result.rule, .storeMasked)
+            XCTAssertFalse(result.labels.contains(where: { $0.isCredentialShape }))
+        }
+        let fixture = String(repeating: "a", count: 40)
+        for text in ["https://example.org/?access_token=" + fixture, "paste ghp_" + fixture + " here",
+                     "https://example.org/?value=ghp_" + fixture, "-----BEGIN PRIVATE KEY-----"] {
+            XCTAssertEqual(classifier.classify(text: text, types: []).rule, .shortTTL)
+        }
+    }
+
+    func testEmbeddedURLCredentialsOverrideOrdinaryEmailAndProse() {
+        let marker = String(repeating: "A", count: 40)
+        let samples = [
+            "Visit https://demo:sample@example.org/path now",
+            "Visit https://demo:a'b@example.org/path now",
+            "Contact user@example.org\nSee <HTTPS://demo:sample@example.org/a>.",
+            "Visit (https://example.org/%67hp%5F" + marker + ") now",
+            "Look here https://example.org/?access%5Ftoken%3D" + marker + " today",
+            "Start https://example.org/ and then https://demo%3Asample@example.org/path"
+        ]
+        for sample in samples {
+            let outcome = classifier.classify(text: sample, types: [])
+            XCTAssertTrue(outcome.labels.contains(where: { $0.isCredentialShape }))
+            XCTAssertEqual(outcome.rule, .shortTTL)
+        }
+        let ordinary = classifier.classify(text: "Please email user@example.org or visit https://example.org", types: [])
+        XCTAssertEqual(ordinary.rule, .tag)
+        XCTAssertTrue(ordinary.labels.contains(.email))
+    }
+
+    func testEmbeddedUncertainQueryIsMaskedWithoutCredentialTTL() {
+        let result = classifier.classify(text: "Read https://example.org/?q=sample later", types: [])
+        XCTAssertEqual(result.rule, .storeMasked)
+    }
+
+    func testUninspectedTailCannotBecomePreviewable() {
+        let text = String(repeating: "words ", count: 12_000) + "trailing text"
+        XCTAssertEqual(classifier.classify(text: text, types: []).rule, .storeMasked)
+    }
+
     func testHighEntropyToken() {
         let token = "x9F2vBq7Z3pLs6Wm4Yt8H1eK0NjQ"
         let outcome = classifier.classify(text: token, types: [PasteboardUTI.utf8PlainText])

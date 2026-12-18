@@ -5,6 +5,7 @@
 
 #if canImport(SwiftUI)
 import XCTest
+import SwiftUI
 @testable import CopyNestUI
 
 // ui-11: AboutCopy is the pure copy seam behind the custom About window -- the acronym
@@ -61,6 +62,13 @@ final class AboutCopyTests: XCTestCase {
 
     // #3: exactly 8 emphasized runs (C,O,P,Y,N,e,S,T) -- a guard that no extra or missing letter
     // is emphasized even if the concatenations happened to line up.
+    func testProductLettersCarryTheDesignAccent() {
+        let title = AboutCopy.acronymAttributed()
+        let accented = title.runs.filter { $0.foregroundColor == Color.accentColor }
+            .map { String(title[$0.range].characters) }.joined()
+        XCTAssertEqual(accented, "COPYNeST")
+    }
+
     func testAcronymHasExactlyEightEmphasizedRuns() {
         XCTAssertEqual(classifyAcronym().boldRunCount, 8)
     }

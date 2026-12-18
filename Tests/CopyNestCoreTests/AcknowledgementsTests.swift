@@ -6,30 +6,14 @@
 import XCTest
 @testable import CopyNestCore
 
-/// ui-11: the Acknowledgements model + the injectable `LicenseTextLoader` behind the About
-/// window's license reader. `Acknowledgement.all` is the static list the view renders; the loader
-/// reads each bundled license `.txt` via `Bundle.module` (mirroring `ReleaseNotesLoader`).
-///
-/// GPL compliance is the substantive correctness point here: the app must DISPLAY its own GPL v3
-/// and BUNDLE the dependency licenses (GRDB MIT, KeyboardShortcuts MIT). The injected-`read` tests
-/// pin the loader's hit/miss behaviour without bundle gymnastics; the real-bundle canaries (5-7)
-/// prove the `.process` resources actually ship with the right contents. If a canary fails, a
-/// license isn't shipping -- that's a compliance bug, not a test to delete.
 final class AcknowledgementsTests: XCTestCase {
-
-    // MARK: - The static list shape
-
-    // #1: three entries, the app's own GPL v3 listed FIRST (the License button focuses it).
-    func testAllListsThreeEntriesGPLFirst() {
+    func testApplicationLicenseIsFirst() {
         XCTAssertEqual(Acknowledgement.all.count, 3)
-        XCTAssertEqual(Acknowledgement.all.first, .copyNestGPL)
         XCTAssertEqual(Acknowledgement.all.first?.name, "CopyNest")
-        XCTAssertEqual(Acknowledgement.all.first?.licenseName, "GNU GPL v3")
+        XCTAssertEqual(Acknowledgement.all.first?.licenseName, "GNU GPL v3 or later")
         XCTAssertEqual(Acknowledgement.all.first?.licenseResource, "copynest-gpl")
     }
 
-    // #2: the other two entries are GRDB.swift + KeyboardShortcuts (in that order), both MIT, each
-    // with its expected bundled-resource base-name set.
     func testDependenciesAreGRDBAndKeyboardShortcutsBothMIT() {
         let grdb = Acknowledgement.all[1]
         XCTAssertEqual(grdb.name, "GRDB.swift")
@@ -64,7 +48,7 @@ final class AcknowledgementsTests: XCTestCase {
             "keyboardshortcuts-license": "KS BODY"
         ]
         let loader = LicenseTextLoader(read: { texts[$0] })
-        XCTAssertEqual(loader.text(for: .copyNestGPL), "GPL BODY")
+        XCTAssertEqual(loader.text(for: .applicationLicense), "GPL BODY")
         XCTAssertEqual(loader.text(for: Acknowledgement.all[1]), "GRDB BODY")
         XCTAssertEqual(loader.text(for: Acknowledgement.all[2]), "KS BODY")
     }
@@ -82,7 +66,7 @@ final class AcknowledgementsTests: XCTestCase {
                       "the fallback reads as a degraded-but-safe line, not the license text")
     }
 
-    // MARK: - Real bundle (the GPL-compliance canaries that the resources actually ship)
+    // MARK: - Real bundle (the license checks that the resources actually ship)
 
     // #5: the canary -- the parameterless `LicenseTextLoader()` (real `Bundle.module`) returns
     // non-empty text for ALL THREE entries. Proves the `.process` resources are wired and the
@@ -102,12 +86,14 @@ final class AcknowledgementsTests: XCTestCase {
         }
     }
 
-    // #6: the real `copynest-gpl` text contains the GPL header -- the right file was copied (the
-    // app shows its own GPL v3), not an empty or placeholder file.
-    func testRealBundledGPLContainsSignature() {
-        let gpl = LicenseTextLoader().text(for: .copyNestGPL)
-        XCTAssertTrue(gpl.contains("GNU GENERAL PUBLIC LICENSE"),
-                      "the bundled copynest-gpl.txt must be the GPL v3 text")
+    func testBundledGPLLicenseMatchesRepositoryLicense() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let license = try String(contentsOf: root.appendingPathComponent("LICENSE"), encoding: .utf8)
+        let bundled = LicenseTextLoader().text(for: Acknowledgement.all[0])
+        XCTAssertTrue(bundled.contains("GNU GENERAL PUBLIC LICENSE"))
+        XCTAssertTrue(bundled.contains("Version 3, 29 June 2007"))
+        XCTAssertEqual(bundled, license)
     }
 
     // #7: the real GRDB + KeyboardShortcuts texts each carry the MIT permission grant -- both

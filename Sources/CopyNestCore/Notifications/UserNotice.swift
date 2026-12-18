@@ -259,9 +259,9 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
         case .permissionNeeded(let capability):
             switch capability {
             case .clipboard:
-                return "CopyNest reads your clipboard to save what you copy. macOS hasn't been told to allow that yet. Grant access to start capturing."
+                return "Allow clipboard access for CopyNest in Privacy & Security, then make a new copy."
             case .screenRecording:
-                return "CopyNest masks your history while your screen is recorded, which needs Screen Recording permission to detect a recording. The panel is hidden from capture either way."
+                return "Screen Recording access helps CopyNest detect some recording apps and mask previews. Lock history before sharing your screen."
             }
         case .settingsReset:
             return "CopyNest couldn't read part of your saved settings and reset those to safe defaults. Check Settings to confirm your preferences."

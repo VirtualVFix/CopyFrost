@@ -29,10 +29,8 @@
   <key>NSHighResolutionCapable</key>
   <true/>
   <key>NSHumanReadableCopyright</key>
-  <string>Copyright © 2026 CopyNest. All rights reserved.</string>
+  <string>Copyright © 2026 CopyNest contributors. GNU GPL v3 or later.</string>
   <key>NSPasteboardUsageDescription</key>
   <string>CopyNest reads the clipboard to keep an encrypted history you can search and paste with ⌥⌘V.</string>
-  <key>NSAppleEventsUsageDescription</key>
-  <string>CopyNest does not script other apps. Reserved for future paste fallbacks.</string>
 </dict>
 </plist>

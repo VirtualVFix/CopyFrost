@@ -7,12 +7,7 @@ import XCTest
 import GRDB
 @testable import CopyNestCore
 
-/// feature-17 (2026-07-05 revision): the v5 `mask_head`/`mask_tail` columns are stored metadata,
-/// not a decrypt result -- these tests exercise the store-side lifecycle: migration, the
-/// insert -> `recent()` round trip, the style-downgrade purge, and the panic-wipe invariant (a
-/// secret's fragments die with its row, no separate wipe path needed since they live on `items`
-/// itself). The dedupe-bump fragment refresh moved to `ClipStoreInsertOrBumpTests` (fix-16 E7)
-/// when `touchLastSeen` was folded into `insertOrBump`.
+/// Encrypted partial masks follow their row through upgrades, purge and clear.
 final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
     @discardableResult
     private func insertItem(
@@ -57,6 +52,25 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
         let row = try await query.recent().first(where: { $0.id == id })
         XCTAssertEqual(row?.maskHead, "1234")
         XCTAssertEqual(row?.maskTail, "3456")
+    }
+
+    func testEncryptedMaskFragmentsAreBoundToRowAndSide() async throws {
+        let first = try await insertItem("abcd12345678wxyz", charCount: 16, maskHead: "abcd", maskTail: "wxyz")
+        let second = try await insertItem("efgh12345678ijkl", charCount: 16, maskHead: "efgh", maskTail: "ijkl")
+        let raw = try await rawMaskColumns(for: first)
+        XCTAssertNotNil(raw.head)
+        XCTAssertNotNil(raw.tail)
+        XCTAssertNotEqual(raw.head, "abcd")
+        XCTAssertNotEqual(raw.tail, "wxyz")
+        try await store.dbQueue.write { db in
+            try db.execute(sql: "UPDATE items SET mask_head = ?, mask_tail = ? WHERE id = ?",
+                           arguments: [raw.head, raw.tail, second.uuidString])
+            try db.execute(sql: "UPDATE items SET mask_head = mask_tail WHERE id = ?", arguments: [first.uuidString])
+        }
+        let rows = try await query.recent()
+        XCTAssertTrue(rows.allSatisfy { $0.maskHead == nil })
+        XCTAssertNil(rows.first { $0.id == second }?.maskTail)
+        XCTAssertEqual(rows.first { $0.id == first }?.maskTail, "wxyz")
     }
 
     func testInsertWithNoFragmentsRoundTripsNilNil() async throws {
@@ -193,7 +207,7 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
             try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM items WHERE id = ?", arguments: [old.uuidString]) ?? 0
         }
         XCTAssertEqual(oldGone, 0, "the evicted row's mask columns die with it")
-        let survivor = try await rawMaskColumns(for: new)
+        let survivor = try await storedMaskFragments(for: new)
         XCTAssertEqual(survivor.head, "9876", "the surviving row keeps its fragments")
     }
 
@@ -212,7 +226,7 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
         let beforeCols = try await rawMaskColumns(for: before)
         XCTAssertNil(beforeCols.head, "the pre-existing row was cleared")
         XCTAssertNil(beforeCols.tail)
-        let afterCols = try await rawMaskColumns(for: after)
+        let afterCols = try await storedMaskFragments(for: after)
         XCTAssertEqual(afterCols.head, "9876", "a row inserted after the purge keeps its fragments")
         XCTAssertEqual(afterCols.tail, "7654")
     }
@@ -241,18 +255,18 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
 
     // MARK: - Migration chain (existing-user upgrade path)
 
-    // A brand-new DB applies the FULL ordered chain, v1 through v6 (fix-16 C's index-only
+    // A brand-new DB applies the FULL ordered chain, v1 through v8 (fix-16 C's index-only
     // migration). Pins the registration order and catches a dropped or mis-ordered migration
     // (the `.contains("v5")` pins don't).
     func testFreshDatabaseAppliesTheFullOrderedMigrationChain() {
-        XCTAssertEqual(store.appliedMigrationsThisLaunch, ["v1", "v2", "v3", "v4", "v5", "v6"],
+        XCTAssertEqual(store.appliedMigrationsThisLaunch, ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"],
                        "a fresh DB applies every migration in registration order")
     }
 
     // A real pre-feature-17 database (schema stopped at v3, no char_count / mask columns) opened by
     // the current ClipStore applies ONLY the new migrations, in order, and then round-trips a
     // secret's fragments -- an existing user's history survives the upgrade.
-    func testUpgradeFromPreV4DatabaseAppliesOnlyV4ThroughV6ThenRoundTrips() async throws {
+    func testUpgradeFromPreV4DatabaseAppliesThroughV8ThenRoundTrips() async throws {
         let path = NSTemporaryDirectory() + "copynest-mask-migration-\(UUID().uuidString).sqlite"
         defer { try? FileManager.default.removeItem(atPath: path) }
 
@@ -308,7 +322,7 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
         } // release the seed connection before ClipStore opens the same file
 
         let upgraded = try ClipStore(databasePath: path, crypto: crypto)
-        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v4", "v5", "v6"],
+        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v4", "v5", "v6", "v7", "v8"],
                        "only the un-applied migrations run, in order; v1-v3 are left as they were")
 
         let bytes = Data("1234567890123456".utf8)

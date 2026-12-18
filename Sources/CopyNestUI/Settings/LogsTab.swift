@@ -6,15 +6,8 @@
 #if canImport(SwiftUI) && canImport(AppKit)
 import SwiftUI
 import AppKit
-import UniformTypeIdentifiers
 import CopyNestCore
 
-/// ui-19: the Settings ▸ Logs Timeline. A dumb view over `LogsViewModel`: the toolbar forwards
-/// filter/search edits, the List renders app one-liners + interactive notice threads, and the footer
-/// shows the build chip + retention line with Export/Clear. METADATA ONLY: it reads only `LogEntry`
-/// fields (no content field) and `UserNotice` metadata, calls no decrypt path, and the export writes
-/// `LogStore.export()` verbatim, so the window holds no clipboard content and needs no screen-capture
-/// exclusion (it keeps the default `sharingType`).
 struct LogsTab: View {
     @StateObject private var viewModel: LogsViewModel
     @State private var confirmingClear = false
@@ -26,6 +19,23 @@ struct LogsTab: View {
     var body: some View {
         VStack(spacing: 0) {
             toolbar
+            if viewModel.clearFailed || viewModel.loadFailed {
+                VStack(alignment: .leading, spacing: 4) {
+                    if viewModel.clearFailed {
+                        Text("Couldn’t clear the activity log.")
+                    }
+                    if viewModel.loadFailed {
+                        Text(viewModel.entries.isEmpty
+                             ? "Couldn’t load the activity log."
+                             : "Couldn’t refresh the activity log. Showing previous entries.")
+                        Button("Retry loading") { viewModel.load() }
+                            .disabled(viewModel.isLoading)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 14)
+                .padding(.bottom, 8)
+            }
             Divider()
             content
             Divider()
@@ -84,6 +94,8 @@ struct LogsTab: View {
         // out for a spinner and back, which both flickers and adds table-update churn.
         if viewModel.isLoading && viewModel.timeline.isEmpty {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+        } else if viewModel.loadFailed && viewModel.entries.isEmpty {
+            Spacer()
         } else if viewModel.timeline.isEmpty {
             placeholder
         } else {
@@ -125,7 +137,7 @@ struct LogsTab: View {
         }
     }
 
-    // MARK: Footer (build chip + retention + Export / Clear)
+    // MARK: Footer
 
     private var footer: some View {
         HStack(spacing: 8) {
@@ -136,10 +148,10 @@ struct LogsTab: View {
             Text(viewModel.retentionText)
                 .font(.callout).foregroundStyle(.secondary)
                 .lineLimit(1).truncationMode(.tail)
-                .layoutPriority(-1)   // truncate the retention line before pushing Export/Clear off
+                .layoutPriority(-1)   // truncate the retention line before pushing Clear off
             Spacer(minLength: 8)
-            Button("Export…") { presentExportPanel() }
             Button("Clear All…", role: .destructive) { confirmingClear = true }
+                .disabled(viewModel.isLoading || viewModel.loadFailed || viewModel.entries.isEmpty)
         }
         .padding(.horizontal, 14).padding(.vertical, 8)
         .confirmationDialog("Clear all log entries?", isPresented: $confirmingClear) {
@@ -149,30 +161,8 @@ struct LogsTab: View {
             Text("This permanently deletes the activity log. It can't be undone.")
         }
     }
-
-    /// The NSSavePanel is AppKit/main-actor, so it lives in the view; the VM only supplies the bytes.
-    /// `LogStore.export()` is metadata-only by construction, so there is nothing to strip.
-    private func presentExportPanel() {
-        let panel = NSSavePanel()
-        panel.allowedContentTypes = [.json]
-        panel.nameFieldStringValue = "CopyNest-activity-log-\(Self.fileDateStamp()).json"
-        panel.title = "Export Activity Log"
-        guard panel.runModal() == .OK, let url = panel.url else { return }
-        Task {
-            let data = await viewModel.exportData()
-            try? data.write(to: url)
-        }
-    }
-
-    private static func fileDateStamp() -> String {
-        let formatter = DateFormatter()
-        formatter.locale = Locale(identifier: "en_US_POSIX")
-        formatter.dateFormat = "yyyy-MM-dd-HHmm"
-        return formatter.string(from: Date())
-    }
 }
 
-/// One app-action row: timestamp · level badge · category · the metadata-only message.
 private struct AppLogRow: View {
     let entry: LogEntry
     var body: some View {
@@ -191,7 +181,7 @@ private struct AppLogRow: View {
 
 /// One notice thread: icon + headline + lifecycle pill + count, the metadata message, and the SAME
 /// action loop as the live notice with the per-action overlay (used = disabled + past tense, live
-/// Active/Snoozed = enabled, otherwise dimmed).
+/// Active/Snoozed = enabled, otherwise hidden).
 private struct NoticeThreadRow: View {
     let thread: NoticeThread
     let onAction: (NoticeAction) -> Void

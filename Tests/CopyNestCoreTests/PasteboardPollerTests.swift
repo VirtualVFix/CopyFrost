@@ -17,6 +17,18 @@ final class PasteboardPollerTests: XCTestCase {
         return s
     }
 
+    func testAbortedRegistrationReleasesPollerWithoutSkippingExternalCopy() async {
+        let snapshot = MutableSnapshot(changeCount: 0)
+        let poller = PasteboardPoller(snapshot: snapshot, settings: fastSettings())
+        let sawCopy = expectation(description: "external copy during aborted publication")
+        await poller.start { _ in sawCopy.fulfill() }
+        await poller.beginSelfWrite()
+        snapshot.set(1)
+        await poller.abortSelfWrite()
+        await fulfillment(of: [sawCopy], timeout: 1)
+        await poller.stop()
+    }
+
     func testSkippedChangeCountDoesNotTickButNextChangeDoes() async {
         let snapshot = MutableSnapshot(changeCount: 0)
         let poller = PasteboardPoller(snapshot: snapshot, settings: fastSettings())

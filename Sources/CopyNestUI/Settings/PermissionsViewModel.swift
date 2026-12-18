@@ -5,6 +5,7 @@
 
 #if canImport(SwiftUI) && canImport(AppKit)
 import Foundation
+import Security
 import SwiftUI
 import AppKit
 import CopyNestCore
@@ -21,7 +22,7 @@ public enum PermissionGroup: Int, CaseIterable, Identifiable, Sendable {
         switch self {
         case .appManaged:    return "Managed by CopyNest"
         case .systemManaged: return "Managed by macOS"
-        case .alwaysOn:      return "Always on"
+        case .alwaysOn:      return "App protections"
         case .notInUse:      return "Not in use yet"
         }
     }
@@ -81,6 +82,13 @@ public struct FolderAccessSummary: Equatable, Sendable {
     public let total: Int
     public let needingAccess: Int
     public static let empty = FolderAccessSummary(total: 0, needingAccess: 0)
+
+    var detail: String {
+        guard total > 0 else { return "No folders selected" }
+        let folders = total == 1 ? "1 folder" : "\(total) folders"
+        return needingAccess == 0 ? "\(folders) selected" : "Access needed for \(needingAccess) of \(folders)"
+    }
+
     public init(from statuses: [WatchedFolderHealth]) {
         total = statuses.count
         needingAccess = statuses.filter { !$0.isAccessible }.count
@@ -167,7 +175,7 @@ public final class PermissionsViewModel: ObservableObject {
         log.info("permissions", "Opened System Settings: \(row.logName)")   // metadata only
     }
 
-    /// The four grouped row sets the view renders. Pure given the published statuses + the settings
+    /// The grouped row sets the view renders. Pure given the published statuses + the settings
     /// snapshot, so it unit-tests with injected fakes and no view.
     public var sections: [PermissionGroupSection] {
         Self.buildSections(accessibility: accessibility, clipboard: clipboard, loginItemOn: loginItemOn,
@@ -189,9 +197,9 @@ public final class PermissionsViewModel: ObservableObject {
 
     // MARK: - Pure builders (unit-tested with no window or live OS)
 
-    /// Assemble the four grouped row sets from the current statuses + settings snapshot. Pure: every
+    /// Assemble the grouped row sets from the current statuses + settings snapshot. Pure: every
     /// row's status and control derive from the arguments, so the whole row surface is testable with
-    /// injected fakes. Group order is fixed (app-managed first, not-in-use last).
+    /// injected fakes. Group order is fixed.
     static func buildSections(
         accessibility: Bool, clipboard: PasteboardAccess, loginItemOn: Bool,
         folderSummary: FolderAccessSummary, settings: AppSettings
@@ -202,7 +210,6 @@ public final class PermissionsViewModel: ObservableObject {
             PermissionGroupSection(group: .systemManaged, rows: systemManagedRows(
                 accessibility: accessibility, clipboard: clipboard)),
             PermissionGroupSection(group: .alwaysOn, rows: alwaysOnRows()),
-            PermissionGroupSection(group: .notInUse, rows: notInUseRows()),
         ]
     }
 
@@ -227,8 +234,10 @@ public final class PermissionsViewModel: ObservableObject {
                           status: nil, control: .toggle,
                           systemImage: "photo", systemSettingsURL: nil, logName: "Capture clipboard images"),
             PermissionRow(id: .watchFolders, group: .appManaged, title: "Watch folders for screenshots",
-                          detail: "\(folderSummary.total) folders · \(folderSummary.needingAccess) need access.",
-                          status: settings.screenshotAutoCaptureEnabled ? .on : .off,
+                          detail: folderSummary.detail,
+                          status: settings.screenshotAutoCaptureEnabled
+                              ? (folderSummary.total == 0 || folderSummary.needingAccess > 0 ? .attention : .on)
+                              : .off,
                           control: .folderHealth(folderSummary),
                           systemImage: "folder", systemSettingsURL: nil, logName: "Watch folders"),
             PermissionRow(id: .touchIDReveal, group: .appManaged, title: "Require Touch ID to reveal secrets",
@@ -258,31 +267,26 @@ public final class PermissionsViewModel: ObservableObject {
         ]
     }
 
-    /// Always-on transparency rows: built-in guarantees with no toggle (a toggle here could weaken the
-    /// sandbox / Secure Enclave / screen-capture protection, which this pane must never offer).
+    private static let hasSandboxEntitlement: Bool = {
+        guard let task = SecTaskCreateFromSelf(nil) else { return false }
+        let name = "com.apple.security.app-sandbox" as CFString
+        return SecTaskCopyValueForEntitlement(task, name, nil) as? Bool == true
+    }()
+
+    static func sandboxDetail(verified: Bool) -> String {
+        verified ? "This copy of CopyNest has the App Sandbox entitlement."
+                 : "The App Sandbox entitlement could not be verified for this build."
+    }
+
     private static func alwaysOnRows() -> [PermissionRow] {
         func row(_ id: PermissionRowID, _ title: String, _ detail: String, _ image: String) -> PermissionRow {
             PermissionRow(id: id, group: .alwaysOn, title: title, detail: detail, status: .info,
                           control: .readOnly, systemImage: image, systemSettingsURL: nil, logName: title)
         }
         return [
-            row(.sandbox, "Runs sandboxed",
-                "Every file and network access is gated by the App Sandbox.", "shield.lefthalf.filled"),
+            row(.sandbox, "App Sandbox", sandboxDetail(verified: hasSandboxEntitlement), "shield.lefthalf.filled"),
             row(.encryption, "History encrypted on this Mac",
-                "Key in the Keychain, hardware-wrapped by the Secure Enclave.", "lock.shield"),
-            row(.screenCaptureProtection, "Windows hidden from screen capture",
-                "The panel and popover never appear in a recording.", "eye.slash"),
-            row(.recordingMask, "Masks while your screen is recorded",
-                "Detected with no Screen Recording permission.", "rectangle.dashed"),
-        ]
-    }
-
-    private static func notInUseRows() -> [PermissionRow] {
-        [
-            PermissionRow(id: .iCloudSync, group: .notInUse, title: "iCloud sync (CloudKit)",
-                          detail: "Off until end-to-end-encrypted sync ships (feature-12).",
-                          status: .info, control: .readOnly, systemImage: "icloud",
-                          systemSettingsURL: nil, logName: "iCloud sync"),
+                "Clipboard contents are encrypted. Some metadata remains readable.", "lock.shield"),
         ]
     }
 

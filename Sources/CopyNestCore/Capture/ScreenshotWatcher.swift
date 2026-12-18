@@ -39,13 +39,8 @@ public actor ScreenshotWatcher {
     /// boundary, so folder watch must go as silent as the poller. See `setPaused(_:)` for the
     /// resume re-baseline.
     private var isPaused: Bool = false
-    /// fix-22: tracks an EXPLICIT `updateSettings` disable, not the constructor's initial
-    /// `settings.screenshotAutoCaptureEnabled`. Starts permissive (true) -- the `directURL` test
-    /// seam below can hand `ingest` a `settings` snapshot with capture already off (bypassing the
-    /// `start()`/`isStarted` gate that would normally keep production code out of `ingest`
-    /// entirely) and still expects `pumpForTesting` to ingest normally. Only a real enabled ->
-    /// disabled transition through `updateSettings` should abort an in-flight ingest.
-    private var captureEnabledSinceLastUpdate: Bool = true
+    private let stabilizationWait: @Sendable () async throws -> Void
+    private let readFile: @Sendable (FileHandle, Int) throws -> Data?
 
     public init(coordinator: CaptureCoordinator, settings: AppSettings, onNotice: NoticeHandler? = nil, onResolveNotice: ResolveHandler? = nil, appLog: AppLogging? = nil) {
         self.coordinator = coordinator
@@ -53,17 +48,26 @@ public actor ScreenshotWatcher {
         self.onNotice = onNotice
         self.onResolveNotice = onResolveNotice
         self.appLog = appLog
+        self.stabilizationWait = { try await Task.sleep(for: .milliseconds(250)) }
+        self.readFile = { try $0.read(upToCount: $1) }
     }
 
     /// Testability hook: bypass security-scoped bookmarks and watch a single URL directly.
     /// Production code path always uses `init(coordinator:settings:)` + `start()`.
-    internal init(coordinator: CaptureCoordinator, settings: AppSettings, directURL: URL, folder: WatchedFolder, onNotice: NoticeHandler? = nil, onResolveNotice: ResolveHandler? = nil, appLog: AppLogging? = nil) {
+    internal init(
+        coordinator: CaptureCoordinator, settings: AppSettings, directURL: URL, folder: WatchedFolder,
+        onNotice: NoticeHandler? = nil, onResolveNotice: ResolveHandler? = nil, appLog: AppLogging? = nil,
+        readFile: @escaping @Sendable (FileHandle, Int) throws -> Data? = { try $0.read(upToCount: $1) },
+        stabilizationWait: @escaping @Sendable () async throws -> Void = { try await Task.sleep(for: .milliseconds(250)) }
+    ) {
+        self.stabilizationWait = stabilizationWait
+        self.readFile = readFile
         self.coordinator = coordinator
         self.settings = settings
         self.onNotice = onNotice
         self.onResolveNotice = onResolveNotice
         self.appLog = appLog
-        let baseline = Self.listImages(at: directURL) ?? []
+        let baseline = Self.listImages(at: directURL) ?? [:]
         let state = FolderState(folder: folder, url: directURL, securityScoped: false, lastSeen: baseline, stream: nil)
         self.folderStates = [folder.id: state]
     }
@@ -71,7 +75,6 @@ public actor ScreenshotWatcher {
     public func updateSettings(_ settings: AppSettings) async {
         let wasEnabled = self.settings.screenshotAutoCaptureEnabled
         self.settings = settings
-        captureEnabledSinceLastUpdate = settings.screenshotAutoCaptureEnabled
         if !wasEnabled, settings.screenshotAutoCaptureEnabled {
             await start()
         } else if wasEnabled, !settings.screenshotAutoCaptureEnabled {
@@ -100,35 +103,41 @@ public actor ScreenshotWatcher {
         }
     }
 
-    /// fix-15: pause/resume folder-watch ingestion alongside the poller. `handleEvent` no-ops
-    /// entirely while paused, so nothing observed during the pause updates `lastSeen`. On resume
-    /// every watched folder's `lastSeen` is re-baselined to what's on disk right now, so a file
-    /// that appeared while paused reads as "already seen" instead of "new" on the next event --
-    /// mirrors the poller re-syncing `lastChangeCount` on resume: off the record, not replayed.
     public func setPaused(_ paused: Bool) {
+        guard isPaused != paused else { return }
         isPaused = paused
-        guard !paused else { return }
-        folderStates = folderStates.mapValues { state in
-            var state = state
-            if let listing = Self.listImages(at: state.url) {
-                state.lastSeen = listing
-                state.needsRebaseline = false
-            } else {
-                // Folder unlistable at this instant (permission hiccup, transient FS blip): keep
-                // the pre-pause lastSeen and defer the rebaseline to handleEvent's first successful
-                // listing. Zeroing here would make that listing look like everything is "newly
-                // seen" once the folder recovers, replaying pause-era files -- failure direction
-                // must always be "drop", never "replay".
-                state.needsRebaseline = true
-            }
-            return state
+        for id in Array(folderStates.keys) {
+            folderStates[id]?.invalidatePending()
+            if !paused { _ = refresh(id) }
         }
+    }
+
+    private func refresh(_ id: UUID) -> [String: FileStamp]? {
+        guard var state = folderStates[id] else { return nil }
+        guard let directory = state.directory, FileIdentity.directory(at: state.url) == directory,
+              let listing = Self.listImages(at: state.url) else {
+            state.invalidatePending()
+            folderStates[id] = state
+            postAccessLost(state.folder, reason: "listing-failed")
+            return nil
+        }
+        if state.needsRebaseline {
+            state.lastSeen = listing
+            state.needsRebaseline = false
+        } else {
+            state.lastSeen = state.lastSeen.filter { listing[$0.key] != nil }
+        }
+        folderStates[id] = state
+        resolveAccessLost(id)
+        return listing
     }
 
     private func reconcileFolders() async {
         let desired = Set(settings.watchedFolders.map(\.id))
 
-        for id in folderStates.keys where !desired.contains(id) {
+        for id in Array(folderStates.keys) {
+            guard let current = folderStates[id],
+                  !settings.watchedFolders.contains(current.folder) || notifiedFolders.contains(id) else { continue }
             if let state = folderStates.removeValue(forKey: id) {
                 release(state)
             }
@@ -149,6 +158,7 @@ public actor ScreenshotWatcher {
     }
 
     private func release(_ state: FolderState) {
+        for task in state.deliveries.values { task.cancel() }
         state.stream?.invalidate()
         if state.securityScoped {
             state.url.stopAccessingSecurityScopedResource()
@@ -156,25 +166,13 @@ public actor ScreenshotWatcher {
     }
 
     private func startWatching(_ folder: WatchedFolder) async {
-        let url: URL
-        let securityScoped: Bool
-        if let bookmark = folder.bookmarkData {
-            guard let (resolved, _) = try? FolderAccess.resolve(bookmark: bookmark) else {
-                // Bookmark stale or denied. Leave the entry out and surface a permission notice
-                // so the user can re-grant; without this the screenshot relay silently stops.
-                postAccessLost(folder, reason: "bookmark-resolve-failed")
-                return
-            }
-            url = resolved
-            securityScoped = url.startAccessingSecurityScopedResource()
-        } else if folder.isDefault {
-            // Seeded default (Desktop) with no granted bookmark yet. Resolve the real path
-            // directly: works in the unsandboxed build; under the sandbox the readability check
-            // below fails and we surface the access-lost notice so the user grants once.
-            url = Self.realHomeDesktopURL()
-            securityScoped = false
-        } else {
+        guard let bookmark = folder.bookmarkData else {
             postAccessLost(folder, reason: "no-bookmark")
+            return
+        }
+        guard let (url, stale) = try? FolderAccess.resolve(bookmark: bookmark), !stale,
+              url.startAccessingSecurityScopedResource() else {
+            postAccessLost(folder, reason: "scope-unavailable")
             return
         }
 
@@ -183,19 +181,22 @@ public actor ScreenshotWatcher {
         // (wrongly) re-post an access-lost notice the user just cleared. Listing is also exactly
         // what the relay needs, and matches FolderAccess.isAccessible so grant-verify and the
         // watcher never disagree about the same bookmark.
-        guard (try? FileManager.default.contentsOfDirectory(atPath: url.path)) != nil else {
-            if securityScoped { url.stopAccessingSecurityScopedResource() }
-            postAccessLost(folder, reason: "not-listable scoped=\(securityScoped)")
+        guard let baseline = Self.listImages(at: url), FileIdentity.directory(at: url) != nil else {
+            url.stopAccessingSecurityScopedResource()
+            postAccessLost(folder, reason: "not-listable")
             return
         }
 
-        let baseline = Self.listImages(at: url) ?? []
         let stream = DirectoryStream(url: url) { [weak self] changed in
             Task { await self?.handleEvent(folderID: folder.id, urls: changed) }
         }
-        let state = FolderState(folder: folder, url: url, securityScoped: securityScoped, lastSeen: baseline, stream: stream)
+        let state = FolderState(folder: folder, url: url, securityScoped: true, lastSeen: baseline, stream: stream)
+        guard stream.start() else {
+            release(state)
+            postAccessLost(folder, reason: "watch-start-failed")
+            return
+        }
         folderStates[folder.id] = state
-        stream.start()
         // Access is confirmed readable: clear any access-lost notice we'd posted for this folder.
         resolveAccessLost(folder.id)
     }
@@ -203,8 +204,8 @@ public actor ScreenshotWatcher {
     /// Post the access-lost notice and remember the folder, so the watcher can later clear
     /// exactly this notice once the folder recovers or leaves.
     private func postAccessLost(_ folder: WatchedFolder, reason: String) {
+        guard notifiedFolders.insert(folder.id).inserted else { return }
         Self.log.error("watcher: post access-lost folder=\(folder.id, privacy: .public) reason=\(reason, privacy: .public)")
-        notifiedFolders.insert(folder.id)
         onNotice?(.watchedFolderAccessLost(folderID: folder.id, folderDisplayName: folder.displayName))
     }
 
@@ -230,40 +231,34 @@ public actor ScreenshotWatcher {
     }
 
     internal func handleEvent(folderID: UUID, urls: [URL]) async {
-        // fix-15: paused -- ignore the event entirely, and leave lastSeen untouched so a resume
-        // re-baseline (setPaused(false)) is the only thing that can mark a pause-era file "seen".
-        guard !isPaused else { return }
-        guard var state = folderStates[folderID] else { return }
-        guard let current = Self.listImages(at: state.url) else {
-            // Listing failed (transient FS/permission hiccup, or still unlistable after a resume).
-            // Never zero lastSeen on error -- that would make the NEXT successful listing look like
-            // everything is "newly seen" and replay pause-era files. Leave state untouched and wait.
-            return
+        guard !isPaused, let epoch = coordinator.activeEpoch,
+              let listing = refresh(folderID), var state = folderStates[folderID] else { return }
+        let generation = state.generation
+        let paths = listing.keys.filter {
+            state.lastSeen[$0] != listing[$0] && !state.pending.contains($0)
         }
-        let newly: Set<String>
-        if state.needsRebaseline {
-            // First successful listing since a resume landed on an unlistable folder: adopt it as
-            // the baseline wholesale so pause-era files are dropped, not replayed as "newly seen".
-            newly = []
-            state.needsRebaseline = false
-        } else {
-            newly = current.subtracting(state.lastSeen)
-        }
-        state.lastSeen = current
+        state.pending.formUnion(paths)
         folderStates[folderID] = state
-
-        _ = urls // FSEvent payload is advisory; truth is rederived from listImages above.
-        let folderSnapshot = state.folder
-        await withTaskGroup(of: Void.self) { group in
-            for fileURL in newly.map({ URL(fileURLWithPath: $0) }) {
-                guard Self.imageExtensions.contains(fileURL.pathExtension.lowercased()) else { continue }
-                group.addTask { [weak self] in
-                    guard let self else { return }
-                    guard await Self.awaitStableSize(at: fileURL) else { return }
-                    await self.ingest(fileURL: fileURL, folder: folderSnapshot)
+        for path in paths {
+            guard isActive(folderID, generation) else { return }
+            let url = URL(fileURLWithPath: path)
+            let stamp = await Self.stableFile(at: url) { [stabilizationWait, coordinator] in
+                try await stabilizationWait()
+                guard coordinator.isCurrent(epoch), await self.isActive(folderID, generation) else {
+                    throw CancellationError()
                 }
             }
+            guard isActive(folderID, generation) else { return }
+            if let stamp, await ingest(fileURL: url, folder: state.folder, generation: generation, stamp: stamp, epoch: epoch),
+               isActive(folderID, generation) {
+                folderStates[folderID]?.lastSeen[path] = stamp
+            }
+            if isActive(folderID, generation) { folderStates[folderID]?.pending.remove(path) }
         }
+    }
+
+    private func isActive(_ id: UUID, _ generation: UUID) -> Bool {
+        !isPaused && folderStates[id]?.generation == generation
     }
 
     /// Test seam. Drains a single event cycle on demand.
@@ -278,63 +273,76 @@ public actor ScreenshotWatcher {
         size <= maxImageBytes
     }
 
-    /// The file's size attribute, read without touching its bytes. Shared by `awaitStableSize`
-    /// (compares two reads 250ms apart) and `ingest`'s pre-read size gate, so there's one place
-    /// that knows how to ask the filesystem for a size instead of two `attributesOfItem` calls.
-    private static func attributeSize(atPath path: String) -> Int? {
-        (try? FileManager.default.attributesOfItem(atPath: path))?[.size] as? Int
+    private static func stableFile(
+        at url: URL, wait: @Sendable () async throws -> Void
+    ) async -> FileStamp? {
+        guard var previous = FileStamp.read(url.path) else { return nil }
+        for _ in 0..<8 {
+            do { try await wait() } catch { return nil }
+            guard !Task.isCancelled, let next = FileStamp.read(url.path) else { return nil }
+            if next.size > 0, previous == next { return next }
+            previous = next
+        }
+        return nil
     }
 
     static func awaitStableSize(at url: URL) async -> Bool {
-        guard let first = attributeSize(atPath: url.path) else { return false }
-        try? await Task.sleep(nanoseconds: 250_000_000)
-        guard let second = attributeSize(atPath: url.path) else { return false }
-        return first > 0 && first == second
+        await stableFile(at: url, wait: { try await Task.sleep(for: .milliseconds(250)) }) != nil
     }
 
-    private func ingest(fileURL: URL, folder: WatchedFolder) async {
-        // fix-15/fix-22: re-check after the awaitStableSize wait (the actor was free during it, so
-        // a pause OR a mid-flight capture-disable can have landed here -- the same race, the same
-        // single recheck point). Abort before any store write, never after.
-        guard !isPaused, captureEnabledSinceLastUpdate else { return }
-
-        // fix-22: decide from the file's ATTRIBUTE size before touching the bytes, so an oversized
-        // screenshot (multi-GB) is never loaded into memory just to be rejected. The post-read
-        // check below stays as a backstop for when the attribute is unreadable.
-        if let size = Self.attributeSize(atPath: fileURL.path),
-           !Self.shouldReadBytes(forAttributeSize: size, maxImageBytes: settings.maxImageBytes) {
-            onNotice?(.oversizedImage(limitBytes: settings.maxImageBytes, sourceApp: folder.displayName))
-            return
-        }
-
-        guard let data = try? Data(contentsOf: fileURL) else { return }
-        if data.count > settings.maxImageBytes {
-            // Same oversize advisory as the clipboard path (req-3): a watched screenshot too big
-            // for the cap is skipped, not silently dropped. Metadata only (the cap + folder name).
-            onNotice?(.oversizedImage(limitBytes: settings.maxImageBytes, sourceApp: folder.displayName))
-            return
-        }
-
-        // Metadata-only detection line (feature-16): the filename + folder display name, never the
-        // image bytes. The coordinator's "Captured image …" line follows once it stores the row.
-        appLog?.info("folder-access", "Detected new screenshot \(fileURL.lastPathComponent) in \(folder.displayName)")
-
-        let uti = Self.uti(forExtension: fileURL.pathExtension.lowercased())
-        let snapshot = InMemoryPasteboardSnapshot(
-            changeCount: nextChangeCount(),
-            payload: [uti: data]
-        )
-
+    private func ingest(
+        fileURL: URL, folder: WatchedFolder, generation: UUID, stamp: FileStamp, epoch: UUID
+    ) async -> Bool {
+        guard isActive(folder.id, generation), coordinator.isCurrent(epoch) else { return false }
         let (sourceBundleID, sourceAppName) = await attribution(for: fileURL, folder: folder)
-        await coordinator.handle(
-            snapshot: snapshot,
-            sourceBundleID: sourceBundleID,
-            sourceAppName: sourceAppName,
-            suggestedName: fileURL.lastPathComponent,
-            // Folder-watch is gated by screenshotAutoCaptureEnabled (this watcher only runs when
-            // it's on); don't also gate it on the clipboard-image toggle, which is independent.
-            gateClipboardImages: false
-        )
+        guard isActive(folder.id, generation), coordinator.isCurrent(epoch),
+              refresh(folder.id)?[fileURL.path] == stamp, let state = folderStates[folder.id],
+              state.generation == generation, let directory = state.directory else { return false }
+
+        let limit = settings.imageBudget
+        guard Self.shouldReadBytes(forAttributeSize: stamp.size, maxImageBytes: limit) else {
+            onNotice?(.oversizedImage(limitBytes: limit, sourceApp: folder.displayName))
+            return true
+        }
+
+        // Pin both descriptors so a rename or symlink swap cannot redirect a read outside the grant.
+        let dir = open(state.url.path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard dir >= 0 else {
+            postAccessLost(folder, reason: "open-failed")
+            return false
+        }
+        defer { close(dir) }
+        var info = stat()
+        guard fstat(dir, &info) == 0, FileIdentity(info) == directory else { return false }
+        let fd = openat(dir, fileURL.lastPathComponent, O_RDONLY | O_NOFOLLOW | O_NONBLOCK)
+        guard fd >= 0 else { return false }
+        let file = FileHandle(fileDescriptor: fd, closeOnDealloc: true)
+        defer { try? file.close() }
+        guard fstat(fd, &info) == 0, FileStamp(info) == stamp, coordinator.isCurrent(epoch),
+              let data = try? readFile(file, stamp.size), data.count == stamp.size,
+              fstat(fd, &info) == 0, FileStamp(info) == stamp,
+              FileIdentity.directory(at: state.url) == directory, FileStamp.read(fileURL.path) == stamp,
+              coordinator.isCurrent(epoch) else { return false }
+        let uti = Self.uti(forExtension: fileURL.pathExtension.lowercased())
+        guard ImageBudget.matchesFileType(uti, data: data) else { return false }
+        let snapshot = InMemoryPasteboardSnapshot(changeCount: nextChangeCount(), payload: [uti: data])
+        appLog?.info("folder-access", "Detected a new screenshot")
+        let delivery = Task { [coordinator] in
+            let outcome = await coordinator.process(
+                snapshot: snapshot, sourceBundleID: sourceBundleID, sourceAppName: sourceAppName,
+                suggestedName: fileURL.lastPathComponent, gateClipboardImages: false, expectedEpoch: epoch
+            )
+            switch outcome {
+            case .committed, .skipped: return true
+            case .retry: return false
+            }
+        }
+        folderStates[folder.id]?.deliveries[fileURL.path] = delivery
+        let processed = await delivery.value
+        if isActive(folder.id, generation) {
+            folderStates[folder.id]?.deliveries[fileURL.path] = nil
+        }
+        return processed
     }
 
     private func attribution(for fileURL: URL, folder: WatchedFolder) async -> (String?, String?) {
@@ -361,17 +369,15 @@ public actor ScreenshotWatcher {
         return monotonicChangeCount
     }
 
-    /// nil means the listing threw (unlistable folder); an empty set means it succeeded and found
-    /// nothing. Callers that don't need to tell those apart (initial baselines, where there's no
-    /// prior lastSeen to protect) can `?? []`; the resume/handleEvent paths must not.
-    static func listImages(at url: URL) -> Set<String>? {
-        let fm = FileManager.default
-        guard let entries = try? fm.contentsOfDirectory(atPath: url.path) else { return nil }
-        return Set(entries.compactMap { name -> String? in
-            let lower = (name as NSString).pathExtension.lowercased()
-            guard imageExtensions.contains(lower) else { return nil }
-            return url.appendingPathComponent(name).path
-        })
+    private static func listImages(at url: URL) -> [String: FileStamp]? {
+        guard let entries = try? FileManager.default.contentsOfDirectory(atPath: url.path) else { return nil }
+        var result: [String: FileStamp] = [:]
+        for name in entries where !name.hasPrefix(".") {
+            guard imageExtensions.contains((name as NSString).pathExtension.lowercased()) else { continue }
+            let path = url.appendingPathComponent(name).path
+            result[path] = FileStamp.read(path)
+        }
+        return result
     }
 
     public static func uti(forExtension ext: String) -> String {
@@ -386,10 +392,10 @@ public actor ScreenshotWatcher {
     }
 
     private static func extendedAttribute(name: String, at url: URL) -> String? {
-        let bufSize = getxattr(url.path, name, nil, 0, 0, 0)
-        guard bufSize > 0 else { return nil }
+        let bufSize = getxattr(url.path, name, nil, 0, 0, XATTR_NOFOLLOW)
+        guard bufSize > 0, bufSize <= 4096 else { return nil }
         var buf = [UInt8](repeating: 0, count: bufSize)
-        let read = getxattr(url.path, name, &buf, bufSize, 0, 0)
+        let read = getxattr(url.path, name, &buf, bufSize, 0, XATTR_NOFOLLOW)
         guard read > 0 else { return nil }
         let data = Data(buf.prefix(read))
         // Spotlight `com.apple.metadata:*` xattrs are bplist-wrapped. If the data sniffs
@@ -407,36 +413,88 @@ public actor ScreenshotWatcher {
     }
 }
 
+private struct FileIdentity: Equatable, Sendable {
+    let device: dev_t
+    let inode: ino_t
+
+    init(_ info: stat) {
+        device = info.st_dev
+        inode = info.st_ino
+    }
+
+    static func directory(at url: URL) -> Self? {
+        var info = stat()
+        guard lstat(url.path, &info) == 0, info.st_mode & S_IFMT == S_IFDIR else { return nil }
+        return Self(info)
+    }
+}
+
+private struct FileStamp: Equatable, Sendable {
+    let identity: FileIdentity
+    let size: Int
+    let seconds: Int
+    let nanoseconds: Int
+
+    init?(_ info: stat) {
+        guard info.st_mode & S_IFMT == S_IFREG, info.st_nlink == 1, info.st_size >= 0 else { return nil }
+        identity = FileIdentity(info)
+        size = Int(info.st_size)
+        seconds = info.st_mtimespec.tv_sec
+        nanoseconds = info.st_mtimespec.tv_nsec
+    }
+
+    static func read(_ path: String) -> Self? {
+        var info = stat()
+        guard lstat(path, &info) == 0 else { return nil }
+        return Self(info)
+    }
+}
+
 private struct FolderState {
     let folder: WatchedFolder
     let url: URL
     let securityScoped: Bool
-    var lastSeen: Set<String>
-    var stream: DirectoryStream?
-    /// Set when a resume's re-baseline listing threw (folder unlistable at that instant). The next
-    /// SUCCESSFUL listing in handleEvent adopts itself as the baseline instead of diffing against
-    /// the stale pre-pause lastSeen, so pause-era files are dropped rather than replayed once the
-    /// folder recovers.
-    var needsRebaseline: Bool = false
+    var lastSeen: [String: FileStamp]
+    let stream: DirectoryStream?
+    let directory: FileIdentity?
+    var pending: Set<String> = []
+    var deliveries: [String: Task<Bool, Never>] = [:]
+    var generation = UUID()
+    var needsRebaseline = false
+
+    mutating func invalidatePending() {
+        for task in deliveries.values { task.cancel() }
+        deliveries.removeAll()
+        pending.removeAll()
+        generation = UUID()
+        needsRebaseline = true
+    }
+
+    init(folder: WatchedFolder, url: URL, securityScoped: Bool, lastSeen: [String: FileStamp], stream: DirectoryStream?) {
+        self.folder = folder
+        self.url = url
+        self.securityScoped = securityScoped
+        self.lastSeen = lastSeen
+        self.stream = stream
+        directory = FileIdentity.directory(at: url)
+    }
 }
 
 private final class DirectoryStream {
     private let url: URL
     private let onChange: @Sendable ([URL]) -> Void
     private var source: DispatchSourceFileSystemObject?
-    private var descriptor: Int32 = -1
 
     init(url: URL, onChange: @escaping @Sendable ([URL]) -> Void) {
         self.url = url
         self.onChange = onChange
     }
 
-    func start() {
-        let fd = open(url.path, O_EVTONLY)
-        guard fd >= 0 else { return }
-        descriptor = fd
-        let queue = DispatchQueue(label: "ai.copynest.screenshot-watcher.\(url.lastPathComponent)")
-        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename], queue: queue)
+    func start() -> Bool {
+        let fd = open(url.path, O_EVTONLY | O_DIRECTORY | O_NOFOLLOW)
+        guard fd >= 0 else { return false }
+        let queue = DispatchQueue(label: "ai.copynest.screenshot-watcher")
+        let src = DispatchSource.makeFileSystemObjectSource(fileDescriptor: fd, eventMask: [.write, .extend, .delete, .rename, .attrib, .revoke], queue: queue)
         let captured = url
         src.setEventHandler { [onChange] in
             onChange([captured])
@@ -446,6 +504,7 @@ private final class DirectoryStream {
         }
         source = src
         src.resume()
+        return true
     }
 
     func invalidate() {

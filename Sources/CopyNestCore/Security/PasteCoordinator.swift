@@ -45,129 +45,187 @@ public final class PasteCoordinator {
         case plainTextOnly
     }
 
+    public struct Intent: Sendable {
+        fileprivate let token: UUID
+        fileprivate let targetID: UUID?
+        fileprivate let changeCount: Int
+    }
+
+    private var currentIntent = UUID()
+
+    public func beginIntent() -> Intent {
+        invalidateIntents()
+        return Intent(token: currentIntent, targetID: target?.id, changeCount: pasteboard.changeCount)
+    }
+
+    public func invalidateIntents() {
+        currentIntent = UUID()
+    }
+
+    struct Target {
+        let id = UUID()
+        let isFrontmost: @MainActor () -> Bool
+        let activate: @MainActor () -> Bool
+    }
+
     private let pasteboard: NSPasteboard
     private let frontmost: () -> NSRunningApplication?
-    /// fix-13 D5: fired BEFORE the synchronous pasteboard write, pairing with `onPasteboardWrite`
-    /// as the confirm after it. Closes the self-write race: the poller registers intent here
-    /// (refusing to tick) before the write, rather than only after it.
     private let onBeforePasteboardWrite: () async -> Void
     private let onPasteboardWrite: (Int) async -> Void
+    private let onPasteboardWriteAborted: () async -> Void
     private let accessibilityGranted: () -> Bool
-    private let sendKeystroke: @MainActor () -> AutoPasteResult
-    /// Internal getter (private setter) so the paste-targeting tests can assert which app
-    /// was remembered without a live workspace.
+    private let sendKeystroke: (@MainActor () -> AutoPasteResult)?
     private(set) var capturedActiveApp: NSRunningApplication?
+    var target: Target?
+    var publish: @MainActor (NSPasteboardItem, NSPasteboard.ContentsOptions) -> Int?
 
-    /// fix-09 S2: fired just before the synthesized ⌘V, and ONLY when a keystroke will
-    /// actually be sent (auto-paste on AND the Accessibility grant present). The app hides
-    /// the history panel here: it is a nonactivating KEY window, so a keystroke posted while
-    /// it is up lands in the panel (system beep), never the target app. Not fired on
-    /// `.disabled`/`.notPermitted`, so the panel stays open for the Accessibility hint.
     public var onBeforeKeystroke: (() -> Void)?
-
-    /// The display name of the remembered paste target, for the metadata-only paste log line
-    /// (feature-16). nil before any target is remembered. Never the pasted content, just the app.
     public var targetAppDisplayName: String? { capturedActiveApp?.localizedName }
 
-    /// `pasteboard` and `frontmost` are injectable so tests can assert against a private
-    /// pasteboard and a stubbed frontmost app instead of mutating the user's real clipboard
-    /// or depending on the live workspace. `onPasteboardWrite` reports the changeCount our
-    /// own write produced so the poller can skip re-capturing it (default no-op for tests).
-    /// `accessibilityGranted` and `sendKeystroke` are the fix-09 S2 seams: tests pin the
-    /// hide-before-keystroke ordering without posting a real ⌘V into the test runner.
     public init(
         pasteboard: NSPasteboard = .general,
         frontmost: @escaping () -> NSRunningApplication? = { NSWorkspace.shared.frontmostApplication },
         onBeforePasteboardWrite: @escaping () async -> Void = {},
         onPasteboardWrite: @escaping (Int) async -> Void = { _ in },
+        onPasteboardWriteAborted: @escaping () async -> Void = {},
         accessibilityGranted: @escaping () -> Bool = { AccessibilityPermission.isGranted },
-        sendKeystroke: @escaping @MainActor () -> AutoPasteResult = { AutoPaster.sendCommandV() }
+        sendKeystroke: (@MainActor () -> AutoPasteResult)? = nil
     ) {
         self.pasteboard = pasteboard
         self.frontmost = frontmost
         self.onBeforePasteboardWrite = onBeforePasteboardWrite
         self.onPasteboardWrite = onPasteboardWrite
+        self.onPasteboardWriteAborted = onPasteboardWriteAborted
         self.accessibilityGranted = accessibilityGranted
         self.sendKeystroke = sendKeystroke
+        self.publish = { item, options in
+            let count = pasteboard.prepareForNewContents(with: options)
+            guard pasteboard.changeCount == count, pasteboard.writeObjects([item]) else { return nil }
+            return pasteboard.changeCount
+        }
     }
 
-    /// Snapshot the app to paste back into. Ignore ourselves: when CopyNest is frontmost
-    /// (e.g. the Settings window is up) re-remembering would clobber the real target with
-    /// our own process, so a later ⌘V would fire into CopyNest. Keeping the previous target
-    /// is the safe choice.
     public func rememberActiveApp() {
-        guard let app = frontmost(),
-              app.processIdentifier != ProcessInfo.processInfo.processIdentifier
-        else { return }
+        invalidateIntents()
+        // Retaining the last display name never authorizes reuse of a stale target.
+        target = nil
+        guard let app = frontmost(), app.processIdentifier > 0,
+              app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
         capturedActiveApp = app
+        target = Target(
+            isFrontmost: { [frontmost] in !app.isTerminated && frontmost() == app },
+            activate: { !app.isTerminated && app.activate(options: []) }
+        )
     }
 
-    public func paste(_ request: PasteRequest, mode: Mode, autoPasteEnabled: Bool) async -> AutoPasteResult {
-        // fix-13 D5: register the self-write BEFORE the synchronous pasteboard write, so a poll
-        // tick can never land in the gap between the write and the (former) after-write-only
-        // registration.
-        await onBeforePasteboardWrite()
-        let writtenChangeCount = writeToPasteboard(request, mode: mode)
-        // Confirm the changeCount our write produced, BEFORE the keystroke, so our own re-place
-        // isn't re-captured as a new top row (it would otherwise dedupe only against the most
-        // recent item, so a pasted OLDER clip reappears as a duplicate).
-        await onPasteboardWrite(writtenChangeCount)
+    public func paste(
+        _ request: PasteRequest, mode: Mode, autoPasteEnabled: Bool,
+        intent: Intent? = nil, isCurrent: @MainActor () -> Bool = { true }
+    ) async -> AutoPasteResult {
+        let expected = target
+        let selection = intent ?? beginIntent()
+        let result = await place(request, mode: mode, intent: selection, isCurrent: isCurrent)
+        guard let count = result.count else { return result.status }
+
+        @MainActor func invalidation() -> AutoPasteResult? {
+            guard !Task.isCancelled, isCurrent(), selection.token == currentIntent else { return .cancelledAfterWrite }
+            guard pasteboard.changeCount == count else { return .clipboardChanged }
+            return nil
+        }
+        if let failure = invalidation() { return failure }
         guard autoPasteEnabled else { return .disabled }
-        // The grant is checked BEFORE the hide hook: on .notPermitted the panel must stay
-        // open to show the Accessibility hint, so nothing may be hidden or activated first.
         guard accessibilityGranted() else { return .notPermitted }
-        // fix-09 S2: release the panel BEFORE the keystroke. The nonactivating panel holds
-        // key focus without activating CopyNest, so a ⌘V posted while it is up lands in the
-        // panel (system beep), never the target app.
+        guard let expected, target?.id == expected.id, expected.isFrontmost() else { return .targetUnavailable }
+
+        @MainActor func dispatchFailure() -> AutoPasteResult? {
+            if let failure = invalidation() { return failure }
+            guard target?.id == expected.id, expected.isFrontmost() else { return .targetUnavailable }
+            guard accessibilityGranted() else { return .notPermitted }
+            return nil
+        }
+
         onBeforeKeystroke?()
-        await restoreActiveApp()
-        try? await Task.sleep(nanoseconds: 60_000_000) // 60 ms: let focus settle (§4.5).
-        return sendKeystroke()
+        if let failure = dispatchFailure() { return failure }
+        guard expected.activate() else { return .targetUnavailable }
+        do {
+            try await Task.sleep(for: .milliseconds(60))
+        } catch {
+            return .cancelledAfterWrite
+        }
+        if let failure = dispatchFailure() { return failure }
+        return sendKeystroke?() ?? AutoPaster.sendCommandV(validate: dispatchFailure)
     }
 
-    /// Copy-without-pasting (ui-07): place the request on the pasteboard with the same
-    /// markers as a paste (ConcealedType for secrets, org.nspasteboard.source) and the
-    /// same poller skip, but with NO app re-activation and NO synthesized ⌘V. The
-    /// structural difference from paste(...) IS the feature; keep this method free of
-    /// AutoPaster forever.
-    public func copyToClipboard(_ request: PasteRequest) async {
-        await onBeforePasteboardWrite()
-        let writtenChangeCount = writeToPasteboard(request, mode: .fullFormats)
-        await onPasteboardWrite(writtenChangeCount)
-    }
-
-    /// Writes the request to the pasteboard and returns the resulting `changeCount` (the
-    /// value the poller will observe), so a caller can mark it as a self-write to skip.
     @discardableResult
-    func writeToPasteboard(_ request: PasteRequest, mode: Mode) -> Int {
-        pasteboard.clearContents()
+    public func copyToClipboard(
+        _ request: PasteRequest, intent: Intent? = nil, isCurrent: @MainActor () -> Bool = { true }
+    ) async -> AutoPasteResult {
+        let selection = intent ?? beginIntent()
+        let result = await place(request, mode: .fullFormats, intent: selection, isCurrent: isCurrent)
+        guard let count = result.count else { return result.status }
+        guard !Task.isCancelled, isCurrent(), selection.token == currentIntent else { return .cancelledAfterWrite }
+        return pasteboard.changeCount == count ? .copied : .clipboardChanged
+    }
 
+    private func place(
+        _ request: PasteRequest, mode: Mode, intent: Intent, isCurrent: @MainActor () -> Bool
+    ) async -> (status: AutoPasteResult, count: Int?) {
+        guard !Task.isCancelled, isCurrent(), intent.token == currentIntent,
+              intent.targetID == target?.id else { return (.cancelled, nil) }
+        guard pasteboard.changeCount == intent.changeCount else { return (.clipboardChanged, nil) }
         switch mode {
         case .plainTextOnly:
-            if let plainText = request.plainText {
-                pasteboard.setString(plainText, forType: .string)
-            }
+            guard request.plainText?.isEmpty == false else { return (.unsupportedFormat, nil) }
         case .fullFormats:
-            for format in request.formats {
-                pasteboard.setData(format.data, forType: NSPasteboard.PasteboardType(format.uti))
-            }
+            guard request.formats.contains(where: {
+                PasteboardUTI.isSupportedPayload($0.uti) && !$0.data.isEmpty
+            }) else { return (.unsupportedFormat, nil) }
         }
-
-        // Re-placing a secret: mark it concealed so other managers and our poller skip
-        // it; the marker's presence is what matters, not its value (nspasteboard.org).
-        if request.concealed {
-            pasteboard.setData(Data([0]), forType: NSPasteboard.PasteboardType(PasteboardMarker.concealed.rawValue))
+        guard let item = preparedItem(request, mode: mode) else { return (.writeFailed, nil) }
+        await onBeforePasteboardWrite()
+        guard !Task.isCancelled, isCurrent(), intent.token == currentIntent,
+              intent.targetID == target?.id else {
+            await onPasteboardWriteAborted()
+            return (.cancelled, nil)
         }
-        // Attribute the originating app per the nspasteboard.org `source` convention.
-        if let source = request.sourceBundleID {
-            pasteboard.setString(source, forType: NSPasteboard.PasteboardType(PasteboardMarker.source.rawValue))
+        guard intent.changeCount == pasteboard.changeCount else {
+            await onPasteboardWriteAborted()
+            return (.clipboardChanged, nil)
         }
-        return pasteboard.changeCount
+        guard let count = publish(item, request.concealed ? .currentHostOnly : []) else {
+            await onPasteboardWriteAborted()
+            return (.writeFailed, nil)
+        }
+        await onPasteboardWrite(count)
+        return (.copied, count)
     }
 
-    private func restoreActiveApp() async {
-        guard let app = capturedActiveApp, app.processIdentifier != ProcessInfo.processInfo.processIdentifier else { return }
-        app.activate(options: [])
+    @discardableResult
+    func writeToPasteboard(_ request: PasteRequest, mode: Mode) -> Int? {
+        guard let item = preparedItem(request, mode: mode) else { return nil }
+        return publish(item, request.concealed ? .currentHostOnly : [])
+    }
+
+    private func preparedItem(_ request: PasteRequest, mode: Mode) -> NSPasteboardItem? {
+        let item = NSPasteboardItem()
+        switch mode {
+        case .plainTextOnly:
+            guard let text = request.plainText, !text.isEmpty,
+                  item.setString(text, forType: .string) else { return nil }
+        case .fullFormats:
+            for format in request.formats where PasteboardUTI.isSupportedPayload(format.uti) {
+                guard !format.data.isEmpty else { continue }
+                guard item.setData(format.data, forType: .init(format.uti)) else { return nil }
+            }
+            guard !item.types.isEmpty else { return nil }
+        }
+
+        // Assemble metadata before any representation becomes visible to another process.
+        if request.concealed,
+           !item.setData(Data([0]), forType: .init(PasteboardMarker.concealed.rawValue)) { return nil }
+        if let source = request.sourceBundleID,
+           !item.setString(source, forType: .init(PasteboardMarker.source.rawValue)) { return nil }
+        return item
     }
 }
 #endif

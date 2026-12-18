@@ -27,7 +27,7 @@ public enum FolderAccess {
 
     public static func makeBookmark(for url: URL) throws -> Data {
         try url.bookmarkData(
-            options: [.withSecurityScope],
+            options: [.withSecurityScope, .securityScopeAllowOnlyReadAccess],
             includingResourceValuesForKeys: nil,
             relativeTo: nil
         )
@@ -45,9 +45,11 @@ public enum FolderAccess {
     }
 
     public static func withAccess<T>(to bookmark: Data, _ body: (URL) throws -> T) throws -> T {
-        let (url, _) = try resolve(bookmark: bookmark)
-        let started = url.startAccessingSecurityScopedResource()
-        defer { if started { url.stopAccessingSecurityScopedResource() } }
+        let (url, stale) = try resolve(bookmark: bookmark)
+        guard !stale, url.startAccessingSecurityScopedResource() else {
+            throw CocoaError(.fileReadNoPermission)
+        }
+        defer { url.stopAccessingSecurityScopedResource() }
         return try body(url)
     }
 

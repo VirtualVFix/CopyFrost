@@ -55,11 +55,7 @@ final class ScreenshotWatcherDisableTests: XCTestCase {
         XCTAssertEqual(inserted.first?.primaryType, .image)
     }
 
-    // Level-triggered recheck: the guard reads captureEnabledSinceLastUpdate's CURRENT value, not a
-    // snapshot taken when the ingest started. A disable immediately followed by a re-enable during
-    // the stable-size wait leaves the flag true at the recheck, so the ingest PROCEEDS. Contrast the
-    // disable-only test above (flag false -> abort). This pins last-writer-wins semantics of the flag.
-    func testMidFlightDisableThenReEnableIngests() async throws {
+    func testMidFlightDisableThenReEnableInvalidatesOldWatch() async throws {
         let (watcher, folder, store, tmp) = try makeEnabledWatcher()
         defer { try? FileManager.default.removeItem(at: tmp) }
 
@@ -73,13 +69,9 @@ final class ScreenshotWatcherDisableTests: XCTestCase {
         await pump.value
 
         let inserted = await store.captured
-        XCTAssertEqual(inserted.count, 1,
-                       "the recheck reads the latest capture-enabled state (re-enabled), so the in-flight ingest proceeds")
+        XCTAssertTrue(inserted.isEmpty, "A new grant cannot revive work from a previous watch")
     }
 
-    // The recheck is a conjunction (`!isPaused && captureEnabledSinceLastUpdate`): even after a
-    // re-enable restores the capture flag, an active pause still aborts the in-flight ingest. Pins
-    // that the pause arm dominates a restored enable flag -- the two guards are independent.
     func testMidFlightReEnableButPausedStillAborts() async throws {
         let (watcher, folder, store, tmp) = try makeEnabledWatcher()
         defer { try? FileManager.default.removeItem(at: tmp) }

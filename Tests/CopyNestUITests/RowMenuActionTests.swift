@@ -169,6 +169,58 @@ final class RowMenuActionTests: XCTestCase {
 
     // MARK: - Dispatch: paste entries
 
+    private func insertImage(into store: ClipStore, crypto: CryptoBox, text: String? = nil) async throws -> UUID {
+        let png = try XCTUnwrap(Data(base64Encoded:
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII="))
+        var refs = [ContentRef(uti: PasteboardUTI.png, storage: .inline(png), byteSize: png.count)]
+        if let text {
+            let bytes = Data(text.utf8)
+            refs.append(ContentRef(uti: PasteboardUTI.utf8PlainText, storage: .inline(bytes), byteSize: bytes.count))
+        }
+        let item = ClipItem(
+            contentRefs: refs, primaryType: .image, capturedAt: base,
+            byteSize: refs.reduce(0) { $0 + $1.byteSize },
+            contentHash: crypto.mac(png + Data((text ?? "").utf8)),
+            encryption: EncryptionMetadata(keyID: crypto.keyID)
+        )
+        try await store.insert(item)
+        return item.id
+    }
+
+    func testImageMenuRequiresStoredPlainTextForTextActions() async throws {
+        let (_, store, query, crypto, _) = try makeVM(gate: nil)
+        let image = try await insertImage(into: store, crypto: crypto)
+        let mixed = try await insertImage(into: store, crypto: crypto, text: "caption")
+        let rows = try await query.recent(now: base)
+        for id in [image, mixed] {
+            let row = try XCTUnwrap(rows.first { $0.id == id })
+            let entries = RowMenuModel.sections(for: row, isLocked: false, transforms: [.builtin(.trimWhitespace)])
+                .flatMap { $0 }
+            XCTAssertTrue(entries.contains { $0.action == .paste })
+            XCTAssertTrue(entries.contains { $0.action == .copyWithoutPasting })
+            XCTAssertEqual(entries.contains { $0.action == .pastePlainText }, id == mixed)
+            XCTAssertEqual(entries.contains { $0.id == "transform" }, id == mixed)
+        }
+    }
+
+    func testImageOnlyRejectsTextCommandsBeforeDelivery() async throws {
+        var pasted: [UUID] = []
+        let (vm, store, _, crypto, _) = try makeVM(gate: nil, onPaste: { id, _, _ in pasted.append(id) })
+        let image = try await insertImage(into: store, crypto: crypto)
+        await vm.reload()
+        XCTAssertEqual(vm.selectedID, image)
+        vm.pasteSelected(asPlainText: false)
+        XCTAssertEqual(pasted, [image])
+        pasted.removeAll()
+
+        vm.pasteSelected(asPlainText: true)
+        vm.pasteRow(at: 0, asPlainText: true)
+        vm.pasteSelected(asPlainText: false, transform: BuiltinTransform.trimWhitespace.id)
+        vm.performMenuAction(.pastePlainText, rowID: image)
+        vm.performMenuAction(.pasteWithTransform(BuiltinTransform.trimWhitespace.id), rowID: image)
+        XCTAssertEqual(pasted.count, 0)
+    }
+
     // 1. `.paste` dispatches to the paste path with the full-format flag.
     func testPerformPasteRoutesToOnPasteFullFormat() async throws {
         var pasted: [(UUID, Bool)] = []

@@ -18,6 +18,15 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     public let byteSize: Int
     public let preview: String
     public let labels: Set<ClassifierLabel>
+    public let hasPlainText: Bool
+    public var isProtected: Bool {
+        HistoryQuery.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
+    }
+
+    public func isLive(at now: Date) -> Bool {
+        pinned || (expiresAt.map { $0 >= now } ?? true)
+    }
+
     /// Display name for image/file clips (a screenshot's filename or a synthesized "Image.png");
     /// nil for text. Plaintext metadata, not clipboard content.
     public let fileName: String?
@@ -29,11 +38,7 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     /// feature-17: the plain-text character count written at capture, or nil for an image-only
     /// clip or an older row. Metadata read only (the `char_count` column); never a decrypt.
     public let charCount: Int?
-    /// feature-17 (2026-07-05 revision): the stored partial-identification fragments (the
-    /// `mask_head`/`mask_tail` columns), or nil/nil for a non-secret row, a hideAll-styled
-    /// capture, or a row whose length failed the short-secret guard. Metadata read only; never a
-    /// decrypt. Render-time slicing (e.g. showTail's 3-of-4 suffix) happens in
-    /// `SecretMaskPolicy.renderFragments`, not here.
+    /// Optional identification fragments opened separately from the full protected payload.
     public let maskHead: String?
     public let maskTail: String?
     /// fix-21 E2: true when this row's preview-path plain-text decrypt failed this pass (any
@@ -61,7 +66,8 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
         charCount: Int? = nil,
         maskHead: String? = nil,
         maskTail: String? = nil,
-        lastSeenAt: Date? = nil
+        lastSeenAt: Date? = nil,
+        hasPlainText: Bool = false
     ) {
         self.id = id
         self.primaryType = primaryType
@@ -74,6 +80,7 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
         self.byteSize = byteSize
         self.preview = preview
         self.labels = labels
+        self.hasPlainText = hasPlainText && !unreadable
         self.unreadable = unreadable
         self.fileName = fileName
         self.charCount = charCount
@@ -83,10 +90,7 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     }
 }
 
-/// The pane/peek's read model. Value-type Sendable so it crosses the HistoryQuery
-/// actor -> MainActor boundary; Equatable so tests compare directly. Deliberately
-/// carries NO pinned flag: every field is immutable for a row's lifetime, so a
-/// reload that keeps the selection never needs to re-fetch the detail.
+/// One snapshot for the detail pane or inline peek. Reclassification invalidates it.
 public struct ItemDetail: Equatable, Sendable {
     public enum Body: Equatable, Sendable {
         /// The mask gate fired before any decrypt; the detail carries no content.
@@ -147,6 +151,20 @@ public struct ItemDetail: Equatable, Sendable {
 /// call stays on the concrete actor.
 public protocol RevealBypassing: Sendable {
     func revealContentBypassingMask(for id: UUID, now: Date) async throws -> String?
+}
+
+public struct HistoryPage: Sendable {
+    public let rows: [HistoryRow]
+    public let counts: [PrimaryType: Int]
+    public let nextExpiry: Date?
+
+    public var total: Int { counts.values.reduce(0, +) }
+
+    public init(rows: [HistoryRow], counts: [PrimaryType: Int], nextExpiry: Date?) {
+        self.rows = rows
+        self.counts = counts
+        self.nextExpiry = nextExpiry
+    }
 }
 
 public actor HistoryQuery: RevealBypassing {
@@ -235,85 +253,111 @@ public actor HistoryQuery: RevealBypassing {
         search: String? = nil,
         now: Date = Date()
     ) async throws -> [HistoryRow] {
-        let result = try await dbQueue.read { db -> (rows: [HistoryRow], events: [DecryptFailureEvent], staleKeyIDs: Set<UUID>) in
-            var passEvents: [DecryptFailureEvent] = []
-            var passStaleKeyIDs: Set<UUID> = []
+        try await readPage(limit: limit, filter: filter, metadataSearch: search, now: now).rows
+    }
+
+    public func panelPage(
+        limit: Int = 500, offset: Int = 0, filter: PrimaryType? = nil,
+        needle: String = "", contentIDs: Set<UUID>? = nil, includePreviews: Bool = true, now: Date = Date()
+    ) async throws -> HistoryPage {
+        try await readPage(limit: limit, offset: offset, filter: filter, panelNeedle: needle,
+                           contentIDs: contentIDs, includePreviews: includePreviews, now: now)
+    }
+
+    public func deliveryRow(for id: UUID, now: Date = Date()) async throws -> HistoryRow? {
+        try await readPage(limit: 1, deliveryID: id, includePreviews: false, now: now).rows.first
+    }
+
+    private func readPage(
+        limit: Int, offset: Int = 0, filter: PrimaryType? = nil,
+        metadataSearch: String? = nil, panelNeedle: String? = nil, contentIDs: Set<UUID>? = nil,
+        deliveryID: UUID? = nil, includePreviews: Bool = true, now: Date
+    ) async throws -> HistoryPage {
+        let result = try await dbQueue.read { db -> (HistoryPage, [DecryptFailureEvent], Set<UUID>) in
+            var events: [DecryptFailureEvent] = []
+            var stale: Set<UUID> = []
             var sql = """
-                SELECT items.id, primary_type, source_bundle_id, source_app_name,
-                       captured_at, last_seen_at, expires_at, pinned, redacted, byte_size, labels_json, file_name,
-                       char_count, mask_head, mask_tail, key_id
-                  FROM items
-            """
-            var args: [DatabaseValueConvertible] = []
-            // Hide expired rows at the query so they can't be seen even before a purge runs.
-            var conditions: [String] = [Self.notExpiredCondition]
-            args.append(now.timeIntervalSince1970)
-            if let filter {
-                conditions.append("primary_type = ?")
-                args.append(filter.rawValue)
+                SELECT items.*, EXISTS(
+                    SELECT 1 FROM payloads WHERE item_id = items.id AND uti = ?
+                     AND ciphertext IS NOT NULL AND length(ciphertext) > 0
+                ) AS has_text FROM items WHERE \(Self.notExpiredCondition)
+                """
+            var args: [DatabaseValueConvertible] = [Self.previewUTI, now.timeIntervalSince1970]
+            if let deliveryID {
+                sql += " AND id = ?"
+                args.append(deliveryID.uuidString)
             }
-            if let needle = search?.trimmingCharacters(in: .whitespacesAndNewlines), !needle.isEmpty {
-                // v0.1 SQL search scope: metadata only (app/bundle). Content search runs in the
-                // view-model as a substring match over the decrypted preview; FTS5 is feature-03.
-                // fix-22: without ESCAPE, a literal `%`/`_` in the needle acts as a SQL wildcard
-                // against these columns instead of matching literally.
-                conditions.append("(source_app_name LIKE ? ESCAPE '\\' OR source_bundle_id LIKE ? ESCAPE '\\')")
+            if let needle = metadataSearch?.trimmingCharacters(in: .whitespacesAndNewlines), !needle.isEmpty {
+                sql += " AND (source_app_name LIKE ? ESCAPE '\\' OR source_bundle_id LIKE ? ESCAPE '\\')"
                 let like = "%\(Self.escapeLikeNeedle(needle))%"
                 args.append(like)
                 args.append(like)
             }
-            sql += " WHERE " + conditions.joined(separator: " AND ")
-            // fix-16 C: last_seen_at, not captured_at -- a bumped row surfaces first, matching the
-            // "last seen just now" age the UI now renders for it (HistoryRowView/QuickStripView).
-            sql += " ORDER BY pinned DESC, last_seen_at DESC LIMIT ?"
-            args.append(limit)
-
-            let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(args))
-            let historyRows = rows.compactMap { row -> HistoryRow? in
-                // A row whose primary key won't parse is corrupt; skip it rather than
-                // minting a fresh UUID, which would surface as a phantom item every fetch.
-                guard let id = UUID(uuidString: row["id"]) else { return nil }
-                let primaryType = PrimaryType(rawValue: row["primary_type"]) ?? .other
-                let redacted: Bool = row["redacted"]
-                let labels = Self.decodeLabels(row["labels_json"] ?? "[]")
-                let rowKeyID = UUID(uuidString: row["key_id"]) ?? crypto.keyID
-
-                let (preview, unreadable) = Self.previewText(
-                    db: db,
-                    itemID: id,
-                    primaryType: primaryType,
-                    redacted: redacted,
-                    labels: labels,
-                    rowKeyID: rowKeyID,
-                    crypto: crypto,
-                    events: &passEvents,
-                    staleKeyIDs: &passStaleKeyIDs
-                )
-
-                return HistoryRow(
-                    id: id,
-                    primaryType: primaryType,
-                    sourceBundleID: row["source_bundle_id"],
-                    sourceAppName: row["source_app_name"],
-                    capturedAt: Date(timeIntervalSince1970: row["captured_at"]),
-                    expiresAt: (row["expires_at"] as Double?).map { Date(timeIntervalSince1970: $0) },
-                    pinned: row["pinned"],
-                    redacted: redacted,
-                    byteSize: row["byte_size"],
-                    preview: preview,
-                    labels: labels,
-                    unreadable: unreadable,
-                    fileName: row["file_name"],
-                    charCount: row["char_count"],
-                    maskHead: row["mask_head"],
-                    maskTail: row["mask_tail"],
-                    lastSeenAt: Date(timeIntervalSince1970: row["last_seen_at"])
-                )
+            sql += " ORDER BY pinned DESC, last_seen_at DESC, id"
+            if panelNeedle == nil && filter == nil {
+                sql += " LIMIT ?"
+                args.append(max(0, limit))
             }
-            return (historyRows, passEvents, passStaleKeyIDs)
+            let needle = panelNeedle?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+            let cursor = try Row.fetchCursor(db, sql: sql, arguments: StatementArguments(args))
+            var rows: [HistoryRow] = []
+            var counts: [PrimaryType: Int] = [:]
+            var skip = max(0, offset)
+            var nextExpiry: Date?
+            while let row = try cursor.next() {
+                if panelNeedle == nil && rows.count >= limit { break }
+                try Task.checkCancellation()
+                guard let id = UUID(uuidString: row["id"]) else { continue }
+                try StoredPolicy.verify(row, crypto: crypto)
+                let type = PrimaryType(rawValue: row["primary_type"]) ?? .other
+                let redacted: Bool = row["redacted"]
+                let labels = Self.decodeLabels(row["labels_json"])
+                let protected = Self.shouldMaskPreview(primaryType: type, redacted: redacted, labels: labels)
+                let category: PrimaryType = protected ? .credential : type
+                let pinned: Bool = row["pinned"]
+                let expiry = (row["expires_at"] as Double?).map { Date(timeIntervalSince1970: $0) }
+                if !pinned, let expiry { nextExpiry = min(nextExpiry ?? expiry, expiry) }
+                let source: String? = row["source_app_name"]
+                let keyID = UUID(uuidString: row["key_id"]) ?? crypto.keyID
+                var preview: (preview: String, unreadable: Bool)?
+                if !needle.isEmpty, source?.lowercased().contains(needle) != true {
+                    guard !protected, includePreviews else { continue }
+                    if let contentIDs {
+                        guard contentIDs.contains(id) else { continue }
+                    } else {
+                        // Only the fallback for an unavailable index or short literal needs a scan.
+                        preview = Self.previewText(db: db, itemID: id, primaryType: type, redacted: redacted,
+                                                   labels: labels, rowKeyID: keyID, crypto: crypto,
+                                                   events: &events, staleKeyIDs: &stale)
+                        guard preview?.preview.lowercased().contains(needle) == true else { continue }
+                    }
+                }
+                counts[category, default: 0] += 1
+                guard rows.count < limit, filter == nil || filter == category else { continue }
+                if skip > 0 {
+                    skip -= 1
+                    continue
+                }
+                if includePreviews, preview == nil {
+                    preview = Self.previewText(db: db, itemID: id, primaryType: type, redacted: redacted,
+                                               labels: labels, rowKeyID: keyID, crypto: crypto,
+                                               events: &events, staleKeyIDs: &stale)
+                }
+                let head = includePreviews ? StoredPolicy.open(row["mask_head"], id: id.uuidString, side: "head", crypto: crypto) : nil
+                let tail = includePreviews ? StoredPolicy.open(row["mask_tail"], id: id.uuidString, side: "tail", crypto: crypto) : nil
+                rows.append(HistoryRow(
+                    id: id, primaryType: type, sourceBundleID: row["source_bundle_id"], sourceAppName: source,
+                    capturedAt: Date(timeIntervalSince1970: row["captured_at"]), expiresAt: expiry, pinned: pinned,
+                    redacted: redacted, byteSize: row["byte_size"], preview: preview?.preview ?? "", labels: labels,
+                    unreadable: preview?.unreadable ?? false, fileName: row["file_name"], charCount: row["char_count"],
+                    maskHead: head, maskTail: tail, lastSeenAt: Date(timeIntervalSince1970: row["last_seen_at"]),
+                    hasPlainText: row["has_text"]
+                ))
+            }
+            return (HistoryPage(rows: rows, counts: counts, nextExpiry: nextExpiry), events, stale)
         }
-        reportFailures(result.events, staleKeyIDs: result.staleKeyIDs)
-        return result.rows
+        reportFailures(result.1, staleKeyIDs: result.2)
+        return result.0
     }
 
     /// Decrypts a row's full content for pasting. Unlike the preview, this returns the
@@ -330,11 +374,12 @@ public actor HistoryQuery: RevealBypassing {
             guard let itemRow = try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT primary_type, source_bundle_id, redacted, labels_json, key_id FROM items
+                    SELECT * FROM items
                      WHERE id = ? AND \(Self.notExpiredCondition)
                     """,
                 arguments: [id.uuidString, now.timeIntervalSince1970]
             ) else { return (nil, [], []) }
+            try StoredPolicy.verify(itemRow, crypto: crypto)
 
             let primaryType = PrimaryType(rawValue: itemRow["primary_type"]) ?? .other
             let redacted: Bool = itemRow["redacted"]
@@ -398,12 +443,12 @@ public actor HistoryQuery: RevealBypassing {
             guard let itemRow = try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT primary_type, source_bundle_id, source_app_name, captured_at,
-                           expires_at, redacted, byte_size, labels_json, file_name, key_id FROM items
+                    SELECT * FROM items
                      WHERE id = ? AND \(Self.notExpiredCondition)
                     """,
                 arguments: [id.uuidString, now.timeIntervalSince1970]
             ) else { return (nil, [], []) }
+            try StoredPolicy.verify(itemRow, crypto: crypto)
 
             // The detail's format list shows pasteboard formats the user copied; the OCR
             // derivative (feature-09) is an internal payload, not one of them.
@@ -471,9 +516,10 @@ public actor HistoryQuery: RevealBypassing {
             var passStaleKeyIDs: Set<UUID> = []
             guard let itemRow = try Row.fetchOne(
                 db,
-                sql: "SELECT key_id FROM items WHERE id = ? AND \(Self.notExpiredCondition)",
+                sql: "SELECT * FROM items WHERE id = ? AND \(Self.notExpiredCondition)",
                 arguments: [id.uuidString, now.timeIntervalSince1970]
             ) else { return (nil, [], []) }
+            try StoredPolicy.verify(itemRow, crypto: crypto)
             let rowKeyID = UUID(uuidString: itemRow["key_id"]) ?? crypto.keyID
             let text = Self.decryptPreviewTextTracked(
                 db: db, itemID: id, rowKeyID: rowKeyID, crypto: crypto, events: &passEvents, staleKeyIDs: &passStaleKeyIDs
@@ -498,11 +544,12 @@ public actor HistoryQuery: RevealBypassing {
             guard let itemRow = try Row.fetchOne(
                 db,
                 sql: """
-                    SELECT primary_type, redacted, labels_json, key_id FROM items
+                    SELECT * FROM items
                      WHERE id = ? AND \(Self.notExpiredCondition)
                     """,
                 arguments: [id.uuidString, now.timeIntervalSince1970]
             ) else { return (nil, [], []) }
+            try StoredPolicy.verify(itemRow, crypto: crypto)
 
             let primaryType = PrimaryType(rawValue: itemRow["primary_type"]) ?? .other
             let redacted: Bool = itemRow["redacted"]
@@ -530,18 +577,27 @@ public actor HistoryQuery: RevealBypassing {
     /// plain-text payload is opened (decryptPreviewText, same AAD as the preview).
     /// Rows with no decryptable text (images, empty, tampered) are skipped.
     public func indexableEntries(now: Date = Date()) async throws -> [SearchIndexEntry] {
+        try await indexableEntries(id: nil, now: now)
+    }
+
+    public func indexableEntry(for id: UUID, now: Date = Date()) async throws -> SearchIndexEntry? {
+        try await indexableEntries(id: id, now: now).first
+    }
+
+    private func indexableEntries(id: UUID?, now: Date) async throws -> [SearchIndexEntry] {
         let result = try await dbQueue.read { db -> (entries: [SearchIndexEntry], events: [DecryptFailureEvent], staleKeyIDs: Set<UUID>) in
             var passEvents: [DecryptFailureEvent] = []
             var passStaleKeyIDs: Set<UUID> = []
-            let rows = try Row.fetchAll(
-                db,
-                sql: """
-                    SELECT id, primary_type, redacted, labels_json, key_id FROM items
-                     WHERE \(Self.notExpiredCondition)
-                    """,
-                arguments: [now.timeIntervalSince1970]
-            )
-            let entries = rows.compactMap { row -> SearchIndexEntry? in
+            var sql = "SELECT * FROM items WHERE \(Self.notExpiredCondition)"
+            var arguments: [DatabaseValueConvertible] = [now.timeIntervalSince1970]
+            if let id {
+                sql += " AND id = ?"
+                arguments.append(id.uuidString)
+            }
+            let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(arguments))
+            let entries = try rows.compactMap { row -> SearchIndexEntry? in
+                try Task.checkCancellation()
+                try StoredPolicy.verify(row, crypto: crypto)
                 guard let id = UUID(uuidString: row["id"]) else { return nil }
                 let primaryType = PrimaryType(rawValue: row["primary_type"]) ?? .other
                 let redacted: Bool = row["redacted"]
@@ -567,11 +623,40 @@ public actor HistoryQuery: RevealBypassing {
         return result.entries
     }
 
-    /// The pinned flag for one row, for the pin-toggle path. Metadata only (one
-    /// boolean column, no payload, no decrypt). nil if the row is gone.
+    func eligibleIndexIDs(_ candidates: Set<UUID>, now: Date = Date()) async throws -> Set<UUID> {
+        try await dbQueue.read { db in
+            let rows = try Row.fetchCursor(db, sql: "SELECT * FROM items WHERE \(Self.notExpiredCondition)",
+                                           arguments: [now.timeIntervalSince1970])
+            var result: Set<UUID> = []
+            while let row = try rows.next() {
+                guard let id = UUID(uuidString: row["id"]), candidates.contains(id) else { continue }
+                try StoredPolicy.verify(row, crypto: crypto)
+                let type = PrimaryType(rawValue: row["primary_type"]) ?? .other
+                if !Self.shouldMaskPreview(primaryType: type, redacted: row["redacted"], labels: Self.decodeLabels(row["labels_json"])) {
+                    result.insert(id)
+                }
+            }
+            return result
+        }
+    }
+
+    /// Includes overdue rows so startup and wake can trigger an immediate purge.
+    public func nextExpiry() async throws -> Date? {
+        try await dbQueue.read { db in
+            guard let row = try Row.fetchOne(db, sql: """
+                SELECT * FROM items WHERE pinned = 0 AND expires_at IS NOT NULL ORDER BY expires_at LIMIT 1
+                """) else { return nil }
+            try StoredPolicy.verify(row, crypto: crypto)
+            return Date(timeIntervalSince1970: row["expires_at"])
+        }
+    }
+
+    /// Verify the current pin policy before offering a toggle.
     public func isPinned(_ id: UUID) async throws -> Bool? {
         try await dbQueue.read { db in
-            try Bool.fetchOne(db, sql: "SELECT pinned FROM items WHERE id = ?", arguments: [id.uuidString])
+            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM items WHERE id = ?", arguments: [id.uuidString]) else { return nil }
+            try StoredPolicy.verify(row, crypto: crypto)
+            return row["pinned"] as Bool
         }
     }
 

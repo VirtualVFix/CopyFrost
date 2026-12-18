@@ -40,9 +40,12 @@ final class TransformEngineConcealedTests: XCTestCase {
         return PasteRequest(formats: formats, plainText: text, concealed: concealed, sourceBundleID: sourceBundleID)
     }
 
-    /// The always-runs uppercase transform, so a "did it transform?" check is unambiguous.
-    private var upper: Transform {
-        .userScript(UserScript(name: "upper", source: "function transform(i){ return i.toUpperCase() }", enabled: true))
+    private var convert: Transform { .builtin(.base64Encode) }
+
+    func testLiveTransformFailureDoesNotReturnOriginalForDelivery() async {
+        let engine = TransformEngine()
+        let input = textRequest("invalid JSON", concealed: false)
+        await XCTAssertThrowsErrorAsync(try await engine.preparePaste(input, transform: .builtin(.jsonPretty)))
     }
 
     // 1. THE invariant: a concealed request through ANY transform returns the ORIGINAL bytes,
@@ -52,9 +55,9 @@ final class TransformEngineConcealedTests: XCTestCase {
         let secret = "ghp_aSecretTokenValue000000000000000000"
         let request = textRequest(secret, concealed: true, sourceBundleID: "com.example.pw")
 
-        let result = await engine.transformedPaste(request, transform: upper)
+        let result = await engine.transformedPaste(request, transform: convert)
 
-        XCTAssertEqual(result.plainText, secret, "a concealed credential's plaintext is unchanged (not uppercased)")
+        XCTAssertEqual(result.plainText, secret, "a concealed credential's plaintext is unchanged")
         XCTAssertTrue(result.concealed, "the concealed flag is preserved so ConcealedType is re-stamped")
         XCTAssertEqual(result.formats.count, request.formats.count, "all original formats survive (none dropped)")
         XCTAssertEqual(result.formats.map(\.uti), request.formats.map(\.uti), "the original format UTIs are intact")
@@ -70,13 +73,13 @@ final class TransformEngineConcealedTests: XCTestCase {
         let engine = TransformEngine()
         let request = textRequest("hello", concealed: false)
 
-        let result = await engine.transformedPaste(request, transform: upper)
+        let result = await engine.transformedPaste(request, transform: convert)
 
-        XCTAssertEqual(result.plainText, "HELLO", "the transform ran on a non-concealed request")
+        XCTAssertEqual(result.plainText, "aGVsbG8=", "the transform ran on a non-concealed request")
         XCTAssertFalse(result.concealed, "a transformed paste is not concealed")
         XCTAssertEqual(result.formats.count, 1, "rich/image formats are dropped: plain-text-only")
         XCTAssertEqual(result.formats.first?.uti, plainUTI, "the single surviving format is plain text")
-        XCTAssertEqual(result.formats.first?.data, Data("HELLO".utf8), "the plain-text bytes are the transformed string")
+        XCTAssertEqual(result.formats.first?.data, Data("aGVsbG8=".utf8), "the plain-text bytes are the transformed string")
     }
 
     // 3. A throwing transform falls back to the ORIGINAL request (no partial write): JSON
@@ -105,7 +108,7 @@ final class TransformEngineConcealedTests: XCTestCase {
             sourceBundleID: "com.example.shot"
         )
 
-        let result = await engine.transformedPaste(imageOnly, transform: upper)
+        let result = await engine.transformedPaste(imageOnly, transform: convert)
 
         XCTAssertNil(result.plainText, "no plain text to transform: the request is returned as-is")
         XCTAssertEqual(result.formats.count, 1)
@@ -119,9 +122,9 @@ final class TransformEngineConcealedTests: XCTestCase {
         let engine = TransformEngine()
         let request = textRequest("data", concealed: false, sourceBundleID: "com.tinyspeck.slackmacgap")
 
-        let result = await engine.transformedPaste(request, transform: upper)
+        let result = await engine.transformedPaste(request, transform: convert)
 
-        XCTAssertEqual(result.plainText, "DATA", "precondition: the transform ran")
+        XCTAssertEqual(result.plainText, "ZGF0YQ==", "precondition: the transform ran")
         XCTAssertEqual(result.sourceBundleID, "com.tinyspeck.slackmacgap",
                        "attribution survives a transform")
     }

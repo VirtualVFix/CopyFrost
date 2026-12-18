@@ -27,6 +27,18 @@ final class TransformEngineSandboxTests: XCTestCase {
         .userScript(UserScript(name: "test", source: source, enabled: true))
     }
 
+    #if !DEBUG
+    func testReleaseCannotEvaluateScripts() async {
+        let engine = TransformEngine()
+        await XCTAssertThrowsErrorAsync(
+            try await engine.apply(script("function transform(i){ return i }"), to: "fixture")
+        ) { error in
+            guard case .unavailable = error as? TransformEngine.EngineError else {
+                return XCTFail("User scripts must be unavailable in Release")
+            }
+        }
+    }
+    #else
     // 1. THE happy path actually runs JavaScript: uppercasing proves the JSContext evaluated
     // the source, found transform(input), and returned its (string) result.
     func testUserScriptTransformsInput() async throws {
@@ -117,6 +129,7 @@ final class TransformEngineSandboxTests: XCTestCase {
             XCTAssertTrue(message.contains("boom"), "the JS exception message is captured: \(message)")
         }
     }
+    #endif
 }
 
 /// async-throwing counterparts of `XCTAssertThrowsError`: XCTest's built-in is sync-only, so

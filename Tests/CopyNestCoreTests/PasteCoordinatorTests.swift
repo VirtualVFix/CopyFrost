@@ -277,9 +277,282 @@ final class PasteCoordinatorTests: XCTestCase {
             accessibilityGranted: { granted },
             sendKeystroke: { events.note("keystroke"); return .posted }
         )
+        coordinator.target = .init(isFrontmost: { true }, activate: { true })
         coordinator.onBeforeKeystroke = { events.note("hide") }
         return coordinator
     }
+
+    // MARK: - Publication and delivery boundaries
+
+    func testPlainTextPasteOfImagePreservesClipboardAndSkipsDelivery() async {
+        let pb = makePasteboard()
+        XCTAssertTrue(pb.setString("previous", forType: .string))
+        let count = pb.changeCount
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+        let image = request(
+            formats: [.init(uti: PasteboardUTI.png, data: makeFakePNG())],
+            plainText: nil, concealed: false, sourceBundleID: "com.example.editor"
+        )
+
+        let result = await coordinator.paste(image, mode: .plainTextOnly, autoPasteEnabled: true)
+
+        XCTAssertEqual(pb.changeCount, count)
+        XCTAssertEqual(pb.string(forType: .string), "previous")
+        XCTAssertEqual(events.events, [])
+        XCTAssertEqual(result, .unsupportedFormat)
+    }
+
+    func testFullFormatImageCopyNeedsNoPlainText() async {
+        let pb = makePasteboard()
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+        let png = makeFakePNG()
+        let image = request(
+            formats: [.init(uti: PasteboardUTI.png, data: png)],
+            plainText: nil, concealed: false
+        )
+
+        await coordinator.copyToClipboard(image)
+
+        XCTAssertEqual(pb.data(forType: .png), png)
+        XCTAssertEqual(events.events, ["begin", "write"])
+    }
+
+    func testEmptyCopyPreservesClipboardWithoutReportingSelfWrite() async {
+        let pb = makePasteboard()
+        XCTAssertTrue(pb.setString("previous", forType: .string))
+        let count = pb.changeCount
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+
+        await coordinator.copyToClipboard(request(formats: [], plainText: nil, concealed: false))
+
+        XCTAssertEqual(pb.changeCount, count)
+        XCTAssertEqual(pb.string(forType: .string), "previous")
+        XCTAssertEqual(events.events, [])
+    }
+
+    func testSourceMetadataAloneCannotReplaceClipboard() async {
+        let pb = makePasteboard()
+        XCTAssertTrue(pb.setString("previous", forType: .string))
+        let count = pb.changeCount
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+        let source = PasteboardMarker.source.rawValue
+        let metadata = request(
+            formats: [.init(uti: source, data: Data("com.example.editor".utf8))],
+            plainText: nil, concealed: true, sourceBundleID: "com.example.editor"
+        )
+
+        let result = await coordinator.paste(metadata, mode: .fullFormats, autoPasteEnabled: true)
+
+        XCTAssertEqual(pb.changeCount, count)
+        XCTAssertEqual(pb.string(forType: .string), "previous")
+        XCTAssertEqual(events.events, [])
+        XCTAssertEqual(result, .unsupportedFormat)
+    }
+
+    func testMissingGrantLeavesMixedPayloadAndProtectionOnOneItem() async throws {
+        let pb = makePasteboard()
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: false)
+        let png = makeFakePNG()
+        let mixed = request(
+            formats: [
+                .init(uti: PasteboardUTI.png, data: png),
+                .init(uti: PasteboardUTI.utf8PlainText, data: Data("caption".utf8))
+            ],
+            plainText: "caption", concealed: true, sourceBundleID: "com.example.editor"
+        )
+
+        let result = await coordinator.paste(mixed, mode: .fullFormats, autoPasteEnabled: true)
+
+        XCTAssertEqual(result, .notPermitted)
+        XCTAssertEqual(events.events, ["begin", "write"])
+        let items = try XCTUnwrap(pb.pasteboardItems)
+        XCTAssertEqual(items.count, 1)
+        let item = try XCTUnwrap(items.first)
+        XCTAssertEqual(item.data(forType: .png), png)
+        XCTAssertEqual(item.string(forType: .string), "caption")
+        XCTAssertTrue(item.types.contains(.init(PasteboardMarker.concealed.rawValue)))
+        XCTAssertEqual(item.string(forType: .init(PasteboardMarker.source.rawValue)), "com.example.editor")
+    }
+
+    func testAlreadyCancelledCopyNeverBeginsSelfWrite() async {
+        let pb = makePasteboard()
+        XCTAssertTrue(pb.setString("previous", forType: .string))
+        let count = pb.changeCount
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+        let clip = request(
+            formats: [.init(uti: PasteboardUTI.utf8PlainText, data: Data("clip".utf8))],
+            plainText: "clip", concealed: true
+        )
+        let delivery = Task { @MainActor in
+            await coordinator.copyToClipboard(clip)
+        }
+        delivery.cancel()
+        _ = await delivery.value
+
+        XCTAssertEqual(pb.changeCount, count)
+        XCTAssertEqual(pb.string(forType: .string), "previous")
+        XCTAssertEqual(events.events, [])
+    }
+
+    func testCancellationDuringSelfWriteRegistrationPreservesClipboard() async {
+        let pb = makePasteboard()
+        XCTAssertTrue(pb.setString("previous", forType: .string))
+        let count = pb.changeCount
+        let events = EventRecorder()
+        let coordinator = PasteCoordinator(
+            pasteboard: pb,
+            onBeforePasteboardWrite: {
+                events.note("begin")
+                withUnsafeCurrentTask { $0?.cancel() }
+            },
+            onPasteboardWrite: { _ in events.note("write") },
+            accessibilityGranted: { true },
+            sendKeystroke: { events.note("keystroke"); return .posted }
+        )
+        let clip = request(formats: [], plainText: "clip", concealed: false)
+        let delivery = Task { @MainActor in
+            await coordinator.paste(clip, mode: .plainTextOnly, autoPasteEnabled: true)
+        }
+        let result = await delivery.value
+
+        XCTAssertEqual(pb.changeCount, count)
+        XCTAssertEqual(pb.string(forType: .string), "previous")
+        XCTAssertEqual(events.events, ["begin"])
+        XCTAssertEqual(result, .cancelled)
+    }
+
+    func testCancellationAfterPanelHidePreventsKeystroke() async {
+        let pb = makePasteboard()
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+        coordinator.onBeforeKeystroke = {
+            events.note("hide")
+            withUnsafeCurrentTask { $0?.cancel() }
+        }
+        let clip = request(formats: [], plainText: "clip", concealed: false)
+        let delivery = Task { @MainActor in
+            await coordinator.paste(clip, mode: .plainTextOnly, autoPasteEnabled: true)
+        }
+        let result = await delivery.value
+
+        XCTAssertEqual(events.events, ["begin", "write", "hide"])
+        XCTAssertEqual(result, .cancelledAfterWrite)
+    }
+
+    func testNewCopyAfterPanelHidePreventsKeystroke() async {
+        let pb = makePasteboard()
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+        coordinator.onBeforeKeystroke = {
+            events.note("hide")
+            pb.clearContents()
+            XCTAssertTrue(pb.setString("newer", forType: .string))
+        }
+        let clip = request(formats: [], plainText: "clip", concealed: false)
+
+        let result = await coordinator.paste(clip, mode: .plainTextOnly, autoPasteEnabled: true)
+
+        XCTAssertEqual(pb.string(forType: .string), "newer")
+        XCTAssertEqual(events.events, ["begin", "write", "hide"])
+        XCTAssertEqual(result, .clipboardChanged)
+    }
+
+    func testMissingTargetLeavesManualCopyWithoutKeystroke() async {
+        let pb = makePasteboard()
+        let coordinator = PasteCoordinator(
+            pasteboard: pb,
+            frontmost: { nil },
+            accessibilityGranted: { true },
+            sendKeystroke: { XCTFail("No target was remembered"); return .posted }
+        )
+        coordinator.rememberActiveApp()
+        let clip = request(formats: [], plainText: "clip", concealed: false)
+
+        let result = await coordinator.paste(clip, mode: .plainTextOnly, autoPasteEnabled: true)
+
+        XCTAssertEqual(pb.string(forType: .string), "clip")
+        XCTAssertEqual(result, .targetUnavailable)
+    }
+
+    func testChangingRememberedTargetDuringDeliveryNeverRetargetsKeystroke() async {
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: makePasteboard(), events: events, granted: true)
+        coordinator.onBeforeKeystroke = { [weak coordinator] in
+            events.note("hide")
+            coordinator?.target = .init(isFrontmost: { true }, activate: { true })
+        }
+        let clip = request(formats: [], plainText: "clip", concealed: false)
+        let result = await coordinator.paste(clip, mode: .plainTextOnly, autoPasteEnabled: true)
+        XCTAssertEqual(result, .targetUnavailable)
+        XCTAssertEqual(events.events, ["begin", "write", "hide"])
+    }
+
+    func testFailedPublicationReceivesCompleteLocalItemAndAbortsRegistration() async {
+        let pb = makePasteboard()
+        let events = EventRecorder()
+        let coordinator = PasteCoordinator(
+            pasteboard: pb,
+            onBeforePasteboardWrite: { events.note("begin") },
+            onPasteboardWrite: { _ in events.note("write") },
+            onPasteboardWriteAborted: { events.note("abort") },
+            accessibilityGranted: { true },
+            sendKeystroke: { events.note("sent"); return .posted }
+        )
+        coordinator.target = .init(isFrontmost: { true }, activate: { true })
+        coordinator.publish = { item, options in
+            events.note("publish")
+            XCTAssertTrue(options.contains(.currentHostOnly))
+            XCTAssertEqual(item.string(forType: .string), "clip")
+            XCTAssertTrue(item.types.contains(.init(PasteboardMarker.concealed.rawValue)))
+            XCTAssertEqual(item.string(forType: .init(PasteboardMarker.source.rawValue)), "com.example")
+            return nil
+        }
+        let clip = request(formats: [], plainText: "clip", concealed: true, sourceBundleID: "com.example")
+        let result = await coordinator.paste(clip, mode: .plainTextOnly, autoPasteEnabled: true)
+        XCTAssertEqual(result, .writeFailed)
+        XCTAssertEqual(events.events, ["begin", "publish", "abort"])
+    }
+
+    func testActivationFailureAndFocusLossPreventDispatch() async {
+        for activates in [false, true] {
+            let pb = makePasteboard()
+            let events = EventRecorder()
+            let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+            coordinator.target = .init(
+                isFrontmost: { !activates || !events.events.contains("activate") },
+                activate: { events.note("activate"); return activates }
+            )
+            let clip = request(formats: [], plainText: "clip", concealed: false)
+            let result = await coordinator.paste(clip, mode: .plainTextOnly, autoPasteEnabled: true)
+            XCTAssertEqual(result, .targetUnavailable)
+            XCTAssertEqual(events.events, ["begin", "write", "hide", "activate"])
+        }
+    }
+
+    func testInvalidatedSessionCannotPublishOrSend() async {
+        let pb = makePasteboard()
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+        let clip = request(formats: [], plainText: "clip", concealed: false)
+        let cancelled = await coordinator.paste(clip, mode: .plainTextOnly, autoPasteEnabled: true,
+                                                isCurrent: { !events.events.contains("begin") })
+        XCTAssertEqual(cancelled, .cancelled)
+        XCTAssertEqual(events.events, ["begin"])
+        XCTAssertNil(pb.string(forType: .string))
+
+        let late = await coordinator.paste(clip, mode: .plainTextOnly, autoPasteEnabled: true,
+                                           isCurrent: { !events.events.contains("write") })
+        XCTAssertEqual(late, .cancelledAfterWrite)
+        XCTAssertEqual(events.events, ["begin", "begin", "write"])
+    }
+
+    // MARK: - Hide ordering and manual fallback
 
     // 4. THE S2 regression pin: the panel-hide hook fires after the clipboard write and BEFORE
     // the synthesized ⌘V. The history panel is a nonactivating KEY window; a keystroke posted
@@ -336,6 +609,7 @@ final class PasteCoordinatorTests: XCTestCase {
             sendKeystroke: { events.note("keystroke"); return .posted }
         )
 
+        coordinator.target = .init(isFrontmost: { true }, activate: { true })
         let result = await coordinator.paste(
             request(formats: [], plainText: "clip", concealed: false),
             mode: .plainTextOnly,

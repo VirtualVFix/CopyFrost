@@ -7,7 +7,7 @@ import Foundation
 
 /// One bundled open-source component shown in the Acknowledgements window. Metadata is a code
 /// literal (small, fixed); the FULL license text is a bundled resource read by LicenseTextLoader
-/// (large, verbatim, shipped for GPL compliance -- never a Swift string constant).
+/// (large, verbatim, shipped for license compliance -- never a Swift string constant).
 public struct Acknowledgement: Equatable, Sendable {
     public let name: String
     public let blurb: String
@@ -24,16 +24,16 @@ public struct Acknowledgement: Equatable, Sendable {
 }
 
 public extension Acknowledgement {
-    /// The app's own GPL v3 entry (listed first; the About "License" button focuses it).
-    static let copyNestGPL = Acknowledgement(
+    /// The app's own GNU GPL v3 or later entry (listed first; the About "License" button focuses it).
+    static let applicationLicense = Acknowledgement(
         name: "CopyNest", blurb: "This application",
-        licenseName: "GNU GPL v3", licenseResource: "copynest-gpl"
+        licenseName: "GNU GPL v3 or later", licenseResource: "copynest-gpl"
     )
 
-    /// The rendered list, in order: the app's GPL first, then the MIT dependencies.
+    /// The rendered list, in order: the app's license first, then the MIT dependencies.
     static let all: [Acknowledgement] = [
-        copyNestGPL,
-        Acknowledgement(name: "GRDB.swift", blurb: "Encrypted SQLite history store",
+        applicationLicense,
+        Acknowledgement(name: "GRDB.swift", blurb: "Local SQLite history store",
                         licenseName: "MIT", licenseResource: "grdb-license"),
         Acknowledgement(name: "KeyboardShortcuts", blurb: "Global ⌥⌘V hotkey",
                         licenseName: "MIT", licenseResource: "keyboardshortcuts-license")

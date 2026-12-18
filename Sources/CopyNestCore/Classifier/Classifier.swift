@@ -15,6 +15,17 @@ public struct Classifier: ClassifierProtocol {
     /// NLTagger/NSDataDetector to a few ms on the capture path; a multi-MB paste is prose/code, not
     /// a name+phone+address, so scanning its tail buys no PII signal.
     private static let piiScanCap = 8192
+    static let analysisByteLimit = 64 * 1024
+    static let uncertain = ClassificationOutcome(labels: [], rule: .storeMasked, reason: "uncertain")
+
+    static func isWebLink(_ text: String) -> Bool {
+        guard text.utf8.count <= analysisByteLimit,
+              !text.contains(where: { $0.isWhitespace }),
+              let components = URLComponents(string: text),
+              let scheme = components.scheme?.lowercased(), scheme == "https" || scheme == "http",
+              let host = components.host, !host.isEmpty else { return false }
+        return true
+    }
 
     public init(
         entropyThreshold: Double = 4.0,
@@ -28,7 +39,7 @@ public struct Classifier: ClassifierProtocol {
 
     public func classify(text: String?, types: [String]) -> ClassificationOutcome {
         for type in types {
-            if let marker = PasteboardMarker(rawValue: type), marker.isSkipMarker {
+            if let marker = PasteboardMarker.recognized(type), marker.isSkipMarker {
                 return ClassificationOutcome(labels: [], rule: .drop, reason: "marker:\(marker.rawValue)")
             }
         }
@@ -37,7 +48,15 @@ public struct Classifier: ClassifierProtocol {
             return .none
         }
 
-        let formatLabels = FormatMatcher.allMatches(in: text)
+        guard text.utf8.count <= Self.analysisByteLimit else { return Self.uncertain }
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        var formatLabels = FormatMatcher.allMatches(in: text)
+        let uncertainLink = inspectLinks(in: text, labels: &formatLabels)
+        let path = trimmed.hasPrefix("/") || trimmed.hasPrefix("~/") || trimmed.hasPrefix("file://")
+        if !formatLabels.contains(where: { $0.isCredentialShape }) {
+            if uncertainLink || (path && entropyMatch(in: trimmed) != nil) { return Self.uncertain }
+            if path || Self.isWebLink(trimmed) { return .none }
+        }
         if !formatLabels.isEmpty {
             // Fix-18: a single-case hex-only candidate >= 32 chars can also match IBAN's
             // shape (2 letters + 2 digits + alphanumeric tail), but a real hex-only IBAN
@@ -80,6 +99,32 @@ public struct Classifier: ClassifierProtocol {
         }
 
         return .none
+    }
+
+    private static let links = try? NSRegularExpression(pattern: #"(?i)https?(?:://|%3a%2f%2f)[^\s<>"]+"#)
+
+    // Scan embedded links before an email label can make the complete copy previewable.
+    private func inspectLinks(in text: String, labels: inout Set<ClassifierLabel>) -> Bool {
+        guard let links = Self.links else { return true }
+        let matches = links.matches(in: text, range: NSRange(text.startIndex..., in: text))
+        guard matches.count <= 64 else { return true }
+        var uncertain = false
+        for match in matches {
+            guard let range = Range(match.range, in: text) else { return true }
+            let candidate = String(text[range])
+            let decoded = candidate.removingPercentEncoding
+            if URLComponents(string: candidate)?.password != nil ||
+               decoded.flatMap({ URLComponents(string: $0)?.password }) != nil {
+                labels.insert(.apiKey)
+            }
+            if let decoded, decoded != candidate {
+                labels.formUnion(FormatMatcher.allMatches(in: decoded))
+            }
+            if decoded == nil || candidate.contains(where: { "?#@%".contains($0) }) || entropyMatch(in: candidate) != nil {
+                uncertain = true
+            }
+        }
+        return uncertain
     }
 
     private func entropyMatch(in text: String) -> ClassifierLabel? {

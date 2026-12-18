@@ -9,7 +9,9 @@ import Foundation
 
 public protocol PasteboardSnapshotting: Sendable {
     var changeCount: Int { get }
+    var observedChangeCount: Int? { get }
     func types() -> [String]
+    var itemTypes: [[String]]? { get }
     /// The user's per-app read choice, reflected from `NSPasteboard.accessBehavior` (15.4+),
     /// `.unknown` below. Synchronous, read-only, no byte read, no alert. CopyNest never writes it.
     var pasteboardAccess: PasteboardAccess { get }
@@ -22,6 +24,11 @@ public protocol PasteboardSnapshotting: Sendable {
 }
 
 public extension PasteboardSnapshotting {
+    var observedChangeCount: Int? { nil }
+
+    /// Synthetic snapshots represent one item unless they explicitly supply item boundaries.
+    var itemTypes: [[String]]? { nil }
+
     /// Default: no per-app choice known, so proceed. Conformers with no access API (the test
     /// fakes, ScreenshotWatcher's synthesized snapshots) inherit this for free, a no-op delta,
     /// exactly the behavior below 15.4.
@@ -41,6 +48,10 @@ public final class SystemPasteboardSnapshot: PasteboardSnapshotting, @unchecked 
 
     public func types() -> [String] {
         (NSPasteboard.general.types ?? []).map(\.rawValue)
+    }
+
+    public var itemTypes: [[String]]? {
+        (NSPasteboard.general.pasteboardItems ?? []).map { $0.types.map(\.rawValue) }
     }
 
     /// The single OS-touching edge for the access reflection (mirrors how
@@ -65,6 +76,19 @@ public final class SystemPasteboardSnapshot: PasteboardSnapshotting, @unchecked 
     public func declaredSource() -> String? {
         string(forType: PasteboardMarker.source.rawValue)
     }
+}
+
+/// Keep the tick's identity across the source-app lookup while preserving live race checks.
+private struct ObservedPasteboard: PasteboardSnapshotting {
+    let board: PasteboardSnapshotting
+    let observedChangeCount: Int?
+    var changeCount: Int { board.changeCount }
+    var itemTypes: [[String]]? { board.itemTypes }
+    var pasteboardAccess: PasteboardAccess { board.pasteboardAccess }
+    func types() -> [String] { board.types() }
+    func data(forType type: String) -> Data? { board.data(forType: type) }
+    func string(forType type: String) -> String? { board.string(forType: type) }
+    func declaredSource() -> String? { board.declaredSource() }
 }
 
 public actor PasteboardPoller {
@@ -148,6 +172,11 @@ public actor PasteboardPoller {
     /// first resumed tick (everything `<= current` is dropped).
     public func endSelfWrite(_ count: Int) {
         skipChangeCounts.insert(count)
+        abortSelfWrite()
+    }
+
+    /// Release a registration without suppressing a concurrent external copy.
+    public func abortSelfWrite() {
         if selfWritesInFlight > 0 { selfWritesInFlight -= 1 }
     }
 
@@ -161,8 +190,13 @@ public actor PasteboardPoller {
 
     private func run(tick: @escaping Tick) async {
         while !Task.isCancelled {
-            let interval = 1.0 / currentHz()
-            try? await Task.sleep(nanoseconds: UInt64(interval * 1_000_000_000))
+            let hz = currentHz()
+            let safeHz = hz.isFinite && hz > 0 ? min(max(hz, 0.1), 200) : AppSettings.default.pollingIdleHz
+            do {
+                try await Task.sleep(for: .seconds(1 / safeHz))
+            } catch {
+                return
+            }
             // fix-13 D5: refuse to tick at all while a self-write is in flight (registered via
             // beginSelfWrite, not yet confirmed via endSelfWrite). lastChangeCount is not advanced
             // during the window, so the write's changeCount is evaluated fresh once the window
@@ -182,7 +216,7 @@ public actor PasteboardPoller {
                     skipChangeCounts = skipChangeCounts.filter { $0 > current }
                 }
                 if selfWrite { continue }
-                await tick(snapshot)
+                await tick(ObservedPasteboard(board: snapshot, observedChangeCount: current))
             }
         }
     }

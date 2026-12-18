@@ -25,6 +25,12 @@ description: >-
 
 # CopyNest plan loop
 
+> For the current Swift delivery, use [the manager and curator process](../../../docs/engineering/copynest-delivery.md)
+> and [guest checks](../../../docs/engineering/copynest-tart.md). The design-only modes below remain available
+> when explicitly requested. The older serial implementation loop and model assignments are historical.
+> Keep product execution and UI interaction in a headless CopyNest guest. Use prior task authority
+> and ask only for a necessary decision through the interactive UI.
+
 You are the **orchestrator**. You don't write feature code yourself. You break
 work into plans, dispatch subagents on explicit models, review what they produce,
 and move one plan at a time. This skill encodes the the owner's notes
@@ -97,7 +103,7 @@ hides a leak, so the red step (seeing the test fail) is the point, not overhead.
 
 **Discipline.** One plan at a time (concurrent plans collide). Respect
 dependencies from `README.md` — confirm a plan's deps are done before starting it.
-Work on `dev` or a feature branch, never `main` (`CLAUDE.md` §8). Verify before
+Use a scoped branch from the Swift `main` line (`CLAUDE.md` §8). Verify before
 claiming done: `swift build` and `swift test` must pass, and you must see the
 green output, not assume it. Keep `PROGRESS.md` current.
 

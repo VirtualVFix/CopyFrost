@@ -23,6 +23,10 @@ ui-07).
 
 ---
 
+## Current release boundary
+
+See [Swift local history](engineering/local-history.md) for the current acceptance contract. The original implementation sheets below retain older design alternatives. Built means present in the Swift tree. Signed, device and public release evidence are separate.
+
 ## 1. Status legend
 
 | Marker | Meaning |
@@ -70,7 +74,7 @@ What exists today, grouped by area, with the file that owns it.
 | Classifier: Shannon entropy layer | Shipped | `Classifier/ShannonEntropy.swift`, `Classifier/Classifier.swift` |
 | Classifier: alphabet-aware hex-secret shape rule | Shipped (fix-18, 2026-07-24) | `Classifier/Classifier.swift` (`hexSecretMatch`), `Models/ClassifierLabel.swift` (`.hexSecret`); single-case hex-only >= 32 chars, not digits-only, wins over a lone IBAN format hit when both fire. Detail: `docs/components/classifier-arch.md` |
 | NaturalLanguage PII tagging layer | Shipped (feature-08) | `Classifier/PIITagging.swift` (`NLTagger` names + `NSDataDetector` phone/address behind the `PIITagging` seam), `Classifier/Classifier.swift` (the post-entropy stage); tags `.personalInfo`, EN names v1 |
-| OCR (Vision) over image clips | Planned | absent |
+| OCR (Vision) over image clips | Implemented | Opt-in on-device recognition in `Capture/OCRExtractor.swift`. Recheck protection and liveness before storing or indexing results. |
 | `accessBehavior` reflection (`pasteboardAccess` seam, gated `15.4+`; `.alwaysDeny` → `accessDenied` skip) | Shipped (feature-07) | `Capture/PasteboardAccess.swift`, `PasteboardPoller.swift` (`SystemPasteboardSnapshot`), `CaptureCoordinator.handle` |
 | Async `detectPatterns` / `detectMetadata` / `detectValues` | Deferred (feature-07b) | absent |
 | Screenshot relay (watched folders, FSEvents) | Shipped | `Capture/ScreenshotWatcher.swift`, `Capture/WatchedFolder.swift`, `Security/FolderAccess.swift`, `Settings/WatchedFoldersList.swift` |
@@ -85,16 +89,16 @@ What exists today, grouped by area, with the file that owns it.
 | Keychain master key (this-device-only) | Shipped (fix-20, 2026-07-24: routed through `KeychainItemEngine`; data-protection keychain preferred, legacy-file fallback + migration tombstone; add-only creation, no `rotate()`. fix-21, 2026-07-25: a tombstoned item now throws a dedicated `.tombstoned`/`.migratedElsewhere` case instead of a synthesized `errSecMissingEntitlement`; `loadOrCreateReporting()` adds truthful `KeyProvenance` + metadata-only `KeyStoreEvent`s, e.g. the DP-migration-deferred line, alongside the unchanged `loadOrCreate()`) | `Security/MasterKeyStore.swift`, `Security/KeychainItemEngine.swift`, `Security/KeychainItemClient.swift` |
 | Decrypt-failure surfacing | Shipped (fix-21, 2026-07-25) | `Security/DecryptFailure.swift` (`DecryptFailureClass.classify`, `DecryptFailureLedger`, `DecryptFailureSummary`), `Storage/HistoryQuery.swift` (`key_id` joins every content SELECT, the `attemptOpen` choke point, `setFailureSink`), `HistoryRow.unreadable` / `RowDisplayText.unreadable` (`Panel/{HistoryRowView,QuickStripView,DetailPaneView}.swift`, `MenuBar/MenuBarPopoverContent.swift`); fail-soft reads are unchanged, a broken row lists as "Can't read this item" instead of a blank/missing row, one metadata-only signal per `(item, class)` per session, via the new `decryptFailure` notice below. Detail: `docs/components/storage-arch.md` |
 | GRDB store: capacity cap, dedupe, pin | Shipped | `Storage/ClipStore.swift`, `Storage/HistoryQuery.swift` |
-| Per-category TTL + purge | Shipped | `categoryTTLs` set the TTL; expired unpinned rows are hidden by the query gate (`HistoryQuery.recent`/`pasteRequest`) and `ClipStore.purgeExpired` runs on every capture and panel open (fix-02). fix-17: a category key missing from a decoded blob backfills from `AppSettings.default` (absence is never keep-forever), and capture's credential TTL reads the live `categoryTTLs[.credential]` instead of a hardcoded 60s. Detail: `docs/components/settings-arch.md` |
+| Expiry and pins | Implemented | Query gating, nearest deadline cleanup, startup and wake, clear-unpinned confirmation. Pins keep their existing override. |
 | Decrypted preview text on rows | Shipped | `HistoryQuery.previewText` (feature-01); secret rows masked before decrypt |
 | FTS5 search over content + OCR | Shipped | in-memory trigram `Storage/SearchIndex.swift` (feature-03) + OCR payload via `Transform`-free `indexableEntries` (feature-09) |
 | SQLCipher whole-DB encryption | Planned | `prepareDatabase` no-op; `PRAGMA key` commented out |
-| Secure Enclave key wrap | Shipped (hardened by fix-20, 2026-07-24: committed-state-first factory precedence, add-only race-safe creation, `corruptItem` fails loud. fix-21, 2026-07-25: `AppDelegate` logs truthful three-arm provenance instead of inferring from the store's concrete type, which used to log "(Secure Enclave)" even on a software-fallback launch; a release build additionally posts the non-suppressible `secureEnclaveFallback` advisory) | `Security/SecureEnclaveMasterKeyStore.swift` + `SecureEnclaveKeyWrap.swift` + `MasterKeyStoreFactory.swift` (ECIES wrap on SE hardware, software fallback on Intel; SE path verified manually in the signed app) |
-| Panel + popover screen-capture opt-out (`sharingType = .none`) | Shipped (fix-22 routed both windows through one choke point, `ScreenCaptureExclusion`; the popover applies it in a hosting-controller `viewWillAppear`, ahead of the `popoverDidShow` notification that used to be the only spot) | `Panel/PanelWindow.swift`, `MenuBar/MenuBarController.swift`, `Security/ScreenCaptureExclusion.swift`. Detail: `docs/components/screen-capture-exclusion-arch.md` |
+| Secure Enclave key wrap | Shipped (hardened by fix-20, 2026-07-24: committed-state-first factory precedence, add-only race-safe creation, `corruptItem` fails loud. fix-21, 2026-07-25: `AppDelegate` logs truthful three-arm provenance instead of inferring from the store's concrete type, which used to log "(Secure Enclave)" even on a software-fallback launch; a release build additionally posts the non-suppressible `secureEnclaveFallback` advisory) | `Security/SecureEnclaveMasterKeyStore.swift` + `SecureEnclaveKeyWrap.swift` + `MasterKeyStoreFactory.swift` (ECIES wrap on SE hardware, software fallback on Intel; SE path requires a signed device check) |
+| AppKit window sharing | Best effort | Both the panel and popover use `ScreenCaptureExclusion`. A recording API can ignore this hint. Only Debug has a test override. |
 | Screen-recording detection | Shipped | `Security/ScreenRecordingDetector.swift` (heuristic); feeds the panel VM via AppDelegate (fix-02) |
-| Masked-while-recording mode | Shipped (feature-04) | rows, strip, pane, and peek mask + banner while recording; SCStream deliberately not used (TCC prompt); Touch ID re-reveal is feature-05 |
+| Recording mask | Best effort | Opt-in detection requires permission and can miss sessions. See design §6.5. |
 | Credential masking render (`•••`) | Shipped | `Panel/HistoryRowView.swift`; default length 16, no fixed cap (feature-17, row below; fix-25 removed the real-size disclosure that used to bound the total at `HistoryQuery.previewCharBudget`) |
-| Secret display: mask style | Shipped (feature-17, 2026-07-05 revision; fix-25, 2026-07-22, removed the real-size disclosure; fix-26, 2026-07-22, added a launch reconciliation backstop for the hide-all purge) | `Security/SecretMaskPolicy.swift` (`storedFragments` at capture, `renderFragments` at display, `reconcileStoredFragmentsAtLaunch` at bootstrap), `ClipStore` (v5 migration adds `mask_head`/`mask_tail`; `clearMaskFragments` is `@discardableResult` and returns the changed-row count), `HistoryPanelViewModel.secretMaskSpec`/`rowMaskFragments`; opt-in style picker (hide all / show tail / show head / show ends) in Settings ▸ Security. `char_count` stays internal metadata (feeds the render guard, the `ClipStore` backfill) but is never displayed; there is no "show real secret length" toggle. Fragments are written as plaintext metadata at CAPTURE time (a guarded-superset policy, combined short-secret guard enforced at write and re-checked at render); display never decrypts. Popover renders through the SAME shim as the panel (full parity, still zero-decrypt); recording renders the constant 16 bullets on every masked row regardless of style. fix-26: on every bootstrap, if the active style is hide-all, `AppDelegate` re-runs `clearMaskFragments()` unconditionally so a settings-time purge that threw or never ran before the app quit self-heals; the outcome only carries a changed/not-changed bool into the security log, never a row count or content |
+| Mask style | Implemented | Hide all by default. Schema v7 seals optional mask fragments independently and verifies protection metadata. Version 8 reassesses archived representations before indexing or restore. |
 | Credential inline reveal + Touch ID | Shipped | `Security/AuthGate.swift` + the eye / ⌘R reveal, gated (feature-05) |
 | Move to Secure (reclassify a stored clip to `.credential`) | Shipped (feature-14 engine + ui-17 surfaces) | `ClipStore.reclassifyAsCredential` (one atomic metadata UPDATE, no re-encryption, one-way) + `HistoryPanelViewModel.moveToSecure` + `AppDelegate.moveToSecure` (keeps the record's original `expires_at`, fix-09 dropped the old TTL-from-now recompute; search-index drop, one `security` log line). feature-17 backfills `char_count` and, when the active mask style is partial, `mask_head`/`mask_tail` in the same write transaction (one shared transient decrypt), each column filled only when still NULL. ui-17 adds the two surfaces (the inline `lock.shield` button + the ⌘./context-menu entry, both non-secret rows only) and the Secrets-filter follow, all routed through the one VM intent. No new permission. Detail: `docs/components/move-to-secure-arch.md` |
 | Idle auto-lock + panic wipe | Shipped | `lockNow` wipes the VM plaintext + search index; ⌃⌥⌘L panic + idle timer (feature-05) |
@@ -128,35 +132,35 @@ What exists today, grouped by area, with the file that owns it.
 | Auto-paste (synthesized ⌘V via `CGEventPost`) | Shipped | `Security/AutoPaster.swift` |
 | Accessibility gate (`AXIsProcessTrusted`) | Shipped | `Security/AccessibilityPermission.swift` |
 | Format preservation (all UTIs vs plain text) | Shipped | `PasteCoordinator.Mode` |
-| Paste transform (JavaScriptCore + built-ins) | Shipped (feature-06: engine + 8 built-ins + user-JS sandbox + ⌥⌘↩; authoring UI deferred) | `CopyNestCore/Transform/` |
+| Paste transform | Implemented | Release supports built-ins. Only Debug exposes user scripts. Failed conversion stops delivery. |
 
 ### E. Menu bar, onboarding, settings
 
 | Feature | Status | Location |
 |---|---|---|
 | Menu-bar menu | Shipped | `MenuBar/MenuBarController.swift` |
-| Icon state overlays (capturing / locked / sync / update) | Shipped (partial) | ui-08 + ui-10: idle / capturing pulse / locked / update (indigo sparkle on unseen notes) wired; sync modeled but never set (feature-12 stub). ui-14: the capturing pulse is now per-category gated (`shouldAnimateCapture`), same fixed visual for every category. `MenuBar/MenuBarIconState.swift` |
+| Icon state overlays | Implemented | Capture pulse, lock and update. There is no active sync status. |
 | Capture animation by category | Shipped | ui-14: `AppSettings.captureAnimationCategories` (`Set<PrimaryType>`, all-on default, additive decode) under the master `captureAnimationEnabled`; pure `shouldAnimateCapture(for:)` gate; General-tab per-category checklist + shared `CaptureAnimationCategoryList.settingsLabel`. Same pulse visual for every category (category never reaches `MenuBarController`); the `onCapture` seam carries the escalated committed `PrimaryType`, metadata only. No new permission/entitlement/schema. `Models/Settings.swift`, `Capture/CaptureCoordinator.swift`, `Settings/{SettingsView,CaptureAnimationCategoryList}.swift`. Detail: `docs/components/ui-settings-arch.md` |
-| Rich popover (last clip + quick row) | Shipped | ui-08: left-click opens the popover (screen-capture-excluded, masked last clip, gated one-tap Paste); right-click = minimal fallback menu; live count. ui-10 added the What's New row, shown when unseen notes exist. ui-16 added a screenshot/image capture `.switch`; bug G made it a MASTER over BOTH `captureClipboardImages` and `screenshotAutoCaptureEnabled` (off turns both off; on re-enables only the permissionless clipboard-image path), shown on when either is active, refreshed per open, routed through `AppDelegate.toggleScreenshotCapture` -> `update(settings:)`. The quick row (Pause/Lock/Settings) is full-width, icon-over-label, and tall per the design (bug H). `MenuBar/MenuBarPopoverContent.swift`, `MenuBar/MenuBarController.swift`, `AppDelegate.toggleScreenshotCapture` |
-| Onboarding walkthrough | Removed (ui-15) | The 4-step launch flow demanded permissions up front; ui-15 replaces it with dormant-start + in-app notices. `Onboarding/OnboardingView.swift` deleted. |
-| Defer first-launch permission prompts | Shipped | ui-15: no TCC dialog at launch. SR detector preflights + starts on panel open; capture defers under clipboard `.ask`. `Capture/CaptureCoordinator.swift`, `Security/ScreenRecordingDetector.swift`. Detail: `docs/components/permission-deferral-arch.md` |
-| Settings: General / Capture / Security / Sync / Keyboard | Shipped | `Settings/SettingsView.swift` |
+| Menu-bar popover | Implemented | Enable capture, pause, lock, bounded notices and protected recent rows. A secondary click opens the fallback menu. |
+| Onboarding wizard | Retired | First-use consent is in the menu. |
+| First use | Implemented | The menu starts capture only after an explicit enable gesture. Clipboard permission guidance never reads a sample. |
+| Settings sections | Implemented | General, View, Capture, Security, Keyboard, Permissions and Logs. Older Sync selections resolve to General. |
 | Settings: View tab | Shipped | `Settings/SettingsView.swift` (ui-01) |
 | Settings persistence across launches | Shipped | `Storage/SettingsStore.swift`, UserDefaults JSON (infra-01). fix-17: decode is per-field tolerant (a corrupt field falls back alone, never the whole blob); `loadReporting()` returns a metadata-only fallback report that a security-relevant fallback maps to one `settingsReset` advisory + one log line. Detail: `docs/components/settings-arch.md` |
 | Settings: sidebar nav (variant B) | Shipped | ui-09: `NavigationSplitView` sidebar, `Settings/SettingsView.swift` |
 | Settings: Permissions pane | Shipped | ui-13: `Settings/{PermissionsViewModel,PermissionsTab}.swift`, the `.permissions` case + `selectionDefaultsKey` deep-link seam in `Settings/SettingsView.swift`, `AppDelegate.makePermissionsViewModel`/`openSettings(to:)`. Read-only grant view, four groups by controller, deep-links to System Settings, no new permission. Detail: `docs/components/ui-settings-arch.md` |
 | Settings: Logs view | Shipped | ui-19: see area F "Activity log" below and `docs/components/logging-arch.md` |
 
-### F. New proposed surfaces
+### F. Other surfaces
 
 | Feature | Status | Location |
 |---|---|---|
-| Paste transform | Shipped (feature-06) | `CopyNestCore/Transform/{Transform,TransformEngine}.swift`, `Storage/TransformStore.swift` |
+| Paste transform | Implemented | Built-ins in all builds. Debug-only script execution retains a watchdog. Failed transformations stop delivery. |
 | Update notes (window form) | Shipped (ui-10) | `CopyNestCore/Updates/{ReleaseNotes,UpdateNotesDecision}.swift`, `Storage/UpdateNotesStore.swift`, `CopyNestUI/Updates/WhatsNewView.swift`; popover (B) / banner (C) deferred |
 | About window (custom) | Shipped (ui-11) | `AppDelegate.showAbout` builds `CopyNestUI/About/{AboutView,AboutCopy,AboutLinks}.swift`; Check-for-Updates omitted (no updater) |
-| Acknowledgements sheet | Shipped (ui-11) | `CopyNestUI/About/AcknowledgementsView.swift`, `CopyNestCore/About/Acknowledgements.swift`; GPL v3 + GRDB/KeyboardShortcuts MIT texts bundled (`.process`), read via `LicenseTextLoader` |
+| Acknowledgements sheet | Shipped (ui-11) | `CopyNestUI/About/AcknowledgementsView.swift`, `CopyNestCore/About/Acknowledgements.swift`; GNU GPL v3 or later + GRDB/KeyboardShortcuts MIT texts bundled (`.process`), read via `LicenseTextLoader` |
 | User notifications | Shipped (ui-12) + engine rebuilt (feature-15) + rendering shipped (ui-18) | `CopyNestCore/Notifications/{NoticeAction,UserNotice,NoticeLifecycle,NoticeDecision,NoticeCenter}.swift`, `CopyNestUI/Notifications/UserNoticeView.swift` + panel banner; advisory size-cap skip (image + fix-19's non-image twin, both suppressible) + permission folder-access/capture-failure (never suppressible) + advisory `settingsReset` (fix-17); feature-15 = actions-as-data + Active/Snoozed/Closed/Resolved lifecycle + Active-only badge + `onLog` seam; ui-18 = `ForEach(notice.actions)` loop + `noticeActionStyle(for:)` role map + compact truncation + per-slice surfaces + per-notice `(NoticeAction, UserNotice)` dispatch + `noteOpened`/`.opened` click-to-popover; log store = feature-16 (shipped), logs view = ui-19 (shipped). fix-21, 2026-07-25 adds two kinds: `decryptFailure` (advisory, count-coalescing via the new `coalescesCount` property) and `secureEnclaveFallback` (advisory SEVERITY, but the first non-suppressible advisory via a per-kind `isSuppressible` override instead of a pure severity derivation). Detail: `docs/components/notifications-arch.md`, `docs/components/logging-arch.md`, `docs/components/capture-arch.md` |
-| Activity log (store + Logs view) | Shipped (feature-16 store + ui-19 Settings ▸ Logs view) | `CopyNestCore/Logging/{LogLevel,LogEntry,LogRetentionPolicy,AppLog,LogMessage,LogStore,LogReading}.swift`, the `v3` `app_log` migration in `Storage/ClipStore.swift`, `AppSettings.changeMessages(since:)` in `Models/Settings.swift`, `NoticeAction.logToken`; instrumentation in `Capture/{CaptureCoordinator,ScreenshotWatcher}.swift`, `Panel/HistoryPanelViewModel.swift`, and the `AppDelegate` wiring (LogStore construction, the `onLog` swap, the app-action + lifecycle/security/settings/purge/migration lines, `makeLogsViewModel`). The ui-19 view: `Settings/{LogsViewModel,LogsTab}.swift`, the `.logs` case in `Settings/SettingsView.swift`, and the `actionState`/`NoticeActionState` overlay in `Notifications/UserNoticeView.swift`. Metadata-only by construction (capture line = source app + type + size + filenames, never the payload; export is metadata only, no decrypt, no screen-capture exclusion); build-keyed retention + level-floor-at-write; `recent`/`clear`/`export` back the Timeline. Detail: `docs/components/logging-arch.md` |
+| Activity log | Implemented | Read, filter and clear with failure feedback. File export is withheld under the read-only entitlement. |
 
 ### G. Sync & cross-device
 
@@ -184,31 +188,23 @@ string.
 | `keychain-access-groups` | Entitlement | master key | yes | yes | Used |
 | `com.apple.security.files.user-selected.read-only` | Sandbox entitlement | `NSOpenPanel` folder pick | yes | yes | Used |
 | `com.apple.security.files.bookmarks.app-scope` | Sandbox entitlement | persisted watched-folder access | yes | yes | Used |
-| `LocalAuthentication` (`LAContext`) | Framework, no entitlement on macOS | Touch ID open + reveal | yes | yes | Planned |
+| `LocalAuthentication` (`LAContext`) | Framework, no entitlement on macOS | System authentication for open and reveal | yes | yes | Used |
 | `CGWindowListCopyWindowInfo` | CoreGraphics API | recording detection (owner-name heuristic) | owner name: no permission; window title: needs Screen Recording | same | Partial |
 | `ScreenCaptureKit` `SCStream` | Framework + Screen Recording TCC | precise recording detection (alternative) | Screen Recording prompt | Screen Recording prompt | Not used, deliberately |
-| `JavaScriptCore` (`JSContext`) | Framework, no entitlement | paste transform | yes | yes | Shipped (feature-06; watchdog uses a private JSC symbol via the `CJSCPrivate` shim, see §4 risk) |
+| `JavaScriptCore` | Framework | Developer script tests | Debug only | Debug only | No private watchdog in Release |
 | `com.apple.security.cs.allow-jit` | Hardened Runtime entitlement (optional) | JSC JIT speed (falls back to interpreter without it) | yes | yes | Optional |
-| `SMAppService` login item / LaunchAgent | ServiceManagement, no entitlement | launch at login, background capture | yes | yes | Planned |
-| `KeyboardShortcuts` / `RegisterEventHotKey` | Carbon hotkey, sandbox-safe, no entitlement | global ⌥⌘V | yes | yes | Declared, unused |
-| `com.apple.security.network.client` | Sandbox entitlement | CloudKit, optional remote changelog | yes | yes | Forward-declared |
-| `com.apple.developer.icloud-services` (CloudKit) | Entitlement | sync | yes | yes | Forward-declared |
-| `com.apple.developer.icloud-container-identifiers` | Entitlement | sync | yes | yes | Forward-declared |
-| `com.apple.security.application-groups` | Entitlement | shared DB container, sync | yes | yes | Forward-declared |
+| `SMAppService` login item / LaunchAgent | ServiceManagement, no entitlement | launch at login | yes | yes | Signed check pending |
+| `KeyboardShortcuts` / `RegisterEventHotKey` | Carbon hotkey, sandbox-safe, no entitlement | global ⌥⌘V | yes | yes | Used |
+| `com.apple.security.network.client` | Sandbox entitlement | CloudKit, optional remote changelog | yes | yes | Absent in the local build |
+| `com.apple.developer.icloud-services` (CloudKit) | Entitlement | sync | yes | yes | Absent in the local build |
+| `com.apple.developer.icloud-container-identifiers` | Entitlement | sync | yes | yes | Absent in the local build |
+| `com.apple.security.application-groups` | Entitlement | shared DB container, sync | yes | yes | Absent in the local build |
 
-Three things that surprise people:
+### Permission boundaries
 
-- **Auto-paste needs no entitlement.** `CGEventPost` is gated by the Accessibility
-  runtime grant (TCC), which the user toggles in System Settings. There is no
-  sandbox or Hardened Runtime entitlement for it, so App Store review cannot block
-  it the way it blocks a temporary-exception entitlement.
-- **The screenshot relay needs no Screen Recording permission.** It reads image
-  files already written to a user-granted folder. It never touches the screen, so
-  it stays on the folder-bookmark entitlements alone.
-- **Recording detection avoids Screen Recording too.** The shipped heuristic reads
-  `kCGWindowOwnerName` (no permission) plus window sharing-state. Reading window
-  titles or using `SCStream` would trip the Screen Recording prompt, so the design
-  deliberately stops short of both.
+- Auto-paste needs Accessibility. Restoring to the clipboard remains available without this grant.
+- Watched folders use explicitly granted read-only bookmarks. The watcher processes files rather than capturing the screen.
+- The recording mask preflights recording access and can show a permission notice. Only a user action asks the OS for access. Recognized window owners are a heuristic.
 
 The screenshot-relay flow, showing why it stays inside the sandbox:
 
@@ -233,20 +229,22 @@ are ordered by how likely they are to draw a reviewer question.
 | Feature | Risk | Why | Mitigation |
 |---|---|---|---|
 | Auto-paste (synthesized ⌘V) | **Moderate–high** | Simulating keystrokes into another app reads as automation; reviewers may ask what it is for. | Reviewer notes + 30-second demo. Accessibility is a runtime grant, not review-gated. Fallback: default the toggle **off** and present it as advanced (a one-line change). See design §7.5. |
-| Pasteboard read | **Moderate** | A clipboard manager reads `NSPasteboard` outside a paste gesture. | Clear `NSPasteboardUsageDescription`, `accessBehavior` "always allow" requested once in onboarding, detect-before-read so reads are minimal. Apple permits clipboard managers. |
-| Paste transform (run user JS) | **Moderate** | Guideline 2.5.2 forbids downloading and running code that changes app behavior. | Scripts run in Apple's `JavaScriptCore` sandbox (no `require`, fs, network, or `process`), are user-authored or bundled, never fetched by default, and only reshape pasted text. They do not change the app's purpose. Imported scripts start disabled and show their source. |
-| Paste transform watchdog (private JSC symbol) | **Moderate (2.5.1, distribution decision)** | The ~200 ms runaway-script abort uses `JSContextGroupSetExecutionTimeLimit`, a JavaScriptCore symbol exported in the binary but declared only in WebKit's private `JSContextRefPrivate.h` (re-declared via the `CJSCPrivate` shim). Private-API use is a **2.5.1** rejection vector for the Mac App Store, separate from the 2.5.2 framing above. | **Recommended:** distribute as Developer ID / notarized (option c), which keeps the App Sandbox but is not gated by 2.5.1 — the natural fit for a security utility. If the Mac App Store is later required, fall back to a public-API cooperative interrupt (a `Task` timeout abandoning the JS thread; weaker, leaks the thread on a true `while(true)` until process exit). The current watchdog is the strongest *technical* choice; the call is a distribution decision, not a code fix. See feature-06 plan + `findings.md`. |
-| Screen-recording masked mode | **Low** | Uses `CGWindowList` owner names only. | No Screen Recording TCC prompt; no `SCStream`. Purely a privacy feature, which review favors. |
+| Pasteboard read | Permission dependent | Monitoring needs an app-level choice and OS access. | Enable capture in the menu. Skip the initial board and defer on denied or undecided access. |
+| User scripts | Outside Release | Private watchdog is for Debug only. | Keep built-ins available. Review public bounded execution before restoring scripts. |
+| Release binary | Required check | Declarations alone do not prove which symbols shipped. | Inspect both slices for private symbol references and debug triggers. |
+| Screen-recording mask | Best effort | Window owner names can miss recorders or match inactive apps. | Preflight access. Request permission only on explicit action. Do not promise invisibility. |
 | Screenshot relay | **Low** | Watches user-granted folders. | Standard security-scoped-bookmark pattern; the user grants each folder explicitly. |
-| CloudKit E2EE sync | **Low** | Needs the iCloud entitlement set and a provisioned container. | Standard CloudKit private DB. Ciphertext only; document the zero-knowledge model in review notes. |
+| CloudKit sync | Outside scope | No transport is enabled. | No cloud entitlements, switches or success claims. |
 | Touch ID gate | **Low** | `LAContext` biometric eval. | No entitlement on macOS; a privacy feature. |
 | Update notes (bundled) | **None** | Notes ship in the app bundle. | No fetch, no permission. A remote changelog would reuse `network.client`. |
-| About / Acknowledgements | **None** | Static UI. | GPL compliance is satisfied by bundling the license texts. |
+| About / Acknowledgements | **None** | Static UI. | License compliance is satisfied by bundling the license texts. |
 | JSC under Hardened Runtime | **Low** | JIT may need `com.apple.security.cs.allow-jit`. | `allow-jit` is permitted on the Mac App Store. Without it JSC falls back to its interpreter, which is fine for short transforms. |
 
 ---
 
 ## 5. Capture & classification (area A)
+
+Sections 5 to 12 include the original implementation notes and proposed work. For current acceptance criteria, use [local history](engineering/local-history.md) and the status tables above.
 
 Most of this is shipped, including the NaturalLanguage PII layer (feature-08). The
 main work left here is the async detect APIs (feature-07b).
@@ -303,10 +301,7 @@ auto-dropped). Email stays the format layer's (no double-emit). EN names are v1;
 RU/ES/DE/FR is feature-08b. Framework only, no permission, no entitlement. Location:
 `Classifier/PIITagging.swift` + the stage in `Classifier/Classifier.swift`.
 
-**OCR (Vision) for image search**: Planned. Run `VNRecognizeTextRequest` on image
-clips so their text lands in the FTS5 index. Framework only, no permission. Gate it
-behind a setting so it is opt-in. Location: new `Classifier/` or `Capture/` helper,
-feeding the search index in §6.
+**Image search with OCR** is implemented as an optional local Vision pass. The derived text is encrypted and stays off the pasteboard. Recognition results are excluded from search for protected items.
 
 Everything else in area A is shipped; see the §2.A table for locations.
 
@@ -406,11 +401,7 @@ extended by fix-09/fix-10/fix-24/fix-11):
 `Panel/HistoryRowView.swift`, `HistoryPanelViewModel.swift`, `AppDelegate.swift`,
 `Models/Settings.swift`.
 
-**Masked-while-recording** (#7): Partial. `ScreenRecordingDetector` already
-publishes `isRecording`. Bind it to `HistoryPanelViewModel.isMaskedForRecording`
-(today hardcoded `false`) so the existing `MaskedRecordingBanner` and row masking
-engage. The detector's heuristic stays on `CGWindowList` owner names, so no Screen
-Recording prompt. One binding in `AppDelegate.swift` / the view model.
+**Masked while recording** uses a permission-gated heuristic while the panel or menu is open. Starting a detected recording clears pending reveals. The setting controls both surfaces. A missed session is possible.
 
 ---
 
@@ -475,11 +466,7 @@ so there is still one `security` log line per escalation. See
 token + fuzzy over the §6 FTS5 index, subsecond on 5000 items, with match
 highlighting and live per-category counts. No permission.
 
-**Global hotkey + LaunchAgent**: Planned, and it unblocks the whole panel from
-anywhere. Wire the declared `KeyboardShortcuts` dependency to register ⌥⌘V
-system-wide, and register the background lifecycle via `SMAppService` (`LSUIElement`
-is already set). Until then ⌥⌘V only fires while the menu is frontmost. Sandbox-safe,
-no entitlement. Locations: `AppDelegate.swift`, `MenuBar/MenuBarController.swift`.
+**Global shortcut and login item.** KeyboardShortcuts registers ⌥⌘V. The SMAppService login item needs verification in the actual signed installation.
 
 ---
 
@@ -603,56 +590,9 @@ sidebar shipped in ui-09. The chrome moved from a top `TabView` to a
 sidebar list and the detail pane reuses the existing tab bodies. No permission.
 Location: `Settings/SettingsView.swift`.
 
-**Settings: Permissions pane** (ui-13): Shipped. A `Permissions` section (the enum's
-new `.permissions` case, inserted at index 6 between Keyboard and Logs so `.logs`
-stays last and the first six raw values can't shift) is the single home for every
-grant CopyNest depends on. A headless `PermissionsViewModel` reads the live probes
-(Accessibility, the macOS 15.4+ clipboard `accessBehavior`, the login-item state,
-watched-folder health, and the settings snapshot) and builds four grouped row sets;
-`PermissionsTab` renders them. The groups are split by **who controls the grant**:
-*Managed by CopyNest* (real toggles bound to the existing `$settings.<field>`, plus
-folder-health and ignored-apps rows that jump to Capture), *Managed by macOS*
-(Accessibility + clipboard access, where the OS owns the grant so the pane shows the
-live status and an "Open System Settings…" deep-link, Accessibility adding a one-time
-"Request…"), *Always on* (sandbox, Keychain + Secure Enclave wrap, screen-capture
-exclusion, recording mask, all read-only transparency), and *Not in use yet* (the
-declared-but-inactive iCloud/CloudKit set, off until feature-12). The Accessibility
-grant status moved here out of General. **No new permission and no new entitlement:**
-the app cannot grant a TCC permission in process, so the OS-managed rows reflect and
-deep-link rather than offering a fake in-app grant; the launch-at-login row reads the
-live OS state, not the stored flag; the pane carries metadata only (counts + status
-pips, never a folder name, bundle id, or clipboard content) and keeps the default
-window `sharingType`. It adds no persisted field. Two metadata-only activity-log lines
-(a deep-link open, a detected grant/revoke on refresh; the first read is the baseline);
-app-managed toggle writes are logged by the existing `changeMessages` observer. The
-`SettingsSection.selectionDefaultsKey` deep-link seam (`AppDelegate.openSettings(to:)`)
-lets a permission notice land on this pane (used by ui-15's clipboard / screen-recording
-notices). **App Store risk:
-none** beyond the existing Accessibility ask (this is a transparency surface, not a new
-capability). Locations: `Settings/{PermissionsViewModel,PermissionsTab,SettingsView}.swift`,
-`AppDelegate.{makePermissionsViewModel,watchedFolderHealth,openSettings(to:)}`. Detail:
-`docs/components/ui-settings-arch.md`.
+**Permissions.** The Permissions section groups app controls, macOS permissions and information about built-in protections. Folder status requires a valid grant. Ignored apps and watched folders link to Capture. The Accessibility status supports an explicit request. Clipboard guidance opens System Settings without reading an item.
 
-**Defer first-launch permission prompts** (ui-15): Shipped. CopyNest now launches with no
-macOS permission dialog; two launch-time prompts were removed. The recording-mask detector
-no longer probes `CGWindowListCopyWindowInfo` at launch: `ScreenRecordingDetector.start()`
-preflights with `CGPreflightScreenCaptureAccess()` (no prompt) and starts only on first
-panel open (stopping on hide), and when the mask is wanted but ungranted it posts a
-`screenRecordingNeeded` notice instead of probing. The capture path no longer reads
-clipboard contents under `accessBehavior == .ask` (15.4+): it skips with the content-free
-`.accessUndecided` reason and posts `clipboardAccessNeeded`, reading only once access is
-`.alwaysAllow`; below 15.4 (`.unknown`) behavior is unchanged. Both are never-suppressible
-`.permission` notices carrying a content-free `PermissionCapability` tag; their actions
-deep-link to the Permissions pane (`reviewPermissions`), open System Settings
-(`openScreenRecordingSettings`), or perform one user-initiated read so the OS prompt
-appears on click (`grantClipboardAccess`), and they auto-resolve (edge-triggered) when the
-grant lands. The `applicationDidFinishLaunching` no-permission-prompt invariant is
-documented inline, and two metadata-only activity-log lines record the dormant-start
-decision and the grant resolution. The old onboarding walkthrough (`OnboardingView.swift`)
-was deleted as dead UI this replaces. **App Store risk: none** (fewer launch prompts is a
-positive for review). Locations: `Capture/CaptureCoordinator.swift`,
-`Security/ScreenRecordingDetector.swift`, `Notifications/{UserNotice,NoticeAction}.swift`,
-`AppDelegate`. Detail: `docs/components/permission-deferral-arch.md`.
+**First use.** Capture remains off until the user chooses Enable capture. Starting with a new baseline excludes the board present at that point. The recording detector preflights on either a panel or popover opening when the setting is enabled. Missing access produces an in-app notice. It does not silently grant recording access.
 
 ---
 
@@ -684,9 +624,9 @@ panel (`CopyNestUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPa
 name, version + build (`CFBundleShortVersionString` / `CFBundleVersion`, formatted by the
 pure `AboutCopy.versionLine`), tagline, the CopyNest acronym line (the pure
 `AboutCopy.acronymAttributed()`, whose bold runs spell `COPYNeST` with the lowercase sixth
-`e` of "Needs", unit-pinned), a one-line security statement, and copyright + GPL v3. Buttons:
+`e` of "Needs", unit-pinned), a one-line security statement, and copyright + GNU GPL v3 or later. Buttons:
 Website / Source (`NSWorkspace.open` the placeholder `AboutLinks` URLs), License (opens the
-Acknowledgements reader on the GPL entry), What's New (opens #13 via the existing
+Acknowledgements reader on the application entry), What's New (opens #13 via the existing
 `showWhatsNew()`), and Acknowledgements. Check-for-Updates is omitted (honest: there is no
 Sparkle/remote-update mechanism, so a button faking one is dishonest; What's New is the
 changelog surface). The window mirrors the What's New pattern with its OWN `aboutWindow` +
@@ -694,12 +634,12 @@ changelog surface). The window mirrors the What's New pattern with its OWN `abou
 `CopyNestUI/About/{AboutView,AboutCopy,AboutLinks}.swift`, wired from `App/AppDelegate.swift`.
 
 **Acknowledgements sheet** (#14): Shipped (ui-11). `CopyNestUI/About/AcknowledgementsView.swift`
-lists the app's own GPL v3 first, then the SPM dependencies (GRDB.swift, KeyboardShortcuts,
+lists the app's own GNU GPL v3 or later first, then the SPM dependencies (GRDB.swift, KeyboardShortcuts,
 both MIT), and shows each full license text scrollably/selectably. The metadata is the static
 `Acknowledgement.all` (`CopyNestCore/About/Acknowledgements.swift`); the full texts are bundled
 `.txt` resources on CopyNestCore (`.process`: `copynest-gpl`, `grdb-license`,
 `keyboardshortcuts-license`), read through an injectable `LicenseTextLoader` (mirrors
-`ReleaseNotesLoader`). A real-bundle canary test proves all three ship -- the GPL-compliance
+`ReleaseNotesLoader`). A real-bundle canary test proves all three ship -- the license
 guarantee. No permission. Location: `CopyNestCore/About/Acknowledgements.swift`,
 `CopyNestUI/About/AcknowledgementsView.swift`.
 
@@ -776,11 +716,7 @@ Core UI-free with injectable handlers/sinks. See the plan files and `docs/plan/P
 
 ## 11. Sync & cross-device (area G)
 
-**CloudKit E2EE sync**: Stub. `DisabledCloudSyncService` is a no-op; the Sync tab
-flips flags that move no data. Build order step 8 (design §10): CloudKit private DB,
-client-side Argon2id wrap, device pairing, selective per-category sync. Needs the
-four forward-declared iCloud entitlements and a real `DEVELOPMENT_TEAM` to provision
-the container. App Store risk: low. Location: `Sync/CloudSyncService.swift`.
+**CloudKit sync is outside the current application.** The disabled service is unused. There is no live transport, Sync tab, cloud entitlement or sync indicator. An old Sync pane selection resolves to General.
 
 **iOS companion**: Planned, build order step 9. No iOS target exists. Read-mostly:
 displays synced history, writes a selected item to `UIPasteboard` per user action,

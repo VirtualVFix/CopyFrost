@@ -234,7 +234,9 @@ final class HistoryPanelViewModelTests: XCTestCase {
     func testPasteSelectedInvokesCallbackWithSelectionAndMode() throws {
         var captured: (UUID, Bool)?
         let vm = try makeViewModel(onPaste: { captured = ($0, $1) })
-        let id = UUID()
+        let row = makeRow()
+        let id = row.id
+        vm.rows = [row]
         vm.selectedID = id
 
         vm.pasteSelected(asPlainText: true)
@@ -262,7 +264,7 @@ final class HistoryPanelViewModelTests: XCTestCase {
         HistoryRow(
             id: UUID(), primaryType: primaryType, sourceBundleID: nil, sourceAppName: nil,
             capturedAt: Date(), expiresAt: nil, pinned: false, redacted: redacted,
-            byteSize: 0, preview: preview, labels: [], charCount: charCount
+            byteSize: 0, preview: preview, labels: [], charCount: charCount, hasPlainText: true
         )
     }
 
@@ -355,7 +357,9 @@ final class HistoryPanelViewModelTests: XCTestCase {
     func testTogglePinInvokesOnPinWithRowID() throws {
         var captured: [UUID] = []
         let vm = try makeViewModel(onPin: { captured.append($0) })
-        let id = UUID()
+        let row = makeRow()
+        vm.rows = [row]
+        let id = row.id
 
         vm.togglePin(rowID: id)
 
@@ -366,7 +370,9 @@ final class HistoryPanelViewModelTests: XCTestCase {
     func testDeleteInvokesOnDeleteWithRowID() throws {
         var captured: [UUID] = []
         let vm = try makeViewModel(onDelete: { captured.append($0) })
-        let id = UUID()
+        let row = makeRow()
+        vm.rows = [row]
+        let id = row.id
 
         vm.delete(rowID: id)
 
@@ -377,7 +383,9 @@ final class HistoryPanelViewModelTests: XCTestCase {
     func testInlinePasteRoutesThroughOnPaste() throws {
         var captured: (UUID, Bool)?
         let vm = try makeViewModel(onPaste: { captured = ($0, $1) })
-        let id = UUID()
+        let row = makeRow()
+        let id = row.id
+        vm.rows = [row]
 
         vm.pasteRow(id: id, asPlainText: false)
 

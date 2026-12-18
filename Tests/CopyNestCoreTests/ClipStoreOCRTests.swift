@@ -64,6 +64,25 @@ final class ClipStoreOCRTests: ClipStoreTestCase {
         }
     }
 
+    func testRevocationPreventsOCRWriteAndPreservesExistingSidecar() async throws {
+        let id = try await insertImageItem()
+        let attached = try await store.attachOCRText(itemID: id, text: "original", now: now, ifCurrent: { true })
+        XCTAssertTrue(attached)
+        let before = try await rawOCRPayloadRow(for: id)
+        XCTAssertNotNil(before)
+        for allowed in 0...2 {
+            do {
+                _ = try await store.attachOCRText(
+                    itemID: id, text: "replacement", now: now, ifCurrent: Self.validForChecks(allowed)
+                )
+                XCTFail("Revoked OCR must throw")
+            } catch is CancellationError {}
+            let after = try await rawOCRPayloadRow(for: id)
+            XCTAssertEqual(after?.ciphertext, before?.ciphertext)
+            XCTAssertEqual(after?.tag, before?.tag)
+        }
+    }
+
     // 1. The encrypted-at-rest proof. Attach to a live image row, then read the raw payload:
     // the UTI is the private OCR UTI, the ciphertext does NOT contain the plaintext bytes,
     // nonce/tag are present, and decrypting with the id+uti AAD round-trips the exact text.

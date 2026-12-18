@@ -2,8 +2,8 @@
 # Regenerate the .xcodeproj after editing this file or adding source files:
 #   make project          (or: xcodegen generate)
 #
-# Library code (CopyNestCore, CopyNestUI) and the tests stay owned by SwiftPM
-# (Package.swift). This app target wraps them into a signable, archivable .app.
+# SwiftPM owns the libraries and unit tests. Xcode owns the shipping app and
+# the separate native UI test fixture.
 
 name: CopyNest
 
@@ -31,9 +31,11 @@ targets:
     sources:
       - path: Sources/CopyNestApp
         excludes:
-          # Wired in via build settings below, not copied as bundle resources.
           - "Resources/Info.plist"
           - "Resources/CopyNest.entitlements"
+          - "Resources/PrivacyInfo.xcprivacy"
+      - path: Sources/CopyNestApp/Resources/PrivacyInfo.xcprivacy
+        buildPhase: resources
     dependencies:
       # CopyNestCore carries release-notes.json AND the About-window license texts (copynest-gpl,
       # grdb-license, keyboardshortcuts-license .txt) as SPM resources (.process). Pulling it as a
@@ -48,27 +50,70 @@ targets:
         product: GRDB
     settings:
       base:
+        ALWAYS_SEARCH_USER_PATHS: NO
         PRODUCT_NAME: CopyNest
         PRODUCT_BUNDLE_IDENTIFIER: ai.copynest.CopyNest
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: Sources/CopyNestApp/Resources/Info.plist
         CODE_SIGN_ENTITLEMENTS: Sources/CopyNestApp/Resources/CopyNest.entitlements
         CODE_SIGN_STYLE: Automatic
-        # TODO: set your 10-character Apple Developer Team ID. Required for code
-        # signing and to provision the iCloud (CloudKit), App Groups, and Keychain
-        # Sharing entitlements. Until then, compile-check with CODE_SIGNING_ALLOWED=NO.
+        # The signing team must provision the existing Keychain access group.
         DEVELOPMENT_TEAM: ""
         SWIFT_VERSION: "6.0"
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_HARDENED_RUNTIME: "YES"
 
+  CopyNestUITestHost:
+    type: application
+    platform: macOS
+    sources:
+      - path: UITestHost
+      - path: Sources/CopyNestApp/Resources/Assets.xcassets
+        buildPhase: resources
+    dependencies:
+      - package: CopyNest
+        product: CopyNestCore
+      - package: CopyNest
+        product: CopyNestUI
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.copynest.CopyNest.UITestHost
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+        GENERATE_INFOPLIST_FILE: "YES"
+        SKIP_INSTALL: "YES"
+        SWIFT_VERSION: "6.0"
+
+  CopyNestNativeUITests:
+    type: bundle.ui-testing
+    platform: macOS
+    sources:
+      - UITests
+      - UITestHost/Guest.swift
+    dependencies:
+      - target: CopyNestUITestHost
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ai.copynest.CopyNest.NativeUITests
+        GENERATE_INFOPLIST_FILE: "YES"
+        TEST_TARGET_NAME: CopyNestUITestHost
+        SKIP_INSTALL: "YES"
+        SWIFT_VERSION: "6.0"
+
 schemes:
   CopyNest:
     build:
       targets:
-        CopyNest: all
+        CopyNest: [run, profile, analyze, archive]
+        CopyNestUITestHost: [test]
+        CopyNestNativeUITests: [test]
     run:
       config: Debug
+    test:
+      config: Debug
+      macroExpansion: CopyNestUITestHost
+      captureScreenshotsAutomatically: false
+      targets:
+        - CopyNestNativeUITests
     archive:
       config: Release

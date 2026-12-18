@@ -60,7 +60,7 @@ struct QuickNumberBadge: View {
 struct MaskedBlocks: View {
     /// fix-09: a bullet, not the old heavy `▓` block, matching macOS's native secure-field
     /// look. A named constant so the render is unit-testable without a view inspector.
-    static let glyph: Character = "•"
+    nonisolated static let glyph: Character = "•"
     let count: Int
     /// nil for hide-all or a failed short-secret guard: no fragment is shown either side.
     var head: String? = nil
@@ -73,6 +73,7 @@ struct MaskedBlocks: View {
             .foregroundStyle(.secondary)
             .lineLimit(lineLimit)
             .truncationMode(.tail)
+            .accessibilityLabel("Hidden content")
     }
 }
 

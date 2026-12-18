@@ -12,28 +12,6 @@ import CryptoKit
 @testable import CopyNestCore
 @testable import CopyNestUI
 
-/// ui-08: the rich popover's content model and its one-tap Paste routing. Two security
-/// arguments these cases lock in:
-///   - the last clip renders through the EXISTING `maskedDisplay` gate (never a local
-///     `if`), so a credential or a live recording masks on this new surface exactly as it
-///     does in a panel row -- no plaintext leak. The empty-history case hides the block.
-///   - one-tap Paste reuses the SHIPPED gated funnel: a credential last clip routes
-///     through the same `pasteRow(id:)` -> `requestPaste` -> `deliverGated` the panel
-///     uses, so it demands Touch ID and cannot leak without a passing gate. The app's
-///     `pasteLastClip()` resolves the newest visible row and calls exactly this path, so
-///     the VM-level proof is the popover's paste guarantee.
-///
-/// The popover renders `maskedDisplay(for:isMasked: model.isMaskedForRecording)` per recent
-/// clip in `clipPreview`, so these assert that same call -- the model + the shared shim ARE
-/// the masking decision; the SwiftUI body is a thin consumer (review/live-verified). NOT
-/// unit-reachable here, so review/live-verified:
-///   - the paste-target remember at popover-open (AppDelegate wires
-///     `MenuBarController.onPopoverWillShow` to `refreshMenuBarCount` + `rememberActiveApp`,
-///     which fires before the popover's Paste). AppDelegate is an NSApplicationDelegate
-///     that owns a real NSStatusItem/NSPopover and is not constructible under `swift test`
-///     (the window server abort), so the remember-before-paste ordering is review-verified;
-///     the credential-gates guarantee below is the popover's substantive paste contract.
-///   - the NSPopover show + the `popoverDidShow` sharingType set from `ScreenCapturePolicy`.
 @MainActor
 final class MenuBarPopoverModelTests: XCTestCase {
     private let base = Date(timeIntervalSince1970: 1_750_000_000)
@@ -196,29 +174,66 @@ final class MenuBarPopoverModelTests: XCTestCase {
         XCTAssertTrue(locked.isLocked, "isLocked flows into the model the icon reads for its lock badge")
     }
 
-    // 7. The header count and the iCloud line render from the model: itemCount is carried
-    // verbatim; cloudStatusText is the "Synced" stub (feature-12 not built).
-    func testCountAndCloudStatusRender() {
-        let model = MenuBarPopoverModel(recentClips: [], itemCount: 42, cloudStatusText: "Synced")
-        XCTAssertEqual(model.itemCount, 42, "the header shows the fed count")
-        XCTAssertEqual(model.cloudStatusText, "Synced", "the iCloud line renders the stub status")
+    func testCountsUseSingularForOneItem() {
+        XCTAssertEqual(itemCountLabel(MenuBarPopoverModel(itemCount: 1).itemCount), "1 item")
+        XCTAssertEqual(itemCountLabel(0), "0 items")
+        XCTAssertEqual(itemCountLabel(42), "42 items")
+    }
+
+    func testCaptureRequiresExplicitEnableBeforePauseAndResume() {
+        for paused in [true, false] {
+            let firstRun = MenuBarPopoverModel(paused: paused, captureEnabled: false)
+            XCTAssertEqual(firstRun.captureTitle, "Enable capture")
+            guard case .enableCapture = firstRun.captureAction else { return XCTFail("Missing consent action") }
+            let content = MenuBarPopoverContent(model: firstRun, onAction: { _ in XCTFail("Unexpected toggle") })
+            content.screenshotCaptureBinding.wrappedValue = true
+
+            let enabled = MenuBarPopoverModel(paused: paused, captureEnabled: true)
+            XCTAssertEqual(enabled.captureTitle, paused ? "Resume" : "Pause")
+            guard case .togglePause = enabled.captureAction else { return XCTFail("Missing pause action") }
+        }
     }
 
     // MARK: - ui-18: the popover Inbox slice
 
-    // 13. The popover renders the Inbox slice (Active ∪ Snoozed ∪ Closed-this-session), so the model
-    // carries every entry WITH its state: UserNoticeView styles active/snoozed/closed distinctly
-    // (full vs dimmed + pill). This replaces ui-12's single `notice` card.
-    func testPopoverModelCarriesInboxSlice() {
+    func testShortPopoverListsUseTheirContentHeight() {
+        func height(_ count: Int, notice: Bool = false) -> CGFloat {
+            let model = MenuBarPopoverModel(
+                recentClips: (0..<count).map { _ in makeRow() },
+                inbox: notice ? [NoticeEntry(notice: .screenRecordingNeeded())] : []
+            )
+            let content = MenuBarPopoverContent(model: model, onAction: { _ in })
+            return NSHostingView(rootView: content).fittingSize.height
+        }
+        let one = height(1)
+        let five = height(5)
+        XCTAssertGreaterThan(five, one)
+        XCTAssertLessThan(five - one, 140)
+        XCTAssertLessThan(height(0, notice: true) - height(0), 250)
+        XCTAssertLessThanOrEqual(height(25) - height(0), 300)
+    }
+
+    func testNoticeAndRecentListHeightIsBoundedIndependentlyOfCommands() {
+        let clips = (0..<25).map { _ in makeRow(preview: String(repeating: "sample ", count: 40)) }
+        let entries = [NoticeEntry(notice: .captureFailed(reason: .unreadable))]
+        let model = MenuBarPopoverModel(recentClips: clips, inbox: entries)
+        let full = MenuBarPopoverContent(model: model, onAction: { _ in })
+        let one = MenuBarPopoverContent(model: MenuBarPopoverModel(recentClips: [makeRow()]), onAction: { _ in })
+        XCTAssertEqual(model.recentClips.count, 25)
+        let compactHeight = NSHostingView(rootView: one).fittingSize.height
+        let fullHeight = NSHostingView(rootView: full).fittingSize.height
+        XCTAssertLessThan(compactHeight, fullHeight)
+        XCTAssertLessThanOrEqual(fullHeight - compactHeight, 280)
+    }
+
+    func testPopoverKeepsActiveAndSnoozedCardsButOmitsClosedCards() {
         let active = NoticeEntry(notice: .oversizedImage(limitBytes: 10 * 1024 * 1024), state: .active)
         let snoozed = NoticeEntry(notice: .captureFailed(reason: .unreadable), state: .snoozed)
         let closed = NoticeEntry(
             notice: .watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "A"), state: .closed)
         let model = MenuBarPopoverModel(recentClips: [], inbox: [active, snoozed, closed])
 
-        XCTAssertEqual(model.inbox.map(\.state), [.active, .snoozed, .closed],
-                       "the popover carries each inbox entry's state so snoozed/closed render distinctly")
-        XCTAssertEqual(model.inbox.map(\.id), [active.id, snoozed.id, closed.id])
+        XCTAssertEqual(model.inbox, [active, snoozed])
     }
 
     // 14. A click->popover sets the focused id, carried into the model so the inbox can scroll to and
@@ -251,10 +266,6 @@ final class MenuBarPopoverModelTests: XCTestCase {
         }
     }
 
-    /// A store-backed VM wired to the given gate, the panel's paste funnel. `pasteLastClip`
-    /// in the app resolves the newest visible row and calls `paste(rowID:)`, which is this
-    /// VM's `pasteRow(id:)` -> `requestPaste` -> `deliverGated`; driving that here proves
-    /// the popover's one-tap Paste gates a credential.
     private func makeVM(
         gate: AuthGating?,
         requireForCredentials: Bool = true,
@@ -297,10 +308,10 @@ final class MenuBarPopoverModelTests: XCTestCase {
         var pasted: [(UUID, Bool)] = []
         let (vm, store, crypto) = try makeVM(gate: gate, onPaste: { pasted.append(($0, $1)) })
         let id = try await insertCredential("ghp_pastelastclip00000000000000000000", into: store, crypto: crypto)
-        await vm.reload()
-
-        vm.pasteRow(id: id, asPlainText: false)   // the path pasteLastClip routes through
-        await vm.pasteGateTask?.value
+        vm.markNeverOpened()
+        XCTAssertTrue(vm.rows.isEmpty)
+        await vm.pasteFromPopover(id: id)
+        XCTAssertTrue(vm.rows.isEmpty)
 
         XCTAssertEqual(pasted.map(\.0), [id], "the last clip pastes once, only after the gate passes")
         XCTAssertEqual(gate.reasons, ["paste a stored credential"], "the credential paste consulted the gate")
@@ -313,10 +324,10 @@ final class MenuBarPopoverModelTests: XCTestCase {
         var pasted = false
         let (vm, store, crypto) = try makeVM(gate: gate, onPaste: { _, _ in pasted = true })
         let id = try await insertCredential("ghp_neverpastes000000000000000000000000", into: store, crypto: crypto)
-        await vm.reload()
-
-        vm.pasteRow(id: id, asPlainText: false)
-        await vm.pasteGateTask?.value
+        vm.markNeverOpened()
+        XCTAssertTrue(vm.rows.isEmpty)
+        await vm.pasteFromPopover(id: id)
+        XCTAssertTrue(vm.rows.isEmpty)
 
         XCTAssertFalse(pasted, "a failed gate blocks the one-tap Paste: no leak")
         XCTAssertEqual(gate.reasons.count, 1, "the gate was consulted once before any paste")
@@ -328,10 +339,10 @@ final class MenuBarPopoverModelTests: XCTestCase {
         var pasted = false
         let (vm, store, crypto) = try makeVM(gate: nil, onPaste: { _, _ in pasted = true })
         let id = try await insertCredential("ghp_nilgatefailsclosed00000000000000", into: store, crypto: crypto)
-        await vm.reload()
-
-        vm.pasteRow(id: id, asPlainText: false)
-        await vm.pasteGateTask?.value
+        vm.markNeverOpened()
+        XCTAssertTrue(vm.rows.isEmpty)
+        await vm.pasteFromPopover(id: id)
+        XCTAssertTrue(vm.rows.isEmpty)
 
         XCTAssertFalse(pasted, "a nil gate fails closed for a credential one-tap Paste")
     }
@@ -351,12 +362,13 @@ final class MenuBarPopoverModelTests: XCTestCase {
             encryption: EncryptionMetadata(keyID: crypto.keyID)
         )
         try await store.insert(item)
-        await vm.reload()
-
-        vm.pasteRow(id: item.id, asPlainText: false)
+        vm.markNeverOpened()
+        XCTAssertTrue(vm.rows.isEmpty)
+        await vm.pasteFromPopover(id: item.id)
+        XCTAssertTrue(vm.rows.isEmpty)
 
         XCTAssertNil(vm.pasteGateTask, "a non-secret last clip spawns no gate task")
-        XCTAssertEqual(pasted.map(\.0), [item.id], "a plain last clip pastes synchronously, no prompt")
+        XCTAssertEqual(pasted.map(\.0), [item.id], "a plain last clip pastes without prompting")
         XCTAssertTrue(gate.reasons.isEmpty, "no prompt for a non-secret last clip")
     }
 
@@ -375,39 +387,26 @@ final class MenuBarPopoverModelTests: XCTestCase {
         await vm.revealTask?.value
         XCTAssertEqual(gate.reasons.count, 1, "precondition: revealing prompted once")
 
-        vm.pasteRow(id: id, asPlainText: false)
+        await vm.pasteFromPopover(id: id)
 
         XCTAssertNil(vm.pasteGateTask, "a revealed row needs no second gate for the one-tap Paste")
         XCTAssertTrue(pasted, "the revealed grant lets the one-tap Paste fire")
         XCTAssertEqual(gate.reasons.count, 1, "still one prompt total: the reveal covered the paste")
     }
 
-    // MARK: - ui-16: the screenshot folder-watch switch
-
-    // The switch is a thin SwiftUI Toggle over `MenuBarPopoverContent.screenshotCaptureBinding`;
-    // the body is review/live-verified, so the binding IS the on/off + action decision and is the
-    // unit seam (the same role `maskedDisplay` plays for the last clip). This toggle only flips the
-    // already-shipped `screenshotAutoCaptureEnabled` folder-watch gate, never any new capture path.
-
-    // 15. The switch reflects the live setting: an on model reads on, an off model reads off. The
-    // model is rebuilt from settings on every popover open (refreshMenuBarCount -> updateState), so
-    // this is the per-open reflection the quick-row Pause/Resume label also gets.
-    func testScreenshotSwitchReflectsSetting() {
-        let on = MenuBarPopoverModel(recentClips: [], screenshotCaptureEnabled: true)
-        let off = MenuBarPopoverModel(recentClips: [], screenshotCaptureEnabled: false)
-        XCTAssertTrue(on.screenshotCaptureEnabled, "screenshotAutoCaptureEnabled flows into the model the switch reads")
-        XCTAssertFalse(off.screenshotCaptureEnabled)
-    }
-
-    // 16. The switch's binding reads the current model, so a popover open after the setting changed
-    // shows the fresh position (the content is rebuilt per open, exactly like the Pause label).
-    func testScreenshotSwitchBindingReadsModel() {
-        let enabled = MenuBarPopoverContent(
-            model: MenuBarPopoverModel(recentClips: [], screenshotCaptureEnabled: true), onAction: { _ in })
-        let disabled = MenuBarPopoverContent(
-            model: MenuBarPopoverModel(recentClips: [], screenshotCaptureEnabled: false), onAction: { _ in })
-        XCTAssertTrue(enabled.screenshotCaptureBinding.wrappedValue, "an on setting shows the switch on")
-        XCTAssertFalse(disabled.screenshotCaptureBinding.wrappedValue, "an off setting shows the switch off")
+    func testImageSwitchDistinguishesBothSources() {
+        for images in [false, true] {
+            for folders in [false, true] {
+                let model = MenuBarPopoverModel(captureClipboardImages: images,
+                                                screenshotAutoCaptureEnabled: folders, watchedFolderCount: 1)
+                let content = MenuBarPopoverContent(model: model, onAction: { _ in })
+                XCTAssertEqual(content.screenshotCaptureBinding.wrappedValue, images || folders)
+                XCTAssertEqual(model.imageSettingsSummary,
+                               "Clipboard images \(images ? "on" : "off") · Folder watch \(folders ? "on" : "off")")
+            }
+        }
+        let noFolders = MenuBarPopoverModel(screenshotAutoCaptureEnabled: true, watchedFolderCount: 0)
+        XCTAssertTrue(noFolders.imageSettingsSummary.contains("no folders"))
     }
 
     // 17. Flipping the switch emits exactly one .toggleScreenshotCapture and nothing else: the
@@ -416,7 +415,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
     func testScreenshotSwitchFlipEmitsToggleAction() {
         var actions: [MenuBarController.Action] = []
         let content = MenuBarPopoverContent(
-            model: MenuBarPopoverModel(recentClips: [], screenshotCaptureEnabled: true),
+            model: MenuBarPopoverModel(recentClips: [], captureClipboardImages: true),
             onAction: { actions.append($0) })
 
         content.screenshotCaptureBinding.wrappedValue = false   // the user flips the switch off

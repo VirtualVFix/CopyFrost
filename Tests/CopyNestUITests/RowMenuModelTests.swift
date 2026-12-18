@@ -26,12 +26,13 @@ final class RowMenuModelTests: XCTestCase {
         sourceAppName: String? = nil,
         pinned: Bool = false,
         redacted: Bool = false,
-        preview: String = "x"
+        preview: String = "x",
+        hasPlainText: Bool = true
     ) -> HistoryRow {
         HistoryRow(
             id: UUID(), primaryType: primaryType, sourceBundleID: sourceBundleID,
             sourceAppName: sourceAppName, capturedAt: Date(), expiresAt: nil,
-            pinned: pinned, redacted: redacted, byteSize: 0, preview: preview, labels: []
+            pinned: pinned, redacted: redacted, byteSize: 0, preview: preview, labels: [], hasPlainText: hasPlainText
         )
     }
 
@@ -42,6 +43,26 @@ final class RowMenuModelTests: XCTestCase {
 
     private func entry(_ sections: [[RowMenuEntry]], id: String) -> RowMenuEntry? {
         sections.flatMap { $0 }.first { $0.id == id }
+    }
+
+    func testMissingTextHidesTextActionsRegardlessOfCategoryOrPreview() {
+        for type in [PrimaryType.text, .link, .image, .credential] {
+            let row = makeRow(primaryType: type, preview: "synthetic", hasPlainText: false)
+            let sections = RowMenuModel.sections(for: row, isLocked: false, transforms: [.builtin(.trimWhitespace)])
+            XCTAssertNil(entry(sections, id: "paste-plain"))
+            XCTAssertNil(entry(sections, id: "transform"))
+            XCTAssertNil(entry(sections, id: "open-url"))
+            XCTAssertNotNil(entry(sections, id: "paste"))
+            XCTAssertNotNil(entry(sections, id: "copy"))
+        }
+    }
+
+    func testNeverCaptureDoesNotNameProtectedOrRecordingMaskedSources() {
+        for protected in [false, true] {
+            let row = makeRow(sourceAppName: "Synthetic source", redacted: protected)
+            let sections = RowMenuModel.sections(for: row, isLocked: false, isMasked: !protected)
+            XCTAssertEqual(entry(sections, id: "never-capture")?.title, "Never capture from this app")
+        }
     }
 
     // 1. A standard text row with a source app: the exact id order and the section
@@ -256,10 +277,7 @@ final class RowMenuModelTests: XCTestCase {
                      "the defaulted (empty) transforms list surfaces no submenu")
     }
 
-    // 16. The children are the built-ins plus ONLY enabled user scripts: built through the
-    // same TransformConfig.availableTransforms() the app feeds the model, so a disabled script
-    // never reaches the menu (defense in depth on the store's enabled gate).
-    func testTransformSubmenuListsBuiltinsAndEnabledScriptsOnly() {
+    func testTransformSubmenuReflectsBuildCapabilities() {
         let enabled = UserScript(name: "Shout", source: "function transform(i){ return i.toUpperCase() }", enabled: true)
         let disabled = UserScript(name: "Hidden", source: "function transform(i){ return i }", enabled: false)
         let config = TransformConfig(userScripts: [enabled, disabled])
@@ -268,9 +286,13 @@ final class RowMenuModelTests: XCTestCase {
         let sections = RowMenuModel.sections(for: makeRow(), isLocked: false, transforms: transforms)
         let childTitles = entry(sections, id: "transform")?.submenu.map(\.title) ?? []
 
-        XCTAssertEqual(childTitles.count, BuiltinTransform.allCases.count + 1,
-                       "the 8 built-ins plus the one ENABLED script")
-        XCTAssertTrue(childTitles.contains("Shout"), "the enabled user script appears")
+        #if DEBUG
+        XCTAssertEqual(childTitles.count, BuiltinTransform.allCases.count + 1)
+        XCTAssertTrue(childTitles.contains("Shout"))
+        #else
+        XCTAssertEqual(childTitles.count, BuiltinTransform.allCases.count)
+        XCTAssertFalse(childTitles.contains("Shout"))
+        #endif
         XCTAssertFalse(childTitles.contains("Hidden"), "the disabled user script is excluded")
         for builtin in BuiltinTransform.allCases {
             XCTAssertTrue(childTitles.contains(builtin.title), "\(builtin.title) is offered")

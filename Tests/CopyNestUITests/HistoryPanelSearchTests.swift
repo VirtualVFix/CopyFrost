@@ -92,6 +92,8 @@ final class HistoryPanelSearchTests: XCTestCase {
         redacted: Bool = false,
         labels: Set<ClassifierLabel> = [],
         sourceAppName: String? = nil,
+        capturedAt: Date = Date(),
+        pinned: Bool = false,
         into store: ClipStore,
         crypto: CryptoBox
     ) async throws -> UUID {
@@ -100,6 +102,8 @@ final class HistoryPanelSearchTests: XCTestCase {
             contentRefs: [ContentRef(uti: PasteboardUTI.utf8PlainText, storage: .inline(bytes), byteSize: bytes.count)],
             primaryType: primaryType,
             sourceAppName: sourceAppName,
+            capturedAt: capturedAt,
+            pinned: pinned,
             redacted: redacted,
             byteSize: bytes.count,
             contentHash: Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }),
@@ -108,6 +112,129 @@ final class HistoryPanelSearchTests: XCTestCase {
         )
         try await store.insert(item)
         return item.id
+    }
+
+    func testAReplacementSearchDoesNotActOnThePreviousResult() async throws {
+        let index = BlockingSearchIndex()
+        let (_, store, query, crypto) = try makeVM(index: index)
+        var actions: [UUID] = []
+        let vm = HistoryPanelViewModel(
+            query: query, searchIndex: index, onPaste: { id, _, _ in actions.append(id) },
+            onPin: { actions.append($0) }, onDelete: { actions.append($0) }, onCopy: { actions.append($0) }
+        )
+        let first = try await insertTextItem("earlier", into: store, crypto: crypto)
+        await vm.reload()
+        XCTAssertEqual(vm.selectedID, first)
+        vm.searchText = "later"
+        vm.pasteSelected(asPlainText: false)
+        vm.refilter(searchText: "later", filter: .all)
+        guard await reachedTestGate({ index.isWaiting }) else { return }
+        vm.pasteRow(at: 0, asPlainText: false)
+        vm.delete(rowID: first)
+        vm.togglePin(rowID: first)
+        vm.copyRow(id: first)
+        index.release()
+        await vm.searchTask?.value
+        XCTAssertEqual(actions, [])
+        XCTAssertTrue(vm.rows.isEmpty)
+    }
+
+    func testReloadKeepsStripSelectionOnAnActuallyVisibleCell() async throws {
+        let (vm, store, _, crypto) = try makeVM(index: nil)
+        vm.displayMode = .strip
+        for offset in 1...9 {
+            try await insertTextItem("row \(offset)", capturedAt: Date(timeIntervalSince1970: Double(offset)),
+                                     into: store, crypto: crypto)
+        }
+        await vm.reload()
+        let ninth = try XCTUnwrap(vm.stripRows.last?.id)
+        vm.select(ninth)
+        try await insertTextItem("new", into: store, crypto: crypto)
+        await vm.reload()
+        XCTAssertFalse(vm.stripRows.contains { $0.id == ninth })
+        XCTAssertTrue(vm.stripRows.contains { $0.id == vm.selectedID })
+    }
+
+    func testSearchReaches501stLiveRowWithPins() async throws {
+        let index = SearchIndex()
+        var settings = AppSettings.default
+        settings.maxItems = 525
+        let (vm, store, query, crypto) = try makeVM(index: index, settings: settings)
+        let base = Date(timeIntervalSince1970: 1_750_000_000)
+        let target = try await insertTextItem(
+            "apricot %_", sourceAppName: "Orchard", capturedAt: base, into: store, crypto: crypto
+        )
+        for offset in 1...500 {
+            try await insertTextItem(
+                "volume \(offset)", capturedAt: base.addingTimeInterval(Double(offset)),
+                pinned: offset <= 50, into: store, crypto: crypto
+            )
+        }
+        await index.rebuildIfNeeded { try await query.indexableEntries() }
+        let hits = await index.matchingIDs(for: "apricot")
+        XCTAssertEqual(hits, [target])
+        await vm.reload()
+        XCTAssertEqual(vm.count(for: .all), 501)
+        XCTAssertTrue(vm.hasMoreRows)
+
+        for needle in ["apricot", "orchard", "%_"] {
+            vm.refilter(searchText: needle, filter: .all)
+            await vm.searchTask?.value
+            XCTAssertEqual(vm.rows.map(\.id), [target], needle)
+            XCTAssertEqual(vm.selectedID, target, needle)
+            XCTAssertEqual(vm.count(for: .text), 1, needle)
+        }
+        vm.refilter(searchText: "absent", filter: .all)
+        await vm.searchTask?.value
+        XCTAssertTrue(vm.rows.isEmpty)
+        XCTAssertNil(vm.selectedID)
+
+        vm.refilter(searchText: "", filter: .all)
+        vm.loadMore()
+        await vm.searchTask?.value
+        XCTAssertEqual(vm.rows.last?.id, target)
+        XCTAssertFalse(vm.hasMoreRows)
+    }
+
+    func testLoadMoreCannotSupersedePendingReplacementSearch() async throws {
+        let index = BlockingSearchIndex()
+        let (vm, store, _, crypto) = try makeVM(index: index)
+        let target = try await insertTextItem("apricot", capturedAt: .distantPast, into: store, crypto: crypto)
+        for offset in 1...500 {
+            try await insertTextItem("volume \(offset)", into: store, crypto: crypto)
+        }
+        index.result = [target]
+        await vm.reload()
+        XCTAssertTrue(vm.hasMoreRows)
+        vm.refilter(searchText: "apricot", filter: .all)
+        guard await reachedTestGate({ index.isWaiting }) else { return }
+        let replacement = try XCTUnwrap(vm.searchTask)
+        XCTAssertFalse(vm.hasMoreRows)
+        vm.loadMore()
+        XCTAssertFalse(replacement.isCancelled)
+        index.release()
+        await replacement.value
+        await vm.searchTask?.value
+        XCTAssertEqual(vm.rows.count, 1)
+        XCTAssertEqual(vm.rows.first?.id, target)
+        XCTAssertFalse(vm.hasMoreRows)
+    }
+
+    func testStaleContentHitsCannotMatchProtectedRows() async throws {
+        let index = FakeSearchIndex()
+        let (vm, store, _, crypto) = try makeVM(index: index)
+        let labelled = try await insertTextItem("fixture one", labels: [.apiKey], into: store, crypto: crypto)
+        let manual = try await insertTextItem("fixture two", into: store, crypto: crypto)
+        let pii = try await insertTextItem(
+            "fixture three", primaryType: .personalInfo, labels: [.personName], into: store, crypto: crypto
+        )
+        index.result = [labelled, manual, pii]
+        let changed = try await store.reclassifyAsCredential(id: manual)
+        XCTAssertTrue(changed)
+        await vm.reload()
+        vm.refilter(searchText: "fixture", filter: .all)
+        await vm.searchTask?.value
+        XCTAssertEqual(vm.rows.map(\.id), [pii])
     }
 
     // MARK: - 1. The content half: an FTS hit beyond the 140-char preview window surfaces
@@ -294,31 +421,27 @@ final class HistoryPanelSearchTests: XCTestCase {
 
     // MARK: - fix-11: hide cancels an in-flight search
 
-    // A search parked in the index when the panel hides must not land its (now stale) result:
-    // `panelDidHide` -> `wipeTransientContent` cancels `searchTask`, and the cancelled task's
-    // `guard !Task.isCancelled` drops the late answer. Mirror of the detail-load cancel
-    // (HistoryPanelLockTests test 42) on the search path. The stale index answer here ([]) WOULD
-    // have narrowed the two rows to none, so a landed result is observable as an emptied list.
     func testPanelDidHideCancelsInFlightSearchAndStaleResultIsDropped() async throws {
-        let index = BlockingSearchIndex(result: [])   // a stale answer that WOULD narrow rows to none
+        let index = BlockingSearchIndex()
         var settings = AppSettings.default
         settings.idleLockSeconds = 0                  // hide arms no real idle timer in this hermetic test
         let (vm, store, _, crypto) = try makeVM(index: index, settings: settings)
-        try await insertTextItem("row one", into: store, crypto: crypto)
+        let id = try await insertTextItem("row one", into: store, crypto: crypto)
+        index.result = [id]
         try await insertTextItem("row two", into: store, crypto: crypto)
         await vm.reload()
         XCTAssertEqual(vm.rows.count, 2, "precondition: both rows are listed")
 
         vm.refilter(searchText: "needle", filter: .all)   // spawns searchTask, parks inside the index
-        while !index.isWaiting { await Task.yield() }
+        guard await reachedTestGate({ index.isWaiting }) else { return }
         let task = vm.searchTask
 
         vm.panelDidHide()                 // cancels searchTask via wipeTransientContent
         index.release()                   // the index answers only AFTER the hide
         await task?.value
 
-        XCTAssertEqual(vm.rows.count, 2,
-                       "the stale search result never lands: hide keeps the rows, the cancelled search does not narrow them")
+        XCTAssertTrue(task?.isCancelled == true)
+        XCTAssertTrue(vm.rows.isEmpty)
         XCTAssertEqual(vm.searchText, "", "hide dropped the needle")
     }
 }

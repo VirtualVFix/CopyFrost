@@ -25,7 +25,7 @@ final class ClipStoreExpiryTests: ClipStoreTestCase {
         let beforeSet = try await query.recent(now: now).map(\.id)
         XCTAssertEqual(beforeSet, [id], "precondition: visible with no TTL")
 
-        try await store.setExpiry(now.addingTimeInterval(3600), id: id)
+        try await store.setExpiry(now.addingTimeInterval(3600), id: id, now: now)
 
         let beforeBoundary = try await query.recent(now: now).map(\.id)
         XCTAssertEqual(beforeBoundary, [id], "still visible before the boundary")
@@ -38,7 +38,7 @@ final class ClipStoreExpiryTests: ClipStoreTestCase {
     func testSetExpiryNilMakesRowPermanent() async throws {
         let id = try await insertTextItem("was expiring", expiresAt: now.addingTimeInterval(60))
 
-        try await store.setExpiry(nil, id: id)
+        try await store.setExpiry(nil, id: id, now: now)
 
         let farFuture = now.addingTimeInterval(10 * 86_400)
         let visibleFarFuture = try await query.recent(now: farFuture).map(\.id)
@@ -56,7 +56,7 @@ final class ClipStoreExpiryTests: ClipStoreTestCase {
     func testSetExpiryThenPurgeDeletesCiphertext() async throws {
         let id = try await insertTextItem("doomed", expiresAt: now.addingTimeInterval(86_400))
 
-        try await store.setExpiry(now.addingTimeInterval(-60), id: id)
+        try await store.setExpiry(now.addingTimeInterval(-60), id: id, now: now)
         let purged = try await store.purgeExpired(now: now)
 
         XCTAssertEqual(purged, [id], "purge reports exactly the now-expired id (for search-index pruning)")
@@ -75,7 +75,7 @@ final class ClipStoreExpiryTests: ClipStoreTestCase {
     func testSetExpiryOnPinnedRowStaysVisible() async throws {
         let id = try await insertTextItem("pinned past TTL", expiresAt: nil, pinned: true)
 
-        try await store.setExpiry(now.addingTimeInterval(-60), id: id)
+        try await store.setExpiry(now.addingTimeInterval(-60), id: id, now: now)
 
         let stillVisible = try await query.recent(now: now).map(\.id)
         XCTAssertEqual(stillVisible, [id], "a pinned row survives a past-dated TTL by the existing predicate")
@@ -85,5 +85,84 @@ final class ClipStoreExpiryTests: ClipStoreTestCase {
             try String.fetchAll(db, sql: "SELECT id FROM items").compactMap(UUID.init(uuidString:))
         }
         XCTAssertEqual(remaining, [id], "the pinned row is still in the store after the purge")
+    }
+
+    func testExpiredRowCannotBePinnedOrMadePermanent() async throws {
+        let id = try await insertTextItem("overdue fixture", expiresAt: now.addingTimeInterval(-1))
+        let pinned = try await store.setPinned(true, id: id, now: now)
+        let extended = try await store.setExpiry(nil, id: id, now: now)
+        XCTAssertFalse(pinned)
+        XCTAssertFalse(extended)
+        let deleted = try await store.purgeExpired(now: now)
+        XCTAssertEqual(deleted, [id])
+        let missing = try await store.delete(id: id)
+        XCTAssertFalse(missing)
+    }
+
+    func testUnpinRestoresDeadlineAndNextExpiryIgnoresPins() async throws {
+        let past = now.addingTimeInterval(-10)
+        let future = now.addingTimeInterval(10)
+        let id = try await insertTextItem("retained", expiresAt: past, pinned: true)
+        try await insertTextItem("future", expiresAt: future)
+        let next = try await query.nextExpiry()
+        XCTAssertEqual(next, future)
+        let unpinned = try await store.setPinned(false, id: id, now: now)
+        XCTAssertTrue(unpinned)
+        let overdue = try await query.nextExpiry()
+        XCTAssertEqual(overdue, past)
+        let rows = try await query.recent(now: now)
+        XCTAssertEqual(rows.count, 1)
+        let removed = try await store.purgeExpired(now: now)
+        XCTAssertEqual(removed, [id])
+    }
+
+    func testMalformedCapacityNeverPrunesAndClearReportsOnlyUnpinned() async throws {
+        let kept = try await insertTextItem("pinned", pinned: true)
+        let removed = try await insertTextItem("ordinary")
+        for limit in [0, -1, Int.min] {
+            let ids = try await store.enforceCapacity(maxItems: limit)
+            XCTAssertTrue(ids.isEmpty)
+        }
+        let ids = try await store.deleteAll(preservePinned: true)
+        XCTAssertEqual(ids, [removed])
+        let remaining = try await query.recent()
+        XCTAssertEqual(remaining.map(\.id), [kept])
+    }
+
+    func testForgedUnpinOnNewerRowCannotEvictOlderValidRow() async throws {
+        let first = try await insertTextItem("ordinary", capturedAt: now)
+        let pinned = try await insertTextItem("pinned", capturedAt: now.addingTimeInterval(1), pinned: true)
+        try await store.dbQueue.write { db in
+            try db.execute(sql: "UPDATE items SET pinned = 0 WHERE id = ?", arguments: [pinned.uuidString])
+        }
+        do {
+            _ = try await store.enforceCapacity(maxItems: 1)
+            XCTFail("All candidates must authenticate before capacity evicts any row")
+        } catch StoredPolicy.Failure.invalidMetadata {}
+        let ids = try await store.dbQueue.read { db in try String.fetchAll(db, sql: "SELECT id FROM items") }
+        XCTAssertEqual(Set(ids), [first.uuidString, pinned.uuidString])
+        let request = try await query.pasteRequest(for: first)
+        XCTAssertEqual(request?.plainText, "ordinary")
+    }
+
+    func testTamperedPolicyBlocksRestoreIndexAndDestructiveMaintenance() async throws {
+        let id = try await insertTextItem("private fixture", primaryType: .credential, expiresAt: now, pinned: true)
+        try await store.dbQueue.write { db in
+            try db.execute(sql: "UPDATE items SET primary_type = 'text', pinned = 0 WHERE id = ?", arguments: [id.uuidString])
+        }
+        do {
+            _ = try await query.pasteRequest(for: id, now: now)
+            XCTFail("Policy mismatch must block restore")
+        } catch StoredPolicy.Failure.invalidMetadata {}
+        do {
+            _ = try await query.indexableEntries(now: now)
+            XCTFail("Policy mismatch must block indexing")
+        } catch StoredPolicy.Failure.invalidMetadata {}
+        do {
+            _ = try await store.purgeExpired(now: now.addingTimeInterval(1))
+            XCTFail("A forged unpin cannot trigger deletion")
+        } catch StoredPolicy.Failure.invalidMetadata {}
+        let payloads = try await store.dbQueue.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM payloads") }
+        XCTAssertEqual(payloads, 1)
     }
 }

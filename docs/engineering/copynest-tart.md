@@ -1,0 +1,114 @@
+# CopyNest test Mac
+
+Use the installed `macos-sandbox` skill through `scripts/copynest-vm`. The default guest `copynest-mac-test` supports the package suite, native fixture and upgrades. The optional `ui` argument selects `copynest-mac-ui` for application checks. Both guests support the same verification commands. A new clone is clean only until its first product run. For example, `scripts/copynest-vm start ui` starts the UI guest. The launcher always uses headless mode. Never run both at once.
+
+Do not enter a password or automatically trust a rebuilt binary if Keychain asks for access to an older test vault. Verify the recovery path, preserve the old profile and use the fresh guest for first-use behavior. Headless retains a real logged-in guest desktop on the verified template.
+
+## Host preparation
+
+The manager checks the assignment, candidate and existing sessions. Use the single-VM lock, one heavy build and the guest's own Xcode. Leave the base pristine and other project guests alone. Inventory does not grant permission to start a VM.
+
+```sh
+"$HOME/.codex/skills/macos-sandbox/scripts/vm" list
+scripts/copynest-vm status
+df -h /System/Volumes/Data
+```
+
+For an authorized job with the slot free, record that you are starting the stopped guest. A busy result (75) defers the job. Preserve a pre-existing owner's running guest.
+
+```sh
+scripts/copynest-vm start
+tart="$HOME/.local/share/macos-sandbox/tart.app/Contents/MacOS/tart"
+guest=copynest-mac-test
+"$tart" exec "$guest" /usr/bin/true
+"$tart" exec "$guest" /usr/bin/stat -f %Su /dev/console
+"$tart" exec "$guest" /sbin/route -n get default
+"$tart" exec "$guest" /sbin/route -n get -inet6 default
+"$tart" exec "$guest" /usr/sbin/scutil --nwi
+"$tart" exec "$guest" /sbin/mount
+"$tart" exec "$guest" /bin/df -h /System/Volumes/Data
+```
+
+Check the route commands individually. Both should report no applicable route. A transport failure proves nothing. Verify the isolated NIC, absence of host shares and disabled clipboard, audio and USB. Confirm a guest console user and WindowServer for UI. If either network path or account isolation is uncertain, do not transfer. Check free space rather than assuming capacity from the 50 GB logical disk.
+
+## Snapshot and dependency preparation
+
+- Use the exact reviewed candidate, including new files needed by tests. A dirty working tree cannot be labeled with an unchanged HEAD. For uncommitted inputs record a private snapshot digest and file manifest, with the appropriate comparison base. Check filenames, modes, links, dependency code, build phases, tests and scripts. Refuse unexpected paths. Stage `Sources`, `Tests`, `UITestHost`, `UITests`, `LICENSE`, `Package.swift`, `project.yml`, the native test scripts and the reviewed lockfile. Include XcodeGen’s matching `share/xcodegen/SettingPresets` tree alongside its `bin` directory. Include other inputs only when the change needs them.
+- Use a private, fresh guest directory. Verify first transfer with a harmless fixture and a SHA-256 comparison. Transfer a reviewed archive over `tart exec -i`. Verify the received bytes, then compare the extracted file IDs and modes. Never share a host folder, clipboard, socket, `.git`, home, signing material, `.env` or unrelated archive. Do not execute returned code on the host.
+- Keep the audited package pins and their Git trees available offline. Include GRDB's SQLiteLib submodule even when linking the ordinary SQLite product. Reuse job-scoped, verified file URL mirrors with `-scmProvider system`. Never enable the default Tart network for a missing package. Compare the resolved lockfile and checked-out revisions for both SwiftPM and Xcode.
+- Keep SwiftPM and Xcode build directories guest-local. For a warm iteration, reuse a stable source path only after the previous test has ended and evidence has been saved. Reconcile removed files, dependency hashes and all new input files. Verify a fresh independent snapshot at candidate freeze. No concurrent writers in a running job.
+
+## Reuse the reviewed guest setup
+
+For a new snapshot, run the staging command in the source checkout. Without an argument it prints the selected file names and SHA-256 values for review. It includes uncommitted source and tests, rejects links and unexpected file types and leaves the VM stopped. Keep the output and manifest in a private host job directory. Choose an unused archive name.
+
+```sh
+umask 077
+job=$(mktemp -d)
+python3 -I -B scripts/stage-guest.py > "$job/expected.sha256"
+python3 -I -B scripts/stage-guest.py "$job/candidate.tar.gz"
+tar -xOzf "$job/candidate.tar.gz" inputs.sha256 | cmp "$job/expected.sha256" -
+```
+
+Inspect the selected inputs and compare both the manifest and archive digest on transfer. After isolation checks, use `tart exec -i` to feed the archive over stdin into a new guest-local folder. Extract it under the private guest job directory `$G`. Verify `shasum -a 256 -c inputs.sha256` before running anything. The archive contains only inputs for the product and tests. The offline mirrors, Git configuration and verified XcodeGen distribution are separate prerequisites.
+
+Inside the verified guest, use `$G/offline.gitconfig` with the reviewed mirrors, `$G/bin/xcodegen` and `$G/share/xcodegen/SettingPresets`. From the extracted source directory, run one of these commands. The first is for iteration, the second includes everything from the first plus both app builds and the native test. Keep CopyNest closed during the native test. When using the UI clone substitute `copynest-mac-ui` for the opt-in below.
+
+```sh
+TEST_RUNNER_COPYNEST_UI_GUEST=copynest-mac-test /usr/bin/python3 -I -B scripts/verify-guest.py "$G"
+TEST_RUNNER_COPYNEST_UI_GUEST=copynest-mac-test /usr/bin/python3 -I -B scripts/verify-guest.py "$G" --full
+```
+
+The command checks the virtual hardware, console user, route results, mounts, manifest and resolved revisions. It prints durations and test counts. Each run keeps its logs in a new private `checks.*` directory in the guest. The full pass checks both architectures, the assembled resources, the absence of the private watchdog and Debug launch switches, and the named XCUITest. Compare the printed manifest against the host digest. These checks complement the manager's guest identity and isolation checks.
+
+## Guest test order
+
+Use the package root in the guest. The example uses a previously prepared offline package configuration. Select only real tests for the assigned feature. Treat zero selected tests as missing evidence.
+
+```sh
+swift package resolve --force-resolved-versions
+swift test list
+swift test --disable-automatic-resolution --jobs 2 --filter 'PasteCoordinatorTests|HistoryQueryPasteRequestTests'
+swift build --disable-automatic-resolution --jobs 2
+swift test --disable-automatic-resolution --jobs 2
+swift test -c release --disable-automatic-resolution --jobs 2
+```
+
+For the wrapper, generate from `project.yml` with the verified XcodeGen binary and place the same reviewed lockfile in the generated workspace’s shared SwiftPM directory. In zsh, set `G` to the absolute private guest job directory.
+
+```sh
+xcodegen generate
+mkdir -p CopyNest.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+cp Package.resolved CopyNest.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved
+xc=( -project CopyNest.xcodeproj -scheme CopyNest -derivedDataPath "$G/dd"
+     -scmProvider system -disableAutomaticPackageResolution
+     -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -jobs 2
+     -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO )
+xcodebuild "${xc[@]}" -configuration Debug build
+xcodebuild "${xc[@]}" -configuration Release build
+exe="$G/dd/Build/Products/Release/CopyNest.app/Contents/MacOS/CopyNest"
+lipo "$exe" -verify_arch arm64 x86_64
+```
+
+Run the [native fixture](copynest-tests.md) in the same isolated guest when practical. A passing fixture checks the production views against synthetic data. Launch the shipping app separately for consent, Keychain and clipboard acceptance. Inspect Release symbols for private APIs, effective bundle resources and debug-only flags. Keep unsigned builds distinct from signed sandbox and hardware results.
+
+## Native checks
+
+Use a dedicated **guest** account and synthetic fixtures. A fresh task directory does not reset macOS defaults, permissions, history or Keychain state. Detect existing app state before launch. Reserve a separate clean profile for first-run checks. Never discard unknown state, change the host's permissions or approve new system prompts without authorization.
+
+1. Launch the Debug bundle inside the guest. Use `open -n "$G/dd/Build/Products/Debug/CopyNest.app" --args -CopyNestDebugAllowScreenCapture YES` only for synthetic visual evidence. Verify the process, status item, real screen dimensions and labels before input. Use the guest's Accessibility tree or guest System Events, then window screenshots. Do not hard-code screen coordinates from another run.
+2. Compare the approved Swift variants in `docs/ui/ux-design.html` and the interaction spec in `docs/ui-design.md` to actual windows. Check empty, populated and filtered history, peek, strip, actions, all relevant settings and notices. Use both appearances. Verify arrow selection, keyboard focus, literal search, quick numbers, Escape and plain/full paste. Never send text into an unknown target.
+3. On the guest board, check normal text, all three excluded markers, URL representation, image-only and mixed formats, source exclusion, pause/resume, expiry, pin, manual protection, lock, cancelled authentication and relaunch. Check both the resulting content state and UI without logging payloads. Validate the highest-risk transitions again after integration.
+4. Check the actual capture policy on a fresh process with every override absent. Recording tools and supported OS versions need their own evidence. Keep permanent Keychain migration, successful authentication, VoiceOver, login item, signed folder grants, notarization and external distribution separate from offline Debug results.
+
+## Cleanup
+
+Quit only instances started for this job. Restore guest appearance and temporary preferences. Verify no app process and no persistent capture override. Save a [sanitized receipt](../prompts/copynest-delivery.md), including exact input, counts, exit codes, reviewed screenshots and remaining limitations. Stop an owned guest even on test failure. Do not force-stop, resize or delete a VM without authorization.
+
+```sh
+scripts/copynest-vm stop
+scripts/copynest-vm status
+"$HOME/.codex/skills/macos-sandbox/scripts/vm" list
+```
+
+Record `stopped` only after observing it. This releases the shared slot for other projects.

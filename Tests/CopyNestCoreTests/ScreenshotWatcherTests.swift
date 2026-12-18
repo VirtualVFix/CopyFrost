@@ -11,6 +11,152 @@ import CryptoKit
 private let fixtureScreenshotterBundleID = "com.example.screenshotter"
 
 final class ScreenshotWatcherTests: XCTestCase {
+    func testViewChangeDuringStabilizationDoesNotLoseScreenshot() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(settings: .default, store: store, classifier: Classifier(),
+                                             crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()))
+        let watcher = ScreenshotWatcher(
+            coordinator: coordinator, settings: .default, directURL: tmp, folder: folder,
+            stabilizationWait: {
+                var settings = AppSettings.default
+                settings.previewPaneEnabled.toggle()
+                await coordinator.updateSettings(settings)
+            }
+        )
+        try makeFakePNG().write(to: tmp.appendingPathComponent("shot.png"))
+        await watcher.pumpForTesting(folderID: folder.id)
+        let count = await store.captured.count
+        XCTAssertEqual(count, 1)
+    }
+
+    func testImmediateCaptureRevocationStopsPendingFolderRead() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(settings: .default, store: store, classifier: Classifier(),
+                                             crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()))
+        let waits = ResolveRecorder()
+        let reads = ResolveRecorder()
+        let watcher = ScreenshotWatcher(
+            coordinator: coordinator, settings: .default, directURL: tmp, folder: folder,
+            readFile: { file, limit in
+                reads.record()
+                return try file.read(upToCount: limit)
+            },
+            stabilizationWait: {
+                waits.record()
+                if waits.resolves == 1 { coordinator.invalidatePendingCaptures() }
+            }
+        )
+        try makeFakePNG().write(to: tmp.appendingPathComponent("first.png"))
+        await watcher.pumpForTesting(folderID: folder.id)
+        XCTAssertEqual(waits.resolves, 1)
+        XCTAssertEqual(reads.resolves, 0)
+        await watcher.setPaused(true)
+        await coordinator.setSuspended(false)
+        await watcher.setPaused(false)
+        try makeFakePNG().write(to: tmp.appendingPathComponent("second.png"))
+        await watcher.pumpForTesting(folderID: folder.id)
+        XCTAssertEqual(reads.resolves, 1)
+        let count = await store.captured.count
+        XCTAssertEqual(count, 1)
+    }
+
+    func testSlowWriterAndSameNameReplacementAreCapturedOnceEach() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let target = tmp.appendingPathComponent("shot.png")
+        let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(settings: .default, store: store, classifier: Classifier(),
+                                             crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()))
+        let waits = ResolveRecorder()
+        let watcher = ScreenshotWatcher(
+            coordinator: coordinator, settings: .default, directURL: tmp, folder: folder,
+            stabilizationWait: {
+                waits.record()
+                if waits.resolves == 1 { try makeFakePNG(byteCount: 512).write(to: target) }
+            }
+        )
+        try Data().write(to: target)
+        await watcher.pumpForTesting(folderID: folder.id)
+        let first = await store.captured
+        XCTAssertEqual(first.map(\.byteSize), [512])
+
+        try makeFakePNG(byteCount: 1024).write(to: target, options: .atomic)
+        await watcher.pumpForTesting(folderID: folder.id)
+        await watcher.pumpForTesting(folderID: folder.id)
+        let captured = await store.captured
+        XCTAssertEqual(captured.map(\.byteSize), [512, 1024])
+    }
+
+    func testFailedStoreWriteLeavesScreenshotEligibleForRetry() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
+        let store = FakeStore()
+        await store.failNextInsert()
+        let failures = FailureRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onFailure: { failure, _ in failures.record(failure) }
+        )
+        let watcher = ScreenshotWatcher(
+            coordinator: coordinator, settings: .default, directURL: tmp, folder: folder, stabilizationWait: {}
+        )
+        try makeFakePNG().write(to: tmp.appendingPathComponent("shot.png"))
+        await watcher.pumpForTesting(folderID: folder.id)
+        XCTAssertEqual(failures.failures, [.storeWriteFailed])
+        await watcher.pumpForTesting(folderID: folder.id)
+        let count = await store.captured.count
+        XCTAssertEqual(count, 1)
+    }
+
+    func testLostWatchRebaselinesAndRejectsLinks() async throws {
+        let fm = FileManager.default
+        let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let shots = tmp.appendingPathComponent("shots")
+        let moved = tmp.appendingPathComponent("moved")
+        try fm.createDirectory(at: shots, withIntermediateDirectories: true)
+        defer { try? fm.removeItem(at: tmp) }
+        let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
+        let store = FakeStore()
+        let coordinator = CaptureCoordinator(settings: .default, store: store, classifier: Classifier(),
+                                             crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()))
+        let notices = NoticeRecorder()
+        let resolves = FolderIDRecorder()
+        let watcher = ScreenshotWatcher(
+            coordinator: coordinator, settings: .default, directURL: shots, folder: folder,
+            onNotice: { notices.record($0) }, onResolveNotice: { resolves.record($0) }, stabilizationWait: {}
+        )
+        try fm.moveItem(at: shots, to: moved)
+        await watcher.pumpForTesting(folderID: folder.id)
+        await watcher.pumpForTesting(folderID: folder.id)
+        XCTAssertEqual(notices.notices.map(\.kind), [.watchedFolderAccessLost])
+        try makeFakePNG().write(to: moved.appendingPathComponent("old.png"))
+        try fm.moveItem(at: moved, to: shots)
+        await watcher.pumpForTesting(folderID: folder.id)
+        XCTAssertEqual(resolves.ids, [folder.id])
+
+        let outside = tmp.appendingPathComponent("outside.png")
+        try makeFakePNG(byteCount: 1024).write(to: outside)
+        try fm.createSymbolicLink(at: shots.appendingPathComponent("link.png"), withDestinationURL: outside)
+        try Data("text".utf8).write(to: shots.appendingPathComponent("renamed.png"))
+        try makeFakePNG(byteCount: 512).write(to: shots.appendingPathComponent("fresh.png"))
+        await watcher.pumpForTesting(folderID: folder.id)
+        let captured = await store.captured
+        XCTAssertEqual(captured.map(\.byteSize), [512])
+    }
+
     func testUTIMapping() {
         XCTAssertEqual(ScreenshotWatcher.uti(forExtension: "png"), "public.png")
         XCTAssertEqual(ScreenshotWatcher.uti(forExtension: "PNG"), "public.png")
@@ -222,6 +368,17 @@ final class ScreenshotWatcherTests: XCTestCase {
     // lingers after the user re-grants or stops watching.
 
     // Re-granting access (the bookmark now resolves to a readable folder) resolves the notice.
+    func testLegacyDesktopRequiresItsOwnExplicitFolderGrant() async {
+        var settings = AppSettings.default
+        settings.screenshotAutoCaptureEnabled = true
+        settings.watchedFolders = [.defaultDesktop]
+        let notices = NoticeRecorder()
+        let watcher = makeWatcher(settings: settings, onNotice: { notices.record($0) })
+        await watcher.start()
+        XCTAssertEqual(notices.last?.kind, .watchedFolderAccessLost)
+        await watcher.stop()
+    }
+
     func testReGrantingFolderAccessResolvesTheNotice() async throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copynest-regrant-\(UUID().uuidString)", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -408,7 +565,14 @@ private actor FakeStore: ClipStoring {
     /// in this file exercises the expired-twin purge arm.
     private var rows: Set<Data> = []
 
+    private var failInsert = false
+    func failNextInsert() { failInsert = true }
+
     func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome {
+        if failInsert {
+            failInsert = false
+            throw CaptureCoordinator.CaptureFailure.storeWriteFailed
+        }
         guard rows.insert(item.contentHash).inserted else { return .bumped }
         captured.append(item)
         return .inserted(purgedExpiredTwin: nil)

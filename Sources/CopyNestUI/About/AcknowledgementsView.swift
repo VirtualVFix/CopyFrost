@@ -7,24 +7,24 @@
 import SwiftUI
 import CopyNestCore
 
-/// The Acknowledgements window (ux #14 sheet): the app's GPL + the bundled dependency licenses.
-/// Listing each dependency and showing its full bundled text is the GPL-compliance surface.
+/// The Acknowledgements window (ux #14 sheet): the app's license + the bundled dependency licenses.
+/// Listing each dependency and showing its full bundled text is the license surface.
 /// Static metadata from Acknowledgement.all; full texts via the injectable LicenseTextLoader.
 public struct AcknowledgementsView: View {
     private let loader: LicenseTextLoader
     @State private var selected: Acknowledgement
 
-    /// `focus` pre-selects an entry (the About "License" button passes .copyNestGPL); nil starts
+    /// `focus` pre-selects an entry (the About "License" button passes .applicationLicense); nil starts
     /// on the first entry. `loader` defaults to the real bundle; tests inject one.
     public init(focus: Acknowledgement? = nil, loader: LicenseTextLoader = LicenseTextLoader()) {
         self.loader = loader
-        _selected = State(initialValue: focus ?? .copyNestGPL)
+        _selected = State(initialValue: focus ?? .applicationLicense)
     }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Open-source components").font(.headline)
-            Text("CopyNest is GPL v3. These libraries ship inside it.")
+            Text("CopyNest uses the GNU GPL v3 or later. Bundled libraries retain their own licenses.")
                 .font(.callout).foregroundStyle(.secondary)
             ForEach(Acknowledgement.all, id: \.name) { ack in
                 Button { selected = ack } label: {

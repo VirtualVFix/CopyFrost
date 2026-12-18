@@ -9,18 +9,18 @@ enum FormatMatcher {
     static let patterns: [(ClassifierLabel, String)] = [
         (.jwt, #"\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\b"#),
         (.awsKey, #"\bAKIA[0-9A-Z]{16}\b"#),
-        (.githubPAT, #"\bghp_[A-Za-z0-9]{36,}\b"#),
+        (.githubPAT, #"\b(?:gh[pousr]_[A-Za-z0-9]{36,}|github_pat_[A-Za-z0-9_]{40,})\b"#),
         (.slackToken, #"\bxox[baprs]-[A-Za-z0-9-]{10,}\b"#),
         (.bearerToken, #"(?i)\bAuthorization:\s*Bearer\s+[A-Za-z0-9._-]+\b"#),
         (.dotenvLine, #"(?m)^[A-Z][A-Z0-9_]{2,}=.+$"#),
-        (.sshPrivateBlock, #"-----BEGIN (?:OPENSSH|RSA|DSA|EC|PGP) PRIVATE KEY-----"#),
+        (.sshPrivateBlock, #"-----BEGIN (?:(?:OPENSSH|RSA|DSA|EC|PGP|ENCRYPTED) )?PRIVATE KEY-----"#),
         (.gcpServiceAccount, #""type":\s*"service_account""#),
         // .email is owned HERE, upstream of the PII stage (Classifier runs FormatMatcher first and
         // returns early on any hit), so SystemPIITagger never re-emits it.
         (.email, #"\b[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}\b"#),
         (.ssn, #"\b\d{3}-\d{2}-\d{4}\b"#),
         (.iban, #"\b[A-Z]{2}\d{2}[A-Z0-9]{1,30}\b"#),
-        (.apiKey, #"(?i)\b(api[_-]?key|secret)["':=\s]+[A-Za-z0-9._-]{16,}"#)
+        (.apiKey, #"(?i)\b(api[_-]?key|secret|access[_-]?token|refresh[_-]?token|password|token|signature)["':=\s]+[A-Za-z0-9._-]{16,}"#)
     ]
 
     static func allMatches(in text: String) -> Set<ClassifierLabel> {

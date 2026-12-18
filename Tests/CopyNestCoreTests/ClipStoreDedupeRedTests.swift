@@ -16,11 +16,12 @@ import GRDB
 ///   - E6 (`testEvictionPicksLeastRecentlySeenNotFirstCaptured`): today eviction orders by
 ///     `captured_at`; fix-16 orders by `last_seen_at`.
 final class ClipStoreDedupeRedTests: ClipStoreTestCase {
-    private func makeTextItem(_ text: String, hash: Data, pinned: Bool = false) -> ClipItem {
+    private func makeTextItem(_ text: String, hash: Data, pinned: Bool = false, capturedAt: Date = Date()) -> ClipItem {
         let bytes = Data(text.utf8)
         return ClipItem(
             contentRefs: [ContentRef(uti: PasteboardUTI.utf8PlainText, storage: .inline(bytes), byteSize: bytes.count)],
             primaryType: .text,
+            capturedAt: capturedAt,
             pinned: pinned,
             byteSize: bytes.count,
             contentHash: hash,
@@ -56,22 +57,15 @@ final class ClipStoreDedupeRedTests: ClipStoreTestCase {
                        "the colliding insert stored nothing")
     }
 
-    // fix-16 C: capacity eviction must drop the least-recently-SEEN row, not the first-captured
-    // one, so a frequently re-copied (bumped) row is never evicted as "oldest". Expressed pre-API
-    // by setting `last_seen_at` directly (a bump is what would move it in production); the point
-    // under test is the eviction ORDER BY, which today reads `captured_at` and must read
-    // `last_seen_at`.
     func testEvictionPicksLeastRecentlySeenNotFirstCaptured() async throws {
         let base = Date(timeIntervalSince1970: 1_750_000_000)
-        let a = try await insertTextItem("first captured", capturedAt: base)
+        let first = makeTextItem("first captured", hash: Self.randomHash(), capturedAt: base)
+        try await store.insert(first)
+        let a = first.id
         let b = try await insertTextItem("middle", capturedAt: base.addingTimeInterval(1))
         let c = try await insertTextItem("last captured", capturedAt: base.addingTimeInterval(2))
 
-        // A is the FIRST captured but the MOST recently seen (a later re-copy bumps last_seen_at).
-        try await store.dbQueue.write { db in
-            try db.execute(sql: "UPDATE items SET last_seen_at = ? WHERE id = ?",
-                           arguments: [base.addingTimeInterval(100).timeIntervalSince1970, a.uuidString])
-        }
+        _ = try await store.insertOrBump(first, now: base.addingTimeInterval(100))
 
         let evicted = try await store.enforceCapacity(maxItems: 2)
 

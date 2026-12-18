@@ -12,6 +12,7 @@ import os
 public enum InsertOutcome: Equatable, Sendable {
     /// A live twin (unexpired or pinned) with the same fingerprint was bumped in place.
     case bumped
+    case protectionChanged(UUID)
     /// A fresh row was inserted. `purgedExpiredTwin` is the id of the expired-unpinned
     /// same-fingerprint row deleted in the same transaction (forward to
     /// SearchIndexing.remove), or nil when there was no twin.
@@ -25,6 +26,7 @@ public protocol ClipStoring: Sendable {
     /// purged and replaced; no twin inserts fresh. Replaces the former `insert`/`recentHash`/
     /// `touchLastSeen` trio so no path can destroy a row as an insert side effect.
     func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome
+    func insertOrBump(_ item: ClipItem, now: Date, ifCurrent: @escaping @Sendable () -> Bool) async throws -> InsertOutcome
     /// Returns the evicted ids so the caller can prune the search index.
     @discardableResult
     func enforceCapacity(maxItems: Int) async throws -> [UUID]
@@ -36,6 +38,20 @@ public protocol ClipStoring: Sendable {
     /// the caller skips the index add. Never called for masked rows (the capture-side
     /// gate runs before OCR); the read-side gates are the disclosure boundary.
     func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool
+    func attachOCRText(itemID: UUID, text: String, now: Date, ifCurrent: @escaping @Sendable () -> Bool) async throws -> Bool
+}
+
+// Simple fakes only. A transactional store must recheck inside its write transaction.
+public extension ClipStoring {
+    func insertOrBump(_ item: ClipItem, now: Date, ifCurrent: @escaping @Sendable () -> Bool) async throws -> InsertOutcome {
+        guard !Task.isCancelled, ifCurrent() else { throw CancellationError() }
+        return try await insertOrBump(item, now: now)
+    }
+
+    func attachOCRText(itemID: UUID, text: String, now: Date, ifCurrent: @escaping @Sendable () -> Bool) async throws -> Bool {
+        guard !Task.isCancelled, ifCurrent() else { throw CancellationError() }
+        return try await attachOCRText(itemID: itemID, text: text, now: now)
+    }
 }
 
 public protocol ClassifierProtocol: Sendable {
@@ -98,7 +114,7 @@ public actor CaptureCoordinator {
     /// A capture that was accepted by policy but could not be completed: not a user/policy
     /// "skip" but an infrastructure or data failure. Surfaced to the user (req-4 notice),
     /// unlike a routine skip. Metadata only, never content.
-    public enum CaptureFailure: String, Sendable {
+    public enum CaptureFailure: String, Error, Sendable {
         case storeWriteFailed   // the encrypted insert threw (disk full, crypto/key trouble)
         case unreadableImage    // an image type was advertised but produced no usable bytes
     }
@@ -127,6 +143,8 @@ public actor CaptureCoordinator {
     private let appLog: AppLogging?
     private let onSkip: SkipHandler?
     private let onFailure: FailureHandler?
+    private let ownBundleIdentifier: String?
+    private let onHistoryCommit: (@Sendable () -> Void)?
     private let onCapture: CaptureHandler?
     private let onClipboardAccessResolved: AccessResolvedHandler?
 
@@ -134,10 +152,65 @@ public actor CaptureCoordinator {
     /// out. Keeps the defer edge-triggered: one notice per blocked period, one resolve per grant.
     private var clipboardAccessBlocked = false
 
-    /// The in-flight post-insert OCR task, if any. Internal so tests can await it for
-    /// determinism (fix-03 rule: no sleeps). Production is fire-and-forget; the handle
-    /// tracks only the most recent capture's task, which is all the tests drive.
+    private struct Authorization: Sendable {
+        var transition = UUID()
+        var epoch: UUID? = UUID()
+    }
+
+    private nonisolated let authorization = OSAllocatedUnfairLock(initialState: Authorization())
+    private var pendingOCR: [UUID: Task<Void, Never>] = [:]
     private(set) var ocrTask: Task<Void, Never>?
+
+    /// Close admission immediately, even while the actor or database queue is busy.
+    @discardableResult
+    public nonisolated func invalidatePendingCaptures() -> UUID {
+        authorization.withLock {
+            $0.epoch = nil
+            $0.transition = UUID()
+            return $0.transition
+        }
+    }
+
+    @discardableResult
+    public func setSuspended(_ suspended: Bool, transition: UUID? = nil) -> Bool {
+        let applied = authorization.withLock { state in
+            if let transition, transition != state.transition { return false }
+            if transition == nil { state.transition = UUID() }
+            if suspended { state.epoch = nil }
+            else if state.epoch == nil { state.epoch = UUID() }
+            return true
+        }
+        if applied && suspended { cancelOCR() }
+        return applied
+    }
+
+    private func cancelOCR() {
+        for task in pendingOCR.values { task.cancel() }
+        pendingOCR.removeAll()
+        ocrTask = nil
+    }
+
+    nonisolated var activeEpoch: UUID? { authorization.withLock { $0.epoch } }
+
+    nonisolated func isCurrent(_ epoch: UUID) -> Bool {
+        !Task.isCancelled && authorization.withLock { $0.epoch == epoch }
+    }
+
+    // GRDB can run the predicate on another task. Carry caller cancellation across that hop.
+    private nonisolated func guardedWrite<T: Sendable>(
+        epoch: UUID, operation: @Sendable (@escaping @Sendable () -> Bool) async throws -> T
+    ) async throws -> T {
+        let cancelled = OSAllocatedUnfairLock(initialState: false)
+        let valid: @Sendable () -> Bool = { [self] in
+            !cancelled.withLock { $0 } && isCurrent(epoch)
+        }
+        return try await withTaskCancellationHandler {
+            guard valid() else { throw CancellationError() }
+            return try await operation(valid)
+        } onCancel: {
+            cancelled.withLock { $0 = true }
+        }
+    }
 
     public init(
         settings: AppSettings,
@@ -149,6 +222,8 @@ public actor CaptureCoordinator {
         appLog: AppLogging? = nil,
         onSkip: SkipHandler? = nil,
         onFailure: FailureHandler? = nil,
+        ownBundleIdentifier: String? = Bundle.main.bundleIdentifier,
+        onHistoryCommit: (@Sendable () -> Void)? = nil,
         onCapture: CaptureHandler? = nil,
         onClipboardAccessResolved: AccessResolvedHandler? = nil
     ) {
@@ -161,11 +236,17 @@ public actor CaptureCoordinator {
         self.appLog = appLog
         self.onSkip = onSkip
         self.onFailure = onFailure
+        self.ownBundleIdentifier = ownBundleIdentifier
+        self.onHistoryCommit = onHistoryCommit
         self.onCapture = onCapture
         self.onClipboardAccessResolved = onClipboardAccessResolved
     }
 
     public func updateSettings(_ settings: AppSettings) {
+        if settings.changesCapturePolicy(from: self.settings) {
+            authorization.withLock { if $0.epoch != nil { $0.epoch = UUID() } }
+            cancelOCR()
+        }
         self.settings = settings
     }
 
@@ -174,33 +255,53 @@ public actor CaptureCoordinator {
     /// which has its own `screenshotAutoCaptureEnabled` gate upstream and must not be re-gated by
     /// the clipboard toggle (the two are independent settings, CLAUDE.md §6 ui-12).
     public func handle(snapshot: PasteboardSnapshotting, sourceBundleID: String?, sourceAppName: String?, suggestedName: String? = nil, gateClipboardImages: Bool = true) async {
+        _ = await process(
+            snapshot: snapshot, sourceBundleID: sourceBundleID, sourceAppName: sourceAppName,
+            suggestedName: suggestedName, gateClipboardImages: gateClipboardImages
+        )
+    }
+
+    enum CaptureOutcome: Sendable { case committed, skipped, retry }
+
+    func process(
+        snapshot: PasteboardSnapshotting, sourceBundleID: String?, sourceAppName: String?,
+        suggestedName: String?, gateClipboardImages: Bool, expectedEpoch: UUID? = nil
+    ) async -> CaptureOutcome {
+        guard !Task.isCancelled, let epoch = activeEpoch,
+              expectedEpoch == nil || expectedEpoch == epoch else { return .retry }
         // fix-13: the changeCount this whole capture is pinned to. Every gate below reads only
         // the ONE `types` list captured next; every payload read happens at most once; the D3
         // recheck at the end of the read phase compares the live snapshot back against this
         // value, so any pasteboard mutation anywhere in the window discards the whole capture.
         let changeCount0 = snapshot.changeCount
+        if let observed = snapshot.observedChangeCount, observed != changeCount0 {
+            noteSkip(.staleRead, [], app: nil)
+            return .skipped
+        }
         let types = snapshot.types()
 
         // accessBehavior == .alwaysDeny: the user told the OS not to let us read. Stop BEFORE any
         // content read, including the classifier's text read below. This is the hardest stop; we
         // reflect the choice and never write it (the OS owns it). `types` is metadata only (no
         // byte read, no alert), so logging the skip with the UTI list still reads no content.
-        if snapshot.pasteboardAccess == .deny {
+        let access = snapshot.pasteboardAccess
+        if access == .deny {
             // A flip to .deny also clears a pending clipboardAccessNeeded: the undecided ask is over
             // (the user chose deny), so resolve the notice before the hard stop.
             clearClipboardBlockIfNeeded()
             noteSkip(.accessDenied, types, app: sourceAppName)
-            return
+            return .skipped
         }
 
         if let skip = markerSkipReason(in: types) {
             noteSkip(skip, types, app: sourceAppName)
-            return
+            return .skipped
         }
 
-        if let bundleID = sourceBundleID, settings.deniedBundleIDs.contains(bundleID) {
+        let sourceBundleID = Self.trimmedSource(sourceBundleID)
+        if isDenied(sourceBundleID) {
             noteSkip(.deniedSource, types, app: sourceAppName)
-            return
+            return .skipped
         }
 
         // ui-15: .ask means the per-app clipboard choice is still undecided (15.4+). Reading contents
@@ -209,34 +310,27 @@ public actor CaptureCoordinator {
         // the type-only marker/denied checks (a concealed copy under .ask still skips as its precise
         // marker, no spurious nag) and BEFORE the first content read below. .allow / .systemDefault /
         // .unknown fall through and read exactly as before, clearing any pending block first.
-        if snapshot.pasteboardAccess == .ask {
+        if access == .ask {
             if !clipboardAccessBlocked {
                 clipboardAccessBlocked = true
                 noteSkip(.accessUndecided, types, app: sourceAppName)
             }
-            return
+            return .skipped
         }
         clearClipboardBlockIfNeeded()
 
-        // fix-14: the pasteboard-declared source (org.nspasteboard.source), read once and reused
-        // below for attribution. ORed into the deny check here. Sits AFTER the .deny/.ask hard
-        // stops (so under either, nothing is read at all -- preserving ui-15's no-read-under-ask
-        // guarantee) and BEFORE the first content read below, so a denied declared source still
-        // skips before any byte is read on a proceeding path. The frontmost-bundle-id check above
-        // already caught a denied FRONTMOST app; this catches the case a deny-listed app copies
-        // from the background while an allowed app is frontmost.
-        // An empty (or whitespace-only) declared source is meaningless (no app declared one) and
-        // must not clobber attribution below, so normalize it to nil right here, once, for both
-        // arms that read it.
-        let declaredSource = snapshot.declaredSource().flatMap { raw -> String? in
-            let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
-            return trimmed.isEmpty ? nil : trimmed
-        }
-        if let declaredSource, settings.deniedBundleIDs.contains(declaredSource) {
-            // sourceAppName already cleared the deny check above, so it's not the culprit here;
-            // never log the declared string either, it's attacker-controlled.
-            noteSkip(.deniedSource, types, app: nil)
-            return
+        // A flat history row cannot reproduce ordered pasteboard items safely.
+        if let items = snapshot.itemTypes {
+            for item in items {
+                if let skip = markerSkipReason(in: item) {
+                    noteSkip(skip, types, app: nil)
+                    return .skipped
+                }
+            }
+            guard items.count == 1 else {
+                noteSkip(.empty, types, app: nil)
+                return .skipped
+            }
         }
 
         // Whether an image representation is advertised at all (type list only, no byte read).
@@ -251,73 +345,85 @@ public actor CaptureCoordinator {
         // which obeys screenshotAutoCaptureEnabled instead.
         if gateClipboardImages, !settings.captureClipboardImages, hasImageType {
             noteSkip(.clipboardImageDisabled, types, app: sourceAppName)
-            return
+            return .skipped
         }
 
-        // Phase 1: the ONE gated plain-text read, only if the type list advertises it. No
-        // `string(forType:)` call anywhere in the capture path anymore -- decoding UTF-8 data by
-        // hand is byte-equivalent for `public.utf8-plain-text` and lets this same read feed both
-        // the classifier and (via `refs` below) storage.
-        let utf8Payload = types.contains(PasteboardUTI.utf8PlainText)
-            ? snapshot.data(forType: PasteboardUTI.utf8PlainText)
-            : nil
-        // fix-11 D2: transient plaintext -- lives to the end of this call; must never be
-        // captured by a handler closure, a Task, or a log line.
-        let text = utf8Payload.flatMap { String(data: $0, encoding: .utf8) }
-
-        let outcome = classifier.classify(text: text, types: types)
-        if outcome.rule == .drop {
-            noteSkip(.classifierDrop, types, app: sourceAppName)
-            return
+        let advertised = Set(types)
+        let supported = PasteboardUTI.payloadTypes.filter { advertised.contains($0) }
+        guard !supported.isEmpty else {
+            noteSkip(.empty, types, app: nil)
+            return .skipped
+        }
+        guard isCurrent(epoch) else { return .retry }
+        guard snapshot.changeCount == changeCount0, snapshot.pasteboardAccess == access else {
+            noteSkip(.staleRead, types, app: nil)
+            return .skipped
+        }
+        let declaredSource = Self.trimmedSource(snapshot.declaredSource())
+        guard !isDenied(declaredSource) else {
+            noteSkip(.deniedSource, types, app: nil)
+            return .skipped
         }
 
-        // Phase 2: every other advertised type gets exactly ONE `data(forType:)` read; the utf8
-        // representation reuses the phase-1 bytes above and is never re-read. Each read is appended
-        // to `refs` in advertised order, so a clip is judged and stored by one frozen read pass.
-        // `seenTypes` makes that read-once structural: `NSPasteboard.types` isn't known to ever
-        // repeat a UTI, but if it did, a duplicate must not be read (or counted into refs/hashInput)
-        // twice. Order is preserved: only a UTI's FIRST occurrence is processed, later repeats are
-        // skipped outright, so the dedupe MAC still hashes the advertised order, just without repeats.
         var refs: [ContentRef] = []
         var totalBytes = 0
         var primary: PrimaryType = .other
         var oversizedImageTypes: [String] = []
-        // fix-19: mirrors oversizedImageTypes for the non-image siblings -- a huge inline-data-URI
-        // public.html must not abort a copy that also carries a small fitting text/image.
         var oversizedNonImageTypes: [String] = []
-        var seenTypes: Set<String> = []
+        var remainingText = settings.textBudget
+        var remainingImages = settings.imageBudget
+        var text: String?
+        var outcome: ClassificationOutcome = supported.allSatisfy(Self.isImageUTI)
+            ? classifier.classify(text: nil, types: types) : .none
+        guard outcome.rule != .drop else {
+            noteSkip(.classifierDrop, types, app: nil)
+            return .skipped
+        }
+        var analysisBudget = Classifier.analysisByteLimit
 
-        for type in types {
-            guard seenTypes.insert(type).inserted else { continue }
-            let payload = type == PasteboardUTI.utf8PlainText ? utf8Payload : snapshot.data(forType: type)
-            guard let payload, !payload.isEmpty else { continue }
-
+        // AppKit supplies whole representations. Bound retained bytes before decoding or analysis.
+        for type in supported {
+            guard isCurrent(epoch) else { return .retry }
+            guard snapshot.changeCount == changeCount0,
+                  snapshot.pasteboardAccess == access else {
+                noteSkip(.staleRead, types, app: nil)
+                return .skipped
+            }
+            guard let payload = snapshot.data(forType: type), !payload.isEmpty else { continue }
             if Self.isImageUTI(type) {
-                // TODO(sync): image bytes are stored verbatim, EXIF and all. Fine while
-                // everything stays on-device (it's the user's own clipboard), but EXIF (GPS,
-                // device, timestamps) MUST be stripped before any off-device path ships - the
-                // iCloud-sync / export gate. Tracked as a v1 follow-up (see docs/ui-design.md,
-                // image-row thumbnail section).
-                if payload.count > settings.maxImageBytes {
-                    // Skip just THIS representation, don't abort: a screenshot usually carries
-                    // both a huge public.tiff and a smaller public.png, and we want the PNG. The
-                    // oversize notice fires only if no image representation ends up storable.
+                guard payload.count <= remainingImages, ImageBudget.fitsIfKnown(payload) else {
                     oversizedImageTypes.append(type)
                     continue
                 }
-            } else if payload.count > settings.maxInlineTextBytes {
-                // fix-19: drop just this representation, same policy as an oversized image sibling
-                // above -- a browser image copy can carry a small text plus a huge inline-data-URI
-                // html, and the fitting siblings must not be lost to one oversized one. The advisory
-                // (if nothing at all ends up storable) fires once, from the empty-refs branch below.
-                oversizedNonImageTypes.append(type)
-                continue
+                remainingImages -= payload.count
+            } else {
+                guard payload.count <= remainingText else {
+                    oversizedNonImageTypes.append(type)
+                    continue
+                }
+                let candidate: ClassificationOutcome
+                if payload.count > analysisBudget {
+                    candidate = Classifier.uncertain
+                } else {
+                    analysisBudget -= payload.count
+                    guard let decoded = String(data: payload, encoding: .utf8) else { continue }
+                    if type == PasteboardUTI.utf8PlainText { text = decoded }
+                    candidate = Self.classifyRepresentation(decoded, type: type, types: types, using: classifier)
+                }
+                outcome = Self.combine(outcome, candidate)
+                if outcome.rule == .drop {
+                    noteSkip(.classifierDrop, types, app: nil)
+                    return .skipped
+                }
+                remainingText -= payload.count
             }
 
             refs.append(ContentRef(uti: type, storage: .inline(payload), byteSize: payload.count))
             totalBytes += payload.count
             primary = Self.derivePrimaryType(current: primary, uti: type, hasText: text != nil)
         }
+        if primary == .text, let text, Classifier.isWebLink(text) { primary = .link }
+        if primary == .other, !refs.isEmpty { primary = .text }
 
         // fix-13 D3: the read phase is over. If ANY writer replaced the pasteboard anywhere in
         // this window (a marker-bearing secret included -- the types gate above can't see a
@@ -325,9 +431,10 @@ public actor CaptureCoordinator {
         // read), the count differs and the WHOLE capture is discarded here: no notice, no index,
         // no insert, no onCapture. Compared on the LIVE injected snapshot against the pinned
         // `changeCount0`, never the pinned value against itself (which would always match).
-        guard snapshot.changeCount == changeCount0 else {
+        guard isCurrent(epoch) else { return .retry }
+        guard snapshot.changeCount == changeCount0, snapshot.pasteboardAccess == access else {
             noteSkip(.staleRead, types, app: sourceAppName)
-            return
+            return .skipped
         }
 
         if refs.isEmpty {
@@ -337,23 +444,23 @@ public actor CaptureCoordinator {
             // "Screenshot not saved" wording is the right one, never the text advisory.
             if !oversizedImageTypes.isEmpty {
                 noteSkip(.oversizedImage, oversizedImageTypes, app: sourceAppName)
-                return
+                return .skipped
             }
             // An image type was advertised but produced no usable bytes (promised/lazy data we
             // couldn't read): a non-size capture failure (req-4), not a silent empty.
             if hasImageType {
                 noteFailure(.unreadableImage, types)
-                return
+                return .skipped
             }
             // fix-19: no image was ever in play, but every non-image representation was too big --
             // a text-only nothing-fits copy. One advisory, covering every oversized UTI, not just
             // the first one read.
             if !oversizedNonImageTypes.isEmpty {
                 noteSkip(.oversizedText, oversizedNonImageTypes, app: sourceAppName)
-                return
+                return .skipped
             }
             noteSkip(.empty, types, app: sourceAppName)
-            return
+            return .skipped
         }
 
         // Computed from the stored refs (not the snapshot string) so it matches exactly
@@ -375,36 +482,15 @@ public actor CaptureCoordinator {
           : outcome.labels.contains(where: { $0.isPII }) ? .personalInfo
           : primary
 
-        // feature-17 R2: whether this row is secret-shaped -- the SAME predicate `maskedDisplay`'s
-        // `row.redacted || .credential` branch uses. Pure (derived from the classification already
-        // done above), so it's safe to fix before the suspension below; only the STYLE-dependent
-        // fragments themselves must be recomputed after it (see the TOCTOU note there).
-        let isSecretShaped = committedType == .credential || outcome.rule == .storeMasked
-
-        // Keyed fingerprint (HMAC) over the v2 framed input (fix-16 A): a fixed domain tag then
-        // each advertised uti/payload pair length-prefixed, so neither a split-boundary
-        // concatenation collision nor a same-bytes-different-UTI collision can MAC-collide
-        // anymore. One-time dedupe amnesty: a pre-fix row's unframed digest can never equal a v2
-        // digest, so its first re-copy simply inserts a fresh row beside it (insertOrBump sees no
-        // twin) rather than bumping; the old row ages out through its own TTL/eviction/deletion.
-        // `refs` already holds every stored representation in first-occurrence advertised order
-        // (every entry is `.inline`, since this capture path never emits `.blob`), so the
-        // fingerprint pairs are read off it directly instead of tracked in a second array.
+        // Keep v2 framing, with each retained representation in stable preference order.
         let pairs: [(uti: String, payload: Data)] = refs.compactMap { ref in
             guard case .inline(let payload) = ref.storage else { return nil }
             return (ref.uti, payload)
         }
         let hashDigest = crypto.mac(Self.fingerprintInput(pairs))
 
-        // fix-16 B: with recentHash()'s suspension gone, there is no store suspension left
-        // between reading these live actor settings and the single insertOrBump write below -- a
-        // strict tightening of the former F2b window (updateSettings can still land DURING that
-        // write itself; that in-flight-write vs style-switch race is unchanged and stays covered
-        // by fix-26's launch reconcile). `text` is the already-decoded local from above, so
-        // computing this here costs nothing extra. Written ONLY for secret-shaped rows, so a
-        // previewable row never grows new at-rest plaintext (its preview is decrypted per query,
-        // never stored); image-only or non-secret clips fall through to nil/nil.
-        let maskFragments: MaskFragments? = (isSecretShaped ? text : nil)
+        // Uncertain content stays fully masked even under a partial credential mask.
+        let maskFragments: MaskFragments? = (committedType == .credential && outcome.rule == .shortTTL ? text : nil)
             .flatMap { SecretMaskPolicy.storedFragments(text: $0, style: settings.secretMaskStyle) }
 
         let ttl: TimeInterval?
@@ -429,17 +515,16 @@ public actor CaptureCoordinator {
             ttl = settings.categoryTTLs[committedType]?.ttl()
         }
 
-        // fix-14: attribution prefers the pasteboard-declared source over the frontmost sample
-        // when they differ -- a background copy (auto-type helper, global hotkey) can declare a
-        // source while a different app is frontmost, and misattributing the row misdirects
-        // per-source transform rules and the activity log. There is no headless-derivable app
-        // name for a bare declared bundle id, so a differing declared source drops the frontmost
-        // name rather than mislabel it. A matching declared source, or no declared source at all,
-        // keeps the frontmost sample's bundle id and name unchanged.
+        // A foreground manager is an unreliable source for a background copy. Keep both
+        // earlier exclusion checks, and prefer an explicit origin over the sampled app.
         let attributedBundleID: String?
         let attributedAppName: String?
-        if let declaredSource, declaredSource != sourceBundleID {
+        if let declaredSource, declaredSource.lowercased() != sourceBundleID?.lowercased() {
             attributedBundleID = declaredSource
+            attributedAppName = nil
+        } else if declaredSource == nil, let ownBundleIdentifier,
+                  sourceBundleID?.caseInsensitiveCompare(ownBundleIdentifier) == .orderedSame {
+            attributedBundleID = nil
             attributedAppName = nil
         } else {
             attributedBundleID = sourceBundleID
@@ -464,11 +549,20 @@ public actor CaptureCoordinator {
             maskTail: maskFragments?.tail
         )
 
-        // ONLY insertOrBump may raise a capture failure: a throw here means the copy was lost.
+        guard isCurrent(epoch) else { return .retry }
+        guard snapshot.changeCount == changeCount0, snapshot.pasteboardAccess == access else {
+            noteSkip(.staleRead, types, app: nil)
+            return .skipped
+        }
         let commitOutcome: InsertOutcome
         do {
-            commitOutcome = try await store.insertOrBump(item, now: Date())
+            commitOutcome = try await guardedWrite(epoch: epoch) { [store] valid in
+                try await store.insertOrBump(item, now: Date(), ifCurrent: valid)
+            }
+        } catch is CancellationError {
+            return .retry
         } catch {
+            guard isCurrent(epoch) else { return .retry }
             // A store write failed (disk full, read-only, crypto/key trouble), or (fix-16 B step
             // 6) a UNIQUE content_hash conflict the SELECT-then-INSERT inside insertOrBump cannot
             // itself resolve -- both destroy nothing and must not be swallowed. Log the error TYPE
@@ -482,19 +576,21 @@ public actor CaptureCoordinator {
             // read may precede a gate, and no metadata read should re-touch the live pasteboard
             // once the read phase is over).
             noteFailure(.storeWriteFailed, types)
-            return
+            return .retry
         }
 
+        // A protected twin retains its original ID. Remove any older plaintext even after a pause.
+        // A later pause may cancel UI refresh, but a committed TTL still needs a timer.
+        onHistoryCommit?()
+        if case .protectionChanged(let id) = commitOutcome {
+            await indexer?.remove(ids: [id])
+        }
+        guard isCurrent(epoch) else { return .committed }
         switch commitOutcome {
-        case .bumped:
-            // A re-copy of the same content is still a user copy: signal it so the icon pulses
-            // and the open panel refreshes, even though no new row is added. No index add (the
-            // row's entry already exists and a per-id upsert would be idempotent anyway), no
-            // maintenance, no OCR -- the existing row was already fully processed on its own
-            // capture.
+        case .bumped, .protectionChanged:
             onCapture?(committedType)
-            noteSkip(.duplicate, types, app: sourceAppName)
-            return
+            noteSkip(.duplicate, types, app: attributedAppName)
+            return .committed
         case .inserted(let purgedExpiredTwin):
             if let twinID = purgedExpiredTwin {
                 // The twin's row (and ciphertext) is already gone -- insertOrBump deleted it in
@@ -515,38 +611,43 @@ public actor CaptureCoordinator {
         // the eviction forwarding (so a maxItems edge that evicts the brand-new row also removes its
         // entry). The gate is the SAME predicate the preview/paste/detail reads use; a secret never
         // reaches the index, and the raw `text` captured above is reused, so indexing adds no decrypt.
-        if let indexer, let text,
+        guard isCurrent(epoch) else { return .committed }
+        if hasPlainText, let indexer, let text,
            !HistoryQuery.shouldMaskPreview(
                primaryType: item.primaryType,
                redacted: item.redacted,
                labels: item.classifierLabels
            ),
            let normalized = SearchIndex.normalizedEntryText(text) {
-            await indexer.add(id: item.id, text: normalized)
+            await addToIndex(indexer, id: item.id, text: normalized, epoch: epoch)
         }
+        guard isCurrent(epoch) else { return .committed }
         // Purge before capacity: an expired row must not occupy a slot and evict a live row.
         // Capture is the high-frequency purge cadence; panel-open is the other. Best-effort: a
         // maintenance throw leaves expired ciphertext for the next purge, never a false failure.
         do {
             let purged = try await store.purgeExpired(now: Date())
+            guard isCurrent(epoch) else {
+                await indexer?.remove(ids: purged)
+                return .committed
+            }
             let evicted = try await store.enforceCapacity(maxItems: settings.maxItems)
             await indexer?.remove(ids: purged + evicted)
         } catch {
             Self.log.error("post-insert maintenance failed: \(String(describing: type(of: error)), privacy: .public)")
         }
+        guard isCurrent(epoch) else { return .committed }
         // Post-insert, after the same-tick purge/eviction so the attach's liveness check sees the
         // truth: an opt-in background OCR of an image-only clip. The capture above already succeeded
         // and is never affected by what follows.
         if let ocr, let imageData = Self.ocrCandidate(item: item, hasPlainText: hasPlainText, ocrEnabled: settings.ocrImageText) {
-            scheduleOCR(ocr: ocr, item: item, imageData: imageData)
+            scheduleOCR(ocr: ocr, item: item, imageData: imageData, epoch: epoch)
         }
-        // Metadata-only activity line (feature-16): the SHAPE of the copy (source app, type, byte
-        // size, filename), built from `item` and `attributedAppName`, never from `text` or any
-        // payload. A credential's byte size is a length, not the token (the no-content invariant).
         appLog?.info("capture", LogMessage.stored(item: item, sourceAppName: attributedAppName))
         // Row is inserted and the store is consistent (purge/evict done): signal the UI to refresh
         // the open panel and pulse the icon. Last so a refresh sees the final state.
         onCapture?(committedType)
+        return .committed
     }
 
     /// Log a skip (reason + UTI types only, never content, per CLAUDE.md §6 telemetry) and
@@ -584,9 +685,40 @@ public actor CaptureCoordinator {
         onClipboardAccessResolved?()
     }
 
+    private static func trimmedSource(_ value: String?) -> String? {
+        guard let value = value?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !value.isEmpty else { return nil }
+        return value
+    }
+
+    private func isDenied(_ bundleID: String?) -> Bool {
+        guard let bundleID else { return false }
+        let normalized = bundleID.lowercased()
+        return settings.deniedBundleIDs.contains { Self.trimmedSource($0)?.lowercased() == normalized }
+    }
+
+    static func classifyRepresentation(
+        _ value: String, type: String, types: [String], using classifier: ClassifierProtocol
+    ) -> ClassificationOutcome {
+        let raw = classifier.classify(text: value, types: types)
+        guard raw.rule == .tag else { return raw }
+        // Don't load rich content into a renderer. Markup or escapes can split a secret across tokens.
+        if (type == PasteboardUTI.html && (value.contains("<") || value.contains("&"))) ||
+           (type == PasteboardUTI.rtf && value.contains("\\")) {
+            return Self.combine(raw, Classifier.uncertain)
+        }
+        return raw
+    }
+
+    private static func combine(_ first: ClassificationOutcome, _ second: ClassificationOutcome) -> ClassificationOutcome {
+        let rules: [RedactionRule] = [.drop, .shortTTL, .storeMasked, .tag]
+        let rule = rules.first { $0 == first.rule || $0 == second.rule } ?? .drop
+        return ClassificationOutcome(labels: first.labels.union(second.labels), rule: rule, reason: "representations")
+    }
+
     private func markerSkipReason(in types: [String]) -> SkipReason? {
         for type in types {
-            guard let marker = PasteboardMarker(rawValue: type), marker.isSkipMarker else { continue }
+            guard let marker = PasteboardMarker.recognized(type), marker.isSkipMarker else { continue }
             switch marker {
             case .concealed: return .concealedMarker
             case .transient: return .transientMarker
@@ -634,7 +766,7 @@ public actor CaptureCoordinator {
     /// fix-16 A: the v2 dedupe-fingerprint input, framed so no byte can be read as belonging to
     /// two different field boundaries: a fixed 14-byte ASCII domain tag, then each advertised
     /// uti/payload pair as `be64(len(uti)) || utf8(uti) || be64(len(payload)) || payload`, in
-    /// first-occurrence advertised order (mirrors the `seenTypes` discipline in `handle()`). The
+    /// the stable type order chosen by `handle()`. The
     /// tag also domain-separates every v2 digest from the earlier unframed-concatenation scheme
     /// (the one-time amnesty; see `handle()`'s fingerprint comment). Pure and static: no crypto
     /// key, no I/O, unit-testable with fixed byte literals.
@@ -692,51 +824,40 @@ public actor CaptureCoordinator {
         return nil
     }
 
-    /// Post-insert, off the capture hot path: recognize -> re-classify -> attach ->
-    /// index. Reuses the in-memory image bytes from the capture (no decrypt). Every
-    /// failure degrades to "no OCR text" with a type-only log; the capture already
-    /// succeeded and is never affected. Dependencies are hoisted into locals so the
-    /// task body does not touch actor state.
-    private func scheduleOCR(ocr: OCRExtracting, item: ClipItem, imageData: Data) {
-        // Capture only the id, not the whole ClipItem: its contentRefs hold the same
-        // image bytes as `imageData`, and the Task is long-lived (Vision can take
-        // seconds), so capturing `item` would double-retain the image for that span.
+    private func addToIndex(_ indexer: SearchIndexing, id: UUID, text: String, epoch: UUID) async {
+        guard isCurrent(epoch) else { return }
+        await indexer.add(id: id, text: text)
+        if !isCurrent(epoch) { await indexer.remove(ids: [id]) }
+    }
+
+    private func scheduleOCR(ocr: OCRExtracting, item: ClipItem, imageData: Data, epoch: UUID) {
+        guard pendingOCR.count < 4 else { return }
         let itemID = item.id
-        let classifier = self.classifier
-        let store = self.store
-        let indexer = self.indexer
-        ocrTask = Task {
-            let recognized: String?
+        let task = Task {
+            defer { pendingOCR[itemID] = nil }
+            guard isCurrent(epoch) else { return }
             do {
-                recognized = try await ocr.recognizeText(in: imageData)
-            } catch {
-                Self.log.error("ocr failed: \(String(describing: type(of: error)), privacy: .public)")
-                return
-            }
-            guard let recognized else { return } // no text in the image: nothing to store
-
-            // Recognized text is content like any other: the SAME classifier the typed
-            // path uses re-runs over it. A credential-shaped hit (a token visible in a
-            // screenshot) drops the text entirely: no payload, no index entry. The row
-            // itself is not re-typed (feature-08 owns image masking policy).
-            let outcome = classifier.classify(text: recognized, types: [])
-            guard !outcome.labels.contains(where: { $0.isCredentialShape }) else {
-                Self.log.info("ocr text dropped: credential-shaped")
-                return
-            }
-
-            do {
-                guard try await store.attachOCRText(itemID: itemID, text: recognized, now: Date()) else {
-                    return // row expired/purged/deleted while OCR ran: store and index nothing
+                guard let recognized = try await ocr.recognizeText(in: imageData),
+                      isCurrent(epoch), settings.ocrImageText,
+                      recognized.utf8.count <= min(settings.maxInlineTextBytes, Classifier.analysisByteLimit)
+                else { return }
+                let outcome = classifier.classify(text: recognized, types: [])
+                guard outcome.rule == .tag, !outcome.labels.contains(where: { $0.isCredentialShape }) else { return }
+                let attached = try await guardedWrite(epoch: epoch) { [store] valid in
+                    try await store.attachOCRText(itemID: itemID, text: recognized, now: Date(), ifCurrent: valid)
                 }
-            } catch {
-                Self.log.error("ocr attach failed: \(String(describing: type(of: error)), privacy: .public)")
+                guard attached, isCurrent(epoch), settings.ocrImageText else { return }
+                if let indexer, let normalized = SearchIndex.normalizedEntryText(recognized) {
+                    await addToIndex(indexer, id: itemID, text: normalized, epoch: epoch)
+                }
+            } catch is CancellationError {
                 return
-            }
-            if let indexer, let normalized = SearchIndex.normalizedEntryText(recognized) {
-                await indexer.add(id: itemID, text: normalized)
+            } catch {
+                if isCurrent(epoch) { Self.log.error("ocr failed") }
             }
         }
+        pendingOCR[itemID] = task
+        ocrTask = task
     }
 }
 #endif

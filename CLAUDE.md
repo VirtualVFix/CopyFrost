@@ -38,7 +38,7 @@ targeting macOS 15. It builds and tests cleanly (`swift build` / `swift test`).
 
 ```
 .
-├── Package.swift                 # SPM manifest: 3 targets + 2 test targets
+├── Package.swift                 # SPM manifest: Swift libraries, app, C declarations, package tests
 ├── project.yml                   # XcodeGen spec for the signable .app
 ├── Makefile                      # build / test / run / project shortcuts
 ├── scripts/generate-project.sh   # wraps `xcodegen generate`
@@ -56,12 +56,12 @@ targeting macOS 15. It builds and tests cleanly (`swift build` / `swift test`).
 │   ├── plan/                     # plan-loop files + PROGRESS.md execution ledger
 │   ├── prompts/                  # plan-loop orchestration prompts
 │   └── ui/                       # rendered UX demo (ux-design.html)
-├── LICENSE                       # GNU GPL v3
+├── LICENSE                       # GNU GPL v3 or later
 └── README.md
 ```
 
 - Dependencies: **GRDB** (SQLite store) and **KeyboardShortcuts** (global hotkey).
-- Branches: `main` (stable), `dev` (integration).
+- Swift development uses `main`. Keep the separate `rust` history independent.
 
 **Implication for assistants:** the build and tests are real. Run them rather than
 guessing. Keep capture/storage/security logic in `CopyNestCore` (no UI imports) so it
@@ -193,6 +193,14 @@ This is the single most important platform change for a clipboard manager:
 
 ## 6. Clipboard & security conventions (the core of the product)
 
+Use [Swift local history](docs/engineering/local-history.md) for the current
+behavior. Require explicit capture consent. Only subsequent eligible copies may
+enter the store. Lock and pause are independent. Explicit lock blocks both
+capture paths across launches until successful authentication. Recheck active
+authorization, target, clipboard revision, row eligibility and expiry at delivery.
+Schema v7 seals optional mask fragments and authenticates policy metadata.
+Never create a fresh key to repair an unreadable populated history.
+
 This is the most important section. Get this wrong and the app leaks secrets.
 
 ### Respect the community pasteboard conventions ([nspasteboard.org](https://nspasteboard.org))
@@ -288,36 +296,19 @@ managers don't capture it.
   are enforced: expired unpinned items are hidden at query time and purged
   (ciphertext included) on every capture and panel open. Pinning is the explicit
   "keep past TTL" override. Never retain secrets indefinitely without user intent.
-- **Clipboard image capture + user notices (ui-12).** Clipboard image/screenshot capture is an
-  opt-out toggle (`AppSettings.captureClipboardImages`, default on), independent of the folder-watch
-  `screenshotAutoCaptureEnabled`. There is no reliable screenshot-vs-pasted-image signal, so it
-  gates ALL clipboard images, and it gates BEFORE the size check in `CaptureCoordinator.handle()`
-  so a disabled feature never emits a notice (it also drops any fitting text on that same clip,
-  since the gate can't read the text to check it fits without giving up its no-read property). The
-  capture loop stores every representation, image or not, that fits its cap and drops an oversized
-  sibling on its own (a screenshot's `public.tiff` may be huge while its `public.png` fits, and
-  fix-19 applies the identical policy to non-image siblings like a huge inline-data-URI
-  `public.html`); it only skips+notifies when nothing at all fits, in a fixed arm order
-  (`.oversizedImage` > `.unreadableImage` > `.oversizedText` > `.empty`; the never-suppressible
-  failure deliberately outranks the muteable advisory). When CopyNest skips or fails a capture it
-  tells the user via the in-app `NoticeCenter` (CopyNestCore, UI-free; surfaces: menu-bar badge,
-  popover card, fallback-menu row, panel `NoticeBanner`). `NoticeKind` currently has seven cases,
-  split by severity: advisory and suppressible (`oversizedImageSkipped`, fix-19's
-  `oversizedTextSkipped`, fix-17's `settingsReset`) and permission/action-needed, never suppressible
-  (`clipboardCaptureFailed`, `watchedFolderAccessLost`, and the two ui-15 access-consent kinds).
-  **Invariant:** a permission/action-needed kind can never enter `AppSettings.suppressedNotices`
-  (guard in `NoticeCenter.suppress`; unit-pinned, a release blocker if violated). A notice carries
-  METADATA ONLY (kind, byte cap, source name, folder name), never clipboard content, and nothing is
-  logged with content.
-- **Plaintext never leaves the device.** Clipboard *contents* must never leave the
-  device in readable form, and no telemetry may ever include clipboard content. The
-  only bytes permitted to leave are zero-knowledge end-to-end-encrypted ciphertext that
-  neither Apple nor the project can decrypt, and only after explicit user opt-in (the
-  planned iCloud sync; see `docs/design.md` §6 to §8). The encryption key never leaves
-  the device unwrapped.
-- **Sandbox + least privilege.** The App Sandbox is enabled. Every entitlement is
-  documented (purpose, and whether it is used today or forward-declared for the planned
-  sync) in `docs/design.md` §7.5 and inline in `CopyNest.entitlements`.
+- **Images and notices.** Clipboard images and watched-folder screenshots
+  are separately configurable. No folder is enabled by default. Check file
+  identity, active scope and stability before ingesting. Apply aggregate text
+  and image byte budgets and decoded image limits. One oversized representation
+  must not suppress a supported sibling within budget. A disabled feature reads
+  no content. Notices carry only operational metadata. Permission, action-needed
+  and Secure Enclave downgrade notices cannot be permanently suppressed.
+- **Local history.** Never upload history, telemetry containing clipboard data or
+  key material. There is no active sync service. Respect system clipboard controls.
+  Protected writes require the concealed marker and current-device-only publication.
+- **Sandbox + least privilege.** Keep app sandbox, read-only user-selected folders,
+  app-scoped bookmarks and the original Keychain group. Verify the signed app
+  separately. No reserved cloud, network or App Group entitlements.
 - **Polling note:** `NSPasteboard` has no change notification; managers poll
   `changeCount`. Poll on a timer, run the **detect** APIs and the sensitivity
   check **first** (see §5 — avoids the macOS 15.4+/Tahoe access prompt), and only
@@ -326,15 +317,10 @@ managers don't capture it.
   per the nspasteboard.org convention. CopyNest also honors it on capture (fix-14):
   the declared value, when present, is OR'd into the deny-list check and preferred
   over the frontmost-sampled app for attribution.
-- **Screen-capture protection (and its debug-only opt-in).** The history panel and
-  any window holding clipboard contents are excluded from screen capture
-  (`NSWindow.sharingType = .none`, see `docs/design.md` §6.5). A single
-  off-by-default opt-in (`ScreenCapturePolicy` in `CopyNestCore`) can flip protected
-  windows to `.readOnly` so UI automation can screenshot them — but **only under
-  `#if DEBUG`**; in release the protection is hard-wired on. Used by the
-  `copynest-ui-automation` skill. New capture-protected windows must route through
-  `ScreenCaptureExclusion` (`CopyNestUI`, which reads `ScreenCapturePolicy`), never
-  hard-code `.none`.
+- **Recording is best effort.** Use `ScreenCaptureExclusion` for windows holding
+  clipboard content. AppKit's `.none` is a hint that some capture APIs ignore.
+  The recorder heuristic can miss sessions. Do not promise invisibility.
+  Only Debug has a temporary override, for synthetic guest tests only.
 - **No debug-only capability may reach a release build.** Any developer/diagnostic
   escape hatch that weakens a security guarantee (capture bypass, plaintext dumps,
   disabled markers, test-only stores) must be gated behind `#if DEBUG` *and*
@@ -349,7 +335,10 @@ managers don't capture it.
 
 ## 7. Build & development workflow (actual)
 
-The Swift Package builds and tests directly:
+Use the manager's isolated CopyNest guest for Swift builds, tests, app launches
+and UI interaction. See [the guest runbook](docs/engineering/copynest-tart.md).
+The pinned dependency graph requires Swift tools 6.1 or later. Keep the 15.0
+deployment target in SwiftPM and XcodeGen. Run the package suites inside the guest.
 
 ```bash
 swift build          # builds CopyNestCore, CopyNestUI, and the CopyNestApp executable
@@ -369,7 +358,9 @@ make open            # generate the project and open it in Xcode
 For a signable, archivable `.app` (sandbox + entitlements), generate the Xcode
 project from `project.yml` (`make project`, needs `brew install xcodegen`) and use the
 **CopyNest** scheme; set `DEVELOPMENT_TEAM` in `project.yml` first.
-`xcodebuild -scheme CopyNest test` then works against the generated project.
+The scheme's native test uses a separate guest-only fixture. Follow
+[the exact test procedure](docs/engineering/copynest-tests.md) and verify the
+named test passed without skips. The unsigned app cannot verify signed behavior.
 
 **Code style:**
 - Follow standard Swift API Design Guidelines and idiomatic SwiftUI/AppKit.
@@ -404,7 +395,7 @@ project from `project.yml` (`make project`, needs `brew install xcodegen`) and u
 
 ## 8. Git & contribution workflow
 
-- **`main`** is the stable branch. Do not commit directly to `main`.
+- Base Swift work on **`main`**. Do not merge the separate Rust history.
 - Develop on feature branches. The current convention seen in this repo is the
   prefixed form, e.g. `claude/<short-topic>` for assistant-driven work.
 - **Push with upstream tracking:** `git push -u origin <branch-name>`.
@@ -416,9 +407,10 @@ project from `project.yml` (`make project`, needs `brew install xcodegen`) and u
   encryption, entitlements) deserve their own focused commits and review.
 
 ### License
-The project is licensed under the **GNU GPL** (see `LICENSE`). New source files
-should carry an appropriate GPL header, and any third-party code must be
-GPL-compatible.
+Original CopyNest work is licensed under the **GNU GPL v3 or later**. Keep `LICENSE`,
+`NOTICE` and the bundled license aligned. New source files use
+`SPDX-License-Identifier: GPL-3.0-or-later`. Preserve the MIT notices and license texts
+for GRDB.swift and KeyboardShortcuts. Review new dependencies separately.
 
 ---
 

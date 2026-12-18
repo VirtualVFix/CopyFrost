@@ -1960,13 +1960,7 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertNil(bumps.first?.maskTail)
     }
 
-    // fix-16 F2b re-expression: with recentHash() gone there is NO store suspension between reading
-    // the live style and the single write. `handle()` computes maskFragments from the live style
-    // and immediately calls insertOrBump with the built item, so what the store receives reflects
-    // the style at CALL time. This parks inside insertOrBump and flips the style DURING that write:
-    // the already-built item must still carry the call-time (showHead) fragments -- a flip landing
-    // while the write is in flight cannot rewrite it.
-    func testFragmentsReflectStyleAtInsertOrBumpCallTime() async {
+    func testMaskStyleChangeRevokesPendingFragmentWrite() async {
         var settings = AppSettings.default
         settings.secretMaskStyle = .showHead   // a partial style in effect when handle() runs
         let token = Self.credentialToken("E")
@@ -1984,19 +1978,21 @@ final class CaptureCoordinatorTests: XCTestCase {
         }
         // Wait until handle() is genuinely parked inside store.insertOrBump -- the item was already
         // built from the call-time style before this suspension.
-        while await !store.isWaiting { await Task.yield() }
+        await store.waitForWrite()
 
-        // Flip to hideAll WHILE the write is parked: too late to affect the already-built item.
         var hideAll = settings
         hideAll.secretMaskStyle = .hideAll
         await coordinator.updateSettings(hideAll)
         await store.release()
         await handleTask.value
 
-        let item = await store.lastInsertedItem
-        XCTAssertEqual(item?.primaryType, .credential, "precondition: the token still classifies as a credential")
-        XCTAssertEqual(item?.maskHead, "ghp_",
-                       "the item carries the call-time showHead fragment; a flip during the write does not rewrite it")
+        let stale = await store.lastInsertedItem
+        XCTAssertNil(stale)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        let fresh = await store.lastInsertedItem
+        XCTAssertEqual(fresh?.primaryType, .credential)
+        XCTAssertNil(fresh?.maskHead)
+        XCTAssertNil(fresh?.maskTail)
     }
 
     // MARK: - fix-16: insertOrBump coordinator wiring
@@ -2203,8 +2199,6 @@ final class CaptureCoordinatorTests: XCTestCase {
 
     // MARK: - feature-16: metadata-only app-action logging
 
-    // Test 1 (RELEASE BLOCKER): capturing a SECRET logs only its shape (source app + credential +
-    // byte size), never the payload. The token must appear in NO logged message.
     func testCapturingASecretLogsShapeNeverPayload() async {
         let token = "ghp_" + String(repeating: "A", count: 40)
         let snapshot = FakePasteboard(changeCount: 1,
@@ -2219,19 +2213,19 @@ final class CaptureCoordinatorTests: XCTestCase {
             crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
             appLog: appLog
         )
-        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: "Terminal")
+        let filename = "sensitive-fixture.txt"
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: "Terminal",
+                                 suggestedName: filename)
 
-        let stored = appLog.entries.first { $0.category == "capture" && $0.message.hasPrefix("Copied") }
-        XCTAssertNotNil(stored, "a committed capture emits a stored shape line")
-        XCTAssertTrue(stored?.message.contains("credential") == true, "the line names the shape (credential)")
-        XCTAssertTrue(stored?.message.contains("\(token.utf8.count) bytes") == true, "the line carries the byte size")
+        let stored = appLog.entries.filter { $0.category == "capture" && $0.level == .info }
+        XCTAssertEqual(stored.map(\.message), ["Captured a protected item"])
         for message in appLog.messages {
-            XCTAssertFalse(message.contains(token), "no logged line may carry the secret payload")
+            for forbidden in [token, String(token.utf8.count), "bytes", filename, "Terminal"] {
+                XCTAssertFalse(message.contains(forbidden))
+            }
         }
     }
 
-    // Test 22: a plain-text capture -> one .info "Copied N bytes from APP · text"; a file capture
-    // -> the file form carrying the filename.
     func testCaptureLineNamesShapeForPlainText() async {
         let text = "hello world"
         let snapshot = FakePasteboard(changeCount: 1,
@@ -2265,7 +2259,9 @@ final class CaptureCoordinatorTests: XCTestCase {
         await fileCoordinator.handle(snapshot: fileSnapshot, sourceBundleID: nil,
                                      sourceAppName: "Finder", suggestedName: "report.pdf")
         let fileStored = fileLog.entries.first { $0.message.hasPrefix("Copied") }
-        XCTAssertEqual(fileStored?.message, "Copied file from Finder · report.pdf")
+        XCTAssertEqual(fileStored?.level, .info)
+        XCTAssertEqual(fileStored?.message, "Copied file from Finder")
+        XCTAssertFalse(fileLog.messages.contains { $0.contains("report.pdf") || $0.contains(fileURL) })
     }
 
     // Test 23: routine skips (duplicate, empty) are .debug (dropped under the RELEASE floor); a
@@ -2912,55 +2908,474 @@ final class CaptureCoordinatorTests: XCTestCase {
         }
     }
 
-    // I (deny parity, both arms case-sensitive): deniedBundleIDs is a Set<String>; `.contains` is an
-    // EXACT, case-sensitive match on the frontmost arm AND the declared-source arm (the same
-    // `settings.deniedBundleIDs.contains(...)` call), so a case-differing bundle id matches NEITHER.
-    // Pins that the two arms share semantics: neither a frontmost nor a declared "com.Fake.PasswordManager"
-    // is denied against a lowercase deny entry. If one arm ever gained case-folding without the other,
-    // this catches the divergence. (Whether the deny match SHOULD be case-insensitive is a separate,
-    // pre-existing question flagged in the report; this only pins parity.)
-    func testDenyMatchIsCaseSensitiveOnBothArms() async {
+    func testForegroundManagerIsNotAnInferredSourceOrADenyListBypass() async {
+        let ownID = "ai.copynest.CopyNest"
+        for denied in [false, true] {
+            var settings = AppSettings.default
+            if denied { settings.deniedBundleIDs.insert(ownID) }
+            let store = FakeStore()
+            let coordinator = CaptureCoordinator(
+                settings: settings, store: store, classifier: Classifier(),
+                crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+                ownBundleIdentifier: ownID
+            )
+            let board = ContentReadRecordingPasteboard(types: [PasteboardUTI.utf8PlainText],
+                data: [PasteboardUTI.utf8PlainText: Data("sample".utf8)])
+            await coordinator.handle(snapshot: board, sourceBundleID: ownID, sourceAppName: "CopyNest")
+            let item = await store.lastInsertedItem
+            XCTAssertEqual(item == nil, denied)
+            XCTAssertNil(item?.sourceBundleID)
+            XCTAssertNil(item?.sourceAppName)
+            if denied { XCTAssertTrue(board.contentReads.isEmpty) }
+        }
+    }
+
+    func testDenyMatchNormalizesBothSourcesBeforePayloadRead() async {
         var settings = AppSettings.default
-        settings.deniedBundleIDs = ["com.fake.passwordmanager"]   // lowercase deny entry
+        settings.deniedBundleIDs = ["com.Fake.PasswordManager"]
+        for declared in [false, true] {
+            let skip = SkipRecorder()
+            let denied = " COM.fake.passwordmanager "
+            let snapshot = ContentReadRecordingPasteboard(
+                types: [PasteboardUTI.utf8PlainText],
+                data: [PasteboardUTI.utf8PlainText: Data("sample".utf8)],
+                declaredSource: declared ? denied : "com.example"
+            )
+            let coordinator = CaptureCoordinator(
+                settings: settings, store: FakeStore(), classifier: Classifier(),
+                crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+                onSkip: { reason, _ in skip.record(reason) }
+            )
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: declared ? "com.example" : denied,
+                                     sourceAppName: nil)
+            XCTAssertEqual(skip.last, .deniedSource)
+            XCTAssertEqual(snapshot.contentReads, [])
+            XCTAssertEqual(snapshot.declaredSourceReads, declared ? 1 : 0)
+        }
+    }
 
-        // Frontmost arm: a case-differing frontmost id is NOT denied (stores).
-        let frontStore = FakeStore()
-        let frontSkip = SkipRecorder()
-        let frontCoordinator = CaptureCoordinator(
-            settings: settings, store: frontStore, classifier: Classifier(),
-            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
-            onSkip: { reason, _ in frontSkip.record(reason) }
-        )
-        let frontSnap = FakePasteboard(changeCount: 1, types: [PasteboardUTI.utf8PlainText],
-                                       data: [PasteboardUTI.utf8PlainText: Data("just text".utf8)])
-        await frontCoordinator.handle(snapshot: frontSnap,
-                                      sourceBundleID: "com.Fake.PasswordManager",   // case differs
-                                      sourceAppName: "Fake Password Manager")
-        let frontInserted = await frontStore.insertedCount
-        XCTAssertEqual(frontInserted, 1, "the frontmost deny match is case-sensitive: a differing case is not denied")
-        XCTAssertNotEqual(frontSkip.last, .deniedSource)
+    private func captureBoundary(
+        store: FakeStore, settings: AppSettings = .default, index: FakeSearchIndex? = nil,
+        ocr: OCRExtracting? = nil
+    ) -> CaptureCoordinator {
+        CaptureCoordinator(settings: settings, store: store, classifier: Classifier(),
+                           crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+                           indexer: index, ocr: ocr)
+    }
 
-        // Declared-source arm: a case-differing declared id is likewise NOT denied (stores), and it
-        // still wins attribution over the allowed frontmost sample it differs from.
-        let declStore = FakeStore()
-        let declSkip = SkipRecorder()
-        let declCoordinator = CaptureCoordinator(
-            settings: settings, store: declStore, classifier: Classifier(),
-            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
-            onSkip: { reason, _ in declSkip.record(reason) }
+    func testDelayedResumeCannotUndoNewerLock() async {
+        let store = FakeStore()
+        let coordinator = captureBoundary(store: store)
+        let resume = coordinator.invalidatePendingCaptures()
+        let lock = coordinator.invalidatePendingCaptures()
+        let accepted = await coordinator.setSuspended(false, transition: resume)
+        XCTAssertFalse(accepted)
+        let snapshot = ContentReadRecordingPasteboard(types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("late copy".utf8)])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        XCTAssertTrue(snapshot.contentReads.isEmpty)
+        let fresh = await coordinator.setSuspended(false, transition: lock)
+        XCTAssertTrue(fresh)
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        let count = await store.insertedCount
+        XCTAssertEqual(count, 1)
+    }
+
+    func testMetadataAndUnsupportedTypesAreNeverPayloads() async {
+        let store = FakeStore()
+        let coordinator = captureBoundary(store: store)
+        for type in [PasteboardMarker.source.rawValue, PasteboardUTI.ocrText, "org.example.private"] {
+            let snapshot = ContentReadRecordingPasteboard(types: [type], data: [type: Data("fixture".utf8)])
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+            XCTAssertEqual(snapshot.contentReads, [])
+        }
+        let count = await store.insertedCount
+        XCTAssertEqual(count, 0)
+    }
+
+    func testLegacyAndMultiItemCopiesNeverReadPayloads() async {
+        let store = FakeStore()
+        let coordinator = captureBoundary(store: store)
+        let plain = PasteboardUTI.utf8PlainText
+        for items in [[[plain, "de.petermaurer.TransientPasteboardType"]],
+                      [[plain, "com.agilebits.onepassword"]],
+                      [[plain], [PasteboardMarker.concealed.rawValue]], [[plain], [plain]]] {
+            let snapshot = ContentReadRecordingPasteboard(types: items[0], data: [plain: Data("x".utf8)],
+                                                         itemTypes: items)
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+            XCTAssertEqual(snapshot.contentReads, [])
+            XCTAssertEqual(snapshot.declaredSourceReads, 0)
+        }
+        let count = await store.insertedCount
+        XCTAssertEqual(count, 0)
+    }
+
+    func testPixelBudgetRejectsOversizeAndOverflowBeforeDecode() {
+        XCTAssertTrue(ImageBudget.fits(width: 5120, height: 2880))
+        XCTAssertFalse(ImageBudget.fits(width: 12000, height: 12000))
+        XCTAssertFalse(ImageBudget.fits(width: .max, height: .max))
+        XCTAssertFalse(ImageBudget.fits(width: 0, height: 1))
+    }
+
+    func testDiscardedTextHasNoIndexEntryOrLength() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 16
+        let store = FakeStore()
+        let index = FakeSearchIndex()
+        let coordinator = captureBoundary(store: store, settings: settings, index: index)
+        let snapshot = InMemoryPasteboardSnapshot(changeCount: 1, payload: [
+            PasteboardUTI.utf8PlainText: Data("discarded text sentinel".utf8),
+            PasteboardUTI.html: Data("<b>ok</b>".utf8)
+        ])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        let item = await store.lastInsertedItem
+        let added = await index.added
+        XCTAssertEqual(item?.contentRefs.map(\.uti), [PasteboardUTI.html])
+        XCTAssertNil(item?.charCount)
+        XCTAssertTrue(added.isEmpty)
+    }
+
+    func testCredentialInSiblingProtectsWholeItem() async {
+        for type in [PasteboardUTI.rtf, PasteboardUTI.html, PasteboardUTI.url, PasteboardUTI.fileURL] {
+            let store = FakeStore()
+            let index = FakeSearchIndex()
+            let coordinator = captureBoundary(store: store, index: index)
+            let token = "ghp_" + String(repeating: "A", count: 40)
+            let snapshot = InMemoryPasteboardSnapshot(changeCount: 1, payload: [
+                PasteboardUTI.utf8PlainText: Data("caption".utf8),
+                type: Data("https://example.org/\(token)".utf8)
+            ])
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+            let item = await store.lastInsertedItem
+            let added = await index.added
+            XCTAssertEqual(item?.primaryType, .credential, type)
+            XCTAssertTrue(added.isEmpty)
+        }
+    }
+
+    func testUncertainDocumentationURLIsProtectedWithoutCredentialDeadline() async throws {
+        let store = FakeStore()
+        let index = FakeSearchIndex()
+        let coordinator = captureBoundary(store: store, index: index)
+        let snapshot = InMemoryPasteboardSnapshot(changeCount: 1, payload: [
+            PasteboardUTI.utf8PlainText: Data("https://example.org/guides/Local-Notes-2026".utf8)
+        ])
+        await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        let captured = await store.lastInsertedItem
+        let item = try XCTUnwrap(captured)
+        XCTAssertEqual(item.primaryType, .link)
+        XCTAssertTrue(item.redacted)
+        XCTAssertGreaterThan(try XCTUnwrap(item.expiresAt).timeIntervalSinceNow, 3600)
+        let added = await index.added
+        XCTAssertTrue(added.isEmpty)
+    }
+
+    func testRaisedSizeChoicesAreHonoredWithinTheSupportedBounds() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 8 * 1024 * 1024
+        settings.maxImageBytes = 25 * 1024 * 1024
+        let store = FakeStore()
+        let coordinator = captureBoundary(store: store, settings: settings)
+        let text = Data(repeating: 65, count: AppSettings.default.maxInlineTextBytes + 1)
+        let board = InMemoryPasteboardSnapshot(changeCount: 1, payload: [PasteboardUTI.utf8PlainText: text])
+        await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+        let stored = await store.lastInsertedItem
+        XCTAssertEqual(stored?.byteSize, text.count)
+        XCTAssertTrue(stored?.redacted == true, "Text beyond the analysis budget must remain masked")
+        XCTAssertEqual(settings.imageBudget, 25 * 1024 * 1024)
+        settings.maxImageBytes = Int.max
+        settings.maxInlineTextBytes = Int.max
+        XCTAssertEqual(settings.imageBudget, 50 * 1024 * 1024)
+        XCTAssertEqual(settings.textBudget, 16 * 1024 * 1024)
+    }
+
+    func testReclassifiedDuplicateIsRemovedFromAnExistingSearchIndex() async throws {
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+        let index = SearchIndex()
+        await index.rebuildIfNeeded { [] }
+        let text = Data("alpine notebook".utf8)
+        let uti = PasteboardUTI.utf8PlainText
+        let hash = crypto.mac(CaptureCoordinator.fingerprintInput([(uti: uti, payload: text)]))
+        let original = ClipItem(contentRefs: [ContentRef(uti: uti, storage: .inline(text), byteSize: text.count)],
+                                primaryType: .text, byteSize: text.count, contentHash: hash,
+                                encryption: EncryptionMetadata(keyID: crypto.keyID))
+        try await store.insert(original)
+        await index.add(id: original.id, text: "alpine notebook")
+        let before = await index.matchingIDs(for: "alpine")
+        XCTAssertEqual(before, [original.id])
+        let coordinator = CaptureCoordinator(settings: .default, store: store, classifier: ProtectedFixture(),
+                                             crypto: crypto, indexer: index)
+        await coordinator.handle(snapshot: InMemoryPasteboardSnapshot(changeCount: 2, payload: [uti: text]),
+                                 sourceBundleID: nil, sourceAppName: nil)
+        let matches = await index.matchingIDs(for: "alpine")
+        XCTAssertEqual(matches, [])
+    }
+
+    private struct ProtectedFixture: ClassifierProtocol {
+        func classify(text: String?, types: [String]) -> ClassificationOutcome {
+            ClassificationOutcome(labels: [.apiKey], rule: .shortTTL, reason: "synthetic")
+        }
+    }
+
+    func testAggregateBudgetAndFingerprintAreIndependentOfAdvertisedOrder() async {
+        var settings = AppSettings.default
+        settings.maxInlineTextBytes = 12
+        let store = FakeStore()
+        let coordinator = captureBoundary(store: store, settings: settings)
+        let plain = PasteboardUTI.utf8PlainText
+        let types = [plain, PasteboardUTI.html, PasteboardUTI.rtf]
+        let payload = [plain: Data("abcd".utf8), PasteboardUTI.html: Data("html".utf8),
+                       PasteboardUTI.rtf: Data("rtf-long".utf8)]
+        for order in [types, Array(types.reversed())] {
+            let snapshot = FakePasteboard(changeCount: 1, types: order, data: payload)
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        }
+        let count = await store.insertedCount
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(item?.byteSize, 8)
+        XCTAssertEqual(item?.contentRefs.map(\.uti), [plain, PasteboardUTI.html])
+    }
+
+    func testPollerRejectsSelfWriteReplacingExternalCopyBeforeCapture() async {
+        let board = ContentReadRecordingPasteboard(
+            types: [PasteboardUTI.utf8PlainText],
+            data: [PasteboardUTI.utf8PlainText: Data("replacement".utf8)]
         )
-        let declSnap = FakePasteboard(changeCount: 1, types: [PasteboardUTI.utf8PlainText],
-                                      data: [PasteboardUTI.utf8PlainText: Data("just text".utf8)],
-                                      declaredSource: "com.Fake.PasswordManager")   // case differs
-        await declCoordinator.handle(snapshot: declSnap,
-                                     sourceBundleID: "com.fake.frontmostapp",   // allowed frontmost
-                                     sourceAppName: "Frontmost App")
-        let declInserted = await declStore.insertedCount
-        XCTAssertEqual(declInserted, 1, "the declared-source deny match is case-sensitive, exactly like the frontmost arm")
-        XCTAssertNotEqual(declSkip.last, .deniedSource)
-        let declItem = await declStore.lastInsertedItem
-        XCTAssertEqual(declItem?.sourceBundleID, "com.Fake.PasswordManager",
-                       "the (not-denied) declared source still wins attribution over the frontmost sample")
+        var settings = AppSettings.default
+        settings.pollingIdleHz = 100
+        let poller = PasteboardPoller(snapshot: board, settings: settings)
+        let store = FakeStore()
+        let skipped = SkipRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: settings, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, _ in skipped.record(reason) }
+        )
+        let completed = expectation(description: "captured tick rejected")
+        await poller.start { snapshot in
+            await poller.beginSelfWrite()
+            board.advance()
+            await poller.endSelfWrite(board.changeCount)
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+            completed.fulfill()
+        }
+        board.advance()
+        await fulfillment(of: [completed], timeout: 2)
+        await poller.stop()
+        XCTAssertEqual(skipped.reasons, [.staleRead])
+        XCTAssertEqual(board.declaredSourceReads, 0)
+        XCTAssertEqual(board.contentReads, [])
+        let count = await store.insertedCount
+        XCTAssertEqual(count, 0)
+    }
+
+    func testRevokedForwardingNeverCallsLegacyStore() async {
+        let store = FakeStore()
+        let id = UUID()
+        let item = ClipItem(contentRefs: [], primaryType: .text, byteSize: 0, contentHash: Data(),
+                            encryption: EncryptionMetadata(keyID: UUID()))
+        do {
+            _ = try await store.insertOrBump(item, now: Date(), ifCurrent: { false })
+            XCTFail("revoked insert must throw")
+        } catch { XCTAssertTrue(error is CancellationError) }
+        do {
+            _ = try await store.attachOCRText(itemID: id, text: "fixture", now: Date(), ifCurrent: { false })
+            XCTFail("revoked OCR must throw")
+        } catch { XCTAssertTrue(error is CancellationError) }
+        let count = await store.insertedCount
+        let attaches = await store.ocrAttaches
+        XCTAssertEqual(count, 0)
+        XCTAssertTrue(attaches.isEmpty)
+    }
+
+    func testEmbeddedCredentialNeverEntersTextOrOCRIndex() async {
+        let text = "Visit https://demo:a'b@example.org/path now"
+        let store = FakeStore()
+        let index = FakeSearchIndex()
+        let coordinator = captureBoundary(store: store, index: index)
+        let board = InMemoryPasteboardSnapshot(changeCount: 1, payload: [PasteboardUTI.utf8PlainText: Data(text.utf8)])
+        await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+        let captured = await store.lastInsertedItem
+        XCTAssertEqual(captured?.primaryType, .credential)
+        let ocr = FakeOCRExtractor(result: "Notes\n" + text)
+        await captureImageAndAwaitOCR(store: store, ocr: ocr, indexer: index)
+        let calls = await ocr.calls
+        let attaches = await store.ocrAttaches
+        let added = await index.added
+        XCTAssertEqual(calls.count, 1)
+        XCTAssertTrue(attaches.isEmpty)
+        XCTAssertTrue(added.isEmpty)
+    }
+
+    func testSynchronousRevocationStopsPendingOCRTransactionEvenAfterResume() async {
+        let store = GatedInsertOrBumpStore(gateOCR: true)
+        let index = FakeSearchIndex()
+        let coordinator = CaptureCoordinator(
+            settings: ocrEnabledSettings(), store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()), indexer: index,
+            ocr: FakeOCRExtractor(result: "pending text")
+        )
+        let image = InMemoryPasteboardSnapshot(changeCount: 1, payload: [PasteboardUTI.png: makeFakePNG()])
+        await coordinator.handle(snapshot: image, sourceBundleID: nil, sourceAppName: nil)
+        let pending = await coordinator.ocrTask
+        await store.waitForWrite()
+        coordinator.invalidatePendingCaptures()
+        await coordinator.setSuspended(false)
+        await store.release()
+        await pending?.value
+        let attached = await store.attached
+        let added = await index.added
+        XCTAssertFalse(attached)
+        XCTAssertTrue(added.isEmpty)
+    }
+
+    func testWatcherRetriesAfterSettingsInvalidatePendingInsert() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
+        let store = GatedInsertOrBumpStore()
+        let failures = FailureRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onFailure: { failure, _ in failures.record(failure) }
+        )
+        let watcher = ScreenshotWatcher(
+            coordinator: coordinator, settings: .default, directURL: tmp, folder: folder, stabilizationWait: {}
+        )
+        try makeFakePNG().write(to: tmp.appendingPathComponent("shot.png"))
+        let pending = Task { await watcher.pumpForTesting(folderID: folder.id) }
+        await store.waitForWrite()
+        var changed = AppSettings.default
+        changed.maxImageBytes = 8192
+        await coordinator.updateSettings(changed)
+        await store.release()
+        await pending.value
+        let stale = await store.lastInsertedItem
+        XCTAssertNil(stale)
+        XCTAssertTrue(failures.failures.isEmpty)
+        await watcher.pumpForTesting(folderID: folder.id)
+        await watcher.pumpForTesting(folderID: folder.id)
+        let count = await store.insertAttempts
+        let committed = await store.lastInsertedItem
+        XCTAssertEqual(count, 2)
+        XCTAssertNotNil(committed)
+    }
+
+    func testWatcherDoesNotReplayPolicySkipAfterSourceIsAllowed() async throws {
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
+        defer { try? FileManager.default.removeItem(at: tmp) }
+        let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
+        let store = FakeStore()
+        let skipped = SkipRecorder()
+        var settings = AppSettings.default
+        settings.deniedBundleIDs.insert("file.watcher")
+        let coordinator = CaptureCoordinator(
+            settings: settings, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onSkip: { reason, _ in skipped.record(reason) }
+        )
+        let watcher = ScreenshotWatcher(
+            coordinator: coordinator, settings: settings, directURL: tmp, folder: folder, stabilizationWait: {}
+        )
+        try makeFakePNG().write(to: tmp.appendingPathComponent("private.png"))
+        await watcher.pumpForTesting(folderID: folder.id)
+        XCTAssertEqual(skipped.reasons, [.deniedSource])
+        await coordinator.updateSettings(.default)
+        try makeFakePNG(byteCount: 512).write(to: tmp.appendingPathComponent("fresh.png"))
+        await watcher.pumpForTesting(folderID: folder.id)
+        let count = await store.insertedCount
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(item?.fileName, "fresh.png")
+    }
+
+    func testCommitSchedulesMaintenanceEvenIfRefreshIsImmediatelyCancelled() async {
+        let store = FakeStore()
+        let committed = ResolveRecorder()
+        let refreshes = CaptureRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            onHistoryCommit: {
+                committed.record()
+                withUnsafeCurrentTask { $0?.cancel() }
+            },
+            onCapture: { refreshes.record($0) }
+        )
+        let task = Task {
+            let item = InMemoryPasteboardSnapshot(
+                changeCount: 1, payload: [PasteboardUTI.utf8PlainText: Data("sample".utf8)]
+            )
+            await coordinator.handle(snapshot: item, sourceBundleID: nil, sourceAppName: nil)
+        }
+        await task.value
+        let count = await store.insertedCount
+        XCTAssertEqual(count, 1)
+        XCTAssertEqual(committed.resolves, 1)
+        XCTAssertEqual(refreshes.commits, 0)
+    }
+
+    func testSuspensionDuringStoreWriteInvalidatesLateIndexAndRefresh() async {
+        let store = GatedInsertOrBumpStore()
+        let index = FakeSearchIndex()
+        let refreshes = CaptureRecorder()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: store, classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()), indexer: index,
+            onCapture: { refreshes.record($0) }
+        )
+        let snapshot = InMemoryPasteboardSnapshot(changeCount: 1, payload: [PasteboardUTI.utf8PlainText: Data("old".utf8)])
+        let delivery = Task {
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+        }
+        await store.waitForWrite()
+        coordinator.invalidatePendingCaptures()
+        let blocked = ContentReadRecordingPasteboard(types: [PasteboardUTI.utf8PlainText])
+        await coordinator.handle(snapshot: blocked, sourceBundleID: nil, sourceAppName: nil)
+        XCTAssertTrue(blocked.contentReads.isEmpty)
+        await coordinator.setSuspended(true)
+        await coordinator.setSuspended(false)
+        await store.release()
+        await delivery.value
+        let stored = await store.lastInsertedItem
+        XCTAssertNil(stored)
+        let added = await index.added
+        XCTAssertTrue(added.isEmpty)
+        XCTAssertEqual(refreshes.commits, 0)
+    }
+
+    func testSuspensionInvalidatesOCRThroughResumeAndBlocksBothCapturePaths() async {
+        let store = FakeStore()
+        let index = FakeSearchIndex()
+        let ocr = GatedOCRExtractor(result: "delayed")
+        let coordinator = captureBoundary(store: store, settings: ocrEnabledSettings(), index: index, ocr: ocr)
+        let image = InMemoryPasteboardSnapshot(changeCount: 1, payload: [PasteboardUTI.png: makeFakePNG()])
+        await coordinator.handle(snapshot: image, sourceBundleID: nil, sourceAppName: nil)
+        let pending = await coordinator.ocrTask
+        XCTAssertNotNil(pending)
+        await coordinator.setSuspended(true)
+        let snapshot = ContentReadRecordingPasteboard(types: [PasteboardUTI.utf8PlainText])
+        for clipboard in [true, false] {
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil,
+                                     gateClipboardImages: clipboard)
+        }
+        XCTAssertEqual(snapshot.contentReads, [])
+        await coordinator.setSuspended(false)
+        await ocr.release()
+        await pending?.value
+        let attached = await store.ocrAttaches
+        let added = await index.added
+        XCTAssertTrue(attached.isEmpty)
+        XCTAssertTrue(added.isEmpty)
+        let fresh = InMemoryPasteboardSnapshot(changeCount: 2, payload: [PasteboardUTI.utf8PlainText: Data("fresh".utf8)])
+        await coordinator.handle(snapshot: fresh, sourceBundleID: nil, sourceAppName: nil)
+        let count = await store.insertedCount
+        XCTAssertEqual(count, 2)
     }
 
     // J (activity log, feature-16 x fix-14): a MISATTRIBUTED row (declared source differs from the
@@ -3089,7 +3504,9 @@ private actor ExpiredTwinReplacingStore: ClipStoring {
 /// (default `.unknown`, so existing call sites are unaffected) lets the feature-07
 /// `.deny` short-circuit test assert the SAME `contentReads == []` invariant.
 private final class ContentReadRecordingPasteboard: PasteboardSnapshotting, @unchecked Sendable {
-    let changeCount: Int = 1
+    private var count = 1
+    var changeCount: Int { lock.withLock { count } }
+    func advance() { lock.withLock { count += 1 } }
     private let _types: [String]
     private let _data: [String: Data]
     let pasteboardAccess: PasteboardAccess
@@ -3103,7 +3520,9 @@ private final class ContentReadRecordingPasteboard: PasteboardSnapshotting, @unc
     /// SEQUENCE for a path that does proceed to read content. fix-14: `declaredSource` is the
     /// `org.nspasteboard.source` value; reading it is metadata, so it is NOT recorded in
     /// `contentReads` (only in the separate `declaredSourceReads` counter).
-    init(types: [String], data: [String: Data] = [:], declaredSource: String? = nil, pasteboardAccess: PasteboardAccess = .unknown) {
+    let itemTypes: [[String]]?
+    init(types: [String], data: [String: Data] = [:], declaredSource: String? = nil, pasteboardAccess: PasteboardAccess = .unknown, itemTypes: [[String]]? = nil) {
+        self.itemTypes = itemTypes
         self._types = types
         self._data = data
         self._declaredSource = declaredSource
@@ -3318,31 +3737,61 @@ private actor FakeStore: ClipStoring {
     }
 }
 
-/// fix-16 F2b re-expression: with `recentHash()` gone, the only store suspension is `insertOrBump`
-/// itself, and the mask fragments are computed from live settings immediately BEFORE that call.
-/// This store parks inside `insertOrBump` until `release()`, so a test can flip the coordinator's
-/// style DURING the write and prove the item already handed to the store carries the call-time
-/// style's fragments (no mid-write recompute). `isWaiting` lets a test poll (a `Task.yield()`
-/// loop, no sleep) until `handle()` is genuinely parked here.
 private actor GatedInsertOrBumpStore: ClipStoring {
+    private let gateOCR: Bool
     private(set) var lastInsertedItem: ClipItem?
+    private(set) var insertAttempts = 0
+    private(set) var attached = false
     private var continuation: CheckedContinuation<Void, Never>?
 
-    var isWaiting: Bool { continuation != nil }
+    init(gateOCR: Bool = false) { self.gateOCR = gateOCR }
+
+    private var released = false
+
+    func waitForWrite(file: StaticString = #filePath, line: UInt = #line) async {
+        let clock = ContinuousClock()
+        let deadline = clock.now.advanced(by: .seconds(5))
+        while continuation == nil {
+            if clock.now >= deadline {
+                XCTFail("Store write never reached the gate", file: file, line: line)
+                return
+            }
+            await Task.yield()
+        }
+    }
 
     func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome {
-        await withCheckedContinuation { (c: CheckedContinuation<Void, Never>) in continuation = c }
+        try await insertOrBump(item, now: now, ifCurrent: { true })
+    }
+
+    func insertOrBump(_ item: ClipItem, now: Date, ifCurrent: @escaping @Sendable () -> Bool) async throws -> InsertOutcome {
+        insertAttempts += 1
+        if !gateOCR && !released {
+            await withCheckedContinuation { continuation = $0 }
+        }
+        guard ifCurrent() else { throw CancellationError() }
         lastInsertedItem = item
         return .inserted(purgedExpiredTwin: nil)
     }
+
     func enforceCapacity(maxItems: Int) async throws -> [UUID] { [] }
     func purgeExpired(now: Date) async throws -> [UUID] { [] }
-    func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool { true }
+
+    func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool {
+        try await attachOCRText(itemID: itemID, text: text, now: now, ifCurrent: { true })
+    }
+
+    func attachOCRText(itemID: UUID, text: String, now: Date, ifCurrent: @escaping @Sendable () -> Bool) async throws -> Bool {
+        if gateOCR && !released { await withCheckedContinuation { continuation = $0 } }
+        guard ifCurrent() else { throw CancellationError() }
+        attached = true
+        return true
+    }
 
     func release() {
-        let c = continuation
+        released = true
+        continuation?.resume()
         continuation = nil
-        c?.resume()
     }
 }
 

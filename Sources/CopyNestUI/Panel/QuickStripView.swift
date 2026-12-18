@@ -40,11 +40,16 @@ public struct QuickStripView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             header
-            cells
+            if viewModel.stripRows.isEmpty {
+                emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else {
+                cells
+            }
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(width: QuickStripView.stripSize.width, height: QuickStripView.stripSize.height)
+        .frame(maxWidth: Self.stripSize.width)
+        .frame(height: Self.stripSize.height)
         .background(.regularMaterial)
     }
 
@@ -53,30 +58,55 @@ public struct QuickStripView: View {
             Text("Recent clips")
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
-            Text("⌥⌘V again for the full list")
-                .font(.system(size: 11))
-                .foregroundStyle(.tertiary)
             Spacer()
+            Button("Show full history") { viewModel.expandToFull() }
+                .buttonStyle(.borderless)
+                .font(.caption)
+        }
+    }
+
+    @ViewBuilder private var emptyState: some View {
+        switch viewModel.loadState {
+        case .loading: ProgressView("Loading history…")
+        case .loaded: Text("No recent clips")
+        case .failed:
+            HStack {
+                Text("Couldn’t load history")
+                Button("Try again") { Task { await viewModel.reload() } }
+            }
         }
     }
 
     private var cells: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            HStack(spacing: 8) {
-                ForEach(Array(viewModel.stripRows.enumerated()), id: \.element.id) { index, row in
-                    StripCell(
-                        row: row,
-                        quickNumber: index + 1,
-                        isSelected: viewModel.selectedID == row.id,
-                        isMasked: viewModel.isMaskedForRecording,
-                        fragments: viewModel.rowMaskFragments(row),
-                        typeIndicator: viewModel.settings.typeIndicator,
-                        thumbnailProvider: { await viewModel.thumbnail(for: $0) }
-                    )
-                    .onTapGesture {
-                        viewModel.pasteRow(at: index, asPlainText: false)
+        ScrollViewReader { proxy in
+            ScrollView(.horizontal, showsIndicators: false) {
+                HStack(spacing: 8) {
+                    ForEach(Array(viewModel.stripRows.enumerated()), id: \.element.id) { index, row in
+                        Button {
+                            viewModel.pasteRow(id: row.id, asPlainText: false)
+                        } label: {
+                            StripCell(
+                                row: row,
+                                quickNumber: index + 1,
+                                isSelected: viewModel.selectedID == row.id,
+                                isMasked: viewModel.isMaskedForRecording,
+                                fragments: viewModel.rowMaskFragments(row),
+                                typeIndicator: viewModel.settings.typeIndicator,
+                                thumbnailProvider: { await viewModel.thumbnail(for: $0) }
+                            )
+                        }
+                        .buttonStyle(.plain)
+                        .disabled(row.unreadable)
+                        .accessibilityLabel(clipAccessibilityLabel(row, masked: viewModel.isMaskedForRecording,
+                                                                   number: index + 1))
+                        .accessibilityAddTraits(viewModel.selectedID == row.id ? .isSelected : [])
+                        .accessibilityHint("Paste this item")
+                        .id(row.id)
                     }
                 }
+            }
+            .onChange(of: viewModel.selectedID) { _, id in
+                if let id { proxy.scrollTo(id) }
             }
         }
     }
@@ -97,8 +127,6 @@ private struct StripCell: View {
     var fragments: MaskFragments? = nil
     var typeIndicator: TypeIndicator = .chip
     var thumbnailProvider: ((HistoryRow) async -> NSImage?)? = nil
-    /// fix-11 D6: accepted residue, same as `HistoryRowView`'s -- survives a plain hide (the
-    /// retained window never fires `onDisappear`); lock destroys the cell's identity instead.
     @State private var thumbnail: NSImage?
 
     private static let width: CGFloat = 104
@@ -172,13 +200,15 @@ private struct StripCell: View {
         }
         .task(id: row.id) {
             guard thumbnail == nil, let thumbnailProvider else { return }
-            thumbnail = await thumbnailProvider(row)
+            let image = await thumbnailProvider(row)
+            guard !Task.isCancelled else { return }
+            thumbnail = image
         }
     }
 
     private var meta: some View {
         HStack(spacing: 4) {
-            if let name = row.sourceAppName {
+            if !isMasked, !row.isProtected, let name = row.sourceAppName {
                 Text(name)
                     .lineLimit(1)
                 Text("·")

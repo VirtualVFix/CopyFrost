@@ -15,6 +15,7 @@ import CopyNestCore
 /// placeholder.
 struct DetailPaneView: View {
     let detail: ItemDetail?
+    let row: HistoryRow?
     /// Recording mask: when true the body masks regardless of type, exactly as the rows do.
     let isMaskedForRecording: Bool
     /// The master-detail column pins to `paneWidth`; the in-list peek (pane off) spans the
@@ -29,8 +30,11 @@ struct DetailPaneView: View {
 
     var body: some View {
         Group {
-            if let detail {
-                content(for: detail)
+            if isMaskedForRecording, row != nil {
+                maskedBody(spec: MaskSpec(bulletCount: SecretMaskDefaults.hiddenCount))
+                    .padding(12)
+            } else if let detail, let row, detail.id == row.id {
+                content(for: detail, row: row)
             } else {
                 placeholder
             }
@@ -49,20 +53,30 @@ struct DetailPaneView: View {
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
-    private func content(for detail: ItemDetail) -> some View {
+    private func content(for detail: ItemDetail, row: HistoryRow) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            bodyArea(for: detail)
+            if row.unreadable && !row.isProtected {
+                textBody("Can’t read this item")
+            } else if row.isProtected && revealedText == nil {
+                maskedBody(spec: secretMaskSpec(charCount: nil, fragments: fragments))
+            } else {
+                bodyArea(for: detail)
+            }
             Divider()
                 .padding(.vertical, 8)
-            DetailMetadataView(detail: detail)
+            DetailMetadataView(detail: detail, hidden: hidesMetadata)
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 10)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     }
 
-    /// The body routes ONLY through `detailDisplay` (the one mask gate); a masked body
-    /// gets the lock + caption, never `detail.body` directly.
+    var hidesMetadata: Bool {
+        guard let detail, let row, row.id == detail.id, !isMaskedForRecording, !row.isProtected else { return true }
+        if case .masked = detail.body { return true }
+        return false
+    }
+
     @ViewBuilder private func bodyArea(for detail: ItemDetail) -> some View {
         switch detailDisplay(for: detail, isMasked: isMaskedForRecording, revealedText: revealedText,
                              fragments: fragments) {
@@ -70,6 +84,7 @@ struct DetailPaneView: View {
             maskedBody(spec: spec)
         case .text(let text):
             textBody(text)
+                .accessibilityHidden(hidesMetadata)
         case .image:
             imageBody(for: detail)
         case .unreadable:
@@ -108,7 +123,7 @@ struct DetailPaneView: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 6) {
                 Image(systemName: "lock.fill")
-                Text("Hidden (credential)")
+                Text("Content hidden")
                     .font(.system(size: 12, weight: .medium))
             }
             .foregroundStyle(.secondary)
@@ -117,12 +132,19 @@ struct DetailPaneView: View {
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
+    var allowsTextSelection: Bool { !hidesMetadata && revealedText == nil }
+
     private func textBody(_ text: String) -> some View {
         ScrollView {
-            Text(text)
+            let value = Text(text)
                 .font(.system(size: 13))
-                .textSelection(.enabled)
                 .frame(maxWidth: .infinity, alignment: .leading)
+            if allowsTextSelection {
+                value.textSelection(.enabled)
+            } else {
+                // AppKit's selection Copy cannot attach the protected pasteboard markers.
+                value.textSelection(.disabled)
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }
@@ -133,15 +155,14 @@ struct DetailPaneView: View {
 /// inside the type-checker budget (ui-01's lesson).
 private struct DetailMetadataView: View {
     let detail: ItemDetail
+    let hidden: Bool
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            Text(byteSizeLine)
-            if !formatLine.isEmpty {
-                Text(formatLine)
-            }
-            if let source = sourceLine {
-                Text(source)
+            if !hidden {
+                Text("\(byteSizeLine) across formats")
+                if !formatLine.isEmpty { Text(formatLine) }
+                if let source = sourceLine { Text(source) }
             }
             Text(capturedLine)
             if let expiresAt = detail.expiresAt {

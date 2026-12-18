@@ -36,6 +36,7 @@ public struct SettingsFallbackReport: Equatable, Sendable {
     }
 
     private static let securityRelevantPrefixes: Set<String> = [
+        "maxItems", "maxImageBytes", "maxInlineTextBytes", "pollingIdleHz", "pollingBoostHz", "pollingBoostSeconds",
         "requireTouchIDOnOpen", "requireTouchIDForCredentials", "maskWhileRecording",
         "idleLockSeconds", "categoryTTLs", "deniedBundleIDs", "captureClipboardImages",
         "screenshotAutoCaptureEnabled", "suppressedNotices", "secretMaskStyle",

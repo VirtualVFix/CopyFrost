@@ -250,4 +250,45 @@ final class HistoryQueryIndexableEntriesTests: ClipStoreTestCase {
         try await store.insert(item)
         return item.id
     }
+
+    func testLiveIndexRechecksCommittedTextAndLateOCR() async throws {
+        let index = SearchIndex(query: query)
+        await index.rebuildIfNeeded { [] }
+        let plain = try await insertTextItem("retained notebook")
+        await index.add(id: plain, text: "discarded sibling")
+        let retained = await index.matchingIDs(for: "notebook")
+        let discarded = await index.matchingIDs(for: "discarded")
+        XCTAssertEqual(retained, [plain])
+        XCTAssertEqual(discarded, [])
+
+        let image = try await insertImageItem()
+        let attached = try await store.attachOCRText(itemID: image, text: "synthetic receipt")
+        XCTAssertTrue(attached)
+        _ = try await store.reclassifyAsCredential(id: image)
+        await index.add(id: image, text: "synthetic receipt")
+        let late = await index.matchingIDs(for: "receipt")
+        XCTAssertEqual(late, [])
+        try await store.delete(id: plain)
+        let deleted = await index.matchingIDs(for: "notebook")
+        XCTAssertEqual(deleted, [])
+    }
+
+    func testPanelPagesAll5000ItemsAndFindsOldestPastPins() async throws {
+        let oldest = try await insertTextItem("orchard", capturedAt: now, expiresAt: now.addingTimeInterval(30))
+        for index in 1..<5000 {
+            try await insertTextItem("volume \(index)", capturedAt: now.addingTimeInterval(Double(index)), pinned: index <= 600)
+        }
+        let first = try await query.panelPage(now: now)
+        XCTAssertEqual(first.total, 5000)
+        XCTAssertEqual(first.rows.count, 500)
+        XCTAssertTrue(first.rows.allSatisfy(\.pinned))
+        XCTAssertEqual(first.nextExpiry, now.addingTimeInterval(30))
+        let last = try await query.panelPage(offset: 4500, now: now)
+        XCTAssertEqual(last.rows.count, 500)
+        XCTAssertEqual(last.rows.last?.id, oldest)
+        let match = try await query.panelPage(needle: "orchard", contentIDs: [oldest], now: now)
+        XCTAssertEqual(match.rows.map(\.id), [oldest])
+        let expired = try await query.panelPage(needle: "orchard", contentIDs: [oldest], now: now.addingTimeInterval(31))
+        XCTAssertEqual(expired.total, 0)
+    }
 }

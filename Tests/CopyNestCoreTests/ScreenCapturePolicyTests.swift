@@ -10,6 +10,7 @@ import XCTest
 /// resolver is tested directly: off unless explicitly enabled, and enabled by any
 /// of the three documented mechanisms.
 final class ScreenCapturePolicyTests: XCTestCase {
+    #if DEBUG
     func testDefaultIsProtected() {
         let allowed = ScreenCapturePolicy.resolve(arguments: [], environment: [:], userDefaultsFlag: false)
         XCTAssertFalse(allowed, "protected windows must not be capturable unless explicitly opted in")
@@ -50,4 +51,9 @@ final class ScreenCapturePolicyTests: XCTestCase {
             XCTAssertFalse(allowed, "\(value) must not enable capture")
         }
     }
+    #else
+    func testReleaseDisablesScreenCaptureOverrides() {
+        XCTAssertFalse(ScreenCapturePolicy.allowsCaptureOfProtectedWindows)
+    }
+    #endif
 }

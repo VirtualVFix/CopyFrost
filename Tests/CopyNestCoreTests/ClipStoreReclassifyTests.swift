@@ -344,10 +344,23 @@ final class ClipStoreReclassifyTests: ClipStoreTestCase {
         _ = try await store.reclassifyAsCredential(id: id, style: .showTail, now: now)
 
         let charCount = try await rawCharCount(for: id)
-        let mask = try await rawMaskColumns(for: id)
+        let mask = try await storedMaskFragments(for: id)
         XCTAssertEqual(charCount, .some(.some(16)))
         XCTAssertEqual(mask.head, "1234")
         XCTAssertEqual(mask.tail, "3456")
+    }
+
+    func testMoveToSecureSealsBothFragmentsBeforeWriting() async throws {
+        let id = try await insertTextItem("abcd12345678wxyz")
+        let changed = try await store.reclassifyAsCredential(id: id, style: .showEnds, now: now)
+        XCTAssertTrue(changed)
+        let raw = try await rawMaskColumns(for: id)
+        XCTAssertNotEqual(try XCTUnwrap(raw.head), "abcd")
+        XCTAssertNotEqual(try XCTUnwrap(raw.tail), "wxyz")
+        let visible = try await query.recent(now: now)
+        XCTAssertEqual(visible.first?.maskHead, "abcd")
+        XCTAssertEqual(visible.first?.maskTail, "wxyz")
+        XCTAssertEqual(visible.first?.preview, "")
     }
 
     // 17. Reclassify with `.hideAll` (the default parameter) leaves mask_head/mask_tail NULL --
@@ -358,7 +371,7 @@ final class ClipStoreReclassifyTests: ClipStoreTestCase {
         _ = try await store.reclassifyAsCredential(id: id, now: now) // style defaults to .hideAll
 
         let charCount = try await rawCharCount(for: id)
-        let mask = try await rawMaskColumns(for: id)
+        let mask = try await storedMaskFragments(for: id)
         XCTAssertEqual(charCount, .some(.some(16)), "char_count still backfills regardless of style")
         XCTAssertNil(mask.head)
         XCTAssertNil(mask.tail)
@@ -387,7 +400,7 @@ final class ClipStoreReclassifyTests: ClipStoreTestCase {
         _ = try await store.reclassifyAsCredential(id: item.id, style: .showEnds, now: now)
 
         let charCount = try await rawCharCount(for: item.id)
-        let mask = try await rawMaskColumns(for: item.id)
+        let mask = try await storedMaskFragments(for: item.id)
         XCTAssertEqual(charCount, .some(.some(999)), "an existing char_count is never recomputed")
         XCTAssertEqual(mask.head, "ZZZZ", "an existing mask_head is never overwritten")
         XCTAssertNil(mask.tail, "an existing NULL mask_tail is not backfilled once char_count is already set")
@@ -412,7 +425,7 @@ final class ClipStoreReclassifyTests: ClipStoreTestCase {
         _ = try await store.reclassifyAsCredential(id: item.id, style: .showHead, now: now)
 
         let charCount = try await rawCharCount(for: item.id)
-        let mask = try await rawMaskColumns(for: item.id)
+        let mask = try await storedMaskFragments(for: item.id)
         XCTAssertEqual(charCount, .some(.some(42)), "an existing char_count is left alone even though this call decrypted")
         XCTAssertEqual(mask.head, "1234", "the mask columns backfill from the SAME decrypt")
     }
@@ -440,7 +453,7 @@ final class ClipStoreReclassifyTests: ClipStoreTestCase {
         let changed = try await store.reclassifyAsCredential(id: id, style: .showTail, now: now)
 
         XCTAssertTrue(changed, "an image row is still eligible to move to secure")
-        let mask = try await rawMaskColumns(for: id)
+        let mask = try await storedMaskFragments(for: id)
         XCTAssertNil(mask.head)
         XCTAssertNil(mask.tail)
     }

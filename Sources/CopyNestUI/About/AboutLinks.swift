@@ -5,11 +5,7 @@
 
 import Foundation
 
-/// External destinations for the About window's Website / Source buttons. NSWorkspace.open hands
-/// these to the default browser; the app itself makes no network request. Placeholders until the
-/// real public repo/site is confirmed.
 public enum AboutLinks {
-    // TODO(ship): confirm or replace with the real public site/repo before release.
-    public static let website = URL(string: "https://copynest.ai")!
-    public static let sourceRepo = URL(string: "https://github.com/copynest/CopyNest")!
+    public static let website = URL(string: "https://github.com/VirtualVFix/CopyNest#readme")!
+    public static let sourceRepo = URL(string: "https://github.com/VirtualVFix/CopyNest")!
 }

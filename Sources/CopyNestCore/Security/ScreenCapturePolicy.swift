@@ -5,18 +5,13 @@
 
 import Foundation
 
-/// Decides whether capture-protected windows (the history panel, and any future
-/// window holding clipboard contents) may appear in screenshots and recordings.
-///
-/// Release always excludes them (§6.5) and no flag can change that. Debug builds
-/// only get an off-by-default opt-in so UI automation can screenshot the panel;
-/// without it the panel is invisible to `screencapture` and you must read the
-/// accessibility tree. Enable via any of the constants below (launch flag, env
-/// var, or `defaults write ai.copynest.CopyNest <userDefaultsKey> -bool YES`).
+/// Requests restrictive AppKit window sharing. Some recording APIs ignore that hint.
 public enum ScreenCapturePolicy {
+    #if DEBUG
     public static let userDefaultsKey = "CopyNestDebugAllowScreenCapture"
     public static let environmentKey = "COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE"
     public static let launchFlag = "--debug-allow-screen-capture"
+    #endif
 
     public static var allowsCaptureOfProtectedWindows: Bool {
         #if DEBUG
@@ -26,12 +21,11 @@ public enum ScreenCapturePolicy {
             userDefaultsFlag: UserDefaults.standard.bool(forKey: userDefaultsKey)
         )
         #else
-        return false  // release: protection is unconditional, no escape hatch
+        return false
         #endif
     }
 
-    /// Pure resolver, separate from `ProcessInfo`/`UserDefaults` so it unit-tests
-    /// deterministically regardless of how the test process launched.
+    #if DEBUG
     static func resolve(arguments: [String], environment: [String: String], userDefaultsFlag: Bool) -> Bool {
         if userDefaultsFlag { return true }
         if arguments.contains(launchFlag) { return true }
@@ -42,4 +36,5 @@ public enum ScreenCapturePolicy {
     private static func isTruthy(_ value: String) -> Bool {
         ["1", "yes", "true", "y", "on"].contains(value.lowercased())
     }
+    #endif
 }

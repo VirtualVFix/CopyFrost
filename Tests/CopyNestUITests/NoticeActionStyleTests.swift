@@ -36,29 +36,17 @@ final class NoticeActionStyleTests: XCTestCase {
         XCTAssertEqual(noticeActionStyle(for: .cancel), .deemphasized)
     }
 
-    // 5. The truncation decision: a compact surface truncates (and shows the tooltip); the popover
-    // card renders the full label. This is the exact property `NoticeActionButtons.label(for:)` now
-    // calls, so a future flip of either case is caught here.
-    func testCompactDensityTruncates() {
-        XCTAssertTrue(NoticeSurfaceDensity.compact.truncatesLabels, "compact truncates")
-        XCTAssertFalse(NoticeSurfaceDensity.popover.truncatesLabels, "the popover shows full labels")
-    }
-
-    // 5b. The density actually threaded into the views routes to the same truncation decision the
-    // render path applies, and the per-surface defaults preserve behavior: the panel banner stays
-    // compact (truncating) while the popover card stays full. Pins the wiring, not just the enum.
-    @MainActor func testViewDensityRoutesToTruncationDecision() {
+    @MainActor func testActionLabelsStayReadableAtBothDensities() {
         let notice = UserNotice.oversizedImage(limitBytes: 10 * 1024 * 1024)
         let noop: (NoticeAction, UserNotice) -> Void = { _, _ in }
 
         let compactButtons = NoticeActionButtons(notice: notice, density: .compact, onAction: noop)
-        XCTAssertTrue(compactButtons.density.truncatesLabels, "compact buttons truncate")
+        XCTAssertFalse(compactButtons.density.truncatesLabels)
         let popoverButtons = NoticeActionButtons(notice: notice, density: .popover, onAction: noop)
         XCTAssertFalse(popoverButtons.density.truncatesLabels, "popover buttons show full labels")
 
-        // Defaults: the slim panel banner truncates; the popover card / inbox entry does not.
         let banner = NoticeBanner(notice: notice, onAction: noop)
-        XCTAssertTrue(banner.density.truncatesLabels, "the panel banner defaults to compact")
+        XCTAssertEqual(banner.density, .compact)
         let card = UserNoticeView(notice: notice, onAction: noop)
         XCTAssertFalse(card.density.truncatesLabels, "the popover card defaults to full labels")
     }

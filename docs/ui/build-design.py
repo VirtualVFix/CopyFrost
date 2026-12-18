@@ -1247,7 +1247,7 @@ about_window = '''<div class="win" style="width:380px">
       <button class="btn plain"><svg class="icon-sm"><use href="#i-sync"/></svg> Check for Updates…</button>
       <button class="btn plain">Acknowledgements</button>
     </div>
-    <div class="about-copy">© 2026 CopyNest · GNU GPL v3</div>
+    <div class="about-copy">© 2026 CopyNest · GNU GPL v3 or later</div>
   </div>
 </div>'''
 
@@ -1255,7 +1255,7 @@ ack_window = '''<div class="win" style="width:360px">
   <div class="win-bar"><div class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></div><div class="win-title">Acknowledgements</div></div>
   <div class="s-content" style="padding:18px 20px">
     <h2 style="font-size:16px;margin-bottom:4px">Open-source components</h2>
-    <div class="sub">CopyNest is GPL v3. These libraries ship inside it.</div>
+    <div class="sub">CopyNest uses the GNU GPL v3 or later. Bundled libraries retain their own licenses.</div>
     <div class="group">
       <div class="frow"><svg class="icon"><use href="#i-doc"/></svg><div class="lab">GRDB.swift<span class="hint">encrypted SQLite history store</span></div><div class="spacer"></div><span class="secondary">MIT</span></div>
       <div class="frow"><svg class="icon"><use href="#i-keyboard"/></svg><div class="lab">KeyboardShortcuts<span class="hint">global ⌥⌘V hotkey</span></div><div class="spacer"></div><span class="secondary">MIT</span></div>
@@ -1272,12 +1272,12 @@ B.append('<section class="surface" id="s14">'
              "Nothing to set. Buttons link out to the site, source, and license, and into What&rsquo;s New (#13) and the update check.")
          + '<p class="mockcap">A standard macOS About panel, tuned to the security story. The name spells out the promise; the lock line states the model in one breath.</p>'
          + about_window
-         + '<div class="sublabel">Acknowledgements sheet · GPL + bundled licenses</div>'
+         + '<div class="sublabel">Acknowledgements sheet · GNU GPL v3 or later + bundled licenses</div>'
          + ack_window
          + spec([
              'A compact, centered About panel: app icon, name, <b>version + build</b> (from <code>CFBundleShortVersionString</code> / <code>CFBundleVersion</code>), tagline, the name acronym, a one-line security statement, and the copyright + license.',
-             'Buttons: <b>Website</b>, <b>Source</b> (the GPL repo), <b>License</b> (the GPL v3 text), <b>What&rsquo;s New</b> (opens #13), <b>Check for Updates…</b>, and <b>Acknowledgements</b> (the third-party license sheet).',
-             '<b>Acknowledgements</b> lists the SPM dependencies (GRDB, KeyboardShortcuts) with their licenses; full texts bundled for GPL compliance.',
+             'Buttons: <b>Website</b>, <b>Source</b> (the source repo), <b>License</b> (the GNU GPL v3 or later text), <b>What&rsquo;s New</b> (opens #13), <b>Check for Updates…</b>, and <b>Acknowledgements</b> (the third-party license sheet).',
+             '<b>Acknowledgements</b> lists the SPM dependencies (GRDB, KeyboardShortcuts) with their licenses; full texts bundled for License compliance.',
              'Replaces the default <code>orderFrontStandardAboutPanel</code> with a custom SwiftUI window so the layout and security line match the rest of the app.',
          ], 'new <code>About/AboutView.swift</code> + <code>About/Acknowledgements.swift</code>; opened from <code>MenuBar/MenuBarController.swift</code> (the existing About item) and the app menu.')
          + '</section>')

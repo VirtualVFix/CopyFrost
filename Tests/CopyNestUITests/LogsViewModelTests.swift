@@ -323,6 +323,17 @@ final class LogsViewModelTests: XCTestCase {
 
     // MARK: - 16. Clear empties the timeline (store-backed)
 
+    func testClearReportsFailureWhenPreviousEntriesRemain() async {
+        let entry = appEntry(message: "Synthetic activity")
+        let vm = makeVM(store: StubLogReading(entries: [entry]))
+        vm.onAppear()
+        await vm.loadTask?.value
+        vm.clear()
+        await vm.loadTask?.value
+        XCTAssertTrue(vm.clearFailed)
+        XCTAssertEqual(vm.entries, [entry])
+    }
+
     func testClearEmptiesTheTimeline() async throws {
         let log = try makeStore()
         await log.append(appEntry(message: "a", at: 0))
@@ -336,6 +347,7 @@ final class LogsViewModelTests: XCTestCase {
         await vm.loadTask?.value
         XCTAssertTrue(vm.entries.isEmpty, "clear() empties the feed and adds no 'cleared' row")
         XCTAssertTrue(vm.timeline.isEmpty)
+        XCTAssertFalse(vm.clearFailed)
     }
 
     // MARK: - 17. Export is metadata-only JSON (release blocker)

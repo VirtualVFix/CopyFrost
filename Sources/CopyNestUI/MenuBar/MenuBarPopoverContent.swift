@@ -12,27 +12,56 @@ import CopyNestCore
 /// the live recording-mask flag, and the menu-bar state. The popover decrypts NOTHING; it
 /// only renders this value and sends actions up through onAction.
 struct MenuBarPopoverModel: Equatable {
-    // Newest first, capped at AppSettings.menuRecentItemCount (0...25). Empty = hide the block.
-    var recentClips: [HistoryRow] = []
-    var isMaskedForRecording: Bool = false
-    // feature-17 R7: the popover now follows the SAME mask rules as the panel (fragments are row
-    // metadata, compatible with the popover's zero-decrypt posture). Conservative-by-default, fed
-    // from `self.settings` on every refresh, same as `screenshotCaptureEnabled`.
-    var secretMaskStyle: SecretMaskStyle = .hideAll
-    var paused: Bool = false
-    // The master "screenshot/image capture is on" state for the popover switch (bug G): fed as
-    // `captureClipboardImages || screenshotAutoCaptureEnabled` on every popover open (refreshMenuBarCount
-    // -> updateState), so the switch reflects whether ANY screenshot capture is active, not a stale value.
-    var screenshotCaptureEnabled: Bool = false
-    var isLocked: Bool = false
-    var itemCount: Int = 0
-    var cloudStatusText: String = "Synced"  // stub today (feature-12 not built)
-    var updateAvailable: Bool = false       // ui-10: there are notes the user hasn't seen
-    // ui-18: the popover renders the Inbox slice (Active ∪ Snoozed ∪ Closed-this-session), the
-    // session home a clicked/snoozed/closed notice persists in. `focusedNoticeID` is the
-    // click->popover scroll/highlight target. Replaces ui-12's single `notice`.
-    var inbox: [NoticeEntry] = []
-    var focusedNoticeID: String? = nil
+    var recentClips: [HistoryRow]
+    let isMaskedForRecording: Bool
+    let secretMaskStyle: SecretMaskStyle
+    let paused: Bool
+    let captureEnabled: Bool
+    let captureClipboardImages: Bool
+    let screenshotAutoCaptureEnabled: Bool
+    let watchedFolderCount: Int
+    let isLocked: Bool
+    let itemCount: Int
+    let updateAvailable: Bool
+    let inbox: [NoticeEntry]
+    var focusedNoticeID: String?
+
+    init(
+        recentClips: [HistoryRow] = [], isMaskedForRecording: Bool = false,
+        secretMaskStyle: SecretMaskStyle = .hideAll, paused: Bool = false,
+        captureEnabled: Bool = true, captureClipboardImages: Bool = false,
+        screenshotAutoCaptureEnabled: Bool = false, watchedFolderCount: Int = 0,
+        isLocked: Bool = false, itemCount: Int = 0, updateAvailable: Bool = false,
+        inbox: [NoticeEntry] = [], focusedNoticeID: String? = nil
+    ) {
+        self.recentClips = isLocked ? [] : recentClips
+        self.isMaskedForRecording = isMaskedForRecording
+        self.secretMaskStyle = secretMaskStyle
+        self.paused = paused
+        self.captureEnabled = captureEnabled
+        self.captureClipboardImages = captureClipboardImages
+        self.screenshotAutoCaptureEnabled = screenshotAutoCaptureEnabled
+        self.watchedFolderCount = watchedFolderCount
+        self.isLocked = isLocked
+        self.itemCount = itemCount
+        self.updateAvailable = updateAvailable
+        self.inbox = inbox.filter { $0.state != .closed }
+        self.focusedNoticeID = focusedNoticeID
+    }
+
+    var captureAction: MenuBarController.Action { captureEnabled ? .togglePause : .enableCapture }
+    var captureTitle: String { captureEnabled ? (paused ? "Resume" : "Pause") : "Enable capture" }
+    var screenshotCaptureEnabled: Bool { captureClipboardImages || screenshotAutoCaptureEnabled }
+
+    var imageSettingsSummary: String {
+        let images = captureClipboardImages ? "on" : "off"
+        let folders = screenshotAutoCaptureEnabled ? (watchedFolderCount == 0 ? "on (no folders)" : "on") : "off"
+        return "Clipboard images \(images) · Folder watch \(folders)"
+    }
+}
+
+func itemCountLabel(_ count: Int) -> String {
+    count == 1 ? "1 item" : "\(count) items"
 }
 
 struct MenuBarPopoverContent: View {
@@ -84,17 +113,23 @@ struct MenuBarPopoverContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 8) {
-            // ui-18: the notice Inbox sits at the top so a red/amber badge is explained the moment
-            // the user opens the popover. One card per inbox entry (snoozed/closed styled
-            // distinctly by UserNoticeView), scrolled to the focused notice on a click->popover.
-            // Metadata only, no clipboard content. Entries are already inside the popover, so their
-            // body tap is inert (onOpen defaults to nil).
-            if !model.inbox.isEmpty {
+            if !model.inbox.isEmpty || Self.recentBlockState(for: model) != .hidden {
                 ScrollViewReader { proxy in
-                    VStack(alignment: .leading, spacing: 8) {
-                        ForEach(model.inbox) { entry in
-                            UserNoticeView(notice: entry.notice, state: entry.state, onAction: onNoticeAction)
-                                .id(entry.id)
+                    BoundedScrollView(maximumHeight: 280) {
+                        VStack(alignment: .leading, spacing: 8) {
+                            ForEach(model.inbox) { entry in
+                                UserNoticeView(notice: entry.notice, state: entry.state, onAction: onNoticeAction)
+                                    .id(entry.id)
+                                if entry.id != model.inbox.last?.id || Self.recentBlockState(for: model) != .hidden {
+                                    Divider()
+                                }
+                            }
+                            switch Self.recentBlockState(for: model) {
+                            case .hidden: EmptyView()
+                            case .locked: lockedPlaceholderRow
+                            case .clips(let rows):
+                                ForEach(rows) { row in recentClipRow(row) }
+                            }
                         }
                     }
                     .onAppear {
@@ -103,32 +138,17 @@ struct MenuBarPopoverContent: View {
                 }
                 Divider()
             }
-            switch Self.recentBlockState(for: model) {
-            case .hidden:
-                EmptyView()
-            case .locked:
-                lockedPlaceholderRow          // fix-10: one row, never N -- locked wins over clips
-                Divider()
-            case .clips(let rows):
-                ForEach(rows) { row in
-                    recentClipRow(row)        // masked via maskedDisplay; click the row to paste it
-                }
-                Divider()
+            if !model.captureEnabled {
+                Text("Enable capture to save new copies in history.")
+                    .font(.callout)
             }
-            quickRow                        // Pause · Lock · Settings (only here)
-            screenshotCaptureRow            // ui-16: the folder-watch screenshot switch, one set with the quick row
+            quickRow
+            if model.captureEnabled { screenshotCaptureRow }
             Divider()
-            Text("CopyNest · \(model.itemCount) items")
+            Text("CopyNest · \(itemCountLabel(model.itemCount))")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             commandRow("Open history…", systemImage: "clock", action: .openHistory)
             Divider()
-            // iCloud line: cosmetic stub. feature-12 (CloudKit) is blocked; this renders
-            // the VM's `cloudStatusText` ("Synced").
-            Text("iCloud Sync: \(model.cloudStatusText)")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-            // "What's New" is shown ONLY when there are unseen notes (ui-07 hidden-not-disabled,
-            // now driven by ui-10's real flag instead of a hard-coded omission). It opens the
-            // What's New window and clears once viewed.
             if model.updateAvailable {
                 commandRow("What's New", systemImage: "sparkles", action: .whatsNew)
             }
@@ -136,7 +156,7 @@ struct MenuBarPopoverContent: View {
             commandRow("Quit", systemImage: "power", action: .quit)
         }
         .padding(12)
-        .frame(width: 300)
+        .frame(width: 340)
     }
 
     /// fix-10 (Decision 4): the ONE row a locked popover shows instead of clips. It carries no
@@ -172,6 +192,9 @@ struct MenuBarPopoverContent: View {
             .contentShape(Rectangle())   // the whole row is the click target, not just the text
         }
         .buttonStyle(.plain)
+        .disabled(row.unreadable)
+        .accessibilityLabel(clipAccessibilityLabel(row, masked: model.isMaskedForRecording))
+        .accessibilityHint("Paste this item")
     }
 
     @ViewBuilder private func clipPreview(_ row: HistoryRow) -> some View {
@@ -216,8 +239,9 @@ struct MenuBarPopoverContent: View {
     private var quickRow: some View {
         let lockControl = Self.lockControlSpec(for: model)
         return HStack(spacing: 8) {
-            quickButton(model.paused ? "Resume" : "Pause",
-                        systemImage: model.paused ? "play.fill" : "pause.fill", action: .togglePause)
+            quickButton(model.captureTitle,
+                        systemImage: !model.captureEnabled || model.paused ? "play.fill" : "pause.fill",
+                        action: model.captureAction)
             quickButton(lockControl.title, systemImage: lockControl.systemImage, action: lockControl.action)
             quickButton("Settings", systemImage: "gearshape.fill", action: .openSettings)
         }
@@ -227,7 +251,7 @@ struct MenuBarPopoverContent: View {
         Button { onAction(action) } label: {
             VStack(spacing: 5) {
                 Image(systemName: systemImage).font(.system(size: 15))
-                Text(title).font(.system(size: 11))
+                Text(title).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)   // each button shares the width equally (the design's flex:1)
             .padding(.vertical, 9)        // the extra height (icon-over-label column)
@@ -235,34 +259,27 @@ struct MenuBarPopoverContent: View {
         .buttonStyle(.bordered)
     }
 
-    /// The master "capture screenshots & images" switch (bug G): turning it OFF stops screen capture
-    /// entirely (clipboard images AND folder-watch), not just the folder path. A labeled macOS
-    /// `.switch` per the design (icon + label on the left, switch on the right when full-width); the
-    /// default green-on is the standard macOS switch color.
     private var screenshotCaptureRow: some View {
-        Toggle(isOn: screenshotCaptureBinding) {
-            Label("Capture screenshots", systemImage: "camera.viewfinder")
-                .font(.system(size: 12))
-                // The .switch style only shoves the control to the trailing edge when the LABEL
-                // claims the width. Expanding the label (not the Toggle) is what right-aligns the
-                // switch box while the icon+text stay leading, the macOS settings-row layout.
-                .frame(maxWidth: .infinity, alignment: .leading)
+        VStack(alignment: .leading, spacing: 4) {
+            Toggle("Image capture", isOn: screenshotCaptureBinding)
+                .toggleStyle(.switch)
+            Text(model.imageSettingsSummary)
+            Text(model.screenshotCaptureEnabled
+                 ? "Turning off disables both image sources."
+                 : "Turning on enables clipboard images only.")
+                .foregroundStyle(.secondary)
         }
-        .toggleStyle(.switch)
+        .font(.caption)
+        .fixedSize(horizontal: false, vertical: true)
     }
 
-    /// The switch's value. Get reads the live model (rebuilt per popover open and on every live
-    /// re-feed); set routes the flip up through `onAction` so AppDelegate toggles the persisted
-    /// capture settings via the same `update(settings:)` path (persist + watcher/coordinator re-feed
-    /// + one settings log line per changed field, so clearing both gates at once logs two lines). The
-    /// new bool is ignored: AppDelegate flips the persisted master and then re-feeds the open popover
-    /// (`refreshMenuBarCount`), which rebuilds this content with the fresh state, so the switch can't
-    /// drift even though the popover stays open. The popover never writes the setting itself. Exposed
-    /// for the model test (the SwiftUI body is review-verified).
     var screenshotCaptureBinding: Binding<Bool> {
         Binding(
             get: { model.screenshotCaptureEnabled },
-            set: { _ in onAction(.toggleScreenshotCapture) }
+            set: { enabled in
+                guard model.captureEnabled, enabled != model.screenshotCaptureEnabled else { return }
+                onAction(.toggleScreenshotCapture)
+            }
         )
     }
 

@@ -31,17 +31,17 @@ public struct WhatsNewView: View {
                 Text("What's New").font(.title).bold()
                 Text(versionLine).font(.callout).foregroundStyle(.secondary)
             }
-            if !entry.features.isEmpty {
-                section("New features", items: entry.features, icon: "sparkles")
+            ScrollView {
+                VStack(alignment: .leading, spacing: 16) {
+                    if !entry.features.isEmpty {
+                        section("New features", items: entry.features, icon: "sparkles")
+                    }
+                    if !entry.fixes.isEmpty {
+                        section("Fixes & improvements", items: entry.fixes, icon: "wrench.and.screwdriver")
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
             }
-            if !entry.fixes.isEmpty {
-                section("Fixes & improvements", items: entry.fixes, icon: "wrench.and.screwdriver")
-            }
-            Spacer(minLength: 0)
-            // The checkbox is opt-OUT: ticking it turns the auto-popup OFF. It binds to the
-            // INVERSE of showUpdateNotesOnLaunch; AppDelegate.showWhatsNew() passes the binding
-            // already inverted, so this view stays a dumb renderer and the Settings checkbox
-            // and this one can never disagree.
             Toggle("Never show update notes again", isOn: $suppressAutoPopup)
                 .toggleStyle(.checkbox)
                 .font(.callout)
@@ -66,6 +66,7 @@ public struct WhatsNewView: View {
             Text(title).font(.headline)
             ForEach(items, id: \.self) { item in
                 Label(item, systemImage: icon).font(.callout)
+                    .fixedSize(horizontal: false, vertical: true)
             }
         }
     }

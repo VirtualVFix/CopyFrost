@@ -7,7 +7,7 @@ import Foundation
 
 /// Pure, content-free builders for the app-action log lines. Centralized so the no-content
 /// invariant is unit-testable without a live store or app: a capture/paste/copy line is built ONLY
-/// from shape metadata (source/target app name, PrimaryType, byte size, filenames), never from the
+/// from shape metadata (source/target app name, PrimaryType, ordinary byte size), never from the
 /// payload, preview, plaintext, or image bytes. The capture/paste/security call sites call these;
 /// LogStore reuses `formatBytes` for the notice mapping.
 public enum LogMessage {
@@ -18,26 +18,23 @@ public enum LogMessage {
 
     // MARK: Capture (the stored line)
 
-    /// The success line for a committed capture. Built from the item's SHAPE fields only: never the
-    /// `text` local, a `ContentRef` payload, or the image bytes. A credential's byte size is a
-    /// length (metadata, the same shape the history list shows), never the token.
     public static func stored(item: ClipItem, sourceAppName: String?) -> String {
         let app = sourceAppName ?? "an app"
+        if HistoryQuery.shouldMaskPreview(primaryType: item.primaryType,
+                                          redacted: item.redacted, labels: item.classifierLabels) {
+            return "Captured a protected item"
+        }
         switch item.primaryType {
         case .image:
             return "Captured image from \(app) · \(formatBytes(item.byteSize)) · \(imageExtension(for: item))"
         case .file:
-            return "Copied file from \(app) · \(item.fileName ?? "file")"
+            return "Copied file from \(app)"
         default:
             return "Copied \(item.byteSize) bytes from \(app) · \(item.primaryType.rawValue)"
         }
     }
 
     private static func imageExtension(for item: ClipItem) -> String {
-        if let name = item.fileName {
-            let ext = (name as NSString).pathExtension.lowercased()
-            if !ext.isEmpty { return ext }
-        }
         let imageUTI = item.contentRefs.first { PasteboardUTI.isImage($0.uti) }?.uti
         return imageUTI.flatMap(PasteboardUTI.fileExtension(forUTI:)) ?? "image"
     }

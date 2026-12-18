@@ -29,7 +29,10 @@ public enum AboutCopy {
         var result = AttributedString()
         for (text, isBold) in runs {
             var run = AttributedString(text)
-            if isBold { run.inlinePresentationIntent = .stronglyEmphasized }
+            if isBold {
+                run.inlinePresentationIntent = .stronglyEmphasized
+                run.foregroundColor = Color.accentColor
+            }
             result.append(run)
         }
         return result

@@ -40,7 +40,19 @@ public actor SearchIndex: SearchIndexing {
     /// Non-nil = the live in-memory database holding the one FTS5 table.
     private var dbQueue: DatabaseQueue?
 
-    public init() {}
+    private enum Mutation {
+        case upsert(String)
+        case remove
+    }
+
+    private let query: HistoryQuery?
+    private var generation = UUID()
+    private var pending: [UUID: Mutation]?
+    private var validating: [UUID: UUID] = [:]
+
+    public init(query: HistoryQuery? = nil) {
+        self.query = query
+    }
 
     private static func makeQueue() throws -> DatabaseQueue {
         var config = Configuration()
@@ -63,63 +75,111 @@ public actor SearchIndex: SearchIndexing {
         return queue
     }
 
-    /// Builds the index once. No-op while a live queue exists, so the panel-open
-    /// caller is cheap; after wipe() (lock) or degrade() the next call rebuilds.
-    /// The fresh queue is assigned BEFORE the entries fetch suspends, so a capture
-    /// that interleaves lands its add() in the live queue; the delete-then-insert
-    /// upsert makes the overlap with the batch idempotent.
+    /// Keep the snapshot private until every mutation that arrived during a suspension is applied.
     public func rebuildIfNeeded(entries: @Sendable () async throws -> [SearchIndexEntry]) async {
-        guard dbQueue == nil else { return }
+        guard dbQueue == nil, pending == nil else { return }
+        let current = generation
+        pending = [:]
         do {
-            let queue = try Self.makeQueue()
-            dbQueue = queue
             let batch = try await entries()
+            guard current == generation else { return }
+            let queue = try Self.makeQueue()
             try await queue.write { db in
-                for entry in batch { try Self.upsert(db, id: entry.id, text: entry.text) }
+                // The queue is empty. Avoid scanning every preceding FTS row for each insert.
+                var seen: Set<UUID> = []
+                for entry in batch.reversed() where seen.insert(entry.id).inserted {
+                    try Self.insert(db, id: entry.id, text: entry.text)
+                }
+            }
+            while current == generation, let changes = pending {
+                if changes.isEmpty {
+                    pending = nil
+                    dbQueue = queue
+                    return
+                }
+                pending = [:]
+                try await queue.write { db in
+                    for (id, change) in changes {
+                        switch change {
+                        case .upsert(let text): try Self.upsert(db, id: id, text: text)
+                        case .remove: try Self.delete(db, id: id)
+                        }
+                    }
+                }
             }
         } catch {
-            degrade(error)
+            if current == generation { degrade(error) }
         }
     }
 
     public func add(id: UUID, text: String) async {
-        guard let dbQueue else { return } // not built: the next rebuild picks the row up
+        guard dbQueue != nil || pending != nil else { return }
+        let current = generation
         do {
-            try await dbQueue.write { db in try Self.upsert(db, id: id, text: text) }
+            let committed: String
+            if let query {
+                let token = UUID()
+                validating[id] = token
+                let entry = try await query.indexableEntry(for: id)
+                guard validating[id] == token else { return }
+                validating[id] = nil
+                guard let entry else {
+                    await remove(ids: [id])
+                    return
+                }
+                committed = entry.text
+            } else {
+                committed = text
+            }
+            guard let dbQueue else {
+                pending?[id] = .upsert(committed)
+                return
+            }
+            try await dbQueue.write { db in try Self.upsert(db, id: id, text: committed) }
         } catch {
-            degrade(error)
+            if current == generation { degrade(error) }
         }
     }
 
     public func remove(ids: [UUID]) async {
-        guard let dbQueue, !ids.isEmpty else { return }
+        guard !ids.isEmpty else { return }
+        for id in ids {
+            validating[id] = nil
+            pending?[id] = .remove
+        }
+        guard let dbQueue else { return }
+        let current = generation
         do {
-            let strings = ids.map(\.uuidString)
             try await dbQueue.write { db in
-                try db.execute(
-                    sql: "DELETE FROM clip_fts WHERE id IN (\(strings.map { _ in "?" }.joined(separator: ",")))",
-                    arguments: StatementArguments(strings)
-                )
+                for start in stride(from: 0, to: ids.count, by: 500) {
+                    let batch = ids[start..<min(start + 500, ids.count)].map(\.uuidString)
+                    let placeholders = batch.map { _ in "?" }.joined(separator: ",")
+                    try db.execute(sql: "DELETE FROM clip_fts WHERE id IN (\(placeholders))",
+                                   arguments: StatementArguments(batch))
+                }
             }
         } catch {
-            degrade(error)
+            if current == generation { degrade(error) }
         }
     }
 
     public func matchingIDs(for needle: String) async -> Set<UUID>? {
-        guard let dbQueue else { return nil }
-        guard let pattern = Self.matchPattern(for: needle) else { return nil }
+        guard let dbQueue, let pattern = Self.matchPattern(for: needle) else { return nil }
+        let current = generation
         do {
             let ids = try await dbQueue.read { db in
-                try String.fetchAll(
-                    db,
-                    sql: "SELECT id FROM clip_fts WHERE clip_fts MATCH ?",
-                    arguments: [pattern]
-                )
+                try String.fetchAll(db, sql: "SELECT id FROM clip_fts WHERE clip_fts MATCH ?", arguments: [pattern])
             }
-            return Set(ids.compactMap(UUID.init(uuidString:)))
+            guard current == generation else { return nil }
+            var matches = Set(ids.compactMap(UUID.init(uuidString:)))
+            if let query, !matches.isEmpty {
+                matches = try await query.eligibleIndexIDs(matches)
+            }
+            return current == generation ? matches : nil
+        } catch is CancellationError {
+            return nil
         } catch {
-            degrade(error)
+            if current == generation { degrade(error) }
             return nil
         }
     }
@@ -129,6 +189,9 @@ public actor SearchIndex: SearchIndexing {
     /// via rebuildIfNeeded on the next panel open (feature-05 will move that behind
     /// its auth gate).
     public func wipe() {
+        generation = UUID()
+        pending = nil
+        validating.removeAll()
         dbQueue = nil
     }
 
@@ -139,14 +202,22 @@ public actor SearchIndex: SearchIndexing {
     /// is user input and could itself be a secret being typed).
     private func degrade(_ error: Error) {
         Self.log.error("search index degraded: \(String(describing: type(of: error)), privacy: .public)")
-        dbQueue = nil
+        wipe()
+    }
+
+    private static func delete(_ db: Database, id: UUID) throws {
+        try db.execute(sql: "DELETE FROM clip_fts WHERE id = ?", arguments: [id.uuidString])
     }
 
     /// Delete-then-insert so re-adding an id is idempotent. The DELETE is a linear
     /// scan over the UNINDEXED column; fine for a few thousand in-memory rows. A
     /// rowid map is the upgrade if profiling ever cares.
     private static func upsert(_ db: Database, id: UUID, text: String) throws {
-        try db.execute(sql: "DELETE FROM clip_fts WHERE id = ?", arguments: [id.uuidString])
+        try delete(db, id: id)
+        try insert(db, id: id, text: text)
+    }
+
+    private static func insert(_ db: Database, id: UUID, text: String) throws {
         try db.execute(sql: "INSERT INTO clip_fts (text, id) VALUES (?, ?)", arguments: [text, id.uuidString])
     }
 

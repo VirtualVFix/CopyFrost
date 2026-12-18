@@ -27,6 +27,7 @@ import CryptoKit
 /// unwrap failure fails loud, never mints a new key over orphaned history.
 public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sendable {
     private let wrap: KeyWrapping
+    private let requiresExistingKey: Bool
     private let wrappedEngine: KeychainItemEngine
     private let rawEngine: KeychainItemEngine
     private let legacy: KeychainMasterKeyStore   // software-fallback store, same raw coordinates
@@ -35,7 +36,9 @@ public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sen
     /// (fix-20 audit MEDIUM 3): unguarded for a fake client, DEBUG-only precondition when a REAL
     /// `SystemKeychainItemClient` meets a production coordinate under XCTest.
     init(client: KeychainItemClient, wrap: KeyWrapping,
-         wrappedCoordinates: ItemCoordinates, rawCoordinates: ItemCoordinates) {
+         wrappedCoordinates: ItemCoordinates, rawCoordinates: ItemCoordinates,
+         requiresExistingKey: Bool = false) {
+        self.requiresExistingKey = requiresExistingKey
         #if DEBUG
         KeychainGuard.assertNotForbidden(client: client, coordinates: wrappedCoordinates)
         KeychainGuard.assertNotForbidden(client: client, coordinates: rawCoordinates)
@@ -43,7 +46,8 @@ public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sen
         self.wrap = wrap
         self.wrappedEngine = KeychainItemEngine(client: client, coordinates: wrappedCoordinates, role: "wrapped")
         self.rawEngine = KeychainItemEngine(client: client, coordinates: rawCoordinates, role: "raw")
-        self.legacy = KeychainMasterKeyStore(client: client, coordinates: rawCoordinates)
+        self.legacy = KeychainMasterKeyStore(client: client, coordinates: rawCoordinates,
+                                               requiresExistingKey: requiresExistingKey)
     }
 
     /// Production-shape convenience init (no defaulted service/account/legacy, fix-20 section E).
@@ -78,7 +82,7 @@ public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sen
         // silently orphaning all SE-wrapped history. No software fallback on this branch, deliberately.
         if let (record, keyID) = try mapped({ try wrapped.resolve() }) {
             let rawKey = try wrap.unwrap(record.value)
-            raw.cleanupAcrossBothDomains()
+            raw.cleanupMatching(KeyItemRecord(value: rawKey, generic: record.generic))
             return MasterKeyLoadReport(key: SymmetricKey(data: rawKey), keyID: keyID, provenance: .secureEnclave, events: events)
         }
         // Only the wrap+commit half of create/migration may degrade to the software store (decision 4).
@@ -87,13 +91,14 @@ public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sen
         // fallback mints a SECOND key while the just-committed wrapped item silently orphans whatever
         // this session seals once a later launch unwraps it successfully and deletes the raw fallback key.
         let stored: KeyItemRecord
-        var isMigration = false
+        var original: KeyItemRecord?
         do {
             if let (rawRecord, _) = try mapped({ try raw.peekAcrossDomains() }) {
                 let blob = try wrap.wrap(rawRecord.value)
                 stored = try mapped({ try wrapped.create(KeyItemRecord(value: blob, generic: rawRecord.generic)) })
-                isMigration = true
+                original = rawRecord
             } else {
+                guard !requiresExistingKey else { throw HistoryOpening.Failure.missingKey }
                 let key = SymmetricKey(size: .bits256)
                 let keyID = UUID()
                 let blob = try wrap.wrap(key.withUnsafeBytes { Data($0) })
@@ -114,7 +119,12 @@ public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sen
         }
         let unwrapped = try wrap.unwrap(stored.value)
         let keyID = try mapped({ try wrapped.validate(stored) })
-        if isMigration { raw.cleanupAcrossBothDomains() }
+        if let original {
+            guard unwrapped == original.value && stored.generic == original.generic else {
+                throw SecureEnclaveWrapError.keychain(errSecInvalidItemRef)
+            }
+            raw.cleanupMatching(original)
+        }
         return MasterKeyLoadReport(key: SymmetricKey(data: unwrapped), keyID: keyID, provenance: .secureEnclave, events: events)
     }
 

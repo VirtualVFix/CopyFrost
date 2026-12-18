@@ -9,6 +9,13 @@ import Foundation
 
 public enum AutoPasteResult: Sendable {
     case posted
+    case copied
+    case unsupportedFormat
+    case writeFailed
+    case cancelled
+    case cancelledAfterWrite
+    case targetUnavailable
+    case clipboardChanged
     /// Auto-paste is switched off in settings. The clip was written to the
     /// pasteboard and the user will press ⌘V themselves. Not an error.
     case disabled
@@ -21,7 +28,7 @@ public enum AutoPaster {
     /// Synthesizes a ⌘V keystroke into the active app. Requires Accessibility permission.
     /// Steps mirror §4.5 of the design: clipboard write happens elsewhere; this only sends the keystroke.
     @MainActor
-    public static func sendCommandV() -> AutoPasteResult {
+    public static func sendCommandV(validate: @MainActor () -> AutoPasteResult? = { nil }) -> AutoPasteResult {
         guard AccessibilityPermission.isGranted else { return .notPermitted }
         let source = CGEventSource(stateID: .combinedSessionState)
         let vKey: CGKeyCode = 0x09
@@ -30,6 +37,7 @@ public enum AutoPaster {
         else { return .eventCreationFailed }
         keyDown.flags = .maskCommand
         keyUp.flags = .maskCommand
+        if let failure = validate() { return failure }
         keyDown.post(tap: .cghidEventTap)
         keyUp.post(tap: .cghidEventTap)
         return .posted
