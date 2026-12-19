@@ -5,41 +5,77 @@
 
 #if canImport(SwiftUI)
 import SwiftUI
-import AppKit
 import CopyNestCore
 
-/// The compact "quick strip": a wide-short horizontal bar of up to `cellCount` cells
-/// over the SAME `HistoryPanelViewModel` the full list uses. Open, glance, click (or
-/// ⌘1-9 / bare 1-9); ⌥⌘V again expands to the full panel. A second LAYOUT over the
-/// existing data path, not a second data path: same `rows`, same masked `preview`
-/// (via the shared `maskedDisplay`), same secure `pasteRow(at:)`.
 public struct QuickStripView: View {
     @ObservedObject var viewModel: HistoryPanelViewModel
+    @ObservedObject private var drag: ClipReorder
+    private let onCustomExpiration: ((HistoryRow) -> Void)?
+    @State private var edges = StripEdges()
 
-    /// The strip shows the first ≤ 9 rows, one per 1-9 quick-number key, so every
-    /// visible cell has a working number key and the keyboard can reach all of them.
     public static let cellCount = 9
-    /// Today's full panel, unchanged.
     public static let fullSize = CGSize(width: 520, height: 560)
-    /// Wide + short: wide enough to render all nine cells side by side, and tall enough
-    /// for the header line + a full `StripCell` (≈134pt of content) so the bottom of the
-    /// cards isn't clipped. The SwiftUI frame and the AppKit window size read this one
-    /// value so they can't drift.
-    public static let stripSize = CGSize(width: 1040, height: 140)
-    /// The ui-05 preview pane's detail column width. Read by both the SwiftUI `.frame`
-    /// and the AppKit window size so the hosted content and the window can't drift.
-    public static let paneWidth: CGFloat = 200
-    /// The full panel WITH the preview pane: the list + a 1pt divider + the pane, derived
-    /// from the same constants the layout uses so the three can't drift apart.
-    public static let fullWithPaneSize = CGSize(width: fullSize.width + 1 + paneWidth, height: fullSize.height)
+    public static let paneWidth: CGFloat = 379
+    public static let fullWithPaneSize = CGSize(width: 720, height: 560)
+    public static let stripSize = CGSize(width: 1040, height: 174)
+    static let cardHeight: CGFloat = 114
+
+    public static func size(rows: Int) -> CGSize {
+        let additional = CGFloat(min(4, max(1, rows)) - 1) * (cardHeight + 8)
+        return CGSize(width: stripSize.width, height: stripSize.height + additional)
+    }
 
     public init(viewModel: HistoryPanelViewModel) {
-        self.viewModel = viewModel
+        self.init(viewModel: viewModel, drag: ClipReorder())
     }
+
+    init(viewModel: HistoryPanelViewModel, drag: ClipReorder,
+         onCustomExpiration: ((HistoryRow) -> Void)? = nil) {
+        self.onCustomExpiration = onCustomExpiration
+        self.viewModel = viewModel
+        self.drag = drag
+    }
+
+    private var horizontal: Bool { viewModel.settings.quickStripRows <= 1 }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 6) {
-            header
+            HStack(spacing: 8) {
+                Text("Recent clips").font(.system(size: 13, weight: .semibold))
+                ShortcutHint(binding: viewModel.settings.shortcuts[.numbered].label,
+                             action: viewModel.settings.autoPasteEnabled ? "Paste" : "Copy")
+                if viewModel.isRecordingDetected {
+                    Label("Screen recording detected", systemImage: "record.circle").foregroundStyle(.orange)
+                }
+                if viewModel.isMaskedForRecording { Text("Masked").foregroundStyle(.secondary) }
+                Spacer()
+                Menu {
+                    Picker("Row limit", selection: viewModel.settingsBinding.quickStripRows) {
+                        Text("One row").tag(1)
+                        ForEach(2...4, id: \.self) { Text("Up to \($0) rows").tag($0) }
+                    }
+                    Toggle("Show item icons", isOn: viewModel.settingsBinding.quickStripShowsIcons)
+                } label: {
+                    Label(horizontal ? "1 row" : "\(viewModel.settings.quickStripRows) rows",
+                          systemImage: "slider.horizontal.3")
+                }
+                .fixedSize().controlSize(.small)
+                .accessibilityLabel("Quick strip layout")
+                .accessibilityIdentifier("strip.layout")
+                Button {
+                    viewModel.expandToFull()
+                } label: {
+                    Text("Full history")
+                        .font(.system(size: 12, weight: .medium))
+                        .padding(.horizontal, 5).frame(height: 22)
+                        .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .foregroundStyle(Color.accentColor)
+                .accessibilityLabel("Show full history")
+                .accessibilityIdentifier("strip.openHistory")
+            }
+            .font(.caption)
             if viewModel.stripRows.isEmpty {
                 emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
@@ -48,21 +84,8 @@ public struct QuickStripView: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
-        .frame(maxWidth: Self.stripSize.width)
-        .frame(height: Self.stripSize.height)
-        .background(.regularMaterial)
-    }
-
-    private var header: some View {
-        HStack(spacing: 6) {
-            Text("Recent clips")
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-            Spacer()
-            Button("Show full history") { viewModel.expandToFull() }
-                .buttonStyle(.borderless)
-                .font(.caption)
-        }
+        .frame(maxWidth: Self.stripSize.width, maxHeight: Self.size(rows: viewModel.settings.quickStripRows).height)
+        .background { HistorySurface() }
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -78,157 +101,170 @@ public struct QuickStripView: View {
     }
 
     private var cells: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 8) {
-                    ForEach(Array(viewModel.stripRows.enumerated()), id: \.element.id) { index, row in
-                        Button {
-                            viewModel.pasteRow(id: row.id, asPlainText: false)
-                        } label: {
-                            StripCell(
-                                row: row,
-                                quickNumber: index + 1,
-                                isSelected: viewModel.selectedID == row.id,
-                                isMasked: viewModel.isMaskedForRecording,
-                                fragments: viewModel.rowMaskFragments(row),
-                                typeIndicator: viewModel.settings.typeIndicator,
-                                thumbnailProvider: { await viewModel.thumbnail(for: $0) }
-                            )
-                        }
-                        .buttonStyle(.plain)
-                        .disabled(row.unreadable)
-                        .accessibilityLabel(clipAccessibilityLabel(row, masked: viewModel.isMaskedForRecording,
-                                                                   number: index + 1))
-                        .accessibilityAddTraits(viewModel.selectedID == row.id ? .isSelected : [])
-                        .accessibilityHint("Paste this item")
-                        .id(row.id)
+        let ids = viewModel.stripRows.map(\.id)
+        return ScrollViewReader { proxy in
+            ScrollView(horizontal ? .horizontal : .vertical, showsIndicators: false) {
+                if horizontal {
+                    LazyHStack(spacing: 8) {
+                        cards(ids: ids)
+                    }
+                } else {
+                    LazyVGrid(columns: [GridItem(.adaptive(minimum: 102), spacing: 8)], spacing: 8) {
+                        cards(ids: ids)
                     }
                 }
             }
+            .onScrollGeometryChange(for: StripEdges.self) { geometry in
+                StripEdges(visible: geometry.visibleRect, content: geometry.contentSize, horizontal: horizontal)
+            } action: { _, latest in edges = latest }
+            .overlay {
+                if edges.before { edgeCue(before: true) }
+                if edges.after { edgeCue(before: false) }
+            }
+            .modifier(ReorderRegion(drag: drag, ids: ids, proxy: proxy, horizontal: horizontal,
+                                    enabled: !viewModel.isMaskedForRecording && viewModel.hasCurrentResults,
+                                    move: { viewModel.moveRow(id: $0, to: $1) }))
             .onChange(of: viewModel.selectedID) { _, id in
                 if let id { proxy.scrollTo(id) }
             }
         }
     }
+
+    private func cards(ids: [UUID]) -> some View {
+        ForEach(viewModel.stripRows) { row in
+            StripCell(row: row, viewModel: viewModel, drag: drag)
+                .contextMenu {
+                    RowContextMenuContent(row: row, viewModel: viewModel,
+                                          onCustomExpiration: onCustomExpiration.map { callback in { callback(row) } })
+                }
+                .frame(width: horizontal ? 106 : nil, height: Self.cardHeight)
+                .reorderItem(row.id, ids: ids, drag: drag, horizontal: true)
+                .onAppear {
+                    if row.id == ids.last && viewModel.hasMoreRows { viewModel.loadMore() }
+                }
+        }
+    }
+
+    private func edgeCue(before: Bool) -> some View {
+        let direction = horizontal ? (before ? "left" : "right") : (before ? "up" : "down")
+        let start: UnitPoint = horizontal ? .leading : .top
+        let end: UnitPoint = horizontal ? .trailing : .bottom
+        let alignment: Alignment = horizontal ? (before ? .leading : .trailing) : (before ? .top : .bottom)
+        return LinearGradient(colors: [Color(nsColor: .windowBackgroundColor), .clear],
+                              startPoint: before ? start : end, endPoint: before ? end : start)
+            .frame(width: horizontal ? 24 : nil, height: horizontal ? nil : 22)
+            .overlay {
+                Image(systemName: "chevron.\(direction)").font(.caption.bold())
+                    .frame(width: 23, height: 23)
+                    .background(.regularMaterial, in: Circle())
+                    .overlay { Circle().strokeBorder(.secondary.opacity(0.35)) }
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: alignment)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
 }
 
-/// One strip card: type chip + quick-number badge on top, a 2-line masked-or-preview
-/// text, then `source · time`. Kept its own small view so `QuickStripView.body` stays
-/// inside the type-checker budget, mirroring how `HistoryRowView` is the list's row.
-/// The cell renders text through the shared `maskedDisplay` gate (never its own `if`),
-/// uses the icon-chip form (or no icon when the type indicator is `.none`; a full-height
-/// bar has no meaning in a card), and acts only on the row index for paste, never on
-/// `row.preview`. Image cells show the same gated thumbnail the list row does.
+struct StripEdges: Equatable {
+    var before = false
+    var after = false
+
+    init() {}
+
+    init(visible: CGRect, content: CGSize, horizontal: Bool) {
+        let length = horizontal ? content.width : content.height
+        guard length > (horizontal ? visible.width : visible.height) + 1 else { return }
+        before = (horizontal ? visible.minX : visible.minY) > 1
+        after = (horizontal ? visible.maxX : visible.maxY) < length - 1
+    }
+}
+
 private struct StripCell: View {
     let row: HistoryRow
-    let quickNumber: Int
-    let isSelected: Bool
-    let isMasked: Bool
-    var fragments: MaskFragments? = nil
-    var typeIndicator: TypeIndicator = .chip
-    var thumbnailProvider: ((HistoryRow) async -> NSImage?)? = nil
-    @State private var thumbnail: NSImage?
+    @ObservedObject var viewModel: HistoryPanelViewModel
+    let drag: ClipReorder
 
-    private static let width: CGFloat = 104
+    private var selected: Bool { viewModel.selectedID == row.id }
+    private var revealed: Bool { viewModel.isRevealed(row.id) }
+    private var masked: Bool { viewModel.isMaskedForRecording && !revealed }
+    private var proxy: String? { row.proxyLabel(masked: masked) }
+    private var thumbnail: Bool {
+        row.showsThumbnail(enabled: true, masked: masked)
+    }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            topRow
-            previewText
-            Spacer(minLength: 0)
-            meta
-        }
-        .padding(9)
-        .frame(width: StripCell.width, height: 98, alignment: .topLeading)
-        .background(background)
-        .overlay(border)
-        .contentShape(RoundedRectangle(cornerRadius: 8))
-    }
-
-    private var topRow: some View {
-        HStack(spacing: 4) {
-            if typeIndicator != .none {
-                Image(systemName: row.primaryType.iconName)
-                    .font(.system(size: 12))
-                    .foregroundStyle(row.primaryType.indicatorColor)
-                    .frame(width: 22, height: 22)
-                    .background(row.primaryType.indicatorColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 5))
+        VStack(alignment: .leading, spacing: 3) {
+            VStack(alignment: .leading, spacing: 4) {
+                if thumbnail && row.primaryType != .music {
+                    let hasLabel = proxy != nil || (!row.pinned && row.expiresAt != nil)
+                    ClipThumbnail(row: row, height: hasLabel ? 52 : 69, provider: { await viewModel.thumbnail(for: $0) },
+                                  showFallbackIcon: viewModel.settings.quickStripShowsIcons, strip: true)
+                        .id(row.revision)
+                        .frame(maxWidth: .infinity)
+                        .overlay(alignment: .topTrailing) {
+                            if let number = row.shortcutDigit {
+                                QuickNumberBadge(number: number, overMedia: true).padding(4)
+                            }
+                        }
+                } else {
+                    HStack(spacing: 3) {
+                        if viewModel.settings.quickStripShowsIcons && !masked && !row.isProtected && !row.unreadable {
+                            ClipCategoryChip(type: row.primaryType, size: 21)
+                        }
+                        Spacer()
+                        if let number = row.shortcutDigit { QuickNumberBadge(number: number) }
+                    }.frame(height: 21)
+                    ClipCaption(row: row, masked: masked, revealedText: viewModel.revealedContent[row.id],
+                                fragments: viewModel.rowMaskFragments(row), fontSize: 11.5)
+                }
+                Spacer(minLength: 0)
+                if let proxy {
+                    ProxyBadge(label: proxy, unavailable: row.originalUnavailable)
+                } else if !masked && !row.pinned, let expiry = row.expiresAt {
+                    DeadlineText(expiresAt: expiry).font(.system(size: 10)).lineLimit(1)
+                }
             }
-            Spacer(minLength: 0)
-            QuickNumberBadge(number: quickNumber)
-        }
-    }
-
-    @ViewBuilder private var previewText: some View {
-        // feature-17 revision (2026-07-05): the strip now renders fragments too, same as every
-        // other surface (fragments are row metadata, not a decrypt) -- one rule, no carve-out.
-        switch maskedDisplay(for: row, isMasked: isMasked, fragments: fragments) {
-        case .masked(let spec):
-            MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail, fontSize: 11.5, lineLimit: 2)
-        case .text(let preview):
-            Text(preview)
-                .font(.system(size: 11.5))
-                .lineLimit(2)
-                .truncationMode(.tail)
-        case .image:
-            imageThumbnail
-        case .unreadable:
-            Text("Can't read this item")
-                .font(.system(size: 11.5))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-        }
-    }
-
-    /// The cell's image preview: the same gated, cached thumbnail the list row uses, loaded
-    /// lazily. Falls back to a labeled name (with extension) while loading or if decode fails.
-    @ViewBuilder private var imageThumbnail: some View {
-        Group {
-            if let thumbnail {
-                Image(nsImage: thumbnail)
-                    .resizable()
-                    .scaledToFit()
-                    .frame(maxWidth: .infinity, maxHeight: 34, alignment: .leading)
-                    .clipShape(RoundedRectangle(cornerRadius: 4))
-            } else {
-                Label(imageDisplayName(for: row), systemImage: "photo")
-                    .font(.system(size: 11.5))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .leading)
+            .contentShape(Rectangle())
+            .onTapGesture(perform: activate)
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(clipAccessibilityLabel(row, masked: masked, number: row.shortcutDigit))
+            .accessibilityAddTraits(selected ? [.isSelected, .isButton] : .isButton)
+            .accessibilityAction { activate() }
+            HStack(spacing: 3) {
+                if viewModel.isMaskedForRecording || row.isProtected {
+                    RevealButton(revealed: revealed) {
+                        if !drag.blocksActivation { viewModel.toggleReveal(rowID: row.id) }
+                    }
+                        .disabled(row.unreadable)
+                } else if row.isAvailable {
+                    RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt, short: true)
+                        .font(.system(size: 10)).lineLimit(1).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+                ClipActionButton(symbol: row.pinned ? "pin.fill" : "pin", title: row.pinned ? "Unpin" : "Pin",
+                                 emphasized: row.pinned) {
+                    if !drag.blocksActivation { viewModel.togglePin(rowID: row.id) }
+                }
             }
         }
-        .task(id: row.id) {
-            guard thumbnail == nil, let thumbnailProvider else { return }
-            let image = await thumbnailProvider(row)
-            guard !Task.isCancelled else { return }
-            thumbnail = image
+        .padding(7)
+        .background(selected ? Color.accentColor.opacity(0.2) : Color.secondary.opacity(0.06),
+                    in: RoundedRectangle(cornerRadius: 9))
+        .overlay {
+            RoundedRectangle(cornerRadius: 9)
+                .stroke(selected ? Color.accentColor : Color.secondary.opacity(0.16))
+                .allowsHitTesting(false)
         }
     }
 
-    private var meta: some View {
-        HStack(spacing: 4) {
-            if !isMasked, !row.isProtected, let name = row.sourceAppName {
-                Text(name)
-                    .lineLimit(1)
-                Text("·")
-                    .foregroundStyle(.tertiary)
-            }
-            RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt)
-                .lineLimit(1)
+    private func activate() {
+        guard !drag.blocksActivation, !row.unreadable else { return }
+        if row.originalUnavailable {
+            if proxy != nil { viewModel.relinkProxy(rowID: row.id) }
+        } else {
+            viewModel.pasteRow(id: row.id, asPlainText: false)
         }
-        .font(.system(size: 10))
-        .foregroundStyle(.secondary)
-    }
-
-    private var background: some View {
-        RoundedRectangle(cornerRadius: 8)
-            .fill(isSelected ? Color.accentColor.opacity(0.12) : Color.secondary.opacity(0.06))
-    }
-
-    private var border: some View {
-        RoundedRectangle(cornerRadius: 8)
-            .stroke(isSelected ? Color.accentColor.opacity(0.5) : Color.clear, lineWidth: 1)
     }
 }
 #endif

@@ -4,8 +4,9 @@
 <dict>
   <key>com.apple.security.app-sandbox</key>
   <true/>
-  <!-- FolderAccess reads selected folders and saves app-scoped bookmarks for relaunch. -->
-  <key>com.apple.security.files.user-selected.read-only</key>
+  <!-- Saving changes requires an explicit grant for that file. Folder and proxy bookmarks
+       are always issued with securityScopeAllowOnlyReadAccess and never used for writing. -->
+  <key>com.apple.security.files.user-selected.read-write</key>
   <true/>
   <key>com.apple.security.files.bookmarks.app-scope</key>
   <true/>

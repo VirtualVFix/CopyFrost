@@ -299,9 +299,27 @@ public actor ScreenshotWatcher {
               refresh(folder.id)?[fileURL.path] == stamp, let state = folderStates[folder.id],
               state.generation == generation, let directory = state.directory else { return false }
 
-        let limit = settings.imageBudget
+        let decision = await coordinator.watchedImageAdmission(source: sourceBundleID, size: stamp.size, epoch: epoch)
+        guard isActive(folder.id, generation), coordinator.isCurrent(epoch) else { return false }
+        let limit: Int
+        switch decision {
+        case .skip: return true
+        case .retry: return false
+        case .proxy:
+            guard FileIdentity.directory(at: state.url) == directory,
+                  let (revision, availability) = try? FileResolver.inspect(fileURL), availability == .available,
+                  FileStamp.read(fileURL.path) == stamp, revision.inode == stamp.identity.inode,
+                  revision.size == stamp.size, revision.modified == stamp.seconds,
+                  revision.modifiedNanos == stamp.nanoseconds else { return false }
+            return await deliver(
+                [PasteboardUTI.fileURL: Data(fileURL.absoluteString.utf8)], fileURL: fileURL,
+                folder: folder, generation: generation, epoch: epoch, sourceBundleID: sourceBundleID,
+                sourceAppName: sourceAppName, watchedRevision: revision
+            )
+        case .inline(let budget): limit = budget
+        }
         guard Self.shouldReadBytes(forAttributeSize: stamp.size, maxImageBytes: limit) else {
-            onNotice?(.oversizedImage(limitBytes: limit, sourceApp: folder.displayName))
+            onNotice?(.oversizedImage(limitBytes: limit, sourceApp: "Screenshot watcher"))
             return true
         }
 
@@ -325,12 +343,22 @@ public actor ScreenshotWatcher {
               coordinator.isCurrent(epoch) else { return false }
         let uti = Self.uti(forExtension: fileURL.pathExtension.lowercased())
         guard ImageBudget.matchesFileType(uti, data: data) else { return false }
-        let snapshot = InMemoryPasteboardSnapshot(changeCount: nextChangeCount(), payload: [uti: data])
+        return await deliver([uti: data], fileURL: fileURL, folder: folder, generation: generation,
+                             epoch: epoch, sourceBundleID: sourceBundleID, sourceAppName: sourceAppName)
+    }
+
+    private func deliver(
+        _ payload: [String: Data], fileURL: URL, folder: WatchedFolder, generation: UUID, epoch: UUID,
+        sourceBundleID: String?, sourceAppName: String?, watchedRevision: FileRevision? = nil
+    ) async -> Bool {
+        guard isActive(folder.id, generation), coordinator.isCurrent(epoch) else { return false }
+        let snapshot = InMemoryPasteboardSnapshot(changeCount: nextChangeCount(), payload: payload)
         appLog?.info("folder-access", "Detected a new screenshot")
         let delivery = Task { [coordinator] in
             let outcome = await coordinator.process(
                 snapshot: snapshot, sourceBundleID: sourceBundleID, sourceAppName: sourceAppName,
-                suggestedName: fileURL.lastPathComponent, gateClipboardImages: false, expectedEpoch: epoch
+                suggestedName: fileURL.lastPathComponent, gateClipboardImages: false, expectedEpoch: epoch,
+                watchedRevision: watchedRevision
             )
             switch outcome {
             case .committed, .skipped: return true
@@ -348,9 +376,9 @@ public actor ScreenshotWatcher {
     private func attribution(for fileURL: URL, folder: WatchedFolder) async -> (String?, String?) {
         if let bundle = Self.extendedAttribute(name: "com.apple.metadata:kMDItemCFBundleIdentifier", at: fileURL) {
             let resolved = await Self.appName(forBundleID: bundle)
-            return (bundle, resolved ?? folder.displayName)
+            return (bundle, resolved ?? "Screenshot watcher")
         }
-        return ("file.watcher", folder.displayName)
+        return ("file.watcher", "Screenshot watcher")
     }
 
     /// Launch Services lookup. Returns the localized app name (e.g. `Slack`) for a known

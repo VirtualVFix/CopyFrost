@@ -8,8 +8,8 @@ import XCTest
 
 /// `menuRecentItemCount` is the user setting (General ▸ Menu bar) for how many recent clips the
 /// menu-bar popover lists. It defaults to 5, an older blob missing the key decodes to 5 via the
-/// `decodeIfPresent ?? fallback` back-compat pattern, and any value is clamped to 0...25 on load
-/// (0 hides the list, 25 is the floor of `maxItems`) so a hand-edited or future blob can't drive
+/// `decodeIfPresent ?? fallback` back-compat pattern, and any value is clamped to 0...15 on load
+/// (0 hides the list, 15 is the menu ceiling) so a hand-edited or future blob can't drive
 /// an out-of-range history read.
 final class AppSettingsMenuRecentTests: XCTestCase {
 
@@ -34,11 +34,11 @@ final class AppSettingsMenuRecentTests: XCTestCase {
         XCTAssertEqual(decoded.menuRecentItemCount, 12, "an in-range choice persists across a round-trip")
     }
 
-    /// Out-of-range blobs are pulled back into 0...25 on decode, not trusted verbatim.
+    /// Out-of-range blobs are pulled back into 0...15 on decode, not trusted verbatim.
     func testDecodeClampsAboveMax() throws {
         let blob = Data(#"{"menuRecentItemCount": 99}"#.utf8)
         let decoded = try JSONDecoder().decode(AppSettings.self, from: blob)
-        XCTAssertEqual(decoded.menuRecentItemCount, 25, "above-range clamps to 25")
+        XCTAssertEqual(decoded.menuRecentItemCount, 15, "above-range clamps to 15")
     }
 
     func testDecodeClampsBelowZero() throws {

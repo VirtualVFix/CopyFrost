@@ -18,11 +18,48 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         case togglePause
         case toggleScreenshotCapture
         case openSettings
+        case openLogs
         case quit
         case about
         case pasteClip(UUID)           // paste a specific recent clip by id (re-gated app-side)
         case whatsNew
     }
+
+    public enum ClipAction: Sendable, Equatable {
+        case select(UUID), togglePin(UUID), toggleReveal(UUID), moveToSecure(UUID), moveOutOfSecrets(UUID)
+        case delete(UUID), editItem(UUID), showInFinder(UUID), relinkProxy(UUID), move(UUID, UUID)
+    }
+
+    public enum Activity: Sendable, Equatable, CaseIterable {
+        case capture, paste, copy, pin, unpin, delete, lock, unlock, pause, resume, warning
+
+        var symbol: String {
+            switch self {
+            case .capture: return "doc.on.clipboard.fill"
+            case .paste: return "return"
+            case .copy: return "doc.on.doc"
+            case .pin: return "pin.fill"
+            case .unpin: return "pin.slash"
+            case .unlock: return "lock.open.fill"
+            case .delete: return "trash"
+            case .lock: return "lock.fill"
+            case .pause: return "pause.circle"
+            case .resume: return "play.circle"
+            case .warning: return "exclamationmark.triangle"
+            }
+        }
+    }
+
+    private var keyMonitor: Any?
+    private var expiryTask: Task<Void, Never>?
+    private let menuDrag = ClipReorder()
+    public var onPlainPaste: (@MainActor (UUID) -> Void)?
+    public var onRepeatTransform: (@MainActor (UUID) -> Void)?
+    public var onFindHistory: (@MainActor () -> Void)?
+    public var onClipAction: (@MainActor (ClipAction) -> Void)?
+    public var onToggleMaskRecords: (@MainActor () -> Void)?
+    public var thumbnailProvider: (@MainActor (UUID) async -> NSImage?)?
+    public var visibleClipIDs: [UUID] { isPopoverShown ? popoverModel.visibleRows.map(\.id) : [] }
 
     /// Schedules one MainActor revert after a delay and returns a cancellation handle.
     /// Production wraps a sleeping Task; tests inject a spy that fires on command (the fix-03/
@@ -35,7 +72,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private let onAction: @MainActor (Action) -> Void
     private let pulse: ButtonPulseScheduler
     private var pulseHandle: AnyCancellable?
-    private var isCapturePulsing = false
+    private var activity: Activity?
     private var locked = false
     private var updateAvailable = false     // set by ui-10's unseen-notes flag via updateState
     /// ui-18: the Listed slice (Active ∪ Snoozed) drives the right-click fallback-menu rows; the
@@ -57,6 +94,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// (the moment `onPopoverWillShow` fires), which is why `refreshMenuBarCount` also takes a
     /// `popoverOpening` override rather than relying on this alone.
     public var isPopoverShown: Bool { popover.isShown }
+    public var hasVisibleStatusAnchor: Bool {
+        guard let button = statusItem.button, let window = button.window, let screen = window.screen,
+              !button.bounds.isEmpty, window.isVisible else { return false }
+        let bounds = window.convertToScreen(button.convert(button.bounds, to: nil))
+        return screen.frame.intersects(bounds) && bounds.midY > screen.frame.maxY - max(48, bounds.height * 2)
+    }
     /// Called when the popover is about to show, so the app can refresh the count/model.
     public var onPopoverWillShow: (() -> Void)?
     public var onPopoverDidClose: (() -> Void)?
@@ -95,7 +138,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         updateAvailable: Bool,         // ui-10: unseen-notes flag (was a hard-coded-false stub)
         listedNotices: [UserNotice] = [],   // ui-18: Active ∪ Snoozed -> the fallback-menu rows
         inbox: [NoticeEntry] = [],          // ui-18: the popover Inbox slice
-        badgeSeverity: NoticeSeverity? = nil  // feature-15: the icon badge, Active-slice only
+        badgeSeverity: NoticeSeverity? = nil,
+        menuRecentItemCount: Int = 5, menuPasteOnSelect: Bool = false,
+        showImageThumbnails: Bool = true, isRecordingDetected: Bool = false,
+        maskRecords: Bool? = nil, manualMenuOrder: Bool = false,
+        selectedClipID: UUID? = nil, revealedClipID: UUID? = nil, revealedText: String? = nil,
+        shortcuts: ShortcutPreferences = .init()
     ) {
         // updateState only feeds display state. The capturing pulse is fired explicitly by
         // AppDelegate's capture-commit hook (gated by the user's animation setting), so a feed
@@ -119,10 +167,18 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             itemCount: itemCount,
             updateAvailable: updateAvailable,       // drives the popover's What's New row
             inbox: inbox,                           // drives the popover's notice Inbox
-            focusedNoticeID: focusedNoticeID        // keep the click->popover focus across a re-feed
+            focusedNoticeID: focusedNoticeID,
+            menuRecentItemCount: menuRecentItemCount, menuPasteOnSelect: menuPasteOnSelect,
+            showImageThumbnails: showImageThumbnails, isRecordingDetected: isRecordingDetected,
+            maskRecords: maskRecords, manualMenuOrder: manualMenuOrder, selectedClipID: selectedClipID,
+            revealedClipID: revealedClipID, revealedText: revealedText, shortcuts: shortcuts
         )
         // If the popover is open, reflect the fresh model live (e.g. a capture while it's up).
-        if popover.isShown { popover.contentViewController = makeContentController() }
+        if popover.isShown {
+            popoverModel.removeExpired(at: Date())
+            refreshContent()
+            scheduleExpiry()
+        }
         applyIcon()
     }
 
@@ -154,12 +210,14 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
     private func showPopover() {
         onPopoverWillShow?()        // app refreshes the count + model just-in-time
+        popoverModel.removeExpired(at: Date())
         popover.contentViewController = makeContentController()
         guard let button = statusItem.button else { return }
         // LSUIElement (.accessory) apps stay inactive when their status item is clicked, so the
         // popover never takes key focus and AppKit's transient monitor doesn't reliably dismiss it
         // on an outside click. Activate first so the popover opens focused and closes like a menu.
         NSApp.activate(ignoringOtherApps: true)
+        popover.appearance = NSApp.appearance
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 
@@ -170,9 +228,30 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         focusedNoticeID = noticeID
         popoverModel.focusedNoticeID = noticeID
         if popover.isShown {
-            popover.contentViewController = makeContentController()
+            refreshContent()
         } else {
             showPopover()
+        }
+    }
+
+    private func scheduleExpiry() {
+        expiryTask?.cancel()
+        guard let deadline = popoverModel.nextExpiry else { return }
+        expiryTask = Task { @MainActor [weak self] in
+            let delay = max(0, deadline.timeIntervalSinceNow) + 0.01
+            try? await Task.sleep(for: .seconds(delay))
+            guard !Task.isCancelled, let self, self.isPopoverShown else { return }
+            self.popoverModel.removeExpired(at: Date())
+            self.refreshContent()
+            self.scheduleExpiry()
+        }
+    }
+
+    private func refreshContent() {
+        if let existing = popover.contentViewController as? ScreenCaptureExcludedHostingController<MenuBarPopoverContent> {
+            existing.rootView = content()
+        } else {
+            popover.contentViewController = makeContentController()
         }
     }
 
@@ -180,28 +259,54 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         // fix-22: a plain NSHostingController only gets a window at `popoverDidShow`, one frame
         // after the popover is already on screen. This subclass applies the SAME exclusion at
         // `viewWillAppear`, ahead of that -- the earliest point the view's window is reachable.
-        ScreenCaptureExcludedHostingController(
-            rootView: MenuBarPopoverContent(
-                model: popoverModel,
-                onAction: { [weak self] action in
-                    guard let self else { return }
-                    // The capture switch flips in place: the popover stays open and AppDelegate
-                    // re-feeds it live, so the switch shows the new state without drift. Every other
-                    // command dismisses the popover first.
-                    switch action {
-                    case .toggleScreenshotCapture: break
-                    default: self.popover.performClose(nil)
-                    }
-                    self.onAction(action)
-                },
-                // A notice action does NOT close the popover: the inbox is the home the notice
-                // persists in, so a Later/✕/suppress restyles the entry in place (the $entries
-                // re-feed rebuilds the content while shown). Actions that open another window
-                // (Settings, the folder picker) dismiss the transient popover on their own.
-                onNoticeAction: { [weak self] action, notice in
-                    self?.onNoticeAction?(action, notice)
+        ScreenCaptureExcludedHostingController(rootView: content())
+    }
+
+    private func content() -> MenuBarPopoverContent {
+        MenuBarPopoverContent(
+            model: popoverModel,
+            onAction: { [weak self] action in
+                guard let self else { return }
+                if case .pasteClip(let id) = action {
+                    self.popoverModel.removeExpired(at: Date())
+                    guard self.isPopoverShown, !self.menuDrag.blocksActivation,
+                          self.popoverModel.visibleRows.contains(where: { $0.id == id && $0.isAvailable }) else { return }
                 }
-            )
+                // The capture switch flips in place: the popover stays open and AppDelegate
+                // re-feeds it live, so the switch shows the new state without drift. Every other
+                // command dismisses the popover first.
+                switch action {
+                case .toggleScreenshotCapture: self.onAction(action)
+                case .pasteClip:
+                    // The owner binds the approved revision while the visible feed still exists.
+                    self.onAction(action)
+                    self.popover.performClose(nil)
+                default:
+                    self.popover.performClose(nil)
+                    self.onAction(action)
+                }
+            },
+            // A notice action does NOT close the popover: the inbox is the home the notice
+            // persists in, so a Later/✕/suppress restyles the entry in place (the $entries
+            // re-feed rebuilds the content while shown). Actions that open another window
+            // (Settings, the folder picker) dismiss the transient popover on their own.
+            onNoticeAction: { [weak self] action, notice in
+                self?.onNoticeAction?(action, notice)
+            },
+            onClipAction: { [weak self] action in
+                guard let self, self.isPopoverShown, !self.locked else { return }
+                if case .move = action {
+                    guard !self.popoverModel.isMaskedForRecording else { return }
+                } else if self.menuDrag.blocksActivation { return }
+                self.onClipAction?(action)
+            },
+            onToggleMaskRecords: { [weak self] in self?.onToggleMaskRecords?() },
+            thumbnailProvider: { [weak self] id in
+                guard let self, self.visibleClipIDs.contains(id), !self.locked else { return nil }
+                return await self.thumbnailProvider?(id)
+            },
+            onClose: { [weak self] in self?.popover.performClose(nil) },
+            drag: menuDrag
         )
     }
 
@@ -217,6 +322,103 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         // Make the popover key now that its window exists: gives keyboard focus on open and lets
         // the transient behavior dismiss it on an outside click (see showPopover's activate call).
         window?.makeKey()
+        scheduleExpiry()
+        if keyMonitor == nil {
+            keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+                let handled = MainActor.assumeIsolated { self?.handleKey(event) ?? false }
+                return handled ? nil : event
+            }
+        }
+    }
+
+    private func handleKey(_ event: NSEvent) -> Bool {
+        guard popover.isShown, let window = popover.contentViewController?.view.window,
+              window === event.window, !(window.firstResponder is NSTextView),
+              let command = PanelKeyCommand.resolve(
+                key: event.keyCode, characters: event.charactersIgnoringModifiers, flags: event.modifierFlags,
+                mode: .full, editing: false, locked: locked, preferences: popoverModel.shortcuts
+              ) else { return false }
+        if menuDrag.dragging {
+            if command == .close { menuDrag.cancel() }
+            return true
+        }
+        if event.isARepeat {
+            guard case .navigate = command else { return true }
+        }
+        popoverModel.removeExpired(at: Date())
+        let rows = popoverModel.visibleRows
+        let current = rows.firstIndex { $0.id == popoverModel.selectedClipID }
+        switch command {
+        case .close: popover.performClose(nil)
+        case .unlock:
+            popover.performClose(nil)
+            onAction(.openHistory)
+        case .search:
+            popover.performClose(nil)
+            if let onFindHistory { onFindHistory() } else { onAction(.openHistory) }
+        case .navigate(let offset):
+            let target = current.map { $0 + offset } ?? (offset > 0 ? 0 : rows.count - 1)
+            if rows.indices.contains(target) { onClipAction?(.select(rows[target].id)) }
+        case .reorder(let offset):
+            guard !popoverModel.isMaskedForRecording, let current, rows.indices.contains(current + offset) else { return true }
+            onClipAction?(.move(rows[current].id, rows[current + offset].id))
+        case .paste(let slot, let plain):
+            guard let row = popoverModel.shortcutTarget(index: slot) else { return true }
+            if plain {
+                guard row.hasPlainText, let onPlainPaste else { return true }
+                onPlainPaste(row.id)
+                popover.performClose(nil)
+            } else {
+                onAction(.pasteClip(row.id))
+                popover.performClose(nil)
+            }
+        case .peek: return false
+        default:
+            guard let current else { return false }
+            let row = rows[current]
+            switch command {
+            case .pin: onClipAction?(.togglePin(row.id))
+            case .delete: onClipAction?(.delete(row.id))
+            case .reveal:
+                if !row.unreadable && (popoverModel.isMaskedForRecording || row.isProtected) {
+                    onClipAction?(.toggleReveal(row.id))
+                }
+            case .actions: showClipCommands(row, in: window)
+            case .repeatTransform:
+                guard !popoverModel.isMaskedForRecording, row.canTransformText, let onRepeatTransform else { return true }
+                onRepeatTransform(row.id)
+                popover.performClose(nil)
+            default: break
+            }
+        }
+        return true
+    }
+
+    private func showClipCommands(_ row: HistoryRow, in window: NSWindow) {
+        let hidden = popoverModel.isMaskedForRecording && !popoverModel.isRevealed(row)
+        let menu = NSMenu()
+        func add(_ title: String, _ action: ClipAction) {
+            addItem(menu, title: title, keyEquivalent: "") { [weak self] in
+                guard let self, self.isPopoverShown, self.popoverModel.visibleRows.contains(row) else { return }
+                self.onClipAction?(action)
+            }
+        }
+        add(row.pinned ? "Unpin" : "Pin", .togglePin(row.id))
+        if popoverModel.isMaskedForRecording || row.isProtected {
+            add(popoverModel.isRevealed(row) ? "Hide item" : "Reveal item", .toggleReveal(row.id))
+        }
+        if row.proxyLabel(masked: hidden) != nil {
+            if row.originalUnavailable { add("Locate original…", .relinkProxy(row.id)) }
+            else { add("Go to Folder", .showInFinder(row.id)) }
+        }
+        if !popoverModel.isMaskedForRecording && !row.isProtected && row.canEditInline {
+            add("Edit item", .editItem(row.id))
+        }
+        if !hidden && row.isProtected && row.isAvailable {
+            add("Move out of Secrets…", .moveOutOfSecrets(row.id))
+        }
+        add("Delete", .delete(row.id))
+        menu.popUp(positioning: nil, at: NSPoint(x: 18, y: window.frame.height - 32), in: window.contentView)
     }
 
     /// Drop the click->popover focus when the popover closes so a later open doesn't resurrect a
@@ -225,9 +427,15 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// the next open's recent block appears one async hop after the popover (the will-show feed
     /// is a Task); `recentBlockState` already renders `.hidden` for the empty frame in between.
     public func popoverDidClose(_ notification: Notification) {
+        expiryTask?.cancel()
+        expiryTask = nil
+        if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
+        keyMonitor = nil
+        menuDrag.reset()
         focusedNoticeID = nil
         popoverModel.focusedNoticeID = nil
         popoverModel.recentClips = []
+        popoverModel.clearReveal()
         popover.contentViewController = nil
         onPopoverDidClose?()
     }
@@ -243,31 +451,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             self?.onAction(action)
         }
         menu.addItem(.separator())
-        // ui-18: one section per LISTED notice (Active ∪ Snoozed). The title row opens the popover
-        // focused on it (no state change); the indented rows carry the notice's own actions
-        // (`notice.actions`, the same data the popover loops) plus a Dismiss. Each item sets its
-        // full text as the toolTip so an AppKit-truncated title still reveals itself on hover. Flat
-        // rows are the v1 default since there is usually 0-1 listed notice (a submenu is the
-        // fallback if it ever reads long).
-        for notice in listedNotices {
-            let titleItem = ClosureMenuItem(title: "⚠ \(notice.title)") { [weak self] in
-                self?.onNoticeOpen?(notice)
+        if let leading = listedNotices.first {
+            let count = Set(listedNotices.map(\.id)).count
+            let title = count == 1 ? leading.title : "\(leading.title) · Review all (\(count))"
+            addItem(menu, title: title, keyEquivalent: "") { [weak self] in
+                self?.onNoticeOpen?(leading)
             }
-            titleItem.toolTip = notice.title
-            menu.addItem(titleItem)
-            for descriptor in notice.actions {
-                let actionItem = ClosureMenuItem(title: descriptor.title) { [weak self] in
-                    self?.onNoticeAction?(descriptor.id, notice)
-                }
-                actionItem.indentationLevel = 1
-                actionItem.toolTip = descriptor.title
-                menu.addItem(actionItem)
-            }
-            let dismissItem = ClosureMenuItem(title: "Dismiss") { [weak self] in
-                self?.onNoticeAction?(.dismiss, notice)
-            }
-            dismissItem.indentationLevel = 1
-            menu.addItem(dismissItem)
             menu.addItem(.separator())
         }
         addItem(menu, title: "Open history…", keyEquivalent: "") { [weak self] in
@@ -276,8 +465,14 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         addItem(menu, title: "Settings…", keyEquivalent: ",") { [weak self] in
             self?.onAction(.openSettings)
         }
+        addItem(menu, title: "Logs…", keyEquivalent: "") { [weak self] in
+            self?.onAction(.openLogs)
+        }
         menu.addItem(.separator())
-        addItem(menu, title: "Quit", keyEquivalent: "q") { [weak self] in
+        addItem(menu, title: "About CopyNest", keyEquivalent: "") { [weak self] in
+            self?.onAction(.about)
+        }
+        addItem(menu, title: "Quit CopyNest", keyEquivalent: "q") { [weak self] in
             self?.onAction(.quit)
         }
         guard let button = statusItem.button else { return }
@@ -291,10 +486,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         MenuBarIconState.resolve(
             paused: paused,
             locked: locked,
-            capturing: isCapturePulsing,
+            capturing: activity == .capture,
             syncBusy: false,
             updateAvailable: updateAvailable,
-            notice: badgeSeverity
+            notice: badgeSeverity,
+            recording: popoverModel.isRecordingDetected,
+            masked: popoverModel.isMaskedForRecording
         )
     }
 
@@ -302,24 +499,30 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// (base, badge) comes from MenuBarIconState.symbol; this method only builds the NSImage
     /// (base template + a small tinted badge in the spec'd corner) and assigns button.image.
     private func applyIcon() {
-        let (base, badge) = currentIconState().symbol
-        statusItem.button?.image = Self.composeIcon(base: base, badge: badge)
+        let state = currentIconState()
+        let (base, badge) = state.symbol
+        if let activity, activity != .capture, !locked, state != .noticePermission {
+            let amber = activity == .pin || activity == .unpin || activity == .warning
+            let mark = BadgeSpec(symbol: activity.symbol, corner: .bottomTrailing, tint: amber ? .advisory : .accent)
+            statusItem.button?.image = Self.composeIcon(base: base, badge: mark)
+        } else {
+            statusItem.button?.image = Self.composeIcon(base: base, badge: badge)
+        }
     }
 
-    /// Flip to the capturing glyph briefly on a real capture (the filled clipboard + green
-    /// dot, clearly distinct from idle), plus a one-shot scale pop, reverting via the injected
-    /// scheduler. State-only is pure-testable (isCapturePulsing true then false); the icon swap
-    /// and the pop are the visible motion. Re-pulsing while already pulsing resets the revert.
-    /// Glyph swap + scale pop share this duration, so the badge reverts exactly as the pop
-    /// settles. One constant keeps them from drifting apart.
     private static let captureAnimationDuration: TimeInterval = 0.35
 
-    public func pulseCapture() {
-        isCapturePulsing = true
+    public func pulseCapture() { pulseAction(.capture) }
+
+    public func pulseAction(_ action: Activity) {
+        guard !locked || action == .lock else { return }
+        pulseHandle?.cancel()
+        activity = action
         applyIcon()
-        bounceButton()
-        pulseHandle = pulse(Self.captureAnimationDuration) { [weak self] in
-            self?.isCapturePulsing = false
+        let duration = action == .capture || action == .copy ? Self.captureAnimationDuration : 0.52
+        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { bounceButton(action, duration: duration) }
+        pulseHandle = pulse(duration) { [weak self] in
+            self?.activity = nil
             self?.applyIcon()
         }
     }
@@ -328,14 +531,15 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// glyph swap. The keyframe starts and ends at identity, so it self-reverts with no
     /// permanent transform (and no anchor-point drift across repeated pulses). No-op if the
     /// button has no backing layer yet.
-    private func bounceButton() {
+    private func bounceButton(_ action: Activity, duration: TimeInterval) {
         guard let button = statusItem.button else { return }
         button.wantsLayer = true
         guard let layer = button.layer else { return }
-        let pop = CAKeyframeAnimation(keyPath: "transform.scale")
-        pop.values = [1.0, 1.22, 1.0]
+        let lifts = action == .unpin || action == .unlock
+        let pop = CAKeyframeAnimation(keyPath: lifts ? "transform.translation.y" : "transform.scale")
+        pop.values = lifts ? [0.0, 3.0, 0.0] : [1.0, 1.22, 1.0]
         pop.keyTimes = [0.0, 0.4, 1.0]
-        pop.duration = Self.captureAnimationDuration
+        pop.duration = duration
         pop.timingFunctions = [
             CAMediaTimingFunction(name: .easeOut),
             CAMediaTimingFunction(name: .easeIn),

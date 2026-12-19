@@ -24,6 +24,21 @@ enum StoredPolicy {
         if row.hasColumn("canonical_hash"), let alias: Data = row["canonical_hash"] {
             fields.append(alias.base64EncodedString())
         }
+        if row.hasColumn("revision") {
+            let slot: Int? = row["pin_slot"]
+            let rank: Int? = row["manual_rank"]
+            let duration: Double? = row["retention_seconds"]
+            let rule: Data? = row["retention_rule"]
+            let metadata: [String?] = [
+                "CopyNest.policy.v2", row["revision"], row["secret_origin"],
+                row["prior_type"], row["file_availability"]
+            ]
+            fields.append(contentsOf: metadata)
+            fields.append(slot.map { String($0) })
+            fields.append(rank.map { String($0) })
+            fields.append(duration.map { String($0.bitPattern) })
+            fields.append(rule?.base64EncodedString())
+        }
         let encoder = JSONEncoder()
         encoder.outputFormatting = [.withoutEscapingSlashes]
         return crypto.mac(try encoder.encode(fields))
@@ -37,7 +52,12 @@ enum StoredPolicy {
     static func sign(_ db: Database, id: String, crypto: CryptoBox) throws {
         guard let row = try Row.fetchOne(db, sql: "SELECT * FROM items WHERE id = ?", arguments: [id])
         else { throw Failure.invalidMetadata }
-        let tag = try signature(row, crypto: crypto)
+        if row.hasColumn("revision") {
+            try db.execute(sql: "UPDATE items SET revision = ? WHERE id = ?", arguments: [UUID().uuidString, id])
+        }
+        guard let updated = try Row.fetchOne(db, sql: "SELECT * FROM items WHERE id = ?", arguments: [id])
+        else { throw Failure.invalidMetadata }
+        let tag = try signature(updated, crypto: crypto)
         try db.execute(sql: "UPDATE items SET policy_mac = ? WHERE id = ?", arguments: [tag, id])
     }
 
@@ -62,7 +82,7 @@ public final class ClipStore: ClipStoring {
     /// Exposed so read-only consumers (HistoryQuery / panel) share the same configured queue.
     /// Once SQLCipher is wired via `prepareDatabase`, a separate `DatabaseQueue(path:)` would lack the cipher key.
     public let dbQueue: DatabaseQueue
-    private let crypto: CryptoBox
+    let crypto: CryptoBox
 
     /// The migration identifiers that newly applied during this launch's migration, in order.
     /// AppDelegate logs one "Database migrated (vN)" per entry (feature-16); empty on a no-op launch.
@@ -209,11 +229,14 @@ public final class ClipStore: ClipStoring {
         migrator.registerMigration("v8") { db in
             try HistoryPolicyUpgrade.migrate(db, crypto: crypto)
         }
+        migrator.registerMigration("v9") { db in
+            try HistoryOrder.migrate(db, crypto: crypto)
+        }
         // Capture which identifiers actually ran this launch so AppDelegate can emit a one-line
         // "Database migrated (vN)". DatabaseMigrator does not surface "what I just ran", so diff the
         // applied set across migrate(). `appliedIdentifiers` order is not registration order, so we
         // filter our own ordered list to log newly-applied migrations in registration order.
-        let registered = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"]
+        let registered = ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9"]
         let before = try dbQueue.read { db in
             let applied = try Set(migrator.appliedIdentifiers(db))
             try verifyContinuity(in: db, crypto: crypto, signed: applied.contains("v7"))
@@ -230,14 +253,39 @@ public final class ClipStore: ClipStoring {
     /// (`DatabaseError`/`SQLITE_CONSTRAINT`), never silently destroy the existing row.
     public func insert(_ item: ClipItem) async throws {
         try await dbQueue.write { db in
-            try self.insertRow(item, in: db)
+            try self.insertRow(item, file: self.verifiedFileKind(item), in: db)
         }
     }
 
-    /// The row + payloads INSERT, shared by `insert(_:)` and every arm of `insertOrBump` that
-    /// stores a fresh row, so the two statements cannot drift. Runs inside the caller's write
-    /// transaction.
-    private func insertRow(_ item: ClipItem, in db: Database) throws {
+    private static func admittedDeadline(_ item: ClipItem) throws -> Double? {
+        let deadline = item.expiresAt?.timeIntervalSince1970
+        guard HistoryQuery.shouldMaskPreview(primaryType: item.primaryType, redacted: item.redacted,
+                                             labels: item.classifierLabels), let rule = item.retention else { return deadline }
+        guard rule.isValid else { throw StoredPolicy.Failure.invalidMetadata }
+        guard let maximum = rule.expiration(from: item.capturedAt) else { return deadline }
+        return min(deadline ?? .infinity, maximum.timeIntervalSince1970)
+    }
+
+    private func verifiedFileKind(_ item: ClipItem) throws -> StoredFile? {
+        guard !item.contentRefs.contains(where: { $0.uti == PasteboardUTI.fileURL }) else {
+            throw StoredPolicy.Failure.invalidMetadata
+        }
+        guard let ref = item.contentRefs.first(where: {
+            $0.uti == PasteboardUTI.fileReference || $0.uti == PasteboardUTI.originalFile
+        }) else { return nil }
+        let kind: StoredFile = ref.uti == PasteboardUTI.fileReference ? .proxy : .original
+        guard item.contentRefs.count == 1, case .inline(let bytes) = ref.storage,
+              let reference = try? FileReference.decode(bytes),
+              kind.fingerprint(reference, crypto: crypto) == item.contentHash,
+              FileResolver().availability(of: reference) == .available else {
+            throw StoredPolicy.Failure.invalidMetadata
+        }
+        return kind
+    }
+
+    private func insertRow(_ item: ClipItem, file: StoredFile?, in db: Database) throws {
+        let protected = HistoryQuery.shouldMaskPreview(primaryType: item.primaryType, redacted: item.redacted,
+                                                        labels: item.classifierLabels)
         let labelsJSON = String(
             data: try JSONEncoder().encode(item.classifierLabels.map(\.rawValue).sorted()),
             encoding: .utf8
@@ -253,7 +301,7 @@ public final class ClipStore: ClipStoring {
                 item.id.uuidString,
                 item.capturedAt.timeIntervalSince1970,
                 item.capturedAt.timeIntervalSince1970,
-                item.expiresAt?.timeIntervalSince1970,
+                try Self.admittedDeadline(item),
                 item.primaryType.rawValue,
                 item.sourceBundleID,
                 item.sourceAppName,
@@ -265,12 +313,19 @@ public final class ClipStore: ClipStoring {
                 labelsJSON,
                 item.encryption.keyID.uuidString,
                 item.cloudSyncState.rawValue,
-                item.fileName,
+                file == nil ? item.fileName : nil,
                 item.charCount,
                 try StoredPolicy.seal(item.maskHead, id: item.id.uuidString, side: "head", crypto: crypto),
                 try StoredPolicy.seal(item.maskTail, id: item.id.uuidString, side: "tail", crypto: crypto)
             ])
 
+        let slot = item.pinned ? try Int.fetchOne(db, sql: "SELECT COALESCE(MAX(pin_slot), -1) + 1 FROM items") : nil
+        let rule = try item.retention.map { try JSONEncoder().encode($0) }
+        try db.execute(sql: """
+            UPDATE items SET pin_slot = ?, secret_origin = ?, retention_seconds = expires_at - captured_at,
+                retention_rule = ?, file_availability = ? WHERE id = ?
+            """, arguments: [slot, protected ? SecretOrigin.automatic.rawValue : nil, rule,
+                              file == .proxy ? FileAvailability.available.rawValue : nil, item.id.uuidString])
         try StoredPolicy.sign(db, id: item.id.uuidString, crypto: crypto)
         for ref in item.contentRefs {
             switch ref.storage {
@@ -288,24 +343,14 @@ public final class ClipStore: ClipStoring {
                         sealed.nonce,
                         sealed.tag
                     ])
-            case .blob(let url):
-                // v0.1: external blob path is stored unencrypted. CaptureCoordinator
-                // currently only emits .inline refs, so this path is unused; left wired
-                // for future large-file storage that will get its own encryption scheme.
-                try db.execute(sql: """
-                    INSERT INTO payloads (item_id, uti, byte_size, ciphertext, blob_path, nonce, tag)
-                    VALUES (?, ?, ?, NULL, ?, NULL, NULL)
-                    """, arguments: [
-                        item.id.uuidString,
-                        ref.uti,
-                        ref.byteSize,
-                        url.path
-                    ])
+            case .blob:
+                // New file references must use the sealed inline representation.
+                throw StoredPolicy.Failure.invalidMetadata
             }
         }
     }
 
-    private func writeIfCurrent<Result: Sendable>(
+    func writeIfCurrent<Result: Sendable>(
         _ ifCurrent: @escaping @Sendable () -> Bool,
         _ write: @escaping @Sendable (Database) throws -> Result
     ) async throws -> Result {
@@ -327,72 +372,129 @@ public final class ClipStore: ClipStoring {
         _ item: ClipItem, now: Date, ifCurrent: @escaping @Sendable () -> Bool
     ) async throws -> InsertOutcome {
         try await writeIfCurrent(ifCurrent) { db in
-            guard let twin = try Row.fetchOne(
-                db,
-                sql: """
-                    SELECT * FROM items WHERE content_hash = ? OR canonical_hash = ?
-                    ORDER BY (pinned OR expires_at IS NULL OR expires_at >= ?) DESC,
-                             (content_hash = ?) DESC, last_seen_at DESC, id LIMIT 1
-                    """,
-                arguments: [item.contentHash, item.contentHash, now.timeIntervalSince1970, item.contentHash]
-            ) else {
-                try self.insertRow(item, in: db)
-                return .inserted(purgedExpiredTwin: nil)
-            }
-
-            try StoredPolicy.verify(twin, crypto: self.crypto)
-            let twinID: String = twin["id"]
-            let twinPinned: Bool = twin["pinned"]
-            let twinExpiresAt: Double? = twin["expires_at"]
-            // Same liveness semantics as HistoryQuery.notExpiredCondition (pinned OR no expiry OR
-            // expiry still >= now); the SQL literal can't be reused directly since this three-way
-            // branch (live twin / expired twin / no twin) needs the row's content either way, not
-            // a filtered SELECT. Pinned exempts a past-expiry twin: pinning is the keep-past-TTL
-            // override everywhere else in the app, so a bump honors it here too.
-            let twinIsLive = twinPinned || (twinExpiresAt.map { $0 >= now.timeIntervalSince1970 } ?? true)
-
-            if twinIsLive {
-                let original = PrimaryType(rawValue: twin["primary_type"]) ?? .other
-                let previousLabels = HistoryQuery.decodeLabels(twin["labels_json"])
-                let labels = previousLabels.union(item.classifierLabels)
-                let redacted = (twin["redacted"] as Bool) || item.redacted
-                let wasProtected = HistoryQuery.shouldMaskPreview(
-                    primaryType: original, redacted: twin["redacted"], labels: previousLabels
-                )
-                let incomingProtected = HistoryQuery.shouldMaskPreview(
-                    primaryType: item.primaryType, redacted: item.redacted, labels: item.classifierLabels
-                )
-                let protected = wasProtected || incomingProtected
-                let incomingExpiry = item.expiresAt?.timeIntervalSince1970
-                let expiry = protected ? [twinExpiresAt, incomingExpiry].compactMap { $0 }.min() : incomingExpiry
-                let type = protected ? PrimaryType.credential : original
-                let json = String(decoding: try JSONEncoder().encode(labels.map(\.rawValue).sorted()), as: UTF8.self)
-                try db.execute(sql: """
-                    UPDATE items SET last_seen_at = MAX(last_seen_at, ?), expires_at = ?, primary_type = ?, redacted = ?,
-                           labels_json = ?, char_count = ?, mask_head = ?, mask_tail = ?
-                     WHERE id = ?
-                    """, arguments: [
-                        now.timeIntervalSince1970, expiry, type.rawValue, redacted, json, item.charCount,
-                        try StoredPolicy.seal(item.maskHead, id: twinID, side: "head", crypto: self.crypto),
-                        try StoredPolicy.seal(item.maskTail, id: twinID, side: "tail", crypto: self.crypto),
-                        twinID
-                    ])
-                try StoredPolicy.sign(db, id: twinID, crypto: self.crypto)
-                if incomingProtected && !wasProtected, let id = UUID(uuidString: twinID) {
-                    return .protectionChanged(id)
-                }
-                return .bumped
-            }
-
-            // Expired and unpinned: dead weight, not a keep-past-TTL row. Purge it through the
-            // shared delete primitive (payloads cascade) and insert the fresh copy in the SAME
-            // transaction, so the caller-visible outcome is atomic: never a moment with both rows
-            // present, or neither. `deletedIDs.first` is the twin's id, forwarded so the caller
-            // can drop it from the search index.
-            let deletedIDs = try self.deleteItems(ids: [twinID], in: db)
-            try self.insertRow(item, in: db)
-            return .inserted(purgedExpiredTwin: deletedIDs.first)
+            try self.storeCapture(item, now: now, in: db).outcome
         }
+    }
+
+    #if DEBUG
+    /// The incoming category can differ from a protected twin. Inspect the
+    /// authenticated row in the write transaction, before another action can edit it.
+    public func insertOrBumpReporting(
+        _ item: ClipItem, now: Date, ifCurrent: @escaping @Sendable () -> Bool
+    ) async throws -> (outcome: InsertOutcome, eligibleType: PrimaryType?) {
+        try await writeIfCurrent(ifCurrent) { db -> (InsertOutcome, PrimaryType?) in
+            let result = try self.storeCapture(item, now: now, in: db)
+            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM items WHERE id = ?", arguments: [result.id])
+            else { return (result.outcome, nil) }
+            try StoredPolicy.verify(row, crypto: self.crypto)
+            guard !HistoryOrder.protected(row), let type = PrimaryType(rawValue: row["primary_type"]),
+                  type != .personalInfo, type != .other, (row["labels_json"] as String) == "[]" else {
+                return (result.outcome, nil)
+            }
+            return (result.outcome, type)
+        }
+    }
+    #endif
+
+    private func storeCapture(_ item: ClipItem, now: Date, in db: Database) throws -> (outcome: InsertOutcome, id: String) {
+        let file = try verifiedFileKind(item)
+        guard let twin = try Row.fetchOne(
+            db,
+            sql: """
+                SELECT * FROM items WHERE content_hash = ? OR canonical_hash = ?
+                ORDER BY (pinned OR expires_at IS NULL OR expires_at >= ?) DESC,
+                         (content_hash = ?) DESC, last_seen_at DESC, id LIMIT 1
+                """,
+            arguments: [item.contentHash, item.contentHash, now.timeIntervalSince1970, item.contentHash]
+        ) else {
+            try self.insertRow(item, file: file, in: db)
+            return (.inserted(purgedExpiredTwin: nil), item.id.uuidString)
+        }
+
+        try StoredPolicy.verify(twin, crypto: self.crypto)
+        let twinID: String = twin["id"]
+        let twinPinned: Bool = twin["pinned"]
+        let twinExpiresAt: Double? = twin["expires_at"]
+        // Same liveness semantics as HistoryQuery.notExpiredCondition (pinned OR no expiry OR
+        // expiry still >= now); the SQL literal can't be reused directly since this three-way
+        // branch (live twin / expired twin / no twin) needs the row's content either way, not
+        // a filtered SELECT. Pinned exempts a past-expiry twin: pinning is the keep-past-TTL
+        // override everywhere else in the app, so a bump honors it here too.
+        let twinIsLive = twinPinned || (twinExpiresAt.map { $0 >= now.timeIntervalSince1970 } ?? true)
+
+        if twinIsLive {
+            if let file {
+                // A fresh user copy can restore a moved file's scope. It must still
+                // represent the exact same identity, revision and storage form.
+                guard let existing = try HistoryQuery.reference(db, row: twin, crypto: crypto, kind: file),
+                      file.fingerprint(existing, crypto: crypto) == item.contentHash,
+                      case .inline(let bytes) = item.contentRefs[0].storage else {
+                    throw StoredPolicy.Failure.invalidMetadata
+                }
+                try StoredContent.update(db, id: twinID, uti: file.uti, bytes: bytes, crypto: crypto)
+                if file == .proxy {
+                    try db.execute(sql: "UPDATE items SET file_availability = ? WHERE id = ?",
+                                   arguments: [FileAvailability.available.rawValue, twinID])
+                }
+            }
+            let original = PrimaryType(rawValue: twin["primary_type"]) ?? .other
+            let previousLabels = HistoryQuery.decodeLabels(twin["labels_json"])
+            let labels = previousLabels.union(item.classifierLabels)
+            let redacted = (twin["redacted"] as Bool) || item.redacted
+            let wasProtected = HistoryQuery.shouldMaskPreview(
+                primaryType: original, redacted: twin["redacted"], labels: previousLabels
+            )
+            let incomingProtected = HistoryQuery.shouldMaskPreview(
+                primaryType: item.primaryType, redacted: item.redacted, labels: item.classifierLabels
+            )
+            let protected = wasProtected || incomingProtected
+            let incomingExpiry = try Self.admittedDeadline(item)
+            let personal = original == .personalInfo || item.primaryType == .personalInfo || labels.contains(where: { $0.isPII })
+            let type: PrimaryType = protected ? .credential : personal ? .personalInfo : item.primaryType
+            // A reclassified ordinary clip adopts its newly admitted category and
+            // duration together. A retained stronger policy may only shorten.
+            let keepStronger = protected || (personal && item.primaryType != .personalInfo)
+            let expiry = keepStronger ? [twinExpiresAt, incomingExpiry].compactMap { $0 }.min() : incomingExpiry
+            let json = String(decoding: try JSONEncoder().encode(labels.map(\.rawValue).sorted()), as: UTF8.self)
+            try db.execute(sql: """
+                UPDATE items SET last_seen_at = MAX(last_seen_at, ?), expires_at = ?, primary_type = ?, redacted = ?,
+                       labels_json = ?, char_count = ?, mask_head = ?, mask_tail = ?
+                 WHERE id = ?
+                """, arguments: [
+                    now.timeIntervalSince1970, expiry, type.rawValue, redacted, json, item.charCount,
+                    try StoredPolicy.seal(item.maskHead, id: twinID, side: "head", crypto: self.crypto),
+                    try StoredPolicy.seal(item.maskTail, id: twinID, side: "tail", crypto: self.crypto),
+                    twinID
+                ])
+            let preserveRetention = keepStronger && expiry == twinExpiresAt
+            let rule = try item.retention.map { try JSONEncoder().encode($0) }
+            try db.execute(sql: """
+                UPDATE items SET manual_rank = NULL,
+                    retention_seconds = CASE WHEN ? THEN retention_seconds ELSE expires_at - ? END,
+                    retention_rule = CASE WHEN ? THEN retention_rule ELSE ? END,
+                    secret_origin = CASE WHEN ? THEN 'automatic' ELSE secret_origin END,
+                    prior_type = CASE WHEN ? THEN NULL ELSE prior_type END
+                WHERE id = ?
+                """, arguments: [preserveRetention, item.capturedAt.timeIntervalSince1970, preserveRetention,
+                                  rule, incomingProtected, incomingProtected, twinID])
+            if incomingProtected, preserveRetention, let retention = item.retention {
+                try Self.capSecretLifetime(db, row: twin, retention: retention, now: item.capturedAt)
+            }
+            try StoredPolicy.sign(db, id: twinID, crypto: self.crypto)
+            if incomingProtected && !wasProtected, let id = UUID(uuidString: twinID) {
+                return (.protectionChanged(id), twinID)
+            }
+            return (.bumped, twinID)
+        }
+
+        // Expired and unpinned: dead weight, not a keep-past-TTL row. Purge it through the
+        // shared delete primitive (payloads cascade) and insert the fresh copy in the SAME
+        // transaction, so the caller-visible outcome is atomic: never a moment with both rows
+        // present, or neither. `deletedIDs.first` is the twin's id, forwarded so the caller
+        // can drop it from the search index.
+        let deletedIDs = try self.deleteItems(ids: [twinID], in: db)
+        try self.insertRow(item, file: file, in: db)
+        return (.inserted(purgedExpiredTwin: deletedIDs.first), item.id.uuidString)
     }
 
     public func attachOCRText(itemID: UUID, text: String, now: Date = Date()) async throws -> Bool {
@@ -413,7 +515,8 @@ public final class ClipStore: ClipStoring {
             let primaryType = PrimaryType(rawValue: row["primary_type"]) ?? .other
             let redacted: Bool = row["redacted"]
             let labels = HistoryQuery.decodeLabels(row["labels_json"] ?? "[]")
-            guard !HistoryQuery.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
+            guard try StoredFile.kind(db, row: row) == nil,
+                  !HistoryQuery.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
             else { return false } // secured mid-OCR: no OCR ciphertext, and (via the return) no index add
 
             let plaintext = Data(text.utf8)
@@ -435,6 +538,7 @@ public final class ClipStore: ClipStoring {
                     sealed.nonce,
                     sealed.tag
                 ])
+            try StoredPolicy.sign(db, id: itemID.uuidString, crypto: self.crypto)
             return true
         }
     }
@@ -498,7 +602,7 @@ public final class ClipStore: ClipStoring {
     /// Deletes the given item ids in one IN-clause statement and returns them parsed
     /// back to UUIDs (the form callers forward to the search index). Shared by the
     /// purge and capacity paths; runs inside the caller's existing write transaction.
-    private func deleteItems(ids: [String], in db: Database) throws -> [UUID] {
+    func deleteItems(ids: [String], in db: Database) throws -> [UUID] {
         guard !ids.isEmpty else { return [] }
         // A forged pin or deadline must never authorize a purge. Bound SQL variables for large clears.
         for start in stride(from: 0, to: ids.count, by: 500) {
@@ -561,8 +665,15 @@ public final class ClipStore: ClipStoring {
     }
 
     @discardableResult
-    public func delete(id: UUID, ifCurrent: @escaping @Sendable () -> Bool = { true }) async throws -> Bool {
+    public func delete(
+        id: UUID, expectedRevision: UUID? = nil, ifCurrent: @escaping @Sendable () -> Bool = { true }
+    ) async throws -> Bool {
         try await writeIfCurrent(ifCurrent) { db in
+            if let expectedRevision {
+                guard let row = try Row.fetchOne(db, sql: "SELECT * FROM items WHERE id = ? AND revision = ?",
+                                                 arguments: [id.uuidString, expectedRevision.uuidString]) else { return false }
+                try StoredPolicy.verify(row, crypto: self.crypto)
+            }
             try db.execute(sql: "DELETE FROM items WHERE id = ?", arguments: [id.uuidString])
             return db.changesCount > 0
         }
@@ -572,18 +683,33 @@ public final class ClipStore: ClipStoring {
     public func setPinned(
         _ pinned: Bool, id: UUID, now: Date? = nil, ifCurrent: @escaping @Sendable () -> Bool = { true }
     ) async throws -> Bool {
-        try await updateLive(id, now: now, ifCurrent: ifCurrent) { db in
-            try db.execute(sql: "UPDATE items SET pinned = ? WHERE id = ?", arguments: [pinned, id.uuidString])
+        let instant = now ?? Date()
+        return try await writeIfCurrent(ifCurrent) { db in
+            let order = try HistoryOrder(db, now: instant, crypto: self.crypto)
+            guard let item = order.entries.first(where: { $0.id == id.uuidString }) else { return false }
+            guard item.pinned != pinned else { return true }
+            if pinned {
+                try db.execute(sql: "UPDATE items SET pinned = 1, pin_slot = ? WHERE id = ?", arguments: [item.slot, id.uuidString])
+                try StoredPolicy.sign(db, id: id.uuidString, crypto: self.crypto)
+            } else {
+                try order.releasePin(id.uuidString, in: db, crypto: self.crypto)
+            }
+            try db.execute(sql: "UPDATE history_order SET manual = 0")
+            return true
         }
     }
 
     @discardableResult
     public func setExpiry(
-        _ expiresAt: Date?, id: UUID, now: Date? = nil, ifCurrent: @escaping @Sendable () -> Bool = { true }
+        _ expiresAt: Date?, id: UUID, now: Date? = nil, retention: TTLOption? = nil,
+        ifCurrent: @escaping @Sendable () -> Bool = { true }
     ) async throws -> Bool {
-        try await updateLive(id, now: now, ifCurrent: ifCurrent) { db in
-            try db.execute(sql: "UPDATE items SET expires_at = ? WHERE id = ?",
-                           arguments: [expiresAt?.timeIntervalSince1970, id.uuidString])
+        let instant = now ?? Date()
+        let rule = try retention.map { try JSONEncoder().encode($0) }
+        return try await updateLive(id, now: instant, ifCurrent: ifCurrent) { db in
+            try db.execute(sql: """
+                UPDATE items SET expires_at = ?, retention_seconds = ?, retention_rule = ? WHERE id = ?
+                """, arguments: [expiresAt?.timeIntervalSince1970, expiresAt?.timeIntervalSince(instant), rule, id.uuidString])
         }
     }
 
@@ -603,32 +729,37 @@ public final class ClipStore: ClipStoring {
         }
     }
 
-    /// Move-to-secure (feature-14): escalate one stored clip to the Secrets category in place.
-    /// Changing the policy preserves payload ciphertext, nonce, tag, fingerprint and key ID,
-    /// so the payload still decrypts (the AAD is id+uti, category-free) and the dedupe
-    /// fingerprint is unchanged. fix-09: escalation no longer touches `expires_at` -- a protected
-    /// record keeps its ORIGINAL expiry (or none), pinned or not. This is a deliberate relaxation
-    /// of the earlier "a secured clip can't outlive credential retention" guard: manually securing
-    /// a clip is not the same act as a fresh credential capture, and the user asked to keep the
-    /// original lifetime when protecting an existing clip (see fix-09's plan; do not restore the
-    /// old recompute). Fresh CAPTURE into the credential category still gets the category's TTL
-    /// through its own path, unaffected. Returns true when a row was escalated, false when it is
-    /// gone or already `.credential`, so the caller logs + reloads only on a real change.
-    /// Deliberately NOT on `ClipStoring`: that protocol is the capture seam, and capture never
-    /// reclassifies (same call as `setExpiry`/`setPinned`). `now` gates the notExpiredCondition:
-    /// an expired-but-unpurged unpinned row is a no-op (same discipline as `attachOCRText`); a
-    /// pinned row is exempt, since pinning is the "keep past TTL" override.
-    /// `style` (feature-17 R3.3, default `.hideAll`): the caller passes the live
-    /// `settings.secretMaskStyle` (AppDelegate's one call site). Backfills `char_count` and/or
-    /// the mask columns inside the SAME write transaction, decrypting at most once, and only
-    /// when needed: `char_count IS NULL` OR (`style` is partial AND both mask columns are NULL).
-    /// The UPDATE's `COALESCE(column, ?)` form fills a NULL column and leaves a non-NULL one
-    /// untouched in one statement, whether or not this call actually decrypted -- "fill only when
-    /// NULL, never refresh" (same posture as the pre-existing char_count backfill; the
-    /// legitimacy argument carries over verbatim: the row is still non-secret at entry, so this
-    /// is a write-side metadata fix, not a render-path decrypt).
+    /// Shorten both the current deadline and the duration used on future authorized
+    /// pastes. A pin suspends enforcement without discarding either value.
+    static func capSecretLifetime(
+        _ db: Database, row: Row, retention: TTLOption, now: Date
+    ) throws {
+        guard retention.isValid else { throw StoredPolicy.Failure.invalidMetadata }
+        guard let duration = retention.ttl(from: now) else { return }
+        guard duration > 0, duration.isFinite else { throw StoredPolicy.Failure.invalidMetadata }
+        let existing: Double? = row["expires_at"]
+        let deadline = min(existing ?? .infinity, now.timeIntervalSince1970 + duration)
+        let previous: Double?
+        if let encoded: Data = row["retention_rule"] {
+            previous = try JSONDecoder().decode(TTLOption.self, from: encoded).ttl(from: now)
+        } else {
+            previous = row["retention_seconds"]
+        }
+        let replace = previous.map { $0 <= 0 || duration <= $0 } ?? true
+        let rule = try JSONEncoder().encode(retention)
+        let id: String = row["id"]
+        try db.execute(sql: """
+            UPDATE items SET expires_at = ?,
+                retention_seconds = CASE WHEN ? THEN ? ELSE retention_seconds END,
+                retention_rule = CASE WHEN ? THEN ? ELSE retention_rule END WHERE id = ?
+            """, arguments: [deadline, replace, duration, replace, rule, id])
+    }
+
+    /// The original category, retention and optional mask fragments are committed
+    /// together. Existing payloads and keyed content identity stay unchanged.
     public func reclassifyAsCredential(
         id: UUID, style: SecretMaskStyle = .hideAll, now: Date = Date(),
+        revision: UUID? = nil, secretRetention: TTLOption = .minutes(10),
         ifCurrent: @escaping @Sendable () -> Bool = { true }
     ) async throws -> Bool {
         try await writeIfCurrent(ifCurrent) { db in
@@ -639,7 +770,9 @@ public final class ClipStore: ClipStoring {
             ) else { return false }                                   // gone or expired (purged/deleted/past TTL)
             try StoredPolicy.verify(row, crypto: self.crypto)
             let primaryType = PrimaryType(rawValue: row["primary_type"]) ?? .other
-            guard primaryType != .credential else { return false }    // one-way: already secret
+            guard primaryType != .credential else { return false }
+            if let revision, (row["revision"] as String?) != revision.uuidString { return false }
+            try Self.capSecretLifetime(db, row: row, retention: secretRetention, now: now)
 
             let charCountIsNull = (row["char_count"] as Int?) == nil
             let maskColumnsAreNull = (row["mask_head"] as String?) == nil && (row["mask_tail"] as String?) == nil
@@ -658,7 +791,8 @@ public final class ClipStore: ClipStoring {
 
             try db.execute(
                 sql: """
-                    UPDATE items SET primary_type = ?,
+                    UPDATE items SET prior_type = CASE WHEN secret_origin IS NULL THEN primary_type ELSE prior_type END,
+                        secret_origin = COALESCE(secret_origin, 'manual'), primary_type = ?,
                         char_count = COALESCE(char_count, ?),
                         mask_head = COALESCE(mask_head, ?),
                         mask_tail = COALESCE(mask_tail, ?)

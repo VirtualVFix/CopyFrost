@@ -71,11 +71,12 @@ final class RowMenuModelTests: XCTestCase {
         let sections = RowMenuModel.sections(for: makeRow(), isLocked: false)
 
         XCTAssertEqual(ids(sections),
-                       ["paste", "paste-plain", "copy", "pin", "ttl", "move-to-secure", "never-capture", "details", "delete"])
+                       ["paste", "paste-plain", "copy", "edit", "pin", "ttl", "move-to-secure", "never-capture", "details", "delete"])
         // The grouped sections (separators render between them). ui-17 adds Move to Secure to the
         // pin/ttl state section for a non-secret row.
         XCTAssertEqual(sections.map { $0.map(\.id) }, [
             ["paste", "paste-plain", "copy"],
+            ["edit"],
             ["pin", "ttl", "move-to-secure"],
             ["never-capture", "details"],
             ["delete"]
@@ -89,7 +90,7 @@ final class RowMenuModelTests: XCTestCase {
         let sections = RowMenuModel.sections(for: makeRow(primaryType: .link), isLocked: false)
 
         XCTAssertEqual(ids(sections),
-                       ["paste", "paste-plain", "copy", "pin", "ttl", "move-to-secure", "open-url", "never-capture", "details", "delete"])
+                       ["paste", "paste-plain", "copy", "edit", "pin", "ttl", "move-to-secure", "open-url", "never-capture", "details", "delete"])
         let openURL = entry(sections, id: "open-url")
         XCTAssertEqual(openURL?.title, "Open URL")
         XCTAssertEqual(openURL?.action, .openURL)
@@ -144,6 +145,7 @@ final class RowMenuModelTests: XCTestCase {
         // Move to Secure in the pin/ttl section (ui-17).
         XCTAssertEqual(sections.map { $0.map(\.id) }, [
             ["paste", "paste-plain", "copy"],
+            ["edit"],
             ["pin", "ttl", "move-to-secure"],
             ["details"],
             ["delete"]
@@ -175,8 +177,7 @@ final class RowMenuModelTests: XCTestCase {
         XCTAssertTrue(sections.isEmpty, "a locked panel exposes no menu (defense in depth)")
     }
 
-    // 9. The Set TTL submenu carries all five choices with stable ids, the exact
-    // intervals (from now), and forever -> nil.
+    // Custom values go to the calendar picker. They must never dispatch the Never action.
     func testTTLSubmenuChoicesAndIntervals() {
         let sections = RowMenuModel.sections(for: makeRow(), isLocked: false)
         let ttl = entry(sections, id: "ttl")
@@ -185,9 +186,9 @@ final class RowMenuModelTests: XCTestCase {
 
         let submenu = ttl?.submenu ?? []
         XCTAssertEqual(submenu.map(\.id),
-                       ["ttl-oneHour", "ttl-oneDay", "ttl-sevenDays", "ttl-thirtyDays", "ttl-forever"],
-                       "five choices, stable ids in order")
-        XCTAssertEqual(submenu.map(\.title), ["1 hour", "1 day", "7 days", "30 days", "Keep forever"])
+                       ["ttl-oneHour", "ttl-oneDay", "ttl-sevenDays", "ttl-thirtyDays", "ttl-custom", "ttl-forever"])
+        XCTAssertEqual(submenu.map(\.title), ["1 hour", "1 day", "7 days", "30 days", "Custom…", "Never"])
+        XCTAssertNil(submenu.first { $0.id == "ttl-custom" }?.action)
 
         // Intervals counted from now: 3600 / 86 400 / 604 800 / 2 592 000 / nil.
         XCTAssertEqual(RowMenuTTL.oneHour.interval, 3600)
@@ -286,13 +287,8 @@ final class RowMenuModelTests: XCTestCase {
         let sections = RowMenuModel.sections(for: makeRow(), isLocked: false, transforms: transforms)
         let childTitles = entry(sections, id: "transform")?.submenu.map(\.title) ?? []
 
-        #if DEBUG
-        XCTAssertEqual(childTitles.count, BuiltinTransform.allCases.count + 1)
-        XCTAssertTrue(childTitles.contains("Shout"))
-        #else
         XCTAssertEqual(childTitles.count, BuiltinTransform.allCases.count)
         XCTAssertFalse(childTitles.contains("Shout"))
-        #endif
         XCTAssertFalse(childTitles.contains("Hidden"), "the disabled user script is excluded")
         for builtin in BuiltinTransform.allCases {
             XCTAssertTrue(childTitles.contains(builtin.title), "\(builtin.title) is offered")
@@ -344,14 +340,14 @@ final class RowMenuModelTests: XCTestCase {
     }
 
     // ui-17.3. The entry sits in the item-state section AFTER Set TTL for a non-secret row;
-    // a secret row's state section stays [pin, ttl].
+    // a protected row can request correction through its own flow.
     func testMoveToSecureSitsInStateSectionAfterTTL() {
         XCTAssertEqual(stateSectionIDs(RowMenuModel.sections(for: makeRow(), isLocked: false)),
                        ["pin", "ttl", "move-to-secure"],
                        "Move to Secure follows Set TTL in the item-state section")
         XCTAssertEqual(stateSectionIDs(RowMenuModel.sections(for: makeRow(primaryType: .credential), isLocked: false)),
-                       ["pin", "ttl"],
-                       "a secret row's state section is unchanged")
+                       ["pin", "ttl", "move-out"],
+                       "legacy protected rows can request a destination and authentication")
     }
 
     // ui-17.4. The entry advertises no key hint: there is no global hotkey for Move to Secure,

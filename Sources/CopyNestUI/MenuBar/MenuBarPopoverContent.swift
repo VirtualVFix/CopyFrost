@@ -25,6 +25,16 @@ struct MenuBarPopoverModel: Equatable {
     let updateAvailable: Bool
     let inbox: [NoticeEntry]
     var focusedNoticeID: String?
+    let menuRecentItemCount: Int
+    let menuPasteOnSelect: Bool
+    let showImageThumbnails: Bool
+    let isRecordingDetected: Bool
+    let maskRecords: Bool?
+    let manualMenuOrder: Bool
+    let shortcuts: ShortcutPreferences
+    let selectedClipID: UUID?
+    private(set) var revealedClipID: UUID?
+    var revealedText: String?
 
     init(
         recentClips: [HistoryRow] = [], isMaskedForRecording: Bool = false,
@@ -32,9 +42,24 @@ struct MenuBarPopoverModel: Equatable {
         captureEnabled: Bool = true, captureClipboardImages: Bool = false,
         screenshotAutoCaptureEnabled: Bool = false, watchedFolderCount: Int = 0,
         isLocked: Bool = false, itemCount: Int = 0, updateAvailable: Bool = false,
-        inbox: [NoticeEntry] = [], focusedNoticeID: String? = nil
+        inbox: [NoticeEntry] = [], focusedNoticeID: String? = nil,
+        menuRecentItemCount: Int = 15, menuPasteOnSelect: Bool = false,
+        showImageThumbnails: Bool = true, isRecordingDetected: Bool = false,
+        maskRecords: Bool? = nil, manualMenuOrder: Bool = false,
+        selectedClipID: UUID? = nil, revealedClipID: UUID? = nil, revealedText: String? = nil,
+        shortcuts: ShortcutPreferences = .init()
     ) {
-        self.recentClips = isLocked ? [] : recentClips
+        self.recentClips = isLocked || !captureEnabled ? [] : recentClips
+        self.menuRecentItemCount = min(15, max(0, menuRecentItemCount))
+        self.menuPasteOnSelect = menuPasteOnSelect
+        self.showImageThumbnails = showImageThumbnails
+        self.isRecordingDetected = isRecordingDetected
+        self.maskRecords = maskRecords
+        self.manualMenuOrder = manualMenuOrder
+        self.shortcuts = shortcuts
+        self.selectedClipID = selectedClipID
+        self.revealedClipID = selectedClipID == revealedClipID ? revealedClipID : nil
+        self.revealedText = nil
         self.isMaskedForRecording = isMaskedForRecording
         self.secretMaskStyle = secretMaskStyle
         self.paused = paused
@@ -45,8 +70,49 @@ struct MenuBarPopoverModel: Equatable {
         self.isLocked = isLocked
         self.itemCount = itemCount
         self.updateAvailable = updateAvailable
-        self.inbox = inbox.filter { $0.state != .closed }
+        self.inbox = NoticeSummary.unresolved(inbox)
         self.focusedNoticeID = focusedNoticeID
+        if visibleRows.contains(where: isRevealed) {
+            self.revealedText = revealedText
+        } else {
+            self.revealedClipID = nil
+        }
+    }
+
+    var visibleRows: [HistoryRow] {
+        guard !isLocked, captureEnabled, menuRecentItemCount > 0 else { return [] }
+        let ordered = manualMenuOrder ? recentClips : recentClips.filter(\.pinned) + recentClips.filter { !$0.pinned }
+        return Array(ordered.prefix(menuRecentItemCount))
+    }
+
+    var nextExpiry: Date? {
+        visibleRows.compactMap { $0.pinned ? nil : $0.expiresAt }.min()
+    }
+
+    mutating func removeExpired(at now: Date) {
+        recentClips.removeAll { !$0.isLive(at: now) }
+        if !visibleRows.contains(where: isRevealed) { clearReveal() }
+    }
+
+    mutating func clearReveal() {
+        revealedClipID = nil
+        revealedText = nil
+    }
+
+    func isRevealed(_ row: HistoryRow) -> Bool {
+        !isLocked && captureEnabled && row.id == revealedClipID && row.isAvailable
+    }
+
+    func shortcutTarget(index: Int?) -> HistoryRow? {
+        let target: HistoryRow?
+        if let index {
+            guard (0..<9).contains(index) else { return nil }
+            target = visibleRows.first { $0.shortcutDigit == index + 1 }
+        } else {
+            target = visibleRows.first { $0.id == selectedClipID }
+        }
+        guard let target, target.isAvailable else { return nil }
+        return target
     }
 
     var captureAction: MenuBarController.Action { captureEnabled ? .togglePause : .enableCapture }
@@ -65,13 +131,7 @@ func itemCountLabel(_ count: Int) -> String {
 }
 
 struct MenuBarPopoverContent: View {
-    /// fix-10 (Decision 4): what the recent-clips block renders, exposed as a pure decision so
-    /// the view's branch ORDER is unit-tested, not just review-verified (mirrors how `clipPreview`
-    /// exposes its per-row decision through the shared `maskedDisplay`). Locked wins over "has
-    /// clips": AppDelegate always feeds an empty `recentClips` while locked (`PopoverLockPolicy`
-    /// zeroes the fetch), but the view itself must not trust that -- it never renders N rows,
-    /// masked or not, while locked. One placeholder row instead, so a locked popover reads as
-    /// "locked," never as a fresh, empty history.
+    /// A locked popover shows one placeholder even if an old feed still has rows.
     enum RecentBlockState: Equatable {
         case hidden
         case locked
@@ -80,8 +140,8 @@ struct MenuBarPopoverContent: View {
 
     static func recentBlockState(for model: MenuBarPopoverModel) -> RecentBlockState {
         if model.isLocked { return .locked }
-        if model.recentClips.isEmpty { return .hidden }
-        return .clips(model.recentClips)
+        let rows = model.visibleRows
+        return rows.isEmpty ? .hidden : .clips(rows)
     }
 
     /// The locked placeholder row cannot paste (there is nothing decrypted to paste): its only
@@ -111,124 +171,152 @@ struct MenuBarPopoverContent: View {
     let onAction: (MenuBarController.Action) -> Void
     var onNoticeAction: (NoticeAction, UserNotice) -> Void = { _, _ in }
 
+    var onClipAction: (MenuBarController.ClipAction) -> Void = { _ in }
+    var onToggleMaskRecords: () -> Void = {}
+    var thumbnailProvider: (@MainActor (UUID) async -> NSImage?)? = nil
+    var onClose: () -> Void = {}
+    @ObservedObject var drag = ClipReorder()
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if !model.inbox.isEmpty || Self.recentBlockState(for: model) != .hidden {
-                ScrollViewReader { proxy in
-                    BoundedScrollView(maximumHeight: 280) {
-                        VStack(alignment: .leading, spacing: 8) {
-                            ForEach(model.inbox) { entry in
-                                UserNoticeView(notice: entry.notice, state: entry.state, onAction: onNoticeAction)
-                                    .id(entry.id)
-                                if entry.id != model.inbox.last?.id || Self.recentBlockState(for: model) != .hidden {
-                                    Divider()
-                                }
-                            }
-                            switch Self.recentBlockState(for: model) {
-                            case .hidden: EmptyView()
-                            case .locked: lockedPlaceholderRow
-                            case .clips(let rows):
-                                ForEach(rows) { row in recentClipRow(row) }
-                            }
-                        }
-                    }
-                    .onAppear {
-                        if let id = model.focusedNoticeID { proxy.scrollTo(id, anchor: .center) }
-                    }
-                }
-                Divider()
+        VStack(alignment: .leading, spacing: 7) {
+            RecordingWarning(detected: model.isRecordingDetected, masked: model.isMaskedForRecording)
+            NoticeSummary(entries: model.inbox, concealed: model.isLocked || model.isMaskedForRecording,
+                          focusedID: model.focusedNoticeID, onAction: onNoticeAction)
+            switch Self.recentBlockState(for: model) {
+            case .hidden: EmptyView()
+            case .locked: lockedPlaceholderRow
+            case .clips(let rows): list(rows)
             }
             if !model.captureEnabled {
-                Text("Enable capture to save new copies in history.")
-                    .font(.callout)
+                Text("Enable capture to save new copies in history.").font(.callout)
             }
+            Divider()
             quickRow
-            if model.captureEnabled { screenshotCaptureRow }
-            Divider()
-            Text("CopyNest · \(itemCountLabel(model.itemCount))")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
-            commandRow("Open history…", systemImage: "clock", action: .openHistory)
-            Divider()
-            if model.updateAvailable {
-                commandRow("What's New", systemImage: "sparkles", action: .whatsNew)
+            if model.captureEnabled {
+                Divider()
+                screenshotCaptureRow
             }
+            if let mask = model.maskRecords {
+                HStack(spacing: 8) {
+                    Image(systemName: "eye.slash").frame(width: 16).foregroundStyle(.secondary)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text("Mask records")
+                        Text(mask ? "Use the eye to reveal one item." : "Cover every record, even without detection.")
+                            .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    }
+                    Spacer(minLength: 4)
+                    Toggle("Mask records", isOn: Binding(get: { mask }, set: { enabled in
+                        if enabled != mask { onToggleMaskRecords() }
+                    }))
+                    .labelsHidden().toggleStyle(.switch).accessibilityLabel("Mask records")
+                    .controlSize(.small).tint(.green)
+                    .accessibilityIdentifier("menu.maskRecords")
+                }
+                .font(.system(size: 12))
+            }
+            Divider()
+            HStack {
+                Text("CopyNest · \(status)").font(.system(size: 11))
+                Spacer()
+                Text("On this Mac").font(.system(size: 10, weight: .medium))
+                    .padding(.horizontal, 6).padding(.vertical, 2)
+                    .background(.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
+            }.foregroundStyle(.secondary)
+            commandRow("Open history…", systemImage: "clock", action: .openHistory,
+                       shortcut: GlobalHotkey.historyLabel)
+            Divider()
+            commandRow("What's New", systemImage: "sparkles", action: .whatsNew)
+            commandRow("Logs…", systemImage: "list.bullet.rectangle", action: .openLogs)
             commandRow("About CopyNest", systemImage: "info.circle", action: .about)
-            commandRow("Quit", systemImage: "power", action: .quit)
+            commandRow("Quit CopyNest", systemImage: "power", action: .quit, shortcut: "⌘Q")
         }
-        .padding(12)
-        .frame(width: 340)
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .frame(width: 380)
+        .background { HistorySurface() }
+        .onExitCommand {
+            if drag.dragging { drag.cancel() } else { onClose() }
+        }
     }
 
-    /// fix-10 (Decision 4): the ONE row a locked popover shows instead of clips. It carries no
-    /// clip content (there is none to carry -- `recentClips` is fed empty while locked), so it
-    /// cannot leak a preview; the whole row is a click target that routes to the real auth gate,
-    /// distinct from `MaskedBlocks`, which is a masked CLIP, not a lock state.
+    private var status: String {
+        if model.isLocked { return "Locked" }
+        if !model.captureEnabled { return "Capture off" }
+        if model.isMaskedForRecording { return "Masked" }
+        if model.paused { return "Paused" }
+        return itemCountLabel(model.itemCount)
+    }
+
+    private func list(_ rows: [HistoryRow]) -> some View {
+        let ids = rows.map(\.id)
+        return ScrollViewReader { proxy in
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    ForEach(rows) { row in
+                        recentClipRow(row)
+                            .frame(height: 42)
+                            .background(row.id == model.selectedClipID ? Color.accentColor.opacity(0.2) : .clear,
+                                        in: RoundedRectangle(cornerRadius: 6))
+                            .reorderItem(row.id, ids: ids, drag: drag)
+                    }
+                }
+            }
+            .frame(height: min(210, CGFloat(rows.count) * 42))
+            .modifier(ReorderRegion(drag: drag, ids: ids, proxy: proxy, enabled: !model.isMaskedForRecording,
+                                    move: { onClipAction(.move($0, $1)) }))
+            .onChange(of: model.selectedClipID) { _, id in
+                if let id { proxy.scrollTo(id) }
+            }
+        }
+    }
+
     private var lockedPlaceholderRow: some View {
-        Button { onAction(MenuBarPopoverContent.lockedPlaceholderAction) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: "lock.fill").foregroundStyle(.secondary).font(.system(size: 13))
-                Text("Locked, open history to unlock").font(.system(size: 12)).foregroundStyle(.secondary)
-                Spacer(minLength: 8)
-            }
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
+        Button { onAction(Self.lockedPlaceholderAction) } label: {
+            Label("Locked, open history to unlock", systemImage: "lock.fill")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+        }.buttonStyle(.plain)
     }
 
-    /// One recent clip as a click-to-paste row: type icon + masked-aware preview, the whole row is
-    /// the hit target. The preview routes through the SHARED `maskedDisplay` gate (never a local if),
-    /// so a credential/redacted clip shows masked bullets (and a recording masks every clip) exactly like
-    /// a panel row -- no plaintext leak on this surface. Pasting routes the row's id up through
-    /// `.pasteClip`, so AppDelegate re-gates it on a fresh snapshot before any secret is delivered.
-    @ViewBuilder private func recentClipRow(_ row: HistoryRow) -> some View {
-        Button { onAction(.pasteClip(row.id)) } label: {
-            HStack(spacing: 8) {
-                Image(systemName: row.primaryType.iconName)
-                    .foregroundStyle(row.primaryType.indicatorColor)
-                    .font(.system(size: 13))
-                clipPreview(row)
-                Spacer(minLength: 8)
+    func activateRow(_ row: HistoryRow) {
+        guard model.visibleRows.contains(row), !row.unreadable else { return }
+        if row.originalUnavailable {
+            if row.proxyLabel(masked: model.isMaskedForRecording && !model.isRevealed(row)) != nil {
+                onClipAction(.relinkProxy(row.id))
             }
-            .contentShape(Rectangle())   // the whole row is the click target, not just the text
+        } else if model.menuPasteOnSelect {
+            onAction(.pasteClip(row.id))
+        } else {
+            onClipAction(.select(row.id))
         }
-        .buttonStyle(.plain)
-        .disabled(row.unreadable)
-        .accessibilityLabel(clipAccessibilityLabel(row, masked: model.isMaskedForRecording))
-        .accessibilityHint("Paste this item")
     }
 
-    @ViewBuilder private func clipPreview(_ row: HistoryRow) -> some View {
-        // feature-17 R7: the popover renders through the SAME shim as the panel, fragments
-        // included -- fragments are stored row metadata (not a decrypt), so this is compatible
-        // with the popover's zero-decrypt-when-locked posture from fix-10 (a locked feed carries
-        // no rows to begin with, via PopoverLockPolicy's LIMIT 0).
-        switch maskedDisplay(
-            for: row, isMasked: model.isMaskedForRecording,
-            fragments: SecretMaskPolicy.renderFragments(
-                style: model.secretMaskStyle, head: row.maskHead, tail: row.maskTail, charCount: row.charCount
-            )
-        ) {
-        case .masked(let spec):
-            MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail, fontSize: 12, lineLimit: 2)
-        case .text(let preview):
-            Text(preview)
-                .lineLimit(2)
-                .truncationMode(.tail)
-                .font(.system(size: 12))
-        case .image:
-            // The row already draws the single type icon (lastClipRow). Show just the image's
-            // name with extension here, no second photo glyph.
-            Text(imageDisplayName(for: row))
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(1)
-                .truncationMode(.middle)
-        case .unreadable:
-            Text("Can't read this item")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-                .lineLimit(2)
-                .truncationMode(.tail)
+    private func recentClipRow(_ row: HistoryRow) -> some View {
+        let revealed = model.isRevealed(row)
+        let hidden = model.isMaskedForRecording && !revealed
+        let fragments = hidden ? nil : SecretMaskPolicy.renderFragments(
+            style: model.secretMaskStyle, head: row.maskHead, tail: row.maskTail, charCount: row.charCount
+        )
+        return HistoryRowView(
+            row: row, isSelected: row.id == model.selectedClipID, isMasked: hidden,
+            quickNumber: row.shortcutDigit, inlineActions: true,
+            revealedText: revealed ? model.revealedText : nil, fragments: fragments,
+            onSelectRow: { if !drag.blocksActivation { activateRow(row) } },
+            onPasteRow: { if row.isAvailable { onAction(.pasteClip(row.id)) } },
+            onPinRow: { onClipAction(.togglePin(row.id)) },
+            onMoveToSecureRow: { onClipAction(.moveToSecure(row.id)) },
+            onDeleteRow: { onClipAction(.delete(row.id)) },
+            onToggleReveal: { onClipAction(.toggleReveal(row.id)) },
+            thumbnailProvider: { await thumbnailProvider?($0.id) },
+            thumbnails: model.showImageThumbnails, pasteOnClick: model.menuPasteOnSelect, isMenu: true,
+            recordingMaskEnabled: model.isMaskedForRecording, revealed: revealed,
+            onShowInFinder: { onClipAction(.showInFinder(row.id)) },
+            onRelink: { onClipAction(.relinkProxy(row.id)) },
+            onEdit: { onClipAction(.editItem(row.id)) }
+        )
+        .contextMenu {
+            if !hidden && !row.unreadable && row.isProtected && row.isAvailable {
+                Button("Move out of Secrets…") { onClipAction(.moveOutOfSecrets(row.id)) }
+            }
         }
     }
 
@@ -254,23 +342,27 @@ struct MenuBarPopoverContent: View {
                 Text(title).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity)   // each button shares the width equally (the design's flex:1)
-            .padding(.vertical, 9)        // the extra height (icon-over-label column)
+            .padding(.vertical, 6)
         }
         .buttonStyle(.bordered)
     }
 
     private var screenshotCaptureRow: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        HStack(spacing: 8) {
+            Image(systemName: "photo").foregroundStyle(.secondary).frame(width: 16)
+            VStack(alignment: .leading, spacing: 2) {
+                Text("Image capture").font(.system(size: 12))
+                Text(model.imageSettingsSummary).font(.system(size: 10.5)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 4)
             Toggle("Image capture", isOn: screenshotCaptureBinding)
-                .toggleStyle(.switch)
-            Text(model.imageSettingsSummary)
-            Text(model.screenshotCaptureEnabled
-                 ? "Turning off disables both image sources."
-                 : "Turning on enables clipboard images only.")
-                .foregroundStyle(.secondary)
+                .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(.green)
+                .accessibilityLabel("Image capture")
+                .help(model.screenshotCaptureEnabled
+                      ? "Turning off disables both image sources."
+                      : "Turning on enables clipboard images only.")
         }
-        .font(.caption)
-        .fixedSize(horizontal: false, vertical: true)
     }
 
     var screenshotCaptureBinding: Binding<Bool> {
@@ -283,10 +375,22 @@ struct MenuBarPopoverContent: View {
         )
     }
 
-    private func commandRow(_ title: String, systemImage: String, action: MenuBarController.Action) -> some View {
+    private func commandRow(_ title: String, systemImage: String, action: MenuBarController.Action,
+                            shortcut: String? = nil) -> some View {
         Button { onAction(action) } label: {
-            Label(title, systemImage: systemImage).frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 8) {
+                Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 16)
+                Text(title)
+                Spacer(minLength: 0)
+                if let shortcut {
+                    Text(verbatim: shortcut).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
+            }
+            .font(.system(size: 12.5))
+            .frame(minHeight: 20)
+            .contentShape(Rectangle())
         }
+        .accessibilityLabel(title)
         .buttonStyle(.plain)
     }
 }

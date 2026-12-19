@@ -7,18 +7,24 @@
 import AppKit
 import CopyNestCore
 
-/// fix-22: the ONE choke point every capture-protected window (the history panel, the menu-bar
-/// popover, and any future window holding clipboard content) derives its `sharingType` from.
-/// Never hard-code `.none` at a call site -- that would silently drop the debug-only
-/// `ScreenCapturePolicy` opt-in UI automation needs to screenshot the panel. Release always
-/// resolves to `.none` (§6.5); only a `#if DEBUG` opt-in can flip it to `.readOnly`.
+/// Use one policy for every CopyNest surface, including sheets and status popovers.
+/// Manual masking is the only mode that does not request window exclusion.
 public enum ScreenCaptureExclusion {
     public static var sharingType: NSWindow.SharingType {
         ScreenCapturePolicy.allowsCaptureOfProtectedWindows ? .readOnly : .none
     }
 
+    @MainActor private static var requested = true
+
+    @MainActor public static func configure(for mode: RecordingMode) {
+        requested = mode.requestsExclusion
+        for window in NSApp.windows where window.isVisible {
+            apply(to: window)
+        }
+    }
+
     @MainActor public static func apply(to window: NSWindow) {
-        window.sharingType = sharingType
+        window.sharingType = requested ? sharingType : .readOnly
     }
 }
 #endif

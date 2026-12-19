@@ -11,7 +11,8 @@ import CopyNestCore
 /// assignment are the impure edge in MenuBarController.
 public enum MenuBarIconState: Equatable, Sendable {
     case idle
-    case capturing        // ~150 ms pulse on a real capture commit
+    case paused, recording, masked
+    case capturing
     case locked           // the app is locked (feature-05); a lock badge
     case syncBusy         // CloudKit pushing (feature-12 stub; never set in v1)
     case updateAvailable  // an update is waiting (ui-10 stub; never set in v1)
@@ -24,18 +25,23 @@ public enum MenuBarIconState: Equatable, Sendable {
     /// notice sits above a passive sync; a passive advisory sits below sync but above the
     /// update sparkle. Pure -> the table test pins every combination.
     public static func resolve(
-        paused: Bool,            // reserved: paused shows in the quick row, not the icon (v1)
+        paused: Bool,
         locked: Bool,
         capturing: Bool,
         syncBusy: Bool,
         updateAvailable: Bool,
-        notice: NoticeSeverity? = nil
+        notice: NoticeSeverity? = nil,
+        recording: Bool = false,
+        masked: Bool = false
     ) -> MenuBarIconState {
         if locked { return .locked }
         if capturing { return .capturing }
         if notice == .permission { return .noticePermission }
         if syncBusy { return .syncBusy }
         if notice == .advisory { return .noticeAdvisory }
+        if paused { return .paused }
+        if recording { return .recording }
+        if masked { return .masked }
         if updateAvailable { return .updateAvailable }
         return .idle
     }
@@ -46,6 +52,9 @@ public enum MenuBarIconState: Equatable, Sendable {
     public var symbol: (base: String, badge: BadgeSpec?) {
         switch self {
         case .idle:             return ("doc.on.clipboard", nil)
+        case .paused:           return ("doc.on.clipboard", BadgeSpec(symbol: "pause.fill", corner: .bottomTrailing, tint: .neutral))
+        case .recording:        return ("doc.on.clipboard", BadgeSpec(symbol: "circle.fill", corner: .topTrailing, tint: .permission))
+        case .masked:           return ("doc.on.clipboard", BadgeSpec(symbol: "eye.slash.fill", corner: .bottomTrailing, tint: .neutral))
         case .capturing:        return ("doc.on.clipboard.fill", BadgeSpec(symbol: "circle.fill", corner: .topTrailing, tint: .capturing))
         case .locked:           return ("doc.on.clipboard", BadgeSpec(symbol: "lock.fill", corner: .bottomTrailing, tint: .neutral))
         case .syncBusy:         return ("doc.on.clipboard", BadgeSpec(symbol: "arrow.triangle.2.circlepath", corner: .bottomTrailing, tint: .accent))

@@ -75,7 +75,7 @@ final class RowAppearanceTests: XCTestCase {
         for type in PrimaryType.allCases {
             resolved.append(type.indicatorColor)
         }
-        XCTAssertEqual(resolved.count, 9)
+        XCTAssertEqual(resolved.count, 12)
         XCTAssertEqual(resolved.count, PrimaryType.allCases.count)
     }
 

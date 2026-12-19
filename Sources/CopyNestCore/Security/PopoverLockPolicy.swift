@@ -26,12 +26,13 @@ public enum PopoverLockPolicy {
     ///
     /// fix-11 review MINOR 5: `max(0, configured)` is a defensive floor, not the primary guard --
     /// the real protection against an out-of-range `menuRecentItemCount` is `AppSettings`'s decode
-    /// clamp (`menuRecentItemRange`, 0...25), the only production source of `configured`. It earns
+    /// clamp (`menuRecentItemRange`, 0...15), the only production source of `configured`. It earns
     /// its place anyway: SQLite treats a negative `LIMIT` as UNLIMITED (not zero, not an error), so
     /// a raw negative reaching `HistoryQuery.recent`'s `LIMIT ?` unclamped would fetch every row,
     /// not none. This floor means a future caller that skips the Settings clamp still can't turn a
     /// negative `configured` into an unbounded decrypt.
     public static func recentFetchLimit(isLocked: Bool, popoverVisible: Bool, configured: Int) -> Int {
-        (isLocked || !popoverVisible) ? 0 : max(0, configured)
+        guard !isLocked, popoverVisible else { return 0 }
+        return min(AppSettings.menuRecentItemRange.upperBound, max(0, configured))
     }
 }

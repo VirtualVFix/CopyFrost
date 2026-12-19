@@ -72,6 +72,7 @@ final class HistorySessionTests: XCTestCase {
     func testWeakeningGatesNeedsFreshAuthorization() async {
         var old = AppSettings.default
         old.requireTouchIDOnOpen = true
+        old.maskWhileRecording = true
         for property in [\AppSettings.requireTouchIDOnOpen, \.requireTouchIDForCredentials, \.maskWhileRecording] {
             var next = old
             next[keyPath: property] = false
@@ -85,6 +86,20 @@ final class HistorySessionTests: XCTestCase {
         next = old
         next.previewPaneEnabled.toggle()
         XCTAssertFalse(next.weakensProtection(from: old))
+    }
+
+    func testEveryScreenLockRevokesOlderSessionsAndRepeatedEventsAreNotIgnored() async {
+        withDefaults { defaults in
+            let session = HistorySession(defaults: defaults)
+            let active = session.commitPermission()
+            session.lock()
+            let pending = session.generation
+            session.lock()
+            XCTAssertFalse(active())
+            XCTAssertTrue(session.isLocked)
+            XCTAssertNotEqual(session.generation, pending)
+            XCTAssertFalse(session.permitsDelivery(pending))
+        }
     }
 
     func testCorruptProtectionStateFailsClosed() async {

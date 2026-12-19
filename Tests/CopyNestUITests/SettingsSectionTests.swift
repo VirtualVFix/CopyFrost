@@ -20,10 +20,11 @@ import XCTest
 final class SettingsSectionTests: XCTestCase {
 
     func testSidebarOmitsUnavailableSync() {
-        XCTAssertEqual(
-            SettingsSection.allCases,
-            [.general, .view, .capture, .security, .keyboard, .permissions, .logs]
-        )
+        var expected: [SettingsSection] = [.general, .view, .capture, .security, .transforms, .keyboard, .permissions]
+        #if DEBUG
+        expected.append(.telemetry)
+        #endif
+        XCTAssertEqual(SettingsSection.allCases, expected + [.logs])
     }
 
     // #2: every section has a non-empty title, and the titles are the exact pre-refactor
@@ -63,16 +64,20 @@ final class SettingsSectionTests: XCTestCase {
     // saved section to General is caught, and confirm SettingsSection(rawValue:) decodes back
     // to the same case.
     func testRawValuesAreStableForAppStorage() {
-        let expected: [SettingsSection: String] = [
+        var expected: [SettingsSection: String] = [
             .general: "general",
             .view: "view",
             .capture: "capture",
             .security: "security",
             .sync: "sync",
+            .transforms: "transforms",
             .keyboard: "keyboard",
             .permissions: "permissions",
             .logs: "logs",
         ]
+        #if DEBUG
+        expected[.telemetry] = "telemetry"
+        #endif
         for section in SettingsSection.allCases {
             XCTAssertEqual(section.rawValue, expected[section], "\(section) rawValue changed")
             XCTAssertEqual(

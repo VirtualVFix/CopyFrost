@@ -6,7 +6,7 @@
 import XCTest
 @testable import CopyNestCore
 
-/// feature-06: the eight pure-Swift built-in transforms. Each `apply` is a total or
+/// feature-06: the pure-Swift built-in transforms. Each `apply` is a total or
 /// throwing function on a String and constructs NO JSContext, so the common paste path
 /// never touches JavaScriptCore. These cases lock the correct output on representative
 /// input and prove the throwing decoders reject malformed input (the caller then falls
@@ -123,7 +123,7 @@ final class TransformBuiltinTests: XCTestCase {
     // menu set so a new built-in cannot ship without an id/title, and a rename of the
     // namespace is caught here (persisted rule ids depend on these strings).
     func testEveryBuiltinHasIDAndTitle() {
-        XCTAssertEqual(BuiltinTransform.allCases.count, 8, "exactly eight built-ins ship")
+        XCTAssertEqual(BuiltinTransform.allCases.count, 10, "keep all eight originals plus terminal and color")
         for builtin in BuiltinTransform.allCases {
             XCTAssertFalse(builtin.title.isEmpty, "\(builtin) has a non-empty title")
             XCTAssertTrue(builtin.id.rawValue.hasPrefix("builtin."),
@@ -144,6 +144,8 @@ final class TransformBuiltinTests: XCTestCase {
         // A representative, total (non-throwing) input per built-in; the decoders get inputs
         // they can decode. No engine, no JSContext: just the pure functions.
         let inputs: [BuiltinTransform: String] = [
+            .terminalLayout: "First. - One. - Two.",
+            .colorFormat: "#0A84FF",
             .trimWhitespace: "a  b",
             .stripRichText: "a",
             .straightQuotes: "\u{201C}a\u{201D}",
@@ -156,6 +158,64 @@ final class TransformBuiltinTests: XCTestCase {
         for builtin in BuiltinTransform.allCases {
             let input = try XCTUnwrap(inputs[builtin], "every built-in needs a sample input")
             XCTAssertNoThrow(try builtin.apply(input), "\(builtin) applies as a pure function")
+        }
+    }
+
+    func testConfiguredWhitespaceAndIndentation() throws {
+        var options = TransformOptions()
+        options.collapseWhitespace = false
+        let input = "  title  one\t \r\n\t title\t two  "
+        XCTAssertEqual(try BuiltinTransform.trimWhitespace.apply(input, options: options), "title  one\ntitle\t two")
+        XCTAssertEqual(try BuiltinTransform.trimWhitespace.apply(input), "title one\ntitle two")
+
+        let json = #"{"b":[],"a":{"key":"quoted \" , {} : \\ end"}}"#
+        for (indent, unit) in [(JSONIndent.twoSpaces, "  "), (.fourSpaces, "    "), (.tab, "\t")] {
+            options.jsonIndent = indent
+            let formatted = try BuiltinTransform.jsonPretty.apply(json, options: options)
+            XCTAssertTrue(formatted.hasPrefix("{\n\(unit)\"a\": {\n\(unit)\(unit)\"key\": "))
+            XCTAssertTrue(formatted.contains("\"b\": []"))
+            XCTAssertEqual(try BuiltinTransform.jsonMinify.apply(formatted), try BuiltinTransform.jsonMinify.apply(json))
+        }
+    }
+
+    func testUTF8InputAndExpansionLimits() async throws {
+        let engine = TransformEngine()
+        let input = String(repeating: "é", count: 32_768)
+        let identity = try await engine.apply(.builtin(.stripRichText), to: input)
+        XCTAssertEqual(identity.utf8.count, 65_536)
+        await XCTAssertThrowsErrorAsync(try await engine.apply(.builtin(.stripRichText), to: input + "a"))
+        let fits = try await engine.apply(.builtin(.base64Encode), to: String(repeating: "x", count: 49_152))
+        XCTAssertEqual(fits.utf8.count, 65_536)
+        await XCTAssertThrowsErrorAsync(try await engine.apply(.builtin(.base64Encode), to: String(repeating: "x", count: 49_153)))
+    }
+
+    func testStoredDecodingRejectsProtectedOutputAndKeepsOrdinaryConversions() async throws {
+        let engine = TransformEngine()
+        let encoded = String(repeating: "%61", count: 32)
+        let request = PasteRequest(formats: [], plainText: encoded, concealed: false, sourceBundleID: nil)
+        await XCTAssertThrowsErrorAsync(try await engine.apply(.builtin(.urlDecode), to: encoded)) { error in
+            XCTAssertTrue(error.localizedDescription == "This result cannot be used.")
+        }
+        await XCTAssertThrowsErrorAsync(try await engine.preparePaste(request, transform: .builtin(.urlDecode)))
+        let rejected = await engine.transformedPaste(request, transform: .builtin(.urlDecode))
+        XCTAssertTrue(rejected.formats.isEmpty && rejected.plainText == nil)
+        let structured = #"{"password": "aaaaaaaaaaaaaaaaaaaa"}"#
+        await XCTAssertThrowsErrorAsync(try await engine.apply(.builtin(.jsonMinify), to: structured))
+        let protected = String(repeating: "a", count: 32)
+        let wrapped = Data(protected.utf8).base64EncodedString()
+        await XCTAssertThrowsErrorAsync(try await engine.apply(.builtin(.base64Decode), to: wrapped))
+        let plain = "The trail continues beside the lake."
+        let controls: [(BuiltinTransform, String, String)] = [
+            (.urlDecode, "hello%20world", "hello world"),
+            (.base64Encode, plain, Data(plain.utf8).base64EncodedString()),
+            (.base64Decode, Data(plain.utf8).base64EncodedString(), plain),
+            (.trimWhitespace, "  example@example.invalid  ", "example@example.invalid"),
+            (.colorFormat, "#0A84FF", "rgb(10, 132, 255)"),
+            (.jsonMinify, #"{"weather": "clear", "distance": 12}"#, #"{"distance":12,"weather":"clear"}"#)
+        ]
+        for (builtin, input, expected) in controls {
+            let value = try await engine.apply(.builtin(builtin), to: input)
+            XCTAssertEqual(value, expected)
         }
     }
 }

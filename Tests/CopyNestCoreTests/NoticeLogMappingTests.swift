@@ -24,7 +24,7 @@ final class NoticeLogMappingTests: ClipStoreTestCase {
         let recent = await log.recent()
 
         let folderRow = recent.first { $0.kind == .watchedFolderAccessLost }
-        XCTAssertEqual(folderRow?.message, "Watched folder Desktop access lost")
+        XCTAssertEqual(folderRow?.message, "Watched folder access lost")
         XCTAssertEqual(folderRow?.source, .notice)
 
         let oversizeRow = recent.first { $0.kind == .oversizedImageSkipped }
@@ -49,26 +49,26 @@ final class NoticeLogMappingTests: ClipStoreTestCase {
         let recent = await log.recent()
         let byMessage = Dictionary(grouping: recent, by: \.message).mapValues { $0.first! }
 
-        XCTAssertEqual(byMessage["Watched folder Desktop access lost"]?.level, .warning)
-        XCTAssertEqual(byMessage["Re-triggered: Watched folder Desktop access lost"]?.level, .warning)
+        XCTAssertEqual(byMessage["Watched folder access lost"]?.level, .warning)
+        XCTAssertEqual(byMessage["Re-triggered: Watched folder access lost"]?.level, .warning)
         XCTAssertEqual(byMessage["Opened notice: watchedFolderAccessLost"]?.level, .debug)
         XCTAssertEqual(byMessage["Snoozed notice: oversizedImageSkipped"]?.level, .info)
         XCTAssertEqual(byMessage["Closed notice: oversizedImageSkipped"]?.level, .info)
         XCTAssertEqual(byMessage["Muted notice (don't show again): oversizedImageSkipped"]?.level, .info)
         XCTAssertEqual(byMessage["Resolved notice: watchedFolderAccessLost"]?.level, .info)
-        let stop = byMessage["Stopped watching Desktop"]
+        let stop = byMessage["Stopped watching folder"]
         XCTAssertEqual(stop?.level, .info)
         XCTAssertEqual(stop?.action, .stopWatchingFolder, "an .action transition records its token")
         XCTAssertEqual(recent.count, events.count, "each transition is a distinct row")
     }
 
-    // Test 14: a folder-loss .posted is .warning and names the folder.
-    func testFolderLossPostedIsWarningWithFolderName() async {
+    // Test 14: a folder-loss .posted is .warning and omits the folder name.
+    func testFolderLossPostedIsWarningWithoutFolderName() async {
         let log = makeLog()
         await log.append(NoticeLogEvent(notice: folder, transition: .posted))
         let row = await log.recent().first
         XCTAssertEqual(row?.level, .warning)
-        XCTAssertEqual(row?.message, "Watched folder Desktop access lost")
+        XCTAssertEqual(row?.message, "Watched folder access lost")
         XCTAssertEqual(row?.kind, .watchedFolderAccessLost)
     }
 

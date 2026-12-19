@@ -20,6 +20,10 @@ public extension KeyboardShortcuts.Name {
 /// the app layer calls `registerShowHistory` with its open-panel action.
 @MainActor
 public enum GlobalHotkey {
+    static var historyLabel: String? {
+        KeyboardShortcuts.getShortcut(for: .showHistory).map { String(describing: $0) }
+    }
+
     /// Call once at launch. `assumeIsolated` is safe: KeyboardShortcuts fires on main.
     public static func registerShowHistory(_ handler: @escaping @MainActor () -> Void) {
         register(.showHistory, handler)

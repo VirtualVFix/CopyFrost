@@ -8,17 +8,40 @@ import SwiftUI
 import AppKit
 import CopyNestCore
 
+private extension RowMenuEntry.KeyHint {
+    var command: LocalCommand {
+        switch self {
+        case .returnKey: .paste
+        case .optionReturn: .plain
+        case .optionCommandReturn: .repeatTransform
+        }
+    }
+}
+
+private extension ShortcutModifiers {
+    var viewModifiers: EventModifiers {
+        var result: EventModifiers = []
+        if contains(.command) { result.insert(.command) }
+        if contains(.option) { result.insert(.option) }
+        if contains(.shift) { result.insert(.shift) }
+        if contains(.control) { result.insert(.control) }
+        return result
+    }
+}
+
 /// SwiftUI rendering of RowMenuModel for the .contextMenu surface. Pure mapping:
 /// every Button routes through performMenuAction; no visibility or security logic
 /// lives here (the model and the VM own those).
 struct RowContextMenuContent: View {
     let row: HistoryRow
     @ObservedObject var viewModel: HistoryPanelViewModel
+    var onCustomExpiration: (() -> Void)? = nil
 
     var body: some View {
         let sections = RowMenuModel.sections(for: row, isLocked: viewModel.isLocked,
                                              transforms: viewModel.availableTransforms,
-                                             isMasked: viewModel.isMaskedForRecording)
+                                             isMasked: viewModel.isMaskedForRecording && !viewModel.isRevealed(row.id),
+                                             revealed: viewModel.isRevealed(row.id))
         ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
             if index > 0 { Divider() }
             ForEach(section) { entry in
@@ -42,19 +65,27 @@ struct RowContextMenuContent: View {
 
     @ViewBuilder private func button(for entry: RowMenuEntry) -> some View {
         let base = Button(role: entry.isDestructive ? .destructive : nil) {
-            if let action = entry.action {
+            if entry.isCustomExpiration {
+                onCustomExpiration?()
+            } else if let action = entry.action {
                 viewModel.performMenuAction(action, rowID: row.id)
             }
         } label: {
             Label(entry.title, systemImage: entry.systemImage)
         }
-        // Display-only hints for keys the panel really binds (↩ / ⌥↩). They resolve
-        // only while the menu is open, which performs the same action anyway.
-        switch entry.keyHint {
-        case .returnKey: base.keyboardShortcut(.return, modifiers: [])
-        case .optionReturn: base.keyboardShortcut(.return, modifiers: .option)
-        case .optionCommandReturn: base.keyboardShortcut(.return, modifiers: [.option, .command])
-        case nil: base
+        if entry.isCustomExpiration {
+            base.disabled(onCustomExpiration == nil || viewModel.isMaskedForRecording)
+        } else if entry.action == .editItem && viewModel.isMaskedForRecording {
+            EmptyView()
+        } else if let hint = entry.keyHint {
+            let shortcut = viewModel.settings.shortcuts[hint.command]
+            if let key = shortcut.menuKey.first {
+                base.keyboardShortcut(KeyEquivalent(key), modifiers: shortcut.modifiers.viewModifiers)
+            } else {
+                base
+            }
+        } else {
+            base
         }
     }
 }
@@ -71,6 +102,8 @@ enum RowMenuPresenter {
         sections: [[RowMenuEntry]],
         at rowFrame: CGRect?,
         in window: NSWindow,
+        preferences: ShortcutPreferences = .init(),
+        onCustomExpiration: (() -> Void)? = nil,
         onAction: @escaping @MainActor (RowMenuAction) -> Void
     ) {
         guard !sections.isEmpty, let contentView = window.contentView else { return }
@@ -78,7 +111,7 @@ enum RowMenuPresenter {
         menu.autoenablesItems = false
         for (index, section) in sections.enumerated() {
             if index > 0 { menu.addItem(.separator()) }
-            for entry in section { menu.addItem(item(for: entry, onAction: onAction)) }
+            for entry in section { menu.addItem(item(for: entry, preferences: preferences, onCustomExpiration: onCustomExpiration, onAction: onAction)) }
         }
         // SwiftUI's .global space is top-left-origin in the window's content; the
         // panel's container NSView is bottom-left-origin, so flip through its height.
@@ -90,6 +123,8 @@ enum RowMenuPresenter {
 
     private static func item(
         for entry: RowMenuEntry,
+        preferences: ShortcutPreferences,
+        onCustomExpiration: (() -> Void)?,
         onAction: @escaping @MainActor (RowMenuAction) -> Void
     ) -> NSMenuItem {
         guard entry.submenu.isEmpty else {
@@ -97,35 +132,28 @@ enum RowMenuPresenter {
             parent.image = NSImage(systemSymbolName: entry.systemImage, accessibilityDescription: nil)
             // A submenu parent can still advertise a hotkey (the ⌥⌘↩ "paste with last transform"
             // applies to the Transform submenu). NSMenu shows the equivalent on the parent row.
-            applyKeyHint(entry.keyHint, to: parent)
+            applyKeyHint(entry.keyHint, preferences: preferences, to: parent)
             let sub = NSMenu()
             sub.autoenablesItems = false
-            for child in entry.submenu { sub.addItem(item(for: child, onAction: onAction)) }
+            for child in entry.submenu { sub.addItem(item(for: child, preferences: preferences, onCustomExpiration: onCustomExpiration, onAction: onAction)) }
             parent.submenu = sub
             return parent
         }
         let item = ClosureMenuItem(title: entry.title) {
-            if let action = entry.action { onAction(action) }
+            if entry.isCustomExpiration { onCustomExpiration?() }
+            else if let action = entry.action { onAction(action) }
         }
+        if entry.isCustomExpiration { item.isEnabled = onCustomExpiration != nil }
         item.image = NSImage(systemSymbolName: entry.systemImage, accessibilityDescription: nil)
-        applyKeyHint(entry.keyHint, to: item)
+        applyKeyHint(entry.keyHint, preferences: preferences, to: item)
         return item
     }
 
-    private static func applyKeyHint(_ hint: RowMenuEntry.KeyHint?, to item: NSMenuItem) {
-        switch hint {
-        case .returnKey:
-            item.keyEquivalent = "\r"
-            item.keyEquivalentModifierMask = []      // default is .command; clear it
-        case .optionReturn:
-            item.keyEquivalent = "\r"
-            item.keyEquivalentModifierMask = [.option]
-        case .optionCommandReturn:
-            item.keyEquivalent = "\r"
-            item.keyEquivalentModifierMask = [.option, .command]
-        case nil:
-            break
-        }
+    private static func applyKeyHint(_ hint: RowMenuEntry.KeyHint?, preferences: ShortcutPreferences, to item: NSMenuItem) {
+        guard let hint else { return }
+        let shortcut = preferences[hint.command]
+        item.keyEquivalent = shortcut.menuKey
+        item.keyEquivalentModifierMask = shortcut.modifiers.eventFlags
     }
 }
 #endif

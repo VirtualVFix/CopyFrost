@@ -4,34 +4,75 @@
 import json
 import sys
 
+BUNDLE = "CopyNestNativeUITests"
+DEFAULT = ("testKeyboardSearchAndEscape",)
+EXTENDED = DEFAULT + (
+    "testClickPeekTransfersAndCollapses",
+    "testStripExpansionAndUnnumberedSearch",
+    "testResizePreview",
+    "testMenuPinAndMask",
+    "testSettingsPeekExclusivity",
+    "testPDFNavigationAndZoom",
+    "testVideoStartsPausedAndShowsDetails",
+    "testEditorUndoRedoAndSave",
+    "testWholeRowReordersDigits",
+    "testProxyFilterKeepsBinItemUnnumbered",
+    "testMaskWithoutDetectionRevealsOnlyOneSelection",
+    "testEveryNumberedCommandUsesItsOriginalSlot",
+    "testTerminalReplacementNeedsConfirmation",
+    "testUnavailableWorkerCannotSaveAnUntestedTransform",
+    "testOpeningPeekKeepsItsActionBarAboveTheFooter",
+)
+
+
+def identifiers(extended):
+    return ["HistoryPanelSmokeTests/" + name for name in (EXTENDED if extended else DEFAULT)]
+
 
 def cases(nodes, bundle=None):
+    if not isinstance(nodes, list):
+        raise ValueError("Missing test nodes")
     for node in nodes:
-        if node["nodeType"] == "UI test bundle":
-            yield from cases(node.get("children", []), node["name"])
-        elif node["nodeType"] == "Test Case":
+        if not isinstance(node, dict) or not isinstance(node.get("nodeType"), str):
+            raise ValueError("Malformed test node")
+        kind = node["nodeType"]
+        parent = node.get("name") if kind == "UI test bundle" else bundle
+        if kind == "Test Case":
             yield bundle, node
-        else:
-            yield from cases(node.get("children", []), bundle)
+        yield from cases(node.get("children", []), parent)
 
 
-def passed(summary, tests):
-    counts = dict(totalTestCount=1, passedTests=1, failedTests=0, skippedTests=0)
-    if any(summary.get(key) != value for key, value in counts.items()):
+def passed(summary, tests, extended=False):
+    if not isinstance(summary, dict) or not isinstance(tests, dict):
         return False
-    executed = list(cases(tests.get("testNodes", [])))
-    if len(executed) != 1:
+    expected = identifiers(extended)
+    counts = dict(totalTestCount=len(expected), passedTests=len(expected), failedTests=0, skippedTests=0)
+    if any(type(summary.get(key)) is not int or summary[key] != value for key, value in counts.items()):
         return False
-    bundle, case = executed[0]
-    return (bundle == "CopyNestNativeUITests"
-            and case.get("nodeIdentifier") in {
-                "HistoryPanelSmokeTests/testKeyboardSearchAndEscape",
-                "HistoryPanelSmokeTests/testKeyboardSearchAndEscape()",
-            }
-            and case.get("result") == "Passed")
+    if summary.get("result", "Passed") != "Passed" or summary.get("expectedFailures", 0) != 0:
+        return False
+    actual = []
+    try:
+        for bundle, case in cases(tests.get("testNodes")):
+            name = case.get("nodeIdentifier")
+            if bundle != BUNDLE or case.get("result") != "Passed" or not isinstance(name, str):
+                return False
+            actual.append(name[:-2] if name.endswith("()") else name)
+    except ValueError:
+        return False
+    return sorted(actual) == sorted(expected)
 
 
 if __name__ == "__main__":
-    with open(sys.argv[1]) as summary, open(sys.argv[2]) as tests:
-        if not passed(json.load(summary), json.load(tests)):
-            sys.exit("Expected the named keyboard test to pass once with zero failures and skips.")
+    args = sys.argv[1:]
+    if args == ["--list-extended"]:
+        for identifier in identifiers(True):
+            print(BUNDLE + "/" + identifier)
+        sys.exit(0)
+    if len(args) not in (2, 3) or (len(args) == 3 and args[2] != "--extended"):
+        sys.exit("Pass the summary, test tree and optional --extended.")
+    extended = len(args) == 3
+    with open(args[0]) as summary, open(args[1]) as tests:
+        if not passed(json.load(summary), json.load(tests), extended):
+            sys.exit("Expected each selected native UI case to pass exactly once with zero failures and skips.")
+    print("Verified %d named native UI test(s), zero failures and skips." % len(identifiers(extended)))

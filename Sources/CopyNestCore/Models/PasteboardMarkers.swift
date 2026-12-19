@@ -42,6 +42,10 @@ public enum PasteboardUTI {
     public static let png = "public.png"
     public static let tiff = "public.tiff"
     public static let fileURL = "public.file-url"
+    public static let pdf = "com.adobe.pdf"
+    /// Internal encrypted payload, never a public pasteboard representation.
+    public static let fileReference = "ai.copynest.file-reference"
+    public static let originalFile = "ai.copynest.original-file"
     public static let url = "public.url"
     /// CopyNest-internal derivative payload: the OCR'd text of an image clip
     /// (feature-09). Encrypted like any payload, but never placed on the
@@ -50,13 +54,39 @@ public enum PasteboardUTI {
     public static let ocrText = "ai.copynest.ocr-text"
 
     // Stable preference also makes the byte budget and fingerprint independent of provider order.
+    private static let movieTypes = [
+        "public.movie", "public.video", "public.mpeg-4", "com.apple.quicktime-movie", "public.mpeg"
+    ]
+    private static let audioTypes = [
+        "public.audio", "public.mp3", "public.mpeg-4-audio", "com.microsoft.waveform-audio",
+        "public.aiff-audio", "org.xiph.flac"
+    ]
     static let payloadTypes = [
         utf8PlainText, html, rtf, url, fileURL, png, "public.jpeg", "public.heic",
-        "com.compuserve.gif", tiff, "public.image"
-    ]
+        "com.compuserve.gif", tiff, "public.image", pdf
+    ] + movieTypes + audioTypes
+
+    public static func mediaType(for uti: String) -> PrimaryType? {
+        if isImage(uti) { return .image }
+        if movieTypes.contains(uti) { return .video }
+        if audioTypes.contains(uti) { return .music }
+        guard let type = UTType(uti) else { return nil }
+        if type.conforms(to: .audio) { return .music }
+        if type.conforms(to: .movie) || type.conforms(to: .video) { return .video }
+        return nil
+    }
+
+    static func fileType(for url: URL) -> PrimaryType {
+        guard let uti = UTType(filenameExtension: url.pathExtension) else { return .file }
+        return mediaType(for: uti.identifier) ?? .file
+    }
 
     static func isSupportedPayload(_ uti: String) -> Bool {
         payloadTypes.contains(uti)
+    }
+
+    static func isBinaryPayload(_ uti: String) -> Bool {
+        uti == pdf || mediaType(for: uti) != nil
     }
 
     /// Whether a pasteboard UTI is an image type, via UTType with a literal fallback for

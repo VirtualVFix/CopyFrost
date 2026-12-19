@@ -26,12 +26,15 @@ public struct PasteRequest: Sendable {
     /// own poller skip the re-placed plaintext (CLAUDE.md §6).
     public let concealed: Bool
     public let sourceBundleID: String?
+    public let fileReference: FileReference?
 
-    public init(formats: [Format], plainText: String?, concealed: Bool, sourceBundleID: String?) {
+    public init(formats: [Format], plainText: String?, concealed: Bool, sourceBundleID: String?,
+                fileReference: FileReference? = nil) {
         self.formats = formats
         self.plainText = plainText
         self.concealed = concealed
         self.sourceBundleID = sourceBundleID
+        self.fileReference = fileReference
     }
 }
 
@@ -124,12 +127,15 @@ public final class PasteCoordinator {
     ) async -> AutoPasteResult {
         let expected = target
         let selection = intent ?? beginIntent()
-        let result = await place(request, mode: mode, intent: selection, isCurrent: isCurrent)
+        var access: FilePreviewAccess?
+        defer { access?.close() }
+        let result = await place(request, mode: mode, intent: selection, isCurrent: isCurrent, access: &access)
         guard let count = result.count else { return result.status }
 
         @MainActor func invalidation() -> AutoPasteResult? {
             guard !Task.isCancelled, isCurrent(), selection.token == currentIntent else { return .cancelledAfterWrite }
             guard pasteboard.changeCount == count else { return .clipboardChanged }
+            if let access, (try? access.verifiedURL()) == nil { return .cancelledAfterWrite }
             return nil
         }
         if let failure = invalidation() { return failure }
@@ -161,14 +167,18 @@ public final class PasteCoordinator {
         _ request: PasteRequest, intent: Intent? = nil, isCurrent: @MainActor () -> Bool = { true }
     ) async -> AutoPasteResult {
         let selection = intent ?? beginIntent()
-        let result = await place(request, mode: .fullFormats, intent: selection, isCurrent: isCurrent)
+        var access: FilePreviewAccess?
+        defer { access?.close() }
+        let result = await place(request, mode: .fullFormats, intent: selection, isCurrent: isCurrent, access: &access)
         guard let count = result.count else { return result.status }
         guard !Task.isCancelled, isCurrent(), selection.token == currentIntent else { return .cancelledAfterWrite }
+        if let access, (try? access.verifiedURL()) == nil { return .cancelledAfterWrite }
         return pasteboard.changeCount == count ? .copied : .clipboardChanged
     }
 
     private func place(
-        _ request: PasteRequest, mode: Mode, intent: Intent, isCurrent: @MainActor () -> Bool
+        _ request: PasteRequest, mode: Mode, intent: Intent, isCurrent: @MainActor () -> Bool,
+        access: inout FilePreviewAccess?
     ) async -> (status: AutoPasteResult, count: Int?) {
         guard !Task.isCancelled, isCurrent(), intent.token == currentIntent,
               intent.targetID == target?.id else { return (.cancelled, nil) }
@@ -177,16 +187,22 @@ public final class PasteCoordinator {
         case .plainTextOnly:
             guard request.plainText?.isEmpty == false else { return (.unsupportedFormat, nil) }
         case .fullFormats:
-            guard request.formats.contains(where: {
+            guard request.fileReference != nil || request.formats.contains(where: {
                 PasteboardUTI.isSupportedPayload($0.uti) && !$0.data.isEmpty
             }) else { return (.unsupportedFormat, nil) }
         }
-        guard let item = preparedItem(request, mode: mode) else { return (.writeFailed, nil) }
+        do { access = try fileAccess(for: request, mode: mode) }
+        catch { return (.unsupportedFormat, nil) }
+        guard let item = preparedItem(request, mode: mode, access: access) else { return (.writeFailed, nil) }
         await onBeforePasteboardWrite()
         guard !Task.isCancelled, isCurrent(), intent.token == currentIntent,
               intent.targetID == target?.id else {
             await onPasteboardWriteAborted()
             return (.cancelled, nil)
+        }
+        if let access, (try? access.verifiedURL()) == nil {
+            await onPasteboardWriteAborted()
+            return (.unsupportedFormat, nil)
         }
         guard intent.changeCount == pasteboard.changeCount else {
             await onPasteboardWriteAborted()
@@ -202,20 +218,40 @@ public final class PasteCoordinator {
 
     @discardableResult
     func writeToPasteboard(_ request: PasteRequest, mode: Mode) -> Int? {
-        guard let item = preparedItem(request, mode: mode) else { return nil }
+        let access: FilePreviewAccess?
+        do { access = try fileAccess(for: request, mode: mode) } catch { return nil }
+        defer { access?.close() }
+        guard let item = preparedItem(request, mode: mode, access: access) else { return nil }
         return publish(item, request.concealed ? .currentHostOnly : [])
     }
 
-    private func preparedItem(_ request: PasteRequest, mode: Mode) -> NSPasteboardItem? {
+    private func fileAccess(for request: PasteRequest, mode: Mode) throws -> FilePreviewAccess? {
+        // Never reconstruct identity from a legacy path or forward an internal format.
+        guard !request.formats.contains(where: {
+            $0.uti == PasteboardUTI.fileURL || $0.uti == PasteboardUTI.fileReference || $0.uti == PasteboardUTI.originalFile
+        })
+        else { throw FileAccessError.invalidReference }
+        guard let reference = request.fileReference else { return nil }
+        guard case .fullFormats = mode, request.formats.isEmpty, request.plainText == nil
+        else { throw FileAccessError.invalidReference }
+        return try FileResolver().openPreview(reference)
+    }
+
+    private func preparedItem(_ request: PasteRequest, mode: Mode, access: FilePreviewAccess?) -> NSPasteboardItem? {
         let item = NSPasteboardItem()
         switch mode {
         case .plainTextOnly:
             guard let text = request.plainText, !text.isEmpty,
                   item.setString(text, forType: .string) else { return nil }
         case .fullFormats:
-            for format in request.formats where PasteboardUTI.isSupportedPayload(format.uti) {
-                guard !format.data.isEmpty else { continue }
-                guard item.setData(format.data, forType: .init(format.uti)) else { return nil }
+            if let access {
+                guard let url = try? access.verifiedURL(),
+                      item.setString(url.absoluteString, forType: .fileURL) else { return nil }
+            } else {
+                for format in request.formats where PasteboardUTI.isSupportedPayload(format.uti) {
+                    guard !format.data.isEmpty else { continue }
+                    guard item.setData(format.data, forType: .init(format.uti)) else { return nil }
+                }
             }
             guard !item.types.isEmpty else { return nil }
         }

@@ -1170,6 +1170,9 @@ final class CaptureCoordinatorTests: XCTestCase {
     // The capture-path bug fix: a screenshot carrying a huge TIFF AND a fitting PNG must store
     // the PNG, not abort the whole capture on the oversized TIFF.
     func testMultiRepScreenshotKeepsFittingPNGDropsOversizedTIFF() async {
+        // This exercises ordinary budget fallback. A proxy match rejects the whole pathless offer.
+        var settings = AppSettings.default
+        settings.proxyPolicy.largeFilesEnabled = false
         let png = makeFakePNG()
         let snapshot = FakePasteboard(
             changeCount: 1,
@@ -1181,7 +1184,7 @@ final class CaptureCoordinatorTests: XCTestCase {
         )
         let store = FakeStore()
         let skip = SkipRecorder(); let failure = FailureRecorder()
-        let coordinator = imageCoordinator(settings: .default, store: store, skip: skip, failure: failure)
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skip, failure: failure)
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
 
         let inserted = await store.insertedCount
@@ -1197,12 +1200,14 @@ final class CaptureCoordinatorTests: XCTestCase {
     // req-3: a screenshot whose only image representation is oversized fires ONE oversize skip
     // (which the AppDelegate maps to the advisory). The skip carries only the oversized type.
     func testScreenshotWithOnlyOversizedImageFiresOversizeSkip() async {
+        var settings = AppSettings.default
+        settings.proxyPolicy.largeFilesEnabled = false
         let snapshot = FakePasteboard(changeCount: 1,
                                       types: [PasteboardUTI.tiff],
                                       data: [PasteboardUTI.tiff: Data(count: 12 * 1024 * 1024)])
         let store = FakeStore()
         let skip = SkipRecorder(); let failure = FailureRecorder()
-        let coordinator = imageCoordinator(settings: .default, store: store, skip: skip, failure: failure)
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skip, failure: failure)
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
 
         XCTAssertEqual(skip.last, .oversizedImage)
@@ -2226,7 +2231,7 @@ final class CaptureCoordinatorTests: XCTestCase {
         }
     }
 
-    func testCaptureLineNamesShapeForPlainText() async {
+    func testCaptureLineNamesShapeForPlainText() async throws {
         let text = "hello world"
         let snapshot = FakePasteboard(changeCount: 1,
                                       types: [PasteboardUTI.utf8PlainText],
@@ -2244,7 +2249,10 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(stored?.level, .info)
         XCTAssertEqual(stored?.message, "Copied \(text.utf8.count) bytes from VS Code · text")
 
-        let fileURL = "file:///Users/x/report.pdf"
+        let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
+        try Data([1]).write(to: file)
+        defer { try? FileManager.default.removeItem(at: file) }
+        let fileURL = file.absoluteString
         let fileSnapshot = FakePasteboard(changeCount: 2,
                                           types: [PasteboardUTI.fileURL],
                                           data: [PasteboardUTI.fileURL: Data(fileURL.utf8)])
@@ -2252,7 +2260,7 @@ final class CaptureCoordinatorTests: XCTestCase {
         let fileCoordinator = CaptureCoordinator(
             settings: .default,
             store: FakeStore(),
-            classifier: Classifier(),
+            classifier: RecordingClassifier(),
             crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
             appLog: fileLog
         )
@@ -2261,7 +2269,9 @@ final class CaptureCoordinatorTests: XCTestCase {
         let fileStored = fileLog.entries.first { $0.message.hasPrefix("Copied") }
         XCTAssertEqual(fileStored?.level, .info)
         XCTAssertEqual(fileStored?.message, "Copied file from Finder")
-        XCTAssertFalse(fileLog.messages.contains { $0.contains("report.pdf") || $0.contains(fileURL) })
+        XCTAssertFalse(fileLog.messages.contains {
+            $0.contains("report.pdf") || $0.contains(fileURL) || $0.contains(file.lastPathComponent)
+        })
     }
 
     // Test 23: routine skips (duplicate, empty) are .debug (dropped under the RELEASE floor); a
@@ -2963,6 +2973,70 @@ final class CaptureCoordinatorTests: XCTestCase {
                            indexer: index, ocr: ocr)
     }
 
+    func testStructuredCaptureSeparatesJSONFromProseWithoutRewritingBytes() async throws {
+        let plain = PasteboardUTI.utf8PlainText
+        let cases = [
+            ("two more boxes remain", PrimaryType.text.rawValue),
+            ("{\n  \"count\": 2\n}\n", "data")
+        ]
+        for (text, expected) in cases {
+            let bytes = Data(text.utf8)
+            let snapshot = ContentReadRecordingPasteboard(types: [plain], data: [plain: bytes])
+            let store = FakeStore()
+            let coordinator = captureBoundary(store: store)
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+
+            let captured = await store.lastInsertedItem
+            let item = try XCTUnwrap(captured)
+            XCTAssertEqual(snapshot.contentReads, ["data(\(plain))"])
+            XCTAssertEqual(item.contentRefs.map(\.uti), [plain])
+            XCTAssertTrue(item.contentRefs.first?.storage == .inline(bytes))
+            XCTAssertEqual(item.primaryType.rawValue, expected)
+        }
+    }
+
+    func testStructuredCapturePreservesCredentialAndPersonalPrecedence() async {
+        let cases: [(String, PrimaryType)] = [
+            ("sample@example.invalid", .personalInfo),
+            ("ghp_" + String(repeating: "A", count: 40), .credential)
+        ]
+        for (value, expected) in cases {
+            let store = FakeStore()
+            let index = FakeSearchIndex()
+            let coordinator = captureBoundary(store: store, index: index)
+            let snapshot = InMemoryPasteboardSnapshot(changeCount: 1, payload: [
+                PasteboardUTI.utf8PlainText: Data("{\"value\": \"\(value)\"}".utf8)
+            ])
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+            let item = await store.lastInsertedItem
+            XCTAssertEqual(item?.primaryType, expected)
+            if expected == .credential {
+                let added = await index.added
+                XCTAssertTrue(added.isEmpty)
+            }
+        }
+    }
+
+    func testStructuredCaptureSkipsExcludedAndDisabledRepresentationsBeforeReads() async {
+        let plain = PasteboardUTI.utf8PlainText
+        let store = FakeStore()
+        var settings = AppSettings.default
+        settings.captureClipboardImages = false
+        let coordinator = captureBoundary(store: store, settings: settings)
+        for type in [PasteboardMarker.concealed.rawValue, PasteboardMarker.transient.rawValue,
+                     PasteboardMarker.autoGenerated.rawValue, PasteboardUTI.png] {
+            let snapshot = ContentReadRecordingPasteboard(
+                types: [plain, PasteboardUTI.fileURL, type],
+                data: [plain: Data("{\"count\": 2}".utf8)]
+            )
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+            XCTAssertTrue(snapshot.contentReads.isEmpty, type)
+            XCTAssertEqual(snapshot.declaredSourceReads, 0, type)
+        }
+        let inserted = await store.insertedCount
+        XCTAssertEqual(inserted, 0)
+    }
+
     func testDelayedResumeCannotUndoNewerLock() async {
         let store = FakeStore()
         let coordinator = captureBoundary(store: store)
@@ -3048,7 +3122,12 @@ final class CaptureCoordinatorTests: XCTestCase {
             await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
             let item = await store.lastInsertedItem
             let added = await index.added
-            XCTAssertEqual(item?.primaryType, .credential, type)
+            if type == PasteboardUTI.fileURL {
+                // A remote URL masquerading as a local file must reject the entire offer.
+                XCTAssertNil(item?.primaryType)
+            } else {
+                XCTAssertEqual(item?.primaryType, .credential, type)
+            }
             XCTAssertTrue(added.isEmpty)
         }
     }
@@ -3445,6 +3524,345 @@ final class CaptureCoordinatorTests: XCTestCase {
     }
 }
 
+extension CaptureCoordinatorTests {
+    func testSyntaxCategoriesReachStorageWithoutExecutingOrChangingSource() async {
+        let cases: [(String, PrimaryType)] = [
+            ("struct Sample { let number: Int }", .code),
+            ("def total(lines):\n    return len(lines)", .code),
+            ("<article>sample</article>\n", .code),
+            ("name: demo\ncount: 2", .data),
+            ("<record>\n  <n>2</n>\n</record>", .data)
+        ]
+        for (text, expected) in cases {
+            let store = FakeStore()
+            let coordinator = CaptureCoordinator(
+                settings: .default, store: store, classifier: RecordingClassifier(),
+                crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+            )
+            let bytes = Data(text.utf8)
+            let board = InMemoryPasteboardSnapshot(changeCount: 1, payload: [PasteboardUTI.utf8PlainText: bytes])
+            await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+            let item = await store.lastInsertedItem
+            XCTAssertEqual(item?.primaryType, expected)
+            XCTAssertTrue(item?.contentRefs.first?.storage == .inline(bytes))
+        }
+    }
+
+    func testOriginalFileCaptureBindsIdentityAcrossPolicyChangesAndReplacement() async throws {
+        let directory = try makeSyntheticDirectory()
+        let url = directory.appendingPathComponent("note.txt")
+        try Data([1]).write(to: url)
+        let file = PasteboardUTI.fileURL
+        let board = ContentReadRecordingPasteboard(types: [file, PasteboardUTI.utf8PlainText],
+                                                    data: [file: Data(url.absoluteString.utf8)])
+        let store = FakeStore()
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let coordinator = CaptureCoordinator(settings: .default, store: store,
+                                             classifier: RecordingClassifier(), crypto: crypto)
+        await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+        let stored = await store.lastInsertedItem
+        let original = try XCTUnwrap(stored)
+        XCTAssertEqual(original.contentRefs.map(\.uti), [PasteboardUTI.originalFile])
+        XCTAssertTrue(original.fileName == nil && original.charCount == nil)
+        guard case .inline(let data) = original.contentRefs.first?.storage else {
+            return XCTFail("Expected an encrypted-store reference")
+        }
+        let ref = try FileReference.decode(data)
+        XCTAssertTrue(original.contentHash == ref.originalFingerprint(using: crypto))
+        XCTAssertFalse(original.contentHash == ref.fingerprint(using: crypto))
+        var settings = AppSettings.default
+        settings.proxyPolicy.thresholdBytes = 1
+        await coordinator.updateSettings(settings)
+        await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+        let proxy = await store.lastInsertedItem
+        XCTAssertEqual(proxy?.contentRefs.map(\.uti), [PasteboardUTI.fileReference])
+        XCTAssertTrue(proxy?.contentHash == ref.fingerprint(using: crypto))
+        let count = await store.insertedCount
+        XCTAssertEqual(count, 2)
+        try Data([2]).write(to: url, options: .atomic)
+        XCTAssertEqual(FileResolver().availability(of: ref), .unavailable)
+        XCTAssertThrowsError(try FileResolver().openPreview(ref))
+        XCTAssertEqual(board.contentReads, ["data(\(file))", "data(\(file))"])
+    }
+
+    func testOriginalFileAndProxyRejectReplacementWhileWaitingForStore() async throws {
+        for proxy in [false, true] {
+            let url = try makeSyntheticDirectory().appendingPathComponent("queued.txt")
+            try Data([1]).write(to: url)
+            var settings = AppSettings.default
+            settings.proxyPolicy.largeFilesEnabled = proxy
+            settings.proxyPolicy.thresholdBytes = 1
+            let store = GatedInsertOrBumpStore()
+            let coordinator = CaptureCoordinator(
+                settings: settings, store: store, classifier: RecordingClassifier(),
+                crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+            )
+            let board = InMemoryPasteboardSnapshot(changeCount: 1, payload: [
+                PasteboardUTI.fileURL: Data(url.absoluteString.utf8)
+            ])
+            let capture = Task { await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil) }
+            await store.waitForWrite()
+            do { try Data([2]).write(to: url, options: .atomic) }
+            catch {
+                await store.release()
+                await capture.value
+                throw error
+            }
+            await store.release()
+            await capture.value
+            let stored = await store.lastInsertedItem
+            XCTAssertTrue(stored == nil)
+        }
+    }
+
+    func testOriginalFilePrivateUTIsAreNeverFetchedFromExternalProviders() async {
+        let coordinator = captureBoundary(store: FakeStore())
+        for type in [PasteboardUTI.originalFile, PasteboardUTI.fileReference] {
+            XCTAssertFalse(PasteboardUTI.isSupportedPayload(type))
+            let board = ContentReadRecordingPasteboard(types: [type], data: [type: Data([1])])
+            await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+            XCTAssertTrue(board.contentReads.isEmpty)
+            XCTAssertEqual(board.declaredSourceReads, 0)
+        }
+    }
+
+    func testProxySizeBeatsInlineLimitForKnownAndUnknownSizesWithoutSiblingFallback() async {
+        var settings = AppSettings.default
+        settings.proxyPolicy.thresholdBytes = 8
+        settings.maxImageBytes = 4
+        let plain = PasteboardUTI.utf8PlainText
+        for type in [PasteboardUTI.png, PasteboardUTI.pdf, "public.mpeg-4", "public.mp3"] {
+            let store = FakeStore()
+            let skips = SkipRecorder()
+            let coordinator = imageCoordinator(settings: settings, store: store, skip: skips, failure: FailureRecorder())
+            let payload = [type: Data(count: 9), plain: Data([65])]
+            let known = ContentReadRecordingPasteboard(types: [plain, type], data: payload)
+            let unknown = FakePasteboard(changeCount: 2, types: [plain, type], data: payload)
+            await coordinator.handle(snapshot: known, sourceBundleID: nil, sourceAppName: nil)
+            await coordinator.handle(snapshot: unknown, sourceBundleID: nil, sourceAppName: nil)
+            XCTAssertTrue(known.contentReads.isEmpty)
+            XCTAssertEqual(skips.reasons, [.originalFileNeeded, .originalFileNeeded])
+            let count = await store.insertedCount
+            XCTAssertEqual(count, 0)
+            var ordinary = settings
+            ordinary.proxyPolicy.largeFilesEnabled = false
+            await coordinator.updateSettings(ordinary)
+            await coordinator.handle(snapshot: known, sourceBundleID: nil, sourceAppName: nil)
+            let accepted = await store.lastInsertedItem
+            XCTAssertEqual(accepted?.contentRefs.map(\.uti), [plain])
+        }
+    }
+
+    func testMediaAdmissionRecognizesBinaryTypesAndPreservesOrdinaryBytes() async {
+        let cases: [(String, PrimaryType)] = [
+            (PasteboardUTI.pdf, .file), ("public.mpeg-4", .video), ("com.apple.quicktime-movie", .video),
+            ("public.mp3", .music), ("public.mpeg-4-audio", .music), ("com.microsoft.waveform-audio", .music)
+        ]
+        for (type, primary) in cases {
+            let data = Data([0xff, 0x00, 0x82])
+            let store = FakeStore()
+            let snapshot = ContentReadRecordingPasteboard(types: [type], data: [type: data])
+            await captureBoundary(store: store).handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+            let item = await store.lastInsertedItem
+            XCTAssertEqual(item?.primaryType, primary)
+            XCTAssertTrue(item?.contentRefs.first?.storage == .inline(data))
+            XCTAssertEqual(snapshot.contentReads, ["data(\(type))"])
+        }
+    }
+
+    func testMediaAdmissionDisabledAndProxyOnlyOffersNeverReadSiblings() async {
+        let plain = PasteboardUTI.utf8PlainText
+        var disabled = AppSettings.default
+        disabled.captureFiles = false
+        disabled.captureVideo = false
+        disabled.captureAudio = false
+        var proxies = AppSettings.default
+        proxies.proxyPolicy = ProxyPolicy(largeFilesEnabled: false, mediaTypes: [.video, .music, .image])
+        for (settings, types) in [
+            (disabled, [PasteboardUTI.fileURL, PasteboardUTI.pdf, "public.mp3", "public.movie"]),
+            (proxies, ["public.mpeg-4", "public.audio", PasteboardUTI.png])
+        ] {
+            let store = FakeStore()
+            let skips = SkipRecorder()
+            let coordinator = imageCoordinator(settings: settings, store: store, skip: skips, failure: FailureRecorder())
+            for type in types {
+                let board = ContentReadRecordingPasteboard(types: [plain, type], data: [plain: Data([65])])
+                await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+                XCTAssertTrue(board.contentReads.isEmpty)
+                XCTAssertEqual(skips.last, settings.captureFiles ? .originalFileNeeded : .captureTypeDisabled)
+            }
+            let count = await store.insertedCount
+            XCTAssertEqual(count, 0)
+        }
+    }
+
+    func testMediaAdmissionUsesAggregateBudgetAndRejectsInternalPayloadType() async {
+        let store = FakeStore()
+        var settings = AppSettings.default
+        settings.maxImageBytes = 5
+        let coordinator = captureBoundary(store: store, settings: settings)
+        let board = InMemoryPasteboardSnapshot(changeCount: 1, payload: [
+            "public.movie": Data(count: 4), "public.mpeg-4": Data(count: 4),
+            PasteboardUTI.fileReference: Data(count: 3)
+        ])
+        await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.contentRefs.map(\.uti), ["public.movie"])
+        XCTAssertEqual(item?.byteSize, 4)
+        XCTAssertFalse(PasteboardUTI.isSupportedPayload(PasteboardUTI.fileReference))
+    }
+
+    func testProxyCaptureThresholdAndTypeRulesUseOnlyURLMetadata() async throws {
+        let directory = try makeSyntheticDirectory()
+        let plain = PasteboardUTI.utf8PlainText
+        let file = PasteboardUTI.fileURL
+        let cases: [(String, Int, Bool, Set<PrimaryType>, PrimaryType, Bool)] = [
+            ("txt", 7, true, [], .file, false), ("pdf", 8, true, [], .file, true),
+            ("txt", 9, true, [], .file, true), ("png", 3, false, [.image], .image, true),
+            ("mov", 3, true, [.video], .video, true), ("mp3", 3, false, [.music], .music, true),
+            ("mp3", 3, true, [.video], .music, false), ("mov", 9, false, [], .video, false)
+        ]
+        for (ext, size, large, media, expected, proxy) in cases {
+            let url = directory.appendingPathComponent(UUID().uuidString + "." + ext)
+            try Data(repeating: 42, count: size).write(to: url)
+            var settings = AppSettings.default
+            settings.ocrImageText = true
+            settings.proxyPolicy = ProxyPolicy(largeFilesEnabled: large, thresholdBytes: 8, mediaTypes: media)
+            let store = FakeStore()
+            let index = FakeSearchIndex()
+            let ocr = FakeOCRExtractor(result: "unused")
+            let coordinator = captureBoundary(store: store, settings: settings, index: index, ocr: ocr)
+            let board = ContentReadRecordingPasteboard(
+                types: [plain, file, "public.url"],
+                data: [plain: Data(url.path.utf8), file: Data(url.absoluteString.utf8)]
+            )
+            await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil,
+                                     suggestedName: url.lastPathComponent)
+            let captured = await store.lastInsertedItem
+            let item = try XCTUnwrap(captured)
+            XCTAssertEqual(item.primaryType, expected)
+            XCTAssertEqual(board.contentReads, ["data(\(file))"])
+            XCTAssertEqual(item.contentRefs.map(\.uti), [proxy ? PasteboardUTI.fileReference : PasteboardUTI.originalFile])
+            XCTAssertTrue(item.fileName == nil && item.charCount == nil)
+            let added = await index.added
+            XCTAssertTrue(added.isEmpty)
+            let task = await coordinator.ocrTask
+            await task?.value
+            let calls = await ocr.calls
+            XCTAssertTrue(calls.isEmpty)
+            guard case .inline(let stored) = item.contentRefs.first?.storage else {
+                return XCTFail("Missing encrypted-store input")
+            }
+            let reference = try FileReference.decode(stored)
+            XCTAssertEqual(reference.primaryType, expected)
+            XCTAssertEqual(FileResolver().availability(of: reference), .available)
+            XCTAssertEqual(item.byteSize, stored.count)
+            XCTAssertFalse(stored == Data(url.absoluteString.utf8))
+        }
+    }
+
+    func testProxyCaptureRejectsLostOriginalAndNeverDowngradesToTextOrImage() async throws {
+        let url = try makeSyntheticDirectory().appendingPathComponent("missing.png")
+        let file = PasteboardUTI.fileURL
+        var settings = AppSettings.default
+        settings.proxyPolicy.mediaTypes = [.image]
+        let store = FakeStore()
+        let skips = SkipRecorder()
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skips, failure: FailureRecorder())
+        let board = ContentReadRecordingPasteboard(
+            types: [PasteboardUTI.utf8PlainText, PasteboardUTI.png, file],
+            data: [file: Data(url.absoluteString.utf8), PasteboardUTI.png: makeFakePNG(),
+                   PasteboardUTI.utf8PlainText: Data([65])]
+        )
+        await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+        XCTAssertEqual(skips.last, .originalFileNeeded)
+        XCTAssertEqual(board.contentReads, ["data(\(file))"])
+        let count = await store.insertedCount
+        XCTAssertEqual(count, 0)
+    }
+
+    func testProxyWatcherBypassesPayloadReadAndImageBudget() async throws {
+        let directory = try makeSyntheticDirectory()
+        let folder = WatchedFolder(displayName: "Fixture", bookmarkData: Data())
+        var settings = AppSettings.default
+        settings.captureClipboardImages = false
+        settings.maxImageBytes = 16
+        settings.proxyPolicy.mediaTypes = [.image]
+        let store = FakeStore()
+        let coordinator = captureBoundary(store: store, settings: settings)
+        let watcher = ScreenshotWatcher(
+            coordinator: coordinator, settings: settings, directURL: directory, folder: folder,
+            readFile: { _, _ in XCTFail("Proxy fetched image bytes"); return nil }, stabilizationWait: {}
+        )
+        try makeFakePNG(byteCount: 256).write(to: directory.appendingPathComponent("example.png"))
+        await watcher.pumpForTesting(folderID: folder.id)
+        let item = await store.lastInsertedItem
+        XCTAssertEqual(item?.contentRefs.map(\.uti), [PasteboardUTI.fileReference])
+        XCTAssertTrue(item?.fileName == nil)
+    }
+
+    func testCaptureRetentionUsesOneCalendarReferenceDate() async throws {
+        let store = FakeStore()
+        var settings = AppSettings.default
+        settings.categoryTTLs[.data] = .months(1)
+        let board = InMemoryPasteboardSnapshot(changeCount: 1, payload: [
+            PasteboardUTI.utf8PlainText: Data("[1, 2, 3]".utf8)
+        ])
+        await captureBoundary(store: store, settings: settings).handle(
+            snapshot: board, sourceBundleID: nil, sourceAppName: nil
+        )
+        let captured = await store.lastInsertedItem
+        let item = try XCTUnwrap(captured)
+        XCTAssertEqual(item.retention, .months(1))
+        XCTAssertEqual(item.expiresAt, TTLOption.months(1).expiration(from: item.capturedAt))
+    }
+
+    func testTerminalCaptureRestoresOnlyOptedInUnprotectedPlainText() async {
+        let source = "com.apple.Terminal"
+        let plain = PasteboardUTI.utf8PlainText
+        let prose = "One two three four five."
+        var config = TransformConfig.empty
+        config.restoreTerminalOnCopy = true
+        config.options.terminalWidth = .columns(8)
+        let cases: [(String, String, Bool, Bool, String)] = [
+            (prose, source, true, false, "One two\nthree\nfour\nfive."),
+            (prose, source, false, false, prose),
+            (prose, "org.example.editor", true, false, prose),
+            (prose, source, true, true, prose),
+            ("let n = 2", source, true, false, "let n = 2"),
+            ("sample@example.invalid and more", source, true, false, "sample@example.invalid and more")
+        ]
+        for (input, app, enabled, rich, expected) in cases {
+            let store = FakeStore()
+            let coordinator = captureBoundary(store: store)
+            if enabled { await coordinator.updateTransformConfig(config) }
+            var representations = [plain: Data(input.utf8)]
+            if rich { representations[PasteboardUTI.html] = Data(input.utf8) }
+            let board = InMemoryPasteboardSnapshot(changeCount: 1, payload: representations)
+            await coordinator.handle(snapshot: board, sourceBundleID: app, sourceAppName: nil)
+            let item = await store.lastInsertedItem
+            XCTAssertTrue(item?.contentRefs.first?.storage == .inline(Data(expected.utf8)))
+        }
+    }
+
+    func testProxyCaptureRejectsKnownPathlessSizeBeforeReadingAnyPayload() async {
+        let store = FakeStore()
+        var settings = AppSettings.default
+        settings.proxyPolicy.thresholdBytes = 8
+        let skips = SkipRecorder()
+        let coordinator = imageCoordinator(settings: settings, store: store, skip: skips, failure: FailureRecorder())
+        let plain = PasteboardUTI.utf8PlainText
+        let png = PasteboardUTI.png
+        let board = ContentReadRecordingPasteboard(types: [plain, png],
+                                                    data: [plain: Data([65]), png: Data(count: 8)])
+        await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+        XCTAssertTrue(board.contentReads.isEmpty)
+        XCTAssertEqual(skips.last, .originalFileNeeded)
+        let count = await store.insertedCount
+        XCTAssertEqual(count, 0)
+    }
+}
+
 private struct FakeStoreError: Error {}
 
 private actor ThrowingStore: ClipStoring {
@@ -3542,6 +3960,7 @@ private final class ContentReadRecordingPasteboard: PasteboardSnapshotting, @unc
     }
 
     func types() -> [String] { _types }
+    func byteCount(forType type: String) -> Int? { _data[type]?.count }
     func data(forType type: String) -> Data? { note("data", type); return _data[type] }
     func string(forType type: String) -> String? { note("string", type); return _data[type].flatMap { String(data: $0, encoding: .utf8) } }
 

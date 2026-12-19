@@ -48,6 +48,29 @@ final class TransformEngineConcealedTests: XCTestCase {
         await XCTAssertThrowsErrorAsync(try await engine.preparePaste(input, transform: .builtin(.jsonPretty)))
     }
 
+    func testTrimValidationAcceptsNonemptyResultForPreviewAndPaste() async throws {
+        let engine = TransformEngine()
+        let trim = Transform.builtin(.trimWhitespace)
+        let input = " \tOne   two\t "
+        let preview = try await engine.apply(trim, to: input)
+        let prepared = try await engine.preparePaste(textRequest(input, concealed: false), transform: trim)
+
+        XCTAssertTrue(preview == "One two")
+        XCTAssertTrue(prepared.plainText == preview)
+    }
+
+    func testTrimValidationRejectsEmptyResultForPreviewAndPaste() async {
+        let engine = TransformEngine()
+        let trim = Transform.builtin(.trimWhitespace)
+        let input = " \t "
+        let request = textRequest(input, concealed: false)
+
+        await XCTAssertThrowsErrorAsync(try await engine.preparePaste(request, transform: trim),
+                                        "An empty result must not produce a paste request")
+        await XCTAssertThrowsErrorAsync(try await engine.apply(trim, to: input),
+                                        "An empty result must not pass preview validation")
+    }
+
     // 1. THE invariant: a concealed request through ANY transform returns the ORIGINAL bytes,
     // untransformed. Assert the plainText and EVERY format's bytes equal the input exactly.
     func testConcealedRequestReturnedUntransformed() async throws {
@@ -125,6 +148,11 @@ final class TransformEngineConcealedTests: XCTestCase {
         let result = await engine.transformedPaste(request, transform: convert)
 
         XCTAssertEqual(result.plainText, "ZGF0YQ==", "precondition: the transform ran")
+        // Two padding characters can match an environment assignment. Keep the stronger output policy.
+        XCTAssertTrue(result.concealed)
+        let live = try await engine.preparePaste(request, transform: convert)
+        XCTAssertTrue(live.concealed)
+        XCTAssertEqual(live.plainText, result.plainText)
         XCTAssertEqual(result.sourceBundleID, "com.tinyspeck.slackmacgap",
                        "attribution survives a transform")
     }

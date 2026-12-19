@@ -242,8 +242,8 @@ public final class LogStore: Sendable {
 
     private static func postedMessage(_ notice: UserNotice) -> String {
         switch notice.detail {
-        case .watchedFolderAccessLost(_, let name):
-            return "Watched folder \(name) access lost"
+        case .watchedFolderAccessLost:
+            return "Watched folder access lost"
         case .oversizedImage(let limitBytes, let sourceApp):
             let from = sourceApp.map { " from \($0)" } ?? ""
             return "Image skipped: over \(LogMessage.formatBytes(limitBytes)) cap\(from)"
@@ -269,10 +269,8 @@ public final class LogStore: Sendable {
     private static func actionMessage(_ action: NoticeAction, _ notice: UserNotice) -> String {
         switch action {
         case .stopWatchingFolder:
-            if case .watchedFolderAccessLost(_, let name) = notice.detail { return "Stopped watching \(name)" }
             return "Stopped watching folder"
         case .grantFolderAccess:
-            if case .watchedFolderAccessLost(_, let name) = notice.detail { return "Granted access to \(name)" }
             return "Granted folder access"
         case .disableFolderWatching:
             return "Turned off folder watching"

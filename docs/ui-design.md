@@ -1,5 +1,9 @@
 # CopyNest UI Design: Screens, Interaction Model & ASCII Mockups
 
+For the current Swift candidate, use the [approved single page](ui/gallery.html#swift-review/latest), [interaction notes](ui/swift-review-notes.md) and [native acceptance map](engineering/design-acceptance.md). The [verification record](engineering/native-verification.md) separates guest evidence from open product and device checks.
+
+## Earlier screen inventory
+
 This is the UI design spec for CopyNest. It covers the screen inventory, the
 interaction / smart-paste model, and ASCII mockups for every surface, with a
 **shipped vs. planned** marker on each one.

@@ -8,8 +8,7 @@ import SwiftUI
 import CopyNestCore
 
 /// The What's New window (ux #13 form A): the default auto-popup and the menu-triggered form.
-/// Renders ONE release entry, features first then fixes. Shows no clipboard content -- only
-/// bundled release-note strings -- so it needs no screen-capture exclusion (decision 7).
+/// Renders the bundled entry, features first and fixes second.
 public struct WhatsNewView: View {
     public let version: String
     public let entry: ReleaseNotes.Entry
@@ -53,6 +52,7 @@ public struct WhatsNewView: View {
         }
         .padding(24)
         .frame(width: 460, height: 420)
+        .background(ProtectedWindowAttachment())
     }
 
     private var versionLine: String {

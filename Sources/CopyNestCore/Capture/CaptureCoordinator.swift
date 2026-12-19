@@ -9,6 +9,12 @@ import Foundation
 import CryptoKit
 import os
 
+extension ProxyPolicy {
+    func matchesSize(_ size: Int) -> Bool {
+        largeFilesEnabled && size >= thresholdBytes
+    }
+}
+
 public enum InsertOutcome: Equatable, Sendable {
     /// A live twin (unexpired or pinned) with the same fingerprint was bumped in place.
     case bumped
@@ -100,6 +106,9 @@ public actor CaptureCoordinator {
         case accessDenied        // the user set accessBehavior = .alwaysDeny for CopyNest
         case accessUndecided     // ui-15: accessBehavior == .ask; defer rather than read+prompt
         case clipboardImageDisabled  // the user turned off clipboard image/screenshot capture
+        case captureTypeDisabled
+        case originalFileNeeded
+        case oversizedMedia
         case oversizedImage
         case oversizedText
         case empty
@@ -135,6 +144,14 @@ public actor CaptureCoordinator {
     public typealias AccessResolvedHandler = @Sendable () -> Void
 
     private var settings: AppSettings
+    private var transformConfig = TransformConfig.empty
+    #if DEBUG
+    private var debugUsage: DebugUsage?
+
+    func setDebugUsage(_ usage: DebugUsage) {
+        debugUsage = usage
+    }
+    #endif
     private let store: ClipStoring
     private let classifier: ClassifierProtocol
     private let crypto: CryptoBoxing
@@ -250,6 +267,12 @@ public actor CaptureCoordinator {
         self.settings = settings
     }
 
+    public func updateTransformConfig(_ config: TransformConfig) {
+        guard transformConfig != config else { return }
+        authorization.withLock { if $0.epoch != nil { $0.epoch = UUID() } }
+        transformConfig = config
+    }
+
     /// `gateClipboardImages` is the clipboard `captureClipboardImages` opt-out: true for the
     /// pasteboard path (a clipboard image obeys that toggle), false for the folder-watch path,
     /// which has its own `screenshotAutoCaptureEnabled` gate upstream and must not be re-gated by
@@ -263,9 +286,23 @@ public actor CaptureCoordinator {
 
     enum CaptureOutcome: Sendable { case committed, skipped, retry }
 
+    enum WatchedImageAdmission: Sendable { case skip, retry, proxy, inline(limit: Int) }
+
+    func watchedImageAdmission(source: String?, size: Int, epoch: UUID) -> WatchedImageAdmission {
+        guard isCurrent(epoch) else { return .retry }
+        guard !isDenied(source) else {
+            noteSkip(.deniedSource, [], app: nil)
+            return .skip
+        }
+        let policy = settings.proxyPolicy
+        return policy.mediaTypes.contains(.image) || policy.matchesSize(size)
+            ? .proxy : .inline(limit: settings.imageBudget)
+    }
+
     func process(
         snapshot: PasteboardSnapshotting, sourceBundleID: String?, sourceAppName: String?,
-        suggestedName: String?, gateClipboardImages: Bool, expectedEpoch: UUID? = nil
+        suggestedName: String?, gateClipboardImages: Bool, expectedEpoch: UUID? = nil,
+        watchedRevision: FileRevision? = nil
     ) async -> CaptureOutcome {
         guard !Task.isCancelled, let epoch = activeEpoch,
               expectedEpoch == nil || expectedEpoch == epoch else { return .retry }
@@ -349,7 +386,16 @@ public actor CaptureCoordinator {
         }
 
         let advertised = Set(types)
-        let supported = PasteboardUTI.payloadTypes.filter { advertised.contains($0) }
+        let hasFileURL = advertised.contains(PasteboardUTI.fileURL)
+        let media = Set(types.compactMap(PasteboardUTI.mediaType(for:)))
+        if (gateClipboardImages && !settings.captureFiles && (hasFileURL || advertised.contains(PasteboardUTI.pdf)))
+            || (!settings.captureVideo && media.contains(.video))
+            || (!settings.captureAudio && media.contains(.music)) {
+            noteSkip(.captureTypeDisabled, types, app: nil)
+            return .skipped
+        }
+        // A file offer owns the entire item. Its preview and text siblings can include paths.
+        let supported = hasFileURL ? [PasteboardUTI.fileURL] : PasteboardUTI.payloadTypes.filter { advertised.contains($0) }
         guard !supported.isEmpty else {
             noteSkip(.empty, types, app: nil)
             return .skipped
@@ -364,16 +410,35 @@ public actor CaptureCoordinator {
             noteSkip(.deniedSource, types, app: nil)
             return .skipped
         }
+        guard isCurrent(epoch) else { return .retry }
+        guard snapshot.changeCount == changeCount0, snapshot.pasteboardAccess == access else {
+            noteSkip(.staleRead, types, app: nil)
+            return .skipped
+        }
+        let forceMediaProxy = !media.isDisjoint(with: settings.proxyPolicy.mediaTypes)
+        let binaryTypes = supported.filter(PasteboardUTI.isBinaryPayload)
+        var knownSizes: [String: Int] = [:]
+        for type in binaryTypes {
+            knownSizes[type] = snapshot.byteCount(forType: type)
+        }
+        let needsPath = knownSizes.values.contains(where: settings.proxyPolicy.matchesSize)
+        if !hasFileURL && (forceMediaProxy || needsPath) {
+            noteSkip(.originalFileNeeded, types, app: nil)
+            return .skipped
+        }
 
         var refs: [ContentRef] = []
         var totalBytes = 0
         var primary: PrimaryType = .other
         var oversizedImageTypes: [String] = []
         var oversizedNonImageTypes: [String] = []
+        var oversizedMediaTypes: [String] = []
+        var fileReference: FileReference?
+        var missingOriginal = false
         var remainingText = settings.textBudget
         var remainingImages = settings.imageBudget
         var text: String?
-        var outcome: ClassificationOutcome = supported.allSatisfy(Self.isImageUTI)
+        var outcome: ClassificationOutcome = binaryTypes.count == supported.count
             ? classifier.classify(text: nil, types: types) : .none
         guard outcome.rule != .drop else {
             noteSkip(.classifierDrop, types, app: nil)
@@ -389,9 +454,50 @@ public actor CaptureCoordinator {
                 noteSkip(.staleRead, types, app: nil)
                 return .skipped
             }
-            guard let payload = snapshot.data(forType: type), !payload.isEmpty else { continue }
-            if Self.isImageUTI(type) {
-                guard payload.count <= remainingImages, ImageBudget.fitsIfKnown(payload) else {
+            let binary = PasteboardUTI.isBinaryPayload(type)
+            if let size = knownSizes[type], size > remainingImages {
+                if Self.isImageUTI(type) { oversizedImageTypes.append(type) }
+                else { oversizedMediaTypes.append(type) }
+                continue
+            }
+            guard let payload = snapshot.data(forType: type), !payload.isEmpty else {
+                if hasFileURL { missingOriginal = true }
+                continue
+            }
+            if hasFileURL {
+                guard snapshot.changeCount == changeCount0, snapshot.pasteboardAccess == access,
+                      isCurrent(epoch) else {
+                    noteSkip(.staleRead, types, app: nil)
+                    return .skipped
+                }
+                let decision = admitFile(payload, types: types, forceProxy: forceMediaProxy,
+                                         gateClipboardImages: gateClipboardImages, watchedRevision: watchedRevision,
+                                         epoch: epoch)
+                switch decision {
+                case .retry: return .retry
+                case .skip(let reason):
+                    noteSkip(reason, types, app: nil)
+                    return .skipped
+                case .accepted(let content, let category, let classification, let reference):
+                    refs = [content]
+                    totalBytes = content.byteSize
+                    primary = category
+                    outcome = classification
+                    fileReference = reference
+                }
+                break
+            } else if binary {
+                let image = Self.isImageUTI(type)
+                if settings.proxyPolicy.matchesSize(payload.count) {
+                    missingOriginal = true
+                    break
+                }
+                guard payload.count <= remainingImages else {
+                    if image { oversizedImageTypes.append(type) }
+                    else { oversizedMediaTypes.append(type) }
+                    continue
+                }
+                if image && !ImageBudget.fitsIfKnown(payload) {
                     oversizedImageTypes.append(type)
                     continue
                 }
@@ -437,6 +543,11 @@ public actor CaptureCoordinator {
             return .skipped
         }
 
+        if missingOriginal {
+            noteSkip(.originalFileNeeded, types, app: nil)
+            return .skipped
+        }
+
         if refs.isEmpty {
             // An image was present but every representation was too big: the user-facing
             // oversize advisory (req-3), distinct from a true empty or an unreadable image. Wins
@@ -444,6 +555,10 @@ public actor CaptureCoordinator {
             // "Screenshot not saved" wording is the right one, never the text advisory.
             if !oversizedImageTypes.isEmpty {
                 noteSkip(.oversizedImage, oversizedImageTypes, app: sourceAppName)
+                return .skipped
+            }
+            if !oversizedMediaTypes.isEmpty {
+                noteSkip(.oversizedMedia, oversizedMediaTypes, app: nil)
                 return .skipped
             }
             // An image type was advertised but produced no usable bytes (promised/lazy data we
@@ -461,6 +576,22 @@ public actor CaptureCoordinator {
             }
             noteSkip(.empty, types, app: sourceAppName)
             return .skipped
+        }
+
+        if primary == .text, outcome.rule == .tag, outcome.labels.isEmpty, let original = text {
+            if let syntax = TextSyntax.detect(original) {
+                primary = syntax.primaryType
+            } else if advertised.subtracting([PasteboardMarker.source.rawValue]) == [PasteboardUTI.utf8PlainText],
+                      let restored = transformConfig.restoredTerminalText(original, sourceBundleID: declaredSource ?? sourceBundleID),
+                      !restored.isEmpty, restored.utf8.count <= min(settings.textBudget, Classifier.analysisByteLimit) {
+                let checked = classifier.classify(text: restored, types: types)
+                if checked.rule == .tag, checked.labels.isEmpty {
+                    let data = Data(restored.utf8)
+                    text = restored
+                    totalBytes = data.count
+                    refs = [ContentRef(uti: PasteboardUTI.utf8PlainText, storage: .inline(data), byteSize: data.count)]
+                }
+            }
         }
 
         // Computed from the stored refs (not the snapshot string) so it matches exactly
@@ -482,18 +613,24 @@ public actor CaptureCoordinator {
           : outcome.labels.contains(where: { $0.isPII }) ? .personalInfo
           : primary
 
-        // Keep v2 framing, with each retained representation in stable preference order.
-        let pairs: [(uti: String, payload: Data)] = refs.compactMap { ref in
-            guard case .inline(let payload) = ref.storage else { return nil }
-            return (ref.uti, payload)
+        let hashDigest: Data
+        if let fileReference {
+            hashDigest = refs.first?.uti == PasteboardUTI.originalFile
+                ? fileReference.originalFingerprint(using: crypto) : fileReference.fingerprint(using: crypto)
+        } else {
+            // Keep v2 framing for ordinary clipboard representations in stable preference order.
+            let pairs: [(uti: String, payload: Data)] = refs.compactMap { ref in
+                guard case .inline(let payload) = ref.storage else { return nil }
+                return (ref.uti, payload)
+            }
+            hashDigest = crypto.mac(Self.fingerprintInput(pairs))
         }
-        let hashDigest = crypto.mac(Self.fingerprintInput(pairs))
 
         // Uncertain content stays fully masked even under a partial credential mask.
         let maskFragments: MaskFragments? = (committedType == .credential && outcome.rule == .shortTTL ? text : nil)
             .flatMap { SecretMaskPolicy.storedFragments(text: $0, style: settings.secretMaskStyle) }
 
-        let ttl: TimeInterval?
+        let retention: TTLOption?
         switch outcome.rule {
         case .shortTTL:
             // fix-17: honor the user's credential TTL (same categoryTTLs[.credential] value the
@@ -501,18 +638,14 @@ public actor CaptureCoordinator {
             // 60s constant survives only as the genuinely-absent-entry fallback: decode-time
             // backfill (Settings.swift) makes that unreachable in practice, but a directly-built
             // AppSettings value (tests, or a future caller) can still omit the key.
-            if let credentialTTL = settings.categoryTTLs[.credential] {
-                ttl = credentialTTL.ttl()
-            } else {
-                ttl = 60
-            }
+            retention = settings.categoryTTLs[.credential] ?? .seconds(60)
         case .drop:
-            ttl = 0
+            return .skipped
         case .storeMasked, .tag:
             // Key the TTL on the COMMITTED category, not the raw `primary`: a PII clip escalates to
             // .personalInfo while `primary` stays .text, so keying on `primary` would retain it under
             // the .text TTL instead of its own category's. (Credentials take the .shortTTL branch.)
-            ttl = settings.categoryTTLs[committedType]?.ttl()
+            retention = settings.categoryTTLs[committedType]
         }
 
         // A foreground manager is an unreliable source for a background copy. Keep both
@@ -531,24 +664,37 @@ public actor CaptureCoordinator {
             attributedAppName = sourceAppName
         }
 
+        let capturedAt = Date()
         let item = ClipItem(
             contentRefs: refs,
             primaryType: committedType,
             sourceBundleID: attributedBundleID,
             sourceAppName: attributedAppName,
             sourceDevice: .thisMac,
-            expiresAt: ttl.map { Date().addingTimeInterval($0) },
+            capturedAt: capturedAt,
+            expiresAt: retention?.expiration(from: capturedAt),
             redacted: outcome.rule == .storeMasked,
             byteSize: totalBytes,
             contentHash: hashDigest,
             classifierLabels: outcome.labels,
             encryption: EncryptionMetadata(keyID: crypto.keyID),
-            fileName: Self.displayName(suggestedName: suggestedName, primary: primary, refs: refs),
+            fileName: hasFileURL ? nil : Self.displayName(suggestedName: suggestedName, primary: primary, refs: refs),
             charCount: charCount,
             maskHead: maskFragments?.head,
-            maskTail: maskFragments?.tail
+            maskTail: maskFragments?.tail,
+            retention: retention
         )
 
+        #if DEBUG
+        let ticket: DebugUsageTicket?
+        if store is ClipStore, outcome.rule == .tag, item.classifierLabels.isEmpty,
+           !item.redacted, committedType != .credential, committedType != .personalInfo {
+            let usage = debugUsage
+            ticket = await MainActor.run { DebugUsageTicket(usage ?? .shared) }
+        } else {
+            ticket = nil
+        }
+        #endif
         guard isCurrent(epoch) else { return .retry }
         guard snapshot.changeCount == changeCount0, snapshot.pasteboardAccess == access else {
             noteSkip(.staleRead, types, app: nil)
@@ -556,9 +702,30 @@ public actor CaptureCoordinator {
         }
         let commitOutcome: InsertOutcome
         do {
+            let lease = try fileReference.map { try FileResolver().openPreview($0) }
+            defer { lease?.close() }
             commitOutcome = try await guardedWrite(epoch: epoch) { [store] valid in
-                try await store.insertOrBump(item, now: Date(), ifCurrent: valid)
+                let canCommit: @Sendable () -> Bool = {
+                    guard valid() else { return false }
+                    guard let lease else { return true }
+                    return (try? lease.verifiedURL()) != nil && valid()
+                }
+                #if DEBUG
+                if let ticket, let history = store as? ClipStore {
+                    let committed = try await history.insertOrBumpReporting(item, now: Date(), ifCurrent: canCommit)
+                    if let type = committed.eligibleType {
+                        await MainActor.run {
+                            if valid() { ticket.countCopy(type) }
+                        }
+                    }
+                    return committed.outcome
+                }
+                #endif
+                return try await store.insertOrBump(item, now: Date(), ifCurrent: canCommit)
             }
+        } catch is FileAccessError {
+            noteSkip(.originalFileNeeded, types, app: nil)
+            return .skipped
         } catch is CancellationError {
             return .retry
         } catch {
@@ -697,6 +864,48 @@ public actor CaptureCoordinator {
         return settings.deniedBundleIDs.contains { Self.trimmedSource($0)?.lowercased() == normalized }
     }
 
+    private enum FileAdmission {
+        case accepted(ContentRef, PrimaryType, ClassificationOutcome, FileReference)
+        case skip(SkipReason)
+        case retry
+    }
+
+    private func admitFile(
+        _ payload: Data, types: [String], forceProxy: Bool, gateClipboardImages: Bool,
+        watchedRevision: FileRevision?, epoch: UUID
+    ) -> FileAdmission {
+        guard let url = FileResolver.localURL(from: payload) else { return .skip(.originalFileNeeded) }
+        let primary = PasteboardUTI.fileType(for: url)
+        if (primary == .image && gateClipboardImages && !settings.captureClipboardImages)
+            || (primary == .music && !settings.captureAudio)
+            || (primary == .video && !settings.captureVideo) {
+            return .skip(.captureTypeDisabled)
+        }
+        var outcome = classifier.classify(text: url.absoluteString, types: types)
+        if let decoded = url.absoluteString.removingPercentEncoding, decoded != url.absoluteString {
+            outcome = Self.combine(outcome, classifier.classify(text: decoded, types: types))
+        }
+        guard outcome.rule != .drop else { return .skip(.classifierDrop) }
+        guard isCurrent(epoch) else { return .retry }
+        guard let (revision, state) = try? FileResolver.inspect(url), state == .available
+        else { return .skip(.originalFileNeeded) }
+        if let watchedRevision, watchedRevision != revision { return .retry }
+
+        let policy = settings.proxyPolicy
+        let proxy = forceProxy || policy.mediaTypes.contains(primary) || policy.matchesSize(revision.size)
+        if !proxy {
+            if primary == .image && revision.size > settings.imageBudget { return .skip(.oversizedImage) }
+            guard payload.count <= settings.textBudget else { return .skip(.oversizedText) }
+        }
+        guard isCurrent(epoch) else { return .retry }
+        guard let reference = try? FileResolver().capture(url), reference.revision == revision,
+              reference.primaryType == primary, let data = try? reference.encoded()
+        else { return .skip(.originalFileNeeded) }
+        let uti = proxy ? PasteboardUTI.fileReference : PasteboardUTI.originalFile
+        let content = ContentRef(uti: uti, storage: .inline(data), byteSize: data.count)
+        return .accepted(content, primary, outcome, reference)
+    }
+
     static func classifyRepresentation(
         _ value: String, type: String, types: [String], using classifier: ClassifierProtocol
     ) -> ClassificationOutcome {
@@ -756,7 +965,8 @@ public actor CaptureCoordinator {
     }
 
     static func derivePrimaryType(current: PrimaryType, uti: String, hasText: Bool) -> PrimaryType {
-        if isImageUTI(uti) { return .image }
+        if uti == PasteboardUTI.pdf { return .file }
+        if let media = PasteboardUTI.mediaType(for: uti) { return media }
         if uti == PasteboardUTI.fileURL { return .file }
         if uti == PasteboardUTI.url { return .link }
         if hasText, current == .other { return .text }

@@ -1,5 +1,20 @@
 # CopyNest Feature Implementation Spec
 
+## December 2026 Swift candidate
+
+The [design gallery](ui/gallery.html#swift-review/latest) and [70-change acceptance map](engineering/design-acceptance.md) supersede earlier alternatives for the current Swift implementation. See [local history](engineering/local-history.md) for user behavior and [native verification](engineering/native-verification.md) for measured coverage and holds.
+
+| Area | Current Swift candidate |
+|---|---|
+| History | Resizable window, full-edge split, Space and click peek, stable digit shortcuts, row reordering and in-place editing |
+| Capture | Explicit consent, media and document preferences, large-file references and separate proxy cleanup choices |
+| Preview | Syntax-aware code and data, Raw and Preview, PDF pages with zoom, video and music controls, item details and color proposals |
+| Protection | Ten-minute Secret default, optional manual masking, combined masking and detection, per-session reveal and authenticated correction |
+| Settings | Eight normal panes, optional Debug-only usage, keyboard rebinding, resets and independent row actions |
+| Transforms | Built-ins, Terminal layout review, source rules and a separate service for restricted text recipes. Legacy JavaScript remains inactive. |
+
+## Earlier build sheet
+
 This is the build sheet that turns the UX design into work. It reads
 [`docs/ui/ux-design.html`](ui/ux-design.html) surface by surface and answers four
 questions for every feature:
@@ -60,7 +75,7 @@ The 14 UX surfaces map to these areas:
 
 ## 2. Status at a glance
 
-What exists today, grouped by area, with the file that owns it.
+This historical inventory uses the earlier design. Refer to the [acceptance map](engineering/design-acceptance.md) for current implementation paths.
 
 ### A. Capture & classification
 

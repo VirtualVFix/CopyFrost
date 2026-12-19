@@ -15,8 +15,7 @@ import GRDB
 ///     key_id are byte-identical, so the payload still decrypts and the dedupe fingerprint is
 ///     untouched (no duplicate path, no confirmation oracle),
 ///   - the operation is one-way: an already-secret row (or a missing id) is a no-op,
-///   - fix-09: a secured row keeps its ORIGINAL expires_at, pinned or not -- escalation no
-///     longer recomputes a credential-category TTL from the reclassify moment.
+///   - the selected Secrets duration caps the deadline and never extends an earlier one.
 /// All tests inject a fixed `now`; nothing depends on the wall clock.
 final class ClipStoreReclassifyTests: ClipStoreTestCase {
     private let now = Date(timeIntervalSince1970: 1_750_000_000)
@@ -147,48 +146,75 @@ final class ClipStoreReclassifyTests: ClipStoreTestCase {
         XCTAssertEqual(after?.concealed, true, "a secured row pastes with ConcealedType")
     }
 
-    // 5. fix-09: an unpinned row keeps its ORIGINAL expires_at when escalated -- Move to Secure
-    // no longer recomputes a credential-category TTL from the reclassify moment (a conscious
-    // trade-off against "a secured clip can't outlive credential retention"; see fix-09's plan).
-    // A row with no original expiry (forever) stays forever after escalation too.
-    func testReclassifyKeepsOriginalExpiryForUnpinnedRow() async throws {
-        let originalExpiry = now.addingTimeInterval(10 * 86_400)
-        let id = try await insertTextItem("expires when secured", expiresAt: originalExpiry)
-
-        _ = try await store.reclassifyAsCredential(id: id, now: now)
-
-        let raw = try await rawExpiresAt(for: id)
-        XCTAssertEqual(raw, .some(originalExpiry.timeIntervalSince1970),
-                       "the row keeps its original expiry, not a recomputed (shorter) credential TTL")
-        let visible = try await query.recent(now: originalExpiry.addingTimeInterval(-1)).map(\.id)
-        XCTAssertTrue(visible.contains(id), "still visible right up to the ORIGINAL boundary")
-        let hidden = try await query.recent(now: originalExpiry.addingTimeInterval(1)).map(\.id)
-        XCTAssertFalse(hidden.contains(id), "hidden past the ORIGINAL boundary, not a shrunk one")
-
-        // No original expiry (forever) stays forever after escalation too.
-        let foreverID = try await insertTextItem("forever secret", expiresAt: nil)
-        _ = try await store.reclassifyAsCredential(id: foreverID, now: now)
-        let rawForever = try await rawExpiresAt(for: foreverID)
-        XCTAssertEqual(rawForever, .some(nil), "a row with no expiry stays forever after escalation")
-        let farFuture = try await query.recent(now: now.addingTimeInterval(365 * 86_400)).map(\.id)
-        XCTAssertTrue(farFuture.contains(foreverID), "a forever row stays visible")
+    func testReclassifyUsesSecretsLifetimeWithoutExtendingEarlierDeadline() async throws {
+        let earlier = now.addingTimeInterval(30)
+        let later = now.addingTimeInterval(86_400)
+        for expiry in [earlier, later, nil] {
+            let id = try await insertTextItem("fixture", capturedAt: now, expiresAt: expiry)
+            let changed = try await store.reclassifyAsCredential(id: id, now: now, secretRetention: .minutes(2))
+            XCTAssertTrue(changed)
+            let boundary = expiry == earlier ? earlier : now.addingTimeInterval(120)
+            let saved = try await query.deliveryRow(for: id, now: boundary)
+            XCTAssertEqual(saved?.expiresAt, boundary)
+            let gone = try await query.deliveryRow(for: id, now: boundary.addingTimeInterval(1))
+            XCTAssertTrue(gone == nil)
+        }
     }
 
-    // 6. A pinned row keeps its override: primary_type flips to credential, but expires_at is
-    // untouched (pinning is the explicit "keep past TTL"), and the row stays visible past the TTL.
+    func testNeverSettingPreservesEarlierDeadlineAndRejectsStaleRevision() async throws {
+        let deadline = now.addingTimeInterval(60)
+        for expiry in [deadline, nil] {
+            let id = try await insertTextItem("fixture", capturedAt: now, expiresAt: expiry)
+            let stale = try await store.reclassifyAsCredential(id: id, now: now, revision: UUID())
+            XCTAssertFalse(stale)
+            let live = try await query.deliveryRow(for: id, now: now)
+            XCTAssertEqual(live?.isProtected, false)
+            let changed = try await store.reclassifyAsCredential(id: id, now: now,
+                                                                 revision: XCTUnwrap(live?.revision), secretRetention: .forever)
+            XCTAssertTrue(changed)
+            let saved = try await query.deliveryRow(for: id, now: now)
+            XCTAssertEqual(saved?.expiresAt, expiry)
+        }
+    }
+
     func testReclassifyKeepsPinnedRowOverride() async throws {
-        let originalExpiry = now.addingTimeInterval(5000)
-        let id = try await insertTextItem("pinned secret", expiresAt: originalExpiry, pinned: true)
-
+        let id = try await insertTextItem("pinned", capturedAt: now, expiresAt: now.addingTimeInterval(5000), pinned: true)
         _ = try await store.reclassifyAsCredential(id: id, now: now)
-
-        let primaryTypeAfter = try await rawPrimaryType(for: id)
-        XCTAssertEqual(primaryTypeAfter, "credential", "the pin's category still flips")
         let raw = try await rawExpiresAt(for: id)
-        XCTAssertEqual(raw, .some(originalExpiry.timeIntervalSince1970),
-                       "a pinned row keeps its expires_at override (not a credential TTL)")
-        let visible = try await query.recent(now: now.addingTimeInterval(3600)).map(\.id)
-        XCTAssertTrue(visible.contains(id), "a pinned row stays visible past the credential TTL")
+        XCTAssertEqual(raw, .some(now.addingTimeInterval(600).timeIntervalSince1970))
+        let later = now.addingTimeInterval(3600)
+        let stillPinned = try await query.deliveryRow(for: id, now: later)
+        XCTAssertEqual(stillPinned?.primaryType, .credential)
+        try await store.setPinned(false, id: id, now: later)
+        let gone = try await query.deliveryRow(for: id, now: later)
+        XCTAssertTrue(gone == nil)
+    }
+
+    func testSecretCapControlsRenewalAndSurvivesCorrection() async throws {
+        let id = try await insertTextItem("ordinary", capturedAt: now, expiresAt: now.addingTimeInterval(3600))
+        _ = try await store.reclassifyAsCredential(id: id, now: now, secretRetention: .minutes(2))
+        let secret = try await query.deliveryRow(for: id, now: now)
+        let used = now.addingTimeInterval(10)
+        let promoted = try await store.recordSuccessfulPaste(id: id, revision: XCTUnwrap(secret?.revision), now: used)
+        XCTAssertTrue(promoted)
+        let renewed = try await query.deliveryRow(for: id, now: used)
+        XCTAssertEqual(renewed?.expiresAt, used.addingTimeInterval(120))
+        let corrected = try await store.moveOutOfSecrets(id: id, revision: XCTUnwrap(renewed?.revision), now: used)
+        XCTAssertTrue(corrected)
+        let restored = try await query.deliveryRow(for: id, now: used)
+        XCTAssertEqual(restored?.expiresAt, renewed?.expiresAt)
+    }
+
+    func testEditThatBecomesProtectedUsesSelectedSecretsDuration() async throws {
+        let id = try await insertTextItem("ordinary", capturedAt: now)
+        let before = try await query.deliveryRow(for: id, now: now)
+        let changed = try await store.replaceText(id: id, revision: XCTUnwrap(before?.revision),
+                                                  text: String(repeating: "a", count: Classifier.analysisByteLimit + 1),
+                                                  now: now, secretRetention: .minutes(3))
+        XCTAssertTrue(changed)
+        let saved = try await query.deliveryRow(for: id, now: now)
+        XCTAssertEqual(saved?.isProtected, true)
+        XCTAssertEqual(saved?.expiresAt, now.addingTimeInterval(180))
     }
 
     // 8. One-way: an already-credential row is a no-op (returns false, resets no TTL).

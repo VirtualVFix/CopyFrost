@@ -259,20 +259,20 @@ final class HistoryPanelViewModelTests: XCTestCase {
         primaryType: PrimaryType = .text,
         redacted: Bool = false,
         preview: String = "x",
-        charCount: Int? = nil
+        charCount: Int? = nil,
+        quickNumber: Int? = nil
     ) -> HistoryRow {
         HistoryRow(
             id: UUID(), primaryType: primaryType, sourceBundleID: nil, sourceAppName: nil,
             capturedAt: Date(), expiresAt: nil, pinned: false, redacted: redacted,
-            byteSize: 0, preview: preview, labels: [], charCount: charCount, hasPlainText: true
+            byteSize: 0, preview: preview, labels: [], charCount: charCount, hasPlainText: true, quickNumber: quickNumber
         )
     }
 
-    // ui-02: the quick-number keys map a 0-based index to the Nth visible row.
     func testPasteRowAtIndexPastesThatRow() throws {
         var captured: UUID?
         let vm = try makeViewModel(onPaste: { id, _ in captured = id })
-        let r0 = makeRow(); let r1 = makeRow()
+        let r0 = makeRow(quickNumber: 1); let r1 = makeRow(quickNumber: 2)
         vm.rows = [r0, r1]
 
         vm.pasteRow(at: 1, asPlainText: false)
@@ -344,11 +344,9 @@ final class HistoryPanelViewModelTests: XCTestCase {
         vm.displayMode = .strip
         vm.selectedID = rows.first?.id
 
-        // The strip shows only the first `cellCount` rows; navigation must not run past them
-        // into rows the strip doesn't render.
         for _ in 0..<20 { vm.moveSelection(by: 1) }
 
-        XCTAssertEqual(vm.selectedID, rows[QuickStripView.cellCount - 1].id)
+        XCTAssertEqual(vm.selectedID, rows.last?.id)
     }
 
     // MARK: - ui-03: inline actions + paste-on-select
@@ -409,9 +407,29 @@ final class HistoryPanelViewModelTests: XCTestCase {
         XCTAssertFalse(closed)
     }
 
-    // 5. The body-tap decision matrix: paste only when paste-on-select is ON and the
-    // preview pane is OFF; the other three combinations select.
-    func testTapActionPastesOnlyWhenPasteOnSelectAndPreviewOff() throws {
+    func testClickPeekTransfersAndCollapsesWithoutDelivering() throws {
+        var settings = AppSettings.default
+        settings.peekOnClick = true
+        settings.previewPaneEnabled = false
+        var actions: [UUID] = []
+        let vm = try makeViewModel(settings: settings, onPaste: { id, _ in actions.append(id) })
+        let first = makeRow(), second = makeRow()
+        vm.rows = [first, second]
+        vm.clickRow(id: first.id)
+        XCTAssertEqual(vm.peekedID, first.id)
+        vm.clickRow(id: second.id)
+        XCTAssertEqual(vm.selectedID, second.id)
+        XCTAssertEqual(vm.peekedID, second.id)
+        vm.clickRow(id: second.id)
+        XCTAssertNil(vm.peekedID)
+        XCTAssertTrue(actions.isEmpty)
+        vm.settings.pasteOnSelect = true
+        vm.clickRow(id: first.id)
+        XCTAssertEqual(actions, [first.id])
+        XCTAssertNil(vm.peekedID)
+    }
+
+    func testBodyTapRespectsPasteSettingWithEitherPreviewLayout() throws {
         func action(pasteOnSelect: Bool, previewPaneEnabled: Bool) throws -> RowTapAction {
             var settings = AppSettings.default
             settings.pasteOnSelect = pasteOnSelect
@@ -420,7 +438,7 @@ final class HistoryPanelViewModelTests: XCTestCase {
         }
 
         XCTAssertEqual(try action(pasteOnSelect: true, previewPaneEnabled: false), .paste)
-        XCTAssertEqual(try action(pasteOnSelect: true, previewPaneEnabled: true), .select)
+        XCTAssertEqual(try action(pasteOnSelect: true, previewPaneEnabled: true), .paste)
         XCTAssertEqual(try action(pasteOnSelect: false, previewPaneEnabled: false), .select)
         XCTAssertEqual(try action(pasteOnSelect: false, previewPaneEnabled: true), .select)
     }
@@ -587,14 +605,13 @@ final class HistoryPanelViewModelTests: XCTestCase {
         XCTAssertEqual(vm.displayMode, .full)  // stays full, not snapped back to strip
     }
 
-    // 6. The strip shows the first <= 9 rows, in order (one per 1-9 quick-number key).
-    func testStripRowsCapsAtNine() throws {
+    func testStripRowsIncludeUnnumberedItems() throws {
         let vm = try makeViewModel()
         let rows = (0..<12).map { _ in makeRow() }
         vm.rows = rows
 
-        XCTAssertEqual(vm.stripRows.count, 9)
-        XCTAssertEqual(vm.stripRows.map(\.id), rows.prefix(9).map(\.id))
+        XCTAssertEqual(vm.stripRows.count, 12)
+        XCTAssertEqual(vm.stripRows.map(\.id), rows.map(\.id))
     }
 
     // 7. Fewer than nine rows -> all of them, no padding.
@@ -612,7 +629,7 @@ final class HistoryPanelViewModelTests: XCTestCase {
     func testStripQuickNumberPasteRoutesThroughOnPaste() throws {
         var captured: (UUID, Bool)?
         let vm = try makeViewModel(onPaste: { captured = ($0, $1) })
-        let rows = (0..<5).map { _ in makeRow() }
+        let rows = (1...5).map { makeRow(quickNumber: $0) }
         vm.rows = rows
 
         vm.pasteRow(at: 2, asPlainText: false)
@@ -930,7 +947,7 @@ final class HistoryPanelViewModelTests: XCTestCase {
     }
 
     /// A store-backed VM whose `onMoveToSecure` mirrors `AppDelegate.moveToSecure`: store write
-    /// (no TTL recompute, fix-09), search-index drop, one metadata-only `security` line, then
+    /// with the configured deadline cap, search-index drop, one metadata-only `security` line, then
     /// reload -- all only on a real escalation. Returns the move closure (so a test can invoke
     /// the composition directly, bypassing the VM guard) and a `drain` that awaits the latest
     /// move Task.
@@ -948,7 +965,9 @@ final class HistoryPanelViewModelTests: XCTestCase {
         let harness = MoveHarness()
         let move: (UUID) -> Void = { id in
             harness.task = Task { @MainActor in
-                let changed = (try? await store.reclassifyAsCredential(id: id)) ?? false
+                let changed = (try? await store.reclassifyAsCredential(
+                    id: id, secretRetention: settings.categoryTTLs[.credential] ?? .minutes(10)
+                )) ?? false
                 guard changed else { return }
                 await searchIndex.remove(ids: [id])
                 appLog.info("security", "Reclassified a clip to Secret")
@@ -1095,7 +1114,8 @@ final class HistoryPanelViewModelTests: XCTestCase {
 
         let beforeHits = await searchIndex.matchingIDs(for: "uniquesearchtoken")
         XCTAssertEqual(beforeHits, Set([id]), "precondition: the row is searchable by its plaintext")
-        vm.refilter(searchText: "uniquesearchtoken", filter: .all)
+        vm.searchText = "uniquesearchtoken"
+        vm.refilter(searchText: vm.searchText, filter: .all)
         await vm.searchTask?.value
         XCTAssertEqual(vm.rows.map(\.id), [id], "precondition: search surfaces the row")
 
@@ -1159,9 +1179,14 @@ final class HistoryPanelViewModelTests: XCTestCase {
         let id = try await insertTextItem("a note filed under Text", into: store, crypto: crypto)
         await vm.reload()
         vm.activeFilter = .text
+        let expected = try XCTUnwrap(vm.rows.first?.revision)
+        var forwarded: UUID?
+        vm.onProtectRow = { _, revision in forwarded = revision }
 
         vm.moveToSecure(rowID: id)
 
+        XCTAssertEqual(forwarded, expected)
+        XCTAssertFalse(vm.rows.contains { $0.id == id })
         XCTAssertEqual(vm.activeFilter, .credential,
                        "securing a row from a category filter follows it to Secrets")
     }

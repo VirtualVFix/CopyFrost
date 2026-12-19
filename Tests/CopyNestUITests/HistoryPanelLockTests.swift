@@ -86,7 +86,7 @@ final class HistoryPanelLockTests: XCTestCase {
         private var continuation: CheckedContinuation<String?, Never>?
         var isWaiting: Bool { continuation != nil }
         init(result: String? = nil) { self.result = result }
-        func revealContentBypassingMask(for id: UUID, now: Date) async -> String? {
+        func revealContentBypassingMask(for id: UUID, revision: UUID?, now: Date) async -> String? {
             await withCheckedContinuation { continuation = $0 }
         }
         func release() {
@@ -431,6 +431,156 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(vm.detail?.body, .masked)
     }
 
+    func testChangingSelectionWhilePasteAuthenticatesRejectsThePriorRowEvenAfterReselection() async throws {
+        let gate = BlockingAuthGate(result: true)
+        var pasted = false
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, onPaste: { _, _ in pasted = true })
+        let secret = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        let ordinary = try await insertTextItem("beta", into: store, crypto: crypto)
+        await vm.reload()
+        vm.select(secret)
+        vm.pasteSelected(asPlainText: false)
+        guard await reachedTestGate({ gate.isWaiting }) else { return }
+        let pending = vm.pasteGateTask
+        vm.select(ordinary)
+        vm.select(secret)
+        gate.release()
+        await pending?.value
+        XCTAssertFalse(pasted)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        vm.pasteRow(id: ordinary, asPlainText: false)
+        XCTAssertTrue(pasted)
+    }
+
+    func testStaleMenuRevisionCannotPromptRevealOrDeliverReplacement() async throws {
+        let gate = FakeAuthGate(result: true)
+        var pasted = false
+        let (vm, store, query, crypto, _, _) = try makeVM(gate: gate, onPaste: { _, _ in pasted = true })
+        let id = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        vm.markNeverOpened()
+        let shown = try await query.deliveryRow(for: id, now: base)
+        let version = try XCTUnwrap(shown?.revision)
+        try await store.setPinned(true, id: id, now: base)
+        vm.toggleMenuReveal(rowID: id, expectedRevision: version)
+        await vm.revealTask?.value
+        await vm.pasteFromPopover(id: id, expectedRevision: version)
+        XCTAssertTrue(gate.reasons.isEmpty)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        XCTAssertFalse(pasted)
+        let live = try await query.deliveryRow(for: id, now: base)
+        await vm.pasteFromPopover(id: id, expectedRevision: try XCTUnwrap(live?.revision))
+        XCTAssertTrue(pasted)
+        XCTAssertEqual(gate.reasons.count, 1)
+    }
+
+    func testPopoverTextModesRequireSupportedFormatAndCurrentUnambiguousTransform() async throws {
+        let gate = FakeAuthGate(result: false)
+        let (_, store, query, crypto, _, _) = try makeVM(gate: gate)
+        var calls: [(UUID, Bool, TransformID?)] = []
+        let vm = HistoryPanelViewModel(query: query, authGate: gate, onPaste: { calls.append(($0, $1, $2)) })
+        let text = try await insertTextItem("alpha", into: store, crypto: crypto)
+        let image = try await insertImageItem(into: store, crypto: crypto, bytes: Self.realPNGBytes())
+        let secret = try await insertCredentialItem("beta", into: store, crypto: crypto)
+        let trim = Transform.builtin(.trimWhitespace)
+        vm.markNeverOpened()
+        vm.setAvailableTransforms([trim])
+        await vm.pasteFromPopover(id: image, asPlainText: true)
+        await vm.pasteFromPopover(id: image, transform: trim.id)
+        await vm.pasteFromPopover(id: secret, transform: trim.id)
+        XCTAssertTrue(calls.isEmpty)
+        XCTAssertTrue(gate.reasons.isEmpty)
+        await vm.pasteFromPopover(id: secret, asPlainText: true)
+        XCTAssertTrue(calls.isEmpty)
+        XCTAssertEqual(gate.reasons.count, 1)
+        await vm.pasteFromPopover(id: text, asPlainText: true)
+        XCTAssertEqual(calls.first?.0, text)
+        XCTAssertEqual(calls.first?.1, true)
+        XCTAssertNil(calls.first?.2)
+        await vm.pasteFromPopover(id: text, transform: trim.id)
+        XCTAssertEqual(calls.last?.2, trim.id)
+        XCTAssertEqual(vm.lastTransformID, trim.id)
+        vm.setAvailableTransforms([trim, trim])
+        XCTAssertTrue(vm.availableTransforms.isEmpty)
+        XCTAssertNil(vm.lastTransformID)
+        await vm.pasteFromPopover(id: text, transform: trim.id)
+        XCTAssertEqual(calls.count, 2)
+        gate.result = true
+        await vm.pasteFromPopover(id: secret, asPlainText: true)
+        XCTAssertEqual(calls.last?.0, secret)
+        XCTAssertEqual(calls.last?.1, true)
+        XCTAssertEqual(gate.reasons.count, 2)
+        XCTAssertTrue(vm.rows.isEmpty && vm.revealedContent.isEmpty && vm.menuRevealedRow == nil)
+        vm.setLocked(true)
+        await vm.pasteFromPopover(id: text, asPlainText: true)
+        XCTAssertEqual(calls.count, 3)
+    }
+
+    func testCorrectionPickerDoesNotRevealOrReuseAnAuthenticationGrant() async throws {
+        let gate = FakeAuthGate(result: true)
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate)
+        let automatic = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        let manual = try await insertTextItem("beta", into: store, crypto: crypto)
+        _ = try await store.reclassifyAsCredential(id: manual, now: base)
+        await vm.reload()
+        var choices: [UUID] = []
+        vm.onMoveOutOfSecrets = { _, _ in XCTFail("No fallback when the picker is wired") }
+        vm.onRequestSecretCorrection = { id, revision in
+            choices.append(id)
+            XCTAssertTrue(vm.rows.contains { $0.id == id && $0.revision == revision })
+        }
+        vm.moveOutOfSecrets(rowID: automatic)
+        vm.moveOutOfSecrets(rowID: manual)
+        XCTAssertEqual(choices, [automatic, manual])
+        XCTAssertTrue(gate.reasons.isEmpty)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        vm.toggleReveal(rowID: manual)
+        await vm.revealTask?.value
+        XCTAssertEqual(gate.reasons.count, 1)
+        vm.moveOutOfSecrets(rowID: automatic)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        XCTAssertEqual(choices.last, automatic)
+        vm.setLocked(true)
+        vm.moveOutOfSecrets(rowID: manual)
+        XCTAssertEqual(choices.count, 3)
+        vm.onRequestSecretCorrection = nil
+    }
+
+    func testMediaThumbnailRechecksLockAndRowVersionWithoutCaching() async throws {
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: nil)
+        let id = try await insertTextItem("alpha", primaryType: .video, into: store, crypto: crypto)
+        let secret = try await insertTextItem("beta", primaryType: .music, redacted: true, into: store, crypto: crypto)
+        await vm.reload()
+        let row = try XCTUnwrap(vm.rows.first { $0.id == id })
+        let protected = try XCTUnwrap(vm.rows.first { $0.id == secret })
+        let thumbnail = NSImage(size: NSSize(width: 4, height: 4))
+        var requests: [UUID] = []
+        vm.mediaThumbnail = { item in requests.append(item.id); return thumbnail }
+        let hidden = await vm.thumbnail(for: protected)
+        XCTAssertNil(hidden)
+        XCTAssertTrue(requests.isEmpty)
+        let visible = await vm.thumbnail(for: row)
+        XCTAssertTrue(visible === thumbnail)
+        XCTAssertNil(vm.cachedThumbnail(for: id))
+        XCTAssertEqual(requests, [id])
+
+        vm.mediaThumbnail = { _ in
+            _ = try? await store.setPinned(true, id: id)
+            return thumbnail
+        }
+        let stale = await vm.thumbnail(for: row)
+        XCTAssertNil(stale)
+        await vm.reload()
+        let refreshed = try XCTUnwrap(vm.rows.first { $0.id == id })
+        vm.mediaThumbnail = { [weak vm] _ in
+            vm?.setLocked(true)
+            return thumbnail
+        }
+        let interrupted = await vm.thumbnail(for: refreshed)
+        XCTAssertTrue(vm.isLocked)
+        XCTAssertNil(interrupted)
+        XCTAssertNil(vm.cachedThumbnail(for: id))
+    }
+
     func testPopoverUsesClickIntentEvenWhenTheTaskStartsLater() async throws {
         let board = NSPasteboard.withUniqueName()
         defer { board.releaseGlobally() }
@@ -531,10 +681,10 @@ final class HistoryPanelLockTests: XCTestCase {
         vm.peekedID = plain
         vm.detail = detail(id: plain, body: .text("a note"))
         vm.selectedID = plain
-        vm.searchText = "needle"
         vm.toggleReveal(rowID: secret)
         await vm.revealTask?.value
         XCTAssertEqual(vm.revealedContent.count, 1, "precondition: a credential was revealed")
+        vm.searchText = "needle"
         XCTAssertFalse(vm.rows.isEmpty, "precondition: rows are populated")
         // feature-17: fragments are ordinary row metadata now (no VM map); the precondition is
         // that rowMaskFragments renders something for the secret row WHILE unlocked.
@@ -875,6 +1025,60 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(vm.revealedContent.count, 1, "only one secret is ever revealed at a time")
     }
 
+    func testRevealDefaultReusesOnlyASuccessfulGrantUntilLock() async throws {
+        let gate = FakeAuthGate(result: false)
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate)
+        let first = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        let second = try await insertCredentialItem("beta", into: store, crypto: crypto)
+        await vm.reload()
+
+        vm.toggleReveal(rowID: first)
+        await vm.revealTask?.value
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        XCTAssertEqual(gate.reasons.count, 1)
+
+        gate.result = true
+        vm.toggleReveal(rowID: first)
+        await vm.revealTask?.value
+        XCTAssertEqual(Array(vm.revealedContent.keys), [first])
+        XCTAssertEqual(gate.reasons.count, 2, "Denial must leave the next reveal gated")
+
+        vm.toggleReveal(rowID: second)
+        await vm.revealTask?.value
+        XCTAssertEqual(Array(vm.revealedContent.keys), [second])
+        XCTAssertEqual(gate.reasons.count, 2, "A second reveal reuses the successful grant")
+
+        vm.setLocked(true)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        vm.setLocked(false)
+        await vm.reload()
+        gate.result = false
+        let prompts = gate.reasons.count
+        vm.toggleReveal(rowID: first)
+        await vm.revealTask?.value
+        XCTAssertEqual(gate.reasons.count, prompts + 1)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+    }
+
+    func testRevealRejectsLateAuthenticationAfterSelectionChanges() async throws {
+        let gate = BlockingAuthGate(result: true)
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate)
+        let secret = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        let other = try await insertTextItem("beta", into: store, crypto: crypto)
+        await vm.reload()
+        vm.toggleReveal(rowID: secret)
+        guard await reachedTestGate({ gate.isWaiting }) else { return }
+        let pending = vm.revealTask
+        XCTAssertEqual(vm.selectedID, secret)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+
+        vm.select(other)
+        gate.release()
+        await pending?.value
+        XCTAssertEqual(vm.selectedID, other)
+        XCTAssertTrue(vm.revealedContent.isEmpty, "A late approval cannot expose the previous selection")
+    }
+
     // 16c. fix-09 follow-up: pressing the eye (show OR hide) also moves the selection to that
     // row, so keyboard focus follows the row the user is acting on. On the reveal path the
     // selection moves at once (on press, not after auth resolves), so the row highlights while
@@ -895,6 +1099,9 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertNotNil(vm.revealedContent[secret], "the reveal itself still lands")
 
         vm.select(plain)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        vm.toggleReveal(rowID: secret)
+        await vm.revealTask?.value
         vm.toggleReveal(rowID: secret)         // hide: instant, unprompted
         XCTAssertEqual(vm.selectedID, secret, "pressing hide focuses its row too")
         XCTAssertNil(vm.revealedContent[secret], "the hide still re-masks")
@@ -1453,7 +1660,65 @@ final class HistoryPanelLockTests: XCTestCase {
                        "armed at now() + idleLockSeconds")
     }
 
-    // 27. idleLockSeconds == 0 (the Never tag) arms nothing.
+    func testMenuOnlyRevealArmsIdleLockOnCloseAndReopeningCancelsIt() async throws {
+        var fired = 0
+        let gate = FakeAuthGate(result: true)
+        let (vm, store, _, crypto, clock, spy) = try makeVM(
+            gate: gate, settings: credentialSettings(idleSeconds: 60), onIdleLock: { fired += 1 }
+        )
+        let id = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        vm.markNeverOpened()
+        vm.menuDidShow()
+        vm.toggleMenuReveal(rowID: id)
+        await vm.revealTask?.value
+        XCTAssertTrue(vm.isRevealed(id))
+        vm.menuDidClose()
+        XCTAssertTrue(vm.revealedContent.isEmpty && vm.menuRevealedRow == nil)
+        XCTAssertEqual(spy.scheduledDates, [base.addingTimeInterval(60)])
+        vm.menuDidShow()
+        XCTAssertFalse(spy.hasPending)
+        clock.now = base.addingTimeInterval(20)
+        vm.menuDidClose()
+        XCTAssertEqual(spy.scheduledDates.last, base.addingTimeInterval(80))
+        await spy.fire()
+        XCTAssertEqual(fired, 1)
+        vm.setLocked(true)
+        vm.menuDidShow()
+        vm.menuDidClose()
+        XCTAssertFalse(spy.hasPending)
+    }
+
+    func testIdleTimerWaitsForBothSurfacesToClose() throws {
+        let (vm, _, _, _, _, spy) = try makeVM(gate: nil, settings: credentialSettings(idleSeconds: 60))
+        vm.menuDidShow()
+        vm.menuDidClose()
+        XCTAssertFalse(spy.hasPending)
+        vm.menuDidShow()
+        vm.panelDidHide()
+        XCTAssertFalse(spy.hasPending)
+        vm.menuDidClose()
+        XCTAssertTrue(spy.hasPending)
+        vm.settings.idleLockSeconds = 0
+        XCTAssertFalse(spy.hasPending)
+    }
+
+    func testStripThumbnailsRemainIndependentOfHistoryThumbnailPreference() async throws {
+        var settings = AppSettings.default
+        settings.showImageThumbnails = false
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: nil, settings: settings)
+        _ = try await insertImageItem(into: store, crypto: crypto, bytes: Self.realPNGBytes())
+        await vm.reload()
+        let row = try XCTUnwrap(vm.rows.first)
+        let history = await vm.thumbnail(for: row)
+        XCTAssertNil(history)
+        vm.displayMode = .strip
+        let strip = await vm.thumbnail(for: row)
+        XCTAssertNotNil(strip)
+        vm.setLocked(true)
+        let locked = await vm.thumbnail(for: row)
+        XCTAssertNil(locked)
+    }
+
     func testIdleLockZeroArmsNothing() throws {
         let (vm, _, _, _, _, spy) = try makeVM(gate: FakeAuthGate(result: true),
                                                settings: credentialSettings(idleSeconds: 0))
@@ -1639,7 +1904,9 @@ final class HistoryPanelLockTests: XCTestCase {
     // cannot land fresh plaintext into the slot after the flag flipped.
     func testRecordingStartClearsRevealedContentAndCancelsInFlightReveal() async throws {
         let gate = BlockingAuthGate(result: true)
-        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate)
+        var settings = AppSettings.default
+        settings.credentialRevealPolicy = .everyTime
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, settings: settings)
         let already = try await insertCredentialItem("ghp_alreadyrevealed00000000000000000000", into: store, crypto: crypto)
         let inFlight = try await insertCredentialItem("ghp_inflightreveal000000000000000000000", into: store, crypto: crypto)
         await vm.reload()
@@ -1665,28 +1932,107 @@ final class HistoryPanelLockTests: XCTestCase {
                      "the in-flight reveal, cancelled by the recording flip, must not store fresh plaintext")
     }
 
-    // 46. fix-11 D7 (residual gap the didSet does NOT cover): a reveal STARTED while recording is
-    // ALREADY active must store nothing. The didSet only clears on the false->true FLIP; it never
-    // fires for a reveal begun after recording started, and the eye / ⌘R stay live during a
-    // recording (HistoryPanelView gates them on `!isLocked`, not on the recording flag). Without a
-    // guard on the reveal path the plaintext lands in the slot, sits masked on-air, then RE-APPEARS
-    // on screen the instant recording ends (the didSet does not fire on true->false) -- a secret
-    // shown with no fresh consent, contradicting D7's "recording end changes nothing; the user
-    // re-reveals with fresh consent".
-    func testRevealWhileRecordingActiveStoresNothing() async throws {
+    func testMaskedRevealHidesPreviousSelectionAndRecordingDoesNotUnlock() async throws {
         let gate = FakeAuthGate(result: true)
-        let token = "ghp_revealduringrecording000000000000000"
         let (vm, store, _, crypto, _, _) = try makeVM(gate: gate)
-        let id = try await insertCredentialItem(token, into: store, crypto: crypto)
-        await vm.reload()
-
-        vm.isMaskedForRecording = true            // recording already active before the reveal starts
-        vm.toggleReveal(rowID: id)                // the eye / ⌘R are still live during a recording
+        let secret = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        let plain = try await insertTextItem("beta", into: store, crypto: crypto)
+        vm.isMaskedForRecording = true
+        guard await reachedTestGate({ vm.rows.count == 2 }) else { return }
+        XCTAssertTrue(vm.rows.allSatisfy { $0.preview.isEmpty })
+        XCTAssertEqual(vm.count(for: .credential), 0)
+        vm.toggleReveal(rowID: plain)
         await vm.revealTask?.value
+        XCTAssertTrue(vm.isRevealed(plain))
+        XCTAssertTrue(vm.rows.first { $0.id == plain }?.preview == "beta")
+        XCTAssertTrue(gate.reasons.isEmpty)
+        vm.toggleReveal(rowID: secret)
+        await vm.revealTask?.value
+        XCTAssertEqual(gate.reasons.count, 1)
+        XCTAssertTrue(vm.isRevealed(secret))
+        XCTAssertFalse(vm.isRevealed(plain))
+        XCTAssertTrue(vm.rows.allSatisfy { $0.preview.isEmpty })
+        vm.select(plain)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        vm.setLocked(true)
+        vm.isRecordingDetected = true
+        vm.isMaskedForRecording = false
+        vm.requestOpen()
+        XCTAssertTrue(vm.isLocked)
+        XCTAssertTrue(vm.rows.isEmpty)
+    }
 
-        XCTAssertTrue(vm.revealedContent.isEmpty,
-                     "a reveal resolving while recording is active must not store plaintext into the slot")
-        XCTAssertNil(vm.revealedContent[id])
+    func testEveryTimePolicyAndMenuCloseDiscardPlaintext() async throws {
+        let gate = FakeAuthGate(result: true)
+        var settings = AppSettings.default
+        settings.credentialRevealPolicy = .everyTime
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, settings: settings)
+        let id = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        vm.markNeverOpened()
+        vm.toggleMenuReveal(rowID: id)
+        await vm.revealTask?.value
+        XCTAssertEqual(vm.menuRevealedRow?.id, id)
+        XCTAssertTrue(vm.isRevealed(id))
+        XCTAssertTrue(vm.rows.isEmpty)
+        vm.clearMenuReveal()
+        XCTAssertNil(vm.menuRevealedRow)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        gate.result = false
+        vm.toggleMenuReveal(rowID: id)
+        await vm.revealTask?.value
+        XCTAssertEqual(gate.reasons.count, 2)
+        XCTAssertFalse(vm.isRevealed(id))
+    }
+
+    func testAChangedRevisionDuringRevealCannotGrantLaterAccess() async throws {
+        let gate = FakeAuthGate(result: true)
+        let bypass = BlockingRevealBypass(result: "alpha")
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, revealBypass: bypass)
+        let id = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        await vm.reload()
+        vm.toggleReveal(rowID: id)
+        guard await reachedTestGate({ bypass.isWaiting }) else { return }
+        let pending = vm.revealTask
+        try await store.setPinned(true, id: id, now: base)
+        bypass.release()
+        await pending?.value
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+        await vm.reload()
+        gate.result = false
+        vm.toggleReveal(rowID: id)
+        guard await reachedTestGate({ gate.reasons.count == 2 || bypass.isWaiting }) else { return }
+        if bypass.isWaiting { bypass.release() }
+        await vm.revealTask?.value
+        XCTAssertEqual(gate.reasons.count, 2)
+        XCTAssertTrue(vm.revealedContent.isEmpty)
+    }
+
+    func testCorrectionAuthenticatesIndependentlyAndEditRequiresExplicitReveal() async throws {
+        let gate = FakeAuthGate(result: true)
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate)
+        let id = try await insertTextItem("alpha", into: store, crypto: crypto)
+        _ = try await store.reclassifyAsCredential(id: id, now: base)
+        await vm.reload()
+        var edits: [UUID] = []
+        var corrections: [UUID] = []
+        vm.onEditItem = { _, version in edits.append(version) }
+        vm.onMoveOutOfSecrets = { _, version in corrections.append(version) }
+        let revision = try XCTUnwrap(vm.rows.first?.revision)
+        vm.editItem(rowID: id)
+        XCTAssertTrue(edits.isEmpty)
+        vm.toggleReveal(rowID: id)
+        await vm.revealTask?.value
+        vm.editItem(rowID: id)
+        XCTAssertEqual(edits, [revision])
+        gate.result = false
+        vm.moveOutOfSecrets(rowID: id)
+        await vm.correctionTask?.value
+        XCTAssertTrue(corrections.isEmpty)
+        gate.result = true
+        vm.moveOutOfSecrets(rowID: id)
+        await vm.correctionTask?.value
+        XCTAssertEqual(corrections, [revision])
+        XCTAssertEqual(gate.reasons.count, 3)
     }
 
     // 47. The didSet is one-directional: a true->false flip (recording ends) is a structural no-op

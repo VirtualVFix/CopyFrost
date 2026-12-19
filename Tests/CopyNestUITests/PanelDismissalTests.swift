@@ -61,6 +61,15 @@ final class PanelDismissalTests: XCTestCase {
         XCTAssertFalse(ancestryContains(panel, from: nil))
     }
 
+    func testFullHistorySupportsNativeResizingWithoutActivating() {
+        let panel = PanelWindow(rootView: EmptyTestView())
+        defer { panel.close() }
+        panel.setContentSize(QuickStripView.fullWithPaneSize, anchoredTopLeft: true)
+
+        XCTAssertTrue(panel.styleMask.contains(.nonactivatingPanel))
+        XCTAssertTrue(panel.styleMask.contains(.resizable), "Full History must resize from its edges and corners")
+    }
+
     func testPanelWindowFlagsLockTheGhostingFix() {
         let panel = PanelWindow(rootView: EmptyTestView())
         addTeardownBlock { panel.close() }

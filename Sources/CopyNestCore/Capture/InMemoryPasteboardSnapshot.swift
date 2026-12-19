@@ -25,6 +25,8 @@ public struct InMemoryPasteboardSnapshot: PasteboardSnapshotting, Sendable {
         Array(payload.keys)
     }
 
+    public func byteCount(forType type: String) -> Int? { payload[type]?.count }
+
     public func data(forType type: String) -> Data? {
         payload[type]
     }

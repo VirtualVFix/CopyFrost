@@ -4,97 +4,93 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
-#if DEBUG && canImport(JavaScriptCore)
-import JavaScriptCore
-// Re-exports JSContextGroupSetExecutionTimeLimit (the watchdog), which the public
-// JavaScriptCore SDK headers omit. See Sources/CJSCPrivate/include/CJSCPrivate.h.
-import CJSCPrivate
-#endif
 
-/// Runs one transform over one plain-text string, off the main actor. Built-ins are pure Swift
-/// and never construct a JSContext; a user script runs in a hard-sandboxed fresh context whose
-/// execution-time-limit watchdog aborts a runaway. The engine NEVER transforms a concealed
-/// payload (the central security invariant, see transformedPaste); it persists nothing and logs
-/// no content.
 public actor TransformEngine {
-    public enum EngineError: Error { case notAString, aborted, unavailable, scriptThrew(String) }
+    public enum EngineError: Error { case unavailable }
 
-    /// Wall-clock budget for a user script before the watchdog aborts it. ~200 ms is generous
-    /// for a string reshape and short enough that a runaway is interrupted promptly.
-    public static let scriptTimeLimit: TimeInterval = 0.2
+    private let runner: any RecipeExecuting
+    private let classifier = Classifier()
+    private static let unusableResult = TransformFailure("This result cannot be used.")
 
-    public init() {}
+    public init() { runner = TransformWorkerClient() }
 
-    /// Legacy callers keep their original request on failure. Live delivery uses the throwing API.
-    public func transformedPaste(_ request: PasteRequest, transform: Transform) async -> PasteRequest {
-        (try? await preparePaste(request, transform: transform)) ?? request
+    // Only the SwiftPM tests link a local evaluator.
+    init(runner: any RecipeExecuting) { self.runner = runner }
+
+    func executeRecipe(source: String, mode: RecipeMode, input: String) async throws -> String {
+        try Task.checkCancellation()
+        let request = try RecipeRequest(source: source, mode: mode, input: input)
+        let reply = try await runner.execute(request)
+        try Task.checkCancellation()
+        return try reply.validatedOutput()
     }
 
-    public func preparePaste(_ request: PasteRequest, transform: Transform) async throws -> PasteRequest {
+    /// Only legacy built-in tests use the original-request fallback. Live callers use preparePaste.
+    func transformedPaste(_ request: PasteRequest, transform: Transform) async -> PasteRequest {
+        let rejected = PasteRequest(formats: [], plainText: nil, concealed: request.concealed, sourceBundleID: nil)
+        guard case .builtin = transform else { return rejected }
+        do { return try await preparePaste(request, transform: transform) }
+        catch let failure as TransformFailure where failure == Self.unusableResult { return rejected }
+        catch { return request }
+    }
+
+    public func preparePaste(_ request: PasteRequest, transform: Transform,
+                             options: TransformOptions = .init()) async throws -> PasteRequest {
         guard !request.concealed, let plain = request.plainText else { throw EngineError.unavailable }
+        let output = try await apply(transform, to: plain, options: options)
         try Task.checkCancellation()
-        let output = try await apply(transform, to: plain)
-        try Task.checkCancellation()
-        guard !output.isEmpty else { throw EngineError.aborted }
+        // Even a deterministic conversion can turn ordinary prose into a sensitive-looking token.
+        // Eligibility for preview never relaxes the publication policy for the resulting bytes.
+        let classification = classifier.classify(text: output, types: [PasteboardUTI.utf8PlainText])
+        let protected = classification.rule != .tag || classification.labels.contains(where: \.isCredentialShape)
         return PasteRequest(
             formats: [PasteRequest.Format(uti: PasteboardUTI.utf8PlainText, data: Data(output.utf8))],
             plainText: output,
-            concealed: false,
+            concealed: protected,
             sourceBundleID: request.sourceBundleID
         )
     }
 
-    /// Apply one transform to one string. Built-in -> the pure function (no JSContext). User
-    /// script -> the sandboxed context below. Throws EngineError on a JS abort/throw/non-string.
-    public func apply(_ transform: Transform, to input: String) async throws -> String {
+    public func apply(_ transform: Transform, to input: String,
+                      options: TransformOptions = .init()) async throws -> String {
+        try Task.checkCancellation()
+        try TransformLimits.check(input)
+        let result: String
         switch transform {
         case .builtin(let builtin):
-            return try builtin.apply(input)
-        case .userScript(let script):
-            return try runSandboxed(source: script.source, input: input)
+            result = try builtin.apply(input, options: options)
+        case .recipe(let recipe):
+            guard recipe.enabled else { throw EngineError.unavailable }
+            result = try await executeRecipe(source: recipe.source, mode: recipe.mode, input: input)
+        case .userScript:
+            throw EngineError.unavailable
         }
+        try Task.checkCancellation()
+        let output = try TransformLimits.result(result)
+        guard permitsOutput(output, transform: transform, input: input) else { throw Self.unusableResult }
+        try Task.checkCancellation()
+        return output
     }
 
-    // MARK: - The JS sandbox
+    /// Validate stored-clip results in the host, before either preview or paste can receive them.
+    private func permitsOutput(_ output: String, transform: Transform, input: String) -> Bool {
+        let types = [PasteboardUTI.utf8PlainText]
+        let outcome = classifier.classify(text: output, types: types)
+        if outcome.rule == .tag { return !outcome.labels.contains(where: \.isCredentialShape) }
 
-    /// Run `source` (which must define `function transform(input) { ... }`) over `input` in a
-    /// FRESH JSContext with NO host objects added. The defense against require/fetch/process/fs/
-    /// network is that a bare JavaScriptCore context HAS none of those globals and we add none;
-    /// only `input` (a string) goes in and only a string comes out. The watchdog
-    /// (JSContextGroupSetExecutionTimeLimit) aborts a runaway after scriptTimeLimit.
-    private func runSandboxed(source: String, input: String) throws -> String {
-        #if DEBUG && canImport(JavaScriptCore)
-        // Build the context from a fresh group via the C-API so the time-limit watchdog applies;
-        // the plain JSContext() initializer gives no group handle to arm.
-        let group = JSContextGroupCreate()
-        defer { JSContextGroupRelease(group) }
-        guard let globalRef = JSGlobalContextCreateInGroup(group, nil) else { throw EngineError.aborted }
-        defer { JSGlobalContextRelease(globalRef) }
-
-        // The watchdog: return true from the callback to terminate a script that has run past the
-        // limit. No host state is captured; the callback is a stateless "yes, abort".
-        JSContextGroupSetExecutionTimeLimit(group, Self.scriptTimeLimit, { _, _ in true }, nil)
-
-        guard let context = JSContext(jsGlobalContextRef: globalRef) else { throw EngineError.aborted }
-        // Surface a JS exception as a Swift throw rather than a silent nil; capture only the
-        // message (a string), never any host object.
-        var thrown: String?
-        context.exceptionHandler = { _, exception in thrown = exception?.toString() }
-
-        context.evaluateScript(source)
-        if let thrown { throw EngineError.scriptThrew(thrown) }
-
-        guard let fn = context.objectForKeyedSubscript("transform"),
-              !fn.isUndefined else { throw EngineError.scriptThrew("no transform(input) function") }
-        let result = fn.call(withArguments: [input])
-        // A watchdog abort surfaces as an exception too; check the handler first.
-        if let thrown { throw EngineError.scriptThrew(thrown) }
-        guard let result, result.isString, let string = result.toString() else {
-            throw EngineError.notAString
+        // These deterministic outputs can look like high-entropy tokens. A padded Base64
+        // encoding can also match an assignment exactly. The publication check still
+        // treats classifier-positive output as protected regardless of the conversion.
+        guard outcome.rule == .shortTTL else { return false }
+        switch transform {
+        case .builtin(.base64Encode):
+            guard outcome.labels == [.highEntropySecret] ||
+                    (outcome.labels == [.dotenvLine] && output.hasSuffix("==")) else { return false }
+        case .builtin(.jsonMinify) where output.first == "{" || output.first == "[":
+            guard outcome.labels == [.highEntropySecret] else { return false }
+        default: return false
         }
-        return string
-        #else
-        throw EngineError.unavailable
-        #endif
+        let original = classifier.classify(text: input, types: types)
+        return original.rule == .tag && !original.labels.contains(where: \.isCredentialShape)
     }
 }

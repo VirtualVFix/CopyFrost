@@ -3,14 +3,16 @@
     "0.1.0": {
       "date": "December 2026",
       "features": [
-        "Choose Enable capture in the menu bar to start saving new copies on this Mac.",
-        "Search retained history, including text from images when OCR is enabled.",
-        "Use ⌘P to pin an item, ⌘F to search and ⌃⌥⌘L to lock history."
+        "Choose Enable capture in the menu bar, then open History with ⌥⌘V.",
+        "Drag clips to reorder them. Paste by number with ⌘1–9 or rebind the shortcuts in Settings.",
+        "Resize the preview, peek with Space or scroll through the Quick strip in up to four rows.",
+        "Preview files and media. Use Proxies to find references and show an original in Finder.",
+        "Edit text, view Markdown or test a transform before using the result."
       ],
       "fixes": [
-        "Locking stops capture until you authenticate, even after relaunch.",
-        "Images without text no longer offer plain-text paste.",
-        "Use the recording mask as a precaution. Lock history before sharing your screen."
+        "Fresh profiles keep 15 unpinned clips and expire Secrets after 10 minutes. Existing deadlines are preserved.",
+        "Screen recording warnings leave History usable. Manual masking works even when a recorder cannot be detected.",
+        "Lock stops capture until authentication. If a file can no longer be verified, CopyNest keeps the reference by default."
       ]
     }
   }

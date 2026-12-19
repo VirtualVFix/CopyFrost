@@ -75,6 +75,15 @@ def check_product(root, configuration):
     require(info["CFBundleIdentifier"] == "ai.copynest.CopyNest" and info["LSUIElement"] is True
             and info["LSMinimumSystemVersion"] == "15.0", "Unexpected app identity or deployment target.")
     output("lipo", str(executable), "-verify_arch", "arm64", "x86_64")
+    worker = contents / "XPCServices/CopyNestTransformService.xpc/Contents"
+    service = worker / "MacOS/CopyNestTransformService"
+    service_info = plistlib.loads((worker / "Info.plist").read_bytes())
+    require(service_info["CFBundleIdentifier"] == "ai.copynest.CopyNest.TransformService" and
+            service_info["CFBundlePackageType"] == "XPC!", "Missing or unexpected transform service.")
+    output("lipo", str(service), "-verify_arch", "arm64", "x86_64")
+    require(b"RecipeWorker" not in executable.read_bytes(), "Transform evaluator must stay out of the host.")
+    require(plistlib.loads(Path("Sources/CopyNestTransformService/CopyNestTransformService.entitlements").read_bytes())
+            == {"com.apple.security.app-sandbox": True}, "Unexpected requested service entitlements.")
     resources = contents / "Resources"
     core = resources / "CopyNest_CopyNestCore.bundle/Contents/Resources"
     require((resources / "AppIcon.icns").stat().st_size > 0, "Empty app icon.")
@@ -86,11 +95,19 @@ def check_product(root, configuration):
         require((core / name).read_bytes() == source.read_bytes(), "Unexpected license text in " + name)
     require(len(list(contents.rglob("copynest-*.txt"))) == 1, "Stale application license.")
     require(not list(contents.rglob("*UITest*")), "Test fixture found in the app.")
+    require(not list(contents.rglob("EveningSail.*")), "Synthetic media found in the app.")
     if configuration == "Release":
         for arch in ("arm64", "x86_64"):
-            symbols = output("nm", "-arch", arch, "-u", str(executable))
+            symbols = output("nm", "-arch", arch, "-u", str(executable)) + output("nm", "-arch", arch, "-u", str(service))
             require("JSContextGroupSetExecutionTimeLimit" not in symbols, "Private watchdog found in " + arch)
-        data = executable.read_bytes()
+        data = executable.read_bytes() + service.read_bytes()
+        for marker in (b"DebugUsage", b"UsageReportSheet", b"ai.copynest.debug.usage.",
+                       b"Collect usage statistics", b"copies_by_type", b"feature_uses",
+                       b"Telemetry", b"Share a usage report?", b"Share once"):
+            require(marker not in data, "Debug usage implementation found in Release.")
+        require(not [path for path in contents.rglob("*")
+                     if any(token in path.name.lower() for token in ("telemetry", "debugusage", "usagereport"))],
+                "Debug usage resource found in Release.")
         for marker in (b"CopyNestDebugAllowScreenCapture", b"COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE",
                        b"--debug-allow-screen-capture", b"COPYNEST_UI_GUEST", b"COPYNEST_UI_SCENE"):
             require(marker not in data, "Debug activation flag found in Release.")

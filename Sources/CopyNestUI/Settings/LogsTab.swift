@@ -6,11 +6,14 @@
 #if canImport(SwiftUI) && canImport(AppKit)
 import SwiftUI
 import AppKit
+import UniformTypeIdentifiers
 import CopyNestCore
 
 struct LogsTab: View {
     @StateObject private var viewModel: LogsViewModel
     @State private var confirmingClear = false
+    @State private var preview: ActivityDocument?
+    @State private var exportFailed = false
 
     init(viewModel: LogsViewModel) {
         _viewModel = StateObject(wrappedValue: viewModel)
@@ -42,6 +45,11 @@ struct LogsTab: View {
             footer
         }
         .onAppear { viewModel.onAppear() }
+        .onDisappear { preview = nil }
+        .sheet(item: $preview) { document in ActivityExportView(document: document) }
+        .alert("Couldn’t prepare the activity log.", isPresented: $exportFailed) {
+            Button("Done") { }
+        }
     }
 
     // MARK: Toolbar (search + source + level)
@@ -150,6 +158,13 @@ struct LogsTab: View {
                 .lineLimit(1).truncationMode(.tail)
                 .layoutPriority(-1)   // truncate the retention line before pushing Clear off
             Spacer(minLength: 8)
+            Button("Export…") {
+                do {
+                    let bytes = try LogsViewModel.activityExport(from: viewModel.entries,
+                        level: viewModel.levelFilter, source: viewModel.sourceFilter, search: viewModel.searchText)
+                    preview = ActivityDocument(data: bytes)
+                } catch { exportFailed = true }
+            }.disabled(viewModel.isLoading || viewModel.loadFailed || viewModel.timeline.isEmpty)
             Button("Clear All…", role: .destructive) { confirmingClear = true }
                 .disabled(viewModel.isLoading || viewModel.loadFailed || viewModel.entries.isEmpty)
         }
@@ -159,6 +174,54 @@ struct LogsTab: View {
             Button("Cancel", role: .cancel) {}
         } message: {
             Text("This permanently deletes the activity log. It can't be undone.")
+        }
+    }
+}
+
+private struct ActivityDocument: FileDocument, Identifiable {
+    static var readableContentTypes: [UTType] { [.json] }
+    let id = UUID()
+    let data: Data
+    init(data: Data) { self.data = data }
+    init(configuration: ReadConfiguration) throws {
+        guard let bytes = configuration.file.regularFileContents else { throw CocoaError(.fileReadCorruptFile) }
+        data = bytes
+    }
+    func fileWrapper(configuration: WriteConfiguration) throws -> FileWrapper {
+        FileWrapper(regularFileWithContents: data)
+    }
+}
+
+private struct ActivityExportView: View {
+    let document: ActivityDocument
+    @Environment(\.dismiss) private var dismiss
+    @State private var saving = false
+    @State private var failed = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text("Export filtered activity").font(.title2.bold())
+            Text("Review the local JSON file. It includes event times, levels, categories and notice actions. Messages, searches, paths, source apps and item identifiers are excluded.").preferenceNote()
+            ScrollView {
+                Text(verbatim: String(decoding: document.data, as: UTF8.self))
+                    .font(.system(.caption, design: .monospaced))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+            }
+            .padding(10).background(.quaternary.opacity(0.5), in: RoundedRectangle(cornerRadius: 8))
+            if failed { Text("Couldn’t save the file. Choose a writable location.").foregroundStyle(.red) }
+            HStack {
+                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Spacer()
+                Button("Save JSON…") { saving = true }.keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20).frame(width: 450, height: 375)
+        .fileExporter(isPresented: $saving, document: document, contentType: .json,
+                      defaultFilename: "CopyNest-activity.json") { result in
+            switch result {
+            case .success: dismiss()
+            case .failure: failed = true
+            }
         }
     }
 }

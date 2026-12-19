@@ -15,6 +15,8 @@ public protocol PasteboardSnapshotting: Sendable {
     /// The user's per-app read choice, reflected from `NSPasteboard.accessBehavior` (15.4+),
     /// `.unknown` below. Synchronous, read-only, no byte read, no alert. CopyNest never writes it.
     var pasteboardAccess: PasteboardAccess { get }
+    /// Return nil when no size is available without asking the provider for bytes.
+    func byteCount(forType type: String) -> Int?
     func data(forType type: String) -> Data?
     func string(forType type: String) -> String?
     /// fix-14: the `org.nspasteboard.source` value, if the copying app declared one. On
@@ -24,6 +26,7 @@ public protocol PasteboardSnapshotting: Sendable {
 }
 
 public extension PasteboardSnapshotting {
+    func byteCount(forType type: String) -> Int? { nil }
     var observedChangeCount: Int? { nil }
 
     /// Synthetic snapshots represent one item unless they explicitly supply item boundaries.
@@ -85,6 +88,7 @@ private struct ObservedPasteboard: PasteboardSnapshotting {
     var changeCount: Int { board.changeCount }
     var itemTypes: [[String]]? { board.itemTypes }
     var pasteboardAccess: PasteboardAccess { board.pasteboardAccess }
+    func byteCount(forType type: String) -> Int? { board.byteCount(forType: type) }
     func types() -> [String] { board.types() }
     func data(forType type: String) -> Data? { board.data(forType: type) }
     func string(forType type: String) -> String? { board.string(forType: type) }

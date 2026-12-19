@@ -53,6 +53,7 @@ public struct AcknowledgementsView: View {
         }
         .padding(20)
         .frame(width: 460, height: 520)
+        .background(ProtectedWindowAttachment())
     }
 }
 #endif

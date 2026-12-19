@@ -114,6 +114,50 @@ final class HistoryPanelSearchTests: XCTestCase {
         return item.id
     }
 
+    func testNumberedPasteKeepsSlotsAcrossCategoryFiltering() async throws {
+        let (_, store, query, crypto) = try makeVM(index: nil)
+        var pasted: [UUID] = []
+        let vm = HistoryPanelViewModel(query: query, onPaste: { id, _, _ in pasted.append(id) })
+        let base = Date(timeIntervalSince1970: 1_750_000_000)
+        let text = try await insertTextItem("alpha", capturedAt: base, into: store, crypto: crypto)
+        let code = try await insertTextItem("let n = 1", primaryType: .code,
+                                            capturedAt: base.addingTimeInterval(1), into: store, crypto: crypto)
+        await vm.reload()
+        XCTAssertEqual(vm.rows.map(\.id), [code, text])
+        vm.pasteRow(at: 1, asPlainText: true)
+        XCTAssertEqual(pasted, [text])
+
+        vm.activeFilter = .text
+        XCTAssertEqual(vm.rows.map(\.id), [text])
+        pasted.removeAll()
+        vm.pasteRow(at: 0, asPlainText: false)
+        XCTAssertTrue(pasted.isEmpty, "A filtered-out shortcut must not target its visible neighbor")
+        pasted.removeAll()
+        vm.pasteRow(at: 1, asPlainText: true)
+        XCTAssertEqual(pasted, [text], "The only visible row still owns shortcut 2")
+    }
+
+    func testNumberedPasteKeepsPinnedSlotWhenMenuGroupsBeforeLimiting() async throws {
+        let (_, store, query, crypto) = try makeVM(index: nil)
+        var pasted: [UUID] = []
+        let vm = HistoryPanelViewModel(query: query, onPaste: { id, _, _ in pasted.append(id) })
+        let base = Date(timeIntervalSince1970: 1_750_000_000)
+        let pin = try await insertTextItem("alpha", capturedAt: base, into: store, crypto: crypto)
+        let other = try await insertTextItem("beta", capturedAt: base.addingTimeInterval(1), into: store, crypto: crypto)
+        await vm.reload()
+        XCTAssertEqual(vm.rows.map(\.id), [other, pin])
+        try await store.setPinned(true, id: pin)
+        let menu = try await query.recent(limit: 1)
+        XCTAssertEqual(menu.map(\.id), [pin])
+
+        let newest = try await insertTextItem("gamma", capturedAt: base.addingTimeInterval(2), into: store, crypto: crypto)
+        vm.displayMode = .strip
+        await vm.reload()
+        XCTAssertEqual(vm.stripRows.map(\.id), [newest, pin, other])
+        vm.pasteRow(at: 1, asPlainText: false)
+        XCTAssertEqual(pasted, [pin], "A new capture must skip reserved shortcut 2")
+    }
+
     func testAReplacementSearchDoesNotActOnThePreviousResult() async throws {
         let index = BlockingSearchIndex()
         let (_, store, query, crypto) = try makeVM(index: index)
@@ -151,7 +195,8 @@ final class HistoryPanelSearchTests: XCTestCase {
         vm.select(ninth)
         try await insertTextItem("new", into: store, crypto: crypto)
         await vm.reload()
-        XCTAssertFalse(vm.stripRows.contains { $0.id == ninth })
+        XCTAssertEqual(vm.stripRows.count, 10)
+        XCTAssertEqual(vm.selectedID, ninth)
         XCTAssertTrue(vm.stripRows.contains { $0.id == vm.selectedID })
     }
 
@@ -194,6 +239,32 @@ final class HistoryPanelSearchTests: XCTestCase {
         await vm.searchTask?.value
         XCTAssertEqual(vm.rows.last?.id, target)
         XCTAssertFalse(vm.hasMoreRows)
+    }
+
+    func testLoadMoreDiscardsOldPageWhenProtectionOrChronologyChanges() async throws {
+        let (vm, store, _, crypto) = try makeVM(index: nil)
+        let base = Date(timeIntervalSince1970: 1_750_000_000)
+        for offset in 0...500 {
+            try await insertTextItem("item \(offset)", capturedAt: base.addingTimeInterval(Double(offset)),
+                                     into: store, crypto: crypto)
+        }
+        await vm.reload()
+        let old = try XCTUnwrap(vm.rows.first)
+        XCTAssertFalse(old.preview.isEmpty)
+        let changed = try await store.reclassifyAsCredential(id: old.id)
+        XCTAssertTrue(changed)
+        let top = try await insertTextItem("newest", into: store, crypto: crypto)
+        vm.loadMore()
+        await vm.searchTask?.value
+        XCTAssertEqual(vm.rows.first?.id, top)
+        XCTAssertEqual(vm.rows.first?.quickNumber, 1)
+        let protected = try XCTUnwrap(vm.rows.first { $0.id == old.id })
+        XCTAssertTrue(protected.isProtected && protected.preview.isEmpty)
+        XCTAssertEqual(protected.quickNumber, 2)
+        vm.loadMore()
+        await vm.searchTask?.value
+        XCTAssertEqual(vm.rows.count, 502)
+        XCTAssertEqual(Set(vm.rows.map(\.id)).count, 502)
     }
 
     func testLoadMoreCannotSupersedePendingReplacementSearch() async throws {

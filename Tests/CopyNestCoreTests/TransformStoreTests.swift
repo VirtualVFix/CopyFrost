@@ -6,14 +6,7 @@
 import XCTest
 @testable import CopyNestCore
 
-/// feature-06: the persisted transforms config and its source-app rules, mirroring
-/// SettingsStoreTests. The security-relevant facts these cases lock:
-///   - an imported user script defaults `enabled == false`, so no user JS is available (or
-///     auto-applied) until the user turns it on (the §4 "imported scripts start disabled"),
-///   - a corrupt blob degrades to `.empty` (no transforms) without throwing, so a damaged
-///     document can never enable a script or crash the load,
-///   - a rule resolves to its transform by bundle id, but a rule pointing at a
-///     disabled/missing script resolves to nil: a script the user turned off cannot fire.
+/// Legacy JavaScript remains decodable but cannot become a menu or rule action.
 final class TransformStoreTests: XCTestCase {
     /// Throwaway UserDefaults domain per test (the SettingsStoreTests pattern): nothing
     /// touches the real app defaults or leaks across tests. The store's key is fixed
@@ -53,7 +46,7 @@ final class TransformStoreTests: XCTestCase {
     }
 
     // 3. An imported user script defaults enabled == false, and availableTransforms() excludes
-    // it (a disabled script is offered nowhere): JS never runs until the user enables it.
+    // it even if a legacy configuration explicitly enabled it.
     func testImportedScriptDisabledByDefault() {
         let imported = UserScript(name: "Imported", source: "function transform(i){ return i }")
         XCTAssertFalse(imported.enabled, "a freshly imported script starts disabled (§4)")
@@ -65,15 +58,10 @@ final class TransformStoreTests: XCTestCase {
         XCTAssertFalse(available.contains { $0.id == imported.transformID },
                        "a disabled user script is never offered")
 
-        // Enabling it adds it to the available set (the menu/rule eligibility flips with enabled).
         var enabled = imported
         enabled.enabled = true
         let withEnabled = TransformConfig(userScripts: [enabled]).availableTransforms()
-        #if DEBUG
-        XCTAssertTrue(withEnabled.contains { $0.id == enabled.transformID })
-        #else
         XCTAssertFalse(withEnabled.contains { $0.id == enabled.transformID })
-        #endif
     }
 
     // 4. A rule resolves to the mapped transform for a matching bundle id; an unmapped bundle
@@ -90,7 +78,7 @@ final class TransformStoreTests: XCTestCase {
 
     // 5. A rule pointing at a DISABLED (or deleted) script resolves to nil: re-checking
     // availability means a script the user turned off cannot auto-fire, and a dangling id
-    // never crashes. Flipping the script on makes the same rule resolve.
+    // never crashes. Legacy JavaScript stays inactive even when the persisted flag is on.
     func testRuleToDisabledScriptResolvesNil() {
         let script = UserScript(name: "Off", source: "function transform(i){ return i }", enabled: false)
         let config = TransformConfig(
@@ -106,15 +94,10 @@ final class TransformStoreTests: XCTestCase {
         XCTAssertNil(dangling.autoTransform(forBundleID: "com.example.app"),
                      "a rule pointing at a missing script resolves to nil, not a crash")
 
-        // Enable the script: now the same rule resolves to it.
         var enabled = script
         enabled.enabled = true
         let live = TransformConfig(userScripts: [enabled], rulesByBundleID: ["com.example.app": enabled.transformID])
-        #if DEBUG
-        XCTAssertEqual(live.autoTransform(forBundleID: "com.example.app")?.id, enabled.transformID)
-        #else
         XCTAssertNil(live.autoTransform(forBundleID: "com.example.app"))
-        #endif
     }
 
     // 6. resolve(explicit:bundleID:) precedence (the rule the paste path runs): an explicit pick
@@ -136,5 +119,94 @@ final class TransformStoreTests: XCTestCase {
                        BuiltinTransform.trimWhitespace.id, "an unavailable explicit id falls through to the rule")
         XCTAssertNil(config.resolve(explicit: stale, bundleID: "com.other.app"),
                      "no explicit pick and no matching rule resolves to nil")
+    }
+
+    func testLegacyDocumentKeepsRulesAndDoesNotActivateScripts() throws {
+        struct OldDocument: Encodable {
+            let userScripts: [UserScript]
+            let rulesByBundleID: [String: TransformID]
+        }
+        let (store, defaults) = makeStore()
+        let script = UserScript(name: "Old", source: "trim()", enabled: true)
+        let legacy = OldDocument(userScripts: [script], rulesByBundleID: [
+            "example.app": script.transformID, "example.other": BuiltinTransform.jsonPretty.id
+        ])
+        defaults.set(try JSONEncoder().encode(legacy), forKey: storeKey)
+        let config = store.load()
+        XCTAssertEqual(config.userScripts, [script])
+        XCTAssertNil(config.autoTransform(forBundleID: "example.app"))
+        XCTAssertEqual(config.autoTransform(forBundleID: "example.other"), .builtin(.jsonPretty))
+        XCTAssertFalse(config.restoreTerminalOnCopy)
+        XCTAssertEqual(config.options, TransformOptions())
+    }
+
+    func testDisabledBuiltinPausesRuleAndDefaultsKeepRecipes() async throws {
+        let (store, _) = makeStore()
+        var config = TransformConfig()
+        var draft = TransformDraft()
+        draft.name = "Example"
+        draft.sample = "synthetic input marker"
+        let tested = try await TransformEngine(runner: TestRecipeRunner()).test(draft)
+        try config.save(tested)
+        let id = BuiltinTransform.jsonPretty.id
+        config.rulesByBundleID["example.app"] = id
+        config.setEnabled(false, for: id)
+        config.options.terminalWidth = .columns(53)
+        config.options.jsonIndent = .tab
+        config.restoreTerminalOnCopy = true
+        store.save(config)
+        let restored = store.load()
+        XCTAssertEqual(restored, config)
+        XCTAssertNil(restored.autoTransform(forBundleID: "example.app"))
+        XCTAssertNil(restored.transform(withID: id))
+        config.setEnabled(true, for: id)
+        XCTAssertEqual(config.autoTransform(forBundleID: "example.app")?.id, id)
+        let data = try JSONEncoder().encode(config)
+        let saved = String(decoding: data, as: UTF8.self)
+        XCTAssertFalse(saved.contains(draft.sample))
+        let output = try XCTUnwrap(tested.output)
+        XCTAssertFalse(saved.contains(output))
+        config.restoreDefaults()
+        XCTAssertEqual(config.recipes.count, 1)
+        XCTAssertEqual(config.options, .init())
+        XCTAssertFalse(config.restoreTerminalOnCopy)
+        XCTAssertTrue(config.rulesByBundleID.isEmpty)
+    }
+
+    func testResetRetainsRecipesDisabledAcrossRelaunchUntilExplicitlyEnabled() async throws {
+        let (store, _) = makeStore()
+        var config = TransformConfig()
+        let engine = TransformEngine(runner: TestRecipeRunner())
+        for enabled in [true, false] {
+            var draft = TransformDraft()
+            draft.name = enabled ? "Uppercase" : "Lowercase"
+            draft.source = enabled ? "uppercase()" : "lowercase()"
+            draft.enabled = enabled
+            let tested = try await engine.test(draft)
+            try config.save(tested)
+        }
+        let original = config.recipes
+        let id = try XCTUnwrap(original.first?.transformID)
+        config.rulesByBundleID["example.app"] = id
+        config.setEnabled(false, for: BuiltinTransform.jsonPretty.id)
+        store.save(config)
+        var loaded = store.load()
+        XCTAssertEqual(loaded.autoTransform(forBundleID: "example.app")?.id, id)
+        loaded.restoreDefaults()
+        XCTAssertTrue(loaded.recipes.allSatisfy { !$0.enabled })
+        store.save(loaded)
+
+        var reopened = store.load()
+        XCTAssertEqual(reopened.recipes.map(\.id), original.map(\.id))
+        XCTAssertEqual(reopened.recipes.map(\.source), original.map(\.source))
+        XCTAssertTrue(reopened.recipes.allSatisfy { !$0.enabled })
+        XCTAssertTrue(reopened.rulesByBundleID.isEmpty)
+        XCTAssertNil(reopened.transform(withID: id))
+        XCTAssertEqual(reopened.availableTransforms(), BuiltinTransform.allCases.map(Transform.builtin))
+        let retained = try XCTUnwrap(reopened.recipes.first)
+        await XCTAssertThrowsErrorAsync(try await engine.apply(.recipe(retained), to: "sample"))
+        reopened.setEnabled(true, for: id)
+        XCTAssertNotNil(reopened.transform(withID: id))
+        XCTAssertNil(reopened.autoTransform(forBundleID: "example.app"))
     }
 }

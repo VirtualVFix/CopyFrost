@@ -9,13 +9,13 @@ if [[ ( "$guest" != copynest-mac-test && "$guest" != copynest-mac-ui ) ||
     echo "Native UI testing requires explicit opt-in inside the isolated CopyNest guest." >&2
     exit 1
 fi
-if [[ $# != 1 || $1 != /* || ! -d $1 ]]; then
-    echo "Pass the absolute path of the private guest job directory." >&2
+if [[ $# -lt 1 || $# -gt 2 || $1 != /* || ! -d $1 || ( $# == 2 && $2 != --extended ) ]]; then
+    echo "Pass the absolute path of the private guest job directory and optional --extended." >&2
     exit 1
 fi
 
-if /usr/bin/pgrep -x CopyNest >/dev/null; then
-    echo "Quit the product app before running the native fixture." >&2
+if /usr/bin/pgrep -x CopyNest >/dev/null || /usr/bin/pgrep -x CopyNestUITestHost >/dev/null; then
+    echo "Quit the product and any earlier fixture before running native tests." >&2
     exit 1
 fi
 
@@ -28,15 +28,26 @@ cmp Package.resolved "$project/project.xcworkspace/xcshareddata/swiftpm/Package.
 receipt=$(mktemp -d "$1/native.XXXXXX")
 result="$receipt/Panel.xcresult"
 echo "Guest result bundle at $result"
+selection=(-only-testing:CopyNestNativeUITests/HistoryPanelSmokeTests/testKeyboardSearchAndEscape)
+if [[ $# == 2 ]]; then
+    /usr/bin/python3 -I -B scripts/native_ui_result.py --list-extended > "$receipt/selection.txt"
+    selection=()
+    while IFS= read -r name; do
+        selection+=("-only-testing:$name")
+    done < "$receipt/selection.txt"
+    [[ ${#selection[@]} == 16 ]] || exit 1
+fi
+job=$1
+shift
 xcodebuild test -project "$project" -scheme CopyNest -configuration Debug \
-    -destination 'platform=macOS,arch=arm64' -derivedDataPath "$1/dd" \
+    -destination 'platform=macOS,arch=arm64' -derivedDataPath "$job/dd" \
     -scmProvider system -disableAutomaticPackageResolution \
     -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -jobs 2 \
     -parallel-testing-enabled NO -resultBundlePath "$result" \
-    -only-testing:CopyNestNativeUITests/HistoryPanelSmokeTests/testKeyboardSearchAndEscape \
+    "${selection[@]}" \
     CODE_SIGNING_ALLOWED=NO
 
 summary="$receipt/summary.json"
 xcrun xcresulttool get test-results summary --path "$result" > "$summary"
 xcrun xcresulttool get test-results tests --path "$result" > "$receipt/tests.json"
-/usr/bin/python3 -I -B scripts/native_ui_result.py "$summary" "$receipt/tests.json"
+/usr/bin/python3 -I -B scripts/native_ui_result.py "$summary" "$receipt/tests.json" "$@"

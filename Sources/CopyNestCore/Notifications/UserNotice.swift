@@ -78,6 +78,8 @@ public enum NoticeKind: String, Codable, CaseIterable, Sendable {
 public enum CaptureFailureReason: String, Codable, Sendable {
     case storeWrite
     case unreadable
+    case originalFileNeeded
+    case oversizedMedia
 }
 
 /// Which not-yet-granted capability a permission notice is about (ui-15). A content-free tag: the
@@ -143,6 +145,8 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             ]
         case .captureFailed(let reason, _):
             switch reason {
+            case .originalFileNeeded, .oversizedMedia:
+                list = [.init(id: .raiseLimit, title: "Review capture settings…", role: .primary)]
             case .unreadable:
                 // "Disable capture" is the only remedy for an unreadable image -> primary.
                 list = [.init(id: .disableCapture, title: "Disable capture", role: .primary)]
@@ -201,6 +205,8 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
     /// failure overall. `NoticeCenter` keys live notices on this.
     public var id: String {
         switch detail {
+        case .captureFailed(let reason, _) where reason == .originalFileNeeded || reason == .oversizedMedia:
+            return kind.rawValue + "." + reason.rawValue
         case .watchedFolderAccessLost(let folderID, _):
             return Self.watchedFolderAccessLostID(folderID: folderID)
         default:
@@ -222,6 +228,8 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             // A store-write failure can hit ANY clip (text included), so it must not claim
             // "Screenshot"; only the image-read failure is screenshot-specific.
             switch reason {
+            case .originalFileNeeded: return "Original file needed"
+            case .oversizedMedia: return "Media not saved"
             case .unreadable: return "Screenshot not captured"
             case .storeWrite: return "Couldn't save to history"
             }
@@ -251,6 +259,8 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             return "An image\(from) was over the \(limit) capture limit and wasn't saved."
         case .captureFailed(let reason, _):
             switch reason {
+            case .originalFileNeeded: return "A proxy needs a file path. Copy the file in Finder. No full-size copy was saved."
+            case .oversizedMedia: return "This media exceeds the capture limit. Copy the original in Finder and use proxy copy."
             case .unreadable: return "CopyNest couldn't read the image data, so it wasn't saved."
             case .storeWrite: return "CopyNest couldn't save it to history, so it wasn't captured."
             }
@@ -261,7 +271,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             case .clipboard:
                 return "Allow clipboard access for CopyNest in Privacy & Security, then make a new copy."
             case .screenRecording:
-                return "Screen Recording access helps CopyNest detect some recording apps and mask previews. Lock history before sharing your screen."
+                return "Screen Recording access helps CopyNest warn you about some recorders. Manual masking works without detection."
             }
         case .settingsReset:
             return "CopyNest couldn't read part of your saved settings and reset those to safe defaults. Check Settings to confirm your preferences."

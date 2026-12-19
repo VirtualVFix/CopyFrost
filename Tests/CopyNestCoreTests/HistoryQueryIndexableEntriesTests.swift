@@ -290,5 +290,28 @@ final class HistoryQueryIndexableEntriesTests: ClipStoreTestCase {
         XCTAssertEqual(match.rows.map(\.id), [oldest])
         let expired = try await query.panelPage(needle: "orchard", contentIDs: [oldest], now: now.addingTimeInterval(31))
         XCTAssertEqual(expired.total, 0)
+
+        let added = try await insertTextItem("newest", capturedAt: now.addingTimeInterval(5000))
+        let visible = try await query.panelPage(limit: 2, offset: 600, includePreviews: false,
+                                                now: now.addingTimeInterval(5000))
+        XCTAssertEqual(visible.rows.first?.id, added)
+        XCTAssertTrue(visible.rows.allSatisfy { $0.preview.isEmpty && $0.quickNumber == nil })
+        let complete = try await query.panelPage(limit: 2, offset: 600, includePreviews: false, now: now)
+        XCTAssertEqual(complete.total, 5001)
+        XCTAssertNotEqual(first.snapshot, complete.snapshot)
+        let menu = try await query.recent(limit: 9, includePreviews: false, now: now)
+        XCTAssertEqual(menu.map(\.id), first.rows.prefix(9).map(\.id))
+        XCTAssertEqual(menu.compactMap(\.quickNumber), Array(1...9))
+        let target = try XCTUnwrap(complete.rows.last)
+        let promoted = try await store.recordSuccessfulPaste(id: target.id, revision: XCTUnwrap(target.revision),
+                                                             now: now.addingTimeInterval(5001))
+        XCTAssertTrue(promoted)
+        let next = try await query.panelPage(limit: 2, offset: 600, includePreviews: false,
+                                             now: now.addingTimeInterval(5001))
+        XCTAssertEqual(next.rows.map(\.id), [target.id, added])
+        XCTAssertEqual(next.rows.last?.revision, complete.rows.first?.revision)
+        let pin = try XCTUnwrap(first.rows.first)
+        let held = try await query.deliveryRow(for: pin.id, now: now.addingTimeInterval(5001))
+        XCTAssertEqual(held?.revision, pin.revision)
     }
 }

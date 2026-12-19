@@ -17,21 +17,10 @@ let package = Package(
         .package(url: "https://github.com/sindresorhus/KeyboardShortcuts.git", from: "2.0.0")
     ],
     targets: [
-        // Re-exports the JavaScriptCore execution-time-limit watchdog symbol that the
-        // public SDK headers omit (see Sources/CJSCPrivate/include/CJSCPrivate.h), so
-        // TransformEngine can arm a real abort on a runaway user script.
-        .target(
-            name: "CJSCPrivate",
-            path: "Sources/CJSCPrivate",
-            linkerSettings: [
-                .linkedFramework("JavaScriptCore")
-            ]
-        ),
         .target(
             name: "CopyNestCore",
             dependencies: [
-                .product(name: "GRDB", package: "GRDB.swift"),
-                "CJSCPrivate"
+                .product(name: "GRDB", package: "GRDB.swift")
             ],
             path: "Sources/CopyNestCore",
             resources: [
@@ -63,9 +52,15 @@ let package = Package(
                 .process("Resources/Assets.xcassets")
             ]
         ),
+        // The interpreter belongs to the standalone XPC service. Only its unit tests link it here.
+        .target(
+            name: "CopyNestTransformRuntime",
+            dependencies: ["CopyNestCore"],
+            path: "Sources/CopyNestTransformService/Runtime"
+        ),
         .testTarget(
             name: "CopyNestCoreTests",
-            dependencies: ["CopyNestCore"],
+            dependencies: ["CopyNestCore", "CopyNestTransformRuntime"],
             path: "Tests/CopyNestCoreTests"
         ),
         .testTarget(

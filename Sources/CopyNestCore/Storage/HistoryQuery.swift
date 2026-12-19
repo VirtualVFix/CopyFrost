@@ -19,6 +19,16 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     public let preview: String
     public let labels: Set<ClassifierLabel>
     public let hasPlainText: Bool
+    public let hasFileURL: Bool
+    public let requiresRecopy: Bool
+    /// Authorized row text only. Never populated in metadata-only or protected reads.
+    public let referenceName: String?
+    public let quickNumber: Int?
+    public let revision: UUID?
+    public let fileAvailability: FileAvailability?
+    public var isProxy: Bool { fileAvailability != nil }
+    public let secretOrigin: SecretOrigin?
+    public var isAvailable: Bool { !unreadable && !requiresRecopy && (!isProxy || fileAvailability == .available) }
     public var isProtected: Bool {
         HistoryQuery.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
     }
@@ -67,7 +77,15 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
         maskHead: String? = nil,
         maskTail: String? = nil,
         lastSeenAt: Date? = nil,
-        hasPlainText: Bool = false
+        hasPlainText: Bool = false,
+        quickNumber: Int? = nil,
+        revision: UUID? = nil,
+        isProxy: Bool = false,
+        fileAvailability: FileAvailability? = nil,
+        secretOrigin: SecretOrigin? = nil,
+        hasFileURL: Bool = false,
+        requiresRecopy: Bool = false,
+        referenceName: String? = nil
     ) {
         self.id = id
         self.primaryType = primaryType
@@ -80,8 +98,19 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
         self.byteSize = byteSize
         self.preview = preview
         self.labels = labels
-        self.hasPlainText = hasPlainText && !unreadable
+        self.requiresRecopy = requiresRecopy
+        self.referenceName = !unreadable && !requiresRecopy && !HistoryQuery.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
+            ? referenceName : nil
+        self.hasPlainText = hasPlainText && !unreadable && !requiresRecopy
+        self.hasFileURL = hasFileURL && !unreadable && !requiresRecopy
         self.unreadable = unreadable
+        self.revision = revision
+        let availability = fileAvailability ?? (isProxy ? .unavailable : nil)
+        self.fileAvailability = availability
+        self.secretOrigin = secretOrigin
+        self.quickNumber = quickNumber.flatMap {
+            (1...9).contains($0) && !unreadable && !requiresRecopy && (availability == nil || availability == .available) ? $0 : nil
+        }
         self.fileName = fileName
         self.charCount = charCount
         self.maskHead = maskHead
@@ -150,26 +179,31 @@ public struct ItemDetail: Equatable, Sendable {
 /// deterministically, with no sleep. Not a general HistoryQuery abstraction: every other query
 /// call stays on the concrete actor.
 public protocol RevealBypassing: Sendable {
-    func revealContentBypassingMask(for id: UUID, now: Date) async throws -> String?
+    func revealContentBypassingMask(for id: UUID, revision: UUID?, now: Date) async throws -> String?
 }
 
 public struct HistoryPage: Sendable {
     public let rows: [HistoryRow]
     public let counts: [PrimaryType: Int]
     public let nextExpiry: Date?
+    public let proxyCount: Int
+    public let snapshot: Data?
 
     public var total: Int { counts.values.reduce(0, +) }
 
-    public init(rows: [HistoryRow], counts: [PrimaryType: Int], nextExpiry: Date?) {
+    public init(rows: [HistoryRow], counts: [PrimaryType: Int], nextExpiry: Date?, proxyCount: Int = 0,
+                snapshot: Data? = nil) {
         self.rows = rows
         self.counts = counts
         self.nextExpiry = nextExpiry
+        self.proxyCount = proxyCount
+        self.snapshot = snapshot
     }
 }
 
 public actor HistoryQuery: RevealBypassing {
-    private let dbQueue: DatabaseQueue
-    private let crypto: CryptoBox
+    let dbQueue: DatabaseQueue
+    let crypto: CryptoBox
     /// fix-21 B1: per-session, in-memory debounce over every decrypt-failure event this instance
     /// observes. Not persisted -- a fresh actor instance (a restart) gets a fresh ledger.
     private var failureLedger = DecryptFailureLedger()
@@ -234,8 +268,8 @@ public actor HistoryQuery: RevealBypassing {
     /// payloads read. The OCR text is an extra encrypted row, never a pasteboard format the
     /// user copied, so every public read of a row's payloads (paste, detail formats) hides
     /// it through this ONE predicate; forking the literal across reads is how one path leaks
-    /// it. Binds one argument: `PasteboardUTI.ocrText`.
-    private static let publicPayloadCondition = "uti <> ?"
+    /// it. OCR, both reference representations and legacy URLs are private.
+    private static let publicPayloadCondition = "uti NOT IN (?, ?, ?, ?)"
 
     /// fix-22: escapes a search needle for a `LIKE ... ESCAPE '\'` clause so `%`/`_` match
     /// literally instead of acting as SQL wildcards. Backslash MUST be escaped first -- escaping
@@ -251,16 +285,18 @@ public actor HistoryQuery: RevealBypassing {
         limit: Int = 200,
         filter: PrimaryType? = nil,
         search: String? = nil,
+        includePreviews: Bool = true,
         now: Date = Date()
     ) async throws -> [HistoryRow] {
-        try await readPage(limit: limit, filter: filter, metadataSearch: search, now: now).rows
+        guard limit > 0 else { return [] }
+        return try await readPage(limit: limit, filter: filter, metadataSearch: search, includePreviews: includePreviews, now: now).rows
     }
 
     public func panelPage(
         limit: Int = 500, offset: Int = 0, filter: PrimaryType? = nil,
-        needle: String = "", contentIDs: Set<UUID>? = nil, includePreviews: Bool = true, now: Date = Date()
+        proxiesOnly: Bool = false, needle: String = "", contentIDs: Set<UUID>? = nil, includePreviews: Bool = true, now: Date = Date()
     ) async throws -> HistoryPage {
-        try await readPage(limit: limit, offset: offset, filter: filter, panelNeedle: needle,
+        try await readPage(limit: limit, offset: offset, filter: filter, proxiesOnly: proxiesOnly, panelNeedle: needle,
                            contentIDs: contentIDs, includePreviews: includePreviews, now: now)
     }
 
@@ -268,47 +304,61 @@ public actor HistoryQuery: RevealBypassing {
         try await readPage(limit: 1, deliveryID: id, includePreviews: false, now: now).rows.first
     }
 
+    public func proxyRows(now: Date = Date()) async throws -> [HistoryRow] {
+        let page = try await panelPage(limit: .max, proxiesOnly: true, includePreviews: false, now: now)
+        return page.rows.filter { !$0.isProtected }
+    }
+
+    public func manualMenuOrder() async throws -> Bool {
+        try await dbQueue.read { try HistoryOrder.manual($0) }
+    }
+
+    public func previewRow(for id: UUID, revision: UUID, now: Date = Date()) async throws -> HistoryRow? {
+        try await readPage(limit: 1, deliveryID: id, expectedRevision: revision, now: now).rows.first
+    }
+
     private func readPage(
         limit: Int, offset: Int = 0, filter: PrimaryType? = nil,
-        metadataSearch: String? = nil, panelNeedle: String? = nil, contentIDs: Set<UUID>? = nil,
-        deliveryID: UUID? = nil, includePreviews: Bool = true, now: Date
+        proxiesOnly: Bool = false, metadataSearch: String? = nil, panelNeedle: String? = nil, contentIDs: Set<UUID>? = nil,
+        deliveryID: UUID? = nil, expectedRevision: UUID? = nil, includePreviews: Bool = true, now: Date
     ) async throws -> HistoryPage {
         let result = try await dbQueue.read { db -> (HistoryPage, [DecryptFailureEvent], Set<UUID>) in
             var events: [DecryptFailureEvent] = []
             var stale: Set<UUID> = []
-            var sql = """
-                SELECT items.*, EXISTS(
-                    SELECT 1 FROM payloads WHERE item_id = items.id AND uti = ?
-                     AND ciphertext IS NOT NULL AND length(ciphertext) > 0
-                ) AS has_text FROM items WHERE \(Self.notExpiredCondition)
-                """
-            var args: [DatabaseValueConvertible] = [Self.previewUTI, now.timeIntervalSince1970]
-            if let deliveryID {
-                sql += " AND id = ?"
-                args.append(deliveryID.uuidString)
-            }
-            if let needle = metadataSearch?.trimmingCharacters(in: .whitespacesAndNewlines), !needle.isEmpty {
-                sql += " AND (source_app_name LIKE ? ESCAPE '\\' OR source_bundle_id LIKE ? ESCAPE '\\')"
-                let like = "%\(Self.escapeLikeNeedle(needle))%"
-                args.append(like)
-                args.append(like)
-            }
-            sql += " ORDER BY pinned DESC, last_seen_at DESC, id"
-            if panelNeedle == nil && filter == nil {
-                sql += " LIMIT ?"
-                args.append(max(0, limit))
+            let bounded = deliveryID == nil && panelNeedle == nil && filter == nil && metadataSearch == nil
+            let order = try HistoryOrder(db, now: now, crypto: crypto,
+                                         deliveryID: expectedRevision == nil ? deliveryID : nil,
+                                         recentLimit: bounded ? limit : nil)
+            let entries = panelNeedle == nil ? order.menu : order.entries
+            var metadataIDs: Set<String>?
+            if let search = metadataSearch?.trimmingCharacters(in: .whitespacesAndNewlines), !search.isEmpty {
+                guard includePreviews else { return (HistoryPage(rows: [], counts: [:], nextExpiry: nil), [], []) }
+                let like = "%\(Self.escapeLikeNeedle(search))%"
+                metadataIDs = try Set(String.fetchAll(db, sql: """
+                    SELECT id FROM items WHERE source_app_name LIKE ? ESCAPE '\\' OR source_bundle_id LIKE ? ESCAPE '\\'
+                    """, arguments: [like, like]))
             }
             let needle = panelNeedle?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
-            let cursor = try Row.fetchCursor(db, sql: sql, arguments: StatementArguments(args))
+            var proxyCount = 0
+            var membership = Data("CopyNest.page.v1".utf8)
             var rows: [HistoryRow] = []
             var counts: [PrimaryType: Int] = [:]
             var skip = max(0, offset)
             var nextExpiry: Date?
-            while let row = try cursor.next() {
+            for entry in entries {
+                let row = entry.row
+                if panelNeedle != nil { membership.append(row["policy_mac"] as Data) }
+                if let deliveryID, entry.id != deliveryID.uuidString { continue }
+                if let metadataIDs, !metadataIDs.contains(entry.id) { continue }
                 if panelNeedle == nil && rows.count >= limit { break }
                 try Task.checkCancellation()
                 guard let id = UUID(uuidString: row["id"]) else { continue }
-                try StoredPolicy.verify(row, crypto: crypto)
+                let revision = UUID(uuidString: row["revision"])
+                if let expectedRevision, revision != expectedRevision { continue }
+                let availability = (row["file_availability"] as String?).map { FileAvailability(rawValue: $0) ?? .unavailable }
+                let original: Bool = row["has_file_url"]
+                let legacy: Bool = row["legacy_url"]
+                let fileBacked = original || legacy || availability != nil
                 let type = PrimaryType(rawValue: row["primary_type"]) ?? .other
                 let redacted: Bool = row["redacted"]
                 let labels = Self.decodeLabels(row["labels_json"])
@@ -317,11 +367,18 @@ public actor HistoryQuery: RevealBypassing {
                 let pinned: Bool = row["pinned"]
                 let expiry = (row["expires_at"] as Double?).map { Date(timeIntervalSince1970: $0) }
                 if !pinned, let expiry { nextExpiry = min(nextExpiry ?? expiry, expiry) }
-                let source: String? = row["source_app_name"]
+                let source: String? = includePreviews ? row["source_app_name"] : nil
                 let keyID = UUID(uuidString: row["key_id"]) ?? crypto.keyID
                 var preview: (preview: String, unreadable: Bool)?
-                if !needle.isEmpty, source?.lowercased().contains(needle) != true {
-                    guard !protected, includePreviews else { continue }
+                let visibleReference = includePreviews && !protected && !legacy && fileBacked
+                var fileLabel: String?
+                if visibleReference, !needle.isEmpty {
+                    fileLabel = try Self.reference(db, row: row, crypto: crypto,
+                                                  kind: original ? .original : .proxy)?.capturedName
+                }
+                if !needle.isEmpty, source?.lowercased().contains(needle) != true,
+                   fileLabel?.lowercased().contains(needle) != true {
+                    guard !protected, !fileBacked, includePreviews else { continue }
                     if let contentIDs {
                         guard contentIDs.contains(id) else { continue }
                     } else {
@@ -333,28 +390,44 @@ public actor HistoryQuery: RevealBypassing {
                     }
                 }
                 counts[category, default: 0] += 1
-                guard rows.count < limit, filter == nil || filter == category else { continue }
+                let visibleProxy = availability != nil && !protected
+                if visibleProxy { proxyCount += 1 }
+                guard !proxiesOnly || visibleProxy, filter == nil || filter == category else { continue }
+                if panelNeedle != nil { membership.append(1) }
+                guard rows.count < limit else { continue }
                 if skip > 0 {
                     skip -= 1
                     continue
                 }
-                if includePreviews, preview == nil {
+                if visibleReference, needle.isEmpty {
+                    fileLabel = try Self.reference(db, row: row, crypto: crypto,
+                                                  kind: original ? .original : .proxy)?.capturedName
+                }
+                if includePreviews, preview == nil, !fileBacked {
                     preview = Self.previewText(db: db, itemID: id, primaryType: type, redacted: redacted,
                                                labels: labels, rowKeyID: keyID, crypto: crypto,
                                                events: &events, staleKeyIDs: &stale)
                 }
-                let head = includePreviews ? StoredPolicy.open(row["mask_head"], id: id.uuidString, side: "head", crypto: crypto) : nil
-                let tail = includePreviews ? StoredPolicy.open(row["mask_tail"], id: id.uuidString, side: "tail", crypto: crypto) : nil
+                let readable = includePreviews && !fileBacked && preview?.unreadable != true
+                let head = readable ? StoredPolicy.open(row["mask_head"], id: id.uuidString, side: "head", crypto: crypto) : nil
+                let tail = readable ? StoredPolicy.open(row["mask_tail"], id: id.uuidString, side: "tail", crypto: crypto) : nil
+                let visible = readable && !protected
+                let number = (deliveryID == nil || expectedRevision != nil) && entry.slot < 9 ? entry.slot + 1 : nil
                 rows.append(HistoryRow(
-                    id: id, primaryType: type, sourceBundleID: row["source_bundle_id"], sourceAppName: source,
+                    id: id, primaryType: type, sourceBundleID: visible ? row["source_bundle_id"] : nil, sourceAppName: visible ? source : nil,
                     capturedAt: Date(timeIntervalSince1970: row["captured_at"]), expiresAt: expiry, pinned: pinned,
-                    redacted: redacted, byteSize: row["byte_size"], preview: preview?.preview ?? "", labels: labels,
-                    unreadable: preview?.unreadable ?? false, fileName: row["file_name"], charCount: row["char_count"],
+                    redacted: redacted, byteSize: visible ? row["byte_size"] : 0, preview: preview?.preview ?? "", labels: labels,
+                    unreadable: preview?.unreadable ?? false, fileName: visible ? row["file_name"] : nil, charCount: readable ? row["char_count"] : nil,
                     maskHead: head, maskTail: tail, lastSeenAt: Date(timeIntervalSince1970: row["last_seen_at"]),
-                    hasPlainText: row["has_text"]
+                    hasPlainText: !fileBacked && (row["has_text"] as Bool), quickNumber: number, revision: revision,
+                    fileAvailability: availability,
+                    secretOrigin: (row["secret_origin"] as String?).flatMap(SecretOrigin.init(rawValue:)),
+                    hasFileURL: original, requiresRecopy: legacy, referenceName: fileLabel
                 ))
             }
-            return (HistoryPage(rows: rows, counts: counts, nextExpiry: nextExpiry), events, stale)
+            let snapshot = panelNeedle == nil ? nil : crypto.mac(membership)
+            return (HistoryPage(rows: rows, counts: counts, nextExpiry: nextExpiry, proxyCount: proxyCount,
+                                snapshot: snapshot), events, stale)
         }
         reportFailures(result.1, staleKeyIDs: result.2)
         return result.0
@@ -364,8 +437,8 @@ public actor HistoryQuery: RevealBypassing {
     /// actual bytes of every inline payload so the caller can place them on the
     /// pasteboard. `concealed` uses the same secret predicate as the preview gate, so a
     /// re-placed credential is marked ConcealedType downstream. Returns nil if the row
-    /// is gone or has no decryptable inline payload.
-    public func pasteRequest(for id: UUID, now: Date = Date()) async throws -> PasteRequest? {
+    /// is gone or one of its public inline formats failed authentication.
+    public func pasteRequest(for id: UUID, revision: UUID? = nil, now: Date = Date()) async throws -> PasteRequest? {
         let result = try await dbQueue.read { db -> (request: PasteRequest?, events: [DecryptFailureEvent], staleKeyIDs: Set<UUID>) in
             var passEvents: [DecryptFailureEvent] = []
             var passStaleKeyIDs: Set<UUID> = []
@@ -379,6 +452,7 @@ public actor HistoryQuery: RevealBypassing {
                     """,
                 arguments: [id.uuidString, now.timeIntervalSince1970]
             ) else { return (nil, [], []) }
+            if let revision, (itemRow["revision"] as String?) != revision.uuidString { return (nil, [], []) }
             try StoredPolicy.verify(itemRow, crypto: crypto)
 
             let primaryType = PrimaryType(rawValue: itemRow["primary_type"]) ?? .other
@@ -387,27 +461,36 @@ public actor HistoryQuery: RevealBypassing {
             let rowKeyID = UUID(uuidString: itemRow["key_id"]) ?? crypto.keyID
             let concealed = Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
 
+            if let kind = try StoredFile.kind(db, row: itemRow) {
+                guard ClipStore.available(itemRow),
+                      let ref = try Self.reference(db, row: itemRow, crypto: crypto, kind: kind),
+                      FileResolver().availability(of: ref) == .available else { return (nil, [], []) }
+                return (PasteRequest(formats: [], plainText: nil, concealed: concealed,
+                                     sourceBundleID: itemRow["source_bundle_id"], fileReference: ref), [], [])
+            }
+
             // Pasting reproduces the original clip; the OCR derivative (feature-09) never
             // reaches the pasteboard, so exclude internal UTIs from the payload read.
             let payloadRows = try Row.fetchAll(
                 db,
                 sql: "SELECT uti, ciphertext, nonce, tag FROM payloads WHERE item_id = ? AND \(Self.publicPayloadCondition)",
-                arguments: [id.uuidString, PasteboardUTI.ocrText]
+                arguments: [id.uuidString, PasteboardUTI.ocrText, PasteboardUTI.fileReference, PasteboardUTI.originalFile, PasteboardUTI.fileURL]
             )
             var formats: [PasteRequest.Format] = []
             var plainText: String?
             let idBytes = Data(id.uuidString.utf8) // constant across this item's payloads
             for prow in payloadRows {
                 let uti: String = prow["uti"]
-                guard
+                guard PasteboardUTI.isSupportedPayload(uti),
                     let ciphertext = prow["ciphertext"] as Data?,
                     let nonce = prow["nonce"] as Data?,
                     let tag = prow["tag"] as Data?
-                else { continue } // external blob refs carry no inline ciphertext
+                else { return (nil, passEvents, passStaleKeyIDs) }
                 let aad = idBytes + Data(uti.utf8)
                 let sealed = SealedPayload(ciphertext: ciphertext, nonce: nonce, tag: tag, keyID: rowKeyID)
                 switch Self.attemptOpen(sealed, aad: aad, itemID: id, uti: uti, rowKeyID: rowKeyID, crypto: crypto) {
                 case .success(let data):
+                    guard !data.isEmpty else { return (nil, passEvents, passStaleKeyIDs) }
                     if rowKeyID != crypto.keyID { passStaleKeyIDs.insert(id) }
                     formats.append(PasteRequest.Format(uti: uti, data: data))
                     if uti == Self.previewUTI { plainText = String(data: data, encoding: .utf8) }
@@ -415,7 +498,7 @@ public actor HistoryQuery: RevealBypassing {
                     passEvents.append(event)
                 }
             }
-            guard !formats.isEmpty else { return (nil, passEvents, passStaleKeyIDs) }
+            guard !formats.isEmpty, passEvents.isEmpty else { return (nil, passEvents, passStaleKeyIDs) }
             let request = PasteRequest(
                 formats: formats,
                 plainText: plainText,
@@ -436,7 +519,7 @@ public actor HistoryQuery: RevealBypassing {
     /// column); (3) `shouldMaskPreview` runs before any ciphertext SELECT / `crypto.open`,
     /// so a masked row returns `body == .masked` and `fullText` is never called. Full text
     /// is in memory only, never persisted, never logged.
-    public func fullPreview(for id: UUID, now: Date = Date()) async throws -> ItemDetail? {
+    public func fullPreview(for id: UUID, revision: UUID? = nil, now: Date = Date()) async throws -> ItemDetail? {
         let result = try await dbQueue.read { db -> (detail: ItemDetail?, events: [DecryptFailureEvent], staleKeyIDs: Set<UUID>) in
             var passEvents: [DecryptFailureEvent] = []
             var passStaleKeyIDs: Set<UUID> = []
@@ -448,14 +531,17 @@ public actor HistoryQuery: RevealBypassing {
                     """,
                 arguments: [id.uuidString, now.timeIntervalSince1970]
             ) else { return (nil, [], []) }
+            if let revision, (itemRow["revision"] as String?) != revision.uuidString { return (nil, [], []) }
             try StoredPolicy.verify(itemRow, crypto: crypto)
 
+            let file = try StoredFile.kind(db, row: itemRow)
+            guard file != .legacy else { return (nil, [], []) }
             // The detail's format list shows pasteboard formats the user copied; the OCR
             // derivative (feature-09) is an internal payload, not one of them.
             let formats = try Row.fetchAll(
                 db,
                 sql: "SELECT uti, byte_size FROM payloads WHERE item_id = ? AND \(Self.publicPayloadCondition)",
-                arguments: [id.uuidString, PasteboardUTI.ocrText]
+                arguments: [id.uuidString, PasteboardUTI.ocrText, PasteboardUTI.fileReference, PasteboardUTI.originalFile, PasteboardUTI.fileURL]
             ).map { ItemDetail.Format(uti: $0["uti"], byteSize: $0["byte_size"]) }
 
             let primaryType = PrimaryType(rawValue: itemRow["primary_type"]) ?? .other
@@ -469,6 +555,8 @@ public actor HistoryQuery: RevealBypassing {
             let body: ItemDetail.Body
             if Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels) {
                 body = .masked
+            } else if file != nil {
+                body = .text("")
             } else if primaryType == .image, let imageData = Self.decryptBestImagePayload(
                 db: db, itemID: id, rowKeyID: rowKeyID, crypto: crypto, events: &passEvents, staleKeyIDs: &passStaleKeyIDs
             ) {
@@ -479,16 +567,17 @@ public actor HistoryQuery: RevealBypassing {
                 ))
             }
 
+            let visible = passEvents.isEmpty && !HistoryOrder.protected(itemRow) && file == nil
             let detail = ItemDetail(
                 id: id,
                 body: body,
                 formats: formats,
-                sourceAppName: itemRow["source_app_name"],
-                sourceBundleID: itemRow["source_bundle_id"],
+                sourceAppName: visible ? itemRow["source_app_name"] : nil,
+                sourceBundleID: visible ? itemRow["source_bundle_id"] : nil,
                 capturedAt: Date(timeIntervalSince1970: itemRow["captured_at"]),
                 expiresAt: (itemRow["expires_at"] as Double?).map { Date(timeIntervalSince1970: $0) },
-                byteSize: itemRow["byte_size"],
-                fileName: itemRow["file_name"]
+                byteSize: visible ? itemRow["byte_size"] : 0,
+                fileName: visible ? itemRow["file_name"] : nil
             )
             return (detail, passEvents, passStaleKeyIDs)
         }
@@ -510,7 +599,7 @@ public actor HistoryQuery: RevealBypassing {
     ///   3. The expiry gate still applies (sixth notExpiredCondition carrier): an
     ///      expired unpinned secret stays unrevealable; reveal must not resurrect it.
     /// Returns nil for a missing/expired row or one with no decryptable plain text.
-    public func revealContentBypassingMask(for id: UUID, now: Date = Date()) async throws -> String? {
+    public func revealContentBypassingMask(for id: UUID, revision: UUID? = nil, now: Date = Date()) async throws -> String? {
         let result = try await dbQueue.read { db -> (text: String?, events: [DecryptFailureEvent], staleKeyIDs: Set<UUID>) in
             var passEvents: [DecryptFailureEvent] = []
             var passStaleKeyIDs: Set<UUID> = []
@@ -519,8 +608,10 @@ public actor HistoryQuery: RevealBypassing {
                 sql: "SELECT * FROM items WHERE id = ? AND \(Self.notExpiredCondition)",
                 arguments: [id.uuidString, now.timeIntervalSince1970]
             ) else { return (nil, [], []) }
+            if let revision, (itemRow["revision"] as String?) != revision.uuidString { return (nil, [], []) }
             try StoredPolicy.verify(itemRow, crypto: crypto)
             let rowKeyID = UUID(uuidString: itemRow["key_id"]) ?? crypto.keyID
+            guard try StoredFile.kind(db, row: itemRow) == nil else { return (nil, [], []) }
             let text = Self.decryptPreviewTextTracked(
                 db: db, itemID: id, rowKeyID: rowKeyID, crypto: crypto, events: &passEvents, staleKeyIDs: &passStaleKeyIDs
             )
@@ -530,6 +621,25 @@ public actor HistoryQuery: RevealBypassing {
         return result.text
     }
 
+    /// Text accompanying a stored image. This never falls back to OCR, a file URL
+    /// or the credential reveal path.
+    public func attachedText(for id: UUID, revision: UUID, now: Date = Date()) async throws -> String? {
+        let result = try await dbQueue.read { db -> (String?, [DecryptFailureEvent], Set<UUID>) in
+            guard let row = try StoredContent.current(db, id: id, revision: revision, now: now, crypto: crypto),
+                  !HistoryOrder.protected(row), (row["primary_type"] as String) == PrimaryType.image.rawValue,
+                  try StoredFile.kind(db, row: row) == nil else { return (nil, [], []) }
+            var events: [DecryptFailureEvent] = []
+            var stale: Set<UUID> = []
+            let text = Self.decryptPreviewTextTracked(
+                db: db, itemID: id, rowKeyID: UUID(uuidString: row["key_id"]) ?? crypto.keyID,
+                crypto: crypto, events: &events, staleKeyIDs: &stale
+            )
+            return (text, events, stale)
+        }
+        reportFailures(result.1, staleKeyIDs: result.2)
+        return result.0
+    }
+
     /// Decrypts a row's best image payload for the preview (detail pane + row thumbnail),
     /// in memory only. Gated exactly like the text preview: the expiry gate
     /// (`notExpiredCondition`) AND `shouldMaskPreview` run BEFORE any ciphertext SELECT, so an
@@ -537,7 +647,7 @@ public actor HistoryQuery: RevealBypassing {
     /// bypass (unlike `revealContentBypassingMask`); a masked row returns nil. nil for a
     /// missing/expired/masked row or one with no decodable image payload. The bytes are in
     /// memory only, never persisted, never logged.
-    public func imagePayload(for id: UUID, now: Date = Date()) async throws -> Data? {
+    public func imagePayload(for id: UUID, revision: UUID? = nil, now: Date = Date()) async throws -> Data? {
         let result = try await dbQueue.read { db -> (data: Data?, events: [DecryptFailureEvent], staleKeyIDs: Set<UUID>) in
             var passEvents: [DecryptFailureEvent] = []
             var passStaleKeyIDs: Set<UUID> = []
@@ -549,6 +659,7 @@ public actor HistoryQuery: RevealBypassing {
                     """,
                 arguments: [id.uuidString, now.timeIntervalSince1970]
             ) else { return (nil, [], []) }
+            if let revision, (itemRow["revision"] as String?) != revision.uuidString { return (nil, [], []) }
             try StoredPolicy.verify(itemRow, crypto: crypto)
 
             let primaryType = PrimaryType(rawValue: itemRow["primary_type"]) ?? .other
@@ -556,7 +667,7 @@ public actor HistoryQuery: RevealBypassing {
             let labels = Self.decodeLabels(itemRow["labels_json"] ?? "[]")
             let rowKeyID = UUID(uuidString: itemRow["key_id"]) ?? crypto.keyID
             // Mask gate before any ciphertext SELECT: a secret-shaped image is never decrypted.
-            if Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels) {
+            if try StoredFile.kind(db, row: itemRow) != nil || Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels) {
                 return (nil, [], [])
             }
             let data = Self.decryptBestImagePayload(
@@ -584,12 +695,18 @@ public actor HistoryQuery: RevealBypassing {
         try await indexableEntries(id: id, now: now).first
     }
 
+    private static let indexableFileCondition = """
+        NOT EXISTS (SELECT 1 FROM payloads WHERE item_id = items.id AND uti IN (?, ?, ?))
+        """
+
     private func indexableEntries(id: UUID?, now: Date) async throws -> [SearchIndexEntry] {
         let result = try await dbQueue.read { db -> (entries: [SearchIndexEntry], events: [DecryptFailureEvent], staleKeyIDs: Set<UUID>) in
             var passEvents: [DecryptFailureEvent] = []
             var passStaleKeyIDs: Set<UUID> = []
-            var sql = "SELECT * FROM items WHERE \(Self.notExpiredCondition)"
-            var arguments: [DatabaseValueConvertible] = [now.timeIntervalSince1970]
+            var sql = "SELECT * FROM items WHERE \(Self.notExpiredCondition) AND \(Self.indexableFileCondition)"
+            var arguments: [DatabaseValueConvertible] = [
+                now.timeIntervalSince1970, PasteboardUTI.fileURL, PasteboardUTI.fileReference, PasteboardUTI.originalFile
+            ]
             if let id {
                 sql += " AND id = ?"
                 arguments.append(id.uuidString)
@@ -602,7 +719,7 @@ public actor HistoryQuery: RevealBypassing {
                 let primaryType = PrimaryType(rawValue: row["primary_type"]) ?? .other
                 let redacted: Bool = row["redacted"]
                 let labels = Self.decodeLabels(row["labels_json"] ?? "[]")
-                guard !Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
+                guard (row["file_availability"] as String?) == nil, !Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
                 else { return nil }
                 let rowKeyID = UUID(uuidString: row["key_id"]) ?? crypto.keyID
                 // Plain text speaks for the row when present; an image row falls back to its
@@ -625,14 +742,16 @@ public actor HistoryQuery: RevealBypassing {
 
     func eligibleIndexIDs(_ candidates: Set<UUID>, now: Date = Date()) async throws -> Set<UUID> {
         try await dbQueue.read { db in
-            let rows = try Row.fetchCursor(db, sql: "SELECT * FROM items WHERE \(Self.notExpiredCondition)",
-                                           arguments: [now.timeIntervalSince1970])
+            let rows = try Row.fetchCursor(db, sql: """
+                SELECT * FROM items WHERE \(Self.notExpiredCondition) AND \(Self.indexableFileCondition)
+                """, arguments: [now.timeIntervalSince1970, PasteboardUTI.fileURL,
+                                  PasteboardUTI.fileReference, PasteboardUTI.originalFile])
             var result: Set<UUID> = []
             while let row = try rows.next() {
                 guard let id = UUID(uuidString: row["id"]), candidates.contains(id) else { continue }
                 try StoredPolicy.verify(row, crypto: crypto)
                 let type = PrimaryType(rawValue: row["primary_type"]) ?? .other
-                if !Self.shouldMaskPreview(primaryType: type, redacted: row["redacted"], labels: Self.decodeLabels(row["labels_json"])) {
+                if (row["file_availability"] as String?) == nil, !Self.shouldMaskPreview(primaryType: type, redacted: row["redacted"], labels: Self.decodeLabels(row["labels_json"])) {
                     result.insert(id)
                 }
             }
@@ -868,7 +987,7 @@ public actor HistoryQuery: RevealBypassing {
         let utis = ((try? Row.fetchAll(
             db,
             sql: "SELECT uti FROM payloads WHERE item_id = ? AND \(publicPayloadCondition)",
-            arguments: [itemID.uuidString, PasteboardUTI.ocrText]
+            arguments: [itemID.uuidString, PasteboardUTI.ocrText, PasteboardUTI.fileReference, PasteboardUTI.originalFile, PasteboardUTI.fileURL]
         )) ?? []).compactMap { $0["uti"] as String? }
 
         let ordered = utis.filter(PasteboardUTI.isImage).sorted { imageRank($0) < imageRank($1) }

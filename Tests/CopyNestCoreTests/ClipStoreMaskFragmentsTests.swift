@@ -255,11 +255,11 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
 
     // MARK: - Migration chain (existing-user upgrade path)
 
-    // A brand-new DB applies the FULL ordered chain, v1 through v8 (fix-16 C's index-only
+    // A brand-new DB applies the FULL ordered chain, v1 through v9 (fix-16 C's index-only
     // migration). Pins the registration order and catches a dropped or mis-ordered migration
     // (the `.contains("v5")` pins don't).
     func testFreshDatabaseAppliesTheFullOrderedMigrationChain() {
-        XCTAssertEqual(store.appliedMigrationsThisLaunch, ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8"],
+        XCTAssertEqual(store.appliedMigrationsThisLaunch, ["v1", "v2", "v3", "v4", "v5", "v6", "v7", "v8", "v9"],
                        "a fresh DB applies every migration in registration order")
     }
 
@@ -322,7 +322,7 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
         } // release the seed connection before ClipStore opens the same file
 
         let upgraded = try ClipStore(databasePath: path, crypto: crypto)
-        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v4", "v5", "v6", "v7", "v8"],
+        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v4", "v5", "v6", "v7", "v8", "v9"],
                        "only the un-applied migrations run, in order; v1-v3 are left as they were")
 
         let bytes = Data("1234567890123456".utf8)

@@ -9,10 +9,6 @@ import SwiftUI
 @testable import CopyNestCore
 @testable import CopyNestUI
 
-/// The schedule that drives the row's self-refreshing age label. It must wake exactly on the
-/// age-bucket boundaries (15s, then per minute, hour, day) and stop once the age is terminal, so
-/// an open panel coarsens its ages live without a view-model timer (the cosmetic ticking is kept
-/// out of the security-critical expiry scheduling).
 final class AgeTimelineScheduleTests: XCTestCase {
     private let captured = Date(timeIntervalSince1970: 1_000_000)
 
@@ -24,8 +20,8 @@ final class AgeTimelineScheduleTests: XCTestCase {
     }
 
     func testFreshClipWakesOnCoarseningBoundaries() {
-        // From the capture instant: render now, then flip at 15s, 60s, then each whole minute.
-        XCTAssertEqual(offsets(from: captured, count: 5), [0, 15, 60, 120, 180])
+        XCTAssertEqual(offsets(from: captured, count: 5), [0, 1, 2, 3, 4])
+        XCTAssertEqual(offsets(from: captured.addingTimeInterval(58), count: 5), [58, 59, 60, 120, 180])
     }
 
     func testWakesAtNextWholeHourThenDay() {
@@ -34,16 +30,20 @@ final class AgeTimelineScheduleTests: XCTestCase {
         XCTAssertEqual(offsets(from: start, count: 3), [90 * 60.0, 120 * 60.0, 180 * 60.0])
     }
 
-    func testTerminalAgeStopsWaking() {
-        // Past the 99-day cap the label is ">99d" forever, so the schedule yields only the
-        // current instant and then ends -- the row stops scheduling refreshes.
+    func testAgeContinuesInWholeDaysBeyondNinetyNineDays() {
         let start = captured.addingTimeInterval(100 * 86_400)
-        let entries = Array(
-            AgeTimelineSchedule(capturedAt: captured)
-                .entries(from: start, mode: .normal)
-                .prefix(5)
-        )
-        XCTAssertEqual(entries, [start], "a terminal age wakes once (the current frame) then stops")
+        XCTAssertEqual(offsets(from: start, count: 2), [8_640_000, 8_726_400])
+    }
+
+    func testCountdownCrossesMinuteBoundaryAndStopsAtExpiry() {
+        let start = captured.addingTimeInterval(-60)
+        let entries = Array(AgeTimelineSchedule(capturedAt: captured, countdown: true)
+            .entries(from: start, mode: .normal).prefix(65))
+        XCTAssertEqual(entries.first, start)
+        XCTAssertEqual(entries.last, captured)
+        XCTAssertEqual(entries.count, 62)
+        guard entries.count > 1 else { return }
+        XCTAssertEqual(ClipTimeLabel.remaining(captured.timeIntervalSince(entries[1])).text, "left 59 sec")
     }
 }
 #endif

@@ -1,6 +1,6 @@
-# Swift local history · current behavior
+# Swift local history
 
-This describes the macOS 15+ Swift application. The earlier product mockups show the visual direction. The older v4 notes also describe ideas that are outside this build.
+This guide describes the macOS 15+ Swift implementation candidate. See the [interactive design](../ui/gallery.html#swift-review/latest) and [implementation notes](../ui/swift-review-notes.md) for all review decisions. The [acceptance map](design-acceptance.md) connects every change to source and test files. The [native verification record](native-verification.md) identifies the tested inputs. The [earlier delivery record](delivery-results.md) covers a previous revision.
 
 ## First use
 
@@ -18,7 +18,7 @@ This describes the macOS 15+ Swift application. The earlier product mockups show
 | Classification | Check supported text-bearing representations and bounded embedded URLs. Keep high-confidence credentials protected and on the configured short lifetime. Uncertain content can be masked with ordinary retention. PII tagging stays local and does not by itself mask the row. |
 | Images | Clipboard images and watched-folder screenshots have separate settings. The menu switches both off and only clipboard images back on. Folder watching requires an explicit selection. A saved Desktop entry with no active bookmark needs a grant before CopyNest inspects the folder. On-device OCR is opt-in. Late OCR must remain eligible to be stored and indexed. |
 | Search | The content index is in memory. Filter eligible records before limiting the displayed page. Source filtering can still find a protected row without indexing its text. A stale search, expired selection or index rebuild must not bring protected text back. |
-| Retention | The default unpinned capacity is 25. Ordinary text defaults to seven days, links to 30 days, images to 24 hours and credentials to 60 seconds. A pin overrides automatic pruning. The expiry timer retries a failed lookup or purge after 30 seconds. A committed capture schedules maintenance even if its display update is cancelled. Manual Move to Secure keeps the original deadline. A protected duplicate takes the earlier applicable deadline and cannot silently become ordinary again. |
+| Retention | Fresh profiles keep 15 unpinned clips. Ordinary text, code and data start at seven days. Links and files start at 30 days, images and videos at 24 hours, music at seven days and Secrets at 10 minutes. A pin overrides automatic pruning. The expiry timer retries a failed lookup or purge after 30 seconds. A committed capture schedules maintenance even if its display update is cancelled. Manually moving an item to Secrets applies the shorter of the remaining lifetime and the configured Secret duration. A protected duplicate takes the earlier applicable deadline and cannot silently become ordinary again. |
 | Clearing | Settings → Security → Clear unpinned history shows the number of unpinned items across all filters. Cancel is the default. The operation checks identities and policy signatures again in the write transaction. A changed selection requires fresh confirmation. Pins and the live system clipboard are outside this operation. |
 
 ## Storage and recovery
@@ -27,18 +27,47 @@ History payloads use AES-GCM with the item ID and format as associated data. A s
 
 Schema v8 rechecks existing eligible text, rich representations and OCR with the current classifier. It keeps IDs, ciphertext, pins and stored deadlines. It can tighten protection without silently expiring an old entry. When old format order differs from the current canonical order, a signed, keyed fingerprint links future copies to the earlier history. Equivalent legacy rows keep their identities and share the stronger protection on upgrade.
 
+Schema v9 records each row’s revision, manual order, pinned position, original retention rule, secret origin and reference availability. A migrated deadline remains unchanged when no reliable lifetime can be reconstructed. Edits and deliveries check the selected identity again. A reference captured by an older build without sufficient file identity requires a fresh copy from Finder.
+
 SQLite still contains metadata, including source information, timestamps, categories and sizes. Policy authentication is not full-database encryption. A migration cannot establish historic metadata authenticity before v7 or erase old disk remnants. Do not promise secure erasure. An explicit lock is an application control, not a way to remove every cryptographic key from process memory.
 
 If the store or key is unavailable, the status item offers **Retry** and **Quit**. Preserve both the history and its Keychain items. Verify the app identity and access before retrying. Do not remove the vault, clear the Keychain or substitute a new key to get past a startup error. The unsigned guest uses software fallback. Signing, permanent Secure Enclave behavior, and migrating in a real sandbox require their own checks.
 
-## User interface and privacy
+## Using History
 
-- The menu bar, history panel, context menu, preview, Space peek, quick strip, Settings, notices, Logs, About and update notes use the existing native design. There is no four-screen launch wizard or working sync service.
-- Settings has General, View, Capture, Security, Keyboard, Permissions and Logs. An older Sync selection opens General. The application does not request CloudKit, App Groups or network-client entitlements. CopyNest does not run a sync transport. System clipboard behavior for ordinary copies remains under macOS control. Protected writes request current-device-only publication.
-- Detection of recording software is heuristic. The window sharing setting is defense in depth. Neither establishes guaranteed capture prevention. Lock history before sharing a screen. See [Apple's window sharing guidance](https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none).
-- Protected previews omit precise sizes, filenames and source names. Partial masking intentionally discloses a few characters without full reveal. Revealed protected text does not support native selection Copy in either preview. Use CopyNest’s protected clipboard action. Hide all is the default and schedules removal of stored fragments. Logs contain operational metadata. Clear and read errors are reported. Export is withheld under the read-only folder entitlement.
-- Built-in transformations remain available. Release builds exclude custom JavaScript until a public, bounded execution mechanism is available. Debug builds retain the watchdog for development tests. Older script configuration is not deleted. Key rotation and cloud account controls are unavailable.
+- In **View**, choose a density and type indicator. Set image thumbnails and preview visibility independently. Resize the History window from its edges. Drag the divider to adjust both sides. Restore sizes from View or Window.
+- **Space** toggles the inline preview in list view. Enable Space peek for one-click expansion. A second click collapses it. A new selection closes the previous preview. Paste on click and click-to-expand are mutually exclusive. Menu and History have separate paste choices.
+- Use Command+1 through Command+9 for the first nine records. The digits on clips show these positions. Rebind the modifier in Keyboard. Filtering keeps the original numbers. Drag the row or use Option and the arrow keys to reorder. Pinning groups the menu before the configured limit of zero to 15. Quick strip supports one scrolling line or up to four lines. Turn its type icons off independently. Media previews remain available even with History thumbnails off.
+- **Move pasted items below pins** starts off. A successful paste can renew the original lifetime. Copy-only results, preview and cancellation leave ordering and retention unchanged. Unknown legacy durations do not extend silently.
+- Use Capture to change History size. The slider covers 10–256 and the field accepts 5–5,000. Review any removals before applying. Security groups expirations by type, with custom minutes, hours, days, weeks and calendar months. Choose Never for no expiry.
+- Edit supported text with the pencil. Use Raw or Preview for Markdown. Use Command+Z or Control+Z to undo and add Shift to redo. Code and Data previews highlight syntax without executing it. Editing, moving and replacing operate on the selected revision.
+
+## Files and media
+
+**Proxies** filters references without changing their type or shortcut. Large files use a 10 MB inclusive threshold by default. Choose a lower or higher threshold or apply the rule to selected media of any size. A proxy needs a file URL. Copying an anonymous media payload under a proxy-only rule cannot create a usable reference. The app skips this capture and offers guidance.
+
+A Finder file offer represents an existing file. Both ordinary Finder references and proxies bind to the identity and revision at capture. An ordinary image, audio, video or PDF data representation can be stored directly subject to capture limits. The preview loads available media on demand. On PDFs, use the arrows to change pages, plus and minus to zoom and Fit page to reset. Video and music open paused. Item details shows the dimensions, resolution, rate and duration when available. **Go to Folder** selects the original in macOS Finder. It never opens the file or pastes it.
+
+An unavailable volume, access error or replaced item is insufficient evidence of deletion. Proxies remain in History with an In Bin, Deleted or Unavailable status. Cleanup preferences affect future confirmed transitions independently. Neither option removes pins or deletes an original. Tracking is bounded. An offline or previously closed app can miss a deletion and show Unavailable until the file can be verified again.
+
+To save an original TXT or Markdown document, select that exact file in the macOS authorization panel. The app requests read/write access for a user-selected file. Stored proxy and watched-folder bookmarks remain read-only. Conflicts and unsupported encodings leave the draft available for review. A file save followed by a failed reference refresh requires a new copy. Do not retry the write automatically.
+
+## Privacy and recording
+
+New installations request exclusion of CopyNest windows from compatible recording tools. Recording detection posts a warning. A warning alone never locks the app. Manual masking works without detection. Enable it from Security, then use **Mask records** below Image capture in the menu. Combined mode requests exclusion and starts masking on detection. Use the eye to reveal one item. Neither detection nor [window exclusion](https://developer.apple.com/documentation/appkit/nswindow/sharingtype-swift.enum/none) covers every recorder. Other applications such as Finder control their own windows.
+
+Fresh settings use Never for idle lock and a separate switch for locking with the Mac. The first successfully authenticated reveal can authorize further reveals until lock or quit. Every reveal is available in Security. A denied or stale challenge never grants access. Moving a record out of Secrets requires a compatible destination, confirmation and fresh authentication. Protected writes include their marker and the current-device-only restriction.
+
+## Settings and transforms
+
+General, View, Capture, Security, Transforms, Keyboard, Permissions and Logs are the eight normal panes. Older Sync selections fall back to General. Settings, About, Help and the other standard menus are available while a CopyNest window is active. The shortcut palette leaves the foreground application active.
+
+Use **Transforms** for built-ins, source rules, color format, JSON and whitespace preferences or Terminal reflow. Choose a format in the color preview to compare the proposed value. CMYK is an estimate without a printer profile. Restore terminal layout estimates likely boundaries. Automatic restoration is opt-in. Choose **New transform**, then Steps or Code. Expand **Allowed operations and limits** in that same editor. Test the sample with **Run test**, Command+Return or Control+Return before saving. Changing a program invalidates its test result. The signed app uses a separate sandboxed XPC service for restricted recipes. A missing or untrusted service fails closed. Legacy JavaScript remains inert. Replacement requires separate confirmation, preserves the existing record and never initiates a paste.
+
+Logs can preview and save a filtered JSON file with time, severity, category and notice action. This local export leaves out messages, paths, source apps, searches and identifiers.
+
+Debug builds include an optional Telemetry pane. No usage counters are recorded when disabled. After opt-in, local totals expire after 90 days. Reports require explicit one-time sharing and omit copied material and identifying values. Release excludes this feature. CopyNest has no sync transport or reporting endpoint.
 
 ## Verification
 
-Run the [package, app and desktop checks](copynest-tart.md) in the headless test guest. The [native test](copynest-tests.md) uses a separate, opt-in virtual-Mac fixture. It covers the production panel with two synthetic rows. It does not cover the shipping delegate, actual Keychain, real menu actions, granted automatic delivery, signed login item or hardware authentication. Keep the results separate.
+Run the [package, app and desktop checks](copynest-tart.md) in the headless test guest. The [native checks](copynest-tests.md) use a separate, opt-in virtual-Mac fixture. The keyboard case seeds four synthetic rows. Populated History views use 30. The extended selection exercises 16 interactions in the production views, including all nine paste callbacks, mask and reveal, handling unavailable files, editor undo and redo, PDF zoom, video playback and a failed transform test. Confirm the shipping delegate, system clipboard and permissions, Keychain, signed service, login item and hardware authentication separately.

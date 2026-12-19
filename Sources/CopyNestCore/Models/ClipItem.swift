@@ -14,6 +14,8 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
     public var sourceDevice: SourceDevice
     public let capturedAt: Date
     public var expiresAt: Date?
+    /// Original user-selected duration. A deadline alone cannot distinguish a calendar month.
+    public var retention: TTLOption?
     public var pinned: Bool
     public var redacted: Bool
     public var byteSize: Int
@@ -58,7 +60,8 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         fileName: String? = nil,
         charCount: Int? = nil,
         maskHead: String? = nil,
-        maskTail: String? = nil
+        maskTail: String? = nil,
+        retention: TTLOption? = nil
     ) {
         self.id = id
         self.contentRefs = contentRefs
@@ -79,6 +82,7 @@ public struct ClipItem: Identifiable, Hashable, Sendable {
         self.charCount = charCount
         self.maskHead = maskHead
         self.maskTail = maskTail
+        self.retention = retention
     }
 }
 
@@ -89,6 +93,9 @@ public enum PrimaryType: String, Codable, Hashable, Sendable, CaseIterable {
     case file
     case color
     case code
+    case data
+    case video
+    case music
     case credential
     case personalInfo   // a name / phone / postal address (feature-08); tag-only, user-set TTL
     case other

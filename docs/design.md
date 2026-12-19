@@ -1,6 +1,6 @@
 # Clipboard Manager for macOS: Conceptual Design & Technical Stack (v4)
 
-The current build is a local Swift macOS clipboard manager. [Local history](engineering/local-history.md) records shipped behavior and limits. Older concept sections describe additional ideas. They do not authorize a new vault, a Rust rewrite or a new visual design.
+The current build is a local Swift macOS clipboard manager. The [approved Swift design](ui/gallery.html#swift-review/latest) and [native acceptance map](engineering/design-acceptance.md) cover the December 2026 implementation. [Local history](engineering/local-history.md) records shipped behavior and limits. Older concept sections describe additional ideas. They do not authorize a new vault, a Rust rewrite or a new visual design.
 
 ## 0. macOS Version Targeting
 
@@ -21,7 +21,9 @@ The current build is a local Swift macOS clipboard manager. [Local history](engi
 
 The current Swift tree keeps the menu-bar app, history, preview, quick strip, configurable shortcuts, per-category retention, on-device classification, opt-in OCR and watched folders. It adds explicit capture consent, durable panic lock, bounded admission, guarded delivery, paged search and a confirmed clear of unpinned history.
 
-See [current behavior](engineering/local-history.md) for the actual protection, retention and recovery contracts. The store uses GRDB and AES-GCM for inline data. Schema v7 authenticates retention and protection metadata and encrypts the optional mask fragments. Schema v8 reassesses existing representations and preserves duplicate protection across older pasteboard format orders. Plaintext metadata still exists. Do not describe this as whole-database encryption.
+See [current behavior](engineering/local-history.md) for the actual protection, retention and recovery contracts. The store uses GRDB and AES-GCM for inline data. Schema v7 authenticates retention and protection metadata and encrypts the optional mask fragments. Schema v8 reassesses existing representations and preserves duplicate protection across older pasteboard format orders. Schema v9 preserves earlier deadlines and tracks revisions, stable ordering, retention rules, Secret origin and reference availability. Plaintext metadata still exists. Do not describe this as whole-database encryption.
+
+Custom text recipes use a separate sandboxed Swift XPC service. A restricted grammar and bounded execution replace the old JavaScriptCore approach. Unavailable or untrusted workers leave the recipe inactive. See the [service and device checks](engineering/copynest-device-checks.md) for pending signed evidence.
 
 Settings has seven sections including Permissions and Logs. The earlier Sync page and onboarding wizard are absent. Sync, cloud account setup, script authoring, key rotation and log export are outside the current application. Release includes the built-in transforms only. About and Acknowledgements display GNU GPL v3 or later plus both MIT notices.
 

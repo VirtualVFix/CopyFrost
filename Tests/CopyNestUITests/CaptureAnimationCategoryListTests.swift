@@ -19,8 +19,8 @@ final class CaptureAnimationCategoryListTests: XCTestCase {
             XCTAssertFalse(CaptureAnimationCategoryList.settingsLabel(for: type).isEmpty,
                            "\(type) must have a settings label")
         }
-        XCTAssertEqual(CaptureAnimationCategoryList.settingsLabel(for: .credential), "Credentials")
-        XCTAssertEqual(CaptureAnimationCategoryList.settingsLabel(for: .personalInfo), "Personal Info")
+        XCTAssertEqual(CaptureAnimationCategoryList.settingsLabel(for: .credential), "Secrets")
+        XCTAssertEqual(CaptureAnimationCategoryList.settingsLabel(for: .personalInfo), "Personal")
         XCTAssertEqual(CaptureAnimationCategoryList.settingsLabel(for: .link), "Links")
     }
 

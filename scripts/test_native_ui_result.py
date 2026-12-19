@@ -3,7 +3,7 @@
 
 import unittest
 
-from native_ui_result import passed
+from native_ui_result import identifiers, passed
 
 
 class NativeUIResultTests(unittest.TestCase):
@@ -17,6 +17,38 @@ class NativeUIResultTests(unittest.TestCase):
 
     def test_one_passing_case(self):
         self.assertTrue(passed(self.summary, self.tests))
+
+    def test_extended_requires_exact_distinct_cases_in_any_order(self):
+        names = identifiers(True)
+        self.assertEqual(len(names), 16)
+        self.assertEqual(len(set(names)), len(names))
+        self.assertEqual(identifiers(False), ["HistoryPanelSmokeTests/testKeyboardSearchAndEscape"])
+        self.assertIn(identifiers(False)[0], names)
+        cases = [{**self.case, "nodeIdentifier": name + ("()" if i % 2 else "")}
+                 for i, name in enumerate(reversed(names))]
+        summary = {**self.summary, "passedTests": len(names), "totalTestCount": len(names)}
+        self.bundle["children"] = cases
+        self.assertTrue(passed(summary, self.tests, extended=True))
+        self.assertFalse(passed(summary, self.tests))
+        self.assertFalse(passed(self.summary, self.tests, extended=True))
+        for bad in [cases[:-1], cases + [cases[0]], cases[:-1] + [cases[0]],
+                    cases[:-1] + [{**cases[-1], "result": "Skipped"}],
+                    cases[:-1] + [{**cases[-1], "nodeIdentifier": "Other/testExtra"}]]:
+            self.bundle["children"] = bad
+            self.assertFalse(passed(summary, self.tests, extended=True))
+        self.bundle["children"] = cases
+        self.bundle["name"] = "CopyNestUITests"
+        self.assertFalse(passed(summary, self.tests, extended=True))
+
+    def test_rejects_malformed_and_contradictory_evidence(self):
+        for tree in [None, {}, {"testNodes": {}}, {"testNodes": [None]}, {"testNodes": [{}]}]:
+            self.assertFalse(passed(self.summary, tree))
+        for field, value in [("passedTests", True), ("failedTests", False),
+                             ("result", "Failed"), ("expectedFailures", 1)]:
+            self.assertFalse(passed({**self.summary, field: value}, self.tests))
+        self.assertFalse(passed(self.summary, self.tests, extended=True))
+        self.case["children"] = [dict(self.case)]
+        self.assertFalse(passed(self.summary, self.tests))
 
     def test_summary_requires_all_counts(self):
         for field, value in (("totalTestCount", 0), ("passedTests", 0),

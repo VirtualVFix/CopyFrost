@@ -7,6 +7,14 @@ the security lens: if a finding touches clipboard data, say so.
 
 ## Findings
 
+### The Swift candidate uses a separate transform service (2026-12-19)
+
+The June JavaScriptCore entry below describes the earlier architecture. The December Swift candidate removes the C shim and legacy execution. Built-in transformations remain in the app. A restricted text language runs only in the isolated service. Existing scripts remain inert. An unsigned fixture must surface service unavailability and keep Save disabled. Verify the signed app and service together before relying on execution in a distributed build.
+
+### Verify the rendered content of small PDF pages (2026-12-19)
+
+The first PDF test checked bitmap bounds. The native desktop showed a small page centered on a large white bitmap. Render at an explicit pixel density before applying PDF crop and rotation. Verify the outer regions of a solid synthetic page and exercise page switching, zoom and Fit page through the native controls.
+
 ### The transform watchdog uses a PRIVATE JavaScriptCore symbol: a 2.5.1 distribution decision, not a code fix (2026-06-13)
 
 feature-06's ~200 ms runaway-script abort uses `JSContextGroupSetExecutionTimeLimit`,

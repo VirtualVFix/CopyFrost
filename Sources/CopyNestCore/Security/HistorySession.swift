@@ -74,6 +74,8 @@ public extension AppSettings {
         deniedBundleIDs != old.deniedBundleIDs || watchedFolders != old.watchedFolders
             || screenshotAutoCaptureEnabled != old.screenshotAutoCaptureEnabled
             || captureClipboardImages != old.captureClipboardImages || ocrImageText != old.ocrImageText
+            || captureVideo != old.captureVideo || captureFiles != old.captureFiles
+            || captureAudio != old.captureAudio || proxyPolicy != old.proxyPolicy
             || maxImageBytes != old.maxImageBytes || maxInlineTextBytes != old.maxInlineTextBytes
             || maxItems != old.maxItems || categoryTTLs != old.categoryTTLs || secretMaskStyle != old.secretMaskStyle
     }
@@ -82,6 +84,10 @@ public extension AppSettings {
         (old.requireTouchIDOnOpen && !requireTouchIDOnOpen)
             || (old.requireTouchIDForCredentials && !requireTouchIDForCredentials)
             || (old.maskWhileRecording && !maskWhileRecording)
+            || (old.recordingMode.requestsExclusion && !recordingMode.requestsExclusion)
+            || (old.lockOnScreenLock && !lockOnScreenLock)
+            || (old.credentialRevealPolicy == .everyTime && credentialRevealPolicy == .onceUntilLock)
+            || (old.idleLockSeconds > 0 && (idleLockSeconds == 0 || idleLockSeconds > old.idleLockSeconds))
             || (old.secretMaskStyle != secretMaskStyle && secretMaskStyle != .hideAll)
     }
 }

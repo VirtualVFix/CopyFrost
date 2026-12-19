@@ -134,7 +134,31 @@ public final class LogsViewModel: ObservableObject {
         scheduleReload(clearing: true)
     }
 
-    public func exportData() async -> Data { await store.export() }
+    /// Only fixed metadata fields leave this view. Historical log messages may contain source
+    /// or folder names, so they are excluded even when the user filters for one of them.
+    static func activityExport(from entries: [LogEntry], level: LogLevel?,
+                               source: LogSource?, search: String) throws -> Data {
+        let visible = filter(entries, level: level, source: source, search: search)
+        let categories: Set<String> = ["capture", "paste", "security", "settings", "lifecycle",
+                                       "maintenance", "folder-access", "notice", "history", "permissions"]
+        let timestamp = ISO8601DateFormatter()
+        let rows: [[String: String]] = visible.map { entry in
+            var fields = [
+                "time": timestamp.string(from: entry.timestamp),
+                "level": entry.level.rawValue,
+                "source": entry.source.rawValue,
+                "category": categories.contains(entry.category) ? entry.category : "other"
+            ]
+            if let kind = entry.kind { fields["notice"] = kind.rawValue }
+            if let action = entry.action { fields["action"] = action.logToken }
+            return fields
+        }
+        return try JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys])
+    }
+
+    public func exportData() async -> Data {
+        (try? Self.activityExport(from: entries, level: levelFilter, source: sourceFilter, search: searchText)) ?? Data()
+    }
 
     /// Dispatch a still-live notice's action from the Logs, then reload so the thread reflects the
     /// new transition (the button flips to its used state, the pill updates). Acts on the LIVE

@@ -19,6 +19,13 @@ SUFFIXES = {".swift", ".c", ".h", ".plist", ".entitlements", ".json", ".png",
             ".txt", ".xcprivacy", ".strings", ".xcstrings", ".icns"}
 
 
+# Two original samples embedded in the design gallery. Only the test host packages them.
+SAMPLES = {
+    "UITestHost/Samples/EveningSail.jpg": "f863c4c7c85fd061aaa61876fdea08c2e989051b678226ef0bba510c83ef82a8",
+    "UITestHost/Samples/EveningSail.mp4": "930439951f159aa2c232ca21f1b10a8448b41297994f725fd077928d8a64393d",
+}
+
+
 def inputs():
     names = list(FILES)
     for folder in ROOTS:
@@ -30,7 +37,7 @@ def inputs():
                 raise SystemExit("Linked input: " + str(path.relative_to(ROOT)))
             if path.is_dir() or path.name == ".DS_Store":
                 continue
-            if path.suffix not in SUFFIXES:
+            if path.suffix not in SUFFIXES and path.relative_to(ROOT).as_posix() not in SAMPLES:
                 raise SystemExit("Review additional file: " + str(path.relative_to(ROOT)))
             names.append(path.relative_to(ROOT).as_posix())
     if len(set(name.casefold() for name in names)) != len(names):
@@ -40,7 +47,10 @@ def inputs():
         if (not re.fullmatch(r"[a-zA-Z0-9_][a-zA-Z0-9_+./@-]*", name) or "/." in name
                 or path.resolve() != path or not path.is_file() or path.stat().st_size > 25_000_000):
             raise SystemExit("Review input: " + name)
-        yield name, path.read_bytes()
+        data = path.read_bytes()
+        if name in SAMPLES and hashlib.sha256(data).hexdigest() != SAMPLES[name]:
+            raise SystemExit("Review changed test sample: " + name)
+        yield name, data
 
 
 def add(archive, name, data):

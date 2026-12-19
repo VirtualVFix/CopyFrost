@@ -7,7 +7,7 @@ import XCTest
 @testable import CopyNestCore
 
 /// The pure settings-change diff that the single update(settings:) choke point emits. Metadata only
-/// (field name + new value, deny-list counts, folder names), never content.
+/// (field name + new value, deny-list and folder counts), never content.
 final class AppSettingsChangeMessagesTests: XCTestCase {
     // Test 17: no change yields no messages (launch hydration stays silent).
     func testNoChangeYieldsNoMessages() {
@@ -48,6 +48,22 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
         ("ocrImageText", { $0.ocrImageText.toggle() }),
         ("showUpdateNotesOnLaunch", { $0.showUpdateNotesOnLaunch.toggle() }),
         ("menuRecentItemCount", { $0.menuRecentItemCount = 10 }),
+        ("manualMaskingEnabled", { $0.manualMaskingEnabled.toggle() }),
+        ("maskRecords", { $0.maskRecords.toggle() }),
+        ("credentialRevealPolicy", { $0.credentialRevealPolicy = .everyTime }),
+        ("lockOnScreenLock", { $0.lockOnScreenLock.toggle() }),
+        ("promoteAfterPaste", { $0.promoteAfterPaste.toggle() }),
+        ("menuPasteOnSelect", { $0.menuPasteOnSelect.toggle() }),
+        ("peekOnClick", { $0.peekOnClick.toggle() }),
+        ("showImageThumbnails", { $0.showImageThumbnails.toggle() }),
+        ("quickStripRows", { $0.quickStripRows = 3 }),
+        ("quickStripShowsIcons", { $0.quickStripShowsIcons.toggle() }),
+        ("renderMarkdown", { $0.renderMarkdown.toggle() }),
+        ("captureVideo", { $0.captureVideo.toggle() }),
+        ("captureAudio", { $0.captureAudio.toggle() }),
+        ("captureFiles", { $0.captureFiles.toggle() }),
+        ("proxyPolicy", { $0.proxyPolicy.removeOnBin.toggle() }),
+        ("shortcuts", { $0.shortcuts.bindings[.find] = .init(key: "y", modifiers: .command) }),
         ("secretMaskStyle", { $0.secretMaskStyle = .showTail })
     ]
 
@@ -75,7 +91,7 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
     // (feature-16, metadata only).
     func testAppSettingsFieldCountTripwireForChangeLogging() {
         let fieldCount = Mirror(reflecting: AppSettings.default).children.count
-        XCTAssertEqual(fieldCount, 32, "AppSettings stored-property count changed; see the comment above")
+        XCTAssertEqual(fieldCount, 48, "AppSettings stored-property count changed; see the comment above")
     }
 
     // suppressedNotices is deliberately NOT emitted here (the notice trail records the suppress).
@@ -86,21 +102,21 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
                        "the suppress action is logged via the notice trail, not the settings diff")
     }
 
-    // Test 18: deny-list / watched-folder edits report counts or display names, never content.
+    // Test 18: deny-list / watched-folder edits report counts, never folder names or content.
     func testChangeMessagesAreMetadataOnly() {
         var changed = AppSettings.default
         changed.deniedBundleIDs.insert("com.acme.app")
         changed.watchedFolders.append(WatchedFolder(displayName: "Receipts", bookmarkData: nil))
         let messages = changed.changeMessages(since: .default)
         XCTAssertTrue(messages.contains("Setting changed: Deny list +1 -0"), "\(messages)")
-        XCTAssertTrue(messages.contains("Setting changed: Watched folder added Receipts"), "\(messages)")
+        XCTAssertTrue(messages.contains("Setting changed: Watched folders +1 -0"), "\(messages)")
     }
 
     // Two readable shapes worth pinning.
     func testReadableMessageShapes() {
         var changed = AppSettings.default
         changed.maxItems = 500
-        XCTAssertEqual(changed.changeMessages(since: .default), ["Setting changed: History limit 25 to 500"])
+        XCTAssertEqual(changed.changeMessages(since: .default), ["Setting changed: History limit 15 to 500"])
 
         var off = AppSettings.default
         off.captureClipboardImages = false

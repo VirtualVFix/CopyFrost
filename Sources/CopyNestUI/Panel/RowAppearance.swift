@@ -8,7 +8,7 @@ import SwiftUI
 import CopyNestCore
 
 /// Per-density layout numbers, pulled out of the SwiftUI body so they are unit-testable.
-/// `comfortable` is the shipped look and must not change.
+/// Type chips grow with the text while compact rows retain a single line.
 struct RowDensityMetrics: Equatable {
     let verticalPadding: CGFloat
     let previewFontSize: CGFloat
@@ -21,17 +21,17 @@ struct RowDensityMetrics: Equatable {
         case .compact:
             return RowDensityMetrics(
                 verticalPadding: 5, previewFontSize: 12, previewLineLimit: 1,
-                typeSlotSize: 16, isSingleLine: true
+                typeSlotSize: 21, isSingleLine: true
             )
         case .comfortable:
             return RowDensityMetrics(
                 verticalPadding: 10, previewFontSize: 13, previewLineLimit: 2,
-                typeSlotSize: 18, isSingleLine: false
+                typeSlotSize: 28, isSingleLine: false
             )
         case .rich:
             return RowDensityMetrics(
                 verticalPadding: 16, previewFontSize: 15, previewLineLimit: 3,
-                typeSlotSize: 24, isSingleLine: false
+                typeSlotSize: 34, isSingleLine: false
             )
         }
     }
@@ -42,12 +42,19 @@ struct RowDensityMetrics: Equatable {
 /// empty/reserve case (the list row keeps a clear slot for rows past nine).
 struct QuickNumberBadge: View {
     let number: Int
+    var boxed = true
+    var selected = false
+    var overMedia = false
     var body: some View {
         Text("\(number)")
-            .font(.system(size: 10, weight: .semibold, design: .monospaced))
-            .foregroundStyle(.secondary)
-            .frame(width: 15, height: 15)
-            .background(Color.secondary.opacity(0.12), in: RoundedRectangle(cornerRadius: 3))
+            .font(.system(size: 11, weight: .medium, design: .monospaced))
+            .foregroundStyle(overMedia ? Color.white : selected ? Color.accentColor : Color.secondary)
+            .frame(width: boxed ? 17 : 15, height: boxed ? 17 : 15)
+            .background(overMedia ? .black.opacity(0.54) : Color.secondary.opacity(boxed ? 0.1 : 0),
+                        in: RoundedRectangle(cornerRadius: 4))
+            .overlay {
+                if boxed { RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary.opacity(0.18)) }
+            }
     }
 }
 
@@ -82,6 +89,9 @@ extension PrimaryType {
     /// bar can never drift from the chip (ui-04 done-criterion).
     var indicatorColor: Color {
         switch self {
+        case .data: return .cyan
+        case .video: return .orange
+        case .music: return .mint
         case .credential: return .red
         case .link: return .blue
         case .code: return .purple
@@ -94,6 +104,9 @@ extension PrimaryType {
 
     var iconName: String {
         switch self {
+        case .data: return "curlybraces"
+        case .video: return "film"
+        case .music: return "music.note"
         case .text: return "text.alignleft"
         case .link: return "link"
         case .image: return "photo"

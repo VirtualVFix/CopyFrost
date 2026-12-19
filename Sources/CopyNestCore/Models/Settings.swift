@@ -64,15 +64,30 @@ public struct AppSettings: Codable, Hashable, Sendable {
     // until the current notes are viewed regardless of this flag. Default true; see `.default`.
     public var showUpdateNotesOnLaunch: Bool
 
-    // Menu bar: how many recent clips the menu-bar popover lists (click-to-paste). A user setting
-    // (General ▸ Menu bar), not a build constant. Range 0...25: 0 hides the recent list, 25 is the
-    // floor of `maxItems`. Default 5; clamped on decode so a stale/hand-edited blob can't exceed it.
+    /// Recent clips in the status menu. The menu limit is independent of total History capacity.
     public var menuRecentItemCount: Int
 
     // feature-17: the mask style for secret-shaped rows. Conservative-by-default (CLAUDE.md
     // §6): hideAll shows no fragment; the bullet count is always the neutral default length,
     // never the secret's real size (fix-25 removed the disclosure toggle entirely).
     public var secretMaskStyle: SecretMaskStyle
+
+    public var manualMaskingEnabled: Bool = false
+    public var maskRecords: Bool = false
+    public var credentialRevealPolicy: CredentialRevealPolicy = .onceUntilLock
+    public var lockOnScreenLock: Bool = false
+    public var promoteAfterPaste: Bool = false
+    public var menuPasteOnSelect: Bool = false
+    public var peekOnClick: Bool = false
+    public var showImageThumbnails: Bool = true
+    public var quickStripRows: Int = 1
+    public var quickStripShowsIcons: Bool = true
+    public var renderMarkdown: Bool = true
+    public var captureVideo: Bool = true
+    public var captureAudio: Bool = true
+    public var captureFiles: Bool = true
+    public var proxyPolicy: ProxyPolicy = .init()
+    public var shortcuts: ShortcutPreferences = .init()
 
     public static let defaultDeniedBundleIDs: Set<String> = [
         "com.1password.1password",
@@ -87,14 +102,15 @@ public struct AppSettings: Codable, Hashable, Sendable {
     /// Allowed ranges/steps for the numeric settings, defined once and shared by the decode clamps
     /// (this file) and the Settings controls (SettingsView), so a bound can't drift between them.
     /// These are value bounds; the Settings window's LAYOUT dimensions live in `SettingsLayout`.
-    public static let maxItemsRange: ClosedRange<Int> = 25...5000
-    public static let maxItemsStep: Int = 25
+    public static let maxItemsRange: ClosedRange<Int> = 5...5000
+    public static let maxItemsStep: Int = 1
+    public static let historySliderRange = 10...256
     static let pollingRange = 0.1...60.0
     static let maximumImageBytes = 50 * 1024 * 1024
     static let maximumTextBytes = 16 * 1024 * 1024
     var imageBudget: Int { min(maxImageBytes, Self.maximumImageBytes) }
     var textBudget: Int { min(maxInlineTextBytes, Self.maximumTextBytes) }
-    public static let menuRecentItemRange: ClosedRange<Int> = 0...25
+    public static let menuRecentItemRange: ClosedRange<Int> = 0...15
 
     /// Explicit, not synthesized: the fix-17 decode helpers take `CodingKeys` as a parameter type
     /// outside `init(from:)`, where a synthesized `CodingKeys` isn't visible. Cases match stored
@@ -107,7 +123,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
              launchAtLogin, previewPaneEnabled, rowDensity, typeIndicator, inlineActions,
              quickStripMode, pasteOnSelect, captureAnimationEnabled, captureAnimationCategories,
              ocrImageText, suppressedNotices, showUpdateNotesOnLaunch, menuRecentItemCount,
-             secretMaskStyle
+             secretMaskStyle,
+             manualMaskingEnabled, maskRecords, credentialRevealPolicy, lockOnScreenLock,
+             promoteAfterPaste, menuPasteOnSelect, peekOnClick, showImageThumbnails,
+             quickStripRows, quickStripShowsIcons, renderMarkdown, captureVideo,
+             captureAudio, captureFiles, proxyPolicy, shortcuts
     }
 
     /// fix-17: per-field-tolerant decode. Every field decodes independently through
@@ -128,6 +148,38 @@ public struct AppSettings: Codable, Hashable, Sendable {
         let box = decoder.userInfo[SettingsCodingUserInfo.fallbackReportKey] as? SettingsFallbackBox
 
         self.maxItems = Self.decodeOrDefault(Int.self, key: .maxItems, default: fallback.maxItems, from: c, into: box) { Self.maxItemsRange.contains($0) }
+        self.manualMaskingEnabled = Self.decodeOrDefault(Bool.self, key: .manualMaskingEnabled,
+            default: fallback.manualMaskingEnabled, from: c, into: box)
+        self.maskRecords = Self.decodeOrDefault(Bool.self, key: .maskRecords,
+            default: fallback.maskRecords, from: c, into: box)
+        self.credentialRevealPolicy = Self.decodeOrDefault(CredentialRevealPolicy.self, key: .credentialRevealPolicy,
+            default: fallback.credentialRevealPolicy, from: c, into: box)
+        self.lockOnScreenLock = Self.decodeOrDefault(Bool.self, key: .lockOnScreenLock,
+            default: fallback.lockOnScreenLock, from: c, into: box)
+        self.promoteAfterPaste = Self.decodeOrDefault(Bool.self, key: .promoteAfterPaste,
+            default: fallback.promoteAfterPaste, from: c, into: box)
+        self.menuPasteOnSelect = Self.decodeOrDefault(Bool.self, key: .menuPasteOnSelect,
+            default: fallback.menuPasteOnSelect, from: c, into: box)
+        self.peekOnClick = Self.decodeOrDefault(Bool.self, key: .peekOnClick,
+            default: fallback.peekOnClick, from: c, into: box)
+        self.showImageThumbnails = Self.decodeOrDefault(Bool.self, key: .showImageThumbnails,
+            default: fallback.showImageThumbnails, from: c, into: box)
+        self.quickStripRows = Self.decodeOrDefault(Int.self, key: .quickStripRows,
+            default: fallback.quickStripRows, from: c, into: box) { (1...4).contains($0) }
+        self.quickStripShowsIcons = Self.decodeOrDefault(Bool.self, key: .quickStripShowsIcons,
+            default: fallback.quickStripShowsIcons, from: c, into: box)
+        self.renderMarkdown = Self.decodeOrDefault(Bool.self, key: .renderMarkdown,
+            default: fallback.renderMarkdown, from: c, into: box)
+        self.captureVideo = Self.decodeOrDefault(Bool.self, key: .captureVideo,
+            default: fallback.captureVideo, from: c, into: box)
+        self.captureAudio = Self.decodeOrDefault(Bool.self, key: .captureAudio,
+            default: fallback.captureAudio, from: c, into: box)
+        self.captureFiles = Self.decodeOrDefault(Bool.self, key: .captureFiles,
+            default: fallback.captureFiles, from: c, into: box)
+        self.proxyPolicy = Self.decodeOrDefault(ProxyPolicy.self, key: .proxyPolicy,
+            default: fallback.proxyPolicy, from: c, into: box) { $0.isValid }
+        self.shortcuts = Self.decodeOrDefault(ShortcutPreferences.self, key: .shortcuts,
+            default: fallback.shortcuts, from: c, into: box) { $0.isValid }
         self.maxImageBytes = Self.decodeOrDefault(Int.self, key: .maxImageBytes, default: fallback.maxImageBytes, from: c, into: box) { (1...Self.maximumImageBytes).contains($0) }
         self.maxInlineTextBytes = Self.decodeOrDefault(Int.self, key: .maxInlineTextBytes, default: fallback.maxInlineTextBytes, from: c, into: box) { (1...Self.maximumTextBytes).contains($0) }
         self.autoPasteEnabled = Self.decodeOrDefault(Bool.self, key: .autoPasteEnabled, default: fallback.autoPasteEnabled, from: c, into: box)
@@ -168,8 +220,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         // read-side defense. See `decodeSuppressedNotices`.
         self.suppressedNotices = Self.decodeSuppressedNotices(from: c, default: fallback.suppressedNotices, into: box)
         self.showUpdateNotesOnLaunch = Self.decodeOrDefault(Bool.self, key: .showUpdateNotesOnLaunch, default: fallback.showUpdateNotesOnLaunch, from: c, into: box)
-        // Clamp to `menuRecentItemRange` on load: 0 hides the menu's recent list, 25 is the smallest
-        // history cap. A hand-edited or out-of-range blob is pulled back into range rather than trusted.
+        // Keep the menu bounded even for older profiles with a larger value.
         let decodedRecent = Self.decodeOrDefault(Int.self, key: .menuRecentItemCount, default: fallback.menuRecentItemCount, from: c, into: box)
         self.menuRecentItemCount = min(Self.menuRecentItemRange.upperBound,
                                        max(Self.menuRecentItemRange.lowerBound, decodedRecent))
@@ -177,6 +228,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         // degrades to the conservative default for just this key, same as every other field now
         // that `decodeOrDefault` carries the same try?-based tolerance everywhere.
         self.secretMaskStyle = Self.decodeOrDefault(SecretMaskStyle.self, key: .secretMaskStyle, default: .hideAll, from: c, into: box)
+        if pasteOnSelect || previewPaneEnabled { peekOnClick = false }
+        if manualMaskingEnabled { maskWhileRecording = false }
     }
 
     /// The per-field decode-or-default primitive every scalar/collection field above shares: a
@@ -341,20 +394,23 @@ public struct AppSettings: Codable, Hashable, Sendable {
     }
 
     public static let `default` = AppSettings(
-        maxItems: 25,
+        maxItems: 15,
         maxImageBytes: 10 * 1024 * 1024,
         maxInlineTextBytes: 4 * 1024 * 1024,
         autoPasteEnabled: true,
         requireTouchIDOnOpen: false,
         requireTouchIDForCredentials: true,
-        maskWhileRecording: true,
-        idleLockSeconds: 300,
+        maskWhileRecording: false,
+        idleLockSeconds: 0,
         categoryTTLs: [
             .text: .days(7),
             .link: .days(30),
             .image: .hours(24),
             .code: .days(7),
-            .credential: .seconds(60),
+            .credential: .minutes(10),
+            .data: .days(7),
+            .video: .hours(24),
+            .music: .hours(24),
             .personalInfo: .days(7),
             .color: .forever,
             .file: .days(30),
@@ -397,7 +453,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         // The notes pop on an upgrade by default; opt out in General settings. Defaulting
         // to true on absence is safe (unlike a capture toggle): it only shows a changelog.
         showUpdateNotesOnLaunch: true,
-        // 5 recent clips in the menu by default; user-tunable 0...25 in General ▸ Menu bar.
+        // 5 recent clips in the menu by default; user-tunable 0...15 in General ▸ Menu bar.
         menuRecentItemCount: 5,
         // Conservative by construction (CLAUDE.md §6): no fragment shown until the user opts in
         // from Settings ▸ Security ▸ Secret display. The real secret length is never shown at all.
@@ -457,6 +513,22 @@ public extension AppSettings {
         bool("Touch ID on open", old.requireTouchIDOnOpen, requireTouchIDOnOpen)
         bool("Touch ID for credentials", old.requireTouchIDForCredentials, requireTouchIDForCredentials)
         bool("Mask while recording", old.maskWhileRecording, maskWhileRecording)
+        bool("Manual masking option", old.manualMaskingEnabled, manualMaskingEnabled)
+        bool("Mask records", old.maskRecords, maskRecords)
+        if credentialRevealPolicy != old.credentialRevealPolicy { note("Reveal policy changed") }
+        bool("Lock on screen lock", old.lockOnScreenLock, lockOnScreenLock)
+        bool("Renew after paste", old.promoteAfterPaste, promoteAfterPaste)
+        bool("Menu paste on click", old.menuPasteOnSelect, menuPasteOnSelect)
+        bool("Peek on click", old.peekOnClick, peekOnClick)
+        bool("History thumbnails", old.showImageThumbnails, showImageThumbnails)
+        if quickStripRows != old.quickStripRows { note("Quick strip row limit changed") }
+        bool("Quick strip type icons", old.quickStripShowsIcons, quickStripShowsIcons)
+        bool("Render Markdown", old.renderMarkdown, renderMarkdown)
+        bool("Video capture", old.captureVideo, captureVideo)
+        bool("Audio capture", old.captureAudio, captureAudio)
+        bool("File capture", old.captureFiles, captureFiles)
+        if proxyPolicy != old.proxyPolicy { note("Proxy policy changed") }
+        if shortcuts != old.shortcuts { note("Local shortcuts changed") }
         if old.idleLockSeconds != idleLockSeconds { note("Idle lock \(old.idleLockSeconds)s to \(idleLockSeconds)s") }
 
         for type in PrimaryType.allCases where old.categoryTTLs[type] != categoryTTLs[type] {
@@ -482,12 +554,9 @@ public extension AppSettings {
         if old.watchedFolders != watchedFolders {
             let oldIDs = Set(old.watchedFolders.map(\.id))
             let newIDs = Set(watchedFolders.map(\.id))
-            for folder in watchedFolders where !oldIDs.contains(folder.id) {
-                note("Watched folder added \(folder.displayName)")
-            }
-            for folder in old.watchedFolders where !newIDs.contains(folder.id) {
-                note("Watched folder removed \(folder.displayName)")
-            }
+            let added = newIDs.subtracting(oldIDs).count
+            let removed = oldIDs.subtracting(newIDs).count
+            if added + removed > 0 { note("Watched folders +\(added) -\(removed)") }
         }
         bool("Clipboard image capture", old.captureClipboardImages, captureClipboardImages)
         bool("Launch at login", old.launchAtLogin, launchAtLogin)
@@ -523,7 +592,9 @@ public extension AppSettings {
         case .minutes(let m): return "\(m)m"
         case .hours(let h): return "\(h)h"
         case .days(let d): return "\(d)d"
-        case .forever: return "forever"
+        case .weeks(let w): return "\(w)w"
+        case .months(let m): return "\(m)mo"
+        case .forever: return "Never"
         }
     }
 }
@@ -553,19 +624,36 @@ public enum TTLOption: Codable, Hashable, Sendable {
     case minutes(Int)
     case hours(Int)
     case days(Int)
+    case weeks(Int)
+    case months(Int)
     case forever
 
-    fileprivate var isValid: Bool {
-        guard let seconds = ttl() else { return true }
+    public var isValid: Bool {
+        if case .months(let count) = self { return (1...12).contains(count) }
+        if case .forever = self { return true }
+        guard let seconds = ttl() else { return false }
         return (1...31_536_000).contains(seconds)
     }
 
-    public func ttl() -> TimeInterval? {
+    /// The same reference date is used for duration and expiry so calendar months remain exact.
+    public func expiration(from date: Date, calendar: Calendar = .current) -> Date? {
+        guard let seconds = ttl(from: date, calendar: calendar) else { return nil }
+        return date.addingTimeInterval(seconds)
+    }
+
+    public func ttl() -> TimeInterval? { ttl(from: Date()) }
+
+    public func ttl(from date: Date, calendar: Calendar = .current) -> TimeInterval? {
         switch self {
         case .seconds(let s): return TimeInterval(s)
         case .minutes(let m): return TimeInterval(m) * 60
         case .hours(let h): return TimeInterval(h) * 3600
         case .days(let d): return TimeInterval(d) * 86400
+        case .weeks(let w): return TimeInterval(w) * 604800
+        case .months(let count):
+            guard (1...12).contains(count),
+                  let deadline = calendar.date(byAdding: .month, value: count, to: date) else { return 0 }
+            return deadline.timeIntervalSince(date)
         case .forever: return nil
         }
     }

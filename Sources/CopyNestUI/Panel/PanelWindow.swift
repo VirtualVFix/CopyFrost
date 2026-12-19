@@ -12,14 +12,26 @@ import CopyNestCore
 @MainActor
 public final class PanelWindow: NSPanel {
     private var requestedSize = QuickStripView.fullSize
+    private var mode: PanelDisplayMode = .full
+    private var paneEnabled = false
+    private var geometryKey: String { paneEnabled ? "history.geometry.wide" : "history.geometry.list" }
+    static let splitKey = "history.geometry.split"
+    private var rememberedFrame: NSRect? {
+        guard let value = UserDefaults.standard.string(forKey: geometryKey) else { return nil }
+        let rect = NSRectFromString(value)
+        guard rect.width.isFinite, rect.height.isFinite, rect.minX.isFinite, rect.minY.isFinite,
+              rect.width >= 330, rect.height >= 420 else { return nil }
+        return rect
+    }
 
     public init<Content: View>(rootView: Content) {
         super.init(
             contentRect: NSRect(x: 0, y: 0, width: 520, height: 560),
-            styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel],
+            styleMask: [.titled, .fullSizeContentView, .nonactivatingPanel, .resizable],
             backing: .buffered,
             defer: false
         )
+        setAccessibilityIdentifier("history.window")
         self.isFloatingPanel = true
         self.level = .floating
         // NOT hidesOnDeactivate: this is an accessory app showing a non-activating panel,
@@ -45,6 +57,9 @@ public final class PanelWindow: NSPanel {
         ScreenCaptureExclusion.apply(to: self)
 
         let hosting = NSHostingView(rootView: rootView)
+        hosting.sizingOptions = []
+        // The panel draws its own title row. A second AppKit title inset clips the last strip row.
+        hosting.safeAreaRegions = []
         hosting.translatesAutoresizingMaskIntoConstraints = false
         let container = NSView()
         container.addSubview(hosting)
@@ -55,6 +70,10 @@ public final class PanelWindow: NSPanel {
             hosting.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
         self.contentView = container
+        NotificationCenter.default.addObserver(self, selector: #selector(didMovePanel(_:)),
+                                               name: NSWindow.didMoveNotification, object: self)
+        NotificationCenter.default.addObserver(self, selector: #selector(didEndLiveResize(_:)),
+                                               name: NSWindow.didEndLiveResizeNotification, object: self)
         NotificationCenter.default.addObserver(self, selector: #selector(displayChanged(_:)),
                                                name: NSWindow.didChangeScreenNotification, object: self)
         NotificationCenter.default.addObserver(self, selector: #selector(displayChanged(_:)),
@@ -64,6 +83,9 @@ public final class PanelWindow: NSPanel {
     public func show(near point: NSPoint? = nil) {
         if let point {
             setFrameTopLeftPoint(point)
+        } else if mode == .full, let rememberedFrame,
+                  NSScreen.screens.contains(where: { $0.visibleFrame.intersects(rememberedFrame) }) {
+            setFrameOrigin(rememberedFrame.origin)
         } else {
             center()
         }
@@ -98,7 +120,7 @@ public final class PanelWindow: NSPanel {
     public override func resignKey() {
         super.resignKey()
         DispatchQueue.main.async { [weak self] in
-            guard let self, self.isVisible else { return }
+            guard let self, self.isVisible, self.attachedSheet == nil else { return }
             let belongsToPanel = Self.keyWindowBelongsToPanel(NSApp.keyWindow, panel: self)
             if Self.shouldAutoHide(keyBelongsToPanel: belongsToPanel, suppressed: self.suppressAutoHide()) {
                 self.hide()
@@ -119,7 +141,7 @@ public final class PanelWindow: NSPanel {
     /// takes key, which would otherwise read as a click-away and dismiss the panel; walking
     /// the `parent` chain back to the panel keeps it open while the popover is up.
     static func keyWindowBelongsToPanel(_ keyWindow: NSWindow?, panel: NSWindow) -> Bool {
-        ancestryContains(panel, from: keyWindow) { $0.parent }
+        ancestryContains(panel, from: keyWindow) { $0.sheetParent ?? $0.parent }
     }
 
     /// Generic upward walk: does following `parent` from `start` reach `target`? Pulled out
@@ -145,6 +167,47 @@ public final class PanelWindow: NSPanel {
     public func setContentSize(_ size: NSSize, anchoredTopLeft: Bool) {
         requestedSize = size
         fitToActiveScreen(anchoredTopLeft: anchoredTopLeft)
+    }
+
+    public func configure(mode: PanelDisplayMode, previewPaneEnabled: Bool, quickStripRows: Int) {
+        self.mode = mode
+        paneEnabled = previewPaneEnabled
+        if mode == .strip {
+            if styleMask.contains(.resizable) { styleMask.remove(.resizable) }
+            contentMinSize = .zero
+            requestedSize = QuickStripView.size(rows: quickStripRows)
+        } else {
+            if !styleMask.contains(.resizable) { styleMask.insert(.resizable) }
+            let minimum = CGSize(width: paneEnabled ? 612 : 330, height: 420)
+            contentMinSize = (screen ?? NSScreen.main).map {
+                Self.fittedSize(minimum, visibleFrame: $0.visibleFrame)
+            } ?? minimum
+            let fallback = paneEnabled ? QuickStripView.fullWithPaneSize : QuickStripView.fullSize
+            requestedSize = rememberedFrame.map { contentRect(forFrameRect: $0).size } ?? fallback
+        }
+        fitToActiveScreen()
+    }
+
+    public func resetHistorySize() {
+        for key in ["history.geometry.wide", "history.geometry.list", Self.splitKey] {
+            UserDefaults.standard.removeObject(forKey: key)
+        }
+        guard mode == .full else { return }
+        configure(mode: mode, previewPaneEnabled: paneEnabled, quickStripRows: 1)
+        center()
+        fitToActiveScreen()
+    }
+
+    @objc private func didMovePanel(_ notification: Notification) {
+        guard mode == .full, isVisible, !inLiveResize, NSEvent.pressedMouseButtons & 1 != 0,
+              NSApp.currentEvent?.type == .leftMouseDragged else { return }
+        UserDefaults.standard.set(NSStringFromRect(frame), forKey: geometryKey)
+    }
+
+    @objc private func didEndLiveResize(_ notification: Notification) {
+        guard mode == .full else { return }
+        requestedSize = contentRect(forFrameRect: frame).size
+        UserDefaults.standard.set(NSStringFromRect(frame), forKey: geometryKey)
     }
 
     @objc private func displayChanged(_ notification: Notification) {

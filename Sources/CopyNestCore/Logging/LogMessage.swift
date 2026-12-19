@@ -87,6 +87,12 @@ public extension LogMessage {
             return (.info, "Skipped copy from \(app) · clipboard access undecided")
         case .clipboardImageDisabled:
             return (.info, "Skipped image from \(app) · clipboard image capture off")
+        case .captureTypeDisabled:
+            return (.debug, "Skipped disabled media type")
+        case .originalFileNeeded:
+            return (.info, "Skipped proxy without a usable original")
+        case .oversizedMedia:
+            return (.info, "Skipped media over the capture budget")
         case .oversizedImage:
             return (.info, "Skipped image · over \(formatBytes(maxImageBytes)) cap")
         case .oversizedText:

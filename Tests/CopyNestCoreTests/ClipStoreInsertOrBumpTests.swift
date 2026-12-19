@@ -584,7 +584,7 @@ final class ClipStoreInsertOrBumpTests: ClipStoreTestCase {
         try Self.seedV5Database(at: path)
 
         let upgraded = try ClipStore(databasePath: path, crypto: crypto)
-        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v6", "v7", "v8"],
+        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v6", "v7", "v8", "v9"],
                        "a v5 DB gains the recency index and protected metadata")
         let indexPresent = try await indexExists("items_last_seen_at_idx", in: upgraded)
         XCTAssertTrue(indexPresent, "the upgrade creates the last_seen_at index in place")
@@ -652,9 +652,10 @@ final class ClipStoreInsertOrBumpTests: ClipStoreTestCase {
             XCTAssertEqual(row.id, original.id)
             XCTAssertTrue(row.isProtected)
             XCTAssertTrue(row.preview.isEmpty)
-            XCTAssertEqual(row.sourceBundleID, original.sourceBundleID)
+            XCTAssertNil(row.sourceBundleID)
             XCTAssertEqual(row.expiresAt, deadline)
             let request = try await query.pasteRequest(for: row.id, now: now)
+            XCTAssertEqual(request?.sourceBundleID, original.sourceBundleID)
             XCTAssertEqual(request?.concealed, true)
             let index = try await query.indexableEntries(now: now)
             XCTAssertTrue(index.isEmpty)
@@ -663,6 +664,31 @@ final class ClipStoreInsertOrBumpTests: ClipStoreTestCase {
         }
         let count = try await query.count(now: deadline.addingTimeInterval(1))
         XCTAssertEqual(count, 0)
+    }
+
+    func testProtectedCaptureAndRecopyHonorSelectedRuleWithoutExtendingEarlierDeadline() async throws {
+        let now = Date(timeIntervalSince1970: 1_750_000_000)
+        let hash = Self.randomHash()
+        var item = makeItem("fixture", hash: hash, primaryType: .credential, capturedAt: now)
+        item.retention = .minutes(3)
+        _ = try await store.insertOrBump(item, now: now)
+        let first = try await query.deliveryRow(for: item.id, now: now)
+        XCTAssertEqual(first?.expiresAt, now.addingTimeInterval(180))
+
+        let later = now.addingTimeInterval(30)
+        var again = makeItem("fixture", hash: hash, primaryType: .credential, capturedAt: later)
+        again.retention = .minutes(1)
+        _ = try await store.insertOrBump(again, now: later)
+        let shorter = try await query.deliveryRow(for: item.id, now: later)
+        XCTAssertEqual(shorter?.expiresAt, later.addingTimeInterval(60))
+        again.retention = .forever
+        _ = try await store.insertOrBump(again, now: later)
+        let kept = try await query.deliveryRow(for: item.id, now: later)
+        XCTAssertEqual(kept?.expiresAt, shorter?.expiresAt)
+        let use = later.addingTimeInterval(10)
+        _ = try await store.recordSuccessfulPaste(id: item.id, revision: XCTUnwrap(kept?.revision), now: use)
+        let renewed = try await query.deliveryRow(for: item.id, now: use)
+        XCTAssertEqual(renewed?.expiresAt, use.addingTimeInterval(60))
     }
 
     func testManualProtectionKeepsShortCustomTTLWhenRecopied() async throws {
@@ -905,7 +931,7 @@ final class ClipStoreInsertOrBumpTests: ClipStoreTestCase {
         let old = try await addLegacyRow(to: path, keyID: foreign.keyID, sealedBy: foreign, label: "abcd00000000wxyz")
         let valid = try await addLegacyRow(to: path, keyID: crypto.keyID, sealedBy: crypto, label: "abcd12345678wxyz")
         let upgraded = try ClipStore(databasePath: path, crypto: crypto)
-        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v6", "v7", "v8"])
+        XCTAssertEqual(upgraded.appliedMigrationsThisLaunch, ["v6", "v7", "v8", "v9"])
         let reopened = try ClipStore(databasePath: path, crypto: crypto)
         XCTAssertTrue(reopened.appliedMigrationsThisLaunch.isEmpty)
         let read = HistoryQuery(dbQueue: reopened.dbQueue, crypto: crypto)
@@ -917,6 +943,186 @@ final class ClipStoreInsertOrBumpTests: ClipStoreTestCase {
             try Data.fetchOne(db, sql: "SELECT ciphertext FROM payloads WHERE item_id = ?", arguments: [old.id.uuidString])
         }
         XCTAssertEqual(originalCipher, old.ciphertext)
+    }
+
+    func testLegacyUnknownLifetimeIsNotSynthesizedFromLastSeenOnPromotion() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let now = Date(timeIntervalSince1970: 1_750_000_000)
+        let deadline = now.addingTimeInterval(600)
+        let box = try XCTUnwrap(crypto)
+        try Self.seedV5Database(at: path.path)
+        let id = try await seedRepresentations(in: path.path, pairs: [
+            (PasteboardUTI.utf8PlainText, Data("alpha".utf8))
+        ], protected: true)
+        let queue = try DatabaseQueue(path: path.path)
+        try await queue.write { db in
+            try db.alter(table: "items") { t in
+                t.add(column: "policy_mac", .blob)
+                t.add(column: "canonical_hash", .blob)
+            }
+            try db.execute(sql: "INSERT INTO grdb_migrations(identifier) VALUES ('v6'), ('v7'), ('v8')")
+            try db.execute(sql: "UPDATE items SET pinned = 0, last_seen_at = ?, expires_at = ? WHERE id = ?",
+                           arguments: [now.addingTimeInterval(-604800).timeIntervalSince1970,
+                                       deadline.timeIntervalSince1970, id.uuidString])
+            try StoredPolicy.sign(db, id: id.uuidString, crypto: box)
+        }
+        let upgraded = try ClipStore(databasePath: path.path, crypto: box)
+        let reader = HistoryQuery(dbQueue: upgraded.dbQueue, crypto: box)
+        let row = try await reader.deliveryRow(for: id, now: now)
+        let used = now.addingTimeInterval(300)
+        let promoted = try await upgraded.recordSuccessfulPaste(id: id, revision: XCTUnwrap(row?.revision), now: used)
+        XCTAssertTrue(promoted)
+        let reopened = try ClipStore(databasePath: path.path, crypto: box)
+        let check = HistoryQuery(dbQueue: reopened.dbQueue, crypto: box)
+        let saved = try await check.deliveryRow(for: id, now: used)
+        XCTAssertEqual(saved?.lastSeenAt, used)
+        XCTAssertEqual(saved?.expiresAt, deadline)
+        let gone = try await check.deliveryRow(for: id, now: deadline.addingTimeInterval(1))
+        XCTAssertTrue(gone == nil)
+    }
+
+    func testLegacyJSONRecopyUpdatesCategoryAndLifetimeUnlessProtected() async throws {
+        let text = #"{"a":1}"#
+        let pairs = [(uti: PasteboardUTI.utf8PlainText, payload: Data(text.utf8))]
+        let box = try XCTUnwrap(crypto)
+        let hash = box.mac(CaptureCoordinator.fingerprintInput(pairs))
+        let now = Date(timeIntervalSince1970: 20)
+        for protected in [false, true] {
+            let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+            defer { try? FileManager.default.removeItem(at: path) }
+            try Self.seedV5Database(at: path.path)
+            let id = try await seedRepresentations(in: path.path, pairs: pairs, protected: protected)
+            let upgraded = try ClipStore(databasePath: path.path, crypto: box)
+            let reader = HistoryQuery(dbQueue: upgraded.dbQueue, crypto: box)
+            let item = makeItem(text, hash: hash, primaryType: .data, capturedAt: now, expiresAt: now.addingTimeInterval(500))
+            let outcome = try await upgraded.insertOrBump(item, now: now)
+            XCTAssertEqual(outcome, .bumped)
+            let rows = try await reader.recent(now: now)
+            let saved = try XCTUnwrap(rows.first)
+            XCTAssertEqual(saved.id, id)
+            XCTAssertTrue(saved.pinned)
+            XCTAssertEqual(saved.primaryType, protected ? .credential : .data)
+            XCTAssertEqual(saved.expiresAt, protected ? Date(timeIntervalSince1970: 100) : item.expiresAt)
+            XCTAssertEqual(saved.isProtected, protected)
+        }
+    }
+
+    func testLegacyMixedExternalAndUnverifiedURLCannotPartiallyPaste() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        try Self.seedV5Database(at: path.path)
+        let plain = (PasteboardUTI.utf8PlainText, Data("alpha".utf8))
+        let mixed = try await seedRepresentations(in: path.path, pairs: [plain])
+        let oldFile = try await seedRepresentations(in: path.path, pairs: [
+            (PasteboardUTI.fileURL, Data(path.absoluteString.utf8))
+        ])
+        let queue = try DatabaseQueue(path: path.path)
+        try await queue.write { db in
+            try db.execute(sql: "INSERT INTO payloads (item_id, uti, byte_size, blob_path) VALUES (?, ?, 5, ?)",
+                           arguments: [mixed.uuidString, PasteboardUTI.png, "synthetic-legacy-blob"])
+        }
+        let upgraded = try ClipStore(databasePath: path.path, crypto: crypto)
+        let reader = HistoryQuery(dbQueue: upgraded.dbQueue, crypto: crypto)
+        let rows = try await reader.recent()
+        XCTAssertEqual(rows.count, 2)
+        let legacy = try XCTUnwrap(rows.first { $0.id == oldFile })
+        XCTAssertTrue(legacy.requiresRecopy && !legacy.isAvailable && legacy.quickNumber == nil)
+        let media = try await reader.mediaPreview(for: oldFile, revision: XCTUnwrap(legacy.revision))
+        XCTAssertTrue(media == nil)
+        for id in [mixed, oldFile] {
+            let request = try await reader.pasteRequest(for: id)
+            XCTAssertTrue(request == nil)
+        }
+    }
+
+    #if DEBUG
+    func testReportingExcludesRedactedPersonalAndPreviouslyProtectedTwins() async throws {
+        let now = Date()
+        for kind in [PrimaryType.credential, .personalInfo, .text, .code] {
+            let hash = Self.randomHash()
+            var item = makeItem("alpha", hash: hash, primaryType: kind, capturedAt: now)
+            item.redacted = kind == .text
+            let first = try await store.insertOrBumpReporting(item, now: now, ifCurrent: { true })
+            XCTAssertEqual(first.eligibleType, kind == .code ? .code : nil)
+            let duplicate = makeItem("alpha", hash: hash, primaryType: .text, capturedAt: now)
+            let again = try await store.insertOrBumpReporting(duplicate, now: now, ifCurrent: { true })
+            XCTAssertEqual(again.outcome, .bumped)
+            XCTAssertEqual(again.eligibleType, kind == .code ? .text : nil)
+        }
+    }
+    #endif
+
+    func testV9MigrationRejectsForgedPolicyEvenWithAnotherValidRow() async throws {
+        let path = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: path) }
+        let box = try XCTUnwrap(crypto)
+        try Self.seedV5Database(at: path.path)
+        let first = try await addLegacyRow(to: path.path, keyID: box.keyID, sealedBy: box, label: "first fixture")
+        let second = try await addLegacyRow(to: path.path, keyID: box.keyID, sealedBy: box, label: "second fixture")
+        let queue = try DatabaseQueue(path: path.path)
+        try await queue.write { db in
+            try db.alter(table: "items") { t in
+                t.add(column: "policy_mac", .blob)
+                t.add(column: "canonical_hash", .blob)
+            }
+            try db.execute(sql: "INSERT INTO grdb_migrations(identifier) VALUES ('v6'), ('v7'), ('v8')")
+            for id in [first.id, second.id] {
+                try StoredPolicy.sign(db, id: id.uuidString, crypto: box)
+            }
+            try db.execute(sql: "UPDATE items SET primary_type = 'text' WHERE id = ?", arguments: [second.id.uuidString])
+        }
+        do {
+            _ = try ClipStore(databasePath: path.path, crypto: box)
+            XCTFail("Migration must verify every existing row before adding signed fields")
+        } catch StoredPolicy.Failure.invalidMetadata {}
+        let rolledBack = try await queue.read { db in
+            let versions = try String.fetchAll(db, sql: "SELECT identifier FROM grdb_migrations")
+            let raw = try Data.fetchOne(db, sql: "SELECT ciphertext FROM payloads WHERE item_id = ?",
+                                        arguments: [second.id.uuidString])
+            let orderExists = try db.tableExists("history_order")
+            return !versions.contains("v9") && !orderExists && raw == second.ciphertext
+        }
+        XCTAssertTrue(rolledBack)
+    }
+
+    func testLegacyCorrectionNeedsExplicitChoiceAndSurvivesReopeningWithoutChangingCiphertext() async throws {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: url) }
+        try Self.seedV5Database(at: url.path)
+        let box = try XCTUnwrap(crypto)
+        let legacy = try await addLegacyRow(to: url.path, keyID: box.keyID, sealedBy: box, label: "abcd12345678wxyz")
+        let upgraded = try ClipStore(databasePath: url.path, crypto: box)
+        let read = HistoryQuery(dbQueue: upgraded.dbQueue, crypto: box)
+        let original = try await read.deliveryRow(for: legacy.id)
+        let version = try XCTUnwrap(original?.revision)
+        let candidate = try await upgraded.planSecretCorrection(id: legacy.id, revision: version)
+        let plan = try XCTUnwrap(candidate)
+        XCTAssertEqual(plan.origin, .legacy)
+        XCTAssertNil(plan.original)
+        XCTAssertTrue(plan.destinations.contains(.text))
+        let denied = try await upgraded.correctSecret(confirming: plan, destination: .text,
+                                                       authenticate: { false }, ifCurrent: { true })
+        XCTAssertFalse(denied)
+        let protected = try await read.pasteRequest(for: legacy.id)
+        XCTAssertEqual(protected?.concealed, true)
+        let corrected = try await upgraded.correctSecret(confirming: plan, destination: .text,
+                                                         authenticate: { true }, ifCurrent: { true })
+        XCTAssertTrue(corrected)
+        let reopened = try ClipStore(databasePath: url.path, crypto: box)
+        let reader = HistoryQuery(dbQueue: reopened.dbQueue, crypto: box)
+        let rows = try await reader.recent()
+        let row = try XCTUnwrap(rows.first)
+        XCTAssertEqual(row.id, legacy.id)
+        XCTAssertFalse(row.isProtected)
+        XCTAssertTrue(row.pinned)
+        XCTAssertEqual(row.expiresAt, original?.expiresAt)
+        XCTAssertEqual(row.quickNumber, 1)
+        XCTAssertTrue(row.maskHead == nil && row.maskTail == nil)
+        let cipher = try await reopened.dbQueue.read { db in
+            try Data.fetchOne(db, sql: "SELECT ciphertext FROM payloads WHERE item_id = ?", arguments: [legacy.id.uuidString])
+        }
+        XCTAssertTrue(cipher == legacy.ciphertext)
     }
 
     func testV7MigratesLegacyFragmentsWithoutChangingPinnedPayload() async throws {
@@ -932,6 +1138,10 @@ final class ClipStoreInsertOrBumpTests: ClipStoreTestCase {
         let rows = try await read.recent()
         let row = try XCTUnwrap(rows.first)
         XCTAssertTrue(row.pinned)
+        XCTAssertEqual(row.quickNumber, 1)
+        XCTAssertEqual(row.secretOrigin, .legacy)
+        let changed = try await upgraded.moveOutOfSecrets(id: id, revision: XCTUnwrap(row.revision))
+        XCTAssertFalse(changed)
         XCTAssertEqual(row.maskHead, "abcd")
         XCTAssertEqual(row.maskTail, "wxyz")
         let raw = try await upgraded.dbQueue.read { db -> (String, String, Data) in

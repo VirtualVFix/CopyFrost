@@ -21,6 +21,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
     private func makeRow(
         id: UUID = UUID(),
         primaryType: PrimaryType = .text,
+        pinned: Bool = false,
         redacted: Bool = false,
         preview: String = "hello world",
         charCount: Int? = nil,
@@ -29,7 +30,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
     ) -> HistoryRow {
         HistoryRow(
             id: id, primaryType: primaryType, sourceBundleID: nil, sourceAppName: nil,
-            capturedAt: base, expiresAt: nil, pinned: false, redacted: redacted,
+            capturedAt: base, expiresAt: nil, pinned: pinned, redacted: redacted,
             byteSize: 0, preview: preview, labels: [], charCount: charCount,
             maskHead: maskHead, maskTail: maskTail
         )
@@ -208,7 +209,10 @@ final class MenuBarPopoverModelTests: XCTestCase {
         let one = height(1)
         let five = height(5)
         XCTAssertGreaterThan(five, one)
-        XCTAssertLessThan(five - one, 140)
+        // The approved two-line list is 42 points per row. Extra records scroll in the same viewport.
+        XCTAssertEqual(five - one, 4 * 42, accuracy: 1)
+        XCTAssertEqual(height(15), five, accuracy: 1)
+        XCTAssertEqual(height(25), five, accuracy: 1)
         XCTAssertLessThan(height(0, notice: true) - height(0), 250)
         XCTAssertLessThanOrEqual(height(25) - height(0), 300)
     }
@@ -423,6 +427,36 @@ final class MenuBarPopoverModelTests: XCTestCase {
         guard actions.count == 1, case .toggleScreenshotCapture = actions[0] else {
             return XCTFail("flipping the switch emits exactly one .toggleScreenshotCapture action")
         }
+    }
+
+    // MARK: - Recent menu order
+
+    private func recentIDs(_ rows: [HistoryRow]) -> [UUID] {
+        guard case .clips(let visible) = recentBlockState(for: MenuBarPopoverModel(recentClips: rows)) else {
+            XCTFail("Expected visible recent clips")
+            return []
+        }
+        return visible.map(\.id)
+    }
+
+    func testMenuGroupsPinsWithoutChangingOrderWithinGroups() {
+        let unpinned = (0..<5).map { _ in makeRow() }
+        let ids = unpinned.map(\.id)
+        var rows = unpinned
+        rows[1] = makeRow(id: ids[1], pinned: true)
+        rows[3] = makeRow(id: ids[3], pinned: true)
+
+        XCTAssertEqual(recentIDs(unpinned), ids)
+        XCTAssertEqual(recentIDs(rows), [ids[1], ids[3], ids[0], ids[2], ids[4]])
+    }
+
+    func testMenuAppliesFifteenItemCeilingAfterGroupingPins() {
+        let regular = (0..<15).map { _ in makeRow() }
+        let pin = makeRow(pinned: true)
+        let expected = [pin.id] + regular.prefix(14).map(\.id)
+        XCTAssertEqual(recentIDs(regular), regular.map(\.id))
+        XCTAssertEqual(recentIDs([pin] + regular), expected)
+        XCTAssertEqual(recentIDs(regular + [pin]), expected)
     }
 
     // MARK: - fix-10: the locked recent-clips block (Decision 4)

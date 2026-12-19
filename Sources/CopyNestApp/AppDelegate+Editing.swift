@@ -1,0 +1,235 @@
+// CopyNest: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyNest.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#if canImport(AppKit) && canImport(SwiftUI)
+import AppKit
+import Combine
+import SwiftUI
+import CopyNestCore
+import CopyNestUI
+
+extension AppDelegate {
+    func correctSecret(_ id: UUID, revision: UUID, menu: Bool = false) {
+        guard let store, let query = historyQuery, !session.isLocked,
+              !menu || !popoverIsLocked, !previewController.isEditing else { return }
+        if recording.isMasked(settings), panelVM?.isRevealed(id) != true { return }
+        let selected = accessTicket(menu: menu)
+        let visibleText = panelVM?.isRevealed(id) == true ? panelVM?.revealedContent[id] : nil
+        activePresentation?.cancel()
+        activePresentation = Task { [weak self] in
+            guard let self, selected() else { return }
+            do {
+                guard let plan = try await store.planSecretCorrection(id: id, revision: revision, revealedText: visibleText),
+                      !plan.destinations.isEmpty, selected(),
+                      menu ? (menuFeed[id] == revision && menuSelection == id && menuBar?.isPopoverShown == true) : panelVM?.selectedID == id else { return }
+                // The modal confirmation takes ownership of the exact authorized identity.
+                let current = accessTicket()
+                modalDepth += 1
+                defer { modalDepth -= 1 }
+                let alert = NSAlert()
+                alert.messageText = "Move out of Secrets?"
+                let why = switch plan.origin {
+                case .manual: "You marked this item as a Secret."
+                case .automatic: "CopyNest detected sensitive content. Move it only if this was a mistake."
+                case .legacy: "This older record has no verified original category."
+                }
+                alert.informativeText = why + "\n\nIts contents will be visible in previews and search. Pin and expiration are preserved. Authentication is required."
+                let choices = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 250, height: 28))
+                for type in plan.destinations {
+                    let label = CategoryFilter.allCases.first { $0.primaryType == type }?.label ?? type.rawValue.capitalized
+                    choices.addItem(withTitle: label + (plan.original == type ? " · Original" : ""))
+                }
+                choices.setAccessibilityLabel("Move to category")
+                alert.accessoryView = choices
+                alert.addButton(withTitle: "Cancel")
+                alert.addButton(withTitle: "Move…")
+                ScreenCaptureExclusion.apply(to: alert.window)
+                guard alert.runModal() == .alertSecondButtonReturn, current(),
+                      plan.destinations.indices.contains(choices.indexOfSelectedItem) else { return }
+                let destination = plan.destinations[choices.indexOfSelectedItem]
+                let changed = try await store.correctSecret(confirming: plan, destination: destination, authenticate: {
+                    await SystemAuthGate().authenticate(reason: "move this item out of Secrets")
+                }, ifCurrent: current)
+                guard changed else { return }
+                panelVM?.clearMenuReveal()
+                if panelVM?.activeFilter == .credential {
+                    panelVM?.activeFilter = CategoryFilter.allCases.first { $0.primaryType == destination } ?? .all
+                }
+                await refreshEdited(id, query: query)
+            } catch is CancellationError {
+                return
+            } catch {
+                if selected() { reportFailure("The item could not be moved. Review its current status and try again.") }
+            }
+        }
+    }
+
+    private func refreshEdited(_ id: UUID, query: HistoryQuery) async {
+        let permit = session.commitPermission()
+        await searchIndex?.remove(ids: [id])
+        if permit(), let entry = try? await query.indexableEntry(for: id), permit() {
+            await searchIndex?.add(id: id, text: entry.text)
+        }
+        await refreshPanelIfNeeded()
+        refreshMenuBarCount()
+        reconcileProxies()
+        scheduleExpiry()
+    }
+
+    func saveText(_ row: HistoryRow, text: String, replacingTransform: Bool = false) async -> Bool {
+        guard let store, let query = historyQuery, let revision = row.revision, row.hasPlainText,
+              !row.isProxy, row.isAvailable, !text.isEmpty, text.utf8.count <= settings.maxInlineTextBytes,
+              !session.isLocked, panelVM?.isLocked != true else { return false }
+        if row.isProtected || recording.isMasked(settings) {
+            guard panelVM?.isRevealed(row.id) == true, !replacingTransform || !row.isProtected else { return false }
+        }
+        if !replacingTransform {
+            guard previewController.isEditing, panelVM?.selectedID == row.id, panel?.isVisible == true else { return false }
+        }
+        let current = accessTicket()
+        do {
+            guard let live = try await query.deliveryRow(for: row.id), live.revision == revision,
+                  live.isProtected == row.isProtected, current() else { return false }
+            let saved = try await store.replaceText(id: row.id, revision: revision, text: text,
+                                                    secretRetention: settings.categoryTTLs[.credential] ?? .minutes(10),
+                                                    ifCurrent: current)
+            guard saved else {
+                if current() { reportFailure("The content changed, duplicates another item or is not valid for this type.") }
+                return false
+            }
+            #if DEBUG
+            if !replacingTransform {
+                DebugUsage.shared.count(.edit, category: row.primaryType, protected: row.isProtected)
+            }
+            #endif
+            panelVM?.invalidateContent()
+            await refreshEdited(row.id, query: query)
+            return true
+        } catch {
+            if current() { reportFailure("The change could not be saved. Check the original and try again.") }
+            return false
+        }
+    }
+
+    func reviewTerminal() {
+        guard !session.isLocked, !recording.isMasked(settings), !previewController.isEditing else { return }
+        pasteCoordinator?.rememberActiveApp()
+        openPanel(mode: .full)
+        Task { [weak self] in
+            guard let self, let vm = panelVM, !vm.isLocked else { return }
+            vm.searchText = ""
+            vm.activeFilter = .all
+            await vm.reload()
+            guard panel?.isVisible == true, !vm.isLocked else { return }
+            guard let row = vm.rows.first(where: {
+                $0.sourceBundleID == "com.apple.Terminal" && $0.hasPlainText && !$0.isProtected && $0.isAvailable
+            }) else {
+                reportFailure("No eligible Terminal text is available. You can still run a test in Transforms.")
+                return
+            }
+            vm.select(row.id)
+            vm.pasteWithTransform(rowID: row.id, transform: BuiltinTransform.terminalLayout.id)
+        }
+    }
+
+    func reviewTransform(_ choice: Transform, row: HistoryRow, input: String, options: TransformOptions) async -> ReviewChoice {
+        guard activeSheet == nil, !session.isLocked, !Task.isCancelled,
+              let revision = row.revision, row.isAvailable, !row.isProtected, let query = historyQuery else { return .cancel }
+        // Reserve a content surface synchronously. Closing the popover while the row is
+        // being checked must not stop detection between validation and presentation.
+        let review = TransformReviewWindow()
+        transformReview = review
+        activeSheet = review.window
+        defer {
+            if transformReview === review {
+                transformReview = nil
+                activeSheet = nil
+            }
+            recordingDetectorDidClose()
+        }
+        let current = accessTicket()
+        attemptStartRecordingDetector()
+        guard transformReview === review, current(),
+              !recording.isMasked(settings) || panelVM?.isRevealed(row.id) == true else { return .cancel }
+        guard let historyRevision else { return .cancel }
+        let version = historyRevision.current
+        guard let live = try? await query.deliveryRow(for: row.id),
+              live.revision == revision, live.isAvailable, !live.isProtected, live.isLive(at: Date()),
+              current(), historyRevision.current == version, transformReview === review else { return .cancel }
+        attemptStartRecordingDetector()
+        guard transformReview === review, current(), live.isLive(at: Date()), historyRevision.current == version,
+              !recording.isMasked(settings) || panelVM?.isRevealed(row.id) == true else { return .cancel }
+        let observation = Task { [weak self, weak review] in
+            // Never wait on a database read before hiding a revoked or expired preview.
+            while !Task.isCancelled {
+                guard let self, let review, self.transformReview === review else { return }
+                let now = Date()
+                guard current(), live.isLive(at: now), !self.session.isLocked,
+                      historyRevision.current == version,
+                      !self.recording.isMasked(self.settings) || self.panelVM?.isRevealed(row.id) == true
+                else { review.finish(.cancel); return }
+                let remaining = live.pinned ? 1 : live.expiresAt?.timeIntervalSince(now) ?? 1
+                do { try await Task.sleep(for: .seconds(max(0.001, min(0.10, remaining)))) }
+                catch { return }
+            }
+        }
+        let result = await review.present(transform: choice, original: input, options: options,
+                                          parent: panel?.isVisible == true ? panel : nil, isCurrent: {
+            current() && live.isLive(at: Date()) && historyRevision.current == version
+        })
+        observation.cancel()
+        return current() && row.isLive(at: Date()) ? result : .cancel
+    }
+}
+
+enum ReviewChoice: Sendable {
+    case use(String, TransformOptions)
+    case replace(String)
+    case cancel
+}
+
+@MainActor
+final class TransformReviewWindow {
+    let window = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 580, height: 455),
+                         styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+    private var completion: CheckedContinuation<ReviewChoice, Never>?
+
+    func present(transform: Transform, original: String, options: TransformOptions, parent: NSWindow?,
+                 isCurrent: @MainActor () -> Bool) async -> ReviewChoice {
+        await withTaskCancellationHandler {
+            await withCheckedContinuation { continuation in
+                completion = continuation
+                guard !Task.isCancelled, isCurrent() else { finish(.cancel); return }
+                window.isReleasedWhenClosed = false
+                window.title = "Transform"
+                window.contentViewController = NSHostingController(rootView: TransformPreviewPane(
+                    original: original, transform: transform, options: options,
+                    onUse: { [weak self] text, opts in self?.finish(.use(text, opts)) },
+                    onReplace: { [weak self] text in self?.finish(.replace(text)) },
+                    onCancel: { [weak self] in self?.finish(.cancel) }
+                ))
+                guard isCurrent() else { finish(.cancel); return }
+                ScreenCaptureExclusion.apply(to: window)
+                if let parent { parent.beginSheet(window) { [weak self] _ in
+                    Task { @MainActor in self?.finish(.cancel) }
+                } } else {
+                    window.center()
+                    window.makeKeyAndOrderFront(nil)
+                }
+            }
+        } onCancel: {
+            Task { @MainActor [weak self] in self?.finish(.cancel) }
+        }
+    }
+
+    func finish(_ decision: ReviewChoice) {
+        guard let pending = completion else { return }
+        completion = nil
+        if let parent = window.sheetParent { parent.endSheet(window) }
+        window.orderOut(nil)
+        window.contentViewController = nil
+        pending.resume(returning: decision)
+    }
+}
+#endif

@@ -45,6 +45,29 @@ final class LogsViewModelTests: XCTestCase {
                  source: .notice, kind: kind, action: action, noticeID: noticeID, message: message)
     }
 
+    func testActivityExportRespectsFiltersAndDropsFreeTextAndIDs() throws {
+        let sentinel = "Never include this example label"
+        let notice = noticeEntry(kind: .watchedFolderAccessLost, noticeID: "private-name",
+                                 action: .grantFolderAccess, level: .warning, message: sentinel)
+        let other = appEntry(category: "not-an-enumerated-category", message: sentinel)
+        let entries = [notice, other]
+        let bytes = try LogsViewModel.activityExport(
+            from: entries, level: .warning, source: .notice, search: "example"
+        )
+        let objects = try XCTUnwrap(JSONSerialization.jsonObject(with: bytes) as? [[String: String]])
+        XCTAssertEqual(objects.count, 1)
+        XCTAssertEqual(objects.first?["source"], "notice")
+        XCTAssertEqual(objects.first?["category"], "notice")
+        let all = try LogsViewModel.activityExport(from: entries, level: nil, source: nil, search: "")
+        let output = String(decoding: all, as: UTF8.self)
+        for excluded in [sentinel, "private-name", "not-an-enumerated-category",
+                         notice.id.uuidString, other.id.uuidString] {
+            XCTAssertFalse(output.contains(excluded))
+        }
+        let empty = try LogsViewModel.activityExport(from: entries, level: nil, source: nil, search: "missing value")
+        XCTAssertEqual(try JSONSerialization.jsonObject(with: empty) as? [[String: String]], [])
+    }
+
     private struct StubLogReading: LogReading {
         var entries: [LogEntry] = []
         func recent(limit: Int, source: LogSource?, minLevel: LogLevel?) async -> [LogEntry] { entries }
@@ -361,16 +384,19 @@ final class LogsViewModelTests: XCTestCase {
                                      noticeID: folderNoticeID(folderID()), level: .warning,
                                      message: "Watched folder Desktop access lost", at: 1))
         let vm = makeVM(store: log)
+        vm.load()
+        await vm.loadTask?.value
         let data = await vm.exportData()
         let blob = String(decoding: data, as: UTF8.self)
         XCTAssertFalse(blob.isEmpty)
         XCTAssertFalse(blob.contains(secret), "the export must never contain a secret/content")
-        XCTAssertTrue(blob.contains("Copied 40 bytes from VS Code · credential"), "metadata line is present")
-
-        let decoder = JSONDecoder()
-        decoder.dateDecodingStrategy = .iso8601
-        let decoded = try? decoder.decode([LogEntry].self, from: data)
-        XCTAssertEqual(decoded?.count, 2, "export round-trips back to LogEntry")
+        XCTAssertFalse(blob.contains("VS Code"))
+        XCTAssertFalse(blob.contains("40 bytes"))
+        XCTAssertFalse(blob.contains("Desktop"))
+        let decoded = try JSONDecoder().decode([[String: String]].self, from: data)
+        XCTAssertEqual(decoded.count, 2)
+        XCTAssertEqual(Set(decoded.compactMap { $0["category"] }), ["capture", "notice"])
+        XCTAssertTrue(decoded.allSatisfy { $0["message"] == nil && $0["id"] == nil })
     }
 
     // MARK: - 18. Dispatch forwards the LIVE notice and reloads

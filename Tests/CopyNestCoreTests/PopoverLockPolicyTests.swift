@@ -72,9 +72,9 @@ final class PopoverLockPolicyTests: XCTestCase {
         XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: true, popoverVisible: true, configured: 0), 0)
     }
 
-    func testUnlockedAndVisibleLimitPassesConfiguredThrough() {
+    func testUnlockedAndVisibleLimitHonorsTheMenuCeiling() {
         XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: false, popoverVisible: true, configured: 5), 5)
-        XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: false, popoverVisible: true, configured: 25), 25)
+        XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: false, popoverVisible: true, configured: 25), 15)
         XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: false, popoverVisible: true, configured: 0), 0,
                        "an unlocked, visible popover with the recent list hidden (0) still passes 0 through")
     }
@@ -85,20 +85,13 @@ final class PopoverLockPolicyTests: XCTestCase {
         XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: false, popoverVisible: false, configured: 25), 0)
     }
 
-    // fix-11 D9: the collapse to 0 is not defeated by an absurd configured count -- a huge (or
-    // negative) menuRecentItemCount still yields 0 while locked or invisible, so no oversized fetch
-    // can leak decrypts for a surface nobody can see. When unlocked AND visible the pure predicate
-    // passes a non-negative raw value through unchanged; a negative one is floored to 0 (fix-11
-    // review MINOR 5 -- corrected from an earlier version of this comment that claimed "the SQL
-    // LIMIT layer bounds it": SQLite actually treats a negative LIMIT as UNLIMITED, not zero, so
-    // that claim was false. The real guard against an out-of-range value is the `AppSettings`
-    // decode clamp on `menuRecentItemCount`; this floor is defense in depth on top of it).
+    // A hidden or locked menu loads no rows. A visible menu always enforces the product ceiling.
     func testRecentFetchLimitCollapsesAbsurdConfiguredWhenLockedOrInvisible() {
         XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: true, popoverVisible: true, configured: .max), 0)
         XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: false, popoverVisible: false, configured: .max), 0)
         XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: true, popoverVisible: false, configured: -5), 0)
-        XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: false, popoverVisible: true, configured: .max), .max,
-                       "unlocked+visible passes a non-negative raw value through unchanged")
+        XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: false, popoverVisible: true, configured: .max), 15,
+                       "the visible menu still applies the 15-item upper bound")
         XCTAssertEqual(PopoverLockPolicy.recentFetchLimit(isLocked: false, popoverVisible: true, configured: -5), 0,
                        "unlocked+visible still floors a negative configured value to 0, defense in depth")
     }
@@ -107,7 +100,7 @@ final class PopoverLockPolicyTests: XCTestCase {
     // `configured` by saying "the SQL LIMIT layer bounds it" -- that's false. GRDB/SQLite treats a
     // negative `LIMIT` as UNLIMITED, not zero and not an error, so an unclamped negative reaching
     // `HistoryQuery.recent`'s `LIMIT ?` would fetch (and decrypt) every row. The REAL guard against
-    // that today is `AppSettings`'s decode clamp (`menuRecentItemRange`, 0...25) on
+    // that today is `AppSettings`'s decode clamp (`menuRecentItemRange`, 0...15) on
     // `menuRecentItemCount`, the only production source of `configured`. This defensive floor is
     // belt-and-braces for any future caller that reaches `recentFetchLimit` with a raw value that
     // skipped that clamp.

@@ -93,19 +93,30 @@ final class MenuBarIconStateTests: XCTestCase {
         XCTAssertEqual(badge?.tint, .update)
     }
 
-    // 8. paused is a quick-row label, NOT a badge: paused alone resolves to idle (v1 mock).
-    func testPausedDoesNotChangeIcon() {
+    func testPausedBadgePersistsUntilResume() {
         let state = MenuBarIconState.resolve(
             paused: true, locked: false, capturing: false, syncBusy: false, updateAvailable: false
         )
-        XCTAssertEqual(state, .idle, "paused shows in the quick row, never as an icon badge in v1")
-        XCTAssertNil(state.symbol.badge)
+        XCTAssertEqual(state, .paused)
+        XCTAssertEqual(state.symbol.badge?.symbol, "pause.fill")
+    }
+
+    func testWarningsOutrankRecordingAndMaskingIsIndependent() {
+        func state(recording: Bool, masked: Bool, warning: Bool = false) -> MenuBarIconState {
+            MenuBarIconState.resolve(paused: false, locked: false, capturing: false, syncBusy: false,
+                                     updateAvailable: false, notice: warning ? .permission : nil,
+                                     recording: recording, masked: masked)
+        }
+        XCTAssertEqual(state(recording: false, masked: true), .masked)
+        XCTAssertEqual(state(recording: true, masked: false), .recording)
+        XCTAssertEqual(state(recording: true, masked: true), .recording)
+        XCTAssertEqual(state(recording: true, masked: true, warning: true), .noticePermission)
     }
 
     // 9. The base glyph is stable across every RESTING state, so the icon never "jumps"
     // between them; only the badge changes. `.capturing` is the deliberate exception (test 9b).
     func testSymbolBaseIsStableAcrossRestingStates() {
-        let resting: [MenuBarIconState] = [.idle, .locked, .syncBusy, .updateAvailable,
+        let resting: [MenuBarIconState] = [.idle, .locked, .paused, .recording, .masked, .syncBusy, .updateAvailable,
                                            .noticeAdvisory, .noticePermission]
         for state in resting {
             XCTAssertEqual(state.symbol.base, "doc.on.clipboard", "\(state) must keep the clipboard base")

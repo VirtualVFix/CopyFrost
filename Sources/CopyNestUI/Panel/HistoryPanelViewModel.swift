@@ -26,11 +26,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     private var reloadID = UUID()
     private var deliveryID = UUID()
     public var beginDelivery: (@MainActor () -> PasteCoordinator.Intent?)?
-    public private(set) var deliveryApproval: (id: UUID, isProtected: Bool, intent: PasteCoordinator.Intent?)?
+    public private(set) var deliveryApproval: (
+        id: UUID, isProtected: Bool, intent: PasteCoordinator.Intent?, revision: UUID?, colorFormat: TransformColorFormat?
+    )?
 
     // The delegate must validate this decision again after awaiting storage.
-    private func authorize(_ row: HistoryRow, intent: PasteCoordinator.Intent?, action: () -> Void) {
-        deliveryApproval = (row.id, row.isProtected, intent)
+    private func authorize(_ row: HistoryRow, intent: PasteCoordinator.Intent?,
+                           colorFormat: TransformColorFormat? = nil, action: () -> Void) {
+        deliveryApproval = (row.id, row.isProtected, intent, row.revision, colorFormat)
         defer { deliveryApproval = nil }
         action()
     }
@@ -47,8 +50,33 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     private var displayedPage: PageKey? = PageKey("", .all)
     private var firstPage: HistoryPage?
+    private var displayedSnapshot: Data?
+    private var matchedProxyCount = 0
     private var matchedCounts: [PrimaryType: Int] = [:]
     private var allRows: [HistoryRow] { firstPage?.rows ?? [] }
+
+    @Published public var isRecordingDetected = false {
+        didSet { if isRecordingDetected != oldValue { conceal() } }
+    }
+    @Published public private(set) var menuRevealedRow: HistoryRow?
+    @Published private var revealedID: UUID?
+    private var coveredRow: HistoryRow?
+    private var revealGrant = false
+    private var revealedRevision: UUID?
+    private var menuTarget: UUID?
+    private var revealExpiry: Task<Void, Never>?
+    var correctionTask: Task<Void, Never>?
+    public var onMoveRow: (@MainActor (UUID, UUID, [UUID]) -> Void)?
+    public var onShowInFinder: (@MainActor (UUID, UUID) -> Void)?
+    public var onRelinkProxy: (@MainActor (UUID, UUID) -> Void)?
+    public var onProtectRow: (@MainActor (UUID, UUID) -> Void)?
+    public var onRequestSecretCorrection: (@MainActor (UUID, UUID) -> Void)?
+    private var mediaGeneration = UUID()
+    public var mediaThumbnail: (@MainActor (HistoryRow) async -> NSImage?)? {
+        didSet { mediaGeneration = UUID() }
+    }
+    public var onMoveOutOfSecrets: (@MainActor (UUID, UUID) -> Void)?
+    public var onEditItem: (@MainActor (UUID, UUID) -> Void)?
 
     @Published public var searchText: String = ""
     @Published public var activeFilter: CategoryFilter = .all
@@ -73,6 +101,10 @@ public final class HistoryPanelViewModel: ObservableObject {
             // click on the already-selected row) so they don't close an open peek or
             // restart an in-flight detail load.
             guard oldValue != selectedID else { return }
+            conceal()
+            correctionTask?.cancel()
+            openURLTask?.cancel()
+            pasteGateTask?.cancel()
             // Arrowing or clicking away closes a peek: Space is an explicit reveal each
             // time (the decided UX). One seam covers every selection writer.
             peekedID = nil
@@ -91,6 +123,10 @@ public final class HistoryPanelViewModel: ObservableObject {
         didSet {
             guard isMaskedForRecording != oldValue else { return }
             invalidateContent()
+            if isMaskedForRecording {
+                activeFilter = .all
+                if !searchText.isEmpty { searchText = "" }
+            }
             if !isPanelHidden && !isLocked {
                 let current = generation
                 Task { [weak self] in
@@ -112,10 +148,27 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// ui-18: a click on a banner's body opens the menu-bar popover focused on that notice WITHOUT
     /// changing its state. AppDelegate maps this to `noteOpened` + `openPopover(focusing:)`.
     public var onNoticeOpen: ((UserNotice) -> Void)?
-    /// The transforms the row menu offers (built-ins + enabled user scripts), handed in by the
-    /// app from the TransformStore. Set once at init and read at menu-build time; not @Published
-    /// because it never changes during a session (a future live-reload would add that).
-    public private(set) var availableTransforms: [Transform] = []
+    @Published public private(set) var availableTransforms: [Transform] = []
+
+    private static func eligibleTransforms(_ transforms: [Transform]) -> [Transform] {
+        let groups = Dictionary(grouping: transforms, by: \.id)
+        return transforms.filter { transform in
+            if case .userScript = transform { return false }
+            return groups[transform.id]?.count == 1
+        }
+    }
+
+    public func setAvailableTransforms(_ transforms: [Transform]) {
+        let next = Self.eligibleTransforms(transforms)
+        guard next != availableTransforms else { return }
+        if let id = lastTransformID,
+           !next.contains(where: { $0.id == id && availableTransforms.contains($0) }) {
+            lastTransformID = nil
+        }
+        deliveryID = UUID()
+        availableTransforms = next
+    }
+
     /// The most-recently-applied transform this session, for the ⌥⌘↩ "paste with last transform"
     /// hotkey. In-memory only (no persisted "last transform" in v1; see Non-goals). Cleared by
     /// the lock wipe like any session state.
@@ -130,11 +183,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     @Published public private(set) var isPanelHidden: Bool = false
     @Published public var settings: AppSettings {
         didSet {
-            if settings.requireTouchIDForCredentials != oldValue.requireTouchIDForCredentials {
+            if settings.idleLockSeconds != oldValue.idleLockSeconds { updateIdleLock() }
+            if settings.requireTouchIDForCredentials != oldValue.requireTouchIDForCredentials ||
+                settings.credentialRevealPolicy != oldValue.credentialRevealPolicy {
+                revealGrant = false
+                conceal()
+                correctionTask?.cancel()
                 deliveryID = UUID()
-                revealTask?.cancel()
                 pasteGateTask?.cancel()
-                revealedContent = [:]
             }
             // Live-apply the quick-strip toggle: flipping it (popover or Settings) snaps
             // the OPEN panel to/from the strip in place; the app's $displayMode sub then
@@ -147,7 +203,8 @@ public final class HistoryPanelViewModel: ObservableObject {
             // surface, and the detail follows. Guarded on a real change so the
             // update(settings:) push the app does on every settings write is a no-op
             // unless the flag actually flipped.
-            if settings.previewPaneEnabled != oldValue.previewPaneEnabled {
+            if settings.previewPaneEnabled != oldValue.previewPaneEnabled ||
+                settings.peekOnClick != oldValue.peekOnClick || settings.pasteOnSelect != oldValue.pasteOnSelect {
                 peekedID = nil
                 refreshDetailForSelection()
             }
@@ -189,6 +246,8 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// The pending idle auto-lock, armed on hide, cancelled on open. Same
     /// release-cancels mechanism as expiryReloadHandle, same injected scheduler.
     private var idleLockHandle: AnyCancellable?
+    private var menuVisible = false
+    private var idleSchedule = UUID()
     private let onClose: () -> Void
     /// Propagates a popover edit back to the app's single source of truth (persist +
     /// fan out). Defaulted to a no-op so tests can build a view model without it.
@@ -284,7 +343,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         self.onSetTTL = onSetTTL
         self.onMoveToSecure = onMoveToSecure
         self.urlOpener = urlOpener
-        self.availableTransforms = availableTransforms
+        self.availableTransforms = Self.eligibleTransforms(availableTransforms)
         self.onUnlock = onUnlock
         self.onIdleLock = onIdleLock
         // Use the values the publishers deliver, never self.searchText / self.activeFilter.
@@ -320,11 +379,12 @@ public final class HistoryPanelViewModel: ObservableObject {
         requestPaste(id: id, asPlainText: asPlainText, transform: transform)
     }
 
-    /// Paste the row at a zero-based position in the visible list (the quick-number
-    /// keys). Out-of-range indices are ignored, so ⌘5 with four rows does nothing.
+    /// Numbers belong to the unfiltered order. A filtered-out slot has no target.
     public func pasteRow(at index: Int, asPlainText: Bool) {
-        guard rows.indices.contains(index) else { return }
-        requestPaste(id: rows[index].id, asPlainText: asPlainText)
+        guard (0..<9).contains(index) else { return }
+        if let row = rows.first(where: { $0.quickNumber == index + 1 }) {
+            requestPaste(id: row.id, asPlainText: asPlainText)
+        }
     }
 
     /// Paste a specific row by id (the inline Paste button). Routes through the same
@@ -333,14 +393,11 @@ public final class HistoryPanelViewModel: ObservableObject {
         requestPaste(id: id, asPlainText: asPlainText)
     }
 
-    /// THE paste chokepoint: ↩, ⌥↩, ⌘1-9, bare digits, the inline button, the strip
-    /// cell, and paste-on-select all funnel here (they already converge on the three
-    /// paste* methods; those now call this). A secret-shaped row with the credential
-    /// gate on must pass auth before onPaste fires; a row revealed this session is
-    /// pre-authed (revealedContent[id] is the proof of a seconds-old grant). Closes
-    /// the infra-02 deferral of Touch-ID-gated credential paste.
+    /// Every History and strip paste goes through the same revision-bound approval.
     private func requestPaste(id: UUID, asPlainText: Bool, transform: TransformID? = nil) {
-        guard let row = rows.first(where: { $0.id == id }), (!asPlainText && transform == nil) || row.hasPlainText else { return }
+        guard let row = rows.first(where: { $0.id == id }), (!asPlainText && transform == nil) || row.hasPlainText,
+              transform == nil || (!row.isProxy && (!isMaskedForRecording || isRevealed(id)))
+        else { return }
         deliverGated(id: id, reason: "paste a stored credential") { [weak self] in
             self?.onPaste(id, asPlainText, transform)
         }
@@ -366,17 +423,31 @@ public final class HistoryPanelViewModel: ObservableObject {
         requestPaste(id: rowID, asPlainText: false, transform: transform)
     }
 
+    /// Open the normal transform review with one proposed format, without changing preferences.
+    func reviewColor(_ format: TransformColorFormat, id: UUID, revision: UUID) {
+        let transform = BuiltinTransform.colorFormat.id
+        guard !isLocked, !isPanelHidden, !isMaskedForRecording, selectedID == id, canActOnRow(id),
+              let row = rows.first(where: { $0.id == id }), row.revision == revision,
+              row.primaryType == .color, row.canTransformText, row.isAvailable,
+              availableTransforms.contains(where: { $0.id == transform }) else { return }
+        lastTransformID = transform
+        deliverGated(id: id, reason: "review a color", colorFormat: format) { [weak self] in
+            self?.onPaste(id, false, transform)
+        }
+    }
+
     /// The one content-delivery gate (feature-05's requestPaste, generalized for ui-07's
     /// copy). Non-secret rows, gate-off, and already-revealed rows deliver synchronously,
     /// byte-identical to the pre-refactor paste behavior. pasteGateTask is shared by
     /// paste and copy on purpose: one auth prompt in flight at a time.
-    private func deliverGated(id: UUID, reason: String, deliver: @escaping @MainActor () -> Void) {
-        guard canActOnRow(id), let row = rows.first(where: { $0.id == id }), !row.unreadable else { return }
+    private func deliverGated(id: UUID, reason: String, colorFormat: TransformColorFormat? = nil,
+                              deliver: @escaping @MainActor () -> Void) {
+        guard canActOnRow(id), let row = rows.first(where: { $0.id == id }), row.isAvailable else { return }
         let intent = beginDelivery?()
         deliveryID = UUID()
         pasteGateTask?.cancel()
-        guard settings.requireTouchIDForCredentials, row.isProtected, revealedContent[id] == nil else {
-            authorize(row, intent: intent, action: deliver)
+        guard settings.requireTouchIDForCredentials, row.isProtected, !isRevealed(id) || row.revision != revealedRevision else {
+            authorize(row, intent: intent, colorFormat: colorFormat, action: deliver)
             return
         }
         let current = generation
@@ -385,7 +456,7 @@ public final class HistoryPanelViewModel: ObservableObject {
                   await self.authenticate(reason: reason),
                   !Task.isCancelled, self.generation == current, !self.isLocked,
                   let live = try? await self.query.deliveryRow(for: id, now: self.now()),
-                  !Task.isCancelled, self.generation == current, live.isLive(at: self.now()),
+                  !Task.isCancelled, self.generation == current, live.isLive(at: self.now()), live.isAvailable, live.revision == row.revision,
                   live.isProtected, self.canActOnRow(id), self.rows.contains(where: { $0.id == id && $0.isProtected })
             else { return }
             self.authorize(live, intent: intent, action: deliver)
@@ -393,7 +464,10 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     /// The popover only needs current authorization metadata. A hidden panel keeps no preview rows.
-    public func pasteFromPopover(id: UUID, intent selection: PasteCoordinator.Intent? = nil) async {
+    public func pasteFromPopover(
+        id: UUID, intent selection: PasteCoordinator.Intent? = nil,
+        asPlainText: Bool = false, transform: TransformID? = nil, expectedRevision: UUID? = nil
+    ) async {
         guard !Task.isCancelled, !isLocked else { return }
         let intent = selection ?? beginDelivery?()
         pasteGateTask?.cancel()
@@ -401,14 +475,23 @@ public final class HistoryPanelViewModel: ObservableObject {
         deliveryID = token
         let current = generation
         guard let live = try? await query.deliveryRow(for: id, now: now()),
-              !Task.isCancelled, current == generation, deliveryID == token, live.isLive(at: now()) else { return }
-        if live.isProtected && settings.requireTouchIDForCredentials && revealedContent[id] == nil {
+              expectedRevision == nil || live.revision == expectedRevision,
+              !Task.isCancelled, current == generation, deliveryID == token, live.isAvailable, live.isLive(at: now()) else { return }
+        if asPlainText || transform != nil {
+            guard live.hasPlainText, !live.isProxy,
+                  !isMaskedForRecording || (isRevealed(id) && live.revision == revealedRevision) else { return }
+        }
+        if let transform {
+            guard !live.isProtected, availableTransforms.contains(where: { $0.id == transform }) else { return }
+        }
+        if live.isProtected && settings.requireTouchIDForCredentials && (!isRevealed(id) || live.revision != revealedRevision) {
             guard await authenticate(reason: "paste a stored credential"),
                   !Task.isCancelled, current == generation, deliveryID == token,
                   let checked = try? await query.deliveryRow(for: id, now: now()), checked == live else { return }
         }
         guard !Task.isCancelled, current == generation, deliveryID == token, !isLocked, live.isLive(at: now()) else { return }
-        authorize(live, intent: intent) { onPaste(id, false, nil) }
+        if let transform { lastTransformID = transform }
+        authorize(live, intent: intent) { onPaste(id, asPlainText, transform) }
     }
 
     public func markNeverOpened() {
@@ -432,6 +515,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// too, so either reopen entry point alone is enough (a test, or a future caller, may drive
     /// only one of the two).
     public func requestOpen() {
+        idleLockHandle = nil
         displayMode = isLocked ? .full : openModeForCurrentSettings()
         isPanelHidden = false
     }
@@ -443,17 +527,19 @@ public final class HistoryPanelViewModel: ObservableObject {
     public func setLocked(_ locked: Bool) {
         isLocked = locked
         guard locked else { return }
+        revealGrant = false
         idleLockHandle = nil          // already locked; nothing left for the timer to wipe
         wipeInMemoryPlaintext()
     }
 
     private func cancelContentWork() {
         generation = UUID()
+        conceal()
+        correctionTask?.cancel()
         reloadID = UUID()
         clearDetail()
         searchTask?.cancel()
         displayedPage = nil
-        revealTask?.cancel()
         openURLTask?.cancel()
         pasteGateTask?.cancel()
         imageThumbnailCache.removeAllObjects()
@@ -462,10 +548,11 @@ public final class HistoryPanelViewModel: ObservableObject {
     public func invalidateContent() {
         cancelContentWork()
         expiryReloadHandle = nil
-        revealedContent = [:]
         peekedID = nil
         firstPage = nil
+        displayedSnapshot = nil
         matchedCounts = [:]
+        matchedProxyCount = 0
         rows = []
         selectedID = nil
         loadState = .loading
@@ -535,45 +622,107 @@ public final class HistoryPanelViewModel: ObservableObject {
         }
     }
 
-    /// The eye / ⌘R. Hide is instant and unprompted (re-concealing needs no proof).
-    /// Reveal: only for a masked-shape row, gated by requireTouchIDForCredentials
-    /// (default on; off means the explicit eye click is the consent), then the ONE
-    /// sanctioned bypass read. Auth strictly precedes the decrypt: on a failed or
-    /// cancelled gate the query is never reached.
-    public func toggleReveal(rowID: UUID?) {
-        guard !isLocked, !isPanelHidden, !isMaskedForRecording, let id = rowID else { return }
-        if revealedContent[id] != nil {
-            revealedContent[id] = nil
-            select(id)                // focus follows the row being re-masked (fix-09 follow-up)
-            return
-        }
-        guard let row = row(for: id), row.isProtected, row.isLive(at: now())
-        else { return }               // non-secret rows have nothing to reveal
-        // Focus follows the eye press at once (not after auth), so the row highlights while the
-        // auth sheet is up. View state only: the selection's detail loads through the masked
-        // Core gate, so selecting a secret never decrypts anything.
-        select(id)
+    public func isRevealed(_ id: UUID) -> Bool {
+        guard !isLocked, revealedID == id else { return false }
+        let visible = menuRevealedRow ?? (isPanelHidden ? nil : row(for: id))
+        return visible?.id == id && visible?.revision == revealedRevision && visible?.isLive(at: now()) == true
+    }
+
+    private func conceal() {
+        if revealedID != nil || isMaskedForRecording { mediaGeneration = UUID() }
         revealTask?.cancel()
-        let current = generation
+        revealExpiry?.cancel()
+        menuTarget = nil
+        menuRevealedRow = nil
+        revealedContent = [:]
+        revealedID = nil
+        revealedRevision = nil
+        if let coveredRow, let index = rows.firstIndex(where: { $0.id == coveredRow.id && $0.revision == coveredRow.revision }) {
+            rows[index] = coveredRow
+        }
+        coveredRow = nil
+        if isMaskedForRecording {
+            clearDetail()
+            imageThumbnailCache.removeAllObjects()
+        }
+    }
+
+    public func clearMenuReveal() {
+        if menuTarget != nil { conceal() }
+    }
+
+    public func toggleMenuReveal(rowID: UUID, expectedRevision: UUID? = nil) {
+        guard !isLocked else { return }
+        let hide = menuTarget == rowID && isRevealed(rowID)
+        conceal()
+        guard !hide else { return }
+        menuTarget = rowID
         revealTask = Task { [weak self] in
-            guard let self, !Task.isCancelled, self.generation == current else { return }
-            if self.settings.requireTouchIDForCredentials {
-                guard await self.authenticate(reason: "reveal a stored credential")
-                else { return }       // fail closed; revealedContent stays empty
+            guard let self, !Task.isCancelled,
+                  let row = try? await self.query.deliveryRow(for: rowID, now: self.now()),
+                  expectedRevision == nil || row.revision == expectedRevision,
+                  !Task.isCancelled, self.menuTarget == rowID else { return }
+            await self.reveal(row, menu: true)
+        }
+    }
+
+    public func toggleReveal(rowID: UUID?) {
+        guard let id = rowID, canActOnRow(id), let row = row(for: id), row.isAvailable,
+              row.isProtected || isMaskedForRecording else { return }
+        let hide = isRevealed(id)
+        select(id)
+        conceal()
+        guard !hide else { return }
+        revealTask = Task { [weak self] in await self?.reveal(row, menu: false) }
+    }
+
+    private func reveal(_ row: HistoryRow, menu: Bool) async {
+        let id = row.id
+        let current = generation
+        func valid() -> Bool {
+            !Task.isCancelled && !isLocked && generation == current && row.isLive(at: now()) &&
+                (menu ? menuTarget == id : selectedID == id && canActOnRow(id))
+        }
+        guard valid(), row.isAvailable, row.isProtected || isMaskedForRecording,
+              let revision = row.revision else { return }
+        let needsAuth = row.isProtected && settings.requireTouchIDForCredentials &&
+            (settings.credentialRevealPolicy == .everyTime || !revealGrant)
+        if needsAuth {
+            guard await authenticate(reason: "reveal a stored credential"), valid() else { return }
+        }
+        guard let visible = try? await query.previewRow(for: id, revision: revision, now: now()),
+              valid(), visible.isAvailable else { return }
+        var revealed: String?
+        if row.isProtected {
+            guard row.hasPlainText,
+                  let text = try? await revealBypass.revealContentBypassingMask(for: id, revision: revision, now: now()),
+                  !text.isEmpty, valid() else { return }
+            revealed = text
+        }
+        guard let live = try? await query.deliveryRow(for: id, now: now()),
+              valid(), live.revision == revision, live.isAvailable else { return }
+        if needsAuth && settings.credentialRevealPolicy == .onceUntilLock { revealGrant = true }
+        if let revealed {
+            revealedContent = [id: revealed]
+            appLog?.info("security", "Revealed a credential")
+        }
+        revealedRevision = revision
+        revealedID = id
+        if menu {
+            menuRevealedRow = visible
+            if !live.pinned, let deadline = live.expiresAt {
+                revealExpiry = Task { [weak self] in
+                    while let instant = self?.now(), instant <= deadline {
+                        do { try await Task.sleep(for: .seconds(min(86400, deadline.timeIntervalSince(instant) + 0.05))) }
+                        catch { return }
+                    }
+                    if !Task.isCancelled { self?.clearMenuReveal() }
+                }
             }
-            guard !Task.isCancelled, current == self.generation,
-                  let text = try? await self.revealBypass.revealContentBypassingMask(for: id, now: self.now()),
-                  !text.isEmpty, !Task.isCancelled, current == self.generation,
-                  let live = try? await self.query.deliveryRow(for: id, now: self.now()),
-                  !Task.isCancelled, current == self.generation, !self.isLocked, !self.isMaskedForRecording,
-                  !self.isPanelHidden, live.isProtected, live.isLive(at: self.now()), self.row(for: id) != nil
-            else { return }
-            // fix-09 #4: one secret revealed at a time -- an overwrite, not an additive insert,
-            // so revealing a second secret re-masks whatever was showing before it.
-            self.revealedContent = [id: text]
-            // Metadata-only security line (feature-16): the sanctioned reveal happened. No content,
-            // no row id, no length - the fact of the reveal is the whole record.
-            self.appLog?.info("security", "Revealed a credential")
+        } else if isMaskedForRecording, let index = rows.firstIndex(where: { $0.id == id }) {
+            coveredRow = rows[index]
+            rows[index] = visible
+            if settings.previewPaneEnabled || peekedID == id { loadDetail(for: id) }
         }
     }
 
@@ -583,10 +732,78 @@ public final class HistoryPanelViewModel: ObservableObject {
         displayMode = .full
     }
 
-    /// The first ≤ 9 rows, one per quick-number key, shown as the strip's cells. Pure
-    /// slice of `rows`; the strip decides nothing from `row.preview`, only the index.
-    public var stripRows: [HistoryRow] {
-        Array(rows.prefix(QuickStripView.cellCount))
+    public var stripRows: [HistoryRow] { rows }
+
+    public func moveRow(id: UUID, to: UUID) {
+        guard !isMaskedForRecording, id != to, canActOnRow(id), canActOnRow(to) else { return }
+        conceal()
+        peekedID = nil
+        select(id)
+        onMoveRow?(id, to, rows.map(\.id))
+    }
+
+    public func clickRow(id: UUID) {
+        guard canActOnRow(id) else { return }
+        if tapAction() == .paste {
+            pasteRow(id: id, asPlainText: false)
+            return
+        }
+        select(id)
+        if settings.peekOnClick && !settings.previewPaneEnabled && !settings.pasteOnSelect &&
+            displayMode == .full && row(for: id)?.isAvailable == true { togglePeek() }
+    }
+
+    private func actionable(_ id: UUID) -> HistoryRow? {
+        guard canActOnRow(id), let row = row(for: id), !row.unreadable,
+              (!row.isProtected && !isMaskedForRecording) || isRevealed(id) else { return nil }
+        return row
+    }
+
+    public func showInFinder(rowID: UUID) {
+        guard let row = actionable(rowID), row.isAvailable, !row.isProtected,
+              row.isProxy || [.file, .image, .video, .music].contains(row.primaryType),
+              let revision = row.revision else { return }
+        select(rowID)
+        onShowInFinder?(rowID, revision)
+    }
+
+    public func relinkProxy(rowID: UUID) {
+        guard let row = actionable(rowID), row.isProxy, !row.isProtected,
+              let revision = row.revision else { return }
+        select(rowID)
+        onRelinkProxy?(rowID, revision)
+    }
+
+    public func editItem(rowID: UUID) {
+        guard let row = actionable(rowID), row.isAvailable, let revision = row.revision,
+              row.hasPlainText || row.primaryType == .file else { return }
+        select(rowID)
+        onEditItem?(rowID, revision)
+    }
+
+    public func moveOutOfSecrets(rowID: UUID) {
+        guard canActOnRow(rowID), let row = row(for: rowID), row.isProtected, row.isAvailable,
+              !isMaskedForRecording || isRevealed(rowID), let revision = row.revision else { return }
+        if let onRequestSecretCorrection {
+            select(rowID)
+            revealTask?.cancel()
+            correctionTask?.cancel()
+            onRequestSecretCorrection(rowID, revision)
+            return
+        }
+        guard row.secretOrigin == .manual, onMoveOutOfSecrets != nil else { return }
+        select(rowID)
+        conceal()
+        correctionTask?.cancel()
+        let current = generation
+        correctionTask = Task { [weak self] in
+            guard let self, !Task.isCancelled, await self.authenticate(reason: "move an item out of Secrets"),
+                  !Task.isCancelled, self.generation == current,
+                  let live = try? await self.query.deliveryRow(for: rowID, now: self.now()),
+                  !Task.isCancelled, live.revision == revision, self.generation == current,
+                  self.selectedID == rowID, self.canActOnRow(rowID) else { return }
+            self.onMoveOutOfSecrets?(rowID, revision)
+        }
     }
 
     /// Toggle a row's pinned state. We pass only the id; the app reads the row's
@@ -612,31 +829,24 @@ public final class HistoryPanelViewModel: ObservableObject {
         onSetTTL(rowID, choice.interval)
     }
 
-    /// "Move to Secure": escalate a row to the Secrets category in place (feature-14). One-way, so a
-    /// no-op on a row that is already `.credential`; also a no-op when locked or when the id is gone.
-    /// The app owns the store write, the search-index drop, and the reload (which re-fetches the row
-    /// masked). Clearing `revealedContent[rowID]` here re-masks a row
-    /// the user had revealed at once, rather than waiting for the next hide/lock. When the row's detail
-    /// is the one on screen (pane selection or an open peek), drop it at once too: the detail follows
-    /// `selectedID`, which does not change on an in-place escalation, so the cached plaintext body
-    /// would otherwise keep rendering until the selection moved. The post-reload re-derive then loads
-    /// the now-masked detail (see `reloadClearedOpenDetail`).
+    /// Hand off the displayed revision before changing filters. The old plaintext
+    /// must not be available to a refilter while the manager performs the write.
     public func moveToSecure(rowID: UUID) {
-        guard !isLocked,
-              let row = row(for: rowID),
-              row.primaryType != .credential
+        guard canActOnRow(rowID), !isMaskedForRecording || isRevealed(rowID),
+              let row = row(for: rowID), row.isAvailable, row.primaryType != .credential
         else { return }
         cancelContentWork()
-        revealedContent[rowID] = nil
-        // ui-17 filter-follow: keep the just-secured row on screen. Past the guard, so only a real
-        // escalation moves the filter. From a specific non-Secrets category the reload would re-file
-        // the row under Secrets and the current filter would hide it, so switch to the Secrets pill;
-        // from All (still visible) or Secrets (where it lands) leave the filter alone. A pure
-        // view-state change: it only re-selects which rows show, never reveals masked content.
+        if let onProtectRow, let revision = row.revision {
+            onProtectRow(rowID, revision)
+        } else {
+            onMoveToSecure(rowID)
+        }
+        firstPage = nil
+        displayedSnapshot = nil
+        rows.removeAll { $0.id == rowID }
         if activeFilter != .all && activeFilter != .credential {
             activeFilter = .credential
         }
-        onMoveToSecure(rowID)
     }
 
     /// "Never capture from X": the menu click is the consent (user-initiated, reversible
@@ -644,7 +854,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// persists, and reaches the live CaptureCoordinator via update(settings:), all
     /// existing plumbing. Blocks FUTURE captures only; rows already stored stay.
     public func neverCaptureFrom(rowID: UUID) {
-        guard !isLocked,
+        guard canActOnRow(rowID), !isMaskedForRecording || isRevealed(rowID),
               let bundleID = row(for: rowID)?.sourceBundleID
         else { return }
         var updated = settings
@@ -656,7 +866,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// pane off -> select and open the peek. Idempotent, unlike Space's toggle: invoking
     /// it on an already-peeked row keeps the peek open.
     public func showDetails(rowID: UUID) {
-        guard !isLocked, row(for: rowID) != nil else { return }
+        guard canActOnRow(rowID) else { return }
         select(rowID)
         if !settings.previewPaneEnabled, peekedID != rowID {
             peekedID = rowID
@@ -670,16 +880,16 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// clipboard string must never fire arbitrary URL-scheme handlers. Opens, then
     /// closes the panel (the browser takes focus anyway). The URL is never logged.
     public func openLinkRow(id: UUID) {
-        guard !isLocked, !isPanelHidden, !isMaskedForRecording,
-              let row = row(for: id), row.isLive(at: now()),
+        guard canActOnRow(id), !isMaskedForRecording,
+              let row = row(for: id), row.isAvailable,
               row.primaryType == .link, !row.isProtected
         else { return }
         openURLTask?.cancel()
         openURLTask = Task { [weak self] in
             guard let self else { return }
-            guard let detail = try? await self.query.fullPreview(for: id, now: self.now()),
+            guard let detail = try? await self.query.fullPreview(for: id, revision: row.revision, now: self.now()),
                   case .text(let text) = detail.body,
-                  !Task.isCancelled, !self.isLocked, row.isLive(at: self.now()),
+                  !Task.isCancelled, self.canActOnRow(id), self.row(for: id)?.revision == row.revision,
                   let url = Self.openableURL(from: text)
             else { return }
             self.urlOpener(url)
@@ -711,16 +921,16 @@ public final class HistoryPanelViewModel: ObservableObject {
         case .neverCaptureFromApp: neverCaptureFrom(rowID: rowID)
         case .showDetails: showDetails(rowID: rowID)
         case .moveToSecure: moveToSecure(rowID: rowID)
+        case .moveOutOfSecrets: moveOutOfSecrets(rowID: rowID)
+        case .showInFinder: showInFinder(rowID: rowID)
+        case .relinkProxy: relinkProxy(rowID: rowID)
+        case .editItem: editItem(rowID: rowID)
         case .delete: delete(rowID: rowID)
         }
     }
 
-    /// What a click on the row BODY should do, given the view settings. Pastes only
-    /// when paste-on-select is on AND the preview pane is off (a body click can't both
-    /// paste and drive a master-detail preview). Otherwise it selects (today's
-    /// behavior). Pure function of `settings`, so it unit-tests without a view.
     public func tapAction() -> RowTapAction {
-        (settings.pasteOnSelect && !settings.previewPaneEnabled) ? .paste : .select
+        settings.pasteOnSelect ? .paste : .select
     }
 
     /// Reflect the outcome of an auto-paste attempt in the one-key-paste hint. `.notPermitted`
@@ -755,6 +965,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     public func togglePeek() {
         guard !settings.previewPaneEnabled else { return }
         if let id = peekedID, id == selectedID {
+            conceal()
             peekedID = nil
             clearDetail()
             return
@@ -795,32 +1006,42 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// `refreshDetailForSelection`. A real reopen clears the flag before `reload()` runs
     /// (`requestOpen`/`onAppear`), so this never blocks the legitimate re-derive (finding 4).
     func loadDetail(for id: UUID) {
-        guard !isPanelHidden, !isLocked, !isMaskedForRecording else { return }
+        guard !isPanelHidden, !isLocked, !isMaskedForRecording || isRevealed(id) else { return }
         clearDetail()
         let current = generation
         detailTask = Task { [weak self] in
-            guard let self, !Task.isCancelled, current == self.generation else { return }
-            let loaded = try? await self.query.fullPreview(for: id, now: self.now())
+            guard let self, !Task.isCancelled, current == self.generation,
+                  let selected = self.row(for: id) else { return }
+            let loaded = try? await self.query.fullPreview(for: id, revision: selected.revision, now: self.now())
             guard !Task.isCancelled, current == self.generation, self.selectedID == id,
-                  let row = self.row(for: id), row.isLive(at: self.now()) else { return }
+                  let row = self.row(for: id), row.revision == selected.revision, row.isLive(at: self.now()),
+                  !self.isMaskedForRecording || self.isRevealed(id) else { return }
             self.detail = loaded
         }
     }
 
-    /// The decoded thumbnail for an image row, or nil. Cached after the first load. Gated
-    /// the same way the previews are: a secret-shaped row, a non-image row, or recording-mask
-    /// mode returns nil and never decrypts; `query.imagePayload` re-checks the expiry + mask
-    /// gates in Core. The decoded bytes are held in memory only.
+    /// Only raw image thumbnails can be cached. External media require fresh access
+    /// and matching policy both before and after the provider runs.
     public func thumbnail(for row: HistoryRow) async -> NSImage? {
         let current = generation
+        let media = mediaGeneration
         func eligible() -> Bool {
-            !Task.isCancelled && generation == current && !isLocked && !isPanelHidden && !isMaskedForRecording
-                && row.primaryType == .image && !row.isProtected && row.isLive(at: now())
-                && self.row(for: row.id) == row
+            !Task.isCancelled && generation == current && mediaGeneration == media &&
+                (displayMode == .strip || settings.showImageThumbnails) && canActOnRow(row.id) && (!isMaskedForRecording || isRevealed(row.id)) &&
+                row.isAvailable && !row.isProtected && rows.contains(row)
         }
-        guard eligible() else { return nil }
+        guard eligible(), [.image, .video, .music, .file].contains(row.primaryType) else { return nil }
+        if row.isProxy || row.hasFileURL || row.primaryType != .image {
+            guard let mediaThumbnail, let revision = row.revision,
+                  let live = try? await query.deliveryRow(for: row.id, now: now()),
+                  live.revision == revision, live.isAvailable, !live.isProtected, eligible(),
+                  let image = await mediaThumbnail(row), eligible(),
+                  let checked = try? await query.deliveryRow(for: row.id, now: now()),
+                  live == checked, eligible() else { return nil }
+            return image
+        }
         if let cached = imageThumbnailCache.object(forKey: row.id as NSUUID) { return cached }
-        guard let data = try? await query.imagePayload(for: row.id, now: now()), eligible(),
+        guard let data = try? await query.imagePayload(for: row.id, revision: row.revision, now: now()), eligible(),
               let thumbData = await Self.makeThumbnailData(from: data, maxPixel: 192), eligible(),
               let thumb = NSImage(data: thumbData) else { return nil }
         imageThumbnailCache.setObject(thumb, forKey: row.id as NSUUID)
@@ -856,10 +1077,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     /// Move the selection by `offset` within the currently navigable rows, clamped to the
-    /// ends (no wrap). The navigable set follows the layout: the full list navigates all
-    /// `rows`, the strip navigates only its visible cells (`stripRows`, the first ≤9) so the
-    /// selection can't run off into rows the strip doesn't render. No-op on an empty set;
-    /// lands on the first item when nothing is selected yet. Pure → unit-tested.
+    /// ends of the loaded page and request another page when needed.
     public func moveSelection(by offset: Int) {
         let navigable = displayMode == .strip ? stripRows : rows
         guard !navigable.isEmpty else { return }
@@ -867,7 +1085,7 @@ public final class HistoryPanelViewModel: ObservableObject {
             selectedID = navigable.first?.id
             return
         }
-        if displayMode == .full, current + offset >= rows.count, hasMoreRows {
+        if current + offset >= rows.count, hasMoreRows {
             loadMore()
         }
         let target = min(max(current + offset, 0), navigable.count - 1)
@@ -879,6 +1097,8 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     public func count(for filter: CategoryFilter) -> Int {
+        guard !isMaskedForRecording || filter == .all else { return 0 }
+        if filter == .proxies { return matchedProxyCount }
         guard let mapped = filter.primaryType else { return matchedCounts.values.reduce(0, +) }
         return matchedCounts[mapped, default: 0]
     }
@@ -927,13 +1147,11 @@ public final class HistoryPanelViewModel: ObservableObject {
             guard request == reloadID, !Task.isCancelled else { return }
             cancelContentWork()
             firstPage = page
-            revealedContent = revealedContent.filter { id, _ in
-                page.rows.contains { $0.id == id && $0.isProtected && $0.isLive(at: now()) }
-            }
             scheduleExpiryReload()
             loadState = .loaded
             if !searchText.isEmpty || (activeFilter != .all && page.total > page.rows.count) {
                 matchedCounts = [:]
+                matchedProxyCount = 0
                 rows = []
             }
             refilter()
@@ -977,10 +1195,31 @@ public final class HistoryPanelViewModel: ObservableObject {
         cancelUnlock()
         invalidateContent()
         searchText = ""
+        updateIdleLock()
+    }
+
+    public func menuDidShow() {
+        menuVisible = true
+        idleLockHandle = nil
+    }
+
+    public func menuDidClose() {
+        clearMenuReveal()
+        menuVisible = false
+        updateIdleLock()
+    }
+
+    private func updateIdleLock() {
+        idleLockHandle = nil
+        let token = UUID()
+        idleSchedule = token
         let idle = TimeInterval(settings.idleLockSeconds)
-        idleLockHandle = (idle > 0 && !isLocked)
-            ? scheduleReload(now().addingTimeInterval(idle)) { [weak self] in self?.onIdleLock() }
-            : nil
+        guard idle > 0, !isLocked, isPanelHidden, !menuVisible else { return }
+        idleLockHandle = scheduleReload(now().addingTimeInterval(idle)) { [weak self] in
+            guard let self, self.idleSchedule == token, !self.isLocked,
+                  self.isPanelHidden, !self.menuVisible else { return }
+            self.onIdleLock()
+        }
     }
 
     /// Production scheduler: one cancellable Task that sleeps until `fireAt`, then runs
@@ -1014,13 +1253,20 @@ public final class HistoryPanelViewModel: ObservableObject {
         searchTask?.cancel()
         guard !isPanelHidden, !isLocked, let firstPage else { return }
         let key = PageKey(searchText, filter)
+        if displayedPage != key {
+            conceal()
+            correctionTask?.cancel()
+            pasteGateTask?.cancel()
+            openURLTask?.cancel()
+        }
         let complete = firstPage.total == firstPage.rows.count
         if key.needle.isEmpty && (filter == .all || complete) {
             apply(firstPage, key: key)
         } else if searchIndex == nil && complete {
             let matches = allRows.filter { Self.rowMatches($0, needle: key.needle, contentIDs: nil) }
             let counts = Dictionary(grouping: matches, by: Self.category).mapValues(\.count)
-            apply(HistoryPage(rows: matches, counts: counts, nextExpiry: firstPage.nextExpiry), key: key)
+            apply(HistoryPage(rows: matches, counts: counts, nextExpiry: firstPage.nextExpiry,
+                              proxyCount: matches.filter { $0.isProxy && !$0.isProtected }.count), key: key)
         } else {
             fetchPage(key, offset: 0)
         }
@@ -1049,12 +1295,19 @@ public final class HistoryPanelViewModel: ObservableObject {
             guard !Task.isCancelled, self.generation == current else { return }
             do {
                 let page = try await self.query.panelPage(
-                    offset: offset, filter: key.filter.primaryType, needle: key.needle, contentIDs: ids,
+                    offset: offset, filter: key.filter.primaryType, proxiesOnly: key.filter == .proxies, needle: key.needle, contentIDs: ids,
                     includePreviews: !self.isMaskedForRecording, now: self.now()
                 )
                 guard !Task.isCancelled, self.generation == current else { return }
                 if offset > 0 {
                     guard offset == self.rows.count, key == PageKey(self.searchText, self.activeFilter) else { return }
+                    if self.displayedSnapshot != page.snapshot {
+                        // Never merge pages separated by expiry, an edit, a capture or a reorder.
+                        self.searchTask = nil
+                        self.invalidateContent()
+                        await self.reload()
+                        return
+                    }
                 }
                 self.apply(page, key: key, append: offset > 0)
             } catch {
@@ -1068,6 +1321,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     static func rowMatches(_ row: HistoryRow, needle: String, contentIDs: Set<UUID>?) -> Bool {
         if row.sourceAppName?.lowercased().contains(needle) == true { return true }
         guard !row.isProtected else { return false }
+        if row.referenceName?.lowercased().contains(needle) == true { return true }
         return contentIDs?.contains(row.id) ?? row.preview.lowercased().contains(needle)
     }
 
@@ -1077,10 +1331,12 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     private func apply(_ page: HistoryPage, key: PageKey, append: Bool = false) {
         displayedPage = key
+        displayedSnapshot = page.snapshot
         let filter = key.filter
         matchedCounts = page.counts
+        matchedProxyCount = page.proxyCount
         let visible = page.rows.filter { row in
-            row.isLive(at: now()) && (filter.primaryType == nil || Self.category(row) == filter.primaryType)
+            row.isLive(at: now()) && (filter != .proxies || (row.isProxy && !row.isProtected)) && (filter.primaryType == nil || Self.category(row) == filter.primaryType)
         }
         let existing = append ? rows.filter { $0.isLive(at: now()) } : []
         let ids = Set(existing.map(\.id))
@@ -1198,6 +1454,9 @@ public func maskedDisplay(
     if isMasked {
         return .masked(count: SecretMaskDefaults.hiddenCount)
     }
+    if row.requiresRecopy {
+        return row.isProtected ? .masked(count: SecretMaskDefaults.hiddenCount) : .text("Copy the original file again in Finder")
+    }
     if let revealedText {
         return .text(revealedText)
     }
@@ -1272,13 +1531,19 @@ public func highlightedPreview(_ text: String, needle: String) -> AttributedStri
     return attributed
 }
 
-public enum CategoryFilter: String, CaseIterable, Identifiable {
-    case all, text, link, image, code, credential, personalInfo
+public enum CategoryFilter: String, CaseIterable, Identifiable, Sendable {
+    case all, proxies, text, link, image, code, data, credential, personalInfo, file, color, video, music
     public var id: String { rawValue }
 
     public var label: String {
         switch self {
         case .all: return "All"
+        case .proxies: return "Proxies"
+        case .data: return "Data"
+        case .file: return "Files"
+        case .color: return "Colors"
+        case .video: return "Video"
+        case .music: return "Music"
         case .text: return "Text"
         case .link: return "Links"
         case .image: return "Images"
@@ -1290,7 +1555,12 @@ public enum CategoryFilter: String, CaseIterable, Identifiable {
 
     public var primaryType: PrimaryType? {
         switch self {
-        case .all: return nil
+        case .all, .proxies: return nil
+        case .data: return .data
+        case .file: return .file
+        case .color: return .color
+        case .video: return .video
+        case .music: return .music
         case .text: return .text
         case .link: return .link
         case .image: return .image

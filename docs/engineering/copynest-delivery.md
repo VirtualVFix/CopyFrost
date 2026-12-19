@@ -2,7 +2,7 @@
 
 Use the [brief and receipt formats](../prompts/copynest-delivery.md) and [Tart runbook](copynest-tart.md). These instructions support authorized implementation. A request to review, plan or report leaves product files, licensing and publication untouched.
 
-The [Swift delivery record](delivery-results.md) lists the last tested product, test counts, guest checks and outstanding device evidence.
+The [native Swift verification record](native-verification.md) lists the current local candidate, test counts and device holds. The [earlier Swift delivery](delivery-results.md) documents the previous application walkthrough.
 
 ## Ownership
 
@@ -23,6 +23,18 @@ For a new, authorized assignment, read the current workspace and tab inventory t
 - Create the tab with `herdr tab create --workspace "$workspace" --cwd "$tree" --label "$name" --no-focus`. Start Codex through `herdr agent start` in that new pane with the selected model, effort, isolated worktree and ordinary permission checks. Connect to the local app-server. Do not send the brief through terminal keystrokes.
 - Match the thread through the Codex API by absolute directory, runtime identity, model, effort and idle state. Use `turn/start` or the Codex thread messaging tool for assignments and follow-ups. Read the resulting turns, preserve the verdict and compare the reported paths and input identity. A waiting prompt is a hold.
 - After handoff, recheck the same workspace, task name, single assigned pane, worktree and idle thread. Close only that task tab with `herdr tab close "$tab"`. If the mapping has changed, preserve the session. Confirm the pre-existing tabs remain. No server shutdown, terminal prompt injection or background dispatcher is needed.
+
+## Monitoring and recovery
+
+Check the assigned Codex turn as well as Herdr's pane state. A tab can be idle or done after a failed turn. Match the workspace, worktree, tab, single pane, Codex thread, model and current turn before dispatch, recovery or closure. Retain the last accepted snapshot independently of the session.
+
+- For an ordinary process or connection failure, check whether the original thread is still running. Reconnect to that thread when possible. A lost response is insufficient evidence to repeat a mutation. Check the files, last completion and tests first. If the process has exited, restart it in its own tab with the same model and permission profile. Send a scoped continuation through Codex only after confirming the prior attempt stopped.
+- For a provider policy rejection, preserve the affected turn and mark its verdict missing. Record the reported category and the last confirmed operation without speculating about which line caused it. Restarting a process does not grant authorization. Keep the affected operation on hold. Separate permitted assignments can continue in the same session.
+- For an approval dialog, leave the original decision attached to the exact action. Never forward a terminal keystroke as approval. Ask the owner in the interactive UI only for a concrete missing decision.
+- For peer review, split authorship explicitly. Keep an initial finding open until its corrective change has an identified test or manual check. Cite the tested and reviewed input manifests separately. A pass covering one finding cannot establish a full product pass.
+- After collecting each handoff, recheck the worktree and idle thread. Close only the matching assigned tab. Verify all original user tabs remain and retain unresolved evidence for the manager.
+
+The [Swift design acceptance map](design-acceptance.md) links each approved change to implementation paths, test files and an observable check.
 
 ## One change
 

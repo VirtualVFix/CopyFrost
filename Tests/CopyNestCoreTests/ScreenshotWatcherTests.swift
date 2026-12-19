@@ -211,8 +211,11 @@ final class ScreenshotWatcherTests: XCTestCase {
         let snapshot = InMemoryPasteboardSnapshot(changeCount: 1, payload: ["public.png": big])
 
         let skipReason = SkipRecorder()
+        // Exercise the standalone image cap, independently of the default large-file proxy rule.
+        var settings = AppSettings.default
+        settings.proxyPolicy.largeFilesEnabled = false
         let coordinator = CaptureCoordinator(
-            settings: .default,
+            settings: settings,
             store: FakeStore(),
             classifier: Classifier(),
             crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
@@ -281,7 +284,7 @@ final class ScreenshotWatcherTests: XCTestCase {
         XCTAssertEqual(inserted.count, 1)
         XCTAssertEqual(inserted.first?.primaryType, .image)
         XCTAssertEqual(inserted.first?.sourceBundleID, "file.watcher")
-        XCTAssertEqual(inserted.first?.sourceAppName, tmp.lastPathComponent)
+        XCTAssertEqual(inserted.first?.sourceAppName, "Screenshot watcher")
     }
 
     // ui-12: an oversized watched screenshot fires the same advisory notice as the clipboard
@@ -547,7 +550,7 @@ final class ScreenshotWatcherTests: XCTestCase {
         let decoded = try JSONDecoder().decode(AppSettings.self, from: encoded)
 
         XCTAssertEqual(decoded.categoryTTLs, settings.categoryTTLs)
-        XCTAssertEqual(decoded.categoryTTLs[.credential], .seconds(60))
+        XCTAssertEqual(decoded.categoryTTLs[.credential], .minutes(10))
         XCTAssertEqual(decoded.categoryTTLs[.color], .forever)
         XCTAssertFalse(decoded.categoryTTLs.isEmpty)
     }

@@ -5,63 +5,135 @@
 
 import Foundation
 
-/// The persisted transforms document (the ux #12 manager's state): the user's scripts and the
-/// per-source-app auto-apply rules. Separate from AppSettings because it is a list-shaped,
-/// manager-edited document, not a flat toggle; a corrupt blob degrades to empty without touching
-/// the rest of settings.
+public struct TransformRecipe: Codable, Hashable, Identifiable, Sendable {
+    public let id: UUID
+    public let name: String
+    public let source: String
+    public let mode: RecipeMode
+    public fileprivate(set) var enabled: Bool
+    public var transformID: TransformID { TransformID("recipe." + id.uuidString) }
+
+    fileprivate init(draft: TransformDraft) {
+        id = draft.id
+        name = draft.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        source = draft.source
+        mode = draft.mode
+        enabled = draft.enabled
+    }
+}
+
+/// Session state only. Saving copies an explicit allowlist into TransformRecipe.
+public struct TransformDraft: Identifiable, Sendable {
+    public let id: UUID
+    public var name: String
+    public var enabled: Bool
+    public var mode: RecipeMode { didSet { output = nil } }
+    public var source: String { didSet { output = nil } }
+    public var sample: String { didSet { output = nil } }
+    public fileprivate(set) var output: String?
+
+    public mutating func clearResult() { output = nil }
+
+    public init(editing recipe: TransformRecipe? = nil) {
+        id = recipe?.id ?? UUID()
+        name = recipe?.name ?? ""
+        enabled = recipe?.enabled ?? true
+        mode = recipe?.mode ?? .steps
+        source = recipe?.source ?? "trim()\nuppercase()"
+        sample = "  Draft title  "
+    }
+}
+
+extension TransformEngine {
+    public func test(_ draft: TransformDraft) async throws -> TransformDraft {
+        var tested = draft
+        tested.output = try await executeRecipe(source: draft.source, mode: draft.mode, input: draft.sample)
+        return tested
+    }
+}
+
 public struct TransformConfig: Codable, Hashable, Sendable {
-    /// User-authored JS scripts. Each starts `enabled == false` on import (§4); only enabled
-    /// scripts appear in the menu / are eligible for a rule.
     public var userScripts: [UserScript]
-    /// Auto-apply rules keyed by the captured `sourceBundleID` (the SAME field never-capture and
-    /// OCR match on). On paste, a matching, non-concealed row auto-applies the mapped transform.
     public var rulesByBundleID: [String: TransformID]
+    public var options = TransformOptions()
+    public var restoreTerminalOnCopy = false
+    public var disabledBuiltins: Set<TransformID> = []
+    public private(set) var recipes: [TransformRecipe] = []
 
     public init(userScripts: [UserScript] = [], rulesByBundleID: [String: TransformID] = [:]) {
         self.userScripts = userScripts
         self.rulesByBundleID = rulesByBundleID
     }
 
-    public static let empty = TransformConfig()
-
-    /// The transforms the menu offers: every built-in, then every ENABLED user script. A disabled
-    /// or absent user script is never offered and never auto-applied.
-    public func availableTransforms() -> [Transform] {
-        #if DEBUG && canImport(JavaScriptCore)
-        let counts = Dictionary(grouping: userScripts, by: \.transformID)
-        let enabled = userScripts.filter { $0.enabled && counts[$0.transformID]?.count == 1 }
-        return BuiltinTransform.allCases.map(Transform.builtin) + enabled.map(Transform.userScript)
-        #else
-        return BuiltinTransform.allCases.map(Transform.builtin)
-        #endif
+    public init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        userScripts = try c.decode([UserScript].self, forKey: .userScripts)
+        rulesByBundleID = try c.decode([String: TransformID].self, forKey: .rulesByBundleID)
+        options = try c.decodeIfPresent(TransformOptions.self, forKey: .options) ?? .init()
+        restoreTerminalOnCopy = try c.decodeIfPresent(Bool.self, forKey: .restoreTerminalOnCopy) ?? false
+        disabledBuiltins = try c.decodeIfPresent(Set<TransformID>.self, forKey: .disabledBuiltins) ?? []
+        recipes = try c.decodeIfPresent([TransformRecipe].self, forKey: .recipes) ?? []
     }
 
-    /// Resolve an id against the currently-available set. Returns nil for an id that is not a
-    /// built-in and not an ENABLED user script (a disabled/deleted script never resolves), so a
-    /// dangling rule or a stale menu pick degrades to "no transform" instead of firing.
+    public static let empty = TransformConfig()
+
+    public mutating func save(_ draft: TransformDraft) throws {
+        guard draft.output != nil else { throw TransformFailure("Run a successful test before saving.") }
+        let recipe = TransformRecipe(draft: draft)
+        guard !recipe.name.isEmpty, recipe.name.utf8.count <= 120,
+              !recipe.name.contains(where: \.isNewline) else {
+            throw TransformFailure("Choose a name of 1–120 UTF-8 bytes on one line.")
+        }
+        let names = BuiltinTransform.allCases.map(\.title) + recipes.filter { $0.id != recipe.id }.map(\.name)
+        guard !names.contains(where: { $0.lowercased() == recipe.name.lowercased() }) else {
+            throw TransformFailure("Choose a unique transform name.")
+        }
+        if let index = recipes.firstIndex(where: { $0.id == recipe.id }) { recipes[index] = recipe }
+        else { recipes.append(recipe) }
+    }
+
+    public mutating func setEnabled(_ enabled: Bool, for id: TransformID) {
+        if let index = recipes.firstIndex(where: { $0.transformID == id }) {
+            recipes[index].enabled = enabled
+        } else if BuiltinTransform.allCases.contains(where: { $0.id == id }) {
+            if enabled { disabledBuiltins.remove(id) } else { disabledBuiltins.insert(id) }
+        }
+    }
+
+    public mutating func removeRecipe(id: TransformID) {
+        recipes.removeAll { $0.transformID == id }
+        rulesByBundleID = rulesByBundleID.filter { $0.value != id }
+    }
+
+    public mutating func restoreDefaults() {
+        for index in recipes.indices { recipes[index].enabled = false }
+        rulesByBundleID = [:]
+        disabledBuiltins = []
+        options = .init()
+        restoreTerminalOnCopy = false
+    }
+
+    public func availableTransforms() -> [Transform] {
+        let counts = Dictionary(grouping: recipes, by: \.id)
+        let active = recipes.filter { $0.enabled && counts[$0.id]?.count == 1 }
+        return BuiltinTransform.allCases.filter { !disabledBuiltins.contains($0.id) }.map(Transform.builtin)
+            + active.map(Transform.recipe)
+    }
+
     public func transform(withID id: TransformID) -> Transform? {
         availableTransforms().first { $0.id == id }
     }
 
-    /// The transform a row's source app auto-applies, if any AND if it resolves to an available
-    /// (built-in or enabled-script) transform. A rule pointing at a disabled/deleted script
-    /// resolves to nil (no surprise: a script the user turned off cannot fire).
     public func autoTransform(forBundleID bundleID: String?) -> Transform? {
         guard let bundleID, let id = rulesByBundleID[bundleID] else { return nil }
         return transform(withID: id)
     }
 
-    /// The one transform-selection rule the paste path needs: an explicit pick (the menu / ⌥⌘↩)
-    /// wins when it resolves; otherwise (no pick, or a pick that is no longer available) the source
-    /// app's auto-apply rule; otherwise none. Kept here (not in the app) so the precedence is
-    /// unit-testable and the concealed guard stays the app's sole concern.
     public func resolve(explicit id: TransformID?, bundleID: String?) -> Transform? {
         id.flatMap(transform(withID:)) ?? autoTransform(forBundleID: bundleID)
     }
 }
 
-/// JSON-encodes `TransformConfig` to UserDefaults, degrading to `.empty` on missing or corrupt
-/// data. Key suffixed `.v1` for a future schema bump, exactly like SettingsStore.
 public struct TransformStore {
     private let defaults: UserDefaults
     private let key = "ai.copynest.transforms.v1"

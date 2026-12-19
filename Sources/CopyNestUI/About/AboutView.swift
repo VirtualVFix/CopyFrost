@@ -9,8 +9,7 @@ import CopyNestCore
 
 /// The custom About window (ux #14): the app's identity card, tuned to the security story.
 /// Renders the pure AboutCopy outputs; the buttons call closures the app wires to NSWorkspace /
-/// showWhatsNew / showAcknowledgements. Shows no clipboard content -- only static app metadata --
-/// so it needs no screen-capture exclusion (same call ui-10 made for the What's New window).
+/// showWhatsNew / showAcknowledgements.
 public struct AboutView: View {
     public let versionLine: String          // AboutCopy.versionLine(short:build:) from the app
     public let onWebsite: () -> Void
@@ -60,6 +59,7 @@ public struct AboutView: View {
         }
         .padding(28)
         .frame(width: 380)
+        .background(ProtectedWindowAttachment())
         .fixedSize(horizontal: false, vertical: true)
     }
 
@@ -78,7 +78,7 @@ public struct AboutView: View {
     private var appIcon: some View {
         // AppIcon lives in the app's asset catalog (CopyNestApp), not this SPM module; fall back
         // to a tinted SF Symbol so `swift run` and previews still render something sensible.
-        if let nsImage = NSImage(named: "AppIcon") {
+        if let nsImage = NSImage(named: "AppIcon") ?? NSApp?.applicationIconImage {
             Image(nsImage: nsImage).resizable()
         } else {
             Image(systemName: "doc.on.clipboard.fill")

@@ -37,6 +37,8 @@ targets:
       - path: Sources/CopyNestApp/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
     dependencies:
+      - target: CopyNestTransformService
+        embed: true
       # CopyNestCore carries release-notes.json AND the About-window license texts (copynest-gpl,
       # grdb-license, keyboardshortcuts-license .txt) as SPM resources (.process). Pulling it as a
       # package product makes those bundles travel into the .app automatically. Do NOT add any of
@@ -63,6 +65,30 @@ targets:
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_HARDENED_RUNTIME: "YES"
+
+  CopyNestTransformService:
+    type: xpc-service
+    platform: macOS
+    sources:
+      - path: Sources/CopyNestTransformService/Service.swift
+      - path: Sources/CopyNestTransformService/Runtime
+      - path: Sources/CopyNestCore/Transform/TransformWorkerProtocol.swift
+      - path: Sources/CopyNestCore/Transform/TransformColor.swift
+    settings:
+      base:
+        PRODUCT_NAME: CopyNestTransformService
+        PRODUCT_BUNDLE_IDENTIFIER: ai.copynest.CopyNest.TransformService
+        MACOSX_DEPLOYMENT_TARGET: "15.0"
+        SWIFT_VERSION: "6.0"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) COPYNEST_TRANSFORM_SERVICE"
+        GENERATE_INFOPLIST_FILE: "NO"
+        INFOPLIST_FILE: Sources/CopyNestTransformService/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/CopyNestTransformService/CopyNestTransformService.entitlements
+        CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
+        CODE_SIGN_STYLE: Automatic
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_HARDENED_RUNTIME: YES
+        SKIP_INSTALL: YES
 
   CopyNestUITestHost:
     type: application

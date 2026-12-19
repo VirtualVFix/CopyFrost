@@ -30,6 +30,148 @@ final class PasteCoordinatorTests: XCTestCase {
         PasteRequest(formats: formats, plainText: plainText, concealed: concealed, sourceBundleID: sourceBundleID)
     }
 
+    func testOriginalFileBlocksPathOnlyRequestsAndSamePathReplacement() async throws {
+        let url = try makeSyntheticDirectory().appendingPathComponent("note.txt")
+        try Data([1]).write(to: url)
+        let reference = try FileResolver().capture(url)
+        let board = makePasteboard()
+        let coordinator = PasteCoordinator(pasteboard: board)
+        let valid = PasteRequest(formats: [], plainText: nil, concealed: false,
+                                 sourceBundleID: nil, fileReference: reference)
+        let copied = await coordinator.copyToClipboard(valid)
+        XCTAssertEqual(copied, .copied)
+        XCTAssertTrue(board.types?.contains(.fileURL) == true)
+        XCTAssertFalse(board.types?.contains(.init(PasteboardUTI.originalFile)) == true)
+        let prior = board.changeCount
+        let formats: [PasteRequest.Format] = [
+            .init(uti: PasteboardUTI.fileURL, data: Data(url.absoluteString.utf8)),
+            .init(uti: PasteboardUTI.originalFile, data: try reference.encoded())
+        ]
+        for format in formats {
+            let legacy = PasteRequest(formats: [format], plainText: nil, concealed: false, sourceBundleID: nil)
+            let result = await coordinator.copyToClipboard(legacy)
+            XCTAssertEqual(result, .unsupportedFormat)
+            let mixed = PasteRequest(formats: [format, .init(uti: PasteboardUTI.utf8PlainText, data: Data([65]))],
+                                     plainText: "A", concealed: false, sourceBundleID: nil)
+            let plain = await coordinator.paste(mixed, mode: .plainTextOnly, autoPasteEnabled: false)
+            XCTAssertEqual(plain, .unsupportedFormat)
+        }
+        try Data([2]).write(to: url, options: .atomic)
+        let stale = await coordinator.copyToClipboard(valid)
+        XCTAssertEqual(stale, .unsupportedFormat)
+        XCTAssertEqual(board.changeCount, prior)
+    }
+
+    func testEncodedResultNeverLosesRequiredProtectionAtPublication() async throws {
+        let input = "The trail continues beside the lake."
+        let engine = TransformEngine()
+        let prepared = try await engine.preparePaste(
+            PasteRequest(formats: [], plainText: input, concealed: false, sourceBundleID: "com.example.notes"),
+            transform: .builtin(.base64Encode)
+        )
+        let text = try XCTUnwrap(prepared.plainText)
+        let result = Classifier().classify(text: text, types: [PasteboardUTI.utf8PlainText])
+        XCTAssertTrue(result.labels.contains(.highEntropySecret))
+        XCTAssertTrue(prepared.concealed)
+        let board = makePasteboard()
+        let coordinator = PasteCoordinator(pasteboard: board)
+        var published = false
+        coordinator.publish = { item, options in
+            published = true
+            XCTAssertTrue(options.contains(.currentHostOnly))
+            XCTAssertTrue(item.types.contains(.init(PasteboardMarker.concealed.rawValue)))
+            XCTAssertEqual(item.string(forType: .init(PasteboardMarker.source.rawValue)), "com.example.notes")
+            return board.changeCount
+        }
+        let delivered = await coordinator.copyToClipboard(prepared)
+        XCTAssertEqual(delivered, .copied)
+        XCTAssertTrue(published)
+        let ordinary = try await engine.preparePaste(
+            PasteRequest(formats: [], plainText: "hello%20world", concealed: false, sourceBundleID: nil),
+            transform: .builtin(.urlDecode)
+        )
+        XCTAssertFalse(ordinary.concealed)
+    }
+
+    func testProxyPublishesOnlyVerifiedFileAndProtectedMetadata() async throws {
+        let url = try makeSyntheticDirectory().appendingPathComponent("clip.txt")
+        try Data([1]).write(to: url)
+        let reference = try FileResolver().capture(url)
+        let board = makePasteboard()
+        let coordinator = PasteCoordinator(pasteboard: board)
+        let request = PasteRequest(formats: [], plainText: nil, concealed: true,
+                                   sourceBundleID: "org.example.source", fileReference: reference)
+        var published = false
+        coordinator.publish = { item, options in
+            published = true
+            XCTAssertTrue(options.contains(.currentHostOnly))
+            let publishedURL = item.string(forType: .fileURL).flatMap { URL(string: $0) }
+            XCTAssertTrue(publishedURL?.resolvingSymlinksInPath() == url.resolvingSymlinksInPath())
+            XCTAssertTrue(item.types.contains(.init(PasteboardMarker.concealed.rawValue)))
+            XCTAssertEqual(item.string(forType: .init(PasteboardMarker.source.rawValue)), "org.example.source")
+            XCTAssertFalse(item.types.contains(.init(PasteboardUTI.fileReference)))
+            XCTAssertFalse(item.types.contains(.string))
+            return board.changeCount
+        }
+        let result = await coordinator.copyToClipboard(request)
+        XCTAssertEqual(result, .copied)
+        XCTAssertTrue(published)
+    }
+
+    func testProxyReplacementDuringWriteHookLeavesClipboardAndTargetAlone() async throws {
+        let url = try makeSyntheticDirectory().appendingPathComponent("clip.txt")
+        try Data([1]).write(to: url)
+        let reference = try FileResolver().capture(url)
+        let board = makePasteboard()
+        XCTAssertTrue(board.setString("control", forType: .string))
+        let count = board.changeCount
+        let events = EventRecorder()
+        let coordinator = PasteCoordinator(
+            pasteboard: board, onBeforePasteboardWrite: {
+                events.note("begin")
+                do { try Data([2]).write(to: url, options: .atomic) }
+                catch { XCTFail("Fixture replacement failed") }
+            },
+            onPasteboardWriteAborted: { events.note("abort") },
+            accessibilityGranted: { true },
+            sendKeystroke: { events.note("sent"); return .posted }
+        )
+        coordinator.target = .init(isFrontmost: { true }, activate: { true })
+        let request = PasteRequest(formats: [], plainText: nil, concealed: false,
+                                   sourceBundleID: nil, fileReference: reference)
+        let result = await coordinator.paste(request, mode: .fullFormats, autoPasteEnabled: true)
+        XCTAssertEqual(result, .unsupportedFormat)
+        XCTAssertEqual(board.changeCount, count)
+        XCTAssertEqual(events.events, ["begin", "abort"])
+    }
+
+    func testProxyMissingOriginalPlainOrMixedOffersCannotPublish() async throws {
+        let url = try makeSyntheticDirectory().appendingPathComponent("clip.txt")
+        try Data([1]).write(to: url)
+        let reference = try FileResolver().capture(url)
+        let board = makePasteboard()
+        let count = board.changeCount
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: board, events: events, granted: true)
+        let request = PasteRequest(formats: [], plainText: nil, concealed: false,
+                                   sourceBundleID: nil, fileReference: reference)
+        let mixed = PasteRequest(formats: [.init(uti: PasteboardUTI.utf8PlainText, data: Data([65]))],
+                                 plainText: "A", concealed: false, sourceBundleID: nil, fileReference: reference)
+        let leaked = PasteRequest(formats: [.init(uti: PasteboardUTI.fileReference, data: try reference.encoded())],
+                                  plainText: nil, concealed: false, sourceBundleID: nil)
+        let plain = await coordinator.paste(request, mode: .plainTextOnly, autoPasteEnabled: true)
+        XCTAssertEqual(plain, .unsupportedFormat)
+        for invalid in [mixed, leaked] {
+            let result = await coordinator.copyToClipboard(invalid)
+            XCTAssertEqual(result, .unsupportedFormat)
+        }
+        try FileManager.default.removeItem(at: url)
+        let unavailable = await coordinator.copyToClipboard(request)
+        XCTAssertEqual(unavailable, .unsupportedFormat)
+        XCTAssertEqual(board.changeCount, count)
+        XCTAssertTrue(events.events.isEmpty)
+    }
+
     func testFullFormatsWritesEachUTI() {
         let pb = makePasteboard()
         PasteCoordinator(pasteboard: pb).writeToPasteboard(

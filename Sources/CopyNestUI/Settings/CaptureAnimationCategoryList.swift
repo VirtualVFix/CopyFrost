@@ -10,7 +10,9 @@ import CopyNestCore
 /// aren't typed three times (ui-14). Pure; unit-tested. The panel's `CategoryFilter` keeps its own
 /// wording ("Secrets", "Personal") on purpose, so it stays separate.
 enum CaptureAnimationCategoryList {
-    /// The nine categories in checklist display order (`PrimaryType.allCases` order).
+    /// Legacy .other remains decodable but isn't a separate user-selected capture format.
+    static let displayTypes: [PrimaryType] = [.text, .link, .image, .code, .data, .credential, .personalInfo,
+                                               .file, .color, .video, .music]
     static let categories: [PrimaryType] = PrimaryType.allCases
 
     static func settingsLabel(for type: PrimaryType) -> String {
@@ -21,8 +23,11 @@ enum CaptureAnimationCategoryList {
         case .file:         return "Files"
         case .color:        return "Colors"
         case .code:         return "Code"
-        case .credential:   return "Credentials"
-        case .personalInfo: return "Personal Info"
+        case .data:         return "Data"
+        case .video:        return "Videos"
+        case .music:        return "Music"
+        case .credential:   return "Secrets"
+        case .personalInfo: return "Personal"
         case .other:        return "Other"
         }
     }
