@@ -209,7 +209,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             ScreenCaptureExclusion.configure(for: settings.recordingMode)
             refreshProtection()
         }
-        if previous.quickStripRows != settings.quickStripRows { sizeWindowToMode() }
         #if DEBUG
         if previous.renderMarkdown != settings.renderMarkdown { DebugUsage.shared.count(.markdown) }
         #endif
@@ -645,6 +644,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             case .togglePause: self.togglePause()
             case .toggleScreenshotCapture: self.toggleScreenshotCapture()
             case .openSettings: self.openSettings()
+            case .openRecordingSettings: self.openSettings(to: .security)
             case .openLogs: self.openSettings(to: .logs)
             case .about: self.showAbout()
             case .quit: NSApp.terminate(nil)
@@ -735,6 +735,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             isLocked: popoverIsLocked, recentClips: clips,
             isMaskedForRecording: masked,
             captureClipboardImages: settings.captureClipboardImages,
+            captureVideo: settings.captureVideo, watchFolderVideos: settings.watchFolderVideos,
             screenshotAutoCaptureEnabled: settings.screenshotAutoCaptureEnabled,
             watchedFolderCount: settings.watchedFolders.count,
             secretMaskStyle: settings.secretMaskStyle, updateAvailable: hasUnseenUpdateNotes,
@@ -744,7 +745,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             showImageThumbnails: settings.showImageThumbnails, isRecordingDetected: recording.isDetected,
             maskRecords: settings.recordingMode.supportsMasking && !popoverIsLocked ? masked : nil,
             manualMenuOrder: menuOrderIsManual, selectedClipID: menuSelection, revealedClipID: shownID,
-            revealedText: shownID.flatMap { panelVM?.revealedContent[$0] }, shortcuts: settings.shortcuts
+            revealedText: shownID.flatMap { panelVM?.revealedContent[$0] }, shortcuts: settings.shortcuts,
+            availableTransforms: visible && !masked ? transformConfig.availableTransforms() : [],
+            menuRowButtons: settings.menuRowButtons,
+            contentFont: settings.contentFont, contentFontSize: settings.contentFontSize
         )
     }
 
@@ -813,7 +817,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// deep-link -- and now the app is listed there, so the toggle is actionable; the
     /// applicationDidBecomeActive re-check clears the notice when the user returns. Replaces the old
     /// settings-only deep-link, which neither granted nor surfaced the app (the user's bug report).
-    private func requestOrOpenScreenRecording() {
+    func requestOrOpenScreenRecording() {
         if recordingDetector?.requestAccess() == true {
             resolveScreenRecordingGranted(log: "Screen recording granted")   // clear the notice, mask if a panel is up
             return
@@ -869,7 +873,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             return
         }
         guard let url = await FolderAccess.presentPicker(
-            message: "Choose the folder again so CopyNest can resume capturing screenshots from it."
+            message: "Choose the folder again to resume watching it with your existing capture settings."
         ) else {
             Self.grantLog.info("grant: folder \(folderID, privacy: .public) picker cancelled; notice kept")
             return
@@ -910,7 +914,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         alert.alertStyle = .warning
         alert.messageText = "CopyNest still can’t read “\(folderName)”."
         alert.informativeText = """
-            macOS didn’t grant access to that folder, so screenshot capture from it can’t resume. \
+            macOS didn’t grant access to that folder, so CopyNest can’t resume watching it. \
             Try choosing it again, or turn off folder watching. If this keeps happening, the app \
             may not be signed with folder-access permissions on this Mac.
             """
@@ -957,14 +961,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    private func sizeWindow(for mode: PanelDisplayMode, previewPaneEnabled: Bool) {
-        panel?.configure(mode: mode, previewPaneEnabled: previewPaneEnabled, quickStripRows: settings.quickStripRows)
-    }
-
     func sizeWindowToMode() {
-        sizeWindow(for: panelVM?.displayMode ?? .full,
-                   previewPaneEnabled: panelVM?.settings.previewPaneEnabled
-                       ?? settings.previewPaneEnabled)
+        if let panelVM { panel?.configure(for: panelVM) }
     }
 
     func openPanel(mode: PanelDisplayMode? = nil) {
@@ -982,7 +980,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // churn), so the one-key-paste hint must reflect the current grant, not the
         // value captured when the panel was first built.
         vm.showsAccessibilityHint = !AccessibilityPermission.isGranted
-        vm.setLocked(opensLocked)             // locked-implies-wiped: drops last session's plaintext
+        vm.setLocked(opensLocked, sessionLocked: session.isLocked)
         vm.requestOpen()
         if let mode, !opensLocked { vm.displayMode = mode }
         #if DEBUG
@@ -1089,7 +1087,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // hole structurally rather than relying on every future caller remembering the check.
         // A wipe on an empty, never-loaded VM is harmless; openPanel's own setLocked (per-open)
         // still applies on every real show.
-        vm.setLocked(settings.requireTouchIDOnOpen || session.isLocked)
+        vm.setLocked(settings.requireTouchIDOnOpen || session.isLocked, sessionLocked: session.isLocked)
         // ui-18: seed the banners with the current Listed slice and route each banner's actions +
         // body-tap through the same per-notice handlers the menu-bar surfaces use. The noticeObserver
         // keeps `listedNotices` live after.
@@ -1100,6 +1098,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // anchored at the status item -- away from the panel, and it would dismiss the floating panel.
         // The menu-bar icon + right-click fallback keep handleNoticeOpen (menuBar?.onNoticeOpen).
         vm.onNoticeOpen = { [weak self] notice in self?.noticeCenter?.noteOpened(notice) }
+        vm.onRecordingSettings = { [weak self] in self?.openSettings(to: .security) }
         wirePanel(vm)
         let window = PanelWindow(rootView: HistoryPanelView(viewModel: vm, previewController: previewController))
         self.panel = window
@@ -1120,22 +1119,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             if self?.menuBar?.isPopoverShown != true { self?.recordingDetectorDidClose() }
             if self?.settings.requireTouchIDOnOpen == true { self?.fileMonitor.stop() }
         }
-        // Resize whenever the (mode, pane) pair changes: strip ↔ full flips (ui-06) and
-        // live preview-pane toggles (ui-05). combineLatest, not merge: the size is a
-        // function of the PAIR, and reading the other half off self inside the sink would
-        // hit @Published's willSet staleness (the same trap the VM's CombineLatest init
-        // comment documents). The inner removeDuplicates keep the unrelated settings
-        // writes update(settings:) pushes on every edit from re-emitting; dropFirst()
-        // skips the subscription-time pair (the initial size is set synchronously by
-        // sizeWindowToMode() before show(), exactly as today).
-        displayModeObserver = vm.$displayMode.removeDuplicates()
-            .combineLatest(vm.$settings.map(\.previewPaneEnabled).removeDuplicates())
-            .dropFirst()
-            .removeDuplicates(by: ==)
-            .receive(on: RunLoop.main)
-            .sink { [weak self] mode, paneOn in
-                self?.sizeWindow(for: mode, previewPaneEnabled: paneOn)
-            }
+        displayModeObserver = window.observeLayout(of: vm)
         vm.isRecordingDetected = recording.isDetected
         vm.isMaskedForRecording = recording.isMasked(settings)
         return window
@@ -1179,7 +1163,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                     if self.session.permitsDelivery(ticket) { await self.refreshPanelIfNeeded() }
                     return
                 }
-                var appliedTransform = false
+                var appliedTransform: TransformID?
                 let eligible = mode != nil && request.plainText != nil && !request.concealed && !live.isProxy &&
                     (!self.recording.isMasked(self.settings) || self.panelVM?.isRevealed(id) == true)
                 if transform != nil && !eligible { return }
@@ -1199,15 +1183,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                               let checked = try await query.deliveryRow(for: id), checked == live else { return }
                         switch decision {
                         case .cancel: return
-                        case .replace(let output):
+                        case .replace(let selected, let output):
+                            guard config.transform(withID: selected.id) == selected else { return }
                             if await self.saveText(live, text: output, replacingTransform: true) {
+                                self.panelVM?.recordReviewedTransform(selected.id)
                                 #if DEBUG
                                 DebugUsage.shared.count(.transform, category: live.primaryType)
                                 #endif
                             }
                             return
-                        case .use(let approved, let options):
-                            let result = try await engine.preparePaste(request, transform: choice, options: options)
+                        case .use(let selected, let approved, let options):
+                            guard config.transform(withID: selected.id) == selected else { return }
+                            let result = try await engine.preparePaste(request, transform: selected, options: options)
                             guard valid(), self.transformConfig == config, let output = result.plainText,
                                   output.utf8.elementsEqual(approved.utf8) else { return }
                             if result.concealed && self.settings.requireTouchIDForCredentials {
@@ -1215,7 +1202,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                                       valid(), self.transformConfig == config else { return }
                             }
                             request = result
-                            appliedTransform = true
+                            appliedTransform = selected.id
                         }
                     }
                 }
@@ -1234,11 +1221,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 }
                 guard self.session.permitsDelivery(ticket) else { return }
                 self.panelVM?.notePasteResult(result)
+                if let appliedTransform, result.retainsDeliveredCopy {
+                    self.panelVM?.recordReviewedTransform(appliedTransform)
+                }
                 #if DEBUG
                 if result == .posted || result == .copied || result == .notPermitted || result == .disabled {
                     let feature: DebugUsage.Feature = result == .posted ? (mode == .plainTextOnly ? .plain : .paste) : .copy
                     DebugUsage.shared.count(feature, category: live.primaryType, protected: request.concealed)
-                    if appliedTransform && !request.concealed { DebugUsage.shared.count(.transform, category: live.primaryType) }
+                    if appliedTransform != nil && !request.concealed { DebugUsage.shared.count(.transform, category: live.primaryType) }
                 }
                 #endif
                 switch result {
@@ -1593,7 +1583,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         settingsAuthorization?.cancel()
         indexBuild?.cancel()
         panel?.hide()
-        panelVM?.setLocked(true)
+        panelVM?.setLocked(true, sessionLocked: session.isLocked)
         if requiresUnlock { scheduleCaptureTransition(rebaseline: true) }
         Task { await searchIndex?.wipe() }
         switch reason {
@@ -1699,6 +1689,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// the window, so the deep-link target is selected when the view first appears. The seam a future
     /// ui-12/ui-15 permission notice calls as `openSettings(to: .permissions)`.
     func openSettings(to section: SettingsSection) {
+        if let settingsWindow { SettingsView.dismissSearch(in: settingsWindow) }
         UserDefaults.standard.set(section.rawValue, forKey: SettingsSection.selectionDefaultsKey)
         openSettings()
     }
@@ -1863,8 +1854,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     // MARK: - Update notes (ui-10)
 
-    /// The current marketing version from the bundle ("0.1.0"). A missing key (never in a real
-    /// build) reads as "0.0.0", which the decision treats as not-an-advance, so nothing pops.
+    /// SwiftPM builds can lack a marketing version. The placeholder never qualifies for a popup.
     private var currentVersion: String {
         Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"
     }
@@ -1907,26 +1897,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// lives for the app's lifetime, isReleasedWhenClosed = false).
     private var whatsNewCloseObserver: NSObjectProtocol?
 
-    /// Present the What's New window (the auto-popup and the menu's What's New both call this).
-    /// Writes lastSeenVersion = current ON SHOW (the user has been given the notes), then
-    /// re-feeds the menu bar so the sparkle + the What's New row clear immediately. Shows no
-    /// clipboard content, so no ScreenCapturePolicy exclusion (decision 7). Reuses the
-    /// openSettings window pattern: build once, retain, flip to .regular while up so an
-    /// .accessory app's window can become key, back to .accessory on its own close.
+    /// Manual opens always present a window. Only current notes can clear the badge.
     func showWhatsNew() {
-        let version = currentVersion
-        guard let entry = releaseNotes.notes.entry(for: version) else { return }  // nothing to show
-
-        // The viewed transition: mark seen on show, then clear the badge.
-        updateNotesStore.lastSeenVersion = version
-        refreshMenuBarCount()
-
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
-        if let whatsNewWindow {
-            whatsNewWindow.makeKeyAndOrderFront(nil)
-            return
+        let window = whatsNewWindow ?? makeWhatsNewWindow()
+        ScreenCaptureExclusion.apply(to: window)
+        window.makeKeyAndOrderFront(nil)
+
+        if let shown = releaseNotes.notes.presentation(for: currentVersion),
+           let marker = shown.markerToStore(after: updateNotesStore.lastSeenVersion) {
+            updateNotesStore.lastSeenVersion = marker
+            refreshMenuBarCount()
         }
+    }
+
+    private func makeWhatsNewWindow() -> NSWindow {
         // One inversion point per surface: the checkbox is opt-OUT, so it binds to the inverse
         // of showUpdateNotesOnLaunch and routes the write back through update(settings:).
         let suppressBinding = Binding(
@@ -1938,18 +1924,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 self.update(settings: s)
             }
         )
-        let view = WhatsNewView(version: version, entry: entry, suppressAutoPopup: suppressBinding) {
-            [weak self] in self?.whatsNewWindow?.close()
-        }
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-        window.title = "What's New in CopyNest"
-        window.styleMask = [.titled, .closable]
-        window.isReleasedWhenClosed = false
-        window.center()
+        let window = WhatsNewView.makeWindow(
+            currentVersion: currentVersion, notes: releaseNotes.notes, suppressAutoPopup: suppressBinding
+        )
         self.whatsNewWindow = window
         restoreAccessoryPolicyWhenWhatsNewCloses(window)
-        ScreenCaptureExclusion.apply(to: window)
-        window.makeKeyAndOrderFront(nil)
+        return window
     }
 
     /// Drops back to .accessory once the What's New window closes (only when no OTHER

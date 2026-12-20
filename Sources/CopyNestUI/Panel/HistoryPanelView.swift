@@ -48,8 +48,9 @@ public struct HistoryPanelView: View {
     @StateObject private var drag = ClipReorder()
     @StateObject private var previewController: PreviewController
     @AppStorage(PanelWindow.splitKey) private var splitWidth = 340.0
-    @GestureState private var splitDelta: CGFloat = 0
+    @State private var splitDrag: HistoryDivider.Drag?
     @FocusState private var searchFocused: Bool
+    @State private var awaitingInitialSearchFocus: Bool
     @FocusState private var categoryFocus: HistoryFilterFocus?
     @State private var windowAnchor = HistoryWindowAnchor()
     @State private var pendingRequest: HistoryPanelRequest?
@@ -65,6 +66,7 @@ public struct HistoryPanelView: View {
                 mediaThumbnailProvider: (@MainActor (UUID) async -> NSImage?)? = nil,
                 previewController: PreviewController? = nil) {
         _previewController = StateObject(wrappedValue: previewController ?? PreviewController())
+        _awaitingInitialSearchFocus = State(initialValue: !viewModel.searchText.isEmpty)
         self.viewModel = viewModel
         self.mediaThumbnailProvider = mediaThumbnailProvider
     }
@@ -133,6 +135,7 @@ public struct HistoryPanelView: View {
     }
 
     private func clearPresentation() {
+        splitDrag = nil
         pendingRequest = nil
         showViewOptions = false
         searchFocused = false
@@ -181,6 +184,25 @@ public struct HistoryPanelView: View {
         }
     }
 
+    static func initialSearchSelection(query: String, current: NSRange) -> NSRange? {
+        guard !query.isEmpty, current == NSRange(location: 0, length: query.utf16.count) else { return nil }
+        return NSRange(location: query.utf16.count, length: 0)
+    }
+
+    private func searchFocusChanged(_ focused: Bool) {
+        guard focused, awaitingInitialSearchFocus else { return }
+        awaitingInitialSearchFocus = false
+        // AppKit selects the entire prefilled query when it makes the field the
+        // initial responder. Preserve explicit pointer and keyboard selections.
+        guard let panel = windowAnchor.panel, panel.keyViewSelectionDirection == .directSelection,
+              let editor = panel.firstResponder as? NSTextView, editor.isFieldEditor,
+              !editor.hasMarkedText(), editor.string == viewModel.searchText,
+              NSEvent.pressedMouseButtons == 0,
+              let caret = Self.initialSearchSelection(query: editor.string, current: editor.selectedRange()) else { return }
+        // Keep no String.Index across changes such as Clear or Reset Search.
+        editor.setSelectedRange(caret)
+    }
+
     private var fullBody: some View {
         VStack(spacing: 0) {
             searchHeader.task(id: pendingRequest) { await applyPendingRequest() }
@@ -190,7 +212,8 @@ public struct HistoryPanelView: View {
                     .disabled(previewController.isEditing)
                 Divider()
             }
-            RecordingWarning(detected: viewModel.isRecordingDetected, masked: viewModel.isMaskedForRecording)
+            RecordingWarning(detected: viewModel.isRecordingDetected, masked: viewModel.isMaskedForRecording,
+                             onSettings: previewController.isEditing ? nil : viewModel.onRecordingSettings)
             NoticeSummary(entries: viewModel.listedNotices.map { NoticeEntry(notice: $0) },
                           concealed: viewModel.isMaskedForRecording,
                           onOpen: { viewModel.onNoticeOpen?($0) },
@@ -213,8 +236,11 @@ public struct HistoryPanelView: View {
     @ViewBuilder private var listArea: some View {
         if paneOn {
             GeometryReader { geo in
-                let baseWidth = Self.listWidth(CGFloat(splitWidth), available: geo.size.width)
-                let width = Self.listWidth(baseWidth + splitDelta, available: geo.size.width)
+                let available = geo.size.width
+                let width = Self.listWidth(splitDrag?.width ?? CGFloat(splitWidth), available: available)
+                let commit: (CGFloat) -> Void = { proposed in
+                    splitWidth = Double(Self.listWidth(proposed, available: available))
+                }
                 HStack(spacing: 0) {
                     historyList.frame(width: width)
                     Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
@@ -227,23 +253,28 @@ public struct HistoryPanelView: View {
                     }
                 }
                 .overlay(alignment: .leading) {
-                    Color.clear.frame(width: 9)
-                        .contentShape(Rectangle())
-                        .onHover { inside in
-                            if inside { NSCursor.resizeLeftRight.push() } else { NSCursor.pop() }
+                    HistoryDivider(width: width, drag: $splitDrag, commit: commit)
+                        .frame(width: 9, height: geo.size.height)
+                        .focusable()
+                        .onKeyPress(keys: [.leftArrow, .rightArrow]) { press in
+                            guard splitDrag == nil,
+                                  press.modifiers.intersection([.command, .option, .control, .shift]).isEmpty
+                            else { return .ignored }
+                            commit(width + (press.key == .rightArrow ? 10 : -10))
+                            return .handled
                         }
-                        .gesture(DragGesture(minimumDistance: 0, coordinateSpace: .global)
-                            .updating($splitDelta) { value, state, _ in state = value.translation.width }
-                            .onEnded { value in
-                                splitWidth = Double(Self.listWidth(baseWidth + value.translation.width, available: geo.size.width))
-                            })
                         .accessibilityElement()
                         .help("Drag the divider to resize the preview")
                         .accessibilityLabel("Resize preview")
                         .accessibilityValue("\(Int(width)) point list")
                         .accessibilityAdjustableAction { direction in
-                            splitWidth = Double(Self.listWidth(width + (direction == .increment ? 10 : -10), available: geo.size.width))
+                            guard splitDrag == nil else { return }
+                            commit(width + (direction == .increment ? 10 : -10))
                         }
+                        .onReceive(NotificationCenter.default.publisher(for: NSWindow.didResignKeyNotification)) { note in
+                            if note.object as? NSWindow === windowAnchor.panel { splitDrag = nil }
+                        }
+                        .onDisappear { splitDrag = nil }
                         .offset(x: width - 4)
                 }
             }
@@ -279,6 +310,7 @@ public struct HistoryPanelView: View {
                 Label("Couldn’t load history", systemImage: "exclamationmark.triangle")
             } actions: {
                 Button("Try again") { Task { await viewModel.reload() } }
+                    .buttonStyle(ReviewButtonStyle())
             }
         case .loaded:
             if viewModel.activeFilter != .all || !viewModel.searchText.isEmpty {
@@ -290,6 +322,7 @@ public struct HistoryPanelView: View {
                         viewModel.activeFilter = .all
                         searchFocused = true
                     }
+                    .buttonStyle(ReviewButtonStyle())
                     .accessibilityIdentifier("history.resetSearch")
                 }
             } else {
@@ -312,6 +345,10 @@ public struct HistoryPanelView: View {
                 guard editor?.hasMarkedText() != true else { return false }
                 let modifiers = flags.intersection([.command, .control, .option, .shift])
                 if key == 53 && modifiers.isEmpty {
+                    if splitDrag != nil {
+                        splitDrag = nil
+                        return true
+                    }
                     if previewController.showingDetails {
                         previewController.showingDetails = false
                         return true
@@ -338,11 +375,22 @@ public struct HistoryPanelView: View {
                     }
                     return true
                 }
+                if searchFocused, modifiers == .command, characters?.lowercased() == "a",
+                   let editor, editor.isFieldEditor {
+                    editor.selectAll(nil)
+                    return true
+                }
+                // A focused More button owns its native activation keys. Let SwiftUI
+                // open that menu without also pasting a record or dismissing the peek.
+                if previewController.moreButtonFocused && modifiers.isEmpty &&
+                    [UInt16(36), 49, 76, 124].contains(key) { return false }
                 guard editor == nil || searchFocused,
                       let command = PanelKeyCommand.resolve(
                         key: key, characters: characters, flags: flags, mode: viewModel.displayMode,
                         editing: editor != nil || searchFocused, locked: viewModel.isLocked,
-                        preferences: viewModel.settings.shortcuts, filterFocused: categoryFocus != nil
+                        preferences: viewModel.settings.shortcuts, filterFocused: categoryFocus != nil,
+                        emptySearch: searchFocused && viewModel.searchText.isEmpty && editor?.string.isEmpty != false,
+                        peekEnabled: viewModel.allowsPeek && viewModel.hasCurrentResults && selectedRow?.isAvailable == true
                       ) else { return false }
                 if drag.dragging && command != .close { return true }
                 if event.isARepeat {
@@ -368,7 +416,7 @@ public struct HistoryPanelView: View {
         switch command {
         case .close:
             if drag.dragging { drag.cancel() }
-            else if viewModel.peekedID != nil { viewModel.togglePeek() }
+            else if viewModel.peekedID != nil { viewModel.closePeek() }
             else { viewModel.close() }
         case .unlock: viewModel.requestUnlock()
         case .search: request(.focusSearch)
@@ -385,7 +433,7 @@ public struct HistoryPanelView: View {
         case .delete:
             if let row = selectedRow { viewModel.delete(rowID: row.id) }
         case .reveal:
-            if let row = selectedRow, viewModel.isMaskedForRecording || (row.isProtected && row.hasPlainText) {
+            if let row = selectedRow, row.canRevealInRow(recording: viewModel.isMaskedForRecording) {
                 viewModel.toggleReveal(rowID: row.id)
             }
         case .repeatTransform:
@@ -402,9 +450,7 @@ public struct HistoryPanelView: View {
     }
 
     private func togglePreview() {
-        guard !paneOn, viewModel.hasCurrentResults, !previewController.isEditing,
-              viewModel.displayMode == .full, let row = selectedRow, !row.unreadable else { return }
-        focusList()
+        guard !previewController.isEditing else { return }
         viewModel.togglePeek()
     }
 
@@ -432,9 +478,14 @@ public struct HistoryPanelView: View {
                                                  transforms: viewModel.availableTransforms,
                                                  isMasked: viewModel.isMaskedForRecording && !viewModel.isRevealed(id),
                                                  revealed: viewModel.isRevealed(id))
+            let target = viewModel.actionTarget(for: row)
             RowMenuPresenter.popUp(sections: sections, at: frame, in: window,
                                    preferences: viewModel.settings.shortcuts,
-                                   onCustomExpiration: { previewController.chooseExpiration(for: row) }) { action in
+                                   onCustomExpiration: {
+                                       guard viewModel.permits(target), viewModel.selectedID == id else { return }
+                                       previewController.chooseExpiration(for: row)
+                                   }) { action in
+                guard viewModel.permits(target), viewModel.selectedID == id else { return }
                 viewModel.performMenuAction(action, rowID: id)
             }
         }
@@ -444,12 +495,15 @@ public struct HistoryPanelView: View {
         HStack(spacing: 8) {
             HStack(spacing: 7) {
                 Image(systemName: "magnifyingglass")
+                    .frame(width: 16)
                     .foregroundStyle(.secondary)
-                TextField("Search history…", text: $viewModel.searchText)
+                TextField("Search history…", text: $viewModel.searchText,
+                          prompt: Text("Search history…").foregroundColor(.secondary))
                     .textFieldStyle(.plain)
                     .disabled(previewController.isEditing || viewModel.isMaskedForRecording)
-                    .font(.system(size: 13))
+                    .font(.system(size: 13.5))
                     .focused($searchFocused)
+                    .onChange(of: searchFocused) { _, focused in searchFocusChanged(focused) }
                     .accessibilityLabel("Search history")
                     .accessibilityIdentifier("history.search")
                 if !viewModel.searchText.isEmpty && !previewController.isEditing {
@@ -457,10 +511,11 @@ public struct HistoryPanelView: View {
                         viewModel.searchText = ""
                         searchFocused = true
                     } label: {
-                        Image(systemName: "xmark.circle.fill")
+                        Image(systemName: "xmark")
                     }
-                    .buttonStyle(.borderless)
+                    .buttonStyle(ReviewIconStyle(size: 20))
                     .accessibilityLabel("Clear search")
+                    .accessibilityIdentifier("history.clearSearch")
                 } else if !previewController.isEditing && !viewModel.isMaskedForRecording {
                     Button { request(.focusSearch) } label: {
                         ShortcutHint(binding: viewModel.settings.shortcuts[.find].label)
@@ -473,11 +528,11 @@ public struct HistoryPanelView: View {
                 }
             }
             .padding(.horizontal, 10)
-            .frame(height: 32)
+            .frame(height: 33)
             .background(Color(nsColor: .textBackgroundColor).opacity(0.72), in: RoundedRectangle(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(0.17)).allowsHitTesting(false) }
-            viewOptionsButton.disabled(previewController.isEditing).frame(width: 23)
-            closeButton.frame(width: 23)
+            viewOptionsButton.disabled(previewController.isEditing)
+            closeButton
         }
         .font(.system(size: 13))
         .padding(.horizontal, 12)
@@ -488,7 +543,7 @@ public struct HistoryPanelView: View {
         Button { showViewOptions.toggle() } label: {
             Image(systemName: "slider.horizontal.3")
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(ReviewIconStyle())
         .help("View options")
         .accessibilityLabel("View options")
         .accessibilityIdentifier("history.viewOptions")
@@ -501,7 +556,7 @@ public struct HistoryPanelView: View {
         Button { if previewController.requestClose() { viewModel.close() } } label: {
             Image(systemName: "xmark")
         }
-        .buttonStyle(.borderless)
+        .buttonStyle(ReviewIconStyle())
         .accessibilityLabel("Close history")
     }
 
@@ -520,43 +575,55 @@ public struct HistoryPanelView: View {
         .accessibilityIdentifier("history.viewOptions.controls")
     }
 
-    private func historyRow(_ row: HistoryRow) -> some View {
-        HistoryRowView(
+    func historyRow(_ row: HistoryRow) -> HistoryRowView {
+        let target = viewModel.actionTarget(for: row)
+        let acceptsAction = { viewModel.permits(target) && !drag.blocksActivation }
+        return HistoryRowView(
             row: row,
             isSelected: viewModel.selectedID == row.id,
             isMasked: masked(row),
             density: viewModel.settings.rowDensity,
+            typography: ContentTypography(viewModel.settings),
             typeIndicator: viewModel.settings.typeIndicator,
             quickNumber: row.shortcutDigit,
             inlineActions: viewModel.settings.inlineActions,
+            rowButtons: viewModel.settings.historyRowButtons,
             revealedText: viewModel.revealedContent[row.id],
             fragments: viewModel.rowMaskFragments(row),
             onSelectRow: {
-                guard !drag.blocksActivation else { return }
+                guard acceptsAction() else { return }
                 focusList()
-                if row.originalUnavailable && !masked(row) && !row.isProtected {
+                if row.originalUnavailable && viewModel.tapAction() == .paste && !masked(row) && !row.isProtected {
                     viewModel.relinkProxy(rowID: row.id)
                 } else {
                     viewModel.clickRow(id: row.id)
                 }
             },
             onPasteRow: {
-                guard !drag.blocksActivation else { return }
+                guard acceptsAction() else { return }
                 viewModel.pasteRow(id: row.id, asPlainText: false)
             },
-            onPinRow: { if !drag.blocksActivation { viewModel.togglePin(rowID: row.id) } },
-            onMoveToSecureRow: { if !drag.blocksActivation { viewModel.moveToSecure(rowID: row.id) } },
-            onDeleteRow: { if !drag.blocksActivation { viewModel.delete(rowID: row.id) } },
-            onToggleReveal: { if !drag.blocksActivation { viewModel.toggleReveal(rowID: row.id) } },
+            onPinRow: { if acceptsAction() { viewModel.togglePin(rowID: row.id) } },
+            onMoveToSecureRow: { if acceptsAction() { viewModel.moveToSecure(rowID: row.id) } },
+            onDeleteRow: { if acceptsAction() { viewModel.delete(rowID: row.id) } },
+            onToggleReveal: { if acceptsAction() { viewModel.toggleReveal(target) } },
             searchNeedle: viewModel.searchText.trimmingCharacters(in: .whitespacesAndNewlines),
             thumbnailProvider: { await viewModel.thumbnail(for: $0) },
+            thumbnailGeneration: viewModel.thumbnailGeneration,
             thumbnails: viewModel.settings.showImageThumbnails,
             pasteOnClick: viewModel.tapAction() == .paste,
             recordingMaskEnabled: viewModel.isMaskedForRecording,
             revealed: viewModel.isRevealed(row.id),
-            onShowInFinder: { viewModel.showInFinder(rowID: row.id) },
-            onRelink: { if !drag.blocksActivation { viewModel.relinkProxy(rowID: row.id) } },
-            onEdit: { if !drag.blocksActivation { viewModel.editItem(rowID: row.id) } }
+            onShowInFinder: { if acceptsAction() { viewModel.showInFinder(rowID: row.id) } },
+            onRelink: { if acceptsAction() { viewModel.relinkProxy(rowID: row.id) } },
+            onEdit: { if acceptsAction() { viewModel.editItem(rowID: row.id) } },
+            transformOptions: !viewModel.settings.historyRowButtons[.transform] ||
+                viewModel.isMaskedForRecording || !row.canTransformText
+                ? [] : viewModel.availableTransforms.map(ClipTransformOption.init),
+            onTransform: { choice in
+                guard acceptsAction(), !previewController.isEditing, let revision = row.revision else { return }
+                viewModel.reviewRowTransform(choice, id: row.id, revision: revision)
+            }
         )
     }
 
@@ -573,15 +640,17 @@ public struct HistoryPanelView: View {
                 LazyVStack(spacing: 0) {
                     ForEach(viewModel.rows) { row in
                         VStack(spacing: 0) {
-                            historyRow(row)
+                            let content = historyRow(row)
+                            content
                                 .contextMenu {
                                     if !previewController.isEditing {
+                                        content.revealCommand
                                         RowContextMenuContent(row: row, viewModel: viewModel,
                                                               onCustomExpiration: { previewController.chooseExpiration(for: row) })
                                     }
                                 }
                                 .disabled(previewController.isEditing)
-                                .background(viewModel.selectedID == row.id ? Color.accentColor.opacity(0.2) : Color.clear)
+                                .background(viewModel.selectedID == row.id ? HistorySelection.background : Color.clear)
                                 .background(
                                     viewModel.selectedID == row.id
                                         ? GeometryReader { proxy in
@@ -594,8 +663,13 @@ public struct HistoryPanelView: View {
                             Divider()
                             if !paneOn, viewModel.peekedID == row.id, viewModel.selectedID == row.id {
                                 detail(for: row)
-                                    .frame(height: previewController.isEditing ? 320 : min(320, max(220, listHeight - 80)))
-                                    .background(Color.secondary.opacity(0.06))
+                                    .frame(height: previewController.isEditing ? 320 : min(248, max(208, listHeight - 80)))
+                                    .background(Color.accentColor.opacity(0.12))
+                                    .overlay(alignment: .leading) {
+                                        Color.accentColor.frame(width: 3).allowsHitTesting(false)
+                                    }
+                                    .accessibilityElement(children: .contain)
+                                    .accessibilityIdentifier("history.inlinePeek")
                                     .task(id: listHeight) {
                                         // Includes a preselected peek on first presentation and window resizing.
                                         // Wait for the expanded row to be laid out before measuring the scroll target.
@@ -613,6 +687,7 @@ public struct HistoryPanelView: View {
                     }
                     if viewModel.hasMoreRows {
                         Button("Load more") { viewModel.loadMore() }
+                            .buttonStyle(ReviewButtonStyle())
                             .padding(8)
                     }
                 }
@@ -628,6 +703,18 @@ public struct HistoryPanelView: View {
                 guard let id, !paneOn else { return }
                 // Keep the row and its peek together, moving only as far as the viewport requires.
                 proxy.scrollTo(PeekTarget(id: id), anchor: previewController.isEditing ? .top : nil)
+            }
+            .onChange(of: selectedRow?.pinned) { previous, current in
+                guard previous != nil, current != nil, let id = viewModel.selectedID else { return }
+                proxy.scrollTo(PeekTarget(id: id))
+            }
+            .task {
+                // A restored selection or a command from the menu can precede view construction.
+                // Keep the selected row alongside its preview on the first frame too.
+                guard let id = viewModel.selectedID, ids.first != id, viewModel.peekedID == nil else { return }
+                await Task.yield()
+                guard !Task.isCancelled, viewModel.selectedID == id, viewModel.peekedID == nil else { return }
+                proxy.scrollTo(PeekTarget(id: id), anchor: .center)
             }
             .onChange(of: viewModel.selectedID) { _, id in
                 guard let id, viewModel.peekedID != id else { return }
@@ -653,7 +740,8 @@ public struct HistoryPanelView: View {
                     Text("Esc Cancel   ⌘S Save   ⌘Z Undo")
                 }
             } else if let row = selectedRow {
-                if !paneOn && !row.unreadable {
+                if viewModel.allowsPeek && row.isAvailable && viewModel.hasCurrentResults &&
+                    categoryFocus == nil && (!searchFocused || viewModel.searchText.isEmpty) {
                     let expanded = viewModel.peekedID == row.id
                     Button { togglePreview() } label: {
                         ShortcutHint(binding: viewModel.settings.shortcuts[.peek].label,
@@ -696,6 +784,9 @@ public struct HistoryPanelView: View {
                 ShortcutHint(binding: keys[.paste].label, action: verb)
             }
             if expanded {
+                if !masked(row) && row.isAvailable && row.hasPlainText {
+                    ShortcutHint(binding: keys[.plain].label, action: "As text")
+                }
                 ShortcutHint(binding: keys[.numbered].label, action: verb)
                 ShortcutHint(binding: keys[.pin].label, action: row.pinned ? "Unpin" : "Pin")
                 ShortcutHint(binding: keys[.remove].label, action: "Delete")
@@ -711,7 +802,8 @@ enum PanelKeyCommand: Equatable {
 
     static func resolve(key: UInt16, characters: String?, flags: NSEvent.ModifierFlags,
                         mode: PanelDisplayMode, editing: Bool, locked: Bool,
-                        preferences: ShortcutPreferences = .init(), filterFocused: Bool = false) -> Self? {
+                        preferences: ShortcutPreferences = .init(), filterFocused: Bool = false,
+                        emptySearch: Bool = false, peekEnabled: Bool = true) -> Self? {
         let modifiers = flags.intersection([.command, .option, .shift, .control])
         if key == 53, modifiers.isEmpty { return .close }
         if locked { return (key == 36 || key == 76) && modifiers.isEmpty ? .unlock : nil }
@@ -728,8 +820,10 @@ enum PanelKeyCommand: Equatable {
                 return .paste(index: digit - 1, plain: false)
             }
         }
-        if editing && (key == 49 || key == 51 || key == 117) { return nil }
         guard let command = preferences.command(key: key, characters: characters, flags: flags) else { return nil }
+        if editing && (key == 49 || key == 51 || key == 117) {
+            guard command == .peek, key == 49, emptySearch else { return nil }
+        }
         switch command {
         case .paste: return .paste(index: nil, plain: false)
         case .plain: return .paste(index: nil, plain: true)
@@ -738,7 +832,7 @@ enum PanelKeyCommand: Equatable {
         case .pin: return .pin
         case .actions: return mode == .full ? .actions : nil
         case .reveal: return .reveal
-        case .peek: return mode == .full && !editing ? .peek : nil
+        case .peek: return peekEnabled && mode == .full && (!editing || emptySearch) ? .peek : nil
         case .remove: return editing ? nil : .delete
         case .numbered, .numberedPlain:
             guard let digit = characters.flatMap({ Int($0) }), (1...9).contains(digit) else { return nil }

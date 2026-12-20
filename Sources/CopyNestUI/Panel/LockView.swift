@@ -13,18 +13,32 @@ import SwiftUI
 struct LockView: View {
     @ObservedObject var viewModel: HistoryPanelViewModel
 
+    static func status(sessionLocked: Bool) -> String {
+        let prompt = "Use Touch ID or your Mac password to unlock history."
+        return sessionLocked ? prompt + "\nCapture is suspended." : prompt
+    }
+
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
-            Image(systemName: "lock.fill")
-                .font(.system(size: 30))
+            Image(systemName: "lock")
+                .font(.system(size: 42, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text("CopyNest is locked")
-                .font(.system(size: 17, weight: .semibold))
-            Text("Touch ID or your password to view your history")
-                .font(.system(size: 12))
+            Text(viewModel.sessionIsLocked ? "CopyNest is locked" : "Unlock history")
+                .font(.system(size: 23, weight: .semibold))
+            Text(verbatim: Self.status(sessionLocked: viewModel.sessionIsLocked))
+                .multilineTextAlignment(.center)
+                .font(.system(size: 16)).lineSpacing(5)
                 .foregroundStyle(.secondary)
-            Button("Unlock") { viewModel.requestUnlock() }
+                .padding(.horizontal, 22)
+                .accessibilityIdentifier("history.lock.status")
+            Button { viewModel.requestUnlock() } label: {
+                Label("Unlock…", systemImage: "touchid")
+                    .font(.system(size: 15, weight: .medium)).padding(.horizontal, 5)
+            }
+                .buttonStyle(ReviewButtonStyle(primary: true, rowHeight: 36))
+                .padding(.top, 6)
+                .accessibilityIdentifier("history.unlock")
                 .keyboardShortcut(.defaultAction)
             Spacer()
         }

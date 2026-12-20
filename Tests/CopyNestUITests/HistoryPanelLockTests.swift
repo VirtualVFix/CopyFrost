@@ -35,6 +35,38 @@ final class HistoryPanelLockTests: XCTestCase {
     // ever stopped threading the injected clock, failing the visibility preconditions.
     private let base = Date(timeIntervalSince1970: 1_750_000_000)
 
+    func testReopeningHistoryWithCancelledAuthenticationDoesNotClaimSessionLock() async throws {
+        let name = "CopyNest-Lock-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let session = HistorySession(defaults: defaults)
+        session.enableCapture()
+        var settings = AppSettings.default
+        settings.requireTouchIDOnOpen = true
+        let gate = FakeAuthGate(result: true)
+        let (vm, _, _, _, _, _) = try makeVM(gate: gate, settings: settings)
+        func showHistory() async {
+            vm.setLocked(settings.requireTouchIDOnOpen || session.isLocked, sessionLocked: session.isLocked)
+            vm.requestOpen()
+            vm.requestUnlock()
+            await vm.unlockTask?.value
+        }
+        await showHistory()
+        XCTAssertFalse(vm.isLocked)
+        vm.panelDidHide()
+        gate.result = false
+        await showHistory()
+        XCTAssertTrue(vm.isLocked)
+        XCTAssertTrue(session.canCapture)
+        XCTAssertFalse(vm.sessionIsLocked)
+        XCTAssertFalse(LockView.status(sessionLocked: vm.sessionIsLocked).contains("suspended"))
+        session.lock()
+        await showHistory()
+        XCTAssertFalse(session.canCapture)
+        XCTAssertTrue(vm.sessionIsLocked)
+        XCTAssertTrue(LockView.status(sessionLocked: vm.sessionIsLocked).contains("Capture is suspended."))
+    }
+
     // MARK: - Fakes
 
     /// Mirrors `FakeSearchIndex`: a scripted result + a recorded list of the reason
@@ -291,11 +323,12 @@ final class HistoryPanelLockTests: XCTestCase {
     private func insertImageItem(
         into store: ClipStore,
         crypto: CryptoBox,
-        bytes: Data
+        bytes: Data,
+        redacted: Bool = false
     ) async throws -> UUID {
         let item = ClipItem(
             contentRefs: [ContentRef(uti: PasteboardUTI.png, storage: .inline(bytes), byteSize: bytes.count)],
-            primaryType: .image,
+            primaryType: .image, redacted: redacted,
             byteSize: bytes.count,
             contentHash: Data((0..<32).map { _ in UInt8.random(in: .min ... .max) }),
             encryption: EncryptionMetadata(keyID: crypto.keyID)
@@ -452,6 +485,81 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertTrue(pasted)
     }
 
+    func testRetainedHistoryActionsRejectReplacedAndRemaskedRows() async throws {
+        let (_, store, query, crypto, _, _) = try makeVM(gate: nil)
+        let id = try await insertTextItem("sample", into: store, crypto: crypto)
+        var pasted = [UUID](), pinned = [UUID](), deleted = [UUID]()
+        let vm = HistoryPanelViewModel(query: query, settings: .default, now: { self.base },
+                                       onPaste: { id, _, _ in pasted.append(id) },
+                                       onPin: { pinned.append($0) }, onDelete: { deleted.append($0) })
+        vm.isMaskedForRecording = true
+        guard await reachedTestGate({ vm.rows.count == 1 }) else { return }
+        let panel = HistoryPanelView(viewModel: vm)
+        let retained = panel.historyRow(try XCTUnwrap(vm.rows.first))
+        try await store.setPinned(true, id: id, now: base)
+        await vm.reload()
+        retained.onPasteRow()
+        retained.onPinRow()
+        retained.onDeleteRow()
+        XCTAssertTrue(pasted.isEmpty && pinned.isEmpty && deleted.isEmpty)
+        let current = panel.historyRow(try XCTUnwrap(vm.rows.first))
+        current.onPinRow()
+        current.onDeleteRow()
+        current.onPasteRow()
+        XCTAssertEqual(pinned, [id])
+        XCTAssertEqual(deleted, [id])
+        XCTAssertEqual(pasted, [id])
+        vm.isMaskedForRecording = false
+        guard await reachedTestGate({ vm.rows.count == 1 }) else { return }
+        current.onPinRow()
+        current.onDeleteRow()
+        current.onPasteRow()
+        XCTAssertEqual(pinned, [id])
+        XCTAssertEqual(deleted, [id])
+        XCTAssertEqual(pasted, [id])
+    }
+
+    func testRetainedHistoryEyeCannotRevealAfterAnItemChangedOrWasHidden() async throws {
+        let gate = FakeAuthGate(result: true)
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate)
+        let id = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+        await vm.reload()
+        let first = vm.actionTarget(for: try XCTUnwrap(vm.rows.first { $0.id == id }))
+        try await store.setPinned(true, id: id, now: base)
+        await vm.reload()
+        vm.toggleReveal(first)
+        await vm.revealTask?.value
+        XCTAssertTrue(gate.reasons.isEmpty)
+        let current = try XCTUnwrap(vm.rows.first { $0.id == id })
+        vm.toggleReveal(vm.actionTarget(for: current))
+        await vm.revealTask?.value
+        XCTAssertTrue(vm.isRevealed(id))
+        let hide = vm.actionTarget(for: current)
+        vm.toggleReveal(hide)
+        vm.toggleReveal(hide)
+        await vm.revealTask?.value
+        XCTAssertFalse(vm.isRevealed(id))
+        XCTAssertEqual(gate.reasons.count, 1)
+    }
+
+    func testIneligibleImageEyePreservesExistingMaskedMediaSelection() async throws {
+        let gate = FakeAuthGate(result: true)
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate)
+        let media = try await insertImageItem(into: store, crypto: crypto, bytes: Self.realPNGBytes())
+        let secret = try await insertImageItem(into: store, crypto: crypto, bytes: Self.realPNGBytes(), redacted: true)
+        vm.isMaskedForRecording = true
+        guard await reachedTestGate({ vm.rows.count == 2 }) else { return }
+        XCTAssertTrue(vm.rows.contains { $0.id == secret && $0.isProtected && !$0.hasPlainText })
+        vm.toggleReveal(rowID: media)
+        await vm.revealTask?.value
+        XCTAssertTrue(vm.isRevealed(media))
+        vm.toggleReveal(rowID: secret)
+        await vm.revealTask?.value
+        XCTAssertEqual(vm.selectedID, media)
+        XCTAssertTrue(vm.isRevealed(media))
+        XCTAssertTrue(gate.reasons.isEmpty)
+    }
+
     func testStaleMenuRevisionCannotPromptRevealOrDeliverReplacement() async throws {
         let gate = FakeAuthGate(result: true)
         var pasted = false
@@ -543,6 +651,33 @@ final class HistoryPanelLockTests: XCTestCase {
         vm.moveOutOfSecrets(rowID: manual)
         XCTAssertEqual(choices.count, 3)
         vm.onRequestSecretCorrection = nil
+    }
+
+    func testMediaThumbnailCanRetryWhenTypingAndClearingWithinOneDebounce() async throws {
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: nil)
+        let id = try await insertTextItem("movie", primaryType: .video, into: store, crypto: crypto)
+        await vm.reload()
+        let row = try XCTUnwrap(vm.rows.first { $0.id == id })
+        let initial = vm.thumbnailGeneration
+        let image = NSImage(size: NSSize(width: 4, height: 4))
+        var calls = 0
+        vm.mediaThumbnail = { [weak vm] _ in
+            calls += 1
+            if calls == 1 {
+                vm?.searchText = "x"
+                await Task.yield()
+            }
+            return image
+        }
+        let discarded = await vm.thumbnail(for: row)
+        XCTAssertNil(discarded)
+        XCTAssertEqual(calls, 1)
+        vm.searchText = ""
+        vm.refilter(searchText: "", filter: .all)
+        XCTAssertNotEqual(initial, vm.thumbnailGeneration)
+        let retry = await vm.thumbnail(for: row)
+        XCTAssertTrue(retry === image)
+        XCTAssertEqual(calls, 2)
     }
 
     func testMediaThumbnailRechecksLockAndRowVersionWithoutCaching() async throws {
@@ -1831,6 +1966,7 @@ final class HistoryPanelLockTests: XCTestCase {
     func testPanelDidHideClearsDetailAndPeekPaneOff() async throws {
         var paneOff = AppSettings.default
         paneOff.previewPaneEnabled = false
+        paneOff.peekOnClick = true
         let (vm, store, _, crypto, _, _) = try makeVM(gate: FakeAuthGate(result: true), settings: paneOff)
         let id = try await insertTextItem("peeked body", into: store, crypto: crypto)
         await vm.reload()

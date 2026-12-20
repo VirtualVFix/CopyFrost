@@ -241,7 +241,7 @@ public final class LogsViewModel: ObservableObject {
             pill: pill(for: entries),
             used: used(in: entries),
             liveNotice: liveNotice,
-            displayNotice: liveNotice ?? reconstruct(kind: kind),
+            displayNotice: liveNotice ?? reconstruct(kind: kind, id: key),
             newestTimestamp: entries.first?.timestamp ?? .distantPast
         )
     }
@@ -323,9 +323,10 @@ public final class LogsViewModel: ObservableObject {
     /// A kind-only notice for a historical thread (no live match), used ONLY for its action list +
     /// icon. The row's message line uses the stored metadata string, and every button on a
     /// historical thread is `.notApplicable`, so the synthesized folder UUID is never dispatched.
-    private static func reconstruct(kind: NoticeKind) -> UserNotice {
+    private static func reconstruct(kind: NoticeKind, id: String) -> UserNotice {
         switch kind {
-        case .oversizedImageSkipped:  return .oversizedImage(limitBytes: 0)
+        case .oversizedImageSkipped:
+            return id == UserNotice.watchedImageWarningID ? .oversizedWatchedImage(limitBytes: 0) : .oversizedImage(limitBytes: 0)
         case .clipboardCaptureFailed: return .captureFailed(reason: .unreadable)
         case .watchedFolderAccessLost:
             return .watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "this folder")

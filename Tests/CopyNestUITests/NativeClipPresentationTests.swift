@@ -20,14 +20,14 @@ final class NativeClipPresentationTests: XCTestCase {
                    quickNumber: number, revision: UUID(), fileAvailability: status, secretOrigin: origin)
     }
 
-    func testMenuUsesOriginalBindingsAndRespectsManualOrderBeforeLimit() {
+    func testMenuGroupsPinsBeforeLimitingEvenForLegacyManualOrder() {
         let rows = [row(3), row(4, pinned: true), row(9), row(10, pinned: true)]
         let grouped = MenuBarPopoverModel(recentClips: rows, menuRecentItemCount: 3)
         XCTAssertEqual(grouped.visibleRows.map(\.id), [rows[1].id, rows[3].id, rows[0].id])
         XCTAssertEqual(grouped.visibleRows.map(\.shortcutDigit), [4, nil, 3])
         let manual = MenuBarPopoverModel(recentClips: rows, menuRecentItemCount: 2, manualMenuOrder: true)
-        XCTAssertEqual(manual.visibleRows.map(\.id), rows.prefix(2).map(\.id))
-        XCTAssertEqual(manual.visibleRows.map(\.shortcutDigit), [3, 4])
+        XCTAssertEqual(manual.visibleRows.map(\.id), [rows[1].id, rows[3].id])
+        XCTAssertEqual(manual.visibleRows.map(\.shortcutDigit), [4, nil])
         XCTAssertTrue(MenuBarPopoverModel(recentClips: rows, menuRecentItemCount: 0).visibleRows.isEmpty)
         XCTAssertTrue(MenuBarPopoverModel(recentClips: rows, captureEnabled: false).visibleRows.isEmpty)
     }

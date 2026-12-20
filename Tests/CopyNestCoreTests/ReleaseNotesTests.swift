@@ -73,8 +73,75 @@ final class ReleaseNotesTests: XCTestCase {
         XCTAssertNil(loader.notes.entry(for: "9.9.9"))
     }
 
-    /// Garbage bytes -> empty `versions`, NO throw. A corrupt notes file can't crash launch;
-    /// it just means "no What's New".
+    func testOnlyReadableExactNotesQualifyForAutomaticUpdates() {
+        let notes = ReleaseNotes(versions: [
+            "1.0": .init(features: [], fixes: ["A fix"]),
+            "1.1": .init(features: [], fixes: [], date: "December"),
+            "1.2": .init(features: ["  "], fixes: ["\n"])
+        ])
+        func launch(_ version: String, enabled: Bool = true) -> UpdateNotesDecision.Outcome {
+            UpdateNotesDecision.evaluate(
+                currentVersion: version, lastSeenVersion: "0.9",
+                showUpdateNotesOnLaunch: enabled, hasNotesForCurrent: notes.entry(for: version) != nil
+            )
+        }
+        XCTAssertEqual(notes.entry(for: "1.0")?.fixes, ["A fix"])
+        XCTAssertTrue(launch("1.0").autoShow)
+        XCTAssertFalse(launch("1.0", enabled: false).autoShow)
+        XCTAssertTrue(launch("1.0", enabled: false).badge)
+        for version in ["1.0.0", "1.1", "1.2", "2.0"] {
+            let outcome = launch(version)
+            XCTAssertFalse(outcome.autoShow, version)
+            XCTAssertFalse(outcome.badge, version)
+        }
+    }
+
+    func testManualExactNotesWinAndOnlyAdvanceTheMarker() throws {
+        let current = ReleaseNotes.Entry(features: ["Current"], fixes: [])
+        let notes = ReleaseNotes(versions: [
+            "1.0": current, "2.0": .init(features: ["Later"], fixes: [])
+        ])
+        let shown = try XCTUnwrap(notes.presentation(for: "1.0"))
+        XCTAssertEqual(shown.version, "1.0")
+        XCTAssertEqual(shown.entry, current)
+        XCTAssertTrue(shown.isCurrent)
+        XCTAssertEqual(shown.markerToStore(after: nil), "1.0")
+        XCTAssertEqual(shown.markerToStore(after: "0.9"), "1.0")
+        XCTAssertNil(shown.markerToStore(after: "1.0.0"))
+        XCTAssertNil(shown.markerToStore(after: "2.0"))
+    }
+
+    func testManualFallbackUsesLatestReadableVersionWithoutMarkingItSeen() throws {
+        let latest = ReleaseNotes.Entry(features: [], fixes: ["A fix"], date: "December")
+        let notes = ReleaseNotes(versions: [
+            "0.0.0": .init(features: ["Placeholder"], fixes: []),
+            "1.9": .init(features: ["Older"], fixes: []),
+            "1.10": latest,
+            "2.0": .init(features: [" "], fixes: []),
+            "3.0": .init(features: [], fixes: []),
+            "99.preview": .init(features: ["Invalid key"], fixes: [])
+        ])
+        for version: String? in [nil, "", "0.0.0", "1.10.0", "2.0", "4.0"] {
+            let shown = try XCTUnwrap(notes.presentation(for: version))
+            XCTAssertEqual(shown.version, "1.10")
+            XCTAssertEqual(shown.entry, latest)
+            XCTAssertFalse(shown.isCurrent)
+            XCTAssertNil(shown.markerToStore(after: nil))
+            XCTAssertNil(shown.markerToStore(after: "1.0"))
+            XCTAssertNil(shown.markerToStore(after: "5.0"))
+        }
+    }
+
+    func testManualNotesUnavailableWithoutAnyReadableRelease() {
+        let notes = ReleaseNotes(versions: [
+            "": .init(features: ["Unknown version"], fixes: []),
+            "1.0": .init(features: [], fixes: ["\t"], date: "December")
+        ])
+        XCTAssertNil(notes.presentation(for: "1.0"))
+        XCTAssertNil(ReleaseNotesLoader(data: Data()).notes.presentation(for: nil))
+    }
+
+    /// Garbage bytes -> empty `versions`, NO throw. A corrupt notes file can't crash launch.
     func testMalformedJSONDegradesToEmpty() {
         let loader = ReleaseNotesLoader(data: Data("this is not json {{{".utf8))
         XCTAssertTrue(loader.notes.versions.isEmpty, "malformed JSON degrades to empty notes")
@@ -116,6 +183,40 @@ final class ReleaseNotesTests: XCTestCase {
             "no entry for \(bundledVersionKey); the JSON key must match Info.plist CFBundleShortVersionString"
         )
         XCTAssertFalse(entry?.features.isEmpty ?? true, "the shipped \(bundledVersionKey) entry lists at least one feature")
+    }
+
+    func testBundledHighlightsKeepTheirTitlesAndPlainEntriesStillDecode() throws {
+        let version = try XCTUnwrap(ReleaseNotesLoader().notes.entry(for: bundledVersionKey))
+        XCTAssertEqual(version.featureItems.first?.title, "A wider preview")
+        XCTAssertTrue((version.featureItems + version.fixItems).allSatisfy {
+            $0.title?.isEmpty == false && $0.symbol?.isEmpty == false && !$0.text.isEmpty
+        })
+        let mixed = json(["versions": ["1.0": [
+            "features": ["Plain", ["title": "Headline", "symbol": "pin", "text": "Explanation"]] as [Any],
+            "fixes": ["Another"]
+        ]]])
+        let decoded = ReleaseNotesLoader(data: mixed).notes
+        let actual = try XCTUnwrap(decoded.entry(for: "1.0"))
+        XCTAssertNil(actual.featureItems.first?.title)
+        XCTAssertEqual(actual.featureItems.last?.symbol, "pin")
+        XCTAssertEqual(actual.features, ["Plain", "Explanation"])
+        XCTAssertEqual(ReleaseNotesLoader(data: try JSONEncoder().encode(decoded)).notes, decoded)
+    }
+
+    func testBundledInstructionsDistinguishDefaultsFromCurrentPreferences() throws {
+        let version = try XCTUnwrap(ReleaseNotesLoader().notes.entry(for: bundledVersionKey))
+        let notes = version.features.joined(separator: " ")
+        XCTAssertFalse(AppSettings.default.peekOnClick)
+        XCTAssertTrue(notes.contains("Enable Space peek in View"))
+        XCTAssertEqual(AppSettings.default.categoryTTLs[.credential], .minutes(10))
+        XCTAssertTrue(notes.contains("Unpinned secrets expire after 10 minutes by default"))
+        var custom = AppSettings.default
+        custom.categoryTTLs[.credential] = .forever
+        custom.previewPaneEnabled = false
+        custom.peekOnClick = true
+        let restored = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(custom))
+        XCTAssertEqual(restored.categoryTTLs[.credential], .forever)
+        XCTAssertTrue(restored.peekOnClick)
     }
 
     /// The shipped entry renders features ABOVE fixes: both lists are present and non-empty in

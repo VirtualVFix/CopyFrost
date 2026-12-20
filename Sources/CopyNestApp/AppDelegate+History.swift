@@ -153,12 +153,7 @@ extension AppDelegate {
 
     private func menuAction(_ action: MenuBarController.ClipAction) {
         guard !popoverIsLocked, let menuBar, menuBar.isPopoverShown else { return }
-        let id: UUID
-        switch action {
-        case .select(let value), .togglePin(let value), .toggleReveal(let value), .moveToSecure(let value),
-             .moveOutOfSecrets(let value), .delete(let value), .editItem(let value), .showInFinder(let value),
-             .relinkProxy(let value), .move(let value, _): id = value
-        }
+        let id = action.clipID
         guard isVisibleInMenu(id), let revision = menuFeed[id] else { return }
         if menuSelection != id {
             menuValidity.invalidate()
@@ -182,6 +177,10 @@ extension AppDelegate {
         case .showInFinder: if !hidden { openOriginal(id, revision: revision, menu: true) }
         case .relinkProxy: if !hidden { openOriginal(id, revision: revision, locate: true, menu: true) }
         case .moveOutOfSecrets: if !hidden { correctSecret(id, revision: revision, menu: true) }
+        case .transform(_, let expected, let choice):
+            guard expected == revision, !hidden, !recording.isMasked(settings),
+                  transformConfig.availableTransforms().contains(where: { $0.id == choice }) else { return }
+            pasteClip(id: id, transform: choice)
         case .editItem:
             guard !hidden, !recording.isMasked(settings) else { return }
             openPanel(mode: .full)

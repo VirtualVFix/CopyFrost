@@ -319,6 +319,10 @@ final class ScreenshotWatcherTests: XCTestCase {
         await watcher.pumpForTesting(folderID: folder.id)
 
         XCTAssertEqual(notices.last?.kind, .oversizedImageSkipped)
+        let folderWarning = try XCTUnwrap(notices.last)
+        XCTAssertTrue(folderWarning.actions.map(\.id).contains(.disableFolderWatching))
+        XCTAssertFalse(folderWarning.actions.map(\.id).contains(.disableCapture))
+        XCTAssertNotEqual(folderWarning.id, UserNotice.oversizedImage(limitBytes: 4096).id)
         let inserted = await store.captured
         XCTAssertTrue(inserted.isEmpty, "an oversized watched file is not ingested")
     }

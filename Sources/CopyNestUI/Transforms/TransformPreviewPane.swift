@@ -6,81 +6,64 @@ import Foundation
 import SwiftUI
 import CopyNestCore
 
-struct TerminalWidthPicker: View {
-    @Binding var width: TerminalWidth
-    @State private var custom = ""
-    @State private var editing = false
+enum TransformTextPresentation: Equatable {
+    case styled, plain, oversized
 
-    private var valid: Int? {
-        guard custom.allSatisfy({ $0.isASCII && $0.isNumber }),
-              let n = Int(custom), n > 0 else { return nil }
-        return n
-    }
-
-    var body: some View {
-        LabeledContent("Line width") {
-            Menu {
-                Button("Keep paragraphs") { width = .keepParagraphs }
-                ForEach([72, 80, 100, 120], id: \.self) { n in
-                    Button("\(n) columns") { width = .columns(n) }
-                }
-                Button("Custom…") {
-                    custom = String(width.columnCount ?? 80)
-                    editing = true
-                }
-            } label: {
-                Text(width.columnCount.map { "\($0) columns" } ?? "Keep paragraphs")
-            }
-            .fixedSize()
-            .accessibilityLabel("Line width")
-        }
-        .sheet(isPresented: $editing) {
-            VStack(alignment: .leading, spacing: 12) {
-                Text("Custom line width").font(.headline)
-                TextField("Columns", text: $custom)
-                Text(valid == nil ? "Enter a positive whole number." : "Words and links stay intact.")
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Spacer()
-                    Button("Cancel") { editing = false }.keyboardShortcut(.cancelAction)
-                    Button("Apply") {
-                        if let valid { width = .columns(valid); editing = false }
-                    }
-                    .disabled(valid == nil)
-                    .keyboardShortcut(.defaultAction)
-                }
-            }
-            .padding().frame(width: 310)
-        }
+    init(_ text: String) {
+        let bytes = text.utf8.count
+        if bytes > TransformLimits.bytes { self = .oversized }
+        else if bytes > 4 * 1024 { self = .plain }
+        else { self = .styled }
     }
 }
 
-struct ColorFormatPicker: View {
-    @Binding var format: TransformColorFormat
-
-    var body: some View {
-        Picker("Output format", selection: $format) {
-            ForEach(TransformColorFormat.allCases, id: \.self) { value in
-                Text(value.rawValue).tag(value)
-            }
-        }
-        .fixedSize()
-    }
-}
-
-struct TransformTextBox: View {
-    let title: String
+struct TransformPreviewText: View {
     let text: String
+    let maxHeight: CGFloat
+    var terminal = false
+    @State private var contentHeight: CGFloat = 40
+
     var body: some View {
-        VStack(alignment: .leading) {
-            Text(title).font(.headline)
-            ScrollView {
-                Text(verbatim: text).font(.system(.body, design: .monospaced))
-                    .frame(maxWidth: .infinity, alignment: .leading).padding(8)
+        let presentation = TransformTextPresentation(text)
+        ScrollView {
+            switch presentation {
+            case .styled:
+                Text(PreviewText.styled(text, syntax: PreviewText.language(text)))
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.vertical, 11)
+                    .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
+            case .plain:
+                Text(verbatim: text)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 12).padding(.vertical, 11)
+            case .oversized:
+                EmptyView()
             }
-            .background(.background, in: RoundedRectangle(cornerRadius: 6))
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .font(.system(size: terminal ? 11.5 : 12, design: .monospaced))
+        .lineSpacing(3)
+        .frame(height: presentation == .plain ? maxHeight : min(maxHeight, max(40, contentHeight)))
+        .scrollBounceBehavior(.basedOnSize)
+        .transformSurface(.field, radius: 7)
+    }
+}
+
+enum TransformNotice {
+    case result, unchanged, terminal(canPaste: Bool), replacement
+
+    func text(for output: String) -> String {
+        let prefix = output.hasPrefix("device-cmyk(") ? "Approximate CMYK. No printer profile applied. " : ""
+        switch self {
+        case .result:
+            return prefix + "Paste or copy keeps the original. Choose Replace item to update history."
+        case .unchanged:
+            return prefix + "This result already matches the stored text."
+        case .terminal(let canPaste):
+            return prefix + (canPaste ? "Paste" : "Copy") +
+                " keeps the original. Replace stored item saves the restored layout to History."
+        case .replacement:
+            return prefix + "Replaces the text and removes old text formats. Pin, order and media stay. Newly protected results may expire sooner. Nothing will be pasted."
+        }
     }
 }
 
@@ -100,23 +83,80 @@ struct TransformReview: Equatable {
     }
 }
 
+/// Budget only the scrolling text. The consequence of confirming a replacement
+/// stays in view even with a long original, large result or a small window.
+struct TransformReviewHeights {
+    let original: CGFloat
+    let result: CGFloat
+
+    init(viewport: CGFloat, terminal: Bool, color: Bool, confirming: Bool) {
+        let options: CGFloat = confirming ? 0 : terminal ? 67 : color ? 52 : 0
+        let outerPadding: CGFloat = 17
+        let twoCaptions: CGFloat = 2 * (18 + 5)
+        let gap: CGFloat = 12
+        let space = max(80, viewport - outerPadding - options - twoCaptions - gap)
+        original = min(terminal ? 102 : 143, max(40, floor(space * 0.41)))
+        result = min(terminal ? 260 : 210, max(40, space - original))
+    }
+}
+
 public struct TransformPreviewPane: View {
     private let original: String
+    private let sourceBytes: Data?
     private let transform: Transform
+    private let options: TransformOptions
     private let onUse: (String, TransformOptions) -> Void
     private let onReplace: (String) -> Void
     private let onCancel: () -> Void
     private let canPaste: Bool
-    @State private var options: TransformOptions
-    @State private var rendered: Preview?
-    @State private var comparison: TransformReview?
-    private var confirming: Bool { comparison != nil }
-    @State private var submitted = false
+    private let alternatives: [Transform]
+    private let onChooseTransform: ((TransformID) -> Void)?
 
-    private struct Input: Equatable {
-        let text: Data
+    public init(original: String, transform: Transform, options: TransformOptions,
+                onUse: @escaping (String, TransformOptions) -> Void, onReplace: @escaping (String) -> Void,
+                onCancel: @escaping () -> Void, canPaste: Bool = true,
+                availableTransforms: [Transform] = [], onChooseTransform: ((TransformID) -> Void)? = nil) {
+        self.original = original
+        sourceBytes = TransformTextPresentation(original) == .oversized ? nil : Data(original.utf8)
+        self.transform = transform
+        self.options = options
+        self.onUse = onUse
+        self.onReplace = onReplace
+        self.onCancel = onCancel
+        self.canPaste = canPaste
+        self.alternatives = availableTransforms.filter { choice in
+            guard choice.id != transform.id else { return false }
+            switch choice {
+            case .builtin: return true
+            case .recipe(let recipe): return recipe.enabled
+            case .userScript: return false
+            }
+        }
+        self.onChooseTransform = onChooseTransform
+    }
+
+    public static func preferredSize(for transform: Transform) -> CGSize {
+        switch transform {
+        case .builtin(.terminalLayout): CGSize(width: 680, height: 541)
+        case .builtin(.colorFormat): CGSize(width: 550, height: 382)
+        default: CGSize(width: 550, height: 460)
+        }
+    }
+
+    private struct Input: Hashable {
+        let text: Data?
         let transform: Transform
         let options: TransformOptions
+    }
+
+    public var body: some View {
+        let size = Self.preferredSize(for: transform)
+        // A new proposal must discard even unsaved width and format choices from the old review.
+        Session(pane: self, options: options)
+            .id(Input(text: sourceBytes, transform: transform, options: options))
+            .frame(minWidth: 510, idealWidth: size.width, maxWidth: .infinity,
+                   minHeight: 300, idealHeight: size.height, maxHeight: .infinity)
+            .transformSurface(.plate)
     }
 
     private struct Preview {
@@ -125,95 +165,249 @@ public struct TransformPreviewPane: View {
         let failure: String?
     }
 
-    private var input: Input { Input(text: Data(original.utf8), transform: transform, options: options) }
+    private struct Session: View {
+        let pane: TransformPreviewPane
+        @State var options: TransformOptions
+        @State var rendered: Preview? = nil
+        @State var comparison: TransformReview? = nil
+        @State var submitted = false
 
-    public init(original: String, transform: Transform, options: TransformOptions,
-                onUse: @escaping (String, TransformOptions) -> Void, onReplace: @escaping (String) -> Void,
-                onCancel: @escaping () -> Void, canPaste: Bool = true) {
-        self.original = original
-        self.transform = transform
-        _options = State(initialValue: options)
-        self.onUse = onUse
-        self.onReplace = onReplace
-        self.onCancel = onCancel
-        self.canPaste = canPaste
-    }
+        private var confirming: Bool { comparison != nil }
+        private var terminal: Bool { pane.transform == .builtin(.terminalLayout) }
+        private var color: Bool { pane.transform == .builtin(.colorFormat) }
+        private var input: Input {
+            Input(text: pane.sourceBytes, transform: pane.transform, options: options)
+        }
+        private var preview: Preview? { rendered?.input == input ? rendered : nil }
+        private var canChoose: Bool { pane.onChooseTransform != nil && !pane.alternatives.isEmpty }
 
-    public var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(confirming ? "Replace stored item?" : transform.displayTitle).font(.title2.bold())
-            if !confirming {
-                if transform.id == BuiltinTransform.terminalLayout.id {
-                    TerminalWidthPicker(width: $options.terminalWidth)
-                    Text("List breaks are estimated. Check the preview before applying.")
-                } else if transform.id == BuiltinTransform.colorFormat.id {
-                    ColorFormatPicker(format: $options.colorFormat)
-                }
-            }
-            TransformTextBox(title: "Original", text: original)
-            if let rendered, rendered.input == input {
-                if let output = rendered.output {
-                    TransformTextBox(title: "Result", text: output)
-                    if output.hasPrefix("device-cmyk(") {
-                        Text("Approximate CMYK. No printer profile applied.").foregroundStyle(.secondary)
+        var body: some View {
+            VStack(spacing: 0) {
+                header
+                Divider()
+                GeometryReader { geo in
+                    let heights = TransformReviewHeights(viewport: geo.size.height, terminal: terminal,
+                                                         color: color, confirming: confirming)
+                    ScrollView {
+                        article(heights).padding(.horizontal, 18).padding(.top, 17)
                     }
-                    Text(confirming
-                         ? "Only stored text changes. Pin, position, expiration and attached media stay the same. Nothing will be pasted."
-                         : "Using the result keeps the original in History.")
-                    buttons(output)
-                } else {
-                    Text(rendered.failure ?? "Unable to transform this item.").foregroundStyle(.red)
-                    Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
                 }
-            } else {
-                ProgressView()
-                Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
+                if let output = preview?.output {
+                    consequence(output)
+                        .font(.system(size: 12))
+                        .fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 15)
+                }
+                Divider()
+                footer
+            }
+            .disabled(submitted)
+            .onExitCommand {
+                if confirming { comparison = nil } else { cancel() }
+            }
+            .onDisappear {
+                comparison = nil
+                rendered = nil
+            }
+            .task(id: input) {
+                let request = input
+                comparison = nil
+                rendered = nil
+                let result: Preview
+                do {
+                    let output = try await TransformEngine().apply(request.transform, to: pane.original, options: request.options)
+                    result = Preview(input: request, output: output, failure: nil)
+                } catch {
+                    let failure = (error as? TransformFailure)?.presentationMessage ?? "Invalid input."
+                    result = Preview(input: request, output: nil, failure: failure)
+                }
+                if !Task.isCancelled && !submitted && request == input { rendered = result }
             }
         }
-        .padding(20).frame(minWidth: 450, idealWidth: 560, minHeight: 420, idealHeight: 520)
-        .disabled(submitted)
-        .onDisappear {
-            comparison = nil
-            rendered = nil
-        }
-        .task(id: input) {
-            let request = input
-            comparison = nil
-            rendered = nil
-            let result: Preview
-            do {
-                let output = try await TransformEngine().apply(transform, to: original, options: request.options)
-                result = Preview(input: request, output: output, failure: nil)
-            } catch {
-                let failure = (error as? TransformFailure)?.errorDescription ?? "Invalid input. Nothing was pasted or saved."
-                result = Preview(input: request, output: nil, failure: failure)
-            }
-            if !Task.isCancelled && request == input { rendered = result }
-        }
-    }
 
-    private func buttons(_ output: String) -> some View {
-        let current = TransformReview(original: original, output: output, transform: transform, options: options)
-        return HStack {
-            Button("Cancel", action: onCancel).keyboardShortcut(.cancelAction)
-            Spacer()
+        private var header: some View {
+            HStack(spacing: 8) {
+                if confirming {
+                    TransformTile(symbol: "exclamationmark.triangle", tint: .orange)
+                } else if color {
+                    TransformTile(symbol: "paintpalette", tint: .indigo)
+                } else {
+                    TransformTile(symbol: terminal ? "terminal" : "wand.and.stars")
+                }
+                Text(confirming ? "Replace stored item?" : color ? "Color format" : pane.transform.displayTitle)
+                    .font(.system(size: 13, weight: .bold)).lineLimit(1)
+                    .accessibilityAddTraits(.isHeader)
+                    .accessibilityIdentifier("transform.title")
+                Spacer(minLength: 0)
+                Button(action: cancel) { Image(systemName: "xmark") }
+                    .buttonStyle(ReviewIconStyle())
+                    .accessibilityLabel("Close transform")
+                    .accessibilityIdentifier("transform.close")
+            }
+            .padding(.horizontal, 15).frame(height: 53)
+            .transformSurface(.group)
+        }
+
+        private func article(_ heights: TransformReviewHeights) -> some View {
+            VStack(alignment: .leading, spacing: 12) {
+                if !confirming && terminal {
+                    TransformRow(title: "Line width", note: "List breaks are inferred. Check the preview before applying.") {
+                        TerminalWidthPicker(width: $options.terminalWidth, forReview: true)
+                    }
+                    .frame(minHeight: 55)
+                    .transformSurface(.group, radius: 7)
+                } else if !confirming && color {
+                    TransformRow(title: "Output format") {
+                        ColorFormatPicker(format: $options.colorFormat)
+                    }
+                    .transformSurface(.group, radius: 7)
+                }
+                if pane.sourceBytes != nil {
+                    VStack(alignment: .leading, spacing: 5) {
+                        HStack(spacing: 6) {
+                            if color { TransformSwatch(source: pane.original) }
+                            Text("Original · Text")
+                        }
+                        .foregroundStyle(.secondary).frame(height: 18)
+                        TransformPreviewText(text: pane.original, maxHeight: heights.original, terminal: terminal)
+                            .accessibilityIdentifier("transform.original")
+                    }
+                }
+                if let output = preview?.output {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text("Result · \(resultLabel(for: output))")
+                            .foregroundStyle(.secondary).frame(height: 18)
+                            .accessibilityIdentifier("transform.result.label")
+                        TransformPreviewText(text: output, maxHeight: heights.result, terminal: terminal)
+                            .accessibilityIdentifier("transform.result")
+                    }
+                } else if let failure = preview?.failure {
+                    VStack(alignment: .leading, spacing: 5) {
+                        Text(failure).foregroundStyle(.red).fontWeight(.semibold)
+                            .accessibilityIdentifier("transform.error")
+                        Text(canChoose ? "Nothing was pasted or saved. Choose a different transform or cancel."
+                                       : "Nothing was pasted or saved.")
+                            .foregroundStyle(.secondary)
+                    }
+                } else {
+                    ProgressView().controlSize(.small).accessibilityLabel("Preparing result")
+                }
+            }
+            .font(.system(size: 12))
+        }
+
+        @ViewBuilder private func consequence(_ output: String) -> some View {
             if confirming {
-                Button("Back") { comparison = nil }.keyboardShortcut(.defaultAction)
+                HStack(alignment: .top, spacing: 8) {
+                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityHidden(true)
+                    Text(TransformNotice.replacement.text(for: output))
+                        .accessibilityIdentifier("transform.note")
+                }
+                .padding(10).background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
+            } else {
+                Text(notice(for: output).text(for: output)).foregroundStyle(.secondary).lineSpacing(3)
+                    .accessibilityIdentifier("transform.note")
+            }
+        }
+
+        private func resultLabel(for output: String) -> String {
+            if color { return options.colorFormat.rawValue }
+            return terminal ? lineCountLabel(output) : "Plain text"
+        }
+
+        private func notice(for output: String) -> TransformNotice {
+            if pane.original.utf8.elementsEqual(output.utf8) { return .unchanged }
+            return terminal ? .terminal(canPaste: pane.canPaste) : .result
+        }
+
+        private func cancel() {
+            guard !submitted else { return }
+            submitted = true
+            comparison = nil
+            rendered = nil
+            pane.onCancel()
+        }
+
+        private var footer: some View {
+            HStack(spacing: 8) {
+                if !confirming, canChoose, let choose = pane.onChooseTransform {
+                    Menu {
+                        ForEach(pane.alternatives, id: \.id) { item in
+                            Button(item.displayTitle) {
+                                guard !submitted, !confirming else { return }
+                                submitted = true
+                                rendered = nil
+                                choose(item.id)
+                            }
+                            .accessibilityIdentifier("transform.choose.\(item.id.rawValue)")
+                        }
+                    } label: {
+                        Text("Other transforms…").foregroundStyle(Color.accentColor)
+                    }
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .accessibilityIdentifier("transform.other")
+                }
+                Spacer(minLength: 0)
+                if !confirming {
+                    Button("Cancel", action: cancel)
+                        .buttonStyle(ReviewButtonStyle())
+                        .keyboardShortcut(.cancelAction)
+                        .accessibilityIdentifier("transform.cancel")
+                }
+                if let output = preview?.output { actions(output) }
+            }
+            .padding(.horizontal, 15).frame(height: 54)
+            .transformSurface(.group)
+        }
+
+        private func isCurrent(_ request: Input, output: String) -> Bool {
+            guard !submitted, request == input, rendered?.input == request,
+                  let latest = rendered?.output else { return false }
+            return latest.utf8.elementsEqual(output.utf8)
+        }
+
+        @ViewBuilder private func actions(_ output: String) -> some View {
+            let request = input
+            let current = TransformReview(original: pane.original, output: output, transform: pane.transform, options: options)
+            if confirming {
+                Button("Back") { comparison = nil }
+                    .buttonStyle(ReviewButtonStyle())
+                    .keyboardShortcut(.defaultAction)
+                    .accessibilityIdentifier("transform.back")
                 Button("Replace stored item", role: .destructive) {
-                    guard !submitted, rendered?.input == input, let current, comparison == current else { return }
+                    guard isCurrent(request, output: output), let current, comparison == current else { return }
                     submitted = true
                     comparison = nil
-                    onReplace(output)
+                    pane.onReplace(output)
                 }
+                .buttonStyle(ReviewButtonStyle(primary: true))
+                .accessibilityIdentifier("transform.confirm")
             } else {
-                Button("Replace stored item…") { comparison = current }
+                if terminal || current != nil {
+                    Button(terminal ? "Replace stored item…" : "Replace item…") {
+                        guard !confirming, isCurrent(request, output: output) else { return }
+                        comparison = current
+                    }
+                    .buttonStyle(ReviewButtonStyle())
+                    .overlay {
+                        if terminal && current != nil {
+                            RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(0.45))
+                                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                                .allowsHitTesting(false)
+                        }
+                    }
                     .disabled(current == nil)
-                Button(canPaste ? "Paste result" : "Copy result") {
-                    guard !submitted, !confirming, rendered?.input == input else { return }
-                    submitted = true
-                    onUse(output, options)
+                    .accessibilityIdentifier("transform.replace")
                 }
+                Button(pane.canPaste ? "Paste result" : "Copy result") {
+                    guard !confirming, isCurrent(request, output: output) else { return }
+                    submitted = true
+                    pane.onUse(output, request.options)
+                }
+                .buttonStyle(ReviewButtonStyle(primary: true))
                 .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("transform.use")
             }
         }
     }

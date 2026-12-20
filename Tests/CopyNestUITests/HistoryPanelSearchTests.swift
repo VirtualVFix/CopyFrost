@@ -153,9 +153,39 @@ final class HistoryPanelSearchTests: XCTestCase {
         let newest = try await insertTextItem("gamma", capturedAt: base.addingTimeInterval(2), into: store, crypto: crypto)
         vm.displayMode = .strip
         await vm.reload()
-        XCTAssertEqual(vm.stripRows.map(\.id), [newest, pin, other])
+        XCTAssertEqual(vm.stripRows.map(\.id), [pin, newest, other])
+        XCTAssertEqual(vm.stripRows.map(\.quickNumber), [2, 1, 3])
         vm.pasteRow(at: 1, asPlainText: false)
         XCTAssertEqual(pasted, [pin], "A new capture must skip reserved shortcut 2")
+    }
+
+    func testResultPublicationRestartsThumbnailsForAnUnchangedRow() async throws {
+        let index = FakeSearchIndex()
+        let (vm, store, _, crypto) = try makeVM(index: index)
+        let id = try await insertTextItem("unchanged", sourceAppName: "Preview", into: store, crypto: crypto)
+        await vm.reload()
+        let initial = vm.thumbnailGeneration
+        let revision = try XCTUnwrap(vm.rows.first?.revision)
+        vm.searchText = "review"
+        vm.refilter(searchText: "review", filter: .all)
+        await vm.searchTask?.value
+        XCTAssertEqual(vm.rows.first?.id, id)
+        XCTAssertEqual(vm.rows.first?.revision, revision)
+        XCTAssertNotEqual(vm.thumbnailGeneration, initial)
+        let first = vm.thumbnailGeneration
+        vm.refilter(searchText: "review", filter: .all)
+        XCTAssertFalse(vm.hasCurrentResults)
+        await vm.searchTask?.value
+        XCTAssertTrue(vm.hasCurrentResults)
+        XCTAssertEqual(vm.rows.first?.revision, revision)
+        XCTAssertNotEqual(vm.thumbnailGeneration, first)
+        let second = vm.thumbnailGeneration
+        vm.searchText = ""
+        vm.refilter(searchText: "", filter: .all)
+        XCTAssertNotEqual(vm.thumbnailGeneration, second)
+        let restored = vm.thumbnailGeneration
+        vm.refilter(searchText: "", filter: .all)
+        XCTAssertEqual(vm.thumbnailGeneration, restored)
     }
 
     func testAReplacementSearchDoesNotActOnThePreviousResult() async throws {

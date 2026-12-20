@@ -180,7 +180,10 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
             item.state = vm?.activeFilter == .proxies ? .on : .off
             return history && !editing && vm?.isMaskedForRecording == false &&
                 (vm?.activeFilter == .proxies || (vm?.count(for: .proxies) ?? 0) > 0)
-        case "find": return !editing && !owner.session.isLocked
+        case "find":
+            let inSettings = owner.settingsWindow?.isKeyWindow == true
+            item.title = inSettings ? "Find in Settings…" : "Find in History…"
+            return inSettings || (!editing && !owner.session.isLocked)
         case "full": item.state = history && vm?.displayMode == .full ? .on : .off
         case "quick": item.state = history && vm?.displayMode == .strip ? .on : .off
         case "window-settings": item.state = owner.settingsWindow?.isKeyWindow == true ? .on : .off
@@ -225,7 +228,12 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         case "redo":
             if editor.isEditing { editor.redo() } else { NSApp.keyWindow?.undoManager?.redo() }
         case "copy": if let row = selected { owner.panelVM?.copyRow(id: row.id) }
-        case "find": owner.focusHistorySearch()
+        case "find":
+            if let window = owner.settingsWindow, window.isKeyWindow {
+                SettingsView.focusSearch(in: window)
+            } else {
+                owner.focusHistorySearch()
+            }
         case "pane":
             settings.previewPaneEnabled.toggle()
             if settings.previewPaneEnabled { settings.peekOnClick = false }

@@ -141,17 +141,26 @@ public final class NoticeCenter: ObservableObject {
     /// that prompted it. After this the capture-disabled gate drops images before the size check,
     /// so no further oversize/failure notice fires.
     public func disableClipboardImageCapture() {
-        mutate { $0.captureClipboardImages = false }
-        removeResolveAndLog(where: { $0.kind == .oversizedImageSkipped || $0.kind == .clipboardCaptureFailed },
-                            action: .disableCapture)
+        mutate { $0.captureClipboardMedia = false }
+        removeResolveAndLog(where: { notice in
+            // Storage, file reference and media-size failures can come from
+            // other sources that are still active, including audio or text.
+            switch notice.detail {
+            case .oversizedImage, .captureFailed(.unreadable, _): true
+            default: false
+            }
+        }, action: .disableCapture)
     }
 
     /// The folder-access notice's "Turn off folder watching": disable the whole screenshot
     /// folder-watch feature and clear every folder-access notice it raised. The watcher stops on
     /// the settings change, so no further access-lost notice fires.
     public func disableFolderWatching() {
-        mutate { $0.screenshotAutoCaptureEnabled = false }
-        removeResolveAndLog(where: { $0.kind == .watchedFolderAccessLost }, action: .disableFolderWatching)
+        mutate { $0.watchMediaFolders = false }
+        removeResolveAndLog(where: { notice in
+            if case .oversizedWatchedImage = notice.detail { return true }
+            return notice.kind == .watchedFolderAccessLost
+        }, action: .disableFolderWatching)
     }
 
     /// A surface opened the popover focused on this notice (ui-18's click->popover gesture). Logs

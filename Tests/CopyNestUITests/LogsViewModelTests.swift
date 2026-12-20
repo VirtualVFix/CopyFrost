@@ -293,7 +293,7 @@ final class LogsViewModelTests: XCTestCase {
         XCTAssertEqual(noticeActionPastTenseLabel(for: .stopWatchingFolder), "You stopped watching")
         XCTAssertEqual(noticeActionPastTenseLabel(for: .grantFolderAccess), "You granted access")
         XCTAssertEqual(noticeActionPastTenseLabel(for: .disableFolderWatching), "You turned off folder watching")
-        XCTAssertEqual(noticeActionPastTenseLabel(for: .disableCapture), "You disabled capture")
+        XCTAssertEqual(noticeActionPastTenseLabel(for: .disableCapture), "Stopped clipboard images and videos")
         XCTAssertEqual(noticeActionPastTenseLabel(for: .raiseLimit), "You raised the limit")
         XCTAssertEqual(noticeActionPastTenseLabel(for: .suppressAdvisory), "Muted")
         XCTAssertEqual(noticeActionPastTenseLabel(for: .later), "Snoozed")

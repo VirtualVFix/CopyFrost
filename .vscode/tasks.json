@@ -53,8 +53,17 @@
     },
     {
       "type": "shell",
+      "label": "make: run-app-signed",
+      "detail": "Build and open CopyNest.app with the bundled transform service. Requires DEVELOPMENT_TEAM and local Apple signing profiles.",
+      "command": "make",
+      "args": ["run-app-signed"],
+      "problemMatcher": ["$swiftc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "type": "shell",
       "label": "make: run-signed",
-      "detail": "make run-signed -- codesigned unbundled run (stable dev identity; stops the Keychain re-prompt). Needs a self-signed cert named DEV_SIGN_ID",
+      "detail": "Standalone dev signature for the SwiftPM executable. Custom transforms need make: run-app-signed.",
       "command": "make",
       "args": ["run-signed"],
       "problemMatcher": ["$swiftc"],

@@ -114,7 +114,56 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
         }
     }
 
-    func details(video: Bool, posterSize: Int?) async throws -> (MediaMetadata, CGImage?) {
+    /// Summarize short clips for the selected preview only. The reader shares the private
+    /// media loader and its byte budget. Nothing is written to disk or sent to an output.
+    private func audioPeaks(track: AVAssetTrack, metadata: MediaMetadata) -> [Float]? {
+        guard let duration = metadata.duration, duration > 0, duration <= 90,
+              metadata.byteCount <= 4 * 1024 * 1024,
+              let rate = metadata.sampleRate, (1...96_000).contains(rate),
+              let channels = metadata.channels, (1...2).contains(channels),
+              !Task.isCancelled, !access.withLock({ $0.cancelled }),
+              let reader = try? AVAssetReader(asset: asset) else { return nil }
+        let total = Int((duration * rate).rounded(.up)) * channels
+        guard total > 0, total <= 5_000_000 else { return nil }
+        let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+            AVLinearPCMIsBigEndianKey: false,
+            AVLinearPCMIsNonInterleaved: false
+        ])
+        guard reader.canAdd(output) else { return nil }
+        reader.add(output)
+        guard reader.startReading() else { return nil }
+        defer { reader.cancelReading() }
+        var buckets = [Int](repeating: 0, count: 96)
+        var consumed = 0
+        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        while !Task.isCancelled && !access.withLock({ $0.cancelled }) && ContinuousClock.now < deadline {
+            guard let packet = output.copyNextSampleBuffer() else { break }
+            guard let block = CMSampleBufferGetDataBuffer(packet) else { return nil }
+            let length = CMBlockBufferGetDataLength(block)
+            guard length > 0, length <= 512 * 1024, length % 2 == 0,
+                  consumed + length / 2 <= total + 8_192 else { return nil }
+            var pcm = [Int16](repeating: 0, count: length / 2)
+            let status = pcm.withUnsafeMutableBytes { bytes in
+                guard let buffer = bytes.baseAddress else { return OSStatus(-1) }
+                return CMBlockBufferCopyDataBytes(block, atOffset: 0, dataLength: length, destination: buffer)
+            }
+            guard status == kCMBlockBufferNoErr else { return nil }
+            for value in pcm {
+                let index = min(consumed * buckets.count / total, buckets.count - 1)
+                buckets[index] = max(buckets[index], abs(Int(Int16(littleEndian: value))))
+                consumed += 1
+            }
+        }
+        guard !Task.isCancelled, reader.status == .completed, consumed > 0,
+              !access.withLock({ $0.cancelled }) else { return nil }
+        let peak = Float(max(1, buckets.max() ?? 1))
+        return buckets.map { Float($0) / peak }
+    }
+
+    func details(video: Bool, posterSize: Int?) async throws -> (MediaMetadata, CGImage?, [Float]?) {
         let timeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(12)) }
             catch { return }
@@ -136,8 +185,11 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
         }
         let tracks = try await asset.loadTracks(withMediaType: .video)
         guard video else {
-            guard !audio.isEmpty && tracks.isEmpty else { throw MediaPreviewError.unsupported }
-            return (metadata, nil)
+            guard let first = audio.first, tracks.isEmpty else { throw MediaPreviewError.unsupported }
+            let peaks = posterSize == MediaPreviewSupport.maxDimension
+                ? audioPeaks(track: first, metadata: metadata) : nil
+            try source.verify()
+            return (metadata, nil, peaks)
         }
         guard let track = tracks.first, tracks.count == 1 else { throw MediaPreviewError.unsupported }
         let size = try await track.load(.naturalSize)
@@ -151,7 +203,7 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
         if let desc = try await track.load(.formatDescriptions).first { metadata.videoCodec = Self.codec(desc) }
         let fps = try await track.load(.nominalFrameRate)
         if fps.isFinite && fps > 0 { metadata.frameRate = Double(fps) }
-        guard let posterSize else { return (metadata, nil) }
+        guard let posterSize else { return (metadata, nil, nil) }
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
         generator.maximumSize = CGSize(width: posterSize, height: posterSize)
@@ -160,7 +212,7 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
         } onCancel: {
             generator.cancelAllCGImageGeneration()
         }
-        return (metadata, image)
+        return (metadata, image, nil)
     }
 
     private static func codec(_ description: CMFormatDescription) -> String? {

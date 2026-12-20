@@ -13,7 +13,7 @@
     {
       "type": "swift",
       "request": "launch",
-      "name": "Run (Debug)",
+      "name": "Run (Debug, standalone · no transform service)",
       "program": "${workspaceFolder}/.build/debug/CopyNestApp",
       "args": [],
       "cwd": "${workspaceFolder}",
@@ -25,7 +25,7 @@
     {
       "type": "swift",
       "request": "launch",
-      "name": "Run (Release)",
+      "name": "Run (Release, standalone · no transform service)",
       "program": "${workspaceFolder}/.build/release/CopyNestApp",
       "args": [],
       "cwd": "${workspaceFolder}",

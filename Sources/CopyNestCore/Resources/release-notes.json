@@ -3,16 +3,43 @@
     "0.1.0": {
       "date": "December 2026",
       "features": [
-        "Choose Enable capture in the menu bar, then open History with ⌥⌘V.",
-        "Drag clips to reorder them. Paste by number with ⌘1–9 or rebind the shortcuts in Settings.",
-        "Resize the preview, peek with Space or scroll through the Quick strip in up to four rows.",
-        "Preview files and media. Use Proxies to find references and show an original in Finder.",
-        "Edit text, view Markdown or test a transform before using the result."
+        {
+          "title": "A wider preview",
+          "symbol": "rectangle.split.2x1",
+          "text": "Open History with ⌥⌘V and drag the preview border. Enable Space peek in View to expand a row with Space."
+        },
+        {
+          "title": "Pins stay in place",
+          "symbol": "pin.fill",
+          "text": "Pinning keeps the shortcut number. Drag to reorder, paste with ⌘1–9, or rebind the shortcuts."
+        },
+        {
+          "title": "Privacy while sharing",
+          "symbol": "checkmark.shield",
+          "text": "Choose recording exclusion, manual masking, or both with automatic masking. Lock pauses capture."
+        },
+        {
+          "title": "Move out of Secrets",
+          "symbol": "rectangle.portrait.and.arrow.right",
+          "text": "Correct an item’s category after authentication. Unpinned secrets expire after 10 minutes by default."
+        },
+        {
+          "title": "File and image previews",
+          "symbol": "photo",
+          "text": "See thumbnails in Quick strip and every History density. Open the original folder from a proxy."
+        }
       ],
       "fixes": [
-        "Fresh profiles keep 15 unpinned clips and expire Secrets after 10 minutes. Existing deadlines are preserved.",
-        "Screen recording warnings leave History usable. Manual masking works even when a recorder cannot be detected.",
-        "Lock stops capture until authentication. If a file can no longer be verified, CopyNest keeps the reference by default."
+        {
+          "title": "Transform settings",
+          "symbol": "wand.and.stars",
+          "text": "Edit text, view Markdown, and test a transform before using the result."
+        },
+        {
+          "title": "Your history limit",
+          "symbol": "clock",
+          "text": "Keep 5–5,000 unpinned items. New histories start at 15. Enable capture from the menu bar."
+        }
       ]
     }
   }

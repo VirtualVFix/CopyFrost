@@ -6,7 +6,35 @@
 import SwiftUI
 import CopyNestCore
 
+/// A menu can outlive the row that opened it. Carry only the state needed
+/// to reject a stale command, without retaining its preview or reveal text.
+struct RowActionTarget: Equatable, Sendable {
+    let id: UUID
+    let revision: UUID?
+    let recordingMask: Bool
+    let revealed: Bool
+    let pinned: Bool
+    let protected: Bool
+    let available: Bool
+    let fileAvailability: FileAvailability?
+
+    init(_ row: HistoryRow, recordingMask: Bool, revealed: Bool) {
+        id = row.id
+        revision = row.revision
+        self.recordingMask = recordingMask
+        self.revealed = revealed
+        pinned = row.pinned
+        protected = row.isProtected
+        available = row.isAvailable
+        fileAvailability = row.fileAvailability
+    }
+}
+
 extension HistoryRow {
+    func canRevealInRow(recording: Bool) -> Bool {
+        isAvailable && (isProtected ? hasPlainText : recording)
+    }
+
     var originalUnavailable: Bool { isProxy && fileAvailability != .available }
 
     var shortcutDigit: Int? {
@@ -42,6 +70,9 @@ extension HistoryRow {
 struct ProxyBadge: View {
     let label: String
     let unavailable: Bool
+    var deleted = false
+
+    private var tint: Color { deleted ? .red : unavailable ? .orange : .accentColor }
 
     var body: some View {
         HStack(spacing: 3) {
@@ -49,11 +80,10 @@ struct ProxyBadge: View {
             Text(label)
         }
             .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(unavailable ? Color.orange : Color.accentColor)
+            .foregroundStyle(tint)
             .padding(.horizontal, 4)
             .padding(.vertical, 1)
-            .background((unavailable ? Color.orange : Color.accentColor).opacity(0.13),
-                        in: RoundedRectangle(cornerRadius: 4))
+            .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 4))
             .accessibilityLabel(unavailable ? "Proxy, \(label)" : label)
     }
 }
@@ -62,25 +92,36 @@ struct ClipActionButton: View {
     let symbol: String
     let title: String
     var emphasized = false
+    var accented = false
     let action: () -> Void
+    @State private var hovered = false
+    @Environment(\.isEnabled) private var enabled
+
+    private var tint: Color {
+        if emphasized { return .orange }
+        if accented { return .accentColor }
+        if hovered && enabled { return symbol == "trash" ? .red : .primary }
+        return .secondary
+    }
 
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
                 .font(.system(size: 11, weight: .medium))
                 .rotationEffect(.degrees(symbol == "pin" || symbol == "pin.fill" ? 36 : 0))
-                .frame(width: 22, height: 22)
+                .frame(width: 22, height: 23)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .foregroundStyle(emphasized ? Color.orange : Color.secondary)
-        .background((emphasized ? Color.orange : Color.secondary).opacity(emphasized ? 0.15 : 0.08),
+        .foregroundStyle(tint)
+        .background((emphasized ? Color.orange : Color.secondary).opacity(emphasized || (hovered && enabled) ? 0.15 : 0.08),
                     in: RoundedRectangle(cornerRadius: 5))
         .overlay {
             RoundedRectangle(cornerRadius: 5)
                 .strokeBorder((emphasized ? Color.orange : Color.secondary).opacity(emphasized ? 0.35 : 0.18))
                 .allowsHitTesting(false)
         }
+        .onHover { hovered = $0 }
         .help(title)
         .accessibilityLabel(title)
     }
@@ -101,6 +142,7 @@ struct ClipThumbnail: View {
     let row: HistoryRow
     let height: CGFloat
     let provider: (@MainActor (HistoryRow) async -> NSImage?)?
+    var generation: UUID? = nil
     var showFallbackIcon = true
     var strip = false
     @State private var image: NSImage?
@@ -145,7 +187,7 @@ struct ClipThumbnail: View {
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .accessibilityHidden(true)
-        .task(id: row.revision) {
+        .task(id: [row.id, row.revision, generation]) {
             image = nil
             guard row.primaryType != .music else { return }
             let result = await provider?(row)
@@ -156,7 +198,28 @@ struct ClipThumbnail: View {
     }
 }
 
+enum HistoryMatch {
+    static func styled(_ text: String, needle: String, syntax: TextSyntax? = nil) -> AttributedString {
+        var result = syntax == nil
+            ? highlightedPreview(text, needle: needle)
+            : PreviewText.styled(text, syntax: syntax, search: needle)
+        guard !needle.isEmpty else { return result }
+        // Reuse the existing match ranges without changing row width or syntax colors.
+        let amber = Color(.sRGB, red: 248/255, green: 191/255, blue: 49/255,
+                          opacity: syntax == nil ? 89/255 : 110/255)
+        for run in result.runs {
+            let background: Color? = run.backgroundColor
+            guard background != nil || run.inlinePresentationIntent == .stronglyEmphasized else { continue }
+            result[run.range].inlinePresentationIntent = nil
+            if syntax == nil { result[run.range].foregroundColor = Optional<Color>.none }
+            result[run.range].backgroundColor = amber
+        }
+        return result
+    }
+}
+
 struct ClipCaption: View {
+    @Environment(\.contentTypography) private var typography
     let row: HistoryRow
     let masked: Bool
     let revealedText: String?
@@ -170,7 +233,11 @@ struct ClipCaption: View {
             if !masked && !row.isProtected && row.requiresRecopy {
                 Text("Copy the original again")
             } else if !masked && !row.isProtected, let name = row.referenceName {
-                Text(highlightedPreview(name, needle: needle))
+                // Keep the extension readable in narrow rows next to the location controls.
+                Text(HistoryMatch.styled(name, needle: needle))
+                    .font(typography.font(at: fontSize))
+                    .lineLimit(1)
+                    .truncationMode(.middle)
             } else if row.originalUnavailable, let label = row.proxyLabel(masked: masked) {
                 Text("Original \(label.lowercased())")
             } else {
@@ -188,14 +255,19 @@ struct ClipCaption: View {
             MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail, fontSize: fontSize, lineLimit: lines)
         case .text(let preview):
             if !row.isProtected && (row.isProxy || [.file, .video, .music].contains(row.primaryType)) {
-                Text(row.fileName ?? CaptureAnimationCategoryList.settingsLabel(for: row.primaryType))
+                Text(HistoryMatch.styled(row.fileName ?? CaptureAnimationCategoryList.settingsLabel(for: row.primaryType),
+                                         needle: needle))
+                    .font(typography.font(at: fontSize))
             } else if !row.isProtected && (row.primaryType == .code || row.primaryType == .data) {
-                Text(PreviewText.styled(preview, syntax: PreviewText.language(preview), search: needle))
-                    .font(.system(size: fontSize, design: .monospaced))
+                Text(HistoryMatch.styled(preview, needle: needle, syntax: PreviewText.language(preview)))
+                    .font(typography.font(at: fontSize, monospaced: true))
             } else {
-                Text(highlightedPreview(preview, needle: needle))
+                Text(HistoryMatch.styled(preview, needle: row.isProtected ? "" : needle))
+                    .font(typography.font(at: fontSize))
             }
-        case .image: Text(imageDisplayName(for: row))
+        case .image:
+            Text(HistoryMatch.styled(imageDisplayName(for: row), needle: needle))
+                .font(typography.font(at: fontSize))
         case .unreadable: Text("Can't read this item").foregroundStyle(.secondary)
         }
     }

@@ -27,12 +27,14 @@ extension TTLOption {
 struct CategoryTTLRow: View {
     let label: String
     @Binding var binding: TTLOption
+    let identifier: String
     @State private var custom = false
     private let presets: [TTLOption] = [.seconds(60), .minutes(5), .minutes(10), .hours(1), .hours(24),
                                         .days(7), .days(30), .forever]
 
     var body: some View {
-        LabeledContent(label) {
+        let style = ReviewButtonStyle(compact: true, rowHeight: 21, width: 125)
+        SettingsRow(label) {
             Menu {
                 ForEach(presets, id: \.self) { value in
                     Button { binding = value } label: {
@@ -43,20 +45,44 @@ struct CategoryTTLRow: View {
                 }
                 Divider()
                 Button("Custom…") { custom = true }
+                    .accessibilityIdentifier(identifier + ".custom")
             } label: {
-                Text(binding.selectionTitle).frame(minWidth: 100, alignment: .leading)
+                HStack(spacing: 3) {
+                    Text(binding.selectionTitle)
+                        .font(.system(size: 12))
+                        .minimumScaleFactor(0.75)
+                    Spacer(minLength: 0)
+                    Image(systemName: "chevron.up.chevron.down")
+                        .font(.system(size: 9, weight: .semibold))
+                        .accessibilityHidden(true)
+                }
+                .padding(.horizontal, 7)
+                .frame(width: style.width, height: style.rowHeight)
+                .contentShape(Rectangle())
             }
-            .fixedSize()
+            .menuStyle(.button).menuIndicator(.hidden)
+            .buttonStyle(style)
+            .accessibilityIdentifier(identifier)
             .accessibilityLabel(label + " expiration")
             .accessibilityValue(binding.selectionTitle)
             .popover(isPresented: $custom) {
-                CustomExpirationPicker(label: label, initial: binding) { binding = $0 }
+                CustomExpirationPicker(label: label, initial: binding, scope: .newItems) { binding = $0 }
             }
         }
     }
 }
 
 struct CustomExpirationPicker: View {
+    enum Scope {
+        case selectedItem, newItems
+
+        var actionTitle: String { self == .newItems ? "Save default" : "Apply" }
+
+        func caption(for label: String) -> String {
+            self == .newItems ? label + " · New items only" : label
+        }
+    }
+
     private enum Unit: String, CaseIterable {
         case minutes = "Minutes", hours = "Hours", days = "Days", weeks = "Weeks", months = "Months"
 
@@ -72,13 +98,16 @@ struct CustomExpirationPicker: View {
     }
 
     let label: String
+    let scope: Scope
     let apply: (TTLOption) -> Void
     @State private var amount: String
     @State private var unit: Unit
     @Environment(\.dismiss) private var dismiss
 
-    init(label: String, initial: TTLOption = .weeks(2), apply: @escaping (TTLOption) -> Void) {
+    init(label: String, initial: TTLOption = .weeks(2), scope: Scope = .selectedItem,
+         apply: @escaping (TTLOption) -> Void) {
         self.label = label
+        self.scope = scope
         self.apply = apply
         let pair: (Int, Unit) = switch initial {
         case .minutes(let n): (n, .minutes)
@@ -97,27 +126,35 @@ struct CustomExpirationPicker: View {
         let duration = unit.duration(Int(amount) ?? 0)
         VStack(alignment: .leading, spacing: 12) {
             Text("Custom expiration").font(.headline)
-            Text(label).foregroundStyle(.secondary)
+            Text(scope.caption(for: label)).foregroundStyle(.secondary)
             HStack {
                 TextField("Amount", text: $amount).frame(width: 92).accessibilityLabel("Duration")
+                    .accessibilityIdentifier("expiration.quantity")
                 Picker("Unit", selection: $unit) {
                     ForEach(Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }.labelsHidden()
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("expiration.unit")
             }
             if !duration.isValid {
                 Text("Choose a positive whole number up to one year.").font(.callout).foregroundStyle(.red)
+            } else if scope == .newItems {
+                Text("Existing items keep their current expiration.").preferenceNote()
             } else if let end = duration.expiration(from: Date()) {
                 Text("From now until \(end.formatted(date: .abbreviated, time: .shortened))").preferenceNote()
             }
             HStack {
                 Spacer()
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
-                Button("Apply") { apply(duration); dismiss() }
+                Button("Cancel") { dismiss() }.buttonStyle(ReviewButtonStyle()).keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("expiration.cancel")
+                Button(scope.actionTitle) { apply(duration); dismiss() }
+                    .buttonStyle(ReviewButtonStyle(primary: true))
                     .keyboardShortcut(.defaultAction)
                     .disabled(!duration.isValid)
+                    .accessibilityIdentifier("expiration.save")
             }
         }
-        .frame(width: 265)
+        .frame(width: scope == .newItems ? 310 : 265)
         .padding(16)
     }
 }

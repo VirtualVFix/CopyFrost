@@ -18,6 +18,10 @@ public struct AboutView: View {
     public let onWhatsNew: () -> Void
     public let onAcknowledgements: () -> Void
 
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
     public init(versionLine: String,
                 onWebsite: @escaping () -> Void, onSource: @escaping () -> Void,
                 onLicense: @escaping () -> Void, onWhatsNew: @escaping () -> Void,
@@ -29,57 +33,110 @@ public struct AboutView: View {
     }
 
     public var body: some View {
-        VStack(spacing: 10) {
-            // App icon: NSImage(named: "AppIcon") via the app bundle, or an SF Symbol fallback
-            // (the asset is in the .app, not the SPM module; under `swift run` the symbol shows).
+        VStack(spacing: 9) {
             appIcon
                 .frame(width: 84, height: 84)
-                .padding(.bottom, 6)
-            Text("CopyNest").font(.system(size: 22, weight: .bold))
-            Text(versionLine).font(.caption).foregroundStyle(.secondary)
+                .shadow(color: Color(red: 0, green: 123/255, blue: 1).opacity(0.17), radius: 14, y: 11)
+                .accessibilityHidden(true)
+            Text("CopyNest")
+                .font(.system(size: 22 * scale, weight: .bold))
+                .tracking(-0.8 * scale)
+                .frame(height: 25 * scale)
+                .padding(.top, 9)
+            Text(versionLine)
+                .foregroundStyle(detailColor)
+                .frame(minHeight: 17)
             Text("A private clipboard history for your Mac.")
-                .font(.callout).padding(.top, 6)
-            // The acronym, emphasized letter-for-letter (AboutCopy). multilineTextAlignment so
-            // it wraps to two lines like the ux #14 mockup.
+                .font(.system(size: 12.5 * scale))
+                .frame(minHeight: 17)
+                .padding(.vertical, 4)
             Text(AboutCopy.acronymAttributed())
-                .font(.caption).foregroundStyle(.secondary)
-                .multilineTextAlignment(.center).padding(.top, 4)
-            securityLine.padding(.vertical, 9)
+                .foregroundStyle(detailColor)
+                .frame(minHeight: 17)
+            securityLine
+                .padding(.top, 10)
+                .padding(.bottom, 9)
             HStack(spacing: 8) {
                 Button("Website", action: onWebsite)
-                Button("Source", action: onSource)
+                Button(action: onSource) {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.left.forwardslash.chevron.right")
+                            .font(.system(size: 11, weight: .medium))
+                            .accessibilityHidden(true)
+                        Text("Source")
+                    }
+                }
                 Button("License", action: onLicense)
             }
-            HStack(spacing: 16) {
-                Button("What's New", action: onWhatsNew).buttonStyle(.link)
-                Button("Acknowledgements", action: onAcknowledgements).buttonStyle(.link)
-            }.padding(.top, 4)
+            .buttonStyle(ReviewButtonStyle(width: 94))
+            HStack(spacing: 9) {
+                Button("What’s New", action: onWhatsNew)
+                    .accessibilityLabel("What's New")
+                Text("·").foregroundStyle(Color.primary).accessibilityHidden(true)
+                Button("Acknowledgements", action: onAcknowledgements)
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .font(.system(size: 13 * scale, weight: .medium))
+            .frame(minHeight: 18)
             Text("© 2026 CopyNest · GNU GPL v3 or later")
-                .font(.caption2).foregroundStyle(.tertiary).padding(.top, 12)
+                .foregroundStyle(detailColor)
+                .frame(minHeight: 17)
+                .accessibilityIdentifier("about.license")
         }
-        .padding(28)
+        .font(.system(size: 11.5 * scale))
+        .multilineTextAlignment(.center)
+        .padding(.top, 26)
+        .padding([.horizontal, .bottom], 27)
         .frame(width: 380)
+        .background(plate)
         .background(ProtectedWindowAttachment())
         .fixedSize(horizontal: false, vertical: true)
     }
 
+    private var plate: Color {
+        if contrast == .increased { return Color(nsColor: .windowBackgroundColor) }
+        return scheme == .dark
+            ? Color(red: 34/255, green: 34/255, blue: 40/255)
+            : Color(red: 244/255, green: 244/255, blue: 247/255)
+    }
+
+    private var detailColor: Color {
+        if contrast == .increased { return .primary }
+        return scheme == .dark
+            ? Color(red: 173/255, green: 176/255, blue: 188/255)
+            : Color(red: 83/255, green: 91/255, blue: 105/255)
+    }
+
     private var securityLine: some View {
-        HStack(spacing: 8) {
-            Image(systemName: "lock.fill").foregroundStyle(.green).accessibilityHidden(true)
+        let shape = RoundedRectangle(cornerRadius: 9)
+        let ink = scheme == .dark ? Color.white : Color(red: 34/255, green: 41/255, blue: 65/255)
+        return HStack(spacing: 10) {
+            Image(systemName: "lock")
+                .font(.system(size: 12))
+                .foregroundStyle(scheme == .dark
+                    ? Color(red: 81/255, green: 216/255, blue: 132/255)
+                    : Color(red: 25/255, green: 129/255, blue: 63/255))
+                .frame(width: 16)
+                .accessibilityHidden(true)
             Text("History payloads are encrypted on this Mac. Keys are managed by Keychain.")
-                .multilineTextAlignment(.center)
-                .font(.caption).foregroundStyle(.secondary)
+                .foregroundStyle(detailColor)
+                .lineSpacing(3)
+                .frame(maxWidth: .infinity, minHeight: 34)
         }
-        .padding(10)
-        .background(.quaternary, in: RoundedRectangle(cornerRadius: 10))
+        .padding(.horizontal, 15)
+        .padding(.vertical, 12)
+        .background(ink.opacity(0.055), in: shape)
+        .overlay {
+            shape.strokeBorder(ink.opacity(contrast == .increased ? 0.45 : scheme == .dark ? 0.105 : 0.13))
+        }
     }
 
     @ViewBuilder
     private var appIcon: some View {
-        // AppIcon lives in the app's asset catalog (CopyNestApp), not this SPM module; fall back
-        // to a tinted SF Symbol so `swift run` and previews still render something sensible.
         if let nsImage = NSImage(named: "AppIcon") ?? NSApp?.applicationIconImage {
-            Image(nsImage: nsImage).resizable()
+            // render-app-icon.swift draws an 824-pixel tile on a 1024-pixel canvas.
+            Image(nsImage: nsImage).resizable().scaleEffect(1024.0 / 824.0)
         } else {
             Image(systemName: "doc.on.clipboard.fill")
                 .resizable().scaledToFit().foregroundStyle(.tint)

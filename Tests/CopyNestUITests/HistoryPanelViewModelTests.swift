@@ -728,6 +728,7 @@ final class HistoryPanelViewModelTests: XCTestCase {
     private func paneOff(_ settings: AppSettings = .default) -> AppSettings {
         var s = settings
         s.previewPaneEnabled = false
+        s.peekOnClick = true
         return s
     }
 

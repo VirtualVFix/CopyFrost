@@ -24,73 +24,127 @@ enum EditorCommand: Equatable {
 struct PreviewEditor: View {
     @ObservedObject var controller: PreviewController
     let row: HistoryRow
+    @Environment(\.contentTypography) private var typography
     @State private var preview = false
     @State private var formatting = DraftFormatting()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let draft = controller.draft {
-                toolbar
-                if !row.isProtected && (controller.document?.isMarkdown ?? [.text, .personalInfo].contains(row.primaryType)) {
-                    HStack(spacing: 5) {
-                        format("bold", "Bold", "**", "**")
-                        format("italic", "Italic", "*", "*")
-                        format("textformat.size.larger", "Heading", "## ", "")
-                        format("list.bullet", "List", "- ", "")
-                        format("chevron.left.forwardslash.chevron.right", "Inline code", "`", "`")
+        VStack(spacing: 0) {
+            VStack(alignment: .leading, spacing: 9) {
+                if let draft = controller.draft {
+                    toolbar
+                    if let file = controller.document {
+                        Label(file.fileName, systemImage: "doc.text")
+                            .font(.caption).lineLimit(1).truncationMode(.middle)
                     }
-                    .disabled(preview || controller.isSaving)
-                }
-                if let file = controller.document {
-                    Label(file.fileName, systemImage: "doc.text")
-                        .font(.caption).lineLimit(1).truncationMode(.middle)
-                }
-                if preview {
-                    let language = row.isProtected ? nil : PreviewText.language(draft.text)
-                    let formatted = controller.document?.isMarkdown ?? (language == nil && PreviewText.markdown(draft.text))
-                    PreviewTextView(source: draft.text, syntax: language, markdown: formatted, sensitive: row.isProtected)
+                    if preview {
+                        Self.draftPreview(draft.text, row: row, documentIsMarkdown: controller.document?.isMarkdown)
+                            .padding(10)
+                            .previewField(radius: 7)
+                    } else {
+                        DraftTextView(controller: controller, sensitive: row.isProtected, formatting: formatting,
+                                      font: typography.editorFont(isCode: usesCodeFont))
+                            .accessibilityHidden(row.isProtected)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            .previewField(radius: 7)
+                    }
+                } else if controller.issue == nil {
+                    ProgressView("Opening editor…").frame(maxWidth: .infinity, maxHeight: .infinity)
                 } else {
-                    DraftTextView(controller: controller, sensitive: row.isProtected, formatting: formatting)
-                        .accessibilityHidden(row.isProtected)
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        .overlay(RoundedRectangle(cornerRadius: 5).stroke(.quaternary))
+                    Spacer()
                 }
-            } else if controller.issue == nil {
-                ProgressView("Opening editor…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                if let problem = controller.issue ?? controller.validation {
+                    Text(problem).font(.system(size: 11)).foregroundStyle(.red)
+                } else if controller.draft != nil {
+                    Text(hint).font(.system(size: 11)).foregroundStyle(.secondary)
+                }
             }
-            if let problem = controller.issue ?? controller.validation {
-                Text(problem).font(.caption).foregroundStyle(.red)
-            } else if controller.draft != nil {
-                Text(hint).font(.caption).foregroundStyle(.secondary)
-            }
-            HStack {
-                Button("Cancel") { controller.requestClose() }.disabled(controller.isSaving)
-                Spacer()
+            .padding(.horizontal, 13).padding(.vertical, 9)
+            Divider()
+            HStack(spacing: 7) {
+                Spacer(minLength: 0)
                 if controller.isSaving { ProgressView().controlSize(.small) }
+                Button("Cancel") { controller.requestClose() }
+                    .buttonStyle(ReviewButtonStyle(width: 72)).disabled(controller.isSaving)
+                    .accessibilityIdentifier("preview.editor.cancel")
                 Button(controller.document == nil ? "Save changes" : "Save file…") { controller.save() }
-                    .buttonStyle(.borderedProminent)
+                    .buttonStyle(ReviewButtonStyle(primary: true, width: 106))
                     .disabled(!controller.canSave)
+                    .accessibilityIdentifier("preview.editor.save")
             }
+            .padding(.horizontal, 13).padding(.vertical, 11)
         }
-        .padding(10)
     }
 
-    private func format(_ symbol: String, _ label: String, _ prefix: String, _ suffix: String) -> some View {
-        ClipActionButton(symbol: symbol, title: label) { formatting.wrap(prefix, suffix) }
+    private var usesCodeFont: Bool {
+        if [.code, .data].contains(row.primaryType) { return true }
+        guard !row.isProtected, let document = controller.document, !document.isMarkdown else { return false }
+        return PreviewText.language(document.text) != nil
+    }
+
+    static func draftPreview(_ text: String, row: HistoryRow, documentIsMarkdown: Bool?) -> PreviewTextView {
+        let syntax = row.isProtected || documentIsMarkdown == true ? nil : PreviewText.language(text)
+        let markdown = allowsMarkdown(row, documentIsMarkdown: documentIsMarkdown)
+            && (documentIsMarkdown ?? (syntax == nil && PreviewText.markdown(text)))
+        return PreviewTextView(source: text, syntax: syntax, markdown: markdown,
+                               sensitive: row.isProtected, block: !markdown, inEditor: true,
+                               isCode: [.code, .data].contains(row.primaryType))
+    }
+
+    private static func allowsMarkdown(_ row: HistoryRow, documentIsMarkdown: Bool?) -> Bool {
+        !row.isProtected && (documentIsMarkdown ?? [.text, .personalInfo].contains(row.primaryType))
+    }
+
+    private func tool(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(ReviewIconStyle(size: 23))
+            .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.secondary.opacity(0.2)).allowsHitTesting(false) }
+            .help(label).accessibilityLabel(label)
     }
 
     private var toolbar: some View {
-        HStack {
-            ClipActionButton(symbol: "arrow.uturn.backward", title: "Undo", action: controller.undo)
-                .disabled(!controller.canUndo)
-            ClipActionButton(symbol: "arrow.uturn.forward", title: "Redo", action: controller.redo)
-                .disabled(!controller.canRedo)
-            Spacer()
-            Picker("Editor mode", selection: $preview) {
-                Text("Raw").tag(false)
-                Text("Preview").tag(true)
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 7) {
+                commands.fixedSize()
+                Spacer(minLength: 0)
+                mode
             }
-            .labelsHidden().pickerStyle(.segmented).fixedSize()
+            VStack(alignment: .trailing, spacing: 5) {
+                commands.frame(maxWidth: .infinity, alignment: .leading)
+                mode
+            }
+        }
+    }
+
+    private var mode: some View {
+        PreviewModePicker(title: "Editor mode", preview: $preview)
+            .accessibilityIdentifier("preview.editor.mode")
+    }
+
+    private var commands: some View {
+        HStack(spacing: 7) {
+            HStack(spacing: 2) {
+                tool("arrow.uturn.backward", "Undo", action: controller.undo)
+                    .disabled(!controller.canUndo).accessibilityIdentifier("preview.editor.undo")
+                tool("arrow.uturn.forward", "Redo", action: controller.redo)
+                    .disabled(!controller.canRedo).accessibilityIdentifier("preview.editor.redo")
+            }
+            if Self.allowsMarkdown(row, documentIsMarkdown: controller.document?.isMarkdown) {
+                HStack(spacing: 3) {
+                    tool("bold", "Bold") { formatting.wrap("**", "**") }
+                        .accessibilityIdentifier("preview.editor.bold")
+                    tool("italic", "Italic") { formatting.wrap("*", "*") }
+                    tool("textformat.size.larger", "Heading") { formatting.wrap("## ", "") }
+                    tool("list.bullet", "List") { formatting.wrap("- ", "") }
+                    tool("chevron.left.forwardslash.chevron.right", "Inline code") { formatting.wrap("`", "`") }
+                }
+                .disabled(preview || controller.isSaving)
+            } else if !row.isProtected {
+                Text(PreviewText.language(controller.draft?.text ?? "")?.name ??
+                     CaptureAnimationCategoryList.settingsLabel(for: row.primaryType))
+                    .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+            }
         }
     }
 
@@ -105,6 +159,9 @@ struct PreviewEditor: View {
 @MainActor
 private final class DraftFormatting {
     weak var field: DraftField?
+    // Focus the original draft once. Returning from Preview remounts the field,
+    // but arrow keys still belong to the mode picker until the user enters the text.
+    var needsInitialFocus = true
 
     func wrap(_ prefix: String, _ suffix: String) {
         guard let field, !field.sensitive, field.isEditable, !field.hasMarkedText() else { return }
@@ -122,6 +179,7 @@ private struct DraftTextView: NSViewRepresentable {
     @ObservedObject var controller: PreviewController
     let sensitive: Bool
     let formatting: DraftFormatting
+    let font: NSFont
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -132,6 +190,8 @@ private struct DraftTextView: NSViewRepresentable {
         view.minSize = .zero
         view.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
         formatting.field = view
+        view.focusOnAttachment = formatting.needsInitialFocus
+        formatting.needsInitialFocus = false
         view.isRichText = false
         view.importsGraphics = false
         view.allowsUndo = false
@@ -153,8 +213,13 @@ private struct DraftTextView: NSViewRepresentable {
         view.autoresizingMask = [.width]
         view.textContainer?.widthTracksTextView = true
         view.textContainer?.containerSize = NSSize(width: scroll.contentSize.width, height: CGFloat.greatestFiniteMagnitude)
-        view.textContainerInset = NSSize(width: 6, height: 8)
-        view.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
+        view.textContainerInset = NSSize(width: 5, height: 9)
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.lineSpacing = 4
+        paragraph.tabStops = []
+        paragraph.defaultTabInterval = 29
+        view.defaultParagraphStyle = paragraph
+        view.font = font
         view.sensitive = sensitive
         view.setAccessibilityLabel(controller.document == nil ? "Edit stored text" : "Edit file contents")
         if sensitive { view.setAccessibilityElement(false) }
@@ -166,8 +231,10 @@ private struct DraftTextView: NSViewRepresentable {
     func updateNSView(_ scroll: NSScrollView, context: Context) {
         guard let view = scroll.documentView as? DraftField else { return }
         view.isEditable = !controller.isSaving
+        guard !view.hasMarkedText() else { return }
+        if view.font != font { view.font = font }
         let value = controller.draft?.text ?? ""
-        guard !view.hasMarkedText(), !view.string.utf8.elementsEqual(value.utf8) else { return }
+        guard !view.string.utf8.elementsEqual(value.utf8) else { return }
         let cursor = min(view.selectedRange().location, value.utf16.count)
         view.string = value
         view.setSelectedRange(NSRange(location: cursor, length: 0))
@@ -184,10 +251,14 @@ private struct DraftTextView: NSViewRepresentable {
 private final class DraftField: NSTextView {
     weak var controller: PreviewController?
     var sensitive = false
+    var focusOnAttachment = false
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()
-        if let window { window.makeFirstResponder(self) }
+        if let window, focusOnAttachment {
+            focusOnAttachment = false
+            window.makeFirstResponder(self)
+        }
     }
 
     override func didChangeText() {

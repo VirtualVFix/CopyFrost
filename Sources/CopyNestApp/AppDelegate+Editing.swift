@@ -175,6 +175,7 @@ extension AppDelegate {
             }
         }
         let result = await review.present(transform: choice, original: input, options: options,
+                                          available: transformConfig.availableTransforms(), canPaste: settings.autoPasteEnabled,
                                           parent: panel?.isVisible == true ? panel : nil, isCurrent: {
             current() && live.isLive(at: Date()) && historyRevision.current == version
         })
@@ -184,8 +185,8 @@ extension AppDelegate {
 }
 
 enum ReviewChoice: Sendable {
-    case use(String, TransformOptions)
-    case replace(String)
+    case use(Transform, String, TransformOptions)
+    case replace(Transform, String)
     case cancel
 }
 
@@ -195,22 +196,25 @@ final class TransformReviewWindow {
                          styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
     private var completion: CheckedContinuation<ReviewChoice, Never>?
 
-    func present(transform: Transform, original: String, options: TransformOptions, parent: NSWindow?,
+    func present(transform: Transform, original: String, options: TransformOptions,
+                 available: [Transform], canPaste: Bool, parent: NSWindow?,
                  isCurrent: @MainActor () -> Bool) async -> ReviewChoice {
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 completion = continuation
                 guard !Task.isCancelled, isCurrent() else { finish(.cancel); return }
                 window.isReleasedWhenClosed = false
-                window.title = "Transform"
-                window.contentViewController = NSHostingController(rootView: TransformPreviewPane(
-                    original: original, transform: transform, options: options,
-                    onUse: { [weak self] text, opts in self?.finish(.use(text, opts)) },
-                    onReplace: { [weak self] text in self?.finish(.replace(text)) },
-                    onCancel: { [weak self] in self?.finish(.cancel) }
-                ))
+                let review = TransformReviewContainer(
+                    original: original, initial: transform, options: options, transforms: available, canPaste: canPaste,
+                    onUse: { [weak self] selected, text, opts in self?.finish(.use(selected, text, opts)) },
+                    onReplace: { [weak self] selected, text in self?.finish(.replace(selected, text)) },
+                    onCancel: { [weak self] in self?.finish(.cancel) },
+                    onResize: { [weak self] size in
+                        if let self { TransformReviewContainer.resize(window, to: size) }
+                    }
+                )
+                TransformReviewContainer.install(review, in: window, initial: transform)
                 guard isCurrent() else { finish(.cancel); return }
-                ScreenCaptureExclusion.apply(to: window)
                 if let parent { parent.beginSheet(window) { [weak self] _ in
                     Task { @MainActor in self?.finish(.cancel) }
                 } } else {

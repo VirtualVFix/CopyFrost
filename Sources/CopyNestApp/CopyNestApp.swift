@@ -35,6 +35,8 @@ struct SettingsRoot: View {
            onLimitChange: { delegate.requestHistoryLimit($0) },
            onReset: { delegate.confirmReset() },
            onRestoreSize: { delegate.restoreLayout() },
+           onOpenHistory: { delegate.showRegularHistory() },
+           onRequestRecordingAccess: { delegate.requestOrOpenScreenRecording() },
            contentBlocked: delegate.presentationBlocked)
         // Capture SwiftUI's Settings-scene action so the AppKit status-bar menu can
         // reopen Settings without the private `showSettingsWindow:` selector (which

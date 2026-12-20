@@ -17,7 +17,7 @@ export
 SIGN := $(if $(strip $(DEVELOPMENT_TEAM)),CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM=$(strip $(DEVELOPMENT_TEAM)),CODE_SIGNING_ALLOWED=NO)
 XCODEBUILD := xcodebuild -project CopyNest.xcodeproj -scheme CopyNest
 
-.PHONY: help build build-release build-tests test run run-capture build-signed run-signed dev-cert dev-cert-remove project open app app-release xcbuild clean
+.PHONY: help build build-release build-tests test run run-capture build-signed run-signed dev-cert dev-cert-remove project open app app-release app-signed run-app-signed xcbuild clean
 
 help: ## List the available targets
 	@echo "CopyNest build targets (see env.example for the .env variables):"
@@ -98,7 +98,8 @@ build-signed: ## swift build + sign with DEV_SIGN_ID (stable identity, debuggabl
 	swift build
 	$(CODESIGN_DEV)
 
-run-signed: build-signed ## Build, sign, and run unbundled so the Keychain stops re-prompting (dev only)
+run-signed: build-signed ## Run the standalone dev binary without custom transforms
+	@echo 'This standalone binary has no transform service. Use make run-app-signed for custom recipes.'
 	"$(DEV_BIN)"
 
 dev-cert: ## One-time: create the self-signed DEV_SIGN_ID code signing cert for run-signed
@@ -126,6 +127,24 @@ app: project ## Build the .app (Debug). Signed if DEVELOPMENT_TEAM is set in .en
 
 app-release: project ## Build the .app (Release). Signed if DEVELOPMENT_TEAM is set, else unsigned
 	$(XCODEBUILD) -configuration Release $(SIGN) build
+
+# A fixed path keeps the signed Release product separate from the SwiftPM
+# executable, unsigned compile checks and older copies in DerivedData.
+SIGNED_BUILD_ROOT := $(CURDIR)/.build/CopyNestSigned
+SIGNED_APP := $(SIGNED_BUILD_ROOT)/Build/Products/Release/CopyNest.app
+
+app-signed: ## Build the sandboxed Release app with its signed custom-transform helper
+	@printf '%s\n' "$$DEVELOPMENT_TEAM" | /usr/bin/grep -Eq '^[A-Z0-9]{10}$$' || { \
+		echo 'Set DEVELOPMENT_TEAM to your ten-character Apple Developer Team ID. See docs/engineering/signed-build.md.' >&2; \
+		exit 1; }
+	./scripts/generate-project.sh
+	$(XCODEBUILD) -configuration Release -derivedDataPath "$(SIGNED_BUILD_ROOT)" \
+		CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES DEVELOPMENT_TEAM="$$DEVELOPMENT_TEAM" build
+	/usr/bin/python3 -I -B scripts/check-transform-app.py "$(SIGNED_APP)" "$$DEVELOPMENT_TEAM"
+	@echo "Verified app bundle at $(SIGNED_APP)"
+
+run-app-signed: app-signed ## Launch the verified app bundle with custom transform support
+	/usr/bin/open "$(SIGNED_APP)"
 
 xcbuild: app ## Alias for `app` (kept for the copynest-ui-automation skill)
 

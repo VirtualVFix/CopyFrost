@@ -102,6 +102,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
         /// `limitBytes` is the cap that was exceeded, NOT the image's real size (which we don't
         /// carry to keep the path metadata-only). `sourceApp` is a display name when known.
         case oversizedImage(limitBytes: Int, sourceApp: String?)
+        case oversizedWatchedImage(limitBytes: Int)
         case captureFailed(reason: CaptureFailureReason, sourceApp: String?)
         case watchedFolderAccessLost(folderID: UUID, folderDisplayName: String)
         /// ui-15: a not-yet-granted capability. Metadata only: no id, no bytes, no content.
@@ -137,10 +138,16 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
     public var actions: [NoticeActionDescriptor] {
         var list: [NoticeActionDescriptor]
         switch detail {
+        case .oversizedWatchedImage:
+            list = [
+                .init(id: .raiseLimit, title: "Raise limit", role: .primary),
+                .init(id: .disableFolderWatching, title: "Turn off folder watching", role: .standard),
+                .init(id: .suppressAdvisory, title: "Don't show again", role: .destructive),
+            ]
         case .oversizedImage:
             list = [
                 .init(id: .raiseLimit, title: "Raise limit", role: .primary),
-                .init(id: .disableCapture, title: "Disable capture", role: .standard),
+                .init(id: .disableCapture, title: "Stop clipboard images & video", role: .standard),
                 .init(id: .suppressAdvisory, title: "Don't show again", role: .destructive),
             ]
         case .captureFailed(let reason, _):
@@ -149,7 +156,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
                 list = [.init(id: .raiseLimit, title: "Review capture settings…", role: .primary)]
             case .unreadable:
                 // "Disable capture" is the only remedy for an unreadable image -> primary.
-                list = [.init(id: .disableCapture, title: "Disable capture", role: .primary)]
+                list = [.init(id: .disableCapture, title: "Stop clipboard images & video", role: .primary)]
             case .storeWrite:
                 // A store-write failure (disk full / crypto) has no image-only remedy: Later + the
                 // ✕ chrome are the only moves.
@@ -205,6 +212,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
     /// failure overall. `NoticeCenter` keys live notices on this.
     public var id: String {
         switch detail {
+        case .oversizedWatchedImage: return Self.watchedImageWarningID
         case .captureFailed(let reason, _) where reason == .originalFileNeeded || reason == .oversizedMedia:
             return kind.rawValue + "." + reason.rawValue
         case .watchedFolderAccessLost(let folderID, _):
@@ -222,6 +230,8 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
 
     public var title: String {
         switch detail {
+        case .oversizedWatchedImage:
+            return count > 1 ? "\(count) folder images not saved" : "Folder image not saved"
         case .oversizedImage:
             return count > 1 ? "\(count) items not captured" : "Screenshot not saved"
         case .captureFailed(let reason, _):
@@ -253,6 +263,8 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
 
     public var message: String {
         switch detail {
+        case .oversizedWatchedImage(let limitBytes):
+            return "An image in a watched folder exceeded the \(Self.formatBytes(limitBytes)) capture limit."
         case .oversizedImage(let limitBytes, let sourceApp):
             let limit = Self.formatBytes(limitBytes)
             let from = sourceApp.map { " from \($0)" } ?? ""
@@ -265,7 +277,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             case .storeWrite: return "CopyNest couldn't save it to history, so it wasn't captured."
             }
         case .watchedFolderAccessLost(_, let folderDisplayName):
-            return "CopyNest can't read \(folderDisplayName), so new screenshots there aren't captured."
+            return "CopyNest can't read \(folderDisplayName), so it can’t save new items from that folder."
         case .permissionNeeded(let capability):
             switch capability {
             case .clipboard:
@@ -287,6 +299,12 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
     }
 
     // MARK: Convenience factories
+
+    public static let watchedImageWarningID = NoticeKind.oversizedImageSkipped.rawValue + ".folder"
+
+    public static func oversizedWatchedImage(limitBytes: Int) -> UserNotice {
+        UserNotice(kind: .oversizedImageSkipped, detail: .oversizedWatchedImage(limitBytes: limitBytes))
+    }
 
     public static func oversizedImage(limitBytes: Int, sourceApp: String? = nil) -> UserNotice {
         UserNotice(kind: .oversizedImageSkipped, detail: .oversizedImage(limitBytes: limitBytes, sourceApp: sourceApp))

@@ -8,7 +8,7 @@ runs both suites and checks the built products.
 
 ## Run the native smoke test
 
-Use the isolated, offline `copynest-mac-test` or `copynest-mac-ui` guest with a logged-in
+Use the isolated, offline `copynest-mac-test` guest with a logged-in
 synthetic desktop, clipboard sharing disabled and no host mounts. Confirm isolation before
 staging. A virtual hardware model alone cannot identify the guest. Keep the
 shipping app closed and leave system permissions unchanged. If Xcode cannot
@@ -40,8 +40,7 @@ exit status and counts. Keep the result bundle and diagnostics private to the gu
 [Xcode strips the TEST_RUNNER_ prefix](https://developer.apple.com/documentation/xcode-release-notes/xcode-13-release-notes)
 before launching XCTest. The test passes `COPYNEST_UI_GUEST` to the fixture via
 `launchEnvironment`. Both processes require Debug, `hw.model` starting with
-`VirtualMac` and the explicit name of the verified guest. When the UI clone already owns the
-slot, substitute `copynest-mac-ui` in the command. No other value is accepted.
+`VirtualMac` and the explicit name of the verified guest. [Recreate the optional UI guest](copynest-tart.md#recreate-the-optional-ui-guest-only-for-first-launch) only for a clean product profile. If it already owns the slot for that check, substitute `copynest-mac-ui` in the command. No other value is accepted.
 The name is an operator assertion. Verify the actual guest with the launcher
 before the transfer. The scheme has no saved opt-in.
 
@@ -60,7 +59,7 @@ app's startup, hotkeys, capture and delivery separately in the guest.
 After running the native test in the guest, close the product and any earlier fixture.
 The Debug-only test host can open the same production views without unlocking,
 replacing or migrating the product vault. Use the actual verified guest name below.
-The keyboard case uses four synthetic clips. The other populated History examples use 30. The
+The keyboard case uses four synthetic clips. Most other populated History examples use 30 unless the gallery flag is set. The
 `--fixture-scene` flag selects `history`, `peek`, `resize`, `strip`, `notices`, `proxies`, `menu`,
 `recent`, `about`, `first-use`, `empty` or a `settings-` pane. The pane names are `general`, `view`,
 `capture`, `security`, `transforms`, `keyboard`, `permissions`, `logs` and Debug-only `telemetry`.
@@ -69,10 +68,26 @@ for reading and editing. Additional scenes include `expiration`, `terminal-revie
 `paste-slots`. The media scenes are `image-compact`, `image-preview` (Comfortable),
 `image-rich`, `video-preview`, `audio-preview`, `pdf-preview`, `media-menu` and `media-strip`.
 They use two original gallery samples bundled only in the test host, a generated two-page PDF
-and silent PCM audio. The staging script checks the exact two media digests. Both app builds
+and a short, synthetic PCM track. Audio never starts automatically. The staging script checks the exact two media digests. Both app builds
 must exclude these samples. The `proxy-history` scene uses real references to the synthetic
 files. Its after state marks one reference as in the Bin without moving an actual file. Verify
 real Finder selection, events and cleanup independently in a guest test directory.
+
+Add `--fixture-gallery` to match the sample set in the [separate comparison](../ui/compare.html). This includes a protected countdown collection, 15 recent records and longer Quick strip examples. The gallery applies an actual manual move to the synthetic Secret so its age and stored ten-minute cap remain consistent. Choose `--fixture-original inBin`, `--fixture-original deleted` or `--fixture-original unavailable` for `proxy-history` to change the second reference’s status in the private store. The files are never moved by these flags. Use `--fixture-state after` with `proxies` to see the three inactive middle rows.
+
+Use `--fixture-row-buttons` to hide Move to Secrets and Delete in History and Transform and Pin in the menu. Combine it with `--fixture-mask` for the masked menu. For the History hover check, combine `--fixture-mask` and `--fixture-mask-pair` to keep just Reveal and Paste. Use `--fixture-no-thumbnails` for the image and proxy menu controls. The gallery proxy menu creates a temporary folder of generated files and stores verified references. Check the same rows with thumbnails enabled and disabled.
+
+Only the test host accepts `--fixture-gallery --fixture-scroll N` on a Settings scene. The requested offset is in layout points. The emitted `CN_SCROLL` receipt contains the viewport x, y, width, height, document height, current offset and maximum offset in display pixels. The log timeline uses its own scroll view. A missing or unstable receipt is a failed capture. Compare overlapping whole windows from offset zero through the settled bottom. The last view of each source must reach its own document end. The gallery uses a separate interactive link for each view.
+
+For What’s New, open the real menu command in the `menu` scene or the link in `about`. The latter can simulate a missing version with `--fixture-unversioned` or missing release notes with `--fixture-missing-notes`. The fixture shares the production window factory. Its checkbox writes to a temporary in-memory preference. Dismiss, reopen, check the preference again and restore it.
+
+For transform reviews, confirm that the notice appears above the action buttons before and after choosing Replace. The editor coverage checks Name, Sample input, the result area and the sample-only notice while limits or a failure are visible. On small displays, scroll through the form and check that the notice, any error and the action row stay accessible. The test host lacks the production service. Verify that the error explains how to open the signed CopyNest.app, that Run test remains available and that Save stays disabled. Real recipe execution still needs the signed service.
+
+For category expiration, set a custom value, cancel, verify the original default, then repeat and save. This changes only the test host’s temporary preference. In the media popover, check the last metadata rows above Done. In the settings footer, check Restore defaults and Try in history. Permissions → Edit ignored apps should open Capture with the same count.
+
+For the divider test, compare the splitter and preview title **relative to the panel origin** before and after the drag. A change in the absolute x coordinate can come from the panel moving. Assert that the window stays put and that dragging the outer edges still resizes the window.
+
+For the keyboard fixture, use `--fixture-space-peek` or `--fixture-shift-peek`. The latter changes the binding in memory. Use `--fixture-paste-click` for click delivery, `--fixture-gate-only` for a closed authentication gate without a session lock, or `--fixture-small-settings` to check the minimum 680 × 460 content size. A settings launch seeds only the test host’s sidebar selection. It simulates permission status and never authorizes a request.
 
 Use `--fixture-appearance dark` or `light`, `--fixture-state before` or `after`,
 `--fixture-filtered`, `--fixture-strip-rows 1` through `4`, `--fixture-no-icons`, `--fixture-mask`,
@@ -81,7 +96,7 @@ specific user action separately before claiming an interaction works.
 
 ```sh
 host="$G/dd/Build/Products/Debug/CopyNestUITestHost.app"
-COPYNEST_UI_GUEST=copynest-mac-ui COPYNEST_UI_SCENE=empty \
+COPYNEST_UI_GUEST=copynest-mac-test COPYNEST_UI_SCENE=empty \
   "$host/Contents/MacOS/CopyNestUITestHost" --debug-allow-screen-capture
 ```
 
@@ -90,23 +105,31 @@ scenes. Use window-only screenshots of synthetic data, compare both appearances 
 that the selected identity is still visible and protected appropriately. Keep the product closed
 during fixture tests.
 
-The extended run invokes sixteen named XCUITests. These exercise selection and filtering, one-item
-inline peeks, the scrolling strip, divider and window resizing, menu pinning and masking, View
-setting exclusivity, PDF navigation and zoom, video metadata and playback, editing with Control-Z
-and redo, whole-row drag and renumbering, proxy availability and selection concealment when there
-is no recording signal. Four additional cases check numbered delivery callbacks, the Terminal
-replacement confirmation, a failed recipe test with an unavailable service and the action bar
-when an inline preview initially opens near the footer. The paste-slot
-fixture only acknowledges the selected number in its own accessibility identifier. Unexpected
-delivery terminates the fixture. From the staged source
+The extended run selects **97 named XCUITests**. They exercise keyboard and pointer input, selection, grouped pins, expiry, Space peek, whole-row drag, horizontal and wrapped strip overflow, thumbnail pixels, menu actions, previews, editing, controls and settings. The test for disclosure color checks a synthetic Transform button in both appearances. A missing-service case verifies that an untested recipe cannot be saved. In the Terminal review, use `--fixture-restricted-result` for the rejection path. That sample retains the longer URLs that caused the first full run to withhold Paste and Replace. All named cases must run exactly once and succeed. The [verification record](native-verification.md) lists the evidence for the current candidate.
+
+The paste-slot fixture only acknowledges the selected number in its own accessibility identifier. Unexpected delivery terminates the fixture. The location and permission cases validate callbacks without opening Finder or System Settings. From the staged source
 directory inside the verified guest, run the following command with the actual guest name.
 
 ```sh
 TEST_RUNNER_COPYNEST_UI_GUEST=copynest-mac-test ./scripts/test-native-ui.sh "$G" --extended
 ```
 
+The desktop tests attach **42 named screenshots**, 21 per appearance. These include the transform editor, limits and failure response, item details, shortcut editor, custom expiration, What’s New, replacement confirmation, animation popover, Settings search, two font states, two media-capture states, the revealed sample and the sparse Quick strip. Export only the expected `CopyNestReview-` attachments from successful cases with `xcrun xcresulttool export attachments` inside the guest. Match the panel, window, popover or sheet bounds to the recorded pixel dimensions. Keep full desktops and unrelated diagnostics in the guest.
+
+Use `--fixture-gallery --fixture-strip-count 10 --fixture-strip-rows 4` with `media-strip` to check two occupied rows. Remove the tenth synthetic record using its context menu. At 1,010 points wide the frame should shrink from 295 to 174 points with its top edge fixed. The deletion callback is limited to the isolated strip seed. Use `--fixture-large-content` for Serif at 20 pt. Use `--fixture-legacy-media` only with `settings-capture` to inspect independent clipboard and folder consent. The Desktop row is presentation-only data with no working bookmark. Verify that Remove clears the example and leaves Add folder available. The fixture never grants filesystem access. `--fixture-reveal-cycle` works only with the unmasked synthetic expiration scene and no session lock or recording. It exercises Reveal and Hide again without a system authentication prompt.
+
+The session checks initial and selected Raw/Preview states, arrow navigation and appearance of a keyboard-only focus indicator in the viewer, editor and View preferences. The transform icon test samples the glyph region and its gap separately. The animation test checks for an orange pin in the enlarged example after its 520 ms replay has finished. The four-row strip header names the limit. The revealed-item reminder must disappear on Hide again and on a selection change. These pixel checks use the opt-in capture flag only on the Debug fixture. The app’s default recording policy stays in place.
+
 Retain the result bundle and its validated totals separately from SwiftPM. A skip, duplicate, missing
 test or wrong runner cannot satisfy this check.
+
+## Reviewing a comparison update
+
+1. Freeze the Swift inputs and record the digest. After the native test pass, use the same test host for each appearance. Select only its window by process ID and bundle identity. Check that the bounds are on the guest display and unchanged across capture. Stop the fixture before opening the next scene. Record the input manifest and the whole test host bundle digest before and after the batch.
+2. Keep the live examples in `gallery.html` and the paired pictures in `compare.html`. Use a stable screen name rather than a theme-specific index. Each screen needs both design and Swift pictures in both themes. Render the HTML in WebKit with the same window and divider geometry where possible. Do not recolor a single capture to simulate another appearance.
+3. Preserve original 2× PNGs and SHA-256 digests in the local report. The bundled WebP copies keep the original resolution. The overview uses separate 540-pixel-wide versions. The JSON screen list, image IDs and gallery return links must agree. Add any remaining system differences to the screen ledger.
+4. Check the static files with `python3 -I -B docs/ui/verify-comparison.py`. Add `--evidence reports/2026-12-20-controls` for the December 20 local receipts. This optional comparison checks each PNG and corresponding full-resolution WebP against the image inventory and matches the build digest against the test totals. For Settings, the scroll receipts must show a continuous sequence of distinct views from the top to the bottom.
+5. Exercise the page in an offline browser. Switch appearance inside each pair, the slider and the overview. Check both image sources, intrinsic dimensions, shared scale, title and return link. Check that category, divider and zoom survive a theme change. Try the earlier Bin link, narrow widths, keyboard navigation and a round trip through **Try this design**. A file inventory alone cannot verify these interactions.
 
 ## Release checks
 
@@ -130,7 +153,7 @@ must still specify read-only scope. Reject unexpected network, iCloud, App Group
 permissions. Test a matching selected document, a replacement at the same path, an unrelated
 selection and revoked access. Check that the watcher cannot write inside its selected directory.
 
-Verify the embedded `CopyNestTransformService.xpc` binary, identifier and architectures. Check
+For the [signed build](signed-build.md), verify the embedded `CopyNestTransformService.xpc` binary, identifier and architectures. Check
 that its effective entitlements request only sandboxing and the required signing identity metadata.
 Run the signed worker with a small deterministic recipe, an over-budget sample, cancellation and
 a subsequent valid sample. The app must not fall back to an in-process interpreter.

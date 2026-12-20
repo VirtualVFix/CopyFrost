@@ -9,6 +9,8 @@ import CopyNestCore
 struct RecordingWarning: View {
     let detected: Bool
     let masked: Bool
+    var compact = false
+    var onSettings: (() -> Void)? = nil
 
     var body: some View {
         if detected || masked {
@@ -16,32 +18,46 @@ struct RecordingWarning: View {
                 Image(systemName: detected ? "record.circle" : "eye.slash")
                     .foregroundStyle(detected ? Color.red : Color.accentColor)
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 2) {
-                    if detected {
-                        Text("Screen recording detected")
-                            .foregroundStyle(Color.orange)
-                            .font(.system(size: 12, weight: .semibold))
-                            .accessibilityLabel("Screen recording detected. Some recorders may still show this window.")
-                            .accessibilityIdentifier("recording.warning")
+                if compact {
+                    VStack(alignment: .leading, spacing: 2) { title; detail }
+                } else {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 10) { title; detail }.fixedSize()
+                        VStack(alignment: .leading, spacing: 2) { title; detail }
                     }
-                    if masked {
-                        Text("Records are masked")
-                            .font(.system(size: 12, weight: .medium))
-                            .foregroundStyle(detected ? Color.primary : Color.accentColor)
-                            .accessibilityIdentifier("recording.masked")
-                    }
-                    Text(masked ? "Reveal one item at a time. A recorder may see it."
-                                : "Some recorders may still show this window.")
-                        .font(.system(size: 11))
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
                 }
                 Spacer(minLength: 0)
+                if let onSettings {
+                    Button(action: onSettings) { Image(systemName: "gearshape") }
+                        .buttonStyle(ReviewIconStyle(size: 23))
+                        .help("Screen recording settings")
+                        .accessibilityLabel("Screen recording settings")
+                        .accessibilityIdentifier("recording.settings")
+                }
             }
-            .padding(.horizontal, 10)
+            .padding(.horizontal, 12)
             .padding(.vertical, 7)
+            .frame(minHeight: 39)
             .background((detected ? Color.orange : Color.accentColor).opacity(0.10),
-                        in: RoundedRectangle(cornerRadius: 7))
+                        in: RoundedRectangle(cornerRadius: compact ? 7 : 0))
+        }
+    }
+
+    private var title: some View {
+        Text(detected ? "Screen recording detected" : "Records are masked")
+            .font(.system(size: 12, weight: .semibold))
+            .foregroundStyle(detected ? Color.orange : Color.accentColor)
+            .accessibilityIdentifier(detected ? "recording.warning" : "recording.masked")
+    }
+
+    @ViewBuilder private var detail: some View {
+        if detected && masked {
+            Text("Records are masked. Reveal one at a time.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .accessibilityIdentifier("recording.masked")
+        } else {
+            Text(masked ? "A camera can see what you reveal." : "Check the recorder’s preview.")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
         }
     }
 }
@@ -51,6 +67,7 @@ extension UserNotice {
     var concealedPresentation: UserNotice {
         let safe: Detail
         switch detail {
+        case .oversizedWatchedImage(let bytes): safe = .oversizedWatchedImage(limitBytes: bytes)
         case .oversizedImage(let bytes, _): safe = .oversizedImage(limitBytes: bytes, sourceApp: nil)
         case .oversizedText(let bytes, _): safe = .oversizedText(limitBytes: bytes, sourceApp: nil)
         case .captureFailed(let reason, _): safe = .captureFailed(reason: reason, sourceApp: nil)
@@ -77,22 +94,51 @@ struct NoticeSummary: View {
 
     private var issues: [NoticeEntry] { Self.unresolved(entries) }
 
+    static func summary(_ entries: [NoticeEntry]) -> String {
+        let open = unresolved(entries)
+        let count = open.count
+        let needed = open.filter { $0.notice.severity == .permission }.count
+        let advisory = count - needed
+        var parts = ["\(count) unresolved " + (count == 1 ? "alert" : "alerts")]
+        if needed > 0 { parts.append("\(needed) need" + (needed == 1 ? "s" : "") + " attention") }
+        if advisory > 0 { parts.append("\(advisory) " + (advisory == 1 ? "advisory" : "advisories")) }
+        return parts.joined(separator: " · ")
+    }
+
     var body: some View {
-        if let leading = issues.first {
-            HStack(spacing: 8) {
-                Label(leading.notice.title, systemImage: leading.notice.iconName)
-                    .foregroundStyle(leading.notice.accent)
-                    .font(.callout.weight(.medium))
-                    .lineLimit(2)
+        if let leading = issues.first(where: { $0.notice.severity == .permission }) ?? issues.first {
+            let item = concealed ? leading.notice.concealedPresentation : leading.notice
+            HStack(spacing: 9) {
+                Image(systemName: item.iconName)
+                    .foregroundStyle(item.accent)
+                    .frame(width: 26, height: 26)
+                    .background(item.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(verbatim: item.title).font(.system(size: 12, weight: .medium)).lineLimit(2)
+                        .accessibilityIdentifier("notices.title")
+                    Text(verbatim: Self.summary(issues)).font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .accessibilityIdentifier("notices.summary")
+                }
                 Spacer(minLength: 0)
-                Button(issues.count == 1 ? "Review" : "Review all (\(issues.count))") {
+                Button {
                     onOpen?(leading.notice)
                     reviewing = true
+                } label: {
+                    HStack(spacing: 4) {
+                        Text(issues.count == 1 ? "Review" : "Review all")
+                        Image(systemName: "chevron.right").font(.system(size: 10))
+                    }
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(Color.accentColor)
+                    .frame(minHeight: 25).contentShape(Rectangle())
                 }
-                .controlSize(.small)
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("notices.review")
             }
-            .padding(8)
-            .background(leading.notice.accent.opacity(0.08))
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(item.accent.opacity(0.08))
             .onAppear { if focusedID != nil { reviewing = true } }
             .onChange(of: focusedID) { _, id in if id != nil { reviewing = true } }
             .sheet(isPresented: $reviewing) {
@@ -101,6 +147,7 @@ struct NoticeSummary: View {
                         Text("Notices").font(.headline)
                         Spacer()
                         Button("Done") { reviewing = false }.keyboardShortcut(.cancelAction)
+                            .accessibilityIdentifier("notices.done")
                     }
                     ScrollViewReader { reader in
                         ScrollView {

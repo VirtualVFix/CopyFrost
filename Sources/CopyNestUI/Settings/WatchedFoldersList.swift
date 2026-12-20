@@ -31,7 +31,7 @@ public struct WatchedFoldersList: View {
                         Button("Grant Access…") {
                             Task { await grantAccess(to: folder) }
                         }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(ReviewButtonStyle(compact: true))
                         .controlSize(.small)
                         .disabled(isPickingFolder)
                     }
@@ -39,7 +39,7 @@ public struct WatchedFoldersList: View {
                     Button {
                         folders.removeAll { $0.id == folder.id }
                     } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(.borderless)
+                        .buttonStyle(ReviewIconStyle())
                         .accessibilityLabel("Remove watched folder")
                 }
                 .padding(.vertical, 4)
@@ -51,7 +51,7 @@ public struct WatchedFoldersList: View {
             } label: {
                 Label("Add folder…", systemImage: "plus")
             }
-            .buttonStyle(.borderless)
+            .buttonStyle(ReviewButtonStyle(compact: true))
             .disabled(isPickingFolder)
         }
         .alert("Couldn’t save folder access", isPresented: $grantFailed) {
@@ -81,7 +81,7 @@ public struct WatchedFoldersList: View {
         defer { isPickingFolder = false }
         guard let url = await FolderAccess.presentPicker(
             suggested: nil,
-            message: "Choose a folder to watch for new screenshots."
+            message: "Choose a folder to watch for the media types enabled in Capture settings."
         ) else { return }
         guard let bookmark = makeBookmark(url) else { return }
         // Already watching this path? If it matches an ungranted seed (the Desktop default, no
@@ -125,7 +125,7 @@ public struct WatchedFoldersList: View {
         guard
             let url = await FolderAccess.presentPicker(
                 suggested: suggested,
-                message: "Grant access to \(folder.displayName) so CopyNest can watch it for screenshots."
+                message: "Grant access to \(folder.displayName) so CopyNest can watch it for the media types enabled in Capture settings."
             ),
             let bookmark = makeBookmark(url),
             let idx = folders.firstIndex(where: { $0.id == folder.id })

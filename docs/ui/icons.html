@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en" data-mode="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src 'self' file:; base-uri 'none'; form-action 'none'">
+<title>CopyNest · App icons</title>
+<style>
+*{box-sizing:border-box}html{font:15px/1.5 -apple-system,BlinkMacSystemFont,"Helvetica Neue",sans-serif;background:var(--bg);color:var(--ink);--bg:#f4f6fb;--plate:white;--ink:#131f35;--copy:#52617b;--line:#dce1ec;--blue:#174ed3;--soft:#e6eeff;--hover:#eef3fc;--shade:0 10px 24px #17234506;color-scheme:light}
+html[data-mode=dark]{--bg:#0e121b;--plate:#181e2a;--ink:#f4f6ff;--copy:#b3bed3;--line:#333d51;--blue:#94bcff;--soft:#1d3354;--hover:#242e3f;--shade:0 12px 25px #0001;color-scheme:dark}
+body{max-width:1260px;margin:auto;padding:0 40px 30px}
+button,input{font:inherit;color:inherit;accent-color:var(--blue)}button{cursor:pointer;background:transparent;padding:0;border:0}
+a{color:var(--blue);text-decoration:none}a:hover{text-decoration:underline}button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid var(--blue);outline-offset:3px;border-radius:8px}
+nav,nav>div,header,.line,.notes,.theme,.controls,.dock,.name,.sizes,.sizes figure,.assets{display:flex;align-items:center}
+nav{justify-content:space-between;padding:18px 0;border-bottom:1px solid var(--line);font-size:13px;font-weight:550;gap:12px}
+nav>div{gap:20px;flex-wrap:wrap}nav a{color:var(--copy)}nav a:first-child{color:var(--ink);font-weight:680;letter-spacing:-.3px;font-size:15px}
+nav a span{color:var(--blue);margin-right:5px}
+.theme{border-radius:11px;background:var(--line);padding:3px;gap:1px}
+.theme button{font-size:12px;line-height:26px;padding:0 15px;border-radius:8px;color:var(--copy);font-weight:570}
+.theme button[aria-pressed=true]{background:var(--plate);color:var(--ink);box-shadow:0 1px 3px #0001}
+header{margin:31px 0 25px;justify-content:space-between;align-items:flex-end;gap:16px}
+h1,h2,p,figure{margin:0}h1{font-size:clamp(34px,4.2vw,56px);font-weight:710;line-height:1.04;letter-spacing:-.052em}
+h2{font-size:20px;letter-spacing:-.55px;line-height:1.16;font-weight:650}p{color:var(--copy)}
+header p{margin:10px 0 0;font-size:15px}.eyebrow{font-weight:650;text-transform:uppercase;letter-spacing:.13em;color:var(--blue);font-size:11px;margin:0 0 10px}
+.line{gap:15px;justify-content:space-between}.panel{border:1px solid var(--line);background:var(--plate);border-radius:20px;box-shadow:var(--shade);overflow:hidden}
+.grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+article{display:flex;flex-direction:column;position:relative}
+.art{display:flex;align-items:center;justify-content:center;position:relative;background:var(--plate);width:100%;aspect-ratio:1.14;border-bottom:1px solid var(--line)}
+.art:hover{background:var(--hover)}.art img{width:77%;height:auto}.letter{position:absolute;top:15px;left:16px;font-weight:650;color:var(--copy);font-size:12px;line-height:23px;background:var(--bg);width:23px;border-radius:7px;text-align:center}
+.letter.best{color:var(--blue);background:var(--soft)}.name{padding:18px 18px 0;justify-content:space-between;gap:6px}
+.assets{height:27px;border:1px solid var(--line);border-radius:8px;color:var(--blue);font-size:12px;padding:0 9px;font-weight:560}
+article>p{margin:9px 18px 16px;font-size:13px;line-height:1.52;flex:1}
+.sizes{border-top:1px solid var(--line);margin:0 18px;gap:12px;padding:13px 0 14px;justify-content:space-around;align-items:flex-end}
+.sizes figure{flex-direction:column;gap:6px;font-size:11px;font-variant-numeric:tabular-nums;color:var(--copy)}
+.controls{gap:10px;justify-content:flex-end;font-size:13px;font-weight:550}
+.controls input{width:clamp(100px,13vw,168px)}output{min-width:50px;text-align:right;font-variant-numeric:tabular-nums}
+.desktop{display:flex;align-items:center;justify-content:center;border-radius:16px;min-height:184px;overflow:hidden;padding:18px 8px;isolation:isolate;position:relative;
+background:linear-gradient(133deg,#9bc7fb,#6796ec 49%,#a8a3ff)}
+.desktop:before,.desktop:after{content:"";position:absolute;z-index:-1;inset:-65% -10%;background:linear-gradient(24deg,#0d36ae,#71a8fc 60%,#e0f9ff);border-radius:50%;transform:translate(19%,30%) rotate(-12deg);box-shadow:-16px -36px 80px #07257522}
+.desktop:after{background:linear-gradient(20deg,#2150d8,#9fc8ff 70%);transform:translate(-23%,35%) rotate(31deg)}
+[data-mode=dark] .desktop{background:linear-gradient(125deg,#142743,#3c487b,#846bb5)}
+[data-mode=dark] .desktop:before{background:linear-gradient(30deg,#0a1e5c,#452c87 65%,#8d85c8)}
+[data-mode=dark] .desktop:after{background:linear-gradient(24deg,#151846,#3867c4 80%)}
+.dock{--size:64px;gap:clamp(1px,1vw,12px);padding:10px 13px;border-radius:clamp(14px,3vw,26px);background:#ffffff4d;backdrop-filter:blur(20px);border:1px solid #ffffff85;box-shadow:0 9px 14px #151c571e}
+[data-mode=dark] .dock{background:#12182971;border-color:#ffffff30}
+.dock img{width:var(--size);height:var(--size);display:block}
+.trial{margin:25px 0 15px}
+.notes{align-items:flex-start;justify-content:space-between;gap:16px;padding:17px 1px;color:var(--copy);font-size:13px}.notes b{color:var(--ink)}.notes a{white-space:nowrap}
+dialog{background:var(--plate);color:var(--ink);border:1px solid var(--line);border-radius:20px;width:min(660px,92vw);padding:14px 22px 18px;box-shadow:0 20px 70px #080f3555}
+dialog::backdrop{background:#0307168a;backdrop-filter:blur(12px)}dialog img{width:100%;max-height:68vh;object-fit:contain;display:block}
+dialog button{background:var(--hover);padding:6px 12px;font-size:13px;border-radius:9px}dialog .line{font-size:14px}
+@media(max-width:1060px){body{padding:0 20px 22px}.grid{gap:9px}h2{font-size:18px}.sizes,.name,article>p{margin-left:11px;margin-right:11px}.name{padding:14px 0 0}.art img{width:80%}.letter{top:9px;left:9px}.art{aspect-ratio:1.03}}
+@media(max-width:870px){.grid{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.art{aspect-ratio:1.5}.art img{width:59%}.name,.sizes,article>p{margin-left:16px;margin-right:16px}.name{padding:14px 0 0}article>p{font-size:14px}}
+@media(max-width:560px){body{padding:0 14px 18px}nav{padding:14px 0}nav>div{gap:7px 15px}nav .theme{flex:none;flex-wrap:nowrap;gap:1px}nav a:first-child{width:100%}.theme button{padding:0 9px}.notes,.trial{align-items:flex-start;flex-direction:column;gap:10px}.grid{gap:9px}.art{aspect-ratio:.96}.art img{width:88%}.letter{font-size:10px;line-height:19px;width:19px}.name{flex-wrap:wrap;padding:13px 0 0}.name h2{font-size:16px}.name,.sizes,article>p{margin-left:10px;margin-right:10px}article>p{font-size:12px}.sizes{gap:3px}.sizes figure:first-child{display:none}.controls{justify-content:space-between;width:100%}.controls input{flex:1}.desktop{min-height:128px}.dock{padding:6px}.assets{height:22px;font-size:11px}}
+@media(max-width:355px){.grid{grid-template-columns:1fr}}
+</style></head>
+<body>
+<nav aria-label="Review pages"><div><a href="gallery.html"><span>‹</span> CopyNest</a><a href="gallery.html#swift-review/all">Design gallery</a><a href="compare.html">Native comparison</a></div>
+<div class="theme" role="group" aria-label="Preview background"><button data-theme="light" aria-pressed="true">Light</button><button data-theme="dark" aria-pressed="false">Dark</button></div></nav>
+<main><header><div><div class="eyebrow">CopyNest for macOS</div><h1>Four app icons</h1><p>Open any icon for a closer look. Compare the same four at Dock size below.</p></div></header>
+<div class="grid"><article class="panel">
+<button class="art" type="button" aria-label="Enlarge Paper Nest" data-index="0"><span class="letter best">A</span><img src="icon-options/paper-nest.png" width="1254" height="1254" alt="Folded notes in a blue cradle"></button>
+<div class="name"><h2>Paper Nest</h2><a class="assets" href="icon-options/paper-nest.png" download="paper-nest.png" aria-label="Download Paper Nest original">PNG ↓</a></div>
+<p>The papers suggest clipboard history. The curved bands give CopyNest a shape of its own.</p>
+<div class="sizes" aria-label="Small sizes"><figure><img alt="" src="icon-options/paper-nest.png" width="64" height="64"><figcaption>64 px</figcaption></figure><figure><img alt="" src="icon-options/paper-nest.png" width="32" height="32"><figcaption>32 px</figcaption></figure><figure><img alt="" src="icon-options/paper-nest.png" width="24" height="24"><figcaption>24 px</figcaption></figure><figure><img alt="" src="icon-options/paper-nest.png" width="16" height="16"><figcaption>16 px</figcaption></figure></div></article>
+<article class="panel">
+<button class="art" type="button" aria-label="Enlarge Double C" data-index="1"><span class="letter ">B</span><img src="icon-options/double-c.png" width="1254" height="1254" alt="A folded, nested monogram"></button>
+<div class="name"><h2>Double C</h2><a class="assets" href="icon-options/double-c.png" download="double-c.png" aria-label="Download Double C original">PNG ↓</a></div>
+<p>The clearest outline at small sizes. The paper fold is easier to see on a large tile.</p>
+<div class="sizes" aria-label="Small sizes"><figure><img alt="" src="icon-options/double-c.png" width="64" height="64"><figcaption>64 px</figcaption></figure><figure><img alt="" src="icon-options/double-c.png" width="32" height="32"><figcaption>32 px</figcaption></figure><figure><img alt="" src="icon-options/double-c.png" width="24" height="24"><figcaption>24 px</figcaption></figure><figure><img alt="" src="icon-options/double-c.png" width="16" height="16"><figcaption>16 px</figcaption></figure></div></article>
+<article class="panel">
+<button class="art" type="button" aria-label="Enlarge Bluebird" data-index="2"><span class="letter ">C</span><img src="icon-options/bluebird.png" width="1254" height="1254" alt="A swallow carrying a note"></button>
+<div class="name"><h2>Bluebird</h2><a class="assets" href="icon-options/bluebird.png" download="bluebird.png" aria-label="Download Bluebird original">PNG ↓</a></div>
+<p>The bird connects to the nest and gives the app a friendly character. The note recedes at 16 px.</p>
+<div class="sizes" aria-label="Small sizes"><figure><img alt="" src="icon-options/bluebird.png" width="64" height="64"><figcaption>64 px</figcaption></figure><figure><img alt="" src="icon-options/bluebird.png" width="32" height="32"><figcaption>32 px</figcaption></figure><figure><img alt="" src="icon-options/bluebird.png" width="24" height="24"><figcaption>24 px</figcaption></figure><figure><img alt="" src="icon-options/bluebird.png" width="16" height="16"><figcaption>16 px</figcaption></figure></div></article>
+<article class="panel">
+<button class="art" type="button" aria-label="Enlarge Secure Stack" data-index="3"><span class="letter ">D</span><img src="icon-options/secure-stack.png" width="1254" height="1254" alt="A clipboard with a shield"></button>
+<div class="name"><h2>Secure Stack</h2><a class="assets" href="icon-options/secure-stack.png" download="secure-stack.png" aria-label="Download Secure Stack original">PNG ↓</a></div>
+<p>Puts private storage first. The lock can also suggest a password manager.</p>
+<div class="sizes" aria-label="Small sizes"><figure><img alt="" src="icon-options/secure-stack.png" width="64" height="64"><figcaption>64 px</figcaption></figure><figure><img alt="" src="icon-options/secure-stack.png" width="32" height="32"><figcaption>32 px</figcaption></figure><figure><img alt="" src="icon-options/secure-stack.png" width="24" height="24"><figcaption>24 px</figcaption></figure><figure><img alt="" src="icon-options/secure-stack.png" width="16" height="16"><figcaption>16 px</figcaption></figure></div></article></div>
+<section aria-label="Dock simulation"><div class="line trial"><h2>In the Dock</h2><div class="controls"><label for="scale">Icon size</label><input id="scale" type="range" min="16" max="128" value="64" step="4"><output for="scale" id="units">64 px</output></div></div>
+<div class="desktop"><div class="dock"><img alt="Paper Nest" src="icon-options/paper-nest.png"><img alt="Double C" src="icon-options/double-c.png"><img alt="Bluebird" src="icon-options/bluebird.png"><img alt="Secure Stack" src="icon-options/secure-stack.png"></div></div></section>
+<div class="notes"><p><b>My pick is A, Paper Nest.</b> The overlapping slips and cradle tell the CopyNest story at a glance.<br>All four are proposals. The current app icon is unchanged.</p><a href="icon-options/prompts.md">Generation prompts ↗</a></div></main>
+<dialog id="detail" aria-labelledby="name"><div class="line"><h2 id="name"></h2><button id="close" type="button">Close</button></div><img id="large" alt=""><div class="line"><button id="prev" type="button">‹ Previous</button><a id="download" download>Original PNG ↓</a><button type="button" id="next">Next ›</button></div></dialog>
+<script>
+const $=q=>document.querySelector(q),$$=q=>Array.from(document.querySelectorAll(q));
+const dock=$('.dock'),slider=$('#scale'),dialog=$('#detail'),arts=$$('.art');
+function mode(s){document.documentElement.dataset.mode=s;for(const b of $$('[data-theme]'))b.setAttribute('aria-pressed',String(b.dataset.theme===s))}
+for(const b of $$('[data-theme]'))b.onclick=()=>mode(b.dataset.theme);
+mode(matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light');
+function resize(){const max=Math.max(16,Math.min(128,4*Math.floor(($('.desktop').clientWidth-46-3*parseFloat(getComputedStyle(dock).columnGap))/16)));slider.max=max;dock.style.setProperty('--size',slider.value+'px');$('#units').value=slider.value+' px'}
+slider.oninput=resize;addEventListener('resize',resize);resize();
+let current=0;function show(i){current=(i+arts.length)%arts.length;const art=arts[current],img=art.querySelector('img');$('#name').textContent=art.querySelector('span').textContent+' · '+art.parentElement.querySelector('h2').textContent;$('#large').src=img.src;$('#large').alt=img.alt;$('#download').href=img.src;if(!dialog.open)dialog.showModal()}
+for(const a of arts)a.onclick=()=>show(Number(a.dataset.index));
+$('#next').onclick=()=>show(current+1);$('#prev').onclick=()=>show(current-1);$('#close').onclick=()=>dialog.close();
+dialog.onkeydown=e=>{if(e.key==='ArrowRight')show(current+1);if(e.key==='ArrowLeft')show(current-1)};
+</script></body></html>

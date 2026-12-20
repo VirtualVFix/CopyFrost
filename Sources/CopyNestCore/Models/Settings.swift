@@ -5,6 +5,10 @@
 
 import Foundation
 
+public enum ContentFont: String, Codable, Hashable, Sendable, CaseIterable {
+    case system, rounded, serif, monospaced
+}
+
 public struct AppSettings: Codable, Hashable, Sendable {
     public var maxItems: Int
     public var maxImageBytes: Int
@@ -22,6 +26,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public var pollingBoostHz: Double
     public var pollingBoostSeconds: TimeInterval
     public var screenshotAutoCaptureEnabled: Bool
+    /// The pre-video watcher had permission to ingest images only. Keep this opt-in
+    /// independent of the clipboard policy when decoding an existing grant.
+    public var watchFolderVideos = false
     public var watchedFolders: [WatchedFolder]
     /// Capture images/screenshots that arrive on the clipboard (⌘⇧⌃3 / ⌘⇧⌃4 and any copied
     /// image). Default on (opt-out), independent of the folder-watch `screenshotAutoCaptureEnabled`.
@@ -34,9 +41,14 @@ public struct AppSettings: Codable, Hashable, Sendable {
     // tune. The panel reads these reactively; the Settings View tab and the panel
     // popover both write the same fields.
     public var previewPaneEnabled: Bool
+    public var contentFont: ContentFont = .system
+    public var contentFontSize = 13
+    public static let contentFontSizeRange = 11...20
     public var rowDensity: RowDensity
     public var typeIndicator: TypeIndicator
     public var inlineActions: Bool
+    public var historyRowButtons = RowButtonPreferences.history
+    public var menuRowButtons = RowButtonPreferences.menu
     public var quickStripMode: Bool
     public var pasteOnSelect: Bool
     /// Whether the menu-bar icon plays a brief pulse when a clip is captured. Default on;
@@ -120,13 +132,14 @@ public struct AppSettings: Codable, Hashable, Sendable {
              requireTouchIDForCredentials, maskWhileRecording, idleLockSeconds, categoryTTLs,
              deniedBundleIDs, syncEnabled, syncedCategories, pollingIdleHz, pollingBoostHz,
              pollingBoostSeconds, screenshotAutoCaptureEnabled, watchedFolders, captureClipboardImages,
-             launchAtLogin, previewPaneEnabled, rowDensity, typeIndicator, inlineActions,
+             launchAtLogin, previewPaneEnabled, rowDensity, typeIndicator, inlineActions, historyRowButtons, menuRowButtons,
              quickStripMode, pasteOnSelect, captureAnimationEnabled, captureAnimationCategories,
              ocrImageText, suppressedNotices, showUpdateNotesOnLaunch, menuRecentItemCount,
              secretMaskStyle,
              manualMaskingEnabled, maskRecords, credentialRevealPolicy, lockOnScreenLock,
              promoteAfterPaste, menuPasteOnSelect, peekOnClick, showImageThumbnails,
              quickStripRows, quickStripShowsIcons, renderMarkdown, captureVideo,
+             watchFolderVideos, contentFont, contentFontSize,
              captureAudio, captureFiles, proxyPolicy, shortcuts
     }
 
@@ -170,6 +183,12 @@ public struct AppSettings: Codable, Hashable, Sendable {
             default: fallback.quickStripShowsIcons, from: c, into: box)
         self.renderMarkdown = Self.decodeOrDefault(Bool.self, key: .renderMarkdown,
             default: fallback.renderMarkdown, from: c, into: box)
+        self.contentFont = Self.decodeOrDefault(ContentFont.self, key: .contentFont,
+            default: fallback.contentFont, from: c, into: box)
+        self.contentFontSize = Self.decodeOrDefault(Int.self, key: .contentFontSize,
+            default: fallback.contentFontSize, from: c, into: box) { Self.contentFontSizeRange.contains($0) }
+        self.watchFolderVideos = Self.decodeOrDefault(Bool.self, key: .watchFolderVideos,
+            default: false, from: c, into: box)
         self.captureVideo = Self.decodeOrDefault(Bool.self, key: .captureVideo,
             default: fallback.captureVideo, from: c, into: box)
         self.captureAudio = Self.decodeOrDefault(Bool.self, key: .captureAudio,
@@ -208,6 +227,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.rowDensity = Self.decodeOrDefault(RowDensity.self, key: .rowDensity, default: fallback.rowDensity, from: c, into: box)
         self.typeIndicator = Self.decodeOrDefault(TypeIndicator.self, key: .typeIndicator, default: fallback.typeIndicator, from: c, into: box)
         self.inlineActions = Self.decodeOrDefault(Bool.self, key: .inlineActions, default: fallback.inlineActions, from: c, into: box)
+        self.historyRowButtons = Self.decodeButtons(.historyRowButtons, defaults: .history, from: c, into: box)
+        self.menuRowButtons = Self.decodeButtons(.menuRowButtons, defaults: .menu, from: c, into: box)
         self.quickStripMode = Self.decodeOrDefault(Bool.self, key: .quickStripMode, default: fallback.quickStripMode, from: c, into: box)
         self.pasteOnSelect = Self.decodeOrDefault(Bool.self, key: .pasteOnSelect, default: fallback.pasteOnSelect, from: c, into: box)
         self.captureAnimationEnabled = Self.decodeOrDefault(Bool.self, key: .captureAnimationEnabled, default: fallback.captureAnimationEnabled, from: c, into: box)
@@ -250,6 +271,21 @@ public struct AppSettings: Codable, Hashable, Sendable {
         }
         box?.record(key.stringValue)
         return defaultValue
+    }
+
+    private static func decodeButtons(
+        _ key: CodingKeys, defaults: RowButtonPreferences,
+        from container: KeyedDecodingContainer<CodingKeys>, into box: SettingsFallbackBox?
+    ) -> RowButtonPreferences {
+        guard container.contains(key) else { return defaults }
+        do {
+            return try RowButtonPreferences(from: container.superDecoder(forKey: key), defaults: defaults) {
+                box?.record(key.stringValue)
+            }
+        } catch {
+            box?.record(key.stringValue)
+            return defaults
+        }
     }
 
     /// `categoryTTLs` needs finer granularity than `decodeOrDefault`: a MISSING category key (an
@@ -462,6 +498,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
 }
 
 public extension AppSettings {
+    mutating func restoreRowButtons() {
+        historyRowButtons = Self.default.historyRowButtons
+        menuRowButtons = Self.default.menuRowButtons
+    }
+
     /// The ui-14 pulse gate: pulse only when the master animation is on AND this category is animated.
     /// Pure, so the menu-bar pulse decision is unit-tested without a status item. The master `&&` is
     /// first, so a muted master silences every category regardless of the set (the single off switch).
@@ -469,22 +510,30 @@ public extension AppSettings {
         captureAnimationEnabled && captureAnimationCategories.contains(category)
     }
 
-    /// The menu-bar "capture screenshots & images" master toggle (ui-16, bug G), as a pure decision so
-    /// it is unit-tested without an AppDelegate. If ANY capture is on (clipboard images OR folder-watch)
-    /// it clears both; otherwise it turns on only the permissionless clipboard-image path.
-    ///
-    /// SECURITY INVARIANT: the result's `screenshotAutoCaptureEnabled` is ALWAYS false. The popover
-    /// master can never silently arm folder-watch, which needs its own folder grant in Settings ▸
-    /// Capture; turning the master back on re-enables only the clipboard-image path.
+    /// A legacy installation may deliberately have only one kind enabled. Reading
+    /// a shared switch never expands that choice. Only an explicit edit sets both.
+    var captureClipboardMedia: Bool {
+        get { captureClipboardImages || captureVideo }
+        set {
+            captureClipboardImages = newValue
+            captureVideo = newValue
+        }
+    }
+
+    var watchMediaFolders: Bool {
+        get { screenshotAutoCaptureEnabled }
+        set {
+            screenshotAutoCaptureEnabled = newValue
+            watchFolderVideos = newValue
+        }
+    }
+
+    /// The menu can turn off both sources. Turning it on restores clipboard capture
+    /// only. A folder grant must be enabled explicitly in Capture settings.
     func togglingScreenshotMaster() -> AppSettings {
         var updated = self
-        let anyOn = captureClipboardImages || screenshotAutoCaptureEnabled
-        if anyOn {
-            updated.captureClipboardImages = false
-            updated.screenshotAutoCaptureEnabled = false
-        } else {
-            updated.captureClipboardImages = true
-        }
+        updated.captureClipboardMedia = !(captureClipboardMedia || watchMediaFolders)
+        updated.watchMediaFolders = false
         return updated
     }
 
@@ -509,7 +558,9 @@ public extension AppSettings {
         if old.maxInlineTextBytes != maxInlineTextBytes {
             note("Text cap \(LogMessage.formatBytes(old.maxInlineTextBytes)) to \(LogMessage.formatBytes(maxInlineTextBytes))")
         }
-        bool("Auto-paste", old.autoPasteEnabled, autoPasteEnabled)
+        if contentFont != old.contentFont { note("Content font changed") }
+        if contentFontSize != old.contentFontSize { note("Content size \(contentFontSize) pt") }
+        bool("Paste to the previous app", old.autoPasteEnabled, autoPasteEnabled)
         bool("Touch ID on open", old.requireTouchIDOnOpen, requireTouchIDOnOpen)
         bool("Touch ID for credentials", old.requireTouchIDForCredentials, requireTouchIDForCredentials)
         bool("Mask while recording", old.maskWhileRecording, maskWhileRecording)
@@ -549,7 +600,8 @@ public extension AppSettings {
         if old.pollingIdleHz != pollingIdleHz { note("Idle polling \(old.pollingIdleHz) to \(pollingIdleHz) Hz") }
         if old.pollingBoostHz != pollingBoostHz { note("Boost polling \(old.pollingBoostHz) to \(pollingBoostHz) Hz") }
         if old.pollingBoostSeconds != pollingBoostSeconds { note("Boost window \(old.pollingBoostSeconds)s to \(pollingBoostSeconds)s") }
-        bool("Screenshot folder watch", old.screenshotAutoCaptureEnabled, screenshotAutoCaptureEnabled)
+        bool("Watch folder videos", old.watchFolderVideos, watchFolderVideos)
+        bool("Watch folders", old.screenshotAutoCaptureEnabled, screenshotAutoCaptureEnabled)
 
         if old.watchedFolders != watchedFolders {
             let oldIDs = Set(old.watchedFolders.map(\.id))
@@ -564,6 +616,8 @@ public extension AppSettings {
         if old.rowDensity != rowDensity { note("Row density \(old.rowDensity.rawValue) to \(rowDensity.rawValue)") }
         if old.typeIndicator != typeIndicator { note("Type indicator \(old.typeIndicator.rawValue) to \(typeIndicator.rawValue)") }
         bool("Inline actions", old.inlineActions, inlineActions)
+        if historyRowButtons != old.historyRowButtons { note("History row buttons changed") }
+        if menuRowButtons != old.menuRowButtons { note("Menu row buttons changed") }
         bool("Quick strip mode", old.quickStripMode, quickStripMode)
         bool("Paste on select", old.pasteOnSelect, pasteOnSelect)
         bool("Capture animation", old.captureAnimationEnabled, captureAnimationEnabled)

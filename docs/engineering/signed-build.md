@@ -1,0 +1,60 @@
+# Build CopyNest with the local transform service
+
+Custom Steps and Code run in a separate sandboxed process. The app asks macOS to start it on demand for Run test or for an eligible custom transform. The helper can disappear between runs. It is local to the Mac running CopyNest. It has no server, launch agent, network permission or separate installer. See [Apple’s XPC overview](https://developer.apple.com/documentation/XPC).
+
+## Which build supports custom recipes?
+
+| Entry point | What it produces | Custom recipes |
+|---|---|---|
+| `make run`, `make run-signed`, SwiftPM or the standalone VS Code launch profiles | A command-line executable. A local development signature can keep its identity stable. | Unavailable. No embedded service. |
+| `make app` or `make app-release` with no team | A compilation check with signing disabled. | Unavailable. |
+| `make app-signed` | The Xcode Release app, checked against the selected Apple team. | Requires valid signing, the expected entitlements and a successful service connection. |
+| `make run-app-signed` | The same build, followed by opening the checked bundle. | Verify with a sample below. |
+| CopyNestUITestHost | Synthetic interface fixtures with a separate bundle identifier. | The missing-service example is intentional. |
+
+Built-in transforms such as Trim whitespace and URL decode run locally in the app. A service failure keeps a custom draft open, clears the current test result and prevents saving untested changes. The interpreter is never loaded into the main app as a fallback.
+
+## Build and open the correct app
+
+Use a development Mac provisioned for both identifiers. Keep the existing signing team and Keychain group when upgrading. A different signing identity may lack access to the existing encryption key. Verify in a disposable macOS account with sample data before opening an existing vault. Keep the previous app and a recoverable backup. Never accept a key reset just to test a transform.
+
+1. Install Xcode, its command-line tools and XcodeGen. Select the Xcode installation and add the Apple Developer account to Xcode.
+2. Use the same team for the application and service. The team must be able to sign the existing identifiers and the app’s Keychain group. For Xcode setup, see [assigning targets to a team](https://developer.apple.com/documentation/xcode/preparing-your-app-for-distribution).
+3. Quit any standalone CopyNest process. From the project folder run this command, replacing the placeholder with your ten-character team ID.
+
+```sh
+make run-app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID
+```
+
+For a build without launching, use `make app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID`. You can store just the team ID as `DEVELOPMENT_TEAM=YOUR_TEAM_ID` in the ignored local `.env` file. Keep any existing preferences in that file. Do not put keys or certificates in the repository.
+
+The target regenerates the Xcode project, builds and checks this product.
+
+```text
+.build/CopyNestSigned/Build/Products/Release/CopyNest.app
+└── Contents
+    └── XPCServices
+        └── CopyNestTransformService.xpc
+```
+
+In VS Code, choose **Tasks → Run Task → make: run-app-signed** after setting the local team. For the manual Xcode route, run `make project`, open `CopyNest.xcodeproj`, and choose the same Team under **Signing & Capabilities** on **CopyNest** and **CopyNestTransformService**. Select the **CopyNest** scheme and **My Mac**, then use **Product → Run**. Regenerating the project replaces manual project edits. The make targets pass the team as a build setting.
+
+## Verify the result
+
+Use **Settings → Transforms → New transform**. Select **Steps**, give the draft a unique name and put `trim()` in the source field. Enter a sample with spaces on both sides of `hello`. Choose **Run test**. The result should be `hello`. Cancel to discard the example. Opening Settings by itself does not need to start the service.
+
+The static checker verifies the package layout, executable permissions and both signatures against the selected team and identifiers. It checks App Sandbox on every architecture, requires one Keychain group consistent with the signed app identifier, and checks the helper’s limited entitlement keys. It cannot determine whether an older installation used the same Keychain group. It neither looks up signing identities nor launches the app. To check a separate, already-built copy, run it against that bundle.
+
+```sh
+/usr/bin/python3 -I -B scripts/check-transform-app.py /path/to/CopyNest.app YOUR_TEAM_ID
+```
+
+| What you see | Next check |
+|---|---|
+| Unavailable in this build | Confirm the launched program is the executable inside `CopyNest.app`. A standalone executable cannot start an embedded XPC service. |
+| Missing transform helper | Regenerate the project from the current `project.yml` and rebuild the entire app. Keep the service in `Contents/XPCServices`. |
+| Signature or sandbox mismatch | In Xcode check the signing team and provisioning for both targets. Preserve App Sandbox and the original app Keychain group. The helper allows only sandboxing and the required signing identity metadata. |
+| Helper did not respond | Try the same sample once after reopening the checked app. If it persists, record the app version, architecture, macOS version and error category. Omit clipboard contents, recipe source and signing credentials. |
+| Recipe error with a line number | Review the indicated step or code. Changing the sample or source requires another successful test. |
+
+Both peers enforce [XPC code signing requirements](https://developer.apple.com/documentation/foundation/nsxpcconnection/setcodesigningrequirement%28_%3A%29) before exchanging a recipe. A static pass cannot prove a real invocation. A signed-device run must still verify execution, timeout, cancellation, recovery and vault continuity. See the [device checklist](copynest-device-checks.md).

@@ -23,7 +23,7 @@ struct CategoryPill: View {
                     .foregroundStyle(isSelected ? Color.accentColor : Color.secondary)
             }
             .fixedSize()
-            .padding(.horizontal, 7)
+            .padding(.horizontal, 5)
             .frame(minHeight: 25)
             .foregroundStyle(isSelected ? Color.accentColor : Color.primary)
             .background(isSelected ? Color.accentColor.opacity(0.15) : Color.secondary.opacity(0.08), in: Capsule())
@@ -83,7 +83,7 @@ struct HistoryFilters: View {
         HStack(spacing: 4) {
             if overflow { scrollButton(forward: false, visible: viewport.before) }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 5) {
+                HStack(spacing: 4) {
                     ForEach(filters, id: \.self) { filter in
                         CategoryPill(filter: filter, isSelected: viewModel.activeFilter == filter,
                                      count: viewModel.count(for: filter)) {

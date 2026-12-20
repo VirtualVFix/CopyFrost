@@ -14,32 +14,44 @@ struct HistoryLimitSection: View {
     var body: some View {
         let bounds = AppSettings.historySliderRange
         let valid = Int(draft).map(AppSettings.maxItemsRange.contains) == true
-        Section("History size") {
-            HStack(spacing: 10) {
-                Text("10")
-                Slider(value: Binding(get: {
-                    Double(min(bounds.upperBound, max(bounds.lowerBound, Int(draft) ?? saved)))
-                }, set: { draft = String(Int($0.rounded())) }),
-                       in: Double(bounds.lowerBound)...Double(bounds.upperBound))
-                    .labelsHidden()
-                    .frame(minWidth: 140, maxWidth: .infinity)
-                    .accessibilityLabel("History size slider")
-                Text("256")
-                TextField("Items", text: $draft)
-                    .labelsHidden().textFieldStyle(.roundedBorder)
-                    .multilineTextAlignment(.trailing)
-                    .frame(width: 68)
-                    .onSubmit { commit() }
-                    .accessibilityLabel("Unpinned history size")
-                Button("Apply") { commit() }.disabled(!valid || Int(draft) == saved)
+        SettingsGroup("History size") {
+            VStack(alignment: .leading, spacing: 7) {
+                SettingsRow("Unpinned records") {
+                    TextField("Items", text: $draft)
+                        .labelsHidden().textFieldStyle(.roundedBorder)
+                        .multilineTextAlignment(.trailing)
+                        .frame(width: 75)
+                        .onSubmit { commit() }
+                        .accessibilityLabel("Unpinned history size")
+                        .accessibilityIdentifier("capture.limit")
+                }
+                HStack(spacing: 10) {
+                    Text(String(bounds.lowerBound))
+                    Slider(value: Binding(get: {
+                        Double(min(bounds.upperBound, max(bounds.lowerBound, Int(draft) ?? saved)))
+                    }, set: { draft = String(Int($0.rounded())) }),
+                           in: Double(bounds.lowerBound)...Double(bounds.upperBound))
+                        .labelsHidden()
+                        .accessibilityLabel("History size slider")
+                        .accessibilityIdentifier("capture.limit-slider")
+                    Text(String(bounds.upperBound))
+                }
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                Text("Use the number field for the full range of 5–5,000. The default is 15. Pins don’t count.").settingsNote()
+                HStack {
+                    if valid {
+                        Text("Current limit · \(saved.formatted())").settingsNote()
+                    } else {
+                        Text("Enter a whole number from 5 to 5,000.").foregroundStyle(.red)
+                    }
+                    Spacer()
+                    Button("Apply limit") { commit() }
+                        .buttonStyle(ReviewButtonStyle(primary: true, compact: true))
+                        .disabled(!valid || Int(draft) == saved)
+                        .accessibilityIdentifier("capture.apply-limit")
+                }
             }
             .monospacedDigit()
-            if !valid && !draft.isEmpty {
-                Text("Enter a whole number from 5 to 5,000.").foregroundStyle(.red)
-            }
-            Text("Enter 5–5,000 or use the slider for 10–256. Pinned items don’t count. The current limit is \(saved.formatted()).")
-                .font(.callout).foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
         }
         .onAppear { draft = String(saved) }
         .onChange(of: saved) { _, value in draft = String(value) }
@@ -78,25 +90,43 @@ struct ProxyCaptureSection: View {
         return value * ProxyPolicy.bytesPerMB
     }
 
+    var removeOnBinSwitch: SettingsSwitch {
+        SettingsSwitch("Remove references when moved to Bin", note: "A later restore won’t bring a removed reference back.",
+                       isOn: $settings.proxyPolicy.removeOnBin)
+    }
+
+    var removeOnDeleteSwitch: SettingsSwitch {
+        SettingsSwitch("Remove references after deletion", note: "Only after the original is confirmed deleted.",
+                       isOn: $settings.proxyPolicy.removeOnDelete)
+    }
+
     var body: some View {
-        Section("Proxy copy") {
-            Toggle("Large files", isOn: $settings.proxyPolicy.largeFilesEnabled)
+        SettingsGroup("Proxy copy", note: "Either rule can create a proxy. Only new copies are affected. Preview and paste need the original file. A missing path never triggers a full copy.") {
+            SettingsSwitch("Large files", note: "At or above this size, store an encrypted reference without the file contents.",
+                           isOn: $settings.proxyPolicy.largeFilesEnabled)
+                .accessibilityIdentifier("capture.proxy.large")
             if settings.proxyPolicy.largeFilesEnabled {
-                LabeledContent("Size limit") {
-                    TextField("MB", text: $size).labelsHidden().textFieldStyle(.roundedBorder).frame(width: 90)
+                SettingsRow("Size limit", note: threshold == nil ? "Enter a positive whole number of megabytes." : nil) {
+                    TextField("MB", text: $size).labelsHidden().textFieldStyle(.roundedBorder).frame(width: 70)
                         .multilineTextAlignment(.trailing)
                         .accessibilityLabel("Proxy size in MB")
+                        .accessibilityIdentifier("capture.proxy.size")
                         .onSubmit { applySize() }
                     Text("MB").foregroundStyle(.secondary)
-                    Button("Apply") { applySize() }
-                        .disabled(threshold == nil || threshold == settings.proxyPolicy.thresholdBytes)
-                }
-                if !size.isEmpty && threshold == nil {
-                    Text("Enter a positive whole number of megabytes.").foregroundStyle(.red)
+                    if threshold != settings.proxyPolicy.thresholdBytes {
+                        Button("Apply") { applySize() }
+                            .buttonStyle(ReviewButtonStyle(compact: true))
+                            .disabled(threshold == nil)
+                            .accessibilityIdentifier("capture.proxy.apply")
+                    }
                 }
             }
-            Picker("Media of any size", selection: rule) {
-                ForEach(Rule.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+            SettingsRow("Media of any size", note: "Images, video and audio can use proxies even below the size limit.") {
+                Picker("Media of any size", selection: rule) {
+                    ForEach(Rule.allCases, id: \.self) { Text($0.rawValue).tag($0) }
+                }
+                .labelsHidden()
+                .accessibilityIdentifier("capture.proxy.media")
             }
             if rule.wrappedValue == .specific {
                 HStack {
@@ -106,25 +136,19 @@ struct ProxyCaptureSection: View {
                             if enabled { settings.proxyPolicy.mediaTypes.insert(type) }
                             else { settings.proxyPolicy.mediaTypes.remove(type) }
                         }))
+                        .accessibilityIdentifier("capture.proxy.media." + type.rawValue)
                     }
                 }
                 .toggleStyle(.checkbox)
             }
-            Text("Either rule keeps only a reference to the original file. Preview and paste need the original. A proxy needs a file path. Changes affect new copies.")
-                .preferenceNote()
         }
         .onAppear { size = String(settings.proxyPolicy.thresholdBytes / ProxyPolicy.bytesPerMB) }
         .onChange(of: settings.proxyPolicy.thresholdBytes) { _, value in size = String(value / ProxyPolicy.bytesPerMB) }
-        Section("Proxy cleanup") {
-            Toggle("Remove references when moved to Bin", isOn: $settings.proxyPolicy.removeOnBin)
-            Toggle("Remove references after confirmed deletion", isOn: $settings.proxyPolicy.removeOnDelete)
-            Text("Off by default. These rules apply to future changes. Pins and unavailable references stay in History. Cleanup never deletes a file.")
-                .preferenceNote()
-        }
-        Section("Files and media") {
-            Toggle("Capture file references", isOn: $settings.captureFiles)
-            Toggle("Capture video", isOn: $settings.captureVideo)
-            Toggle("Capture audio", isOn: $settings.captureAudio)
+        SettingsGroup("Proxy cleanup", note: "Both start off. Keep unavailable references and pins. Cleanup affects future changes only and never deletes the original file.") {
+            removeOnBinSwitch
+                .accessibilityIdentifier("capture.proxy.removeOnBin")
+            removeOnDeleteSwitch
+                .accessibilityIdentifier("capture.proxy.removeOnDelete")
         }
     }
 

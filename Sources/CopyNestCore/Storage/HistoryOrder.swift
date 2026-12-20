@@ -19,7 +19,6 @@ struct HistoryOrder {
     }
 
     let entries: [Entry]
-    let manualMenu: Bool
 
     static func migrate(_ db: Database, crypto: CryptoBox) throws {
         let rows = try Row.fetchAll(db, sql: "SELECT * FROM items ORDER BY pinned DESC, last_seen_at DESC, id")
@@ -58,7 +57,6 @@ struct HistoryOrder {
     }
 
     init(_ db: Database, now: Date, crypto: CryptoBox, deliveryID: UUID? = nil, recentLimit: Int? = nil) throws {
-        manualMenu = try Self.manual(db)
         var sql = """
             SELECT items.*, EXISTS(
                 SELECT 1 FROM payloads WHERE item_id = items.id AND uti = ?
@@ -130,8 +128,9 @@ struct HistoryOrder {
         try StoredPolicy.sign(db, id: id, crypto: crypto)
     }
 
-    var menu: [Entry] {
-        manualMenu ? entries : entries.filter(\.pinned) + entries.filter { !$0.pinned }
+    var display: [Entry] {
+        // Legacy interleaving still determines the order within each group.
+        entries.filter(\.pinned) + entries.filter { !$0.pinned }
     }
 }
 
@@ -145,21 +144,22 @@ extension ClipStore {
             let order = try HistoryOrder(db, now: now, crypto: self.crypto)
             let visible = visibleIDs.map(\.uuidString)
             let ids = Set(visible)
-            let projection = (menu ? order.menu : order.entries).filter { ids.contains($0.id) }
+            let display = order.display
+            let projection = menu ? Array(display.prefix(visible.count)) : display.filter { ids.contains($0.id) }
             guard id != to, projection.map(\.id) == visible,
                   let source = projection.first(where: { $0.id == id.uuidString }),
-                  let destination = projection.first(where: { $0.id == to.uuidString }) else { return false }
-            let crosses = source.pinned != destination.pinned
-            var moved = projection.filter { !menu || order.manualMenu || crosses || $0.pinned == source.pinned }
+                  let destination = projection.first(where: { $0.id == to.uuidString }),
+                  source.pinned == destination.pinned else { return false }
+            var moved = projection.filter { $0.pinned == source.pinned }
             guard let from = moved.firstIndex(where: { $0.id == source.id }),
                   let target = moved.firstIndex(where: { $0.id == destination.id }) else { return false }
             let positions = Set(moved.map(\.id))
             let dragged = moved.remove(at: from)
             moved.insert(dragged, at: target)
             var cursor = moved.makeIterator()
+            // Write back into the original slots, including for a sparse filtered projection.
             let reordered = order.entries.map { positions.contains($0.id) ? (cursor.next() ?? $0) : $0 }
             try order.persist(reordered, in: db, crypto: self.crypto)
-            if crosses { try db.execute(sql: "UPDATE history_order SET manual = 1") }
             return true
         }
     }

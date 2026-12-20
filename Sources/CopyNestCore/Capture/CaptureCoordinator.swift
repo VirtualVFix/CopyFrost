@@ -9,6 +9,10 @@ import Foundation
 import CryptoKit
 import os
 
+extension AppSettings {
+    var allowsWatchedVideos: Bool { screenshotAutoCaptureEnabled && watchFolderVideos }
+}
+
 extension ProxyPolicy {
     func matchesSize(_ size: Int) -> Bool {
         largeFilesEnabled && size >= thresholdBytes
@@ -286,17 +290,19 @@ public actor CaptureCoordinator {
 
     enum CaptureOutcome: Sendable { case committed, skipped, retry }
 
-    enum WatchedImageAdmission: Sendable { case skip, retry, proxy, inline(limit: Int) }
+    enum WatchedMediaAdmission: Sendable { case skip, retry, reference, inline(limit: Int) }
 
-    func watchedImageAdmission(source: String?, size: Int, epoch: UUID) -> WatchedImageAdmission {
+    func watchedMediaAdmission(source: String?, size: Int, isVideo: Bool, epoch: UUID) -> WatchedMediaAdmission {
         guard isCurrent(epoch) else { return .retry }
-        guard !isDenied(source) else {
+        guard !isDenied(Self.trimmedSource(source)) else {
             noteSkip(.deniedSource, [], app: nil)
             return .skip
         }
+        // Keep videos on the verified file path. admitFile decides ordinary vs proxy.
+        if isVideo { return settings.allowsWatchedVideos ? .reference : .skip }
         let policy = settings.proxyPolicy
         return policy.mediaTypes.contains(.image) || policy.matchesSize(size)
-            ? .proxy : .inline(limit: settings.imageBudget)
+            ? .reference : .inline(limit: settings.imageBudget)
     }
 
     func process(
@@ -325,7 +331,7 @@ public actor CaptureCoordinator {
         if access == .deny {
             // A flip to .deny also clears a pending clipboardAccessNeeded: the undecided ask is over
             // (the user chose deny), so resolve the notice before the hard stop.
-            clearClipboardBlockIfNeeded()
+            if gateClipboardImages { clearClipboardBlockIfNeeded() }
             noteSkip(.accessDenied, types, app: sourceAppName)
             return .skipped
         }
@@ -348,13 +354,15 @@ public actor CaptureCoordinator {
         // marker, no spurious nag) and BEFORE the first content read below. .allow / .systemDefault /
         // .unknown fall through and read exactly as before, clearing any pending block first.
         if access == .ask {
-            if !clipboardAccessBlocked {
+            if gateClipboardImages && !clipboardAccessBlocked {
                 clipboardAccessBlocked = true
                 noteSkip(.accessUndecided, types, app: sourceAppName)
             }
             return .skipped
         }
-        clearClipboardBlockIfNeeded()
+        // A folder event uses a synthetic snapshot. It carries no evidence of a
+        // change to the user's macOS clipboard permission.
+        if gateClipboardImages { clearClipboardBlockIfNeeded() }
 
         // A flat history row cannot reproduce ordered pasteboard items safely.
         if let items = snapshot.itemTypes {
@@ -876,9 +884,13 @@ public actor CaptureCoordinator {
     ) -> FileAdmission {
         guard let url = FileResolver.localURL(from: payload) else { return .skip(.originalFileNeeded) }
         let primary = PasteboardUTI.fileType(for: url)
+        if primary == .video {
+            let watched = !gateClipboardImages && watchedRevision != nil
+            let enabled = watched ? settings.allowsWatchedVideos : settings.captureVideo
+            guard enabled else { return .skip(.captureTypeDisabled) }
+        }
         if (primary == .image && gateClipboardImages && !settings.captureClipboardImages)
-            || (primary == .music && !settings.captureAudio)
-            || (primary == .video && !settings.captureVideo) {
+            || (primary == .music && !settings.captureAudio) {
             return .skip(.captureTypeDisabled)
         }
         var outcome = classifier.classify(text: url.absoluteString, types: types)

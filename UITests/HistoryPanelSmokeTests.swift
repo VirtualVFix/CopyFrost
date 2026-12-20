@@ -2,6 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import AppKit
 import XCTest
 
 @MainActor
@@ -75,10 +76,14 @@ final class HistoryPanelSmokeTests: XCTestCase {
         // Only identifiers and geometry from the synthetic host. Never dump a live accessibility tree.
         let controls = app.descendants(matching: .any).allElementsBoundByIndex.filter {
             $0.identifier.hasPrefix("view.") || $0.identifier.hasPrefix("history.") ||
-            $0.identifier.hasPrefix("strip.") || $0.elementType == .window || $0.elementType == .dialog
+            $0.identifier.hasPrefix("strip.") || $0.identifier.hasPrefix("preview.") ||
+            $0.identifier.hasPrefix("transform.") || $0.identifier.hasPrefix("settings.") ||
+            $0.elementType == .menuButton || $0.elementType == .popUpButton || $0.elementType == .window || $0.elementType == .dialog
         }
         print("Fixture state", context, app.state.rawValue, "windows", app.windows.count)
-        for e in controls.prefix(10) { print("Fixture control", e.elementType.rawValue, e.identifier, e.frame) }
+        for e in controls.filter({ !$0.identifier.hasPrefix("history.row.") }).prefix(24) {
+            print("Fixture control", e.elementType.rawValue, e.identifier, e.frame)
+        }
     }
 
     private func isOn(_ control: XCUIElement) throws -> Bool {
@@ -150,16 +155,16 @@ final class HistoryPanelSmokeTests: XCTestCase {
         let app = try launch("peek", "dark")
         defer { finish(app) }
         let lake = slot(app, 1, "alpine lake")
-        let bend = slot(app, 2, "river bend", pinned: true)
+        let bend = slot(app, 2, "river bend")
         let trail = slot(app, 3, "meadow trail")
         XCTAssertTrue(trail.waitForExistence(timeout: 10))
         XCTAssertTrue(lake.exists && bend.exists)
-        let info = app.buttons["Show item details"]
-        XCTAssertFalse(info.exists)
+        let more = app.buttons["preview.more"]
+        XCTAssertFalse(more.exists)
         let gap = bend.frame.midY - lake.frame.midY
         let nextGap = trail.frame.midY - bend.frame.midY
         lake.click()
-        XCTAssertTrue(info.waitForExistence(timeout: 5))
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
         try waitUntil("Click should open a preview immediately below the first row") {
             bend.frame.midY - lake.frame.midY > gap + 70
         }
@@ -169,17 +174,17 @@ final class HistoryPanelSmokeTests: XCTestCase {
                 trail.frame.midY - bend.frame.midY > nextGap + 70
         }
         bend.click()
-        XCTAssertTrue(info.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(more.waitForNonExistence(timeout: 5))
         try waitUntil("Clicking the same row should collapse it") {
             abs(trail.frame.midY - bend.frame.midY - nextGap) < 8
         }
         app.typeKey(" ", modifierFlags: [])
-        XCTAssertTrue(info.waitForExistence(timeout: 5))
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
         try waitUntil("Space should reopen the selected row") {
             trail.frame.midY - bend.frame.midY > nextGap + 70
         }
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(info.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(more.waitForNonExistence(timeout: 5))
         try waitUntil("Escape should close the preview without hiding history") {
             trail.exists && bend.exists && abs(trail.frame.midY - bend.frame.midY - nextGap) < 8
         }
@@ -240,9 +245,12 @@ final class HistoryPanelSmokeTests: XCTestCase {
         ))
         dragStart.click(forDuration: 0.2, thenDragTo: target)
         try waitUntil("The divider did not change the preview width") {
-            divider.frame.midX < originalX - 15
+            (divider.frame.midX - window.frame.minX) < (originalX - frame.minX) - 15
         }
-        XCTAssertEqual(window.frame.width, frame.width, accuracy: 3)
+        XCTAssertEqual(window.frame.minX, frame.minX, accuracy: 2)
+        XCTAssertEqual(window.frame.minY, frame.minY, accuracy: 2)
+        XCTAssertEqual(window.frame.width, frame.width, accuracy: 2)
+        XCTAssertEqual(window.frame.height, frame.height, accuracy: 2)
         let corner = window.coordinate(withNormalizedOffset: CGVector(dx: 1 - 2 / frame.width, dy: 1 - 2 / frame.height))
         corner.click(forDuration: 0.2, thenDragTo: window.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.92)))
         try waitUntil("The lower corner should resize both axes") {
@@ -286,11 +294,24 @@ final class HistoryPanelSmokeTests: XCTestCase {
         XCTAssertTrue(warning.exists)
     }
 
+    private func bringIntoView(_ item: XCUIElement, in app: XCUIApplication) throws {
+        let surface = app.scrollViews.firstMatch
+        guard surface.exists else { throw Failure.missingControl }
+        for _ in 0..<12 {
+            let frame = surface.frame.insetBy(dx: 2, dy: 8)
+            if frame.contains(item.frame) && item.isHittable { return }
+            let direction: CGFloat = item.frame.midY > frame.midY ? -1 : 1
+            surface.scroll(byDeltaX: 0, deltaY: direction * min(200, max(48, abs(item.frame.midY - frame.midY))))
+        }
+        try waitUntil("Bring the chosen control into its Settings viewport") { item.isHittable }
+    }
+
     func testSettingsPeekExclusivity() throws {
         let app = try launch("settings-view", "dark")
         defer { finish(app) }
         let pane = try toggle(app, "Preview pane")
         let peek = try toggle(app, "Space peek")
+        try bringIntoView(peek, in: app)
         XCTAssertTrue(try isOn(pane))
         XCTAssertFalse(try isOn(peek))
         peek.click()
@@ -304,10 +325,10 @@ final class HistoryPanelSmokeTests: XCTestCase {
     func testPDFNavigationAndZoom() throws {
         let app = try launch("pdf-preview", "light")
         defer { finish(app) }
-        let next = app.buttons["Next page"]
-        let previous = app.buttons["Previous page"]
-        let zoom = app.buttons["Zoom in"]
-        let fit = app.buttons["Fit page"]
+        let next = app.buttons["preview.pdf.next"]
+        let previous = app.buttons["preview.pdf.previous"]
+        let zoom = app.buttons["preview.pdf.zoomIn"]
+        let fit = app.buttons["preview.pdf.fit"]
         let position = app.descendants(matching: .any)["preview.pdf.position"]
         XCTAssertTrue(next.waitForExistence(timeout: 10))
         XCTAssertTrue(next.isEnabled && !previous.isEnabled)
@@ -330,15 +351,15 @@ final class HistoryPanelSmokeTests: XCTestCase {
     func testVideoStartsPausedAndShowsDetails() throws {
         let app = try launch("video-preview", "dark")
         defer { finish(app) }
-        let play = app.buttons["Play"]
-        let pause = app.buttons["Pause"]
+        let play = app.buttons.matching(NSPredicate(format: "identifier == 'preview.playback' AND label == 'Play'")).firstMatch
+        let pause = app.buttons.matching(NSPredicate(format: "identifier == 'preview.playback' AND label == 'Pause'")).firstMatch
         XCTAssertTrue(play.waitForExistence(timeout: 10))
         XCTAssertFalse(pause.exists)
         let metadata = app.descendants(matching: .any)["preview.media.summary"]
         XCTAssertTrue(metadata.waitForExistence(timeout: 5))
         let summary = metadata.label + " " + (metadata.value as? String ?? "")
         XCTAssertTrue(summary.contains("FPS") && summary.contains("px"))
-        app.buttons["Show item details"].click()
+        app.buttons["preview.info"].click()
         XCTAssertTrue(app.staticTexts["Item details"].waitForExistence(timeout: 5))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(app.staticTexts["Item details"].waitForNonExistence(timeout: 5))
@@ -355,7 +376,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         let app = try launch("text-editor", "light")
         defer { finish(app) }
         let editor = app.textViews["Edit stored text"]
-        let save = app.buttons["Save changes"]
+        let save = app.buttons["preview.editor.save"]
         XCTAssertTrue(editor.waitForExistence(timeout: 10))
         let original = try XCTUnwrap(editor.value as? String)
         XCTAssertTrue(original.contains("Trail notes"))
@@ -392,9 +413,11 @@ final class HistoryPanelSmokeTests: XCTestCase {
         from.click(forDuration: 0.25, thenDragTo: to)
         let moved = slot(app, 1, "meadow trail")
         XCTAssertTrue(moved.waitForExistence(timeout: 5))
-        let shifted = slot(app, 2, "alpine lake")
+        let shifted = slot(app, 3, "alpine lake")
         XCTAssertTrue(shifted.exists)
-        XCTAssertTrue(slot(app, 3, "river bend", pinned: true).exists)
+        let preserved = slot(app, 2, "river bend", pinned: true)
+        XCTAssertTrue(preserved.exists)
+        XCTAssertLessThan(preserved.frame.midY, moved.frame.midY)
         XCTAssertLessThan(moved.frame.midY, shifted.frame.midY)
         XCTAssertFalse(start.exists)
     }
@@ -408,7 +431,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         XCTAssertTrue(proxies.waitForExistence(timeout: 10))
         XCTAssertTrue(original.waitForExistence(timeout: 5))
         XCTAssertTrue(inBin.exists && !inBin.label.hasPrefix("Item "))
-        XCTAssertTrue(app.buttons["Go to Folder"].exists)
+        XCTAssertTrue(app.buttons["preview.proxy"].exists)
         XCTAssertFalse(row(app, "meadow trail").exists)
         app.buttons["history.filter.all"].click()
         XCTAssertTrue(slot(app, 3, "meadow trail").waitForExistence(timeout: 5))
@@ -427,7 +450,10 @@ final class HistoryPanelSmokeTests: XCTestCase {
         let second = slot(app, 2, "Protected item", pinned: true)
         XCTAssertTrue(first.waitForExistence(timeout: 5))
         XCTAssertTrue(second.exists && !row(app, "Field Notes").exists)
-        app.buttons.matching(identifier: "Reveal item").firstMatch.click()
+        first.click()
+        let reveal = app.buttons["preview.reveal"]
+        XCTAssertTrue(reveal.waitForExistence(timeout: 5))
+        reveal.click()
         XCTAssertTrue(slot(app, 1, "alpine lake").waitForExistence(timeout: 5))
         XCTAssertFalse(row(app, "river bend").exists)
         second.click()
@@ -463,17 +489,17 @@ final class HistoryPanelSmokeTests: XCTestCase {
     func testTerminalReplacementNeedsConfirmation() throws {
         let app = try launch("terminal-review", "dark")
         defer { finish(app) }
-        let replace = app.buttons["Replace stored item…"]
-        let confirm = app.buttons["Replace stored item"]
+        let replace = app.buttons["transform.replace"]
+        let confirm = app.buttons["transform.confirm"]
         XCTAssertTrue(replace.waitForExistence(timeout: 10))
         XCTAssertTrue(replace.isEnabled && !confirm.exists)
         replace.click()
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
-        XCTAssertFalse(app.buttons["Paste result"].exists)
-        app.buttons["Back"].click()
+        XCTAssertFalse(app.buttons["transform.use"].exists)
+        app.buttons["transform.back"].click()
         XCTAssertTrue(replace.waitForExistence(timeout: 5))
         XCTAssertFalse(confirm.exists)
-        app.buttons["Cancel"].click()
+        app.buttons["transform.cancel"].click()
         XCTAssertTrue(replace.waitForNonExistence(timeout: 5))
         XCTAssertNotEqual(app.state, .notRunning)
     }
@@ -481,19 +507,25 @@ final class HistoryPanelSmokeTests: XCTestCase {
     func testUnavailableWorkerCannotSaveAnUntestedTransform() throws {
         let app = try launch("settings-transforms", "light")
         defer { finish(app) }
-        let new = app.buttons["New transform…"]
+        let new = app.buttons["transforms.new"]
         XCTAssertTrue(new.waitForExistence(timeout: 10))
         new.click()
-        let run = app.buttons["Run test"]
-        let save = app.buttons["Save transform"]
+        let run = app.buttons["transform.editor.run"]
+        let save = app.buttons["transform.editor.save"]
         XCTAssertTrue(run.waitForExistence(timeout: 5))
         XCTAssertTrue(save.exists && !save.isEnabled)
         run.click()
         // The standalone fixture does not bundle or authorize the product service.
-        XCTAssertTrue(app.staticTexts["Result · Failed"].waitForExistence(timeout: 5))
-        XCTAssertTrue(app.staticTexts["The isolated transform service is unavailable."].exists)
+        let status = app.descendants(matching: .any)["transform.editor.status"]
+        let failure = app.descendants(matching: .any)["transform.editor.error"]
+        try waitUntil("A missing worker must leave a failed result") {
+            status.exists && (status.label + (status.value as? String ?? "")).contains("Failed")
+        }
+        XCTAssertTrue(failure.waitForExistence(timeout: 5))
+        XCTAssertTrue(displayed(failure).contains("isolated transform service is unavailable"))
+        XCTAssertTrue(displayed(failure).contains("signed CopyNest.app"), "Name the bundle needed to run recipes")
         XCTAssertTrue(run.isEnabled && !save.isEnabled)
-        app.buttons["Cancel"].click()
+        app.buttons["transform.editor.cancel"].click()
         XCTAssertTrue(run.waitForNonExistence(timeout: 5))
         XCTAssertTrue(new.exists)
     }
@@ -508,6 +540,1989 @@ final class HistoryPanelSmokeTests: XCTestCase {
         XCTAssertTrue(fourth.exists && window.exists)
         try waitUntil("The full preview action bar must clear the fixed 34-point footer") {
             transform.isHittable && transform.frame.maxY + 34 <= window.frame.maxY && fourth.isHittable
+        }
+    }
+
+    func testPinnedRowsLeadHistoryAndKeepShortcutIdentity() throws {
+        let app = try launch("history", "dark")
+        defer { finish(app) }
+        let first = slot(app, 1, "alpine lake")
+        let second = slot(app, 2, "river bend", pinned: true)
+        let older = row(app, "sunrise map")
+        XCTAssertTrue(first.waitForExistence(timeout: 10))
+        XCTAssertTrue(second.exists)
+        XCTAssertLessThan(second.frame.midY, first.frame.midY)
+        XCTAssertTrue(older.exists && older.label.hasPrefix("Pinned,"))
+        XCTAssertLessThan(second.frame.midY, older.frame.midY)
+        XCTAssertLessThan(older.frame.midY, first.frame.midY)
+    }
+
+    func testPasteAndLocationStayAlignedForInactiveProxies() throws {
+        let app = try launch("proxies", "light", arguments: ["--fixture-state", "after"])
+        defer { finish(app) }
+        XCTAssertTrue(row(app, "In Bin").waitForExistence(timeout: 10))
+        XCTAssertTrue(row(app, "Deleted").exists)
+        let buttons = app.buttons.allElementsBoundByIndex
+        let paste = buttons.filter { $0.identifier == "menu.proxy.paste" }
+        let folders = buttons.filter { ["menu.proxy.locate", "menu.proxy.finder"].contains($0.identifier) }
+        XCTAssertEqual(paste.count, 4)
+        XCTAssertEqual(paste.filter(\.isEnabled).count, 1)
+        XCTAssertEqual(folders.count, 4)
+        guard let x = paste.first?.frame.midX else { throw Failure.missingControl }
+        for item in paste { XCTAssertEqual(item.frame.midX, x, accuracy: 2) }
+        for item in folders { XCTAssertTrue(item.isEnabled && item.isHittable) }
+    }
+
+    func testSpaceOpensInlinePreviewFromEmptySearch() throws {
+        let app = try launch("keyboard", "dark", arguments: ["--fixture-space-peek"])
+        defer { finish(app) }
+        let search = app.descendants(matching: .any)["history.search"]
+        let first = slot(app, 1, "alpine lake")
+        let second = slot(app, 2, "river bend")
+        let more = app.buttons["preview.more"]
+        XCTAssertTrue(search.waitForExistence(timeout: 10) && second.waitForExistence(timeout: 5))
+        let initial = second.frame.midY - first.frame.midY
+        search.click()
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(more.waitForExistence(timeout: 5))
+        XCTAssertEqual(search.value as? String, "")
+        XCTAssertGreaterThan(second.frame.midY - first.frame.midY, initial + 70)
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(more.waitForNonExistence(timeout: 5))
+        search.click()
+        search.typeText("alpine lake")
+        XCTAssertEqual(search.value as? String, "alpine lake")
+        XCTAssertTrue(first.exists && !more.exists)
+    }
+
+    func testTerminalReviewOffersOtherTransforms() throws {
+        let app = try launch("terminal-review", "dark")
+        defer { finish(app) }
+        let replace = app.buttons["transform.replace"]
+        XCTAssertTrue(replace.waitForExistence(timeout: 10))
+        let choose = app.descendants(matching: .any)["transform.other"]
+        XCTAssertTrue(choose.waitForExistence(timeout: 4))
+        XCTAssertTrue(choose.isEnabled && choose.isHittable)
+        XCTAssertLessThan(choose.frame.midX, replace.frame.midX)
+    }
+
+    func testPDFNavigationMatchesCompactDesignSize() throws {
+        let app = try launch("pdf-preview", "dark")
+        defer { finish(app) }
+        let next = app.buttons["preview.pdf.next"]
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        for identifier in ["next", "previous", "fit", "zoomOut", "zoomIn"] {
+            let item = app.buttons["preview.pdf." + identifier]
+            XCTAssertTrue(item.exists)
+            XCTAssertEqual(item.frame.height, 22, accuracy: 2)
+            XCTAssertEqual(item.frame.width, 23, accuracy: 2)
+            XCTAssertEqual(item.frame.midY, next.frame.midY, accuracy: 2)
+        }
+    }
+
+    func testMaskedPreviewMoreAndNoFloatingPin() throws {
+        let app = try launch("history", "light", arguments: ["--fixture-mask"])
+        defer { finish(app) }
+        let divider = app.descendants(matching: .any)["Resize preview"]
+        XCTAssertTrue(divider.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["recording.masked"].exists)
+        let more = app.descendants(matching: .any)["preview.more"]
+        guard more.waitForExistence(timeout: 4), more.isHittable else {
+            recordControls(app, context: "missing preview.more")
+            throw Failure.missingControl
+        }
+        XCTAssertGreaterThan(more.frame.minX, divider.frame.maxX)
+        let standalonePins = app.buttons.allElementsBoundByIndex.filter {
+            $0.frame.midX > divider.frame.maxX && ["Pin", "Unpin"].contains($0.label)
+        }
+        XCTAssertTrue(standalonePins.isEmpty)
+        more.click()
+        XCTAssertTrue(app.menuItems["Unpin"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.menuItems["Edit item"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testSpaceWithPeekDisabledDoesNotExpandASelectedRow() throws {
+        let app = try launch("keyboard", "light")
+        defer { finish(app) }
+        let lake = slot(app, 1, "alpine lake")
+        let next = slot(app, 2, "river bend")
+        XCTAssertTrue(next.waitForExistence(timeout: 10))
+        lake.click()
+        let delta = next.frame.midY - lake.frame.midY
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertFalse(app.buttons["preview.more"].waitForExistence(timeout: 1.5))
+        XCTAssertFalse(app.descendants(matching: .any)["history.inlinePeek"].exists)
+        XCTAssertEqual(next.frame.midY - lake.frame.midY, delta, accuracy: 3)
+        XCTAssertTrue(lake.isHittable && next.isHittable)
+    }
+
+    func testSpaceDoesNotReplaceVisiblePreviewPane() throws {
+        let app = try launch("history", "light")
+        defer { finish(app) }
+        let lake = slot(app, 1, "alpine lake")
+        let split = app.descendants(matching: .any)["Resize preview"]
+        XCTAssertTrue(lake.waitForExistence(timeout: 10))
+        lake.click()
+        XCTAssertTrue(split.waitForExistence(timeout: 5))
+        let preview = app.buttons["preview.info"]
+        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertFalse(split.waitForNonExistence(timeout: 1))
+        XCTAssertGreaterThan(preview.frame.minX, split.frame.midX)
+    }
+
+    private func control(_ app: XCUIApplication, _ id: String,
+                         file: StaticString = #filePath, line: UInt = #line) throws -> XCUIElement {
+        let item = app.descendants(matching: .any)[id]
+        guard item.waitForExistence(timeout: 5) else {
+            recordControls(app, context: "missing " + id)
+            XCTFail("Missing \(id)", file: file, line: line)
+            throw Failure.missingControl
+        }
+        return item
+    }
+
+    private func displayed(_ element: XCUIElement) -> String {
+        element.label + " " + (element.value as? String ?? "")
+    }
+
+    func testPreviewToolbarAndSingleToneTransform() throws {
+        for theme in ["light", "dark"] {
+            let app = try launch("history", theme, arguments: ["--fixture-gallery", "--debug-allow-screen-capture"])
+            defer { finish(app) }
+            let paste = try control(app, "preview.paste")
+            let plain = try control(app, "preview.plain")
+            let transform = try control(app, "preview.transform")
+            let title = try control(app, "preview.title")
+            let info = try control(app, "preview.info")
+            let edit = try control(app, "preview.edit")
+            XCTAssertLessThan(title.frame.maxX, edit.frame.midX)
+            XCTAssertLessThan(edit.frame.midX, info.frame.midX)
+            XCTAssertEqual(info.frame.height, 26, accuracy: 2)
+            XCTAssertEqual(info.frame.midY, edit.frame.midY, accuracy: 1)
+            for item in [paste, plain, transform] {
+                XCTAssertTrue(item.isEnabled && item.isHittable)
+                XCTAssertEqual(item.frame.height, 28, accuracy: 2)
+                XCTAssertEqual(item.frame.midY, paste.frame.midY, accuracy: 1)
+            }
+            XCTAssertEqual(plain.frame.minX - paste.frame.maxX, 7, accuracy: 2)
+            XCTAssertEqual(transform.frame.minX - plain.frame.maxX, 7, accuracy: 2)
+            // Measure only this synthetic button. Sample clear background above the glyphs.
+            let bitmap = try XCTUnwrap(NSBitmapImageRep(data: transform.screenshot().pngRepresentation))
+            let y = bitmap.pixelsHigh * 4 / 5
+            let colors = try [0.20, 0.54, 0.88].map { fraction in
+                try XCTUnwrap(bitmap.colorAt(x: Int(CGFloat(bitmap.pixelsWide) * fraction), y: y)?
+                    .usingColorSpace(.sRGB))
+            }
+            for color in colors {
+                XCTAssertGreaterThan(color.alphaComponent, 0.95)
+                XCTAssertLessThan(abs(color.blueComponent - color.redComponent), 0.14,
+                                  "A colored segment appeared behind Transform or its disclosure arrow")
+                XCTAssertEqual(color.greenComponent, colors[0].greenComponent, accuracy: 0.12)
+            }
+            transform.click()
+            XCTAssertTrue(app.menuItems["Restore terminal layout"].waitForExistence(timeout: 4))
+            app.typeKey(.escape, modifierFlags: [])
+            info.click()
+            let done = try control(app, "preview.info.done")
+            XCTAssertTrue(done.isHittable)
+            done.click()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 3))
+        }
+    }
+
+    func testProxyPreviewDispatchAndLifetime() throws {
+        let app = try launch("proxy-history", "dark", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let link = try control(app, "preview.proxy")
+        let remaining = try control(app, "preview.retention")
+        let paste = try control(app, "preview.paste")
+        XCTAssertTrue(link.isHittable && link.isEnabled)
+        XCTAssertEqual(link.label, "Go to Folder")
+        XCTAssertTrue(displayed(remaining).contains("left"))
+        XCTAssertLessThan(link.frame.midX, remaining.frame.midX)
+        XCTAssertLessThan(link.frame.maxY, paste.frame.minY)
+        link.click()
+        XCTAssertTrue(app.descendants(matching: .any)["fixture.folder"].waitForExistence(timeout: 3))
+    }
+
+    func testMissingOriginalRemainsVisibleAndCanBeLocated() throws {
+        for (status, title) in [("inBin", "Original in Bin"), ("deleted", "Original deleted"),
+                                ("unavailable", "Original file unavailable")] {
+            let app = try launch("proxy-history", "light",
+                                 arguments: ["--fixture-gallery", "--fixture-original", status])
+            defer { finish(app) }
+            let locate = try control(app, "preview.locate")
+            let badge = try control(app, "preview.proxy")
+            let clip = try control(app, "history.row.unnumbered")
+            XCTAssertTrue(clip.label.contains("EveningSail.mp4"))
+            XCTAssertLessThanOrEqual(clip.frame.height, 42,
+                                     "Keep the filename and availability on two lines without an orphaned extension")
+            XCTAssertTrue(app.staticTexts[title].exists)
+            XCTAssertFalse(app.buttons["preview.paste"].exists)
+            XCTAssertTrue(locate.isEnabled && locate.isHittable)
+            XCTAssertEqual(badge.label, "Locate original")
+            XCTAssertTrue(badge.isHittable)
+            let retention = try control(app, "preview.retention")
+            XCTAssertLessThan(retention.frame.maxY, badge.frame.minY)
+            XCTAssertEqual(badge.frame.midY, locate.frame.midY, accuracy: 1)
+            XCTAssertEqual(locate.frame.minX - badge.frame.maxX, 9, accuracy: 1)
+            checkPreviewAction(locate, width: 122)
+            checkPreviewAction(badge, width: 74, height: 26)
+            badge.click()
+            XCTAssertTrue(app.descendants(matching: .any)["fixture.locate"].waitForExistence(timeout: 3))
+        }
+    }
+
+    func testMarkdownViewerSwitchAndEditorControls() throws {
+        let app = try launch("markdown-preview", "light", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let mode = try control(app, "preview.markdown.mode")
+        let label = try control(app, "preview.markdown.label")
+        let raw = app.descendants(matching: .any)["Raw"]
+        let rendered = app.descendants(matching: .any)["Preview"]
+        let edit = try control(app, "preview.edit")
+        let retention = try control(app, "preview.retention")
+        XCTAssertTrue(displayed(retention).contains("left"))
+        XCTAssertLessThan(edit.frame.maxY, mode.frame.minY)
+        XCTAssertLessThan(label.frame.maxX, mode.frame.minX)
+        XCTAssertEqual(mode.frame.midY, label.frame.midY, accuracy: 3)
+        XCTAssertTrue(raw.exists && rendered.exists && raw.isHittable)
+        raw.click()
+        let block = try control(app, "preview.source")
+        XCTAssertGreaterThan(block.frame.minY, mode.frame.maxY)
+        XCTAssertLessThan(block.frame.minX, raw.frame.minX)
+        rendered.click()
+        XCTAssertTrue(block.waitForNonExistence(timeout: 3))
+        edit.click()
+        let toolbar = try control(app, "preview.editor.mode")
+        let undo = try control(app, "preview.editor.undo")
+        let bold = try control(app, "preview.editor.bold")
+        XCTAssertEqual(undo.frame.midY, bold.frame.midY, accuracy: 1)
+        XCTAssertEqual(undo.frame.midY, toolbar.frame.midY, accuracy: 3)
+        XCTAssertLessThan(undo.frame.maxX, bold.frame.minX)
+        XCTAssertLessThan(bold.frame.maxX, toolbar.frame.minX)
+        XCTAssertTrue(bold.isEnabled)
+        rendered.click()
+        try waitUntil("Markdown commands should be disabled while rendering") { !bold.isEnabled }
+        raw.click()
+        try waitUntil("Raw mode re-enables editing") { bold.isEnabled }
+        try control(app, "preview.editor.cancel").click()
+        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+    }
+
+    func testCodeBlockInsetAndSelectionOnOpen() throws {
+        let app = try launch("code-preview", "dark", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let block = try control(app, "preview.source")
+        let split = try control(app, "Resize preview")
+        let summary = try control(app, "preview.summary")
+        let info = try control(app, "preview.info")
+        XCTAssertGreaterThanOrEqual(block.frame.minX - split.frame.midX, 14)
+        XCTAssertGreaterThanOrEqual(block.frame.minY - info.frame.maxY, 8)
+        XCTAssertLessThan(block.frame.maxY, summary.frame.minY)
+        XCTAssertFalse(app.descendants(matching: .any)["preview.markdown.mode"].exists)
+        XCTAssertTrue(try control(app, "preview.transform").isHittable)
+    }
+
+    func testColorSwatchFormatRowsAndSelectedItemStayVisible() throws {
+        let app = try launch("color-preview", "dark", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let swatch = try control(app, "preview.color.sample")
+        var bottom = swatch.frame.maxY
+        let formats = try ["HEX", "RGB", "HSL", "HSV", "CMYK"].map { try control(app, "preview.color." + $0) }
+        for item in formats {
+            XCTAssertTrue(item.isHittable && item.isEnabled)
+            XCTAssertGreaterThanOrEqual(item.frame.minY, bottom - 0.5)
+            XCTAssertEqual(item.frame.minX, swatch.frame.minX, accuracy: 3)
+            XCTAssertEqual(item.frame.width, swatch.frame.width, accuracy: 4)
+            bottom = item.frame.maxY
+        }
+        let selected = app.descendants(matching: .any).matching(
+            NSPredicate(format: "identifier BEGINSWITH 'history.row.' AND label CONTAINS '#0A84FF'")
+        ).firstMatch
+        XCTAssertTrue(selected.waitForExistence(timeout: 3) && selected.isHittable)
+        XCTAssertLessThan(selected.frame.midX, try control(app, "Resize preview").frame.midX)
+        XCTAssertLessThan(bottom, try control(app, "preview.paste").frame.minY)
+    }
+
+    func testOtherTransformsChangesTheLiveReviewAndKeepsOriginal() throws {
+        let app = try launch("terminal-review", "dark")
+        defer { finish(app) }
+        let title = try control(app, "transform.title")
+        XCTAssertTrue(displayed(title).contains("Restore terminal layout"))
+        func originalText() throws -> String {
+            let frame = try control(app, "transform.original")
+            let text = frame.staticTexts.firstMatch
+            guard text.waitForExistence(timeout: 3) else { throw Failure.missingControl }
+            let content = displayed(text)
+            XCTAssertTrue(content.contains("Finished") && content.contains("Verified"))
+            return content
+        }
+        let original = try originalText()
+        let cancel = try control(app, "transform.cancel")
+        try control(app, "transform.other").click()
+        let alternate = app.menuItems["Trim & collapse whitespace"]
+        XCTAssertTrue(alternate.waitForExistence(timeout: 3))
+        alternate.click()
+        try waitUntil("The new review must use the chosen transform") {
+            title.exists && self.displayed(title).contains("Trim")
+        }
+        XCTAssertTrue(try originalText() == original, "The original input must survive changing transforms")
+        XCTAssertFalse(app.descendants(matching: .any)["transform.width"].exists)
+        XCTAssertTrue(cancel.isHittable)
+        cancel.click()
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 4))
+    }
+
+    func testColorReviewShowsApproximationDuringConfirmation() throws {
+        let app = try launch("color-review", "light")
+        defer { finish(app) }
+        let note = try control(app, "transform.note")
+        let replace = try control(app, "transform.replace")
+        let use = try control(app, "transform.use")
+        let choice = try control(app, "transform.other")
+        XCTAssertTrue(displayed(note).contains("CMYK"))
+        XCTAssertTrue(displayed(note).contains("profile"))
+        XCTAssertLessThan(choice.frame.maxX, replace.frame.minX)
+        XCTAssertEqual(replace.frame.midY, use.frame.midY, accuracy: 1)
+        XCTAssertEqual(replace.frame.height, use.frame.height, accuracy: 1)
+        replace.click()
+        let confirm = try control(app, "transform.confirm")
+        XCTAssertFalse(use.exists || choice.exists)
+        XCTAssertTrue(displayed(note).contains("CMYK"))
+        XCTAssertTrue(confirm.isHittable)
+        try control(app, "transform.back").click()
+        XCTAssertTrue(replace.waitForExistence(timeout: 3))
+    }
+
+    func testSettingsSidebarAndRecordingRequestAreIndependent() throws {
+        let app = try launch("settings-general", "light")
+        defer { finish(app) }
+        let sections = ["general", "view", "capture", "security", "transforms", "keyboard",
+                        "permissions", "telemetry", "logs"]
+        let buttons = try sections.map { try control(app, "settings.section." + $0) }
+        let frames = buttons.map(\.frame)
+        for (previous, next) in zip(frames, frames.dropFirst()) {
+            XCTAssertEqual(previous.minX, next.minX, accuracy: 1)
+            XCTAssertEqual(previous.width, next.width, accuracy: 1)
+            XCTAssertEqual(previous.height, 36, accuracy: 2)
+            XCTAssertEqual(next.minY - previous.maxY, 3, accuracy: 1)
+        }
+        XCTAssertTrue(buttons.last?.isHittable == true)
+        buttons[1].click()
+        XCTAssertTrue(try control(app, "view.preview-pane").exists)
+        app.typeKey(.downArrow, modifierFlags: [])
+        let limit = try control(app, "capture.limit")
+        XCTAssertLessThan(buttons[2].frame.maxX, limit.frame.minX)
+        buttons[6].click()
+        let request = try control(app, "permissions.request.recording")
+        let review = try control(app, "permissions.review.recording")
+        let called = app.descendants(matching: .any)["fixture.recording"]
+        XCTAssertFalse(called.exists)
+        XCTAssertTrue(request.isEnabled && review.isEnabled)
+        XCTAssertLessThan(request.frame.midX, review.frame.midX)
+        if !request.isHittable { app.scrollViews.firstMatch.scroll(byDeltaX: 0, deltaY: -120) }
+        request.click()
+        XCTAssertTrue(called.waitForExistence(timeout: 3))
+    }
+
+    func testMaskedMenuKeepsPinOrderAndRestoresVisibleSlots() throws {
+        let app = try launch("menu", "dark", arguments: ["--fixture-recording", "--fixture-mask"])
+        defer { finish(app) }
+        let second = slot(app, 2, "Protected item", pinned: true)
+        let first = slot(app, 1, "Protected item")
+        XCTAssertTrue(second.waitForExistence(timeout: 6) && first.exists)
+        XCTAssertLessThan(second.frame.midY, first.frame.midY)
+        XCTAssertFalse(row(app, "Field Notes").exists || row(app, "alpine lake").exists)
+        let mask = try toggle(app, "Mask records")
+        mask.click()
+        let revealed = slot(app, 2, "river bend", pinned: true)
+        XCTAssertTrue(revealed.waitForExistence(timeout: 5))
+        XCTAssertLessThan(revealed.frame.midY, slot(app, 1, "alpine lake").frame.midY)
+        XCTAssertTrue(app.descendants(matching: .any)["recording.warning"].exists)
+    }
+
+    func testMenuTransformOpensReviewAndMaskedRowsHideTransformChoices() throws {
+        let app = try launch("menu", "dark")
+        defer { finish(app) }
+        let wand = app.descendants(matching: .any).matching(identifier: "menu.transform").firstMatch
+        XCTAssertTrue(wand.waitForExistence(timeout: 7))
+        let mask = try toggle(app, "Mask records")
+        mask.click()
+        XCTAssertTrue(wand.waitForNonExistence(timeout: 4))
+        let maskedActions = app.descendants(matching: .any).matching(identifier: "menu.row.more")
+        XCTAssertEqual(maskedActions.count, 5)
+        mask.click()
+        XCTAssertTrue(wand.waitForExistence(timeout: 5))
+        XCTAssertEqual(wand.frame.width, 22, accuracy: 3)
+        wand.click()
+        let choice = app.menuItems["Restore terminal layout"]
+        XCTAssertTrue(choice.waitForExistence(timeout: 4))
+        choice.click()
+        let title = try control(app, "transform.title")
+        XCTAssertTrue(displayed(title).contains("Restore terminal layout"))
+        let source = try control(app, "transform.original").staticTexts.firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 3))
+        XCTAssertTrue(displayed(source).contains("river bend"))
+        try control(app, "transform.cancel").click()
+        XCTAssertTrue(title.waitForNonExistence(timeout: 4))
+    }
+
+    func testMixedProxyMenuKeepsFivePasteAndPinPositions() throws {
+        let app = try launch("proxies", "light", arguments: ["--fixture-gallery", "--fixture-state", "after"])
+        defer { finish(app) }
+        XCTAssertTrue(row(app, "In Bin").waitForExistence(timeout: 10))
+        let buttons = app.buttons.allElementsBoundByIndex
+        let paste = buttons.filter { $0.label == "Paste" || $0.identifier == "menu.proxy.paste" }
+        let folder = buttons.filter { ["menu.proxy.locate", "menu.proxy.finder"].contains($0.identifier) }
+        XCTAssertEqual(paste.count, 5)
+        XCTAssertEqual(folder.count, 4)
+        XCTAssertEqual(paste.filter(\.isEnabled).count, 2)
+        XCTAssertEqual(paste.filter { !$0.isEnabled }.count, 3)
+        let column = try XCTUnwrap(paste.first?.frame.midX)
+        for button in paste { XCTAssertEqual(button.frame.midX, column, accuracy: 2) }
+        for item in folder { XCTAssertLessThan(item.frame.maxX, column) }
+        let pin = buttons.filter { ["Pin", "Unpin"].contains($0.label) }
+        XCTAssertEqual(pin.count, 5)
+        let pinColumn = try XCTUnwrap(pin.first?.frame.midX)
+        XCTAssertGreaterThan(pinColumn, column)
+        for item in pin { XCTAssertEqual(item.frame.midX, pinColumn, accuracy: 2) }
+    }
+
+    private func containsPhoto(_ clip: XCUIElement) -> Bool {
+        guard let bitmap = NSBitmapImageRep(data: clip.screenshot().pngRepresentation) else { return false }
+        let unit = CGFloat(bitmap.pixelsWide) / max(clip.frame.width, 1)
+        // Sample only the artwork, excluding the shortcut badge and the filename.
+        let end = min(bitmap.pixelsWide, Int(50 * unit))
+        var dark = 0, warm = 0
+        for x in stride(from: Int(28 * unit), to: end, by: 2) {
+            for y in stride(from: 0, to: bitmap.pixelsHigh, by: 2) {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if color.redComponent < 0.26 && color.blueComponent > color.redComponent + 0.06 { dark += 1 }
+                if color.redComponent > 0.82 && color.greenComponent > 0.5 &&
+                    color.greenComponent > color.blueComponent + 0.04 &&
+                    color.blueComponent < color.redComponent - 0.16 { warm += 1 }
+            }
+        }
+        return dark > 12 && warm > 7
+    }
+
+    func testFilteredThumbnailsAreRenderedAtAllThreeDensities() throws {
+        for scene in ["image-compact", "image-preview", "image-rich"] {
+            let app = try launch(scene, "light", arguments: ["--fixture-gallery", "--debug-allow-screen-capture"])
+            defer { finish(app) }
+            let image = try control(app, "history.row.4")
+            let sibling = try control(app, "history.row.9")
+            XCTAssertTrue(image.isHittable && sibling.isHittable)
+            try waitUntil("Missing selected-row thumbnail in \(scene)") { containsPhoto(image) }
+            try waitUntil("Missing second thumbnail in \(scene)") { containsPhoto(sibling) }
+        }
+    }
+
+    func testPinnedPhotoKeepsNumberAndSelectionAcrossRefresh() throws {
+        let app = try launch("history", "light", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let photo = try control(app, "history.row.4")
+        photo.click()
+        let title = try control(app, "preview.title")
+        try waitUntil("The photo must be selected") { self.displayed(title).contains("Evening sail") }
+        app.typeKey("p", modifierFlags: .command)
+        let first = try control(app, "history.row.1")
+        let unpinned = try control(app, "history.row.2")
+        try waitUntil("The pin must move after the first pin, before regular rows, with its shortcut intact") {
+            photo.exists && photo.label.contains("Pinned,") && first.frame.midY < photo.frame.midY &&
+                photo.frame.midY < unpinned.frame.midY && self.displayed(title).contains("Evening sail")
+        }
+        let expiry = try control(app, "preview.retention")
+        XCTAssertTrue(displayed(expiry).contains("Pinned"))
+    }
+
+    func testKeyboardMenuTransformUsesTheSelectedRow() throws {
+        let app = try launch("menu", "dark")
+        defer { finish(app) }
+        let pinned = slot(app, 2, "river bend", pinned: true)
+        XCTAssertTrue(pinned.waitForExistence(timeout: 7))
+        app.typeKey(.downArrow, modifierFlags: [])
+        app.typeKey(".", modifierFlags: .command)
+        let menu = app.menuItems["Transform"]
+        XCTAssertTrue(menu.waitForExistence(timeout: 4))
+        menu.hover()
+        let terminal = app.menuItems["Restore terminal layout"]
+        XCTAssertTrue(terminal.waitForExistence(timeout: 4))
+        terminal.click()
+        let source = try control(app, "transform.original").staticTexts.firstMatch
+        XCTAssertTrue(source.waitForExistence(timeout: 3))
+        XCTAssertTrue(displayed(source).contains("river bend"))
+        try control(app, "transform.cancel").click()
+    }
+
+    func testLockedHistoryHidesControlsAndExplainsCaptureSuspension() throws {
+        let app = try launch("history", "light", arguments: ["--fixture-locked"])
+        defer { finish(app) }
+        let status = try control(app, "history.lock.status")
+        let unlock = try control(app, "history.unlock")
+        XCTAssertTrue(displayed(status).contains("Capture is suspended"))
+        XCTAssertTrue(unlock.isHittable && unlock.isEnabled)
+        XCTAssertGreaterThanOrEqual(unlock.frame.height, 34)
+        XCTAssertFalse(row(app, "alpine lake").exists)
+        XCTAssertFalse(app.descendants(matching: .any)["history.search"].exists)
+        XCTAssertFalse(app.buttons["preview.paste"].exists)
+    }
+
+    func testLargeMenuCommandsRemainFullHeight() throws {
+        let app = try launch("menu", "dark", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let pause = try control(app, "menu.action.pause.fill")
+        let lock = try control(app, "menu.action.lock.fill")
+        let settings = try control(app, "menu.action.gearshape")
+        for item in [pause, lock, settings] {
+            XCTAssertEqual(item.frame.height, 48, accuracy: 2)
+            XCTAssertEqual(item.frame.width, pause.frame.width, accuracy: 2)
+            XCTAssertTrue(item.isHittable)
+        }
+        XCTAssertLessThan(pause.frame.maxX, lock.frame.minX)
+        XCTAssertLessThan(lock.frame.maxX, settings.frame.minX)
+    }
+
+    func testNoticesShareOneSummaryAndOpenReview() throws {
+        for (state, count) in [("before", 2), ("after", 1)] {
+            let app = try launch("notices", "dark", arguments: ["--fixture-gallery", "--fixture-state", state])
+            defer { finish(app) }
+            let title = try control(app, "notices.title")
+            let summary = try control(app, "notices.summary")
+            XCTAssertTrue(displayed(title).contains("Folder access needed"))
+            XCTAssertTrue(displayed(summary).contains("\(count) unresolved alert"))
+            XCTAssertEqual(app.descendants(matching: .any).matching(identifier: "notices.summary").count, 1)
+            XCTAssertLessThan(title.frame.maxY, summary.frame.midY)
+            try control(app, "notices.review").click()
+            let done = try control(app, "notices.done")
+            XCTAssertTrue(done.isHittable)
+            done.click()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(summary.exists)
+        }
+    }
+
+    func testRecordingWarningLinksToPrivacySettingsWithoutLockingHistory() throws {
+        let app = try launch("history", "dark", arguments: ["--fixture-recording"])
+        defer { finish(app) }
+        let warning = try control(app, "recording.warning")
+        let settings = try control(app, "recording.settings")
+        XCTAssertTrue(displayed(warning).contains("Screen recording detected"))
+        XCTAssertTrue(slot(app, 1, "alpine lake").exists)
+        XCTAssertFalse(app.descendants(matching: .any)["recording.masked"].exists)
+        XCTAssertFalse(app.buttons["history.unlock"].exists)
+        XCTAssertGreaterThan(settings.frame.minX, warning.frame.maxX)
+        settings.click()
+        XCTAssertTrue(app.descendants(matching: .any)["fixture.recording-settings"].waitForExistence(timeout: 3))
+    }
+
+    func testAudioWaveformStartsPausedAndClearsWithSelection() throws {
+        let app = try launch("audio-preview", "light")
+        defer { finish(app) }
+        let envelope = try control(app, "preview.audio.waveform")
+        let play = try control(app, "preview.playback")
+        XCTAssertEqual(play.label, "Play")
+        XCTAssertLessThan(envelope.frame.maxY, play.frame.minY)
+        XCTAssertEqual(envelope.frame.height, 32, accuracy: 2)
+        XCTAssertFalse(try control(app, "preview.audio.restart").isEnabled)
+        try control(app, "history.row.2").click()
+        XCTAssertTrue(envelope.waitForNonExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["preview.audio.restart"].exists)
+    }
+
+    func testAboutShowsGPLNoticeAndLicenseButton() throws {
+        let app = try launch("about", "light")
+        defer { finish(app) }
+        let license = try control(app, "about.license")
+        let button = app.buttons["License"]
+        XCTAssertTrue(button.exists && button.isHittable)
+        XCTAssertTrue(displayed(license).contains("GNU GPL v3 or later"))
+        XCTAssertLessThan(button.frame.maxY, license.frame.minY)
+        XCTAssertLessThan(license.frame.maxY, app.windows.firstMatch.frame.maxY)
+    }
+
+    func testReboundSpacePeekRespectsSearchText() throws {
+        let app = try launch("keyboard", "dark", arguments: ["--fixture-shift-peek"])
+        defer { finish(app) }
+        let search = try control(app, "history.search")
+        search.click()
+        app.typeKey(" ", modifierFlags: .shift)
+        let more = try control(app, "preview.more")
+        XCTAssertTrue(more.isHittable)
+        app.typeKey(" ", modifierFlags: .shift)
+        XCTAssertTrue(more.waitForNonExistence(timeout: 3))
+        search.click()
+        search.typeText("alpine")
+        app.typeKey(" ", modifierFlags: .shift)
+        search.typeText("lake")
+        XCTAssertEqual(search.value as? String, "alpine lake")
+        XCTAssertFalse(more.exists)
+    }
+
+    func testPasteOnClickOmitsRowPasteWhileKeepingLocationAndPin() throws {
+        let app = try launch("proxies", "light", arguments: [
+            "--fixture-gallery", "--fixture-state", "after", "--fixture-paste-click"
+        ])
+        defer { finish(app) }
+        XCTAssertTrue(row(app, "In Bin").waitForExistence(timeout: 6))
+        let items = app.buttons.allElementsBoundByIndex
+        XCTAssertTrue(items.allSatisfy { $0.label != "Paste" && $0.identifier != "menu.proxy.paste" })
+        let locations = items.filter { ["menu.proxy.locate", "menu.proxy.finder"].contains($0.identifier) }
+        XCTAssertEqual(locations.count, 4)
+        XCTAssertTrue(locations.allSatisfy { $0.isEnabled && $0.isHittable })
+        XCTAssertEqual(items.filter { ["Pin", "Unpin"].contains($0.label) }.count, 5)
+    }
+
+    func testUnavailableProxyCanBeSelectedBeforeLocatingIt() throws {
+        let app = try launch("proxy-history", "dark", arguments: ["--fixture-gallery", "--fixture-original", "deleted"])
+        defer { finish(app) }
+        let ordinary = try control(app, "history.row.1")
+        ordinary.click()
+        XCTAssertTrue(try control(app, "preview.paste").isHittable)
+        let deleted = row(app, "Deleted")
+        deleted.click()
+        let locate = try control(app, "preview.locate")
+        XCTAssertTrue(locate.isHittable)
+        XCTAssertFalse(app.descendants(matching: .any)["fixture.locate"].exists)
+        XCTAssertFalse(try control(app, "history.proxy.paste").isEnabled)
+        locate.click()
+        XCTAssertTrue(app.descendants(matching: .any)["fixture.locate"].waitForExistence(timeout: 3))
+    }
+
+    func testCountdownUsesSingleUnitsAndProtectedPreviewHidesContents() throws {
+        let app = try launch("expiration", "light", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let remaining = try control(app, "preview.retention")
+        let correction = try control(app, "preview.correctSecret")
+        XCTAssertTrue(displayed(remaining).contains("left 5 min"))
+        XCTAssertFalse(displayed(remaining).contains("sec"))
+        XCTAssertTrue(correction.isHittable)
+        XCTAssertFalse(row(app, "Synthetic countdown").exists)
+        XCTAssertFalse(app.descendants(matching: .any)["preview.transform"].exists)
+        let reveal = try control(app, "preview.reveal")
+        XCTAssertGreaterThan(reveal.frame.width, 68)
+        XCTAssertEqual(reveal.frame.midY, correction.frame.midY, accuracy: 3)
+        try control(app, "history.row.1").click()
+        try waitUntil("A protected item must show its own remaining duration") {
+            self.displayed(remaining).contains("left 29 days")
+        }
+        try control(app, "history.row.3").click()
+        try waitUntil("A shorter deadline must use the major unit") {
+            self.displayed(remaining).contains("left 2 hours")
+        }
+        XCTAssertTrue(correction.isHittable)
+    }
+
+    func testStripOverflowCuesCanScrollForwardAndBackWithoutRenumbering() throws {
+        let app = try launch("media-strip", "dark",
+                             arguments: ["--fixture-gallery", "--fixture-strip-rows", "2"])
+        defer { finish(app) }
+        let first = try control(app, "strip.row.1")
+        let next = try control(app, "strip.next")
+        let previous = app.buttons["strip.previous"]
+        XCTAssertFalse(previous.exists)
+        XCTAssertTrue(first.label.contains("Pinned,"))
+        next.click()
+        XCTAssertTrue(previous.waitForExistence(timeout: 4))
+        try waitUntil("Scroll must expose another set of records") { !first.exists || !first.isHittable }
+        previous.click()
+        XCTAssertTrue(previous.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(first.exists && first.isHittable && first.label.contains("Pinned,"))
+        XCTAssertTrue(try control(app, "strip.row.9").isHittable)
+        XCTAssertFalse(app.descendants(matching: .any)["strip.row.10"].exists)
+    }
+
+    func testAuthenticationOnOpenMakesNoCaptureSuspensionClaim() throws {
+        let app = try launch("history", "dark", arguments: ["--fixture-gate-only"])
+        defer { finish(app) }
+        let status = try control(app, "history.lock.status")
+        XCTAssertTrue(displayed(status).contains("unlock history"))
+        XCTAssertFalse(displayed(status).contains("suspended"))
+        XCTAssertFalse(row(app, "alpine lake").exists)
+        XCTAssertTrue(try control(app, "history.unlock").isHittable)
+    }
+
+    func testProtectedPreviewShowsNeverOrPinnedAndConcealsBothUnderMask() throws {
+        let app = try launch("history", "dark")
+        let filter = try control(app, "history.filter.credential")
+        filter.click()
+        let origin = try control(app, "preview.secret.origin")
+        let retention = try control(app, "preview.retention")
+        XCTAssertTrue(displayed(origin).contains("Detected automatically"))
+        XCTAssertTrue(displayed(retention).contains("Never"))
+        XCTAssertFalse(row(app, "synthetic covered record").exists)
+        app.typeKey("p", modifierFlags: .command)
+        try waitUntil("A protected pin has a visible label") {
+            retention.exists && self.displayed(retention).contains("Pinned")
+        }
+        finish(app)
+        // All six rows in this gallery are protected. The relaunch must cover a secret,
+        // even before the user clicks a row or supplies another authentication decision.
+        let covered = try launch("expiration", "light", arguments: ["--fixture-gallery", "--fixture-mask"])
+        defer { finish(covered) }
+        XCTAssertTrue(try control(covered, "recording.masked").exists)
+        XCTAssertTrue(try control(covered, "preview.reveal").isHittable)
+        XCTAssertFalse(row(covered, "Synthetic countdown").exists)
+        XCTAssertFalse(covered.descendants(matching: .any)["preview.secret.origin"].exists)
+        XCTAssertFalse(covered.descendants(matching: .any)["preview.retention"].exists)
+    }
+
+    func testSettingsAtMinimumWidthKeepsLogsAndPermissionsInsideWindow() throws {
+        let app = try launch("settings-logs", "light", arguments: ["--fixture-small-settings"])
+        defer { finish(app) }
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        let frame = window.frame
+        XCTAssertEqual(frame.width, 680, accuracy: 3)
+        let search = try control(app, "logs.search")
+        let source = try control(app, "logs.source")
+        let level = try control(app, "logs.level")
+        let export = try control(app, "logs.export")
+        for item in [search, source, level, export] {
+            XCTAssertTrue(frame.insetBy(dx: -1, dy: -1).contains(item.frame))
+        }
+        XCTAssertFalse(search.frame.intersects(source.frame))
+        XCTAssertFalse(source.frame.intersects(level.frame))
+        try control(app, "settings.section.permissions").click()
+        let request = try control(app, "permissions.request.recording")
+        let review = try control(app, "permissions.review.recording")
+        XCTAssertTrue(frame.contains(request.frame) && frame.contains(review.frame))
+        XCTAssertLessThan(request.frame.maxX, review.frame.minX)
+        XCTAssertFalse(app.descendants(matching: .any)["fixture.recording"].exists)
+    }
+
+    func testRestrictedTerminalResultKeepsCancelButCannotPasteOrReplace() throws {
+        let app = try launch("terminal-review", "light", arguments: ["--fixture-restricted-result"])
+        defer { finish(app) }
+        let failure = try control(app, "transform.error")
+        XCTAssertTrue(displayed(failure).contains("cannot be used"))
+        XCTAssertFalse(app.buttons["transform.replace"].exists)
+        XCTAssertFalse(app.buttons["transform.use"].exists)
+        XCTAssertFalse(app.buttons["transform.confirm"].exists)
+        let cancel = try control(app, "transform.cancel")
+        XCTAssertTrue(cancel.isHittable)
+        cancel.click()
+        XCTAssertTrue(failure.waitForNonExistence(timeout: 4))
+        XCTAssertNotEqual(app.state, .notRunning, "Cancel must dismiss the review without invoking a delivery callback")
+    }
+
+    private func checkPreviewAction(_ item: XCUIElement, width: CGFloat,
+                                    height: CGFloat = 28, file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertEqual(item.frame.width, width, accuracy: 1, file: file, line: line)
+        XCTAssertEqual(item.frame.height, height, accuracy: 1, file: file, line: line)
+        XCTAssertTrue(item.isHittable, file: file, line: line)
+    }
+
+    func testActionsHaveFixedDimensionsAcrossContentAndInlinePeek() throws {
+        for scene in ["history", "markdown-preview", "code-preview", "color-preview", "peek"] {
+            let flags = scene == "peek" ? ["--fixture-gallery", "--fixture-space-peek"] : ["--fixture-gallery"]
+            let app = try launch(scene, "dark", arguments: flags)
+            defer { finish(app) }
+            let paste = try control(app, "preview.paste")
+            let plain = try control(app, "preview.plain")
+            let transform = try control(app, "preview.transform")
+            checkPreviewAction(paste, width: 80)
+            checkPreviewAction(plain, width: 104)
+            checkPreviewAction(transform, width: 120)
+            XCTAssertLessThanOrEqual(paste.frame.maxX, plain.frame.minX)
+            XCTAssertLessThanOrEqual(plain.frame.maxX, transform.frame.minX)
+            if scene != "peek" {
+                checkPreviewAction(try control(app, "preview.info"), width: 26, height: 26)
+            }
+        }
+    }
+
+    func testInlinePeekHasLabeledMoreWithoutEditAndInfoTools() throws {
+        let app = try launch("peek", "light", arguments: ["--fixture-gallery", "--fixture-space-peek"])
+        defer { finish(app) }
+        let transform = try control(app, "preview.transform")
+        XCTAssertTrue(transform.isHittable)
+        XCTAssertFalse(app.buttons["preview.edit"].exists)
+        XCTAssertFalse(app.buttons["preview.info"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["preview.header.more"].exists)
+        let more = try control(app, "preview.more")
+        XCTAssertTrue(more.label.contains("More"))
+        checkPreviewAction(more, width: 76)
+        XCTAssertLessThan(transform.frame.maxX, more.frame.minX)
+        more.click()
+        XCTAssertTrue(app.menuItems["Unpin"].waitForExistence(timeout: 3))
+        app.typeKey(.escape, modifierFlags: [])
+    }
+
+    func testProtectedInfoAndRevealUseDifferentLocations() throws {
+        let app = try launch("expiration", "light", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let title = try control(app, "preview.title")
+        let correction = try control(app, "preview.correctSecret")
+        let reveal = try control(app, "preview.reveal")
+        let info = try control(app, "preview.info")
+        XCTAssertLessThan(abs(info.frame.midY - title.frame.midY), 25)
+        checkPreviewAction(info, width: 26, height: 26)
+        XCTAssertEqual(reveal.frame.midY, correction.frame.midY, accuracy: 3)
+        XCTAssertLessThan(reveal.frame.maxX, correction.frame.minX)
+        XCTAssertTrue(reveal.label.contains("Reveal"))
+        XCTAssertGreaterThan(reveal.frame.width, 68)
+        info.click()
+        let done = try control(app, "preview.info.done")
+        XCTAssertTrue(done.isHittable)
+        XCTAssertFalse(row(app, "Synthetic countdown item").exists)
+        for key in ["type", "origin", "expiry"] {
+            XCTAssertTrue(try control(app, "preview.info.protected." + key).exists)
+        }
+        XCTAssertFalse(app.descendants(matching: .any)["preview.media.summary"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["preview.transform"].exists)
+        done.click()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(reveal.exists && reveal.isHittable)
+    }
+
+    func testPreviewProxyHasConsistentLargeTargetAndMissingFileHelp() throws {
+        for status in ["available", "inBin", "deleted"] {
+            let app = try launch("proxy-history", "dark", arguments: [
+                "--fixture-gallery", "--fixture-original", status
+            ])
+            defer { finish(app) }
+            let proxy = try control(app, "preview.proxy")
+            checkPreviewAction(proxy, width: 74, height: 26)
+            if status == "available" {
+                XCTAssertEqual(proxy.label, "Go to Folder")
+            } else {
+                XCTAssertEqual(proxy.label, "Locate original")
+                XCTAssertTrue(try control(app, "preview.locate").isHittable)
+            }
+        }
+    }
+
+    func testAboutButtonsUseEqualFixedFrames() throws {
+        let app = try launch("about", "light")
+        defer { finish(app) }
+        let website = app.buttons["Website"]
+        XCTAssertTrue(website.waitForExistence(timeout: 5))
+        let items = [website, app.buttons["Source"], app.buttons["License"]]
+        for item in items {
+            checkPreviewAction(item, width: 94)
+            XCTAssertEqual(item.frame.midY, website.frame.midY, accuracy: 1)
+        }
+        for (lhs, rhs) in zip(items, items.dropFirst()) {
+            XCTAssertEqual(rhs.frame.minX - lhs.frame.maxX, 8, accuracy: 1)
+        }
+        let footer = try control(app, "about.license")
+        XCTAssertLessThan(items[2].frame.maxY, footer.frame.minY)
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(footer.frame))
+    }
+
+    func testModePickerMatchesViewerEditorAndSettings() throws {
+        for (scene, identifier) in [("markdown-preview", "preview.markdown.mode"),
+                                    ("code-editor", "preview.editor.mode"),
+                                    ("settings-view", "view.markdown")] {
+            let app = try galleryApp(scene, "light")
+            defer { finish(app) }
+            let control = try control(app, identifier)
+            if scene == "settings-view" { try bringIntoView(control, in: app) }
+            checkPreviewAction(control, width: 108, height: 26)
+            let raw = control.buttons["Raw"]
+            let preview = control.buttons["Preview"]
+            XCTAssertTrue(raw.exists && preview.exists && raw.isHittable && preview.isHittable, scene)
+            XCTAssertLessThan(raw.frame.midX, preview.frame.midX)
+            preview.click()
+            try waitUntil("Preview should become selected in \(scene)") {
+                preview.isSelected || control.value as? String == "Preview"
+            }
+            raw.click()
+            try waitUntil("Raw should become selected in \(scene)") {
+                raw.isSelected || control.value as? String == "Raw"
+            }
+            XCTAssertTrue(control.isHittable)
+            func focusInk() -> Int {
+                self.colorSamples(in: control) { $0.blueComponent - $0.redComponent > 0.32 }
+            }
+            XCTAssertLessThan(focusInk(), 6, "Clicking Raw must not show a focus contour")
+            app.typeKey(.rightArrow, modifierFlags: [])
+            try waitUntil("Keyboard navigation keeps the mode picker accessible in \(scene)") {
+                preview.isSelected || control.value as? String == "Preview"
+            }
+            try waitUntil("Keyboard focus remains visible") { focusInk() > 10 }
+            preview.click()
+            try waitUntil("Clicking Preview must clear the keyboard-only contour") { focusInk() < 6 }
+        }
+    }
+
+    func testCaptureSettingsContainOnlyLiveProxyOptions() throws {
+        let app = try launch("settings-capture", "light")
+        defer { finish(app) }
+        XCTAssertTrue(try control(app, "capture.limit").exists)
+        XCTAssertTrue(try control(app, "capture.proxy.large").exists)
+        XCTAssertTrue(try control(app, "capture.proxy.media").exists)
+        for id in ["capture.proxy.sample", "capture.proxy.result", "capture.proxy.simulate"] {
+            XCTAssertFalse(app.descendants(matching: .any)[id].exists)
+        }
+        XCTAssertFalse(app.buttons["Simulate copy"].exists)
+        XCTAssertFalse(app.staticTexts["Sample file"].exists)
+    }
+
+    func testProxyMenuRendersPhotoAndMovieThumbnails() throws {
+        for enabled in [true, false] {
+            var arguments = ["--fixture-gallery", "--debug-allow-screen-capture"]
+            if !enabled { arguments.append("--fixture-no-thumbnails") }
+            let app = try launch("proxies", "light", arguments: arguments)
+            defer { finish(app) }
+            for index in [3, 4] {
+                let clip = try control(app, "menu.row.\(index)")
+                if enabled {
+                    try waitUntil("A verified, available menu proxy needs its media thumbnail") { containsPhoto(clip) }
+                } else {
+                    XCTAssertFalse(containsPhoto(clip))
+                }
+            }
+        }
+    }
+
+    /// Keep a window or sheet from this synthetic host only. The comparison exporter
+    /// accepts the named proof attachments, never XCTest's automatic desktop diagnostics.
+    private func comparison(_ name: String, _ app: XCUIApplication,
+                            containing target: XCUIElement) throws {
+        guard Guest.isEnabled, app.state != .notRunning,
+              target.exists && target.isHittable else { throw Failure.missingControl }
+        let point = CGPoint(x: target.frame.midX, y: target.frame.midY)
+        let surfaces: [XCUIElement.ElementType] = [.sheet, .popover, .dialog, .window]
+        for kind in surfaces {
+            let query = app.descendants(matching: kind)
+            for candidate in query.allElementsBoundByIndex {
+                let frame = candidate.frame
+                guard frame.width > 175, frame.height > 100, frame.contains(point),
+                      frame.minX >= 0, frame.minY >= 0 else { continue }
+                let shot = candidate.screenshot()
+                guard frame == candidate.frame, target.exists, target.isHittable,
+                      let image = NSBitmapImageRep(data: shot.pngRepresentation),
+                      image.pixelsWide >= Int(frame.width), image.pixelsHigh >= Int(frame.height) else {
+                    throw Failure.missingControl
+                }
+                let result = XCTAttachment(screenshot: shot)
+                result.name = "CopyNestReview-" + name
+                result.lifetime = .keepAlways
+                add(result)
+                print("Fixture window", name, Int(frame.minX), Int(frame.minY), Int(frame.width),
+                      Int(frame.height), image.pixelsWide, image.pixelsHigh, kind.rawValue)
+                return
+            }
+        }
+        recordControls(app, context: "missing comparison surface " + name)
+        throw Failure.missingControl
+    }
+
+    private func galleryApp(_ scene: String, _ theme: String, extra: [String] = []) throws -> XCUIApplication {
+        try launch(scene, theme, arguments: ["--fixture-gallery", "--debug-allow-screen-capture"] + extra)
+    }
+
+    private func checkTransformEditorBounds(_ app: XCUIApplication) throws {
+        let heading = try control(app, "transform.editor.close")
+        let name = try control(app, "transform.editor.name")
+        let sample = try control(app, "transform.editor.output")
+        let footer = try control(app, "transform.editor.run")
+        // The labels need a full line between the fixed header and the name field.
+        XCTAssertGreaterThanOrEqual(name.frame.minY - heading.frame.maxY, 39)
+        let guidance = try control(app, "transform.editor.guidance")
+        XCTAssertTrue(guidance.isHittable)
+        XCTAssertLessThan(sample.frame.maxY, guidance.frame.minY)
+        XCTAssertLessThan(guidance.frame.maxY, footer.frame.minY)
+        XCTAssertGreaterThanOrEqual(sample.frame.height, 74)
+        XCTAssertTrue(name.isHittable && sample.isHittable)
+    }
+
+    func testCreateTransformSwitchToCodeAndReviewLimits() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-transforms", theme)
+            defer { finish(app) }
+            try control(app, "transforms.new").click()
+            let cancel = try control(app, "transform.editor.cancel")
+            let save = try control(app, "transform.editor.save")
+            let run = try control(app, "transform.editor.run")
+            XCTAssertTrue(run.isEnabled && !save.isEnabled)
+            try comparison(theme + "-editor-steps", app, containing: cancel)
+            let limits = try control(app, "transform.editor.limits")
+            limits.click()
+            let budget = app.descendants(matching: .any)["transform.editor.budget"]
+            XCTAssertTrue(budget.waitForExistence(timeout: 3))
+            try checkTransformEditorBounds(app)
+            try comparison(theme + "-editor-limits", app, containing: cancel)
+            limits.click()
+            XCTAssertTrue(budget.waitForNonExistence(timeout: 3))
+            let code = app.descendants(matching: .any)["Code"]
+            XCTAssertTrue(code.exists && code.isHittable)
+            code.click()
+            XCTAssertTrue(run.isHittable && !save.isEnabled)
+            try checkTransformEditorBounds(app)
+            try comparison(theme + "-editor-code", app, containing: cancel)
+            cancel.click()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 3))
+        }
+    }
+
+    func testColorTransformEditorAndServiceFailureRemainReviewable() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-transforms", theme)
+            defer { finish(app) }
+            let color = try control(app, "transforms.color.new")
+            try bringIntoView(color, in: app)
+            color.click()
+            let cancel = try control(app, "transform.editor.cancel")
+            let save = try control(app, "transform.editor.save")
+            XCTAssertFalse(save.isEnabled)
+            try comparison(theme + "-editor-color", app, containing: cancel)
+            try control(app, "transform.editor.run").click()
+            let error = try control(app, "transform.editor.error")
+            XCTAssertTrue(error.isHittable && !save.isEnabled)
+            XCTAssertTrue(displayed(error).contains("signed CopyNest.app"))
+            XCTAssertTrue(try control(app, "transform.editor.run").isEnabled)
+            XCTAssertLessThan(error.frame.maxY, save.frame.minY)
+            try checkTransformEditorBounds(app)
+            try comparison(theme + "-editor-error", app, containing: cancel)
+            cancel.click()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 3))
+        }
+    }
+
+    func testCustomSecretExpirationRejectsZeroAndSupportsWeeks() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-security", theme)
+            defer { finish(app) }
+            let menu = try control(app, "security.expiration.credential")
+            try bringIntoView(menu, in: app)
+            let previous = displayed(menu)
+            menu.click()
+            let custom = app.menuItems["Custom…"]
+            XCTAssertTrue(custom.waitForExistence(timeout: 4))
+            custom.click()
+            let quantity = try control(app, "expiration.quantity")
+            let apply = try control(app, "expiration.save")
+            let units = try control(app, "expiration.unit")
+            XCTAssertTrue(apply.isEnabled && units.isHittable)
+            XCTAssertEqual(quantity.value as? String, "10")
+            // Select the number in the popover directly, independently of the Edit menu.
+            quantity.doubleClick()
+            quantity.typeText("0")
+            XCTAssertEqual(quantity.value as? String, "0")
+            try waitUntil("A zero lifetime must not be accepted") { !apply.isEnabled }
+            quantity.doubleClick()
+            quantity.typeText("2")
+            XCTAssertEqual(quantity.value as? String, "2")
+            units.click()
+            let weeks = app.menuItems["Weeks"]
+            XCTAssertTrue(weeks.waitForExistence(timeout: 4))
+            weeks.click()
+            try waitUntil("Two weeks is valid") { apply.isEnabled }
+            XCTAssertEqual(apply.label, "Save default")
+            XCTAssertTrue(app.staticTexts["Secrets · New items only"].exists)
+            try comparison(theme + "-expiration-custom", app, containing: apply)
+            try control(app, "expiration.cancel").click()
+            XCTAssertTrue(apply.waitForNonExistence(timeout: 4))
+            XCTAssertEqual(displayed(menu), previous)
+            menu.click()
+            custom.click()
+            XCTAssertTrue(quantity.waitForExistence(timeout: 5))
+            XCTAssertEqual(quantity.value as? String, "10")
+            quantity.doubleClick()
+            quantity.typeText("2")
+            units.click()
+            weeks.click()
+            apply.click()
+            XCTAssertTrue(apply.waitForNonExistence(timeout: 5))
+            try waitUntil("Save default must update the Secrets setting") { self.displayed(menu).contains("2 weeks") }
+        }
+    }
+
+    func testNumberedShortcutEditorShowsItsModifierControls() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-keyboard", theme)
+            defer { finish(app) }
+            let shortcut = try control(app, "keyboard.numbered")
+            let current = displayed(shortcut)
+            shortcut.click()
+            let cancel = try control(app, "keyboard.editor.cancel")
+            XCTAssertTrue(try control(app, "keyboard.editor.default").isHittable)
+            XCTAssertTrue(try control(app, "keyboard.editor.save").isHittable)
+            try comparison(theme + "-keyboard-binding", app, containing: cancel)
+            cancel.click()
+            XCTAssertTrue(cancel.waitForNonExistence(timeout: 4))
+            XCTAssertEqual(displayed(shortcut), current)
+        }
+    }
+
+    func testReviewMediaDetailsInBothAppearances() throws {
+        for (scene, slug) in [("image-preview", "image-info"), ("video-preview", "video-info"),
+                              ("pdf-preview", "pdf-info"), ("expiration", "protected-info")] {
+            for theme in ["light", "dark"] {
+                let app = try galleryApp(scene, theme)
+                defer { finish(app) }
+                if scene != "expiration" {
+                    XCTAssertTrue(try control(app, "preview.media.summary").exists)
+                }
+                try control(app, "preview.info").click()
+                let done = try control(app, "preview.info.done")
+                if scene == "expiration" {
+                    XCTAssertTrue(try control(app, "preview.info.protected.origin").exists)
+                    XCTAssertFalse(row(app, "Synthetic countdown item").exists)
+                }
+                if scene != "expiration" {
+                    let popover = app.popovers.firstMatch
+                    let pinned = popover.staticTexts["Pinned"]
+                    let expiry = popover.staticTexts["Expiry"]
+                    let captured = popover.staticTexts["Captured"]
+                    XCTAssertTrue(captured.isHittable && pinned.isHittable && expiry.isHittable)
+                    XCTAssertLessThan(captured.frame.maxY, pinned.frame.minY)
+                    XCTAssertLessThan(pinned.frame.maxY, expiry.frame.minY)
+                    XCTAssertLessThan(expiry.frame.maxY, done.frame.minY)
+                }
+                try comparison(theme + "-" + slug, app, containing: done)
+                done.click()
+                XCTAssertTrue(done.waitForNonExistence(timeout: 4))
+            }
+        }
+    }
+
+    func testTerminalReplacementDialogInBothAppearances() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("terminal-review", theme)
+            defer { finish(app) }
+            let replace = try control(app, "transform.replace")
+            let note = try control(app, "transform.note")
+            XCTAssertTrue(note.isHittable)
+            XCTAssertLessThan(note.frame.maxY + 12, replace.frame.minY)
+            replace.click()
+            let confirm = try control(app, "transform.confirm")
+            XCTAssertTrue(confirm.isEnabled)
+            XCTAssertFalse(app.buttons["transform.use"].exists)
+            XCTAssertTrue(note.isHittable && displayed(note).contains("Nothing will be pasted."))
+            XCTAssertGreaterThan(note.frame.height, 22)
+            XCTAssertLessThan(note.frame.maxY + 18, confirm.frame.minY)
+            try comparison(theme + "-terminal-confirm", app, containing: confirm)
+            try control(app, "transform.back").click()
+            XCTAssertTrue(try control(app, "transform.use").exists)
+        }
+    }
+
+    func testRowButtonSettingsAreIndependentAndRestorable() throws {
+        let app = try launch("settings-view", "light")
+        defer { finish(app) }
+        let historyPin = try control(app, "view.row-buttons.history.pin")
+        let menuPin = try control(app, "view.row-buttons.menu.pin")
+        let menuTransform = try control(app, "view.row-buttons.menu.transform")
+        let edit = try control(app, "view.row-buttons.history.edit")
+        let transform = try control(app, "view.row-buttons.history.transform")
+        XCTAssertTrue(try isOn(historyPin))
+        XCTAssertTrue(try isOn(menuPin))
+        XCTAssertTrue(try isOn(menuTransform))
+        XCTAssertFalse(try isOn(edit))
+        XCTAssertFalse(try isOn(transform))
+        try bringIntoView(historyPin, in: app)
+        historyPin.click()
+        XCTAssertFalse(try isOn(historyPin))
+        XCTAssertTrue(try isOn(menuPin))
+        try bringIntoView(edit, in: app)
+        edit.click()
+        transform.click()
+        XCTAssertTrue(try isOn(edit))
+        XCTAssertTrue(try isOn(transform))
+        let restore = try control(app, "view.row-buttons.restore")
+        try bringIntoView(restore, in: app)
+        restore.click()
+        XCTAssertFalse(try isOn(edit))
+        XCTAssertFalse(try isOn(transform))
+        XCTAssertTrue(try isOn(historyPin))
+        XCTAssertTrue(try isOn(menuTransform))
+    }
+
+    func testConfiguredRowButtonsStayIndependentAndSafeInMenuAndHistory() throws {
+        let prefs = ["--fixture-gallery", "--fixture-row-buttons"]
+        let history = try launch("history", "dark", arguments: prefs)
+        XCTAssertTrue(try control(history, "history.row.1").exists)
+        XCTAssertGreaterThan(history.buttons.matching(identifier: "history.row.paste").count, 0)
+        XCTAssertGreaterThan(history.buttons.matching(identifier: "history.row.pin").count, 0)
+        XCTAssertFalse(history.buttons["history.row.delete"].exists)
+        XCTAssertFalse(history.buttons["history.row.moveToSecrets"].exists)
+        XCTAssertTrue(try control(history, "preview.transform").isHittable)
+        finish(history)
+        let menu = try launch("menu", "dark", arguments: prefs)
+        XCTAssertTrue(try control(menu, "menu.row.1").exists)
+        XCTAssertEqual(menu.buttons.matching(identifier: "menu.row.delete").count, 5)
+        XCTAssertEqual(menu.buttons.matching(identifier: "menu.row.paste").count, 5)
+        XCTAssertFalse(menu.descendants(matching: .any)["menu.transform"].exists)
+        XCTAssertFalse(menu.buttons["menu.row.pin"].exists)
+        finish(menu)
+        let masked = try launch("menu", "light", arguments: prefs + ["--fixture-mask"])
+        defer { finish(masked) }
+        XCTAssertTrue(try control(masked, "recording.masked").exists)
+        XCTAssertFalse(masked.buttons["menu.row.pin"].exists)
+        XCTAssertFalse(masked.buttons["menu.row.moveToSecrets"].exists)
+        XCTAssertFalse(masked.buttons["menu.row.edit"].exists)
+        XCTAssertFalse(masked.descendants(matching: .any)["menu.transform"].exists)
+        XCTAssertFalse(masked.buttons["menu.row.delete"].exists)
+        XCTAssertEqual(masked.buttons.matching(identifier: "menu.row.reveal").count, 5)
+        let more = masked.descendants(matching: .any).matching(identifier: "menu.row.more")
+        XCTAssertEqual(more.count, 5)
+        XCTAssertTrue(more.firstMatch.isHittable)
+        XCTAssertFalse(row(masked, "Slack").exists)
+    }
+
+    func testInlineMoreCanShowDetailsAndEnterTheEditor() throws {
+        let app = try launch("peek", "dark", arguments: ["--fixture-gallery", "--fixture-space-peek"])
+        defer { finish(app) }
+        let menu = try control(app, "preview.more")
+        menu.click()
+        let info = app.menuItems["Show item details"]
+        XCTAssertTrue(info.waitForExistence(timeout: 3))
+        info.click()
+        let done = try control(app, "preview.info.done")
+        done.click()
+        XCTAssertTrue(done.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(menu.isHittable)
+        menu.click()
+        let edit = app.menuItems["Edit item"]
+        XCTAssertTrue(edit.waitForExistence(timeout: 3))
+        edit.click()
+        let cancel = try control(app, "preview.editor.cancel")
+        XCTAssertTrue(cancel.isHittable)
+        cancel.click()
+        XCTAssertTrue(menu.waitForExistence(timeout: 4))
+        XCTAssertFalse(app.buttons["preview.info"].exists || app.buttons["preview.edit"].exists)
+    }
+
+    func testSearchPrefillAppendsAndExplicitSelectAllReplaces() throws {
+        let app = try launch("history", "light", arguments: ["--fixture-filtered", "--fixture-gallery"])
+        defer { finish(app) }
+        let search = try control(app, "history.search")
+        XCTAssertEqual(search.value as? String, "review")
+        app.typeKey("s", modifierFlags: [])
+        XCTAssertEqual((search.value as? String)?.count, 7)
+        XCTAssertTrue(search.value as? String == "reviews")
+        search.typeKey("a", modifierFlags: .command)
+        search.typeText("review")
+        XCTAssertEqual(search.value as? String, "review")
+        try control(app, "history.clearSearch").click()
+        XCTAssertEqual(search.value as? String, "")
+        XCTAssertTrue(try control(app, "history.row.3").exists)
+    }
+
+    func testMaskedRevealStaysAtItsOriginalPositionOnHover() throws {
+        for minimal in [true, false] {
+            let arguments = minimal ? ["--fixture-mask", "--fixture-mask-pair"] : ["--fixture-mask"]
+            let app = try launch("history", "dark", arguments: arguments)
+            defer { finish(app) }
+            let second = try control(app, "history.row.2")
+            second.click()
+            let first = try control(app, "history.row.1")
+            let eyes = app.buttons.matching(identifier: "history.row.reveal")
+            func eye() throws -> XCUIElement {
+                let bounds = first.frame.insetBy(dx: 0, dy: -6)
+                return try XCTUnwrap(eyes.allElementsBoundByIndex.first {
+                    $0.frame.midY >= bounds.minY && $0.frame.midY <= bounds.maxY
+                })
+            }
+            let before = try eye().frame
+            first.hover()
+            let after = try eye().frame
+            XCTAssertEqual(before.midX, after.midX, accuracy: 1)
+            XCTAssertEqual(before.midY, after.midY, accuracy: 1)
+            let origin = first.coordinate(withNormalizedOffset: .zero)
+            let anchor = first.frame.origin
+            origin.withOffset(CGVector(dx: before.midX - anchor.x, dy: before.midY - anchor.y)).click()
+            XCTAssertTrue(slot(app, 1, "alpine lake").waitForExistence(timeout: 5))
+            XCTAssertTrue(slot(app, 2, "Protected item", pinned: true).exists)
+        }
+    }
+
+    func testSearchedImageRetainsThumbnailAfterEditingAndClearingQuery() throws {
+        let app = try launch("history", "light", arguments: [
+            "--fixture-gallery", "--fixture-filtered", "--debug-allow-screen-capture"
+        ])
+        defer { finish(app) }
+        let search = try control(app, "history.search")
+        let sample = try control(app, "history.row.9")
+        XCTAssertTrue(sample.isHittable)
+        try waitUntil("Show the actual photo when its source app matches the initial query") {
+            containsPhoto(sample)
+        }
+        search.typeKey("a", modifierFlags: .command)
+        search.typeText("previ")
+        let link = app.descendants(matching: .any)["history.row.2"]
+        XCTAssertTrue(link.waitForNonExistence(timeout: 5))
+        try waitUntil("A result that survives a search change should keep its preview") {
+            sample.exists && containsPhoto(sample)
+        }
+        try control(app, "history.clearSearch").click()
+        XCTAssertTrue(link.waitForExistence(timeout: 5))
+        let first = try control(app, "history.row.4")
+        try waitUntil("Clearing the query restores unfiltered image thumbnails") {
+            containsPhoto(first)
+        }
+    }
+
+    func testDividerDragsStayInsideHistoryAtTopMiddleAndBottom() throws {
+        let app = try launch("history", "light", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let window = try control(app, "history.window")
+        let divider = app.descendants(matching: .any)["Resize preview"]
+        XCTAssertTrue(divider.waitForExistence(timeout: 5))
+        let preview = try control(app, "preview.title")
+        let initial = window.frame
+        XCTAssertGreaterThan(divider.frame.height, initial.height * 0.6)
+        for (vertical, distance): (CGFloat, CGFloat) in [(0.06, -45), (0.50, 67), (0.94, -32)] {
+            let start = divider.frame
+            let localX = start.midX - initial.minX
+            let title = preview.frame.minX - initial.minX
+            let down = divider.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: vertical))
+            let end = window.coordinate(withNormalizedOffset: .zero).withOffset(
+                CGVector(dx: localX + distance, dy: start.minY + vertical * start.height - initial.minY + 2)
+            )
+            down.click(forDuration: 0.15, thenDragTo: end)
+            let after = window.frame
+            let offset = divider.frame.midX - after.minX - localX
+            print("Fixture divider", Int(vertical * 100), Int(offset), "window",
+                  Int(after.minX - initial.minX), Int(after.minY - initial.minY))
+            XCTAssertEqual(offset, distance, accuracy: 5, "Dragging the preview border must change the split")
+            XCTAssertEqual(preview.frame.minX - after.minX - title, offset, accuracy: 3)
+            XCTAssertEqual(after.minX, initial.minX, accuracy: 1)
+            XCTAssertEqual(after.minY, initial.minY, accuracy: 1)
+            XCTAssertEqual(after.size, initial.size)
+            XCTAssertTrue(window.frame.contains(divider.frame))
+        }
+    }
+
+    func testOutsideHistoryEdgesResizeWithoutMovingOppositeEdges() throws {
+        let app = try launch("history", "light", arguments: ["--fixture-gallery"])
+        defer { finish(app) }
+        let window = try control(app, "history.window")
+        XCTAssertTrue(try control(app, "preview.title").isHittable)
+        let original = window.frame
+        let outer = window.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.6))
+        outer.withOffset(CGVector(dx: -1, dy: 0)).click(
+            forDuration: 0.17, thenDragTo: outer.withOffset(CGVector(dx: -51, dy: 0)))
+        let narrower = window.frame
+        XCTAssertEqual(original.width - narrower.width, 50, accuracy: 5)
+        XCTAssertEqual(narrower.minX, original.minX, accuracy: 2)
+        XCTAssertEqual(narrower.minY, original.minY, accuracy: 2)
+        XCTAssertEqual(narrower.height, original.height, accuracy: 2)
+        let bottom = window.coordinate(withNormalizedOffset: CGVector(dx: 0.72, dy: 1))
+        bottom.withOffset(CGVector(dx: 0, dy: -1)).click(
+            forDuration: 0.17, thenDragTo: bottom.withOffset(CGVector(dx: 0, dy: -41)))
+        let smaller = window.frame
+        XCTAssertEqual(narrower.height - smaller.height, 40, accuracy: 5)
+        XCTAssertEqual(smaller.minX, original.minX, accuracy: 2)
+        XCTAssertEqual(smaller.minY, original.minY, accuracy: 2)
+        XCTAssertEqual(smaller.width, narrower.width, accuracy: 2)
+        XCTAssertTrue(try control(app, "preview.paste").isHittable)
+    }
+
+    func testWhatsNewOpensFromStatusMenuInBothAppearances() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("menu", theme)
+            defer { finish(app) }
+            let updates = app.buttons["What's New"]
+            XCTAssertTrue(updates.waitForExistence(timeout: 5) && updates.isHittable)
+            updates.click()
+            let done = try control(app, "updates.continue")
+            let version = try control(app, "updates.version")
+            XCTAssertTrue(displayed(version).contains("0.1.0"))
+            XCTAssertTrue(app.staticTexts["A wider preview"].exists)
+            XCTAssertFalse(app.descendants(matching: .any)["updates.empty"].exists)
+            try comparison(theme + "-updates-open", app, containing: done)
+            done.click()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+        }
+    }
+
+    func testAboutCanReopenWhatsNewAndExplainMissingNotes() throws {
+        for extra in ["--fixture-unversioned", "--fixture-missing-notes"] {
+            let app = try launch("about", "light", arguments: [extra])
+            defer { finish(app) }
+            let updates = app.buttons["What's New"]
+            XCTAssertTrue(updates.waitForExistence(timeout: 5))
+            for pass in 0..<2 {
+                updates.click()
+                let done = try control(app, "updates.continue")
+                XCTAssertTrue(done.isHittable)
+                if extra == "--fixture-unversioned" {
+                    XCTAssertTrue(displayed(try control(app, "updates.version")).contains("0.1.0"))
+                    XCTAssertTrue(app.staticTexts["A wider preview"].exists)
+                    let automatic = try control(app, "updates.automatic")
+                    if pass == 0 {
+                        XCTAssertFalse(try isOn(automatic))
+                        automatic.click()
+                    }
+                    XCTAssertTrue(try isOn(automatic))
+                    XCTAssertTrue(try control(app, "fixture.updates.off").exists)
+                    if pass == 1 {
+                        automatic.click()
+                        XCTAssertFalse(try isOn(automatic))
+                        XCTAssertTrue(try control(app, "fixture.updates.on").exists)
+                    }
+                } else {
+                    XCTAssertTrue(try control(app, "updates.empty").isHittable)
+                    XCTAssertFalse(app.staticTexts["A wider preview"].exists)
+                }
+                done.click()
+                XCTAssertTrue(done.waitForNonExistence(timeout: 5))
+                XCTAssertTrue(updates.isHittable)
+            }
+        }
+    }
+
+    func testTransformSettingsUseTrailingSwitchesAndOpenHistory() throws {
+        let app = try galleryApp("settings-transforms", "light", extra: ["--fixture-scroll", "20000"])
+        defer { finish(app) }
+        let history = try control(app, "transforms.history")
+        let reset = try control(app, "transforms.reset")
+        let last = try control(app, "transforms.enabled.builtin.urlDecode")
+        let second = try control(app, "transforms.enabled.builtin.base64Decode")
+        XCTAssertTrue(reset.isHittable && history.isHittable && last.isHittable && second.isHittable)
+        XCTAssertLessThan(reset.frame.maxX, history.frame.minX)
+        XCTAssertEqual(reset.frame.midY, history.frame.midY, accuracy: 3)
+        let label = app.staticTexts["URL decode"]
+        XCTAssertTrue(label.isHittable)
+        // The accessible name covers the 16 pt glyph, 9 pt gap and title together.
+        XCTAssertEqual(label.frame.minX, reset.frame.minX + 12, accuracy: 4)
+        XCTAssertTrue(hasLeadingGlyph(label), "The URL row must draw its icon before the label")
+        XCTAssertLessThan(label.frame.maxX, last.frame.minX)
+        XCTAssertEqual(label.frame.midY, last.frame.midY, accuracy: 3)
+        XCTAssertEqual(second.frame.maxX, last.frame.maxX, accuracy: 2)
+        XCTAssertEqual(last.frame.maxX, history.frame.maxX - 12, accuracy: 5)
+        let wasOn = try isOn(last)
+        last.click()
+        XCTAssertNotEqual(try isOn(last), wasOn)
+        reset.click()
+        XCTAssertEqual(try isOn(last), wasOn)
+        history.click()
+        XCTAssertTrue(try control(app, "fixture.history").exists)
+    }
+
+    func testPermissionAndCaptureAgreeAboutIgnoredApps() throws {
+        let app = try launch("settings-permissions", "light", arguments: [
+            "--fixture-gallery", "--fixture-scroll", "20000"
+        ])
+        defer { finish(app) }
+        let edit = try control(app, "permissions.ignored")
+        try bringIntoView(edit, in: app)
+        XCTAssertTrue(app.staticTexts["0 apps"].exists)
+        edit.click()
+        let count = app.staticTexts["Ignored apps · 0"]
+        XCTAssertTrue(count.waitForExistence(timeout: 4))
+        try bringIntoView(count, in: app)
+        XCTAssertTrue(count.isHittable)
+    }
+
+    private func hasLeadingGlyph(_ label: XCUIElement) -> Bool {
+        guard let bitmap = NSBitmapImageRep(data: label.screenshot().pngRepresentation),
+              label.frame.width > 40, bitmap.pixelsHigh > 6 else { return false }
+        let scale = CGFloat(bitmap.pixelsWide) / label.frame.width
+        // Text begins at x = 25. Measure only the 16 pt icon cell and its following gap.
+        func span(_ start: Int, _ end: Int) -> CGFloat {
+            var low: CGFloat = 1, high: CGFloat = 0
+            for y in 1..<(bitmap.pixelsHigh - 1) {
+                for x in Int(CGFloat(start) * scale)..<Int(CGFloat(end) * scale) {
+                    if let pixel = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) {
+                        let light = (pixel.redComponent + pixel.greenComponent + pixel.blueComponent) / 3
+                        low = min(low, light)
+                        high = max(high, light)
+                    }
+                }
+            }
+            return high - low
+        }
+        let glyph = span(0, 17)
+        let gap = span(18, 22)
+        print("Fixture transform icon contrast", glyph, "gap", gap)
+        return glyph > 0.15 && gap < 0.09
+    }
+
+    private func colorSamples(in element: XCUIElement, inset: Int = 0,
+                              matching matches: (NSColor) -> Bool) -> Int {
+        guard let bitmap = NSBitmapImageRep(data: element.screenshot().pngRepresentation),
+              bitmap.pixelsWide > 2 * inset, bitmap.pixelsHigh > 2 * inset else { return 0 }
+        var count = 0
+        for y in stride(from: inset, to: bitmap.pixelsHigh - inset, by: 2) {
+            for x in stride(from: inset, to: bitmap.pixelsWide - inset, by: 2) {
+                guard let color = bitmap.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                      color.alphaComponent > 0.6 else { continue }
+                if matches(color) { count += 1 }
+            }
+        }
+        return count
+    }
+
+    func testResetActionUsesDangerInkWithoutResettingOnDisplay() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-general", theme, extra: ["--fixture-scroll", "20000"])
+            defer { finish(app) }
+            let reset = try control(app, "general.reset")
+            try bringIntoView(reset, in: app)
+            XCTAssertTrue(reset.isEnabled && reset.isHittable)
+            XCTAssertGreaterThan(colorSamples(in: reset, inset: 3) { color in
+                color.redComponent > 0.7 && color.redComponent > color.greenComponent + 0.25
+                    && color.redComponent > color.blueComponent + 0.20
+            }, 20)
+            XCTAssertFalse(app.descendants(matching: .any)["fixture.reset"].exists)
+            reset.click()
+            XCTAssertTrue(app.descendants(matching: .any)["fixture.reset"].waitForExistence(timeout: 3))
+        }
+    }
+
+    func testEveryExpirationMenuUsesOneFrameFromMinutesToNever() throws {
+        let app = try launch("settings-security", "dark", arguments: ["--fixture-gallery", "--fixture-scroll", "20000"])
+        defer { finish(app) }
+        let types = ["text", "link", "image", "code", "data", "credential", "personalInfo", "file", "color", "video", "music"]
+        let first = try control(app, "security.expiration.text")
+        for type in types {
+            let selector = app.descendants(matching: .any)["security.expiration." + type]
+            XCTAssertTrue(selector.exists)
+            XCTAssertEqual(selector.frame.width, 125, accuracy: 1.5, type)
+            XCTAssertEqual(selector.frame.height, 21, accuracy: 1.5, type)
+            XCTAssertEqual(selector.frame.minX, first.frame.minX, accuracy: 1, type)
+        }
+        let secret = try control(app, "security.expiration.credential")
+        try bringIntoView(secret, in: app)
+        secret.click()
+        app.menuItems["Never"].click()
+        try waitUntil("A longer label must not move any selector") {
+            self.displayed(secret).contains("Never") && abs(secret.frame.minX - first.frame.minX) <= 1
+        }
+        XCTAssertEqual(secret.frame.width, 125, accuracy: 1.5)
+    }
+
+    func testLogsKeepFixedActionsAtBothWindowWidths() throws {
+        for flags in [[], ["--fixture-small-settings"]] as [[String]] {
+            let app = try launch("settings-logs", "light", arguments: flags)
+            defer { finish(app) }
+            let export = try control(app, "logs.export")
+            let clear = try control(app, "logs.clear")
+            checkPreviewAction(export, width: 84, height: 23)
+            checkPreviewAction(clear, width: 94, height: 23)
+            XCTAssertEqual(clear.frame.midY, export.frame.midY, accuracy: 1)
+            XCTAssertLessThan(export.frame.maxX, clear.frame.minX)
+            XCTAssertTrue(app.windows.firstMatch.frame.contains(clear.frame))
+        }
+    }
+
+    func testFullPreviewsHaveExactlyOneHeaderMoreAndPeekHasOneFooterMore() throws {
+        for (scene, extra) in [("image-preview", []), ("pdf-preview", []), ("expiration", []),
+                                ("history", ["--fixture-mask"]), ("markdown-preview", []),
+                                ("proxy-history", ["--fixture-original", "deleted"]),
+                                ("peek", ["--fixture-space-peek"])] as [(String, [String])] {
+            let app = try launch(scene, "dark", arguments: ["--fixture-gallery"] + extra)
+            defer { finish(app) }
+            let controls = app.descendants(matching: .any).matching(identifier: "preview.more")
+            XCTAssertTrue(controls.firstMatch.waitForExistence(timeout: 6))
+            XCTAssertEqual(controls.count, 1, scene)
+            let more = controls.firstMatch
+            if scene == "peek" {
+                checkPreviewAction(more, width: 76)
+                let paste = try control(app, "preview.paste")
+                XCTAssertEqual(paste.frame.midY, more.frame.midY, accuracy: 1)
+            } else {
+                checkPreviewAction(more, width: 26, height: 26)
+                let header = try control(app, "preview.title")
+                XCTAssertLessThan(abs(more.frame.midY - header.frame.midY), 20)
+                XCTAssertGreaterThan(more.frame.midX, header.frame.maxX - 1)
+            }
+        }
+    }
+
+    func testHideAgainKeepsTheRevealFrameAndOnlyRevealsOnClick() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("expiration", theme, extra: ["--fixture-reveal-cycle"])
+            defer { finish(app) }
+            let eye = try control(app, "preview.reveal")
+            let move = try control(app, "preview.correctSecret")
+            XCTAssertTrue(eye.label.contains("Reveal"))
+            checkPreviewAction(eye, width: 104)
+            let width = eye.frame.width
+            let x = eye.frame.minX
+            let y = eye.frame.minY
+            let reminder = app.staticTexts["preview.reveal.selection"]
+            XCTAssertFalse(reminder.exists)
+            eye.click()
+            try waitUntil("The revealed item's control must say Hide again") { eye.label.contains("Hide again") }
+            checkPreviewAction(eye, width: 104)
+            XCTAssertEqual(eye.frame.width, width, accuracy: 1)
+            XCTAssertEqual(eye.frame.minX, x, accuracy: 1)
+            XCTAssertGreaterThanOrEqual(move.frame.minX - eye.frame.maxX, 7)
+            XCTAssertEqual(eye.frame.minY, y, accuracy: 1)
+            XCTAssertTrue(reminder.waitForExistence(timeout: 3))
+            XCTAssertTrue(displayed(reminder).contains("Hidden again"))
+            XCTAssertLessThan(reminder.frame.maxY, eye.frame.minY)
+            try comparison(theme + "-secret-visible", app, containing: eye)
+            eye.click()
+            try waitUntil("Re-conceal the selected sample") { eye.label.contains("Reveal") }
+            XCTAssertTrue(reminder.waitForNonExistence(timeout: 3))
+            eye.click()
+            XCTAssertTrue(reminder.waitForExistence(timeout: 3))
+            try control(app, "history.row.2").click()
+            XCTAssertTrue(reminder.waitForNonExistence(timeout: 3))
+            XCTAssertFalse(row(app, "Synthetic countdown item").exists)
+        }
+    }
+
+    func testStatusMenuCommandsAlignWithRecentRecords() throws {
+        for flags in [[], ["--fixture-mask", "--fixture-recording"]] as [[String]] {
+            let app = try launch("menu", "light", arguments: ["--fixture-gallery"] + flags)
+            defer { finish(app) }
+            let first = try control(app, "menu.row.1")
+            let more = app.descendants(matching: .any).matching(identifier: "menu.row.more")
+            let trailing = flags.isEmpty ? app.buttons.matching(identifier: "menu.row.delete").firstMatch : more.firstMatch
+            XCTAssertTrue(trailing.exists)
+            let history = app.buttons["Open history…"]
+            let about = app.buttons["About CopyNest"]
+            let logs = app.buttons["Logs…"]
+            let news = app.buttons["What's New"]
+            let quit = app.buttons["Quit CopyNest"]
+            for command in [history, about, logs, news, quit] {
+                XCTAssertTrue(command.isHittable)
+                XCTAssertEqual(command.frame.minX, first.frame.minX, accuracy: 2)
+                XCTAssertEqual(command.frame.maxX, trailing.frame.maxX, accuracy: 2)
+            }
+            let capture = try control(app, "menu.visualMedia")
+            XCTAssertEqual(capture.frame.maxX, trailing.frame.maxX, accuracy: 3)
+            if !flags.isEmpty {
+                let mask = try control(app, "menu.maskRecords")
+                XCTAssertEqual(mask.frame.maxX, capture.frame.maxX, accuracy: 2)
+            }
+        }
+    }
+
+    func testSingleClipboardSwitchAndSharedFolderListStayIndependent() throws {
+        let app = try launch("settings-capture", "light")
+        defer { finish(app) }
+        let media = app.descendants(matching: .any).matching(identifier: "capture.visualMedia")
+        XCTAssertTrue(media.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertEqual(media.count, 1)
+        let clipboard = media.firstMatch
+        let watch = try control(app, "capture.watch")
+        let audio = try control(app, "capture.audio")
+        XCTAssertTrue(try isOn(clipboard))
+        XCTAssertTrue(try isOn(audio))
+        XCTAssertFalse(try isOn(watch))
+        try bringIntoView(clipboard, in: app)
+        clipboard.click()
+        XCTAssertFalse(try isOn(clipboard))
+        XCTAssertTrue(try isOn(audio))
+        try bringIntoView(watch, in: app)
+        watch.click()
+        let add = app.buttons["Add folder…"]
+        XCTAssertTrue(add.waitForExistence(timeout: 5))
+        XCTAssertEqual(app.buttons.matching(identifier: "Add folder…").count, 1)
+        XCTAssertTrue(try isOn(watch))
+        XCTAssertFalse(try isOn(clipboard))
+        watch.click()
+        XCTAssertTrue(add.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(try isOn(audio))
+        XCTAssertFalse(app.descendants(matching: .any)["Capture copied videos"].exists)
+    }
+
+    func testTransformMethodFollowsPreviewSegmentsAndHighlightsEditing() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-transforms", theme)
+            defer { finish(app) }
+            try control(app, "transforms.new").click()
+            let mode = try control(app, "transform.editor.method")
+            checkPreviewAction(mode, width: 108, height: 26)
+            let steps = mode.buttons["Steps"]
+            let code = mode.buttons["Code"]
+            XCTAssertTrue(steps.isHittable && code.isHittable)
+            XCTAssertEqual(steps.frame.height, 20, accuracy: 1)
+            XCTAssertEqual(code.frame.height, 20, accuracy: 1)
+            let source = try control(app, "transform.editor.source")
+            func coloredSource() -> Bool {
+                self.colorSamples(in: source, inset: 9) { color in
+                    let rgb = [color.redComponent, color.greenComponent, color.blueComponent]
+                    return (rgb.max() ?? 0) - (rgb.min() ?? 0) > 0.18
+                } > 12
+            }
+            try waitUntil("Steps should color the recipe source") { coloredSource() }
+            code.click()
+            try waitUntil("Code selection should be reflected by the shared control") {
+                mode.value as? String == "Code" || code.isSelected
+            }
+            checkPreviewAction(mode, width: 108, height: 26)
+            try waitUntil("Code should color the source editor") { coloredSource() }
+            source.click()
+            app.typeKey("a", modifierFlags: .command)
+            let input = "def transform(text):\n    return text"
+            source.typeText(input)
+            try waitUntil("The highlighter must not modify the source") { source.value as? String == input }
+            try waitUntil("Newly typed keywords should be colored") { coloredSource() }
+            steps.click()
+            code.click()
+            XCTAssertTrue(source.value as? String == input)
+            try control(app, "transform.editor.cancel").click()
+        }
+    }
+
+    func testNumberedPasteUsesAKeycapAndFourEqualModifierButtons() throws {
+        let app = try launch("settings-keyboard", "dark")
+        defer { finish(app) }
+        try control(app, "keyboard.numbered").click()
+        let sheet = app.sheets.firstMatch
+        XCTAssertTrue(sheet.waitForExistence(timeout: 5))
+        XCTAssertEqual(sheet.frame.width, 386, accuracy: 2)
+        XCTAssertEqual(sheet.frame.height, 300, accuracy: 8)
+        let flags = ["⌃", "⌥", "⇧", "⌘"].map { app.descendants(matching: .any)["keyboard.editor.modifier." + $0] }
+        for item in flags { checkPreviewAction(item, width: 38, height: 32) }
+        for (a, b) in zip(flags, flags.dropFirst()) {
+            XCTAssertEqual(b.frame.minX - a.frame.maxX, 6, accuracy: 2)
+        }
+        let slots = try control(app, "keyboard.editor.slots")
+        XCTAssertGreaterThan(slots.frame.minX - flags[3].frame.maxX, 45)
+        let save = try control(app, "keyboard.editor.save")
+        let cancel = try control(app, "keyboard.editor.cancel")
+        checkPreviewAction(save, width: 51)
+        checkPreviewAction(cancel, width: 64)
+        XCTAssertEqual(sheet.frame.maxX - save.frame.maxX, 21, accuracy: 3)
+        flags[1].click()
+        try control(app, "keyboard.editor.default").click()
+        XCTAssertTrue(save.isEnabled)
+        cancel.click()
+    }
+
+    func testSettingsSearchFindsOptionsAndClearsWithoutChangingThem() throws {
+        let app = try galleryApp("settings-general", "light")
+        defer { finish(app) }
+        let search = app.descendants(matching: .any)["settings.search"]
+        XCTAssertTrue(search.waitForExistence(timeout: 4))
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("TTL")
+        try waitUntil("Find searches Settings without opening History") { search.value as? String == "TTL" }
+        app.typeKey(.return, modifierFlags: [])
+        let secrets = try control(app, "security.expiration.credential")
+        try waitUntil("Expiration search should display the matching settings group") { secrets.isHittable }
+        XCTAssertTrue(displayed(secrets).contains("10 minutes"))
+        app.typeKey("f", modifierFlags: .command)
+        app.typeText("no such setting zzz")
+        let empty = app.descendants(matching: .any)["settings.search.empty"]
+        XCTAssertTrue(empty.waitForExistence(timeout: 3))
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(empty.waitForNonExistence(timeout: 3))
+        XCTAssertEqual(search.value as? String, "")
+        XCTAssertTrue(displayed(secrets).contains("10 minutes"))
+    }
+
+    func testAnimationHintsReplayWithoutChangingCapturePreferences() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-general", theme)
+            defer { finish(app) }
+            let animation = try control(app, "general.animate")
+            let wasOn = try isOn(animation)
+            let preview = app.descendants(matching: .any)["general.animation.preview"]
+            XCTAssertTrue(preview.waitForExistence(timeout: 3))
+            preview.click()
+            for name in ["capture", "paste", "copy", "pin", "unpin", "delete", "lock", "unlock", "pause", "resume", "warning"] {
+                let example = app.descendants(matching: .any)["animation.example." + name]
+                XCTAssertTrue(example.waitForExistence(timeout: 4), name)
+            }
+            try control(app, "animation.example.pin").click()
+            let clickTime = Date()
+            let close = try control(app, "animation.close")
+            let sample = try control(app, "animation.preview")
+            try waitUntil("The enlarged example must keep the orange pin after the 520 ms replay") {
+                guard Date().timeIntervalSince(clickTime) > 0.6 else { return false }
+                return self.colorSamples(in: sample, inset: 3) {
+                    $0.redComponent > 0.75 && $0.redComponent - $0.greenComponent > 0.14 &&
+                        $0.greenComponent - $0.blueComponent > 0.15
+                } > 45
+            }
+            try comparison(theme + "-animation-hints", app, containing: close)
+            close.click()
+            XCTAssertEqual(try isOn(animation), wasOn)
+        }
+    }
+
+    func testPasteOnClickOptionCaptionInGeneralAndPermissions() throws {
+        let app = try launch("settings-general", "dark")
+        defer { finish(app) }
+        let delivery = try control(app, "general.delivery.paste")
+        XCTAssertTrue(displayed(delivery).contains("Paste on click"))
+        try control(app, "settings.section.permissions").click()
+        let paste = try toggle(app, "Paste on click")
+        XCTAssertTrue(try isOn(paste))
+        XCTAssertFalse(app.descendants(matching: .any)["Auto-paste"].exists)
+    }
+
+    func testFourRowStripUsesOnlyOccupiedRowsAndShrinksAfterDeletion() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("media-strip", theme, extra: [
+                "--fixture-strip-rows", "4", "--fixture-strip-count", "10"
+            ])
+            defer { finish(app) }
+            let window = try control(app, "history.window")
+            let row = try control(app, "strip.row.9")
+            XCTAssertEqual(window.frame.width, 1010, accuracy: 1)
+            try waitUntil("Ten clips should occupy exactly two rows") { abs(window.frame.height - 295) < 1 }
+            let top = window.frame.minY
+            let last = try control(app, "strip.row.unnumbered")
+            XCTAssertGreaterThan(last.frame.minY, row.frame.maxY)
+            last.rightClick()
+            let remove = app.menuItems["Delete"]
+            XCTAssertTrue(remove.waitForExistence(timeout: 4))
+            remove.click()
+            try waitUntil("A four-row maximum should shrink to one occupied row") {
+                abs(window.frame.height - 174) < 1 && row.isHittable
+            }
+            XCTAssertEqual(window.frame.minY, top, accuracy: 1)
+            XCTAssertFalse(app.buttons["strip.next"].exists)
+            let layout = try control(app, "strip.layout")
+            try comparison(theme + "-strip-sparse", app, containing: layout)
+            layout.click()
+            let two = app.menuItems["Up to 2 rows"]
+            XCTAssertTrue(two.waitForExistence(timeout: 3))
+            two.click()
+            XCTAssertEqual(window.frame.height, 174, accuracy: 1)
+            try control(app, "strip.openHistory").click()
+            XCTAssertTrue(try control(app, "history.search").isHittable)
+        }
+    }
+
+    func testViewFontAndSizePreviewCanBeResetWithoutChangingOtherChoices() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-view", theme, extra: ["--fixture-scroll", "20000"])
+            defer { finish(app) }
+            let font = try control(app, "view.font")
+            let size = try control(app, "view.font.size")
+            let sample = try control(app, "view.font.sample")
+            let reset = try control(app, "view.font.reset")
+            let original = sample.frame.height
+            XCTAssertEqual(font.frame.width, size.frame.width, accuracy: 1)
+            try bringIntoView(font, in: app)
+            font.click()
+            let serif = app.menuItems["Serif"]
+            XCTAssertTrue(serif.waitForExistence(timeout: 3))
+            serif.click()
+            try bringIntoView(size, in: app)
+            size.click()
+            let large = app.menuItems["20 pt"]
+            XCTAssertTrue(large.waitForExistence(timeout: 3))
+            large.click()
+            try waitUntil("The live font sample must grow") { sample.frame.height > original + 4 }
+            try bringIntoView(reset, in: app)
+            XCTAssertTrue(font.isHittable && size.isHittable)
+            XCTAssertTrue(displayed(font).contains("Serif") && displayed(size).contains("20"))
+            try comparison(theme + "-font-large", app, containing: reset)
+            reset.click()
+            try waitUntil("Reset font restores system text and the starting size") {
+                abs(sample.frame.height - original) < 1 && self.displayed(font).contains("System") &&
+                    self.displayed(size).contains("13")
+            }
+            XCTAssertFalse(app.descendants(matching: .any)["fixture.reset"].exists)
+            try control(app, "settings.section.general").click()
+            try control(app, "settings.section.view").click()
+            XCTAssertTrue(try isOn(try control(app, "view.preview-pane")))
+        }
+    }
+
+    func testSettingsSearchLinksToRowClickAndNavigatesUsingTheKeyboard() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-general", theme, extra: ["--fixture-small-settings"])
+            defer { finish(app) }
+            let query = try control(app, "settings.search")
+            query.click()
+            query.typeText("paste on click")
+            let first = try control(app, "settings.result.view.actions")
+            let second = try control(app, "settings.result.general.delivery")
+            XCTAssertTrue(first.isSelected && second.isHittable)
+            app.typeKey(.downArrow, modifierFlags: [])
+            try waitUntil("Down arrow changes the highlighted search result") { second.isSelected }
+            app.typeKey(.upArrow, modifierFlags: [])
+            try waitUntil("Up arrow restores row options") { first.isSelected }
+            try comparison(theme + "-settings-search", app, containing: first)
+            first.click()
+            let menu = try control(app, "view.menu-action")
+            let history = try control(app, "view.history-action")
+            XCTAssertTrue(menu.isHittable && history.isHittable)
+            XCTAssertEqual(query.value as? String, "")
+            app.typeKey("f", modifierFlags: .command)
+            app.typeText("font")
+            app.typeKey(.return, modifierFlags: [])
+            let family = try control(app, "view.font")
+            try waitUntil("A second search scrolls the current pane to the font settings") { family.isHittable }
+            app.typeKey("f", modifierFlags: .command)
+            app.typeText("secret")
+            try control(app, "settings.search.clear").click()
+            XCTAssertEqual(query.value as? String, "")
+            XCTAssertTrue(family.exists)
+        }
+    }
+
+    func testFolderConsentAndLegacyMediaChoicesNeedExplicitOptIn() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("settings-capture", theme, extra: ["--fixture-legacy-media", "--fixture-scroll", "767"])
+            defer { finish(app) }
+            let clipboard = try control(app, "capture.visualMedia")
+            let watching = try control(app, "capture.watch")
+            let both = try control(app, "capture.enableBoth")
+            let addVideo = try control(app, "capture.includeVideos")
+            try bringIntoView(clipboard, in: app)
+            try bringIntoView(addVideo, in: app)
+            XCTAssertTrue(try isOn(clipboard))
+            XCTAssertTrue(try isOn(watching))
+            XCTAssertTrue(both.isHittable && addVideo.isHittable)
+            XCTAssertTrue(displayed(clipboard).contains("Save copied images only"))
+            XCTAssertTrue(displayed(watching).contains("Save new images from folders"))
+            XCTAssertFalse(displayed(clipboard).contains("and videos"))
+            let selected = app.staticTexts["Desktop"]
+            let remove = app.buttons["Remove watched folder"]
+            XCTAssertTrue(selected.waitForExistence(timeout: 3) && remove.exists)
+            try bringIntoView(remove, in: app)
+            XCTAssertTrue(clipboard.isHittable && both.isHittable && addVideo.isHittable)
+            try comparison(theme + "-capture-legacy", app, containing: both)
+            both.click()
+            XCTAssertTrue(both.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(displayed(clipboard).contains("images and videos"))
+            XCTAssertTrue(addVideo.exists)
+            try bringIntoView(addVideo, in: app)
+            addVideo.click()
+            XCTAssertTrue(addVideo.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(displayed(watching).contains("images and videos"))
+            let addFolder = app.buttons["Add folder…"]
+            XCTAssertTrue(addFolder.waitForExistence(timeout: 4))
+            try bringIntoView(addFolder, in: app)
+            XCTAssertEqual(app.buttons.matching(identifier: "Add folder…").count, 1)
+            XCTAssertTrue(remove.isHittable && selected.isHittable)
+            try comparison(theme + "-capture-folders", app, containing: addFolder)
+            remove.click()
+            XCTAssertTrue(remove.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(app.staticTexts["No folders selected"].waitForExistence(timeout: 3))
+            XCTAssertTrue(addFolder.exists)
+            XCTAssertTrue(try isOn(clipboard))
+            XCTAssertTrue(try isOn(watching))
+        }
+    }
+
+    func testLargeContentFontPreservesHistoryMenuAndStripControls() throws {
+        for scene in ["history", "menu", "media-strip"] {
+            let themes = scene == "history" ? ["light", "dark"] : ["dark"]
+            for theme in themes {
+                let app = try galleryApp(scene, theme, extra: ["--fixture-large-content"])
+                defer { finish(app) }
+                if scene == "history" {
+                    let paste = try control(app, "preview.paste")
+                    let first = try control(app, "history.row.1")
+                    XCTAssertTrue(first.isHittable)
+                    checkPreviewAction(paste, width: 80)
+                    try comparison(theme + "-font-history", app, containing: paste)
+                } else if scene == "menu" {
+                    let first = try control(app, "menu.row.1")
+                    let last = try control(app, "menu.row.5")
+                    XCTAssertTrue(first.isHittable && last.isHittable)
+                    XCTAssertLessThan(first.frame.maxY, last.frame.minY)
+                    XCTAssertTrue(app.buttons["Open history…"].isHittable)
+                } else {
+                    let first = try control(app, "strip.row.1")
+                    let next = try control(app, "strip.row.2")
+                    XCTAssertLessThan(first.frame.maxX, next.frame.minX)
+                    XCTAssertTrue(first.isHittable && next.isHittable)
+                    XCTAssertTrue(try control(app, "strip.openHistory").isHittable)
+                }
+            }
         }
     }
 }

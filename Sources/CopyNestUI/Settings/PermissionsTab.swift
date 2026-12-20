@@ -8,37 +8,44 @@ import SwiftUI
 import AppKit
 import CopyNestCore
 
-/// ui-13: the Settings ▸ Permissions pane. A dumb view over `PermissionsViewModel`: it renders the
-/// four grouped row sets, binds the app-managed toggles to their existing `$settings.<field>`, and
-/// forwards the deep-link / Request / re-grant taps to the VM. METADATA ONLY: every row is a fixed
-/// label + a status pip + a deep-link URL or a count, never clipboard content, so the window keeps its
-/// default `sharingType` (no screen-capture exclusion needed).
 struct PermissionsTab: View {
     @Binding var settings: AppSettings
     @StateObject private var viewModel: PermissionsViewModel
     @AppStorage(SettingsSection.selectionDefaultsKey) private var selectedSection: SettingsSection = .general
+    let recordingAccess: Bool?
+    let recordingRequest: (() -> Void)?
 
-    init(settings: Binding<AppSettings>, viewModel: PermissionsViewModel) {
+    init(settings: Binding<AppSettings>, viewModel: PermissionsViewModel, recordingAccess: Bool? = nil,
+         onRequestRecordingAccess: (() -> Void)? = nil) {
+        recordingRequest = recordingAccess == false ? onRequestRecordingAccess : nil
         _settings = settings
         _viewModel = StateObject(wrappedValue: viewModel)
+        self.recordingAccess = recordingAccess
     }
 
     var body: some View {
-        Form {
+        SettingsPage {
             ForEach(viewModel.sections) { section in
-                Section(section.group.title) {
-                    ForEach(section.rows) { row in rowView(row) }
+                SettingsGroup(section.group.title, note: section.group == .systemManaged
+                              ? "Review opens System Settings. Only macOS can grant these permissions." : nil) {
+                    ForEach(section.displayRows) { row in rowView(row) }
+                    if section.group == .systemManaged {
+                        permissionLine("Screen Recording", status: recordingAccess.map { $0 ? .on : .attention },
+                                       detail: "Supports detection of some recorders. CopyNest does not save a recording.", system: true) {
+                            if let recordingRequest {
+                                Button("Request…") { recordingRequest() }
+                                    .accessibilityLabel("Request Screen Recording")
+                                    .accessibilityIdentifier("permissions.request.recording")
+                            }
+                            Button("Review…") { viewModel.reviewScreenRecording() }
+                                .accessibilityLabel("Review Screen Recording")
+                                .accessibilityIdentifier("permissions.review.recording")
+                        }
+                    }
                 }
             }
         }
-        // `.task`, not `.onAppear`: onAppear() calls refresh(), which reassigns the @Published values
-        // that drive `viewModel.sections` (the Form's rows). Running it synchronously during the
-        // grouped Form's first layout mutates the backing NSTableView mid-pass -> the "reentrant
-        // operation in NSTableView delegate" warning. `.task` runs it just after the view installs.
         .task { viewModel.onAppear() }
-        // OS state can change while the window is open; the app regains focus exactly when the user
-        // returns from System Settings, so re-read then. Deferred onto a main-actor Task for the same
-        // reentrancy reason: didBecomeActive can land mid table-update. refresh() is the unit seam.
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             Task { @MainActor in viewModel.refresh() }
         }
@@ -48,129 +55,115 @@ struct PermissionsTab: View {
     private func rowView(_ row: PermissionRow) -> some View {
         switch row.control {
         case .toggle:
-            Toggle(isOn: binding(for: row.id)) { rowLabel(row) }
-        case .systemSettings:
-            rowWithControls(row) {
-                Button("Open Privacy & Security…") { viewModel.openSystemSettings(for: row) }
+            if row.id == .launchAtLogin {
+                permissionLine(row.title, status: row.status, detail: row.detail) {
+                    Toggle(row.title, isOn: $settings.launchAtLogin)
+                        .labelsHidden().toggleStyle(.switch).controlSize(.large).tint(.green)
+                        .accessibilityIdentifier("permissions.launchAtLogin")
+                }
+            } else if let binding = binding(for: row.id) {
+                let label = row.id == .captureImages ? settings.clipboardMediaTitle : row.title
+                let note = visibleNote(for: row)
+                SettingsSwitch(label, note: note, isOn: binding)
+                    .accessibilityHint(note ?? row.detail)
+                    .accessibilityIdentifier("permissions." + row.id.rawValue)
             }
-        case .requestAndSystemSettings:
-            rowWithControls(row) {
-                Button("Request…") { viewModel.requestAccessibility() }
-                Button("Open System Settings…") { viewModel.openSystemSettings(for: row) }
+        case .systemSettings, .requestAndSystemSettings:
+            permissionLine(row.title, status: row.status, detail: row.detail, system: true) {
+                if row.control == .requestAndSystemSettings {
+                    Button("Request…") { viewModel.requestAccessibility() }
+                        .accessibilityLabel("Request Accessibility")
+                        .accessibilityIdentifier("permissions.request.accessibility")
+                }
+                Button("Review…") { viewModel.openSystemSettings(for: row) }
+                    .accessibilityLabel("Review " + row.title)
+                    .accessibilityIdentifier("permissions.review." + row.id.rawValue)
             }
         case .folderHealth:
-            rowWithControls(row) {
-                Button("Manage in Capture…") { Task { @MainActor in selectedSection = .capture } }
-            } overrideDetail: {
-                Text(row.detail)
-                    .font(.callout).foregroundStyle(.secondary)
+            permissionLine(row.title, status: row.status, detail: row.detail) {
+                Button("Manage…") { selectedSection = .capture }
+                    .buttonStyle(.link)
+                    .accessibilityLabel("Manage in Capture")
+                    .accessibilityIdentifier("permissions.folders")
             }
         case .ignoreCount(let count):
-            rowWithControls(row) {
-                Button("Edit…") { Task { @MainActor in selectedSection = .capture } }
-            } overrideDetail: {
-                Text("\(count) apps").font(.callout).foregroundStyle(.secondary)
+            SettingsRow(row.title, note: count == 1 ? "1 app" : "\(count) apps") {
+                Button("Edit…") { selectedSection = .capture }
+                    .buttonStyle(.link)
+                    .accessibilityLabel("Edit ignored apps")
+                    .accessibilityIdentifier("permissions.ignored")
             }
         case .readOnly:
-            rowLabel(row)
-        }
-    }
-
-    /// A row whose right side carries one or more controls, with the status pip in front and the
-    /// "why" line beneath. `overrideDetail` swaps the static detail for a dynamic one (folder health,
-    /// ignore count) without changing the layout.
-    @ViewBuilder
-    private func rowWithControls<Controls: View, Detail: View>(
-        _ row: PermissionRow,
-        @ViewBuilder controls: () -> Controls,
-        @ViewBuilder overrideDetail: () -> Detail
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                if let status = row.status { StatusPip(status: status) }
-                Text(row.title)
+            SettingsRow(row.title, note: row.detail) {
+                Image(systemName: row.systemImage).foregroundStyle(.secondary).accessibilityHidden(true)
             }
-            ViewThatFits(in: .horizontal) {
-                HStack { controls() }.fixedSize()
-                VStack(alignment: .leading) { controls() }
+        }
+    }
+
+    private func visibleNote(for row: PermissionRow) -> String? {
+        switch row.id {
+        case .autoPaste: return row.detail
+        case .captureImages: return settings.permissionsMediaNote
+        default: return nil
+        }
+    }
+
+    private func permissionLine<Controls: View>(_ title: String, status: PermissionStatus?, detail: String,
+                                               system: Bool = false, @ViewBuilder controls: () -> Controls) -> some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 3) {
+                if let status {
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 5) {
+                            Text(title)
+                            StatusBadge(status: status, system: system)
+                        }.fixedSize()
+                        VStack(alignment: .leading, spacing: 3) {
+                            Text(title)
+                            StatusBadge(status: status, system: system)
+                        }
+                    }
+                } else {
+                    Text(title)
+                }
+                Text(detail).settingsNote()
             }
-            overrideDetail()
+            .frame(maxWidth: .infinity, alignment: .leading)
+            HStack(spacing: 6) { controls() }
+                .buttonStyle(ReviewButtonStyle(compact: true)).fixedSize()
         }
     }
 
-    private func rowWithControls<Controls: View>(
-        _ row: PermissionRow,
-        @ViewBuilder controls: () -> Controls
-    ) -> some View {
-        rowWithControls(row, controls: controls) {
-            Text(row.detail).font(.callout).foregroundStyle(.secondary)
-        }
-    }
-
-    /// The label for a toggle / read-only row: title with the "why" line, with a status pip in front
-    /// only when the row carries a live status (the always-on guarantees and launch-at-login, whose OS
-    /// login-item read can diverge from the toggle). Pure-mirror toggles have no status, so no pip.
-    @ViewBuilder
-    private func rowLabel(_ row: PermissionRow) -> some View {
-        HStack(alignment: .firstTextBaseline) {
-            if let status = row.status { StatusPip(status: status) }
-            VStack(alignment: .leading, spacing: 2) { titleAndDetail(row) }
-        }
-    }
-
-    @ViewBuilder
-    private func titleAndDetail(_ row: PermissionRow) -> some View {
-        Text(row.title)
-        Text(row.detail).font(.callout).foregroundStyle(.secondary)
-    }
-
-    /// Maps a row id to its existing `AppSettings` binding, so a toggle write flows through the U1
-    /// `update(settings:)` path (logs via `changeMessages`, reconciles the login item). No new field.
-    private func binding(for id: PermissionRowID) -> Binding<Bool> {
+    private func binding(for id: PermissionRowID) -> Binding<Bool>? {
         switch id {
-        case .launchAtLogin: return $settings.launchAtLogin
         case .autoPaste:     return $settings.autoPasteEnabled
-        case .captureImages: return $settings.captureClipboardImages
+        case .captureImages: return $settings.captureClipboardMedia
         case .touchIDReveal: return $settings.requireTouchIDForCredentials
-        default:             return .constant(false)   // non-toggle rows never reach here
+        default:             return nil
         }
     }
 }
 
-/// A small status icon + tint driven by `PermissionStatus`. Carries no content: it is severity/state,
-/// never a clipboard value.
-private struct StatusPip: View {
+private extension PermissionGroupSection {
+    var displayRows: [PermissionRow] {
+        let order: [PermissionRowID] = [.clipboard, .accessibility, .autoPaste, .captureImages, .watchFolders,
+                                        .ignoredApps, .launchAtLogin, .touchIDReveal]
+        return rows.sorted { (order.firstIndex(of: $0.id) ?? order.count) < (order.firstIndex(of: $1.id) ?? order.count) }
+    }
+}
+
+private struct StatusBadge: View {
     let status: PermissionStatus
+    let system: Bool
+
     var body: some View {
-        Image(systemName: symbol).foregroundStyle(tint)
-            .accessibilityLabel(label)
-    }
-    private var label: String {
         switch status {
-        case .on: "On"
-        case .off: "Off"
-        case .attention: "Needs attention"
-        case .ask: "Ask each time"
-        case .unavailable: "Unavailable"
-        case .info: "Information"
-        }
-    }
-    private var symbol: String {
-        switch status {
-        case .on:          return "checkmark.circle.fill"
-        case .off:         return "circle"
-        case .attention:   return "exclamationmark.triangle.fill"
-        case .ask:         return "questionmark.circle"
-        case .unavailable: return "minus.circle"
-        case .info:        return "info.circle"
-        }
-    }
-    private var tint: Color {
-        switch status {
-        case .on:                       return .green
-        case .attention:                return .orange
-        case .ask:                      return .blue
-        case .off, .unavailable, .info: return .secondary
+        case .on: SettingsBadge(text: system ? "Allowed" : "On", color: .green)
+        case .off: SettingsBadge(text: "Off", color: .secondary)
+        case .attention: SettingsBadge(text: system ? "Access needed" : "Needs attention", color: .orange)
+        case .ask: SettingsBadge(text: "Ask", color: .blue)
+        case .unavailable: SettingsBadge(text: "Unavailable", color: .secondary)
+        case .info: SettingsBadge(text: "Information", color: .secondary)
         }
     }
 }

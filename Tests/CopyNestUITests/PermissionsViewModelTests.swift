@@ -59,6 +59,20 @@ final class PermissionsViewModelTests: XCTestCase {
         vm.sections.first { $0.group == group }
     }
 
+    func testMediaToggleNamesOnlyEnabledKindsForEarlierProfiles() {
+        for (images, videos, expected) in [(true, false, "Save copied images only"),
+                                           (false, true, "Save copied videos only"),
+                                           (true, true, "Save copied images and videos"),
+                                           (false, false, "Save copied images and videos")] {
+            var profile = AppSettings.default
+            profile.captureClipboardImages = images
+            profile.captureVideo = videos
+            let vm = makeVM(settings: { profile })
+            vm.onAppear()
+            XCTAssertEqual(row(vm, .captureImages)?.title, expected)
+        }
+    }
+
     private func row(_ vm: PermissionsViewModel, _ id: PermissionRowID) -> PermissionRow? {
         vm.sections.flatMap(\.rows).first { $0.id == id }
     }

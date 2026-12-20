@@ -17,6 +17,16 @@ final class NoticeLogMappingTests: ClipStoreTestCase {
 
     // Test 3: every persisted message/kind/action is metadata (folder display name, cap bytes, kind
     // raw value) - never content.
+    func testMediaActionLogNamesTheSourceAndKeepsFolderWarningsSeparate() async {
+        let log = makeLog()
+        let fromFolder = UserNotice.oversizedWatchedImage(limitBytes: 4096)
+        await log.append(NoticeLogEvent(notice: oversize, transition: .action(.disableCapture)))
+        await log.append(NoticeLogEvent(notice: fromFolder, transition: .action(.disableFolderWatching)))
+        let rows = await log.recent()
+        XCTAssertEqual(rows.first { $0.noticeID == fromFolder.id }?.message, "Turned off folder watching")
+        XCTAssertEqual(rows.first { $0.noticeID == oversize.id }?.message, "Stopped clipboard images and videos")
+    }
+
     func testNoticeLogEntryCarriesMetadataOnly() async {
         let log = makeLog()
         await log.append(NoticeLogEvent(notice: folder, transition: .posted))

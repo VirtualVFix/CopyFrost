@@ -1,0 +1,89 @@
+// CopyNest: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyNest.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#if canImport(SwiftUI) && canImport(AppKit)
+import AppKit
+import SwiftUI
+import XCTest
+import CopyNestCore
+@testable import CopyNestUI
+
+@MainActor
+final class SettingsControlTests: XCTestCase {
+    private func size(_ view: some View) -> CGSize {
+        NSHostingView(rootView: view.fixedSize()).fittingSize
+    }
+
+    func testCategoryExpirationReservesSameWidthForEveryDuration() {
+        let reference = SettingsRow("Text") { Color.clear.frame(width: 125, height: 21) }
+        let width = size(reference).width
+        XCTAssertGreaterThan(width, 125)
+        let values: [TTLOption] = [.days(7), .forever, .months(12), .minutes(10), .hours(24),
+                                   .weeks(52), .minutes(525_600), .seconds(31_536_000)]
+        for value in values {
+            XCTAssertTrue(value.isValid)
+            let row = CategoryTTLRow(label: "Text", binding: .constant(value), identifier: "test.expiration")
+            XCTAssertEqual(size(row).width, width, value.selectionTitle)
+        }
+    }
+
+    func testNumberedRecorderAndModifierRowKeepTheirFootprint() {
+        let combinations: [ShortcutModifiers] = [[], .command, .all]
+        for flags in combinations {
+            let shortcut = LocalShortcut(key: "1–9", modifiers: flags)
+            let controls = NumberedShortcutControls(draft: .constant(shortcut))
+            XCTAssertEqual(size(controls), CGSize(width: 344, height: 77 + 17 + 32))
+        }
+    }
+
+    func testNumberedPasteRejectsConflictsAndRecoversAllNineSlots() {
+        var preferences = ShortcutPreferences()
+        preferences.bindings[.numbered] = LocalCommand.numberedPlain.standard
+        XCTAssertNotNil(preferences.issue(for: .numbered))
+        preferences.bindings[.numbered] = LocalShortcut(key: "1–9", modifiers: [])
+        XCTAssertNotNil(preferences.issue(for: .numbered))
+        preferences.bindings[.numbered] = LocalCommand.numbered.standard
+        XCTAssertTrue(preferences.isValid)
+        for slot in 1...9 {
+            XCTAssertTrue(preferences.matches(.numbered, key: String(slot), modifiers: .command))
+            XCTAssertTrue(preferences.matches(.numberedPlain, key: String(slot), modifiers: [.option, .command]))
+        }
+    }
+
+    func testLogFiltersKeepTheirSizeAcrossSelectionsAndFitMinimumWindow() {
+        let available = SettingsLayout.windowMinWidth - SettingsLayout.sidebarWidth - 36
+        for debug in [false, true] {
+            for source in [LogSource?.none, .notice, .app] {
+                for level in [LogLevel?.none, .warning, .error] {
+                    let filters = LogFilters(source: .constant(source), level: .constant(level), showsDebug: debug)
+                    let measured = size(filters)
+                    XCTAssertEqual(measured, CGSize(width: debug ? 409 : 361, height: 18))
+                    XCTAssertLessThanOrEqual(measured.width, available)
+                }
+            }
+        }
+    }
+
+    func testLogActionsKeepTheirSizeAfterUseAndWithLongFolderNames() {
+        let actions: [(NoticeAction, NoticeActionRole, String, CGFloat)] = [
+            (.grantClipboardAccess, .primary, "Grant access…", 128),
+            (.reviewPermissions, .standard, "Review permissions…", 136),
+            (.later, .cancel, "Later", 76),
+            (.disableFolderWatching, .destructive, "Turn off folder watching", 196),
+            (.stopWatchingFolder, .standard, "Stop watching Test", 196),
+            (.stopWatchingFolder, .standard, "Stop watching " + String(repeating: "Test", count: 40), 196)
+        ]
+        for (action, role, title, width) in actions {
+            let descriptor = NoticeActionDescriptor(id: action, title: title, role: role)
+            let used = NoticeActionState.used(label: noticeActionPastTenseLabel(for: action), at: .distantPast)
+            for state in [NoticeActionState.enabled, used] {
+                let button = LogActionButton(descriptor: descriptor, state: state, onAction: { _ in
+                    XCTFail("Measuring a log action must not dispatch it")
+                })
+                XCTAssertEqual(size(button), CGSize(width: width, height: 22))
+            }
+        }
+    }
+}
+#endif

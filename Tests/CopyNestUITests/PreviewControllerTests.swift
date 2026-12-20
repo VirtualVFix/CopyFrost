@@ -34,6 +34,24 @@ final class PreviewControllerTests: XCTestCase {
         return (vm, controller, row, revision)
     }
 
+    func testDraftCanLoadWhileHistoryRefreshReplacesTheDisplayedDetail() async throws {
+        let (vm, controller, row, revision) = try await fixture()
+        controller.startEdit(id: row.id, revision: revision)
+        await vm.reload()
+        await controller.operation?.value
+        XCTAssertEqual(controller.draft?.text, "Synthetic editor input")
+        XCTAssertNil(controller.issue)
+        XCTAssertFalse(controller.canSave)
+        let stale = await vm.editingText(for: row.id, revision: UUID())
+        XCTAssertNil(stale)
+        vm.isMaskedForRecording = true
+        let masked = await vm.editingText(for: row.id, revision: revision)
+        XCTAssertNil(masked)
+        vm.setLocked(true)
+        let locked = await vm.editingText(for: row.id, revision: revision)
+        XCTAssertNil(locked)
+    }
+
     func testFailedSaveKeepsDraftAndRetryClearsUndoWithoutPasting() async throws {
         let (vm, controller, row, revision) = try await fixture(pane: false)
         var attempts = 0

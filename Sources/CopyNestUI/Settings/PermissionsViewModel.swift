@@ -10,6 +10,27 @@ import SwiftUI
 import AppKit
 import CopyNestCore
 
+extension AppSettings {
+    var clipboardMediaTitle: String {
+        if captureClipboardImages == captureVideo { return "Save copied images and videos" }
+        return captureVideo ? "Save copied videos only" : "Save copied images only"
+    }
+
+    var clipboardMediaNote: String {
+        if captureClipboardImages == captureVideo { return "Includes screenshots and screen recordings copied to the clipboard." }
+        return captureVideo ? "Includes screen recordings copied to the clipboard." : "Includes screenshots copied to the clipboard."
+    }
+
+    var folderMediaTitle: String {
+        watchMediaFolders && !watchFolderVideos ? "Save new images from folders" : "Save new images and videos from folders"
+    }
+
+    var permissionsMediaNote: String {
+        if captureClipboardImages == captureVideo { return "Includes screenshots and screen recordings." }
+        return "Choose Enable both in Capture to include " + (captureVideo ? "images." : "videos.")
+    }
+}
+
 // MARK: - Row model (pure data the view renders)
 
 /// Who controls the grant for the rows in this group. The split is the load-bearing honesty: the app
@@ -169,10 +190,18 @@ public final class PermissionsViewModel: ObservableObject {
         refresh()
     }
 
+    func reviewScreenRecording() {
+        openSystemSettings(Self.screenRecordingURL, name: "Screen Recording")
+    }
+
     public func openSystemSettings(for row: PermissionRow) {
-        guard let url = URL(string: row.systemSettingsURL ?? Self.privacyRootURL) else { return }
+        openSystemSettings(row.systemSettingsURL ?? Self.privacyRootURL, name: row.logName)
+    }
+
+    private func openSystemSettings(_ urlString: String, name: String) {
+        guard let url = URL(string: urlString) else { return }
         openURL(url)
-        log.info("permissions", "Opened System Settings: \(row.logName)")   // metadata only
+        log.info("permissions", "Opened System Settings: \(name)")   // metadata only
     }
 
     /// The grouped row sets the view renders. Pure given the published statuses + the settings
@@ -205,10 +234,10 @@ public final class PermissionsViewModel: ObservableObject {
         folderSummary: FolderAccessSummary, settings: AppSettings
     ) -> [PermissionGroupSection] {
         [
-            PermissionGroupSection(group: .appManaged, rows: appManagedRows(
-                loginItemOn: loginItemOn, folderSummary: folderSummary, settings: settings)),
             PermissionGroupSection(group: .systemManaged, rows: systemManagedRows(
                 accessibility: accessibility, clipboard: clipboard)),
+            PermissionGroupSection(group: .appManaged, rows: appManagedRows(
+                loginItemOn: loginItemOn, folderSummary: folderSummary, settings: settings)),
             PermissionGroupSection(group: .alwaysOn, rows: alwaysOnRows()),
         ]
     }
@@ -225,22 +254,22 @@ public final class PermissionsViewModel: ObservableObject {
                           status: launchAtLoginStatus(loginItemOn: loginItemOn, wantsLaunch: settings.launchAtLogin),
                           control: .toggle,
                           systemImage: "power", systemSettingsURL: nil, logName: "Launch at login"),
-            PermissionRow(id: .autoPaste, group: .appManaged, title: "Auto-paste into the active app",
-                          detail: "Needs Accessibility (see below).",
+            PermissionRow(id: .autoPaste, group: .appManaged, title: "Paste on click",
+                          detail: "Send all Paste actions to the previous app with Accessibility. Choose which rows paste on click in View.",
                           status: nil, control: .toggle,
-                          systemImage: "doc.on.clipboard", systemSettingsURL: nil, logName: "Auto-paste"),
-            PermissionRow(id: .captureImages, group: .appManaged, title: "Capture clipboard images",
-                          detail: "Screenshots and copied images.",
+                          systemImage: "doc.on.clipboard", systemSettingsURL: nil, logName: "Paste on click"),
+            PermissionRow(id: .captureImages, group: .appManaged, title: settings.clipboardMediaTitle,
+                          detail: settings.permissionsMediaNote,
                           status: nil, control: .toggle,
-                          systemImage: "photo", systemSettingsURL: nil, logName: "Capture clipboard images"),
-            PermissionRow(id: .watchFolders, group: .appManaged, title: "Watch folders for screenshots",
+                          systemImage: "photo", systemSettingsURL: nil, logName: "Save copied images and videos"),
+            PermissionRow(id: .watchFolders, group: .appManaged, title: "Watched folders",
                           detail: folderSummary.detail,
                           status: settings.screenshotAutoCaptureEnabled
                               ? (folderSummary.total == 0 || folderSummary.needingAccess > 0 ? .attention : .on)
                               : .off,
                           control: .folderHealth(folderSummary),
                           systemImage: "folder", systemSettingsURL: nil, logName: "Watch folders"),
-            PermissionRow(id: .touchIDReveal, group: .appManaged, title: "Require Touch ID to reveal secrets",
+            PermissionRow(id: .touchIDReveal, group: .appManaged, title: "Authenticate for protected items",
                           detail: "Same setting as Security.",
                           status: nil, control: .toggle,
                           systemImage: "touchid", systemSettingsURL: nil, logName: "Touch ID reveal"),
@@ -256,11 +285,11 @@ public final class PermissionsViewModel: ObservableObject {
     private static func systemManagedRows(accessibility: Bool, clipboard: PasteboardAccess) -> [PermissionRow] {
         [
             PermissionRow(id: .accessibility, group: .systemManaged, title: "Accessibility",
-                          detail: accessibility ? "Granted." : "Required for auto-paste (synthesizing ⌘V).",
+                          detail: "Enables automatic paste into the intended application.",
                           status: accessibility ? .on : .attention, control: .requestAndSystemSettings,
                           systemImage: "accessibility", systemSettingsURL: accessibilityURL,
                           logName: "Accessibility"),
-            PermissionRow(id: .clipboard, group: .systemManaged, title: "Clipboard access",
+            PermissionRow(id: .clipboard, group: .systemManaged, title: "Clipboard",
                           detail: clipboardDetail(clipboard), status: clipboardStatus(clipboard),
                           control: .systemSettings, systemImage: "doc.on.clipboard",
                           systemSettingsURL: clipboardURL, logName: "Clipboard access"),

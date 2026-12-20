@@ -244,6 +244,8 @@ public final class LogStore: Sendable {
         switch notice.detail {
         case .watchedFolderAccessLost:
             return "Watched folder access lost"
+        case .oversizedWatchedImage(let limitBytes):
+            return "Watched image skipped: over \(LogMessage.formatBytes(limitBytes)) cap"
         case .oversizedImage(let limitBytes, let sourceApp):
             let from = sourceApp.map { " from \($0)" } ?? ""
             return "Image skipped: over \(LogMessage.formatBytes(limitBytes)) cap\(from)"
@@ -275,7 +277,7 @@ public final class LogStore: Sendable {
         case .disableFolderWatching:
             return "Turned off folder watching"
         case .disableCapture:
-            return "Disabled clipboard image capture"
+            return "Stopped clipboard images and videos"
         case .raiseLimit:
             return "Opened settings to raise the image cap"
         case .suppressAdvisory:

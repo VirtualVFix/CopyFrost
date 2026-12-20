@@ -181,6 +181,26 @@ final class MediaPreviewTests: XCTestCase {
         let metadata = try await MediaPreviewSupport.metadata(
             for: .inline(uti: "com.microsoft.waveform-audio", data: wav), type: .music
         )
+        let full = try await MediaPreviewSupport.prepare(
+            .inline(uti: "com.microsoft.waveform-audio", data: wav), type: .music,
+            pixels: MediaPreviewSupport.maxDimension)
+        defer { full.close() }
+        let silence = try XCTUnwrap(full.audioPeaks)
+        XCTAssertEqual(silence.count, 96)
+        XCTAssertTrue(silence.allSatisfy { $0 == 0 })
+        wav[44] = 0xff
+        wav[45] = 0x7f
+        let pulse = try await MediaPreviewSupport.prepare(
+            .inline(uti: "com.microsoft.waveform-audio", data: wav), type: .music,
+            pixels: MediaPreviewSupport.maxDimension)
+        defer { pulse.close() }
+        let signal = try XCTUnwrap(pulse.audioPeaks)
+        XCTAssertEqual(signal.first, 1)
+        XCTAssertTrue(signal.dropFirst().allSatisfy { $0 == 0 })
+        let thumb = try await MediaPreviewSupport.prepare(
+            .inline(uti: "com.microsoft.waveform-audio", data: wav), type: .music, pixels: 120)
+        defer { thumb.close() }
+        XCTAssertNil(thumb.audioPeaks)
         XCTAssertEqual(metadata.channels, 1)
         XCTAssertEqual(metadata.sampleRate, 8000)
         XCTAssertEqual(try XCTUnwrap(metadata.duration), 1, accuracy: 0.05)

@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if canImport(SwiftUI)
+import AppKit
 import SwiftUI
 import CopyNestCore
 
@@ -48,15 +49,36 @@ enum PreviewText {
                 let token = source[range]
                 let color: Color
                 if token.hasPrefix("//") || token.hasPrefix("#") || token.hasPrefix("<!--") {
-                    color = .secondary
+                    color = Ink.comment
+                    result[target].inlinePresentationIntent = .emphasized
                 } else if token.first == "\"" || token.first == "'" {
-                    color = .orange
-                } else if token.first?.isNumber == true || token.first == "-" {
-                    color = .blue
+                    let tail = source[range.upperBound...].prefix(24).drop(while: \.isWhitespace)
+                    color = tail.first == ":" ? Ink.key : Ink.string
+                } else if token.first?.isNumber == true || token.first == "-" && token.count > 1 {
+                    color = Ink.number
+                } else if ["true", "false", "null", "nil", "True", "False", "None"].contains(String(token)) {
+                    color = Ink.literal
+                } else if syntax == .yaml || ((syntax == .html || syntax == .xml) && token.first?.isLetter == true) {
+                    color = Ink.key
+                } else if token.first?.isUppercase == true {
+                    color = Ink.literal
+                } else if token.first?.isLetter == true && source[range.upperBound...].first == "(" {
+                    color = Ink.call
+                } else if token.first?.isLetter == true || token.hasPrefix("<") || token.hasSuffix(">") {
+                    color = Ink.keyword
                 } else {
-                    color = .purple
+                    color = .secondary
                 }
                 result[target].foregroundColor = color
+            }
+        }
+        if syntax == nil && source.contains("://") {
+            // Color literal web addresses without making them actionable or loading a destination.
+            let span = NSRange(source.startIndex..., in: source)
+            for match in (address?.matches(in: source, range: span) ?? []).prefix(128) {
+                guard let range = Range(match.range, in: source),
+                      let target = Range(range, in: result) else { continue }
+                result[target].foregroundColor = Color.accentColor
             }
         }
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -73,11 +95,33 @@ enum PreviewText {
         return result
     }
 
+    private static let address = try? NSRegularExpression(pattern: #"(?i)\bhttps?://[^\s<>"\[\]()]*[^\s<>"\[\]().,;:!?'’]"#)
+
+    enum Ink {
+        static let key = color(0x1257ae, 0x82c3ff)
+        static let keyword = color(0x9b1d65, 0xf79dcf)
+        static let string = color(0x17603e, 0xa4deb7)
+        static let literal = color(0x6934ad, 0xd3afff)
+        static let call = color(0x00616e, 0x84d5db)
+        static let number = color(0x994105, 0xffbc7b)
+        static let comment = color(0x596475, 0x989faf)
+        static let dim = color(0x535b69, 0xadb0bc)
+
+        static func color(_ light: Int, _ dark: Int) -> Color {
+            Color(nsColor: NSColor(name: nil) { appearance in
+                let rgb = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+                return NSColor(srgbRed: CGFloat(rgb >> 16) / 255, green: CGFloat((rgb >> 8) & 255) / 255,
+                               blue: CGFloat(rgb & 255) / 255, alpha: 1)
+            })
+        }
+    }
+
     private static let literal = #""(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|-?\b\d+(?:\.\d+)?\b"#
+    private static let code = literal + #"|\b[A-Z]\w*|\b\w+(?=\()|[{}\[\]():.,=]"#
     private static let swift = try? NSRegularExpression(
-        pattern: #"//[^\n]*|\b(?:let|var|func|static|public|private|import|return|if|else|guard|case|switch|struct|class|protocol|enum|extension|actor|async|await|throw|throws|try|true|false|nil|for|in)\b|"# + literal)
+        pattern: #"//[^\n]*|\b(?:let|var|func|static|public|private|import|return|if|else|guard|case|switch|struct|class|protocol|enum|extension|actor|async|await|throw|throws|try|true|false|nil|for|in)\b|"# + code)
     private static let python = try? NSRegularExpression(
-        pattern: #"#[^\n]*|\b(?:async|await|def|from|import|class|if|else|elif|for|in|None|while|return|lambda|and|or|not|True|False|with|as|try|except|raise)\b|"# + literal)
+        pattern: #"#[^\n]*|\b(?:async|await|def|from|import|class|if|else|elif|for|in|None|while|return|lambda|and|or|not|True|False|with|as|try|except|raise)\b|"# + code)
     private static let markup = try? NSRegularExpression(
         pattern: #"<!--[^\n]*?-->|</?\??[a-zA-Z_][\w:.-]*|/?>|\b[\w:-]+(?=\s*=)|"# + literal)
     private static let json = try? NSRegularExpression(pattern: #"\b(?:true|false|null)\b|[\[\]{}:,]|"# + literal)
@@ -95,30 +139,232 @@ enum PreviewText {
     }
 }
 
+struct PreviewModePicker: View {
+    let title: String
+    @Binding var preview: Bool
+
+    var body: some View {
+        ModeSegments(title: title, first: "Raw", second: "Preview", firstWidth: 40, secondSelected: $preview)
+    }
+}
+
+/// Keep arrow handling local to this picker. A Settings scroll view otherwise
+/// consumes left/right before a SwiftUI key handler can change the selection.
+private struct ModeKeyboardTarget: NSViewRepresentable {
+    @MainActor final class Focus {
+        weak var field: Field?
+
+        func selectByPointer() {
+            guard let field, let window = field.window else { return }
+            window.makeFirstResponder(field)
+            field.highlight?.wrappedValue = false
+        }
+    }
+
+    final class Field: NSView {
+        var enabled = true
+        var highlight: Binding<Bool>?
+        var onArrow: ((Bool) -> Void)?
+        override var acceptsFirstResponder: Bool { enabled }
+        override func hitTest(_ point: NSPoint) -> NSView? { nil }
+
+        override func becomeFirstResponder() -> Bool {
+            guard super.becomeFirstResponder() else { return false }
+            if NSApp.currentEvent?.type == .keyDown { highlight?.wrappedValue = true }
+            return true
+        }
+
+        override func resignFirstResponder() -> Bool {
+            guard super.resignFirstResponder() else { return false }
+            if highlight?.wrappedValue == true { highlight?.wrappedValue = false }
+            return true
+        }
+
+        override func keyDown(with event: NSEvent) {
+            guard enabled, [123, 124].contains(event.keyCode),
+                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+                super.keyDown(with: event)
+                return
+            }
+            highlight?.wrappedValue = true
+            onArrow?(event.keyCode == 124)
+        }
+    }
+
+    let focus: Focus
+    let enabled: Bool
+    @Binding var highlighted: Bool
+    let select: (Bool) -> Void
+
+    func makeNSView(context: Context) -> Field {
+        let field = Field()
+        field.setAccessibilityElement(false)
+        field.focusRingType = .none
+        focus.field = field
+        return field
+    }
+
+    func updateNSView(_ field: Field, context: Context) {
+        field.enabled = enabled
+        field.highlight = $highlighted
+        field.onArrow = select
+    }
+
+    static func dismantleNSView(_ field: Field, coordinator: ()) {
+        field.highlight = nil
+        field.onArrow = nil
+    }
+}
+
+struct ModeSegments: View {
+    let title: String
+    let first: String
+    let second: String
+    let firstWidth: CGFloat
+    @Binding var secondSelected: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.isEnabled) private var enabled
+    @Environment(\.layoutDirection) private var direction
+    @State private var keyboardFocus = false
+    @State private var focus = ModeKeyboardTarget.Focus()
+
+    var body: some View {
+        HStack(spacing: 2) {
+            segment(first, value: false, width: firstWidth)
+            segment(second, value: true, width: 100 - firstWidth)
+        }
+        .padding(3)
+        .previewField(radius: 7)
+        .fixedSize()
+        .background {
+            ModeKeyboardTarget(focus: focus, enabled: enabled, highlighted: $keyboardFocus) { right in
+                select(right == (direction == .leftToRight))
+            }
+        }
+        .overlay {
+            if keyboardFocus {
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
+                    .allowsHitTesting(false)
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(title)
+        .accessibilityValue(secondSelected ? second : first)
+    }
+
+    private func select(_ value: Bool) {
+        guard enabled else { return }
+        if secondSelected != value { secondSelected = value }
+    }
+
+    private func segment(_ label: String, value: Bool, width: CGFloat) -> some View {
+        let selected = secondSelected == value
+        let shape = RoundedRectangle(cornerRadius: 5)
+        return Button {
+            focus.selectByPointer()
+            select(value)
+        } label: {
+            Text(label)
+                .font(.system(size: 11.5, weight: .medium))
+                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                .lineLimit(1)
+                .frame(width: width, height: 20)
+                .background {
+                    if selected {
+                        shape.fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
+                            .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
+                            .overlay(shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.5 : 0.1)))
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+struct MarkdownModeBar: View {
+    @Binding var preview: Bool
+
+    var body: some View {
+        VStack(spacing: 7) {
+            HStack(spacing: 6) {
+                Text("Markdown").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+                    .accessibilityIdentifier("preview.markdown.label")
+                Spacer(minLength: 0)
+                PreviewModePicker(title: "Markdown", preview: $preview)
+                    .accessibilityIdentifier("preview.markdown.mode")
+            }
+            Divider()
+        }
+    }
+}
+
+extension View {
+    func previewField(radius: CGFloat = 8) -> some View {
+        modifier(PreviewField(radius: radius))
+    }
+}
+
+private struct PreviewField: ViewModifier {
+    let radius: CGFloat
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        let tint = scheme == .dark ? Color.black.opacity(0.24) : Color.white.opacity(0.68)
+        content.background(reduceTransparency ? Color(nsColor: .textBackgroundColor) : tint, in: shape)
+            .overlay {
+                shape.strokeBorder(.secondary.opacity(contrast == .increased ? 0.55 : 0.2)).allowsHitTesting(false)
+            }
+    }
+}
+
 struct PreviewTextView: View {
+    @Environment(\.contentTypography) private var typography
     let source: String
     let syntax: TextSyntax?
     let markdown: Bool
     var search = ""
     var sensitive = false
+    var block = false
+    var link = false
+    var selectable = true
+    var inEditor = false
+    var isCode = false
 
     var body: some View {
         ScrollView {
             Group {
-                if markdown && !sensitive && source.utf8.count <= 128 * 1024 {
-                    MarkdownBody(text: source, search: search)
-                } else if sensitive {
-                    Text(verbatim: source).accessibilityHidden(true)
+                if sensitive {
+                    Text(verbatim: source).font(typography.font(at: 13, monospaced: isCode))
+                        .accessibilityHidden(true)
+                } else if markdown && source.utf8.count <= 128 * 1024 {
+                    MarkdownBody(text: source, search: search, typography: typography)
+                } else if block || isCode || syntax != nil || markdown {
+                    let code = original.font(typography.sourceFont(isCode: isCode || syntax != nil)).lineSpacing(4.5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    if inEditor { code }
+                    else { code.padding(13).previewField().accessibilityIdentifier("preview.source") }
                 } else {
-                    Text(PreviewText.styled(source, syntax: syntax, search: search))
-                        .font(.system(.body, design: syntax == nil ? .default : .monospaced))
-                        .textSelection(.enabled)
+                    original.font(typography.font(at: 13.5)).lineSpacing(5)
+                        .foregroundStyle(link ? Color.accentColor : Color.primary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .padding(10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+    }
+
+    @ViewBuilder private var original: some View {
+        let text = Text(PreviewText.styled(source, syntax: syntax, search: search))
+        if selectable { text.textSelection(.enabled) }
+        else { text.textSelection(.disabled) }
     }
 }
 
@@ -168,30 +414,41 @@ struct MarkdownBlock: Equatable {
 private struct MarkdownBody: View {
     let text: String
     let search: String
+    let typography: ContentTypography
 
     var body: some View {
         let blocks = MarkdownBlock.parse(text)
-        LazyVStack(alignment: .leading, spacing: 7) {
+        LazyVStack(alignment: .leading, spacing: 5) {
             ForEach(blocks.indices, id: \.self) { index in
                 block(blocks[index])
             }
         }
+        .font(typography.font(at: 13)).lineSpacing(4)
     }
 
     @ViewBuilder private func block(_ block: MarkdownBlock) -> some View {
         switch block.style {
         case .heading(let level):
-            inline(block.text).font(level == 1 ? .title2.bold() : .headline)
+            inline(block.text)
+                .font(typography.font(at: level == 1 ? 20 : level == 2 ? 15 : 13).weight(.semibold))
+                .padding(.top, level == 1 ? 0 : 8).padding(.bottom, 4)
         case .quote:
-            HStack {
-                Rectangle().fill(.secondary).frame(width: 2)
-                inline(block.text).italic().foregroundStyle(.secondary)
-            }
+            inline(block.text).foregroundStyle(.secondary)
+                .padding(.vertical, 4).padding(.leading, 12)
+                .overlay(alignment: .leading) { Rectangle().fill(.secondary.opacity(0.4)).frame(width: 3) }
+                .padding(.top, 6)
         case .code(let language):
             Text(PreviewText.styled(block.text, syntax: language, search: search))
-                .font(.system(.callout, design: .monospaced))
-                .padding(8).background(.quaternary, in: RoundedRectangle(cornerRadius: 6))
-        case .bullet, .prose: inline(block.text)
+                .font(typography.sourceFont(isCode: true))
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(9).previewField(radius: 4)
+        case .bullet:
+            HStack(alignment: .firstTextBaseline, spacing: 6) {
+                Text(verbatim: String(block.text.prefix(1))).foregroundStyle(Color.accentColor).frame(minWidth: 14)
+                inline(String(block.text.dropFirst(2)))
+            }
+            .accessibilityElement(children: .combine)
+        case .prose: inline(block.text)
         }
     }
 
@@ -206,7 +463,11 @@ private struct MarkdownBody: View {
             var piece = AttributedString(String(token.dropFirst(n).dropLast(n)))
             if n == 2 { piece.inlinePresentationIntent = .stronglyEmphasized }
             else if token.first == "*" { piece.inlinePresentationIntent = .emphasized }
-            else { piece.inlinePresentationIntent = .code }
+            else {
+                piece.inlinePresentationIntent = .code
+                piece.font = typography.sourceFont(isCode: true)
+                piece.backgroundColor = Color.secondary.opacity(0.12)
+            }
             value.append(piece)
             rest = rest[range.upperBound...]
             budget -= 1

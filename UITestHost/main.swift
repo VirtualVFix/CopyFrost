@@ -67,14 +67,34 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                     } catch { NSApp.terminate(nil) }
                 }
             },
+            onDelete: { [weak self] id in
+                guard options.stripCount != nil, history.ids.contains(id) else { NSApp.terminate(nil); return }
+                Task {
+                    do {
+                        guard try await history.store.delete(id: id) else { NSApp.terminate(nil); return }
+                        await self?.model?.reload()
+                    } catch { NSApp.terminate(nil) }
+                }
+            },
             onCopy: { _ in NSApp.terminate(nil) },
             urlOpener: { _ in },
             availableTransforms: TransformConfig.empty.availableTransforms()
         )
         self.model = model
-        if options.scene.includesMedia {
+        if options.loadsMedia {
             model.mediaThumbnail = { row in await history.thumbnail(for: row) }
             preview.loadMedia = { row in await history.media(for: row) }
+        }
+        // Report only a validated callback in the guest. The fixture never launches Finder or a panel.
+        model.onShowInFinder = { [weak self, weak model] id, revision in
+            guard let row = model?.rows.first(where: { $0.id == id }), row.revision == revision,
+                  row.isProxy, row.isAvailable else { NSApp.terminate(nil); return }
+            self?.panel?.setAccessibilityIdentifier("fixture.folder")
+        }
+        model.onRelinkProxy = { [weak self, weak model] id, revision in
+            guard let row = model?.rows.first(where: { $0.id == id }), row.revision == revision,
+                  row.isProxy, row.fileAvailability != .available else { NSApp.terminate(nil); return }
+            self?.panel?.setAccessibilityIdentifier("fixture.locate")
         }
         model.onMoveRow = { [weak model] id, destination, visible in
             Task {
@@ -106,6 +126,9 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             await model.reload()
             return true
         }
+        model.onRecordingSettings = { [weak self] in
+            self?.panel?.setAccessibilityIdentifier("fixture.recording-settings")
+        }
         model.listedNotices = options.notices
         model.onNoticeAction = { [weak model] _, notice in
             model?.listedNotices.removeAll { $0.id == notice.id }
@@ -113,16 +136,41 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         model.markNeverOpened()
         model.isRecordingDetected = options.recording
         model.isMaskedForRecording = options.masked
-        model.setLocked(options.locked)
+        model.setLocked(options.locked, sessionLocked: options.locked && !options.gateOnly)
         model.requestOpen()
-        if options.filtered { model.searchText = "cedar" }
+        if options.filtered { model.searchText = options.gallery ? "review" : "cedar" }
         if options.scene == .proxyHistory { model.activeFilter = .proxies }
+        if options.gallery && !options.locked && !options.masked {
+            switch options.scene {
+            case .imagePreview, .imageCompact, .imageRich: model.activeFilter = .image
+            case .codePreview: model.activeFilter = .code
+            default: break
+            }
+        }
+        let targetIndex = options.gallery || options.originalStatus != nil ? history.exampleIndex : 0
+        let target = history.ids.indices.contains(targetIndex) ? history.ids[targetIndex] : nil
+        if let target, !options.locked, !options.masked,
+           options.scene.detailedPanel || options.scene == .resize || options.scene == .expiration ||
+            (options.gallery && options.scene == .history && options.after) {
+            await model.reload()
+            model.select(target)
+        }
+        if options.gallery, options.settings.quickStripMode, options.rows == 4,
+           !options.locked, !options.masked, let last = history.ids.last {
+            await model.reload()
+            model.select(last)
+        }
         if options.scene == .peek && options.after && !options.locked && !options.masked {
             await model.reload()
             guard let fourth = model.rows.first(where: { $0.quickNumber == 4 }) else {
                 throw FixtureConfiguration.Failure.inconsistentSeed
             }
             model.clickRow(id: fourth.id)
+        } else if options.scene == .peek && options.gallery && options.spacePeek && !options.locked && !options.masked {
+            await model.reload()
+            guard let target = history.ids.first else { throw FixtureConfiguration.Failure.inconsistentSeed }
+            model.select(target)
+            model.togglePeek()
         }
 
         let window = PanelWindow(rootView: HistoryPanelView(viewModel: model, previewController: preview))
@@ -134,29 +182,18 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         panel = window
         // Reset only the synthetic host's geometry. The product defaults domain is never opened.
         if !options.scene.detailedPanel { window.resetHistorySize() }
-        layout = model.$displayMode.combineLatest(model.$settings)
-            .removeDuplicates { previous, next in
-                previous.0 == next.0 && previous.1.previewPaneEnabled == next.1.previewPaneEnabled &&
-                previous.1.quickStripRows == next.1.quickStripRows
-            }
-            .dropFirst()
-            .receive(on: RunLoop.main)
-            .sink { [weak window] mode, settings in
-                window?.configure(mode: mode, previewPaneEnabled: settings.previewPaneEnabled,
-                                  quickStripRows: settings.quickStripRows)
-            }
-        window.configure(mode: model.displayMode, previewPaneEnabled: model.settings.previewPaneEnabled,
-                         quickStripRows: model.settings.quickStripRows)
+        layout = window.observeLayout(of: model)
         if options.scene.detailedPanel {
             window.setContentSize(NSSize(width: 860, height: 630), anchoredTopLeft: false)
-            if options.scene.opensEditor && !options.masked && !options.locked, let first = history.ids.first {
+            if options.scene.opensEditor && !options.masked && !options.locked, let first = target {
                 // HistoryPanelView binds its controller on appearance, then publishes the loaded rows.
                 initialEdit = model.$rows
                     .first(where: { rows in rows.contains { $0.id == first } })
                     .receive(on: RunLoop.main)
                     .sink { [weak model] _ in
                         guard let model, !model.isPanelHidden, !model.isLocked, !model.isMaskedForRecording,
-                              model.selectedID == first else { return }
+                              model.rows.contains(where: { $0.id == first }) else { return }
+                        model.select(first)
                         model.editItem(rowID: first)
                     }
             }
@@ -165,7 +202,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         } else if options.scene == .resize && options.after {
             window.setContentSize(NSSize(width: 840, height: 620), anchoredTopLeft: false)
         }
-        NSApp.activate()
+        NSApp.activate(ignoringOtherApps: true)
         window.show()
     }
 }

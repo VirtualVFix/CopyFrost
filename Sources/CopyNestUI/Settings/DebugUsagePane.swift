@@ -21,25 +21,27 @@ struct DebugUsagePane: View {
 
     var body: some View {
         let report = usage.report(days: days)
-        Form {
-            Section {
-                Toggle("Collect usage statistics", isOn: Binding(get: { usage.enabled }, set: { usage.setEnabled($0) }))
+        SettingsPage {
+            SettingsGroup("Usage on this Mac", badge: "Debug only") {
+                SettingsSwitch("Collect usage statistics",
+                               note: usage.enabled ? "Local counts for up to 90 days. Turning this off clears them."
+                                                   : "Off by default. No usage data is collected.",
+                               isOn: Binding(get: { usage.enabled }, set: { usage.setEnabled($0) }))
                     .disabled(usage.locked && !usage.enabled)
-                Text(usage.enabled ? "Daily totals stay on this Mac for up to 90 days. Turning this off clears them." :
-                     "Off by default. No usage data is collected. Earlier history is never scanned.").preferenceNote()
-                LabeledContent("Help improve CopyNest") {
+                    .accessibilityIdentifier("telemetry.collect")
+                SettingsRow("Help improve CopyNest", note: "Debug only. Review each report before sharing.") {
                     Button("Review report…") {
                         approvedTotals = report
                         permissionRevision = usage.permissionRevision
                         reviewing = true
-                    }.disabled(report?.hasData != true)
+                    }
+                    .buttonStyle(ReviewButtonStyle(compact: true))
+                    .disabled(report?.hasData != true)
+                    .accessibilityIdentifier("telemetry.review")
                 }
-                Text("Debug only. Review each report before sharing. No background uploads.").preferenceNote()
-            } header: {
-                HStack { Text("Usage on this Mac"); DebugTag() }
             }
             if let report {
-                Section {
+                VStack(alignment: .leading, spacing: 12) {
                     HStack {
                         Picker("View", selection: $chart) {
                             ForEach(Chart.allCases, id: \.self) { Text($0.rawValue).tag($0) }
@@ -57,17 +59,23 @@ struct DebugUsagePane: View {
                     }
                     chartContent(report)
                     Button("Clear data…", role: .destructive) { clearing = true }
+                        .buttonStyle(ReviewButtonStyle(compact: true))
+                        .accessibilityIdentifier("telemetry.clear")
                 }
+                .padding(12)
+                .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
             } else {
-                Section {
-                    ContentUnavailableView(usage.locked && usage.enabled ? "Unlock to see usage" : "Telemetry is off",
-                                           systemImage: "chart.bar.xaxis")
-                        .frame(maxWidth: .infinity, minHeight: 116)
+                emptyState
+            }
+            HStack(alignment: .top, spacing: 10) {
+                Image(systemName: "checkmark.shield").foregroundStyle(.blue)
+                VStack(alignment: .leading, spacing: 7) {
+                    Text("What gets counted?").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
+                    Text("Daily totals by type and feature only. No clipboard contents, filenames, URLs, source apps, searches, transform code or identifiers. Secrets and Personal clips are excluded.").settingsNote()
+                    Text("No background sharing. A report contains only totals for the selected period.").settingsNote()
                 }
             }
-            Section("What gets counted?") {
-                Text("Daily totals by type and feature only. No clipboard contents, filenames, URLs, source apps, searches, transform code or identifiers. Secrets and Personal clips are excluded.").preferenceNote()
-            }
+            .padding(.horizontal, 6)
         }
         .onChange(of: usage.enabled) { _, enabled in if !enabled { reviewing = false } }
         .onChange(of: usage.locked) { _, locked in if locked { reviewing = false } }
@@ -88,6 +96,32 @@ struct DebugUsagePane: View {
                     Button("Done") { reviewing = false }
                 }.padding(24)
             }
+        }
+    }
+
+    private var emptyState: some View {
+        let locked = usage.locked && usage.enabled
+        return VStack(spacing: 7) {
+            Image(systemName: "chart.bar.xaxis")
+                .font(.system(size: 19)).foregroundStyle(.white)
+                .frame(width: 38, height: 38)
+                .background(.teal.gradient, in: RoundedRectangle(cornerRadius: 9))
+                .accessibilityHidden(true)
+            Text(locked ? "Unlock to see usage" : "Telemetry is off")
+                .font(.system(size: 14, weight: .semibold))
+            Text(locked ? "Local counts are hidden while locked."
+                        : "Turn it on to see copy types and which features you use. Earlier history is never scanned.")
+                .font(.system(size: 12)).foregroundStyle(.secondary)
+                .multilineTextAlignment(.center).lineSpacing(3)
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: 330)
+        }
+        .padding(.vertical, 22)
+        .frame(maxWidth: .infinity)
+        .background(.black.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
+        .overlay {
+            RoundedRectangle(cornerRadius: 11)
+                .strokeBorder(.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
         }
     }
 
@@ -170,10 +204,10 @@ private struct UsageReportSheet: View {
             }
             .frame(height: 215).background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 7))
             HStack {
-                Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
+                Button("Cancel") { dismiss() }.buttonStyle(ReviewButtonStyle()).keyboardShortcut(.cancelAction)
                 Spacer()
                 if let text, usage.allowsSharing(report, revision: revision) {
-                    ShareLink(item: text) { Text("Share once") }.buttonStyle(.borderedProminent)
+                    ShareLink(item: text) { Text("Share once") }.buttonStyle(ReviewButtonStyle(primary: true))
                 }
             }
         }

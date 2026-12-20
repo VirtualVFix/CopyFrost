@@ -40,7 +40,7 @@ struct FixtureMedia {
         let movie = Self(type: .video, name: "On the lake.mp4", uti: "public.mpeg-4",
                          bytes: try Data(contentsOf: sample("mp4")))
         let music = Self(type: .music, name: "Quiet interval.wav", uti: "com.microsoft.waveform-audio",
-                         bytes: silence())
+                         bytes: track())
         let document = Self(type: .file, name: "Lake guide.pdf", uti: PasteboardUTI.pdf, bytes: try guide())
         switch scene {
         case .videoPreview: return [movie, photo, document, music]
@@ -50,13 +50,14 @@ struct FixtureMedia {
         }
     }
 
-    private static func silence() -> Data {
+    /// A quiet eight-second synthetic tone. Nothing starts playback automatically.
+    private static func track() -> Data {
         var wav = Data("RIFF".utf8)
         func word(_ value: UInt32) {
             var value = value.littleEndian
             withUnsafeBytes(of: &value) { wav.append(contentsOf: $0) }
         }
-        let length: UInt32 = 8_000 * 2 * 12
+        let length: UInt32 = 8_000 * 2 * 8
         word(length + 36)
         wav.append(contentsOf: "WAVEfmt ".utf8)
         word(16)
@@ -66,7 +67,13 @@ struct FixtureMedia {
         word(0x0010_0002)
         wav.append(contentsOf: "data".utf8)
         word(length)
-        wav.append(Data(count: Int(length)))
+        for index in 0..<(Int(length) / 2) {
+            let time = Double(index) / 8_000
+            let tone = sin(time * 220 * 2 * .pi)
+            let envelope = 0.42 + 0.26 * cos(time * 7) + 0.22 * sin(time * 29)
+            var sample = Int16(tone * envelope * 850).littleEndian
+            withUnsafeBytes(of: &sample) { wav.append(contentsOf: $0) }
+        }
         return wav
     }
 
@@ -112,7 +119,7 @@ struct FixtureMedia {
 
 extension FixtureHistory {
     func media(for row: HistoryRow) async -> HistoryMedia? {
-        guard options.scene.includesMedia, !row.isProtected, row.isAvailable, let revision = row.revision else {
+        guard options.loadsMedia, !row.isProtected, row.isAvailable, let revision = row.revision else {
             return nil
         }
         return try? await query.mediaPreview(for: row.id, revision: revision)

@@ -209,8 +209,8 @@ final class MenuBarPopoverModelTests: XCTestCase {
         let one = height(1)
         let five = height(5)
         XCTAssertGreaterThan(five, one)
-        // The approved two-line list is 42 points per row. Extra records scroll in the same viewport.
-        XCTAssertEqual(five - one, 4 * 42, accuracy: 1)
+        // The approved two-line list is 44 points per row. Extra records scroll in the same viewport.
+        XCTAssertEqual(five - one, 4 * 44, accuracy: 1)
         XCTAssertEqual(height(15), five, accuracy: 1)
         XCTAssertEqual(height(25), five, accuracy: 1)
         XCTAssertLessThan(height(0, notice: true) - height(0), 250)
@@ -406,11 +406,24 @@ final class MenuBarPopoverModelTests: XCTestCase {
                 let content = MenuBarPopoverContent(model: model, onAction: { _ in })
                 XCTAssertEqual(content.screenshotCaptureBinding.wrappedValue, images || folders)
                 XCTAssertEqual(model.imageSettingsSummary,
-                               "Clipboard images \(images ? "on" : "off") · Folder watch \(folders ? "on" : "off")")
+                               "Clipboard \(images ? "on" : "off") · Folders \(folders ? "on" : "off")")
             }
         }
         let noFolders = MenuBarPopoverModel(screenshotAutoCaptureEnabled: true, watchedFolderCount: 0)
         XCTAssertTrue(noFolders.imageSettingsSummary.contains("no folders"))
+    }
+
+    func testLegacyMediaChoicesAreVisibleInTheMenu() {
+        let video = MenuBarPopoverModel(captureClipboardImages: false, captureVideo: true)
+        XCTAssertTrue(video.screenshotCaptureEnabled)
+        XCTAssertEqual(video.mediaCaptureLabel, "Save videos")
+        XCTAssertEqual(video.imageSettingsSummary, "Clipboard videos only · Folders off")
+        let images = MenuBarPopoverModel(captureClipboardImages: true, captureVideo: false,
+                                         watchFolderVideos: false, screenshotAutoCaptureEnabled: true,
+                                         watchedFolderCount: 1)
+        XCTAssertEqual(images.mediaCaptureLabel, "Save images")
+        XCTAssertEqual(images.imageSettingsSummary, "Clipboard images only · Folders images only")
+        XCTAssertEqual(MenuBarPopoverModel().mediaCaptureLabel, "Save images and videos")
     }
 
     // 17. Flipping the switch emits exactly one .toggleScreenshotCapture and nothing else: the

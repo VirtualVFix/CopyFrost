@@ -71,7 +71,7 @@ public func noticeActionPastTenseLabel(for action: NoticeAction) -> String {
     case .stopWatchingFolder:    return "You stopped watching"
     case .grantFolderAccess:     return "You granted access"
     case .disableFolderWatching: return "You turned off folder watching"
-    case .disableCapture:        return "You disabled capture"
+    case .disableCapture:        return "Stopped clipboard images and videos"
     case .raiseLimit:            return "You raised the limit"
     case .suppressAdvisory:      return "Muted"
     case .later:                 return "Snoozed"

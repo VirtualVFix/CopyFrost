@@ -20,8 +20,8 @@ struct RowDensityMetrics: Equatable {
         switch density {
         case .compact:
             return RowDensityMetrics(
-                verticalPadding: 5, previewFontSize: 12, previewLineLimit: 1,
-                typeSlotSize: 21, isSingleLine: true
+                verticalPadding: 8, previewFontSize: 12, previewLineLimit: 1,
+                typeSlotSize: 22, isSingleLine: true
             )
         case .comfortable:
             return RowDensityMetrics(
@@ -30,7 +30,7 @@ struct RowDensityMetrics: Equatable {
             )
         case .rich:
             return RowDensityMetrics(
-                verticalPadding: 16, previewFontSize: 15, previewLineLimit: 3,
+                verticalPadding: 13, previewFontSize: 14, previewLineLimit: 3,
                 typeSlotSize: 34, isSingleLine: false
             )
         }
@@ -49,7 +49,7 @@ struct QuickNumberBadge: View {
         Text("\(number)")
             .font(.system(size: 11, weight: .medium, design: .monospaced))
             .foregroundStyle(overMedia ? Color.white : selected ? Color.accentColor : Color.secondary)
-            .frame(width: boxed ? 17 : 15, height: boxed ? 17 : 15)
+            .frame(width: boxed ? 18 : 15, height: boxed ? 20 : 15)
             .background(overMedia ? .black.opacity(0.54) : Color.secondary.opacity(boxed ? 0.1 : 0),
                         in: RoundedRectangle(cornerRadius: 4))
             .overlay {
@@ -89,9 +89,9 @@ extension PrimaryType {
     /// bar can never drift from the chip (ui-04 done-criterion).
     var indicatorColor: Color {
         switch self {
-        case .data: return .cyan
-        case .video: return .orange
-        case .music: return .mint
+        case .data: return .teal
+        case .video: return .purple
+        case .music: return .cyan
         case .credential: return .red
         case .link: return .blue
         case .code: return .purple

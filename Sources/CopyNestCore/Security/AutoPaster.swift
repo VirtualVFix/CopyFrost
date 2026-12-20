@@ -22,6 +22,14 @@ public enum AutoPasteResult: Sendable {
     /// Auto-paste is enabled but the Accessibility permission is missing.
     case notPermitted
     case eventCreationFailed
+
+    /// Includes the successful copy fallback if the target or keystroke is unavailable.
+    public var retainsDeliveredCopy: Bool {
+        switch self {
+        case .posted, .copied, .disabled, .notPermitted, .targetUnavailable, .eventCreationFailed: true
+        case .unsupportedFormat, .writeFailed, .cancelled, .cancelledAfterWrite, .clipboardChanged: false
+        }
+    }
 }
 
 public enum AutoPaster {

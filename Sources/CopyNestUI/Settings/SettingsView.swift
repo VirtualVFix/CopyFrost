@@ -25,6 +25,18 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         return sections + [.logs]
     }()
     var availableSection: Self { self == .sync ? .general : self }
+    func sidebarFocus(previous: Self?) -> Self? {
+        previous == nil ? nil : availableSection
+    }
+
+    func adjacent(offset: Int) -> Self? {
+        guard let index = Self.allCases.firstIndex(of: availableSection),
+              Self.allCases.indices.contains(index + offset) else { return nil }
+        return Self.allCases[index + offset]
+    }
+
+    static let automaticLockNote = "The timer starts when both History and the menu are closed. The default is Never."
+
     public var id: String { rawValue }
 
     /// The @AppStorage key for the persisted sidebar selection. Exposed as one constant (and public,
@@ -51,15 +63,26 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
 
     var tint: Color {
         switch self {
-        case .general, .logs: .blue
-        case .view, .transforms: .purple
+        case .general: .blue
+        case .view: .indigo
         case .security: .red
         case .capture: .green
-        case .keyboard, .sync: .gray
-        case .permissions: .indigo
+        case .keyboard, .sync, .logs: .gray
+        case .permissions, .transforms: .purple
         #if DEBUG
         case .telemetry: .teal
         #endif
+        }
+    }
+
+    var sidebarImage: String {
+        switch self {
+        case .general: "sun.max"
+        case .capture: "clipboard"
+        case .security: "checkmark.shield"
+        case .permissions: "hand.raised"
+        case .logs: "list.bullet"
+        default: systemImage
         }
     }
 
@@ -83,26 +106,20 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
 
 public struct SettingsView: View {
     @Binding var settings: AppSettings
-    // @AppStorage, NOT @SceneStorage: the visible Settings window is a hand-built NSWindow
-    // hosting this view via NSHostingController (AppDelegate.openSettings), which has no
-    // SwiftUI scene. @SceneStorage needs a scene to back it; without one it silently drops
-    // selection writes, so the sidebar highlights a row but the detail snaps back to .general
-    // and every tab past General appears to do nothing. @AppStorage is UserDefaults-backed,
-    // works in a scene-less host, and still persists the choice across launches.
+    // The AppKit host has no SwiftUI scene. Deep links write the same defaults key.
     @AppStorage(SettingsSection.selectionDefaultsKey) private var selectedSection: SettingsSection = .general
 
-    /// ui-19: builds the Logs view model over the app's real LogStore + live notice center. Returns
-    /// nil before bootstrap (the store isn't up yet); Settings can only open after bootstrap, so in
-    /// practice it is non-nil. Defaulted so other call sites stay unchanged.
     private let makeLogsViewModel: @MainActor () -> LogsViewModel?
 
-    /// ui-13: builds the Permissions view model over the app's real permission probes. Same
-    /// nil-before-bootstrap shape as makeLogsViewModel; defaulted so other call sites stay unchanged.
     private let makePermissionsViewModel: @MainActor () -> PermissionsViewModel?
 
     private let onClearUnpinned: (@MainActor () -> Void)?
     private let onLimitChange: ((Int) -> Void)?
     private let onReset: (() -> Void)?
+    @State private var recordingAccess: Bool?
+    private let onRequestRecordingAccess: (() -> Void)?
+    private let recordingAccessGranted: @MainActor () -> Bool
+    private let onOpenHistory: (() -> Void)?
     private let onRestoreSize: (() -> Void)?
     private let onReviewTerminal: (() -> Void)?
     @Binding private var transforms: TransformConfig
@@ -116,11 +133,18 @@ public struct SettingsView: View {
                 onReviewTerminal: (() -> Void)? = nil,
                 onLimitChange: ((Int) -> Void)? = nil,
                 onReset: (() -> Void)? = nil,
-                onRestoreSize: (() -> Void)? = nil, contentBlocked: Bool = false) {
+                onRestoreSize: (() -> Void)? = nil,
+                onOpenHistory: (() -> Void)? = nil,
+                recordingAccessGranted: @escaping @MainActor () -> Bool = { ScreenRecordingDetector().isScreenRecordingGranted() },
+                onRequestRecordingAccess: (() -> Void)? = nil,
+                contentBlocked: Bool = false) {
+        self.onRequestRecordingAccess = onRequestRecordingAccess
+        self.recordingAccessGranted = recordingAccessGranted
         self.contentBlocked = contentBlocked
         self._transforms = transforms
         self.onLimitChange = onLimitChange
         self.onReset = onReset
+        self.onOpenHistory = onOpenHistory
         self.onRestoreSize = onRestoreSize
         self.onReviewTerminal = onReviewTerminal
         self._settings = settings
@@ -129,39 +153,57 @@ public struct SettingsView: View {
         self.makePermissionsViewModel = makePermissionsViewModel
     }
 
+    @Environment(\.colorScheme) private var colorScheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @FocusState private var focusedSection: SettingsSection?
+    @State private var search = SettingsSearch()
+    @State private var destination: SettingsSearch.Item?
+    @State private var matchedHeading: String?
+
     public var body: some View {
-        NavigationSplitView {
-            List(SettingsSection.allCases, selection: Binding<SettingsSection>(
-                get: { selectedSection.availableSection },
-                set: { selectedSection = $0.availableSection }
-            )) { section in
-                Label {
-                    Text(section.title).font(.system(size: 13))
-                } icon: {
-                    Image(systemName: section.systemImage)
-                        .font(.system(size: 12, weight: .medium))
-                        .frame(width: 22, height: 22)
-                        .foregroundStyle(.white)
-                        .background(section.tint.gradient, in: RoundedRectangle(cornerRadius: 5))
+        let selection = selectedSection.availableSection
+        HStack(spacing: 0) {
+            sidebar
+                .frame(width: SettingsLayout.sidebarWidth)
+                .background(.primary.opacity(0.055))
+                .overlay(alignment: .trailing) { Divider() }
+            ScrollViewReader { reader in
+                detail(for: selection)
+                    .id(selection)
+                    .font(.system(size: 12.5))
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .environment(\.settingsSearchTarget, destination)
+                    .onPreferenceChange(SettingsSearchAnchor.self) { matchedHeading = $0 }
+                    .onChange(of: matchedHeading) { _, heading in
+                        if let heading, destination?.targets(heading) == true {
+                            reader.scrollTo(heading, anchor: .top)
+                        }
+                    }
+            }
+            .opacity(search.isSearching ? 0 : 1)
+            .disabled(search.isSearching)
+            .accessibilityHidden(search.isSearching)
+            .overlay {
+                if search.isSearching {
+                    SettingsSearchResults(search: search, choose: showResult)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .background(plate)
+                        .onExitCommand(perform: cancelSearch)
                 }
-                    .tag(section)
             }
-            // Pin the sidebar to a single width (min == ideal == max). A min..max range let the
-            // split view reflow the sidebar when a detail pane (e.g. Logs, with fixed-size toolbar
-            // pickers) demanded more width, so switching tabs visibly resized the left panel. A fixed
-            // width keeps it identical for every section.
-            .navigationSplitViewColumnWidth(SettingsLayout.sidebarWidth)
-            .safeAreaInset(edge: .bottom, alignment: .leading) {
-                Text("CopyNest · Local history")
-                    .font(.system(size: 11)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 15).padding(.bottom, 14)
-            }
-        } detail: {
-            detail(for: selectedSection.availableSection)
-                .formStyle(.grouped)   // grouped-box look for every section (ux #11)
-                .navigationTitle(selectedSection.availableSection.title)
-                .font(.system(size: 13))
         }
+        .defaultFocus($focusedSection, selection)
+        .onChange(of: selection) { _, section in
+            if !search.query.isEmpty { cancelSearch() }
+            if destination?.section != section { destination = nil }
+            if let focus = section.sidebarFocus(previous: focusedSection) { focusedSection = focus }
+        }
+        .task(id: selection) { refreshRecordingAccess() }
+        .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
+            refreshRecordingAccess()
+        }
+        .background(plate)
+        .background(SettingsWindowTitle(title: selection.title))
         .frame(minWidth: SettingsLayout.windowMinWidth,
                idealWidth: SettingsLayout.windowIdealWidth,
                maxWidth: SettingsLayout.windowMaxWidth,
@@ -170,27 +212,139 @@ public struct SettingsView: View {
                maxHeight: SettingsLayout.windowMaxHeight)
     }
 
+    private var recordingRequest: (() -> Void)? {
+        guard let onRequestRecordingAccess else { return nil }
+        return {
+            onRequestRecordingAccess()
+            refreshRecordingAccess()
+        }
+    }
+
+    private func refreshRecordingAccess() {
+        guard selectedSection == .security || selectedSection == .permissions else { return }
+        recordingAccess = recordingAccessGranted()
+    }
+
+    private var plate: Color {
+        if contrast == .increased { return Color(nsColor: .windowBackgroundColor) }
+        return colorScheme == .dark
+            ? Color(red: 34/255, green: 34/255, blue: 40/255)
+            : Color(red: 244/255, green: 244/255, blue: 247/255)
+    }
+
+    private func updateSearch(_ text: String) {
+        destination = nil
+        var unavailable: Set<String> = []
+        if onReset == nil { unavailable.insert("general.reset") }
+        if onClearUnpinned == nil { unavailable.insert("security.clear") }
+        if onRestoreSize == nil { unavailable.insert("view.restore") }
+        if onOpenHistory == nil { unavailable.insert("view.open") }
+        search.update(text, excluding: unavailable)
+    }
+
+    private func cancelSearch() {
+        updateSearch("")
+        focusedSection = selectedSection.availableSection
+    }
+
+    private func showResult(_ item: SettingsSearch.Item) {
+        search.update("")
+        destination = item
+        selectedSection = item.section
+        focusedSection = item.section
+    }
+
+    private var sidebar: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            SettingsSearchBar(query: search.query, update: updateSearch, move: { search.move($0) },
+                              submit: { if let item = search.selected { showResult(item) } },
+                              cancel: cancelSearch)
+                .padding(.bottom, 5)
+            sectionButtons
+            Spacer(minLength: 0)
+            Text("CopyNest · Local history")
+                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .padding(.horizontal, 7).padding(.bottom, 5)
+        }
+        .padding(.horizontal, 10)
+        .padding(.vertical, 13)
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel("Settings sections")
+    }
+
+    private var sectionButtons: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            ForEach(SettingsSection.allCases) { section in
+                let selected = section == selectedSection.availableSection
+                Button {
+                    updateSearch("")
+                    selectedSection = section
+                    focusedSection = section
+                } label: {
+                    HStack(spacing: 9) {
+                        Image(systemName: section.sidebarImage)
+                            .font(.system(size: 12, weight: .medium))
+                            .frame(width: 22, height: 22)
+                            .foregroundStyle(.white)
+                            .background(section.tint.gradient, in: RoundedRectangle(cornerRadius: 5))
+                            .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
+                            .accessibilityHidden(true)
+                        Text(section.title).font(.system(size: 13, weight: .medium))
+                    }
+                    .padding(.horizontal, 8)
+                    .frame(maxWidth: .infinity, minHeight: 36, alignment: .leading)
+                    .foregroundStyle(selected ? Color.white : Color.primary)
+                    .background(selected ? Color.accentColor : Color.clear, in: RoundedRectangle(cornerRadius: 6))
+                    .contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .focusable()
+                .focused($focusedSection, equals: section)
+                .focusEffectDisabled()
+                .overlay {
+                    if focusedSection == section && !selected {
+                        RoundedRectangle(cornerRadius: 6)
+                            .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2)
+                            .allowsHitTesting(false)
+                    }
+                }
+                .accessibilityAddTraits(selected ? .isSelected : [])
+                .accessibilityIdentifier("settings.section." + section.id)
+            }
+        }
+        .onMoveCommand { direction in
+            guard direction == .up || direction == .down,
+                  let destination = selectedSection.adjacent(offset: direction == .up ? -1 : 1)
+            else { return }
+            selectedSection = destination
+            focusedSection = destination
+        }
+    }
+
     @MainActor @ViewBuilder
     private func detail(for section: SettingsSection) -> some View {
         switch section {
         case .general, .sync: GeneralTab(settings: $settings, onReset: onReset)
-        case .view:     ViewTab(settings: $settings, onRestoreSize: onRestoreSize)
+        case .view:     ViewTab(settings: $settings, onRestoreSize: onRestoreSize, onOpenHistory: onOpenHistory)
         case .capture:  CaptureTab(settings: $settings, onLimitChange: onLimitChange)
-        case .security: SecurityTab(settings: $settings, onClearUnpinned: onClearUnpinned)
+        case .security: SecurityTab(settings: $settings, onClearUnpinned: onClearUnpinned, recordingAccess: recordingAccess)
         case .keyboard: KeyboardTab(settings: $settings)
         case .transforms:
             if contentBlocked {
                 ContentUnavailableView("Transforms are hidden", systemImage: "lock",
                                        description: Text("Unlock CopyNest or turn off masking to review transform settings."))
             } else {
-                TransformsSettingsPane(config: $transforms, onReviewTerminal: onReviewTerminal)
+                TransformsSettingsPane(config: $transforms, onReviewTerminal: onReviewTerminal,
+                                       onOpenHistory: onOpenHistory)
+                    .formStyle(.grouped)
             }
         #if DEBUG
         case .telemetry: DebugUsagePane()
         #endif
         case .permissions:
             if let viewModel = makePermissionsViewModel() {
-                PermissionsTab(settings: $settings, viewModel: viewModel)
+                PermissionsTab(settings: $settings, viewModel: viewModel, recordingAccess: recordingAccess,
+                               onRequestRecordingAccess: recordingRequest)
             } else {
                 ContentUnavailableView("Permissions unavailable", systemImage: "checkmark.shield")
             }
@@ -207,179 +361,76 @@ public struct SettingsView: View {
     }
 }
 
-/// The view-settings controls, shared verbatim between the Settings View tab and the
-/// panel's view-options popover so the two surfaces can never drift. Both bind to the
-/// same `AppSettings`; the popover's binding routes writes through the panel view model.
-struct ViewSettingsControls: View {
-    @Binding var settings: AppSettings
-    var body: some View {
-        Section {
-            Picker("History", selection: Binding(get: { settings.pasteOnSelect }, set: { enabled in
-                var next = settings
-                next.pasteOnSelect = enabled
-                if enabled { next.peekOnClick = false }
-                settings = next
-            })) {
-                Text("Paste button").tag(false)
-                Text("Paste on click").tag(true)
-            }
-            Picker("Menu", selection: $settings.menuPasteOnSelect) {
-                Text("Paste button").tag(false)
-                Text("Paste on click").tag(true)
-            }
-        } header: {
-            Text("Row actions")
-        } footer: {
-            Text("Paste on click hides the paste button. Pins and other actions stay separate.")
-                .preferenceNote()
-        }
-        Section("History appearance") { appearance }
-        Section("Quick strip") {
-            Toggle("Open as quick strip", isOn: $settings.quickStripMode)
-            Picker("Row limit", selection: $settings.quickStripRows) {
-                Text("One row").tag(1)
-                ForEach(2...4, id: \.self) { Text("Up to \($0) rows").tag($0) }
-            }
-            Toggle("Show item icons", isOn: $settings.quickStripShowsIcons)
-            Text("Scroll horizontally with one row and vertically with multiple rows. Thumbnails keep their previews.")
-                .preferenceNote()
-        }
-    }
-
-    @ViewBuilder private var appearance: some View {
-        Picker("Row density", selection: $settings.rowDensity) {
-            Text("Compact").tag(RowDensity.compact)
-            Text("Comfortable").tag(RowDensity.comfortable)
-            Text("Rich").tag(RowDensity.rich)
-        }
-        Picker("Type indicator", selection: $settings.typeIndicator) {
-            Text("Icon chip").tag(TypeIndicator.chip)
-            Text("Color bar").tag(TypeIndicator.bar)
-            Text("None").tag(TypeIndicator.none)
-        }
-        Toggle(isOn: $settings.showImageThumbnails) {
-            Text("Image thumbnails")
-            Text("Show images, videos and PDFs at every density. Quick strip keeps its previews.")
-                .font(.caption).foregroundStyle(.secondary)
-        }.accessibilityLabel("Image thumbnails")
-        Toggle(isOn: $settings.inlineActions) {
-            Text("Inline actions")
-            Text("The pin button stays in its usual place.").font(.caption).foregroundStyle(.secondary)
-        }.accessibilityLabel("Inline actions")
-        Toggle("Preview pane", isOn: Binding(get: { settings.previewPaneEnabled }, set: { enabled in
-            var next = settings
-            next.previewPaneEnabled = enabled
-            if enabled { next.peekOnClick = false }
-            settings = next
-        }))
-        .accessibilityLabel("Preview pane")
-        .accessibilityIdentifier("view.preview-pane")
-        Toggle("Space peek", isOn: Binding(get: { settings.peekOnClick }, set: { enabled in
-            var next = settings
-            next.peekOnClick = enabled
-            if enabled { next.previewPaneEnabled = false }
-            settings = next
-        }))
-        .disabled(settings.pasteOnSelect)
-        .accessibilityLabel("Space peek")
-        .accessibilityIdentifier("view.space-peek")
-        Text(settings.pasteOnSelect ? "Choose Paste button to expand a row on click." : "Click to expand one row in place of the side pane. Space also works in list view.")
-            .preferenceNote()
-        Picker("Markdown", selection: $settings.renderMarkdown) {
-            Text("Raw").tag(false)
-            Text("Preview").tag(true)
-        }
-        .pickerStyle(.segmented)
-    }
-}
-
-private struct ViewTab: View {
-    @Binding var settings: AppSettings
-    let onRestoreSize: (() -> Void)?
-    var body: some View {
-        Form {
-            ViewSettingsControls(settings: $settings)
-            if let onRestoreSize {
-                Section("Window layout") {
-                    Button("Restore history and preview size", action: onRestoreSize)
-                }
-            }
-        }
-    }
-}
-
 private struct GeneralTab: View {
     @Binding var settings: AppSettings
     let onReset: (() -> Void)?
+    @AppStorage(SettingsSection.selectionDefaultsKey) private var selectedSection: SettingsSection = .general
+
     var body: some View {
-        Form {
-            Section {
-                Toggle("Launch CopyNest at login", isOn: $settings.launchAtLogin)
-                Toggle("Animate menu-bar icon on copy", isOn: $settings.captureAnimationEnabled)
-            }
-            Section("Animation categories") {
-                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), alignment: .leading), count: 3), alignment: .leading, spacing: 9) {
-                    ForEach(CaptureAnimationCategoryList.displayTypes, id: \.self) { type in
-                        Toggle(CaptureAnimationCategoryList.settingsLabel(for: type),
-                               isOn: categoryToggleBinding($settings.captureAnimationCategories, type))
+        SettingsPage {
+            SettingsGroup("General") {
+                SettingsSwitch("Launch CopyNest at login", isOn: $settings.launchAtLogin)
+                SettingsSwitch("Animate the menu icon on copy", isOn: $settings.captureAnimationEnabled)
+                    .accessibilityIdentifier("general.animate")
+                if CaptureAnimationCategoryList.controlsEnabled(settings) {
+                    LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 2),
+                              alignment: .leading, spacing: 4) {
+                        ForEach(CaptureAnimationCategoryList.displayTypes, id: \.self) { type in
+                            Toggle(CaptureAnimationCategoryList.settingsLabel(for: type),
+                                   isOn: categoryToggleBinding($settings.captureAnimationCategories, type))
+                                .frame(minHeight: 17)
+                                .accessibilityIdentifier("general.animation." + type.rawValue)
+                        }
                     }
+                    .toggleStyle(.checkbox)
+                    .font(.system(size: 12))
+                    .controlSize(.small)
                 }
-                .toggleStyle(.checkbox)
+                MenuAnimationHints()
             }
-            .disabled(!CaptureAnimationCategoryList.controlsEnabled(settings))
-            Section("After pasting") {
-                Toggle("Move pasted items below pins", isOn: $settings.promoteAfterPaste)
-                Text("Restart the saved expiration after each successful paste, including Secrets. Pinned items keep their positions and deadlines.").preferenceNote()
+            SettingsGroup("After pasting") {
+                SettingsSwitch("Move pasted items below pins",
+                               note: "After a successful paste, restart the saved lifetime when known, including for Secrets. Pins keep their positions and deadlines.",
+                               isOn: $settings.promoteAfterPaste)
             }
-            Section("Updates") {
-                // Opt-OUT: ticked = don't auto-pop. Binds to the INVERSE of the stored
-                // preference, the same inversion the What's New window's checkbox uses, so
-                // the two never disagree (both write settings.showUpdateNotesOnLaunch).
-                Toggle("Never show update notes again", isOn: Binding(
-                    get: { !settings.showUpdateNotesOnLaunch },
-                    set: { settings.showUpdateNotesOnLaunch = !$0 }
-                ))
-                Text("Turning this on stops the pop-up. What's New stays in the menu-bar icon, badged, until you've seen the latest notes.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-            Section("Notifications") {
-                // Suppression is never a one-way trap: this re-enables every advisory the user
-                // muted with "Don't show this again". Disabled when nothing is muted.
-                Button("Show all notifications again") {
-                    settings.suppressedNotices.removeAll()
+            SettingsGroup("Menu bar") {
+                SettingsRow("Recent items", note: "Pinned clips come first and count toward the 0–15 limit. Set 0 to hide previews. The default is 5.") {
+                    Picker("Recent items", selection: $settings.menuRecentItemCount) {
+                        ForEach(AppSettings.menuRecentItemRange, id: \.self) { Text(String($0)).tag($0) }
+                    }
+                    .labelsHidden()
+                    .accessibilityIdentifier("general.recent")
                 }
-                .disabled(settings.suppressedNotices.isEmpty)
-                Text("Re-enables advisories you dismissed with \u{201C}Don\u{2019}t show this again\u{201D}. Action-needed alerts (like a lost folder) can\u{2019}t be muted.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
             }
-            Section("Menu bar") {
-                Stepper(value: $settings.menuRecentItemCount, in: AppSettings.menuRecentItemRange) {
-                    Text("Recent items in menu: \(settings.menuRecentItemCount)")
+            SettingsGroup("When I pick an item") {
+                SettingsRadioGroup(title: "When I pick an item", selection: $settings.autoPasteEnabled,
+                                   choices: SettingsChoices.delivery)
+                SettingsRow("Clicking a row", note: "Choose Paste button or Paste on click separately for History and the menu.") {
+                    Button("Row actions…") { selectedSection = .view }
+                        .buttonStyle(ReviewButtonStyle(compact: true, width: 108))
+                        .accessibilityIdentifier("general.rowActions")
                 }
-                Text("Pins come first and count toward the 0–15 limit. Set it to 0 to hide the list.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
+            }
+            SettingsGroup("Updates and notifications") {
+                SettingsSwitch("Show update notes after an upgrade", isOn: $settings.showUpdateNotesOnLaunch)
+                SettingsRow("Muted advisories", note: settings.suppressedNotices.isEmpty
+                            ? "None. Permission and key warnings cannot be muted."
+                            : "Show all previously dismissed advisories again.") {
+                    Button("Show again") { settings.suppressedNotices.removeAll() }
+                        .buttonStyle(ReviewButtonStyle(compact: true))
+                        .disabled(settings.suppressedNotices.isEmpty)
+                        .accessibilityIdentifier("general.unmute")
+                }
             }
             if let onReset {
-                Section("Reset") {
-                    Button("Reset All Settings…", action: onReset)
-                    Text("Review the changes before restoring defaults. History and pins are kept.").preferenceNote()
-                }
-            }
-            Section("When I pick an item") {
-                Picker("", selection: $settings.autoPasteEnabled) {
-                    Text("Auto-paste into the active app").tag(true)
-                    Text("Copy to clipboard, I'll press ⌘V").tag(false)
-                }
-                .pickerStyle(.radioGroup)
-                // ui-13 moved the Accessibility GRANT status to Settings ▸ Permissions (single home,
-                // no drift). General keeps only the auto-paste PREFERENCE + a pointer to it.
-                if settings.autoPasteEnabled {
-                    Text("Auto-paste needs Accessibility. See Settings ▸ Permissions for its status.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
+                SettingsGroup("Reset") {
+                    SettingsRow("Restore all preferences", note: "Review the changes first. Keep history, pins and saved transforms.") {
+                        Button(role: .destructive, action: onReset) {
+                            Text("Reset All Settings…").foregroundStyle(.red)
+                        }
+                        .buttonStyle(ReviewButtonStyle(compact: true, width: 130))
+                        .accessibilityIdentifier("general.reset")
+                    }
                 }
             }
         }
@@ -391,85 +442,84 @@ private struct GeneralTab: View {
 struct CaptureTab: View {
     @Binding var settings: AppSettings
     var onLimitChange: ((Int) -> Void)?
+
+    var proxySection: ProxyCaptureSection {
+        ProxyCaptureSection(settings: $settings)
+    }
+
     var body: some View {
-        Form {
+        SettingsPage {
             HistoryLimitSection(saved: settings.maxItems) { value in
                 if let onLimitChange { onLimitChange(value) } else { settings.maxItems = value }
             }
-            ProxyCaptureSection(settings: $settings)
-            Section("Maximum image size") {
-                Picker("", selection: $settings.maxImageBytes) {
-                    Text("5 MB").tag(5 * 1024 * 1024)
-                    Text("10 MB").tag(10 * 1024 * 1024)
-                    Text("25 MB").tag(25 * 1024 * 1024)
-                    Text("50 MB").tag(50 * 1024 * 1024)
-                }
-                .pickerStyle(.menu)
-                Text("Larger images are skipped.")
-                    .foregroundStyle(.secondary).font(.callout)
+            proxySection
+            SettingsGroup("Capture limits", note: "CopyNest can keep a supported format that fits when a sibling is oversized.") {
+                sizePicker("Maximum image size", sizes: [5, 10, 25, 50], selection: $settings.maxImageBytes)
+                sizePicker("Maximum text size", sizes: [2, 4, 8, 16], selection: $settings.maxInlineTextBytes)
+                SettingsSwitch("Capture file references", isOn: $settings.captureFiles)
             }
-            // fix-19's MEDIUM finding: the oversized-text notice's "Raise limit" action opens
-            // Settings ▸ Capture, so this control has to exist for that action to land anywhere.
-            // Tiers mirror the image picker (one below default, two above): default is 4 MB.
-            Section("Maximum text size") {
-                Picker("", selection: $settings.maxInlineTextBytes) {
-                    Text("2 MB").tag(2 * 1024 * 1024)
-                    Text("4 MB").tag(4 * 1024 * 1024)
-                    Text("8 MB").tag(8 * 1024 * 1024)
-                    Text("16 MB").tag(16 * 1024 * 1024)
-                }
-                .pickerStyle(.menu)
-                Text("Larger copies (text, HTML, RTF) are skipped.")
-                    .foregroundStyle(.secondary).font(.callout)
-            }
-            Section("Screenshots") {
-                Toggle("Capture screenshots & images copied to the clipboard", isOn: $settings.captureClipboardImages)
-                Text("Clipboard screenshots (⌘⇧⌃3 / ⌘⇧⌃4) and any copied image. Turn off to skip images entirely. Independent of the folder option below.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                Toggle("Auto-capture screenshots saved to disk", isOn: $settings.screenshotAutoCaptureEnabled)
-                if settings.screenshotAutoCaptureEnabled {
-                    if settings.watchedFolders.isEmpty {
-                        Text("No folders watched yet. Add one below.")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
+            SettingsGroup("Images and video") {
+                SettingsSwitch(settings.clipboardMediaTitle, note: settings.clipboardMediaNote,
+                               isOn: $settings.captureClipboardMedia)
+                    .accessibilityIdentifier("capture.visualMedia")
+                if settings.captureVideo != settings.captureClipboardImages {
+                    SettingsRow(settings.captureVideo ? "Videos only" : "Images only",
+                                note: "Your earlier clipboard choice is still active.") {
+                        Button("Enable both") { settings.captureClipboardMedia = true }
+                            .buttonStyle(ReviewButtonStyle(compact: true, width: 102))
+                            .accessibilityIdentifier("capture.enableBoth")
                     }
-                    WatchedFoldersList(folders: $settings.watchedFolders)
                 }
-            }
-
-            Section("Image text") {
-                Toggle("Make image text searchable (OCR)", isOn: $settings.ocrImageText)
-                Text("Recognizes text inside newly captured images, on this Mac only, so search can find them. Applies to new captures; text that looks like a credential is discarded.")
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-            }
-
-            Section("Never capture from these apps") {
-                if settings.deniedBundleIDs.isEmpty {
-                    Text("No apps ignored yet. Add one to stop capturing anything copied from it. Password managers are usually added here.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                } else {
-                    ForEach(Array(settings.deniedBundleIDs).sorted(), id: \.self) { bundle in
-                        HStack {
-                            Image(systemName: "nosign").foregroundStyle(.orange)
-                            Text(Self.appDisplayName(forBundleID: bundle))
-                            Spacer()
-                            Button {
-                                settings.deniedBundleIDs.remove(bundle)
-                            } label: { Image(systemName: "minus.circle") }
-                                .buttonStyle(.borderless)
-                                .accessibilityLabel("Stop ignoring \(Self.appDisplayName(forBundleID: bundle))")
+                SettingsSwitch(settings.folderMediaTitle,
+                               note: "Watch only folders you choose. New or changed files go to History. Existing files are skipped.",
+                               isOn: $settings.watchMediaFolders)
+                    .accessibilityIdentifier("capture.watch")
+                if settings.watchMediaFolders {
+                    if !settings.watchFolderVideos {
+                        SettingsRow("Watching for images only", note: "Your earlier folder choice is still active.") {
+                            Button("Include videos") { settings.watchFolderVideos = true }
+                                .buttonStyle(ReviewButtonStyle(compact: true, width: 112))
+                                .accessibilityIdentifier("capture.includeVideos")
                         }
                     }
+                    VStack(alignment: .leading, spacing: 6) {
+                        if settings.watchedFolders.isEmpty { Text("No folders selected").settingsNote() }
+                        WatchedFoldersList(folders: $settings.watchedFolders)
+                    }
                 }
-                Button {
-                    addDeniedApp()
-                } label: {
-                    Label("Add app…", systemImage: "plus")
+                SettingsSwitch("Search text in new images", note: "Recognize text on this Mac with OCR. Text that looks like a credential is discarded.",
+                               isOn: $settings.ocrImageText)
+            }
+            SettingsGroup("Audio") {
+                SettingsSwitch("Save copied audio", note: "Preview music on this Mac without autoplay.", isOn: $settings.captureAudio)
+                    .accessibilityIdentifier("capture.audio")
+            }
+            SettingsGroup("Never capture from these apps", note: "A background app may not identify itself. Exclude sensitive apps and pause when needed.") {
+                ForEach(settings.deniedBundleIDs.sorted(), id: \.self) { bundle in
+                    let name = Self.appDisplayName(forBundleID: bundle)
+                    HStack {
+                        Image(systemName: "nosign").foregroundStyle(.orange)
+                        Text(name)
+                        Spacer()
+                        Button { settings.deniedBundleIDs.remove(bundle) } label: { Image(systemName: "minus.circle") }
+                            .buttonStyle(ReviewIconStyle())
+                            .accessibilityLabel("Stop ignoring " + name)
+                    }
+                }
+                SettingsRow("Ignored apps · \(settings.deniedBundleIDs.count)") {
+                    Button(action: addDeniedApp) { Label("Add app…", systemImage: "plus") }
+                        .buttonStyle(ReviewButtonStyle(compact: true))
+                        .accessibilityIdentifier("capture.add-app")
                 }
             }
+        }
+    }
+
+    private func sizePicker(_ title: String, sizes: [Int], selection: Binding<Int>) -> some View {
+        SettingsRow(title) {
+            Picker(title, selection: selection) {
+                ForEach(sizes, id: \.self) { Text("\($0) MB").tag($0 * 1024 * 1024) }
+            }.labelsHidden()
         }
     }
 
@@ -506,73 +556,84 @@ struct CaptureTab: View {
 private struct SecurityTab: View {
     @Binding var settings: AppSettings
     let onClearUnpinned: (@MainActor () -> Void)?
+    let recordingAccess: Bool?
+    @AppStorage(SettingsSection.selectionDefaultsKey) private var selectedSection: SettingsSection = .general
+
     var body: some View {
-        Form {
-            Section {
-                Picker("Auto-lock after", selection: $settings.idleLockSeconds) {
-                    Text("1 minute").tag(60)
-                    Text("5 minutes").tag(300)
-                    Text("15 minutes").tag(900)
-                    Text("Never").tag(0)
+        SettingsPage {
+            recording
+            SettingsGroup("Lock and authentication", note: "Changing to a less protective setting requires fresh macOS authentication.") {
+                SettingsSwitch("Require authentication to open history", isOn: $settings.requireTouchIDOnOpen)
+                SettingsSwitch("Require authentication for protected items", isOn: $settings.requireTouchIDForCredentials)
+                    .accessibilityIdentifier("security.authenticate")
+                SettingsRow("Auto-lock after", note: SettingsSection.automaticLockNote) {
+                    Picker("Auto-lock after", selection: $settings.idleLockSeconds) {
+                        Text("1 minute").tag(60)
+                        Text("5 minutes").tag(300)
+                        Text("15 minutes").tag(900)
+                        Text("Never").tag(0)
+                    }.labelsHidden()
                 }
-                Toggle("Require Touch ID to open the panel", isOn: $settings.requireTouchIDOnOpen)
-                Toggle("Authenticate to reveal Secrets", isOn: $settings.requireTouchIDForCredentials)
-                Toggle("Lock when the screen locks", isOn: $settings.lockOnScreenLock)
-                Picker("Ask to reveal Secrets", selection: $settings.credentialRevealPolicy) {
-                    Text("Once until lock").tag(CredentialRevealPolicy.onceUntilLock)
-                    Text("Every reveal").tag(CredentialRevealPolicy.everyTime)
-                }.disabled(!settings.requireTouchIDForCredentials)
+                SettingsSwitch("Lock CopyNest when the screen locks", note: "Works even when Auto-lock after is set to Never.",
+                               isOn: $settings.lockOnScreenLock)
             }
-            Section("Screen recording") {
-                Picker("Protection", selection: $settings.recordingMode) {
-                    Text("Exclude from recordings").tag(RecordingMode.exclude)
-                    Text("Manual masking").tag(RecordingMode.manualMask)
-                    Text("Exclude and mask on detection").tag(RecordingMode.excludeAndMask)
-                }.pickerStyle(.radioGroup)
-                if settings.recordingMode == .manualMask {
-                    Toggle("Mask records", isOn: $settings.maskRecords)
-                    Text("Mask every item even without detection. Use the eye to reveal one at a time. The switch is also in the menu.").preferenceNote()
-                } else {
-                    Text("CopyNest asks compatible recorders to omit its windows. Recording detection and exclusion can miss some apps and external cameras.").preferenceNote()
-                }
+            SettingsGroup("Reveal secrets", note: settings.requireTouchIDForCredentials
+                          ? "Only the item you choose is shown. Paste and delete checks stay separate."
+                          : "Turn on authentication for protected items to use these options.") {
+                SettingsRadioGroup(title: "Reveal secrets", selection: $settings.credentialRevealPolicy,
+                                   choices: SettingsChoices.reveal)
             }
-            // feature-17: conservative-by-default disclosures (CLAUDE.md §6). The style picker's
-            // rows render STATIC sample previews built from a hard-coded literal, never a real
-            // clip -- see `SecretMaskSampleText`.
-            Section("Secret display") {
-                Text("Partial styles can save encrypted fragments of secrets and show some characters without unlocking each item. Choosing Hide all conceals those characters and starts removing saved fragments.")
-                    .fixedSize(horizontal: false, vertical: true)
-                    .font(.callout).foregroundStyle(.secondary)
-                Picker("Secret mask style", selection: $settings.secretMaskStyle) {
-                    ForEach(SecretMaskStyle.allCases, id: \.self) { style in
-                        Text(style.displayLabel).tag(style)
-                    }
-                }
-                VStack(alignment: .leading, spacing: 4) {
-                    ForEach(SecretMaskStyle.allCases, id: \.self) { style in
-                        HStack(spacing: 8) {
-                            Text(style.displayLabel)
-                                .foregroundStyle(.secondary)
-                                .frame(width: 90, alignment: .leading)
-                            SecretMaskSampleText(style: style)
+            .disabled(!settings.requireTouchIDForCredentials)
+            SettingsGroup("Protected items", note: "Partial masks store encrypted fragments and may show characters before reveal. Hide all starts removing those fragments. Recording masking hides the entire value.") {
+                SettingsRow("Mask style") {
+                    Picker("Secret mask style", selection: $settings.secretMaskStyle) {
+                        ForEach(SecretMaskStyle.allCases, id: \.self) { style in
+                            Text(style.displayLabel).tag(style)
                         }
-                    }
+                    }.labelsHidden()
                 }
-                .font(.system(size: 11))
+                SettingsRow("Example") { SecretMaskSampleText(style: settings.secretMaskStyle) }
             }
             if let onClearUnpinned {
-                Section("History") {
-                    Button("Clear unpinned history…", role: .destructive, action: onClearUnpinned)
-                    Text("Clears unpinned items across all filters. Pinned items and the system clipboard stay unchanged.")
-                        .font(.callout).foregroundStyle(.secondary)
+                SettingsGroup("History") {
+                    SettingsRow("Remove unpinned records", note: "Review the count across every filter. Pins and the system clipboard stay unchanged.") {
+                        Button("Clear unpinned history…", role: .destructive, action: onClearUnpinned)
+                            .buttonStyle(ReviewButtonStyle(compact: true))
+                            .accessibilityIdentifier("security.clear-unpinned")
+                    }
                 }
             }
-            Section("Expiration by type") {
+            SettingsGroup("Expiration by type", note: expirationNote, compact: true) {
                 ForEach(CaptureAnimationCategoryList.displayTypes, id: \.self) { type in
                     CategoryTTLRow(label: CaptureAnimationCategoryList.settingsLabel(for: type),
-                                   binding: ttlBinding(for: type))
+                                   binding: ttlBinding(for: type), identifier: "security.expiration." + type.rawValue)
                 }
-                Text("Pins do not expire. Changes affect new items only. Secrets start at 10 minutes.").preferenceNote()
+            }
+        }
+    }
+
+    private var expirationNote: String {
+        "Pinned items don’t expire. Never disables expiration for the selected type. New secrets default to 10 minutes. " +
+            "Changes apply to new items." +
+            (settings.promoteAfterPaste ? " Pasting renews a saved lifetime when it’s known." : "")
+    }
+
+    private var recording: some View {
+        SettingsGroup("Screen recording", note: "A recorder may still capture CopyNest. Check its preview. A camera sees everything you reveal.") {
+            SettingsRadioGroup(title: "Screen recording", selection: $settings.recordingMode,
+                               choices: SettingsChoices.recording)
+            if settings.recordingMode == .manualMask {
+                SettingsSwitch("Mask records", note: "Use the eye to reveal one item at a time.", isOn: $settings.maskRecords)
+                    .accessibilityIdentifier("security.mask")
+            }
+            SettingsRow("Recording detection", note: "A warning appears in the menu and history when a recording is detected. Detection never locks the app or pauses capture.") {
+                if recordingAccess == true {
+                    SettingsBadge(text: "Available", color: .green)
+                } else {
+                    Button("Review access") { selectedSection = .permissions }
+                        .buttonStyle(.link)
+                        .accessibilityIdentifier("security.review-access")
+                }
             }
         }
     }
@@ -596,16 +657,9 @@ private extension SecretMaskStyle {
     }
 }
 
-/// feature-17: one style's STATIC sample rendering for the Secret display picker. Built from a
-/// hard-coded literal (`sampleLiteral`), NEVER a real clip -- the settings screen must not
-/// decrypt or display any actual clipboard content (CLAUDE.md §6). Reuses the exact same pure
-/// `SecretMaskPolicy.storedFragments` -> `renderFragments` -> `secretMaskSpec` pipeline the real
-/// capture-to-render path uses, so the preview can never drift from what the user will actually
-/// see.
+/// Run the production mask renderer on a fixed sample without reading any clips.
 private struct SecretMaskSampleText: View {
     let style: SecretMaskStyle
-    /// 16 digits: Decision 3's own worked example (hideAll = 16 bullets, tail = 13+3, head =
-    /// 4+12, ends = 4+8+4), so this literal's sample matches the plan's documented lengths.
     static let sampleLiteral = "1234567890123456"
 
     var body: some View {
@@ -621,18 +675,21 @@ private struct SecretMaskSampleText: View {
 private struct KeyboardTab: View {
     @Binding var settings: AppSettings
     var body: some View {
-        Form {
-            Section("Global shortcuts") {
-                HStack {
-                    Text("Open history panel").frame(width: SettingsLayout.shortcutLabelColumnWidth, alignment: .leading)
+        SettingsPage {
+            SettingsGroup("Global shortcuts", note: "Select a keycap and press your preferred combination.") {
+                SettingsRow("Open history") {
                     KeyboardShortcuts.Recorder(for: .showHistory)
-                }
-                HStack {
-                    Text("Lock now (panic)").frame(width: SettingsLayout.shortcutLabelColumnWidth, alignment: .leading)
+                        .accessibilityLabel("Open history")
+                        .accessibilityIdentifier("keyboard.showHistory")
+                }.frame(minHeight: 27)
+                SettingsRow("Lock now") {
                     KeyboardShortcuts.Recorder(for: .panicLock)
-                }
+                        .accessibilityLabel("Lock now")
+                        .accessibilityIdentifier("keyboard.panicLock")
+                }.frame(minHeight: 27)
             }
-            LocalShortcutSettings(preferences: $settings.shortcuts)
+            LocalShortcutSettings(preferences: $settings.shortcuts,
+                                  peekEnabled: settings.peekOnClick && !settings.previewPaneEnabled && !settings.pasteOnSelect)
         }
     }
 }

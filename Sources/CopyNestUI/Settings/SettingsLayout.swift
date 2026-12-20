@@ -22,7 +22,7 @@ public enum SettingsLayout {
     public static let windowMaxHeight: CGFloat = 700
 
     /// Fixed sidebar column width (min == ideal == max), so switching tabs never reflows the sidebar.
-    public static let sidebarWidth: CGFloat = 190
+    public static let sidebarWidth: CGFloat = 172
 
     /// Leading label-column widths that align a section's rows. Two values because the columns hold
     /// different content: category names in the TTL list, shortcut names in the Keyboard tab.

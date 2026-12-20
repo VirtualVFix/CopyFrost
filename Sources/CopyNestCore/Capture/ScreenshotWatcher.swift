@@ -11,6 +11,7 @@ import os
 
 public actor ScreenshotWatcher {
     public static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tiff", "tif", "gif"]
+    private static let videoExtensions: Set<String> = ["mov", "qt", "mp4", "m4v", "mpeg", "mpg"]
 
     /// Folder-access diagnostics: why a folder's notice was posted or resolved. Metadata only
     /// (a folder UUID + a fixed reason string), never a path or content. Pairs with the
@@ -67,14 +68,22 @@ public actor ScreenshotWatcher {
         self.onNotice = onNotice
         self.onResolveNotice = onResolveNotice
         self.appLog = appLog
-        let baseline = Self.listImages(at: directURL) ?? [:]
+        let baseline = Self.listMedia(at: directURL, includeVideos: settings.allowsWatchedVideos) ?? [:]
         let state = FolderState(folder: folder, url: directURL, securityScoped: false, lastSeen: baseline, stream: nil)
         self.folderStates = [folder.id: state]
     }
 
     public func updateSettings(_ settings: AppSettings) async {
         let wasEnabled = self.settings.screenshotAutoCaptureEnabled
+        let videoChanged = self.settings.allowsWatchedVideos != settings.allowsWatchedVideos
         self.settings = settings
+        // An existing grant can gain video access without restarting its stream.
+        if videoChanged, settings.screenshotAutoCaptureEnabled, !isPaused {
+            for (id, state) in folderStates where !state.securityScoped || settings.watchedFolders.contains(state.folder) {
+                folderStates[id]?.invalidatePending()
+                _ = refresh(id)
+            }
+        }
         if !wasEnabled, settings.screenshotAutoCaptureEnabled {
             await start()
         } else if wasEnabled, !settings.screenshotAutoCaptureEnabled {
@@ -115,7 +124,7 @@ public actor ScreenshotWatcher {
     private func refresh(_ id: UUID) -> [String: FileStamp]? {
         guard var state = folderStates[id] else { return nil }
         guard let directory = state.directory, FileIdentity.directory(at: state.url) == directory,
-              let listing = Self.listImages(at: state.url) else {
+              let listing = Self.listMedia(at: state.url, includeVideos: settings.allowsWatchedVideos) else {
             state.invalidatePending()
             folderStates[id] = state
             postAccessLost(state.folder, reason: "listing-failed")
@@ -181,7 +190,8 @@ public actor ScreenshotWatcher {
         // (wrongly) re-post an access-lost notice the user just cleared. Listing is also exactly
         // what the relay needs, and matches FolderAccess.isAccessible so grant-verify and the
         // watcher never disagree about the same bookmark.
-        guard let baseline = Self.listImages(at: url), FileIdentity.directory(at: url) != nil else {
+        guard let baseline = Self.listMedia(at: url, includeVideos: settings.allowsWatchedVideos),
+              FileIdentity.directory(at: url) != nil else {
             url.stopAccessingSecurityScopedResource()
             postAccessLost(folder, reason: "not-listable")
             return
@@ -234,26 +244,49 @@ public actor ScreenshotWatcher {
         guard !isPaused, let epoch = coordinator.activeEpoch,
               let listing = refresh(folderID), var state = folderStates[folderID] else { return }
         let generation = state.generation
-        let paths = listing.keys.filter {
-            state.lastSeen[$0] != listing[$0] && !state.pending.contains($0)
+        // A directory notification often arrives just once, when a movie file is
+        // created. Keep observing changing revisions under the original consent.
+        // Sample all pending paths together so a long recording cannot delay an image.
+        var probes: [String: PendingFile] = [:]
+        for (path, stamp) in listing where state.lastSeen[path] != stamp && !state.pending.contains(path) {
+            probes[path] = PendingFile(stamp: stamp)
         }
-        state.pending.formUnion(paths)
+        guard !probes.isEmpty else { return }
+        state.pending.formUnion(probes.keys)
         folderStates[folderID] = state
-        for path in paths {
-            guard isActive(folderID, generation) else { return }
-            let url = URL(fileURLWithPath: path)
-            let stamp = await Self.stableFile(at: url) { [stabilizationWait, coordinator] in
-                try await stabilizationWait()
-                guard coordinator.isCurrent(epoch), await self.isActive(folderID, generation) else {
-                    throw CancellationError()
+        defer {
+            if isActive(folderID, generation) { folderStates[folderID]?.pending.subtract(probes.keys) }
+        }
+
+        while !probes.isEmpty {
+            do { try await stabilizationWait() } catch { return }
+            for path in Array(probes.keys) {
+                guard !Task.isCancelled, coordinator.isCurrent(epoch), isActive(folderID, generation),
+                      let directory = state.directory, FileIdentity.directory(at: state.url) == directory else { return }
+                let url = URL(fileURLWithPath: path)
+                let video = Self.videoExtensions.contains(url.pathExtension.lowercased())
+                if let stamp = FileStamp.read(path), var probe = probes[path] {
+                    guard probe.isSettled(at: stamp, video: video) else {
+                        probes[path] = probe
+                        continue
+                    }
+                    if stamp.size > 0 {
+                        let delivered = await ingest(fileURL: url, folder: state.folder,
+                                                     generation: generation, stamp: stamp, epoch: epoch)
+                        guard !Task.isCancelled, coordinator.isCurrent(epoch), isActive(folderID, generation),
+                              FileIdentity.directory(at: state.url) == directory else { return }
+                        if delivered { folderStates[folderID]?.lastSeen[path] = stamp }
+                        // A directory event may have arrived while this path was still pending.
+                        // Don't lose a replacement that raced the read or store transaction.
+                        if let newer = FileStamp.read(path), newer != stamp {
+                            probes[path] = PendingFile(stamp: newer)
+                            continue
+                        }
+                    }
                 }
+                folderStates[folderID]?.pending.remove(path)
+                probes.removeValue(forKey: path)
             }
-            guard isActive(folderID, generation) else { return }
-            if let stamp, await ingest(fileURL: url, folder: state.folder, generation: generation, stamp: stamp, epoch: epoch),
-               isActive(folderID, generation) {
-                folderStates[folderID]?.lastSeen[path] = stamp
-            }
-            if isActive(folderID, generation) { folderStates[folderID]?.pending.remove(path) }
         }
     }
 
@@ -273,41 +306,54 @@ public actor ScreenshotWatcher {
         size <= maxImageBytes
     }
 
-    private static func stableFile(
-        at url: URL, wait: @Sendable () async throws -> Void
-    ) async -> FileStamp? {
-        guard var previous = FileStamp.read(url.path) else { return nil }
-        for _ in 0..<8 {
-            do { try await wait() } catch { return nil }
-            guard !Task.isCancelled, let next = FileStamp.read(url.path) else { return nil }
-            if next.size > 0, previous == next { return next }
-            previous = next
+    private struct PendingFile {
+        var stamp: FileStamp
+        var unchanged = 0
+
+        mutating func isSettled(at next: FileStamp, video: Bool) -> Bool {
+            unchanged = stamp == next ? unchanged + 1 : 0
+            stamp = next
+            // A zero-byte placeholder has no media. Give it the existing grace
+            // period. A growing file restarts the quiet interval on each write.
+            if next.size == 0 { return unchanged >= 8 }
+            return unchanged >= (video ? 4 : 1)
         }
-        return nil
     }
 
     static func awaitStableSize(at url: URL) async -> Bool {
-        await stableFile(at: url, wait: { try await Task.sleep(for: .milliseconds(250)) }) != nil
+        guard let stamp = FileStamp.read(url.path) else { return false }
+        var pending = PendingFile(stamp: stamp)
+        let video = videoExtensions.contains(url.pathExtension.lowercased())
+        while !Task.isCancelled {
+            do { try await Task.sleep(for: .milliseconds(250)) } catch { return false }
+            guard let next = FileStamp.read(url.path) else { return false }
+            if pending.isSettled(at: next, video: video) { return next.size > 0 }
+        }
+        return false
     }
 
     private func ingest(
         fileURL: URL, folder: WatchedFolder, generation: UUID, stamp: FileStamp, epoch: UUID
     ) async -> Bool {
         guard isActive(folder.id, generation), coordinator.isCurrent(epoch) else { return false }
-        let (sourceBundleID, sourceAppName) = await attribution(for: fileURL, folder: folder)
+        let isVideo = Self.videoExtensions.contains(fileURL.pathExtension.lowercased())
+        let (sourceBundleID, sourceAppName) = await attribution(for: fileURL, isVideo: isVideo)
         guard isActive(folder.id, generation), coordinator.isCurrent(epoch),
               refresh(folder.id)?[fileURL.path] == stamp, let state = folderStates[folder.id],
               state.generation == generation, let directory = state.directory else { return false }
 
-        let decision = await coordinator.watchedImageAdmission(source: sourceBundleID, size: stamp.size, epoch: epoch)
+        let decision = await coordinator.watchedMediaAdmission(
+            source: sourceBundleID, size: stamp.size, isVideo: isVideo, epoch: epoch
+        )
         guard isActive(folder.id, generation), coordinator.isCurrent(epoch) else { return false }
         let limit: Int
         switch decision {
         case .skip: return true
         case .retry: return false
-        case .proxy:
+        case .reference:
             guard FileIdentity.directory(at: state.url) == directory,
                   let (revision, availability) = try? FileResolver.inspect(fileURL), availability == .available,
+                  FileIdentity.directory(at: state.url) == directory,
                   FileStamp.read(fileURL.path) == stamp, revision.inode == stamp.identity.inode,
                   revision.size == stamp.size, revision.modified == stamp.seconds,
                   revision.modifiedNanos == stamp.nanoseconds else { return false }
@@ -319,7 +365,7 @@ public actor ScreenshotWatcher {
         case .inline(let budget): limit = budget
         }
         guard Self.shouldReadBytes(forAttributeSize: stamp.size, maxImageBytes: limit) else {
-            onNotice?(.oversizedImage(limitBytes: limit, sourceApp: "Screenshot watcher"))
+            onNotice?(.oversizedWatchedImage(limitBytes: limit))
             return true
         }
 
@@ -353,7 +399,7 @@ public actor ScreenshotWatcher {
     ) async -> Bool {
         guard isActive(folder.id, generation), coordinator.isCurrent(epoch) else { return false }
         let snapshot = InMemoryPasteboardSnapshot(changeCount: nextChangeCount(), payload: payload)
-        appLog?.info("folder-access", "Detected a new screenshot")
+        appLog?.info("folder-access", "Detected new media in a watched folder")
         let delivery = Task { [coordinator] in
             let outcome = await coordinator.process(
                 snapshot: snapshot, sourceBundleID: sourceBundleID, sourceAppName: sourceAppName,
@@ -373,12 +419,13 @@ public actor ScreenshotWatcher {
         return processed
     }
 
-    private func attribution(for fileURL: URL, folder: WatchedFolder) async -> (String?, String?) {
+    private func attribution(for fileURL: URL, isVideo: Bool) async -> (String?, String?) {
+        let fallback = isVideo ? "Folder watcher" : "Screenshot watcher"
         if let bundle = Self.extendedAttribute(name: "com.apple.metadata:kMDItemCFBundleIdentifier", at: fileURL) {
             let resolved = await Self.appName(forBundleID: bundle)
-            return (bundle, resolved ?? "Screenshot watcher")
+            return (bundle, resolved ?? fallback)
         }
-        return ("file.watcher", "Screenshot watcher")
+        return ("file.watcher", fallback)
     }
 
     /// Launch Services lookup. Returns the localized app name (e.g. `Slack`) for a known
@@ -397,13 +444,16 @@ public actor ScreenshotWatcher {
         return monotonicChangeCount
     }
 
-    private static func listImages(at url: URL) -> [String: FileStamp]? {
+    private static func listMedia(at url: URL, includeVideos: Bool) -> [String: FileStamp]? {
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: url.path) else { return nil }
         var result: [String: FileStamp] = [:]
         for name in entries where !name.hasPrefix(".") {
-            guard imageExtensions.contains((name as NSString).pathExtension.lowercased()) else { continue }
-            let path = url.appendingPathComponent(name).path
-            result[path] = FileStamp.read(path)
+            let ext = (name as NSString).pathExtension.lowercased()
+            let image = imageExtensions.contains(ext)
+            guard image || (includeVideos && videoExtensions.contains(ext)) else { continue }
+            let file = url.appendingPathComponent(name, isDirectory: false)
+            guard image || PasteboardUTI.fileType(for: file) == .video else { continue }
+            result[file.path] = FileStamp.read(file.path)
         }
         return result
     }

@@ -8,15 +8,37 @@ import SwiftUI
 import AppKit
 import CopyNestCore
 
-/// The inline-action cluster's fixed content, one entry per rendered button. `reveal` and
-/// `moveToSecure` are mutually exclusive (fix-09 #2): a row emits exactly one of them, always
-/// in the leading slot, so the control never jumps position as a row's secret shape changes.
+enum HistorySelection {
+    static let accent = Color(.sRGB, red: 10/255, green: 132/255, blue: 1)
+    static let background = Color(nsColor: NSColor(name: nil) { appearance in
+        if appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua {
+            return NSColor(srgbRed: 10/255, green: 132/255, blue: 1, alpha: 0.208)
+        }
+        return NSColor(srgbRed: 1/255, green: 127/255, blue: 1, alpha: 32/255)
+    })
+}
+
 enum InlineRowAction: Equatable {
+    case transform, edit, location
     case reveal(revealed: Bool)
     case moveToSecure
     case paste
     case pin(pinned: Bool)
-    case delete
+    case delete, more
+
+    var button: RowButton {
+        switch self {
+        case .transform: .transform
+        case .edit: .edit
+        case .location: .location
+        case .reveal: .reveal
+        case .moveToSecure: .moveToSecrets
+        case .paste: .paste
+        case .pin: .pin
+        case .delete: .delete
+        case .more: .more
+        }
+    }
 }
 
 func clipAccessibilityLabel(_ row: HistoryRow, masked: Bool, number: Int? = nil) -> String {
@@ -41,14 +63,26 @@ func clipAccessibilityLabel(_ row: HistoryRow, masked: Bool, number: Int? = nil)
     return parts.joined(separator: ", ")
 }
 
+struct ClipTransformOption: Identifiable, Equatable, Sendable {
+    let id: TransformID
+    let label: String
+
+    init(_ transform: Transform) {
+        id = transform.id
+        label = transform.displayTitle
+    }
+}
+
 struct HistoryRowView: View {
     let row: HistoryRow
     let isSelected: Bool
     let isMasked: Bool
     var density: RowDensity = .comfortable
+    var typography = ContentTypography(.default)
     var typeIndicator: TypeIndicator = .chip
     var quickNumber: Int? = nil
     var inlineActions = false
+    var rowButtons = RowButtonPreferences.history
     var revealedText: String? = nil
     var fragments: MaskFragments? = nil
     var onSelectRow: () -> Void = {}
@@ -59,6 +93,7 @@ struct HistoryRowView: View {
     var onToggleReveal: () -> Void = {}
     var searchNeedle = ""
     var thumbnailProvider: (@MainActor (HistoryRow) async -> NSImage?)? = nil
+    var thumbnailGeneration: UUID? = nil
     var thumbnails = true
     var pasteOnClick = false
     var isMenu = false
@@ -67,62 +102,89 @@ struct HistoryRowView: View {
     var onShowInFinder: () -> Void = {}
     var onRelink: () -> Void = {}
     var onEdit: () -> Void = {}
+    var transformOptions: [ClipTransformOption] = []
+    var onTransform: (TransformID) -> Void = { _ in }
 
     @State private var isHovered = false
+    @State private var narrow = false
 
     private var metrics: RowDensityMetrics { RowDensityMetrics.forDensity(density) }
     private var active: Bool { isMenu || isSelected || isHovered }
     private var proxy: String? { row.proxyLabel(masked: isMasked) }
     private var showEye: Bool { recordingMaskEnabled || isMasked || row.isProtected }
     private var canShowMetadata: Bool { !isMasked && !row.isProtected && row.isAvailable }
+    private var surface: String { isMenu ? "menu" : "history" }
+    private var canReveal: Bool { row.canRevealInRow(recording: recordingMaskEnabled) }
+    private var usesFullCluster: Bool { inlineActions || showEye || isMenu }
+
+    var reservesDeleteSlot: Bool {
+        !active && row.pinned && rowButtons[.pin] && usesFullCluster && !recordingMaskEnabled && rowButtons[.delete]
+    }
+
+    private var canEdit: Bool {
+        !recordingMaskEnabled && !isMasked && row.isAvailable && row.revision != nil &&
+            row.canEditInline && (!row.isProtected || (revealed && !isMenu))
+    }
+    private var canTransform: Bool {
+        !recordingMaskEnabled && canShowMetadata && row.canTransformText && row.revision != nil && !transformOptions.isEmpty
+    }
+    private var alignment: VerticalAlignment { isMenu || metrics.isSingleLine ? .center : .top }
+    private var captionLines: Int {
+        if isMenu || (density == .comfortable && !isSelected) { return 1 }
+        return metrics.previewLineLimit
+    }
 
     var body: some View {
-        HStack(spacing: 5) {
-            HStack(spacing: 7) {
+        let actions = actionSlots
+        HStack(alignment: alignment, spacing: isMenu ? 7 : 5) {
+            HStack(alignment: alignment, spacing: isMenu ? 7 : 9) {
                 if let quickNumber, (1...9).contains(quickNumber), row.isAvailable {
                     QuickNumberBadge(number: quickNumber, boxed: isMenu, selected: !isMenu && isSelected)
+                        .frame(height: isMenu ? 20 : metrics.typeSlotSize)
                 } else {
-                    Color.clear.frame(width: 15, height: 15)
+                    Color.clear.frame(width: isMenu ? 18 : 15, height: isMenu ? 20 : metrics.typeSlotSize)
                 }
                 indicator
                 primaryColumn
-                Spacer(minLength: 0)
             }
             .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
             .contentShape(Rectangle())
             .onTapGesture(perform: onSelectRow)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(clipAccessibilityLabel(row, masked: isMasked, number: quickNumber))
+            .accessibilityIdentifier("\(surface).row.\(row.shortcutDigit.map(String.init) ?? "unnumbered")")
             .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
             .accessibilityAction { onSelectRow() }
             .accessibilityActions {
                 if row.isAvailable && !pasteOnClick { Button("Paste", action: onPasteRow) }
                 Button(row.pinned ? "Unpin" : "Pin", action: onPinRow)
-                if showEye && !row.unreadable {
-                    Button(revealed ? "Hide item" : "Reveal item", action: onToggleReveal)
-                } else if canShowMetadata {
+                revealCommand
+                if !showEye && canShowMetadata {
                     Button("Move to Secrets", action: onMoveToSecureRow)
                 }
                 Button("Delete", role: .destructive, action: onDeleteRow)
             }
-            if !active && !isMenu && !row.pinned && !metrics.isSingleLine, let size = byteSizePretty {
+            if !active && !row.pinned && inlineActions, let size = byteSizePretty {
                 Text(size).font(.system(size: 10, design: .monospaced))
                     .foregroundStyle(.secondary).fixedSize()
             }
-            if active && (inlineActions || showEye || isMenu) {
-                inlineActionCluster
-            } else if row.pinned || (active && !pasteOnClick) {
-                if active && !pasteOnClick && row.isAvailable { pasteButton }
-                if row.pinned {
-                    pinButton
-                    Color.clear.frame(width: 22, height: 22)
+            if !isMenu && narrow && actions.count > 4 {
+                // Keep the existing Pin under the pointer when the other buttons wrap.
+                let pinFirst = row.pinned && rowButtons[.pin]
+                VStack(alignment: .trailing, spacing: 4) {
+                    actionLine(pinFirst ? actions.suffix(3) : actions.dropLast(3))
+                    actionLine(pinFirst ? actions.dropLast(3) : actions.suffix(3))
                 }
+            } else if !actions.isEmpty {
+                actionLine(actions[...])
             }
         }
-        .padding(.horizontal, isMenu ? 5 : 12)
+        .padding(.horizontal, isMenu ? 6 : 13)
         .padding(.vertical, isMenu ? 2 : metrics.verticalPadding)
+        .padding(.top, !isMenu && density == .comfortable ? 1 : 0)
         .contentShape(Rectangle())
-        .frame(minHeight: isMenu ? 40 : metrics.isSingleLine ? 34 : 57)
+        .frame(minHeight: isMenu ? 44 : metrics.isSingleLine ? 38 : density == .rich ? 74 : 57)
+        .onGeometryChange(for: Bool.self) { $0.size.width < 320 } action: { narrow = $0 }
         .onHover { isHovered = $0 }
         .background {
             if isHovered && !isSelected {
@@ -131,83 +193,206 @@ struct HistoryRowView: View {
         }
         .overlay(alignment: .leading) {
             if isSelected && !isMenu {
-                Rectangle().fill(Color.accentColor).frame(width: 3).allowsHitTesting(false)
+                Rectangle().fill(HistorySelection.accent).frame(width: 3).allowsHitTesting(false)
+            }
+        }
+    }
+
+    private func actionLine(_ actions: ArraySlice<InlineRowAction>) -> some View {
+        HStack(spacing: 4) {
+            ForEach(actions, id: \.button) { action in
+                if recordingMaskEnabled && !active && !visibleActions.contains(action) {
+                    Color.clear.frame(width: 22, height: 23).allowsHitTesting(false)
+                } else {
+                    inlineButton(action)
+                }
+            }
+            if reservesDeleteSlot {
+                Color.clear.frame(width: 22, height: 23).allowsHitTesting(false)
             }
         }
     }
 
     static func inlineActionOrder(
-        isSecretShaped: Bool, revealed: Bool, pinned: Bool, pasteOnClick: Bool = false
+        isSecretShaped: Bool, revealed: Bool, pinned: Bool, pasteOnClick: Bool = false, masked: Bool = false
     ) -> [InlineRowAction] {
-        var result: [InlineRowAction] = [isSecretShaped ? .reveal(revealed: revealed) : .moveToSecure]
+        var result: [InlineRowAction] = [isSecretShaped || masked ? .reveal(revealed: revealed) : .moveToSecure]
         if !pasteOnClick { result.append(.paste) }
-        return result + [.pin(pinned: pinned), .delete]
+        return result + [.pin(pinned: pinned), masked ? .more : .delete]
+    }
+
+    // Invisible slots keep the eye and pinned state stationary when hover adds
+    // Paste or More. Only eligible, configured actions reserve space.
+    var actionSlots: [InlineRowAction] { actions(active: active || recordingMaskEnabled) }
+
+    var visibleActions: [InlineRowAction] { actions(active: active) }
+
+    private func actions(active: Bool) -> [InlineRowAction] {
+        let full = active && usesFullCluster
+        var actions: [InlineRowAction] = []
+        if active && proxy != nil && !recordingMaskEnabled && (full || row.originalUnavailable) {
+            actions.append(.location)
+        }
+        if full {
+            if canTransform { actions.append(.transform) }
+            if canEdit { actions.append(.edit) }
+            actions += Self.inlineActionOrder(isSecretShaped: showEye, revealed: revealed,
+                                              pinned: row.pinned, pasteOnClick: pasteOnClick, masked: recordingMaskEnabled)
+        } else {
+            if recordingMaskEnabled { actions.append(.reveal(revealed: revealed)) }
+            if active && !pasteOnClick { actions.append(.paste) }
+            if row.pinned { actions.append(.pin(pinned: true)) }
+        }
+        return actions.filter { action in
+            guard rowButtons[action.button] else { return false }
+            switch action {
+            case .reveal: return canReveal
+            case .moveToSecure: return row.isAvailable
+            case .paste: return row.isAvailable || proxy != nil
+            default: return true
+            }
+        }
     }
 
     private var pinButton: some View {
         ClipActionButton(symbol: row.pinned ? "pin.fill" : "pin", title: row.pinned ? "Unpin" : "Pin",
                          emphasized: row.pinned, action: onPinRow)
+            .accessibilityIdentifier("\(surface).row.pin")
     }
 
-    private var pasteButton: some View {
-        ClipActionButton(symbol: "return", title: "Paste", action: onPasteRow)
-    }
-
-    private var inlineActionCluster: some View {
-        HStack(spacing: 4) {
-            if proxy != nil {
-                if row.originalUnavailable {
-                    ClipActionButton(symbol: "folder.badge.questionmark", title: "Locate original", action: onRelink)
-                } else if isMenu {
-                    ClipActionButton(symbol: "folder", title: "Go to Folder", action: onShowInFinder)
-                }
-            } else if row.canEditInline && !isMasked && !recordingMaskEnabled && (!row.isProtected || (revealed && !isMenu)) {
-                ClipActionButton(symbol: "pencil", title: "Edit item", action: onEdit)
+    @ViewBuilder private var pasteButton: some View {
+        if proxy != nil && (isMenu || !row.isAvailable) {
+            let hint = row.isAvailable ? "Paste" : "Locate the original before pasting."
+            // Keep the help target enabled even when the button cannot be pressed.
+            HStack(spacing: 0) {
+                ClipActionButton(symbol: "return", title: "Paste", action: onPasteRow)
+                    .disabled(!row.isAvailable)
+                    .accessibilityIdentifier(isMenu ? "menu.proxy.paste" : "history.proxy.paste")
+                    .accessibilityHint(hint)
             }
-            ForEach(Array(Self.inlineActionOrder(isSecretShaped: showEye, revealed: revealed,
-                                                pinned: row.pinned, pasteOnClick: pasteOnClick).enumerated()),
-                    id: \.offset) { _, action in
-                switch action {
-                case .reveal(let visible):
-                    RevealButton(revealed: visible, action: onToggleReveal)
-                        .disabled(row.unreadable || (!recordingMaskEnabled && !row.hasPlainText))
-                case .moveToSecure:
-                    ClipActionButton(symbol: "lock.shield", title: "Move to Secrets", action: onMoveToSecureRow)
-                        .disabled(!row.isAvailable)
-                case .paste:
-                    if row.isAvailable { pasteButton } else { Color.clear.frame(width: 22, height: 22) }
-                case .pin: pinButton
-                case .delete: ClipActionButton(symbol: "trash", title: "Delete", action: onDeleteRow)
-                }
-            }
+            .contentShape(Rectangle())
+            .help(hint)
+        } else if row.isAvailable {
+            ClipActionButton(symbol: "return", title: "Paste", action: onPasteRow)
+                .accessibilityIdentifier("\(surface).row.paste")
         }
+    }
+
+    @ViewBuilder private func inlineButton(_ action: InlineRowAction) -> some View {
+        switch action {
+        case .location:
+            if row.originalUnavailable {
+                ClipActionButton(symbol: "folder.badge.questionmark", title: "Locate original", accented: true, action: onRelink)
+                    .accessibilityIdentifier("\(surface).proxy.locate")
+            } else {
+                ClipActionButton(symbol: "folder", title: "Go to Folder", accented: true, action: onShowInFinder)
+                    .accessibilityIdentifier("\(surface).proxy.finder")
+            }
+        case .transform:
+            Menu {
+                transformChoices
+            } label: { actionGlyph("wand.and.stars", title: "Transform text") }
+            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+            .accessibilityLabel("Transform text")
+            .accessibilityIdentifier("\(surface).transform")
+            .help("Transform text")
+        case .edit:
+            ClipActionButton(symbol: "pencil", title: "Edit item", action: onEdit)
+                .accessibilityIdentifier("\(surface).row.edit")
+        case .reveal(let visible):
+            RevealButton(revealed: visible, action: onToggleReveal)
+                .disabled(!canReveal)
+                .accessibilityIdentifier("\(surface).row.reveal")
+        case .moveToSecure:
+            ClipActionButton(symbol: "lock.shield", title: "Move to Secrets", action: onMoveToSecureRow)
+                .disabled(!row.isAvailable)
+                .accessibilityIdentifier("\(surface).row.moveToSecrets")
+        case .paste: pasteButton
+        case .pin: pinButton
+        case .delete:
+            ClipActionButton(symbol: "trash", title: "Delete", action: onDeleteRow)
+                .accessibilityIdentifier("\(surface).row.delete")
+        case .more:
+            Menu {
+                itemCommands
+            } label: { actionGlyph("ellipsis", title: "Item actions") }
+            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
+            .accessibilityLabel("Item actions")
+            .accessibilityIdentifier("\(surface).row.more")
+            .help("Item actions")
+        }
+    }
+
+    private var transformChoices: some View {
+        ForEach(transformOptions) { choice in
+            Button(choice.label) { onTransform(choice.id) }
+                .accessibilityIdentifier("row.choose." + choice.id.rawValue)
+        }
+    }
+
+    @ViewBuilder var revealCommand: some View {
+        if canReveal { Button(revealed ? "Hide item" : "Reveal item", action: onToggleReveal) }
+    }
+
+    // The menu's secondary click and masked More button remain independent of inline visibility.
+    @ViewBuilder var itemCommands: some View {
+        if row.isAvailable && !pasteOnClick { Button("Paste", action: onPasteRow) }
+        revealCommand
+        if canTransform { Menu("Transform") { transformChoices } }
+        if canEdit { Button("Edit item", action: onEdit) }
+        if !recordingMaskEnabled && proxy != nil {
+            if row.originalUnavailable { Button("Locate original…", action: onRelink) }
+            else { Button("Go to Folder", action: onShowInFinder) }
+        }
+        if !showEye && canShowMetadata { Button("Move to Secrets", action: onMoveToSecureRow) }
+        Button(row.pinned ? "Unpin" : "Pin", action: onPinRow)
+        Divider()
+        Button("Delete", role: .destructive, action: onDeleteRow)
+    }
+
+    private func actionGlyph(_ symbol: String, title: String) -> some View {
+        Image(systemName: symbol)
+            .font(.system(size: 11, weight: .medium))
+            .foregroundStyle(.secondary)
+            .frame(width: 22, height: 23)
+            .contentShape(Rectangle())
+            .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
+            .overlay {
+                RoundedRectangle(cornerRadius: 5).strokeBorder(.secondary.opacity(0.18)).allowsHitTesting(false)
+            }
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(title)
     }
 
     @ViewBuilder private var indicator: some View {
         if row.showsThumbnail(enabled: thumbnails, masked: isMasked) {
-            let side: CGFloat = isMenu || metrics.isSingleLine ? 24 : density == .rich ? 44 : 29
-            ClipThumbnail(row: row, height: side, provider: thumbnailProvider)
+            let side: CGFloat = isMenu ? 27 : metrics.isSingleLine ? 22 : density == .rich ? 34 : 28
+            ClipThumbnail(row: row, height: side, provider: thumbnailProvider, generation: thumbnailGeneration)
                 .id(row.revision)
                 .frame(width: side * 1.16)
-        } else if canShowMetadata {
+        } else if !isMasked && !row.unreadable {
+            let type: PrimaryType = row.isProtected ? .credential : row.primaryType
             switch typeIndicator {
             case .chip:
-                ClipCategoryChip(type: row.primaryType, size: isMenu ? 22 : metrics.typeSlotSize)
+                ClipCategoryChip(type: type, size: isMenu ? 22 : metrics.typeSlotSize)
             case .bar:
-                Capsule().fill(row.primaryType.indicatorColor).frame(width: 3, height: metrics.typeSlotSize)
+                Capsule().fill(type.indicatorColor).frame(width: 4, height: metrics.typeSlotSize)
             case .none: EmptyView()
             }
         }
     }
 
     private var primaryColumn: some View {
-        let layout = metrics.isSingleLine ? AnyLayout(HStackLayout(spacing: 5)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+        let layout = metrics.isSingleLine
+            ? AnyLayout(HStackLayout(spacing: 5))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: isMenu ? 2 : 5))
         return layout {
             ClipCaption(row: row, masked: isMasked, revealedText: revealedText,
                         fragments: fragments, needle: searchNeedle,
-                        fontSize: isMenu ? 12 : metrics.previewFontSize, lines: isMenu ? 1 : metrics.previewLineLimit)
+                        fontSize: isMenu ? 12 : metrics.previewFontSize, lines: captionLines)
+                .environment(\.contentTypography, typography)
                 .layoutPriority(1)
-            if !isMasked && !row.unreadable {
+            if !isMasked && !row.unreadable && (!metrics.isSingleLine || proxy != nil) {
                 metadata
             }
         }
@@ -216,13 +401,27 @@ struct HistoryRowView: View {
     private var metadata: some View {
         HStack(spacing: 5) {
             if let proxy {
-                ProxyBadge(label: proxy, unavailable: row.originalUnavailable).fixedSize()
+                proxyStatus(proxy)
+            }
+            if row.isProtected {
+                Text(row.secretOrigin == .manual ? "Marked by you" : "Protected")
+                    .layoutPriority(-1)
             }
             if canShowMetadata {
                 ViewThatFits(in: .horizontal) {
+                    if [.code, .data].contains(row.primaryType), let syntax = PreviewText.language(row.preview),
+                       let name = visibleSource {
+                        HStack(spacing: 4) {
+                            Text(HistoryMatch.styled(syntax.name, needle: searchNeedle)).fontWeight(.semibold)
+                            Text("·")
+                            Text(HistoryMatch.styled(name, needle: searchNeedle))
+                            Text("·")
+                            RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt)
+                        }.fixedSize()
+                    }
                     if let name = visibleSource {
                         HStack(spacing: 4) {
-                            Text(verbatim: name)
+                            Text(HistoryMatch.styled(name, needle: searchNeedle))
                             Text("·")
                             RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt)
                         }.fixedSize()
@@ -230,19 +429,37 @@ struct HistoryRowView: View {
                     RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt)
                 }.layoutPriority(-1)
             }
-            if !row.pinned, !row.originalUnavailable, let expiry = row.expiresAt {
-                DeadlineText(expiresAt: expiry).layoutPriority(1)
+            if !row.pinned, !row.originalUnavailable, let expiry = row.expiresAt,
+               row.isProtected || expiry.timeIntervalSinceNow <= 600 {
+                HStack(spacing: 3) {
+                    Image(systemName: "timer").accessibilityHidden(true)
+                    DeadlineText(expiresAt: expiry)
+                }.layoutPriority(1)
             }
         }
         .lineLimit(1)
-        .font(.system(size: isMenu || metrics.isSingleLine ? 10 : 11))
+        .font(.system(size: isMenu || metrics.isSingleLine ? 10.5 : 11))
         .foregroundStyle(.secondary)
+    }
+
+    @ViewBuilder private func proxyStatus(_ label: String) -> some View {
+        let deleted = row.fileAvailability == .deleted
+        ViewThatFits(in: .horizontal) {
+            if row.originalUnavailable {
+                HStack(spacing: 5) {
+                    ProxyBadge(label: "Proxy", unavailable: true, deleted: deleted)
+                    Text(label).foregroundStyle(deleted ? Color.red : Color.orange)
+                }.fixedSize()
+            }
+            ProxyBadge(label: label, unavailable: row.originalUnavailable, deleted: deleted)
+        }
     }
 
     var visibleSource: String? { canShowMetadata ? row.sourceAppName : nil }
 
     var byteSizePretty: String? {
         guard canShowMetadata, !row.isProxy else { return nil }
+        if row.byteSize < 1_000 { return "\(row.byteSize) B" }
         return ByteSizeFormat.row.string(fromByteCount: Int64(row.byteSize))
     }
 }

@@ -5,6 +5,7 @@
 
 #if canImport(AppKit)
 import AppKit
+import Combine
 import SwiftUI
 import CopyNestCore
 
@@ -12,7 +13,8 @@ import CopyNestCore
 @MainActor
 public final class PanelWindow: NSPanel {
     private var requestedSize = QuickStripView.fullSize
-    private var mode: PanelDisplayMode = .full
+    private var stripLayout: StripLayout?
+    private var mode: PanelDisplayMode { stripLayout == nil ? .full : .strip }
     private var paneEnabled = false
     private var geometryKey: String { paneEnabled ? "history.geometry.wide" : "history.geometry.list" }
     static let splitKey = "history.geometry.split"
@@ -169,13 +171,35 @@ public final class PanelWindow: NSPanel {
         fitToActiveScreen(anchoredTopLeft: anchoredTopLeft)
     }
 
-    public func configure(mode: PanelDisplayMode, previewPaneEnabled: Bool, quickStripRows: Int) {
-        self.mode = mode
+    /// Retain the subscription for the lifetime of the panel. Reapply synchronously before reopening.
+    public func observeLayout(of model: HistoryPanelViewModel) -> AnyCancellable {
+        if !model.isPanelHidden { configure(for: model) }
+        return model.windowLayoutChanges.sink { [weak self, weak model] in
+            guard let self, let model, !model.isPanelHidden else { return }
+            // Compare against the applied layout, including any synchronous resize before show().
+            guard self.stripLayout != model.stripLayout ||
+                  self.paneEnabled != model.settings.previewPaneEnabled else { return }
+            self.configure(for: model)
+        }
+    }
+
+    public func configure(for model: HistoryPanelViewModel) {
+        configure(strip: model.stripLayout, previewPaneEnabled: model.settings.previewPaneEnabled)
+    }
+
+    public func configure(mode: PanelDisplayMode, previewPaneEnabled: Bool, quickStripRows: Int,
+                          stripItemCount: Int = 0) {
+        let strip = mode == .strip ? StripLayout(limit: quickStripRows, itemCount: stripItemCount) : nil
+        configure(strip: strip, previewPaneEnabled: previewPaneEnabled)
+    }
+
+    private func configure(strip: StripLayout?, previewPaneEnabled: Bool) {
+        stripLayout = strip
         paneEnabled = previewPaneEnabled
-        if mode == .strip {
+        if let strip {
             if styleMask.contains(.resizable) { styleMask.remove(.resizable) }
             contentMinSize = .zero
-            requestedSize = QuickStripView.size(rows: quickStripRows)
+            requestedSize = QuickStripView.size(rows: strip.limit)
         } else {
             if !styleMask.contains(.resizable) { styleMask.insert(.resizable) }
             let minimum = CGSize(width: paneEnabled ? 612 : 330, height: 420)
@@ -220,10 +244,11 @@ public final class PanelWindow: NSPanel {
 
     private func fitToActiveScreen(anchoredTopLeft: Bool = true) {
         guard let visible = (screen ?? NSScreen.main)?.visibleFrame else {
-            super.setContentSize(requestedSize)
+            super.setContentSize(stripLayout?.size(fitting: requestedSize) ?? requestedSize)
             return
         }
-        let size = Self.fittedSize(requestedSize, visibleFrame: visible)
+        let available = Self.fittedSize(requestedSize, visibleFrame: visible)
+        let size = stripLayout?.size(fitting: available) ?? available
         var next = frameRect(forContentRect: CGRect(origin: frame.origin, size: size))
         if anchoredTopLeft { next.origin.y = frame.maxY - next.height }
         next.origin.x = min(max(next.minX, visible.minX), visible.maxX - next.width)

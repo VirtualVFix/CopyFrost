@@ -73,6 +73,7 @@ public extension AppSettings {
     func changesCapturePolicy(from old: AppSettings) -> Bool {
         deniedBundleIDs != old.deniedBundleIDs || watchedFolders != old.watchedFolders
             || screenshotAutoCaptureEnabled != old.screenshotAutoCaptureEnabled
+            || watchFolderVideos != old.watchFolderVideos
             || captureClipboardImages != old.captureClipboardImages || ocrImageText != old.ocrImageText
             || captureVideo != old.captureVideo || captureFiles != old.captureFiles
             || captureAudio != old.captureAudio || proxyPolicy != old.proxyPolicy

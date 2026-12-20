@@ -10,12 +10,12 @@ import XCTest
 /// gates. `togglingScreenshotMaster()` is the pure decision behind it, so the truth table and the
 /// security invariant are pinned here without an AppDelegate. If ANY capture is on, turning the
 /// master off clears both gates; if both are off, the master turns only the permissionless
-/// clipboard-image path on. It must NEVER arm folder-watch, which needs its own folder grant.
+/// clipboard media path on. It must NEVER arm folder-watch, which needs its own folder grant.
 final class AppSettingsScreenshotMasterTests: XCTestCase {
 
     private func settings(images: Bool, folderWatch: Bool) -> AppSettings {
         var s = AppSettings.default
-        s.captureClipboardImages = images
+        s.captureClipboardMedia = images
         s.screenshotAutoCaptureEnabled = folderWatch
         return s
     }
@@ -41,15 +41,15 @@ final class AppSettingsScreenshotMasterTests: XCTestCase {
         XCTAssertFalse(result.screenshotAutoCaptureEnabled)
     }
 
-    // 4: both off -> only the permissionless clipboard-image path comes on, folder-watch stays off.
-    func testBothOffEnablesOnlyClipboardImages() {
+    // 4: both off -> only the permissionless clipboard media path comes on, folder-watch stays off.
+    func testBothOffEnablesOnlyClipboardMedia() {
         let result = settings(images: false, folderWatch: false).togglingScreenshotMaster()
         XCTAssertTrue(result.captureClipboardImages)
         XCTAssertFalse(result.screenshotAutoCaptureEnabled)
     }
 
     // SECURITY INVARIANT: for EVERY starting state, the result never arms folder-watch. The popover
-    // master can only ever enable the permissionless clipboard-image path; folder-watch needs an
+    // master can only ever enable the permissionless clipboard media path; folder-watch needs an
     // explicit folder grant in Settings, so the master must leave it off in all four cases.
     func testNeverArmsFolderWatchFromAnyState() {
         for images in [false, true] {
@@ -65,7 +65,7 @@ final class AppSettingsScreenshotMasterTests: XCTestCase {
     func testLeavesUnrelatedFieldsUnchanged() {
         let before = settings(images: true, folderWatch: false)
         var expected = before
-        expected.captureClipboardImages = false
+        expected.captureClipboardMedia = false
         expected.screenshotAutoCaptureEnabled = false
         XCTAssertEqual(before.togglingScreenshotMaster(), expected)
     }

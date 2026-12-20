@@ -118,11 +118,30 @@ struct FixtureConfiguration {
     let appearance: String
     let after: Bool
     let rows: Int
+    let stripCount: Int?
+    let largeContent: Bool
+    let legacyMedia: Bool
     let filtered: Bool
     let noIcons: Bool
+    let noThumbnails: Bool
     let recording: Bool
     let masked: Bool
     let locked: Bool
+    let gateOnly: Bool
+    let spacePeek: Bool
+    let gallery: Bool
+    let shiftPeek: Bool
+    let pasteOnClick: Bool
+    let smallSettings: Bool
+    let restrictedResult: Bool
+    let rowChoices: Bool
+    let minimalMaskButtons: Bool
+    let unversioned: Bool
+    let missingNotes: Bool
+    let revealCycle: Bool
+    let settingsOffset: Int?
+    let originalStatus: FileAvailability?
+    var loadsMedia: Bool { scene.includesMedia || gallery }
 
     init(process: ProcessInfo = .processInfo) throws {
         let arguments = process.arguments
@@ -131,11 +150,16 @@ struct FixtureConfiguration {
         for (index, key) in arguments.enumerated() where key.hasPrefix("--fixture-") {
             guard flags.insert(key).inserted else { throw Failure.invalidLaunch }
             switch key {
-            case "--fixture-appearance", "--fixture-scene", "--fixture-state", "--fixture-strip-rows":
+            case "--fixture-appearance", "--fixture-scene", "--fixture-state", "--fixture-strip-rows", "--fixture-original",
+                 "--fixture-strip-count", "--fixture-scroll":
                 guard arguments.indices.contains(index + 1) else { throw Failure.invalidLaunch }
                 values[key] = arguments[index + 1]
             case "--fixture-filtered", "--fixture-no-icons", "--fixture-recording", "--fixture-mask",
-                 "--fixture-locked": break
+                 "--fixture-locked", "--fixture-space-peek", "--fixture-gallery", "--fixture-shift-peek",
+                 "--fixture-paste-click", "--fixture-small-settings", "--fixture-gate-only",
+                 "--fixture-restricted-result", "--fixture-row-buttons", "--fixture-no-thumbnails", "--fixture-mask-pair",
+                 "--fixture-unversioned", "--fixture-missing-notes", "--fixture-reveal-cycle",
+                 "--fixture-large-content", "--fixture-legacy-media": break
             default: throw Failure.invalidLaunch
             }
         }
@@ -146,15 +170,61 @@ struct FixtureConfiguration {
               ["system", "light", "dark"].contains(style),
               let rows = Int(values["--fixture-strip-rows"] ?? "1"), (1...4).contains(rows)
         else { throw Failure.invalidLaunch }
+        if let status = values["--fixture-original"] {
+            guard scene == .proxyHistory, let availability = FileAvailability(rawValue: status) else {
+                throw Failure.invalidLaunch
+            }
+            originalStatus = availability
+        } else {
+            originalStatus = nil
+        }
+        gallery = flags.contains("--fixture-gallery")
+        if let number = values["--fixture-strip-count"] {
+            guard gallery, scene == .mediaStrip, let count = Int(number), (7...54).contains(count)
+            else { throw Failure.invalidLaunch }
+            stripCount = count
+        } else { stripCount = nil }
+        largeContent = flags.contains("--fixture-large-content")
+        legacyMedia = flags.contains("--fixture-legacy-media")
+        if legacyMedia && scene != .capture { throw Failure.invalidLaunch }
+        if let position = values["--fixture-scroll"] {
+            guard gallery, scene.section != nil, let offset = Int(position), (0...20_000).contains(offset)
+            else { throw Failure.invalidLaunch }
+            settingsOffset = offset
+        } else {
+            settingsOffset = nil
+        }
+        revealCycle = flags.contains("--fixture-reveal-cycle")
+        if revealCycle {
+            guard gallery, scene == .expiration, !flags.contains("--fixture-mask"),
+                  !flags.contains("--fixture-recording"), !flags.contains("--fixture-locked")
+            else { throw Failure.invalidLaunch }
+        }
+        unversioned = flags.contains("--fixture-unversioned")
+        missingNotes = flags.contains("--fixture-missing-notes")
+        if unversioned || missingNotes {
+            guard unversioned != missingNotes, scene == .about || scene == .menu else { throw Failure.invalidLaunch }
+        }
+        rowChoices = flags.contains("--fixture-row-buttons")
         self.scene = scene
         self.rows = rows
         appearance = style
         after = state == "after"
         filtered = flags.contains("--fixture-filtered")
         noIcons = flags.contains("--fixture-no-icons")
+        noThumbnails = flags.contains("--fixture-no-thumbnails")
         recording = flags.contains("--fixture-recording")
         masked = flags.contains("--fixture-mask")
-        locked = flags.contains("--fixture-locked")
+        minimalMaskButtons = flags.contains("--fixture-mask-pair")
+        if minimalMaskButtons && (scene != .history || !masked) { throw Failure.invalidLaunch }
+        gateOnly = flags.contains("--fixture-gate-only")
+        locked = flags.contains("--fixture-locked") || gateOnly
+        shiftPeek = flags.contains("--fixture-shift-peek")
+        spacePeek = flags.contains("--fixture-space-peek") || shiftPeek
+        pasteOnClick = flags.contains("--fixture-paste-click")
+        smallSettings = flags.contains("--fixture-small-settings")
+        restrictedResult = flags.contains("--fixture-restricted-result")
+        if restrictedResult && scene != .terminalReview { throw Failure.invalidLaunch }
         if filtered && (masked || locked || (scene != .history && scene != .resize)) {
             throw Failure.invalidLaunch
         }
@@ -176,7 +246,11 @@ struct FixtureConfiguration {
         let domain = UserDefaults.argumentDomain
         var overrides = defaults.volatileDomain(forName: domain)
         if let section = scene.section {
-            overrides[SettingsSection.selectionDefaultsKey] = section.rawValue
+            guard Guest.isEnabled, Bundle.main.bundleIdentifier == Guest.hostID else { throw Failure.invalidLaunch }
+            // Only initialize the synthetic host's selection. Putting it into NSArgumentDomain
+            // would override every subsequent sidebar click and keyboard navigation.
+            overrides.removeValue(forKey: SettingsSection.selectionDefaultsKey)
+            defaults.set(section.rawValue, forKey: SettingsSection.selectionDefaultsKey)
             overrides["ai.copynest.debug.usage.enabled"] = false
         }
         if scene.detailedPanel {
@@ -199,18 +273,41 @@ struct FixtureConfiguration {
     var settings: AppSettings {
         var settings = AppSettings.default
         settings.deniedBundleIDs = []
+        if largeContent { settings.contentFont = .serif; settings.contentFontSize = 20 }
+        if legacyMedia {
+            settings.captureVideo = false
+            settings.screenshotAutoCaptureEnabled = true
+            settings.watchFolderVideos = false
+            // A display-only selection. No real bookmark, folder access or watcher is used.
+            settings.watchedFolders = [WatchedFolder(displayName: "Desktop", bookmarkData: Data())]
+        }
         settings.previewPaneEnabled = scene == .history || scene == .resize || scene == .expiration || scene.detailedPanel ||
             (scene == .view && !after)
         if scene == .markdownPreview { settings.renderMarkdown = !after }
-        settings.peekOnClick = scene == .peek || (scene == .view && after)
-        settings.pasteOnSelect = false
-        settings.menuPasteOnSelect = false
+        settings.peekOnClick = scene == .peek || (scene == .view && after) || spacePeek
+        settings.pasteOnSelect = pasteOnClick
+        settings.menuPasteOnSelect = pasteOnClick
+        if shiftPeek { settings.shortcuts.bindings[.peek] = LocalShortcut(key: "space", modifiers: .shift) }
         settings.quickStripMode = scene == .strip || scene == .mediaStrip
         if scene == .imageCompact { settings.rowDensity = .compact }
         if scene == .imageRich { settings.rowDensity = .rich }
         settings.quickStripRows = rows
         settings.quickStripShowsIcons = !noIcons
+        settings.showImageThumbnails = !noThumbnails
         settings.inlineActions = true
+        if minimalMaskButtons {
+            settings.historyRowButtons[.pin] = false
+            settings.historyRowButtons[.more] = false
+        }
+        // Only the in-memory countdown scene can opt into this local interaction.
+        // No production authentication preference is read or changed.
+        if revealCycle { settings.requireTouchIDForCredentials = false }
+        if rowChoices {
+            settings.historyRowButtons[.moveToSecrets] = false
+            settings.historyRowButtons[.delete] = false
+            settings.menuRowButtons[.transform] = false
+            settings.menuRowButtons[.pin] = false
+        }
         if scene == .security && after {
             settings.lockOnScreenLock = true
             settings.credentialRevealPolicy = .everyTime
@@ -219,7 +316,11 @@ struct FixtureConfiguration {
     }
 
     var notices: [UserNotice] {
-        switch scene {
+        if gallery && scene == .notices {
+            let folder = UserNotice.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "Example screenshots")
+            return after ? [folder] : [folder, .oversizedImage(limitBytes: 10_000_000)]
+        }
+        return switch scene {
         case .empty, .firstUse: [.screenRecordingNeeded()]
         case .notices: after ? [.clipboardAccessNeeded()] : [.screenRecordingNeeded(), .clipboardAccessNeeded()]
         default: []
@@ -233,8 +334,15 @@ final class FixtureHistory {
     let store: ClipStore
     let query: HistoryQuery
     let options: FixtureConfiguration
-    private let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
-    private(set) var ids: [UUID] = []
+    let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+    var ids: [UUID] = []
+    private(set) var originals: FixtureOriginals?
+
+    func makeOriginals(_ media: [FixtureMedia]) throws -> [FixtureMedia] {
+        let sources = try FixtureOriginals()
+        originals = sources
+        return try sources.references(media)
+    }
 
     init(options: FixtureConfiguration) throws {
         self.options = options
@@ -247,6 +355,14 @@ final class FixtureHistory {
         guard options.scene != .empty, options.scene != .firstUse,
               options.scene.section == nil, options.scene != .about,
               options.scene != .terminalReview, options.scene != .colorReview else { return }
+        if options.gallery && options.scene == .expiration {
+            try await seedCountdown()
+            return
+        }
+        if options.gallery && ![.keyboard, .pasteSlots, .proxyHistory].contains(options.scene) {
+            try await seedGallery()
+            return
+        }
         let now = Date()
         var samples: [(PrimaryType, String)] = [
             (.text, "alpine lake"), (.text, "river bend"), (.text, "meadow trail"), (.text, "cedar grove")
@@ -275,7 +391,8 @@ final class FixtureHistory {
                 let value = ContentRef(uti: item.uti, storage: .inline(item.bytes), byteSize: item.bytes.count)
                 try await store.insert(ClipItem(
                     id: id, contentRefs: [value], primaryType: item.type, sourceAppName: "Field Notes",
-                    capturedAt: now.addingTimeInterval(-TimeInterval((index + 1) * 60)), byteSize: item.bytes.count,
+                    capturedAt: now.addingTimeInterval(-TimeInterval((index + 1) * 60)),
+                    expiresAt: now.addingTimeInterval(86_400), byteSize: item.bytes.count,
                     contentHash: item.reference?.fingerprint(using: crypto) ?? crypto.mac(item.bytes),
                     encryption: EncryptionMetadata(keyID: crypto.keyID), fileName: item.name
                 ))
@@ -295,13 +412,25 @@ final class FixtureHistory {
                 charCount: text.count, retention: remaining > 0 ? .seconds(Int(remaining)) : nil
             ))
         }
-        if options.scene == .proxyHistory && options.after {
-            guard let revision = try await query.deliveryRow(for: ids[1])?.revision,
-                  try await store.setFileAvailability(.inBin, id: ids[1], revision: revision)
-            else { throw FixtureConfiguration.Failure.inconsistentSeed }
+        if options.scene == .proxyHistory {
+            for (index, status) in [FileAvailability.available,
+                                     options.originalStatus ?? (options.after ? .inBin : .available)].enumerated()
+            where status != .available {
+                guard let revision = try await query.deliveryRow(for: ids[index])?.revision,
+                      try await store.setFileAvailability(status, id: ids[index], revision: revision)
+                else { throw FixtureConfiguration.Failure.inconsistentSeed }
+            }
         }
-        let pins = options.scene == .keyboard ? [] : [2, 12]
-        for slot in pins + (options.after && options.scene != .proxyHistory ? [4] : []) {
+        let pins: [Int]
+        switch options.scene {
+        case .keyboard: pins = []
+        case .peek: pins = options.after ? [1, 2, 3, 4] : []
+        case .proxyHistory: pins = options.gallery ? [] : [2]
+        case .strip, .mediaStrip, .menu, .mediaMenu, .history, .resize, .pasteSlots, .notices:
+            pins = options.after ? [2, 4, 12] : [2, 12]
+        default: pins = [12]
+        }
+        for slot in pins {
             guard try await store.setPinned(true, id: ids[slot - 1]) else {
                 throw FixtureConfiguration.Failure.inconsistentSeed
             }

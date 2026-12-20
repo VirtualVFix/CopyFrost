@@ -35,7 +35,7 @@ if [[ $# == 2 ]]; then
     while IFS= read -r name; do
         selection+=("-only-testing:$name")
     done < "$receipt/selection.txt"
-    [[ ${#selection[@]} == 16 ]] || exit 1
+    [[ ${#selection[@]} == 97 ]] || exit 1
 fi
 job=$1
 shift

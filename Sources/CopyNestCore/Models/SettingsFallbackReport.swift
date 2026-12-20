@@ -41,7 +41,7 @@ public struct SettingsFallbackReport: Equatable, Sendable {
         "maskRecords", "manualMaskingEnabled", "credentialRevealPolicy", "lockOnScreenLock",
         "captureFiles", "captureVideo", "captureAudio", "proxyPolicy", "promoteAfterPaste",
         "idleLockSeconds", "categoryTTLs", "deniedBundleIDs", "captureClipboardImages",
-        "screenshotAutoCaptureEnabled", "suppressedNotices", "secretMaskStyle",
+        "screenshotAutoCaptureEnabled", "watchFolderVideos", "suppressedNotices", "secretMaskStyle",
         "syncEnabled", "syncedCategories", "autoPasteEnabled", "watchedFolders",
     ]
 }

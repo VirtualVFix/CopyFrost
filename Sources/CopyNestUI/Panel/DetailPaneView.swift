@@ -58,7 +58,9 @@ struct DetailPaneView: View {
             case .masked(let spec):
                 MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail)
             case .text(let text):
-                PreviewTextView(source: text, syntax: nil, markdown: false, sensitive: !allowsTextSelection)
+                PreviewTextView(source: text, syntax: nil, markdown: false, sensitive: !allowsTextSelection,
+                                isCode: [.code, .data].contains(row.primaryType))
+                    .environment(\.contentTypography, ContentTypography(viewModel?.settings ?? .default))
             case .image:
                 if case .image(let bytes) = detail.body, !hidesMetadata {
                     let uti = detail.formats.first { PasteboardUTI.mediaType(for: $0.uti) == .image }?.uti
@@ -67,6 +69,12 @@ struct DetailPaneView: View {
             case .unreadable: Text("Can’t read this item")
             }
         }
+    }
+}
+
+extension HistoryRow {
+    var canRevealInPreview: Bool {
+        isAvailable && revision != nil && (!isProtected || hasPlainText)
     }
 }
 
@@ -80,6 +88,7 @@ private struct PreviewWorkspace: View {
     @State private var companion: String?
     @State private var loading = false
     @State private var failed = false
+    @Environment(\.colorScheme) private var scheme
 
     private var selected: Bool {
         !vm.isLocked && !vm.isPanelHidden && vm.displayMode == .full && vm.selectedID == row.id &&
@@ -92,7 +101,8 @@ private struct PreviewWorkspace: View {
     private var currentDetail: ItemDetail? { vm.detail.flatMap { $0.id == row.id ? $0 : nil } }
     private var isMedia: Bool { row.isProxy || row.hasFileURL || [.file, .image, .video, .music].contains(row.primaryType) }
     private var authorizedMedia: Bool { selected && !concealed && !row.isProtected && row.isAvailable && isMedia }
-    private var proxy: String? { row.proxyLabel(masked: covered) }
+    private var peek: Bool { !vm.settings.previewPaneEnabled && vm.peekedID == row.id }
+    private var showOrigin: Bool { !covered && !row.isProtected && !row.unreadable && !row.requiresRecopy }
     private var editing: Bool { controller.editing?.id == row.id && controller.editing?.revision == row.revision }
 
     private var canEdit: Bool {
@@ -107,24 +117,27 @@ private struct PreviewWorkspace: View {
         Group {
             if selected {
                 VStack(spacing: 0) {
-                    header
-                    Divider()
+                    if !peek {
+                        header
+                        Divider()
+                    }
                     if editing {
                         if !concealed && controller.editing == PreviewIdentity.selected(in: vm) {
                             PreviewEditor(controller: controller, row: row)
                         }
                     } else {
                         content.frame(maxWidth: .infinity, maxHeight: .infinity)
-                        Divider()
-                        actions
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 12).padding(.vertical, 10)
+                        footer
                     }
                 }
+                .padding(.leading, peek ? 32 : 0)
+                .padding(.trailing, peek ? 2 : 0)
+                .background(scheme == .dark ? Color.black.opacity(0.12) : Color.white.opacity(0.22))
             }
         }
+        .environment(\.contentTypography, ContentTypography(vm.settings))
         .task(id: MediaLoadState(editing: editing, authorized: authorizedMedia,
-                                 waitingForDetail: controller.loadMedia == nil && currentDetail == nil)) {
+                                 waitingForDetail: authorizedMedia && controller.loadMedia == nil && currentDetail == nil)) {
             clearMedia()
             if !editing && authorizedMedia { await load() }
         }
@@ -150,155 +163,338 @@ private struct PreviewWorkspace: View {
         if let name = textFile.preview?.metadata.fileName { return name }
         if row.primaryType == .code || row.primaryType == .data,
            let detail = currentDetail, case .text(let value) = detail.body,
-           let syntax = PreviewText.language(value) { return syntax.name }
+           let syntax = PreviewText.language(value) {
+            return syntax.name + (row.primaryType == .code ? " code" : " data")
+        }
         if row.primaryType == .text { return "Text snippet" }
         if row.primaryType == .color { return "Color" }
         return row.fileName ?? CaptureAnimationCategoryList.settingsLabel(for: row.primaryType)
     }
 
     private var header: some View {
-        HStack(spacing: 6) {
-            if !concealed && !row.isProtected && row.isAvailable {
+        HStack(spacing: 10) {
+            if covered {
+                Image(systemName: "ellipsis.rectangle")
+                    .frame(width: 28, height: 28)
+                    .background(.secondary.opacity(0.2), in: RoundedRectangle(cornerRadius: 6))
+                    .accessibilityHidden(true)
+            } else if row.isProtected && !vm.isMaskedForRecording {
+                ClipCategoryChip(type: .credential, size: 28)
+            } else if showOrigin {
                 ClipCategoryChip(type: row.primaryType, size: 28)
             }
-            VStack(alignment: .leading, spacing: 3) {
-                Text(verbatim: title).font(.headline).lineLimit(1).truncationMode(.middle)
-                if !concealed && !row.isProtected && row.isAvailable {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(verbatim: title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
+                    .accessibilityIdentifier("preview.title")
+                if covered {
+                    Text("Only one item can be revealed").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                } else if row.isProtected && !vm.isMaskedForRecording {
+                    HStack(spacing: 6) {
+                        Text(verbatim: PreviewRetention.origin(row.secretOrigin))
+                            .lineLimit(1).truncationMode(.tail)
+                            .accessibilityIdentifier("preview.secret.origin")
+                        PreviewRetention(row: row)
+                    }
+                    .font(.system(size: 11)).foregroundStyle(.secondary)
+                } else if showOrigin {
                     HStack(spacing: 5) {
                         if let source = row.sourceAppName {
-                            Text(verbatim: source).lineLimit(1)
+                            Text(verbatim: "from " + source).lineLimit(1)
                             Text("·")
                         }
-                        RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt).lineLimit(1)
+                        RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt).lineLimit(1).layoutPriority(1)
+                        if row.originalUnavailable {
+                            Text("·").accessibilityHidden(true)
+                            PreviewRetention(row: row)
+                        }
                     }
-                    .font(.caption).foregroundStyle(.secondary)
+                    .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 }
             }
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
             if editing {
-                Text("Editing").font(.caption)
+                Text("Editing").font(.system(size: 11, weight: .medium)).foregroundStyle(Color.accentColor)
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(Color.accentColor.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
             } else {
-                if let proxy {
-                    Button {
-                        if row.originalUnavailable { vm.relinkProxy(rowID: row.id) }
-                        else { vm.showInFinder(rowID: row.id) }
-                    } label: {
-                        ProxyBadge(label: proxy, unavailable: row.originalUnavailable)
-                    }
-                    .buttonStyle(.plain)
-                    .help(row.originalUnavailable ? "Locate original" : "Go to Folder")
-                    .accessibilityLabel(row.originalUnavailable ? "Locate original" : "Go to Folder")
-                }
-                if canEdit {
-                    ClipActionButton(symbol: "pencil", title: isTextFile ? "Edit file" : "Edit item") {
-                        vm.editItem(rowID: row.id)
-                    }
-                }
-                if !concealed && !row.isProtected && row.isAvailable {
-                    ClipActionButton(symbol: "info.circle", title: "Show item details") { controller.showingDetails.toggle() }
-                        .popover(isPresented: $controller.showingDetails) {
-                            if selected && !concealed && row.isAvailable {
-                                PreviewInfo(row: row, detail: currentDetail, media: isTextFile ? nil : media,
-                                            verified: textFile.preview?.metadata)
-                                    .background(ProtectedWindowAttachment())
-                                    .onExitCommand { controller.showingDetails = false }
-                            }
-                        }
-                }
-                if !covered {
-                    Menu {
-                        RowContextMenuContent(row: row, viewModel: vm,
-                                              onCustomExpiration: { controller.chooseExpiration(for: row) })
-                    } label: {
-                        Image(systemName: "ellipsis").frame(width: 22, height: 22)
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                    .help("More").accessibilityLabel("More item actions")
-                }
-                if vm.isMaskedForRecording || row.isProtected {
-                    RevealButton(revealed: revealed) { vm.toggleReveal(rowID: row.id) }
-                        .disabled(row.unreadable)
-                }
+                tools
             }
         }
-        .padding(.horizontal, 14)
+        .padding(.horizontal, 15)
         .frame(minHeight: 60)
+    }
+
+    private var infoAccess: PreviewInfoAccess {
+        guard selected, !editing, vm.hasCurrentResults else { return .hidden }
+        return PreviewInfoAccess(row: row, recording: vm.isMaskedForRecording, revealed: revealed)
+    }
+
+    @ViewBuilder private var details: some View {
+        Group {
+            switch infoAccess {
+            case .hidden:
+                EmptyView()
+            case .protectedItem(let origin, let pinned, let expiresAt):
+                ProtectedPreviewInfo(origin: origin, pinned: pinned, expiresAt: expiresAt)
+            case .ordinary:
+                PreviewInfo(row: row, detail: currentDetail, media: isTextFile ? nil : media,
+                            verified: textFile.preview?.metadata)
+            }
+        }
+        .background(ProtectedWindowAttachment())
+        .onExitCommand { controller.showingDetails = false }
+    }
+
+    @ViewBuilder private var tools: some View {
+        if canEdit {
+            icon("pencil", isTextFile ? "Edit file" : "Edit item") { perform(.editItem) }
+                .accessibilityIdentifier("preview.edit")
+        }
+        if infoAccess != .hidden {
+            icon("info.circle", "Show item details") { perform(.showDetails) }
+                .accessibilityIdentifier("preview.info")
+                .popover(isPresented: $controller.showingDetails) { details }
+        }
+        if vm.isMaskedForRecording { recordingEye }
+        moreButton(header: true)
+    }
+
+    private func toggleReveal() {
+        guard selected, !editing, row.canRevealInPreview else { return }
+        vm.toggleReveal(rowID: row.id)
+    }
+
+    private var recordingEye: some View {
+        icon(revealed ? "eye.slash" : "eye", revealed ? "Hide item" : "Reveal item", action: toggleReveal)
+            .disabled(!row.canRevealInPreview)
+            .accessibilityIdentifier("preview.reveal")
+    }
+
+    private func icon(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) { Image(systemName: symbol) }
+            .buttonStyle(ReviewIconStyle()).help(title).accessibilityLabel(title)
     }
 
     @ViewBuilder private var content: some View {
         if covered {
-            VStack(spacing: 8) {
-                Image(systemName: "eye.slash").font(.system(size: 30)).foregroundStyle(.secondary)
-                Text("Record masked").font(.headline)
-                Text("Use the eye to reveal one item. A camera or recorder may see it.")
-                    .multilineTextAlignment(.center).foregroundStyle(.secondary)
-            }.padding()
+            VStack(spacing: 12) {
+                Image(systemName: "eye.slash").font(.system(size: 32, weight: .light))
+                    .foregroundStyle(.secondary).accessibilityHidden(true)
+                Text("Record masked").font(.system(size: 17, weight: .semibold))
+                Text("Use the eye button to show this item. A camera or recorder can see what you reveal.")
+                    .font(.system(size: 12)).lineSpacing(3)
+                    .multilineTextAlignment(.center).foregroundStyle(.secondary).frame(maxWidth: 290)
+            }.padding(.horizontal, 16)
         } else if row.unreadable {
             Text("Can’t read this item").foregroundStyle(.secondary)
         } else if row.isProtected {
-            VStack(spacing: 10) {
-                if revealed, let text = vm.revealedContent[row.id] {
-                    PreviewTextView(source: text, syntax: nil, markdown: false, sensitive: true)
-                } else {
-                    let spec = secretMaskSpec(charCount: nil, fragments: vm.detailMaskFragments)
-                    MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail)
-                }
-                if row.isAvailable {
-                    Button("Move out of Secrets…") { vm.moveOutOfSecrets(rowID: row.id) }
-                }
-            }.padding()
+            protectedContent
         } else if row.requiresRecopy {
-            ContentUnavailableView("Original needs verification", systemImage: "doc.badge.clock",
-                                   description: Text("This older file reference cannot verify the original. Copy the file again in Finder."))
+            VStack {
+                ContentUnavailableView("Original needs verification", systemImage: "doc.badge.clock",
+                                       description: Text("This older file reference cannot verify the original. Copy the file again in Finder."))
+                metadata(nil)
+            }.padding(16)
         } else if row.originalUnavailable {
-            VStack(spacing: 8) {
-                Text(row.proxyLabel(masked: false) ?? "Unavailable").font(.headline)
-                Text(row.fileAvailability == .inBin ? "Restore the original in Finder to use it again." :
-                        "Locate the original to preview or paste it.")
-                Button("Locate original…") { vm.relinkProxy(rowID: row.id) }
-            }.padding()
+            missingOriginal
         } else if isTextFile {
             if let file = textFile.preview, let text = file.text {
-                VStack(spacing: 4) {
-                    textViewer(text, markdown: file.markdown)
-                    if text.count == 64 * 1024 && file.metadata.byteCount > text.utf8.count {
+                VStack(spacing: 8) {
+                    textViewer(text, markdown: file.markdown, file: true)
+                    if file.truncated {
                         Text("Preview may be shortened. The editor opens the full document.")
-                            .font(.caption).foregroundStyle(.secondary).padding(.horizontal, 8)
+                            .font(.caption).foregroundStyle(.secondary)
                     }
-                }
+                    metadata(file.metadata.summary, media: true)
+                }.padding(.horizontal, 15).padding(.vertical, 10)
             } else if textFile.error != nil {
-                Text("Preview unavailable").foregroundStyle(.secondary)
+                unavailable
             } else {
-                ProgressView("Opening document…")
+                loadingView("Opening document…")
             }
         } else if let media {
-            VStack(alignment: .leading, spacing: 6) {
-                MediaPreview(media: media, row: row)
+            VStack(alignment: .leading, spacing: 8) {
+                MediaPreview(media: media, row: row) { info in
+                    metadata(info?.summary, media: true)
+                }
                 if let companion {
                     textViewer(companion, markdown: false).frame(maxHeight: 90)
                 }
-            }.padding(14)
+            }
+            .padding(.horizontal, row.primaryType == .file ? 14 : 16)
+            .padding(.top, row.primaryType == .file ? 12 : 16)
+            .padding(.bottom, peek ? 6 : row.primaryType == .file ? 12 : 16)
         } else if isMedia {
-            if loading { ProgressView("Loading preview…") }
-            else if failed { Text("Preview unavailable").foregroundStyle(.secondary) }
+            if loading { loadingView("Loading preview…") }
+            else if failed { unavailable }
         } else if let detail = currentDetail, case .text(let text) = detail.body {
-            VStack(alignment: .leading, spacing: 0) {
+            let markdown = [.text, .personalInfo].contains(row.primaryType) && PreviewText.markdown(text)
+            VStack(alignment: .leading, spacing: markdown ? 8 : 12) {
                 if row.primaryType == .color, let swatch = PreviewText.swatch(text) {
                     colorPreview(text, swatch: swatch)
                 } else {
-                    textViewer(text, markdown: [.text, .personalInfo].contains(row.primaryType) && PreviewText.markdown(text))
+                    textViewer(text, markdown: markdown)
                 }
-                if vm.settings.previewPaneEnabled && !vm.isMaskedForRecording && !row.isProtected {
-                    textMetadata(detail)
-                }
+                metadata(textSummary(detail, markdown: markdown))
             }
+            .padding(.horizontal, markdown ? 15 : 16)
+            .padding(.top, markdown ? 10 : 16)
+            .padding(.bottom, peek ? 6 : markdown ? 10 : 16)
         } else {
-            Text("Preview unavailable").foregroundStyle(.secondary)
+            unavailable
         }
     }
 
-    private func textMetadata(_ detail: ItemDetail) -> some View {
-        let formats = detail.formats.compactMap { format -> String? in
+    private struct MaskBottom: PreferenceKey {
+        static var defaultValue: Anchor<CGPoint>? { nil }
+        static func reduce(value: inout Anchor<CGPoint>?, nextValue: () -> Anchor<CGPoint>?) {
+            value = nextValue() ?? value
+        }
+    }
+
+    private var protectedContent: some View {
+        let text = revealed ? vm.revealedContent[row.id] : nil
+        return VStack(spacing: peek ? 6 : 12) {
+            if vm.isMaskedForRecording, let text {
+                PreviewTextView(source: text, syntax: nil, markdown: false, sensitive: true)
+            } else {
+                Spacer(minLength: 0)
+                if text == nil {
+                    protectedMask
+                } else {
+                    protectedMask.hidden()
+                        .anchorPreference(key: MaskBottom.self, value: .bottom) { $0 }
+                }
+            }
+            if row.isAvailable {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { secretActions }.fixedSize()
+                    VStack(spacing: 8) { secretActions }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+            }
+            if !vm.isMaskedForRecording {
+                Spacer(minLength: 0)
+                if peek { metadata("Protected item") }
+            }
+        }
+        .frame(maxWidth: .infinity)
+        // Keep Hide again under the pointer and let long values scroll above the action row.
+        .overlayPreferenceValue(MaskBottom.self) { bottom in
+            if let bottom, let text {
+                GeometryReader { bounds in
+                    VStack(spacing: peek ? 4 : 8) {
+                        PreviewTextView(source: text, syntax: nil, markdown: false, sensitive: true)
+                            .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        Text("Hidden again when you leave this item.")
+                            .font(.system(size: 12))
+                            .foregroundStyle(.secondary)
+                            .multilineTextAlignment(.center)
+                            .fixedSize(horizontal: false, vertical: true)
+                            .accessibilityIdentifier("preview.reveal.selection")
+                    }
+                    .frame(width: bounds.size.width, height: max(0, bounds[bottom].y))
+                }
+            }
+        }
+        .padding(.horizontal, 16).padding(.vertical, peek ? 6 : 16)
+    }
+
+    private var protectedMask: some View {
+        let spec = secretMaskSpec(charCount: nil, fragments: vm.detailMaskFragments)
+        return VStack(spacing: peek ? 6 : 12) {
+            Image(systemName: "lock").font(.title).foregroundStyle(.secondary)
+            MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail)
+            Text("Hidden from content search and transforms.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+        }
+    }
+
+    @ViewBuilder private var secretActions: some View {
+        if !vm.isMaskedForRecording {
+            let title = revealed ? "Hide again" : "Reveal…"
+            Button(action: toggleReveal) {
+                HStack(spacing: 5) {
+                    Image(systemName: revealed ? "eye.slash" : "eye")
+                    Text(title)
+                }
+                .font(.system(size: 12, weight: .medium))
+                .fixedSize()
+            }
+            .buttonStyle(ReviewButtonStyle(width: 104))
+            .disabled(!row.canRevealInPreview)
+            .accessibilityLabel(title)
+            .accessibilityIdentifier("preview.reveal")
+        }
+        Button { vm.moveOutOfSecrets(rowID: row.id) } label: {
+            Label("Move out of Secrets…", systemImage: "folder.badge.minus")
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(Color.accentColor)
+                .frame(width: 168, height: 28)
+                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(0.3)) }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .disabled(row.revision == nil)
+        .accessibilityIdentifier("preview.correctSecret")
+    }
+
+    private var missingOriginal: some View {
+        let inBin = row.fileAvailability == .inBin
+        let deleted = row.fileAvailability == .deleted
+        let message = inBin ? "Restore the original in Finder to use it again. The reference stays in History." :
+            deleted ? "The reference stays in History. Locate a restored original to preview or paste again." :
+            "Reconnect the drive, check access or locate the original. This reference stays in History."
+        return VStack(spacing: 10) {
+            Image(systemName: inBin ? "trash" : "exclamationmark.triangle")
+                .font(.system(size: 32, weight: .light)).frame(width: 42, height: 42)
+                .foregroundStyle(.secondary).accessibilityHidden(true)
+            Text(inBin ? "Original in Bin" : deleted ? "Original deleted" : "Original file unavailable")
+                .font(.system(size: 17, weight: .semibold))
+            Text(message)
+                .font(.system(size: 12)).lineSpacing(4).foregroundStyle(.secondary)
+                .frame(maxWidth: 310).fixedSize(horizontal: false, vertical: true)
+            if row.revision != nil {
+                HStack(spacing: 9) {
+                    PreviewProxyButton(unavailable: true, action: openProxy)
+                    Button("Locate original…", action: openProxy)
+                        .buttonStyle(ReviewButtonStyle(primary: true, width: 122))
+                        .accessibilityIdentifier("preview.locate")
+                }
+                .padding(.top, 5)
+            }
+        }
+        .multilineTextAlignment(.center)
+        .padding(.horizontal, 16)
+    }
+
+    private var unavailable: some View {
+        VStack {
+            Text("Preview unavailable").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            metadata(nil)
+        }.padding(16)
+    }
+
+    private func loadingView(_ label: String) -> some View {
+        VStack {
+            ProgressView(label).frame(maxWidth: .infinity, maxHeight: .infinity)
+            metadata(nil)
+        }.padding(16)
+    }
+
+    private func openProxy() {
+        guard selected, showOrigin, row.isProxy, row.revision != nil else { return }
+        if row.originalUnavailable { vm.relinkProxy(rowID: row.id) }
+        else { vm.showInFinder(rowID: row.id) }
+    }
+
+    private func metadata(_ summary: String?, media: Bool = false) -> PreviewMetadata {
+        PreviewMetadata(row: row, summary: summary, media: media, openProxy: openProxy)
+    }
+
+    private func textSummary(_ detail: ItemDetail, markdown: Bool) -> String {
+        var formats = detail.formats.compactMap { format -> String? in
             switch format.uti {
             case PasteboardUTI.utf8PlainText: "Text"
             case PasteboardUTI.html: "HTML"
@@ -307,88 +503,109 @@ private struct PreviewWorkspace: View {
             default: nil
             }
         }
-        return HStack(spacing: 5) {
-            if !formats.isEmpty { Text(formats.joined(separator: ", ")); Text("·") }
-            Text(ByteSizeFormat.row.string(fromByteCount: Int64(detail.byteSize)))
-            if row.pinned { Text("·"); Text("Pinned") }
-            else if let expiry = row.expiresAt { Text("·"); DeadlineText(expiresAt: expiry) }
-        }
-        .font(.system(size: 11)).lineLimit(1).foregroundStyle(.secondary)
-        .padding(.horizontal, 14).padding(.bottom, 13)
+        if markdown { formats.insert("Markdown", at: 0) }
+        let size = PreviewMetadata.size(detail.byteSize)
+        return formats.isEmpty ? size : formats.joined(separator: ", ") + " · " + size
     }
 
     private func colorPreview(_ text: String, swatch: Color) -> some View {
         let enabled = !vm.isMaskedForRecording && row.canTransformText && row.revision != nil &&
             vm.availableTransforms.contains { $0.id == BuiltinTransform.colorFormat.id }
-        return ScrollView {
-            VStack(alignment: .leading, spacing: 11) {
-                RoundedRectangle(cornerRadius: 9)
-                    .fill(swatch)
-                    .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.secondary.opacity(0.25)))
-                    .frame(height: 90)
-                    .overlay {
-                        Text(verbatim: text).font(.system(.body, design: .monospaced))
-                            .foregroundStyle(.white).lineLimit(1).padding(7)
-                            .background(.black.opacity(0.55), in: RoundedRectangle(cornerRadius: 6))
-                    }
-                    .accessibilityLabel("Color sample")
-                VStack(spacing: 0) {
-                    ForEach(TransformColorFormat.allCases, id: \.self) { format in
-                        if let value = try? format.convert(text) {
-                            if format != .hex { Divider() }
-                            Button {
-                                guard let revision = row.revision else { return }
-                                vm.reviewColor(format, id: row.id, revision: revision)
-                            } label: {
-                                HStack(spacing: 5) {
-                                    Text(verbatim: format.rawValue).font(.caption.weight(.medium))
-                                        .foregroundStyle(.secondary).frame(width: 42, alignment: .leading)
-                                    Text(verbatim: value).font(.system(size: 11, design: .monospaced))
-                                        .lineLimit(2).fixedSize(horizontal: false, vertical: true)
-                                    Spacer(minLength: 0)
-                                    if enabled { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary) }
+        return GeometryReader { bounds in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 12) {
+                    RoundedRectangle(cornerRadius: 9)
+                        .fill(swatch)
+                        .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.secondary.opacity(0.25)))
+                        .frame(minHeight: 76, maxHeight: .infinity)
+                        .overlay {
+                            Text(verbatim: text).font(.system(size: 12, weight: .medium, design: .monospaced))
+                                .foregroundStyle(.white).multilineTextAlignment(.center)
+                                .padding(.horizontal, 9).padding(.vertical, 5)
+                                .background(.black.opacity(0.62), in: RoundedRectangle(cornerRadius: 6))
+                                .padding(.horizontal, 12)
+                        }
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("Color sample").accessibilityValue(Text(verbatim: text))
+                        .accessibilityIdentifier("preview.color.sample")
+                    VStack(spacing: 0) {
+                        ForEach(TransformColorFormat.allCases, id: \.self) { format in
+                            if let value = try? format.convert(text) {
+                                if format != .hex { Divider() }
+                                Button {
+                                    guard let revision = row.revision else { return }
+                                    vm.reviewColor(format, id: row.id, revision: revision)
+                                } label: {
+                                    HStack(spacing: 6) {
+                                        Text(verbatim: format.rawValue).font(.system(size: 11, weight: .medium))
+                                            .foregroundStyle(.secondary).frame(width: 42, alignment: .leading)
+                                        Text(verbatim: value).font(.system(size: 11.5, design: .monospaced))
+                                            .fixedSize(horizontal: false, vertical: true)
+                                        Spacer(minLength: 0)
+                                        if enabled { Image(systemName: "chevron.right").font(.caption2).foregroundStyle(.secondary) }
+                                    }
+                                    .multilineTextAlignment(.leading)
+                                    .padding(.horizontal, 8).padding(.vertical, 7).frame(minHeight: 29)
+                                    .contentShape(Rectangle())
                                 }
-                                .multilineTextAlignment(.leading)
-                                .padding(.horizontal, 9).padding(.vertical, 7)
-                                .contentShape(Rectangle())
+                                .buttonStyle(.plain)
+                                .disabled(!enabled)
+                                .accessibilityIdentifier("preview.color." + format.rawValue)
+                                .help(enabled ? "Review \(format.rawValue) conversion" : "Enable Color format in Transforms")
                             }
-                            .buttonStyle(.plain)
-                            .disabled(!enabled)
-                            .accessibilityIdentifier("preview.color." + format.rawValue)
-                            .help(enabled ? "Review \(format.rawValue) conversion" : "Enable Color format in Transforms")
                         }
                     }
+                    .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
+                    .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(0.22)).allowsHitTesting(false) }
+                    Text("CMYK is approximate. No printer profile applied.").font(.caption).foregroundStyle(.secondary)
                 }
-                .background(.secondary.opacity(0.06), in: RoundedRectangle(cornerRadius: 7))
-                .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(.secondary.opacity(0.18)).allowsHitTesting(false) }
-                Text("CMYK is approximate. No printer profile applied.").font(.caption).foregroundStyle(.secondary)
-            }.padding(14)
+                .frame(minHeight: bounds.size.height)
+            }
         }
     }
 
-    private func textViewer(_ text: String, markdown: Bool) -> some View {
+    private func textViewer(_ text: String, markdown: Bool, file: Bool = false) -> some View {
         let language = markdown ? nil : PreviewText.language(text)
-        return VStack(spacing: 3) {
+        return VStack(spacing: 8) {
             if markdown {
-                Picker("Markdown", selection: vm.settingsBinding.renderMarkdown) {
-                    Text("Raw").tag(false)
-                    Text("Preview").tag(true)
-                }
-                .labelsHidden().pickerStyle(.segmented).fixedSize().padding(.top, 6)
+                MarkdownModeBar(preview: vm.settingsBinding.renderMarkdown)
             }
             PreviewTextView(source: text, syntax: language, markdown: markdown && vm.settings.renderMarkdown,
-                            search: vm.searchText)
+                            search: vm.searchText, block: markdown || file,
+                            link: row.primaryType == .link, isCode: [.code, .data].contains(row.primaryType))
         }
     }
 
-    private var actions: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 6) { actionButtons }.fixedSize()
-            HStack(spacing: 4) { actionButtons }.controlSize(.small)
+    private var canTransform: Bool {
+        !concealed && !vm.isMaskedForRecording && row.isAvailable && row.canTransformText && !vm.availableTransforms.isEmpty
+    }
+
+    private var footer: some View {
+        Group(subviews: actions) { buttons in
+            if !buttons.isEmpty {
+                if !peek { Divider() }
+                PreviewActionLayout {
+                    ForEach(buttons) { $0 }
+                }
+                .fixedSize(horizontal: false, vertical: true)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, peek ? 16 : 13)
+                .padding(.top, peek ? 5 : 11).padding(.bottom, peek ? 15 : 11)
+            }
         }
     }
 
-    @ViewBuilder private var actionButtons: some View {
+    @ViewBuilder private var actions: some View {
+        deliveryButtons
+        menus
+        if peek {
+            moreButton(header: false)
+                .popover(isPresented: $controller.showingDetails) { details }
+            if vm.isMaskedForRecording { recordingEye }
+        }
+    }
+
+    @ViewBuilder private var deliveryButtons: some View {
         if row.isAvailable && vm.tapAction() != .paste {
             Button {
                 vm.pasteRow(id: row.id, asPlainText: false)
@@ -396,33 +613,80 @@ private struct PreviewWorkspace: View {
                 Label(vm.settings.autoPasteEnabled ? "Paste" : "Copy",
                       systemImage: vm.settings.autoPasteEnabled ? "return" : "doc.on.doc")
             }
-            .buttonStyle(.borderedProminent)
+            .buttonStyle(ReviewButtonStyle.previewDelivery)
+            .accessibilityIdentifier("preview.paste")
             .help(vm.settings.shortcuts[.paste].label)
         }
-        if !concealed && row.hasPlainText && row.isAvailable {
+        if (!concealed || (row.isProtected && !vm.isMaskedForRecording)) && row.hasPlainText && row.isAvailable {
             Button(vm.settings.autoPasteEnabled ? "Paste as text" : "Copy as text") {
                 vm.pasteRow(id: row.id, asPlainText: true)
             }
+            .buttonStyle(ReviewButtonStyle.previewPlain)
+            .accessibilityIdentifier("preview.plain")
             .help(vm.settings.shortcuts[.plain].label)
         }
-        if !concealed && !vm.isMaskedForRecording && row.canTransformText && !vm.availableTransforms.isEmpty {
+    }
+
+    @ViewBuilder private var menus: some View {
+        if canTransform {
             Menu {
                 ForEach(vm.availableTransforms, id: \.id) { transform in
-                    Button(transform.displayTitle) { vm.pasteWithTransform(rowID: row.id, transform: transform.id) }
+                    Button(transform.displayTitle) {
+                        guard selected, canTransform else { return }
+                        vm.pasteWithTransform(rowID: row.id, transform: transform.id)
+                    }
                 }
             } label: {
-                Label("Transform", systemImage: "wand.and.stars")
+                HStack(spacing: 6) {
+                    Image(systemName: "wand.and.stars")
+                    Text("Transform")
+                    Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium))
+                }
+                .frame(width: ReviewButtonStyle.previewTransform.width, height: 28)
+                .contentShape(Rectangle())
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel("Transform")
             }
-            .fixedSize()
+            .menuStyle(.button).menuIndicator(.hidden).buttonStyle(ReviewButtonStyle.previewTransform).fixedSize()
+            .accessibilityLabel("Transform")
             .accessibilityIdentifier("preview.transform")
         }
         if row.primaryType == .link && !concealed && row.canTransformText && !vm.isMaskedForRecording {
-            ClipActionButton(symbol: "arrow.up.right.square", title: "Open link") { vm.openLinkRow(id: row.id) }
+            icon("arrow.up.right.square", "Open link") { vm.openLinkRow(id: row.id) }
         }
-        if concealed || !row.isAvailable || !row.canTransformText {
-            ClipActionButton(symbol: row.pinned ? "pin.fill" : "pin", title: row.pinned ? "Unpin" : "Pin",
-                             emphasized: row.pinned) { vm.togglePin(rowID: row.id) }
+    }
+
+    private func moreButton(header: Bool) -> some View {
+        PreviewMoreButton(header: header, controller: controller) { window, frame in
+            guard selected, !editing, vm.hasCurrentResults else { return }
+            let recording = vm.isMaskedForRecording
+            let wasRevealed = revealed
+            let sections = PreviewMoreMenu.sections(
+                row: row, locked: vm.isLocked, recording: recording, revealed: wasRevealed && !concealed,
+                transforms: vm.availableTransforms, canEdit: canEdit, file: isTextFile,
+                customExpiration: controller.onExpiration != nil
+            )
+            RowMenuPresenter.popUp(sections: sections, at: frame, in: window,
+                                   preferences: vm.settings.shortcuts,
+                                   onCustomExpiration: {
+                                       guard selected, !editing else { return }
+                                       controller.chooseExpiration(for: row)
+                                   }) { action in
+                guard recording == vm.isMaskedForRecording, wasRevealed == revealed else { return }
+                perform(action)
+            }
         }
+        .disabled(!vm.hasCurrentResults)
+    }
+
+    private func perform(_ action: RowMenuAction) {
+        guard selected, !editing, vm.hasCurrentResults else { return }
+        if action == .showDetails {
+            if infoAccess != .hidden { controller.showingDetails.toggle() }
+            return
+        }
+        if action == .editItem && !canEdit { return }
+        vm.performMenuAction(action, rowID: row.id)
     }
 
     private func load() async {
@@ -472,41 +736,402 @@ private struct PreviewWorkspace: View {
     }
 }
 
+extension ReviewButtonStyle {
+    static var previewDelivery: Self { Self(primary: true, width: 80) }
+    static var previewPlain: Self { Self(width: 104) }
+    static var previewTransform: Self { Self(width: 120) }
+}
+
+enum PreviewMoreMenu {
+    @MainActor static func sections(row: HistoryRow, locked: Bool, recording: Bool, revealed: Bool,
+                                    transforms: [Transform], canEdit: Bool, file: Bool,
+                                    customExpiration: Bool) -> [[RowMenuEntry]] {
+        guard !locked else { return [] }
+        let restricted = recording || (row.isProtected && !revealed) || !row.isAvailable
+        var tools: [RowMenuEntry] = []
+        if PreviewInfoAccess(row: row, recording: recording, revealed: revealed) != .hidden {
+            tools.append(RowMenuEntry(id: "details", title: "Show item details", systemImage: "info.circle",
+                                      action: .showDetails))
+        }
+        if !restricted && canEdit && row.revision != nil {
+            tools.append(RowMenuEntry(id: "edit", title: file ? "Edit file" : "Edit item", systemImage: "pencil",
+                                      action: .editItem))
+        }
+        var result = tools.isEmpty ? [] : [tools]
+        if restricted {
+            // Do not build the ordinary menu from a covered row's source or formats.
+            if row.isAvailable {
+                result.append([RowMenuEntry(id: "copy", title: "Copy without pasting", systemImage: "doc.on.doc",
+                                            action: .copyWithoutPasting)])
+            } else if !recording && !row.isProtected && !row.unreadable && !row.requiresRecopy &&
+                        row.originalUnavailable && row.revision != nil {
+                result.append([RowMenuEntry(id: "relink", title: "Locate original…",
+                                            systemImage: "folder.badge.questionmark", action: .relinkProxy)])
+            }
+            let expiration = RowMenuModel.expirationItems.filter {
+                !$0.isCustomExpiration || (!recording && customExpiration && row.revision != nil)
+            }
+            result.append([
+                RowMenuEntry(id: "pin", title: row.pinned ? "Unpin" : "Pin", systemImage: "pin", action: .togglePin),
+                RowMenuEntry(id: "ttl", title: "Expiration", systemImage: "timer", submenu: expiration)
+            ])
+            result.append([RowMenuEntry(id: "delete", title: "Delete", systemImage: "trash",
+                                        isDestructive: true, action: .delete)])
+        } else {
+            for section in RowMenuModel.sections(for: row, isLocked: locked, transforms: transforms, revealed: revealed) {
+                let entries = section.filter { $0.action != .showDetails && $0.action != .editItem }
+                if !entries.isEmpty { result.append(entries) }
+            }
+        }
+        return result
+    }
+}
+
+private struct PreviewMenuAnchor: NSViewRepresentable {
+    final class Reference { weak var view: NSView? }
+    let reference: Reference
+
+    func makeNSView(context: Context) -> NSView {
+        let view = NSView()
+        reference.view = view
+        return view
+    }
+
+    func updateNSView(_ view: NSView, context: Context) { reference.view = view }
+}
+
+struct PreviewMoreButton: View {
+    let header: Bool
+    let controller: PreviewController
+    let open: (NSWindow, CGRect) -> Void
+    @State private var anchor = PreviewMenuAnchor.Reference()
+    @State private var focusOwner = UUID()
+    @FocusState private var focused: Bool
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        Group {
+            if header {
+                Button(action: present) { Image(systemName: "ellipsis") }
+                    .buttonStyle(ReviewIconStyle())
+                    .accessibilityLabel("More item actions")
+            } else {
+                Button(action: present) {
+                    HStack(spacing: 6) { Image(systemName: "ellipsis"); Text("More") }
+                        .frame(width: 76, height: 28)
+                        .accessibilityElement(children: .ignore)
+                        .accessibilityLabel("More")
+                }
+                .buttonStyle(ReviewButtonStyle(width: 76))
+                .accessibilityLabel("More")
+            }
+        }
+        .accessibilityIdentifier("preview.more")
+        .fixedSize()
+        .focusable()
+        .focused($focused)
+        .onChange(of: focused) { _, active in updateFocus(active) }
+        .onDisappear { controller.setMoreButtonFocus(false, owner: focusOwner) }
+        .background(PreviewMenuAnchor(reference: anchor).allowsHitTesting(false).accessibilityHidden(true))
+        .help("More")
+        .accessibilityHint("Press Return, Space or Right Arrow to open the menu")
+        .onKeyPress(phases: .down) { press in
+            guard enabled, focused, Self.accepts(press.key, modifiers: press.modifiers) else { return .ignored }
+            present()
+            return .handled
+        }
+    }
+
+    static func accepts(_ key: KeyEquivalent, modifiers: EventModifiers) -> Bool {
+        modifiers.intersection([.command, .option, .control, .shift]).isEmpty &&
+            (key == .return || key == .space || key == .rightArrow || key == KeyEquivalent("\u{3}"))
+    }
+
+    private func updateFocus(_ active: Bool) {
+        guard active else {
+            controller.setMoreButtonFocus(false, owner: focusOwner)
+            return
+        }
+        guard enabled, let view = anchor.view, !view.isHiddenOrHasHiddenAncestor,
+              let window = view.window, window.isVisible, window.isKeyWindow else { return }
+        // SwiftUI may assign focus when a peek first appears, before the user tabs to More.
+        let event = NSApp.currentEvent
+        let tab = (event?.type == .keyDown || event?.type == .keyUp) &&
+            event?.keyCode == 48 && event?.window === window
+        guard tab || window.keyViewSelectionDirection != .directSelection else { return }
+        controller.setMoreButtonFocus(true, owner: focusOwner)
+    }
+
+    private func present() {
+        guard enabled, let view = anchor.view, !view.isHiddenOrHasHiddenAncestor,
+              let window = view.window, window.isVisible, let content = window.contentView else { return }
+        if focused { controller.setMoreButtonFocus(true, owner: focusOwner) }
+        let rect = view.convert(view.bounds, to: content)
+        let y = content.isFlipped ? rect.minY : content.bounds.height - rect.maxY
+        open(window, CGRect(x: rect.minX, y: y, width: rect.width, height: rect.height))
+    }
+}
+
+/// Wrap whole controls without duplicating menu or popover hosts on resize.
+struct PreviewActionLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width ?? .infinity, origin: nil)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        _ = arrange(subviews, width: bounds.width, origin: bounds.origin)
+    }
+
+    private func arrange(_ subviews: Subviews, width: CGFloat, origin: CGPoint?) -> CGSize {
+        var x: CGFloat = 0, y: CGFloat = 0, used: CGFloat = 0, height: CGFloat = 0
+        for item in subviews {
+            let size = item.sizeThatFits(.unspecified)
+            if x > 0 && x + size.width > width {
+                y += height + 7
+                x = 0
+                height = 0
+            }
+            if let origin {
+                item.place(at: CGPoint(x: origin.x + x, y: origin.y + y + max(0, (28 - size.height) / 2)),
+                           anchor: .topLeading, proposal: ProposedViewSize(size))
+            }
+            height = max(height, size.height, 28)
+            used = max(used, x + size.width)
+            x += size.width + 7
+        }
+        return CGSize(width: width.isFinite ? width : used, height: y + height)
+    }
+}
+
+struct PreviewProxyButton: View {
+    let unavailable: Bool
+    let action: () -> Void
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let title = unavailable ? "Locate original" : "Go to Folder"
+        let tint: Color = unavailable
+            ? (scheme == .dark ? .orange : Color(red: 0.65, green: 0.32, blue: 0))
+            : .accentColor
+        let shape = RoundedRectangle(cornerRadius: 5)
+        return Button(action: action) {
+            HStack(spacing: 5) {
+                Image(systemName: "arrow.up.forward.square")
+                Text("Proxy")
+            }
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(tint)
+            .frame(width: 74, height: 26)
+            .background(tint.opacity(0.12), in: shape)
+            .overlay(shape.strokeBorder(tint.opacity(0.28)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain).fixedSize()
+        .help(title).accessibilityLabel(title).accessibilityIdentifier("preview.proxy")
+    }
+}
+
+struct PreviewMetadata: View {
+    let row: HistoryRow
+    let summary: String?
+    let media: Bool
+    let openProxy: () -> Void
+
+    nonisolated static func size(_ bytes: Int) -> String {
+        bytes < 1000 ? "\(bytes) B" : ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+    }
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(spacing: 6) {
+                proxy
+                if let summary {
+                    summaryLabel(summary)
+                    Text("·").accessibilityHidden(true)
+                }
+                retention
+            }
+            .fixedSize()
+            VStack(alignment: .leading, spacing: 4) {
+                if let summary { summaryLabel(summary) }
+                HStack(spacing: 6) {
+                    proxy
+                    retention
+                }
+            }
+        }
+        .font(.system(size: 11)).foregroundStyle(.secondary)
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private func summaryLabel(_ text: String) -> some View {
+        Text(verbatim: text).fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier(media ? "preview.media.summary" : "preview.summary")
+    }
+
+    @ViewBuilder private var proxy: some View {
+        if row.revision != nil && !row.requiresRecopy && row.proxyLabel(masked: false) != nil {
+            PreviewProxyButton(unavailable: row.originalUnavailable, action: openProxy)
+            Text("·").accessibilityHidden(true)
+        }
+    }
+
+    private var retention: some View { PreviewRetention(row: row) }
+}
+
+struct PreviewRetention: View {
+    let row: HistoryRow
+
+    static func origin(_ source: SecretOrigin?) -> String {
+        switch source {
+        case .manual: "Marked by you"
+        case .automatic: "Detected automatically"
+        case .legacy, nil: "Origin unknown"
+        }
+    }
+
+    var body: some View {
+        HStack(spacing: 4) {
+            if row.pinned { Text("Pinned") }
+            else if let expiry = row.expiresAt {
+                Image(systemName: "timer").accessibilityHidden(true)
+                DeadlineText(expiresAt: expiry)
+            } else { Text("Never") }
+        }
+        .fixedSize().accessibilityElement(children: .combine)
+        .accessibilityIdentifier("preview.retention")
+    }
+}
+
+enum PreviewInfoAccess: Equatable {
+    case hidden
+    case protectedItem(origin: String, pinned: Bool, expiresAt: Date?)
+    case ordinary
+
+    @MainActor init(row: HistoryRow, recording: Bool, revealed: Bool) {
+        guard row.isAvailable, !recording || revealed else { self = .hidden; return }
+        if row.isProtected {
+            guard !recording else { self = .hidden; return }
+            self = .protectedItem(origin: PreviewRetention.origin(row.secretOrigin),
+                                  pinned: row.pinned, expiresAt: row.expiresAt)
+        } else {
+            self = .ordinary
+        }
+    }
+}
+
+// Keep the full row, detail and media providers out of the protected popover.
+private struct ProtectedPreviewInfo: View {
+    let origin: String
+    let pinned: Bool
+    let expiresAt: Date?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Text("Item details").font(.headline)
+            Text("Identifying details are hidden.").foregroundStyle(.secondary)
+            Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 7) {
+                GridRow {
+                    Text("Type").foregroundStyle(.secondary)
+                    Text("Protected item").accessibilityIdentifier("preview.info.protected.type")
+                }
+                GridRow {
+                    Text("Protection").foregroundStyle(.secondary)
+                    Text(origin).accessibilityIdentifier("preview.info.protected.origin")
+                }
+                GridRow {
+                    Text("Pinned").foregroundStyle(.secondary)
+                    Text(pinned ? "Yes" : "No").accessibilityIdentifier("preview.info.protected.pinned")
+                }
+                GridRow {
+                    Text("Expiry").foregroundStyle(.secondary)
+                    Group {
+                        if pinned { Text("Overridden by pin") }
+                        else if let expiresAt { DeadlineText(expiresAt: expiresAt) }
+                        else { Text("Never") }
+                    }
+                    .accessibilityIdentifier("preview.info.protected.expiry")
+                }
+            }
+            .font(.system(size: 12))
+            Button("Done") { dismiss() }
+                .buttonStyle(ReviewButtonStyle(primary: true, width: 72))
+                .accessibilityIdentifier("preview.info.done")
+                .frame(maxWidth: .infinity, alignment: .trailing)
+        }
+        .padding(16).frame(width: 320)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("preview.info.protected")
+    }
+}
+
 private struct PreviewInfo: View {
     let row: HistoryRow
     let detail: ItemDetail?
     let media: HistoryMedia?
     let verified: MediaMetadata?
     @State private var metadata: MediaMetadata?
+    @State private var detailsHeight: CGFloat = 294
+
+    @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Item details").font(.headline)
-                if let metadata = verified ?? self.metadata {
-                    if let name = metadata.fileName { Text(verbatim: name).lineLimit(2).truncationMode(.middle) }
-                    Text(verbatim: metadata.details)
-                } else if !row.isProxy && !row.hasFileURL, let detail {
-                    Text(ByteSizeFormat.row.string(fromByteCount: Int64(detail.byteSize)))
+        VStack(spacing: 12) {
+            Text("Item details").font(.headline)
+            ScrollView {
+                Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 7) {
+                    field("Type", CaptureAnimationCategoryList.settingsLabel(for: row.primaryType))
+                    if row.isProxy { field("Storage", "Proxy") }
+                    if let metadata = verified ?? self.metadata {
+                        if let name = metadata.fileName { field("Original", name) }
+                        let fields = metadata.detailFields
+                        ForEach(fields.indices, id: \.self) { index in
+                            field(fields[index].label, fields[index].value)
+                        }
+                    } else if !row.isProxy && !row.hasFileURL, let detail {
+                        field("Size", PreviewMetadata.size(detail.byteSize))
+                    }
+                    if let detail, !row.isProxy {
+                        if let name = detail.sourceAppName { field("Source", name) }
+                        let formats = detail.formats.map(\.uti).joined(separator: " + ")
+                        if !formats.isEmpty { field("Formats", formats) }
+                    }
+                    field("Captured", row.capturedAt.formatted(date: .abbreviated, time: .standard))
+                    field("Pinned", row.pinned ? "Yes" : "No")
+                    GridRow {
+                        Text("Expiry").foregroundStyle(.secondary)
+                        if row.pinned { Text("Pinned") }
+                        else if let expiry = row.expiresAt { DeadlineText(expiresAt: expiry) }
+                        else { Text("Never") }
+                    }
                 }
-                if let detail, !row.isProxy {
-                    if let name = detail.sourceAppName { Text(verbatim: name) }
-                    let formats = detail.formats.map(\.uti).joined(separator: " + ")
-                    if !formats.isEmpty { Text(verbatim: formats) }
-                }
-                Text(row.capturedAt.formatted(date: .abbreviated, time: .standard))
-                if row.pinned { Text("Pinned") }
-                else if let expiry = row.expiresAt { DeadlineText(expiresAt: expiry) }
-                else { Text("Never") }
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(14)
+                .font(.system(size: 12)).frame(maxWidth: .infinity, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .onGeometryChange(for: CGFloat.self) { ceil($0.size.height) } action: { detailsHeight = $0 }
+            }
+            .scrollBounceBehavior(.basedOnSize)
+            .frame(height: min(386, detailsHeight + 3))
+            Button("Done") { dismiss() }
+                .buttonStyle(ReviewButtonStyle(primary: true, width: 72))
+                .accessibilityIdentifier("preview.info.done")
+                .frame(maxWidth: .infinity, alignment: .trailing)
         }
-        .frame(width: 285, height: 240)
-        .task {
+        .padding(16).frame(width: 320)
+        .task(id: media != nil) {
             guard let media else { return }
             let info = try? await MediaPreviewSupport.metadata(for: media, type: row.primaryType)
             if !Task.isCancelled { metadata = info }
         }
         .onDisappear { metadata = nil }
+    }
+
+    private func field(_ label: String, _ value: String) -> some View {
+        GridRow {
+            Text(label).foregroundStyle(.secondary).fixedSize()
+            Text(verbatim: value).fixedSize(horizontal: false, vertical: true)
+        }
     }
 }
 #endif

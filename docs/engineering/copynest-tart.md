@@ -1,8 +1,28 @@
 # CopyNest test Mac
 
-Use the installed `macos-sandbox` skill through `scripts/copynest-vm`. The default guest `copynest-mac-test` supports the package suite, native fixture and upgrades. The optional `ui` argument selects `copynest-mac-ui` for application checks. Both guests support the same verification commands. A new clone is clean only until its first product run. For example, `scripts/copynest-vm start ui` starts the UI guest. The launcher always uses headless mode. Never run both at once.
+Run the Swift package suite, native UI tests, design screenshots and upgrade checks on `copynest-mac-test`. Its UI test host has a separate app identity and an in-memory store. A normal UI pass needs just this VM. The launcher always uses headless mode and retains a logged-in desktop inside the guest.
 
-Do not enter a password or automatically trust a rebuilt binary if Keychain asks for access to an older test vault. Verify the recovery path, preserve the old profile and use the fresh guest for first-use behavior. Headless retains a real logged-in guest desktop on the verified template.
+## Recreate the optional UI guest only for first launch
+
+The disposable `copynest-mac-ui` clone was removed on 20 December 2026 after the test evidence was saved. Leave it absent between jobs. Recreate it only when a test needs the **real app** in a clean macOS profile, for example to verify first-launch consent without disturbing the primary guest’s existing history and Keychain. An empty test folder or another build of the app does not reset a user profile.
+
+If an unsigned build asks for a password to read an old vault, preserve the vault and verify the recovery path. Never enter a password or automatically trust a rebuilt binary. A new clone can exercise first launch. It cannot prove a signed upgrade preserves access to the existing vault.
+
+For an authorized clean-profile check, confirm free space, an available shared slot, a stopped clean template and no existing `copynest-mac-ui` machine. If a VM with that name already exists, preserve its state and verify its ownership before use.
+
+```sh
+vm="$HOME/.codex/skills/macos-sandbox/scripts/vm"
+"$vm" list
+df -h /System/Volumes/Data
+"$vm" status mac-base
+"$vm" create copynest-mac-ui --from-base mac-base
+scripts/copynest-vm status ui
+scripts/copynest-vm start ui
+```
+
+The create command clones the stopped shared template. It leaves the template and all other project guests stopped. Use the launcher to start only the clone. In the isolation checks below set `guest=copynest-mac-ui`, omit the default start command and confirm the desktop, no default routes and no shares before staging any inputs. Recheck any guest-only permission prompts against the current authorization. Never replace a pinned SSH identity or change host permissions.
+
+On completion, export and verify the sanitized evidence, quit the test app and use `scripts/copynest-vm stop ui` followed by `scripts/copynest-vm status ui`. The clone is no longer pristine after a product run. Follow the macos-sandbox removal procedure for the named stopped clone when authorized. Never remove the primary test guest or shared template as part of this cleanup.
 
 ## Host preparation
 
@@ -60,6 +80,8 @@ TEST_RUNNER_COPYNEST_UI_GUEST=copynest-mac-test /usr/bin/python3 -I -B scripts/v
 ```
 
 The command checks the virtual hardware, console user, route results, mounts, manifest and resolved revisions. It prints durations and test counts. Each run keeps its logs in a new private `checks.*` directory in the guest. The full pass checks both architectures, the XPC bundle and requested service entitlements, the assembled resources, the absence of the private JavaScript watchdog, Debug usage controls and launch switches, and the named XCUITest. Run the [extended selection](copynest-tests.md#visual-fixtures) as a separate desktop check. Compare the printed manifest against the host digest. These checks complement the manager's guest identity and isolation checks.
+
+The manifest includes the Makefile, project generator and [bundle checker](../../scripts/check-transform-app.py) with its synthetic tests. The full guest run checks the result parser and the checker using synthetic metadata. Keep signing identities, private configuration and production profiles off the test VM. The [signed-build steps](signed-build.md) apply separately on a provisioned Mac.
 
 ## Guest test order
 

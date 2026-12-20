@@ -116,8 +116,23 @@ public final class PreviewController: ObservableObject {
     private(set) var document: MediaTextDocument?
     private weak var vm: HistoryPanelViewModel?
     private(set) var operation: Task<Void, Never>?
+    private var moreButtonOwner: UUID?
 
     public init() {}
+
+    var moreButtonFocused: Bool {
+        moreButtonOwner != nil && !isEditing && vm?.isPanelHidden != true && vm?.isLocked != true
+    }
+
+    // Both More buttons can exist at once. A late resignation must not clear the new owner.
+    func setMoreButtonFocus(_ focused: Bool, owner: UUID) {
+        if focused {
+            guard !isEditing, vm?.isPanelHidden != true, vm?.isLocked != true else { return }
+            moreButtonOwner = owner
+        } else if moreButtonOwner == owner {
+            moreButtonOwner = nil
+        }
+    }
 
     public var isEditing: Bool { editing != nil }
     public var hasUnsavedChanges: Bool { draft?.changed == true }
@@ -190,6 +205,7 @@ public final class PreviewController: ObservableObject {
         }
         if vm.displayMode == .strip { vm.expandToFull() }
         vm.showDetails(rowID: id)
+        moreButtonOwner = nil
         editing = target
         let token = generation
         operation = Task { [weak self, weak vm] in
@@ -212,13 +228,7 @@ public final class PreviewController: ObservableObject {
             } else if row.primaryType == .image {
                 value = await loadAttachedText?(row)
             } else {
-                vm.loadDetail(for: id)
-                await vm.detailTask?.value
-                if let detail = vm.detail, detail.id == id, case .text(let text) = detail.body {
-                    value = text
-                } else {
-                    value = nil
-                }
+                value = await vm.editingText(for: id, revision: revision)
             }
             guard currentRow != nil, generation == token, !Task.isCancelled else { return }
             guard let value, !value.isEmpty else { failLoading(token); return }
@@ -288,6 +298,7 @@ public final class PreviewController: ObservableObject {
     public func dismiss() { clear(cancelOperation: true) }
 
     private func clear(cancelOperation: Bool) {
+        moreButtonOwner = nil
         if cancelOperation { operation?.cancel() }
         operation = nil
         generation = UUID()

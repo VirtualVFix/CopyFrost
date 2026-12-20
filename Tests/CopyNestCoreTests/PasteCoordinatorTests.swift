@@ -14,6 +14,15 @@ import AppKit
 /// not re-captured by other managers or our own poller (CLAUDE.md §6).
 @MainActor
 final class PasteCoordinatorTests: XCTestCase {
+    func testRepeatableDeliveryIncludesManualPasteFallbacksButNeverCancelledResults() {
+        for result in [AutoPasteResult.copied, .posted, .disabled, .notPermitted, .targetUnavailable, .eventCreationFailed] {
+            XCTAssertTrue(result.retainsDeliveredCopy)
+        }
+        for result in [AutoPasteResult.cancelled, .cancelledAfterWrite, .writeFailed, .unsupportedFormat, .clipboardChanged] {
+            XCTAssertFalse(result.retainsDeliveredCopy)
+        }
+    }
+
     private func makePasteboard() -> NSPasteboard {
         let pb = NSPasteboard(name: NSPasteboard.Name("copynest-test-\(UUID().uuidString)"))
         pb.clearContents()

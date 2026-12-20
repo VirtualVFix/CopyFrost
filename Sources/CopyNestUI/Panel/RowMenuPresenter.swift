@@ -64,7 +64,9 @@ struct RowContextMenuContent: View {
     }
 
     @ViewBuilder private func button(for entry: RowMenuEntry) -> some View {
+        let target = viewModel.actionTarget(for: row)
         let base = Button(role: entry.isDestructive ? .destructive : nil) {
+            guard viewModel.permits(target) else { return }
             if entry.isCustomExpiration {
                 onCustomExpiration?()
             } else if let action = entry.action {

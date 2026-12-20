@@ -19,6 +19,7 @@ struct PreparedMedia: Sendable {
     let metadata: MediaMetadata
     var image: CGImage?
     var asset: MediaAsset?
+    var audioPeaks: [Float]?
     var text: String?
     var markdown = false
     var truncated = false
@@ -83,12 +84,12 @@ public enum MediaPreviewSupport {
         case .video where kind == .video, .music where kind == .music:
             let reader = try MediaAsset(source: source)
             do {
-                let (metadata, poster) = try await withTaskCancellationHandler {
+                let (metadata, poster, peaks) = try await withTaskCancellationHandler {
                     try await reader.details(video: type == .video, posterSize: pixels)
                 } onCancel: {
                     reader.cancel()
                 }
-                return PreparedMedia(source: source, metadata: metadata, image: poster, asset: reader)
+                return PreparedMedia(source: source, metadata: metadata, image: poster, asset: reader, audioPeaks: peaks)
             } catch {
                 reader.cancel()
                 throw error

@@ -184,6 +184,8 @@ public protocol RevealBypassing: Sendable {
 
 public struct HistoryPage: Sendable {
     public let rows: [HistoryRow]
+    /// Matching numbered rows beyond this page. No content or display metadata is loaded for a shortcut.
+    public let laterShortcuts: [HistoryRow]
     public let counts: [PrimaryType: Int]
     public let nextExpiry: Date?
     public let proxyCount: Int
@@ -192,8 +194,9 @@ public struct HistoryPage: Sendable {
     public var total: Int { counts.values.reduce(0, +) }
 
     public init(rows: [HistoryRow], counts: [PrimaryType: Int], nextExpiry: Date?, proxyCount: Int = 0,
-                snapshot: Data? = nil) {
+                snapshot: Data? = nil, laterShortcuts: [HistoryRow] = []) {
         self.rows = rows
+        self.laterShortcuts = laterShortcuts
         self.counts = counts
         self.nextExpiry = nextExpiry
         self.proxyCount = proxyCount
@@ -292,12 +295,16 @@ public actor HistoryQuery: RevealBypassing {
         return try await readPage(limit: limit, filter: filter, metadataSearch: search, includePreviews: includePreviews, now: now).rows
     }
 
+    /// Slot order remains available to storage clients. Visible surfaces group before paging.
+    public enum PanelOrder: Sendable { case slots, display }
+
     public func panelPage(
         limit: Int = 500, offset: Int = 0, filter: PrimaryType? = nil,
-        proxiesOnly: Bool = false, needle: String = "", contentIDs: Set<UUID>? = nil, includePreviews: Bool = true, now: Date = Date()
+        proxiesOnly: Bool = false, needle: String = "", contentIDs: Set<UUID>? = nil,
+        order: PanelOrder = .slots, includePreviews: Bool = true, now: Date = Date()
     ) async throws -> HistoryPage {
         try await readPage(limit: limit, offset: offset, filter: filter, proxiesOnly: proxiesOnly, panelNeedle: needle,
-                           contentIDs: contentIDs, includePreviews: includePreviews, now: now)
+                           contentIDs: contentIDs, panelOrder: order, includePreviews: includePreviews, now: now)
     }
 
     public func deliveryRow(for id: UUID, now: Date = Date()) async throws -> HistoryRow? {
@@ -309,6 +316,7 @@ public actor HistoryQuery: RevealBypassing {
         return page.rows.filter { !$0.isProtected }
     }
 
+    /// Legacy storage flag only. Display order always groups pins.
     public func manualMenuOrder() async throws -> Bool {
         try await dbQueue.read { try HistoryOrder.manual($0) }
     }
@@ -320,7 +328,8 @@ public actor HistoryQuery: RevealBypassing {
     private func readPage(
         limit: Int, offset: Int = 0, filter: PrimaryType? = nil,
         proxiesOnly: Bool = false, metadataSearch: String? = nil, panelNeedle: String? = nil, contentIDs: Set<UUID>? = nil,
-        deliveryID: UUID? = nil, expectedRevision: UUID? = nil, includePreviews: Bool = true, now: Date
+        panelOrder: PanelOrder = .display, deliveryID: UUID? = nil, expectedRevision: UUID? = nil,
+        includePreviews: Bool = true, now: Date
     ) async throws -> HistoryPage {
         let result = try await dbQueue.read { db -> (HistoryPage, [DecryptFailureEvent], Set<UUID>) in
             var events: [DecryptFailureEvent] = []
@@ -329,7 +338,7 @@ public actor HistoryQuery: RevealBypassing {
             let order = try HistoryOrder(db, now: now, crypto: crypto,
                                          deliveryID: expectedRevision == nil ? deliveryID : nil,
                                          recentLimit: bounded ? limit : nil)
-            let entries = panelNeedle == nil ? order.menu : order.entries
+            let entries = panelOrder == .display ? order.display : order.entries
             var metadataIDs: Set<String>?
             if let search = metadataSearch?.trimmingCharacters(in: .whitespacesAndNewlines), !search.isEmpty {
                 guard includePreviews else { return (HistoryPage(rows: [], counts: [:], nextExpiry: nil), [], []) }
@@ -342,6 +351,7 @@ public actor HistoryQuery: RevealBypassing {
             var proxyCount = 0
             var membership = Data("CopyNest.page.v1".utf8)
             var rows: [HistoryRow] = []
+            var laterShortcuts: [HistoryRow] = []
             var counts: [PrimaryType: Int] = [:]
             var skip = max(0, offset)
             var nextExpiry: Date?
@@ -394,7 +404,22 @@ public actor HistoryQuery: RevealBypassing {
                 if visibleProxy { proxyCount += 1 }
                 guard !proxiesOnly || visibleProxy, filter == nil || filter == category else { continue }
                 if panelNeedle != nil { membership.append(1) }
-                guard rows.count < limit else { continue }
+                guard rows.count < limit else {
+                    // Pin grouping can push a single-digit slot past the page boundary.
+                    // Keep the exact filtered identity without fetching another preview.
+                    if panelNeedle != nil, panelOrder == .display, entry.slot < 9,
+                       let revision, !legacy, preview?.unreadable != true,
+                       availability == nil || availability == .available {
+                        laterShortcuts.append(HistoryRow(
+                            id: id, primaryType: type, sourceBundleID: nil, sourceAppName: nil,
+                            capturedAt: Date(timeIntervalSince1970: row["captured_at"]), expiresAt: expiry,
+                            pinned: pinned, redacted: redacted, byteSize: 0, preview: "", labels: labels,
+                            hasPlainText: !fileBacked && (row["has_text"] as Bool), quickNumber: entry.slot + 1,
+                            revision: revision, fileAvailability: availability, hasFileURL: original
+                        ))
+                    }
+                    continue
+                }
                 if skip > 0 {
                     skip -= 1
                     continue
@@ -427,7 +452,7 @@ public actor HistoryQuery: RevealBypassing {
             }
             let snapshot = panelNeedle == nil ? nil : crypto.mac(membership)
             return (HistoryPage(rows: rows, counts: counts, nextExpiry: nextExpiry, proxyCount: proxyCount,
-                                snapshot: snapshot), events, stale)
+                                snapshot: snapshot, laterShortcuts: laterShortcuts), events, stale)
         }
         reportFailures(result.1, staleKeyIDs: result.2)
         return result.0

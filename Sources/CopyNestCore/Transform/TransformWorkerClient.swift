@@ -5,6 +5,34 @@
 import Foundation
 import os
 
+extension TransformFailure {
+    /// Keep diagnostic detail on the host. Protocol codes, payloads and trust
+    /// requirements are unchanged, and no sample text is included in the advice.
+    public var presentationMessage: String {
+        guard self == .workerUnavailable else { return errorDescription ?? reason }
+        let app = Bundle.main
+        let isApp = app.bundleIdentifier == TransformPeer.applicationID && app.bundleURL.pathExtension == "app"
+        let service = app.bundleURL.appendingPathComponent(
+            "Contents/XPCServices/CopyNestTransformService.xpc/Contents/MacOS/CopyNestTransformService"
+        )
+        return Self.serviceGuidance(isApp: isApp, embedded: FileManager.default.isExecutableFile(atPath: service.path),
+                                    trustedHost: TransformPeer.requirement != nil)
+    }
+
+    static func serviceGuidance(isApp: Bool, embedded: Bool, trustedHost: Bool) -> String {
+        guard isApp else {
+            return "The isolated transform service is unavailable in this build. Open the full, signed CopyNest.app to use custom transforms."
+        }
+        guard embedded else {
+            return "This copy of CopyNest is missing its transform helper. Reinstall the complete signed CopyNest.app."
+        }
+        guard trustedHost else {
+            return "This build can’t verify the transform helper. Use a sandboxed CopyNest.app signed with an Apple Developer team."
+        }
+        return "The transform helper didn’t respond. Try again. If it keeps failing, reopen CopyNest and check that the app and helper are signed by the same team."
+    }
+}
+
 protocol RecipeExecuting: Sendable {
     func execute(_ request: RecipeRequest) async throws -> RecipeReply
 }

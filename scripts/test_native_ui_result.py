@@ -20,7 +20,7 @@ class NativeUIResultTests(unittest.TestCase):
 
     def test_extended_requires_exact_distinct_cases_in_any_order(self):
         names = identifiers(True)
-        self.assertEqual(len(names), 16)
+        self.assertEqual(len(names), 97)
         self.assertEqual(len(set(names)), len(names))
         self.assertEqual(identifiers(False), ["HistoryPanelSmokeTests/testKeyboardSearchAndEscape"])
         self.assertIn(identifiers(False)[0], names)

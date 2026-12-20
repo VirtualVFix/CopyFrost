@@ -145,6 +145,7 @@ def main():
     if args.full:
         check_tests(run("release-tests", "swift", "test", "-c", "release", *opts))
         run("result-checker", "/usr/bin/python3", "-B", "scripts/test_native_ui_result.py")
+        run("transform-app-checker", "/usr/bin/python3", "-I", "-B", "scripts/test_transform_app.py")
         run("generate", "xcodegen", "generate")
         project = Path("CopyNest.xcodeproj")
         pins = project / "project.xcworkspace/xcshareddata/swiftpm"
