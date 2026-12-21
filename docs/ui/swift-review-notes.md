@@ -4,6 +4,10 @@ Updated 20 December 2026. The owner approved this design for Swift implementatio
 
 Use the [change list](gallery.html#swift-review/changes) and [native comparison](compare.html) with these notes. Newer owner choices here supersede older mockup values. Keep Swift on the main lineage, macOS 15 compatibility, GPL-3.0-or-later for original work and the existing MIT notices. The Terminal sample is user-supplied prose. Its mention of another branch has no architectural significance.
 
+## Separate proposal · 21 December 2026
+
+The owner selected **Paper Nest** as the icon concept. The [light and dark artwork, first-run setup, activity sets, Save to File and What’s New slides](activities.html) are under design review. The [updated proposal and Settings audit](activity-design.md) covers the seven-step guide, [multiple matches](activities.html#multi-match) enabled by default, [one best match](activities.html#only-best), one Custom list per library, [Capture and delivery](activities.html#setup-4), [Privacy and locking](activities.html#setup-5), the [History keyboard and resize rules](activity-design.md#history-quick-strip-and-the-keyboard), [Quick strip options](activities.html#strip-options) and the [default export folder](activities.html#folder-default). All [178 earlier interactive examples](activities.html#features) remain available. The proposed changes need owner approval before implementation. This proposal leaves the approved Swift acceptance criteria below in force.
+
 ## Gallery comparison · 20 December 2026
 
 Use the separate [Design vs. native app page](compare.html) or open its [overview](compare.html#compare/dark-overview). There are 79 comparisons in seven categories. Each theme has 97 views, including 18 continuations of tall Settings panes. Changing theme updates both sides, including the overview thumbnails, while keeping the selection, zoom, mode and divider position. Side by side uses a common scale. Slider overlays the two windows. Search accepts names and features.
@@ -23,7 +27,7 @@ The original PNGs remain in the local review report. Read the [screen-by-screen 
 - **Menu and preview.** Align commands and switches to recent records with the same six-point inset. Give every applicable side preview one More icon in the header. Keep the labeled **… More** only in Space peek. [Hide again](gallery.html#swift-review/secret-visible) shares the position and 104 × 28 pt frame of Reveal. A recording mask keeps its icon-only eye. Explain that leaving a revealed item hides it again and keep that reminder above the action row.
 - **Editors and shortcuts.** Raw/Preview and Steps/Code use 108 × 26 pt controls. A click changes the selection without a focus ring. Keyboard navigation still has visible focus. Highlight editable Steps and Code without changing their source. Built-in transforms have leading glyphs. The numbered-paste sheet aligns 38 × 32 pt modifier buttons beside the 1–9 keycap. Export and Clear All in Logs keep fixed widths.
 - **Transform runtime.** The missing-service example gives [signed build instructions](../engineering/signed-build.md). Keep the recipe and sample editable after failure. Save requires a fresh successful test. A standalone executable or the UI test fixture cannot run a custom recipe.
-- **App icon proposals.** [Compare all four concepts](icons.html) in both appearances and at Dock size. The installed artwork stays unchanged pending a choice.
+- **App icon proposals.** [Compare all sixteen concepts](icons.html) in both appearances and at Dock size. Birds & nests (K–P) pairs birds and paper nests with the copy symbol, saved notes and clipboards. Styles (E–J) and Original (A–D) keep their letters and source artwork. Stars create a temporary shortlist across sets. The installed artwork stays unchanged pending a choice.
 
 ## Two interaction fixes from the owner’s walkthrough
 

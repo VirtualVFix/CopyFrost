@@ -4336,6 +4336,18 @@ html:has(#swift-review.active) {scrollbar-gutter:stable}
   </header>
 
   <section class="cards rise" style="animation-delay:.05s">
+    <a class="card-link" id="cr-home-activities" href="activities.html" style="grid-column:1/-1;border-color:rgba(37,148,255,.6);background:linear-gradient(112deg,rgba(48,151,255,.2),rgba(116,109,245,.08))">
+      <div class="ci" style="background:linear-gradient(155deg,#59afff,#3649d8)"><svg class="icon-lg"><use href="#i-sliders"/></svg></div>
+      <h3>Paper Nest · Setup and activity sets</h3>
+      <p>Try setup in eight languages, explore filter and transform examples and resize History or Quick strip. Test Space peek, Paste on click and keyboard navigation.</p>
+      <span class="st planned">Design for review · 21 Dec 2026</span>
+    </a>
+    <a class="card-link" id="cr-home-design-compare" href="design-compare.html" style="grid-column:1/-1;border-color:rgba(40,183,165,.55);background:linear-gradient(112deg,rgba(26,179,156,.17),rgba(70,132,219,.07))">
+      <div class="ci" style="background:linear-gradient(155deg,#2cbaa5,#146b88)"><svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M12 4v16M5.5 9h3m-3 3h3m7-3h3m-3 3h3"/></svg></div>
+      <h3>Current design vs. updated design</h3>
+      <p>Compare the Swift design or earlier Paper Nest with the updated mockups. Search the feature map, view full Settings sections and open either interactive design.</p>
+      <span class="st planned">178 Swift examples · 126 updated screens · Light and Dark</span>
+    </a>
     <a class="card-link" href="#swift-review/all" style="grid-column:1/-1;border-color:rgba(58,155,255,.55);background:linear-gradient(112deg,rgba(10,132,255,.16),rgba(99,70,200,.08))">
       <div class="ci" style="background:linear-gradient(155deg,#3a9bff,#0076ec)"><svg class="icon-lg"><use href="#i-clipboard"/></svg></div>
       <h3>CopyNest · Corrected Swift design</h3>
@@ -4351,8 +4363,8 @@ html:has(#swift-review.active) {scrollbar-gutter:stable}
     <a class="card-link" id="cr-home-icons" href="icons.html" style="grid-column:1/-1;border-color:rgba(58,155,255,.35)">
       <div class="ci" style="background:linear-gradient(150deg,#008ede,#384ac9)"><svg class="icon-lg"><use href="#i-clipboard"/></svg></div>
       <h3>App icon proposals</h3>
-      <p>Compare Paper Nest, Double C, Bluebird and Secure Stack in light and dark appearances. Try different Dock sizes and inspect the original artwork.</p>
-      <span class="st planned">4 concepts · 16–128 px</span>
+      <p>Paper Nest is the selected concept. Browse the original proposals, star favorites across all three sets and compare them at Dock size.</p>
+      <span class="st planned">16 concepts · 16–128 px</span>
     </a>
     <a class="card-link" href="#affordances">
       <div class="ci" style="background:linear-gradient(160deg,#7a78f0,#5e5ce6)"><svg class="icon-lg"><use href="#i-sliders"/></svg></div>
@@ -7668,7 +7680,7 @@ document.addEventListener("DOMContentLoaded", function () {
     authFailed:false,revealVerified:false, outcome:'', fallback:false, muted:false
   });
   let state=makeState();
-  let theme='dark', toastTimer, lastAnchor, beforeModal;
+  let theme=new URLSearchParams(location.search).get('appearance')==='light'?'light':'dark', toastTimer, lastAnchor, beforeModal;
   let section='app', activeExample='history', changeFilter='all';
   const reviewScroll={guide:0,changes:0};
   let addressTimer;
@@ -11082,6 +11094,8 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   function updateComparisonLinks(){
     document.getElementById('cr-home-compare').href='compare.html#compare/'+theme+'-history-before';
+    document.getElementById('cr-home-activities').href='activities.html?appearance='+theme+'#setup';
+    document.getElementById('cr-home-design-compare').href='design-compare.html#diff/'+theme+'/swift/history';
     get('compare-link').href=comparisonLink(activeExample);
     if(viewer){
       const link=get('viewer-compare');

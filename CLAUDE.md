@@ -31,6 +31,12 @@ keep the user's clipboard private and under their control?"
 
 ---
 
+### UI languages
+
+Develop and review in English by default. CopyNest supports English (`en`), German (`de`), Japanese (`ja`), French (`fr`), Spanish (`es`), Simplified Chinese (`zh-Hans`), Korean (`ko`) and Russian (`ru`). This list defines the supported language scope. It does not mean every surface has shipped in every language.
+
+Only implement or update translations when the owner explicitly requests them, and limit that work to the requested surfaces. Routine feature changes need only the English version. The interactive Paper Nest wizard illustrates all eight languages. It leaves the rest of the design in English.
+
 ## 2. Current repository state (factual)
 
 The project is a working **Swift Package** (`Package.swift`, swift-tools 6.0)

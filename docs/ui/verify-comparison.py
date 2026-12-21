@@ -96,7 +96,9 @@ def icon_proposals(directory, gallery):
     for marker in ('href="gallery.html"', 'href="compare.html"', 'id="scale"', 'data-theme="light"',
                    'data-theme="dark"', 'href="icon-options/prompts.md"'):
         require(marker in page, "Missing icon comparison control or link " + marker)
-    expected = {"paper-nest", "double-c", "bluebird", "secure-stack"}
+    expected = {"paper-nest", "double-c", "bluebird", "secure-stack", "carbon-copy", "prism-stack",
+                "paper-wing", "pixel-buffer", "field-notes", "brass-clip", "copy-finch", "clip-chick",
+                "nest-loop", "echo-swifts", "owl-board", "magpie-post"}
     sources = re.findall(r'<img\b[^>]*\bsrc="([^"]+)"', page)
     require(set(sources) == {"icon-options/" + name + ".png" for name in expected}, "Unexpected icon source")
     hashes = set()
@@ -113,7 +115,262 @@ def icon_proposals(directory, gallery):
         require(width == height and width >= 1024, "Expected a square icon master " + path)
         hashes.add(hashlib.sha256(png).digest())
     require(len(hashes) == len(expected), "Repeated icon artwork")
-    print("Verified four local icon originals, their previews and generation notes.")
+    print(f"Verified {len(expected)} local icon originals, their previews and generation notes.")
+
+
+def activity_proposal(directory, gallery, pairs, assets):
+    """Keep simulated views separate from the desktop captures used for comparison."""
+    require('id="cr-home-activities" href="activities.html"' in gallery, "Missing setup review link")
+    require('href="activities.html#icon"' in (directory / "icons.html").read_text(encoding="utf-8"),
+            "Missing selected artwork link")
+    page = (directory / "activities.html").read_text(encoding="utf-8")
+    begin = '<script id="assets" type="application/json">'
+    require(page.count(begin) == 1, "Missing or duplicate proposal manifest")
+    header, data = page.split(begin)
+    data, body = data.split("</script>", 1)
+    media = json.loads(data)
+    for guard in ("default-src 'none'", "connect-src 'none'", "img-src data:", 'href="activity-design.md"'):
+        require(guard in header, "Missing proposal guard or notes link " + guard)
+    # Website and Source are explicit user actions. No network resources load with the page.
+    source = "https://github.com/VirtualVFix/CopyNest"
+    external = re.findall(r'(?:src|href)\s*=\s*["\']((?:https?:|//|file:)[^"\']*)', header + body, re.I)
+    require(sorted(external) == [source, source + "#readme"], "Unexpected external navigation")
+    require(all(f'<a class="btn" href="{link}"' in body for link in external), "Only About links may leave the page")
+    require("const notices=" in body, "Missing license reader")
+    notices = json.JSONDecoder().raw_decode(body.split("const notices=", 1)[1])[0]
+    resources = directory.parent.parent / "Sources/CopyNestCore/Resources"
+    for key, file in (("copy", "copynest-gpl"), ("grdb", "grdb-license"), ("shortcuts", "keyboardshortcuts-license")):
+        require(notices[key] == (resources / (file + ".txt")).read_text(encoding="utf-8"), "Changed notice " + key)
+    scenes = gallery.split("  const scenes = [", 1)[1].split("  const changeGroups =", 1)[0].strip()
+    require(scenes in body, "Approved examples differ from the gallery")
+    for marker in ('id="interactive-surfaces"', 'id="cr-movie-data"', 'id="cr-stage"'):
+        require(marker in header, "Missing interactive surface " + marker)
+    for marker in ("function wizScene(", "function wizardCapture(", "function wizardPrivacy(",
+                   "'Skip setup'", "function activateSaved(", "macPreference.addEventListener('change'",
+                   "function viewSettings(", "function settingsLogs(", "function settingsKeyboard("):
+        require(marker in body, "Missing review behavior " + marker)
+    require(not any(marker in header + body for marker in ("/Users/", "/private/", "navigator.clipboard",
+                "localStorage", "sessionStorage", "eval(", "new Function(", "fetch(", "showSaveFilePicker")),
+            "The proposal must be a local simulation")
+    # Check the setup entry points and the matching controls in both libraries.
+    for marker in ("multiMatch:true", "matchOption(w.config,'wiz-toggle')", "matchOption(c,'pref-toggle')",
+                   "function preferredFilter(", "function filterHit(", "function rememberCustom(",
+                   "function stepHelpSheet(", "function progressLine(", "function historyLayout(",
+                   "function guideSample(", "function applyWindowFrame(", "function historyStatus(",
+                   "function navigateRecords(", "function togglePeek(", "function customSelection(",
+                   "'step-help'", "'guide-example'", "'strip-options'", "'lock-example'",
+                   "'strip-rows'", "'strip-icons'", "'story-choice'", "'default-folder'",
+                   "'grant-desktop'", "'ask-permission'", "'apply-mb'", "'enabled-recipe'"):
+        require(marker in body, "Missing design interaction " + marker)
+    capture, after_capture = body.split("function wizardCapture(", 1)[1].split("function wizardPrivacy(", 1)
+    privacy = after_capture.split("function summaryVisual(", 1)[0]
+    require("Save new copies to History" in capture and "'wiz-delivery'" in capture and "capture:false" in body,
+            "Missing saving preference or delivery choice in Capture")
+    require("lockOnScreenLock" in privacy and "'wiz-delivery'" not in privacy,
+            "Privacy should contain the lock preference and no delivery selector")
+    require(not any(marker in body for marker in ("My mix", "'save-list'", "'mix-name'", "function newCustomSet(")),
+            "Only one Custom list per library is supported")
+    footer = body.split("function historyStatus(", 1)[1].split("function historyWindow(", 1)[0]
+    require(all(marker in footer for marker in ("↑", "↓", "↩", "deliveryLabel(", "Numbered paste shortcuts", "'pin-row'", "'ask-delete'")) and "'more'" not in footer,
+            "History needs navigation and delivery hints without a duplicate More button")
+    for start, end in (("historyMenu", "command"), ("barMenu", "historyLayout")):
+        menu = body.split("function " + start + "(", 1)[1].split("function " + end + "(", 1)[0]
+        require("'logs'" not in menu and "'view-options'" not in menu, "Obsolete menu item in " + start)
+    tour = body.split("function news(){", 1)[1].split("function aboutWindow(", 1)[0]
+    require("activityTile(" in tour and "slide-choice" not in tour, "The release tour needs choice cards")
+    packs = "basic code ai docs writing data design video audio media".split()
+    shots = {f"{kind}-{key}" for kind in ("preset", "tools") for key in packs}
+    shots.update(f"setup-{i}" for i in range(7))
+    shots.update(f"slide-{i}" for i in range(6))
+    shots.update("setup-mix setup-steps setup-custom setup-recording acknowledgements history-custom features logs".split())
+    shots.update("multi-match only-best strip-two updates-mix setup-locked setup-delivery".split())
+    shots.update("strip-narrow strip-options strip-peek list-peek peek-click-copy setup-custom-transforms".split())
+    shots.update(f"guide-{i}" for i in range(7))
+    shots.update("folder-default folder-unavailable".split())
+    shots.update("view-layout view-rows view-content view-strip view-font".split())
+    shots.update("record-" + page for page in "menu pdf movie sound editor detail ttl more options color terminal".split())
+    parts = {
+        "settings": "startup delivery reset",
+        "capture": "limits media proxies excluded",
+        "security": "recording lock expiration history",
+        "transforms": "recipes format rules builtins",
+        "keyboard": "keys panel",
+        "permissions": "macos app protection",
+    }
+    shots.update(f"preferences-{tab}-{key}" for tab, options in parts.items() for key in options.split())
+    shots.update(("layout-side layout-peek layout-list layout-strip skipped reminder-menu general about "
+                  "sets filters transforms all-filters all-transforms filter-editor filter-code filter-limit "
+                  "transform-editor transform-code save-command save-proxy save-missing save-verify "
+                  "save-mixed save-secret save-confirm save-collision save-success paper").split())
+
+    review_images = {key for key in media if key.startswith(("light-", "dark-"))
+                     and "-base-" not in key and not key.endswith("-app-icon")}
+    require(review_images == {f"{theme}-{id}" for theme in ("light", "dark") for id in shots},
+            "Proposal catalog is missing images or includes obsolete screenshots")
+
+    def read_image(key, mime="png"):
+        prefix = f"data:image/{mime};base64,"
+        require(media[key].startswith(prefix), "Unexpected format " + key)
+        return base64.b64decode(media[key][len(prefix):], validate=True)
+
+    notes = (directory / "activity-design.md").read_text(encoding="utf-8")
+    settings = [pair for pair in pairs if pair["category"] == "Settings"]
+    references = re.findall(r"^\| \[.*?\]\(compare\.html#compare/light-([a-z0-9-]+)\) \| (\d+) \|",
+                            notes, re.MULTILINE)
+    expected = [(pair["slug"], str(1 + len(pair.get("additional", [])))) for pair in settings]
+    require(references == expected, "Settings audit does not match the comparison or its page counts")
+    require(f"{len(shots)} proposed screens" in notes, "Incorrect design gallery count")
+    for pack in packs:
+        require(f"activities.html#set-{pack}" in notes and f"activities.html#tools-{pack}" in notes,
+                "Missing activity links " + pack)
+    require(read_image("original-icon") == (directory / "icon-options/paper-nest.png").read_bytes(),
+            "Changed Paper Nest reference")
+    native = {p["slug"]: p for p in pairs}
+    seen = set()
+    for theme in ("light", "dark"):
+        master = read_image(theme + "-app-icon")
+        require(master == (directory / "paper-nest" / f"paper-nest-{theme}.png").read_bytes(),
+                "Wrong artwork " + theme)
+        require(master[25] == 6 and struct.unpack_from(">II", master, 16) == (1254, 1254),
+                "Incorrect master size or color type")
+        seen.add(hashlib.sha256(master).digest())
+        for slug in shots:
+            key = theme + "-" + slug
+            png = read_image(key)
+            require(png.startswith(b"\x89PNG\r\n\x1a\n") and png[-8:-4] == b"IEND", "Invalid capture " + key)
+            seen.add(hashlib.sha256(png).digest())
+        for key in media:
+            prefix = theme + "-base-"
+            if key.startswith(prefix):
+                record = native[key[len(prefix):]]["appearances"][theme]["native"]
+                require(hashlib.sha256(read_image(key, "webp")).digest() == assets[record["asset"]][1],
+                        "Mismatched native reference " + key)
+    require(len(seen) == 2 * len(shots) + 2, "Repeated artwork or proposal screen")
+    print(f"Verified both Paper Nest masters and {len(shots)} proposed screens per appearance.")
+    design_comparison(directory, gallery, pairs, assets, page)
+
+
+def design_comparison(directory, gallery, pairs, assets, proposal):
+    """Check all design-to-design pages, local display copies and reachable controls."""
+    page = (directory / "design-compare.html").read_text(encoding="utf-8")
+    require('id="cr-home-design-compare" href="design-compare.html"' in gallery, "Missing comparison card")
+    require("design-compare.html#diff/" in gallery and "design-compare.html#diff/" in proposal,
+            "The gallery and proposal must forward the appearance")
+    require((directory / "design-comparison.md").is_file(), "Missing comparison coverage notes")
+    for guard in ("default-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"):
+        require(guard in page, "Missing comparison guard " + guard)
+    require(not any(s in page for s in ("navigator.clipboard", "fetch(", "localStorage", "/Users/", "/private/")),
+            "The comparison must stay offline")
+    data = json.loads(page.split('<script id="index" type="application/json">', 1)[1].split("</script>", 1)[0])
+    frames = data["frames"]
+    languages = ["en", "de", "ja", "fr", "es", "zh-Hans", "ko", "ru"]
+    require([choice[0] for choice in data["languages"]] == languages, "Unexpected setup languages")
+    require("setupLanguagePicker()" in proposal and "data-change=\"setup-language\"" in proposal,
+            "Missing wizard language picker")
+    require(all("['" + code + "'," in proposal for code in languages), "Missing wizard language")
+    # Check only entries in this design's wizard glossary. New English UI needs no translation pass.
+    marker = "const setupTranslations="
+    require(proposal.count(marker) == 1, "Missing setup translations")
+    terms, _ = json.JSONDecoder().raw_decode(proposal.split(marker, 1)[1].lstrip())
+    required_titles = {"Set Up CopyNest", "Language for setup", "What do you use CopyNest for?",
+                       "Choose your History filters", "Pin your favorite transforms", "How should History look?",
+                       "Capture and delivery", "Privacy and locking", "Review your setup",
+                       "Continue", "Skip setup", "Finish setup", "Step {0} of 7"}
+    require(required_titles <= terms.keys(), "Missing core wizard text")
+    templates = {"matches": "{0}{1}", "startCounts": "{0}{1}", "storageGuide": "{0}",
+                 "proxyThreshold": "{0}"}
+    for source, values in terms.items():
+        require(isinstance(values, list) and len(values) == len(languages) - 1,
+                "Incomplete wizard translations for " + source)
+        expected = sorted(re.findall(r"\{\d+\}", templates.get(source, source)))
+        for language, value in zip(languages[1:], values):
+            require(isinstance(value, str) and value.strip()
+                    and sorted(re.findall(r"\{\d+\}", value)) == expected,
+                    f"Empty translation or changed placeholders for {source} ({language})")
+    swift, earlier = (data["sets"][name] for name in ("swift", "paper"))
+    samples = [case for case in swift if case.get("example")]
+    require(len(samples) == len({case["example"] for case in samples}) == 178, "Incomplete Swift example inventory")
+    for case in samples:
+        check = case["audit"]
+        require(set(check["removed"]) <= {"mac-command|logs", "settings|logs"}, "Missing command in " + case["id"])
+        for left, right in (("before", "after"), ("darkBefore", "darkAfter")):
+            require(check[left] - len(check["removed"]) + len(check["added"]) == check[right],
+                    "Control totals differ for " + case["id"])
+    for cases in (swift, earlier):
+        require(len(cases) == len({case["id"] for case in cases}), "Duplicate review link")
+        for case in cases:
+            require(case["left"] and case["right"] and case["note"], "Empty comparison " + case["id"])
+            require(all(key in frames for key in case["left"] + case["right"]), "Unlinked comparison image")
+    require({k for case in swift + earlier for k in case["left"] + case["right"]} == set(frames),
+            "An image cannot be reached from the comparison")
+    current = {key for key, f in frames.items() if f["kind"] == "main" and key.startswith("now-")}
+    require(len(current) == 126 and current == {key for case in earlier for key in case["right"]},
+            "Incomplete Paper Nest gallery")
+    require(current <= {key for case in swift for key in case["right"]}, "Missing view in the Swift comparison")
+    require(len({key for case in earlier for key in case["left"]}) == 113, "Incomplete earlier proposal")
+    require({r["id"] for r in earlier if r["status"] == "retired"} == {"preset-filters", "preset-transforms"},
+            "Named preset replacements must remain visible")
+    require({k[6:] for k in frames if k.startswith("swift-")} == {view["slug"] for _, _, view in views(pairs)},
+            "Missing a Settings continuation or reference screen")
+    for k, frame in frames.items():
+        dest = frame["url"]
+        if frame["kind"] == "earlier":
+            require(not dest, "The archived source is a snapshot")
+        else:
+            require(re.fullmatch(r"(gallery|activities)\.html[?=#a-zA-Z0-9/&{}-]*", dest) is not None,
+                    "Unexpected launch address " + dest)
+        if k.startswith("live-"):
+            require("'" + k[5:] + "':" in proposal, "Missing sample state " + k)
+    encoded = {}
+    open_tag = '/* CopyNest gallery. Bundled WebP screenshots. */\nwindow.copyNestFrames('
+    require(set(p.stem for p in (directory / "design-frames").glob("*.js")) == set(data["packs"]),
+            "Unexpected or missing screenshot pack")
+    for name, pack in data["packs"].items():
+        require(re.fullmatch(r"(swift|paper|earlier|samples|examples|languages)-(light|dark)", name)
+                and pack["src"] == f"design-frames/{name}.js", "Nonlocal screenshot pack")
+        raw = (directory / pack["src"]).read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == pack["sha256"] and len(raw) == pack["bytes"],
+                "Incorrect screenshot pack " + name)
+        text = raw.decode("ascii")
+        prefix = open_tag + json.dumps(name) + ","
+        require(text.startswith(prefix) and text.endswith(");\n"), "Unexpected code in screenshot pack")
+        records = json.loads(text[len(prefix):-3])
+        require(len(records) == pack["count"], "Incomplete screenshot pack " + name)
+        for key, payload in records.items():
+            value = base64.b64decode(payload, validate=True)
+            digest = hashlib.sha256(value).digest()
+            require(key == digest.hex()[:20] and min(size(value)) > 0, "Invalid WebP display copy " + key)
+            encoded[name, key] = digest
+    used = set()
+    proposed = json.JSONDecoder().raw_decode(proposal.split('<script id="assets" type="application/json">', 1)[1])[0]
+    for key, frame in frames.items():
+        for tone in ("light", "dark"):
+            ref = tuple(frame[tone])
+            require(ref in encoded, "Missing frame " + key + " in " + tone)
+            used.add(ref)
+            if key in current:
+                png = base64.b64decode(proposed[tone + "-" + key[4:]].split(",", 1)[1], validate=True)
+                require(frame[tone + "Source"] == hashlib.sha256(png).hexdigest(), "Stale design " + key)
+    translated = {key for key, frame in frames.items() if "localized" in frame}
+    require(translated == {f"now-setup-{i}" for i in range(7)}, "Translations must stay in the seven wizard views")
+    for key in translated:
+        alts = frames[key]["localized"]
+        require(set(alts) == set(languages[1:]), "Missing wizard variant " + key)
+        for language, example in alts.items():
+            require(example["url"] == frames[key]["url"].replace("#", f"&lang={language}#"),
+                    "Wrong interactive language link")
+            for tone in ("light", "dark"):
+                ref = tuple(example[tone])
+                require(ref in encoded and ref not in used, "Missing or duplicate wizard screenshot")
+                used.add(ref)
+    require(used == set(encoded), "Unreferenced screenshot data")
+    for _, _, view in views(pairs):
+        for tone in ("light", "dark"):
+            original = view["appearances"][tone]["design"]["asset"]
+            snapshot = frames["swift-" + view["slug"]]
+            require(encoded[tuple(snapshot[tone])] == assets[original][1], "Wrong reference for " + view["slug"])
+    print(f"Verified {len(terms)} wizard messages, {len(languages)} languages and {len(translated)} setup steps.")
+    print(f"Verified {len(samples)} Swift cases, 113 earlier and 126 updated views, {len(encoded)} comparison images.")
 
 
 def check(directory, evidence=None):
@@ -187,6 +444,7 @@ def check(directory, evidence=None):
                 hashes.add(digest)
             require(len(hashes) == 2, "Duplicated appearance " + p["slug"] + " " + side)
     require(expected == set(assets), "Unreferenced image data")
+    activity_proposal(directory, gallery, pairs, assets)
     if evidence is not None:
         originals(evidence, pairs, assets, comparison)
     print(f"Verified {len(pairs)} screens with {len(frames)} views per theme and {len(assets)} full-size and overview images.")

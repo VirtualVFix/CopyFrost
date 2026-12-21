@@ -16,7 +16,7 @@ This map follows all 76 decisions in the [approved change list](../ui/gallery.ht
 | [About](../ui/compare.html#compare/dark-about-before) | Center the identity, version, security message and links. Keep Website, Source and License at 94 × 28 points. | [Surface tests](../../Tests/CopyNestUITests/LayoutSurfacesTests.swift) |
 | [Control sizes](../ui/compare.html#compare/light-keyboard-binding) | Keep category durations and log buttons fixed. Use red for Reset All Settings. Fit the numbered-paste sheet with four equal modifier keycaps. | [Settings control tests](../../Tests/CopyNestUITests/SettingsControlTests.swift) |
 | [Custom transforms](../ui/compare.html#compare/dark-editor-code) | Match the Raw/Preview geometry and keyboard behavior. Keep the text editable with syntax coloring and show build-specific advice on service failure. | [Control tests](../../Tests/CopyNestUITests/TransformControlTests.swift), [worker checks](../../Tests/CopyNestCoreTests/TransformWorkerTests.swift), [signed build](signed-build.md) |
-| [App icon candidates](../ui/icons.html) | Review four original designs from 16 to 128 px, in both appearances. Leave the packaged AppIcon unchanged until the owner selects artwork. | [Original images and prompts](../ui/icon-options/prompts.md) |
+| [App icon candidates](../ui/icons.html) | Review sixteen designs from 16 to 128 px in both appearances. Compare favorites across Birds & nests, Styles and Original. Leave the packaged AppIcon unchanged until the owner selects artwork. | [Original images and prompts](../ui/icon-options/prompts.md) |
 
 ## Design decisions
 
