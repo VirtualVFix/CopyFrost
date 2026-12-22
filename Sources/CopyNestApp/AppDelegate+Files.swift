@@ -107,7 +107,7 @@ extension AppDelegate {
         return picker.runModal() == .OK ? picker.url : nil
     }
 
-    private func relinkOriginal(_ id: UUID, revision: UUID, valid: @escaping @Sendable () -> Bool) async {
+    func relinkOriginal(_ id: UUID, revision: UUID, valid: @escaping @Sendable () -> Bool) async {
         guard let store, let query = historyQuery, valid(),
               let reference = try? await query.fileReference(for: id, revision: revision),
               valid() else { return }

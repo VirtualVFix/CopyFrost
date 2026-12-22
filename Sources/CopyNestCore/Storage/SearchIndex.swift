@@ -22,9 +22,8 @@ public struct SearchIndexEntry: Equatable, Sendable {
 public protocol SearchIndexing: Sendable {
     func add(id: UUID, text: String) async
     func remove(ids: [UUID]) async
-    /// nil = the index cannot answer (not built yet, wiped, degraded, or the
-    /// needle does not qualify for trigram matching); the caller falls back to
-    /// the preview-substring predicate. An empty set = ready, genuinely no match.
+    /// nil requests a scan. For patterns these are candidates only. HistoryQuery
+    /// checks the complete field, including content beyond the indexed prefix.
     func matchingIDs(for needle: String) async -> Set<UUID>?
 }
 
@@ -69,6 +68,7 @@ public actor SearchIndex: SearchIndexing {
                 // which fails the "substring" half of the design intent.
                 t.tokenizer = FTS5TokenizerDescriptor(components: ["trigram"])
                 t.column("text")
+                t.column("coverage")
                 t.column("id").notIndexed()
             }
         }
@@ -164,7 +164,16 @@ public actor SearchIndex: SearchIndexing {
     }
 
     public func matchingIDs(for needle: String) async -> Set<UUID>? {
-        guard let dbQueue, let pattern = Self.matchPattern(for: needle) else { return nil }
+        guard let dbQueue else { return nil }
+        let pattern: String
+        if HistoryTextMatch.isPattern(needle) {
+            guard let term = HistoryTextMatch(needle)?.indexTerm else { return nil }
+            // A missing trigram cannot rule out a match beyond the indexed prefix.
+            pattern = "text : \(Self.quoted(term)) OR coverage : partial"
+        } else {
+            guard let terms = Self.matchPattern(for: needle) else { return nil }
+            pattern = "text : (\(terms))"
+        }
         let current = generation
         do {
             let ids = try await dbQueue.read { db in
@@ -218,7 +227,15 @@ public actor SearchIndex: SearchIndexing {
     }
 
     private static func insert(_ db: Database, id: UUID, text: String) throws {
-        try db.execute(sql: "INSERT INTO clip_fts (text, id) VALUES (?, ?)", arguments: [text, id.uuidString])
+        let partial = text.count >= indexedTextBudget || text.utf8.contains(0)
+        try db.execute(sql: "INSERT INTO clip_fts (text, coverage, id) VALUES (?, ?, ?)",
+                       arguments: [text.lowercased().precomposedStringWithCanonicalMapping,
+                                   partial ? "partial" : "", id.uuidString])
+    }
+
+    private static func quoted(_ term: String) -> String {
+        let normalized = term.lowercased().precomposedStringWithCanonicalMapping
+        return "\"" + normalized.replacingOccurrences(of: "\"", with: "\"\"") + "\""
     }
 
     /// Builds the FTS5 MATCH pattern, or nil when the needle cannot use the trigram
@@ -230,9 +247,7 @@ public actor SearchIndex: SearchIndexing {
     static func matchPattern(for needle: String) -> String? {
         let terms = needle.split(whereSeparator: \.isWhitespace).map(String.init)
         guard !terms.isEmpty, terms.allSatisfy({ $0.count >= 3 }) else { return nil }
-        return terms
-            .map { "\"" + $0.replacingOccurrences(of: "\"", with: "\"\"") + "\"" }
-            .joined(separator: " AND ")
+        return terms.map(quoted).joined(separator: " AND ")
     }
 
     /// What the index stores for a row: the same single-line whitespace collapse the

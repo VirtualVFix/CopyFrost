@@ -10,6 +10,16 @@ enum Guest {
     static let name = ProcessInfo.processInfo.environment[variable] ?? ""
     static let hostID = "ai.copynest.CopyNest.UITestHost"
 
+    /// Change the fixture's effective macOS appearance without changing the guest
+    /// desktop. In System mode the application preference must remain automatic.
+    static func fixtureArguments(_ scene: String, _ appearance: String) -> [String] {
+        let arguments = ["--fixture-scene", scene, "--fixture-appearance", appearance]
+        if ProcessInfo.processInfo.environment["COPYNEST_UI_SYSTEM"] == "1" {
+            return arguments + ["--fixture-system-theme"]
+        }
+        return arguments
+    }
+
     static var isEnabled: Bool {
         #if DEBUG
         guard ["copynest-mac-test", "copynest-mac-ui"].contains(name) else { return false }

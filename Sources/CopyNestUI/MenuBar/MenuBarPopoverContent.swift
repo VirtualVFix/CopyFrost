@@ -19,11 +19,16 @@ struct MenuBarPopoverModel: Equatable {
     let captureEnabled: Bool
     let captureClipboardImages: Bool
     let captureVideo: Bool
+    let captureAudio: Bool
+    let captureMediaEnabled: Bool
     let watchFolderVideos: Bool
     let screenshotAutoCaptureEnabled: Bool
     let watchedFolderCount: Int
     let isLocked: Bool
     let itemCount: Int
+    let historyFull: Bool
+    let setupSkipped: Bool
+    let appearance: CopyNestAppearance
     let updateAvailable: Bool
     let inbox: [NoticeEntry]
     var focusedNoticeID: String?
@@ -36,7 +41,7 @@ struct MenuBarPopoverModel: Equatable {
     let isRecordingDetected: Bool
     let maskRecords: Bool?
     let shortcuts: ShortcutPreferences
-    let selectedClipID: UUID?
+    private(set) var selectedClipID: UUID?
     var transformOptions: [ClipTransformOption]
     private(set) var revealedClipID: UUID?
     var revealedText: String?
@@ -55,7 +60,9 @@ struct MenuBarPopoverModel: Equatable {
         selectedClipID: UUID? = nil, revealedClipID: UUID? = nil, revealedText: String? = nil,
         shortcuts: ShortcutPreferences = .init(), availableTransforms: [Transform] = [],
         menuRowButtons: RowButtonPreferences = .menu,
-        contentFont: ContentFont = .system, contentFontSize: Int = AppSettings.default.contentFontSize
+        contentFont: ContentFont = .system, contentFontSize: Int = AppSettings.default.contentFontSize,
+        captureMediaEnabled: Bool = true, captureAudio: Bool = false,
+        historyFull: Bool = false, setupSkipped: Bool = false, appearance: CopyNestAppearance = .system
     ) {
         transformOptions = isLocked || isMaskedForRecording || !captureEnabled
             ? [] : availableTransforms.map(ClipTransformOption.init)
@@ -78,11 +85,16 @@ struct MenuBarPopoverModel: Equatable {
         self.captureEnabled = captureEnabled
         self.captureClipboardImages = captureClipboardImages
         self.captureVideo = captureVideo ?? captureClipboardImages
+        self.captureMediaEnabled = captureMediaEnabled
+        self.captureAudio = captureAudio
         self.watchFolderVideos = watchFolderVideos
         self.screenshotAutoCaptureEnabled = screenshotAutoCaptureEnabled
         self.watchedFolderCount = watchedFolderCount
         self.isLocked = isLocked
         self.itemCount = itemCount
+        self.historyFull = historyFull
+        self.setupSkipped = setupSkipped
+        self.appearance = appearance
         self.updateAvailable = updateAvailable
         self.inbox = NoticeSummary.unresolved(inbox)
         self.focusedNoticeID = focusedNoticeID
@@ -109,6 +121,22 @@ struct MenuBarPopoverModel: Equatable {
         return target == actionTarget(for: row)
     }
 
+    func permits(_ action: MenuBarController.ClipAction, target: RowActionTarget?, at now: Date) -> Bool {
+        guard let target, action.clipID == target.id, permits(target, at: now) else { return false }
+        switch action {
+        case .select, .togglePin, .toggleReveal, .delete:
+            return true
+        case .showInFinder:
+            return !isMaskedForRecording && !target.protected && target.available && target.fileAvailability == .available
+        case .relinkProxy:
+            return !isMaskedForRecording && !target.protected && !target.available && target.fileAvailability != nil
+        case .saveToFile:
+            return !isMaskedForRecording && target.available && (!target.protected || target.revealed)
+        case .move, .moveToSecure, .moveOutOfSecrets, .editItem, .transform:
+            return !isMaskedForRecording
+        }
+    }
+
     var nextExpiry: Date? {
         visibleRows.compactMap { $0.pinned ? nil : $0.expiresAt }.min()
     }
@@ -116,6 +144,18 @@ struct MenuBarPopoverModel: Equatable {
     mutating func removeExpired(at now: Date) {
         recentClips.removeAll { !$0.isLive(at: now) }
         if !visibleRows.contains(where: isRevealed) { clearReveal() }
+    }
+
+    /// Keyboard navigation and the next command can arrive in a single run-loop turn.
+    mutating func selectClip(_ id: UUID, revision: UUID, at now: Date) -> Bool {
+        guard !isLocked, captureEnabled,
+              visibleRows.contains(where: { $0.id == id && $0.revision == revision && $0.isLive(at: now) })
+        else { return false }
+        if selectedClipID != id {
+            clearReveal()
+            selectedClipID = id
+        }
+        return true
     }
 
     mutating func clearReveal() {
@@ -134,6 +174,7 @@ struct MenuBarPopoverModel: Equatable {
     }
 
     func shortcutTarget(index: Int?) -> HistoryRow? {
+        guard !isMaskedForRecording else { return nil }
         let target: HistoryRow?
         if let index {
             guard (0..<9).contains(index) else { return nil }
@@ -145,25 +186,63 @@ struct MenuBarPopoverModel: Equatable {
         return target
     }
 
-    var captureAction: MenuBarController.Action { captureEnabled ? .togglePause : .enableCapture }
-    var captureTitle: String { captureEnabled ? (paused ? "Resume" : "Pause") : "Enable capture" }
-    var screenshotCaptureEnabled: Bool { captureClipboardImages || captureVideo || screenshotAutoCaptureEnabled }
+    func saveAction(for row: HistoryRow, at now: Date) -> MenuBarController.ClipAction? {
+        let action = MenuBarController.ClipAction.saveToFile(row.id)
+        return permits(action, target: actionTarget(for: row), at: now) ? action : nil
+    }
 
-    var mediaCaptureLabel: String {
-        let images = captureClipboardImages || screenshotAutoCaptureEnabled
-        let movies = captureVideo || (screenshotAutoCaptureEnabled && watchFolderVideos)
-        if images == movies { return "Save images and videos" }
-        return images ? "Save images" : "Save videos"
+    var status: String {
+        if isLocked { return "Locked" }
+        if historyFull { return "History full" }
+        if isMaskedForRecording { return "Masked" }
+        if !captureEnabled { return "Capture off" }
+        if paused { return "Paused" }
+        return itemCountLabel(itemCount)
+    }
+
+    var canCleanUp: Bool { historyFull && !isLocked && !isMaskedForRecording }
+    var showsSetupReminder: Bool { setupSkipped && !isLocked }
+
+    struct Command: Sendable {
+        let title: String
+        let symbol: String
+        let action: MenuBarController.Action
+    }
+
+    static let allApplicationCommands = [
+        Command(title: "What’s New", symbol: "sparkles", action: .whatsNew),
+        Command(title: "Set Up CopyNest…", symbol: "slider.horizontal.3", action: .openSetup),
+        Command(title: "About CopyNest", symbol: "info.circle", action: .about),
+        Command(title: "Quit CopyNest", symbol: "power", action: .quit)
+    ]
+
+    var applicationCommands: [Command] {
+        Self.allApplicationCommands.filter { !isLocked || $0.action != .about }
+    }
+
+    var captureAction: MenuBarController.Action { captureEnabled ? .togglePause : .enableCapture }
+    var captureTitle: String { captureEnabled ? (paused ? "Resume capture" : "Pause") : "Enable capture" }
+    var hasMediaSources: Bool { captureClipboardImages || captureVideo || captureAudio || screenshotAutoCaptureEnabled }
+    var screenshotCaptureEnabled: Bool { captureMediaEnabled && hasMediaSources }
+    var mediaCaptureLabel: String { "Capture media" }
+
+    func mediaSwitchAction(enabled: Bool) -> MenuBarController.Action? {
+        guard captureEnabled, !isLocked, enabled != screenshotCaptureEnabled else { return nil }
+        return hasMediaSources ? .toggleScreenshotCapture : .openCaptureMediaSettings
     }
 
     var imageSettingsSummary: String {
-        let clipboard = captureClipboardImages == captureVideo
-            ? (captureVideo ? "on" : "off") : (captureVideo ? "videos only" : "images only")
-        let folders: String
-        if !screenshotAutoCaptureEnabled { folders = "off" }
-        else if watchedFolderCount == 0 { folders = "on (no folders)" }
-        else { folders = watchFolderVideos ? "on" : "images only" }
-        return "Clipboard \(clipboard) · Folders \(folders)"
+        guard hasMediaSources else { return "Choose sources in Capture settings" }
+        var labels = captureMediaEnabled ? [] : ["Off"]
+        if captureClipboardImages && captureVideo { labels.append("Images and videos") }
+        else if captureClipboardImages { labels.append("Images") }
+        else if captureVideo { labels.append("Videos") }
+        if captureAudio { labels.append("Audio") }
+        if screenshotAutoCaptureEnabled {
+            if watchedFolderCount == 0 { labels.append("Watched folders (no folders selected)") }
+            else { labels.append(watchFolderVideos ? "Watched folders" : "Watched folders (images only)") }
+        }
+        return labels.joined(separator: " · ")
     }
 }
 
@@ -190,11 +269,6 @@ struct MenuBarPopoverContent: View {
     /// command row already sends.
     static let lockedPlaceholderAction: MenuBarController.Action = .openHistory
 
-    /// fix-24: what the quick-row Lock/Unlock control renders and routes to, a pure decision
-    /// (mirrors `recentBlockState`) so the branch is unit-tested, not just review-verified.
-    /// Locked routes to the SAME `.openHistory` gate the locked placeholder row uses (fix-10):
-    /// opening the panel while locked auto-fires `requestUnlock`, so there is no second,
-    /// popover-local auth path to build or audit.
     struct LockControlSpec {
         let title: String
         let systemImage: String
@@ -203,7 +277,7 @@ struct MenuBarPopoverContent: View {
 
     static func lockControlSpec(for model: MenuBarPopoverModel) -> LockControlSpec {
         if model.isLocked {
-            return LockControlSpec(title: "Unlock", systemImage: "lock.open.fill", action: .openHistory)
+            return LockControlSpec(title: "Unlock", systemImage: "lock.open.fill", action: lockedPlaceholderAction)
         }
         return LockControlSpec(title: "Lock", systemImage: "lock.fill", action: .lockNow)
     }
@@ -220,6 +294,14 @@ struct MenuBarPopoverContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
+            if model.showsSetupReminder {
+                prompt("Setup skipped", symbol: "slider.horizontal.3", button: "Finish setup", action: .openSetup)
+            }
+            if model.historyFull {
+                prompt("History is full", symbol: "exclamationmark.triangle.fill",
+                       detail: model.canCleanUp ? "New copies are paused." : "Unlock and show History before cleanup.",
+                       button: "Clean Up History…", action: .cleanUpHistory, enabled: model.canCleanUp)
+            }
             RecordingWarning(detected: model.isRecordingDetected, masked: model.isMaskedForRecording,
                              compact: true, onSettings: model.isLocked ? nil : { onAction(.openRecordingSettings) })
             NoticeSummary(entries: model.inbox, concealed: model.isLocked || model.isMaskedForRecording,
@@ -229,22 +311,23 @@ struct MenuBarPopoverContent: View {
             case .locked: lockedPlaceholderRow
             case .clips(let rows): list(rows)
             }
-            if !model.captureEnabled {
+            if !model.captureEnabled && !model.isLocked {
                 Text("Enable capture to save new copies in history.").font(.callout)
             }
             Divider()
-            quickRow.padding(.horizontal, 6)
-            if model.captureEnabled {
+            quickRow.padding(.horizontal, 5).padding(.vertical, 2)
+            if model.captureEnabled && !model.isLocked {
                 Divider()
                 screenshotCaptureRow.padding(.horizontal, 6)
             }
-            if let mask = model.maskRecords {
+            if !model.isLocked, let mask = model.maskRecords {
+                Divider()
                 HStack(spacing: 7) {
                     Image(systemName: "eye.slash").frame(width: 18).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Mask records")
-                        Text(mask ? "Control-click a row to reveal one item." : "Cover every record, even without detection.")
-                            .font(.system(size: 10.5)).foregroundStyle(.secondary)
+                        Text(mask ? "Reveal one item at a time." : "Records are visible on screen.")
+                            .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
                     Toggle("Mask records", isOn: Binding(get: { mask }, set: { enabled in
@@ -254,39 +337,56 @@ struct MenuBarPopoverContent: View {
                     .controlSize(.small).tint(.green)
                     .accessibilityIdentifier("menu.maskRecords")
                 }
-                .font(.system(size: 12))
+                .font(.system(size: 12.5))
                 .padding(.horizontal, 6)
             }
             Divider()
             HStack {
-                Text("CopyNest · \(status)").font(.system(size: 11))
+                Text("CopyNest · \(model.status)").font(.system(size: 11.5))
+                    .accessibilityIdentifier("menu.status")
                 Spacer()
                 Text("On this Mac").font(.system(size: 10, weight: .medium))
                     .padding(.horizontal, 6).padding(.vertical, 2)
                     .background(.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
             }.foregroundStyle(.secondary).padding(.horizontal, 6)
-            commandRow("Open history…", systemImage: "clock", action: .openHistory,
-                       shortcut: GlobalHotkey.historyLabel)
-            Divider()
-            commandRow("What's New", systemImage: "sparkles", action: .whatsNew)
-            commandRow("Logs…", systemImage: "list.bullet.rectangle", action: .openLogs)
-            commandRow("About CopyNest", systemImage: "info.circle", action: .about)
-            commandRow("Quit CopyNest", systemImage: "power", action: .quit, shortcut: "⌘Q")
+            VStack(spacing: 0) {
+                if !model.isLocked {
+                    commandRow("Open history…", systemImage: "clock", action: .openHistory,
+                               shortcut: GlobalHotkey.historyLabel)
+                    Divider().padding(.vertical, 4)
+                }
+                ForEach(model.applicationCommands, id: \.symbol) { command in
+                    commandRow(command.title, systemImage: command.symbol, action: command.action,
+                               shortcut: command.action == .quit ? "⌘Q" : nil)
+                }
+            }
         }
         .padding(8)
         .frame(width: 380)
         .background { HistorySurface() }
+        .paperNestAppearance(model.appearance)
         .onExitCommand {
             if drag.dragging { drag.cancel() } else { onClose() }
         }
     }
 
-    private var status: String {
-        if model.isLocked { return "Locked" }
-        if !model.captureEnabled { return "Capture off" }
-        if model.isMaskedForRecording { return "Masked" }
-        if model.paused { return "Paused" }
-        return itemCountLabel(model.itemCount)
+    private func prompt(_ title: String, symbol: String, detail: String? = nil, button: String,
+                        action: MenuBarController.Action, enabled: Bool = true) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol).foregroundStyle(.orange).accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(title).font(.system(size: 12, weight: .semibold))
+                if let detail {
+                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            Button(button) { onAction(action) }
+                .buttonStyle(ReviewButtonStyle(compact: true)).disabled(!enabled)
+        }
+        .padding(8)
+        .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
     }
 
     private func list(_ rows: [HistoryRow]) -> some View {
@@ -296,14 +396,14 @@ struct MenuBarPopoverContent: View {
                 VStack(spacing: 0) {
                     ForEach(rows) { row in
                         recentClipRow(row)
-                            .frame(height: 44)
-                            .background(row.id == model.selectedClipID ? HistorySelection.background : .clear,
+                            .frame(height: 47)
+                            .background(selected(row) ? HistorySelection.background : .clear,
                                         in: RoundedRectangle(cornerRadius: 6))
                             .reorderItem(row.id, ids: ids, drag: drag)
                     }
                 }
             }
-            .frame(height: CGFloat(min(5, rows.count)) * 44)
+            .frame(height: CGFloat(min(5, rows.count)) * 47)
             .modifier(ReorderRegion(drag: drag, ids: ids, proxy: proxy, enabled: !model.isMaskedForRecording,
                                     move: { source, destination in
                                         guard let from = rows.first(where: { $0.id == source }),
@@ -321,19 +421,23 @@ struct MenuBarPopoverContent: View {
     }
 
     private var lockedPlaceholderRow: some View {
-        Button { onAction(Self.lockedPlaceholderAction) } label: {
-            Label("Locked, open history to unlock", systemImage: "lock.fill")
-                .font(.system(size: 12)).foregroundStyle(.secondary)
-        }.buttonStyle(.plain)
+        let unlock = Self.lockControlSpec(for: model)
+        return prompt("History is locked", symbol: unlock.systemImage, detail: "Capture is paused.",
+                      button: unlock.title + "…", action: unlock.action)
+    }
+
+    private func selected(_ row: HistoryRow) -> Bool {
+        !model.menuPasteOnSelect && row.id == model.selectedClipID
     }
 
     func activateRow(_ row: HistoryRow) {
-        guard model.visibleRows.contains(row), !row.unreadable else { return }
+        guard model.visibleRows.contains(row), !row.unreadable, row.isLive(at: Date()) else { return }
         if row.originalUnavailable {
-            if row.proxyLabel(masked: model.isMaskedForRecording && !model.isRevealed(row)) != nil {
+            if row.proxyLabel(masked: model.isMaskedForRecording) != nil {
                 onClipAction(.relinkProxy(row.id))
             }
         } else if model.menuPasteOnSelect {
+            guard !model.isMaskedForRecording, row.isAvailable else { return }
             onAction(.pasteClip(row.id))
         } else {
             onClipAction(.select(row.id))
@@ -347,13 +451,14 @@ struct MenuBarPopoverContent: View {
             style: model.secretMaskStyle, head: row.maskHead, tail: row.maskTail, charCount: row.charCount
         )
         let content = HistoryRowView(
-            row: row, isSelected: row.id == model.selectedClipID, isMasked: hidden,
+            row: row, isSelected: selected(row), isMasked: hidden,
             typography: ContentTypography(font: model.contentFont, size: model.contentFontSize),
             quickNumber: row.shortcutDigit, inlineActions: true, rowButtons: model.menuRowButtons,
             revealedText: revealed ? model.revealedText : nil, fragments: fragments,
             onSelectRow: { if !drag.blocksActivation { activateRow(row) } },
             onPasteRow: {
-                guard !drag.blocksActivation, row.isAvailable, model.visibleRows.contains(row) else { return }
+                guard !drag.blocksActivation, !model.isMaskedForRecording, row.isAvailable,
+                      row.isLive(at: Date()), model.visibleRows.contains(row) else { return }
                 onAction(.pasteClip(row.id))
             },
             onPinRow: { onClipAction(.togglePin(row.id)) },
@@ -364,11 +469,13 @@ struct MenuBarPopoverContent: View {
             thumbnails: model.showImageThumbnails, pasteOnClick: model.menuPasteOnSelect, isMenu: true,
             recordingMaskEnabled: model.isMaskedForRecording, revealed: revealed,
             onShowInFinder: {
-                guard !drag.blocksActivation, !hidden, row.isAvailable else { return }
+                guard !drag.blocksActivation, row.proxyLabel(masked: model.isMaskedForRecording) != nil,
+                      row.isAvailable else { return }
                 onClipAction(.showInFinder(row.id))
             },
             onRelink: {
-                guard !drag.blocksActivation, !hidden, row.originalUnavailable else { return }
+                guard !drag.blocksActivation, row.proxyLabel(masked: model.isMaskedForRecording) != nil,
+                      row.originalUnavailable else { return }
                 onClipAction(.relinkProxy(row.id))
             },
             onEdit: { onClipAction(.editItem(row.id)) },
@@ -381,56 +488,65 @@ struct MenuBarPopoverContent: View {
         )
         return content.contextMenu {
             content.itemCommands
-            if !hidden && !row.unreadable && row.isProtected && row.isAvailable {
+            if !model.isMaskedForRecording && row.isProtected && row.isAvailable {
                 Button("Move out of Secrets…") { onClipAction(.moveOutOfSecrets(row.id)) }
+            }
+            if let action = model.saveAction(for: row, at: Date()) {
+                Button("Save to File…") { onClipAction(action) }
+                    .accessibilityIdentifier("menu.row.saveToFile")
             }
         }
     }
 
-    /// Pause · Lock · Settings. Per the design (ux-design.html `.qbtn`): each button takes an equal
-    /// share of the full width (`flex: 1`) and stacks an icon over its label, which makes them several
-    /// times taller than a plain text button. (Was a row of small text-only buttons hugging their
-    /// labels.)
     private var quickRow: some View {
         let lockControl = Self.lockControlSpec(for: model)
-        return HStack(spacing: 8) {
-            quickButton(model.captureTitle,
-                        systemImage: !model.captureEnabled || model.paused ? "play.fill" : "pause.fill",
-                        action: model.captureAction)
-            quickButton(lockControl.title, systemImage: lockControl.systemImage, action: lockControl.action)
+        return HStack(spacing: 7) {
+            if !model.isLocked {
+                quickButton(model.captureTitle,
+                            systemImage: !model.captureEnabled || model.paused ? "play.fill" : "pause.fill",
+                            action: model.captureAction)
+                quickButton(lockControl.title, systemImage: lockControl.systemImage, action: lockControl.action)
+            }
             quickButton("Settings", systemImage: "gearshape", action: .openSettings)
+            if model.isLocked { quickButton("About", systemImage: "info.circle", action: .about) }
         }
     }
 
     private func quickButton(_ title: String, systemImage: String, action: MenuBarController.Action) -> some View {
         Button { onAction(action) } label: {
-            VStack(spacing: 5) {
-                Image(systemName: systemImage).font(.system(size: 14))
-                Text(title).font(.system(size: 11)).fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 4) {
+                Image(systemName: systemImage).font(.system(size: 16))
+                Text(title).font(.system(size: 12, weight: .medium)).fixedSize(horizontal: false, vertical: true)
             }
-            .frame(maxWidth: .infinity)   // each button shares the width equally (the design's flex:1)
+            .frame(maxWidth: .infinity)
         }
-        .buttonStyle(ReviewButtonStyle(rowHeight: 48))
+        .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 53))
         .accessibilityIdentifier("menu.action." + systemImage)
     }
 
     private var screenshotCaptureRow: some View {
-        HStack(spacing: 7) {
+        let hint = model.hasMediaSources ? "Turn the selected media sources on or off together."
+            : "Choose sources in Capture settings"
+        return HStack(spacing: 7) {
             Image(systemName: "photo.on.rectangle").foregroundStyle(.secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
-                Text(model.mediaCaptureLabel).font(.system(size: 12))
-                Text(model.imageSettingsSummary).font(.system(size: 10.5)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+                Text(model.mediaCaptureLabel).font(.system(size: 12.5))
+                Button { onAction(.openCaptureMediaSettings) } label: {
+                    Text(model.imageSettingsSummary).font(.system(size: 11))
+                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+                }
+                .buttonStyle(.link)
+                .accessibilityIdentifier("menu.mediaSettings")
+                .accessibilityHint("Open Capture media in Settings.")
+                .help("Configure media in Capture settings")
             }
             Spacer(minLength: 4)
             Toggle(model.mediaCaptureLabel, isOn: screenshotCaptureBinding)
                 .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(.green)
                 .accessibilityLabel(model.mediaCaptureLabel)
-                .accessibilityValue(model.imageSettingsSummary)
+                .accessibilityHint(hint)
                 .accessibilityIdentifier("menu.visualMedia")
-                .help(model.screenshotCaptureEnabled
-                      ? "Turn off clipboard capture and folder watching for images and videos."
-                      : "Save images and videos from the clipboard. Enable folder watching in Capture settings.")
+                .help(hint)
         }
     }
 
@@ -438,8 +554,7 @@ struct MenuBarPopoverContent: View {
         Binding(
             get: { model.screenshotCaptureEnabled },
             set: { enabled in
-                guard model.captureEnabled, enabled != model.screenshotCaptureEnabled else { return }
-                onAction(.toggleScreenshotCapture)
+                if let action = model.mediaSwitchAction(enabled: enabled) { onAction(action) }
             }
         )
     }
@@ -455,8 +570,8 @@ struct MenuBarPopoverContent: View {
                     Text(verbatim: shortcut).font(.system(size: 11)).foregroundStyle(.secondary)
                 }
             }
-            .font(.system(size: 12.5))
-            .frame(minHeight: 20)
+            .font(.system(size: 13))
+            .frame(minHeight: 28)
             .contentShape(Rectangle())
         }
         .accessibilityLabel(title)

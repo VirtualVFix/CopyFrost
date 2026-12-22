@@ -76,6 +76,71 @@ extension HistoryRow {
     var canRevealInPreview: Bool {
         isAvailable && revision != nil && (!isProtected || hasPlainText)
     }
+
+    @MainActor func isSelectedInPreview(_ vm: HistoryPanelViewModel) -> Bool {
+        !vm.isLocked && !vm.isPanelHidden && vm.displayMode == .full && vm.selectedID == id &&
+            (vm.settings.previewPaneEnabled || vm.peekedID == id) && vm.rows.contains(self) && isLive(at: Date())
+    }
+}
+
+struct PreviewActionAccess {
+    enum TransformTarget: Equatable { case text, file }
+
+    let row: HistoryRow
+    let recording: Bool
+    let revealed: Bool
+
+    private var available: Bool {
+        row.revision != nil && row.isAvailable && row.isLive(at: Date())
+    }
+
+    var canSave: Bool { available && !recording && (!row.isProtected || (revealed && row.hasPlainText)) }
+    var canCorrect: Bool { available && row.isProtected && (!recording || revealed) }
+
+    private var target: RowActionTarget {
+        RowActionTarget(row, recordingMask: recording, revealed: revealed)
+    }
+
+    @MainActor func isCurrent(in vm: HistoryPanelViewModel) -> Bool {
+        row.isSelectedInPreview(vm) && vm.permits(target)
+    }
+
+    @MainActor func requestCorrection(in vm: HistoryPanelViewModel) {
+        guard canCorrect, isCurrent(in: vm) else { return }
+        vm.moveOutOfSecrets(rowID: row.id)
+    }
+
+    @MainActor func requestSave(in vm: HistoryPanelViewModel, controller: PreviewController, save: (RowActionTarget) -> Void) {
+        guard !controller.isEditing, controller.showingDetails, isCurrent(in: vm), canSave else { return }
+        controller.showingDetails = false
+        save(target)
+    }
+
+    @MainActor func canOpenLink(_ text: String) -> Bool {
+        guard available, !recording, row.primaryType == .link, row.canTransformText,
+              let url = HistoryPanelViewModel.openableURL(from: text),
+              url.host?.isEmpty == false else { return false }
+        return !text.trimmingCharacters(in: .whitespacesAndNewlines).contains(where: \.isWhitespace)
+    }
+
+    func transformTarget(file: Bool, editable: Bool) -> TransformTarget? {
+        guard available, !recording, !row.isProtected else { return nil }
+        if file {
+            guard editable, row.primaryType == .file, row.hasFileURL || row.isProxy else { return nil }
+            return .file
+        }
+        return row.canTransformText ? .text : nil
+    }
+
+    @MainActor func requestTransform(_ id: TransformID, file: Bool, editable: Bool, in vm: HistoryPanelViewModel,
+                                     reviewFile: (UUID, TransformID) -> Void) {
+        guard isCurrent(in: vm), vm.availableTransforms.contains(where: { $0.id == id }),
+              let target = transformTarget(file: file, editable: editable) else { return }
+        switch target {
+        case .file: reviewFile(row.id, id)
+        case .text: vm.pasteWithTransform(rowID: row.id, transform: id)
+        }
+    }
 }
 
 private struct PreviewWorkspace: View {
@@ -90,10 +155,7 @@ private struct PreviewWorkspace: View {
     @State private var failed = false
     @Environment(\.colorScheme) private var scheme
 
-    private var selected: Bool {
-        !vm.isLocked && !vm.isPanelHidden && vm.displayMode == .full && vm.selectedID == row.id &&
-            (vm.settings.previewPaneEnabled || vm.peekedID == row.id) && vm.rows.contains(row) && row.isLive(at: Date())
-    }
+    private var selected: Bool { row.isSelectedInPreview(vm) }
 
     private var revealed: Bool { vm.isRevealed(row.id) }
     private var covered: Bool { vm.isMaskedForRecording && !revealed }
@@ -104,6 +166,10 @@ private struct PreviewWorkspace: View {
     private var peek: Bool { !vm.settings.previewPaneEnabled && vm.peekedID == row.id }
     private var showOrigin: Bool { !covered && !row.isProtected && !row.unreadable && !row.requiresRecopy }
     private var editing: Bool { controller.editing?.id == row.id && controller.editing?.revision == row.revision }
+    private var current: Bool { selected && !controller.isEditing && vm.hasCurrentResults }
+    private var access: PreviewActionAccess {
+        PreviewActionAccess(row: row, recording: vm.isMaskedForRecording, revealed: revealed && !concealed)
+    }
 
     private var canEdit: Bool {
         guard !vm.isMaskedForRecording, !concealed, row.isAvailable, row.revision != nil else { return false }
@@ -225,8 +291,18 @@ private struct PreviewWorkspace: View {
     }
 
     private var infoAccess: PreviewInfoAccess {
-        guard selected, !editing, vm.hasCurrentResults else { return .hidden }
+        guard current else { return .hidden }
         return PreviewInfoAccess(row: row, recording: vm.isMaskedForRecording, revealed: revealed)
+    }
+
+    private var saveAction: (() -> Void)? {
+        let target = access
+        guard target.canSave else { return nil }
+        return {
+            target.requestSave(in: vm, controller: controller) { row in
+                vm.requestSaveToFile(row.id)
+            }
+        }
     }
 
     @ViewBuilder private var details: some View {
@@ -235,10 +311,10 @@ private struct PreviewWorkspace: View {
             case .hidden:
                 EmptyView()
             case .protectedItem(let origin, let pinned, let expiresAt):
-                ProtectedPreviewInfo(origin: origin, pinned: pinned, expiresAt: expiresAt)
+                ProtectedPreviewInfo(origin: origin, pinned: pinned, expiresAt: expiresAt, save: saveAction)
             case .ordinary:
                 PreviewInfo(row: row, detail: currentDetail, media: isTextFile ? nil : media,
-                            verified: textFile.preview?.metadata)
+                            verified: textFile.preview?.metadata, save: saveAction)
             }
         }
         .background(ProtectedWindowAttachment())
@@ -366,7 +442,7 @@ private struct PreviewWorkspace: View {
                         .anchorPreference(key: MaskBottom.self, value: .bottom) { $0 }
                 }
             }
-            if row.isAvailable {
+            if row.isAvailable && (!vm.isMaskedForRecording || text != nil) {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 8) { secretActions }.fixedSize()
                     VStack(spacing: 8) { secretActions }
@@ -379,8 +455,8 @@ private struct PreviewWorkspace: View {
             }
         }
         .frame(maxWidth: .infinity)
-        // Keep Hide again under the pointer and let long values scroll above the action row.
-        .overlayPreferenceValue(MaskBottom.self) { bottom in
+        // Keep the scrolling reveal behind the controls so it cannot intercept correction clicks.
+        .backgroundPreferenceValue(MaskBottom.self) { bottom in
             if let bottom, let text {
                 GeometryReader { bounds in
                     VStack(spacing: peek ? 4 : 8) {
@@ -426,17 +502,26 @@ private struct PreviewWorkspace: View {
             .accessibilityLabel(title)
             .accessibilityIdentifier("preview.reveal")
         }
-        Button { vm.moveOutOfSecrets(rowID: row.id) } label: {
-            Label("Move out of Secrets…", systemImage: "folder.badge.minus")
-                .font(.system(size: 12, weight: .medium))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 168, height: 28)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-                .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(0.3)) }
-                .contentShape(Rectangle())
+        let target = access
+        Button {
+            guard !controller.isEditing else { return }
+            target.requestCorrection(in: vm)
+        } label: {
+            HStack(spacing: 5) {
+                Image(systemName: "folder.badge.minus")
+                Text("Move out of Secrets…")
+            }
+            .font(.system(size: 12, weight: .medium))
+            .fixedSize()
+            .foregroundStyle(Color.accentColor)
+            .frame(width: 168, height: 28)
+            .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
+            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accentColor.opacity(0.3)) }
+            .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .disabled(row.revision == nil)
+        .disabled(!current || !target.canCorrect)
+        .accessibilityLabel("Move out of Secrets…")
         .accessibilityIdentifier("preview.correctSecret")
     }
 
@@ -566,18 +651,34 @@ private struct PreviewWorkspace: View {
 
     private func textViewer(_ text: String, markdown: Bool, file: Bool = false) -> some View {
         let language = markdown ? nil : PreviewText.language(text)
+        let openLink: (() -> Void)? = access.canOpenLink(text) ? {
+            guard current, access.canOpenLink(text), currentDetail?.body == .text(text) else { return }
+            vm.openLinkRow(id: row.id)
+        } : nil
+        let embedded: ((String) -> Void)?
+        if !markdown, !file, language == nil, !vm.isMaskedForRecording,
+           current, row.primaryType == .text, !row.isProtected, row.canTransformText,
+           let revision = row.revision {
+            embedded = { address in
+                guard current, currentDetail?.body == .text(text) else { return }
+                vm.openEmbeddedLink(address, id: row.id, revision: revision)
+            }
+        } else {
+            embedded = nil
+        }
         return VStack(spacing: 8) {
             if markdown {
                 MarkdownModeBar(preview: vm.settingsBinding.renderMarkdown)
             }
             PreviewTextView(source: text, syntax: language, markdown: markdown && vm.settings.renderMarkdown,
                             search: vm.searchText, block: markdown || file,
-                            link: row.primaryType == .link, isCode: [.code, .data].contains(row.primaryType))
+                            openLink: openLink, openEmbeddedLink: embedded, isCode: [.code, .data].contains(row.primaryType))
         }
     }
 
-    private var canTransform: Bool {
-        !concealed && !vm.isMaskedForRecording && row.isAvailable && row.canTransformText && !vm.availableTransforms.isEmpty
+    private var transformTarget: PreviewActionAccess.TransformTarget? {
+        guard current, !vm.availableTransforms.isEmpty else { return nil }
+        return access.transformTarget(file: isTextFile, editable: canEdit)
     }
 
     private var footer: some View {
@@ -608,34 +709,73 @@ private struct PreviewWorkspace: View {
     @ViewBuilder private var deliveryButtons: some View {
         if row.isAvailable && vm.tapAction() != .paste {
             Button {
+                guard current, !vm.isMaskedForRecording else { return }
                 vm.pasteRow(id: row.id, asPlainText: false)
             } label: {
                 Label(vm.settings.autoPasteEnabled ? "Paste" : "Copy",
                       systemImage: vm.settings.autoPasteEnabled ? "return" : "doc.on.doc")
             }
             .buttonStyle(ReviewButtonStyle.previewDelivery)
+            .disabled(vm.isMaskedForRecording || !current)
             .accessibilityIdentifier("preview.paste")
             .help(vm.settings.shortcuts[.paste].label)
         }
-        if (!concealed || (row.isProtected && !vm.isMaskedForRecording)) && row.hasPlainText && row.isAvailable {
+        if !vm.isMaskedForRecording && row.hasPlainText && row.isAvailable {
             Button(vm.settings.autoPasteEnabled ? "Paste as text" : "Copy as text") {
+                guard current, !vm.isMaskedForRecording else { return }
                 vm.pasteRow(id: row.id, asPlainText: true)
             }
             .buttonStyle(ReviewButtonStyle.previewPlain)
+            .disabled(!current)
             .accessibilityIdentifier("preview.plain")
             .help(vm.settings.shortcuts[.plain].label)
         }
     }
 
+    private var mediaActions: [ActivityMediaAction] {
+        guard current, vm.onActivityMedia != nil, !vm.isMaskedForRecording, !vm.isLocked,
+              vm.displayMode == .full, transformTarget == nil else { return [] }
+        let catalog = PaperNestCatalog.make(available: vm.availableTransforms)
+        let pins = catalog.snapshot(vm.settings, captureEnabled: false).transforms.ids
+        let available = ActivityMediaAction.available(for: row)
+        return pins.compactMap { id in available.first { $0.rawValue == id } }
+    }
+
+    private func useMedia(_ action: ActivityMediaAction) {
+        guard current, mediaActions.contains(action), action.isSelected(row, in: vm) else { return }
+        vm.onActivityMedia?(row, action)
+    }
+
     @ViewBuilder private var menus: some View {
-        if canTransform {
+        let media = mediaActions
+        if transformTarget != nil || !media.isEmpty {
             Menu {
-                ForEach(vm.availableTransforms, id: \.id) { transform in
-                    Button(transform.displayTitle) {
-                        guard selected, canTransform else { return }
-                        vm.pasteWithTransform(rowID: row.id, transform: transform.id)
+                let available = transformTarget == nil ? [] : vm.availableTransforms
+                let pins = vm.settings.orderedTransforms(available, pinsOnly: true)
+                ForEach(media, id: \.self) { action in
+                    Button(action.title) { useMedia(action) }
+                }
+                ForEach(pins, id: \.id) { transform in
+                    Button(transform.displayTitle) { perform(.pasteWithTransform(transform.id)) }
+                }
+                if !pins.isEmpty || !media.isEmpty { Divider() }
+                if !available.isEmpty {
+                    Menu("All transforms") {
+                        ForEach(available, id: \.id) { transform in
+                            Button(transform.displayTitle) { perform(.pasteWithTransform(transform.id)) }
+                        }
                     }
                 }
+                Menu("Switch set") {
+                    let catalog = vm.settings.historyCatalog
+                    ForEach([catalog.basic] + catalog.activities) { activity in
+                        Button(activity.choice.name) { vm.chooseTransformSet(activity.id) }
+                    }
+                    Divider()
+                    Button("Custom") { vm.chooseTransformSet("custom") }
+                        .disabled(vm.settings.activitySelections.customTransforms == nil)
+                }
+                if let manage = vm.onManageTransforms { Button("Edit pins…", action: manage) }
             } label: {
                 HStack(spacing: 6) {
                     Image(systemName: "wand.and.stars")
@@ -650,9 +790,6 @@ private struct PreviewWorkspace: View {
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(ReviewButtonStyle.previewTransform).fixedSize()
             .accessibilityLabel("Transform")
             .accessibilityIdentifier("preview.transform")
-        }
-        if row.primaryType == .link && !concealed && row.canTransformText && !vm.isMaskedForRecording {
-            icon("arrow.up.right.square", "Open link") { vm.openLinkRow(id: row.id) }
         }
     }
 
@@ -680,7 +817,17 @@ private struct PreviewWorkspace: View {
     }
 
     private func perform(_ action: RowMenuAction) {
-        guard selected, !editing, vm.hasCurrentResults else { return }
+        guard current else { return }
+        if case .pasteWithTransform(let id) = action {
+            access.requestTransform(id, file: isTextFile, editable: canEdit, in: vm) { item, transform in
+                vm.requestFileTransform(item, transform: transform)
+            }
+            return
+        }
+        if action == .moveOutOfSecrets {
+            access.requestCorrection(in: vm)
+            return
+        }
         if action == .showDetails {
             if infoAccess != .hidden { controller.showingDetails.toggle() }
             return
@@ -748,6 +895,8 @@ enum PreviewMoreMenu {
                                     customExpiration: Bool) -> [[RowMenuEntry]] {
         guard !locked else { return [] }
         let restricted = recording || (row.isProtected && !revealed) || !row.isAvailable
+        let access = PreviewActionAccess(row: row, recording: recording, revealed: revealed)
+        let target = access.transformTarget(file: file, editable: canEdit)
         var tools: [RowMenuEntry] = []
         if PreviewInfoAccess(row: row, recording: recording, revealed: revealed) != .hidden {
             tools.append(RowMenuEntry(id: "details", title: "Show item details", systemImage: "info.circle",
@@ -757,10 +906,18 @@ enum PreviewMoreMenu {
             tools.append(RowMenuEntry(id: "edit", title: file ? "Edit file" : "Edit item", systemImage: "pencil",
                                       action: .editItem))
         }
+        if target == .file, !transforms.isEmpty {
+            let choices = transforms.map {
+                RowMenuEntry(id: "transform-" + $0.id.rawValue, title: $0.displayTitle,
+                             systemImage: "wand.and.stars", action: .pasteWithTransform($0.id))
+            }
+            tools.append(RowMenuEntry(id: "transform", title: "Transform",
+                                      systemImage: "wand.and.stars", submenu: choices))
+        }
         var result = tools.isEmpty ? [] : [tools]
         if restricted {
             // Do not build the ordinary menu from a covered row's source or formats.
-            if row.isAvailable {
+            if !recording && row.isAvailable {
                 result.append([RowMenuEntry(id: "copy", title: "Copy without pasting", systemImage: "doc.on.doc",
                                             action: .copyWithoutPasting)])
             } else if !recording && !row.isProtected && !row.unreadable && !row.requiresRecopy &&
@@ -778,8 +935,13 @@ enum PreviewMoreMenu {
             result.append([RowMenuEntry(id: "delete", title: "Delete", systemImage: "trash",
                                         isDestructive: true, action: .delete)])
         } else {
-            for section in RowMenuModel.sections(for: row, isLocked: locked, transforms: transforms, revealed: revealed) {
-                let entries = section.filter { $0.action != .showDetails && $0.action != .editItem }
+            let sections = RowMenuModel.sections(for: row, isLocked: locked,
+                                                 transforms: target == .text ? transforms : [], revealed: revealed)
+            for section in sections {
+                let entries = section.filter {
+                    $0.action != .showDetails && $0.action != .editItem &&
+                        ($0.action != .moveOutOfSecrets || access.canCorrect)
+                }
                 if !entries.isEmpty { result.append(entries) }
             }
         }
@@ -993,7 +1155,7 @@ struct PreviewRetention: View {
 
     var body: some View {
         HStack(spacing: 4) {
-            if row.pinned { Text("Pinned") }
+            if row.pinned { Text("Pinned").font(.system(size: 11, weight: .medium)) }
             else if let expiry = row.expiresAt {
                 Image(systemName: "timer").accessibilityHidden(true)
                 DeadlineText(expiresAt: expiry)
@@ -1026,12 +1188,12 @@ private struct ProtectedPreviewInfo: View {
     let origin: String
     let pinned: Bool
     let expiresAt: Date?
-    @Environment(\.dismiss) private var dismiss
+    let save: (() -> Void)?
 
     var body: some View {
         VStack(spacing: 12) {
-            Text("Item details").font(.headline)
-            Text("Identifying details are hidden.").foregroundStyle(.secondary)
+            PreviewInfoHeader()
+            Text("Identifying details are hidden.").font(.system(size: 12)).foregroundStyle(.secondary)
             Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 7) {
                 GridRow {
                     Text("Type").foregroundStyle(.secondary)
@@ -1056,10 +1218,7 @@ private struct ProtectedPreviewInfo: View {
                 }
             }
             .font(.system(size: 12))
-            Button("Done") { dismiss() }
-                .buttonStyle(ReviewButtonStyle(primary: true, width: 72))
-                .accessibilityIdentifier("preview.info.done")
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            PreviewInfoActions(save: save)
         }
         .padding(16).frame(width: 320)
         .accessibilityElement(children: .contain)
@@ -1072,29 +1231,30 @@ private struct PreviewInfo: View {
     let detail: ItemDetail?
     let media: HistoryMedia?
     let verified: MediaMetadata?
+    let save: (() -> Void)?
     @State private var metadata: MediaMetadata?
     @State private var detailsHeight: CGFloat = 294
 
-    @Environment(\.dismiss) private var dismiss
-
     var body: some View {
         VStack(spacing: 12) {
-            Text("Item details").font(.headline)
+            PreviewInfoHeader()
             ScrollView {
                 Grid(alignment: .topLeading, horizontalSpacing: 12, verticalSpacing: 7) {
                     field("Type", CaptureAnimationCategoryList.settingsLabel(for: row.primaryType))
-                    if row.isProxy { field("Storage", "Proxy") }
+                    if row.isProxy || row.hasFileURL {
+                        field("Storage", row.isProxy ? "Proxy" : "File reference")
+                    }
+                    if let source = detail?.sourceAppName ?? row.sourceAppName { field("Source", source) }
                     if let metadata = verified ?? self.metadata {
                         if let name = metadata.fileName { field("Original", name) }
                         let fields = metadata.detailFields
                         ForEach(fields.indices, id: \.self) { index in
                             field(fields[index].label, fields[index].value)
                         }
-                    } else if !row.isProxy && !row.hasFileURL, let detail {
-                        field("Size", PreviewMetadata.size(detail.byteSize))
+                    } else if !row.isProxy && !row.hasFileURL {
+                        field("Size", PreviewMetadata.size(detail?.byteSize ?? row.byteSize))
                     }
-                    if let detail, !row.isProxy {
-                        if let name = detail.sourceAppName { field("Source", name) }
+                    if let detail, !row.isProxy && !row.hasFileURL {
                         let formats = detail.formats.map(\.uti).joined(separator: " + ")
                         if !formats.isEmpty { field("Formats", formats) }
                     }
@@ -1102,7 +1262,7 @@ private struct PreviewInfo: View {
                     field("Pinned", row.pinned ? "Yes" : "No")
                     GridRow {
                         Text("Expiry").foregroundStyle(.secondary)
-                        if row.pinned { Text("Pinned") }
+                        if row.pinned { Text("Overridden by pin") }
                         else if let expiry = row.expiresAt { DeadlineText(expiresAt: expiry) }
                         else { Text("Never") }
                     }
@@ -1113,10 +1273,7 @@ private struct PreviewInfo: View {
             }
             .scrollBounceBehavior(.basedOnSize)
             .frame(height: min(386, detailsHeight + 3))
-            Button("Done") { dismiss() }
-                .buttonStyle(ReviewButtonStyle(primary: true, width: 72))
-                .accessibilityIdentifier("preview.info.done")
-                .frame(maxWidth: .infinity, alignment: .trailing)
+            PreviewInfoActions(save: save)
         }
         .padding(16).frame(width: 320)
         .task(id: media != nil) {
@@ -1132,6 +1289,36 @@ private struct PreviewInfo: View {
             Text(label).foregroundStyle(.secondary).fixedSize()
             Text(verbatim: value).fixedSize(horizontal: false, vertical: true)
         }
+    }
+}
+
+private struct PreviewInfoHeader: View {
+    var body: some View {
+        HStack(spacing: 7) {
+            Image(systemName: "info.circle.fill")
+                .font(.system(size: 20)).foregroundStyle(Color.accentColor).accessibilityHidden(true)
+            Text("Item details").font(.system(size: 14, weight: .semibold))
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+}
+
+struct PreviewInfoActions: View {
+    let save: (() -> Void)?
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        HStack(spacing: 7) {
+            if let save {
+                Button("Save to File…", action: save)
+                    .buttonStyle(ReviewButtonStyle(width: 112))
+                    .accessibilityIdentifier("preview.info.save")
+            }
+            Button("Done") { dismiss() }
+                .buttonStyle(ReviewButtonStyle(primary: true, width: 72))
+                .accessibilityIdentifier("preview.info.done")
+        }
+        .frame(maxWidth: .infinity, alignment: .trailing)
     }
 }
 #endif

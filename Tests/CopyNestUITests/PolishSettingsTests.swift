@@ -62,7 +62,7 @@ final class PolishSettingsTests: XCTestCase {
     }
 
     @MainActor
-    func testSpaceAndClickPeekRequireOptInWithoutSidePaneOrPasteOnClick() throws {
+    func testSpaceWorksWithoutSidePreviewAndClickPeekRequiresOptIn() throws {
         let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
         let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
         let query = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
@@ -70,22 +70,29 @@ final class PolishSettingsTests: XCTestCase {
                              capturedAt: Date(), expiresAt: nil, pinned: false, redacted: false,
                              byteSize: 1, preview: "x", labels: [], hasPlainText: true)
 
-        for (pane, peek, paste, allowed) in [(false, true, false, true), (true, true, false, false),
-                                            (false, false, false, false), (false, true, true, false)] {
-            var settings = AppSettings.default
-            settings.previewPaneEnabled = pane
-            settings.peekOnClick = peek
-            settings.pasteOnSelect = paste
-            let model = HistoryPanelViewModel(query: query, settings: settings)
-            model.rows = [row]
-            model.select(row.id)
-            model.togglePeek()
-            XCTAssertEqual(model.peekedID, allowed ? row.id : nil, "pane=\(pane) peek=\(peek) paste=\(paste)")
-            XCTAssertEqual(model.settings.previewPaneEnabled, pane)
-            model.togglePeek()
-            XCTAssertNil(model.peekedID)
-            model.clickRow(id: row.id)
-            XCTAssertEqual(model.peekedID, allowed ? row.id : nil)
+        for (pane, peek) in [(false, false), (false, true), (true, false), (true, true)] {
+            for paste in [false, true] {
+                var settings = AppSettings.default
+                settings.previewPaneEnabled = pane
+                settings.peekOnClick = peek
+                settings.pasteOnSelect = paste
+                var delivered: [UUID] = []
+                let model = HistoryPanelViewModel(query: query, settings: settings,
+                                                  onPaste: { id, _, _ in delivered.append(id) })
+                let context = "pane=\(pane) peek=\(peek) paste=\(paste)"
+                model.rows = [row]
+                model.select(row.id)
+                model.togglePeek()
+                XCTAssertEqual(model.peekedID, pane ? nil : row.id, context)
+                XCTAssertEqual(model.settings.previewPaneEnabled, pane, context)
+                model.togglePeek()
+                XCTAssertNil(model.peekedID, context)
+                XCTAssertTrue(delivered.isEmpty, context)
+
+                model.clickRow(id: row.id)
+                XCTAssertEqual(model.peekedID, peek && !pane && !paste ? row.id : nil, context)
+                XCTAssertEqual(delivered, paste ? [row.id] : [], context)
+            }
         }
     }
 
@@ -122,7 +129,9 @@ final class PolishSettingsTests: XCTestCase {
         XCTAssertEqual(SettingsSection.logs.sidebarFocus(previous: .keyboard), .logs)
         XCTAssertNil(SettingsSection.logs.sidebarFocus(previous: nil))
         XCTAssertEqual(SettingsSection.sync.sidebarFocus(previous: .view), .general)
-        XCTAssertEqual(SettingsSection.security.adjacent(offset: 1), .transforms)
+        XCTAssertEqual(SettingsSection.security.adjacent(offset: 1), .activities)
+        XCTAssertEqual(SettingsSection.activities.adjacent(offset: 1), .filters)
+        XCTAssertEqual(SettingsSection.filters.adjacent(offset: 1), .transforms)
         XCTAssertEqual(SettingsSection.keyboard.adjacent(offset: -1), .transforms)
         XCTAssertNil(SettingsSection.logs.adjacent(offset: 1))
     }

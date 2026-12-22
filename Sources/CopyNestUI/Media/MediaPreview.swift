@@ -480,7 +480,8 @@ extension MediaMetadata {
     var details: String { detailFields.map { $0.value }.joined(separator: " · ") }
 
     var detailFields: [(label: String, value: String)] {
-        var fields = [("Format", format), ("Size", PreviewMetadata.size(byteCount))]
+        let sizeLabel = fileName == nil ? "Size" : "Original size"
+        var fields = [("Format", format), (sizeLabel, PreviewMetadata.size(byteCount))]
         if let width, let height { fields.append(("Dimensions", "\(width) × \(height) px")) }
         if let dpiX, let dpiY { fields.append(("Resolution", String(format: "%.0f × %.0f DPI", dpiX, dpiY))) }
         if let colorSpace { fields.append(("Color space", colorSpace)) }

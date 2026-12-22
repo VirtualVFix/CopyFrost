@@ -28,6 +28,8 @@ public struct SettingsStore {
         self.key = key
     }
 
+    public var hasSavedSettings: Bool { defaults.object(forKey: key) != nil }
+
     public func load() -> AppSettings {
         loadReporting().settings
     }

@@ -9,6 +9,7 @@ import AppKit
 import ImageIO
 import Combine
 import CopyNestCore
+import os
 
 @MainActor
 public final class HistoryPanelViewModel: ObservableObject {
@@ -29,16 +30,45 @@ public final class HistoryPanelViewModel: ObservableObject {
     // survived the search. Keep this independent of authentication and delivery.
     private(set) var thumbnailGeneration = UUID()
     private var reloadID = UUID()
-    private var deliveryID = UUID()
+    private let deliveryEpoch = OSAllocatedUnfairLock(initialState: UUID())
+    private var deliveryRowID: UUID?
+    private var deliveryID: UUID {
+        get { deliveryEpoch.withLock { $0 } }
+        set {
+            deliveryEpoch.withLock { $0 = newValue }
+            deliveryRowID = nil
+        }
+    }
+
+    // ClipStore checks the same permission on its writer queue immediately before commit.
+    public func deliveryContextTicket() -> @Sendable () -> Bool {
+        let token = deliveryID
+        return { [deliveryEpoch] in !Task.isCancelled && deliveryEpoch.withLock { $0 == token } }
+    }
+
+    public func menuSelectionDidChange() {
+        deliveryID = UUID()
+    }
+
+    private func startDelivery(for id: UUID) -> @Sendable () -> Bool {
+        deliveryID = UUID()
+        deliveryRowID = id
+        pasteGateTask?.cancel()
+        return deliveryContextTicket()
+    }
+
     public var beginDelivery: (@MainActor () -> PasteCoordinator.Intent?)?
     public private(set) var deliveryApproval: (
-        id: UUID, isProtected: Bool, intent: PasteCoordinator.Intent?, revision: UUID?, colorFormat: TransformColorFormat?
+        id: UUID, isProtected: Bool, intent: PasteCoordinator.Intent?, revision: UUID?, colorFormat: TransformColorFormat?,
+        isCurrent: @Sendable () -> Bool
     )?
 
     // The delegate must validate this decision again after awaiting storage.
     private func authorize(_ row: HistoryRow, intent: PasteCoordinator.Intent?,
+                           isCurrent: @escaping @Sendable () -> Bool,
                            colorFormat: TransformColorFormat? = nil, action: () -> Void) {
-        deliveryApproval = (row.id, row.isProtected, intent, row.revision, colorFormat)
+        guard isCurrent(), !isLocked, !isMaskedForRecording else { return }
+        deliveryApproval = (row.id, row.isProtected, intent, row.revision, colorFormat, isCurrent)
         defer { deliveryApproval = nil }
         action()
     }
@@ -59,6 +89,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     private var laterShortcuts: [HistoryRow] = []
     private var matchedProxyCount = 0
     private var matchedCounts: [PrimaryType: Int] = [:]
+    private var activityCounts: [String: Int] = [:]
     private var allRows: [HistoryRow] { firstPage?.rows ?? [] }
 
     @Published public var isRecordingDetected = false {
@@ -83,17 +114,31 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
     public var onMoveOutOfSecrets: (@MainActor (UUID, UUID) -> Void)?
     public var onEditItem: (@MainActor (UUID, UUID) -> Void)?
+    public var onRequestExport: (@MainActor (HistoryRow) -> Void)?
+    public var onFileTransform: (@MainActor (HistoryRow, TransformID) -> Void)?
+    public var onActivityMedia: (@MainActor (HistoryRow, ActivityMediaAction) -> Void)?
+    public var onOpenSetup: (@MainActor () -> Void)?
+    public var onDeferSetup: (@MainActor () -> Void)?
+    public var onOpenCleanup: (@MainActor () -> Void)?
+    public var onManageFilters: (@MainActor () -> Void)?
+    public var onStripSettings: (@MainActor () -> Void)?
+    public var onManageTransforms: (@MainActor () -> Void)?
+    @Published public var historyFull = false
+    @Published public var showSetupReminder = false
 
     private var thumbnailQueryChanged = false
     @Published public var searchText: String = "" {
         didSet {
+            if oldValue != searchText { deliveryID = UUID() }
             // A thumbnail can complete during the debounce interval while the
             // displayed results are ineligible, even if the user clears the
             // query before the next search starts.
             if displayedPage != PageKey(searchText, activeFilter) { thumbnailQueryChanged = true }
         }
     }
-    @Published public var activeFilter: CategoryFilter = .all
+    @Published public var activeFilter: CategoryFilter = .all {
+        didSet { if oldValue != activeFilter { deliveryID = UUID() } }
+    }
     /// The locked state: the app sets it on every open and on lockNow. While set, the
     /// panel renders only `LockView`, `onAppear` does not reload, and every VM action
     /// (reveal, paste, etc.) is a no-op. `setLocked(true)` always runs the full
@@ -110,13 +155,22 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// masked row's content. Populated exclusively by toggleReveal after the auth
     /// gate passes; cleared on every panel hide and lock; pruned on reload.
     @Published public private(set) var revealedContent: [UUID: String] = [:]
-    @Published public var rows: [HistoryRow] = []
+    @Published public var rows: [HistoryRow] = [] {
+        didSet {
+            guard let id = deliveryRowID, let prior = oldValue.first(where: { $0.id == id }) else { return }
+            let current = rows.first { $0.id == id }
+            if current?.revision != prior.revision || current?.isAvailable != true || current?.isProtected != prior.isProtected {
+                deliveryID = UUID()
+            }
+        }
+    }
     @Published public var selectedID: UUID? {
         didSet {
             // Skip no-op re-assignments (refilter re-affirming the same selection, a
             // click on the already-selected row) so they don't close an open peek or
             // restart an in-flight detail load.
             guard oldValue != selectedID else { return }
+            deliveryID = UUID()
             conceal()
             correctionTask?.cancel()
             openURLTask?.cancel()
@@ -202,14 +256,24 @@ public final class HistoryPanelViewModel: ObservableObject {
     @Published public var displayMode: PanelDisplayMode = .full {
         didSet {
             guard displayMode != oldValue else { return }
-            if displayMode == .strip { closePeek() }
+            deliveryID = UUID()
+            closePeek()
             reconcileSelection()
+            refreshDetailForSelection()
         }
     }
-    @Published public private(set) var isPanelHidden: Bool = false
+    @Published public private(set) var isPanelHidden: Bool = false {
+        didSet { if oldValue != isPanelHidden { deliveryID = UUID() } }
+    }
     @Published public var settings: AppSettings {
         didSet {
             if settings.idleLockSeconds != oldValue.idleLockSeconds { updateIdleLock() }
+            if settings.activitySelections.filters != oldValue.activitySelections.filters
+                || settings.activitySelections.customFilters != oldValue.activitySelections.customFilters
+                || settings.customHistoryFilters != oldValue.customHistoryFilters
+                || settings.allowMultipleFilterMatches != oldValue.allowMultipleFilterMatches {
+                refreshFilterSelection()
+            }
             if settings.requireTouchIDForCredentials != oldValue.requireTouchIDForCredentials ||
                 settings.credentialRevealPolicy != oldValue.credentialRevealPolicy {
                 revealGrant = false
@@ -246,6 +310,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// previous schedule via AnyCancellable's release-cancels semantics, which is the
     /// cancel-on-reschedule and cancel-on-hide rule in one mechanism.
     private var expiryReloadHandle: AnyCancellable?
+    private var scheduledExpiry: Date?
     /// How far past the earliest expires_at the follow-up reload fires. The visibility
     /// gate is `expires_at >= now` (fix-02's boundary rule), so a reload at exactly
     /// expires_at would still see the row and re-schedule the same instant; landing
@@ -423,7 +488,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// Every History and strip paste goes through the same revision-bound approval.
     private func requestPaste(id: UUID, asPlainText: Bool, transform: TransformID? = nil, shortcut: Int? = nil) {
         guard let row = deliveryTarget(id, shortcut: shortcut), (!asPlainText && transform == nil) || row.hasPlainText,
-              transform == nil || (!row.isProxy && (!isMaskedForRecording || isRevealed(id)))
+              transform == nil || !row.isProxy
         else { return }
         deliverGated(id: id, reason: "paste a stored credential", shortcut: shortcut) { [weak self] in
             self?.onPaste(id, asPlainText, transform)
@@ -432,7 +497,7 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     /// Only a numbered command may target a matched row beyond the loaded page.
     private func deliveryTarget(_ id: UUID, shortcut: Int?) -> HistoryRow? {
-        guard hasCurrentResults else { return nil }
+        guard !isMaskedForRecording, hasCurrentResults else { return nil }
         let row: HistoryRow?
         if let visible = rows.first(where: { $0.id == id }) {
             row = visible
@@ -462,6 +527,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// concealed row never reaches a transform app-side, and the menu also never offers this
     /// entry for a secret-shaped row, so a credential cannot be transformed.
     public func pasteWithTransform(rowID: UUID, transform: TransformID) {
+        guard !isMaskedForRecording else { return }
         lastTransformID = transform
         requestPaste(id: rowID, asPlainText: false, transform: transform)
     }
@@ -495,56 +561,55 @@ public final class HistoryPanelViewModel: ObservableObject {
     private func deliverGated(id: UUID, reason: String, colorFormat: TransformColorFormat? = nil, shortcut: Int? = nil,
                               deliver: @escaping @MainActor () -> Void) {
         guard let row = deliveryTarget(id, shortcut: shortcut) else { return }
+        let permission = startDelivery(for: id)
         let intent = beginDelivery?()
-        deliveryID = UUID()
-        pasteGateTask?.cancel()
+        guard permission() else { return }
         guard settings.requireTouchIDForCredentials, row.isProtected, !isRevealed(id) || row.revision != revealedRevision else {
-            authorize(row, intent: intent, colorFormat: colorFormat, action: deliver)
+            authorize(row, intent: intent, isCurrent: permission, colorFormat: colorFormat, action: deliver)
             return
         }
         let current = generation
         pasteGateTask = Task { [weak self] in
-            guard let self, !Task.isCancelled,
+            guard let self, permission(),
                   await self.authenticate(reason: reason),
-                  !Task.isCancelled, self.generation == current, !self.isLocked,
+                  permission(), self.generation == current, !self.isLocked,
                   let live = try? await self.query.deliveryRow(for: id, now: self.now()),
                   !Task.isCancelled, self.generation == current, live.isLive(at: self.now()), live.isAvailable, live.revision == row.revision,
                   live.isProtected, let target = self.deliveryTarget(id, shortcut: shortcut),
                   target.isProtected, target.revision == row.revision
             else { return }
-            self.authorize(live, intent: intent, action: deliver)
+            self.authorize(live, intent: intent, isCurrent: permission, action: deliver)
         }
     }
 
     /// The popover only needs current authorization metadata. A hidden panel keeps no preview rows.
     public func pasteFromPopover(
         id: UUID, intent selection: PasteCoordinator.Intent? = nil,
-        asPlainText: Bool = false, transform: TransformID? = nil, expectedRevision: UUID? = nil
+        asPlainText: Bool = false, transform: TransformID? = nil, expectedRevision: UUID? = nil,
+        ifCurrent original: @escaping @Sendable () -> Bool = { true }
     ) async {
-        guard !Task.isCancelled, !isLocked else { return }
+        guard !Task.isCancelled, original(), !isLocked, !isMaskedForRecording else { return }
+        let context = startDelivery(for: id)
+        let permission: @Sendable () -> Bool = { original() && context() }
         let intent = selection ?? beginDelivery?()
-        pasteGateTask?.cancel()
-        let token = UUID()
-        deliveryID = token
         let current = generation
-        guard let live = try? await query.deliveryRow(for: id, now: now()),
+        guard permission(), let live = try? await query.deliveryRow(for: id, now: now()),
               expectedRevision == nil || live.revision == expectedRevision,
-              !Task.isCancelled, current == generation, deliveryID == token, live.isAvailable, live.isLive(at: now()) else { return }
+              permission(), current == generation, live.isAvailable, live.isLive(at: now()) else { return }
         if asPlainText || transform != nil {
-            guard live.hasPlainText, !live.isProxy,
-                  !isMaskedForRecording || (isRevealed(id) && live.revision == revealedRevision) else { return }
+            guard live.hasPlainText, !live.isProxy else { return }
         }
         if let transform {
             guard !live.isProtected, availableTransforms.contains(where: { $0.id == transform }) else { return }
         }
         if live.isProtected && settings.requireTouchIDForCredentials && (!isRevealed(id) || live.revision != revealedRevision) {
             guard await authenticate(reason: "paste a stored credential"),
-                  !Task.isCancelled, current == generation, deliveryID == token,
+                  permission(), current == generation,
                   let checked = try? await query.deliveryRow(for: id, now: now()), checked == live else { return }
         }
-        guard !Task.isCancelled, current == generation, deliveryID == token, !isLocked, live.isLive(at: now()) else { return }
+        guard permission(), current == generation, !isLocked, live.isLive(at: now()) else { return }
         if let transform { lastTransformID = transform }
-        authorize(live, intent: intent) { onPaste(id, asPlainText, transform) }
+        authorize(live, intent: intent, isCurrent: permission) { onPaste(id, asPlainText, transform) }
     }
 
     public func markNeverOpened() {
@@ -601,6 +666,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     public func invalidateContent() {
+        deliveryID = UUID()
         cancelContentWork()
         expiryReloadHandle = nil
         peekedID = nil
@@ -793,7 +859,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         } else if isMaskedForRecording, let index = rows.firstIndex(where: { $0.id == id }) {
             coveredRow = rows[index]
             rows[index] = visible
-            if settings.previewPaneEnabled || peekedID == id { loadDetail(for: id) }
+            if (displayMode == .full && settings.previewPaneEnabled) || peekedID == id { loadDetail(for: id) }
         }
     }
 
@@ -839,7 +905,7 @@ public final class HistoryPanelViewModel: ObservableObject {
             return
         }
         select(id)
-        if allowsPeek { togglePeek() }
+        if settings.peekOnClick && displayMode == .full && allowsPeek { togglePeek() }
     }
 
     private func actionable(_ id: UUID) -> HistoryRow? {
@@ -957,7 +1023,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     public func showDetails(rowID: UUID) {
         guard canActOnRow(rowID) else { return }
         select(rowID)
-        if !settings.previewPaneEnabled, peekedID != rowID {
+        if allowsPeek, peekedID != rowID {
             peekedID = rowID
             loadDetail(for: rowID)
         }
@@ -968,6 +1034,26 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// yields nothing even if the menu raced a state change. http/https only: a
     /// clipboard string must never fire arbitrary URL-scheme handlers. Opens, then
     /// closes the panel (the browser takes focus anyway). The URL is never logged.
+    func openEmbeddedLink(_ address: String, id: UUID, revision: UUID) {
+        guard selectedID == id, canActOnRow(id), !isMaskedForRecording,
+              let source = row(for: id), source.revision == revision,
+              source.primaryType == .text, !source.isProtected, source.canTransformText,
+              let url = Self.openableURL(from: address), url.host?.isEmpty == false else { return }
+        let granted = generation
+        openURLTask?.cancel()
+        openURLTask = Task { [weak self] in
+            guard let self,
+                  let item = try? await query.fullPreview(for: id, revision: revision, now: now()),
+                  case .text(let currentText) = item.body,
+                  !Task.isCancelled, self.generation == granted,
+                  self.selectedID == id, self.canActOnRow(id), !self.isMaskedForRecording,
+                  let current = self.row(for: id), current.revision == revision, current.isAvailable,
+                  !current.isProtected, current.primaryType == .text,
+                  PreviewText.containsEmbeddedLink(address, in: currentText) else { return }
+            self.urlOpener(url)
+        }
+    }
+
     public func openLinkRow(id: UUID) {
         guard canActOnRow(id), !isMaskedForRecording,
               let row = row(for: id), row.isAvailable,
@@ -979,7 +1065,7 @@ public final class HistoryPanelViewModel: ObservableObject {
             guard let detail = try? await self.query.fullPreview(for: id, revision: row.revision, now: self.now()),
                   case .text(let text) = detail.body,
                   !Task.isCancelled, self.canActOnRow(id), self.row(for: id)?.revision == row.revision,
-                  let url = Self.openableURL(from: text)
+                  !self.isMaskedForRecording, let url = Self.openableURL(from: text), url.host?.isEmpty == false
             else { return }
             self.urlOpener(url)
             self.close()
@@ -1003,6 +1089,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         case .paste: pasteRow(id: rowID, asPlainText: false)
         case .pastePlainText: pasteRow(id: rowID, asPlainText: true)
         case .copyWithoutPasting: copyRow(id: rowID)
+        case .saveToFile: requestSaveToFile(rowID)
         case .togglePin: togglePin(rowID: rowID)
         case .setTTL(let choice): setTTL(rowID: rowID, choice: choice)
         case .pasteWithTransform(let id): pasteWithTransform(rowID: rowID, transform: id)
@@ -1016,6 +1103,22 @@ public final class HistoryPanelViewModel: ObservableObject {
         case .editItem: editItem(rowID: rowID)
         case .delete: delete(rowID: rowID)
         }
+    }
+
+    public func requestSaveToFile(_ id: UUID) {
+        guard !isMaskedForRecording, canActOnRow(id), let row = row(for: id),
+              !row.unreadable, !row.requiresRecopy, row.revision != nil, row.isAvailable || row.isProxy else { return }
+        select(id)
+        onRequestExport?(row)
+    }
+
+    public func requestFileTransform(_ id: UUID, transform: TransformID) {
+        guard !isMaskedForRecording, canActOnRow(id), let row = row(for: id),
+              !row.isProtected, row.isAvailable, row.primaryType == .file, row.revision != nil,
+              row.isProxy || row.hasFileURL,
+              availableTransforms.contains(where: { $0.id == transform }) else { return }
+        select(id)
+        onFileTransform?(row, transform)
     }
 
     public func tapAction() -> RowTapAction {
@@ -1049,7 +1152,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     var allowsPeek: Bool {
-        displayMode == .full && settings.peekOnClick && !settings.previewPaneEnabled && !settings.pasteOnSelect
+        displayMode == .strip || !settings.previewPaneEnabled
     }
 
     public func togglePeek() {
@@ -1086,7 +1189,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// `clearDetail()`, exactly the "nothing to show" branch below, so a hidden panel always
     /// ends up with no detail rather than a stale one.
     private func refreshDetailForSelection() {
-        guard !isPanelHidden, settings.previewPaneEnabled, let id = selectedID else {
+        guard !isPanelHidden, displayMode == .full, settings.previewPaneEnabled, let id = selectedID else {
             clearDetail()
             return
         }
@@ -1207,6 +1310,10 @@ public final class HistoryPanelViewModel: ObservableObject {
         }
         let target = min(max(current + offset, 0), navigable.count - 1)
         selectedID = navigable[target].id
+        if settings.peekOnClick && displayMode == .full && allowsPeek && !isMaskedForRecording,
+           peekedID != selectedID {
+            togglePeek()
+        }
     }
 
     public func close() {
@@ -1215,6 +1322,9 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     public func count(for filter: CategoryFilter) -> Int {
         guard !isMaskedForRecording || filter == .all else { return 0 }
+        if filter != .all, activityContext(for: filter) != nil {
+            return activityCounts[filter.activityID, default: 0]
+        }
         if filter == .proxies { return matchedProxyCount }
         guard let mapped = filter.primaryType else { return matchedCounts.values.reduce(0, +) }
         return matchedCounts[mapped, default: 0]
@@ -1260,11 +1370,12 @@ public final class HistoryPanelViewModel: ObservableObject {
         displayedPage = nil
         if firstPage == nil { loadState = .loading }
         do {
-            let page = try await query.panelPage(order: .display, includePreviews: !isMaskedForRecording, now: now())
+            let page = try await query.panelPage(order: .display, includePreviews: !isMaskedForRecording, now: now(),
+                                                 activity: activityContext(for: .all))
             guard request == reloadID, !Task.isCancelled else { return }
             cancelContentWork()
             firstPage = page
-            scheduleExpiryReload()
+            scheduleExpiryReload(force: true)
             loadState = .loaded
             if !searchText.isEmpty || (activeFilter != .all && page.total > page.rows.count) {
                 matchedCounts = [:]
@@ -1287,18 +1398,20 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// re-decrypts.
     private func reloadClearedOpenDetail() {
         guard detail == nil, detailTask == nil else { return }
-        if settings.previewPaneEnabled, let id = selectedID {
+        if displayMode == .full, settings.previewPaneEnabled, let id = selectedID {
             loadDetail(for: id)
         } else if let id = peekedID {
             loadDetail(for: id)
         }
     }
 
-    /// Include deadlines outside the visible page and current filter.
-    private func scheduleExpiryReload() {
+    /// A temporary activity filter can age out before the next unfiltered retention deadline.
+    private func scheduleExpiryReload(including filteredExpiry: Date? = nil, force: Bool = false) {
+        let earliest = [firstPage?.nextExpiry, filteredExpiry].compactMap { $0 }.min()
+        guard force || earliest != scheduledExpiry else { return }
+        scheduledExpiry = earliest
         expiryReloadHandle = nil // cancel-on-reschedule
-        guard let earliest = firstPage?.nextExpiry
-        else { return }
+        guard let earliest else { return }
         expiryReloadHandle = scheduleReload(earliest.addingTimeInterval(Self.expiryReloadSlack)) { [weak self] in
             // The query gate does the hiding; this only re-runs it. reload() then
             // re-derives the NEXT earliest expiry, so a panel left open walks each
@@ -1316,6 +1429,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     public func menuDidShow() {
+        menuSelectionDidChange()
         menuVisible = true
         idleLockHandle = nil
     }
@@ -1377,9 +1491,11 @@ public final class HistoryPanelViewModel: ObservableObject {
             openURLTask?.cancel()
         }
         let complete = firstPage.total == firstPage.rows.count
-        if key.needle.isEmpty && (filter == .all || complete) {
+        if activityContext(for: filter) != nil && (filter != .all || !key.needle.isEmpty) {
+            fetchPage(key, offset: 0)
+        } else if key.needle.isEmpty && (filter == .all || complete) {
             apply(firstPage, key: key)
-        } else if searchIndex == nil && complete {
+        } else if searchIndex == nil && complete && !HistoryTextMatch.isPattern(key.needle) {
             let matches = allRows.filter { Self.rowMatches($0, needle: key.needle, contentIDs: nil) }
             let counts = Dictionary(grouping: matches, by: Self.category).mapValues(\.count)
             apply(HistoryPage(rows: matches, counts: counts, nextExpiry: firstPage.nextExpiry,
@@ -1387,6 +1503,20 @@ public final class HistoryPanelViewModel: ObservableObject {
         } else {
             fetchPage(key, offset: 0)
         }
+    }
+
+    private func refreshFilterSelection() {
+        guard !isMaskedForRecording else { return }
+        let visible = Set(chosenFilters.map(\.activityID))
+        let reset = !visible.contains(activeFilter.activityID)
+        activityCounts = [:]
+        guard !isLocked, !isPanelHidden else {
+            if reset { activeFilter = .all }
+            return
+        }
+        invalidateContent()
+        if reset { activeFilter = .all }
+        Task { [weak self] in await self?.reload() }
     }
 
     public var hasMoreRows: Bool {
@@ -1411,9 +1541,11 @@ public final class HistoryPanelViewModel: ObservableObject {
             }
             guard !Task.isCancelled, self.generation == current else { return }
             do {
+                let activity = self.activityContext(for: key.filter)
                 let page = try await self.query.panelPage(
-                    offset: offset, filter: key.filter.primaryType, proxiesOnly: key.filter == .proxies, needle: key.needle, contentIDs: ids,
-                    order: .display, includePreviews: !self.isMaskedForRecording, now: self.now()
+                    offset: offset, filter: activity == nil ? key.filter.primaryType : nil,
+                    proxiesOnly: activity == nil && key.filter == .proxies, needle: key.needle, contentIDs: ids,
+                    order: .display, includePreviews: !self.isMaskedForRecording, now: self.now(), activity: activity
                 )
                 guard !Task.isCancelled, self.generation == current else { return }
                 if offset > 0 {
@@ -1436,6 +1568,12 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     static func rowMatches(_ row: HistoryRow, needle: String, contentIDs: Set<UUID>?) -> Bool {
+        if HistoryTextMatch.isPattern(needle) {
+            guard !row.isProtected, !row.unreadable else { return false }
+            let metadata = [row.sourceAppName, row.referenceName].compactMap { $0 }
+            if metadata.contains(where: { HistoryTextMatch.matches($0, query: needle) }) { return true }
+            return contentIDs?.contains(row.id) ?? HistoryTextMatch.matches(row.preview, query: needle)
+        }
         if row.sourceAppName?.lowercased().contains(needle) == true { return true }
         guard !row.isProtected else { return false }
         if row.referenceName?.lowercased().contains(needle) == true { return true }
@@ -1447,16 +1585,22 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     private func apply(_ page: HistoryPage, key: PageKey, append: Bool = false) {
+        scheduleExpiryReload(including: page.nextExpiry)
         if displayedPage != key || thumbnailQueryChanged { thumbnailGeneration = UUID() }
         thumbnailQueryChanged = key.needle != PageKey(searchText, key.filter).needle
         displayedPage = key
         displayedSnapshot = page.snapshot
         laterShortcuts = page.laterShortcuts
         let filter = key.filter
+        activityCounts = page.activityCounts
         matchedCounts = page.counts
         matchedProxyCount = page.proxyCount
+        let assigned = activityContext(for: filter) != nil
         let visible = page.rows.filter { row in
-            row.isLive(at: now()) && (filter != .proxies || (row.isProxy && !row.isProtected)) && (filter.primaryType == nil || Self.category(row) == filter.primaryType)
+            guard row.isLive(at: now()) else { return false }
+            if assigned { return true }
+            return (filter != .proxies || (row.isProxy && !row.isProtected))
+                && (filter.primaryType == nil || Self.category(row) == filter.primaryType)
         }
         let existing = append ? rows.filter { $0.isLive(at: now()) } : []
         let ids = Set(existing.map(\.id))
@@ -1473,7 +1617,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         }
     }
 
-    var hasCurrentResults: Bool {
+    public var hasCurrentResults: Bool {
         !isLocked && !isPanelHidden && displayedPage == PageKey(searchText, activeFilter)
     }
 
@@ -1651,12 +1795,56 @@ public func highlightedPreview(_ text: String, needle: String) -> AttributedStri
     return attributed
 }
 
-public enum CategoryFilter: String, CaseIterable, Identifiable, Sendable {
+public enum CategoryFilter: CaseIterable, Identifiable, Hashable, RawRepresentable, Sendable {
     case all, proxies, text, link, image, code, data, credential, personalInfo, file, color, video, music
+    case activity(String, String)
+
+    public static let allCases: [CategoryFilter] = [
+        .all, .proxies, .text, .link, .image, .code, .data, .credential, .personalInfo, .file, .color, .video, .music
+    ]
+
     public var id: String { rawValue }
+    public var rawValue: String {
+        switch self {
+        case .all: "all"
+        case .proxies: "proxies"
+        case .text: "text"
+        case .link: "link"
+        case .image: "image"
+        case .code: "code"
+        case .data: "data"
+        case .credential: "credential"
+        case .personalInfo: "personalInfo"
+        case .file: "file"
+        case .color: "color"
+        case .video: "video"
+        case .music: "music"
+        case let .activity(id, _): id
+        }
+    }
+
+    var activityID: String {
+        switch self {
+        case .music: "audio"
+        case .credential: "secret"
+        case .personalInfo: "personal"
+        default: rawValue
+        }
+    }
+
+    public init?(rawValue id: String) {
+        if let match = Self.allCases.first(where: { $0.rawValue == id || $0.activityID == id }) {
+            self = match
+        } else if let other = ActivityFilterCatalog.builtIns.first(where: { $0.id == id }) {
+            self = .activity(id, other.name)
+        } else {
+            return nil
+        }
+    }
 
     public var label: String {
         switch self {
+        case let .activity(_, title): return title
         case .all: return "All"
         case .proxies: return "Proxies"
         case .data: return "Data"
@@ -1675,7 +1863,7 @@ public enum CategoryFilter: String, CaseIterable, Identifiable, Sendable {
 
     public var primaryType: PrimaryType? {
         switch self {
-        case .all, .proxies: return nil
+        case .activity, .all, .proxies: return nil
         case .data: return .data
         case .file: return .file
         case .color: return .color

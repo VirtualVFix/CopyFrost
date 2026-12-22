@@ -4,6 +4,8 @@ Use [delivery rules](../engineering/copynest-delivery.md) and [guest checks](../
 
 ## Manager briefing
 
+For user-facing additions or renames, include the [language decision](localization.md) before implementation. Attach the locale coverage and missing-element report from that form to the integration handoff.
+
 > Reconcile the current Swift main, integration base and tree, dirty files, prior evidence and owner decisions for [milestone]. Preserve local work. Return the ordered dependency list, owned paths and independent assignments within available capacity. Respect [hold or missing decision]. Keep the existing Swift design, macOS 15 floor and current history compatible. Schedule only authorized work. Reserve one guest job at a time. Record observed and missing gates separately.
 
 ## Curator assignment

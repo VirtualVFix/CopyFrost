@@ -20,7 +20,7 @@ import XCTest
 final class SettingsSectionTests: XCTestCase {
 
     func testSidebarOmitsUnavailableSync() {
-        var expected: [SettingsSection] = [.general, .view, .capture, .security, .transforms, .keyboard, .permissions]
+        var expected: [SettingsSection] = [.general, .view, .capture, .security, .activities, .filters, .transforms, .keyboard, .permissions]
         #if DEBUG
         expected.append(.telemetry)
         #endif
@@ -69,6 +69,8 @@ final class SettingsSectionTests: XCTestCase {
             .view: "view",
             .capture: "capture",
             .security: "security",
+            .activities: "activities",
+            .filters: "filters",
             .sync: "sync",
             .transforms: "transforms",
             .keyboard: "keyboard",

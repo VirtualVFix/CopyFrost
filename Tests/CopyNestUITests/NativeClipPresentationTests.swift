@@ -210,6 +210,21 @@ final class NativeClipPresentationTests: XCTestCase {
         }
     }
 
+    func testStripCuesIgnoreHiddenOuterPaddingButStillRevealClippedCards() {
+        let area = CGSize(width: 980, height: 727)
+        func cues(_ y: CGFloat) -> StripEdges {
+            StripEdges(visible: CGRect(x: 0, y: y, width: 980, height: 510), content: area, horizontal: false)
+        }
+        XCTAssertFalse(cues(4).before)
+        XCTAssertTrue(cues(8).before)
+        XCTAssertFalse(cues(213).after)
+        XCTAssertTrue(cues(209).after)
+        let single = StripEdges(visible: CGRect(x: 3, y: 0, width: 806, height: 114),
+                                content: CGSize(width: 812, height: 114), horizontal: true)
+        XCTAssertTrue(single.before)
+        XCTAssertTrue(single.after)
+    }
+
     func testStripOverflowCuesFollowOnlyScrollableAxis() {
         let content = CGSize(width: 500, height: 360)
         let first = CGRect(x: 0, y: 0, width: 250, height: 360)

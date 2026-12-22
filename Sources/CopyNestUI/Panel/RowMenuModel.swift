@@ -15,6 +15,7 @@ enum RowMenuAction: Equatable {
     case paste
     case pastePlainText
     case copyWithoutPasting
+    case saveToFile
     case togglePin
     case setTTL(RowMenuTTL)
     case pasteWithTransform(TransformID)   // feature-06
@@ -106,6 +107,10 @@ enum RowMenuModel {
             }
             delivery.append(RowMenuEntry(id: "copy", title: "Copy without pasting",
                                          systemImage: "doc.on.doc", action: .copyWithoutPasting))
+            if !isMasked && row.revision != nil {
+                delivery.append(RowMenuEntry(id: "save-to-file", title: "Save to File…",
+                                             systemImage: "square.and.arrow.down", action: .saveToFile))
+            }
             sections.append(delivery)
         }
 
@@ -137,7 +142,7 @@ enum RowMenuModel {
             stateSection.append(RowMenuEntry(id: "move-to-secure", title: "Move to Secure",
                                              systemImage: "lock.shield", action: .moveToSecure))
         }
-        if !isMasked && row.isProtected && row.isAvailable {
+        if !isMasked && row.isProtected && row.isAvailable && row.revision != nil {
             stateSection.append(RowMenuEntry(id: "move-out", title: "Move out of Secrets…",
                                              systemImage: "lock.open", action: .moveOutOfSecrets))
         }

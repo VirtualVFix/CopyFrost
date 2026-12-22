@@ -8,8 +8,16 @@ import AppKit
 import SwiftUI
 import CopyNestCore
 
-/// The What's New window (ux #13 form A): the default auto-popup and the menu-triggered form.
-/// Renders the bundled entry, features first and fixes second.
+@MainActor
+private final class UpdatesWindow: NSWindow {
+    var beforeOpen: (() -> Void)?
+
+    override func makeKeyAndOrderFront(_ sender: Any?) {
+        if !isVisible { beforeOpen?() }
+        super.makeKeyAndOrderFront(sender)
+    }
+}
+
 public struct WhatsNewView: View {
     static func contentSize(availableHeight: CGFloat, hasNotes: Bool) -> NSSize {
         let target: CGFloat = hasNotes ? 622 : 220
@@ -23,6 +31,8 @@ public struct WhatsNewView: View {
     @State private var displayedPreference: Bool
     @Environment(\.appearsActive) private var appearsActive
     public let onDismiss: () -> Void
+    private(set) var tourSession: TourSession?
+    @State private var showNotes = false
 
     public init(version: String, entry: ReleaseNotes.Entry, isFallback: Bool = false,
                 suppressAutoPopup: Binding<Bool>, onDismiss: @escaping () -> Void) {
@@ -36,22 +46,30 @@ public struct WhatsNewView: View {
 
     @MainActor
     public static func makeWindow(
-        currentVersion: String?, notes: ReleaseNotes, suppressAutoPopup: Binding<Bool>
+        currentVersion: String?, notes: ReleaseNotes, suppressAutoPopup: Binding<Bool>,
+        tour: WhatsNewTour? = nil
     ) -> NSWindow {
         let shown = notes.presentation(for: currentVersion)
-        let size = contentSize(availableHeight: NSScreen.main?.visibleFrame.height ?? 700, hasNotes: shown != nil)
-        let window = NSWindow(
+        let size = tour == nil
+            ? contentSize(availableHeight: NSScreen.main?.visibleFrame.height ?? 700, hasNotes: shown != nil)
+            : SetupView.guideSize
+        let window = UpdatesWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
         window.title = "What's New in CopyNest"
         window.isReleasedWhenClosed = false
-        let view = WhatsNewView(
+        var view = WhatsNewView(
             version: shown?.version ?? "",
             entry: shown?.entry ?? .init(features: [], fixes: []),
             isFallback: shown?.isCurrent == false,
             suppressAutoPopup: suppressAutoPopup
         ) { [weak window] in window?.close() }
+        if let tour {
+            let session = TourSession(tour: tour, dismiss: view.onDismiss)
+            view.tourSession = session
+            window.beforeOpen = { session.reset() }
+        }
         let hosting = NSHostingView(rootView: view)
         hosting.sizingOptions = []
         window.contentView = hosting
@@ -63,37 +81,76 @@ public struct WhatsNewView: View {
 
     private var hasNotes: Bool { !entry.featureItems.isEmpty || !entry.fixItems.isEmpty }
 
+    var versionIdentifier: String? { hasNotes ? "updates.version" : nil }
+    let preferenceIdentifier = "updates.automatic"
+
     public var body: some View {
+        Group {
+            if let tourSession {
+                UpdateTourView(session: tourSession, showAfterUpdates: Binding(
+                    get: { !displayedPreference },
+                    set: { updatePreference(!$0) }
+                ), preferenceIdentifier: preferenceIdentifier) {
+                    HStack {
+                        versionLabel
+                        Button("Release notes") { showNotes = true }.buttonStyle(.link)
+                            .popover(isPresented: $showNotes) {
+                                notesBody.padding().frame(width: 440, height: 390)
+                                    .background(ProtectedWindowAttachment())
+                            }
+                    }
+                }
+            } else {
+                compactNotes
+            }
+        }
+        .background(ProtectedWindowAttachment())
+        .onChange(of: appearsActive, initial: true) { _, active in
+            if active { displayedPreference = suppressAutoPopup }
+        }
+    }
+
+    private func updatePreference(_ value: Bool) {
+        suppressAutoPopup = value
+        displayedPreference = value
+    }
+
+    @ViewBuilder private var versionLabel: some View {
+        if let versionIdentifier {
+            Text(versionLine).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                .accessibilityIdentifier(versionIdentifier)
+        }
+    }
+
+    private var notesBody: some View {
+        ScrollView {
+            VStack(alignment: .leading, spacing: 13) {
+                if !hasNotes {
+                    Text("Release notes aren’t available for this build of CopyNest.")
+                        .accessibilityIdentifier("updates.empty")
+                }
+                section("New features", items: entry.featureItems, fallback: "sparkles")
+                section("Fixes & improvements", items: entry.fixItems, fallback: "wrench.and.screwdriver")
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+        }
+    }
+
+    private var compactNotes: some View {
         VStack(alignment: .leading, spacing: 14) {
             Text("What’s New").font(.system(size: 21, weight: .bold))
-            if hasNotes {
-                Text(versionLine).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    .accessibilityIdentifier("updates.version")
-            }
-            ScrollView {
-                VStack(alignment: .leading, spacing: 13) {
-                    if !hasNotes {
-                        Text("Release notes aren’t available for this build of CopyNest.")
-                            .accessibilityIdentifier("updates.empty")
-                    }
-                    section("New features", items: entry.featureItems, fallback: "sparkles")
-                    section("Fixes & improvements", items: entry.fixItems, fallback: "wrench.and.screwdriver")
-                }
-                .frame(maxWidth: .infinity, alignment: .leading)
-            }
+            versionLabel
+            notesBody
             HStack {
                 // The retained AppKit window receives a closure-backed preference.
                 // Keep immediate feedback even when its owner doesn't invalidate SwiftUI.
                 Toggle("Don’t show automatically", isOn: Binding(
                     get: { displayedPreference },
-                    set: { value in
-                        suppressAutoPopup = value
-                        displayedPreference = value
-                    }
+                    set: { updatePreference($0) }
                 ))
                     .toggleStyle(.checkbox)
                     .font(.system(size: 12))
-                    .accessibilityIdentifier("updates.automatic")
+                    .accessibilityIdentifier(preferenceIdentifier)
                 Spacer()
                 Button("Continue") { onDismiss() }
                     .buttonStyle(ReviewButtonStyle(primary: true, width: 80))
@@ -104,10 +161,6 @@ public struct WhatsNewView: View {
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .background(ProtectedWindowAttachment())
-        .onChange(of: appearsActive, initial: true) { _, active in
-            if active { displayedPreference = suppressAutoPopup }
-        }
     }
 
     private var versionLine: String {

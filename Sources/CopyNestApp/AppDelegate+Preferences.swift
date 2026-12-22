@@ -45,6 +45,8 @@ extension AppDelegate {
         DebugUsage.shared.setLocked(presentationBlocked)
         #endif
         if changed || mask {
+            closeHistoryCleanup()
+            cancelHistoryExport()
             menuValidity.invalidate()
             cancelDelivery()
             menuActionTask?.cancel()
@@ -67,9 +69,14 @@ extension AppDelegate {
     }
 
     func updateTransforms(_ value: TransformConfig) {
-        guard !session.isLocked, value != transformConfig else { return }
+        guard !session.isLocked, value != guideCapacity.editingValue(transformConfig) else { return }
+        if guideCapacity.deferIfWriting(value) {
+            objectWillChange.send()
+            return
+        }
+        guideValidity.invalidate()
         cancelDelivery()
-        endContentPresentation()
+        endContentPresentation(preservingEditor: true)
         transformConfig = value
         transformStore.save(value)
         panelVM?.setAvailableTransforms(value.availableTransforms())

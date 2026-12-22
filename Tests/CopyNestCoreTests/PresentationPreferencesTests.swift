@@ -6,6 +6,38 @@ import XCTest
 @testable import CopyNestCore
 
 final class PresentationPreferencesTests: XCTestCase {
+    func testSaveToFileRemainsReservedAndMigrationPreservesOtherBindings() throws {
+        var settings = AppSettings.default
+        settings.shortcuts.bindings[.find] = .init(key: "y", modifiers: .command)
+        settings.shortcuts.bindings[.remove] = .init(key: "s", modifiers: [.shift, .command])
+        XCTAssertNotNil(settings.shortcuts.issue(for: .remove))
+        let restored = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(restored.shortcuts[.remove], LocalCommand.remove.standard)
+        XCTAssertEqual(restored.shortcuts[.find], settings.shortcuts[.find])
+        XCTAssertTrue(restored.shortcuts.isValid)
+        settings.shortcuts.bindings[.reveal] = LocalCommand.remove.standard
+        let reserved = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(settings))
+        XCTAssertEqual(reserved.shortcuts[.reveal], LocalCommand.remove.standard)
+        XCTAssertEqual(reserved.shortcuts[.find], settings.shortcuts[.find])
+        XCTAssertTrue(reserved.shortcuts.isValid)
+    }
+
+    func testReservedSaveMigrationSearchesBeyondOccupiedPinAlternatives() throws {
+        var old = AppSettings.default
+        let reserved: [LocalCommand: ShortcutModifiers] = [
+            .find: .command, .plain: .control, .actions: .option,
+            .remove: [.option, .control], .repeatTransform: [.shift, .command]
+        ]
+        for (command, modifiers) in reserved {
+            old.shortcuts.bindings[command] = .init(key: "p", modifiers: modifiers)
+        }
+        old.shortcuts.bindings[.pin] = .init(key: "s", modifiers: [.shift, .command])
+        let updated = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(old))
+        XCTAssertTrue(updated.shortcuts.isValid)
+        for command in reserved.keys { XCTAssertEqual(updated.shortcuts[command], old.shortcuts[command]) }
+        XCTAssertFalse(updated.shortcuts.matches(.pin, key: "s", modifiers: [.shift, .command]))
+    }
+
     func testFreshPreferencesAndRoundTrip() throws {
         var settings = AppSettings.default
         XCTAssertEqual(settings.recordingMode, .exclude)
@@ -20,7 +52,7 @@ final class PresentationPreferencesTests: XCTestCase {
         XCTAssertEqual(settings.credentialRevealPolicy, .onceUntilLock)
         XCTAssertEqual(settings.proxyPolicy.thresholdBytes, 10_000_000)
         XCTAssertTrue(settings.proxyPolicy.largeFilesEnabled)
-        XCTAssertTrue(settings.proxyPolicy.mediaTypes.isEmpty)
+        XCTAssertEqual(settings.proxyPolicy.mediaTypes, [.image, .video, .music])
         XCTAssertFalse(settings.proxyPolicy.removeOnDelete)
         XCTAssertFalse(settings.proxyPolicy.removeOnBin)
         settings.recordingMode = .manualMask

@@ -193,7 +193,9 @@ final class PolishHistoryTests: XCTestCase {
         XCTAssertEqual(vm.selectedID, ids[0])
         vm.pasteRow(at: 1, asPlainText: false)
         XCTAssertEqual(delivered, [ids[1]])
-        XCTAssertEqual(menu.shortcutTarget(index: 1)?.id, ids[1])
+        XCTAssertNil(menu.shortcutTarget(index: 1), "A masked menu preserves numbering without delivering")
+        let visible = MenuBarPopoverModel(recentClips: masked)
+        XCTAssertEqual(visible.shortcutTarget(index: 1)?.id, ids[1])
         try await store.setPinned(false, id: ids[1])
         await vm.reload()
         XCTAssertEqual(vm.rows.map(\.id), ids)
@@ -217,21 +219,20 @@ final class PolishHistoryTests: XCTestCase {
         XCTAssertNil(EditorCommand.resolve(key: 49, characters: " ", modifiers: .shift))
     }
 
-    func testSpaceRequiresPeekSettingWithoutPaneOrPasteOnClick() async throws {
+    func testSpaceWorksWithoutSidePreviewEvenIfClickToPasteIsOn() async throws {
         let (_, query, ids) = try await fixture()
         var settings = AppSettings.default
         settings.previewPaneEnabled = false
-        settings.peekOnClick = false
         let vm = HistoryPanelViewModel(query: query, settings: settings)
         await vm.reload()
         vm.togglePeek()
-        XCTAssertNil(vm.peekedID)
+        XCTAssertEqual(vm.peekedID, ids[0])
         vm.clickRow(id: ids[1])
         XCTAssertNil(vm.peekedID)
         vm.settings.peekOnClick = true
         vm.settings.pasteOnSelect = true
         vm.togglePeek()
-        XCTAssertNil(vm.peekedID)
+        XCTAssertEqual(vm.peekedID, ids[1])
         vm.settings.pasteOnSelect = false
         vm.settings.previewPaneEnabled = true
         vm.togglePeek()
@@ -244,6 +245,24 @@ final class PolishHistoryTests: XCTestCase {
         vm.settings.peekOnClick = false
         XCTAssertNil(vm.peekedID)
         XCTAssertNil(vm.detail)
+    }
+
+    func testChangingLayoutToStripKeepsPeekAvailableAndDoesNotReadTheNextItem() async throws {
+        let (_, query, ids) = try await fixture()
+        let vm = HistoryPanelViewModel(query: query)
+        await vm.reload()
+        vm.displayMode = .strip
+        vm.togglePeek()
+        XCTAssertEqual(vm.peekedID, ids[0])
+        await vm.detailTask?.value
+        XCTAssertEqual(vm.detail?.id, ids[0])
+        vm.moveSelection(by: 1)
+        XCTAssertEqual(vm.selectedID, ids[1])
+        XCTAssertNil(vm.peekedID)
+        XCTAssertNil(vm.detail)
+        vm.setLocked(true)
+        vm.togglePeek()
+        XCTAssertNil(vm.peekedID)
     }
 
     func testEnabledSpaceAndClicksShareOnePeekAndConcealOnClose() async throws {
@@ -266,8 +285,9 @@ final class PolishHistoryTests: XCTestCase {
         XCTAssertNil(vm.detail)
         vm.togglePeek()
         vm.moveSelection(by: 1)
-        XCTAssertNil(vm.peekedID)
-        XCTAssertNil(vm.detail)
+        XCTAssertEqual(vm.peekedID, ids[2])
+        await vm.detailTask?.value
+        XCTAssertEqual(vm.detail?.id, ids[2])
         vm.togglePeek()
         vm.setLocked(true)
         XCTAssertNil(vm.detail)
@@ -291,9 +311,9 @@ final class PolishHistoryTests: XCTestCase {
                 }, onClipAction: { actions.append($0) })
                 for (index, row) in rows.enumerated() {
                     menu.activateRow(row)
-                    XCTAssertEqual(model.shortcutTarget(index: index)?.id, index == 0 ? row.id : nil)
+                    XCTAssertEqual(model.shortcutTarget(index: index)?.id, index == 0 && !masked ? row.id : nil)
                 }
-                XCTAssertEqual(delivered, pasteOnClick ? [rows[0].id] : [])
+                XCTAssertEqual(delivered, pasteOnClick && !masked ? [rows[0].id] : [])
                 var expected: [MenuBarController.ClipAction] = pasteOnClick ? [] : [.select(rows[0].id)]
                 if !masked {
                     for missing in rows.dropFirst() { expected.append(.relinkProxy(missing.id)) }

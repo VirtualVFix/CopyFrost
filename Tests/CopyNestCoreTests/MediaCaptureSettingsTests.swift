@@ -6,18 +6,16 @@ import XCTest
 @testable import CopyNestCore
 
 final class MediaCaptureSettingsTests: XCTestCase {
-    func testStatusSwitchStopsImagesVideosAndFolderActivityTogether() {
+    func testStatusSwitchPausesSelectedSourcesWithoutRewritingThem() {
         var before = AppSettings.default
         before.screenshotAutoCaptureEnabled = true
         let off = before.togglingScreenshotMaster()
-        XCTAssertFalse(off.captureClipboardImages)
-        XCTAssertFalse(off.captureVideo)
-        XCTAssertFalse(off.screenshotAutoCaptureEnabled)
+        XCTAssertFalse(off.captureMediaEnabled)
+        XCTAssertEqual(before.captureClipboardImages, off.captureClipboardImages)
+        XCTAssertEqual(before.captureVideo, off.captureVideo)
+        XCTAssertEqual(before.screenshotAutoCaptureEnabled, off.screenshotAutoCaptureEnabled)
         XCTAssertEqual(before.captureAudio, off.captureAudio)
-        let on = off.togglingScreenshotMaster()
-        XCTAssertTrue(on.captureVideo && on.captureClipboardImages)
-        XCTAssertFalse(on.screenshotAutoCaptureEnabled)
-        XCTAssertEqual(before.watchedFolders, on.watchedFolders)
+        XCTAssertEqual(off.togglingScreenshotMaster(), before)
     }
 
     func testLegacyVideoOnlyFirstClickStopsCaptureWithoutEnablingImages() {
@@ -25,20 +23,18 @@ final class MediaCaptureSettingsTests: XCTestCase {
         legacy.captureClipboardImages = false
         XCTAssertTrue(legacy.captureVideo)
         let off = legacy.togglingScreenshotMaster()
-        XCTAssertFalse(off.captureVideo)
+        XCTAssertFalse(off.captureMediaEnabled)
+        XCTAssertTrue(off.captureVideo)
         XCTAssertFalse(off.captureClipboardImages)
         XCTAssertFalse(off.screenshotAutoCaptureEnabled)
+        XCTAssertEqual(off.togglingScreenshotMaster(), legacy)
     }
 
-    func testOffStateOnlyArmsClipboardSources() {
+    func testChoosingNoMediaNeverGrantsCaptureImplicitly() {
         var old = AppSettings.default
-        old.captureClipboardImages = false
-        old.captureVideo = false
+        old.captureClipboardMedia = false
         old.captureAudio = false
-        let on = old.togglingScreenshotMaster()
-        XCTAssertTrue(on.captureClipboardImages && on.captureVideo)
-        XCTAssertFalse(on.captureAudio)
-        XCTAssertFalse(on.screenshotAutoCaptureEnabled)
+        XCTAssertEqual(old.togglingScreenshotMaster(), old)
     }
 
     func testOlderMediaPreferencesDoNotBroadenOnDecodeOrSave() throws {

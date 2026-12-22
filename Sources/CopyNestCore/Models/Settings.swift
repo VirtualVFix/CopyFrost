@@ -40,6 +40,16 @@ public struct AppSettings: Codable, Hashable, Sendable {
     // View settings (ui-01): one source of truth for what the panel lets the user
     // tune. The panel reads these reactively; the Settings View tab and the panel
     // popover both write the same fields.
+    public var appAppearance = CopyNestAppearance.system
+    public var iconAppearance = CopyNestAppearance.system
+    public var wrapFilters = false
+    public var allowMultipleFilterMatches = true
+    public var setupState = CopyNestSetupState.finished
+    public var captureMediaEnabled = true
+    public var activitySelections = ActivitySelections()
+    public var customHistoryFilters: [ActivityFilterRule] = []
+    public var exportFolderBookmark = Data()
+    public var exportTextPreference = ExportTextPreference.automatic
     public var previewPaneEnabled: Bool
     public var contentFont: ContentFont = .system
     public var contentFontSize = 13
@@ -140,7 +150,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
              promoteAfterPaste, menuPasteOnSelect, peekOnClick, showImageThumbnails,
              quickStripRows, quickStripShowsIcons, renderMarkdown, captureVideo,
              watchFolderVideos, contentFont, contentFontSize,
-             captureAudio, captureFiles, proxyPolicy, shortcuts
+             captureAudio, captureFiles, proxyPolicy, shortcuts,
+             appAppearance, iconAppearance, wrapFilters, allowMultipleFilterMatches, setupState, captureMediaEnabled,
+             activitySelections, exportFolderBookmark, exportTextPreference, customHistoryFilters
     }
 
     /// fix-17: per-field-tolerant decode. Every field decodes independently through
@@ -161,6 +173,34 @@ public struct AppSettings: Codable, Hashable, Sendable {
         let box = decoder.userInfo[SettingsCodingUserInfo.fallbackReportKey] as? SettingsFallbackBox
 
         self.maxItems = Self.decodeOrDefault(Int.self, key: .maxItems, default: fallback.maxItems, from: c, into: box) { Self.maxItemsRange.contains($0) }
+        self.iconAppearance = Self.decodeOrDefault(CopyNestAppearance.self, key: .iconAppearance,
+            default: fallback.iconAppearance, from: c, into: box)
+        self.appAppearance = Self.decodeOrDefault(CopyNestAppearance.self, key: .appAppearance,
+            default: fallback.appAppearance, from: c, into: box)
+        self.wrapFilters = Self.decodeOrDefault(Bool.self, key: .wrapFilters,
+            default: fallback.wrapFilters, from: c, into: box)
+        self.allowMultipleFilterMatches = Self.decodeOrDefault(Bool.self, key: .allowMultipleFilterMatches,
+            default: fallback.allowMultipleFilterMatches, from: c, into: box)
+        self.setupState = Self.decodeOrDefault(CopyNestSetupState.self, key: .setupState,
+            default: fallback.setupState, from: c, into: box)
+        self.captureMediaEnabled = Self.decodeOrDefault(Bool.self, key: .captureMediaEnabled,
+            default: !c.contains(.captureMediaEnabled), from: c, into: box)
+        self.activitySelections = Self.decodeOrDefault(ActivitySelections.self, key: .activitySelections,
+            default: fallback.activitySelections, from: c, into: box) { $0.isValid }
+        self.customHistoryFilters = Self.decodeOrDefault([ActivityFilterRule].self, key: .customHistoryFilters,
+            default: [], from: c, into: box) { rules in
+                guard rules.count <= 100, Set(rules.map(\.id)).count == rules.count else { return false }
+                var names: [String] = []
+                for item in rules {
+                    guard item.hasValidName(excluding: names), ActivityFilterRule.Compiled(item) != nil else { return false }
+                    names.append(item.name)
+                }
+                return true
+            }
+        self.exportFolderBookmark = Self.decodeOrDefault(Data.self, key: .exportFolderBookmark,
+            default: fallback.exportFolderBookmark, from: c, into: box) { $0.count <= 1_048_576 }
+        self.exportTextPreference = Self.decodeOrDefault(ExportTextPreference.self, key: .exportTextPreference,
+            default: fallback.exportTextPreference, from: c, into: box)
         self.manualMaskingEnabled = Self.decodeOrDefault(Bool.self, key: .manualMaskingEnabled,
             default: fallback.manualMaskingEnabled, from: c, into: box)
         self.maskRecords = Self.decodeOrDefault(Bool.self, key: .maskRecords,
@@ -198,7 +238,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.proxyPolicy = Self.decodeOrDefault(ProxyPolicy.self, key: .proxyPolicy,
             default: fallback.proxyPolicy, from: c, into: box) { $0.isValid }
         self.shortcuts = Self.decodeOrDefault(ShortcutPreferences.self, key: .shortcuts,
-            default: fallback.shortcuts, from: c, into: box) { $0.isValid }
+            default: fallback.shortcuts, from: c, into: box) { $0.reservingSaveToFile.isValid }.reservingSaveToFile
         self.maxImageBytes = Self.decodeOrDefault(Int.self, key: .maxImageBytes, default: fallback.maxImageBytes, from: c, into: box) { (1...Self.maximumImageBytes).contains($0) }
         self.maxInlineTextBytes = Self.decodeOrDefault(Int.self, key: .maxInlineTextBytes, default: fallback.maxInlineTextBytes, from: c, into: box) { (1...Self.maximumTextBytes).contains($0) }
         self.autoPasteEnabled = Self.decodeOrDefault(Bool.self, key: .autoPasteEnabled, default: fallback.autoPasteEnabled, from: c, into: box)
@@ -528,12 +568,11 @@ public extension AppSettings {
         }
     }
 
-    /// The menu can turn off both sources. Turning it on restores clipboard capture
-    /// only. A folder grant must be enabled explicitly in Capture settings.
+    /// A pause must never broaden a legacy source selection or erase a folder grant.
     func togglingScreenshotMaster() -> AppSettings {
+        guard captureClipboardMedia || captureAudio || (watchMediaFolders && !watchedFolders.isEmpty) else { return self }
         var updated = self
-        updated.captureClipboardMedia = !(captureClipboardMedia || watchMediaFolders)
-        updated.watchMediaFolders = false
+        updated.captureMediaEnabled.toggle()
         return updated
     }
 
@@ -574,6 +613,16 @@ public extension AppSettings {
         bool("History thumbnails", old.showImageThumbnails, showImageThumbnails)
         if quickStripRows != old.quickStripRows { note("Quick strip row limit changed") }
         bool("Quick strip type icons", old.quickStripShowsIcons, quickStripShowsIcons)
+        if appAppearance != old.appAppearance { note("App appearance changed") }
+        if iconAppearance != old.iconAppearance { note("Icon appearance changed") }
+        bool("Wrap filters", old.wrapFilters, wrapFilters)
+        bool("Allow multiple filter matches", old.allowMultipleFilterMatches, allowMultipleFilterMatches)
+        if setupState != old.setupState { note("Setup status changed") }
+        bool("Capture media", old.captureMediaEnabled, captureMediaEnabled)
+        if activitySelections != old.activitySelections { note("Activity selections changed") }
+        if customHistoryFilters != old.customHistoryFilters { note("Custom filters changed") }
+        if exportFolderBookmark != old.exportFolderBookmark { note("Default export folder changed") }
+        if exportTextPreference != old.exportTextPreference { note("Export text format changed") }
         bool("Render Markdown", old.renderMarkdown, renderMarkdown)
         bool("Video capture", old.captureVideo, captureVideo)
         bool("Audio capture", old.captureAudio, captureAudio)

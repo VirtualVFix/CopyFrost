@@ -118,6 +118,10 @@ def icon_proposals(directory, gallery):
     print(f"Verified {len(expected)} local icon originals, their previews and generation notes.")
 
 
+CLEANUP_VIEWS = set(("history-full menu-full cleanup cleanup-range cleanup-wildcards cleanup-confirm "
+                     "cleanup-all cleanup-empty cleanup-done filter-wildcards settings-wildcards").split())
+
+
 def activity_proposal(directory, gallery, pairs, assets):
     """Keep simulated views separate from the desktop captures used for comparison."""
     require('id="cr-home-activities" href="activities.html"' in gallery, "Missing setup review link")
@@ -152,6 +156,24 @@ def activity_proposal(directory, gallery, pairs, assets):
     require(not any(marker in header + body for marker in ("/Users/", "/private/", "navigator.clipboard",
                 "localStorage", "sessionStorage", "eval(", "new Function(", "fetch(", "showSaveFilePicker")),
             "The proposal must be a local simulation")
+    require('id="cr-home-cleanup"' in gallery and 'href="design-refresh.md"' in gallery
+            and (directory / "design-refresh.md").is_file(), "Missing cleanup entry or notes")
+    for marker in ("function refreshCompareLinks(", "function prepareSceneRecords(",
+                   "function wildcardTest(", "function searchField(", "function cleanupAlert(",
+                   "function cleanBounds(", "function cleanMatches(", "function cleanupReview(",
+                   "function cleanupSnapshot(", "current.check!==original.check", "new Set(original.ids)",
+                   "cleanRestricted()", "pins:false,sensitive:false", "cleanSensitive(r))continue",
+                   "function restoredMenu(", "function toggleMediaCapture(", "function colorPanel(",
+                   "cardWidth=100,cardHeight=114", "function linkedReading(", "function detailDialog("):
+        require(marker in body, "Missing selection, protection or restored view " + marker)
+    require("text-decoration:underline" in header.split(".preview-link{")[1].split("}", 1)[0],
+            "URL in the selection must look interactive")
+    require("Save to File…" in body.split("function detailDialog(){", 1)[1].split("function colorPanel(", 1)[0],
+            "Item details has no Save action")
+    toggles = body.split("function menuSections(){", 1)[1].split("function toggleMediaCapture(", 1)[0]
+    require(toggles.count("toggle('Capture media'") == 1 and "'capture|media'" in toggles
+            and all("toggle('" + name not in toggles for name in ("Audio", "Images", "Video")),
+            "The status menu needs one media switch and a link to source choices")
     # Check the setup entry points and the matching controls in both libraries.
     for marker in ("multiMatch:true", "matchOption(w.config,'wiz-toggle')", "matchOption(c,'pref-toggle')",
                    "function preferredFilter(", "function filterHit(", "function rememberCustom(",
@@ -170,7 +192,54 @@ def activity_proposal(directory, gallery, pairs, assets):
             "Privacy should contain the lock preference and no delivery selector")
     require(not any(marker in body for marker in ("My mix", "'save-list'", "'mix-name'", "function newCustomSet(")),
             "Only one Custom list per library is supported")
+    # The chosen appearance and the simulated desktop are independent.
+    def palette(text, selector):
+        require(selector in text, "Missing app palette " + selector)
+        block = text.split(selector, 1)[1].split("}", 1)[0]
+        return {key: value.strip() for key, value in re.findall(r"--([\w-]+):\s*([^;]+)", block)}
+    original = palette(gallery, "#swift-review {")
+    fixed = palette(header, ".app-surface[data-appearance=dark]{")
+    for old, new in (("plate", "paper"), ("chrome", "chrome"), ("tint", "link"),
+                     ("selected", "sele"), ("glass", "glass"), ("popup", "glass2"),
+                     ("underlay", "underlay"), ("line", "edge"), ("amber", "warn")):
+        require(original[old] == fixed[new], "Wrong original Dark color for " + old)
+    dark = palette(header, ":root[data-tone=dark],.app-surface[data-tone=dark]{")
+    light = palette(header, ":root,.app-surface[data-tone=light]{")
+    require(dark["paper"] == "#28292e" and dark["glass"] == "rgba(41,42,49,.97)"
+            and light["paper"] == "#f5f5f8" and light["glass"] == "rgba(248,249,253,.954)",
+            "System dark or the shared light palette changed")
+    require("area.dataset.appearance=appearance.appearance" in body
+            and "c.appearance==='system'?macTone():c.appearance" in body
+            and "get('app')" in body and "colors/layout-side" in body,
+            "Missing independent app setting or app color comparison")
+    peek = body.split("function peekShortcut(", 1)[1].split("function historyStatus(", 1)[0]
+    require(all(marker in peek for marker in ("S.mode==='side'", "bindings?.peek", "'Space'", "' Peek'",
+                                              "aria-expanded", "peek-shortcut")) and
+            "case 'toggle-peek'" in body and "peekShortcut(c,selected)" in body,
+            "Expected an actionable Peek key in History and Quick strip")
     footer = body.split("function historyStatus(", 1)[1].split("function historyWindow(", 1)[0]
+    require("peekShortcut(c,r)" in footer, "History must show the current Peek key")
+    require("keys.actions||'⌘.'" in footer and 'status-end' in footer and 'actions-shortcut' in footer
+            and "case 'row-shortcut':case 'more':" in body, "Missing lower-right row actions shortcut")
+    empty = body.split("function emptyHistory(){", 1)[1].split("function historyStatus(", 1)[0]
+    require(all(word in empty for word in ("No history yet", "No matching items", "S.query",
+                                           "primary('Clear search and filters','clear-all-filters')")),
+            "Missing distinction between an empty History and a failed search")
+    for selector, rule in (("h3", "font-size:17px"), ("p", "font-size:12px"), (">svg", "width:42px")):
+        tag = ".history .empty" + ("" if selector.startswith(">") else " ") + selector + "{"
+        require(tag in header and rule in header.split(tag, 1)[1].split("}", 1)[0],
+                "Wrong empty state metrics for " + selector)
+    menu = body.split("function recordMenu(r){", 1)[1].split("function mediaPdf(", 1)[0]
+    sequence = ["'paste'", "'paste-plain'", "'copy-item'", "'save-item'", "'pin-row'",
+                "'edit-example'", "'item-life'", "'ask-protect'", "'transform'", "'ignore-source'",
+                "'info'", "'ask-delete'"]
+    positions = [menu.find(command) for command in sequence]
+    require(-1 not in positions and positions == sorted(positions) and
+            "[use,organize,convert,source,remove].filter(Boolean).join('<hr>')" in menu,
+            "Incorrect row action order or groups")
+    require("function showLifetime(" in body and "'choose-life'" in body and "'custom-life'" in body
+            and "case 'item-life':showLifetime(" in body and "case 'custom-life':" in body
+            and "data-change=\"item-ttl\"" not in body, "Only Custom should open an expiration form")
     require(all(marker in footer for marker in ("↑", "↓", "↩", "deliveryLabel(", "Numbered paste shortcuts", "'pin-row'", "'ask-delete'")) and "'more'" not in footer,
             "History needs navigation and delivery hints without a duplicate More button")
     for start, end in (("historyMenu", "command"), ("barMenu", "historyLayout")):
@@ -203,11 +272,26 @@ def activity_proposal(directory, gallery, pairs, assets):
                   "transform-editor transform-code save-command save-proxy save-missing save-verify "
                   "save-mixed save-secret save-confirm save-collision save-success paper").split())
 
+    shots.add("list-wrap")
+    shots.update(CLEANUP_VIEWS)
     review_images = {key for key in media if key.startswith(("light-", "dark-"))
                      and "-base-" not in key and not key.endswith("-app-icon")}
     require(review_images == {f"{theme}-{id}" for theme in ("light", "dark") for id in shots},
             "Proposal catalog is missing images or includes obsolete screenshots")
 
+    require("history:{transform:false,edit:false,moveToSecrets:true,reveal:true,paste:true,pin:true,delete:true,location:true,more:false}" in body
+            and "menu:{transform:true,edit:false,moveToSecrets:true,reveal:true,paste:true,pin:true,delete:true,location:true,more:true}" in body,
+            "The History and menu presets have different defaults for More")
+    require("is-pin" in body and "pin-row',r.pinned?'Unpin':'Pin'" in body and
+            "pin-row',r.id,r.pinned?'Unpin':'Pin',r.pinned?'is-pin'" not in body,
+            "A record ID must not replace the Pin or Unpin label or disable the pin")
+    require(".layout-cards .layout-card{min-height:68px" in header and
+            ".strip .strip-bank.wrapped.has-overflow" in header and "wrapFilters:false" in body and
+            "proxyMedia:'All media'" in body and "approved.markdownBody" in body,
+            "Incorrect layout, overflow, proxy or rendered Markdown defaults")
+    require("debug-flag" in header and "debugReview?" in body and "id==='settings-wildcards'" in body
+            and "S.query='text*'" in body and "'Use wildcards','wild'" not in body,
+            "Release, Debug or inline wildcard controls are missing")
     def read_image(key, mime="png"):
         prefix = f"data:image/{mime};base64,"
         require(media[key].startswith(prefix), "Unexpected format " + key)
@@ -250,6 +334,89 @@ def activity_proposal(directory, gallery, pairs, assets):
     design_comparison(directory, gallery, pairs, assets, page)
 
 
+def verify_subjects(samples, frames, proposal, available, pairs):
+    """Match the selection and ordered parts on both sides, including unavailable files."""
+    primary = {}
+    for pair in pairs:
+        # The second History screenshot shows the selected photo after pinning.
+        # Both outstanding-alert counts belong to the same History example.
+        key = "pinned" if pair["slug"] == "history-after" else pair["ref"]
+        primary.setdefault(key, []).extend("swift-" + part["slug"]
+                                           for part in (pair, *pair.get("additional", [])))
+    targets = {
+        "options": "record-options",
+        "proxy-settings": "preferences-capture-proxies",
+        "proxy-cleanup": "preferences-capture-proxies",
+        "terminal-settings": "preferences-transforms-format",
+        "program": "transform-code",
+        "new-transform": "transform-editor",
+        "lock-settings": "preferences-security-lock",
+        "expiration": "preferences-security-expiration",
+        "reveal-settings": "preferences-security-lock",
+        "settings-general": ("preferences-settings-startup preferences-settings-delivery "
+                             "preferences-settings-reset"),
+        "settings-view": "view-layout view-rows view-strip view-font",
+        "settings-capture": ("preferences-capture-limits preferences-capture-proxies "
+                             "preferences-capture-media preferences-capture-excluded"),
+        "settings-security": ("preferences-security-recording preferences-security-lock "
+                              "preferences-security-expiration preferences-security-history"),
+        "settings-transforms": ("preferences-transforms-recipes preferences-transforms-format "
+                                "preferences-transforms-rules preferences-transforms-builtins"),
+        "settings-keyboard": "preferences-keyboard-keys extra-numbered preferences-keyboard-panel",
+        "settings-permissions": "preferences-permissions-macos preferences-permissions-app",
+        "settings-logs": "logs extra-logs-older",
+        "alerts-history": "extra-alerts-two extra-alerts-one",
+        "updates": "slide-0",
+        "about": "about",
+        "license": "acknowledgements",
+        "mac-menu": "extra-mac-menu",
+        "mac-window": "extra-mac-window",
+        "font-large": "extra-font-large",
+        "row-buttons": "extra-row-buttons",
+        "search-options": "extra-search-options",
+        "reveal": "extra-reveal",
+    }
+    scenes, _ = json.JSONDecoder().raw_decode(proposal.split("const matchingViews=new Set(", 1)[1])
+    require(len(scenes) == len(set(scenes)) == 96, "Unexpected number of live matched states")
+    require("source=approved.reference(id)" in proposal and "source.items.map(matchedItem)" in proposal,
+            "The live design lost the original sample records")
+    require(sum(len(case["left"]) for case in samples) == 197, "Missing a Settings or alerts page")
+    for case in samples:
+        key = case["id"]
+        require(key == case["example"] and case["left"] == primary.get(key, ["original-" + key]),
+                "Wrong reference for " + key)
+        if key in targets:
+            right = [k if k.startswith("extra-") else "now-" + k for k in targets[key].split()]
+        else:
+            right = [("match-" if key in scenes else "example-") + key]
+        require(case["right"] == right, "The panels show different tasks for " + key)
+        if len(right) > 1:
+            require(len(case["parts"]) == len(right) and all(case["parts"]), "Missing part labels for " + key)
+    expected = {
+        "proxy-history": ("ref-image", "image/proxy/available"),
+        "proxy-filter": ("ref-image", "image/proxy/available"),
+        "proxy-menu": ("ref-image", "image/proxy/available"),
+        "proxy-strip": ("ref-image", "image/proxy/available"),
+        "proxy-details": ("ref-image", "image/proxy/available"),
+        "proxy-tracking": ("ref-file", "file/proxy/bin"),
+        "proxy-state-menu": ("ref-file", "file/proxy/bin"),
+        "proxy-state-strip": ("ref-file", "file/proxy/bin"),
+        "proxy-deleted": ("ref-image", "image/proxy/deleted"),
+        "proxy-missing": ("ref-file", "file/proxy/unavailable"),
+        "actions": ("note", "text/stored"), "details": ("note", "text/stored"),
+        "mask-buttons": ("note", "text/stored"), "color": ("color", "color/stored"),
+        "mixed": ("mixed", "image/stored"), "pinned": ("photo", "image/stored"),
+        "no-match": ("", "no-results"), "empty": ("", "empty"),
+    }
+    for key, selection in expected.items():
+        state = frames["match-" + key]["state"]
+        require((state["selected"], state["subtype"]) == selection, "Wrong selected record for " + key)
+    require(frames["match-pinned"]["state"]["selectedNumber"] == "4", "Pinning renumbered the image")
+    for key in CLEANUP_VIEWS:
+        require("added-" + key in available["swift"] and key in available["paper"]
+                and frames["now-" + key]["url"].endswith("#" + key), "Missing cleanup example " + key)
+
+
 def design_comparison(directory, gallery, pairs, assets, proposal):
     """Check all design-to-design pages, local display copies and reachable controls."""
     page = (directory / "design-compare.html").read_text(encoding="utf-8")
@@ -257,6 +424,23 @@ def design_comparison(directory, gallery, pairs, assets, proposal):
     require("design-compare.html#diff/" in gallery and "design-compare.html#diff/" in proposal,
             "The gallery and proposal must forward the appearance")
     require((directory / "design-comparison.md").is_file(), "Missing comparison coverage notes")
+    report = (directory / "design-changes.html").read_text(encoding="utf-8")
+    require('id="cr-home-changes" href="design-changes.html"' in gallery
+            and 'id="changes" href="design-changes.html"' in page, "Missing change list links")
+    inventory = json.JSONDecoder().raw_decode(report.split('<script id="data" type="application/json">')[1])[0]
+    pictures = json.JSONDecoder().raw_decode(report.split('<script id="shots" type="application/json">')[1])[0]
+    require([len(g["items"]) for g in inventory["summary"]] == [5, 6, 15, 13, 11, 11],
+            "Unexpected change list at the review baseline")
+    require(len(inventory["shots"]) == 11 and len(pictures) == 44, "Missing original review pairs")
+    for pair in inventory["shots"].values():
+        for tone in ("light", "dark"):
+            require(len(pair[tone]) == 2, "Incomplete review pair")
+            for key in pair[tone]:
+                raw = base64.b64decode(pictures[key], validate=True)
+                require(hashlib.sha256(raw).hexdigest()[:20] == key, "Changed review screenshot")
+                size(raw)
+    require(len(inventory["filters"]) == 43 and len(inventory["transforms"]) == 37
+            and len(inventory["activities"]) == 10, "Incomplete review catalogs")
     for guard in ("default-src 'none'", "connect-src 'none'", "form-action 'none'", "base-uri 'none'"):
         require(guard in page, "Missing comparison guard " + guard)
     require(not any(s in page for s in ("navigator.clipboard", "fetch(", "localStorage", "/Users/", "/private/")),
@@ -287,31 +471,64 @@ def design_comparison(directory, gallery, pairs, assets, proposal):
             require(isinstance(value, str) and value.strip()
                     and sorted(re.findall(r"\{\d+\}", value)) == expected,
                     f"Empty translation or changed placeholders for {source} ({language})")
-    swift, earlier = (data["sets"][name] for name in ("swift", "paper"))
+    swift, earlier, colors = (data["sets"][name] for name in ("swift", "paper", "colors"))
+    require(data["schema"] == 2 and 'data-tone="system"' in page and "let preference='dark'" in page
+            and "palette.addEventListener('change'" in page and "slide.disabled=single()" in page
+            and "cursor=[+a.step,+a.step]" in page and "cursor=[part,part]" in page,
+            "The review needs Dark, automatic System, synchronized pages and single-view navigation")
+    require('id="colors"' in page and 'data-base="colors"' in page and len(colors) == 24,
+            "Missing app colors comparisons")
+    shown = {"setup-3", "record-options", "view-layout", "slide-5"}
+    require(shown <= {c["id"] for c in colors}, "Missing appearance selectors")
+    for case in colors:
+        key = case["id"]
+        require(case["left"] == ["now-" + key] and case["right"] == ["fixed-" + key],
+                "Mismatched app color example " + key)
+        a, b = frames[case["left"][0]], frames[case["right"][0]]
+        require(b["url"] == a["url"] and b["kind"] == "fixed" and a["topic"] == b["topic"] == key,
+                "Bad appearance link " + key)
+        require(a["systemDark"] != b["dark"] and (a["systemLight"] != b["light"]) == (key in shown),
+                "Only appearance controls should differ in light mode for " + key)
     samples = [case for case in swift if case.get("example")]
     require(len(samples) == len({case["example"] for case in samples}) == 178, "Incomplete Swift example inventory")
-    for case in samples:
-        check = case["audit"]
-        require(set(check["removed"]) <= {"mac-command|logs", "settings|logs"}, "Missing command in " + case["id"])
-        for left, right in (("before", "after"), ("darkBefore", "darkAfter")):
-            require(check[left] - len(check["removed"]) + len(check["added"]) == check[right],
-                    "Control totals differ for " + case["id"])
-    for cases in (swift, earlier):
+    # The change list is the dated review. Later additions must leave its routes intact.
+    available = {name: {r["id"] for r in rows} for name, rows in data["sets"].items()}
+    require({r[0] for r in inventory["swift"]} == {case["id"] for case in samples}
+            and {r[0] for r in inventory["paper"]} <= available["paper"], "The earlier review lost a screen")
+    for group in inventory["summary"]:
+        for shot, title, _, _, refs in group["items"]:
+            require(refs and all(key in available[collection] for collection, key, _ in refs),
+                    "Broken comparison link for " + title)
+            require(shot == "-" or shot in inventory["shots"], "Missing earlier picture for " + title)
+    print("Verified 61 earlier change descriptions, 44 review images and the complete screen lists.")
+    for cases in (swift, earlier, colors):
         require(len(cases) == len({case["id"] for case in cases}), "Duplicate review link")
         for case in cases:
-            require(case["left"] and case["right"] and case["note"], "Empty comparison " + case["id"])
-            require(all(key in frames for key in case["left"] + case["right"]), "Unlinked comparison image")
-    require({k for case in swift + earlier for k in case["left"] + case["right"]} == set(frames),
+            left, right = case["left"], case["right"]
+            require(case["note"] and (left or right), "Empty comparison " + case["id"])
+            require((not left) == (case["status"] == "new") and (not right) == (case["status"] == "retired"),
+                    "A one-sided screen has an unrelated partner in " + case["id"])
+            require(not (left and right) or len(left) == len(right), "Different part counts for " + case["id"])
+            require(all(key in frames for key in left + right), "Unlinked comparison image")
+    require({k for case in swift + earlier + colors for k in case["left"] + case["right"]} == set(frames),
             "An image cannot be reached from the comparison")
     current = {key for key, f in frames.items() if f["kind"] == "main" and key.startswith("now-")}
-    require(len(current) == 126 and current == {key for case in earlier for key in case["right"]},
+    require(len(current) == 138 and current <= {key for case in earlier for key in case["right"]},
             "Incomplete Paper Nest gallery")
-    require(current <= {key for case in swift for key in case["right"]}, "Missing view in the Swift comparison")
     require(len({key for case in earlier for key in case["left"]}) == 113, "Incomplete earlier proposal")
     require({r["id"] for r in earlier if r["status"] == "retired"} == {"preset-filters", "preset-transforms"},
             "Named preset replacements must remain visible")
+    for case in earlier:
+        key = case["id"]
+        if key == "earlier-custom-time":
+            require(case["left"] == ["prior-record-ttl"] and case["right"] == ["extra-custom-expiration"],
+                    "Compare custom expiration to the custom form")
+        else:
+            require((not case["left"] or case["left"] == ["prior-" + key]) and
+                    (not case["right"] or case["right"] == ["now-" + key]), "Different screens in " + key)
     require({k[6:] for k in frames if k.startswith("swift-")} == {view["slug"] for _, _, view in views(pairs)},
             "Missing a Settings continuation or reference screen")
+    verify_subjects(samples, frames, proposal, available, pairs)
     for k, frame in frames.items():
         dest = frame["url"]
         if frame["kind"] == "earlier":
@@ -319,14 +536,39 @@ def design_comparison(directory, gallery, pairs, assets, proposal):
         else:
             require(re.fullmatch(r"(gallery|activities)\.html[?=#a-zA-Z0-9/&{}-]*", dest) is not None,
                     "Unexpected launch address " + dest)
-        if k.startswith("live-"):
-            require("'" + k[5:] + "':" in proposal, "Missing sample state " + k)
-    encoded = {}
+        if k.startswith("match-"):
+            require(dest.endswith("#" + k), "Mismatched example link " + k)
+        if k.startswith("example-"):
+            require(dest.endswith("#feature-" + k[8:]), "Mismatched retained example " + k)
+    # Keep the new review notes actionable as examples are moved or renamed.
+    by_case = {name: {c["id"]: c for c in rows} for name, rows in data["sets"].items()}
+    live_routes = {fr["url"].partition("#")[2] for fr in frames.values()
+                   if fr["url"].startswith("activities.html")}
+    live_routes.update({"history", "setup"})
+    for filename in ("design-refresh.md", "design-comparison.md"):
+        contents = (directory / filename).read_text(encoding="utf-8")
+        for path in re.findall(r"\]\(([^)]+)\)", contents):
+            base, _, anchor = path.partition("#")
+            file = base.partition("?")[0]
+            require(re.fullmatch(r"[a-z0-9-]+\.(?:html|md)", file) and (directory / file).is_file(),
+                    "Unknown design file " + path)
+            if file == "activities.html" and anchor:
+                require(anchor in live_routes, "Unlisted example " + path)
+            if file == "design-compare.html" and anchor:
+                section, theme, group, screen, *rest = anchor.split("/")
+                require(section == "diff" and theme in {"dark", "light", "system"}
+                        and screen in by_case.get(group, {}), "Unknown comparison " + path)
+                if rest:
+                    case = by_case[group][screen]
+                    require(len(rest) in {3, 4} and rest[0] == rest[1]
+                            and 1 <= int(rest[0]) <= max(len(case["left"]), len(case["right"]))
+                            and rest[2] in {"pair", "audit", "slider"}, "Unknown page in " + path)
+    encoded, dimensions = {}, {}
     open_tag = '/* CopyNest gallery. Bundled WebP screenshots. */\nwindow.copyNestFrames('
     require(set(p.stem for p in (directory / "design-frames").glob("*.js")) == set(data["packs"]),
             "Unexpected or missing screenshot pack")
     for name, pack in data["packs"].items():
-        require(re.fullmatch(r"(swift|paper|earlier|samples|examples|languages)-(light|dark)", name)
+        require(re.fullmatch(r"(swift|paper|earlier|samples|examples|languages|colors)-(light|dark|system)", name)
                 and pack["src"] == f"design-frames/{name}.js", "Nonlocal screenshot pack")
         raw = (directory / pack["src"]).read_bytes()
         require(hashlib.sha256(raw).hexdigest() == pack["sha256"] and len(raw) == pack["bytes"],
@@ -341,36 +583,61 @@ def design_comparison(directory, gallery, pairs, assets, proposal):
             digest = hashlib.sha256(value).digest()
             require(key == digest.hex()[:20] and min(size(value)) > 0, "Invalid WebP display copy " + key)
             encoded[name, key] = digest
+            dimensions[name, key] = size(value)
+    for case in samples:
+        if case["id"] in {"empty", "no-match", "actions", "ttl"}:
+            for tone in ("light", "dark"):
+                sizes = [dimensions[tuple(frames[case[side][0]][tone])] for side in ("left", "right")]
+                require(sizes == [(720, 560)] * 2, "Unmatched sample dimensions for " + case["id"])
     used = set()
     proposed = json.JSONDecoder().raw_decode(proposal.split('<script id="assets" type="application/json">', 1)[1])[0]
+    appearances = {"dark": "dark", "light": "light", "systemDark": "dark", "systemLight": "light"}
+
+    def verify_image(key, frame, mode):
+        ref = tuple(frame[mode])
+        require(ref in encoded, "Missing frame " + key + " in " + mode)
+        used.add(ref)
+        if mode + "Source" in frame:
+            require(re.fullmatch("[a-f0-9]{64}", frame[mode + "Source"]), "Bad PNG digest " + key)
+        if key in current and not mode.startswith("system"):
+            name = "fixed-" + mode + "-" + key[4:]
+            if name in proposed:
+                payload = base64.b64decode(proposed[name].split(",", 1)[1], validate=True)
+                require(hashlib.sha256(payload).digest() == encoded[ref], "Wrong fixed appearance " + name)
+            else:
+                require(mode == "light" and frame["light"] == frame["systemLight"], "Missing fixed color " + key)
+        if key in current and mode.startswith("system"):
+            png = base64.b64decode(proposed[appearances[mode] + "-" + key[4:]].split(",", 1)[1], validate=True)
+            require(frame[mode + "Source"] == hashlib.sha256(png).hexdigest(), "Stale design " + key)
+
     for key, frame in frames.items():
-        for tone in ("light", "dark"):
-            ref = tuple(frame[tone])
-            require(ref in encoded, "Missing frame " + key + " in " + tone)
-            used.add(ref)
-            if key in current:
-                png = base64.b64decode(proposed[tone + "-" + key[4:]].split(",", 1)[1], validate=True)
-                require(frame[tone + "Source"] == hashlib.sha256(png).hexdigest(), "Stale design " + key)
+        modes = ("dark", "light") if frame["kind"] in {"earlier", "swift"} else appearances
+        for mode in modes:
+            verify_image(key, frame, mode)
     translated = {key for key, frame in frames.items() if "localized" in frame}
-    require(translated == {f"now-setup-{i}" for i in range(7)}, "Translations must stay in the seven wizard views")
+    steps = {f"now-setup-{i}" for i in range(7)}
+    require(translated == steps | {"fixed-setup-3"}, "Only setup screens and their color previews are translated")
     for key in translated:
         alts = frames[key]["localized"]
         require(set(alts) == set(languages[1:]), "Missing wizard variant " + key)
         for language, example in alts.items():
             require(example["url"] == frames[key]["url"].replace("#", f"&lang={language}#"),
                     "Wrong interactive language link")
-            for tone in ("light", "dark"):
-                ref = tuple(example[tone])
-                require(ref in encoded and ref not in used, "Missing or duplicate wizard screenshot")
-                used.add(ref)
+            for mode in appearances:
+                verify_image(key + "-" + language, example, mode)
+        for mode in appearances:
+            localized = [frames[key][mode], *(ex[mode] for ex in alts.values())]
+            require(len({tuple(image) for image in localized}) == len(languages),
+                    "Repeated setup language on " + key + " in " + mode)
     require(used == set(encoded), "Unreferenced screenshot data")
     for _, _, view in views(pairs):
         for tone in ("light", "dark"):
             original = view["appearances"][tone]["design"]["asset"]
             snapshot = frames["swift-" + view["slug"]]
             require(encoded[tuple(snapshot[tone])] == assets[original][1], "Wrong reference for " + view["slug"])
-    print(f"Verified {len(terms)} wizard messages, {len(languages)} languages and {len(translated)} setup steps.")
-    print(f"Verified {len(samples)} Swift cases, 113 earlier and 126 updated views, {len(encoded)} comparison images.")
+    print(f"Verified {len(colors)} appearance comparisons and the Peek shortcut in History and Quick strip.")
+    print(f"Verified {len(terms)} wizard messages, {len(languages)} languages and {len(steps)} setup steps.")
+    print(f"Verified {len(samples)} Swift cases, 113 earlier and {len(current)} updated views, {len(encoded)} comparison images.")
 
 
 def check(directory, evidence=None):

@@ -4,6 +4,7 @@
 
 #if canImport(SwiftUI) && canImport(AppKit)
 import AppKit
+import CopyNestCore
 import SwiftUI
 
 struct SettingsSearch {
@@ -12,6 +13,7 @@ struct SettingsSearch {
         let section: SettingsSection
         let title: String
         let group: String
+        fileprivate let fields: [String]
         fileprivate let words: [String]
         fileprivate let titleWords: [String]
 
@@ -20,8 +22,13 @@ struct SettingsSearch {
             id = section.rawValue + "." + key
             self.title = title
             self.group = group
+            fields = [section.title, group] + aliases.split(separator: " ").map(String.init)
             titleWords = SettingsSearch.tokens(title)
             words = titleWords + SettingsSearch.tokens(section.title + " " + group + " " + aliases)
+        }
+
+        var showsTransformOptions: Bool {
+            section == .transforms && id != "transforms.pinned"
         }
 
         func targets(_ heading: String) -> Bool {
@@ -33,6 +40,12 @@ struct SettingsSearch {
     static let catalog: [Item] = {
         var items: [Item] = [
             .init(.general, "login", "Launch CopyNest at login", "General", "startup start automatically"),
+            .init(.general, "app", "App settings", "General", "preferences application"),
+            .init(.general, "setup", "Set Up CopyNest", "Setup & updates", "setup wizard onboarding guide first run"),
+            .init(.activities, "sets", "Activity sets", "Activity sets", "presets profiles filters transforms lists"),
+            .init(.filters, "multiple", "Allow multiple matches", "History filters", "best matching categories"),
+            .init(.filters, "new", "New filter", "History filters", "conditions rules wildcard custom filters"),
+            .init(.general, "save", "Save to File", "Save to File", "default folder destination directory downloads export format"),
             .init(.general, "animations", "Animate the menu icon on copy", "General", "animations preview menu bar categories"),
             .init(.general, "promote", "Move pasted items below pins", "After pasting", "promote renew lifetime"),
             .init(.general, "recent", "Recent items", "Menu bar", "previews pins limit"),
@@ -43,24 +56,29 @@ struct SettingsSearch {
             .init(.view, "actions", "Paste on click in History and Menu", "Row actions", "paste button select row"),
             .init(.view, "buttons", "Row buttons", "Row buttons", "history menu transform edit secrets reveal paste pin delete locate original more masked"),
             .init(.view, "font", "Font and size", "Font and size", "text family typeface larger smaller type point pt content rounded serif monospaced system"),
+            .init(.view, "appearance", "App appearance", "App appearance", "system light dark mode theme"),
+            .init(.view, "icon", "Icon appearance", "App appearance", "paper nest icon dark light match"),
+            .init(.view, "wrap", "Wrap filters", "History appearance", "wrapping chips rows filter bar"),
             .init(.view, "density", "Row density and type indicator", "History appearance", "compact comfortable rich icon chip color bar"),
             .init(.view, "thumbnails", "Image thumbnails", "History appearance", "video pdf previews"),
             .init(.view, "markdown", "Markdown", "History appearance", "formatted preview original text"),
             .init(.view, "inline", "Inline actions", "History appearance", "pin buttons"),
-            .init(.view, "preview", "Preview pane", "History appearance", "side panel"),
-            .init(.view, "peek", "Space peek", "History appearance", "expand row"),
-            .init(.view, "strip", "Open as quick strip", "History appearance"),
+            .init(.view, "preview", "Preview pane", "Open History in", "side panel"),
+            .init(.view, "peek", "Space peek", "Open History in", "expand row"),
+            .init(.view, "strip", "Open as quick strip", "Open History in"),
             .init(.view, "rows", "Row limit and item icons", "Quick strip", "rows scroll"),
             .init(.view, "restore", "Restore size", "Window layout", "resize history preview"),
             .init(.view, "open", "Open history", "Preview", "try appearance"),
 
-            .init(.capture, "history", "History size", "History size", "limit maximum unpinned records items"),
+            .init(.capture, "history", "History size", "History size", "limit maximum unpinned records items storage database full"),
+            .init(.capture, "storage", "History cleanup", "History storage", "storage clean up review delete records wildcard"),
             .init(.capture, "proxy", "Proxy copy", "Proxy copy", "large files size limit threshold media references video audio images"),
             .init(.capture, "cleanup", "Proxy cleanup", "Proxy cleanup", "remove references bin trash deletion"),
             .init(.capture, "limits", "Maximum image and text size", "Capture limits", "mb oversized"),
             .init(.capture, "files", "Capture file references", "Capture limits"),
+            .init(.capture, "mediaGate", "Capture media", "Images and video", "audio screenshots movies switch"),
             .init(.capture, "media", "Save copied images and videos", "Images and video", "capture clipboard movies screenshots photos"),
-            .init(.capture, "folders", "Save new images and videos from folders", "Images and video", "auto capture watch watched directories screenshots monitor"),
+            .init(.capture, "folders", "Save new images and videos from folders", "Images and video", "auto-capture watch watched directories screenshots monitor"),
             .init(.capture, "ocr", "Search text in new images", "Images and video", "ocr recognition recognize"),
             .init(.capture, "audio", "Save copied audio", "Audio", "capture music sound"),
             .init(.capture, "ignored", "Ignored apps", "Never capture from these apps", "exclude deny list add app"),
@@ -73,7 +91,8 @@ struct SettingsSearch {
             .init(.security, "clear", "Clear unpinned history…", "History", "remove records delete"),
             .init(.security, "expiration", "Expiration by type", "Expiration by type", "ttl expiry expire lifetime retention never months secrets credentials categories text links images code data personal files colors videos music"),
 
-            .init(.transforms, "custom", "My transforms", "My transforms", "new recipe steps code edit test"),
+            .init(.transforms, "pinned", "Pinned transforms", "Transforms", "favorites shortcuts activity presets"),
+            .init(.transforms, "custom", "My transforms", "My transforms", customTerms),
             .init(.transforms, "terminal", "Terminal copies", "Terminal copies", "restore layout on copy line width simulate review replace"),
             .init(.transforms, "color", "Color format", "Color format", "default output hex rgb cmyk"),
             .init(.transforms, "examples", "Built-in examples", "Built-in examples", "sample json indentation collapse whitespace"),
@@ -101,21 +120,46 @@ struct SettingsSearch {
         return items
     }()
 
-    private static func tokens(_ text: String) -> [String] {
+    private static var customTerms: String {
+        #if DEBUG
+        "new recipe steps rules code edit test debug"
+        #else
+        "new recipe steps rules"
+        #endif
+    }
+
+    private static func folded(_ text: String) -> String {
         text.folding(options: [.caseInsensitive, .diacriticInsensitive, .widthInsensitive], locale: Locale(identifier: "en_US"))
-            .split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
+    }
+
+    private static func tokens(_ text: String) -> [String] {
+        folded(text).split(whereSeparator: { !$0.isLetter && !$0.isNumber }).map(String.init)
     }
 
     static func matches(_ text: String, excluding unavailable: Set<String> = []) -> [Item] {
-        let terms = tokens(text)
-        guard !terms.isEmpty else { return [] }
+        let query = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return [] }
+        let pattern = HistoryTextMatch.isPattern(query)
+        let matcher = pattern ? HistoryTextMatch(query) : nil
+        guard !pattern || matcher != nil else { return [] }
+        let normalized = folded(query)
+        // Only ordinary words can match across fields. Preserve punctuation and anchors.
+        let useWords = !pattern && normalized.allSatisfy { $0.isLetter || $0.isNumber || $0.isWhitespace }
+        let terms = useWords ? tokens(query) : []
         func matchesAll(_ words: [String]) -> Bool {
-            terms.allSatisfy { term in words.contains { $0.hasPrefix(term) } }
+            terms.allSatisfy { term in words.contains { $0.contains(term) } }
+        }
+        func matchesField(_ field: String) -> Bool {
+            if let matcher { return matcher.matches(field) }
+            return folded(field).contains(normalized)
         }
         var direct: [Item] = [], related: [Item] = []
         for item in catalog where !unavailable.contains(item.id) {
-            if matchesAll(item.titleWords) { direct.append(item) }
-            else if matchesAll(item.words) { related.append(item) }
+            if useWords ? matchesAll(item.titleWords) : matchesField(item.title) {
+                direct.append(item)
+            } else if useWords ? matchesAll(item.words) : item.fields.contains(where: matchesField) {
+                related.append(item)
+            }
         }
         return direct + related
     }

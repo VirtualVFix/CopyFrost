@@ -5,6 +5,7 @@
 
 #if canImport(SwiftUI)
 import SwiftUI
+import CopyNestCore
 
 struct CategoryPill: View {
     let filter: CategoryFilter
@@ -59,6 +60,40 @@ enum HistoryFilterFocus: Hashable {
     case earlier, category(CategoryFilter), later
 }
 
+struct FilterFlowLayout: Layout {
+    static func frames(sizes: [CGSize], width: CGFloat, spacing: CGFloat = 4) -> [CGRect] {
+        var x: CGFloat = 0
+        var y: CGFloat = 0
+        var bottom: CGFloat = 0
+        return sizes.map { size in
+            if x > 0 && x + size.width > width {
+                x = 0
+                y = bottom + spacing
+            }
+            let frame = CGRect(origin: CGPoint(x: x, y: y), size: size)
+            x = frame.maxX + spacing
+            bottom = max(bottom, frame.maxY)
+            return frame
+        }
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let frames = Self.frames(sizes: subviews.map { $0.sizeThatFits(.unspecified) },
+                                 width: proposal.width ?? .infinity)
+        let ideal = frames.map(\.maxX).max() ?? 0
+        let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? ideal
+        return CGSize(width: width, height: frames.map(\.maxY).max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let frames = Self.frames(sizes: subviews.map { $0.sizeThatFits(.unspecified) }, width: bounds.width)
+        for (view, frame) in zip(subviews, frames) {
+            view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
+                       anchor: .topLeading, proposal: ProposedViewSize(frame.size))
+        }
+    }
+}
+
 struct HistoryFilters: View {
     @ObservedObject var viewModel: HistoryPanelViewModel
     let focus: FocusState<HistoryFilterFocus?>.Binding
@@ -72,32 +107,36 @@ struct HistoryFilters: View {
     }
 
     private var filters: [CategoryFilter] {
-        Self.visible(active: viewModel.activeFilter, masked: viewModel.isMaskedForRecording,
-                     count: viewModel.count(for:))
+        guard !viewModel.isMaskedForRecording else { return [] }
+        var choices = viewModel.chosenFilters
+        if !choices.contains(viewModel.activeFilter) { choices.append(viewModel.activeFilter) }
+        return choices.filter { $0 == .all || $0 == viewModel.activeFilter || viewModel.count(for: $0) > 0 }
     }
 
     // Measure against the full bar so arrows disappear when a resize makes all the pills fit.
     private var overflow: Bool { availableWidth > 0 && viewport.contentWidth > availableWidth + 0.5 }
 
-    var body: some View {
+    private var pills: some View {
+        ForEach(filters, id: \.self) { filter in
+            CategoryPill(filter: filter, isSelected: viewModel.activeFilter == filter,
+                         count: viewModel.count(for: filter)) {
+                viewModel.activeFilter = filter
+            }
+            .focused(focus, equals: .category(filter))
+            .onKeyPress(.return) {
+                viewModel.activeFilter = filter
+                return .handled
+            }
+        }
+    }
+
+    private var scrolling: some View {
         HStack(spacing: 4) {
             if overflow { scrollButton(forward: false, visible: viewport.before) }
             ScrollView(.horizontal, showsIndicators: false) {
-                HStack(spacing: 4) {
-                    ForEach(filters, id: \.self) { filter in
-                        CategoryPill(filter: filter, isSelected: viewModel.activeFilter == filter,
-                                     count: viewModel.count(for: filter)) {
-                            viewModel.activeFilter = filter
-                        }
-                        .focused(focus, equals: .category(filter))
-                        .onKeyPress(.return) {
-                            viewModel.activeFilter = filter
-                            return .handled
-                        }
-                    }
-                }
-                .scrollTargetLayout()
-                .padding(.vertical, 3)
+                HStack(spacing: 4) { pills }
+                    .scrollTargetLayout()
+                    .padding(.vertical, 3)
             }
             .frame(height: 31)
             .scrollPosition($position)
@@ -108,12 +147,38 @@ struct HistoryFilters: View {
             if overflow { scrollButton(forward: true, visible: viewport.after) }
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { availableWidth = $0 }
+        .onChange(of: overflow, initial: true) { _, needed in
+            if needed { show(viewModel.activeFilter) }
+        }
+    }
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 7) {
+            if !viewModel.isMaskedForRecording {
+                HistoryFilterListPicker(viewModel: viewModel)
+                    .padding(.vertical, 3)
+            }
+            if viewModel.settings.wrapFilters {
+                ViewThatFits(in: .vertical) {
+                    FilterFlowLayout { pills }.fixedSize(horizontal: false, vertical: true)
+                    ScrollView { FilterFlowLayout { pills } }.frame(maxHeight: 140)
+                }
+                .frame(maxHeight: 146)
+                .fixedSize(horizontal: false, vertical: true)
+                .padding(.vertical, 3)
+            } else {
+                scrolling
+            }
+        }
+        .onChange(of: viewModel.settings.wrapFilters) { _, wrapped in
+            if wrapped { viewport = FilterViewport() }
+            if focus.wrappedValue == .earlier || focus.wrappedValue == .later {
+                focus.wrappedValue = .category(viewModel.activeFilter)
+            }
+        }
         .onChange(of: viewModel.activeFilter) { _, filter in show(filter) }
         .onChange(of: focus.wrappedValue) { _, value in
             if case .category(let filter) = value { show(filter) }
-        }
-        .onChange(of: overflow) { _, needed in
-            if needed { show(viewModel.activeFilter) }
         }
         .onChange(of: filters) { _, visible in
             if case .category(let current) = focus.wrappedValue, !visible.contains(current) {
@@ -136,7 +201,7 @@ struct HistoryFilters: View {
     }
 
     private func show(_ filter: CategoryFilter) {
-        guard filters.contains(filter) else { return }
+        guard !viewModel.settings.wrapFilters, filters.contains(filter) else { return }
         position.scrollTo(id: filter, anchor: .center)
     }
 

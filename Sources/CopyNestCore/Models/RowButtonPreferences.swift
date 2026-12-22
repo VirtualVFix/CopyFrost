@@ -7,7 +7,7 @@ public enum RowButton: String, CaseIterable, CodingKey, Sendable {
 }
 
 public struct RowButtonPreferences: Codable, Hashable, Sendable {
-    public static let history = Self(hidden: [.edit, .transform])
+    public static let history = Self(hidden: [.edit, .transform, .more])
     public static let menu = Self(hidden: [.edit])
 
     private var hidden: Set<RowButton>

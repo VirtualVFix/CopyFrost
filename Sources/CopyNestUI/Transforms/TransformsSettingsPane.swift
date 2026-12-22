@@ -9,6 +9,7 @@ public struct TransformsSettingsPane: View {
     @Binding private var config: TransformConfig
     private let onReviewTerminal: (() -> Void)?
     private let onOpenHistory: (() -> Void)?
+    private let onPinNewTransform: ((TransformID) -> Void)?
     @State private var draft: TransformDraft?
     @State private var deleting: TransformRecipe?
     @State private var bundleID = ""
@@ -16,10 +17,11 @@ public struct TransformsSettingsPane: View {
     @State private var example = BuiltinTransform.jsonPretty
 
     public init(config: Binding<TransformConfig>, onReviewTerminal: (() -> Void)? = nil,
-                onOpenHistory: (() -> Void)? = nil) {
+                onOpenHistory: (() -> Void)? = nil, onPinNewTransform: ((TransformID) -> Void)? = nil) {
         _config = config
         self.onReviewTerminal = onReviewTerminal
         self.onOpenHistory = onOpenHistory
+        self.onPinNewTransform = onPinNewTransform
     }
 
     private func enabled(_ id: TransformID) -> Binding<Bool> {
@@ -36,15 +38,13 @@ public struct TransformsSettingsPane: View {
                 examples
                 rules
                 group("In the Transform menu", note: "Turn off a transform to hide it and pause its rules.") {
-                    ForEach(BuiltinTransform.allCases, id: \.id) { builtin in
-                        if builtin != BuiltinTransform.allCases.first { Divider() }
-                        TransformRow(title: builtin.title, icon: TransformIcon(builtin)) {
-                            Toggle(builtin.title, isOn: enabled(builtin.id))
-                                .labelsHidden()
-                                .accessibilityLabel(builtin.title)
-                                .accessibilityIdentifier("transforms.enabled.\(builtin.id.rawValue)")
-                        }
+                    builtinRows(BuiltinTransform.basic)
+                    Divider()
+                    DisclosureGroup("More built-in transforms") {
+                        builtinRows(BuiltinTransform.allCases.filter { !BuiltinTransform.basic.contains($0) })
                     }
+                    .padding(12)
+                    .accessibilityIdentifier("transforms.more")
                 }
                 HStack {
                     Button("Restore defaults") { config.restoreDefaults() }
@@ -64,7 +64,7 @@ public struct TransformsSettingsPane: View {
         }
         .transformSurface(.plate)
         .sheet(item: $draft) { item in
-            TransformEditor(config: $config, initial: item)
+            TransformEditor(config: $config, initial: item, onPinNewTransform: onPinNewTransform)
         }
         .alert("Delete transform?", isPresented: Binding(
             get: { deleting != nil }, set: { if !$0 { deleting = nil } }
@@ -73,6 +73,18 @@ public struct TransformsSettingsPane: View {
             Button("Delete", role: .destructive) { config.removeRecipe(id: recipe.transformID) }
         } message: { _ in
             Text("This also removes its source rules.")
+        }
+    }
+
+    private func builtinRows(_ values: [BuiltinTransform]) -> some View {
+        ForEach(values, id: \.id) { builtin in
+            if builtin != values.first { Divider() }
+            TransformRow(title: builtin.title, icon: TransformIcon(builtin)) {
+                Toggle(builtin.title, isOn: enabled(builtin.id))
+                    .labelsHidden()
+                    .accessibilityLabel(builtin.title)
+                    .accessibilityIdentifier("transforms.enabled.\(builtin.id.rawValue)")
+            }
         }
     }
 
@@ -90,11 +102,22 @@ public struct TransformsSettingsPane: View {
     }
 
     private var custom: some View {
-        group("My transforms", note: "Choose a method, enter sample text and run a test before saving. The editor shows limits, results and any errors in place.") {
+        group("My transforms", note: "Enter sample text and run a test before saving. The editor shows limits, results and any errors in place.") {
             ForEach(config.recipes) { recipe in
                 TransformRow(title: recipe.name) {
-                    Button("Edit & test") { draft = TransformDraft(editing: recipe) }
-                        .buttonStyle(.link)
+                    if TransformEditorSession.allows(recipe.mode) {
+                        #if DEBUG
+                        if recipe.mode == .code {
+                            SettingsBadge(text: "Debug", color: .orange)
+                        }
+                        #endif
+                        Button("Edit & test") { draft = TransformDraft(editing: recipe) }
+                            .buttonStyle(.link)
+                            .accessibilityIdentifier("transforms.edit.\(recipe.id.uuidString)")
+                    } else {
+                        Text("Code").foregroundStyle(.secondary)
+                            .accessibilityLabel("Code transform, editing unavailable")
+                    }
                     Button { deleting = recipe } label: { Image(systemName: "trash") }
                         .buttonStyle(ReviewIconStyle())
                         .accessibilityLabel("Delete transform")
@@ -102,8 +125,8 @@ public struct TransformsSettingsPane: View {
                 }
                 Divider()
             }
-            TransformRow(title: "Steps or code") {
-                Button("+ New transform…") { draft = TransformDraft() }
+            TransformRow(title: TransformEditorSession.allows(.code) ? "Steps or code" : "Steps") {
+                Button("+ New transform…") { draft = TransformExample.newDraft() }
                     .buttonStyle(ReviewButtonStyle(compact: true))
                     .accessibilityLabel("New transform…")
                     .accessibilityIdentifier("transforms.new")
@@ -187,7 +210,8 @@ public struct TransformsSettingsPane: View {
     }
 
     private var examples: some View {
-        group("Built-in examples", note: "Examples use sample text. The original clip stays unchanged.") {
+        let sample = Self.sample(for: example)
+        return group("Built-in examples", note: "Examples use sample text. The original clip stays unchanged.") {
             TransformRow(title: "Sample") {
                 Picker("Preview transform", selection: $example) {
                     ForEach(BuiltinTransform.allCases, id: \.id) { value in Text(value.title).tag(value) }
@@ -211,7 +235,7 @@ public struct TransformsSettingsPane: View {
             }
             Divider()
             HStack(alignment: .top, spacing: 0) {
-                exampleText("Original", text: sample)
+                exampleText("Original", text: sample.replacingOccurrences(of: "\u{1B}", with: #"\u001B"#))
                 Divider()
                 exampleText("Result", text: (try? example.apply(sample, options: config.options)) ?? "No valid result")
             }
@@ -227,7 +251,7 @@ public struct TransformsSettingsPane: View {
         .frame(maxWidth: .infinity, alignment: .leading).padding(12)
     }
 
-    private var sample: String {
+    static func sample(for example: BuiltinTransform) -> String {
         switch example {
         case .terminalLayout: "- Done. Reviewed the design. - Next. Verify the menu and shortcuts."
         case .trimWhitespace: "  Meet   at  noon.  "
@@ -237,7 +261,27 @@ public struct TransformsSettingsPane: View {
         case .jsonMinify: "{\n  \"tabs\": 3,\n  \"view\": \"list\"\n}"
         case .base64Decode: "Q29weU5lc3Q="
         case .urlDecode: "Field%20notes%20%26%20ideas"
-        case .colorFormat: "#0A84FF"
+        case .colorFormat, .cssToken: "#0A84FF"
+        case .fence: "let open = true"
+        case .ansi: "\u{1B}[32mBuild succeeded\u{1B}[0m"
+        case .prompt: "Prompt: Summarize\n## Format\nThree points"
+        case .context: "Harbor notes"
+        case .extract: "Sample\n~~~swift\nlet open = true\n~~~"
+        case .cleanmd: "## Review **captions**"
+        case .unwrap: "Check the first\nclip today."
+        case .hyphens: "sub-\ntitles"
+        case .bullets: "Intro\nCredits"
+        case .quote: "Review at noon"
+        case .linkmd: "https://example.org"
+        case .cite: "Coastlines.pdf"
+        case .dedupe, .sort: "Pier\nPier\nBay"
+        case .csv, .tablemd: "Name\tTime\nHarbor\t02:14"
+        case .imageMd: "Evening sail.jpg"
+        case .fileName: "Movies/Harbor cut.mp4"
+        case .duration: "8 seconds"
+        case .timecode: "00:00:02.400"
+        case .srt: "1\n00:00:02,400 --> 00:00:04,500\nHello"
+        case .untimed, .cueList: "00:02.400 --> 00:04.500\nWelcome."
         }
     }
 
@@ -259,6 +303,7 @@ public struct TransformsSettingsPane: View {
             HStack {
                 TextField("Source app bundle identifier", text: $bundleID)
                     .autocorrectionDisabled()
+                    .accessibilityIdentifier("transforms.sourceApp")
                 Menu("Add rule…") { choices(for: bundleID) }
                     .fixedSize().disabled(!canAddRule)
             }

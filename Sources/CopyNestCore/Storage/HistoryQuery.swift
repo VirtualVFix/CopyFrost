@@ -190,17 +190,21 @@ public struct HistoryPage: Sendable {
     public let nextExpiry: Date?
     public let proxyCount: Int
     public let snapshot: Data?
+    /// Counts after search, before selecting a chip or paging. Omitted keys count as zero.
+    /// Metadata-only reads return no activity details. Pass a context for the full catalog.
+    public let activityCounts: [String: Int]
 
     public var total: Int { counts.values.reduce(0, +) }
 
     public init(rows: [HistoryRow], counts: [PrimaryType: Int], nextExpiry: Date?, proxyCount: Int = 0,
-                snapshot: Data? = nil, laterShortcuts: [HistoryRow] = []) {
+                snapshot: Data? = nil, laterShortcuts: [HistoryRow] = [], activityCounts: [String: Int] = [:]) {
         self.rows = rows
         self.laterShortcuts = laterShortcuts
         self.counts = counts
         self.nextExpiry = nextExpiry
         self.proxyCount = proxyCount
         self.snapshot = snapshot
+        self.activityCounts = activityCounts
     }
 }
 
@@ -301,10 +305,12 @@ public actor HistoryQuery: RevealBypassing {
     public func panelPage(
         limit: Int = 500, offset: Int = 0, filter: PrimaryType? = nil,
         proxiesOnly: Bool = false, needle: String = "", contentIDs: Set<UUID>? = nil,
-        order: PanelOrder = .slots, includePreviews: Bool = true, now: Date = Date()
+        order: PanelOrder = .slots, includePreviews: Bool = true, now: Date = Date(),
+        activity: ActivityFilterContext? = nil
     ) async throws -> HistoryPage {
         try await readPage(limit: limit, offset: offset, filter: filter, proxiesOnly: proxiesOnly, panelNeedle: needle,
-                           contentIDs: contentIDs, panelOrder: order, includePreviews: includePreviews, now: now)
+                           contentIDs: contentIDs, panelOrder: order, includePreviews: includePreviews, now: now,
+                           activity: activity)
     }
 
     public func deliveryRow(for id: UUID, now: Date = Date()) async throws -> HistoryRow? {
@@ -329,7 +335,7 @@ public actor HistoryQuery: RevealBypassing {
         limit: Int, offset: Int = 0, filter: PrimaryType? = nil,
         proxiesOnly: Bool = false, metadataSearch: String? = nil, panelNeedle: String? = nil, contentIDs: Set<UUID>? = nil,
         panelOrder: PanelOrder = .display, deliveryID: UUID? = nil, expectedRevision: UUID? = nil,
-        includePreviews: Bool = true, now: Date
+        includePreviews: Bool = true, now: Date, activity: ActivityFilterContext? = nil
     ) async throws -> HistoryPage {
         let result = try await dbQueue.read { db -> (HistoryPage, [DecryptFailureEvent], Set<UUID>) in
             var events: [DecryptFailureEvent] = []
@@ -347,12 +353,19 @@ public actor HistoryQuery: RevealBypassing {
                     SELECT id FROM items WHERE source_app_name LIKE ? ESCAPE '\\' OR source_bundle_id LIKE ? ESCAPE '\\'
                     """, arguments: [like, like]))
             }
-            let needle = panelNeedle?.trimmingCharacters(in: .whitespacesAndNewlines).lowercased() ?? ""
+            let needle = panelNeedle?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+            let pattern = HistoryTextMatch.isPattern(needle)
+            guard let matcher = HistoryTextMatch(needle) else {
+                return (HistoryPage(rows: [], counts: [:], nextExpiry: nil), [], [])
+            }
             var proxyCount = 0
             var membership = Data("CopyNest.page.v1".utf8)
             var rows: [HistoryRow] = []
             var laterShortcuts: [HistoryRow] = []
             var counts: [PrimaryType: Int] = [:]
+            let countActivities = panelNeedle != nil && includePreviews
+            let plan = ActivityFilterPlan(countActivities ? activity : nil)
+            var activityCounts: [String: Int] = countActivities ? ["all": 0] : [:]
             var skip = max(0, offset)
             var nextExpiry: Date?
             for entry in entries {
@@ -377,31 +390,102 @@ public actor HistoryQuery: RevealBypassing {
                 let pinned: Bool = row["pinned"]
                 let expiry = (row["expires_at"] as Double?).map { Date(timeIntervalSince1970: $0) }
                 if !pinned, let expiry { nextExpiry = min(nextExpiry ?? expiry, expiry) }
-                let source: String? = includePreviews ? row["source_app_name"] : nil
+                if !needle.isEmpty && (!includePreviews || (protected && pattern)) { continue }
+                let source: String? = includePreviews && (!protected || !needle.isEmpty) && (!pattern || !fileBacked)
+                    ? row["source_app_name"] : nil
                 let keyID = UUID(uuidString: row["key_id"]) ?? crypto.keyID
                 var preview: (preview: String, unreadable: Bool)?
+                var matchedText: String?
                 let visibleReference = includePreviews && !protected && !legacy && fileBacked
                 var fileLabel: String?
-                if visibleReference, !needle.isEmpty {
+                if visibleReference, !needle.isEmpty || activity != nil {
                     fileLabel = try Self.reference(db, row: row, crypto: crypto,
                                                   kind: original ? .original : .proxy)?.capturedName
                 }
-                if !needle.isEmpty, source?.lowercased().contains(needle) != true,
-                   fileLabel?.lowercased().contains(needle) != true {
-                    guard !protected, !fileBacked, includePreviews else { continue }
-                    if let contentIDs {
-                        guard contentIDs.contains(id) else { continue }
+                if !needle.isEmpty, protected {
+                    // Keep the existing literal source lookup separate from content and pattern matching.
+                    guard source?.lowercased().contains(needle.lowercased()) == true else { continue }
+                } else if !needle.isEmpty {
+                    let name: String? = fileBacked ? fileLabel : row["file_name"]
+                    let sourceHit = source.map(matcher.matches) == true
+                    if sourceHit || name.map(matcher.matches) == true {
+                        // Unreadable rows hide their metadata. Verify new metadata hits before counting.
+                        if !fileBacked, pattern || !sourceHit, row["has_text"] as Bool {
+                            matchedText = Self.decryptPreviewTextTracked(
+                                db: db, itemID: id, rowKeyID: keyID, crypto: crypto,
+                                events: &events, staleKeyIDs: &stale
+                            )
+                            guard matchedText != nil else { continue }
+                        }
                     } else {
-                        // Only the fallback for an unavailable index or short literal needs a scan.
-                        preview = Self.previewText(db: db, itemID: id, primaryType: type, redacted: redacted,
-                                                   labels: labels, rowKeyID: keyID, crypto: crypto,
-                                                   events: &events, staleKeyIDs: &stale)
-                        guard preview?.preview.lowercased().contains(needle) == true else { continue }
+                        guard !fileBacked, contentIDs?.contains(id) != false else { continue }
+                        if pattern {
+                            guard let field = Self.searchableText(
+                                db: db, itemID: id, rowKeyID: keyID, crypto: crypto,
+                                events: &events, staleKeyIDs: &stale
+                            ), matcher.matches(field.value) else { continue }
+                            if field.isPlainText { matchedText = field.value }
+                            else { preview = ("", false) }
+                        } else if contentIDs == nil {
+                            preview = Self.previewText(db: db, itemID: id, primaryType: type, redacted: redacted,
+                                                       labels: labels, rowKeyID: keyID, crypto: crypto,
+                                                       events: &events, staleKeyIDs: &stale)
+                            guard let preview, matcher.matches(preview.preview) else { continue }
+                        }
                     }
                 }
                 counts[category, default: 0] += 1
                 let visibleProxy = availability != nil && !protected
                 if visibleProxy { proxyCount += 1 }
+                if countActivities {
+                    let captured = Date(timeIntervalSince1970: row["captured_at"])
+                    let recentUntil = captured.addingTimeInterval(3600)
+                    let recent = !protected && captured <= now && now < recentUntil
+                    if activity != nil, recent { nextExpiry = min(nextExpiry ?? recentUntil, recentUntil) }
+                    var sample = ActivityFilterSample()
+                    sample.typeID = ActivityFilterCatalog.typeID(category) ?? "other"
+                    sample.pinned = pinned
+                    sample.proxy = visibleProxy
+                    var pdf = false
+                    let personal = type == .personalInfo || labels.contains { $0.isPII || $0 == .iban || $0 == .ssn }
+                    var readable = !protected && !personal && !legacy && preview?.unreadable != true
+                    if activity != nil, readable {
+                        if !fileBacked, row["has_text"] as Bool, matchedText == nil {
+                            // Never truncate a field into a false wildcard or structured-format match.
+                            let size = try Int.fetchOne(db, sql: """
+                                SELECT length(ciphertext) FROM payloads WHERE item_id = ? AND uti = ?
+                                """, arguments: [entry.id, Self.previewUTI])
+                            if let size, size <= Classifier.analysisByteLimit {
+                                matchedText = Self.decryptPreviewTextTracked(
+                                    db: db, itemID: id, rowKeyID: keyID, crypto: crypto,
+                                    events: &events, staleKeyIDs: &stale
+                                )
+                                readable = matchedText != nil
+                            }
+                        }
+                        if !fileBacked && (type == .file || type == .image) {
+                            pdf = try Bool.fetchOne(db, sql: """
+                                SELECT EXISTS(SELECT 1 FROM payloads WHERE item_id = ? AND uti = ?)
+                                """, arguments: [entry.id, PasteboardUTI.pdf]) == true
+                        }
+                        if readable {
+                            sample.app = fileBacked ? "" : source ?? ""
+                            sample.fileName = fileBacked ? fileLabel ?? "" : (row["file_name"] as String?) ?? ""
+                            sample.fileExtension = (sample.fileName as NSString).pathExtension
+                            if let matchedText, matchedText.utf8.count <= Classifier.analysisByteLimit {
+                                sample.text = matchedText
+                            }
+                        }
+                    }
+                    let hits = plan.assignments(for: sample, recent: recent,
+                                                missing: legacy || (visibleProxy && availability != .available),
+                                                pdf: pdf, readable: readable)
+                    activityCounts["all", default: 0] += 1
+                    for hit in hits { activityCounts[hit, default: 0] += 1 }
+                    if let selected = activity?.selectedID, !hits.contains(selected) { continue }
+                } else if activity?.selectedID != nil {
+                    continue
+                }
                 guard !proxiesOnly || visibleProxy, filter == nil || filter == category else { continue }
                 if panelNeedle != nil { membership.append(1) }
                 guard rows.count < limit else {
@@ -424,11 +508,13 @@ public actor HistoryQuery: RevealBypassing {
                     skip -= 1
                     continue
                 }
-                if visibleReference, needle.isEmpty {
+                if visibleReference, needle.isEmpty, activity == nil {
                     fileLabel = try Self.reference(db, row: row, crypto: crypto,
                                                   kind: original ? .original : .proxy)?.capturedName
                 }
-                if includePreviews, preview == nil, !fileBacked {
+                if let matchedText {
+                    preview = (Self.snippet(matchedText), false)
+                } else if includePreviews, preview == nil, !fileBacked {
                     preview = Self.previewText(db: db, itemID: id, primaryType: type, redacted: redacted,
                                                labels: labels, rowKeyID: keyID, crypto: crypto,
                                                events: &events, staleKeyIDs: &stale)
@@ -452,7 +538,8 @@ public actor HistoryQuery: RevealBypassing {
             }
             let snapshot = panelNeedle == nil ? nil : crypto.mac(membership)
             return (HistoryPage(rows: rows, counts: counts, nextExpiry: nextExpiry, proxyCount: proxyCount,
-                                snapshot: snapshot, laterShortcuts: laterShortcuts), events, stale)
+                                snapshot: snapshot, laterShortcuts: laterShortcuts,
+                                activityCounts: activityCounts), events, stale)
         }
         reportFailures(result.1, staleKeyIDs: result.2)
         return result.0
@@ -747,22 +834,33 @@ public actor HistoryQuery: RevealBypassing {
                 guard (row["file_availability"] as String?) == nil, !Self.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
                 else { return nil }
                 let rowKeyID = UUID(uuidString: row["key_id"]) ?? crypto.keyID
-                // Plain text speaks for the row when present; an image row falls back to its
-                // recognized-text payload (feature-09). Never both: the capture-side eligibility
-                // only OCRs clips with no plain text, and this preference mirrors it.
-                guard let text = Self.decryptPreviewTextTracked(
+                guard let text = Self.searchableText(
                     db: db, itemID: id, rowKeyID: rowKeyID, crypto: crypto, events: &passEvents, staleKeyIDs: &passStaleKeyIDs
-                ) ?? Self.decryptPayloadTextTracked(
-                    db: db, itemID: id, uti: PasteboardUTI.ocrText, rowKeyID: rowKeyID, crypto: crypto,
-                    events: &passEvents, staleKeyIDs: &passStaleKeyIDs
-                )
-                else { return nil }
-                return SearchIndex.normalizedEntryText(text).map { SearchIndexEntry(id: id, text: $0) }
+                ) else { return nil }
+                return SearchIndex.normalizedEntryText(text.value).map { SearchIndexEntry(id: id, text: $0) }
             }
             return (entries, passEvents, passStaleKeyIDs)
         }
         reportFailures(result.events, staleKeyIDs: result.staleKeyIDs)
         return result.entries
+    }
+
+    /// Call only after the expiry, file and protection gates. OCR is a fallback,
+    /// never a second field to combine with the plain-text payload.
+    private static func searchableText(
+        db: Database, itemID: UUID, rowKeyID: UUID, crypto: CryptoBox,
+        events: inout [DecryptFailureEvent], staleKeyIDs: inout Set<UUID>
+    ) -> (value: String, isPlainText: Bool)? {
+        let before = events.count
+        if let text = decryptPreviewTextTracked(
+            db: db, itemID: itemID, rowKeyID: rowKeyID, crypto: crypto,
+            events: &events, staleKeyIDs: &staleKeyIDs
+        ) { return (text, true) }
+        guard events.count == before else { return nil }
+        return decryptPayloadTextTracked(
+            db: db, itemID: itemID, uti: PasteboardUTI.ocrText, rowKeyID: rowKeyID, crypto: crypto,
+            events: &events, staleKeyIDs: &staleKeyIDs
+        ).map { ($0, false) }
     }
 
     func eligibleIndexIDs(_ candidates: Set<UUID>, now: Date = Date()) async throws -> Set<UUID> {
@@ -860,12 +958,11 @@ public actor HistoryQuery: RevealBypassing {
             return ("", events.count > eventsBefore)
         }
 
-        let collapsed = collapseToSingleLine(text)
-        guard !collapsed.isEmpty else { return ("", false) }
-        let capped = collapsed.count > previewCharBudget
-            ? String(collapsed.prefix(previewCharBudget))
-            : collapsed
-        return (capped, false)
+        return (snippet(text), false)
+    }
+
+    private static func snippet(_ text: String) -> String {
+        String(collapseToSingleLine(text).prefix(previewCharBudget))
     }
 
     /// Single-line whitespace collapse shared by the row preview and the search

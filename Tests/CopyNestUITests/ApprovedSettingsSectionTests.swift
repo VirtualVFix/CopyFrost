@@ -12,7 +12,8 @@ final class ApprovedSettingsSectionTests: XCTestCase {
         XCTAssertFalse(names.contains("Sync"))
         XCTAssertTrue(names.contains("Transforms"))
         #if !DEBUG
-        XCTAssertEqual(names, ["General", "View", "Capture", "Security", "Transforms", "Keyboard", "Permissions", "Logs"])
+        XCTAssertEqual(names, ["General", "View", "Capture", "Security", "Activity sets", "Filters",
+                               "Transforms", "Keyboard", "Permissions", "Logs"])
         XCTAssertNil(SettingsSection(rawValue: "telemetry"))
         #endif
     }

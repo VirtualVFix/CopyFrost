@@ -10,33 +10,57 @@ import CopyNestCore
 /// AppKit and SwiftUI must wrap at the same width, including after a display change.
 struct StripLayout: Layout, Equatable {
     static let singleRow = CGSize(width: 1010, height: 174)
+    static let minimumWidth: CGFloat = 348
     static let margin: CGFloat = 14
     static let spacing: CGFloat = 7
-    static let minimumCardWidth: CGFloat = 100
-    static let cardHeight: CGFloat = 114
+    static let cardInset: CGFloat = 4
+    static let card = CGSize(width: 100, height: 114)
     static let peek: CGFloat = 27
+    static let expansion: CGFloat = 208
 
     let limit: Int
     let itemCount: Int
+    var expanded = false
+    var noticeHeight: CGFloat = 0
+
+    var additionalHeight: CGFloat { noticeHeight + (expanded ? Self.expansion : 0) }
+
+    @MainActor static func selectedCard(in model: HistoryPanelViewModel) -> HistoryRow? {
+        guard model.displayMode == .strip, model.allowsPeek, let id = model.selectedID,
+              let row = model.stripRows.first(where: { $0.id == id }), row.isAvailable,
+              model.permits(model.actionTarget(for: row)) else { return nil }
+        return row
+    }
+
+    static func columns(width: CGFloat) -> Int {
+        let usable = max(0, width - 2 * margin)
+        let count = ((usable + spacing) / (card.width + spacing)).rounded(.down)
+        return max(1, Int(exactly: count) ?? 1)
+    }
+
+    func verticalStep(width: CGFloat) -> Int {
+        let columns = Self.columns(width: width)
+        return limit > 1 && itemCount > columns ? columns : 1
+    }
 
     static func height(rows: Int, overflowing: Bool) -> CGFloat {
         let rows = min(4, max(1, rows))
-        let extra = CGFloat(rows - 1) * (cardHeight + spacing)
+        let extra = CGFloat(rows - 1) * (card.height + spacing)
         return singleRow.height + extra + (rows > 1 && overflowing ? peek : 0)
     }
 
-    func size(fitting available: CGSize) -> CGSize {
-        let width = min(available.width, Self.singleRow.width)
-        let usable = max(0, width - 2 * Self.margin)
-        let columns = max(1, Int((usable + Self.spacing) / (Self.minimumCardWidth + Self.spacing)))
+    func size(fitting available: CGSize, preferredWidth: CGFloat = StripLayout.singleRow.width) -> CGSize {
+        let width = min(available.width, preferredWidth)
+        let columns = Self.columns(width: width)
         let maximum = min(4, max(1, limit))
         let occupied = 1 + (max(1, itemCount) - 1) / columns
         let height = Self.height(rows: min(maximum, occupied), overflowing: occupied > maximum)
-        return CGSize(width: width, height: min(available.height, height))
+        return CGSize(width: width, height: min(available.height, height + additionalHeight))
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        size(fitting: CGSize(width: proposal.width ?? Self.singleRow.width, height: proposal.height ?? .infinity))
+        let width = proposal.width.flatMap { $0 < .greatestFiniteMagnitude ? $0 : nil } ?? Self.singleRow.width
+        return size(fitting: CGSize(width: width, height: proposal.height ?? .infinity), preferredWidth: width)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
@@ -81,10 +105,14 @@ public struct QuickStripView: View {
     private var horizontal: Bool { viewModel.settings.quickStripRows <= 1 }
 
     public var body: some View {
-        StripLayout(limit: viewModel.settings.quickStripRows, itemCount: viewModel.stripRows.count) {
-            content
+        let selected = StripLayout.selectedCard(in: viewModel)
+        let expanded = selected != nil && selected?.id == viewModel.peekedID
+        let notices = HistoryPanelNotices(viewModel: viewModel)
+        StripLayout(limit: viewModel.settings.quickStripRows, itemCount: viewModel.stripRows.count,
+                    expanded: expanded, noticeHeight: notices.layout.stripHeight) {
+            content(selected: selected, expanded: expanded, notices: notices)
                 .padding(.horizontal, StripLayout.margin)
-                .padding(.vertical, 12)
+                .padding(.vertical, 10)
         }
         .background { HistorySurface(strip: true) }
         .overlay {
@@ -94,55 +122,130 @@ public struct QuickStripView: View {
         }
     }
 
-    private var content: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            HStack(spacing: 8) {
-                Text("Recent clips").font(.system(size: 13, weight: .semibold))
-                ShortcutHint(binding: viewModel.settings.shortcuts[.numbered].label,
-                             action: viewModel.settings.autoPasteEnabled ? "Paste" : "Copy")
-                if viewModel.isRecordingDetected {
-                    Label("Screen recording detected", systemImage: "record.circle").foregroundStyle(.orange)
-                }
-                if viewModel.isMaskedForRecording { Text("Masked").foregroundStyle(.secondary) }
-                Spacer()
-                Menu {
-                    Picker("Row limit", selection: viewModel.settingsBinding.quickStripRows) {
-                        Text("One row").tag(1)
-                        ForEach(2...4, id: \.self) { Text("Up to \($0) rows").tag($0) }
-                    }
-                    Toggle("Show item icons", isOn: viewModel.settingsBinding.quickStripShowsIcons)
-                } label: {
-                    Label(horizontal ? "One row" : "Up to \(viewModel.settings.quickStripRows) rows",
-                          systemImage: "slider.horizontal.3")
-                        .font(.system(size: 11.5))
-                        .padding(.horizontal, 7).frame(height: 24)
-                        .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
-                }
-                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
-                .accessibilityLabel("Quick strip layout")
-                .accessibilityIdentifier("strip.layout")
-                Button {
-                    viewModel.expandToFull()
-                } label: {
-                    HStack(spacing: 5) {
-                        Text("Full history").font(.system(size: 13, weight: .medium))
-                        if let binding = GlobalHotkey.historyLabel { ShortcutHint(binding: binding) }
-                    }
-                    .frame(height: 24)
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .foregroundStyle(Color.accentColor)
-                .accessibilityLabel("Show full history")
-                .accessibilityIdentifier("strip.openHistory")
+    private func content(selected: HistoryRow?, expanded: Bool, notices: HistoryPanelNotices) -> some View {
+        VStack(alignment: .leading, spacing: HistoryNoticeLayout.spacing) {
+            ViewThatFits(in: .horizontal) {
+                header(compact: false, selected: selected, expanded: expanded)
+                header(compact: true, selected: selected, expanded: expanded)
             }
-            .font(.caption)
+            .frame(height: 24)
+            if notices.layout.stripHeight > 0 { notices.disabled(drag.dragging) }
             if viewModel.stripRows.isEmpty {
                 emptyState.frame(maxWidth: .infinity, maxHeight: .infinity)
             } else {
-                cells
+                GeometryReader { proxy in
+                    cells(width: proxy.size.width + 2 * StripLayout.margin)
+                }
+            }
+            if expanded, let selected {
+                preview(selected)
+                    .frame(height: StripLayout.expansion - HistoryNoticeLayout.spacing)
+                    .background { PaperNestFill(role: \.preview).clipShape(RoundedRectangle(cornerRadius: 9)) }
+                    .accessibilityElement(children: .contain)
+                    .accessibilityIdentifier("strip.peek")
             }
         }
+    }
+
+    private func preview(_ row: HistoryRow) -> some View {
+        let hidden = viewModel.isMaskedForRecording && !viewModel.isRevealed(row.id)
+        let detail = viewModel.detail.flatMap { $0.id == row.id && !hidden ? $0 : nil }
+        return DetailPaneView(detail: detail, row: row, isMaskedForRecording: hidden, fixedPaneWidth: false,
+                              revealedText: hidden ? nil : viewModel.revealedContent[row.id],
+                              fragments: hidden ? nil : viewModel.detailMaskFragments, viewModel: viewModel)
+            .id(viewModel.actionTarget(for: row))
+            .padding(8)
+    }
+
+    private func header(compact: Bool, selected: HistoryRow?, expanded: Bool) -> some View {
+        HStack(spacing: compact ? 5 : 8) {
+            if !compact { headerTitle(selected) }
+            if viewModel.isRecordingDetected {
+                Image(systemName: "record.circle").foregroundStyle(.orange)
+                    .accessibilityLabel("Screen recording detected").help("Screen recording detected")
+                if !compact { Text("Screen recording detected").fixedSize().accessibilityHidden(true) }
+            }
+            if viewModel.isMaskedForRecording {
+                if compact {
+                    Label("Masked", systemImage: "eye.slash").labelStyle(.iconOnly).help("Masked")
+                } else {
+                    Text("Masked").fixedSize()
+                }
+            }
+            if selected != nil {
+                PeekShortcut(binding: viewModel.settings.shortcuts[.peek].label, expanded: expanded) {
+                    if !drag.blocksActivation { viewModel.togglePeek() }
+                }
+                .accessibilityIdentifier("strip.togglePeek")
+            }
+            Spacer(minLength: 0)
+            stripOptions
+            Button {
+                viewModel.expandToFull()
+            } label: {
+                HStack(spacing: 5) {
+                    if compact {
+                        Image(systemName: "list.bullet").frame(width: 24)
+                    } else {
+                        Text("Full history").font(.system(size: 13, weight: .medium))
+                        if let binding = GlobalHotkey.historyLabel { ShortcutHint(binding: binding) }
+                    }
+                }
+                .fixedSize()
+                .frame(height: 24)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .foregroundStyle(Color.accentColor)
+            .help("Show full history")
+            .accessibilityLabel("Show full history")
+            .accessibilityIdentifier("strip.openHistory")
+        }
+        .font(.caption)
+    }
+
+    @ViewBuilder private func headerTitle(_ selected: HistoryRow?) -> some View {
+        Text("Recent clips").font(.system(size: 13, weight: .semibold)).fixedSize()
+        if !viewModel.isMaskedForRecording {
+            let verb = viewModel.settings.autoPasteEnabled ? "Paste" : "Copy"
+            ShortcutHint(binding: viewModel.settings.shortcuts[.numbered].label, action: verb)
+            if let selected, !selected.isProtected, viewModel.tapAction() == .select {
+                let target = viewModel.actionTarget(for: selected)
+                Button {
+                    guard !drag.blocksActivation, viewModel.permits(target) else { return }
+                    viewModel.pasteRow(id: selected.id, asPlainText: false)
+                } label: {
+                    ShortcutHint(binding: viewModel.settings.shortcuts[.paste].label, action: verb)
+                }
+                .buttonStyle(.plain)
+                .accessibilityIdentifier("strip.useSelection")
+            }
+        }
+    }
+
+    private var stripOptions: some View {
+        Menu {
+            Picker("Row limit", selection: viewModel.settingsBinding.quickStripRows) {
+                Text("One row").tag(1)
+                ForEach(2...4, id: \.self) { Text("Up to \($0) rows").tag($0) }
+            }
+            .pickerStyle(.inline)
+            Divider()
+            Toggle("Show item icons", isOn: viewModel.settingsBinding.quickStripShowsIcons)
+            Toggle("Paste on click", isOn: ViewSettingsControls(settings: viewModel.settingsBinding).historyAction)
+            Divider()
+            Button("Quick strip settings…") { viewModel.onStripSettings?() }
+                .accessibilityIdentifier("strip.openSettings")
+        } label: {
+            Label(horizontal ? "One row" : "Up to \(viewModel.settings.quickStripRows) rows",
+                  systemImage: "slider.horizontal.3")
+                .font(.system(size: 11.5))
+                .padding(.horizontal, 7).frame(height: 24)
+                .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 6))
+        }
+        .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+        .accessibilityLabel("Quick strip layout")
+        .accessibilityIdentifier("strip.layout")
     }
 
     @ViewBuilder private var emptyState: some View {
@@ -158,7 +261,7 @@ public struct QuickStripView: View {
         }
     }
 
-    private var cells: some View {
+    private func cells(width: CGFloat) -> some View {
         let ids = viewModel.stripRows.map(\.id)
         return ScrollViewReader { proxy in
             ScrollView(horizontal ? .horizontal : .vertical, showsIndicators: false) {
@@ -167,19 +270,24 @@ public struct QuickStripView: View {
                         cards(ids: ids)
                     }
                     .scrollTargetLayout()
+                    .padding(.vertical, StripLayout.cardInset)
                 } else {
-                    LazyVGrid(columns: [GridItem(.adaptive(minimum: StripLayout.minimumCardWidth),
-                                                 spacing: StripLayout.spacing)], spacing: StripLayout.spacing) {
+                    let column = GridItem(.fixed(StripLayout.card.width), spacing: StripLayout.spacing)
+                    LazyVGrid(columns: Array(repeating: column, count: StripLayout.columns(width: width)),
+                              alignment: .leading, spacing: StripLayout.spacing) {
                         cards(ids: ids)
                     }
                     .scrollTargetLayout()
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.vertical, StripLayout.cardInset)
                 }
             }
+            .scrollClipDisabled()
             .scrollPosition($position)
             .onScrollGeometryChange(for: StripEdges.self) { geometry in
                 StripEdges(visible: geometry.visibleRect, content: geometry.contentSize, horizontal: horizontal)
             } action: { _, latest in edges = latest }
-            .mask { overflowMask }
+            .mask { overflowMask.padding(.horizontal, -4) }
             .overlay {
                 if edges.before { edgeCue(before: true) }
                 if edges.after { edgeCue(before: false) }
@@ -205,11 +313,15 @@ public struct QuickStripView: View {
         ForEach(viewModel.stripRows) { row in
             StripCell(row: row, viewModel: viewModel, drag: drag)
                 .contextMenu {
-                    RowContextMenuContent(row: row, viewModel: viewModel,
-                                          onCustomExpiration: onCustomExpiration.map { callback in { callback(row) } })
+                    if viewModel.isMaskedForRecording {
+                        RecordingRowMenu(row: row, viewModel: viewModel)
+                    } else {
+                        RowContextMenuContent(row: row, viewModel: viewModel,
+                                              onCustomExpiration: onCustomExpiration.map { callback in { callback(row) } })
+                    }
                 }
-                .frame(width: horizontal ? 98 : nil, height: StripLayout.cardHeight)
-                .reorderItem(row.id, ids: ids, drag: drag, horizontal: true)
+                .frame(width: StripLayout.card.width, height: StripLayout.card.height)
+                .reorderItem(row.id, ids: ids, drag: drag, horizontal: horizontal)
                 .onAppear {
                     if row.id == ids.last && viewModel.hasMoreRows { viewModel.loadMore() }
                 }
@@ -219,8 +331,7 @@ public struct QuickStripView: View {
     private var overflowMask: some View {
         GeometryReader { proxy in
             let length = horizontal ? proxy.size.width : proxy.size.height
-            // Both axes fade over 36 points, independent of the smaller vertical page overlap.
-            let fade = min(0.5, 36 / max(1, length))
+            let fade = min(0.5, (horizontal ? 36 : StripLayout.peek) / max(1, length))
             LinearGradient(stops: [
                 .init(color: edges.before ? .clear : .black, location: 0),
                 .init(color: .black, location: fade),
@@ -238,9 +349,6 @@ public struct QuickStripView: View {
     private func edgeCue(before: Bool) -> some View {
         let direction = horizontal ? (before ? "left" : "right") : (before ? "up" : "down")
         let alignment: Alignment = horizontal ? (before ? .leading : .trailing) : (before ? .top : .bottom)
-        let plate = scheme == .dark
-            ? Color(red: 34/255, green: 34/255, blue: 40/255)
-            : Color(red: 244/255, green: 244/255, blue: 247/255)
         return Button {
             let offset = edges.page(before: before)
             if horizontal { position.scrollTo(x: offset) } else { position.scrollTo(y: offset) }
@@ -250,7 +358,7 @@ public struct QuickStripView: View {
                 .foregroundStyle(Color.primary)
                 .frame(width: 26, height: 26)
                 .background {
-                    Circle().fill(plate)
+                    PaperNestFill(role: \.plate).clipShape(Circle())
                         .shadow(color: .black.opacity(scheme == .dark ? 0.4 : 0.22), radius: 3, y: 1)
                 }
                 .overlay { Circle().strokeBorder(edgeBorder) }
@@ -280,8 +388,11 @@ struct StripEdges: Equatable {
         offset = horizontal ? visible.minX : visible.minY
         end = length - viewport
         step = max(1, viewport - (horizontal ? 36 : StripLayout.peek))
-        before = offset > 1
-        after = offset < end - 1
+        // scrollTo makes the selected card fully visible but can leave its four
+        // points of outer padding beyond the viewport. Only indicate hidden cards.
+        let tolerance = (horizontal ? 0 : StripLayout.cardInset) + 1
+        before = offset > tolerance
+        after = offset < end - tolerance
     }
 
     func page(before: Bool) -> CGFloat {
@@ -295,6 +406,7 @@ private struct StripCell: View {
     let drag: ClipReorder
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.paperNestPalette) private var palette
 
     private var tileShadow: Color { .black.opacity(scheme == .dark ? 0.4 : 0.2) }
     private var cardInk: Color { scheme == .dark ? .white : Color(red: 34/255, green: 41/255, blue: 65/255) }
@@ -359,7 +471,8 @@ private struct StripCell: View {
                     DeadlineText(expiresAt: expiry).font(.system(size: 10)).lineLimit(1)
                 }
             }
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+            .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
+            .clipped()
             .contentShape(Rectangle())
             .onTapGesture { activate(target) }
             .accessibilityElement(children: .ignore)
@@ -383,10 +496,10 @@ private struct StripCell: View {
                 } label: {
                     Image(systemName: row.pinned ? "pin.fill" : "pin")
                         .rotationEffect(.degrees(36))
-                        .foregroundStyle(row.pinned ? Color.orange : Color.secondary)
+                        .foregroundStyle(row.pinned ? ClipActionButton.amber(scheme) : Color.secondary)
                 }
                 .buttonStyle(ReviewIconStyle(size: 20))
-                .background(row.pinned ? Color.orange.opacity(0.15) : Color.clear,
+                .background(row.pinned ? ClipActionButton.amber(scheme).opacity(0.15) : Color.clear,
                             in: RoundedRectangle(cornerRadius: 5))
                 .accessibilityLabel(row.pinned ? "Unpin" : "Pin")
                 .help(row.pinned ? "Unpin" : "Pin")
@@ -394,9 +507,14 @@ private struct StripCell: View {
         }
         .padding(8)
         .background {
+            let shape = RoundedRectangle(cornerRadius: 9)
+            Group {
+                if palette.usesMaterial { shape.fill(.regularMaterial) }
+                else { shape.fill(palette.plate) }
+            }
+            .shadow(color: tileShadow, radius: 2, y: 1)
             RoundedRectangle(cornerRadius: 9)
-                .fill(selected ? Color.accentColor.opacity(scheme == .dark ? 0.21 : 0.125) : cardInk.opacity(0.055))
-                .shadow(color: tileShadow, radius: 2, y: 1)
+                .fill(selected ? palette.selection : cardInk.opacity(0.055))
         }
         .overlay {
             let border = cardInk.opacity(contrast == .increased ? 0.45 : scheme == .dark ? 0.105 : 0.13)
@@ -408,10 +526,14 @@ private struct StripCell: View {
 
     private func activate(_ target: RowActionTarget) {
         guard !drag.blocksActivation, !row.unreadable, viewModel.permits(target) else { return }
-        if row.originalUnavailable {
+        if viewModel.isMaskedForRecording {
+            viewModel.select(row.id)
+        } else if row.originalUnavailable {
             if proxy != nil { viewModel.relinkProxy(rowID: row.id) }
-        } else {
+        } else if viewModel.tapAction() == .paste {
             viewModel.pasteRow(id: row.id, asPlainText: false)
+        } else {
+            viewModel.select(row.id)
         }
     }
 }

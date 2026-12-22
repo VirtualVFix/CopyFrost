@@ -11,6 +11,16 @@ import XCTest
 @MainActor
 final class WatchedMoviePreviewTests: XCTestCase {
     func testWatchedMovieSupportsThumbnailAndDetailsWhenClipboardMediaIsOff() async throws {
+        try await checkMoviePreview(settings: .default, expectProxy: true)
+    }
+
+    func testWatchedMovieKeepsOriginalReferenceWhenProxiesAreDisabled() async throws {
+        var settings = AppSettings.default
+        settings.proxyPolicy = ProxyPolicy(largeFilesEnabled: false, mediaTypes: [])
+        try await checkMoviePreview(settings: settings, expectProxy: false)
+    }
+
+    private func checkMoviePreview(settings: AppSettings, expectProxy: Bool) async throws {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let sample = root.appendingPathComponent("UITestHost/Samples/EveningSail.mp4")
@@ -18,7 +28,7 @@ final class WatchedMoviePreviewTests: XCTestCase {
         try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folderURL) }
         let folder = WatchedFolder(displayName: "Example", bookmarkData: Data())
-        var settings = AppSettings.default
+        var settings = settings
         settings.watchedFolders = [folder]
         settings.watchMediaFolders = true
         settings.captureClipboardMedia = false
@@ -42,9 +52,19 @@ final class WatchedMoviePreviewTests: XCTestCase {
         let rows = try await query.recent()
         XCTAssertEqual(rows.map(\.primaryType), [.video])
         let first = try XCTUnwrap(rows.first)
+        XCTAssertEqual(first.isProxy, expectProxy)
+        XCTAssertEqual(first.hasFileURL, !expectProxy)
+        XCTAssertNil(first.fileName)
         let preview = try await query.mediaPreview(for: first.id, revision: try XCTUnwrap(first.revision))
         let media = try XCTUnwrap(preview)
-        guard case .original = media else { return XCTFail("Expected the verified original") }
+        let reference: FileReference
+        switch media {
+        case .proxy(let ref) where expectProxy: reference = ref
+        case .original(let ref) where !expectProxy: reference = ref
+        default: return XCTFail("Expected the configured reference kind for the watched movie")
+        }
+        XCTAssertTrue(reference.revision == inspection.0)
+        XCTAssertEqual(FileResolver().availability(of: reference), .available)
         let result = try await MediaPreviewSupport.thumbnail(for: media, type: .video, maxPixelSize: 96)
         let poster = try XCTUnwrap(result)
         XCTAssertLessThanOrEqual(max(poster.image.width, poster.image.height), 96)

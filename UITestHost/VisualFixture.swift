@@ -15,7 +15,7 @@ final class VisualFixture {
     private var window: NSWindow?
     private var notesWindow: NSWindow?
     private var suppressUpdatePopup = false
-    private var quitSource: DispatchSourceSignal?
+    private var settings: AppSettings
     private var menu: MenuBarController?
     private var recent: [HistoryRow] = []
     private var selected: UUID?
@@ -25,35 +25,27 @@ final class VisualFixture {
 
     init(history: FixtureHistory) {
         self.history = history
+        settings = history.options.settings
         masked = history.options.masked
     }
 
     func show() async throws {
         NSApp.activate(ignoringOtherApps: true)
-        if let files = history.originals {
-            // The visual runner ends each fixture with SIGTERM. Drop only these generated samples.
-            signal(SIGTERM, SIG_IGN)
-            let quit = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
-            quit.setEventHandler {
-                files.close()
-                NSApp.terminate(nil)
-            }
-            quitSource = quit
-            quit.resume()
-            _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
-                                                     object: nil, queue: .main) { [weak files] _ in
-                files?.close()
-            }
-        }
         if let section = options.scene.section {
             let logs = section == .logs ? try await sampleLogs() : nil
-            showWindow("CopyNest Settings", view: FixtureSettings(
-                initial: options.settings, logs: logs, signal: { [weak self] action in
-                    self?.window?.setAccessibilityIdentifier("fixture." + action)
-                }
-            ),
-                       size: NSSize(width: options.smallSettings ? SettingsLayout.windowMinWidth : SettingsLayout.windowIdealWidth,
-                                    height: options.smallSettings ? SettingsLayout.windowMinHeight : SettingsLayout.windowIdealHeight))
+            showSettings(logs: logs)
+        } else if options.scene == .filterEditor {
+            showWindow("New filter", view: ActivityFilterEditor(
+                existingNames: [], onSave: { _ in NSApp.terminate(nil) },
+                onCancel: { [weak self] in self?.window?.orderOut(nil) }
+            ), size: NSSize(width: 580, height: 510))
+        } else if [.jsonReview, .textReview, .invalidReview].contains(options.scene) {
+            let quotes = options.scene == .textReview
+            let input = quotes ? "  “Save   the   first draft.”   \n  We’ll meet at   three.  "
+                : (options.scene == .invalidReview ? "Hey team. Pushed the fix for the rate-limiter retry storm." :
+                    #"{"region":"west","timeout":30,"retry":{"limit":5,"delay":2},"enabled":true}"#)
+            showReview(input: input, initial: .builtin(quotes ? .straightQuotes : .jsonPretty),
+                       proposal: TransformOptions())
         } else if options.scene == .terminalReview || options.scene == .colorReview {
             let terminal = options.scene == .terminalReview
             // The negative control retains the original link-heavy sample. The standard
@@ -79,6 +71,26 @@ final class VisualFixture {
             showAbout()
         } else {
             try await showMenu()
+        }
+    }
+
+    private func showSettings(logs: LogsViewModel? = nil, captureMedia: Bool = false) {
+        if captureMedia {
+            UserDefaults.standard.set(SettingsSection.capture.rawValue, forKey: SettingsSection.selectionDefaultsKey)
+        }
+        let view = FixtureSettings(
+            initial: settings, logs: logs, captureMedia: captureMedia, historyFull: options.historyFull,
+            changed: { [weak self] in self?.settings = $0 },
+            signal: { [weak self] action in self?.window?.setAccessibilityIdentifier("fixture." + action) }
+        )
+        let size = NSSize(width: options.smallSettings ? SettingsLayout.windowMinWidth : SettingsLayout.windowIdealWidth,
+                          height: options.smallSettings ? SettingsLayout.windowMinHeight : SettingsLayout.windowIdealHeight)
+        showWindow("CopyNest Settings", view: view, size: size)
+        if options.recipeOptions {
+            Task { @MainActor in
+                try? await Task.sleep(for: .milliseconds(130))
+                SettingsView.reveal("transforms.custom")
+            }
         }
     }
 
@@ -139,8 +151,15 @@ final class VisualFixture {
     private func showAbout() {
         showWindow("About CopyNest", view: AboutView(
             versionLine: "Version 0.1.0 (build 1)", onWebsite: {}, onSource: {}, onLicense: {},
-            onWhatsNew: { [weak self] in self?.showUpdates() }, onAcknowledgements: {}
+            onWhatsNew: { [weak self] in self?.showUpdates() }, onAcknowledgements: {},
+            onSetup: { [weak self] in self?.showGuide() }, onSettings: { [weak self] in self?.showSettings() }
         ))
+    }
+
+    private func showGuide() {
+        let guide = GuideFixture.window(tour: false)
+        notesWindow = guide
+        guide.makeKeyAndOrderFront(nil)
     }
 
     private func showUpdates() {
@@ -166,6 +185,14 @@ final class VisualFixture {
             case .quit, .pasteClip: NSApp.terminate(nil)
             case .about: self?.showAbout()
             case .whatsNew: self?.showUpdates()
+            case .openSetup: self?.showSetup()
+            case .cleanUpHistory: self?.showCleanup()
+            case .toggleScreenshotCapture:
+                guard let self, !options.locked, options.scene != .firstUse,
+                      settings.captureClipboardMedia || settings.captureAudio || settings.watchMediaFolders else { return }
+                settings.captureMediaEnabled.toggle()
+                publish()
+            case .openCaptureMediaSettings: self?.showSettings(captureMedia: true)
             default: break
             }
         }
@@ -199,7 +226,8 @@ final class VisualFixture {
             if recent.isEmpty && !options.locked && options.scene != .firstUse { refresh() }
             else { publish() }
         }
-        if options.scene == .menu || options.scene == .proxies || options.scene == .mediaMenu {
+        if [.menu, .proxies, .mediaMenu, .captureMenu].contains(options.scene) ||
+            (options.gallery && options.scene == .firstUse) {
             // The status bar button gets its screen coordinates after AppKit has presented it.
             // Avoid anchoring the popover to the temporary offscreen window used at launch.
             for _ in 0..<80 {
@@ -291,21 +319,45 @@ final class VisualFixture {
         menu?.updateState(
             itemCount: options.scene == .proxies && !options.gallery ? recent.count : history.ids.count,
             paused: false, captureEnabled: !first, isLocked: options.locked, recentClips: recent,
-            isMaskedForRecording: masked, captureClipboardImages: options.settings.captureClipboardImages,
-            captureVideo: options.settings.captureVideo, watchFolderVideos: options.settings.watchFolderVideos,
-            screenshotAutoCaptureEnabled: options.settings.screenshotAutoCaptureEnabled,
-            watchedFolderCount: options.settings.watchedFolders.count, updateAvailable: false,
+            isMaskedForRecording: masked, captureClipboardImages: settings.captureClipboardImages,
+            captureVideo: settings.captureVideo, watchFolderVideos: settings.watchFolderVideos,
+            screenshotAutoCaptureEnabled: settings.screenshotAutoCaptureEnabled,
+            watchedFolderCount: settings.watchedFolders.count, updateAvailable: false,
             listedNotices: options.notices, inbox: options.notices.map { NoticeEntry(notice: $0) },
             badgeSeverity: first ? .permission : nil,
             menuRecentItemCount: 5, menuPasteOnSelect: options.pasteOnClick,
-            showImageThumbnails: options.settings.showImageThumbnails,
+            showImageThumbnails: settings.showImageThumbnails,
             isRecordingDetected: options.recording,
             maskRecords: first || options.locked || (options.gallery && !options.masked) ? nil : masked,
             manualMenuOrder: manualOrder, selectedClipID: selected,
             availableTransforms: TransformConfig.empty.availableTransforms(),
-            menuRowButtons: options.settings.menuRowButtons,
-            contentFont: options.settings.contentFont, contentFontSize: options.settings.contentFontSize
+            menuRowButtons: settings.menuRowButtons,
+            contentFont: settings.contentFont, contentFontSize: settings.contentFontSize,
+            captureMediaEnabled: settings.captureMediaEnabled, captureAudio: settings.captureAudio,
+            historyFull: options.historyFull, setupSkipped: options.setupSkipped, appearance: settings.appAppearance
         )
+    }
+
+    private func showSetup() {
+        let catalog = PaperNestCatalog.make(available: TransformConfig.empty.availableTransforms())
+        let snapshot = catalog.snapshot(settings, captureEnabled: options.scene != .firstUse)
+        let setup = SetupView.makeWindow(catalog: catalog, snapshot: { snapshot },
+                                         onFinish: { [weak self] next in
+                                             guard let self else { return false }
+                                             self.settings = next.appliedSettings
+                                             return true
+                                         },
+                                         onSkip: { _ in })
+        window = setup
+        setup.makeKeyAndOrderFront(nil)
+    }
+
+    private func showCleanup() {
+        guard options.historyFull, !masked, !options.locked else { return }
+        let review = HistoryCleanupSheet(store: history.store, ifCurrent: { !Task.isCancelled },
+                                         authorize: { _ in false }, onCommitted: { _ in NSApp.terminate(nil) },
+                                         onCancel: { [weak self] in self?.window?.close() })
+        showWindow("Clean Up History", view: review, size: NSSize(width: 860, height: 610))
     }
 
     private func showWindow<Content: View>(_ title: String, view: Content, size: NSSize? = nil) {
@@ -330,11 +382,19 @@ private struct FixtureSettings: View {
     @State private var transforms = TransformConfig.empty
     private let permissions: PermissionsViewModel
     private let logs: LogsViewModel?
+    let captureMedia: Bool
+    let historyFull: Bool
+    @State private var captureEnabled = true
+    let changed: (AppSettings) -> Void
 
     let signal: (String) -> Void
 
-    init(initial: AppSettings, logs: LogsViewModel?, signal: @escaping (String) -> Void) {
+    init(initial: AppSettings, logs: LogsViewModel?, captureMedia: Bool, historyFull: Bool,
+         changed: @escaping (AppSettings) -> Void, signal: @escaping (String) -> Void) {
         self.signal = signal
+        self.captureMedia = captureMedia
+        self.historyFull = historyFull
+        self.changed = changed
         _settings = State(initialValue: initial)
         self.logs = logs
         permissions = PermissionsViewModel(
@@ -345,13 +405,30 @@ private struct FixtureSettings: View {
     }
 
     var body: some View {
+        if captureMedia {
+            ScrollViewReader { reader in
+                preferences.task {
+                    await Task.yield()
+                    reader.scrollTo("Images and video", anchor: .top)
+                }
+            }
+        } else {
+            preferences
+        }
+    }
+
+    private var preferences: some View {
         SettingsView(
             settings: $settings, onClearUnpinned: { signal("clear") },
             makeLogsViewModel: { logs }, makePermissionsViewModel: { permissions }, transforms: $transforms,
             onReviewTerminal: { signal("terminal") }, onReset: { signal("reset") },
             onRestoreSize: { signal("restore") }, onOpenHistory: { signal("history") },
-            recordingAccessGranted: { false }, onRequestRecordingAccess: { signal("recording") }
+            recordingAccessGranted: { false }, onRequestRecordingAccess: { signal("recording") },
+            onSetup: { signal("setup") }, onUpdates: { signal("updates") },
+            onCleanup: { signal("cleanup") }, historyFull: historyFull,
+            captureEnabled: captureEnabled, onCapture: { captureEnabled = $0 }
         )
+        .onChange(of: settings) { _, value in changed(value) }
     }
 }
 #endif

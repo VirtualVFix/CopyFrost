@@ -34,8 +34,8 @@ enum PreviewText {
 
     static func markdown(_ text: String) -> Bool {
         let start = String(text.prefix(8192))
-        return start.range(of: #"(?m)^(?:#{1,6}\s+|[-*+]\s+|\d+\.\s+|>\s+|```)|\*\*[^*\r\n]+\*\*|__[^_\r\n]+__|`[^`\r\n]+`|\[[^\]\r\n]+\]\([^)]+\)"#,
-                           options: .regularExpression) != nil
+        return start.range(of: #"(?m)^[ \t]*(?:#{1,6}[ \t]+|[-*+][ \t]+|[0-9]{1,9}\.[ \t]+|>[ \t]+|```)"#,
+                           options: .regularExpression) != nil || MarkdownInline.matches(start)
     }
 
     static func styled(_ source: String, syntax: TextSyntax?, search: String = "") -> AttributedString {
@@ -72,30 +72,56 @@ enum PreviewText {
                 result[target].foregroundColor = color
             }
         }
-        if syntax == nil && source.contains("://") {
-            // Color literal web addresses without making them actionable or loading a destination.
-            let span = NSRange(source.startIndex..., in: source)
-            for match in (address?.matches(in: source, range: span) ?? []).prefix(128) {
-                guard let range = Range(match.range, in: source),
-                      let target = Range(range, in: result) else { continue }
+        if syntax == nil {
+            for range in addressRanges(in: source) {
+                guard let target = Range(range, in: result) else { continue }
                 result[target].foregroundColor = Color.accentColor
+                result[target].underlineStyle = Text.LineStyle(pattern: .solid)
             }
         }
+        highlight(search, in: source, result: &result)
+        return result
+    }
+
+    fileprivate static func highlight(_ search: String, in source: String, result: inout AttributedString, emphasize: Bool = true) {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !query.isEmpty else { return result }
+        guard !query.isEmpty else { return }
         var rest = source.startIndex..<source.endIndex
         var matches = 0
         while matches < 1024, let match = source.range(of: query, options: [.literal, .caseInsensitive], range: rest),
               !match.isEmpty, let indices = Range(match, in: result) {
             result[indices].backgroundColor = Color.yellow.opacity(0.35)
-            result[indices].inlinePresentationIntent = .stronglyEmphasized
+            if emphasize { result[indices].inlinePresentationIntent = .stronglyEmphasized }
             rest = match.upperBound..<source.endIndex
             matches += 1
         }
-        return result
     }
 
     private static let address = try? NSRegularExpression(pattern: #"(?i)\bhttps?://[^\s<>"\[\]()]*[^\s<>"\[\]().,;:!?'’]"#)
+
+    private static func addressRanges(in source: String) -> [Range<String.Index>] {
+        guard source.utf8.count <= 128 * 1024, source.contains("://"), let address else { return [] }
+        let matches = address.matches(in: source, range: NSRange(source.startIndex..., in: source))
+        return matches.prefix(128).compactMap { Range($0.range, in: source) }
+    }
+
+    /// Validate the complete current field before opening. URL normalization can change the spelling.
+    static func containsEmbeddedLink(_ candidate: String, in source: String) -> Bool {
+        embeddedLinkRanges(in: source).contains { source[$0].utf8.elementsEqual(candidate.utf8) }
+    }
+
+    fileprivate static func embeddedLinkRanges(in source: String) -> [Range<String.Index>] {
+        let ranges = addressRanges(in: source)
+        guard !ranges.isEmpty, !markdown(source), language(source) == nil,
+              source.range(of: #"<(?:[!?/]|[a-zA-Z][a-zA-Z0-9-]*(?:\s|/?>))"#, options: .regularExpression) == nil
+        else { return [] }
+        return ranges.filter { range in
+            let raw = String(source[range])
+            guard !raw.contains("\\"), let url = URL(string: raw),
+                  let scheme = url.scheme?.lowercased(), url.host?.isEmpty == false else { return false }
+            return scheme == "http" || scheme == "https"
+        }
+    }
 
     enum Ink {
         static let key = color(0x1257ae, 0x82c3ff)
@@ -333,10 +359,17 @@ struct PreviewTextView: View {
     var search = ""
     var sensitive = false
     var block = false
-    var link = false
+    var openLink: (() -> Void)?
+    var openEmbeddedLink: ((String) -> Void)? = nil
     var selectable = true
     var inEditor = false
     var isCode = false
+
+    var embeddedLinks: PreviewEmbeddedLinks? {
+        guard let openEmbeddedLink, openLink == nil, selectable, !sensitive, !markdown, !block,
+              !inEditor, !isCode, syntax == nil else { return nil }
+        return PreviewEmbeddedLinks(source: source, search: search, open: openEmbeddedLink)
+    }
 
     var body: some View {
         ScrollView {
@@ -344,6 +377,17 @@ struct PreviewTextView: View {
                 if sensitive {
                     Text(verbatim: source).font(typography.font(at: 13, monospaced: isCode))
                         .accessibilityHidden(true)
+                } else if let openLink {
+                    Button(action: openLink) {
+                        Text(PreviewText.styled(source, syntax: nil, search: search))
+                            .font(typography.font(at: 13.5)).lineSpacing(5)
+                            .foregroundStyle(Color.accentColor).underline()
+                            .multilineTextAlignment(.leading)
+                    }
+                    .buttonStyle(.plain)
+                    .help("Open link")
+                    .accessibilityAddTraits(.isLink)
+                    .accessibilityIdentifier("preview.link")
                 } else if markdown && source.utf8.count <= 128 * 1024 {
                     MarkdownBody(text: source, search: search, typography: typography)
                 } else if block || isCode || syntax != nil || markdown {
@@ -351,9 +395,10 @@ struct PreviewTextView: View {
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if inEditor { code }
                     else { code.padding(13).previewField().accessibilityIdentifier("preview.source") }
+                } else if let embeddedLinks {
+                    embeddedLinks.font(typography.font(at: 13.5)).lineSpacing(5)
                 } else {
                     original.font(typography.font(at: 13.5)).lineSpacing(5)
-                        .foregroundStyle(link ? Color.accentColor : Color.primary)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -365,6 +410,109 @@ struct PreviewTextView: View {
         let text = Text(PreviewText.styled(source, syntax: syntax, search: search))
         if selectable { text.textSelection(.enabled) }
         else { text.textSelection(.disabled) }
+    }
+}
+
+/// Keep one selectable Text. Only the glyphs tagged here can invoke the row's review action.
+struct PreviewEmbeddedLinks: View {
+    private struct Address: TextAttribute {
+        let index: Int
+    }
+
+    private struct Match {
+        let raw: String
+        let range: Range<AttributedString.Index>
+    }
+
+    let content: AttributedString
+    private let matches: [Match]
+    private let open: (String) -> Void
+
+    init?(source: String, search: String, open: @escaping (String) -> Void) {
+        let ranges = PreviewText.embeddedLinkRanges(in: source)
+        guard !ranges.isEmpty else { return nil }
+        let value = PreviewText.styled(source, syntax: nil, search: search)
+        var matches: [Match] = []
+        for range in ranges {
+            guard let styledRange = Range(range, in: value) else { return nil }
+            matches.append(Match(raw: String(source[range]), range: styledRange))
+        }
+        content = value
+        self.matches = matches
+        self.open = open
+    }
+
+    func activate(_ index: Int) {
+        guard matches.indices.contains(index) else { return }
+        open(matches[index].raw)
+    }
+
+    private var field: Text {
+        var text = Text(verbatim: "")
+        var cursor = content.startIndex
+        for (index, match) in matches.enumerated() {
+            let range = match.range
+            let prefix = Text(AttributedString(content[cursor..<range.lowerBound]))
+            let link = Text(AttributedString(content[range])).customAttribute(Address(index: index))
+            text = Text("\(text)\(prefix)\(link)")
+            cursor = range.upperBound
+        }
+        let suffix = Text(AttributedString(content[cursor..<content.endIndex]))
+        return Text("\(text)\(suffix)")
+    }
+
+    var body: some View {
+        field.textSelection(.enabled)
+            .overlayPreferenceValue(Text.LayoutKey.self) { layouts in
+                GeometryReader { geometry in
+                    let targets = fragments(in: layouts, geometry: geometry)
+                    ForEach(targets.indices, id: \.self) { index in
+                        let fragment = targets[index]
+                        let rect = fragment.rect
+                        Button { activate(fragment.address) } label: {
+                            Color.clear.frame(width: rect.width, height: rect.height)
+                                .contentShape(Rectangle())
+                        }
+                        .buttonStyle(.plain)
+                        .focusable(fragment.first)
+                        .help("Open link")
+                        .accessibilityLabel(Text(verbatim: matches[fragment.address].raw))
+                        .accessibilityAddTraits(.isLink)
+                        .accessibilityIdentifier(fragment.address == 0 ? "preview.link" : "preview.link.\(fragment.address)")
+                        .accessibilityHidden(!fragment.first)
+                        .position(x: rect.midX, y: rect.midY)
+                    }
+                }
+            }
+    }
+
+    private struct Fragment {
+        let address: Int
+        let first: Bool
+        var rect: CGRect
+    }
+
+    private func fragments(in layouts: Text.LayoutKey.Value, geometry: GeometryProxy) -> [Fragment] {
+        var result: [Fragment] = []
+        var seen = Set<Int>()
+        for anchored in layouts {
+            let origin = geometry[anchored.origin]
+            for line in anchored.layout {
+                let start = result.count
+                for run in line {
+                    guard let tag = run[Address.self], matches.indices.contains(tag.index) else { continue }
+                    let rect = run.typographicBounds.rect.offsetBy(dx: origin.x, dy: origin.y)
+                    guard !rect.isEmpty else { continue }
+                    // Search highlighting can split a single line of a URL into several runs.
+                    if result.count > start, let last = result.indices.last, result[last].address == tag.index {
+                        result[last].rect = result[last].rect.union(rect)
+                    } else {
+                        result.append(Fragment(address: tag.index, first: seen.insert(tag.index).inserted, rect: rect))
+                    }
+                }
+            }
+        }
+        return result
     }
 }
 
@@ -392,22 +540,33 @@ struct MarkdownBlock: Equatable {
             }
             if fenced { code.append(line); continue }
             let level = clean.prefix(while: { $0 == "#" }).count
-            if (1...6).contains(level), clean.dropFirst(level).first == " " {
-                result.append(Self(style: .heading(level), text: String(clean.dropFirst(level + 1))))
+            if (1...6).contains(level), clean.dropFirst(level).first?.isWhitespace == true {
+                let heading = clean.dropFirst(level).drop(while: \.isWhitespace)
+                result.append(Self(style: .heading(level), text: String(heading)))
             } else if clean.hasPrefix(">") {
                 result.append(Self(style: .quote, text: String(clean.dropFirst()).trimmingCharacters(in: .whitespaces)))
-            } else if ["- ", "* ", "+ "].contains(String(clean.prefix(2))) {
-                let content = clean.dropFirst(2)
+            } else if let marker = listMarker(clean) {
+                let content = clean.dropFirst(marker.count).drop(while: \.isWhitespace)
                 let prefix = content.prefix(4).lowercased()
                 let task = prefix == "[ ] " || prefix == "[x] "
-                let label = prefix == "[ ] " ? "☐ " : prefix == "[x] " ? "☑ " : "• "
-                result.append(Self(style: .bullet, text: label + String(content.dropFirst(task ? 4 : 0))))
+                let ordinary = marker.last == "." ? marker : "•"
+                let label = prefix == "[ ] " ? "☐" : prefix == "[x] " ? "☑" : ordinary
+                result.append(Self(style: .bullet, text: label + " " + String(content.dropFirst(task ? 4 : 0))))
             } else if !clean.isEmpty {
                 result.append(Self(style: .prose, text: line))
             }
         }
         if fenced { result.append(Self(style: .code(language), text: code.joined(separator: "\n"))) }
         return result
+    }
+
+    private static func listMarker(_ line: String) -> String? {
+        let token = line.prefix(11).prefix { !$0.isWhitespace }
+        guard line.dropFirst(token.count).first?.isWhitespace == true else { return nil }
+        if token == "-" || token == "+" || token == "*" { return String(token) }
+        guard (2...10).contains(token.count), token.last == ".",
+              token.dropLast().allSatisfy({ $0.isASCII && $0.isNumber }) else { return nil }
+        return String(token)
     }
 }
 
@@ -443,9 +602,10 @@ private struct MarkdownBody: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(9).previewField(radius: 4)
         case .bullet:
+            let marker = block.text.prefix { !$0.isWhitespace }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(verbatim: String(block.text.prefix(1))).foregroundStyle(Color.accentColor).frame(minWidth: 14)
-                inline(String(block.text.dropFirst(2)))
+                Text(verbatim: String(marker)).foregroundStyle(Color.accentColor).frame(minWidth: 14)
+                inline(String(block.text.dropFirst(marker.count + 1)))
             }
             .accessibilityElement(children: .combine)
         case .prose: inline(block.text)
@@ -453,27 +613,53 @@ private struct MarkdownBody: View {
     }
 
     private func inline(_ line: String) -> Text {
+        Text(MarkdownInline.render(line, search: search, typography: typography))
+    }
+}
+
+enum MarkdownInline {
+    // Keep destinations and image data out of Text, including its accessibility representation.
+    private static let token = try? NSRegularExpression(pattern:
+        #"(?:!?\[([^\[\]\r\n]*)\]\((?:[^()\r\n]|\([^()\r\n]*\))*\)|`[^`\r\n]+`|\*\*[^*\r\n]+\*\*|__[^_\r\n]+__|\*(?!\s)[^*\r\n]+(?<!\s)\*|(?<!\w)_(?!\s)[^_\r\n]+(?<!\s)_(?!\w))"#)
+
+    static func matches(_ text: String) -> Bool {
+        token?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
+    }
+
+    static func render(_ line: String, search: String, typography: ContentTypography) -> AttributedString {
         var value = AttributedString()
-        var rest = line[...]
-        var budget = 100
-        while budget > 0, let range = rest.range(of: #"\*\*[^*]+\*\*|__[^_]+__|`[^`]+`|\*[^*]+\*"#, options: .regularExpression) {
-            value.append(AttributedString(String(rest[..<range.lowerBound])))
-            let token = rest[range]
-            let n = token.hasPrefix("**") || token.hasPrefix("__") ? 2 : 1
-            var piece = AttributedString(String(token.dropFirst(n).dropLast(n)))
-            if n == 2 { piece.inlinePresentationIntent = .stronglyEmphasized }
-            else if token.first == "*" { piece.inlinePresentationIntent = .emphasized }
-            else {
-                piece.inlinePresentationIntent = .code
-                piece.font = typography.sourceFont(isCode: true)
-                piece.backgroundColor = Color.secondary.opacity(0.12)
+        var cursor = line.startIndex
+        let matches = token?.matches(in: line, range: NSRange(line.startIndex..., in: line)) ?? []
+        for match in matches.prefix(100) {
+            guard let range = Range(match.range, in: line) else { continue }
+            value.append(AttributedString(String(line[cursor..<range.lowerBound])))
+            let span = line[range]
+            var piece: AttributedString
+            if let label = Range(match.range(at: 1), in: line) {
+                let prefix = span.first == "!" ? "Image · " : ""
+                piece = AttributedString(prefix + String(line[label]))
+                piece.foregroundColor = Color.accentColor
+                piece.underlineStyle = Text.LineStyle(pattern: .solid)
+            } else {
+                let strong = span.hasPrefix("**") || span.hasPrefix("__")
+                let count = strong ? 2 : 1
+                piece = AttributedString(String(span.dropFirst(count).dropLast(count)))
+                if span.first == "`" {
+                    piece.inlinePresentationIntent = .code
+                    piece.font = typography.sourceFont(isCode: true)
+                    piece.backgroundColor = Color.secondary.opacity(0.12)
+                } else {
+                    piece.inlinePresentationIntent = strong ? .stronglyEmphasized : .emphasized
+                }
             }
             value.append(piece)
-            rest = rest[range.upperBound...]
-            budget -= 1
+            cursor = range.upperBound
         }
-        value.append(AttributedString(String(rest)))
-        return Text(value)
+        value.append(AttributedString(String(line[cursor...])))
+        if !search.isEmpty {
+            PreviewText.highlight(search, in: String(value.characters), result: &value, emphasize: false)
+        }
+        return value
     }
 }
 #endif

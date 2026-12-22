@@ -33,9 +33,9 @@ keep the user's clipboard private and under their control?"
 
 ### UI languages
 
-Develop and review in English by default. CopyNest supports English (`en`), German (`de`), Japanese (`ja`), French (`fr`), Spanish (`es`), Simplified Chinese (`zh-Hans`), Korean (`ko`) and Russian (`ru`). This list defines the supported language scope. It does not mean every surface has shipped in every language.
+English is the default, canonical copy and per-element fallback. Use `copynest-localize` and [the localization checklist](docs/engineering/localization.md). Before implementing any new or renamed UI element or change in meaning, ask the owner through the interactive UI which changes and languages to translate. Include hidden states, hints and accessibility labels. Reuse an explicit decision already given for this scope. Translation runs only during an assigned release or on direct request. A Release build alone does not trigger it.
 
-Only implement or update translations when the owner explicitly requests them, and limit that work to the requested surfaces. Routine feature changes need only the English version. The interactive Paper Nest wizard illustrates all eight languages. It leaves the rest of the design in English.
+At handoff, report missing, stale and unverified translations per element and language, including intentional deferrals. Keep normal English development possible with fallback. The Paper Nest wizard is a prototype. See the [language guide](docs/engineering/language-guide.md) for the launch set and additional Russian coverage.
 
 ## 2. Current repository state (factual)
 
@@ -67,7 +67,7 @@ targeting macOS 15. It builds and tests cleanly (`swift build` / `swift test`).
 ```
 
 - Dependencies: **GRDB** (SQLite store) and **KeyboardShortcuts** (global hotkey).
-- Swift development uses `main`. Keep the separate `rust` history independent.
+- Branches: `main` (the Swift app, default; named `dev` until 2026-12-13).
 
 **Implication for assistants:** the build and tests are real. Run them rather than
 guessing. Keep capture/storage/security logic in `CopyNestCore` (no UI imports) so it
@@ -401,7 +401,8 @@ named test passed without skips. The unsigned app cannot verify signed behavior.
 
 ## 8. Git & contribution workflow
 
-- Base Swift work on **`main`**. Do not merge the separate Rust history.
+- **`main`** is the Swift app and the GitHub default branch (it was `dev` until
+  2026-12-13). Plan commits land on `main`.
 - Develop on feature branches. The current convention seen in this repo is the
   prefixed form, e.g. `claude/<short-topic>` for assistant-driven work.
 - **Push with upstream tracking:** `git push -u origin <branch-name>`.
@@ -440,13 +441,3 @@ for GRDB.swift and KeyboardShortcuts. Review new dependencies separately.
   text with the *actual* state so future sessions can trust it.
 - **Minimal, faithful changes.** Match existing patterns once code exists; avoid
   large speculative refactors without being asked.
-
-## graphify
-
-This project has a knowledge graph at graphify-out/ with god nodes, community structure, and cross-file relationships.
-
-Rules:
-- For codebase questions, first run `graphify query "<question>"` when graphify-out/graph.json exists. Use `graphify path "<A>" "<B>"` for relationships and `graphify explain "<concept>"` for focused concepts. These return a scoped subgraph, usually much smaller than GRAPH_REPORT.md or raw grep output.
-- If graphify-out/wiki/index.md exists, use it for broad navigation instead of raw source browsing.
-- Read graphify-out/GRAPH_REPORT.md only for broad architecture review or when query/path/explain do not surface enough context.
-- After modifying code, run `graphify update .` to keep the graph current (AST-only, no API cost).

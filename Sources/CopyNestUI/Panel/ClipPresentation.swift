@@ -8,7 +8,7 @@ import CopyNestCore
 
 /// A menu can outlive the row that opened it. Carry only the state needed
 /// to reject a stale command, without retaining its preview or reveal text.
-struct RowActionTarget: Equatable, Sendable {
+struct RowActionTarget: Hashable, Sendable {
     let id: UUID
     let revision: UUID?
     let recordingMask: Bool
@@ -96,9 +96,20 @@ struct ClipActionButton: View {
     let action: () -> Void
     @State private var hovered = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.colorScheme) private var scheme
+
+    static func pin(_ pinned: Bool, action: @escaping () -> Void) -> Self {
+        Self(symbol: "pin.circle", title: pinned ? "Unpin" : "Pin", emphasized: pinned, action: action)
+    }
+
+    static func amber(_ scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(.sRGB, red: 1, green: 177/255, blue: 58/255)
+            : Color(.sRGB, red: 173/255, green: 88/255, blue: 0)
+    }
 
     private var tint: Color {
-        if emphasized { return .orange }
+        if emphasized { return Self.amber(scheme) }
         if accented { return .accentColor }
         if hovered && enabled { return symbol == "trash" ? .red : .primary }
         return .secondary
@@ -107,18 +118,17 @@ struct ClipActionButton: View {
     var body: some View {
         Button(action: action) {
             Image(systemName: symbol)
-                .font(.system(size: 11, weight: .medium))
-                .rotationEffect(.degrees(symbol == "pin" || symbol == "pin.fill" ? 36 : 0))
+                .font(.system(size: symbol == "pin.circle" ? 15 : 11, weight: .medium))
                 .frame(width: 22, height: 23)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(tint)
-        .background((emphasized ? Color.orange : Color.secondary).opacity(emphasized || (hovered && enabled) ? 0.15 : 0.08),
+        .background((emphasized ? tint : Color.secondary).opacity(emphasized || (hovered && enabled) ? 0.15 : 0.08),
                     in: RoundedRectangle(cornerRadius: 5))
         .overlay {
             RoundedRectangle(cornerRadius: 5)
-                .strokeBorder((emphasized ? Color.orange : Color.secondary).opacity(emphasized ? 0.35 : 0.18))
+                .strokeBorder((emphasized ? tint : Color.secondary).opacity(emphasized ? 0.35 : 0.18))
                 .allowsHitTesting(false)
         }
         .onHover { hovered = $0 }

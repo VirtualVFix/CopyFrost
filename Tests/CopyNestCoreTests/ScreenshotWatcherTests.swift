@@ -11,6 +11,12 @@ import CryptoKit
 private let fixtureScreenshotterBundleID = "com.example.screenshotter"
 
 final class ScreenshotWatcherTests: XCTestCase {
+    private var inlineSettings: AppSettings {
+        var settings = AppSettings.default
+        settings.proxyPolicy = ProxyPolicy(largeFilesEnabled: false, mediaTypes: [])
+        return settings
+    }
+
     func testViewChangeDuringStabilizationDoesNotLoseScreenshot() async throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -39,12 +45,13 @@ final class ScreenshotWatcherTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: tmp) }
         let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
         let store = FakeStore()
-        let coordinator = CaptureCoordinator(settings: .default, store: store, classifier: Classifier(),
+        let settings = inlineSettings
+        let coordinator = CaptureCoordinator(settings: settings, store: store, classifier: Classifier(),
                                              crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()))
         let waits = ResolveRecorder()
         let reads = ResolveRecorder()
         let watcher = ScreenshotWatcher(
-            coordinator: coordinator, settings: .default, directURL: tmp, folder: folder,
+            coordinator: coordinator, settings: settings, directURL: tmp, folder: folder,
             readFile: { file, limit in
                 reads.record()
                 return try file.read(upToCount: limit)
@@ -60,12 +67,19 @@ final class ScreenshotWatcherTests: XCTestCase {
         XCTAssertEqual(reads.resolves, 0)
         await watcher.setPaused(true)
         await coordinator.setSuspended(false)
+        try makeFakePNG(byteCount: 512).write(to: tmp.appendingPathComponent("paused.png"))
+        await watcher.pumpForTesting(folderID: folder.id)
+        XCTAssertEqual(reads.resolves, 0)
+        let paused = await store.captured
+        XCTAssertTrue(paused.isEmpty)
         await watcher.setPaused(false)
-        try makeFakePNG().write(to: tmp.appendingPathComponent("second.png"))
+        let second = makeFakePNG(byteCount: 1024)
+        try second.write(to: tmp.appendingPathComponent("second.png"))
         await watcher.pumpForTesting(folderID: folder.id)
         XCTAssertEqual(reads.resolves, 1)
-        let count = await store.captured.count
-        XCTAssertEqual(count, 1)
+        let captured = await store.captured
+        XCTAssertEqual(captured.count, 1)
+        XCTAssertTrue(captured.first?.contentRefs.first?.storage == .inline(second))
     }
 
     func testSlowWriterAndSameNameReplacementAreCapturedOnceEach() async throws {
@@ -75,11 +89,12 @@ final class ScreenshotWatcherTests: XCTestCase {
         let target = tmp.appendingPathComponent("shot.png")
         let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
         let store = FakeStore()
-        let coordinator = CaptureCoordinator(settings: .default, store: store, classifier: Classifier(),
+        let settings = inlineSettings
+        let coordinator = CaptureCoordinator(settings: settings, store: store, classifier: Classifier(),
                                              crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()))
         let waits = ResolveRecorder()
         let watcher = ScreenshotWatcher(
-            coordinator: coordinator, settings: .default, directURL: tmp, folder: folder,
+            coordinator: coordinator, settings: settings, directURL: tmp, folder: folder,
             stabilizationWait: {
                 waits.record()
                 if waits.resolves == 1 { try makeFakePNG(byteCount: 512).write(to: target) }
@@ -130,12 +145,13 @@ final class ScreenshotWatcherTests: XCTestCase {
         defer { try? fm.removeItem(at: tmp) }
         let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
         let store = FakeStore()
-        let coordinator = CaptureCoordinator(settings: .default, store: store, classifier: Classifier(),
+        let settings = inlineSettings
+        let coordinator = CaptureCoordinator(settings: settings, store: store, classifier: Classifier(),
                                              crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()))
         let notices = NoticeRecorder()
         let resolves = FolderIDRecorder()
         let watcher = ScreenshotWatcher(
-            coordinator: coordinator, settings: .default, directURL: shots, folder: folder,
+            coordinator: coordinator, settings: settings, directURL: shots, folder: folder,
             onNotice: { notices.record($0) }, onResolveNotice: { resolves.record($0) }, stabilizationWait: {}
         )
         try fm.moveItem(at: shots, to: moved)
@@ -155,6 +171,7 @@ final class ScreenshotWatcherTests: XCTestCase {
         await watcher.pumpForTesting(folderID: folder.id)
         let captured = await store.captured
         XCTAssertEqual(captured.map(\.byteSize), [512])
+        XCTAssertTrue(captured.first?.contentRefs.first?.storage == .inline(makeFakePNG(byteCount: 512)))
     }
 
     func testUTIMapping() {
@@ -211,9 +228,7 @@ final class ScreenshotWatcherTests: XCTestCase {
         let snapshot = InMemoryPasteboardSnapshot(changeCount: 1, payload: ["public.png": big])
 
         let skipReason = SkipRecorder()
-        // Exercise the standalone image cap, independently of the default large-file proxy rule.
-        var settings = AppSettings.default
-        settings.proxyPolicy.largeFilesEnabled = false
+        let settings = inlineSettings
         let coordinator = CaptureCoordinator(
             settings: settings,
             store: FakeStore(),
@@ -256,12 +271,16 @@ final class ScreenshotWatcherTests: XCTestCase {
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
+        var settings = AppSettings.default
+        settings.ocrImageText = true
         let store = FakeStore()
+        let ocr = FakeOCRExtractor(result: "unused")
         let coordinator = CaptureCoordinator(
-            settings: .default,
+            settings: settings,
             store: store,
             classifier: Classifier(),
-            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+            ocr: ocr
         )
         let folder = WatchedFolder(
             displayName: tmp.lastPathComponent,
@@ -269,9 +288,11 @@ final class ScreenshotWatcherTests: XCTestCase {
         )
         let watcher = ScreenshotWatcher(
             coordinator: coordinator,
-            settings: .default,
+            settings: settings,
             directURL: tmp,
-            folder: folder
+            folder: folder,
+            readFile: { _, _ in XCTFail("Proxy capture must not read the image payload"); return nil },
+            stabilizationWait: {}
         )
 
         let pngBytes = makeFakePNG(byteCount: 1024)
@@ -285,6 +306,18 @@ final class ScreenshotWatcherTests: XCTestCase {
         XCTAssertEqual(inserted.first?.primaryType, .image)
         XCTAssertEqual(inserted.first?.sourceBundleID, "file.watcher")
         XCTAssertEqual(inserted.first?.sourceAppName, "Screenshot watcher")
+        XCTAssertNil(inserted.first?.fileName)
+        XCTAssertEqual(inserted.first?.contentRefs.map(\.uti), [PasteboardUTI.fileReference])
+        guard case .inline(let stored) = inserted.first?.contentRefs.first?.storage else {
+            return XCTFail("Expected a proxy for the watched image")
+        }
+        let reference = try FileReference.decode(stored)
+        XCTAssertTrue(reference.revision == (try FileResolver.inspect(target)).0)
+        XCTAssertEqual(FileResolver().availability(of: reference), .available)
+        await (await coordinator.ocrTask)?.value
+        let calls = await ocr.calls
+        let attaches = await store.ocrAttaches
+        XCTAssertTrue(calls.isEmpty && attaches.isEmpty)
     }
 
     // ui-12: an oversized watched screenshot fires the same advisory notice as the clipboard
@@ -294,7 +327,7 @@ final class ScreenshotWatcherTests: XCTestCase {
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        var settings = AppSettings.default
+        var settings = inlineSettings
         settings.maxImageBytes = 4096
         let store = FakeStore()
         let coordinator = CaptureCoordinator(
@@ -310,7 +343,9 @@ final class ScreenshotWatcherTests: XCTestCase {
             settings: settings,
             directURL: tmp,
             folder: folder,
-            onNotice: { notices.record($0) }
+            onNotice: { notices.record($0) },
+            readFile: { _, _ in XCTFail("Oversized images must be rejected before reading bytes"); return nil },
+            stabilizationWait: {}
         )
 
         let target = tmp.appendingPathComponent("big-\(UUID().uuidString).png")
@@ -336,7 +371,7 @@ final class ScreenshotWatcherTests: XCTestCase {
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        var settings = AppSettings.default
+        var settings = inlineSettings
         settings.ocrImageText = true
 
         let store = FakeStore()
@@ -352,7 +387,8 @@ final class ScreenshotWatcherTests: XCTestCase {
         let watcher = ScreenshotWatcher(coordinator: coordinator, settings: settings, directURL: tmp, folder: folder)
 
         let target = tmp.appendingPathComponent("shot-\(UUID().uuidString).png")
-        try makeFakePNG(byteCount: 1024).write(to: target, options: .atomic)
+        let png = makeFakePNG(byteCount: 1024)
+        try png.write(to: target, options: .atomic)
 
         await watcher.pumpForTesting(folderID: folder.id)
         // fix-03 determinism seam: await the post-insert OCR task rather than sleeping.
@@ -361,9 +397,11 @@ final class ScreenshotWatcherTests: XCTestCase {
         let inserted = await store.captured
         XCTAssertEqual(inserted.count, 1, "the screenshot was captured through the relay")
         XCTAssertEqual(inserted.first?.primaryType, .image)
+        XCTAssertTrue(inserted.first?.contentRefs.first?.storage == .inline(png))
 
         let calls = await ocr.calls
         XCTAssertEqual(calls.count, 1, "OCR ran on the relayed screenshot: no second hook needed")
+        XCTAssertTrue(calls.first == png)
         let attaches = await store.ocrAttaches
         XCTAssertEqual(attaches.count, 1, "the recognized text was attached to the relayed image row")
         XCTAssertEqual(attaches.first?.id, inserted.first?.id, "the attach targets the inserted row")

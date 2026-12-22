@@ -158,10 +158,12 @@ extension LayoutPreviewTests {
         let secret = row(protected: true)
         let hidden = items(secret)
         XCTAssertTrue(hidden.contains { $0.action == .showDetails })
+        XCTAssertTrue(hidden.contains { $0.action == .copyWithoutPasting })
         XCTAssertFalse(hidden.contains { $0.action == .editItem || $0.id == "transform" })
         for revealed in [false, true] {
             let masked = items(secret, masked: true, revealed: revealed)
-            XCTAssertEqual(masked.map(\.id), ["copy", "pin", "ttl", "delete"])
+            XCTAssertEqual(masked.map(\.id), ["pin", "ttl", "delete"])
+            XCTAssertFalse(masked.contains { $0.action == .copyWithoutPasting })
             XCTAssertFalse(masked.flatMap(\.submenu).contains(where: \.isCustomExpiration))
         }
     }

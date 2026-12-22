@@ -14,16 +14,36 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     private var panel: PanelWindow?
     private var model: HistoryPanelViewModel?
     private var visualFixture: VisualFixture?
+    private var flowWindow: NSWindow?
     private var layout: AnyCancellable?
     private var initialEdit: AnyCancellable?
+    private var quitSource: DispatchSourceSignal?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task {
             do {
                 let options = try FixtureConfiguration()
                 try options.configureSession()
+                if let index = CommandLine.arguments.firstIndex(of: "--paper-flow") {
+                    guard Guest.isEnabled, CommandLine.arguments.indices.contains(index + 1) else {
+                        throw FixtureConfiguration.Failure.invalidLaunch
+                    }
+                    let flow = CommandLine.arguments[index + 1]
+                    let window: NSWindow
+                    switch flow {
+                    case "setup", "tour": window = GuideFixture.window(tour: flow == "tour")
+                    case "cleanup": window = try await CleanupFixture.window()
+                    case "export": window = try await ExportFixture.window()
+                    default: throw FixtureConfiguration.Failure.invalidLaunch
+                    }
+                    flowWindow = window
+                    NSApp.activate(ignoringOtherApps: true)
+                    window.makeKeyAndOrderFront(nil)
+                    return
+                }
                 let history = try FixtureHistory(options: options)
                 try await history.seed()
+                if let files = history.originals { cleanUpOnQuit(files) }
                 if options.scene.panel {
                     try await showHistory(history)
                 } else {
@@ -34,6 +54,22 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             } catch {
                 NSApp.terminate(nil)
             }
+        }
+    }
+
+    private func cleanUpOnQuit(_ files: FixtureOriginals) {
+        // The visual runner uses SIGTERM for both history panels and status menus.
+        signal(SIGTERM, SIG_IGN)
+        let quit = DispatchSource.makeSignalSource(signal: SIGTERM, queue: .main)
+        quit.setEventHandler {
+            files.close()
+            NSApp.terminate(nil)
+        }
+        quitSource = quit
+        quit.resume()
+        _ = NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification,
+                                                    object: nil, queue: .main) { [weak files] _ in
+            files?.close()
         }
     }
 
@@ -48,6 +84,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         let model = HistoryPanelViewModel(
             query: history.query, settings: options.settings, searchIndex: index,
             onClose: { [weak self] in
+                guard self?.panel?.attachedSheet == nil else { return }
                 if preview.requestClose() { self?.panel?.hide() }
             },
             // Unexpected delivery is a test failure. The slot scene reports the synthetic
@@ -77,13 +114,67 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                 }
             },
             onCopy: { _ in NSApp.terminate(nil) },
-            urlOpener: { _ in },
+            urlOpener: { [weak self] url in
+                guard let panel = self?.panel, let model = self?.model else { return }
+                FixtureReviews.reviewLink(url, in: panel, model: model, history: history)
+            },
             availableTransforms: TransformConfig.empty.availableTransforms()
         )
         self.model = model
+        if options.revealCycle {
+            model.onRequestSecretCorrection = { [weak self, weak model] id, revision in
+                guard let panel = self?.panel, let model else { return }
+                Task {
+                    await FixtureReviews.correctSecret(id, revision: revision, in: panel,
+                                                       model: model, history: history)
+                }
+            }
+        }
+        if options.scene == .linkPreview && options.gallery {
+            // Confirm the editor reaches the same storage operation as the app.
+            // This database and the selected link belong to the synthetic host.
+            preview.onExpiration = { [weak self, weak model] id, option in
+                guard let model, model.selectedID == id, !model.isLocked, !model.isMaskedForRecording,
+                      history.ids.indices.contains(1), id == history.ids[1], option == .weeks(2),
+                      let before = model.rows.first(where: { $0.id == id }), before.primaryType == .link
+                else { NSApp.terminate(nil); return }
+                let others = model.rows.filter { $0.id != id }
+                Task { @MainActor in
+                    let now = Date()
+                    guard let end = option.expiration(from: now),
+                          (try? await history.store.setExpiry(end, id: id, now: now, retention: option)) == true
+                    else { NSApp.terminate(nil); return }
+                    await model.reload()
+                    guard model.rows.filter({ $0.id != id }) == others,
+                          let actual = model.rows.first(where: { $0.id == id })?.expiresAt,
+                          abs(actual.timeIntervalSince(end)) < 1, before.expiresAt != actual
+                    else { NSApp.terminate(nil); return }
+                    self?.panel?.setAccessibilityIdentifier("fixture.expiration.verified")
+                }
+            }
+        }
+        if options.scene == .editableFile {
+            // The fixture supports opening and cancelling the editor. It grants no write access.
+            preview.saveFile = { _, _, _ in false }
+            model.onFileTransform = { [weak self, weak model] row, transform in
+                guard let panel = self?.panel, let model else { return }
+                Task {
+                    await FixtureReviews.transformFile(row, transform: transform, in: panel,
+                                                       model: model, history: history)
+                }
+            }
+        }
         if options.loadsMedia {
             model.mediaThumbnail = { row in await history.thumbnail(for: row) }
             preview.loadMedia = { row in await history.media(for: row) }
+            preview.loadAttachedText = { [weak model] row in
+                guard let model, !model.isLocked, !model.isMaskedForRecording, !model.isPanelHidden,
+                      !row.isProtected, let revision = row.revision, row.id == model.selectedID,
+                      let text = try? await history.query.attachedText(for: row.id, revision: revision),
+                      !model.isLocked, !model.isMaskedForRecording, !model.isPanelHidden,
+                      model.selectedID == row.id else { return nil }
+                return text
+            }
         }
         // Report only a validated callback in the guest. The fixture never launches Finder or a panel.
         model.onShowInFinder = { [weak self, weak model] id, revision in
@@ -130,6 +221,12 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             self?.panel?.setAccessibilityIdentifier("fixture.recording-settings")
         }
         model.listedNotices = options.notices
+        model.showsAccessibilityHint = options.comparison == .manualCopy
+        model.historyFull = options.historyFull
+        model.showSetupReminder = options.setupSkipped
+        model.onOpenCleanup = { [weak self] in self?.panel?.setAccessibilityIdentifier("fixture.cleanup") }
+        model.onOpenSetup = { [weak self] in self?.panel?.setAccessibilityIdentifier("fixture.setup") }
+        model.onDeferSetup = { [weak model] in model?.showSetupReminder = false }
         model.onNoticeAction = { [weak model] _, notice in
             model?.listedNotices.removeAll { $0.id == notice.id }
         }
@@ -139,23 +236,35 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         model.setLocked(options.locked, sessionLocked: options.locked && !options.gateOnly)
         model.requestOpen()
         if options.filtered { model.searchText = options.gallery ? "review" : "cedar" }
-        if options.scene == .proxyHistory { model.activeFilter = .proxies }
+        if let activity = options.comparison?.activity {
+            guard let filter = CategoryFilter(rawValue: activity.filter) else {
+                throw FixtureConfiguration.Failure.inconsistentSeed
+            }
+            model.activeFilter = filter
+        }
+        if options.emptySearch { model.searchText = "nothing here" }
+        if options.wildcardSearch { model.searchText = "text*" }
+        if options.scene == .proxyHistory && options.comparison != .allProxies { model.activeFilter = .proxies }
         if options.gallery && !options.locked && !options.masked {
             switch options.scene {
             case .imagePreview, .imageCompact, .imageRich: model.activeFilter = .image
-            case .codePreview: model.activeFilter = .code
+            case .codePreview:
+                if options.comparison == .yaml || options.comparison == .xml || options.comparison == .json {
+                    model.activeFilter = .data
+                } else { model.activeFilter = .code }
             default: break
             }
         }
-        let targetIndex = options.gallery || options.originalStatus != nil ? history.exampleIndex : 0
+        let targetIndex = options.gallery || options.originalStatus != nil || options.scene == .editableFile
+            ? history.exampleIndex : 0
         let target = history.ids.indices.contains(targetIndex) ? history.ids[targetIndex] : nil
         if let target, !options.locked, !options.masked,
            options.scene.detailedPanel || options.scene == .resize || options.scene == .expiration ||
-            (options.gallery && options.scene == .history && options.after) {
+            options.comparison != nil || (options.gallery && options.scene == .history && options.after) {
             await model.reload()
-            model.select(target)
+            if options.comparison == nil { model.select(target) }
         }
-        if options.gallery, options.settings.quickStripMode, options.rows == 4,
+        if options.gallery, options.comparison == nil, options.settings.quickStripMode, options.rows == 4,
            !options.locked, !options.masked, let last = history.ids.last {
             await model.reload()
             model.select(last)
@@ -174,7 +283,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         }
 
         let window = PanelWindow(rootView: HistoryPanelView(viewModel: model, previewController: preview))
-        window.suppressAutoHide = { preview.isEditing }
+        window.suppressAutoHide = { [weak window] in preview.isEditing || window?.attachedSheet != nil }
         window.onHide = {
             preview.dismiss()
             model.panelDidHide()
@@ -204,6 +313,87 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         }
         NSApp.activate(ignoringOtherApps: true)
         window.show()
+        if let comparison = options.comparison {
+            // The mounted panel reloads after the fixture's initial sizing read. Select
+            // against its displayed result and require that exact item to remain current.
+            guard Guest.isEnabled, let target else { throw FixtureConfiguration.Failure.inconsistentSeed }
+            let row = try await comparisonRow(target, in: window, model: model, comparison: comparison)
+            guard row.isProxy == comparison.usesReferences,
+                  options.scene != .editableFile || row.primaryType == .file else {
+                throw FixtureConfiguration.Failure.inconsistentSeed
+            }
+            let valid: Bool = switch comparison {
+            case .allProxies, .filterProxies, .stripProxies: row.primaryType == .image && row.isAvailable
+            case .inBin, .stripStatus: row.primaryType == .file && row.fileAvailability == .inBin
+            case .deleted: row.primaryType == .image && row.fileAvailability == .deleted
+            case .unavailable: row.primaryType == .file && row.fileAvailability == .unavailable
+            case .plainFile, .document: row.primaryType == .file
+            case .secret: row.isProtected && row.primaryType == .credential
+            case .personal: row.primaryType == .personalInfo
+            case .mixed: row.primaryType == .image && row.hasPlainText
+            case .photo: row.primaryType == .image && !row.hasPlainText
+            case .manualCopy: row.primaryType == .text && !model.settings.autoPasteEnabled
+            case .json, .yaml, .xml: row.primaryType == .data
+            case .swift, .python, .html, .third: row.primaryType == .code
+            case .stripPeek: model.peekedID == target
+            case .later: row.primaryType == .link
+            case .fourth: row.primaryType == .data
+            case .oneRow: row.primaryType == .text
+            case .setBasic, .setCode, .setAI, .setDocs, .setWriting,
+                 .setData, .setDesign, .setVideo, .setAudio, .setMedia:
+                if let example = comparison.activity {
+                    model.settings.activitySelections.filters == example.name &&
+                    model.settings.activitySelections.transforms == example.name &&
+                    model.activeFilter == CategoryFilter(rawValue: example.filter) && row.primaryType == example.type
+                } else { false }
+            }
+            guard valid else {
+                print("CN_FIXTURE_MISMATCH subject")
+                fflush(stdout)
+                throw FixtureConfiguration.Failure.inconsistentSeed
+            }
+            print("CN_SAMPLE " + comparison.rawValue + " verified")
+            fflush(stdout)
+        }
+        if options.scene == .linkPreview, options.after, !options.masked, !options.locked,
+           let target, model.selectedID == target {
+            model.openLinkRow(id: target)
+        }
+    }
+
+    private func comparisonRow(_ target: UUID, in window: PanelWindow, model: HistoryPanelViewModel,
+                               comparison: FixtureConfiguration.Comparison) async throws -> HistoryRow {
+        var selected = false
+        var stable = 0
+        var state = "window"
+        for _ in 0..<100 {
+            try await Task.sleep(for: .milliseconds(50))
+            guard window.isVisible, !model.isPanelHidden else {
+                stable = 0
+                state = "window"
+                continue
+            }
+            guard model.hasCurrentResults, let row = model.rows.first(where: { $0.id == target }) else {
+                stable = 0
+                state = model.hasCurrentResults ? "row" : "loading"
+                continue
+            }
+            if !selected {
+                model.select(target)
+                if comparison == .stripPeek && model.peekedID != target { model.togglePeek() }
+                selected = true
+                continue
+            }
+            guard model.selectedID == target else {
+                state = "selection"
+                break
+            }
+            stable += 1
+            if stable >= 5 { return row }
+        }
+        print("CN_FIXTURE_MISMATCH " + state)
+        fflush(stdout)
+        throw FixtureConfiguration.Failure.inconsistentSeed
     }
 }
 

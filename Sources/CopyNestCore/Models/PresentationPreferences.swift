@@ -59,7 +59,7 @@ public struct ProxyPolicy: Codable, Hashable, Sendable {
     public var removeOnDelete: Bool
 
     public init(largeFilesEnabled: Bool = true, thresholdBytes: Int = 10_000_000,
-                mediaTypes: Set<PrimaryType> = [], removeOnBin: Bool = false,
+                mediaTypes: Set<PrimaryType> = ProxyPolicy.supportedMedia, removeOnBin: Bool = false,
                 removeOnDelete: Bool = false) {
         self.largeFilesEnabled = largeFilesEnabled
         self.thresholdBytes = thresholdBytes
@@ -68,8 +68,27 @@ public struct ProxyPolicy: Codable, Hashable, Sendable {
         self.removeOnDelete = removeOnDelete
     }
 
+    public init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        self.init()
+        largeFilesEnabled = try values.decodeIfPresent(Bool.self, forKey: .largeFilesEnabled) ?? largeFilesEnabled
+        thresholdBytes = try values.decodeIfPresent(Int.self, forKey: .thresholdBytes) ?? thresholdBytes
+        // An explicitly empty selection is an opt-out, including on profiles predating cleanup.
+        mediaTypes = try values.decodeIfPresent(Set<PrimaryType>.self, forKey: .mediaTypes) ?? mediaTypes
+        removeOnBin = try values.decodeIfPresent(Bool.self, forKey: .removeOnBin) ?? removeOnBin
+        removeOnDelete = try values.decodeIfPresent(Bool.self, forKey: .removeOnDelete) ?? removeOnDelete
+    }
+
     var isValid: Bool {
         thresholdBytes > 0 && mediaTypes.isSubset(of: Self.supportedMedia)
+    }
+
+    func usesProxy(for type: PrimaryType, size: Int) -> Bool {
+        mediaTypes.contains(type) || matchesSize(size)
+    }
+
+    func matchesSize(_ size: Int) -> Bool {
+        largeFilesEnabled && size >= thresholdBytes
     }
 }
 

@@ -19,6 +19,45 @@ application = "ai.copynest.CopyNest"
 sandbox = "com.apple.security.app-sandbox"
 
 
+class BundledLicenseTests(unittest.TestCase):
+    def setUp(self):
+        fixture = tempfile.TemporaryDirectory()
+        self.addCleanup(fixture.cleanup)
+        self.contents = Path(fixture.name) / "CopyNest.app/Contents"
+        self.core = self.contents / "Resources/CopyNest_CopyNestCore.bundle/Contents/Resources"
+        self.core.mkdir(parents=True)
+        project = Path(__file__).resolve().parents[1]
+        self.names = ("copynest-gpl.txt", "grdb-license.txt", "keyboardshortcuts-license.txt")
+        for name in self.names:
+            (self.core / name).write_bytes((project / "Sources/CopyNestCore/Resources" / name).read_bytes())
+        self.check = runpy.run_path(str(Path(__file__).with_name("verify-guest.py")))["check_licenses"]
+
+    def test_exact_application_and_both_dependency_notices_accepted(self):
+        self.check(self.contents)
+
+    def test_missing_or_changed_notice_rejected(self):
+        for name in self.names:
+            with self.subTest(notice=name):
+                bundled = self.core / name
+                original = bundled.read_bytes()
+                bundled.unlink()
+                with self.assertRaisesRegex(SystemExit, "Unexpected license"):
+                    self.check(self.contents)
+                bundled.write_bytes(original + b"changed")
+                with self.assertRaisesRegex(SystemExit, "Unexpected license"):
+                    self.check(self.contents)
+                bundled.write_bytes(original)
+
+    def test_old_application_license_and_duplicate_rejected(self):
+        for name in ("copynest-old-license.txt", "copynest-gpl.txt"):
+            with self.subTest(notice=name):
+                stale = self.contents / "Resources" / name
+                stale.write_bytes(b"earlier resource")
+                with self.assertRaisesRegex(SystemExit, "Stale application license"):
+                    self.check(self.contents)
+                stale.unlink()
+
+
 class TransformBundleTests(unittest.TestCase):
     def setUp(self):
         folder = tempfile.TemporaryDirectory()

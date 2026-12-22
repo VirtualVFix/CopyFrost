@@ -15,6 +15,7 @@ public struct TransformReviewContainer: View {
     private let options: TransformOptions
     private let transforms: [Transform]
     private let canPaste: Bool
+    private let allowsReplacement: Bool
     private let onUse: (Transform, String, TransformOptions) -> Void
     private let onReplace: (Transform, String) -> Void
     private let onCancel: () -> Void
@@ -23,19 +24,36 @@ public struct TransformReviewContainer: View {
     @State private var proposal = UUID()
 
     public init(original: String, initial: Transform, options: TransformOptions,
-                transforms: [Transform], canPaste: Bool,
+                transforms: [Transform], canPaste: Bool, allowsReplacement: Bool = true,
+                pinnedIDs: [TransformID] = [],
                 onUse: @escaping (Transform, String, TransformOptions) -> Void,
                 onReplace: @escaping (Transform, String) -> Void,
                 onCancel: @escaping () -> Void, onResize: @escaping (CGSize) -> Void) {
         self.original = original
         self.options = options
-        self.transforms = transforms
+        self.transforms = Self.orderedTransforms(transforms, pinnedIDs: pinnedIDs)
         self.canPaste = canPaste
+        self.allowsReplacement = allowsReplacement
         self.onUse = onUse
         self.onReplace = onReplace
         self.onCancel = onCancel
         self.onResize = onResize
         _selected = State(initialValue: initial)
+    }
+
+    /// Pins order the caller's eligible choices. They cannot enable a recipe or resolve an ambiguous ID.
+    public static func orderedTransforms(_ available: [Transform], pinnedIDs: [TransformID]) -> [Transform] {
+        let groups = Dictionary(grouping: available, by: \.id)
+        var seen = Set<TransformID>()
+        return (pinnedIDs + available.map(\.id)).compactMap { id in
+            guard seen.insert(id).inserted, let matches = groups[id], matches.count == 1,
+                  let choice = matches.first else { return nil }
+            switch choice {
+            case .builtin: return choice
+            case .recipe(let recipe): return recipe.enabled ? choice : nil
+            case .userScript: return nil
+            }
+        }
     }
 
     public var body: some View {
@@ -49,9 +67,9 @@ public struct TransformReviewContainer: View {
             },
             onReplace: { output in
                 guard token == proposal, candidate == selected else { return }
-                onReplace(candidate, output)
+                if allowsReplacement { onReplace(candidate, output) }
             },
-            onCancel: onCancel, canPaste: canPaste,
+            onCancel: onCancel, canPaste: canPaste, allowsReplacement: allowsReplacement,
             availableTransforms: transforms,
             onChooseTransform: { id in
                 let matches = transforms.filter { $0.id == id }

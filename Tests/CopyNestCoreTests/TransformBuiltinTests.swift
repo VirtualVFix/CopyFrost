@@ -123,7 +123,12 @@ final class TransformBuiltinTests: XCTestCase {
     // menu set so a new built-in cannot ship without an id/title, and a rename of the
     // namespace is caught here (persisted rule ids depend on these strings).
     func testEveryBuiltinHasIDAndTitle() {
-        XCTAssertEqual(BuiltinTransform.allCases.count, 10, "keep all eight originals plus terminal and color")
+        XCTAssertEqual(BuiltinTransform.basic, [
+            .terminalLayout, .colorFormat, .trimWhitespace, .stripRichText, .straightQuotes,
+            .jsonPretty, .jsonMinify, .base64Encode, .base64Decode, .urlDecode
+        ])
+        XCTAssertEqual(Array(BuiltinTransform.allCases.prefix(10)), BuiltinTransform.basic)
+        XCTAssertEqual(BuiltinTransform.allCases.count, 34)
         for builtin in BuiltinTransform.allCases {
             XCTAssertFalse(builtin.title.isEmpty, "\(builtin) has a non-empty title")
             XCTAssertTrue(builtin.id.rawValue.hasPrefix("builtin."),
@@ -153,7 +158,16 @@ final class TransformBuiltinTests: XCTestCase {
             .jsonMinify: "{\"a\":1}",
             .base64Encode: "a",
             .base64Decode: "YQ==",
-            .urlDecode: "a%20b"
+            .urlDecode: "a%20b",
+            .fence: "let count = 2", .ansi: "\u{1B}[1mTitle\u{1B}[0m",
+            .prompt: "Prompt: Summarize", .context: "Notes", .extract: "~~~\nlet a = 1\n~~~",
+            .cleanmd: "## Title", .unwrap: "One\ntwo", .hyphens: "har-\nbor", .bullets: "One\nTwo",
+            .quote: "Hello", .linkmd: "https://example.org", .cite: "Draft.pdf",
+            .dedupe: "a\na", .sort: "b\na", .csv: "a\tb\n1\t2", .tablemd: "a\tb\n1\t2",
+            .cssToken: "#80B", .imageMd: "Poster.png", .fileName: "Folder/Poster.png",
+            .duration: "120 seconds", .timecode: "00:02.500",
+            .srt: "1\n00:00:02,100 --> 00:00:04,200\nTitle",
+            .untimed: "00:02.100 --> 00:04.200\nTitle", .cueList: "00:02.100 --> 00:04.200\nTitle"
         ]
         for builtin in BuiltinTransform.allCases {
             let input = try XCTUnwrap(inputs[builtin], "every built-in needs a sample input")
@@ -175,6 +189,62 @@ final class TransformBuiltinTests: XCTestCase {
             XCTAssertTrue(formatted.hasPrefix("{\n\(unit)\"a\": {\n\(unit)\(unit)\"key\": "))
             XCTAssertTrue(formatted.contains("\"b\": []"))
             XCTAssertEqual(try BuiltinTransform.jsonMinify.apply(formatted), try BuiltinTransform.jsonMinify.apply(json))
+        }
+    }
+
+    func testActivityReferencesKeepPathsOutOfMarkupAndRejectMultilineValues() throws {
+        XCTAssertEqual(try BuiltinTransform.fileName.apply("file:///Samples/One%20two.pdf"), "One two.pdf")
+        XCTAssertEqual(try BuiltinTransform.fileName.apply(#"Drafts\Week 1\Report.txt"#), "Report.txt")
+        XCTAssertEqual(try BuiltinTransform.imageMd.apply("Drafts/Cover [2].jpg"),
+                       #"![Cover \[2\]](Cover%20%5B2%5D.jpg)"#)
+        XCTAssertEqual(try BuiltinTransform.linkmd.apply("https://example.org/a(b)?v=2"),
+                       "[Example](https://example.org/a%28b%29?v=2)")
+        XCTAssertThrowsError(try BuiltinTransform.linkmd.apply("file:///Samples/Title.pdf"))
+        XCTAssertThrowsError(try BuiltinTransform.cite.apply("https://reader@example.org/"))
+        XCTAssertThrowsError(try BuiltinTransform.fileName.apply("Drafts/"))
+        XCTAssertThrowsError(try BuiltinTransform.imageMd.apply("one.jpg\ntwo.jpg"))
+    }
+
+    func testActivityCleanupPreservesTextOutsideTheRequestedMarkup() throws {
+        XCTAssertEqual(try BuiltinTransform.cleanmd.apply("# Heading\nA _word_ and a_b_c"),
+                       "Heading\nA word and a_b_c")
+        XCTAssertEqual(try BuiltinTransform.hyphens.apply("An inter-\r\n national trip\n-\n42"),
+                       "An international trip\n-\n42")
+        XCTAssertEqual(try BuiltinTransform.prompt.apply("Prompt: Review\n## Context\nKeep ## Format here"),
+                       "## Instructions\nReview\n## Context\nKeep ## Format here")
+        XCTAssertEqual(try BuiltinTransform.ansi.apply("\u{1B}[38;5;3mOne\u{1B}[0m\r\nTwo"), "One\r\nTwo")
+        XCTAssertThrowsError(try BuiltinTransform.ansi.apply("\u{1B}[2JClear"))
+    }
+
+    func testTablesKeepEmptyCellsAndRejectOverBudgetExpansion() throws {
+        XCTAssertEqual(try BuiltinTransform.csv.apply("A\tB\tC\r\n\t2\t\r\n"), "A,B,C\n,2,")
+        XCTAssertEqual(try BuiltinTransform.dedupe.apply("A\r\nB\r\nA\r\n"), "A\nB\n")
+        XCTAssertEqual(try BuiltinTransform.sort.apply("B\nA\n"), "A\nB\n")
+        let wide = String(repeating: "x\t", count: 8_000) + "x"
+        XCTAssertThrowsError(try BuiltinTransform.tablemd.apply(wide))
+    }
+
+    func testTimedTranscriptsAndWebVTTKeepNumericDialogue() throws {
+        let transcript = "[00:02.4] First line\n[01:02:03.005] Last line"
+        XCTAssertEqual(try BuiltinTransform.untimed.apply(transcript), "First line\nLast line")
+        let list = try BuiltinTransform.cueList.apply(transcript)
+        XCTAssertEqual(list, "00:02.400  First line\n01:02:03.005  Last line")
+        XCTAssertEqual(try BuiltinTransform.untimed.apply(list), "First line\nLast line")
+        let srt = "\u{FEFF}1\n00:00:01,000 --> 00:00:02,005\nThree\n42"
+        let converted = try BuiltinTransform.srt.apply(srt)
+        XCTAssertEqual(try BuiltinTransform.untimed.apply(converted), "Three\n42")
+        XCTAssertEqual(try BuiltinTransform.cueList.apply(converted), "00:01.000  Three 42")
+        XCTAssertThrowsError(try BuiltinTransform.srt.apply(converted))
+        XCTAssertThrowsError(try BuiltinTransform.untimed.apply("42\nplain text"))
+    }
+
+    func testTimeConversionsBoundNumericFieldsAndPreserveMilliseconds() throws {
+        XCTAssertEqual(try BuiltinTransform.duration.apply("Sample.wav · 8 seconds"), "00:00:08")
+        XCTAssertEqual(try BuiltinTransform.duration.apply("02:14.5"), "00:02:14.500")
+        XCTAssertEqual(try BuiltinTransform.timecode.apply("First 00:01.000 then 00:08.001"), "1 second")
+        XCTAssertEqual(try BuiltinTransform.timecode.apply("00:00:00,005"), "0.005 seconds")
+        for invalid in ["-3", "00:70", "1:23:60", String(repeating: "9", count: 100)] {
+            XCTAssertThrowsError(try BuiltinTransform.duration.apply(invalid))
         }
     }
 

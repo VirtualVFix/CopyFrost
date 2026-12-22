@@ -14,6 +14,9 @@ struct FixtureConfiguration {
         case keyboard, empty, history, peek, resize, strip, menu, recent, about, permissions, notices, proxies
         case terminalReview = "terminal-review"
         case colorReview = "color-review"
+        case jsonReview = "json-review"
+        case textReview = "text-review"
+        case invalidReview = "invalid-review"
         case expiration
         case pasteSlots = "paste-slots"
         case imagePreview = "image-preview"
@@ -24,6 +27,9 @@ struct FixtureConfiguration {
         case pdfPreview = "pdf-preview"
         case mediaStrip = "media-strip"
         case mediaMenu = "media-menu"
+        case captureMenu = "capture-menu"
+        case editableFile = "editable-file"
+        case linkPreview = "link-preview"
         case proxyHistory = "proxy-history"
         case firstUse = "first-use"
         case general = "settings-general"
@@ -31,6 +37,9 @@ struct FixtureConfiguration {
         case capture = "settings-capture"
         case security = "settings-security"
         case transforms = "settings-transforms"
+        case filters = "settings-filters"
+        case activities = "settings-activities"
+        case filterEditor = "filter-editor"
         case keyboardSettings = "settings-keyboard"
         case telemetry = "settings-telemetry"
         case logs = "settings-logs"
@@ -49,6 +58,8 @@ struct FixtureConfiguration {
             case .capture: .capture
             case .security: .security
             case .transforms: .transforms
+            case .filters: SettingsSection(rawValue: "filters")
+            case .activities: SettingsSection(rawValue: "activities")
             case .keyboardSettings: .keyboard
             case .permissions, .permissionsSettings: .permissions
             case .telemetry: .telemetry
@@ -64,6 +75,7 @@ struct FixtureConfiguration {
         var document: (PrimaryType, String)? {
             switch self {
             case .colorPreview: (.color, "#0A84FF")
+            case .linkPreview: (.link, FixtureHistory.reviewAddress)
             case .codePreview, .codeEditor:
                 (.code, """
                 struct Trail {
@@ -97,7 +109,7 @@ struct FixtureConfiguration {
         var includesMedia: Bool {
             switch self {
             case .imagePreview, .imageCompact, .imageRich, .videoPreview, .audioPreview, .pdfPreview,
-                 .mediaStrip, .mediaMenu, .proxyHistory: true
+                 .mediaStrip, .mediaMenu, .proxyHistory, .editableFile: true
             default: false
             }
         }
@@ -121,6 +133,72 @@ struct FixtureConfiguration {
     let stripCount: Int?
     let largeContent: Bool
     let legacyMedia: Bool
+    enum Comparison: String {
+        case allProxies, filterProxies, inBin, deleted, unavailable, stripProxies, stripStatus
+        case mixed, secret, personal, document, plainFile, swift, python, html, yaml, xml, json
+        case stripPeek, later, third, fourth, oneRow, photo, manualCopy
+        case setBasic, setCode, setAI, setDocs, setWriting, setData, setDesign, setVideo, setAudio, setMedia
+
+        var activity: (name: String, filter: String, type: PrimaryType)? {
+            switch self {
+            case .setBasic: ("basic", "all", .text)
+            case .setCode: ("code", "code", .code)
+            case .setAI: ("ai", "prompt", .text)
+            case .setDocs: ("docs", "documents", .file)
+            case .setWriting: ("writing", "notes", .text)
+            case .setData: ("data", "data", .data)
+            case .setDesign: ("design", "image", .image)
+            case .setVideo: ("video", "video", .video)
+            case .setAudio: ("audio", "audio", .music)
+            case .setMedia: ("media", "media", .video)
+            default: nil
+            }
+        }
+
+        var usesReferences: Bool {
+            switch self {
+            case .allProxies, .filterProxies, .inBin, .deleted, .unavailable, .stripProxies, .stripStatus: true
+            default: false
+            }
+        }
+
+        var sample: Int {
+            switch self {
+            case .allProxies, .filterProxies, .stripProxies, .deleted, .json: 2
+            case .inBin, .unavailable, .stripStatus, .plainFile: 1
+            case .mixed: 8
+            case .secret: 6
+            case .personal: 7
+            case .document, .later: 9
+            case .swift: 10
+            case .html: 11
+            case .yaml: 12
+            case .xml: 13
+            case .python: 14
+            case .third: 18
+            case .fourth: 53
+            case .stripPeek, .oneRow, .setBasic, .setWriting, .manualCopy: 0
+            case .setCode: 12
+            case .setAI: 4
+            case .setDocs: 9
+            case .setData: 2
+            case .setDesign, .photo: 3
+            case .setVideo, .setMedia: 5
+            case .setAudio: 14
+            }
+        }
+    }
+
+    let comparison: Comparison?
+    let menuAlerts: Bool
+    let followsSystem: Bool
+    let listOnly: Bool
+    let wrapFilters: Bool
+    let emptySearch: Bool
+    let wildcardSearch: Bool
+    let recipeOptions: Bool
+    let historyFull: Bool
+    let setupSkipped: Bool
     let filtered: Bool
     let noIcons: Bool
     let noThumbnails: Bool
@@ -151,7 +229,7 @@ struct FixtureConfiguration {
             guard flags.insert(key).inserted else { throw Failure.invalidLaunch }
             switch key {
             case "--fixture-appearance", "--fixture-scene", "--fixture-state", "--fixture-strip-rows", "--fixture-original",
-                 "--fixture-strip-count", "--fixture-scroll":
+                 "--fixture-strip-count", "--fixture-scroll", "--fixture-match":
                 guard arguments.indices.contains(index + 1) else { throw Failure.invalidLaunch }
                 values[key] = arguments[index + 1]
             case "--fixture-filtered", "--fixture-no-icons", "--fixture-recording", "--fixture-mask",
@@ -159,7 +237,10 @@ struct FixtureConfiguration {
                  "--fixture-paste-click", "--fixture-small-settings", "--fixture-gate-only",
                  "--fixture-restricted-result", "--fixture-row-buttons", "--fixture-no-thumbnails", "--fixture-mask-pair",
                  "--fixture-unversioned", "--fixture-missing-notes", "--fixture-reveal-cycle",
-                 "--fixture-large-content", "--fixture-legacy-media": break
+                 "--fixture-large-content", "--fixture-legacy-media",
+                 "--fixture-history-full", "--fixture-setup-skipped", "--fixture-system-theme",
+                 "--fixture-list-only", "--fixture-wrap-filters", "--fixture-no-match", "--fixture-menu-alerts",
+                 "--fixture-wildcard", "--fixture-recipe-options": break
             default: throw Failure.invalidLaunch
             }
         }
@@ -170,6 +251,7 @@ struct FixtureConfiguration {
               ["system", "light", "dark"].contains(style),
               let rows = Int(values["--fixture-strip-rows"] ?? "1"), (1...4).contains(rows)
         else { throw Failure.invalidLaunch }
+        if (scene == .filters || scene == .activities) && scene.section == nil { throw Failure.invalidLaunch }
         if let status = values["--fixture-original"] {
             guard scene == .proxyHistory, let availability = FileAvailability(rawValue: status) else {
                 throw Failure.invalidLaunch
@@ -179,6 +261,12 @@ struct FixtureConfiguration {
             originalStatus = nil
         }
         gallery = flags.contains("--fixture-gallery")
+        if let key = values["--fixture-match"] {
+            guard gallery, let selected = Comparison(rawValue: key) else { throw Failure.invalidLaunch }
+            guard !flags.contains("--fixture-mask"), !flags.contains("--fixture-locked") else { throw Failure.invalidLaunch }
+            if selected.activity != nil && scene != .history { throw Failure.invalidLaunch }
+            comparison = selected
+        } else { comparison = nil }
         if let number = values["--fixture-strip-count"] {
             guard gallery, scene == .mediaStrip, let count = Int(number), (7...54).contains(count)
             else { throw Failure.invalidLaunch }
@@ -186,7 +274,21 @@ struct FixtureConfiguration {
         } else { stripCount = nil }
         largeContent = flags.contains("--fixture-large-content")
         legacyMedia = flags.contains("--fixture-legacy-media")
-        if legacyMedia && scene != .capture { throw Failure.invalidLaunch }
+        if legacyMedia && scene != .capture && scene != .captureMenu { throw Failure.invalidLaunch }
+        historyFull = flags.contains("--fixture-history-full")
+        setupSkipped = flags.contains("--fixture-setup-skipped")
+        menuAlerts = flags.contains("--fixture-menu-alerts")
+        if menuAlerts && (!gallery || scene != .menu) { throw Failure.invalidLaunch }
+        followsSystem = flags.contains("--fixture-system-theme")
+        listOnly = flags.contains("--fixture-list-only")
+        wrapFilters = flags.contains("--fixture-wrap-filters")
+        emptySearch = flags.contains("--fixture-no-match")
+        wildcardSearch = flags.contains("--fixture-wildcard")
+        recipeOptions = flags.contains("--fixture-recipe-options")
+        if (historyFull || setupSkipped) && ![.menu, .history, .capture].contains(scene) { throw Failure.invalidLaunch }
+        if (listOnly || wrapFilters) && scene != .peek { throw Failure.invalidLaunch }
+        if (emptySearch || wildcardSearch) && (scene != .history || !gallery) { throw Failure.invalidLaunch }
+        if recipeOptions && scene != .transforms { throw Failure.invalidLaunch }
         if let position = values["--fixture-scroll"] {
             guard gallery, scene.section != nil, let offset = Int(position), (0...20_000).contains(offset)
             else { throw Failure.invalidLaunch }
@@ -272,7 +374,9 @@ struct FixtureConfiguration {
 
     var settings: AppSettings {
         var settings = AppSettings.default
+        if !followsSystem, let choice = CopyNestAppearance(rawValue: appearance) { settings.appAppearance = choice }
         settings.deniedBundleIDs = []
+        if scene == .captureMenu { settings.captureMediaEnabled = !after }
         if largeContent { settings.contentFont = .serif; settings.contentFontSize = 20 }
         if legacyMedia {
             settings.captureVideo = false
@@ -284,7 +388,14 @@ struct FixtureConfiguration {
         settings.previewPaneEnabled = scene == .history || scene == .resize || scene == .expiration || scene.detailedPanel ||
             (scene == .view && !after)
         if scene == .markdownPreview { settings.renderMarkdown = !after }
-        settings.peekOnClick = scene == .peek || (scene == .view && after) || spacePeek
+        settings.peekOnClick = !listOnly && (scene == .peek || (scene == .view && after) || spacePeek)
+        settings.wrapFilters = wrapFilters
+        if comparison == .manualCopy { settings.autoPasteEnabled = false }
+        if let activity = comparison?.activity {
+            settings.activitySelections.selectedActivities = activity.name == "basic" ? [] : [activity.name]
+            settings.activitySelections.filters = activity.name
+            settings.activitySelections.transforms = activity.name
+        }
         settings.pasteOnSelect = pasteOnClick
         settings.menuPasteOnSelect = pasteOnClick
         if shiftPeek { settings.shortcuts.bindings[.peek] = LocalShortcut(key: "space", modifiers: .shift) }
@@ -316,7 +427,8 @@ struct FixtureConfiguration {
     }
 
     var notices: [UserNotice] {
-        if gallery && scene == .notices {
+        if gallery && scene == .empty { return [] }
+        if gallery && (scene == .notices || menuAlerts) {
             let folder = UserNotice.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "Example screenshots")
             return after ? [folder] : [folder, .oversizedImage(limitBytes: 10_000_000)]
         }
@@ -331,6 +443,7 @@ struct FixtureConfiguration {
 /// All identities, ordering, content and relative ages are independent of insertion timing.
 @MainActor
 final class FixtureHistory {
+    nonisolated static let reviewAddress = "https://example.org/review/42"
     let store: ClipStore
     let query: HistoryQuery
     let options: FixtureConfiguration
@@ -354,12 +467,35 @@ final class FixtureHistory {
     func seed() async throws {
         guard options.scene != .empty, options.scene != .firstUse,
               options.scene.section == nil, options.scene != .about,
-              options.scene != .terminalReview, options.scene != .colorReview else { return }
+              ![.terminalReview, .colorReview, .jsonReview, .textReview, .invalidReview, .filterEditor].contains(options.scene)
+        else { return }
+        if options.scene == .editableFile {
+            let files = try FixtureOriginals()
+            originals = files
+            guard let photo = try FixtureMedia.examples(for: .proxyHistory).first else {
+                throw FixtureConfiguration.Failure.inconsistentSeed
+            }
+            let document = try files.document(markdown: options.comparison != .plainFile)
+            for (index, sample) in [photo, document].enumerated() {
+                guard let ref = sample.reference else { throw FixtureConfiguration.Failure.inconsistentSeed }
+                let value = ContentRef(uti: sample.uti, storage: .inline(sample.bytes), byteSize: sample.bytes.count)
+                let item = ClipItem(contentRefs: [value], primaryType: sample.type, sourceAppName: "Finder",
+                                    capturedAt: Date().addingTimeInterval(-Double(index + 1) * 60),
+                                    byteSize: sample.bytes.count,
+                                    contentHash: sample.uti == PasteboardUTI.originalFile
+                                        ? ref.originalFingerprint(using: crypto) : ref.fingerprint(using: crypto),
+                                    encryption: EncryptionMetadata(keyID: crypto.keyID))
+                try await store.insert(item)
+                ids.append(item.id)
+            }
+            return
+        }
         if options.gallery && options.scene == .expiration {
             try await seedCountdown()
             return
         }
-        if options.gallery && ![.keyboard, .pasteSlots, .proxyHistory].contains(options.scene) {
+        if options.gallery && (![.keyboard, .pasteSlots, .proxyHistory].contains(options.scene)
+                                || options.comparison?.usesReferences == true) {
             try await seedGallery()
             return
         }

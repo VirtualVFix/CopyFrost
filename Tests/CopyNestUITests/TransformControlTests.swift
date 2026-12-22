@@ -14,20 +14,43 @@ final class TransformControlTests: XCTestCase {
         let expected: [BuiltinTransform: TransformIcon] = [
             .terminalLayout: .terminal, .trimWhitespace: .text, .stripRichText: .document,
             .straightQuotes: .text, .jsonPretty: .code, .jsonMinify: .code,
-            .base64Encode: .keyboard, .base64Decode: .keyboard, .urlDecode: .link, .colorFormat: .palette
+            .base64Encode: .keyboard, .base64Decode: .keyboard, .urlDecode: .link, .colorFormat: .palette,
+            .fence: .code, .ansi: .terminal, .prompt: .symbol("sparkles"), .context: .document,
+            .extract: .code, .cleanmd: .text, .unwrap: .symbol("list.bullet"), .hyphens: .text,
+            .bullets: .symbol("list.bullet"), .quote: .text, .linkmd: .link, .cite: .document,
+            .dedupe: .symbol("list.bullet"), .sort: .symbol("list.bullet"),
+            .csv: .symbol("tablecells"), .tablemd: .symbol("tablecells"), .cssToken: .palette,
+            .imageMd: .symbol("photo"), .fileName: .document, .duration: .symbol("clock"),
+            .timecode: .symbol("timer"), .srt: .symbol("video"),
+            .untimed: .symbol("music.note"), .cueList: .symbol("music.note")
         ]
         for builtin in BuiltinTransform.allCases {
             let icon = TransformIcon(builtin)
             XCTAssertEqual(icon, expected[builtin])
+            if case .symbol(let name) = icon {
+                XCTAssertNotNil(NSImage(systemSymbolName: name, accessibilityDescription: nil), name)
+            }
             XCTAssertEqual(NSHostingView(rootView: icon.fixedSize()).fittingSize, CGSize(width: 16, height: 16))
+        }
+    }
+
+    func testEverySettingsExampleProducesAResult() throws {
+        for builtin in BuiltinTransform.allCases {
+            let sample = TransformsSettingsPane.sample(for: builtin)
+            XCTAssertFalse(sample.isEmpty, builtin.title)
+            XCTAssertFalse(try builtin.apply(sample).isEmpty, builtin.title)
         }
     }
 
     func testTransformMethodMatchesReaderAndEditorSize() {
         for selected in [true, false] {
+            let size = CGSize(width: 108, height: 26)
+            #if DEBUG
             let method = TransformMethodPicker(code: .constant(selected))
-            let size = NSHostingView(rootView: method.fixedSize()).fittingSize
-            XCTAssertEqual(size, CGSize(width: 108, height: 26))
+            XCTAssertEqual(NSHostingView(rootView: method.fixedSize()).fittingSize, size)
+            #else
+            XCTAssertFalse(TransformEditorSession.allows(.code))
+            #endif
             for title in ["Markdown", "Editor mode"] {
                 let picker = PreviewModePicker(title: title, preview: .constant(selected))
                 XCTAssertEqual(NSHostingView(rootView: picker.fixedSize()).fittingSize, size)
@@ -58,6 +81,12 @@ final class TransformControlTests: XCTestCase {
             defer { window.contentView = nil }
             host.layoutSubtreeIfNeeded()
             let editors = fields(in: host)
+            #if !DEBUG
+            if mode == .code {
+                XCTAssertFalse(editors.contains { $0.isEditable })
+                continue
+            }
+            #endif
             let source = try XCTUnwrap(editors.first { $0.string == draft.source })
             let sample = try XCTUnwrap(editors.first { $0.string == draft.sample })
             XCTAssertTrue(source.isEditable && !source.isRichText)

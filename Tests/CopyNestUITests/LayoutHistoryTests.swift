@@ -183,6 +183,7 @@ final class LayoutHistoryTests: XCTestCase {
                                       transformOptions: [ClipTransformOption(.builtin(.trimWhitespace))])
             view.rowButtons[.edit] = true
             view.rowButtons[.transform] = true
+            view.rowButtons[.more] = true
             XCTAssertEqual(view.visibleActions, selected
                 ? [.reveal(revealed: false), .paste, .pin(pinned: true), .more]
                 : [.reveal(revealed: false), .pin(pinned: true)])

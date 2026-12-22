@@ -1,47 +1,38 @@
 # Current design vs. updated design
 
-[Compare the Swift design with Paper Nest](design-compare.html#diff/dark/swift/history) · [Earlier Paper Nest](design-compare.html#diff/dark/paper/setup-4) · [Feature map](design-compare.html#diff/dark/swift/history/1/1/audit) · [Live proposal](activities.html) · [Native comparison](compare.html)
+[Compare the designs](design-compare.html) · [Latest corrections](design-refresh.md) · [Earlier review](design-changes.html) · [Interactive proposal](activities.html?appearance=dark&app=dark#history) · [Native comparison](compare.html)
 
-This is a design review using synthetic data. The older [native comparison](compare.html) is still available separately. Its Swift desktop evidence predates the proposed changes.
+This page compares **designs**. The [native comparison](compare.html) is a separate, earlier record of the Swift app. No native build is implied by a new screenshot here.
 
-## How to compare
+## Review a change
 
-- Choose **Swift design** for the approved reference or **Earlier Paper Nest** for the previous proposal. The right side always shows the updated design. When a screen has no direct predecessor, the left side is labeled Related earlier view.
-- Choose Light or Dark for both sides. Search for a feature, filter by section or type of change, or open Feature map. The two numbers in the sidebar indicate the number of views on each side.
-- In Settings, use the numbered parts on the left and named tabs on the right. [View settings](design-compare.html#diff/light/swift/settings-view) has four earlier parts and six updated destinations, including the direct History layout menu. [Capture](design-compare.html#diff/light/swift/settings-capture) and [Security](design-compare.html#diff/light/swift/settings-security) each have four earlier parts and five destinations.
-- Click an image to enlarge it. Use Actual size for details, the arrow keys to swap sides, or Slider to move the dividing line. Use the sidebar button for more space. The address identifies the row, theme, selected views and comparison mode.
-- The images are snapshots. Use **Open updated view** for working controls, **Open retained example** for a particular state, or **Matching example** to inspect the existing sample with the same record or alert.
+- Start in **Swift design** to inspect the approved reference against the proposal. [Row menu](design-compare.html#diff/dark/swift/actions), [Item details](design-compare.html#diff/dark/swift/details), [Status menu](design-compare.html#diff/dark/swift/menu), [Chosen buttons with masking](design-compare.html#diff/dark/swift/mask-buttons), [Quick strip](design-compare.html#diff/dark/swift/strip), [Color](design-compare.html#diff/dark/swift/color) and [Replace stored item](design-compare.html#diff/dark/swift/replace-item) have direct comparisons.
+- Check [the image proxy](design-compare.html#diff/dark/swift/proxy-history), [details](design-compare.html#diff/dark/swift/proxy-details), [strip](design-compare.html#diff/dark/swift/proxy-strip), [an archive in the Bin](design-compare.html#diff/dark/swift/proxy-tracking), [a deleted image](design-compare.html#diff/dark/swift/proxy-deleted) or [an unavailable archive](design-compare.html#diff/dark/swift/proxy-missing). Each pair keeps the same subject and file status. The strip and menu use the same set of four files.
+- Choose a part in either pane of [View](design-compare.html#diff/dark/swift/settings-view), [Capture](design-compare.html#diff/dark/swift/settings-capture), [Security](design-compare.html#diff/dark/swift/settings-security) or another long section. Both sides advance to the corresponding topic together. Use **Earlier Paper Nest** or the [live Settings](activities.html#view-layout) for additional tabs without a direct Swift equivalent.
+- Choose **Earlier Paper Nest** to inspect the prior proposal. [Custom expiration](design-compare.html#diff/dark/paper/earlier-custom-time) pairs the two custom forms. [Set expiration](design-compare.html#diff/dark/swift/ttl) pairs the two preset menus. Use the language control on [a setup step](design-compare.html#diff/dark/paper/setup-0/1/1/pair/ja) to change the updated wizard language.
+- Select **Cleanup & wildcards** for the [full-store warning](design-compare.html#diff/dark/swift/added-history-full), [selection](design-compare.html#diff/dark/swift/added-cleanup), [confirmation](design-compare.html#diff/dark/swift/added-cleanup-confirm) or [History pattern search](design-compare.html#diff/dark/swift/added-filter-wildcards) or [Settings pattern search](design-compare.html#diff/dark/swift/added-settings-wildcards). New views have just the updated pane. A retired view has just the original pane. The slider is available only for pairs.
+- Click a screenshot to enlarge it, or use its link to try the example where available. The [feature map](design-compare.html#diff/dark/swift/history/1/1/audit) lists the destinations and decisions. Use **/** to search, the arrow keys to browse, **T** to cycle appearances, **M** for the map, **S** for the slider and **?** for shortcuts. The address retains the selection, appearance, part and mode.
 
-## Wizard languages
+## Appearance
 
-Choose **Wizard languages** in the sidebar. On each of the seven setup steps, change the language above the updated screenshot. The earlier capture stays in its original language. Open the updated view to interact with that localized step. Try [German](design-compare.html#diff/light/paper/setup-4/1/1/pair/de), [Japanese](design-compare.html#diff/dark/paper/setup-1/1/1/pair/ja), [Simplified Chinese](design-compare.html#diff/light/paper/setup-5/1/1/pair/zh-Hans) or [Russian](design-compare.html#diff/dark/paper/setup-2/1/1/pair/ru). English is the default.
+**Dark** is the initial comparison appearance. It uses the original Swift dark colors in the updated app. **Light** uses the shared Paper Nest light palette. **System** follows changes to the desktop appearance, using the new dark colors on a dark desktop and the same light colors on a light desktop. The archived design keeps its original Light and Dark screenshots.
 
-## Coverage
+[App colors](design-compare.html#diff/dark/colors/layout-side) deliberately compares the **same screen** under two settings. The left pane uses System. The right uses the matching fixed Light or Dark choice. Select Dark or Light to simulate that macOS appearance, or System to follow this desktop. The four light views with an appearance selector can have different selected labels. The light colors still agree.
 
-| Inventory | What is included |
+## What is covered
+
+| Collection | Coverage |
 | --- | --- |
-| Approved Swift design | All 178 example IDs. The 79 entries in the desktop comparison contribute 97 original design views in each appearance, including all 18 Settings continuations. The remaining examples use captures of the live gallery. |
-| Updated Paper Nest | 126 proposal screens per appearance, plus 63 prepared main-interface states for direct comparisons. There are 46 additional comparison rows for updated screens without a dedicated Swift row. |
-| Where to find a feature | 108 Swift rows open on a main-layout design. Another 65 start with a matching example. The last five show Debug-only telemetry states. These links preserve access to specific scenarios, including failure and migration cases, without implying they are all implemented in a release build. |
-| Previous Paper Nest | All 113 earlier screens are accounted for. There are 111 corresponding screens, 15 additions and two retired named-preset forms. Repeated screenshots are labeled Same view. |
-| Themes | All comparisons have a Light and Dark version. The native reference, earlier proposal and new design sometimes use different sample contents and window dimensions. |
+| Swift design | 178 original tasks. 197 paired views include the extra Settings and unresolved-alert states. The 79 entries in the native comparison supply 97 original design images per appearance. The other 100 use the Swift gallery. |
+| Updated side of Swift design | 96 live routes use the reference record set and selection. 55 use the existing examples, including five Debug-only telemetry views and two code-error examples. The remaining 27 match the corresponding Settings, setup, menu or contextual view. There are also 58 stand-alone additions. |
+| Earlier Paper Nest | All 113 earlier screens are accounted for. There are 111 pairs, 28 new views and two retired named-preset forms. The extra custom-expiration form is paired separately. The current gallery contains 138 screens per appearance. |
+| App colors | 24 paired examples, including both storage warnings, result selection and deletion review. |
+| Wizard | Seven steps in eight languages. These revisions leave the translated wizard in place. The other new labels remain English. |
 
-## Intentional changes and recovered controls
+In Swift design, **Updated** and **Moved** describe the destination. **In examples** identifies a retained demonstration of the original behavior. **Debug only** marks telemetry and the custom code tools. Preserving an example does not establish that it ships. A task may have different window sizes or control placement on the two sides. Additional functionality does not justify pairing a different record or task.
 
-| Area | How to check it |
-| --- | --- |
-| Keyboard access | The inventory exposed a lost link to numbered paste settings. Select **⌘1–9** in the [History footer](activities.html#layout-side). It opens Keyboard settings. History keeps visible arrows, Return, pin and the appropriate delivery hints. |
-| Item actions | [List only](activities.html#layout-list) keeps an icon-only menu. The duplicate footer action is gone. **… More** appears only inside a [Space peek](activities.html#layout-peek). |
-| Menu | The status menu and Window menu intentionally omit Logs. Open [Settings → Logs](activities.html#logs). The control comparison found the shortcut in 23 earlier status-menu states and in one Window menu. |
-| Saved selections | The [filter preset dialog](design-compare.html#diff/light/paper/preset-filters) and [transform preset dialog](design-compare.html#diff/light/paper/preset-transforms) were removed. The independent Custom lists keep pin order. Individual filters and transforms can still be authored and tested. |
-| Layout | [Side preview](activities.html#layout-side), [List only](activities.html#layout-list) and [Space peek](activities.html#layout-peek) resize from any edge or corner. [Quick strip](activities.html#strip-narrow) resizes horizontally and its height follows the occupied rows. Edits return to the opening layout. |
-| Permissions | In [Permissions](activities.html#permissions), Request and Review are separate. A watched Desktop folder with missing authorization has a Grant Access action. |
-| First use | [Saving clipboard history](activities.html#setup-4) is off by default. Delivery is in Capture. Privacy controls the independent [lock with macOS](activities.html#setup-locked), secret expiration, verification and recording policy. |
+## Verification and files
 
-## Verification boundaries
+Keep `design-frames/` beside `design-compare.html`. The 17 local packs contain 1,674 distinct WebP display images. The comparison loads them on demand, works offline and stores no user preferences. The [earlier change list](design-changes.html) retains its dated 61 entries and 44 original review pictures. Its **Compare** links lead to the current page. **As reviewed** is historical.
 
-The feature check compares distinct rendered control bindings, including the action and target, in each approved Swift example and its matching embedded Paper Nest example. It counts an identical repeated action once per example. Scrollable controls remain in the inventory. This detects missing shortcuts and targets. It cannot certify native behavior, execution of custom code, permissions or pixel identity. A dedicated interaction check is still needed for each implemented Swift flow.
-
-The comparison page loads lossless WebP display copies from the adjacent `design-frames` folder. Keep the folder beside `design-compare.html` when copying the review. The page loads only local files and uses no persistent storage. The existing native comparison and this design comparison have independent routes.
-
-Run `python3 -I -B docs/ui/verify-comparison.py` to validate the catalogs, referenced screens, image hashes, gallery links and missing-control checks. The [implementation notes](activity-design.md) record the scope and the remaining native checks.
+Run `python3 -I -B docs/ui/verify-comparison.py` to validate the catalogs, the ordered counterpart of each Swift case, key proxy and selection states, theme choices, wizard terms, English-only additions, local image digests, gallery links and references. With the earlier capture folder available, `--evidence` also verifies the sanitized desktop originals and their manifest. These checks complement the separate headless WebKit interaction and layout measurements. They cannot certify pixel identity, native app behavior, accessibility or safe database operations. See [the implementation notes](activity-design.md).

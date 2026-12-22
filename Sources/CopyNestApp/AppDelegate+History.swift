@@ -9,24 +9,13 @@ import SwiftUI
 import CopyNestCore
 import CopyNestUI
 
-import os
-
-/// Invalidated synchronously when the user changes selection, dismisses a surface, masks or locks.
-final class ContentLifetime: Sendable {
-    private let epoch = OSAllocatedUnfairLock<UInt64>(initialState: 0)
-    func invalidate() { epoch.withLock { $0 &+= 1 } }
-    func ticket() -> @Sendable () -> Bool {
-        let captured = epoch.withLock { $0 }
-        return { [epoch] in epoch.withLock { $0 == captured } }
-    }
-}
-
 extension AppDelegate {
-    func endContentPresentation() {
+    func endContentPresentation(preservingEditor: Bool = false) {
+        cancelHistoryExport()
         selectionValidity.invalidate()
         activePresentation?.cancel()
         activePresentation = nil
-        previewController.dismiss()
+        if !preservingEditor { previewController.dismiss() }
         transformReview?.finish(.cancel)
         transformReview = nil
         if let sheet = activeSheet {
@@ -45,6 +34,23 @@ extension AppDelegate {
     }
 
     func wirePanel(_ vm: HistoryPanelViewModel) {
+        vm.historyFull = historyFull
+        vm.showSetupReminder = settings.setupState == .skipped && !setupLater
+        vm.onRequestExport = { [weak self] row in self?.presentHistoryExport(row) }
+        vm.onFileTransform = { [weak self] row, transform in self?.reviewFileTransform(row, transform: transform) }
+        vm.onActivityMedia = { [weak self] row, action in self?.reviewActivityMedia(row, action: action) }
+        vm.onOpenSetup = { [weak self] in self?.openSetup() }
+        vm.onDeferSetup = { [weak self] in self?.deferSetup() }
+        vm.onManageFilters = { [weak self] in self?.openSettings(to: .filters) }
+        vm.onStripSettings = { [weak self] in
+            self?.openSettings(to: .view)
+            Task { @MainActor in
+                await Task.yield()
+                SettingsView.reveal("view.rows")
+            }
+        }
+        vm.onManageTransforms = { [weak self] in self?.openSettings(to: .transforms) }
+        vm.onOpenCleanup = { [weak self] in self?.openHistoryCleanup() }
         vm.onProtectRow = { [weak self] id, revision in self?.moveToSecure(rowID: id, revision: revision) }
         vm.onMoveRow = { [weak self] from, to, ids in
             self?.moveItem(from: from, to: to, ids: ids, menu: false)
@@ -92,6 +98,7 @@ extension AppDelegate {
             }
         selectionObserver = vm.$selectedID.removeDuplicates().dropFirst().sink { [weak self] _ in
             self?.selectionValidity.invalidate()
+            self?.cancelHistoryExport()
             if self?.activeSheet != nil { self?.endContentPresentation() }
         }
         #if DEBUG
@@ -122,6 +129,7 @@ extension AppDelegate {
         }
         menuBar?.onPopoverWillShow = { [weak self] in
             guard let self else { return }
+            cancelHistoryExport()
             menuValidity.invalidate()
             panelVM?.menuDidShow()
             attemptStartRecordingDetector()
@@ -154,7 +162,8 @@ extension AppDelegate {
     private func menuAction(_ action: MenuBarController.ClipAction) {
         guard !popoverIsLocked, let menuBar, menuBar.isPopoverShown else { return }
         let id = action.clipID
-        guard isVisibleInMenu(id), let revision = menuFeed[id] else { return }
+        guard isVisibleInMenu(id), let revision = menuFeed[id],
+              menuBar.selectClip(id, revision: revision) else { return }
         if menuSelection != id {
             menuValidity.invalidate()
             menuActionTask?.cancel()
@@ -181,6 +190,9 @@ extension AppDelegate {
             guard expected == revision, !hidden, !recording.isMasked(settings),
                   transformConfig.availableTransforms().contains(where: { $0.id == choice }) else { return }
             pasteClip(id: id, transform: choice)
+        case .saveToFile:
+            guard !recording.isMasked(settings) else { return }
+            exportFromMenu(id, revision: revision)
         case .editItem:
             guard !hidden, !recording.isMasked(settings) else { return }
             openPanel(mode: .full)

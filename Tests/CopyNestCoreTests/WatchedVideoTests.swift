@@ -51,11 +51,11 @@ final class WatchedVideoTests: ClipStoreTestCase {
         XCTAssertEqual(captures.commits, 2)
         XCTAssertEqual(rows.count, 2)
         let row = try XCTUnwrap(rows.first { $0.primaryType == .video })
-        XCTAssertTrue(row.hasFileURL && row.isAvailable && !row.isProxy)
+        XCTAssertTrue(rows.allSatisfy { $0.isProxy && $0.isAvailable && !$0.hasFileURL })
         XCTAssertTrue(row.fileName == nil && row.preview.isEmpty && !row.hasPlainText)
         let revision = try XCTUnwrap(row.revision)
         let media = try await query.mediaPreview(for: row.id, revision: revision)
-        guard case .original(let reference) = media else { return XCTFail("Missing ordinary video reference") }
+        guard case .proxy(let reference) = media else { return XCTFail("Missing video proxy") }
         XCTAssertEqual(reference.revision, try FileResolver.inspect(movie).0)
         try Data(count: 24).write(to: movie, options: .atomic)
         let stale = try await query.mediaPreview(for: row.id, revision: revision)
@@ -87,7 +87,7 @@ final class WatchedVideoTests: ClipStoreTestCase {
         let directory = try makeSyntheticDirectory()
         var settings = shared
         settings.maxImageBytes = 4
-        settings.proxyPolicy = ProxyPolicy(thresholdBytes: 16)
+        settings.proxyPolicy = ProxyPolicy(thresholdBytes: 16, mediaTypes: [])
         let coordinator = CaptureCoordinator(settings: settings, store: store, classifier: Classifier(), crypto: crypto)
         let watcher = ScreenshotWatcher(
             coordinator: coordinator, settings: settings, directURL: directory, folder: folder,
@@ -214,7 +214,7 @@ final class WatchedVideoTests: ClipStoreTestCase {
         let first = try XCTUnwrap(initial.first)
         let revision = try XCTUnwrap(first.revision)
         let preview = try await query.mediaPreview(for: first.id, revision: revision)
-        guard case .original(let reference) = preview else { return XCTFail("Missing final movie") }
+        guard case .proxy(let reference) = preview else { return XCTFail("Missing final movie proxy") }
         XCTAssertEqual(reference.revision, try FileResolver.inspect(movie).0)
         await watcher.pumpForTesting(folderID: folder.id)
         let repeated = try await query.recent()

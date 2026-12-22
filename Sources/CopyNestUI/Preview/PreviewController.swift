@@ -117,6 +117,9 @@ public final class PreviewController: ObservableObject {
     private weak var vm: HistoryPanelViewModel?
     private(set) var operation: Task<Void, Never>?
     private var moreButtonOwner: UUID?
+    private var returnToStrip = false
+    private var openedTemporaryPeek = false
+    private var pendingViewSettings: AppSettings?
 
     public init() {}
 
@@ -158,6 +161,23 @@ public final class PreviewController: ObservableObject {
     func bind(to model: HistoryPanelViewModel) {
         if vm !== model { dismiss() }
         vm = model
+    }
+
+    /// An independent Settings or What's New window may change the library while
+    /// the editor is open. Keep the edit surface stable, applying protection now.
+    public func applyPanelSettings(_ value: AppSettings, to panel: HistoryPanelViewModel) {
+        guard vm === panel, isEditing else { panel.settings = value; return }
+        var live = value
+        live.activitySelections.filters = panel.settings.activitySelections.filters
+        live.activitySelections.customFilters = panel.settings.activitySelections.customFilters
+        live.customHistoryFilters = panel.settings.customHistoryFilters
+        live.allowMultipleFilterMatches = panel.settings.allowMultipleFilterMatches
+        live.previewPaneEnabled = panel.settings.previewPaneEnabled
+        live.quickStripMode = panel.settings.quickStripMode
+        live.pasteOnSelect = panel.settings.pasteOnSelect
+        live.peekOnClick = panel.settings.peekOnClick
+        pendingViewSettings = live == value ? nil : value
+        panel.settings = live
     }
 
     func reconcile() {
@@ -203,7 +223,9 @@ public final class PreviewController: ObservableObject {
             guard !row.isProxy, row.hasPlainText, !row.hasFileURL, saveText != nil,
                   row.primaryType != .image || loadAttachedText != nil else { return }
         }
-        if vm.displayMode == .strip { vm.expandToFull() }
+        returnToStrip = vm.displayMode == .strip
+        openedTemporaryPeek = !vm.settings.previewPaneEnabled && vm.peekedID != id
+        if returnToStrip { vm.expandToFull() }
         vm.showDetails(rowID: id)
         moreButtonOwner = nil
         editing = target
@@ -310,6 +332,13 @@ public final class PreviewController: ObservableObject {
         isSaving = false
         issue = nil
         confirmDiscard = false
+        let pending = pendingViewSettings
+        pendingViewSettings = nil
+        defer { returnToStrip = false; openedTemporaryPeek = false }
+        guard let vm else { return }
+        if openedTemporaryPeek { vm.closePeek() }
+        if returnToStrip, !vm.isLocked, !vm.isPanelHidden { vm.displayMode = .strip }
+        if let pending { vm.settings = pending }
     }
 }
 #endif

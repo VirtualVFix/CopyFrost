@@ -63,6 +63,29 @@ struct HistoryLimitSection: View {
     }
 }
 
+struct CaptureMediaSwitch: View {
+    @Binding var settings: AppSettings
+
+    private var hasSources: Bool {
+        settings.captureClipboardMedia || settings.captureAudio || settings.watchMediaFolders
+    }
+
+    var master: Binding<Bool> {
+        Binding(get: { hasSources && settings.captureMediaEnabled }, set: { enabled in
+            guard hasSources else { return }
+            settings.captureMediaEnabled = enabled
+        })
+    }
+
+    var body: some View {
+        SettingsSwitch("Capture media", note: hasSources
+                       ? "Turn the selected sources on or off together. Your choices are kept."
+                       : "Choose a media source below to use this switch.", isOn: master)
+            .disabled(!hasSources)
+            .accessibilityIdentifier("capture.media")
+    }
+}
+
 struct ProxyCaptureSection: View {
     @Binding var settings: AppSettings
     @State private var selectingTypes = false
@@ -121,7 +144,7 @@ struct ProxyCaptureSection: View {
                     }
                 }
             }
-            SettingsRow("Media of any size", note: "Images, video and audio can use proxies even below the size limit.") {
+            SettingsRow("Media of any size", note: "Use proxies for images, videos and audio with a verified original file, even below the size limit.") {
                 Picker("Media of any size", selection: rule) {
                     ForEach(Rule.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                 }

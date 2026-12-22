@@ -4329,24 +4329,37 @@ html:has(#swift-review.active) {scrollbar-gutter:stable}
     <div class="eyebrow">CopyNest · macOS 15 Sequoia · Dark</div>
     <h1>UI Design Gallery</h1>
     <p>
-      High-fidelity mockups for every surface. Each page shows 3 variants per
-      key block with a recommended pick. Implementation notes live in
-      <a href="ui-tech-spec.md">ui-tech-spec.md</a>.
+      <a href="design-refresh.md">Latest corrections and cleanup notes</a>
+      · <a id="cr-home-changes" href="design-changes.html">Earlier change list</a>
+      · Review the original and proposed screens, then open the
+      <a href="ui-tech-spec.md">Swift design notes</a>.
     </p>
   </header>
 
   <section class="cards rise" style="animation-delay:.05s">
+    <a class="card-link" id="cr-home-copyfrost" href="copyfrost.html" style="grid-column:1/-1;background:linear-gradient(105deg,#0b203bec,#10274194 65%,#10274120),url('copyfrost/folded-tail-dark.png') right center/cover;border-color:#70ceff75">
+      <img class="ci" src="copyfrost/ice-fold-dark.png" alt="">
+      <h3 style="color:white">CopyFrost · Ice Fox</h3>
+      <p style="color:#e2f4ff;max-width:70%">Compare four Ice Fox icons and three subtle backgrounds in History and About. Replay Fox, Paws and Clipboard animations.</p>
+      <span class="st planned" style="color:#bdedff">System · Light · Dark</span>
+    </a>
     <a class="card-link" id="cr-home-activities" href="activities.html" style="grid-column:1/-1;border-color:rgba(37,148,255,.6);background:linear-gradient(112deg,rgba(48,151,255,.2),rgba(116,109,245,.08))">
       <div class="ci" style="background:linear-gradient(155deg,#59afff,#3649d8)"><svg class="icon-lg"><use href="#i-sliders"/></svg></div>
       <h3>Paper Nest · Setup and activity sets</h3>
-      <p>Try setup in eight languages, explore filter and transform examples and resize History or Quick strip. Test Space peek, Paste on click and keyboard navigation.</p>
-      <span class="st planned">Design for review · 21 Dec 2026</span>
+      <p>Try the seven-step guide, Activity sets, History and Quick strip. In View options, choose one line or wrap filters. Switch on Debug preview to review code editors.</p>
+      <span class="st planned">Design for review · 22 Dec 2026</span>
     </a>
     <a class="card-link" id="cr-home-design-compare" href="design-compare.html" style="grid-column:1/-1;border-color:rgba(40,183,165,.55);background:linear-gradient(112deg,rgba(26,179,156,.17),rgba(70,132,219,.07))">
       <div class="ci" style="background:linear-gradient(155deg,#2cbaa5,#146b88)"><svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M12 4v16M5.5 9h3m-3 3h3m7-3h3m-3 3h3"/></svg></div>
       <h3>Current design vs. updated design</h3>
-      <p>Compare the Swift design or earlier Paper Nest with the updated mockups. Search the feature map, view full Settings sections and open either interactive design.</p>
-      <span class="st planned">178 Swift examples · 126 updated screens · Light and Dark</span>
+      <p>Compare the same item, menu or Settings section on both sides. New screens open on their own. Choose App colors to check 24 screens side by side.</p>
+      <span class="st planned">178 Swift examples · 138 updated screens · Dark, Light and System</span>
+    </a>
+    <a class="card-link" id="cr-home-cleanup" href="activities.html#history-full" style="grid-column:1/-1;border-color:rgba(196,134,41,.52);background:linear-gradient(112deg,rgba(235,162,43,.13),rgba(176,110,52,.035))">
+      <div class="ci" style="background:linear-gradient(155deg,#e9a932,#b56217)"><svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.65 3.58 3 8 3s8-1.35 8-3v-13M4 12c0 1.65 3.58 3 8 3s8-1.35 8-3"/></svg></div>
+      <h3>History cleanup &amp; wildcard search</h3>
+      <p>Start with a full database. Filter by age, type, app, text or file name, check the selected records and try the confirmation with sample data.</p>
+      <span class="st planned">Interactive design · 11 examples</span>
     </a>
     <a class="card-link" href="#swift-review/all" style="grid-column:1/-1;border-color:rgba(58,155,255,.55);background:linear-gradient(112deg,rgba(10,132,255,.16),rgba(99,70,200,.08))">
       <div class="ci" style="background:linear-gradient(155deg,#3a9bff,#0076ec)"><svg class="icon-lg"><use href="#i-clipboard"/></svg></div>
@@ -11094,8 +11107,11 @@ document.addEventListener("DOMContentLoaded", function () {
   }
   function updateComparisonLinks(){
     document.getElementById('cr-home-compare').href='compare.html#compare/'+theme+'-history-before';
-    document.getElementById('cr-home-activities').href='activities.html?appearance='+theme+'#setup';
+    const preview='activities.html?appearance='+theme+'&app='+theme;
+    document.getElementById('cr-home-activities').href=preview+'#setup';
+    document.getElementById('cr-home-cleanup').href=preview+'#history-full';
     document.getElementById('cr-home-design-compare').href='design-compare.html#diff/'+theme+'/swift/history';
+    document.getElementById('cr-home-changes').href='design-changes.html?appearance='+theme;
     get('compare-link').href=comparisonLink(activeExample);
     if(viewer){
       const link=get('viewer-compare');

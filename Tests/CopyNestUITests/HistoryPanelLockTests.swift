@@ -492,9 +492,15 @@ final class HistoryPanelLockTests: XCTestCase {
         let vm = HistoryPanelViewModel(query: query, settings: .default, now: { self.base },
                                        onPaste: { id, _, _ in pasted.append(id) },
                                        onPin: { pinned.append($0) }, onDelete: { deleted.append($0) })
+        let panel = HistoryPanelView(viewModel: vm)
+        await vm.reload()
+        let original = panel.historyRow(try XCTUnwrap(vm.rows.first))
+        original.onPasteRow()
+        XCTAssertEqual(pasted, [id])
+        pasted.removeAll()
+
         vm.isMaskedForRecording = true
         guard await reachedTestGate({ vm.rows.count == 1 }) else { return }
-        let panel = HistoryPanelView(viewModel: vm)
         let retained = panel.historyRow(try XCTUnwrap(vm.rows.first))
         try await store.setPinned(true, id: id, now: base)
         await vm.reload()
@@ -508,14 +514,40 @@ final class HistoryPanelLockTests: XCTestCase {
         current.onPasteRow()
         XCTAssertEqual(pinned, [id])
         XCTAssertEqual(deleted, [id])
-        XCTAssertEqual(pasted, [id])
+        XCTAssertTrue(pasted.isEmpty)
+
+        vm.settings.pasteOnSelect = true
+        let covered = panel.historyRow(try XCTUnwrap(vm.rows.first))
+        covered.onSelectRow()
+        XCTAssertTrue(pasted.isEmpty)
+        covered.onToggleReveal()
+        await vm.revealTask?.value
+        XCTAssertTrue(vm.isRevealed(id))
+        let revealed = panel.historyRow(try XCTUnwrap(vm.rows.first))
+        XCTAssertFalse(revealed.pasteEnabled)
+        revealed.onSelectRow()
+        revealed.onPasteRow()
+        XCTAssertTrue(pasted.isEmpty)
+
         vm.isMaskedForRecording = false
         guard await reachedTestGate({ vm.rows.count == 1 }) else { return }
+        original.onPasteRow()
         current.onPinRow()
         current.onDeleteRow()
         current.onPasteRow()
+        revealed.onSelectRow()
+        revealed.onPasteRow()
         XCTAssertEqual(pinned, [id])
         XCTAssertEqual(deleted, [id])
+        XCTAssertTrue(pasted.isEmpty)
+
+        let live = panel.historyRow(try XCTUnwrap(vm.rows.first))
+        live.onSelectRow()
+        XCTAssertEqual(pasted, [id])
+        vm.isMaskedForRecording = true
+        guard await reachedTestGate({ vm.rows.count == 1 }) else { return }
+        live.onSelectRow()
+        live.onPasteRow()
         XCTAssertEqual(pasted, [id])
     }
 

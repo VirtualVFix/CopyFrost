@@ -106,7 +106,67 @@ EXTENDED = DEFAULT + (
 )
 
 
-def identifiers(extended):
+PAPER_NEST = (
+    "PaperNestNativeTests/testOneRowStripMenuKeepsRowsIconsAndDeliveryChoicesTogether",
+    "PaperNestNativeTests/testLinkExpirationReviewsTwoWeeksAndAppliesOnlyToTheSelectedItem",
+    "PaperNestCleanupTests/testDateRangeCombinesTypesAndResetRestoresTheSafeSelection",
+    "PaperNestCleanupTests/testFilterReviewCancelAndDeleteExactSelection",
+    "PaperNestCleanupTests/testLightCleanupSelectionAndReview",
+    "PaperNestCleanupTests/testSelectAllRedactsProtectedItemsAndCancelPreservesHistory",
+    "PaperNestCleanupTests/testDarkCleanupProtectedAndEmptyResults",
+    "PaperNestExportTests/testTextSelectsMarkdownAndCancelsWithoutWriting",
+    "PaperNestExportTests/testProtectedDenialThenCancelAtUnprotectedCopyWarning",
+    "PaperNestExportTests/testProtectedWarningInDarkAppearanceNeverWritesTheUnprotectedFile",
+    "PaperNestGuideTests/testSetupLight",
+    "PaperNestGuideTests/testSetupDark",
+    "PaperNestGuideTests/testCompactSetupLight",
+    "PaperNestGuideTests/testCompactSetupDark",
+    "PaperNestGuideTests/testSkipKeepsBasicAndSavingOffUntilResumedSetupIsApplied",
+    "PaperNestGuideTests/testSkippedRelaunchWithoutDraftAppliesExistingCodeListsAndConsent",
+    "PaperNestGuideTests/testRejectedSetupKeepsDraftForEditingAndRetry",
+    "PaperNestGuideTests/testRejectedTourKeepsPreviewAndAllowsANewSelection",
+    "PaperNestGuideTests/testClickPasteAndSpacePeekStayExclusiveThroughFinish",
+    "PaperNestGuideTests/testTourLight",
+    "PaperNestGuideTests/testTourDark",
+    "PaperNestNativeTests/testMenuPinKeepsAmberColumnAndShortcutWhenMovingInAndOutOfPinnedFirst",
+    "PaperNestNativeTests/testSettingsSearchRevealsActualViewAndRecipeControls",
+    "PaperNestNativeTests/testEditingAQuickStripCardRestoresTheStripFromEitherListLayout",
+    "PaperNestNativeTests/testMaskedPreviewDeliveryRemainsDisabledAfterRevealing",
+    "PaperNestNativeTests/testHistoryLayoutOffersTallChoicesAndWrapsFiltersOnlyWhenRequested",
+    "PaperNestNativeTests/testTransformReviewsKeepOriginalAboveResultAndConfirmReplacement",
+    "PaperNestNativeTests/testItemDetailsShowsSaveForTextAudioAndAnAvailableImageProxy",
+    "PaperNestNativeTests/testActivityMenuCanSwitchBackWithoutInventingACustomList",
+    "PaperNestNativeTests/testFourRowsSelectTheLastDataCardWithoutGivingItANumber",
+    "PaperNestNativeTests/testMaskedStatusMenuDisablesPasteAndKeepsSetupAndUpdates",
+    "PaperNestNativeTests/testStatusMenuOpensCleanupWithoutDiscardingTheSelection",
+    "PaperNestNativeTests/testMaskedFullMenuKeepsCleanupDisabled",
+    "PaperNestNativeTests/testFinishSetupFromMenuOpensTheActualGuideAndCanClose",
+    "PaperNestNativeTests/testListOnlySpaceAndClickablePeekShareExpansionWithoutSendingTheRow",
+    "PaperNestNativeTests/testArrowNavigationTransfersInlinePeekAndReboundSpaceKeepsItsLabel",
+    "PaperNestNativeTests/testStripWrapUsesFixedCardPitchAndKeepsLayoutChoices",
+    "PaperNestNativeTests/testTwoRowStripShowsPartialThirdRowAndScrollCueUntilAllCardsFit",
+    "PaperNestNativeTests/testStripPeekUsesAssignedKeyAndCollapsesWithoutLeavingTheStrip",
+    "PaperNestNativeTests/testKeyboardCanRebindPeekWithoutEnablingClickToPeek",
+    "PaperNestNativeTests/testEmbeddedURLReviewsTheExactDestinationAndCancelPreservesSelection",
+    "PaperNestNativeTests/testStandaloneLinkOpensLocalReviewAndCancelKeepsTheLinkSelected",
+    "PaperNestNativeTests/testMarkdownPreviewAndRawKeepTransformAvailableWithoutEditing",
+    "PaperNestNativeTests/testEditableMarkdownFileOffersTransformWhilePhotoProxyDoesNot",
+    "PaperNestNativeTests/testRevealedManualSecretCanReviewCorrectionAndCancelWithoutMoving",
+    "PaperNestNativeTests/testConfirmedFixtureCorrectionRestoresOnlyTheRevealedManualItem",
+    "PaperNestNativeTests/testMenuMasterOpensCaptureWithAudioAndImageChoicesPreserved",
+    "PaperNestNativeTests/testPausedCaptureMenuRestoresOnlyLegacySources",
+    "PaperNestNativeTests/testAllMediaProxyDefaultIsIndependentOfLargeFilesAndCaptureMaster",
+    "PaperNestNativeTests/testDebugTransformEditorLabelsCodeAndReturnsToSteps",
+    "PaperNestNativeTests/testDebugFilterEditorLabelsCodeAndReturnsToRules",
+    "PaperNestNativeTests/testFilterExampleShowsDebugResultAndCannotSaveCode",
+)
+
+
+def identifiers(extended=False, *, paper=False):
+    if paper:
+        if extended:
+            raise ValueError("Select one test suite.")
+        return list(PAPER_NEST)
     return ["HistoryPanelSmokeTests/" + name for name in (EXTENDED if extended else DEFAULT)]
 
 
@@ -123,10 +183,10 @@ def cases(nodes, bundle=None):
         yield from cases(node.get("children", []), parent)
 
 
-def passed(summary, tests, extended=False):
+def passed(summary, tests, extended=False, *, paper=False):
     if not isinstance(summary, dict) or not isinstance(tests, dict):
         return False
-    expected = identifiers(extended)
+    expected = identifiers(extended, paper=paper)
     counts = dict(totalTestCount=len(expected), passedTests=len(expected), failedTests=0, skippedTests=0)
     if any(type(summary.get(key)) is not int or summary[key] != value for key, value in counts.items()):
         return False
@@ -146,14 +206,16 @@ def passed(summary, tests, extended=False):
 
 if __name__ == "__main__":
     args = sys.argv[1:]
-    if args == ["--list-extended"]:
-        for identifier in identifiers(True):
+    if args in (["--list-extended"], ["--list-paper"]):
+        for identifier in identifiers(args == ["--list-extended"], paper=args == ["--list-paper"]):
             print(BUNDLE + "/" + identifier)
         sys.exit(0)
-    if len(args) not in (2, 3) or (len(args) == 3 and args[2] != "--extended"):
-        sys.exit("Pass the summary, test tree and optional --extended.")
-    extended = len(args) == 3
+    if len(args) not in (2, 3) or (len(args) == 3 and args[2] not in ("--extended", "--paper")):
+        sys.exit("Pass the summary, test tree and optional --extended or --paper.")
+    extended = args[2:] == ["--extended"]
+    paper = args[2:] == ["--paper"]
     with open(args[0]) as summary, open(args[1]) as tests:
-        if not passed(json.load(summary), json.load(tests), extended):
+        if not passed(json.load(summary), json.load(tests), extended, paper=paper):
             sys.exit("Expected each selected native UI case to pass exactly once with zero failures and skips.")
-    print("Verified %d named native UI test(s), zero failures and skips." % len(identifiers(extended)))
+    print("Verified %d named native UI test(s), zero failures and skips." %
+          len(identifiers(extended, paper=paper)))

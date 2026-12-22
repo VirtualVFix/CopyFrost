@@ -26,13 +26,14 @@ final class MenuBarPopoverModelTests: XCTestCase {
         preview: String = "hello world",
         charCount: Int? = nil,
         maskHead: String? = nil,
-        maskTail: String? = nil
+        maskTail: String? = nil,
+        revision: UUID? = nil
     ) -> HistoryRow {
         HistoryRow(
             id: id, primaryType: primaryType, sourceBundleID: nil, sourceAppName: nil,
             capturedAt: base, expiresAt: nil, pinned: pinned, redacted: redacted,
             byteSize: 0, preview: preview, labels: [], charCount: charCount,
-            maskHead: maskHead, maskTail: maskTail
+            maskHead: maskHead, maskTail: maskTail, revision: revision
         )
     }
 
@@ -68,6 +69,22 @@ final class MenuBarPopoverModelTests: XCTestCase {
 
     // 1. A plain text last clip shows its preview (the popover renders content for a
     // non-secret, exactly like a row).
+    func testNavigationCommitsBeforeAsyncRefreshAndClearsPriorReveal() throws {
+        let first = makeRow(revision: UUID())
+        let second = makeRow(revision: UUID())
+        var model = MenuBarPopoverModel(recentClips: [first, second], selectedClipID: first.id,
+                                        revealedClipID: first.id, revealedText: "fixture")
+        XCTAssertFalse(model.selectClip(second.id, revision: UUID(), at: base))
+        XCTAssertEqual(model.selectedClipID, first.id)
+        XCTAssertTrue(model.selectClip(second.id, revision: try XCTUnwrap(second.revision), at: base))
+        XCTAssertEqual(model.selectedClipID, second.id)
+        XCTAssertEqual(model.shortcutTarget(index: nil)?.id, second.id)
+        XCTAssertNil(model.revealedClipID)
+        XCTAssertNil(model.revealedText)
+        XCTAssertTrue(model.selectClip(first.id, revision: try XCTUnwrap(first.revision), at: base))
+        XCTAssertEqual(model.selectedClipID, first.id)
+    }
+
     func testTextLastClipShowsPreview() {
         let model = MenuBarPopoverModel(recentClips: [makeRow(preview: "a copied note")])
         XCTAssertEqual(display(for: model), .text("a copied note"),
@@ -190,7 +207,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
             content.screenshotCaptureBinding.wrappedValue = true
 
             let enabled = MenuBarPopoverModel(paused: paused, captureEnabled: true)
-            XCTAssertEqual(enabled.captureTitle, paused ? "Resume" : "Pause")
+            XCTAssertEqual(enabled.captureTitle, paused ? "Resume capture" : "Pause")
             guard case .togglePause = enabled.captureAction else { return XCTFail("Missing pause action") }
         }
     }
@@ -209,8 +226,8 @@ final class MenuBarPopoverModelTests: XCTestCase {
         let one = height(1)
         let five = height(5)
         XCTAssertGreaterThan(five, one)
-        // The approved two-line list is 44 points per row. Extra records scroll in the same viewport.
-        XCTAssertEqual(five - one, 4 * 44, accuracy: 1)
+        // The restored two-line list uses 47 points per row. Extra records scroll in the same viewport.
+        XCTAssertEqual(five - one, 4 * 47, accuracy: 1)
         XCTAssertEqual(height(15), five, accuracy: 1)
         XCTAssertEqual(height(25), five, accuracy: 1)
         XCTAssertLessThan(height(0, notice: true) - height(0), 250)
@@ -405,8 +422,14 @@ final class MenuBarPopoverModelTests: XCTestCase {
                                                 screenshotAutoCaptureEnabled: folders, watchedFolderCount: 1)
                 let content = MenuBarPopoverContent(model: model, onAction: { _ in })
                 XCTAssertEqual(content.screenshotCaptureBinding.wrappedValue, images || folders)
-                XCTAssertEqual(model.imageSettingsSummary,
-                               "Clipboard \(images ? "on" : "off") · Folders \(folders ? "on" : "off")")
+                let expected: String
+                switch (images, folders) {
+                case (true, true): expected = "Images and videos · Watched folders"
+                case (true, false): expected = "Images and videos"
+                case (false, true): expected = "Watched folders"
+                case (false, false): expected = "Choose sources in Capture settings"
+                }
+                XCTAssertEqual(model.imageSettingsSummary, expected)
             }
         }
         let noFolders = MenuBarPopoverModel(screenshotAutoCaptureEnabled: true, watchedFolderCount: 0)
@@ -416,14 +439,14 @@ final class MenuBarPopoverModelTests: XCTestCase {
     func testLegacyMediaChoicesAreVisibleInTheMenu() {
         let video = MenuBarPopoverModel(captureClipboardImages: false, captureVideo: true)
         XCTAssertTrue(video.screenshotCaptureEnabled)
-        XCTAssertEqual(video.mediaCaptureLabel, "Save videos")
-        XCTAssertEqual(video.imageSettingsSummary, "Clipboard videos only · Folders off")
+        XCTAssertEqual(video.mediaCaptureLabel, "Capture media")
+        XCTAssertEqual(video.imageSettingsSummary, "Videos")
         let images = MenuBarPopoverModel(captureClipboardImages: true, captureVideo: false,
                                          watchFolderVideos: false, screenshotAutoCaptureEnabled: true,
                                          watchedFolderCount: 1)
-        XCTAssertEqual(images.mediaCaptureLabel, "Save images")
-        XCTAssertEqual(images.imageSettingsSummary, "Clipboard images only · Folders images only")
-        XCTAssertEqual(MenuBarPopoverModel().mediaCaptureLabel, "Save images and videos")
+        XCTAssertEqual(images.mediaCaptureLabel, "Capture media")
+        XCTAssertEqual(images.imageSettingsSummary, "Images · Watched folders (images only)")
+        XCTAssertEqual(MenuBarPopoverModel().mediaCaptureLabel, "Capture media")
     }
 
     // 17. Flipping the switch emits exactly one .toggleScreenshotCapture and nothing else: the

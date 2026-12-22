@@ -38,6 +38,8 @@ The [Swift design acceptance map](design-acceptance.md) links each approved chan
 
 ## One change
 
+Before the first implementation or test edit, check the brief for new or renamed UI and changes to existing meanings. Use [the localization workflow](localization.md) and its [interactive question and handoff](../prompts/localization.md). The manager collects one decision for the team and reports uncovered elements at close. An English-only change still needs this check.
+
 1. **Brief.** List user-visible behavior and exclusions. Identify the comparison commit/tree, ownership, dependent files, prior decisions, user holds, tests and acceptance evidence. A hold pauses the affected operation and dependents. Do not retry or delegate around it.
 2. **Red.** Write a narrowly failing assertion before the change. Establish a positive control. For an existing audit case, reproduce it on the target baseline and align it to the agreed contract. Record the exact tested snapshot and intended failure.
 3. **Green.** Implement the scoped fix. Test the same condition and affected callers. Use the existing cleanup skill if available, otherwise manually simplify the diff. Preserve meaningful comments about privacy boundaries or OS behavior. Keep the candidate frozen during tests.
@@ -55,6 +57,7 @@ The [Swift design acceptance map](design-acceptance.md) links each approved chan
 | Storage, lifetime and search | `ClipStoreInsertOrBumpTests`, `ClipStoreExpiryTests`, `HistoryQueryExpiryTests`, `SearchIndexTests`, `HistoryPanelSearchTests` and callers, large history, OCR ordering and restart |
 | Keys and migration | `KeychainItemEngineUnitTests`, `MasterKeyDataProtectionMigrationTests`, `MasterKeyCreationRaceTests`, `SecureEnclaveFallbackMatrixTests`, failure states and signed relaunch evidence |
 | Settings and UI | Affected settings, view-model and notice suites plus actual app windows in both appearances. A privacy-related label also requires checking the underlying operation. |
+| Translation and English copy | [Language acceptance checklist](localization.md), affected functional tests, explicit English and fallback tests, each requested locale and matched native evidence for changed controls and their peers. |
 | Licensing or build graph | `AcknowledgementsTests`, full Debug/Release, actual resources and dependency notices, License selected from About, effective entitlements and symbol inspection |
 
 Validate current test names with `swift test list` in the guest. Test names are starting points. Include new regression cases and dependent features. A skip needs a reason and a compensating check.

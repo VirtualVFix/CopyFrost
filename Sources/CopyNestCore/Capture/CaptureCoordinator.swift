@@ -10,13 +10,7 @@ import CryptoKit
 import os
 
 extension AppSettings {
-    var allowsWatchedVideos: Bool { screenshotAutoCaptureEnabled && watchFolderVideos }
-}
-
-extension ProxyPolicy {
-    func matchesSize(_ size: Int) -> Bool {
-        largeFilesEnabled && size >= thresholdBytes
-    }
+    var allowsWatchedVideos: Bool { captureMediaEnabled && screenshotAutoCaptureEnabled && watchFolderVideos }
 }
 
 public enum InsertOutcome: Equatable, Sendable {
@@ -164,6 +158,7 @@ public actor CaptureCoordinator {
     private let appLog: AppLogging?
     private let onSkip: SkipHandler?
     private let onFailure: FailureHandler?
+    private let onStorageFull: (@Sendable () -> Void)?
     private let ownBundleIdentifier: String?
     private let onHistoryCommit: (@Sendable () -> Void)?
     private let onCapture: CaptureHandler?
@@ -243,6 +238,7 @@ public actor CaptureCoordinator {
         appLog: AppLogging? = nil,
         onSkip: SkipHandler? = nil,
         onFailure: FailureHandler? = nil,
+        onStorageFull: (@Sendable () -> Void)? = nil,
         ownBundleIdentifier: String? = Bundle.main.bundleIdentifier,
         onHistoryCommit: (@Sendable () -> Void)? = nil,
         onCapture: CaptureHandler? = nil,
@@ -257,6 +253,7 @@ public actor CaptureCoordinator {
         self.appLog = appLog
         self.onSkip = onSkip
         self.onFailure = onFailure
+        self.onStorageFull = onStorageFull
         self.ownBundleIdentifier = ownBundleIdentifier
         self.onHistoryCommit = onHistoryCommit
         self.onCapture = onCapture
@@ -294,14 +291,14 @@ public actor CaptureCoordinator {
 
     func watchedMediaAdmission(source: String?, size: Int, isVideo: Bool, epoch: UUID) -> WatchedMediaAdmission {
         guard isCurrent(epoch) else { return .retry }
+        guard settings.captureMediaEnabled else { return .skip }
         guard !isDenied(Self.trimmedSource(source)) else {
             noteSkip(.deniedSource, [], app: nil)
             return .skip
         }
         // Keep videos on the verified file path. admitFile decides ordinary vs proxy.
         if isVideo { return settings.allowsWatchedVideos ? .reference : .skip }
-        let policy = settings.proxyPolicy
-        return policy.mediaTypes.contains(.image) || policy.matchesSize(size)
+        return settings.proxyPolicy.usesProxy(for: .image, size: size)
             ? .reference : .inline(limit: settings.imageBudget)
     }
 
@@ -364,7 +361,9 @@ public actor CaptureCoordinator {
         // change to the user's macOS clipboard permission.
         if gateClipboardImages { clearClipboardBlockIfNeeded() }
 
-        // A flat history row cannot reproduce ordered pasteboard items safely.
+        // A provider can expose a narrower type list on the board than on its item.
+        let advertised = Set(types)
+        var offered = advertised
         if let items = snapshot.itemTypes {
             for item in items {
                 if let skip = markerSkipReason(in: item) {
@@ -372,15 +371,19 @@ public actor CaptureCoordinator {
                     return .skipped
                 }
             }
-            guard items.count == 1 else {
+            guard items.count == 1, let item = items.first else {
                 noteSkip(.empty, types, app: nil)
                 return .skipped
             }
+            offered.formUnion(item)
         }
 
-        // Whether an image representation is advertised at all (type list only, no byte read).
-        // Drives both the capture-disabled gate below and the unreadable-image failure further down.
-        let hasImageType = types.contains(where: { Self.isImageUTI($0) })
+        let media = Set(offered.compactMap(PasteboardUTI.mediaType(for:)))
+        if !settings.captureMediaEnabled && !media.isEmpty {
+            noteSkip(.captureTypeDisabled, types, app: nil)
+            return .skipped
+        }
+        let hasImageType = media.contains(.image)
 
         // The user turned off clipboard image/screenshot capture. Type-only, so it belongs with
         // the no-read gates above (moved up from after the text read/classifier, fix-13 D2): a
@@ -393,10 +396,9 @@ public actor CaptureCoordinator {
             return .skipped
         }
 
-        let advertised = Set(types)
         let hasFileURL = advertised.contains(PasteboardUTI.fileURL)
-        let media = Set(types.compactMap(PasteboardUTI.mediaType(for:)))
-        if (gateClipboardImages && !settings.captureFiles && (hasFileURL || advertised.contains(PasteboardUTI.pdf)))
+        if (!hasFileURL && offered.contains(PasteboardUTI.fileURL))
+            || (gateClipboardImages && !settings.captureFiles && (hasFileURL || offered.contains(PasteboardUTI.pdf)))
             || (!settings.captureVideo && media.contains(.video))
             || (!settings.captureAudio && media.contains(.music)) {
             noteSkip(.captureTypeDisabled, types, app: nil)
@@ -423,14 +425,14 @@ public actor CaptureCoordinator {
             noteSkip(.staleRead, types, app: nil)
             return .skipped
         }
-        let forceMediaProxy = !media.isDisjoint(with: settings.proxyPolicy.mediaTypes)
+        // A media UTI alone provides no file identity. Keep eligible clipboard bytes inline.
         let binaryTypes = supported.filter(PasteboardUTI.isBinaryPayload)
         var knownSizes: [String: Int] = [:]
         for type in binaryTypes {
             knownSizes[type] = snapshot.byteCount(forType: type)
         }
         let needsPath = knownSizes.values.contains(where: settings.proxyPolicy.matchesSize)
-        if !hasFileURL && (forceMediaProxy || needsPath) {
+        if !hasFileURL && needsPath {
             noteSkip(.originalFileNeeded, types, app: nil)
             return .skipped
         }
@@ -478,7 +480,7 @@ public actor CaptureCoordinator {
                     noteSkip(.staleRead, types, app: nil)
                     return .skipped
                 }
-                let decision = admitFile(payload, types: types, forceProxy: forceMediaProxy,
+                let decision = admitFile(payload, types: types,
                                          gateClipboardImages: gateClipboardImages, watchedRevision: watchedRevision,
                                          epoch: epoch)
                 switch decision {
@@ -750,6 +752,7 @@ public actor CaptureCoordinator {
             // the pinned `types` list, not a fresh `snapshot.types()` re-read (fix-13: no content
             // read may precede a gate, and no metadata read should re-touch the live pasteboard
             // once the read phase is over).
+            if HistoryStorageFailure.isFull(error) { onStorageFull?() }
             noteFailure(.storeWriteFailed, types)
             return .retry
         }
@@ -879,11 +882,14 @@ public actor CaptureCoordinator {
     }
 
     private func admitFile(
-        _ payload: Data, types: [String], forceProxy: Bool, gateClipboardImages: Bool,
+        _ payload: Data, types: [String], gateClipboardImages: Bool,
         watchedRevision: FileRevision?, epoch: UUID
     ) -> FileAdmission {
         guard let url = FileResolver.localURL(from: payload) else { return .skip(.originalFileNeeded) }
         let primary = PasteboardUTI.fileType(for: url)
+        if !settings.captureMediaEnabled && ProxyPolicy.supportedMedia.contains(primary) {
+            return .skip(.captureTypeDisabled)
+        }
         if primary == .video {
             let watched = !gateClipboardImages && watchedRevision != nil
             let enabled = watched ? settings.allowsWatchedVideos : settings.captureVideo
@@ -903,8 +909,7 @@ public actor CaptureCoordinator {
         else { return .skip(.originalFileNeeded) }
         if let watchedRevision, watchedRevision != revision { return .retry }
 
-        let policy = settings.proxyPolicy
-        let proxy = forceProxy || policy.mediaTypes.contains(primary) || policy.matchesSize(revision.size)
+        let proxy = settings.proxyPolicy.usesProxy(for: primary, size: revision.size)
         if !proxy {
             if primary == .image && revision.size > settings.imageBudget { return .skip(.oversizedImage) }
             guard payload.count <= settings.textBudget else { return .skip(.oversizedText) }

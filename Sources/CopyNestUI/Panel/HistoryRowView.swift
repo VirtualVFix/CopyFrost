@@ -73,6 +73,46 @@ struct ClipTransformOption: Identifiable, Equatable, Sendable {
     }
 }
 
+/// A recording reveal changes the preview only. Keep the masked menu on both input paths.
+struct RecordingRowMenu: View {
+    let row: HistoryRow
+    @ObservedObject var viewModel: HistoryPanelViewModel
+
+    static func sections(for row: HistoryRow, locked: Bool) -> [[RowMenuEntry]] {
+        RowMenuModel.sections(for: row, isLocked: locked, isMasked: true).compactMap { section in
+            let entries = section.filter { entry in
+                switch entry.action {
+                case .paste, .pastePlainText, .copyWithoutPasting, .pasteWithTransform: false
+                default: true
+                }
+            }
+            return entries.isEmpty ? nil : entries
+        }
+    }
+
+    var body: some View {
+        let sections = Self.sections(for: row, locked: viewModel.isLocked)
+        ForEach(Array(sections.enumerated()), id: \.offset) { index, entries in
+            if index > 0 { Divider() }
+            ForEach(entries) { entry in
+                if entry.submenu.isEmpty {
+                    command(entry)
+                } else {
+                    Menu(entry.title) { ForEach(entry.submenu) { command($0) } }
+                }
+            }
+        }
+    }
+
+    private func command(_ entry: RowMenuEntry) -> some View {
+        let target = viewModel.actionTarget(for: row)
+        return Button(role: entry.isDestructive ? .destructive : nil) {
+            guard target.recordingMask, viewModel.permits(target), let action = entry.action else { return }
+            viewModel.performMenuAction(action, rowID: row.id)
+        } label: { Label(entry.title, systemImage: entry.systemImage) }
+    }
+}
+
 struct HistoryRowView: View {
     let row: HistoryRow
     let isSelected: Bool
@@ -116,6 +156,12 @@ struct HistoryRowView: View {
     private var surface: String { isMenu ? "menu" : "history" }
     private var canReveal: Bool { row.canRevealInRow(recording: recordingMaskEnabled) }
     private var usesFullCluster: Bool { inlineActions || showEye || isMenu }
+    var pasteEnabled: Bool { row.isAvailable && !isMasked && !recordingMaskEnabled }
+
+    private func selectRow() {
+        if isMenu && recordingMaskEnabled && (pasteOnClick || row.originalUnavailable) { return }
+        onSelectRow()
+    }
 
     var reservesDeleteSlot: Bool {
         !active && row.pinned && rowButtons[.pin] && usesFullCluster && !recordingMaskEnabled && rowButtons[.delete]
@@ -149,14 +195,14 @@ struct HistoryRowView: View {
             }
             .frame(maxWidth: .infinity, minHeight: 22, alignment: .leading)
             .contentShape(Rectangle())
-            .onTapGesture(perform: onSelectRow)
+            .onTapGesture(perform: selectRow)
             .accessibilityElement(children: .ignore)
             .accessibilityLabel(clipAccessibilityLabel(row, masked: isMasked, number: quickNumber))
             .accessibilityIdentifier("\(surface).row.\(row.shortcutDigit.map(String.init) ?? "unnumbered")")
             .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
-            .accessibilityAction { onSelectRow() }
+            .accessibilityAction { selectRow() }
             .accessibilityActions {
-                if row.isAvailable && !pasteOnClick { Button("Paste", action: onPasteRow) }
+                if pasteEnabled && !pasteOnClick { Button("Paste", action: onPasteRow) }
                 Button(row.pinned ? "Unpin" : "Pin", action: onPinRow)
                 revealCommand
                 if !showEye && canShowMetadata {
@@ -255,18 +301,18 @@ struct HistoryRowView: View {
     }
 
     private var pinButton: some View {
-        ClipActionButton(symbol: row.pinned ? "pin.fill" : "pin", title: row.pinned ? "Unpin" : "Pin",
-                         emphasized: row.pinned, action: onPinRow)
+        ClipActionButton.pin(row.pinned, action: onPinRow)
             .accessibilityIdentifier("\(surface).row.pin")
     }
 
     @ViewBuilder private var pasteButton: some View {
         if proxy != nil && (isMenu || !row.isAvailable) {
-            let hint = row.isAvailable ? "Paste" : "Locate the original before pasting."
+            let hint = recordingMaskEnabled ? "Paste unavailable while masked" :
+                (row.isAvailable ? "Paste" : "Locate the original before pasting.")
             // Keep the help target enabled even when the button cannot be pressed.
             HStack(spacing: 0) {
                 ClipActionButton(symbol: "return", title: "Paste", action: onPasteRow)
-                    .disabled(!row.isAvailable)
+                    .disabled(!pasteEnabled)
                     .accessibilityIdentifier(isMenu ? "menu.proxy.paste" : "history.proxy.paste")
                     .accessibilityHint(hint)
             }
@@ -274,6 +320,8 @@ struct HistoryRowView: View {
             .help(hint)
         } else if row.isAvailable {
             ClipActionButton(symbol: "return", title: "Paste", action: onPasteRow)
+                .disabled(!pasteEnabled)
+                .help(pasteEnabled ? "Paste" : "Paste unavailable while masked")
                 .accessibilityIdentifier("\(surface).row.paste")
         }
     }
@@ -336,7 +384,7 @@ struct HistoryRowView: View {
 
     // The menu's secondary click and masked More button remain independent of inline visibility.
     @ViewBuilder var itemCommands: some View {
-        if row.isAvailable && !pasteOnClick { Button("Paste", action: onPasteRow) }
+        if row.isAvailable && !pasteOnClick { Button("Paste", action: onPasteRow).disabled(!pasteEnabled) }
         revealCommand
         if canTransform { Menu("Transform") { transformChoices } }
         if canEdit { Button("Edit item", action: onEdit) }

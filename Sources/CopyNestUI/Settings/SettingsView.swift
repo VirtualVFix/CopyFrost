@@ -11,14 +11,14 @@ import CopyNestCore
 import KeyboardShortcuts
 
 public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
-    case general, view, capture, security, transforms, sync, keyboard, permissions, logs
+    case general, view, capture, security, activities, filters, transforms, sync, keyboard, permissions, logs
     #if DEBUG
     case telemetry
     #endif
 
     // Keep decoding saved Sync selections without exposing an unavailable section.
     public static let allCases: [SettingsSection] = {
-        var sections: [SettingsSection] = [.general, .view, .capture, .security, .transforms, .keyboard, .permissions]
+        var sections: [SettingsSection] = [.general, .view, .capture, .security, .activities, .filters, .transforms, .keyboard, .permissions]
         #if DEBUG
         sections.append(.telemetry)
         #endif
@@ -50,6 +50,8 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .view:        return "View"
         case .capture:     return "Capture"
         case .security:    return "Security"
+        case .activities:  return "Activity sets"
+        case .filters:     return "Filters"
         case .transforms:  return "Transforms"
         #if DEBUG
         case .telemetry:   return "Telemetry"
@@ -68,6 +70,8 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .security: .red
         case .capture: .green
         case .keyboard, .sync, .logs: .gray
+        case .activities: .teal
+        case .filters: .blue
         case .permissions, .transforms: .purple
         #if DEBUG
         case .telemetry: .teal
@@ -92,6 +96,8 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .view:        return "slider.horizontal.3"
         case .capture:     return "doc.on.clipboard"
         case .security:    return "lock"
+        case .activities:  return "square.stack.3d.up"
+        case .filters:     return "line.3.horizontal.decrease.circle"
         case .transforms:  return "wand.and.stars"
         #if DEBUG
         case .telemetry:   return "chart.bar"
@@ -122,6 +128,18 @@ public struct SettingsView: View {
     private let onOpenHistory: (() -> Void)?
     private let onRestoreSize: (() -> Void)?
     private let onReviewTerminal: (() -> Void)?
+    private let onSetup: (() -> Void)?
+    private let onUpdates: (() -> Void)?
+    private let onCleanup: (() -> Void)?
+    private let onCapture: ((Bool) -> Void)?
+    private let captureEnabled: Bool
+    private let historyFull: Bool
+    private static let navigate = Notification.Name("CopyNest.SettingsDestination")
+
+    public static func reveal(_ id: String) {
+        NotificationCenter.default.post(name: navigate, object: id)
+    }
+
     @Binding private var transforms: TransformConfig
     let contentBlocked: Bool
 
@@ -137,7 +155,15 @@ public struct SettingsView: View {
                 onOpenHistory: (() -> Void)? = nil,
                 recordingAccessGranted: @escaping @MainActor () -> Bool = { ScreenRecordingDetector().isScreenRecordingGranted() },
                 onRequestRecordingAccess: (() -> Void)? = nil,
-                contentBlocked: Bool = false) {
+                contentBlocked: Bool = false, onSetup: (() -> Void)? = nil, onUpdates: (() -> Void)? = nil,
+                onCleanup: (() -> Void)? = nil, historyFull: Bool = false,
+                captureEnabled: Bool = false, onCapture: ((Bool) -> Void)? = nil) {
+        self.onSetup = onSetup
+        self.onUpdates = onUpdates
+        self.onCleanup = onCleanup
+        self.historyFull = historyFull
+        self.captureEnabled = captureEnabled
+        self.onCapture = onCapture
         self.onRequestRecordingAccess = onRequestRecordingAccess
         self.recordingAccessGranted = recordingAccessGranted
         self.contentBlocked = contentBlocked
@@ -193,6 +219,11 @@ public struct SettingsView: View {
             }
         }
         .defaultFocus($focusedSection, selection)
+        .onReceive(NotificationCenter.default.publisher(for: Self.navigate)) { notice in
+            if let id = notice.object as? String, let item = SettingsSearch.catalog.first(where: { $0.id == id }) {
+                showResult(item)
+            }
+        }
         .onChange(of: selection) { _, section in
             if !search.query.isEmpty { cancelSearch() }
             if destination?.section != section { destination = nil }
@@ -210,6 +241,7 @@ public struct SettingsView: View {
                minHeight: SettingsLayout.windowMinHeight,
                idealHeight: SettingsLayout.windowIdealHeight,
                maxHeight: SettingsLayout.windowMaxHeight)
+        .paperNestAppearance(settings.appAppearance)
     }
 
     private var recordingRequest: (() -> Void)? {
@@ -227,9 +259,7 @@ public struct SettingsView: View {
 
     private var plate: Color {
         if contrast == .increased { return Color(nsColor: .windowBackgroundColor) }
-        return colorScheme == .dark
-            ? Color(red: 34/255, green: 34/255, blue: 40/255)
-            : Color(red: 244/255, green: 244/255, blue: 247/255)
+        return PaperNestPalette(settings.appAppearance, system: colorScheme, contrast: contrast).plate
     }
 
     private func updateSearch(_ text: String) {
@@ -324,19 +354,22 @@ public struct SettingsView: View {
     @MainActor @ViewBuilder
     private func detail(for section: SettingsSection) -> some View {
         switch section {
-        case .general, .sync: GeneralTab(settings: $settings, onReset: onReset)
+        case .general, .sync: GeneralTab(settings: $settings, onReset: onReset, onSetup: onSetup, onUpdates: onUpdates)
         case .view:     ViewTab(settings: $settings, onRestoreSize: onRestoreSize, onOpenHistory: onOpenHistory)
-        case .capture:  CaptureTab(settings: $settings, onLimitChange: onLimitChange)
+        case .capture:
+            CaptureTab(settings: $settings, onLimitChange: onLimitChange, onCleanup: onCleanup,
+                       historyFull: historyFull, captureEnabled: captureEnabled, onCapture: onCapture,
+                       blocked: contentBlocked)
         case .security: SecurityTab(settings: $settings, onClearUnpinned: onClearUnpinned, recordingAccess: recordingAccess)
         case .keyboard: KeyboardTab(settings: $settings)
-        case .transforms:
+        case .activities, .filters, .transforms:
             if contentBlocked {
-                ContentUnavailableView("Transforms are hidden", systemImage: "lock",
-                                       description: Text("Unlock CopyNest or turn off masking to review transform settings."))
+                ContentUnavailableView("Settings are hidden", systemImage: "lock",
+                                       description: Text("Unlock CopyNest or turn off masking to review these settings."))
             } else {
-                TransformsSettingsPane(config: $transforms, onReviewTerminal: onReviewTerminal,
-                                       onOpenHistory: onOpenHistory)
-                    .formStyle(.grouped)
+                LibrarySettingsPane(settings: $settings, transforms: $transforms,
+                                    mode: section == .activities ? .activities : section == .filters ? .filters : .transforms,
+                                    onReviewTerminal: onReviewTerminal, onOpenHistory: onOpenHistory)
             }
         #if DEBUG
         case .telemetry: DebugUsagePane()
@@ -364,10 +397,31 @@ public struct SettingsView: View {
 private struct GeneralTab: View {
     @Binding var settings: AppSettings
     let onReset: (() -> Void)?
+    var onSetup: (() -> Void)? = nil
+    var onUpdates: (() -> Void)? = nil
     @AppStorage(SettingsSection.selectionDefaultsKey) private var selectedSection: SettingsSection = .general
 
     var body: some View {
         SettingsPage {
+            if onSetup != nil || onUpdates != nil {
+                SettingsGroup("Setup & updates") {
+                    if let onSetup {
+                        SettingsRow("Set Up CopyNest", note: "Choose activities, filters, actions and privacy preferences.") {
+                            Button("Open setup…", action: onSetup)
+                                .buttonStyle(ReviewButtonStyle(compact: true, width: 112))
+                                .accessibilityIdentifier("general.setup")
+                        }
+                    }
+                    if let onUpdates {
+                        SettingsRow("What’s New", note: "See recent features and configure each one.") {
+                            Button("Show tour…", action: onUpdates)
+                                .buttonStyle(ReviewButtonStyle(compact: true, width: 112))
+                                .accessibilityIdentifier("general.updates")
+                        }
+                    }
+                }
+            }
+            ExportSettingsGroup(settings: $settings)
             SettingsGroup("General") {
                 SettingsSwitch("Launch CopyNest at login", isOn: $settings.launchAtLogin)
                 SettingsSwitch("Animate the menu icon on copy", isOn: $settings.captureAnimationEnabled)
@@ -442,6 +496,11 @@ private struct GeneralTab: View {
 struct CaptureTab: View {
     @Binding var settings: AppSettings
     var onLimitChange: ((Int) -> Void)?
+    var onCleanup: (() -> Void)? = nil
+    var historyFull = false
+    var captureEnabled = false
+    var onCapture: ((Bool) -> Void)? = nil
+    var blocked = false
 
     var proxySection: ProxyCaptureSection {
         ProxyCaptureSection(settings: $settings)
@@ -449,6 +508,27 @@ struct CaptureTab: View {
 
     var body: some View {
         SettingsPage {
+            if let onCapture {
+                SettingsGroup("Clipboard") {
+                    SettingsSwitch("Save new copies to History",
+                                   note: "Keep eligible items copied on this Mac. Turning this off keeps saved records.",
+                                   isOn: Binding(get: { captureEnabled }, set: { onCapture($0) }))
+                        .disabled(blocked)
+                        .accessibilityIdentifier("capture.enabled")
+                }
+            }
+            if let onCleanup {
+                SettingsGroup("History storage") {
+                    SettingsRow(historyFull ? "History is full" : "Clean Up History",
+                                note: historyFull ? "New copies are paused. Saved items are still available."
+                                    : "Review records by age, type, app, text or file name.") {
+                        Button("Clean Up History…", action: onCleanup)
+                            .buttonStyle(ReviewButtonStyle(compact: true, width: 144))
+                            .disabled(blocked)
+                            .accessibilityIdentifier("capture.cleanup")
+                    }
+                }
+            }
             HistoryLimitSection(saved: settings.maxItems) { value in
                 if let onLimitChange { onLimitChange(value) } else { settings.maxItems = value }
             }
@@ -459,6 +539,7 @@ struct CaptureTab: View {
                 SettingsSwitch("Capture file references", isOn: $settings.captureFiles)
             }
             SettingsGroup("Images and video") {
+                CaptureMediaSwitch(settings: $settings)
                 SettingsSwitch(settings.clipboardMediaTitle, note: settings.clipboardMediaNote,
                                isOn: $settings.captureClipboardMedia)
                     .accessibilityIdentifier("capture.visualMedia")

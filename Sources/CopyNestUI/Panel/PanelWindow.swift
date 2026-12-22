@@ -9,11 +9,31 @@ import Combine
 import SwiftUI
 import CopyNestCore
 
+@MainActor
+struct StripResize {
+    let left: Bool
+    let initial: CGRect
+    let startX: CGFloat
+
+    func frame(at x: CGFloat, visible: CGRect, layout: StripLayout) -> CGRect {
+        let room = left ? initial.maxX - visible.minX : visible.maxX - initial.minX
+        let delta = (x - startX).rounded()
+        let width = min(room, max(StripLayout.minimumWidth, initial.width + (left ? -delta : delta)))
+        let size = layout.size(fitting: visible.size, preferredWidth: width)
+        let origin = CGPoint(x: left ? initial.maxX - size.width : initial.minX,
+                             y: max(visible.minY, initial.maxY - size.height))
+        return CGRect(origin: origin, size: size)
+    }
+}
+
 /// Borderless floating NSPanel that hosts the ⌥⌘V history view.
 @MainActor
 public final class PanelWindow: NSPanel {
     private var requestedSize = QuickStripView.fullSize
     private var stripLayout: StripLayout?
+    private var stripResize: StripResize?
+    private static let stripWidthKey = "history.geometry.stripWidth"
+    private let stripEdges = [StripEdge(left: true), StripEdge(left: false)]
     private var mode: PanelDisplayMode { stripLayout == nil ? .full : .strip }
     private var paneEnabled = false
     private var geometryKey: String { paneEnabled ? "history.geometry.wide" : "history.geometry.list" }
@@ -72,6 +92,18 @@ public final class PanelWindow: NSPanel {
             hosting.bottomAnchor.constraint(equalTo: container.bottomAnchor)
         ])
         self.contentView = container
+        for edge in stripEdges {
+            container.addSubview(edge)
+            edge.translatesAutoresizingMaskIntoConstraints = false
+            edge.isHidden = true
+            NSLayoutConstraint.activate([
+                edge.widthAnchor.constraint(equalToConstant: 7),
+                edge.topAnchor.constraint(equalTo: container.topAnchor),
+                edge.bottomAnchor.constraint(equalTo: container.bottomAnchor),
+                edge.left ? edge.leftAnchor.constraint(equalTo: container.leftAnchor)
+                          : edge.rightAnchor.constraint(equalTo: container.rightAnchor)
+            ])
+        }
         NotificationCenter.default.addObserver(self, selector: #selector(didMovePanel(_:)),
                                                name: NSWindow.didMoveNotification, object: self)
         NotificationCenter.default.addObserver(self, selector: #selector(didEndLiveResize(_:)),
@@ -110,6 +142,7 @@ public final class PanelWindow: NSPanel {
     public var suppressAutoHide: @MainActor () -> Bool = { false }
 
     public func hide() {
+        cancelStripResize()
         orderOut(nil)
         onHide?()
     }
@@ -174,17 +207,27 @@ public final class PanelWindow: NSPanel {
     /// Retain the subscription for the lifetime of the panel. Reapply synchronously before reopening.
     public func observeLayout(of model: HistoryPanelViewModel) -> AnyCancellable {
         if !model.isPanelHidden { configure(for: model) }
-        return model.windowLayoutChanges.sink { [weak self, weak model] in
+        let stripChanges = model.$peekedID
+            .combineLatest(model.$historyFull, model.$showSetupReminder, model.$isMaskedForRecording)
+            .dropFirst().map { _ in () }.receive(on: RunLoop.main)
+        return model.windowLayoutChanges.merge(with: stripChanges).sink { [weak self, weak model] in
             guard let self, let model, !model.isPanelHidden else { return }
             // Compare against the applied layout, including any synchronous resize before show().
-            guard self.stripLayout != model.stripLayout ||
+            guard self.stripLayout != Self.layout(for: model) ||
                   self.paneEnabled != model.settings.previewPaneEnabled else { return }
             self.configure(for: model)
         }
     }
 
+    private static func layout(for model: HistoryPanelViewModel) -> StripLayout? {
+        guard var layout = model.stripLayout else { return nil }
+        layout.expanded = model.peekedID != nil && model.peekedID == StripLayout.selectedCard(in: model)?.id
+        layout.noticeHeight = HistoryNoticeLayout(model).stripHeight
+        return layout
+    }
+
     public func configure(for model: HistoryPanelViewModel) {
-        configure(strip: model.stripLayout, previewPaneEnabled: model.settings.previewPaneEnabled)
+        configure(strip: Self.layout(for: model), previewPaneEnabled: model.settings.previewPaneEnabled)
     }
 
     public func configure(mode: PanelDisplayMode, previewPaneEnabled: Bool, quickStripRows: Int,
@@ -194,12 +237,17 @@ public final class PanelWindow: NSPanel {
     }
 
     private func configure(strip: StripLayout?, previewPaneEnabled: Bool) {
+        stripResize = nil
         stripLayout = strip
         paneEnabled = previewPaneEnabled
+        for edge in stripEdges { edge.isHidden = strip == nil }
         if let strip {
             if styleMask.contains(.resizable) { styleMask.remove(.resizable) }
             contentMinSize = .zero
             requestedSize = QuickStripView.size(rows: strip.limit)
+            requestedSize.height += strip.additionalHeight
+            let width = CGFloat(UserDefaults.standard.double(forKey: Self.stripWidthKey))
+            if width.isFinite && width >= StripLayout.minimumWidth { requestedSize.width = width }
         } else {
             if !styleMask.contains(.resizable) { styleMask.insert(.resizable) }
             let minimum = CGSize(width: paneEnabled ? 612 : 330, height: 420)
@@ -213,11 +261,10 @@ public final class PanelWindow: NSPanel {
     }
 
     public func resetHistorySize() {
-        for key in ["history.geometry.wide", "history.geometry.list", Self.splitKey] {
+        for key in ["history.geometry.wide", "history.geometry.list", Self.splitKey, Self.stripWidthKey] {
             UserDefaults.standard.removeObject(forKey: key)
         }
-        guard mode == .full else { return }
-        configure(mode: mode, previewPaneEnabled: paneEnabled, quickStripRows: 1)
+        configure(strip: stripLayout, previewPaneEnabled: paneEnabled)
         center()
         fitToActiveScreen()
     }
@@ -244,16 +291,66 @@ public final class PanelWindow: NSPanel {
 
     private func fitToActiveScreen(anchoredTopLeft: Bool = true) {
         guard let visible = (screen ?? NSScreen.main)?.visibleFrame else {
-            super.setContentSize(stripLayout?.size(fitting: requestedSize) ?? requestedSize)
+            super.setContentSize(stripLayout?.size(fitting: requestedSize, preferredWidth: requestedSize.width) ?? requestedSize)
             return
         }
         let available = Self.fittedSize(requestedSize, visibleFrame: visible)
-        let size = stripLayout?.size(fitting: available) ?? available
+        let size = stripLayout?.size(fitting: available, preferredWidth: requestedSize.width) ?? available
         var next = frameRect(forContentRect: CGRect(origin: frame.origin, size: size))
         if anchoredTopLeft { next.origin.y = frame.maxY - next.height }
         next.origin.x = min(max(next.minX, visible.minX), visible.maxX - next.width)
         next.origin.y = min(max(next.minY, visible.minY), visible.maxY - next.height)
         if frame != next { setFrame(next, display: true) }
+    }
+
+    @discardableResult
+    func cancelStripResize() -> Bool {
+        guard let resize = stripResize else { return false }
+        stripResize = nil
+        setFrame(resize.initial, display: true)
+        return true
+    }
+
+    private func dragStrip(to x: CGFloat, commit: Bool) {
+        guard let resize = stripResize, let stripLayout, let visible = screen?.visibleFrame else { return }
+        let next = resize.frame(at: x, visible: visible, layout: stripLayout)
+        if next != frame { setFrame(next, display: true) }
+        if commit {
+            stripResize = nil
+            guard next.width != resize.initial.width else { return }
+            requestedSize.width = next.width
+            UserDefaults.standard.set(next.width, forKey: Self.stripWidthKey)
+        }
+    }
+
+    // Keep NSWindow's vertical and corner resize targets off the strip.
+    private final class StripEdge: NSView {
+        let left: Bool
+
+        init(left: Bool) {
+            self.left = left
+            super.init(frame: .zero)
+        }
+
+        required init?(coder: NSCoder) { return nil }
+        override var mouseDownCanMoveWindow: Bool { false }
+        override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+        override func resetCursorRects() { addCursorRect(bounds, cursor: .resizeLeftRight) }
+
+        override func mouseDown(with event: NSEvent) {
+            guard let panel = window as? PanelWindow, panel.stripLayout != nil else { return }
+            panel.stripResize = StripResize(left: left, initial: panel.frame,
+                                            startX: panel.convertPoint(toScreen: event.locationInWindow).x)
+        }
+
+        override func mouseDragged(with event: NSEvent) { update(event, commit: false) }
+        override func mouseUp(with event: NSEvent) { update(event, commit: true) }
+        override func cancelOperation(_ sender: Any?) { (window as? PanelWindow)?.cancelStripResize() }
+
+        private func update(_ event: NSEvent, commit: Bool) {
+            guard let panel = window as? PanelWindow else { return }
+            panel.dragStrip(to: panel.convertPoint(toScreen: event.locationInWindow).x, commit: commit)
+        }
     }
 }
 #endif

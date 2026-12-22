@@ -29,6 +29,7 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         let app = menu("CopyNest")
         add(app, "About CopyNest", "about")
         add(app, "What’s New", "updates")
+        add(app, "Set Up CopyNest…", "setup")
         app.addItem(.separator())
         add(app, "Settings…", "settings", key: ",")
         let services = NSMenu(title: "Services")
@@ -47,7 +48,10 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         add(file, "Show in Finder", "folder")
         add(file, "Item Details…", "details")
         file.addItem(.separator())
+        add(file, "Save to File…", "export", key: "s", modifiers: [.command, .shift])
         add(file, "Save Changes", "save", key: "s")
+        file.addItem(.separator())
+        add(file, "Clean Up History…", "cleanup")
         add(file, "Close Window", "close", key: "w")
 
         let edit = menu("Edit")
@@ -82,7 +86,6 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         add(window, "Full History", "full")
         add(window, "Quick Strip", "quick")
         add(window, "Settings", "window-settings")
-        add(window, "Logs", "logs")
         window.addItem(.separator())
         add(window, "Restore History Size", "reset-size")
         NSApp.windowsMenu = window
@@ -93,6 +96,7 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         add(help, "Privacy and Recording…", "security")
         help.addItem(.separator())
         add(help, "What’s New", "help-updates")
+        add(help, "Set Up CopyNest…", "help-setup")
         add(help, "Acknowledgements", "credits")
         add(help, "About CopyNest", "help-about")
         NSApp.helpMenu = help
@@ -158,6 +162,13 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
                 && row?.isProxy == false && !owner.recording.isMasked(owner.settings)
         }
         switch item.identifier?.rawValue {
+        case "setup", "help-setup": return !editing && !owner.session.isLocked
+        case "cleanup":
+            return !editing && !owner.presentationBlocked && !owner.session.isLocked && vm?.isLocked != true
+        case "export":
+            guard let row else { return false }
+            return history && !editing && !owner.recording.isMasked(owner.settings) && !row.unreadable
+                && row.revision != nil && !row.requiresRecopy && (row.isAvailable || row.isProxy)
         case "save": return owner.previewController.canSave
         case "undo": return editing ? owner.previewController.canUndo : NSApp.keyWindow?.undoManager?.canUndo == true
         case "redo": return editing ? owner.previewController.canRedo : NSApp.keyWindow?.undoManager?.canRedo == true
@@ -218,6 +229,9 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
             else { owner.panelVM?.relinkProxy(rowID: row.id) }
         case "details": if let row = selected { owner.panelVM?.showDetails(rowID: row.id) }
         case "edit": if let row = selected { owner.panelVM?.editItem(rowID: row.id) }
+        case "setup", "help-setup": owner.openSetup()
+        case "cleanup": owner.openHistoryCleanup()
+        case "export": if let row = selected { owner.panelVM?.requestSaveToFile(row.id) }
         case "save": editor.save()
         case "close":
             if owner.panel?.isKeyWindow == true {
@@ -249,7 +263,6 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
             if owner.panel?.isVisible == true, owner.panelVM?.isLocked == false {
                 NotificationCenter.default.post(name: .copyNestShowViewOptions, object: owner.panel)
             } else { owner.openSettings(to: .view) }
-        case "logs": owner.openSettings(to: .logs)
         case "reset-size": owner.restoreLayout()
         case "help": owner.showQuickHelp()
         case "keyboard": owner.openSettings(to: .keyboard)

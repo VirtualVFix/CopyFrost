@@ -9,8 +9,8 @@ if [[ ( "$guest" != copynest-mac-test && "$guest" != copynest-mac-ui ) ||
     echo "Native UI testing requires explicit opt-in inside the isolated CopyNest guest." >&2
     exit 1
 fi
-if [[ $# -lt 1 || $# -gt 2 || $1 != /* || ! -d $1 || ( $# == 2 && $2 != --extended ) ]]; then
-    echo "Pass the absolute path of the private guest job directory and optional --extended." >&2
+if [[ $# -lt 1 || $# -gt 2 || $1 != /* || ! -d $1 || ( $# == 2 && $2 != --extended && $2 != --paper ) ]]; then
+    echo "Pass the absolute path of the private guest job directory and optional --extended or --paper." >&2
     exit 1
 fi
 
@@ -30,12 +30,18 @@ result="$receipt/Panel.xcresult"
 echo "Guest result bundle at $result"
 selection=(-only-testing:CopyNestNativeUITests/HistoryPanelSmokeTests/testKeyboardSearchAndEscape)
 if [[ $# == 2 ]]; then
-    /usr/bin/python3 -I -B scripts/native_ui_result.py --list-extended > "$receipt/selection.txt"
+    expected=97
+    suite=--list-extended
+    if [[ $2 == --paper ]]; then
+        expected=52
+        suite=--list-paper
+    fi
+    /usr/bin/python3 -I -B scripts/native_ui_result.py "$suite" > "$receipt/selection.txt"
     selection=()
     while IFS= read -r name; do
         selection+=("-only-testing:$name")
     done < "$receipt/selection.txt"
-    [[ ${#selection[@]} == 97 ]] || exit 1
+    [[ ${#selection[@]} == "$expected" ]] || exit 1
 fi
 job=$1
 shift

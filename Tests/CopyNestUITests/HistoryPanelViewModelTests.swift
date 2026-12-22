@@ -776,22 +776,38 @@ final class HistoryPanelViewModelTests: XCTestCase {
         XCTAssertNil(vm.peekedID, "the pane is on; Space must not open a peek")
     }
 
-    // 4. Arrowing away clears an open peek (the explicit-reveal UX: Space reveals each
-    // time). The clear lives in the selectedID didSet, which covers the arrow writer.
-    func testMoveSelectionClearsPeek() throws {
-        let vm = try makeViewModel(settings: paneOff())
-        let a = makeRow(); let b = makeRow()
-        vm.rows = [a, b]
-        vm.select(a.id)
-        vm.togglePeek()
-        XCTAssertEqual(vm.peekedID, a.id)
+    func testMoveSelectionTransfersPeekOnlyWithAutoExpansionAndNoSidePreview() throws {
+        let a = makeRow(), b = makeRow()
+        for (pane, peek) in [(false, false), (false, true), (true, false), (true, true)] {
+            for paste in [false, true] {
+                var settings = AppSettings.default
+                settings.previewPaneEnabled = pane
+                settings.peekOnClick = peek
+                settings.pasteOnSelect = paste
+                let vm = try makeViewModel(settings: settings, onPaste: { _, _ in
+                    XCTFail("Arrow navigation must never deliver a row")
+                })
+                let context = "pane=\(pane) peek=\(peek) paste=\(paste)"
+                vm.rows = [a, b]
+                vm.select(a.id)
+                vm.togglePeek()
+                XCTAssertEqual(vm.peekedID, pane ? nil : a.id, context)
 
-        vm.moveSelection(by: 1)
-        XCTAssertNil(vm.peekedID, "arrowing to another row clears the peek")
+                vm.moveSelection(by: 1)
+                XCTAssertEqual(vm.selectedID, b.id, context)
+                XCTAssertNotEqual(vm.peekedID, a.id, context)
+                XCTAssertEqual(vm.peekedID, peek && !pane ? b.id : nil, context)
+
+                vm.closePeek()
+                XCTAssertNil(vm.peekedID, context)
+                vm.moveSelection(by: -1)
+                XCTAssertEqual(vm.selectedID, a.id, context)
+                XCTAssertEqual(vm.peekedID, peek && !pane ? a.id : nil, context)
+            }
+        }
     }
 
-    // 5. The click path clears the peek too: the didSet seam covers EVERY selection
-    // writer, not just the arrow one.
+    // Direct selection clears the old peek before any click or arrow policy is applied.
     func testSelectDifferentRowClearsPeek() throws {
         let vm = try makeViewModel(settings: paneOff())
         let b = makeRow(); let c = makeRow()
@@ -801,7 +817,7 @@ final class HistoryPanelViewModelTests: XCTestCase {
         XCTAssertEqual(vm.peekedID, b.id)
 
         vm.select(c.id)
-        XCTAssertNil(vm.peekedID, "clicking another row clears the peek")
+        XCTAssertNil(vm.peekedID, "selecting another row clears the peek")
     }
 
     // 6. The `oldValue != selectedID` guard: re-selecting the already-selected row is a

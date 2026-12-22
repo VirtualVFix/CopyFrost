@@ -37,7 +37,7 @@ final class LayoutHistorySettingsTests: XCTestCase {
         XCTAssertTrue(recovered.maskRecords)
         XCTAssertEqual(RowButton.allCases.count, 9)
         for button in RowButton.allCases {
-            XCTAssertEqual(legacy.historyRowButtons[button], button != .edit && button != .transform)
+            XCTAssertEqual(legacy.historyRowButtons[button], button != .edit && button != .transform && button != .more)
             XCTAssertEqual(legacy.menuRowButtons[button], button != .edit)
             XCTAssertEqual(recovered.historyRowButtons[button], legacy.historyRowButtons[button])
             XCTAssertEqual(recovered.menuRowButtons[button], button != .pin && button != .edit)

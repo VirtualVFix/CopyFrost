@@ -57,8 +57,8 @@ public struct MediaTextDocument: Sendable {
     public var text: String { representation.text }
     public let fileName: String
     public let isMarkdown: Bool
-    private let original: Data
-    private let representation: MediaTextEncoding
+    fileprivate let original: Data
+    fileprivate let representation: MediaTextEncoding
     private let reference: FileReference
 
     static let extensions: Set<String> = ["txt", "md", "markdown"]
@@ -66,6 +66,10 @@ public struct MediaTextDocument: Sendable {
     public static func open(_ media: HistoryMedia) async throws -> Self {
         let source = try MediaSource(media)
         defer { source.close() }
+        return try read(source)
+    }
+
+    fileprivate static func read(_ source: MediaSource) throws -> Self {
         guard extensions.contains(source.ext), let fileName = source.metadata.fileName,
               let reference = source.reference else { throw MediaPreviewError.unsupported }
         let bytes = try source.data(limit: MediaSource.maxText)
@@ -126,4 +130,83 @@ public struct MediaTextDocument: Sendable {
         guard (try? saved.data(limit: MediaSource.maxText)) == output else { return .failure(.savedNeedsRefresh) }
         return .success(replacement)
     }
+}
+
+/// Holds a read-only lease for the exact document shown in a file transform review.
+public final class FileTransformSource: Sendable {
+    private let source: MediaSource
+    private let bytes: Data
+    private let id: UUID
+    private let revision: UUID
+    private let proxy: Bool
+    public let text: String
+
+    private init(source: MediaSource, bytes: Data, text: String, row: HistoryRow, revision: UUID) {
+        self.source = source
+        self.bytes = bytes
+        self.text = text
+        id = row.id
+        self.revision = revision
+        proxy = row.isProxy
+    }
+
+    private static func eligible(_ row: HistoryRow) -> Bool {
+        row.primaryType == .file && row.hasFileURL != row.isProxy && row.revision != nil &&
+            row.isAvailable && !row.isProtected && row.isLive(at: Date())
+    }
+
+    @MainActor public static func isSelected(_ row: HistoryRow, in vm: HistoryPanelViewModel) -> Bool {
+        eligible(row) && !vm.isMaskedForRecording && vm.hasCurrentResults && row.isSelectedInPreview(vm)
+    }
+
+    private static func reference(_ media: HistoryMedia, proxy: Bool) -> FileReference? {
+        switch media {
+        case .original(let ref) where !proxy: ref
+        case .proxy(let ref) where proxy: ref
+        default: nil
+        }
+    }
+
+    public static func open(_ media: HistoryMedia, row: HistoryRow) async throws -> FileTransformSource {
+        guard eligible(row), let revision = row.revision,
+              reference(media, proxy: row.isProxy)?.primaryType == .file else { throw MediaPreviewError.unavailable }
+        let source = try MediaSource(media)
+        do {
+            let document = try MediaTextDocument.read(source)
+            // The editor normalizes line endings for editing. A transform must see the original ones.
+            let text = document.text.replacingOccurrences(of: "\n", with: document.representation.lineEnding)
+            guard !text.isEmpty else { throw MediaPreviewError.unsupported }
+            try TransformLimits.check(text)
+            let classification = Classifier().classify(text: text, types: [PasteboardUTI.utf8PlainText])
+            guard classification.rule == .tag, !classification.labels.contains(where: \.isCredentialShape),
+                  eligible(row) else { throw MediaPreviewError.unsupported }
+            guard try source.data(limit: document.original.count) == document.original else {
+                throw MediaPreviewError.conflict
+            }
+            return FileTransformSource(source: source, bytes: document.original, text: text, row: row, revision: revision)
+        } catch {
+            source.close()
+            throw error
+        }
+    }
+
+    public func matches(_ media: HistoryMedia, row: HistoryRow) -> Bool {
+        Self.eligible(row) && row.id == id && row.revision == revision && row.isProxy == proxy &&
+            Self.reference(media, proxy: proxy) == source.reference && isUnchanged()
+    }
+
+    public func transformInput(for request: PasteRequest, row: HistoryRow) -> PasteRequest? {
+        guard !request.concealed, request.formats.isEmpty, request.plainText == nil,
+              let reference = request.fileReference,
+              matches(proxy ? .proxy(reference) : .original(reference), row: row) else { return nil }
+        return PasteRequest(formats: [], plainText: text, concealed: false, sourceBundleID: request.sourceBundleID)
+    }
+
+    public func isUnchanged() -> Bool {
+        // A same-size edit can restore the recorded modification date. Compare the entire bounded file.
+        (try? source.read(offset: 0, count: bytes.count)) == bytes
+    }
+
+    public func close() { source.close() }
+    deinit { close() }
 }

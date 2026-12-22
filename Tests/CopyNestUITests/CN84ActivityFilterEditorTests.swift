@@ -1,0 +1,111 @@
+// CopyNest: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyNest.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Foundation
+import XCTest
+import CopyNestCore
+@testable import CopyNestUI
+
+final class CN84ActivityFilterEditorTests: XCTestCase {
+    func testFilterEditorProvidesSampleTestAndSaveActions() throws {
+        let settings = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+            .appendingPathComponent("Sources/CopyNestUI/Settings")
+        let search = try String(contentsOf: settings.appendingPathComponent("SettingsSearch.swift"), encoding: .utf8)
+        XCTAssertTrue(search.contains(#""settings.search.empty""#))
+
+        let files = try FileManager.default.contentsOfDirectory(at: settings, includingPropertiesForKeys: nil)
+        let editor = try files.filter { $0.lastPathComponent.hasPrefix("ActivityFilter") && $0.pathExtension == "swift" }
+            .map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
+        for label in ["Test sample", "Run test", "Save & pin"] {
+            XCTAssertTrue(editor.contains("\"\(label)\""), "Missing filter editor control: \(label)")
+        }
+    }
+
+    func testMatchAndNoMatchBothRequireCurrentTestAndUniqueName() throws {
+        var draft = ActivityFilterDraft(rule: nil)
+        draft.apply(.action)
+        XCTAssertNil(draft.validatedRule(excluding: []))
+        draft.run()
+        XCTAssertEqual(draft.result, true)
+        let saved = try XCTUnwrap(draft.validatedRule(excluding: []))
+        XCTAssertNil(draft.validatedRule(excluding: [" action ITEMS "]))
+        for name in [" ", "All", "Music", "Audio", "json", String(repeating: "a", count: 45)] {
+            draft.rule.name = name
+            XCTAssertNil(draft.validatedRule(excluding: []))
+        }
+        draft.rule.name = "  Changed name  "
+        draft.sample.text = "Finished"
+        XCTAssertNil(draft.result)
+        XCTAssertNil(draft.validatedRule(excluding: []))
+        draft.run()
+        XCTAssertEqual(draft.result, false)
+        let updated = try XCTUnwrap(draft.validatedRule(excluding: []))
+        XCTAssertEqual(updated.name, "Changed name")
+        XCTAssertEqual(updated.id, saved.id)
+        draft.rule.conditions[0].value = "Finished"
+        XCTAssertNil(draft.result)
+        draft.run()
+        XCTAssertEqual(draft.result, true)
+        draft.rule.logic = .any
+        XCTAssertNil(draft.result)
+    }
+
+    func testExamplesUseSampleMetadataAndNeverEncodeItInTheRule() throws {
+        var draft = ActivityFilterDraft(rule: nil)
+        for example in ActivityFilterDraft.Example.allCases {
+            draft.apply(example)
+            draft.run()
+            XCTAssertEqual(draft.result, true, example.rawValue)
+        }
+        draft.apply(.wildcard)
+        draft.sample.app = "Other Notes"
+        draft.run()
+        XCTAssertEqual(draft.result, false)
+        draft.sample.app = "Notebook"
+        XCTAssertNil(draft.result)
+        draft.sample.text = "review1 sample-only-identifier"
+        draft.run()
+        let rule = try XCTUnwrap(draft.validatedRule(excluding: []))
+        let encoded = try JSONEncoder().encode(rule)
+        XCTAssertFalse(String(decoding: encoded, as: UTF8.self).contains("sample-only-identifier"))
+        var edit = ActivityFilterDraft(rule: rule)
+        XCTAssertEqual(edit.rule.id, rule.id)
+        XCTAssertNil(edit.result)
+        edit.sample.text = String(repeating: "x", count: 65_537)
+        edit.run()
+        XCTAssertNotNil(edit.error)
+        XCTAssertNil(edit.validatedRule(excluding: []))
+    }
+
+    #if DEBUG
+    func testCodeAcceptsOnlyFixedSampleExamplesAndNeverProducesASavableRule() {
+        var draft = ActivityFilterDraft(rule: nil)
+        draft.apply(.action)
+        draft.code = true
+        draft.run()
+        XCTAssertEqual(draft.result, true)
+        XCTAssertNil(draft.validatedRule(excluding: []))
+        let original = draft.rule
+        draft.apply(.json)
+        XCTAssertEqual(draft.rule, original)
+        draft.run()
+        XCTAssertEqual(draft.result, true)
+        draft.source = "def matches(text):\n    return True"
+        XCTAssertNil(draft.result)
+        draft.run()
+        XCTAssertNil(draft.result)
+        XCTAssertNotNil(draft.error)
+        draft.source = String(repeating: "x", count: 4097)
+        draft.run()
+        XCTAssertNil(draft.result)
+        XCTAssertNotNil(draft.error)
+        draft.code = false
+        XCTAssertNil(draft.error)
+        XCTAssertNil(draft.validatedRule(excluding: []))
+        draft.run()
+        XCTAssertNotNil(draft.validatedRule(excluding: []))
+    }
+    #endif
+}

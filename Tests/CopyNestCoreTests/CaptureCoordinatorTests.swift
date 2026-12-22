@@ -3344,6 +3344,18 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertNotNil(committed)
     }
 
+    private func assertProxy(_ item: ClipItem?, references original: URL) throws {
+        XCTAssertTrue(item?.fileName == nil)
+        XCTAssertEqual(item?.contentRefs.map(\.uti), [PasteboardUTI.fileReference])
+        guard case .inline(let stored) = item?.contentRefs.first?.storage else {
+            return XCTFail("Expected a reference to the tracked original")
+        }
+        let reference = try FileReference.decode(stored)
+        let expected = try FileResolver.inspect(original)
+        XCTAssertTrue(reference.revision == expected.0)
+        XCTAssertEqual(FileResolver().availability(of: reference), .available)
+    }
+
     func testWatcherDoesNotReplayPolicySkipAfterSourceIsAllowed() async throws {
         let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
@@ -3359,18 +3371,25 @@ final class CaptureCoordinatorTests: XCTestCase {
             onSkip: { reason, _ in skipped.record(reason) }
         )
         let watcher = ScreenshotWatcher(
-            coordinator: coordinator, settings: settings, directURL: tmp, folder: folder, stabilizationWait: {}
+            coordinator: coordinator, settings: settings, directURL: tmp, folder: folder,
+            readFile: { _, _ in XCTFail("Denied and proxy captures must not read image bytes"); return nil },
+            stabilizationWait: {}
         )
         try makeFakePNG().write(to: tmp.appendingPathComponent("private.png"))
         await watcher.pumpForTesting(folderID: folder.id)
         XCTAssertEqual(skipped.reasons, [.deniedSource])
+        let deniedCount = await store.insertedCount
+        XCTAssertEqual(deniedCount, 0)
         await coordinator.updateSettings(.default)
-        try makeFakePNG(byteCount: 512).write(to: tmp.appendingPathComponent("fresh.png"))
+        let fresh = tmp.appendingPathComponent("fresh.png")
+        try makeFakePNG(byteCount: 512).write(to: fresh)
+        await watcher.pumpForTesting(folderID: folder.id)
         await watcher.pumpForTesting(folderID: folder.id)
         let count = await store.insertedCount
         let item = await store.lastInsertedItem
         XCTAssertEqual(count, 1)
-        XCTAssertEqual(item?.fileName, "fresh.png")
+        XCTAssertEqual(skipped.reasons, [.deniedSource])
+        try assertProxy(item, references: fresh)
     }
 
     func testCommitSchedulesMaintenanceEvenIfRefreshIsImmediatelyCancelled() async {
@@ -3650,6 +3669,7 @@ extension CaptureCoordinatorTests {
             await coordinator.handle(snapshot: known, sourceBundleID: nil, sourceAppName: nil)
             let accepted = await store.lastInsertedItem
             XCTAssertEqual(accepted?.contentRefs.map(\.uti), [plain])
+            XCTAssertEqual(known.contentReads, ["data(\(plain))"])
         }
     }
 
@@ -3670,29 +3690,67 @@ extension CaptureCoordinatorTests {
         }
     }
 
-    func testMediaAdmissionDisabledAndProxyOnlyOffersNeverReadSiblings() async {
+    func testMediaAdmissionDisabledAndProxyOnlyOffersNeverReadSiblings() async throws {
         let plain = PasteboardUTI.utf8PlainText
+        let file = PasteboardUTI.fileURL
         var disabled = AppSettings.default
         disabled.captureFiles = false
         disabled.captureVideo = false
         disabled.captureAudio = false
-        var proxies = AppSettings.default
-        proxies.proxyPolicy = ProxyPolicy(largeFilesEnabled: false, mediaTypes: [.video, .music, .image])
-        for (settings, types) in [
-            (disabled, [PasteboardUTI.fileURL, PasteboardUTI.pdf, "public.mp3", "public.movie"]),
-            (proxies, ["public.mpeg-4", "public.audio", PasteboardUTI.png])
-        ] {
+        let deniedStore = FakeStore()
+        let denied = SkipRecorder()
+        let coordinator = imageCoordinator(settings: disabled, store: deniedStore, skip: denied, failure: FailureRecorder())
+        let disabledTypes = [file, PasteboardUTI.pdf, "public.mp3", "public.movie"]
+        for type in disabledTypes {
+            let board = ContentReadRecordingPasteboard(types: [plain, type], data: [plain: Data([65]), type: Data([66])])
+            await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+            XCTAssertTrue(board.contentReads.isEmpty)
+            XCTAssertEqual(board.declaredSourceReads, 0)
+        }
+        XCTAssertEqual(denied.reasons, Array(repeating: .captureTypeDisabled, count: disabledTypes.count))
+        let deniedCount = await deniedStore.insertedCount
+        XCTAssertEqual(deniedCount, 0)
+
+        let directory = try makeSyntheticDirectory()
+        let cases: [(String, String, PrimaryType)] = [
+            ("public.mpeg-4", "mp4", .video), ("public.audio", "mp3", .music), (PasteboardUTI.png, "png", .image)
+        ]
+        for (type, ext, primary) in cases {
+            let url = directory.appendingPathComponent("sample." + ext)
+            try Data([66]).write(to: url)
+            let store = FakeStore()
+            let board = ContentReadRecordingPasteboard(types: [plain, type, file], data: [
+                plain: Data([65]), type: Data([66]), file: Data(url.absoluteString.utf8)
+            ])
+            await captureBoundary(store: store).handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+            XCTAssertEqual(board.contentReads, ["data(\(file))"])
+            let item = await store.lastInsertedItem
+            XCTAssertEqual(item?.primaryType, primary)
+            try assertProxy(item, references: url)
+        }
+    }
+
+    func testMediaProxyTypesKeepEligibleClipboardOnlyBytesAndTextInline() async {
+        var settings = AppSettings.default
+        settings.proxyPolicy = ProxyPolicy(largeFilesEnabled: false, mediaTypes: [.video, .music, .image])
+        let plain = PasteboardUTI.utf8PlainText
+        let text = Data([65])
+        let cases: [(String, PrimaryType)] = [
+            ("public.mpeg-4", .video), ("public.audio", .music), (PasteboardUTI.png, .image)
+        ]
+        for (type, primary) in cases {
+            let bytes = primary == .image ? makeFakePNG() : Data([0xff, 0x00, 0x82])
+            let board = ContentReadRecordingPasteboard(types: [plain, type], data: [plain: text, type: bytes])
             let store = FakeStore()
             let skips = SkipRecorder()
             let coordinator = imageCoordinator(settings: settings, store: store, skip: skips, failure: FailureRecorder())
-            for type in types {
-                let board = ContentReadRecordingPasteboard(types: [plain, type], data: [plain: Data([65])])
-                await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
-                XCTAssertTrue(board.contentReads.isEmpty)
-                XCTAssertEqual(skips.last, settings.captureFiles ? .originalFileNeeded : .captureTypeDisabled)
-            }
-            let count = await store.insertedCount
-            XCTAssertEqual(count, 0)
+            await coordinator.handle(snapshot: board, sourceBundleID: nil, sourceAppName: nil)
+            XCTAssertTrue(skips.reasons.isEmpty)
+            XCTAssertEqual(board.contentReads, ["data(\(plain))", "data(\(type))"])
+            let item = await store.lastInsertedItem
+            XCTAssertEqual(item?.primaryType, primary)
+            XCTAssertEqual(item?.contentRefs.map(\.uti), [plain, type])
+            XCTAssertTrue(item?.contentRefs.map(\.storage) == [.inline(text), .inline(bytes)])
         }
     }
 
@@ -3794,11 +3852,11 @@ extension CaptureCoordinatorTests {
             coordinator: coordinator, settings: settings, directURL: directory, folder: folder,
             readFile: { _, _ in XCTFail("Proxy fetched image bytes"); return nil }, stabilizationWait: {}
         )
-        try makeFakePNG(byteCount: 256).write(to: directory.appendingPathComponent("example.png"))
+        let target = directory.appendingPathComponent("example.png")
+        try makeFakePNG(byteCount: 256).write(to: target)
         await watcher.pumpForTesting(folderID: folder.id)
         let item = await store.lastInsertedItem
-        XCTAssertEqual(item?.contentRefs.map(\.uti), [PasteboardUTI.fileReference])
-        XCTAssertTrue(item?.fileName == nil)
+        try assertProxy(item, references: target)
     }
 
     func testCaptureRetentionUsesOneCalendarReferenceDate() async throws {

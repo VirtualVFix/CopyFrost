@@ -9,6 +9,31 @@ import CopyNestCore
 struct ViewRowButtonControls: View {
     @Binding var settings: AppSettings
 
+    var historyTools: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text("History row buttons").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
+            HStack(spacing: 4) {
+                ForEach(RowButton.allCases, id: \.self) { button in
+                    let enabled = settings.historyRowButtons[button]
+                    Toggle(isOn: choice(button, in: $settings.historyRowButtons)) {
+                        Image(systemName: button.symbol)
+                            .font(.system(size: 13))
+                            .frame(maxWidth: .infinity, minHeight: 26)
+                            .foregroundStyle(enabled ? Color.accentColor : Color.secondary)
+                            .background((enabled ? Color.accentColor : Color.secondary).opacity(0.13),
+                                        in: RoundedRectangle(cornerRadius: 6))
+                            .contentShape(Rectangle())
+                    }
+                    .toggleStyle(.button)
+                    .buttonStyle(.plain)
+                    .help(button.title)
+                    .accessibilityLabel(button.title)
+                    .accessibilityIdentifier("view.row-buttons.history.\(button.rawValue)")
+                }
+            }
+        }
+    }
+
     var body: some View {
         SettingsGroup(String(localized: "Row buttons"), note: note, compact: true) {
             Grid(horizontalSpacing: 8, verticalSpacing: 0) {
@@ -44,10 +69,13 @@ struct ViewRowButtonControls: View {
         String(localized: "Choose buttons for eligible rows in each list. Turn on Inline actions for the full set in History. Paste on click hides Paste. Control-click a row for other actions.")
     }
 
+    private func choice(_ button: RowButton, in choices: Binding<RowButtonPreferences>) -> Binding<Bool> {
+        Binding(get: { choices.wrappedValue[button] }, set: { choices.wrappedValue[button] = $0 })
+    }
+
     private func checkbox(_ button: RowButton, menu: Bool, choices: Binding<RowButtonPreferences>) -> some View {
         let label = menu ? String(localized: "\(button.title) in Menu") : String(localized: "\(button.title) in History")
-        return Toggle(label, isOn: Binding(get: { choices.wrappedValue[button] },
-                                           set: { choices.wrappedValue[button] = $0 }))
+        return Toggle(label, isOn: choice(button, in: choices))
             .toggleStyle(.checkbox)
             .controlSize(.small)
             .labelsHidden()
@@ -57,6 +85,20 @@ struct ViewRowButtonControls: View {
 }
 
 private extension RowButton {
+    var symbol: String {
+        switch self {
+        case .transform: "wand.and.stars"
+        case .edit: "pencil"
+        case .moveToSecrets: "lock.shield"
+        case .reveal: "eye"
+        case .paste: "return"
+        case .pin: "pin.circle"
+        case .delete: "trash"
+        case .location: "folder"
+        case .more: "ellipsis"
+        }
+    }
+
     var title: String {
         switch self {
         case .transform: String(localized: "Transform")

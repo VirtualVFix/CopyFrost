@@ -24,6 +24,18 @@ final class FixtureOriginals: Sendable {
     }
 
     @MainActor
+    func document(markdown: Bool) throws -> FixtureMedia {
+        let url = directory.appendingPathComponent(markdown ? "Studio brief.md" : "Studio brief.txt")
+        let example = markdown ? "# Studio brief\n\nReview the   first draft.\n"
+            : "Studio brief\n\nReview the first draft.\nSend the next edition to the team.\n"
+        try Data(example.utf8).write(to: url, options: .withoutOverwriting)
+        let reference = try FileResolver().capture(url)
+        guard reference.primaryType == .file else { throw FixtureConfiguration.Failure.inconsistentSeed }
+        return FixtureMedia(type: .file, name: url.lastPathComponent, uti: PasteboardUTI.originalFile,
+                            bytes: try reference.encoded(), reference: reference)
+    }
+
+    @MainActor
     func references(_ examples: [FixtureMedia]) throws -> [FixtureMedia] {
         guard examples.count >= 4 else { throw FixtureConfiguration.Failure.inconsistentSeed }
         let originals = [(2, "Studio brief.pdf"), (0, "Evening sail.jpg"), (1, "Sunset sail.mp4"), (3, "Low Tide.wav")]

@@ -27,12 +27,12 @@ final class RowMenuModelTests: XCTestCase {
         pinned: Bool = false,
         redacted: Bool = false,
         preview: String = "x",
-        hasPlainText: Bool = true
+        hasPlainText: Bool = true, revision: UUID? = nil
     ) -> HistoryRow {
         HistoryRow(
             id: UUID(), primaryType: primaryType, sourceBundleID: sourceBundleID,
             sourceAppName: sourceAppName, capturedAt: Date(), expiresAt: nil,
-            pinned: pinned, redacted: redacted, byteSize: 0, preview: preview, labels: [], hasPlainText: hasPlainText
+            pinned: pinned, redacted: redacted, byteSize: 0, preview: preview, labels: [], hasPlainText: hasPlainText, revision: revision
         )
     }
 
@@ -345,9 +345,10 @@ final class RowMenuModelTests: XCTestCase {
         XCTAssertEqual(stateSectionIDs(RowMenuModel.sections(for: makeRow(), isLocked: false)),
                        ["pin", "ttl", "move-to-secure"],
                        "Move to Secure follows Set TTL in the item-state section")
-        XCTAssertEqual(stateSectionIDs(RowMenuModel.sections(for: makeRow(primaryType: .credential), isLocked: false)),
+        XCTAssertEqual(stateSectionIDs(RowMenuModel.sections(for: makeRow(primaryType: .credential, revision: UUID()), isLocked: false)),
                        ["pin", "ttl", "move-out"],
-                       "legacy protected rows can request a destination and authentication")
+                       "a current protected row can request a destination and authentication")
+        XCTAssertNil(entry(RowMenuModel.sections(for: makeRow(primaryType: .credential), isLocked: false), id: "move-out"))
     }
 
     // ui-17.4. The entry advertises no key hint: there is no global hotkey for Move to Secure,

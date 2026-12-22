@@ -27,8 +27,11 @@ extension FixtureHistory {
     }
 
     var exampleIndex: Int {
-        switch options.scene {
+        if let comparison = options.comparison { return comparison.sample }
+        return switch options.scene {
         case .resize: 2
+        case .linkPreview: 1
+        case .editableFile: options.after ? 1 : 0
         case .history: options.after ? 3 : 0
         case .expiration: 3
         case .imagePreview, .imageCompact, .imageRich, .peek: 3
@@ -102,7 +105,7 @@ extension FixtureHistory {
         """
         var samples: [Example] = [
             .init(.text, note, "Slack", 2),
-            .init(.link, "https://example.org/review/42", "Safari", 4),
+            .init(.link, FixtureHistory.reviewAddress, "Safari", 4),
             .init(.data, #"{"region":"west","timeout":30,"retry":{"limit":5,"delay":2},"enabled":true}"#, "Xcode", 7),
             .init(.image, "Evening sail.jpg", "Screenshot", 11, media: media[0]),
             .init(.text, "  “Save   the   first draft.”   \n  We’ll meet at   three.  ", "Notes", 16),
@@ -117,7 +120,18 @@ extension FixtureHistory {
             .init(.file, "Print proof.pdf", "Finder", 780, media: media[2]),
             .init(.music, "Low Tide.wav", "Finder", 840, media: media[3])
         ]
-        if options.scene == .proxies {
+        if options.comparison == .setAI {
+            samples[4] = Example(.text, "Prompt: Summarize the release notes in three bullets.", "Notes", 16)
+        }
+        if options.comparison == .setData {
+            samples[2] = Example(.data, "Edition,Pages,Status\nSpring,32,Ready\nAutumn,48,Draft", "Numbers", 7)
+        }
+        if options.wildcardSearch {
+            samples[0] = Example(.text, "text1", "Notes", 1)
+            samples[1] = Example(.text, "text2", "Notes", 2)
+            samples[2] = Example(.text, "2 text", "Notes", 7)
+        }
+        if options.scene == .proxies || options.comparison?.usesReferences == true {
             let references = try makeOriginals(media)
             for (index, original) in references.enumerated() {
                 samples[index + 1] = Example(original.type, original.name, "Finder", index + 2, media: original)
@@ -152,6 +166,10 @@ extension FixtureHistory {
             for number in 26...54 {
                 let hour = 900 + (number - 26) * 15
                 let subject = ["Harbor", "Forest", "Meadow", "Riverside"][number / 5 % 4]
+                if options.comparison == .fourth && number == 54 {
+                    samples.append(.init(.data, #"{"edition":54,"status":"ready"}"#, "Xcode", hour))
+                    continue
+                }
                 switch number % 5 {
                 case 0: samples.append(.init(.data, "{\"name\":\"\(subject)\",\"edition\":\(number)}", "Xcode", hour))
                 case 1: samples.append(.init(.text, "Proof the \(subject) print. Edition \(number).", "Notes", hour))
@@ -187,6 +205,21 @@ extension FixtureHistory {
             )
             try await store.insert(item)
             ids.append(item.id)
+        }
+        if let choice = options.comparison, choice.usesReferences {
+            let statuses: [(Int, FileAvailability)] = switch choice {
+            case .inBin: [(1, .inBin)]
+            case .deleted: [(2, .deleted)]
+            case .unavailable: [(1, .unavailable)]
+            case .stripStatus: [(1, .inBin), (2, .deleted), (3, .unavailable)]
+            default: []
+            }
+            for (slot, status) in statuses {
+                let id = ids[slot]
+                guard let revision = try await query.deliveryRow(for: id)?.revision,
+                      try await store.setFileAvailability(status, id: id, revision: revision)
+                else { throw FixtureConfiguration.Failure.inconsistentSeed }
+            }
         }
         if options.scene == .proxies && options.after {
             for (index, availability) in [FileAvailability.inBin, .deleted, .unavailable].enumerated() {

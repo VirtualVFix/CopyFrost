@@ -109,12 +109,13 @@ public struct TransformPreviewPane: View {
     private let onReplace: (String) -> Void
     private let onCancel: () -> Void
     private let canPaste: Bool
+    private let allowsReplacement: Bool
     private let alternatives: [Transform]
     private let onChooseTransform: ((TransformID) -> Void)?
 
     public init(original: String, transform: Transform, options: TransformOptions,
                 onUse: @escaping (String, TransformOptions) -> Void, onReplace: @escaping (String) -> Void,
-                onCancel: @escaping () -> Void, canPaste: Bool = true,
+                onCancel: @escaping () -> Void, canPaste: Bool = true, allowsReplacement: Bool = true,
                 availableTransforms: [Transform] = [], onChooseTransform: ((TransformID) -> Void)? = nil) {
         self.original = original
         sourceBytes = TransformTextPresentation(original) == .oversized ? nil : Data(original.utf8)
@@ -124,6 +125,7 @@ public struct TransformPreviewPane: View {
         self.onReplace = onReplace
         self.onCancel = onCancel
         self.canPaste = canPaste
+        self.allowsReplacement = allowsReplacement
         self.alternatives = availableTransforms.filter { choice in
             guard choice.id != transform.id else { return false }
             switch choice {
@@ -267,7 +269,8 @@ public struct TransformPreviewPane: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
                             if color { TransformSwatch(source: pane.original) }
-                            Text("Original · Text")
+                            Text(confirming ? "Original · Text" : "Input · Text")
+                                .accessibilityIdentifier("transform.original.label")
                         }
                         .foregroundStyle(.secondary).frame(height: 18)
                         TransformPreviewText(text: pane.original, maxHeight: heights.original, terminal: terminal)
@@ -306,7 +309,9 @@ public struct TransformPreviewPane: View {
                 }
                 .padding(10).background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
             } else {
-                Text(notice(for: output).text(for: output)).foregroundStyle(.secondary).lineSpacing(3)
+                Text(pane.allowsReplacement ? notice(for: output).text(for: output)
+                     : "Using this result leaves the original file unchanged.")
+                    .foregroundStyle(.secondary).lineSpacing(3)
                     .accessibilityIdentifier("transform.note")
             }
         }
@@ -376,7 +381,7 @@ public struct TransformPreviewPane: View {
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("transform.back")
                 Button("Replace stored item", role: .destructive) {
-                    guard isCurrent(request, output: output), let current, comparison == current else { return }
+                    guard pane.allowsReplacement, isCurrent(request, output: output), let current, comparison == current else { return }
                     submitted = true
                     comparison = nil
                     pane.onReplace(output)
@@ -384,7 +389,7 @@ public struct TransformPreviewPane: View {
                 .buttonStyle(ReviewButtonStyle(primary: true))
                 .accessibilityIdentifier("transform.confirm")
             } else {
-                if terminal || current != nil {
+                if pane.allowsReplacement && (terminal || current != nil) {
                     Button(terminal ? "Replace stored item…" : "Replace item…") {
                         guard !confirming, isCurrent(request, output: output) else { return }
                         comparison = current

@@ -79,24 +79,38 @@ struct TransformSwatch: View {
 /// The gallery glyphs share a 24-unit view box, including their optical margins.
 enum TransformIcon: View, Equatable {
     case terminal, text, document, code, keyboard, link, palette
+    case symbol(String)
 
     init(_ builtin: BuiltinTransform) {
         switch builtin {
-        case .terminalLayout: self = .terminal
-        case .trimWhitespace, .straightQuotes: self = .text
-        case .stripRichText: self = .document
-        case .jsonPretty, .jsonMinify: self = .code
+        case .terminalLayout, .ansi: self = .terminal
+        case .trimWhitespace, .straightQuotes, .cleanmd, .hyphens, .quote: self = .text
+        case .stripRichText, .context, .cite, .fileName: self = .document
+        case .jsonPretty, .jsonMinify, .fence, .extract: self = .code
         case .base64Encode, .base64Decode: self = .keyboard
-        case .urlDecode: self = .link
-        case .colorFormat: self = .palette
+        case .urlDecode, .linkmd: self = .link
+        case .colorFormat, .cssToken: self = .palette
+        case .prompt: self = .symbol("sparkles")
+        case .unwrap, .bullets, .dedupe, .sort: self = .symbol("list.bullet")
+        case .csv, .tablemd: self = .symbol("tablecells")
+        case .imageMd: self = .symbol("photo")
+        case .duration: self = .symbol("clock")
+        case .timecode: self = .symbol("timer")
+        case .srt: self = .symbol("video")
+        case .untimed, .cueList: self = .symbol("music.note")
         }
     }
 
     var body: some View {
-        glyph.applying(CGAffineTransform(scaleX: 2 / 3, y: 2 / 3))
-            .fill()
-            .frame(width: 16, height: 16)
-            .accessibilityHidden(true)
+        Group {
+            if case .symbol(let name) = self {
+                Image(systemName: name).font(.system(size: 12))
+            } else {
+                glyph.applying(CGAffineTransform(scaleX: 2 / 3, y: 2 / 3)).fill()
+            }
+        }
+        .frame(width: 16, height: 16)
+        .accessibilityHidden(true)
     }
 
     private var glyph: Path {
@@ -108,6 +122,7 @@ enum TransformIcon: View, Equatable {
             path.strokedPath(StrokeStyle(lineWidth: width, lineCap: .round, lineJoin: .round))
         }
         switch self {
+        case .symbol: return path
         case .terminal:
             path.addRoundedRect(in: CGRect(x: 2.5, y: 4, width: 19, height: 16),
                                 cornerSize: CGSize(width: 3, height: 3))

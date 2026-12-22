@@ -17,6 +17,8 @@ public struct AboutView: View {
     public let onLicense: () -> Void
     public let onWhatsNew: () -> Void
     public let onAcknowledgements: () -> Void
+    public let onSetup: (() -> Void)?
+    public let onSettings: (() -> Void)?
 
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -25,7 +27,10 @@ public struct AboutView: View {
     public init(versionLine: String,
                 onWebsite: @escaping () -> Void, onSource: @escaping () -> Void,
                 onLicense: @escaping () -> Void, onWhatsNew: @escaping () -> Void,
-                onAcknowledgements: @escaping () -> Void) {
+                onAcknowledgements: @escaping () -> Void, onSetup: (() -> Void)? = nil,
+                onSettings: (() -> Void)? = nil) {
+        self.onSetup = onSetup
+        self.onSettings = onSettings
         self.versionLine = versionLine
         self.onWebsite = onWebsite; self.onSource = onSource
         self.onLicense = onLicense; self.onWhatsNew = onWhatsNew
@@ -69,6 +74,19 @@ public struct AboutView: View {
                 Button("License", action: onLicense)
             }
             .buttonStyle(ReviewButtonStyle(width: 94))
+            if onSetup != nil || onSettings != nil {
+                HStack(spacing: 8) {
+                    if let onSetup {
+                        Button("Set Up CopyNest…", action: onSetup)
+                            .accessibilityIdentifier("about.setup")
+                    }
+                    if let onSettings {
+                        Button("Settings…", action: onSettings)
+                            .accessibilityIdentifier("about.settings")
+                    }
+                }
+                .buttonStyle(ReviewButtonStyle(width: 145))
+            }
             HStack(spacing: 9) {
                 Button("What’s New", action: onWhatsNew)
                     .accessibilityLabel("What's New")
@@ -134,9 +152,8 @@ public struct AboutView: View {
 
     @ViewBuilder
     private var appIcon: some View {
-        if let nsImage = NSImage(named: "AppIcon") ?? NSApp?.applicationIconImage {
-            // render-app-icon.swift draws an 824-pixel tile on a 1024-pixel canvas.
-            Image(nsImage: nsImage).resizable().scaleEffect(1024.0 / 824.0)
+        if let nsImage = NSImage(named: scheme == .dark ? "PaperNestDark" : "PaperNestLight") ?? NSApp?.applicationIconImage {
+            Image(nsImage: nsImage).resizable().scaledToFit()
         } else {
             Image(systemName: "doc.on.clipboard.fill")
                 .resizable().scaledToFit().foregroundStyle(.tint)

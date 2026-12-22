@@ -38,6 +38,15 @@ public enum BuiltinTransform: String, CaseIterable, Sendable {
     case trimWhitespace, stripRichText, straightQuotes
     case jsonPretty, jsonMinify
     case base64Encode, base64Decode, urlDecode
+    case fence, ansi, prompt, context, extract, cleanmd
+    case unwrap, hyphens, bullets, quote, linkmd, cite
+    case dedupe, sort, csv, tablemd, cssToken, imageMd, fileName
+    case duration, timecode, srt, untimed, cueList
+
+    public static let basic: [BuiltinTransform] = [
+        .terminalLayout, .colorFormat, .trimWhitespace, .stripRichText, .straightQuotes,
+        .jsonPretty, .jsonMinify, .base64Encode, .base64Decode, .urlDecode
+    ]
 
     public var id: TransformID { TransformID("builtin.\(rawValue)") }
 
@@ -53,11 +62,36 @@ public enum BuiltinTransform: String, CaseIterable, Sendable {
         case .base64Encode:   return "Base64 encode"
         case .base64Decode:   return "Base64 decode"
         case .urlDecode:      return "URL decode"
+        case .fence:          return "Wrap as a code block"
+        case .ansi:           return "Remove terminal colors"
+        case .prompt:         return "Prepare a prompt"
+        case .context:        return "Wrap as context"
+        case .extract:        return "Extract code blocks"
+        case .cleanmd:        return "Markdown to plain text"
+        case .unwrap:         return "Join wrapped lines"
+        case .hyphens:        return "Repair split words"
+        case .bullets:        return "Make a bullet list"
+        case .quote:          return "Quote as Markdown"
+        case .linkmd:         return "Link as Markdown"
+        case .cite:           return "Format citation"
+        case .dedupe:         return "Remove duplicate lines"
+        case .sort:           return "Sort lines"
+        case .csv:            return "Table to CSV"
+        case .tablemd:        return "Table to Markdown"
+        case .cssToken:       return "Make CSS variable"
+        case .imageMd:        return "Image as Markdown"
+        case .fileName:       return "File name only"
+        case .duration:       return "Duration as timecode"
+        case .timecode:       return "Timecode to seconds"
+        case .srt:            return "SRT to WebVTT"
+        case .untimed:        return "Remove timestamps"
+        case .cueList:        return "Create cue list"
         }
     }
 
     public func apply(_ input: String, options: TransformOptions = .init()) throws -> String {
         try TransformLimits.check(input)
+        let output: String
         switch self {
         case .terminalLayout: return try TerminalLayout.restore(input, width: options.terminalWidth)
         case .colorFormat: return try options.colorFormat.convert(input)
@@ -73,7 +107,32 @@ public enum BuiltinTransform: String, CaseIterable, Sendable {
             return Data(input.utf8).base64EncodedString()
         case .base64Decode:   return try Self.base64Decode(input)
         case .urlDecode:      return try Self.urlDecode(input)
+        case .fence:          output = ActivityText.fence(input)
+        case .ansi:           output = try ActivityText.removingColors(input)
+        case .prompt:         output = ActivityText.prompt(input)
+        case .context:        output = "<context>\n\(input)\n</context>"
+        case .extract:        output = try ActivityText.extract(input)
+        case .cleanmd:        output = ActivityText.plainMarkdown(input)
+        case .unwrap:         output = ActivityText.joinWrappedLines(input)
+        case .hyphens:        output = ActivityText.repairWords(input)
+        case .bullets:        output = ActivityText.bullets(input)
+        case .quote:          output = ActivityText.lines(input).map { "> " + $0 }.joined(separator: "\n")
+        case .linkmd:         output = try ActivityText.markdownLink(input)
+        case .cite:           output = try ActivityText.citation(input)
+        case .dedupe:         output = ActivityText.orderedLines(input, sort: false)
+        case .sort:           output = ActivityText.orderedLines(input, sort: true)
+        case .csv:            output = try ActivityText.table(input, markdown: false)
+        case .tablemd:        output = try ActivityText.table(input, markdown: true)
+        case .cssToken:       output = "--color: \(try TransformColorFormat.hex.convert(input));"
+        case .imageMd:        output = try ActivityText.markdownImage(input)
+        case .fileName:       output = try ActivityText.fileName(input)
+        case .duration:       output = try ActivityTime.duration(input)
+        case .timecode:       output = try ActivityTime.seconds(input)
+        case .srt:            output = try ActivityCaptions.convert(input, to: .webVTT)
+        case .untimed:        output = try ActivityCaptions.convert(input, to: .transcript)
+        case .cueList:        output = try ActivityCaptions.convert(input, to: .cueList)
         }
+        return try TransformLimits.result(output)
     }
 
     static func trim(_ input: String, collapse: Bool) -> String {

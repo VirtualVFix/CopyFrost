@@ -86,7 +86,7 @@ public struct ShortcutPreferences: Hashable, Codable, Sendable {
         let keys = command.usesNumbers ? (1...9).map(String.init) : [binding.key]
         for key in keys {
             if modifiers == .command && ["a", "c", "v", "x", "z", "s", "w", "q", "h", "m"].contains(key)
-                || modifiers == [.shift, .command] && key == "z"
+                || modifiers == [.shift, .command] && ["z", "s"].contains(key)
                 || modifiers == [.control, .option, .command] && key == "l"
                 || modifiers == [.option, .command] && key == "v" {
                 return "This shortcut is reserved for an app or editing command."
@@ -96,6 +96,24 @@ public struct ShortcutPreferences: Hashable, Codable, Sendable {
             }) { return "Another command uses this shortcut." }
         }
         return nil
+    }
+
+    /// Shift-Command-S used to be available for rebinding. Preserve the rest
+    /// of an existing profile, even if another command now uses this one's default.
+    var reservingSaveToFile: Self {
+        guard let command = LocalCommand.allCases.first(where: {
+            self[$0] == LocalShortcut(key: "s", modifiers: [.command, .shift])
+        }) else { return self }
+        var migrated = self
+        migrated.bindings.removeValue(forKey: command)
+        if migrated.issue(for: command) == nil { return migrated }
+        for raw in UInt8(1)...ShortcutModifiers.all.rawValue {
+            let modifiers = ShortcutModifiers(rawValue: raw)
+            migrated.bindings[command] = LocalShortcut(key: command.standard.key, modifiers: modifiers)
+            if migrated.issue(for: command) == nil { return migrated }
+        }
+        // Leave malformed profiles to normal settings validation.
+        return migrated
     }
 
     public var isValid: Bool { LocalCommand.allCases.allSatisfy { issue(for: $0) == nil } }

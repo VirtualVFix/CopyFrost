@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyNest localization"
+  short_description: "Review English, scope translations and test native layouts"
+  default_prompt: "Use $copynest-localize to check this CopyNest change for UI text, localization needs and verification gaps."

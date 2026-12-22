@@ -77,20 +77,45 @@ extension AppDelegate {
         scheduleExpiry()
     }
 
-    func saveText(_ row: HistoryRow, text: String, replacingTransform: Bool = false) async -> Bool {
+    func deliveryAuthorization(in vm: HistoryPanelViewModel, history: HistoryRevision) -> @MainActor () -> Bool {
+        let version = history.current
+        let ticket = session.generation
+        let config = transformConfig
+        let autoPaste = settings.autoPasteEnabled
+        let requireAuthentication = settings.requireTouchIDForCredentials
+        return { [weak self, weak vm] in
+            guard let self, let vm else { return false }
+            return self.session.permitsDelivery(ticket) && self.historyRevision === history &&
+                history.current == version && self.panelVM === vm && !vm.isLocked &&
+                !vm.isMaskedForRecording && !self.recording.isMasked(self.settings) &&
+                self.transformConfig == config && self.settings.autoPasteEnabled == autoPaste &&
+                self.settings.requireTouchIDForCredentials == requireAuthentication &&
+                !self.previewController.isEditing
+        }
+    }
+
+    func saveText(_ row: HistoryRow, text: String, replacingTransform: Bool = false,
+                  ifCurrent permission: (@Sendable () -> Bool)? = nil) async -> Bool {
         guard let store, let query = historyQuery, let revision = row.revision, row.hasPlainText,
               !row.isProxy, row.isAvailable, !text.isEmpty, text.utf8.count <= settings.maxInlineTextBytes,
               !session.isLocked, panelVM?.isLocked != true else { return false }
-        if row.isProtected || recording.isMasked(settings) {
-            guard panelVM?.isRevealed(row.id) == true, !replacingTransform || !row.isProtected else { return false }
-        }
-        if !replacingTransform {
+        let current: @Sendable () -> Bool
+        if replacingTransform {
+            guard let permission, permission(), !row.isProtected, !recording.isMasked(settings),
+                  panelVM?.isMaskedForRecording == false else { return false }
+            // The history observer advances during our own write. The store compares the
+            // original revision and checks this selection again before committing.
+            current = { permission() && row.isLive(at: Date()) }
+        } else {
+            if row.isProtected || recording.isMasked(settings) {
+                guard panelVM?.isRevealed(row.id) == true else { return false }
+            }
             guard previewController.isEditing, panelVM?.selectedID == row.id, panel?.isVisible == true else { return false }
+            current = accessTicket()
         }
-        let current = accessTicket()
         do {
             guard let live = try await query.deliveryRow(for: row.id), live.revision == revision,
-                  live.isProtected == row.isProtected, current() else { return false }
+                  live.isProtected == row.isProtected, live.isAvailable, live.isLive(at: Date()), current() else { return false }
             let saved = try await store.replaceText(id: row.id, revision: revision, text: text,
                                                     secretRetention: settings.categoryTTLs[.credential] ?? .minutes(10),
                                                     ifCurrent: current)
@@ -106,6 +131,8 @@ extension AppDelegate {
             panelVM?.invalidateContent()
             await refreshEdited(row.id, query: query)
             return true
+        } catch is CancellationError {
+            return false
         } catch {
             if current() { reportFailure("The change could not be saved. Check the original and try again.") }
             return false
@@ -133,8 +160,11 @@ extension AppDelegate {
         }
     }
 
-    func reviewTransform(_ choice: Transform, row: HistoryRow, input: String, options: TransformOptions) async -> ReviewChoice {
-        guard activeSheet == nil, !session.isLocked, !Task.isCancelled,
+    func reviewTransform(_ choice: Transform, row: HistoryRow, input: String, options: TransformOptions,
+                         textIsCurrent: (@MainActor () -> Bool)? = nil,
+                         fileIsCurrent: (@MainActor () -> Bool)? = nil) async -> ReviewChoice {
+        guard let current = fileIsCurrent ?? textIsCurrent, current(),
+              activeSheet == nil, !session.isLocked, !Task.isCancelled,
               let revision = row.revision, row.isAvailable, !row.isProtected, let query = historyQuery else { return .cancel }
         // Reserve a content surface synchronously. Closing the popover while the row is
         // being checked must not stop detection between validation and presentation.
@@ -148,27 +178,26 @@ extension AppDelegate {
             }
             recordingDetectorDidClose()
         }
-        let current = accessTicket()
         attemptStartRecordingDetector()
-        guard transformReview === review, current(),
-              !recording.isMasked(settings) || panelVM?.isRevealed(row.id) == true else { return .cancel }
+        guard transformReview === review, current(), !recording.isMasked(settings) else { return .cancel }
         guard let historyRevision else { return .cancel }
         let version = historyRevision.current
         guard let live = try? await query.deliveryRow(for: row.id),
               live.revision == revision, live.isAvailable, !live.isProtected, live.isLive(at: Date()),
               current(), historyRevision.current == version, transformReview === review else { return .cancel }
         attemptStartRecordingDetector()
-        guard transformReview === review, current(), live.isLive(at: Date()), historyRevision.current == version,
-              !recording.isMasked(settings) || panelVM?.isRevealed(row.id) == true else { return .cancel }
+        let valid = { @MainActor [weak self, weak review] in
+            guard let self, let review, self.transformReview === review, current(), !self.session.isLocked,
+                  live.isLive(at: Date()), historyRevision.current == version else { return false }
+            return !self.recording.isMasked(self.settings)
+        }
+        guard valid() else { return .cancel }
         let observation = Task { [weak self, weak review] in
             // Never wait on a database read before hiding a revoked or expired preview.
             while !Task.isCancelled {
                 guard let self, let review, self.transformReview === review else { return }
                 let now = Date()
-                guard current(), live.isLive(at: now), !self.session.isLocked,
-                      historyRevision.current == version,
-                      !self.recording.isMasked(self.settings) || self.panelVM?.isRevealed(row.id) == true
-                else { review.finish(.cancel); return }
+                guard valid() else { review.finish(.cancel); return }
                 let remaining = live.pinned ? 1 : live.expiresAt?.timeIntervalSince(now) ?? 1
                 do { try await Task.sleep(for: .seconds(max(0.001, min(0.10, remaining)))) }
                 catch { return }
@@ -176,11 +205,10 @@ extension AppDelegate {
         }
         let result = await review.present(transform: choice, original: input, options: options,
                                           available: transformConfig.availableTransforms(), canPaste: settings.autoPasteEnabled,
-                                          parent: panel?.isVisible == true ? panel : nil, isCurrent: {
-            current() && live.isLive(at: Date()) && historyRevision.current == version
-        })
+                                          allowsReplacement: fileIsCurrent == nil,
+                                          parent: panel?.isVisible == true ? panel : nil, isCurrent: valid)
         observation.cancel()
-        return current() && row.isLive(at: Date()) ? result : .cancel
+        return valid() && row.isLive(at: Date()) ? result : .cancel
     }
 }
 
@@ -197,7 +225,7 @@ final class TransformReviewWindow {
     private var completion: CheckedContinuation<ReviewChoice, Never>?
 
     func present(transform: Transform, original: String, options: TransformOptions,
-                 available: [Transform], canPaste: Bool, parent: NSWindow?,
+                 available: [Transform], canPaste: Bool, allowsReplacement: Bool, parent: NSWindow?,
                  isCurrent: @MainActor () -> Bool) async -> ReviewChoice {
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
@@ -206,8 +234,11 @@ final class TransformReviewWindow {
                 window.isReleasedWhenClosed = false
                 let review = TransformReviewContainer(
                     original: original, initial: transform, options: options, transforms: available, canPaste: canPaste,
+                    allowsReplacement: allowsReplacement,
                     onUse: { [weak self] selected, text, opts in self?.finish(.use(selected, text, opts)) },
-                    onReplace: { [weak self] selected, text in self?.finish(.replace(selected, text)) },
+                    onReplace: { [weak self] selected, text in
+                        self?.finish(allowsReplacement ? .replace(selected, text) : .cancel)
+                    },
                     onCancel: { [weak self] in self?.finish(.cancel) },
                     onResize: { [weak self] size in
                         if let self { TransformReviewContainer.resize(window, to: size) }

@@ -15,7 +15,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         let app = XCUIApplication(bundleIdentifier: Guest.hostID)
         guard app.state == .notRunning || app.wait(for: .notRunning, timeout: 3) else { throw Failure.alreadyRunning }
         app.launchEnvironment[Guest.variable] = Guest.name
-        app.launchArguments = ["--fixture-scene", scene, "--fixture-appearance", appearance] + arguments
+        app.launchArguments = Guest.fixtureArguments(scene, appearance) + arguments
         app.launch()
         addTeardownBlock { @MainActor in
             if app.state != .notRunning {
@@ -353,10 +353,9 @@ final class HistoryPanelSmokeTests: XCTestCase {
         defer { finish(app) }
         let play = app.buttons.matching(NSPredicate(format: "identifier == 'preview.playback' AND label == 'Play'")).firstMatch
         let pause = app.buttons.matching(NSPredicate(format: "identifier == 'preview.playback' AND label == 'Pause'")).firstMatch
+        let metadata = app.loadedPreview("preview.media.summary")
         XCTAssertTrue(play.waitForExistence(timeout: 10))
         XCTAssertFalse(pause.exists)
-        let metadata = app.descendants(matching: .any)["preview.media.summary"]
-        XCTAssertTrue(metadata.waitForExistence(timeout: 5))
         let summary = metadata.label + " " + (metadata.value as? String ?? "")
         XCTAssertTrue(summary.contains("FPS") && summary.contains("px"))
         app.buttons["preview.info"].click()
@@ -504,9 +503,24 @@ final class HistoryPanelSmokeTests: XCTestCase {
         XCTAssertNotEqual(app.state, .notRunning)
     }
 
+    private func showRecipeOptions(_ app: XCUIApplication) throws {
+        let addPin = try control(app, "activity.transforms.add")
+        let sections = try control(app, "transforms.sections")
+        let options = sections.descendants(matching: .any)["Recipes & options"]
+        try waitUntil("Transform settings should open on Pinned with Recipes & options available") {
+            addPin.isHittable && options.exists && options.isEnabled && options.isHittable
+        }
+        options.click()
+        let new = app.buttons["transforms.new"]
+        try waitUntil("Recipes & options should replace the pin library") {
+            !addPin.exists && new.exists && new.isEnabled && new.isHittable
+        }
+    }
+
     func testUnavailableWorkerCannotSaveAnUntestedTransform() throws {
         let app = try launch("settings-transforms", "light")
         defer { finish(app) }
+        try showRecipeOptions(app)
         let new = app.buttons["transforms.new"]
         XCTAssertTrue(new.waitForExistence(timeout: 10))
         new.click()
@@ -643,17 +657,27 @@ final class HistoryPanelSmokeTests: XCTestCase {
     }
 
     func testSpaceWithPeekDisabledDoesNotExpandASelectedRow() throws {
+        // The runner retains this case name. List only disables click expansion but still accepts Space.
         let app = try launch("keyboard", "light")
         defer { finish(app) }
         let lake = slot(app, 1, "alpine lake")
         let next = slot(app, 2, "river bend")
         XCTAssertTrue(next.waitForExistence(timeout: 10))
-        lake.click()
         let delta = next.frame.midY - lake.frame.midY
-        app.typeKey(" ", modifierFlags: [])
+        lake.click()
         XCTAssertFalse(app.buttons["preview.more"].waitForExistence(timeout: 1.5))
         XCTAssertFalse(app.descendants(matching: .any)["history.inlinePeek"].exists)
         XCTAssertEqual(next.frame.midY - lake.frame.midY, delta, accuracy: 3)
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(app.buttons["preview.more"].waitForExistence(timeout: 4))
+        try waitUntil("Space should expand the selected row even in List only") {
+            next.frame.midY - lake.frame.midY > delta + 70
+        }
+        app.typeKey(" ", modifierFlags: [])
+        XCTAssertTrue(app.buttons["preview.more"].waitForNonExistence(timeout: 3))
+        try waitUntil("Space should restore the list spacing") {
+            abs(next.frame.midY - lake.frame.midY - delta) <= 3
+        }
         XCTAssertTrue(lake.isHittable && next.isHittable)
     }
 
@@ -722,8 +746,9 @@ final class HistoryPanelSmokeTests: XCTestCase {
                 XCTAssertEqual(color.greenComponent, colors[0].greenComponent, accuracy: 0.12)
             }
             transform.click()
-            XCTAssertTrue(app.menuItems["Restore terminal layout"].waitForExistence(timeout: 4))
+            let terminal = app.previewTransformPin("Restore terminal layout")
             app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(terminal.waitForNonExistence(timeout: 3))
             info.click()
             let done = try control(app, "preview.info.done")
             XCTAssertTrue(done.isHittable)
@@ -900,9 +925,15 @@ final class HistoryPanelSmokeTests: XCTestCase {
     func testSettingsSidebarAndRecordingRequestAreIndependent() throws {
         let app = try launch("settings-general", "light")
         defer { finish(app) }
-        let sections = ["general", "view", "capture", "security", "transforms", "keyboard",
+        let sections = ["general", "view", "capture", "security", "activities", "filters", "transforms", "keyboard",
                         "permissions", "telemetry", "logs"]
         let buttons = try sections.map { try control(app, "settings.section." + $0) }
+            .sorted { $0.frame.minY < $1.frame.minY }
+        let established = ["general", "view", "capture", "security", "transforms", "keyboard",
+                           "permissions", "telemetry", "logs"].map { "settings.section." + $0 }
+        XCTAssertEqual(buttons.map(\.identifier).filter(established.contains), established)
+        let view = try XCTUnwrap(buttons.firstIndex { $0.identifier == "settings.section.view" })
+        let capture = try XCTUnwrap(buttons.firstIndex { $0.identifier == "settings.section.capture" })
         let frames = buttons.map(\.frame)
         for (previous, next) in zip(frames, frames.dropFirst()) {
             XCTAssertEqual(previous.minX, next.minX, accuracy: 1)
@@ -911,12 +942,13 @@ final class HistoryPanelSmokeTests: XCTestCase {
             XCTAssertEqual(next.minY - previous.maxY, 3, accuracy: 1)
         }
         XCTAssertTrue(buttons.last?.isHittable == true)
-        buttons[1].click()
+        buttons[view].click()
         XCTAssertTrue(try control(app, "view.preview-pane").exists)
-        app.typeKey(.downArrow, modifierFlags: [])
+        XCTAssertGreaterThan(capture, view)
+        for _ in view..<capture { app.typeKey(.downArrow, modifierFlags: []) }
         let limit = try control(app, "capture.limit")
-        XCTAssertLessThan(buttons[2].frame.maxX, limit.frame.minX)
-        buttons[6].click()
+        XCTAssertLessThan(buttons[capture].frame.maxX, limit.frame.minX)
+        try control(app, "settings.section.permissions").click()
         let request = try control(app, "permissions.request.recording")
         let review = try control(app, "permissions.review.recording")
         let called = app.descendants(matching: .any)["fixture.recording"]
@@ -1078,7 +1110,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         let lock = try control(app, "menu.action.lock.fill")
         let settings = try control(app, "menu.action.gearshape")
         for item in [pause, lock, settings] {
-            XCTAssertEqual(item.frame.height, 48, accuracy: 2)
+            XCTAssertEqual(item.frame.height, 53, accuracy: 2)
             XCTAssertEqual(item.frame.width, pause.frame.width, accuracy: 2)
             XCTAssertTrue(item.isHittable)
         }
@@ -1122,7 +1154,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
     func testAudioWaveformStartsPausedAndClearsWithSelection() throws {
         let app = try launch("audio-preview", "light")
         defer { finish(app) }
-        let envelope = try control(app, "preview.audio.waveform")
+        let envelope = app.loadedPreview("preview.audio.waveform")
         let play = try control(app, "preview.playback")
         XCTAssertEqual(play.label, "Play")
         XCTAssertLessThan(envelope.frame.maxY, play.frame.minY)
@@ -1311,9 +1343,16 @@ final class HistoryPanelSmokeTests: XCTestCase {
 
     private func checkPreviewAction(_ item: XCUIElement, width: CGFloat,
                                     height: CGFloat = 28, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertEqual(item.frame.width, width, accuracy: 1, file: file, line: line)
-        XCTAssertEqual(item.frame.height, height, accuracy: 1, file: file, line: line)
-        XCTAssertTrue(item.isHittable, file: file, line: line)
+        // Accessibility can expose a newly inserted peek button one layout pass
+        // before its frame. Wait for placement, then measure the actual size.
+        do {
+            try waitUntil("Preview action must finish layout", file: file, line: line) {
+                !item.frame.isEmpty && item.isHittable
+            }
+        } catch { return } // waitUntil records the failure at the originating assertion.
+        let frame = item.frame
+        XCTAssertEqual(frame.width, width, accuracy: 1, file: file, line: line)
+        XCTAssertEqual(frame.height, height, accuracy: 1, file: file, line: line)
     }
 
     func testActionsHaveFixedDimensionsAcrossContentAndInlinePeek() throws {
@@ -1536,7 +1575,9 @@ final class HistoryPanelSmokeTests: XCTestCase {
         for theme in ["light", "dark"] {
             let app = try galleryApp("settings-transforms", theme)
             defer { finish(app) }
-            try control(app, "transforms.new").click()
+            let add = try control(app, "activity.transforms.add")
+            XCTAssertTrue(add.isEnabled && add.isHittable)
+            add.click()
             let cancel = try control(app, "transform.editor.cancel")
             let save = try control(app, "transform.editor.save")
             let run = try control(app, "transform.editor.run")
@@ -1550,7 +1591,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
             try comparison(theme + "-editor-limits", app, containing: cancel)
             limits.click()
             XCTAssertTrue(budget.waitForNonExistence(timeout: 3))
-            let code = app.descendants(matching: .any)["Code"]
+            let code = try control(app, "transform.editor.method").buttons["Code"]
             XCTAssertTrue(code.exists && code.isHittable)
             code.click()
             XCTAssertTrue(run.isHittable && !save.isEnabled)
@@ -1565,6 +1606,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         for theme in ["light", "dark"] {
             let app = try galleryApp("settings-transforms", theme)
             defer { finish(app) }
+            try showRecipeOptions(app)
             let color = try control(app, "transforms.color.new")
             try bringIntoView(color, in: app)
             color.click()
@@ -1658,7 +1700,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
                 let app = try galleryApp(scene, theme)
                 defer { finish(app) }
                 if scene != "expiration" {
-                    XCTAssertTrue(try control(app, "preview.media.summary").exists)
+                    _ = app.loadedPreview("preview.media.summary")
                 }
                 try control(app, "preview.info").click()
                 let done = try control(app, "preview.info.done")
@@ -1712,6 +1754,10 @@ final class HistoryPanelSmokeTests: XCTestCase {
         let menuTransform = try control(app, "view.row-buttons.menu.transform")
         let edit = try control(app, "view.row-buttons.history.edit")
         let transform = try control(app, "view.row-buttons.history.transform")
+        let historyMore = try control(app, "view.row-buttons.history.more")
+        let menuMore = try control(app, "view.row-buttons.menu.more")
+        XCTAssertFalse(try isOn(historyMore))
+        XCTAssertTrue(try isOn(menuMore))
         XCTAssertTrue(try isOn(historyPin))
         XCTAssertTrue(try isOn(menuPin))
         XCTAssertTrue(try isOn(menuTransform))
@@ -1726,6 +1772,10 @@ final class HistoryPanelSmokeTests: XCTestCase {
         transform.click()
         XCTAssertTrue(try isOn(edit))
         XCTAssertTrue(try isOn(transform))
+        try bringIntoView(historyMore, in: app)
+        historyMore.click()
+        XCTAssertTrue(try isOn(historyMore))
+        XCTAssertTrue(try isOn(menuMore))
         let restore = try control(app, "view.row-buttons.restore")
         try bringIntoView(restore, in: app)
         restore.click()
@@ -1733,6 +1783,8 @@ final class HistoryPanelSmokeTests: XCTestCase {
         XCTAssertFalse(try isOn(transform))
         XCTAssertTrue(try isOn(historyPin))
         XCTAssertTrue(try isOn(menuTransform))
+        XCTAssertFalse(try isOn(historyMore))
+        XCTAssertTrue(try isOn(menuMore))
     }
 
     func testConfiguredRowButtonsStayIndependentAndSafeInMenuAndHistory() throws {
@@ -1920,7 +1972,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         for theme in ["light", "dark"] {
             let app = try galleryApp("menu", theme)
             defer { finish(app) }
-            let updates = app.buttons["What's New"]
+            let updates = app.buttons["What’s New"]
             XCTAssertTrue(updates.waitForExistence(timeout: 5) && updates.isHittable)
             updates.click()
             let done = try control(app, "updates.continue")
@@ -1971,9 +2023,11 @@ final class HistoryPanelSmokeTests: XCTestCase {
     }
 
     func testTransformSettingsUseTrailingSwitchesAndOpenHistory() throws {
-        let app = try galleryApp("settings-transforms", "light", extra: ["--fixture-scroll", "20000"])
+        let app = try galleryApp("settings-transforms", "light")
         defer { finish(app) }
+        try showRecipeOptions(app)
         let history = try control(app, "transforms.history")
+        try bringIntoView(history, in: app)
         let reset = try control(app, "transforms.reset")
         let last = try control(app, "transforms.enabled.builtin.urlDecode")
         let second = try control(app, "transforms.enabled.builtin.base64Decode")
@@ -2174,13 +2228,18 @@ final class HistoryPanelSmokeTests: XCTestCase {
             XCTAssertTrue(trailing.exists)
             let history = app.buttons["Open history…"]
             let about = app.buttons["About CopyNest"]
-            let logs = app.buttons["Logs…"]
-            let news = app.buttons["What's New"]
+            XCTAssertFalse(app.buttons["Logs…"].exists)
+            let setup = app.buttons["Set Up CopyNest…"]
+            let news = app.buttons["What’s New"]
             let quit = app.buttons["Quit CopyNest"]
-            for command in [history, about, logs, news, quit] {
+            let commands = [history, news, setup, about, quit]
+            for command in commands {
                 XCTAssertTrue(command.isHittable)
                 XCTAssertEqual(command.frame.minX, first.frame.minX, accuracy: 2)
                 XCTAssertEqual(command.frame.maxX, trailing.frame.maxX, accuracy: 2)
+            }
+            for (above, below) in zip(commands, commands.dropFirst()) {
+                XCTAssertLessThanOrEqual(above.frame.maxY, below.frame.minY)
             }
             let capture = try control(app, "menu.visualMedia")
             XCTAssertEqual(capture.frame.maxX, trailing.frame.maxX, accuracy: 3)
@@ -2224,7 +2283,9 @@ final class HistoryPanelSmokeTests: XCTestCase {
         for theme in ["light", "dark"] {
             let app = try galleryApp("settings-transforms", theme)
             defer { finish(app) }
-            try control(app, "transforms.new").click()
+            let add = try control(app, "activity.transforms.add")
+            XCTAssertTrue(add.isEnabled && add.isHittable)
+            add.click()
             let mode = try control(app, "transform.editor.method")
             checkPreviewAction(mode, width: 108, height: 26)
             let steps = mode.buttons["Steps"]

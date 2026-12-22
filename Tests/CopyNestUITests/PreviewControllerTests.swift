@@ -34,6 +34,39 @@ final class PreviewControllerTests: XCTestCase {
         return (vm, controller, row, revision)
     }
 
+    func testFilterAndLayoutChangesWaitForOpenDraftAndLeaveProtectionLive() async throws {
+        for peek in [false, true] {
+            let (vm, controller, row, revision) = try await fixture(pane: false)
+            vm.settings.peekOnClick = peek
+            vm.displayMode = .strip
+            controller.startEdit(id: row.id, revision: revision)
+            await controller.operation?.value
+            controller.reconcile()
+            XCTAssertEqual(vm.displayMode, .full)
+            XCTAssertEqual(vm.peekedID, row.id)
+            controller.replaceDraft("Unfinished")
+            var new = vm.settings
+            new.allowMultipleFilterMatches.toggle()
+            new.activitySelections.filters = "video"
+            new.quickStripMode = true
+            new.previewPaneEnabled = true
+            new.idleLockSeconds = 600
+            controller.applyPanelSettings(new, to: vm)
+            controller.reconcile()
+            XCTAssertTrue(controller.hasUnsavedChanges)
+            XCTAssertEqual(controller.draft?.text, "Unfinished")
+            XCTAssertEqual(vm.settings.idleLockSeconds, 600)
+            XCTAssertEqual(vm.displayMode, .full)
+            XCTAssertEqual(vm.peekedID, row.id)
+            XCTAssertFalse(controller.requestClose())
+            XCTAssertTrue(controller.confirmDiscard)
+            controller.dismiss()
+            XCTAssertNil(controller.draft)
+            XCTAssertEqual(vm.settings, new)
+            XCTAssertEqual(vm.displayMode, .strip)
+        }
+    }
+
     func testDraftCanLoadWhileHistoryRefreshReplacesTheDisplayedDetail() async throws {
         let (vm, controller, row, revision) = try await fixture()
         controller.startEdit(id: row.id, revision: revision)

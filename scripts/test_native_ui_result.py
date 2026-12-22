@@ -1,7 +1,9 @@
 # Copyright (C) 2026 CopyNest.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
+import re
 import unittest
+from pathlib import Path
 
 from native_ui_result import identifiers, passed
 
@@ -14,6 +16,24 @@ class NativeUIResultTests(unittest.TestCase):
         self.bundle = dict(nodeType="UI test bundle", name="CopyNestNativeUITests",
                            children=[self.case])
         self.tests = {"testNodes": [{"nodeType": "Test Plan", "children": [self.bundle]}]}
+
+    def test_paper_nest_uses_every_declared_case_once(self):
+        names = identifiers(paper=True)
+        self.assertEqual(len(names), 52)
+        tests_dir = Path(__file__).resolve().parents[1] / "UITests"
+        declared = [source.stem + "/" + test for source in tests_dir.glob("PaperNest*Tests.swift")
+                    for test in re.findall(r"^    func (test[A-Za-z0-9_]+)\(", source.read_text(), re.M)]
+        self.assertEqual(sorted(declared), sorted(names))
+        self.assertEqual(len(set(names)), len(names))
+        summary = {**self.summary, "passedTests": len(names), "totalTestCount": len(names)}
+        rows = [{**self.case, "nodeIdentifier": name + "()"} for name in names]
+        self.bundle["children"] = rows
+        self.assertTrue(passed(summary, self.tests, paper=True))
+        self.assertFalse(passed(summary, self.tests, extended=True))
+        self.bundle["children"] = rows[1:] + [rows[-1]]
+        self.assertFalse(passed(summary, self.tests, paper=True))
+        self.bundle["children"] = rows[:-1] + [{**rows[-1], "result": "Skipped"}]
+        self.assertFalse(passed(summary, self.tests, paper=True))
 
     def test_one_passing_case(self):
         self.assertTrue(passed(self.summary, self.tests))

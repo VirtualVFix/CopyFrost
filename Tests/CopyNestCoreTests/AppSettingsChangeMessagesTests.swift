@@ -18,6 +18,16 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
     // test and the fix-25 "removed field never leaks" regression test below, so the field list
     // (and the job of keeping it in sync with AppSettings) lives in exactly one place.
     private static let everyFieldMutation: [(label: String, mutate: @Sendable (inout AppSettings) -> Void)] = [
+        ("appAppearance", { $0.appAppearance = .dark }),
+        ("iconAppearance", { $0.iconAppearance = .dark }),
+        ("wrapFilters", { $0.wrapFilters = true }),
+        ("allowMultipleFilterMatches", { $0.allowMultipleFilterMatches = false }),
+        ("setupState", { $0.setupState = .skipped }),
+        ("captureMediaEnabled", { $0.captureMediaEnabled = false }),
+        ("activitySelections", { $0.activitySelections.filters = "code" }),
+        ("customHistoryFilters", { $0.customHistoryFilters = [.init(name: "Sample filter", conditions: [.init(.text, "prefix*")])] }),
+        ("exportFolderBookmark", { $0.exportFolderBookmark = Data([1]) }),
+        ("exportTextPreference", { $0.exportTextPreference = .plain }),
         ("watchFolderVideos", { $0.watchFolderVideos.toggle() }),
         ("contentFont", { $0.contentFont = .serif }),
         ("contentFontSize", { $0.contentFontSize = 16 }),
@@ -96,7 +106,7 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
     // (feature-16, metadata only).
     func testAppSettingsFieldCountTripwireForChangeLogging() {
         let fieldCount = Mirror(reflecting: AppSettings.default).children.count
-        XCTAssertEqual(fieldCount, 53, "AppSettings stored-property count changed; see the comment above")
+        XCTAssertEqual(fieldCount, 63, "AppSettings stored-property count changed; see the comment above")
     }
 
     // suppressedNotices is deliberately NOT emitted here (the notice trail records the suppress).

@@ -599,9 +599,7 @@ public final class ClipStore: ClipStoring {
         }
     }
 
-    /// Deletes the given item ids in one IN-clause statement and returns them parsed
-    /// back to UUIDs (the form callers forward to the search index). Shared by the
-    /// purge and capacity paths; runs inside the caller's existing write transaction.
+    /// An incomplete batch must roll back the caller's entire write transaction.
     func deleteItems(ids: [String], in db: Database) throws -> [UUID] {
         guard !ids.isEmpty else { return [] }
         // A forged pin or deadline must never authorize a purge. Bound SQL variables for large clears.
@@ -609,10 +607,13 @@ public final class ClipStore: ClipStoring {
             let batch = Array(ids[start..<min(start + 500, ids.count)])
             let predicate = "id IN (\(batch.map { _ in "?" }.joined(separator: ",")))"
             let arguments = StatementArguments(batch)
-            for row in try Row.fetchAll(db, sql: "SELECT * FROM items WHERE \(predicate)", arguments: arguments) {
+            let rows = try Row.fetchAll(db, sql: "SELECT * FROM items WHERE \(predicate)", arguments: arguments)
+            guard rows.count == batch.count else { throw ClearFailure.historyChanged }
+            for row in rows {
                 try StoredPolicy.verify(row, crypto: crypto)
             }
             try db.execute(sql: "DELETE FROM items WHERE \(predicate)", arguments: arguments)
+            guard db.changesCount == batch.count else { throw ClearFailure.historyChanged }
         }
         return ids.compactMap(UUID.init(uuidString:))
     }

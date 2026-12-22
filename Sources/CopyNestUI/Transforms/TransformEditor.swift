@@ -6,6 +6,7 @@ import AppKit
 import SwiftUI
 import CopyNestCore
 
+#if DEBUG
 struct TransformMethodPicker: View {
     @Binding var code: Bool
 
@@ -15,47 +16,34 @@ struct TransformMethodPicker: View {
             .accessibilityIdentifier("transform.editor.method")
     }
 }
+#endif
 
 struct TransformEditor: View {
     @Binding private var config: TransformConfig
     @Environment(\.dismiss) private var dismiss
-    @State private var draft: TransformDraft
-    @State private var runID: UUID?
-    @State private var errorText: String?
-    @State private var changed = false
+    @State private var session: TransformEditorSession
     @State private var showGuide = false
     @State private var documentHeight: CGFloat = 0
     @State private var issueHeight: CGFloat = 0
     @State private var guidanceHeight: CGFloat = 14
     @State private var sourceUndo = UndoManager()
-    @State private var alternate: (source: String, sample: String)?
-    private let editing: Bool
+    private let onPinNewTransform: ((TransformID) -> Void)?
 
-    init(config: Binding<TransformConfig>, initial: TransformDraft) {
+    init(config: Binding<TransformConfig>, initial: TransformDraft,
+         onPinNewTransform: ((TransformID) -> Void)? = nil) {
         _config = config
-        _draft = State(initialValue: initial)
-        editing = config.wrappedValue.recipes.contains { $0.id == initial.id }
+        _session = State(initialValue: TransformEditorSession(initial, in: config.wrappedValue))
+        self.onPinNewTransform = onPinNewTransform
     }
 
     private func field(_ key: WritableKeyPath<TransformDraft, String>) -> Binding<String> {
-        Binding(get: { draft[keyPath: key] }, set: {
-            draft[keyPath: key] = $0
-            invalidate()
+        Binding(get: { session.draft[keyPath: key] }, set: {
+            session.draft[keyPath: key] = $0
+            session.invalidate()
         })
     }
 
-    private func invalidate() {
-        changed = true
-        runID = nil
-        errorText = nil
-    }
-
-    private var status: String {
-        if runID != nil { return "Running…" }
-        if draft.output != nil { return "Passed" }
-        if errorText != nil { return "Failed" }
-        return changed ? "Run again" : "Not tested"
-    }
+    private var draft: TransformDraft { session.draft }
 
     private var saveIssue: String? {
         guard draft.output != nil else { return nil }
@@ -66,17 +54,18 @@ struct TransformEditor: View {
         } catch { return (error as? TransformFailure)?.reason ?? "Check this transform." }
     }
 
-    private func run() {
-        guard runID == nil else { return }
-        errorText = nil
-        draft.clearResult()
-        runID = UUID()
+    private func run() { session.beginTest(in: config) }
+
+    private var code: Bool {
+        #if DEBUG
+        draft.mode == .code
+        #else
+        false
+        #endif
     }
 
-    private var code: Bool { draft.mode == .code }
-
     private func cancel() {
-        runID = nil
+        session.invalidate()
         dismiss()
     }
 
@@ -91,11 +80,26 @@ struct TransformEditor: View {
     }
 
     var body: some View {
-        let issue = errorText ?? saveIssue
+        if session.canEdit(in: config) {
+            editor
+        } else {
+            VStack(spacing: 12) {
+                Text("This transform can’t be edited in this build.")
+                Button("Close", action: cancel)
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("transform.editor.close")
+            }
+            .padding().frame(width: 620)
+        }
+    }
+
+    private var editor: some View {
+        let issue = session.errorText ?? saveIssue
+        let token = session.runID
         let height = Self.sheetHeight(code: code, document: documentHeight + guidanceHeight + 10,
                                       issue: issue == nil ? 0 : issueHeight,
                                       available: NSScreen.main?.visibleFrame.height ?? 740)
-        VStack(alignment: .leading, spacing: 10) {
+        return VStack(alignment: .leading, spacing: 10) {
             header
             Divider()
             ScrollViewReader { reader in
@@ -110,8 +114,8 @@ struct TransformEditor: View {
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { documentHeight = $0 }
                 }
                 .scrollBounceBehavior(.basedOnSize)
-                .onChange(of: status) {
-                    if draft.output != nil || errorText != nil { reader.scrollTo("sample", anchor: .bottom) }
+                .onChange(of: session.status) {
+                    if draft.output != nil || session.errorText != nil { reader.scrollTo("sample", anchor: .bottom) }
                 }
             }
             .padding(.horizontal, -3)
@@ -129,40 +133,41 @@ struct TransformEditor: View {
                     .accessibilityIdentifier("transform.editor.error")
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { issueHeight = $0 }
             }
-            footer(canSave: draft.output != nil && issue == nil && runID == nil)
+            footer(canSave: draft.output != nil && issue == nil && session.runID == nil)
         }
         .font(.system(size: 12.5, weight: .medium))
         .padding(.horizontal, 19).padding(.vertical, 16)
         .frame(width: code ? 620 : 540, height: height)
         .transformSurface(.plate)
         .onDisappear {
-            runID = nil
-            alternate = nil
+            session.clear()
             sourceUndo.removeAllActions()
-            draft.sample = ""
-            draft.clearResult()
         }
-        .task(id: runID) {
-            guard let token = runID else { return }
+        .task(id: token) {
+            guard let token, token == session.runID, session.canEdit(in: config) else { return }
+            let result: Result<TransformDraft, Error>
             do {
-                let tested = try await TransformEngine().test(draft)
-                guard !Task.isCancelled, token == runID else { return }
-                draft = tested
+                result = .success(try await TransformEngine().test(draft))
             } catch {
-                guard !Task.isCancelled, token == runID else { return }
-                errorText = (error as? TransformFailure)?.presentationMessage ?? "The test could not finish."
+                result = .failure(error)
             }
-            runID = nil
+            guard !Task.isCancelled, session.canEdit(in: config) else { return }
+            session.finishTest(token, result: result)
         }
     }
 
     private var header: some View {
         HStack(spacing: 10) {
             TransformTile(symbol: code ? "chevron.left.forwardslash.chevron.right" : "wand.and.stars", size: 28)
-            Text(editing ? "Edit transform" : "New transform")
+            Text(session.editing ? "Edit transform" : "New transform")
                 .font(.system(size: 16, weight: .bold)).accessibilityAddTraits(.isHeader)
             Spacer()
-            TransformMethodPicker(code: Binding(get: { code }, set: { switchMode($0 ? .code : .steps) }))
+            #if DEBUG
+            TransformMethodPicker(code: Binding(get: { code }, set: { session.switchMode($0 ? .code : .steps) }))
+            SettingsBadge(text: "Debug", color: .orange)
+                .accessibilityLabel("Code is available in Debug builds only")
+                .accessibilityIdentifier("transform.editor.debug")
+            #endif
             Button(action: cancel) { Image(systemName: "xmark") }
                 .buttonStyle(ReviewIconStyle())
                 .accessibilityLabel("Close editor")
@@ -174,7 +179,7 @@ struct TransformEditor: View {
         HStack(alignment: .bottom, spacing: 12) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Name")
-                TextField("Rename draft to final", text: $draft.name)
+                TextField("Rename draft to final", text: $session.draft.name)
                     .textFieldStyle(.plain).font(.system(size: 13))
                     .padding(.horizontal, 10).frame(height: 32)
                     .transformSurface(.field, radius: 7)
@@ -183,32 +188,37 @@ struct TransformEditor: View {
             }
             VStack(alignment: .leading, spacing: 5) {
                 Text("Start with")
-                Menu(templateName) {
-                    ForEach(templates, id: \.name) { template in
-                        Button(template.name) {
-                            draft.source = template.source
-                            draft.sample = template.sample
-                            invalidate()
-                        }
-                    }
+                let title = session.selectedExample?.title ?? "Custom"
+                Menu(title) {
+                    exampleButtons(session.examples.filter { $0.failureName == nil })
+                    Divider()
+                    exampleButtons(session.examples.filter { $0.failureName != nil })
                 }
                 .controlSize(.large).frame(height: 32)
                 .accessibilityLabel("Start with")
-                .accessibilityValue(templateName)
+                .accessibilityValue(title)
                 .accessibilityIdentifier("transform.editor.templates")
             }
             .frame(width: code ? 224 : 176)
         }
-        .disabled(runID != nil)
+        .disabled(session.runID != nil)
+    }
+
+    private func exampleButtons(_ examples: [TransformExample]) -> some View {
+        ForEach(examples, id: \.title) { example in
+            Button(example.title) { session.select(example) }
+        }
     }
 
     private var source: some View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(code ? "Code" : "Text recipe")
+                #if DEBUG
                 if code {
                     Text("Starlark subset").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
+                #endif
                 Spacer()
                 Button { sourceUndo.undo() } label: { Image(systemName: "arrow.uturn.backward") }
                     .buttonStyle(ReviewIconStyle(size: 22))
@@ -223,7 +233,7 @@ struct TransformEditor: View {
                 .frame(height: code ? 160 : 82)
                 .transformSurface(.field, radius: 7)
                 .overlay {
-                    if errorText != nil {
+                    if session.errorText != nil {
                         RoundedRectangle(cornerRadius: 7).strokeBorder(.red.opacity(0.55)).allowsHitTesting(false)
                     }
                 }
@@ -250,16 +260,18 @@ struct TransformEditor: View {
             .accessibilityIdentifier("transform.editor.limits")
             if showGuide {
                 VStack(alignment: .leading, spacing: 6) {
+                    #if DEBUG
                     if code {
-                        Text("Write one def transform(text) function. Use local variables, lists, integer arithmetic, comparisons, if/elif/else and bounded for loops. Return a single string.")
-                        Text("Use len, str, range, color, match and sub. Patterns support literals, anchors, character classes, dot, * + ?. Groups, alternatives and backreferences are unavailable.")
-                        Text("4 KiB source · 100 lines · 8 nested blocks · 160-byte patterns · 10,000 execution steps")
+                        Text("Write one `def transform(text):` function. Use local variables, lists, integer arithmetic, comparisons, `if`, `elif`, `else` and bounded `for` loops. Return a single string.")
+                        Text("Use `len`, `str`, `range`, `color(\"RGB\", text)`, `.strip()`, `.upper()`, `.lower()`, `.split()` with a separator, `.splitlines()`, `.join()`, `.replace()`, `.startswith()`, `.endswith()` and `.append()`.")
+                        Text("`match(pattern, text)` tests a pattern. `sub(pattern, replacement, text)` replaces matches literally. Use anchors, character classes, dot and `* + ?`. Groups, alternatives and backreferences are unavailable.")
+                        Text("4 KiB source · 100 instructions · 8 nested blocks · 160-byte patterns · 10,000 execution steps")
                     } else {
-                        Text(#"One step per line. Use trim(), uppercase(), lowercase(), replace("a", "b"), replaceAll("a", "b") or color("HEX")."#)
-                        Text("Color formats include HEX, RGB, HSL, HSV and approximate CMYK. Choose Code for loops, variables and regular expressions. A failed step stops the test. The sample is never saved.")
-                        Text("150 ms execution budget")
-                            .accessibilityIdentifier("transform.editor.budget")
+                        stepGuide
                     }
+                    #else
+                    stepGuide
+                    #endif
                 }
                 .fixedSize(horizontal: false, vertical: true).foregroundStyle(.secondary).padding(.top, 5)
             }
@@ -270,10 +282,17 @@ struct TransformEditor: View {
         .font(.system(size: 11.5))
     }
 
+    @ViewBuilder private var stepGuide: some View {
+        Text(#"One step per line. Use `trim()`, `uppercase()`, `lowercase()`, `replace("a", "b")`, `replaceAll("a", "b")` or `color("HEX")`."#)
+        Text("Color formats include HEX, RGB, HSL, HSV and approximate CMYK. A failed step stops the test. The sample is never saved.")
+        Text("150 ms execution budget")
+            .accessibilityIdentifier("transform.editor.budget")
+    }
+
     private var statusColor: Color {
-        if errorText != nil { return .red }
+        if session.errorText != nil { return .red }
         if draft.output != nil { return .green }
-        return changed && runID == nil ? .orange : .secondary
+        return session.hasRun && session.runID == nil ? .orange : .secondary
     }
 
     private var sample: some View {
@@ -289,9 +308,9 @@ struct TransformEditor: View {
                 HStack {
                     Text("Result")
                     Spacer()
-                    Text(status).font(.system(size: 10.5, weight: .medium))
+                    Text(session.status).font(.system(size: 10.5, weight: .medium))
                         .foregroundStyle(statusColor)
-                        .accessibilityLabel("Result · \(status)")
+                        .accessibilityLabel("Result · \(session.status)")
                         .accessibilityIdentifier("transform.editor.status")
                 }
                 ScrollView {
@@ -300,7 +319,7 @@ struct TransformEditor: View {
                             Text(verbatim: output).font(.system(size: 12, design: .monospaced))
                                 .foregroundStyle(Color.accentColor).lineSpacing(3)
                         } else {
-                            Text(errorText == nil ? "Run test to see the result." : "No result")
+                            Text(session.errorText == nil ? "Run test to see the result." : "No result")
                                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                         }
                     }
@@ -316,8 +335,8 @@ struct TransformEditor: View {
 
     private func footer(canSave: Bool) -> some View {
         HStack(spacing: 9) {
-            Toggle("Enable in menu", isOn: $draft.enabled)
-                .toggleStyle(.checkbox).font(.system(size: 12)).disabled(runID != nil)
+            Toggle("Enable in menu", isOn: $session.draft.enabled)
+                .toggleStyle(.checkbox).font(.system(size: 12)).disabled(session.runID != nil)
                 .accessibilityIdentifier("transform.editor.enabled")
             Spacer(minLength: 0)
             Button("Cancel", action: cancel)
@@ -336,84 +355,22 @@ struct TransformEditor: View {
             .help("Run test (⌘↩ or Ctrl+Enter)")
             .accessibilityLabel("Run test")
             .accessibilityIdentifier("transform.editor.run")
-            .disabled(runID != nil)
-            Button(editing ? "Save changes" : "Save transform") {
-                do { try config.save(draft); dismiss() }
-                catch { errorText = "Check the name and run the test again." }
+            .disabled(session.runID != nil)
+            Button(session.saveTitle(canPin: onPinNewTransform != nil)) {
+                guard canSave, session.canEdit(in: config), session.runID == nil else { return }
+                do {
+                    try config.save(draft)
+                    if let id = session.pinCandidate(in: config) {
+                        onPinNewTransform?(id)
+                    }
+                    dismiss()
+                } catch { session.rejectSave() }
             }
             .buttonStyle(ReviewButtonStyle(primary: true))
             .disabled(!canSave)
             .accessibilityIdentifier("transform.editor.save")
         }
     }
-
-    private func switchMode(_ mode: RecipeMode) {
-        guard mode != draft.mode else { return }
-        let previous = (draft.source, draft.sample)
-        draft.mode = mode
-        let first = mode == .code ? Self.codeTemplates[0] : Self.stepTemplates[0]
-        draft.source = alternate?.source ?? first.source
-        draft.sample = alternate?.sample ?? first.sample
-        alternate = previous
-        invalidate()
-    }
-
-    private struct Template {
-        let name: String
-        let source: String
-        let sample: String
-    }
-
-    private var templates: [Template] { code ? Self.codeTemplates : Self.stepTemplates }
-
-    private var templateName: String {
-        templates.first { $0.source.utf8.elementsEqual(draft.source.utf8) }?.name ?? "Custom"
-    }
-
-    private static let stepTemplates = [
-        Template(name: "Trim and uppercase", source: "trim()\nuppercase()", sample: "  Draft title  "),
-        Template(name: "Replace text", source: #"replaceAll("draft", "final")"#, sample: "release_draft_notes"),
-        Template(name: "Clean a title", source: "trim()\nreplaceAll(\"_\", \" \")", sample: "  draft_title  ")
-    ] + TransformColorFormat.allCases.map { format in
-        Template(name: "Color to \(format.rawValue)", source: "color(\"\(format.rawValue)\")", sample: "#0A84FF")
-    }
-
-    private static let codeTemplates = [
-        Template(name: "Numbered list to bullets", source: #"""
-            def transform(text):
-                out = []
-                for line in text.splitlines():
-                    item = line.strip()
-                    if match(r"^[0-9]+[.]", item):
-                        out.append("- " + sub(r"^[0-9]+[.] *", "", item))
-                return "\n".join(out)
-            """#, sample: "1. Read the brief\n2. Choose a palette"),
-        Template(name: "Clean a list", source: #"""
-            def transform(text):
-                out = []
-                for name in text.split(","):
-                    item = name.strip()
-                    if item != "":
-                        out.append(item.upper())
-                return " · ".join(out)
-            """#, sample: " coast, harbor, , lake "),
-        Template(name: "Group by prefix", source: #"""
-            def transform(text):
-                out = []
-                for line in text.splitlines():
-                    if line.startswith("TODO "):
-                        out.append("[ ] " + line.replace("TODO ", ""))
-                    elif line.startswith("DONE "):
-                        out.append("[x] " + line.replace("DONE ", ""))
-                    else:
-                        out.append(line)
-                return "\n".join(out)
-            """#, sample: "TODO Review notes\nDONE Send artwork"),
-        Template(name: "Collapse spaces", source: #"""
-            def transform(text):
-                return sub(r"\s+", " ", text.strip())
-            """#, sample: "  Draft   title   for review  "),
-    ]
 }
 
 /// A plain-text editor prevents quote substitution and keeps undo local to this draft.
@@ -479,6 +436,7 @@ private struct RecipeTextView: NSViewRepresentable {
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
         scroll.hasVerticalScroller = true
+        scroll.hasHorizontalScroller = highlightsSource
         scroll.autohidesScrollers = true
         scroll.drawsBackground = false
         let frame = NSRect(origin: .zero, size: scroll.contentSize)
@@ -503,9 +461,14 @@ private struct RecipeTextView: NSViewRepresentable {
         editor.font = .monospacedSystemFont(ofSize: 12, weight: .regular)
         editor.textContainerInset = NSSize(width: 5, height: 8)
         editor.isVerticallyResizable = true
-        editor.isHorizontallyResizable = false
+        editor.isHorizontallyResizable = highlightsSource
         editor.autoresizingMask = [.width]
-        editor.textContainer?.widthTracksTextView = true
+        editor.textContainer?.widthTracksTextView = !highlightsSource
+        if highlightsSource {
+            // Keep each numbered diagnostic aligned with one physical line of source.
+            editor.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: CGFloat.greatestFiniteMagnitude)
+            editor.textContainer?.containerSize = editor.maxSize
+        }
         editor.delegate = context.coordinator
         scroll.documentView = editor
         return scroll

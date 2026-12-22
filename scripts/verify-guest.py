@@ -68,6 +68,22 @@ def check_tests(log):
     print("XCTest passed", matches[0], "cases with no skips", flush=True)
 
 
+def check_licenses(contents):
+    core = contents / "Resources/CopyNest_CopyNestCore.bundle/Contents/Resources"
+    project = Path(__file__).resolve().parents[1]
+    require((project / "Sources/CopyNestCore/Resources/copynest-gpl.txt").read_bytes() ==
+            (project / "LICENSE").read_bytes(), "The GPL resource differs from LICENSE.")
+    for name in ("copynest-gpl.txt", "grdb-license.txt", "keyboardshortcuts-license.txt"):
+        source = Path("LICENSE") if name.startswith("copynest-") else Path("Sources/CopyNestCore/Resources") / name
+        bundled = core / name
+        require(bundled.is_file() and not bundled.is_symlink() and bundled.read_bytes() == (project / source).read_bytes(),
+                "Unexpected license text in " + name)
+    # The source and About window use GPL. Reject any other application license and
+    # duplicate app grants in any location, including nested service bundles.
+    require(list(contents.rglob("copynest-*.txt")) == [core / "copynest-gpl.txt"],
+            "Stale application license.")
+
+
 def check_product(root, configuration):
     contents = root / "dd/Build/Products" / configuration / "CopyNest.app/Contents"
     executable = contents / "MacOS/CopyNest"
@@ -85,15 +101,11 @@ def check_product(root, configuration):
     require(plistlib.loads(Path("Sources/CopyNestTransformService/CopyNestTransformService.entitlements").read_bytes())
             == {"com.apple.security.app-sandbox": True}, "Unexpected requested service entitlements.")
     resources = contents / "Resources"
-    core = resources / "CopyNest_CopyNestCore.bundle/Contents/Resources"
     require((resources / "AppIcon.icns").stat().st_size > 0, "Empty app icon.")
     privacy = Path("Sources/CopyNestApp/Resources/PrivacyInfo.xcprivacy")
     require(plistlib.loads((resources / privacy.name).read_bytes()) == plistlib.loads(privacy.read_bytes()),
             "The bundled privacy manifest differs from the reviewed copy.")
-    for name in ("copynest-gpl.txt", "grdb-license.txt", "keyboardshortcuts-license.txt"):
-        source = Path("LICENSE") if name.startswith("copynest-") else Path("Sources/CopyNestCore/Resources") / name
-        require((core / name).read_bytes() == source.read_bytes(), "Unexpected license text in " + name)
-    require(len(list(contents.rglob("copynest-*.txt"))) == 1, "Stale application license.")
+    check_licenses(contents)
     require(not list(contents.rglob("*UITest*")), "Test fixture found in the app.")
     require(not list(contents.rglob("EveningSail.*")), "Synthetic media found in the app.")
     if configuration == "Release":

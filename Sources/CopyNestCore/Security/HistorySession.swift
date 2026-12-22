@@ -35,9 +35,13 @@ public final class HistorySession {
     public var canCapture: Bool { captureEnabled && !paused && !isLocked }
 
     public func enableCapture() {
-        guard !isLocked, !captureEnabled else { return }
-        captureEnabled = true
-        defaults.set(true, forKey: Self.consentKey)
+        setCaptureEnabled(true)
+    }
+
+    public func setCaptureEnabled(_ enabled: Bool) {
+        guard !isLocked, captureEnabled != enabled else { return }
+        captureEnabled = enabled
+        defaults.set(enabled, forKey: Self.consentKey)
         invalidate()
     }
 
@@ -71,7 +75,8 @@ public final class HistorySession {
 
 public extension AppSettings {
     func changesCapturePolicy(from old: AppSettings) -> Bool {
-        deniedBundleIDs != old.deniedBundleIDs || watchedFolders != old.watchedFolders
+        captureMediaEnabled != old.captureMediaEnabled
+            || deniedBundleIDs != old.deniedBundleIDs || watchedFolders != old.watchedFolders
             || screenshotAutoCaptureEnabled != old.screenshotAutoCaptureEnabled
             || watchFolderVideos != old.watchFolderVideos
             || captureClipboardImages != old.captureClipboardImages || ocrImageText != old.ocrImageText
