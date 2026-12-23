@@ -45,8 +45,8 @@ public enum LogMessage {
     /// a paste does not need to disclose a secret's length (capture carries it for the cap decision,
     /// a paste has no such need). Built from the target app + shape only, never `request.plainText`.
     public static func paste(request: PasteRequest, targetApp: String) -> String {
-        if request.concealed { return "Pasted a credential to \(targetApp)" }
-        return "Pasted to \(targetApp) · \(byteCount(of: request)) bytes"
+        if request.concealed { return "Paste command sent to \(targetApp) · credential" }
+        return "Paste command sent to \(targetApp) · \(byteCount(of: request)) bytes"
     }
 
     /// The copy-without-paste line (ui-07). Same concealed/no-size discipline as `paste`.

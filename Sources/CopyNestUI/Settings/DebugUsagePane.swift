@@ -29,7 +29,7 @@ struct DebugUsagePane: View {
                                isOn: Binding(get: { usage.enabled }, set: { usage.setEnabled($0) }))
                     .disabled(usage.locked && !usage.enabled)
                     .accessibilityIdentifier("telemetry.collect")
-                SettingsRow("Help improve CopyNest", note: "Debug only. Review each report before sharing.") {
+                SettingsRow("Help improve CopyFrost", note: "Debug only. Review each report before sharing.") {
                     Button("Review report…") {
                         approvedTotals = report
                         permissionRevision = usage.permissionRevision

@@ -85,7 +85,7 @@ final class VisualFixture {
         )
         let size = NSSize(width: options.smallSettings ? SettingsLayout.windowMinWidth : SettingsLayout.windowIdealWidth,
                           height: options.smallSettings ? SettingsLayout.windowMinHeight : SettingsLayout.windowIdealHeight)
-        showWindow("CopyNest Settings", view: view, size: size)
+        showWindow("CopyFrost Settings", view: view, size: size)
         if options.recipeOptions {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(130))
@@ -126,9 +126,9 @@ final class VisualFixture {
             LogEntry(timestamp: now.addingTimeInterval(-360), level: .debug, category: "maintenance",
                      source: .app, message: "Expiration check completed"),
             LogEntry(timestamp: now.addingTimeInterval(-300), level: .info, category: "lifecycle",
-                     source: .app, message: "CopyNest stopped"),
+                     source: .app, message: "CopyFrost stopped"),
             LogEntry(timestamp: now.addingTimeInterval(-240), level: .info, category: "lifecycle",
-                     source: .app, message: "CopyNest started"),
+                     source: .app, message: "CopyFrost started"),
             LogEntry(timestamp: now.addingTimeInterval(-180), level: .info, category: "settings",
                      source: .app, message: "Preview pane enabled"),
             LogStore.makeEntry(for: NoticeLogEvent(notice: notice, transition: .posted),
@@ -149,10 +149,11 @@ final class VisualFixture {
     }
 
     private func showAbout() {
-        showWindow("About CopyNest", view: AboutView(
+        showWindow("About CopyFrost", view: AboutView(
             versionLine: "Version 0.1.0 (build 1)", onWebsite: {}, onSource: {}, onLicense: {},
             onWhatsNew: { [weak self] in self?.showUpdates() }, onAcknowledgements: {},
-            onSetup: { [weak self] in self?.showGuide() }, onSettings: { [weak self] in self?.showSettings() }
+            onSetup: { [weak self] in self?.showGuide() }, onSettings: { [weak self] in self?.showSettings() },
+            iconAppearance: settings.iconAppearance
         ))
     }
 
@@ -334,7 +335,9 @@ final class VisualFixture {
             menuRowButtons: settings.menuRowButtons,
             contentFont: settings.contentFont, contentFontSize: settings.contentFontSize,
             captureMediaEnabled: settings.captureMediaEnabled, captureAudio: settings.captureAudio,
-            historyFull: options.historyFull, setupSkipped: options.setupSkipped, appearance: settings.appAppearance
+            historyFull: options.historyFull, setupSkipped: options.setupSkipped, appearance: settings.appAppearance,
+            menuIconPreset: settings.menuIconPreset, animationsEnabled: settings.captureAnimationEnabled,
+            historyLocked: options.locked && !options.menuOnlyLock
         )
     }
 
@@ -366,7 +369,7 @@ final class VisualFixture {
         surface.styleMask = [.titled, .closable, .resizable]
         surface.isReleasedWhenClosed = false
         if let content = surface.contentView { surface.setContentSize(size ?? content.fittingSize) }
-        ScreenCaptureExclusion.apply(to: surface)
+        CopyFrostAppearance.prepare(surface)
         surface.center()
         window = surface
         NSApp.activate(ignoringOtherApps: true)

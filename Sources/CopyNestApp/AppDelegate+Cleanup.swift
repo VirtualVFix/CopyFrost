@@ -110,7 +110,7 @@ extension AppDelegate {
     }
 
     private func showCleanupWindow(_ window: NSWindow) {
-        ScreenCaptureExclusion.apply(to: window)
+        CopyFrostAppearance.prepare(window)
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         appMenus?.install()

@@ -177,7 +177,7 @@ struct ProtectedWindowAttachment: NSViewRepresentable {
     final class Attachment: NSView {
         override func viewDidMoveToWindow() {
             super.viewDidMoveToWindow()
-            if let window { ScreenCaptureExclusion.apply(to: window) }
+            if let window { CopyFrostAppearance.prepare(window) }
         }
     }
 

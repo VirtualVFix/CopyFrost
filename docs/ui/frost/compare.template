@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en" data-tone="dark">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta name="description" content="Check CopyFrost’s current design against window captures from the Swift app on macOS. Match Light, Dark or System and browse every part of Settings.">
+<title>CopyFrost · Design vs. native app</title>
+<style>
+{{style}}
+
+</style>
+</head>
+<body>
+<svg aria-hidden="true" class="icons" xmlns="http://www.w3.org/2000/svg"><defs>
+<symbol id="prev" viewBox="0 0 24 24"><path d="m15 5-7 7 7 7"/></symbol>
+<symbol id="next" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+<symbol id="sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.25"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M4.93 4.93l1.42 1.42m11.3 11.3 1.42 1.42M4.93 19.07l1.42-1.42m11.3-11.3 1.42-1.42"/></symbol>
+<symbol id="moon" viewBox="0 0 24 24"><path d="M20.7 14a9.3 9.3 0 1 1-10.9-10.8A7.8 7.8 0 0 0 20.7 14Z"/></symbol>
+<symbol id="external" viewBox="0 0 24 24"><path d="M6 18 18 6M7 6h11v11"/></symbol>
+<symbol id="search" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="7"/><path d="m16 16 5 5"/></symbol>
+<symbol id="split" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M12 4v16"/></symbol>
+<symbol id="wipe" viewBox="0 0 24 24"><path d="M12 2v20M3 8V5h5m8 0h5v3M3 16v3h5m8 0h5v-3M3 12h5l-2-2m2 2-2 2m15-2h-5l2 2m-2-2 2-2"/></symbol>
+<symbol id="map" viewBox="0 0 24 24"><path d="m3 6 1.2 1.2L7 4.5M10 6h11M3 12l1.2 1.2L7 10M10 12h11M3 18l1.2 1.2L7 16M10 18h11"/></symbol>
+<symbol id="zoom" viewBox="0 0 24 24"><path d="M9 4H4v5m11-5h5v5M4 15v5h5m6 0h5v-5M4 4l6 6m4 4 6 6"/></symbol>
+<symbol id="x" viewBox="0 0 24 24"><path d="m6 6 12 12M6 18 18 6"/></symbol>
+<symbol id="dot" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3" fill="currentColor"/><circle cx="12" cy="12" r="9"/></symbol>
+<symbol id="keyboard" viewBox="0 0 24 24"><rect x="1.5" y="5" width="21" height="14" rx="3"/><path d="M5 9h.5m3 0H9m3 0h.5m3 0h.5m3 0h.2M5 12h.5m3 0H9m3 0h.5m3 0h.5m3 0h.2M8 15h8"/></symbol>
+<symbol id="panel" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M9 4v16M5.5 9h.4m-.4 3h.4m-.4 3h.4"/></symbol>
+</defs></svg>
+<header id="top">
+ <div class="brand"><button id="railToggle" class="ic desktop" title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="true" aria-controls="rail"><svg><use href="#panel"/></svg></button><a id="back" class="quiet" href="gallery.html#home"><svg><use href="#prev"/></svg>Gallery</a><span class="rule"></span><strong>CopyFrost</strong><span>Design vs. native app</span></div>
+ <div class="top-tools"><a id="reference" class="quiet" href="design-compare.html">Design changes <svg><use href="#external"/></svg></a>
+  <button id="hotkeys" class="ic" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg><use href="#keyboard"/></svg></button>
+  <div class="seg" id="tones" aria-label="App appearance" role="group">
+   <button data-tone="light" aria-pressed="false"><svg><use href="#sun"/></svg>Light</button>
+   <button data-tone="dark" aria-pressed="true" title="Use the original dark palette"><svg><use href="#moon"/></svg>Dark</button>
+   <button data-tone="system" aria-pressed="false" title="Follow system appearance">System</button>
+  </div>
+ </div>
+</header>
+<div id="workspace">
+ <aside id="rail" aria-label="Comparison navigator">
+  <div class="left-head">
+   <div class="line"><strong>Screen library</strong><button id="closeNav" class="ic phone" aria-label="Close screen browser"><svg><use href="#x"/></svg></button></div>
+   <div class="seg" id="bases" role="group" aria-label="Screen library">
+    <button data-base="paired" aria-pressed="true">Matched views</button><button data-base="all" aria-pressed="false">All states</button>
+   </div>
+   <label class="search"><svg><use href="#search"/></svg><input id="query" type="search" placeholder="Find a screen or feature" autocomplete="off" aria-label="Find a screen or feature"><kbd>/</kbd></label>
+   <div class="filter"><select id="category" aria-label="Section"></select><select id="kind" aria-label="Evidence type"></select></div>
+   <div class="line result"><span id="result" aria-live="polite"></span><button id="clear" class="link">Clear filters</button></div>
+  </div>
+  <nav id="screenList" aria-label="Screens"></nav>
+  <button id="storage" class="map-link language-nav" title="Review database cleanup and wildcard matching"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>Cleanup &amp; wildcards<span class="push"></span><span id="storage-count"></span></button>
+  <button id="prefs" class="map-link language-nav" title="All panes and scroll positions"><svg><use href="#panel"/></svg>All Settings<span class="push"></span><span id="settings-count"></span></button>
+  <button id="setup" class="map-link language-nav" title="First launch and What’s New"><svg><use href="#next"/></svg>Setup &amp; What’s New<span class="push"></span><span id="setup-count"></span></button>
+  <button id="browseMap" class="map-link"><svg><use href="#map"/></svg>Coverage<span class="push"></span><span id="mapBadge"></span></button>
+ </aside>
+ <button id="shade" hidden tabindex="-1" aria-label="Close navigator"></button>
+ <main id="stage">
+  <div class="topline"><button id="openNav" class="soft phone"><svg><use href="#panel"/></svg>Screens</button>
+   <div id="trail" class="trail"></div>
+   <div class="push"></div>
+   <div class="line page-keys" id="pageKeys">
+    <button id="linked" class="soft" aria-label="Match design and native scale" aria-pressed="true" title="Show the two windows at the same scale">Match scale</button>
+    <button class="ic" id="backstep" title="Previous comparison (←)" aria-label="Previous comparison"><svg><use href="#prev"/></svg></button>
+    <output id="sequence"></output>
+    <button class="ic" id="forward" title="Next comparison (→)" aria-label="Next comparison"><svg><use href="#next"/></svg></button>
+   </div>
+  </div>
+  <div class="heading"><h1 id="pageTitle" tabindex="-1">Design vs. native app</h1>
+   <div class="seg" id="modes" role="group" aria-label="Comparison layout">
+    <button data-mode="pair" aria-pressed="true"><svg><use href="#split"/></svg>Side by side</button>
+    <button data-mode="slider" aria-pressed="false"><svg><use href="#wipe"/></svg>Slider</button>
+    <button data-mode="audit" aria-pressed="false"><svg><use href="#map"/></svg>Coverage</button>
+   </div>
+  </div>
+  <p id="description"></p>
+  <div id="systemStrip" hidden><span>macOS appearance</span><div class="seg" id="simulate" role="group" aria-label="Simulated macOS appearance"><button data-sim="auto" aria-pressed="true">Follow this Mac</button><button data-sim="light" aria-pressed="false">Light</button><button data-sim="dark" aria-pressed="false">Dark</button></div><small id="systemLabel"></small></div>
+  <div id="partbar" hidden></div>
+  <div id="noRows" class="empty" hidden><h2>No matches</h2><p>Change your search or show the full list.</p><button class="action" id="clearEmpty">Show all screens</button></div>
+  <section id="pair" aria-label="Design comparison">
+   <div id="board" class="board"></div>
+   <section id="evidence"></section>
+   <div class="footnote"><span id="footnote"></span><div class="links"><a id="notes" href="../engineering/copyfrost-verification.md" class="link">Verification report <svg><use href="#external"/></svg></a><a href="compare-2026-12-20.html" class="link" id="archive">Dec 20 archive <svg><use href="#external"/></svg></a></div></div>
+  </section>
+  <section id="audit" hidden aria-label="Native coverage"></section>
+ </main>
+</div>
+<dialog id="lightbox" aria-labelledby="boxTitle">
+ <div class="bar"><strong id="boxTitle"></strong><span class="push"></span><button id="actual" class="soft">Actual size</button><button id="closeBox" class="ic" aria-label="Close enlarged view"><svg><use href="#x"/></svg></button></div>
+ <div class="canvas" id="large"></div>
+ <div class="bar"><button id="swapSide" class="soft"></button><label class="dialog-tone">Appearance <select id="boxTone" aria-label="Enlarged appearance"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label><span class="push"></span><span id="boxInfo"></span></div>
+</dialog>
+<dialog id="keys" aria-labelledby="keysTitle"><div class="bar"><strong id="keysTitle">Keyboard shortcuts</strong><span class="push"></span><button id="closeKeys" class="ic" aria-label="Close keyboard shortcuts"><svg><use href="#x"/></svg></button></div>
+ <div class="hot-list"><p>Previous or next view <span><kbd>←</kbd> <kbd>→</kbd></span></p><p>Search this comparison <kbd>/</kbd></p><p>Side by side or slider <kbd>S</kbd></p><p>Previous or next part <span><kbd>[</kbd> <kbd>]</kbd></span></p><p>Coverage <kbd>M</kbd></p><p>Toggle sidebar <kbd>B</kbd></p><p>Cycle appearance <kbd>T</kbd></p><p>Close a dialog or clear search <kbd>Esc</kbd></p></div></dialog>
+<script id="index" type="application/json">{{index}}</script>
+<script>
+{{script}}
+
+</script>
+</body>
+</html>

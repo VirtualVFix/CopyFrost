@@ -45,6 +45,13 @@ public struct WhatsNewView: View {
     }
 
     @MainActor
+    /// Keep a visible slide and its enlarged example current without resetting local choices.
+    public static func refreshAppearance(in window: NSWindow?) {
+        guard let host = window?.contentView as? NSHostingView<WhatsNewView>,
+              let session = host.rootView.tourSession else { return }
+        session.draft.refreshAppearance(from: session.tour.snapshot().settings)
+    }
+
     public static func makeWindow(
         currentVersion: String?, notes: ReleaseNotes, suppressAutoPopup: Binding<Bool>,
         tour: WhatsNewTour? = nil
@@ -57,7 +64,7 @@ public struct WhatsNewView: View {
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
-        window.title = "What's New in CopyNest"
+        window.title = "What's New in CopyFrost"
         window.isReleasedWhenClosed = false
         var view = WhatsNewView(
             version: shown?.version ?? "",
@@ -74,7 +81,7 @@ public struct WhatsNewView: View {
         hosting.sizingOptions = []
         window.contentView = hosting
         window.setContentSize(size)
-        ScreenCaptureExclusion.apply(to: window)
+        CopyFrostAppearance.prepare(window)
         window.center()
         return window
     }
@@ -126,7 +133,7 @@ public struct WhatsNewView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 13) {
                 if !hasNotes {
-                    Text("Release notes aren’t available for this build of CopyNest.")
+                    Text("Release notes aren’t available for this build of CopyFrost.")
                         .accessibilityIdentifier("updates.empty")
                 }
                 section("New features", items: entry.featureItems, fallback: "sparkles")

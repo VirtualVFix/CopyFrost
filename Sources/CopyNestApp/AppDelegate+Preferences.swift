@@ -28,7 +28,7 @@ extension AppDelegate {
 
     @objc private func windowWillDisplay(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
-        ScreenCaptureExclusion.apply(to: window)
+        CopyFrostAppearance.prepare(window)
     }
 
     @objc private func screenDidLock() {
@@ -114,7 +114,7 @@ extension AppDelegate {
                 alert.informativeText = effects
                 alert.addButton(withTitle: "Cancel")
                 alert.addButton(withTitle: "Reset All Settings").hasDestructiveAction = true
-                ScreenCaptureExclusion.apply(to: alert.window)
+                CopyFrostAppearance.prepare(alert.window)
                 guard alert.runModal() == .alertSecondButtonReturn, permitted() else { return }
                 if defaults.weakensProtection(from: previous) || previous.requireTouchIDOnOpen {
                     guard await SystemAuthGate().authenticate(reason: "reset your clipboard settings") else { return }
@@ -136,7 +136,7 @@ extension AppDelegate {
                 #endif
                 recording.resetOverride()
                 updateTransforms(restored)
-                apply(settings: defaults)
+                apply(settings: defaults, resetting: true)
                 refreshProtection()
             } catch {
                 reportFailure("History could not be checked. Your preferences were kept.")
@@ -194,7 +194,7 @@ extension AppDelegate {
             "Other pins, original files and the clipboard are unchanged. This cannot be undone."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: confirmation).hasDestructiveAction = true
-        ScreenCaptureExclusion.apply(to: alert.window)
+        CopyFrostAppearance.prepare(alert.window)
         guard alert.runModal() == .alertSecondButtonReturn, !session.isLocked else { return false }
         if settings.requireTouchIDOnOpen || (protected && settings.requireTouchIDForCredentials) {
             return await SystemAuthGate().authenticate(reason: "remove items from clipboard history")

@@ -12,6 +12,12 @@ import CopyNestUI
 struct CopyNestApp: App {
     @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
 
+    init() {
+        #if SWIFT_PACKAGE
+        CopyFrostArtwork.bundle = .module
+        #endif
+    }
+
     var body: some Scene {
         Settings {
             SettingsRoot(delegate: appDelegate)

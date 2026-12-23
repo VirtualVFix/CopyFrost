@@ -5,10 +5,8 @@
 
 import CopyNestCore
 
-/// What the status-item glyph is showing. A view swap over one base symbol with at most
-/// one badge overlay. Pure: resolve() picks the state from app signals and symbol maps it
-/// to a base + badge, both unit-tested. The NSImage composition and the button.image
-/// assignment are the impure edge in MenuBarController.
+/// One status shared by all menu bar presets. Transient activity can temporarily
+/// decorate the icon without changing the underlying lock, pause or notice state.
 public enum MenuBarIconState: Equatable, Sendable {
     case idle
     case paused, recording, masked
@@ -21,7 +19,7 @@ public enum MenuBarIconState: Equatable, Sendable {
 
     /// Precedence when several signals are true at once, highest first:
     /// locked beats everything (the user must see the lock even mid-capture),
-    /// capturing beats the rest (it is the only real transient today). An action-needed
+    /// capturing beats the rest. An action-needed
     /// notice sits above a passive sync; a passive advisory sits below sync but above the
     /// update sparkle. Pure -> the table test pins every combination.
     public static func resolve(
@@ -46,9 +44,23 @@ public enum MenuBarIconState: Equatable, Sendable {
         return .idle
     }
 
-    /// The base SF Symbol plus an optional corner badge. The base is always the
-    /// clipboard glyph; the badge is the state signal. Colors match the ux #1 mock
-    /// (green pulse, gray lock, accent sync, indigo sparkle, amber/red notice). Pure.
+    /// Status names are independent of counts, notice bodies, sources and item types.
+    var spokenStatus: String? {
+        switch self {
+        case .idle: nil
+        case .paused: "Capture paused"
+        case .recording: "Screen recording detected"
+        case .masked: "Records masked"
+        case .capturing: "Captured"
+        case .locked: "History locked"
+        case .syncBusy: "Syncing"
+        case .updateAvailable: "What’s New available"
+        case .noticeAdvisory: "Notice"
+        case .noticePermission: "Action needed"
+        }
+    }
+
+    /// Clipboard symbol and badge specifications used by the shared renderer.
     public var symbol: (base: String, badge: BadgeSpec?) {
         switch self {
         case .idle:             return ("doc.on.clipboard", nil)
@@ -65,8 +77,7 @@ public enum MenuBarIconState: Equatable, Sendable {
     }
 }
 
-/// A corner badge overlaid on the base glyph. Pure data; MenuBarController composes the
-/// actual layered NSImage from it.
+/// Badge metadata. The renderer positions each mark for the selected preset.
 public struct BadgeSpec: Equatable, Sendable {
     public enum Corner: Equatable, Sendable { case topTrailing, bottomTrailing }
     public enum Tint: Equatable, Sendable { case capturing, neutral, accent, update, advisory, permission }

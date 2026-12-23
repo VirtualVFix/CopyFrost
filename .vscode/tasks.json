@@ -54,7 +54,7 @@
     {
       "type": "shell",
       "label": "make: run-app-signed",
-      "detail": "Build and open CopyNest.app with the bundled transform service. Requires DEVELOPMENT_TEAM and local Apple signing profiles.",
+      "detail": "Build and open CopyFrost.app with the bundled transform service. Requires DEVELOPMENT_TEAM and local Apple signing profiles.",
       "command": "make",
       "args": ["run-app-signed"],
       "problemMatcher": ["$swiftc"],

@@ -1,6 +1,10 @@
-# CopyNest design update
+# CopyFrost design update
 
-22 December 2026 · Interactive proposal for review · English changes
+[CopyFrost changes](copyfrost-notes.md) · [Verified build](../engineering/copyfrost-verification.md) · [Interactive design](activities.html) · [Design changes](design-compare.html)
+
+## Previous CopyNest design update
+
+22 December 2026 · English changes · [Compare the design with Swift](compare.html)
 
 [Open the gallery](gallery.html#home) · [Compare the designs](design-compare.html#diff/dark/swift/history) · [Try cleanup](activities.html?appearance=dark&app=dark#history-full) · [Search History](activities.html?appearance=dark&app=dark#filter-wildcards)
 
@@ -39,7 +43,7 @@ The delivery plan in `docs/engineering/paper-nest-plan.md` names the native chec
 | Color | Return to a large swatch with five value rows. HEX, RGB, HSL, HSV and CMYK each open conversion review. Keep the separate decision to replace an editable stored item. | [Color](activities.html#match-color) · [Review](activities.html#match-color-format) |
 | Other previews | Restore the sample selection and media controls for mixed text and image, image, PDF, video and audio. Keep syntax highlighting, Markdown source and rendered states, editor formatting and Undo. Keep the newer **Replace stored item** confirmation. | [Mixed](activities.html#match-mixed) · [PDF](activities.html#match-pdf) · [Markdown](activities.html#match-markdown-source) · [Replace](activities.html#match-replace-item) |
 | View options and Settings | Keep the newer History layout popover, Settings tabs, source configuration, activity lists, custom editors, setup, What’s New and Save to File. Settings comparisons select the corresponding section on both sides. | [History layout](activities.html#record-options) · [Settings](activities.html#view-layout) |
-| Keyboard and retention | Keep the previous fixes for no matches and empty History, the lower-right ⌘. shortcut, Peek hint, group order, expiration presets and separate Custom form. Pinning keeps stable shortcut digits. | [No matches](activities.html#match-no-match) · [Expiration](activities.html#match-ttl) · [Custom](activities.html#sample-custom-expiration) |
+| Keyboard and retention | Keep the previous fixes for no matches and empty History, the lower-right ⌘. shortcut, Peek hint, group order, expiration presets and separate Custom form. Match the app’s one-year maximum for individual records and new-item defaults. The separate 5–5,000 range is for History size. Pinning keeps stable shortcut digits. | [No matches](activities.html#match-no-match) · [Expiration](activities.html#match-ttl) · [Custom](activities.html#sample-custom-expiration) |
 
 ## Full storage and cleanup
 
@@ -56,7 +60,7 @@ The delivery plan in `docs/engineering/paper-nest-plan.md` names the native chec
 
 **Protection.** Pinned and protected records start excluded. Separate switches can include them. Secrets and personal items retain generic labels. The app, file name and copied text of those records cannot be queried in cleanup. A locked or masked History cannot be reviewed or cleared through this flow. Removal affects selected saved records only. Leave the current clipboard, original files, referenced files, watched folders, settings and other records unchanged.
 
-**For native implementation after approval.** Verify record identity, revision, pin and protection status, as well as the current lock state, before committing an exact selection. Do not rerun an expanding query to determine what to delete. Handle changes during review by returning to the results. On failure report that cleanup could not finish and keep the warning. Check actual storage availability before clearing it. Preserve deliberate pause, disabled capture and permissions. Do not put queries, file locations, copied text or other private details into logs. The design simulates recovery and does not measure reclaimed disk space.
+**Native cleanup safeguards.** The app checks History membership, item revisions, pin and protection status, and access again before committing the exact selection. A change during review clears stale excerpts and requires a fresh selection. A failed operation leaves the storage warning active. A database write probe checks recovery while respecting deliberate pause, capture consent and lock. The interactive design simulates recovery without measuring disk space.
 
 ## Wildcard behavior
 
@@ -74,3 +78,5 @@ Match case-insensitively. A wildcard pattern covers the whole field. A star matc
 [Compare the designs](design-compare.html) starts in the app’s original **Dark** palette. **System** follows the desktop and uses the newer dark palette when the desktop is dark. **Light** shares Paper Nest’s light colors with a light desktop in System mode. The comparison preserves the same record, proxy status, action or section wherever a counterpart exists. New and removed screens have a single pane. [Coverage notes](design-comparison.md) explain the sets. [Earlier decisions](design-changes.html) preserve the historical screenshots.
 
 The existing setup wizard retains English, German, Japanese, French, Spanish, Simplified Chinese, Korean and Russian. As requested, new controls and their accessibility labels are English only. Translation is deferred in all seven other languages for the highlighted link and review, details export, Capture media and source summary, full-store warning, cleanup form, status and confirmation, wildcard help and test conditions, and new gallery navigation. The review does not certify translations, VoiceOver or the native macOS app.
+
+A missing or blank wizard translation, an unsupported language or a malformed placeholder list uses the complete English message. Valid neighboring controls stay in the selected language. [Language coverage](../engineering/paper-nest-verification.md#language-coverage) distinguishes these prototype checks from the English-only native build.

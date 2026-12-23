@@ -35,7 +35,7 @@ keep the user's clipboard private and under their control?"
 
 English is the default, canonical copy and per-element fallback. Use `copynest-localize` and [the localization checklist](docs/engineering/localization.md). Before implementing any new or renamed UI element or change in meaning, ask the owner through the interactive UI which changes and languages to translate. Include hidden states, hints and accessibility labels. Reuse an explicit decision already given for this scope. Translation runs only during an assigned release or on direct request. A Release build alone does not trigger it.
 
-At handoff, report missing, stale and unverified translations per element and language, including intentional deferrals. Keep normal English development possible with fallback. The Paper Nest wizard is a prototype. See the [language guide](docs/engineering/language-guide.md) for the launch set and additional Russian coverage.
+At handoff, report missing, stale and unverified translations per element and language, including intentional deferrals. Keep normal English development possible with fallback. The Paper Nest wizard is a prototype. See [project languages](docs/engineering/language-guide.md#project-languages) for the launch plan, additional translation targets and regional guidance.
 
 ## 2. Current repository state (factual)
 

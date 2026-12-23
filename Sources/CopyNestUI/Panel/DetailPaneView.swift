@@ -7,6 +7,31 @@
 import SwiftUI
 import CopyNestCore
 
+struct EmptyHistoryPreview: View {
+    let firstItem: Bool
+    let iconAppearance: CopyNestAppearance
+
+    var hint: String {
+        firstItem ? "Your first saved item will appear here." : "Select an item to see it here."
+    }
+
+    var body: some View {
+        VStack(spacing: 9) {
+            CopyFrostMark(appearance: iconAppearance)
+                .frame(width: 72, height: 72)
+                .padding(.bottom, 8)
+            Text("Preview").font(.title2.bold())
+            Text(verbatim: hint)
+                .font(.body)
+                .foregroundStyle(.secondary)
+                .frame(maxWidth: 225)
+        }
+        .multilineTextAlignment(.center)
+        .padding(20)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+    }
+}
+
 /// Shared by the side pane, Space peek and standalone fixture callers.
 struct DetailPaneView: View {
     let detail: ItemDetail?
@@ -40,7 +65,7 @@ struct DetailPaneView: View {
             } else if let row {
                 standalone(row)
             } else {
-                Text("No selection").foregroundStyle(.secondary)
+                EmptyHistoryPreview(firstItem: false, iconAppearance: viewModel?.settings.iconAppearance ?? .system)
             }
         }
         .frame(width: fixedPaneWidth ? QuickStripView.paneWidth : nil)
@@ -153,7 +178,6 @@ private struct PreviewWorkspace: View {
     @State private var companion: String?
     @State private var loading = false
     @State private var failed = false
-    @Environment(\.colorScheme) private var scheme
 
     private var selected: Bool { row.isSelectedInPreview(vm) }
 
@@ -198,7 +222,6 @@ private struct PreviewWorkspace: View {
                 }
                 .padding(.leading, peek ? 32 : 0)
                 .padding(.trailing, peek ? 2 : 0)
-                .background(scheme == .dark ? Color.black.opacity(0.12) : Color.white.opacity(0.22))
             }
         }
         .environment(\.contentTypography, ContentTypography(vm.settings))

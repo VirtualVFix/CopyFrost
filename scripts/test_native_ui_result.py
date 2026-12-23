@@ -17,11 +17,12 @@ class NativeUIResultTests(unittest.TestCase):
                            children=[self.case])
         self.tests = {"testNodes": [{"nodeType": "Test Plan", "children": [self.bundle]}]}
 
-    def test_paper_nest_uses_every_declared_case_once(self):
+    def test_design_suite_uses_every_declared_case_once(self):
         names = identifiers(paper=True)
-        self.assertEqual(len(names), 52)
+        self.assertEqual(len(names), 70)
         tests_dir = Path(__file__).resolve().parents[1] / "UITests"
-        declared = [source.stem + "/" + test for source in tests_dir.glob("PaperNest*Tests.swift")
+        declared = [source.stem + "/" + test for source in tests_dir.glob("*Tests.swift")
+                    if source.stem.startswith(("PaperNest", "CopyFrost"))
                     for test in re.findall(r"^    func (test[A-Za-z0-9_]+)\(", source.read_text(), re.M)]
         self.assertEqual(sorted(declared), sorted(names))
         self.assertEqual(len(set(names)), len(names))

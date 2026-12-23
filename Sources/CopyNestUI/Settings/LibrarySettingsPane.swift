@@ -175,7 +175,7 @@ struct ExportSettingsGroup: View {
         }
         .alert("Choose a different folder", isPresented: $folderError) {
             Button("OK") {}
-        } message: { Text("CopyNest couldn’t save access to this folder. The previous location was kept.") }
+        } message: { Text("CopyFrost couldn’t save access to this folder. The previous location was kept.") }
     }
 
     private func choose() {

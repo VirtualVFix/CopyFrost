@@ -153,7 +153,7 @@ final class PermissionsViewModelTests: XCTestCase {
         let vm = makeVM(clipboard: { .systemDefault })
         vm.onAppear()
         XCTAssertEqual(row(vm, .clipboard)?.detail,
-                       "No choice yet. macOS may ask when CopyNest first reads the clipboard.")
+                       "No choice yet. macOS may ask when CopyFrost first reads the clipboard.")
         XCTAssertEqual(PermissionsViewModel.clipboardLogPhrase(.systemDefault), "not set (system default)")
     }
 

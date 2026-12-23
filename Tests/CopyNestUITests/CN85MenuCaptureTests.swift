@@ -143,7 +143,7 @@ final class CN85MenuCaptureTests: XCTestCase {
         XCTAssertTrue(full.canCleanUp && full.showsSetupReminder)
         XCTAssertEqual(full.applicationCommands.map(\.action), [.whatsNew, .openSetup, .about, .quit])
         XCTAssertEqual(full.applicationCommands.map(\.title),
-                       ["What’s New", "Set Up CopyNest…", "About CopyNest", "Quit CopyNest"])
+                       ["What’s New", "Set Up CopyFrost…", "About CopyFrost", "Quit CopyFrost"])
         let locked = MenuBarPopoverModel(isLocked: true, historyFull: true, setupSkipped: true)
         XCTAssertEqual(locked.status, "Locked")
         XCTAssertFalse(locked.canCleanUp || locked.showsSetupReminder)

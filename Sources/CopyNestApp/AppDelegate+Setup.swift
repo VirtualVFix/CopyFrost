@@ -10,29 +10,20 @@ import SwiftUI
 
 extension AppDelegate {
     func applyAppAppearance() {
-        NSApp.appearance = switch settings.appAppearance {
-        case .system: nil
-        case .light: NSAppearance(named: .aqua)
-        case .dark: NSAppearance(named: .darkAqua)
-        }
         if iconObserver == nil {
             iconObserver = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-                Task { @MainActor in self?.refreshPaperNestIcon() }
+                Task { @MainActor in self?.refreshAppIcon() }
             }
         }
-        refreshPaperNestIcon()
+        refreshAppIcon()
     }
 
-    private func refreshPaperNestIcon() {
+    private func refreshAppIcon() {
+        CopyFrostAppearance.shared.configure(settings.appAppearance, desktop: NSApp.effectiveAppearance)
         let active = settings.iconAppearance == .system ? settings.appAppearance : settings.iconAppearance
         let isDark = active == .dark || (active == .system &&
             NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
-        let name = NSImage.Name(isDark ? "PaperNestDark" : "PaperNestLight")
-        #if SWIFT_PACKAGE
-        let image = Bundle.module.image(forResource: name)
-        #else
-        let image = NSImage(named: name)
-        #endif
+        let image = CopyFrostArtwork.image(named: isDark ? "IceFoldDark" : "IceFoldLight")
         if let image { NSApp.applicationIconImage = image }
     }
 
@@ -56,6 +47,7 @@ extension AppDelegate {
         guard !session.isLocked, session.captureEnabled != enabled else { return }
         objectWillChange.send()
         session.setCaptureEnabled(enabled)
+        SetupView.refreshFromSettings(in: setupWindow)
         reconcileProxies(restart: true)
         scheduleCaptureTransition(rebaseline: true)
         refreshMenuBarCount()

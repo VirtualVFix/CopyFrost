@@ -1,4 +1,4 @@
-# CopyNest build entry point.
+# CopyFrost build entry point.
 #
 # Single source of truth for every build / run / test variant. VS Code tasks
 # (.vscode/tasks.json), CI, and the UI-automation skill all call these targets
@@ -20,7 +20,7 @@ XCODEBUILD := xcodebuild -project CopyNest.xcodeproj -scheme CopyNest
 .PHONY: help build build-release build-tests test run run-capture build-signed run-signed dev-cert dev-cert-remove project open app app-release app-signed run-app-signed xcbuild clean
 
 help: ## List the available targets
-	@echo "CopyNest build targets (see env.example for the .env variables):"
+	@echo "CopyFrost build targets (see env.example for the .env variables):"
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN{FS=":.*## "}{printf "  make %-14s %s\n", $$1, $$2}'
 
 # --- SwiftPM: libraries + executable -----------------------------------------
@@ -131,7 +131,7 @@ app-release: project ## Build the .app (Release). Signed if DEVELOPMENT_TEAM is 
 # A fixed path keeps the signed Release product separate from the SwiftPM
 # executable, unsigned compile checks and older copies in DerivedData.
 SIGNED_BUILD_ROOT := $(CURDIR)/.build/CopyNestSigned
-SIGNED_APP := $(SIGNED_BUILD_ROOT)/Build/Products/Release/CopyNest.app
+SIGNED_APP := $(SIGNED_BUILD_ROOT)/Build/Products/Release/CopyFrost.app
 
 app-signed: ## Build the sandboxed Release app with its signed custom-transform helper
 	@printf '%s\n' "$$DEVELOPMENT_TEAM" | /usr/bin/grep -Eq '^[A-Z0-9]{10}$$' || { \

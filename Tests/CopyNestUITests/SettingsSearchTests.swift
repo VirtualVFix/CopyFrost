@@ -30,7 +30,7 @@ final class SettingsSearchTests: XCTestCase {
             ("audio", "capture.audio", "Audio"),
             ("animations", "general.animations", "General"),
             ("paste on click", "view.actions", "Row actions"),
-            ("auto-paste", "permissions.paste", "Managed by CopyNest"),
+            ("auto-paste", "permissions.paste", "Managed by CopyFrost"),
             ("terminal width", "transforms.terminal", "Terminal copies"),
             ("keyboard numbered", "keyboard.numbered", "Numbered paste"),
             ("ocr", "capture.ocr", "Images and video"),

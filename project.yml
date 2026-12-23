@@ -1,4 +1,4 @@
-# XcodeGen spec for the CopyNest macOS app.
+# XcodeGen spec for the CopyFrost macOS app.
 # Regenerate the .xcodeproj after editing this file or adding source files:
 #   make project          (or: xcodegen generate)
 #
@@ -27,6 +27,7 @@ packages:
 targets:
   CopyNest:
     type: application
+    productName: CopyFrost
     platform: macOS
     sources:
       - path: Sources/CopyNestApp
@@ -53,7 +54,8 @@ targets:
     settings:
       base:
         ALWAYS_SEARCH_USER_PATHS: NO
-        PRODUCT_NAME: CopyNest
+        PRODUCT_NAME: CopyFrost
+        PRODUCT_MODULE_NAME: CopyNest
         PRODUCT_BUNDLE_IDENTIFIER: ai.copynest.CopyNest
         GENERATE_INFOPLIST_FILE: "NO"
         INFOPLIST_FILE: Sources/CopyNestApp/Resources/Info.plist

@@ -292,7 +292,7 @@ public struct SettingsView: View {
                 .padding(.bottom, 5)
             sectionButtons
             Spacer(minLength: 0)
-            Text("CopyNest · Local history")
+            Text("CopyFrost · Local history")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
                 .padding(.horizontal, 7).padding(.bottom, 5)
         }
@@ -365,7 +365,7 @@ public struct SettingsView: View {
         case .activities, .filters, .transforms:
             if contentBlocked {
                 ContentUnavailableView("Settings are hidden", systemImage: "lock",
-                                       description: Text("Unlock CopyNest or turn off masking to review these settings."))
+                                       description: Text("Unlock CopyFrost or turn off masking to review these settings."))
             } else {
                 LibrarySettingsPane(settings: $settings, transforms: $transforms,
                                     mode: section == .activities ? .activities : section == .filters ? .filters : .transforms,
@@ -384,7 +384,7 @@ public struct SettingsView: View {
         case .logs:
             if contentBlocked {
                 ContentUnavailableView("Logs are hidden", systemImage: "lock",
-                                       description: Text("Unlock CopyNest or turn off masking to review activity."))
+                                       description: Text("Unlock CopyFrost or turn off masking to review activity."))
             } else if let viewModel = makeLogsViewModel() {
                 LogsTab(viewModel: viewModel)
             } else {
@@ -406,7 +406,7 @@ private struct GeneralTab: View {
             if onSetup != nil || onUpdates != nil {
                 SettingsGroup("Setup & updates") {
                     if let onSetup {
-                        SettingsRow("Set Up CopyNest", note: "Choose activities, filters, actions and privacy preferences.") {
+                        SettingsRow("Set Up CopyFrost", note: "Choose activities, filters, actions and privacy preferences.") {
                             Button("Open setup…", action: onSetup)
                                 .buttonStyle(ReviewButtonStyle(compact: true, width: 112))
                                 .accessibilityIdentifier("general.setup")
@@ -423,7 +423,7 @@ private struct GeneralTab: View {
             }
             ExportSettingsGroup(settings: $settings)
             SettingsGroup("General") {
-                SettingsSwitch("Launch CopyNest at login", isOn: $settings.launchAtLogin)
+                SettingsSwitch("Launch CopyFrost at login", isOn: $settings.launchAtLogin)
                 SettingsSwitch("Animate the menu icon on copy", isOn: $settings.captureAnimationEnabled)
                     .accessibilityIdentifier("general.animate")
                 if CaptureAnimationCategoryList.controlsEnabled(settings) {
@@ -440,11 +440,12 @@ private struct GeneralTab: View {
                     .font(.system(size: 12))
                     .controlSize(.small)
                 }
-                MenuAnimationHints()
             }
+            MenuSymbolPicker(selection: $settings.menuIconPreset, scope: .general,
+                             animationsEnabled: settings.captureAnimationEnabled)
             SettingsGroup("After pasting") {
                 SettingsSwitch("Move pasted items below pins",
-                               note: "After a successful paste, restart the saved lifetime when known, including for Secrets. Pins keep their positions and deadlines.",
+                               note: "After CopyFrost sends the Paste command, restart the saved lifetime when known, including for Secrets. Pins keep their positions and deadlines.",
                                isOn: $settings.promoteAfterPaste)
             }
             SettingsGroup("Menu bar") {
@@ -533,7 +534,7 @@ struct CaptureTab: View {
                 if let onLimitChange { onLimitChange(value) } else { settings.maxItems = value }
             }
             proxySection
-            SettingsGroup("Capture limits", note: "CopyNest can keep a supported format that fits when a sibling is oversized.") {
+            SettingsGroup("Capture limits", note: "CopyFrost can keep a supported format that fits when a sibling is oversized.") {
                 sizePicker("Maximum image size", sizes: [5, 10, 25, 50], selection: $settings.maxImageBytes)
                 sizePicker("Maximum text size", sizes: [2, 4, 8, 16], selection: $settings.maxInlineTextBytes)
                 SettingsSwitch("Capture file references", isOn: $settings.captureFiles)
@@ -615,7 +616,8 @@ struct CaptureTab: View {
         panel.canChooseFiles = true
         panel.directoryURL = URL(fileURLWithPath: "/Applications")
         panel.prompt = "Add"
-        panel.message = "Choose an app CopyNest should never capture from."
+        panel.message = "Choose an app CopyFrost should never capture from."
+        CopyFrostAppearance.prepare(panel)
         guard panel.runModal() == .OK, let url = panel.url,
               let bundleID = Bundle(url: url)?.bundleIdentifier else { return }
         settings.deniedBundleIDs.insert(bundleID)
@@ -655,7 +657,7 @@ private struct SecurityTab: View {
                         Text("Never").tag(0)
                     }.labelsHidden()
                 }
-                SettingsSwitch("Lock CopyNest when the screen locks", note: "Works even when Auto-lock after is set to Never.",
+                SettingsSwitch("Lock CopyFrost when the screen locks", note: "Works even when Auto-lock after is set to Never.",
                                isOn: $settings.lockOnScreenLock)
             }
             SettingsGroup("Reveal secrets", note: settings.requireTouchIDForCredentials
@@ -700,7 +702,7 @@ private struct SecurityTab: View {
     }
 
     private var recording: some View {
-        SettingsGroup("Screen recording", note: "A recorder may still capture CopyNest. Check its preview. A camera sees everything you reveal.") {
+        SettingsGroup("Screen recording", note: "A recorder may still capture CopyFrost. Check its preview. A camera sees everything you reveal.") {
             SettingsRadioGroup(title: "Screen recording", selection: $settings.recordingMode,
                                choices: SettingsChoices.recording)
             if settings.recordingMode == .manualMask {

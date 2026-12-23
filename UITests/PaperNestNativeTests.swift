@@ -400,7 +400,7 @@ final class PaperNestNativeTests: XCTestCase {
                 self.text(picker).contains(name) && picker.isHittable && first.exists && first.isHittable
             }
         }
-        XCTAssertFalse(app.windows["CopyNest Settings"].exists)
+        XCTAssertFalse(app.windows["CopyFrost Settings"].exists)
     }
 
     func testFourRowsSelectTheLastDataCardWithoutGivingItANumber() throws {
@@ -433,10 +433,10 @@ final class PaperNestNativeTests: XCTestCase {
         XCTAssertTrue(text(status).contains("Masked"))
         XCTAssertFalse(app.buttons["Logs…"].exists)
         let news = app.buttons["What’s New"]
-        let setup = app.buttons["Set Up CopyNest…"]
+        let setup = app.buttons["Set Up CopyFrost…"]
         XCTAssertTrue(news.isHittable && setup.isHittable)
         XCTAssertLessThan(news.frame.midY, setup.frame.midY)
-        XCTAssertLessThan(setup.frame.midY, app.buttons["About CopyNest"].frame.midY)
+        XCTAssertLessThan(setup.frame.midY, app.buttons["About CopyFrost"].frame.midY)
         app.typeKey("1", modifierFlags: .command)
         XCTAssertTrue(mask.isHittable && first.label.contains("Protected item"))
         mask.click()
@@ -474,7 +474,7 @@ final class PaperNestNativeTests: XCTestCase {
         let app = try launch("menu", "dark", extra: ["--fixture-setup-skipped"])
         let finish = app.buttons["Finish setup"]
         XCTAssertTrue(finish.waitForExistence(timeout: 5) && finish.isHittable)
-        XCTAssertTrue(app.buttons["Set Up CopyNest…"].isHittable)
+        XCTAssertTrue(app.buttons["Set Up CopyFrost…"].isHittable)
         finish.click()
         let next = try control(app, "setup.continue")
         XCTAssertTrue(next.isEnabled && next.isHittable)

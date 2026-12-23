@@ -280,8 +280,9 @@ B = []
 # ---- header + toc
 B.append('''
 <header class="stage-head rise">
-  <div class="eyebrow">CopyNest · UX design doc</div>
-  <h1>Chosen design, assembled</h1>
+  <div class="eyebrow">CopyNest · Original design archive</div>
+  <h1>Earlier design and interaction notes</h1>
+  <p>The terminology and feature labels below describe the earlier design. Visit <a href="activities.html">CopyFrost</a> or <a href="compare.html">compare the current design with Swift</a>.</p>
   <p class="lede2">Every surface with the variant you picked and the corrections you asked for, grouped by function, each with what it is for, where it shows up, how it is configured, and the work it needs. One idea ties it together: a <b style="color:var(--label)">View settings</b> panel that hands the history panel's look and behaviour to the user. The switchers below are live, so flip any option to see it.</p>
 </header>
 <div class="legend rise" style="animation-delay:.03s">
@@ -1440,7 +1441,7 @@ html = (
     '<!doctype html>\n<html lang="en">\n<head>\n'
     '<meta charset="utf-8">\n'
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-    '<title>CopyNest — UX design doc</title>\n'
+    '<title>CopyNest · Original UX archive</title>\n'
     f'<style data-inlined="styles.css">\n{shared_css}\n</style>\n'
     f'<style data-merged="page-local">\n{PAGE_LOCAL}\n</style>\n'
     '</head>\n<body>\n'

@@ -47,6 +47,22 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     public enum Activity: Sendable, Equatable, CaseIterable {
         case capture, paste, copy, pin, unpin, delete, lock, unlock, pause, resume, warning
 
+        fileprivate var spokenStatus: String {
+            switch self {
+            case .capture: "Captured"
+            case .paste: "Paste command sent"
+            case .copy: "Copied"
+            case .pin: "Pinned"
+            case .unpin: "Unpinned"
+            case .delete: "Deleted"
+            case .lock: "History locked"
+            case .unlock: "History unlocked"
+            case .pause: "Capture paused"
+            case .resume: "Capture resumed"
+            case .warning: "Warning"
+            }
+        }
+
         var symbol: String {
             switch self {
             case .capture: return "doc.on.clipboard.fill"
@@ -85,9 +101,26 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private let statusItem: NSStatusItem
     private let onAction: @MainActor (Action) -> Void
     private let pulse: ButtonPulseScheduler
+    private let uptime: @MainActor () -> TimeInterval
+    private let reduceMotion: @MainActor () -> Bool
+    private let frames: AnyPublisher<Void, Never>
+    private var frameHandle: AnyCancellable?
     private var pulseHandle: AnyCancellable?
-    private var activity: Activity?
+    private var appearanceObservation: NSKeyValueObservation?
+    private var accessibilityObservation: AnyCancellable?
+    private var menuIconPreset: MenuIconPreset = .fox
+    private var animationsEnabled = true
+    private var hasReceivedState = false
+    private struct Pulse {
+        let id = UUID()
+        let action: Activity
+        let start: TimeInterval
+        let duration: TimeInterval
+    }
+    private var activePulse: Pulse?
     private var locked = false
+    private var menuOnlyLock = false
+    private var storageFull = false
     private var updateAvailable = false     // set by ui-10's unseen-notes flag via updateState
     /// ui-18: the Listed slice (Active ∪ Snoozed) drives the right-click fallback-menu rows; the
     /// Inbox slice drives the popover. A snoozed notice stays listed with no badge.
@@ -125,13 +158,40 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// WITHOUT changing its state. AppDelegate maps this to `noteOpened` + `openPopover(focusing:)`.
     public var onNoticeOpen: ((UserNotice) -> Void)?
 
-    public init(
+    public convenience init(
         pulse: @escaping ButtonPulseScheduler = MenuBarController.systemPulseScheduler,
+        onAction: @escaping @MainActor (Action) -> Void
+    ) {
+        let start = ContinuousClock.now
+        self.init(
+            statusItem: NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength),
+            pulse: pulse,
+            uptime: {
+                let elapsed = start.duration(to: .now).components
+                return Double(elapsed.seconds) + Double(elapsed.attoseconds) / 1e18
+            },
+            reduceMotion: { NSWorkspace.shared.accessibilityDisplayShouldReduceMotion },
+            frames: Deferred {
+                Timer.publish(every: 1.0 / 60, on: .main, in: .common).autoconnect()
+            }.map { _ in () }.eraseToAnyPublisher(),
+            onAction: onAction
+        )
+    }
+
+    // Tests drive the same status button and completion path with a manual main-thread clock.
+    init(
+        statusItem: NSStatusItem, pulse: @escaping ButtonPulseScheduler,
+        uptime: @escaping @MainActor () -> TimeInterval,
+        reduceMotion: @escaping @MainActor () -> Bool,
+        frames: AnyPublisher<Void, Never>,
         onAction: @escaping @MainActor (Action) -> Void
     ) {
         self.pulse = pulse
         self.onAction = onAction
-        self.statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
+        self.statusItem = statusItem
+        self.uptime = uptime
+        self.reduceMotion = reduceMotion
+        self.frames = frames
         super.init()
         configureButton()
         configurePopover()
@@ -163,17 +223,38 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         menuRowButtons: RowButtonPreferences = .menu,
         contentFont: ContentFont = .system, contentFontSize: Int = AppSettings.default.contentFontSize,
         captureMediaEnabled: Bool = true, captureAudio: Bool = false,
-        historyFull: Bool = false, setupSkipped: Bool = false, appearance: CopyNestAppearance = .system
+        historyFull: Bool = false, setupSkipped: Bool = false, appearance: CopyNestAppearance = .system,
+        menuIconPreset: MenuIconPreset = .fox, animationsEnabled: Bool = true,
+        historyLocked: Bool? = nil
     ) {
-        // updateState only feeds display state. The capturing pulse is fired explicitly by
-        // AppDelegate's capture-commit hook (gated by the user's animation setting), so a feed
-        // never guesses a capture from the count.
+        // AppDelegate sends successful actions explicitly, including category-gated captures.
+        // Only active notice severity has no action callback. Ignore initial and repeated feeds.
+        let newWarning = hasReceivedState && badgeSeverity != nil && badgeSeverity != self.badgeSeverity
+        hasReceivedState = true
+        let changedPreset = self.menuIconPreset != menuIconPreset
+        let endedLock = self.locked && !isLocked
+        let endedPause = self.paused && !paused
+        let clearedNotice = self.badgeSeverity != nil && badgeSeverity == nil
+        self.menuIconPreset = menuIconPreset
+        self.animationsEnabled = animationsEnabled
+        if appearance != popoverModel.appearance {
+            popover.appearance = CopyFrostAppearance.windowAppearance(for: appearance)
+        }
         self.itemCount = itemCount
         self.paused = paused
         self.locked = isLocked
+        // Requiring authentication on every open keeps recent clips out of the menu
+        // even while the owner is reading a successfully authenticated History window.
+        self.menuOnlyLock = isLocked && historyLocked == false
+        self.storageFull = historyFull
         self.updateAvailable = updateAvailable     // resolve() maps this to the indigo sparkle
         self.listedNotices = listedNotices
         self.badgeSeverity = badgeSeverity
+        if let action = activePulse?.action,
+           changedPreset || !canPulse(action) || (endedLock && action == .lock) ||
+           (endedPause && action == .pause) || (clearedNotice && action == .warning) {
+            cancelPulse()
+        }
         self.popoverModel = MenuBarPopoverModel(
             recentClips: recentClips,
             isMaskedForRecording: isMaskedForRecording,
@@ -196,7 +277,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             availableTransforms: availableTransforms, menuRowButtons: menuRowButtons,
             contentFont: contentFont, contentFontSize: contentFontSize,
             captureMediaEnabled: captureMediaEnabled, captureAudio: captureAudio,
-            historyFull: historyFull, setupSkipped: setupSkipped, appearance: appearance
+            historyFull: historyFull, setupSkipped: setupSkipped, appearance: appearance,
+            menuOnlyLock: menuOnlyLock
         )
         // If the popover is open, reflect the fresh model live (e.g. a capture while it's up).
         if popover.isShown {
@@ -204,12 +286,24 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             refreshContent()
             scheduleExpiry()
         }
-        applyIcon()
+        if newWarning && canPulse(.warning) && activePulse?.action != .capture && activePulse?.action != .lock {
+            pulseAction(.warning)
+        } else {
+            applyIcon()
+        }
     }
 
     private func configureButton() {
         guard let button = statusItem.button else { return }
-        button.toolTip = "CopyNest"
+        button.toolTip = "CopyFrost"
+        // The menu bar may have a different appearance from the app or change with the desktop.
+        appearanceObservation = button.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.applyIcon() }
+        }
+        accessibilityObservation = NSWorkspace.shared.notificationCenter
+            .publisher(for: NSWorkspace.accessibilityDisplayOptionsDidChangeNotification)
+            .receive(on: RunLoop.main)
+            .sink { [weak self] _ in self?.refreshIconDisplay() }
         // Off statusItem.menu (which fired actions during menu tracking, fix-01/ui-06) and onto
         // a button action: left-click toggles the popover, right-click pops the fallback menu.
         button.target = self
@@ -242,7 +336,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         // popover never takes key focus and AppKit's transient monitor doesn't reliably dismiss it
         // on an outside click. Activate first so the popover opens focused and closes like a menu.
         NSApp.activate(ignoringOtherApps: true)
-        popover.appearance = NSApp.appearance
+        popover.appearance = CopyFrostAppearance.windowAppearance(for: popoverModel.appearance)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
     }
 
@@ -365,7 +459,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// here: the debug automation path must be able to screenshot it.
     public func popoverDidShow(_ notification: Notification) {
         let window = popover.contentViewController?.view.window
-        if let window { ScreenCaptureExclusion.apply(to: window) }
+        if let window { CopyFrostAppearance.prepare(window) }
         // Make the popover key now that its window exists: gives keyboard focus on open and lets
         // the transient behavior dismiss it on an outside click (see showPopover's activate call).
         window?.makeKey()
@@ -562,7 +656,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         MenuBarIconState.resolve(
             paused: paused,
             locked: locked,
-            capturing: activity == .capture,
+            capturing: activePulse?.action == .capture,
             syncBusy: false,
             updateAvailable: updateAvailable,
             notice: badgeSeverity,
@@ -571,111 +665,76 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         )
     }
 
-    /// Compose the layered SF Symbol image from the pure state and assign it. The pure
-    /// (base, badge) comes from MenuBarIconState.symbol; this method only builds the NSImage
-    /// (base template + a small tinted badge in the spec'd corner) and assigns button.image.
-    private func applyIcon() {
-        let state = currentIconState()
-        let (base, badge) = state.symbol
-        if let activity, activity != .capture, !locked, state != .noticePermission {
-            let amber = activity == .pin || activity == .unpin || activity == .warning
-            let mark = BadgeSpec(symbol: activity.symbol, corner: .bottomTrailing, tint: amber ? .advisory : .accent)
-            statusItem.button?.image = Self.composeIcon(base: base, badge: mark)
-        } else {
-            statusItem.button?.image = Self.composeIcon(base: base, badge: badge)
-        }
+    private func canPulse(_ action: Activity) -> Bool {
+        guard animationsEnabled, !(action == .resume && storageFull) else { return false }
+        if locked { return action == .lock }
+        // A category-authorized capture retains its established priority over permission.
+        // Other marks must never replace a red action-needed badge.
+        return action == .capture || action == .lock || badgeSeverity != .permission
     }
 
-    private static let captureAnimationDuration: TimeInterval = 0.35
+    private func applyIcon() {
+        guard let button = statusItem.button else { return }
+        let state = currentIconState()
+        let motionOff = reduceMotion()
+        let phase: Double
+        if let activePulse, !motionOff {
+            phase = min(1, max(0, (uptime() - activePulse.start) / activePulse.duration))
+        } else {
+            phase = 1
+        }
+        let activity = activePulse?.action
+        let appearance = button.effectiveAppearance
+        let dark = appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+        // Animate pixels inside a fixed image. Never transform or replace the button, its
+        // click target, the popover anchor or the key monitor while the user is interacting.
+        appearance.performAsCurrentDrawingAppearance {
+            button.image = MenuIconRenderer.image(
+                preset: menuIconPreset, state: state, activity: activity, phase: phase,
+                reduceMotion: motionOff, dark: dark, size: 22
+            )
+        }
+        let status = menuOnlyLock ? "Menu previews locked" : (activity?.spokenStatus ?? state.spokenStatus)
+        let label = status.map { "CopyFrost, \($0)" } ?? "CopyFrost"
+        if button.accessibilityLabel() != label { button.setAccessibilityLabel(label) }
+    }
 
     public func pulseCapture() { pulseAction(.capture) }
 
     public func pulseAction(_ action: Activity) {
-        guard !locked || action == .lock else { return }
-        pulseHandle?.cancel()
-        activity = action
-        applyIcon()
-        let duration = action == .capture || action == .copy ? Self.captureAnimationDuration : 0.52
-        if !NSWorkspace.shared.accessibilityDisplayShouldReduceMotion { bounceButton(action, duration: duration) }
-        pulseHandle = pulse(duration) { [weak self] in
-            self?.activity = nil
-            self?.applyIcon()
+        guard canPulse(action) else { return }
+        cancelPulse()
+        let next = Pulse(action: action, start: uptime(), duration: MenuIconRenderer.duration(for: action))
+        activePulse = next
+        refreshIconDisplay()
+        pulseHandle = pulse(next.duration) { [weak self] in
+            guard let self, self.activePulse?.id == next.id else { return }
+            self.cancelPulse()
+            self.applyIcon()
         }
     }
 
-    /// A brief scale pop on the status-item button so a capture reads as motion, not just a
-    /// glyph swap. The keyframe starts and ends at identity, so it self-reverts with no
-    /// permanent transform (and no anchor-point drift across repeated pulses). No-op if the
-    /// button has no backing layer yet.
-    private func bounceButton(_ action: Activity, duration: TimeInterval) {
-        guard let button = statusItem.button else { return }
-        button.wantsLayer = true
-        guard let layer = button.layer else { return }
-        let lifts = action == .unpin || action == .unlock
-        let pop = CAKeyframeAnimation(keyPath: lifts ? "transform.translation.y" : "transform.scale")
-        pop.values = lifts ? [0.0, 3.0, 0.0] : [1.0, 1.22, 1.0]
-        pop.keyTimes = [0.0, 0.4, 1.0]
-        pop.duration = duration
-        pop.timingFunctions = [
-            CAMediaTimingFunction(name: .easeOut),
-            CAMediaTimingFunction(name: .easeIn),
-        ]
-        layer.add(pop, forKey: "capturePop")
+    private func cancelPulse() {
+        activePulse = nil
+        frameHandle = nil
+        pulseHandle = nil
+    }
+
+    // Display changes redraw the current frame without extending the original deadline.
+    func refreshIconDisplay() {
+        frameHandle = nil
+        applyIcon()
+        guard let activePulse, !reduceMotion() else { return }
+        frameHandle = frames.sink { [weak self] in
+            guard let self, self.activePulse?.id == activePulse.id else { return }
+            self.applyIcon()
+        }
     }
 
     private func addItem(_ menu: NSMenu, title: String, keyEquivalent: String, modifiers: NSEvent.ModifierFlags = [.command], action: @escaping @MainActor () -> Void) {
         let item = ClosureMenuItem(title: title, keyEquivalent: keyEquivalent, action: action)
         item.keyEquivalentModifierMask = modifiers
         menu.addItem(item)
-    }
-
-    /// The impure edge: build the layered status-item image from the pure (base, badge) spec.
-    /// No badge -> a plain template glyph (AppKit tints it live with the menu bar). A badge
-    /// forces the composition below, which handles its own appearance adaptation.
-    private static func composeIcon(base: String, badge: BadgeSpec?) -> NSImage? {
-        let config = NSImage.SymbolConfiguration(pointSize: 15, weight: .regular)
-        guard let baseImage = NSImage(systemSymbolName: base, accessibilityDescription: "CopyNest")?
-            .withSymbolConfiguration(config) else { return nil }
-        guard let badge,
-              let badgeImage = NSImage(systemSymbolName: badge.symbol, accessibilityDescription: nil)?
-                .withSymbolConfiguration(NSImage.SymbolConfiguration(pointSize: 7, weight: .bold)) else {
-            baseImage.isTemplate = true
-            return baseImage
-        }
-
-        // A colored badge forces a non-template composed image; a template would flatten the
-        // badge tint into one menu-bar color. So the base can't ride AppKit's template tinting
-        // either, and is drawn in `labelColor` instead, which resolves to the menu bar's
-        // appearance at draw time (dark/light, Increase Contrast) the same way a template would.
-        let size = baseImage.size
-        let composed = NSImage(size: size)
-        composed.lockFocus()
-        baseImage.tinted(with: .labelColor).draw(in: NSRect(origin: .zero, size: size))
-
-        let badgeSide = min(size.width, size.height) * 0.6
-        let tinted = badgeImage.tinted(with: nsColor(for: badge.tint))
-        let badgeOrigin: NSPoint
-        switch badge.corner {
-        case .topTrailing:
-            badgeOrigin = NSPoint(x: size.width - badgeSide, y: size.height - badgeSide)
-        case .bottomTrailing:
-            badgeOrigin = NSPoint(x: size.width - badgeSide, y: 0)
-        }
-        tinted.draw(in: NSRect(origin: badgeOrigin, size: NSSize(width: badgeSide, height: badgeSide)))
-        composed.unlockFocus()
-        composed.isTemplate = false
-        return composed
-    }
-
-    private static func nsColor(for tint: BadgeSpec.Tint) -> NSColor {
-        switch tint {
-        case .capturing: return .systemGreen
-        case .neutral:   return .secondaryLabelColor
-        case .accent:    return .controlAccentColor
-        case .update:    return .systemIndigo
-        case .advisory:  return .systemOrange
-        case .permission: return .systemRed
-        }
     }
 
     /// Production scheduler: one cancellable Task that sleeps `after` seconds, then reverts on
@@ -692,21 +751,6 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             revert()
         }
         return AnyCancellable { task.cancel() }
-    }
-}
-
-private extension NSImage {
-    /// Return a copy of the symbol image tinted with `color`, for the corner badge.
-    func tinted(with color: NSColor) -> NSImage {
-        let image = NSImage(size: size)
-        image.lockFocus()
-        color.set()
-        let rect = NSRect(origin: .zero, size: size)
-        draw(in: rect)
-        rect.fill(using: .sourceAtop)
-        image.unlockFocus()
-        image.isTemplate = false
-        return image
     }
 }
 
@@ -739,7 +783,7 @@ private final class ScreenCaptureExcludedHostingController<Content: View>: NSHos
     override func viewWillAppear() {
         super.viewWillAppear()
         if let window = view.window {
-            ScreenCaptureExclusion.apply(to: window)
+            CopyFrostAppearance.prepare(window)
         }
     }
 }

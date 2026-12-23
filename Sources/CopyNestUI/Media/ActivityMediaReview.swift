@@ -224,7 +224,7 @@ public final class ActivityMediaReview: Sendable {
             controller.safeAreaRegions = []
             window.contentViewController = controller
             window.setContentSize(controller.view.fittingSize)
-            ScreenCaptureExclusion.apply(to: window)
+            CopyFrostAppearance.prepare(window)
             guard valid() else { finish(nil); return }
             parent.beginSheet(window) { [weak self] _ in
                 Task { @MainActor in self?.finish(nil) }

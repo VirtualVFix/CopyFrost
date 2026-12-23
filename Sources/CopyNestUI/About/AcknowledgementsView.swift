@@ -24,7 +24,8 @@ public struct AcknowledgementsView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Open-source components").font(.headline)
-            Text("CopyNest uses the GNU GPL v3 or later. Bundled libraries retain their own licenses.")
+            Text(verbatim: AboutCopy.attribution).font(.callout)
+            Text(verbatim: AboutCopy.acknowledgements)
                 .font(.callout).foregroundStyle(.secondary)
             ForEach(Acknowledgement.all, id: \.name) { ack in
                 Button { selected = ack } label: {

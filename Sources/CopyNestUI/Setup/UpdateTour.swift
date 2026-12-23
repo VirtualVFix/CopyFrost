@@ -72,7 +72,7 @@ enum TourSlide: Int, CaseIterable {
         case .transforms: "Favorite transforms"
         case .save: "Save to File"
         case .layout: "Choose your view"
-        case .appearance: "Paper Nest in Light and Dark"
+        case .appearance: "CopyFrost in Light and Dark"
         }
     }
 
@@ -83,7 +83,7 @@ enum TourSlide: Int, CaseIterable {
         case .transforms: "Switch your transform shortcuts while keeping your History filters."
         case .save: "Choose a preferred format for saving text from an item’s More menu."
         case .layout: "Choose how History opens. Preview the list and the selected copy together."
-        case .appearance: "Follow macOS or keep CopyNest in Light or Dark."
+        case .appearance: "Follow macOS or keep CopyFrost in Light or Dark."
         }
     }
 
@@ -137,6 +137,7 @@ struct TourDraft {
     private(set) var selected: [String]
     private(set) var applied = false
     private(set) var current: SetupSnapshot
+    private var choseAppearance = false
     let catalog: SetupCatalog
 
     init(snapshot: SetupSnapshot, catalog: SetupCatalog, slide: TourSlide = .activities) {
@@ -180,6 +181,7 @@ struct TourDraft {
 
     mutating func choose(_ id: String) {
         guard choices.contains(where: { $0.id == id }) else { return }
+        if slide == .appearance { choseAppearance = true }
         applied = false
         if slide == .activities, id != catalog.basic.id {
             selected.removeAll { $0 == catalog.basic.id }
@@ -235,7 +237,16 @@ struct TourDraft {
         return value
     }
 
+    mutating func refreshAppearance(from live: AppSettings) {
+        current.settings.iconAppearance = live.iconAppearance
+        current.settings.appAppearance = live.appAppearance
+        if slide == .appearance && !choseAppearance {
+            selected = [live.appAppearance.setupChoice.id]
+        }
+    }
+
     mutating func acknowledge(_ saved: SetupSnapshot) {
+        choseAppearance = false
         current = saved
         applied = true
     }

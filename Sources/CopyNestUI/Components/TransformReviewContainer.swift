@@ -118,7 +118,7 @@ public struct TransformReviewContainer: View {
         controller.safeAreaRegions = []
         window.contentViewController = controller
         resize(window, to: TransformPreviewPane.preferredSize(for: initial))
-        ScreenCaptureExclusion.apply(to: window)
+        CopyFrostAppearance.prepare(window)
     }
 }
 #endif

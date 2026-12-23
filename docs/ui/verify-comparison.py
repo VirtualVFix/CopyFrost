@@ -5,10 +5,12 @@
 
 import argparse
 import base64
+import csv
 import hashlib
 import json
 from pathlib import Path
 import re
+import runpy
 import struct
 import sys
 
@@ -127,7 +129,7 @@ def activity_proposal(directory, gallery, pairs, assets):
     require('id="cr-home-activities" href="activities.html"' in gallery, "Missing setup review link")
     require('href="activities.html#icon"' in (directory / "icons.html").read_text(encoding="utf-8"),
             "Missing selected artwork link")
-    page = (directory / "activities.html").read_text(encoding="utf-8")
+    page = (directory / "activities-2026-12-23.html").read_text(encoding="utf-8")
     begin = '<script id="assets" type="application/json">'
     require(page.count(begin) == 1, "Missing or duplicate proposal manifest")
     header, data = page.split(begin)
@@ -240,6 +242,9 @@ def activity_proposal(directory, gallery, pairs, assets):
     require("function showLifetime(" in body and "'choose-life'" in body and "'custom-life'" in body
             and "case 'item-life':showLifetime(" in body and "case 'custom-life':" in body
             and "data-change=\"item-ttl\"" not in body, "Only Custom should open an expiration form")
+    require("function expirationLimit(unit)" in body and "amount>expirationLimit(unit)" in body
+            and "approved.expirationLimit(m.unit)" in body and "max=\"5000\" aria-label=\"Duration\"" not in body,
+            "Item expiration uses the app's one-year limit, independently of History size")
     require(all(marker in footer for marker in ("↑", "↓", "↩", "deliveryLabel(", "Numbered paste shortcuts", "'pin-row'", "'ask-delete'")) and "'more'" not in footer,
             "History needs navigation and delivery hints without a duplicate More button")
     for start, end in (("historyMenu", "command"), ("barMenu", "historyLayout")):
@@ -297,7 +302,7 @@ def activity_proposal(directory, gallery, pairs, assets):
         require(media[key].startswith(prefix), "Unexpected format " + key)
         return base64.b64decode(media[key][len(prefix):], validate=True)
 
-    notes = (directory / "activity-design.md").read_text(encoding="utf-8")
+    notes = (directory / "activity-design-2026-12-23.md").read_text(encoding="utf-8")
     settings = [pair for pair in pairs if pair["category"] == "Settings"]
     references = re.findall(r"^\| \[.*?\]\(compare\.html#compare/light-([a-z0-9-]+)\) \| (\d+) \|",
                             notes, re.MULTILINE)
@@ -419,7 +424,7 @@ def verify_subjects(samples, frames, proposal, available, pairs):
 
 def design_comparison(directory, gallery, pairs, assets, proposal):
     """Check all design-to-design pages, local display copies and reachable controls."""
-    page = (directory / "design-compare.html").read_text(encoding="utf-8")
+    page = (directory / "design-compare-2026-12-23.html").read_text(encoding="utf-8")
     require('id="cr-home-design-compare" href="design-compare.html"' in gallery, "Missing comparison card")
     require("design-compare.html#diff/" in gallery and "design-compare.html#diff/" in proposal,
             "The gallery and proposal must forward the appearance")
@@ -461,6 +466,10 @@ def design_comparison(directory, gallery, pairs, assets, proposal):
                        "Capture and delivery", "Privacy and locking", "Review your setup",
                        "Continue", "Skip setup", "Finish setup", "Step {0} of 7"}
     require(required_titles <= terms.keys(), "Missing core wizard text")
+    resolver = proposal.split("function setupText(source){", 1)[1].split("function setupLanguagePicker()", 1)[0]
+    for guard in ("if(langIndex<0)return source", "Array.isArray(translations)", "!value.trim()",
+                  "slots.length!==args.length", "n!==String(i)", "fallback||!translated.trim()?source"):
+        require(guard in resolver, "Missing per-message setup fallback " + guard)
     templates = {"matches": "{0}{1}", "startCounts": "{0}{1}", "storageGuide": "{0}",
                  "proxyThreshold": "{0}"}
     for source, values in terms.items():
@@ -545,11 +554,17 @@ def design_comparison(directory, gallery, pairs, assets, proposal):
     live_routes = {fr["url"].partition("#")[2] for fr in frames.values()
                    if fr["url"].startswith("activities.html")}
     live_routes.update({"history", "setup"})
-    for filename in ("design-refresh.md", "design-comparison.md"):
+    for filename in ("design-refresh-2026-12-23.md", "design-comparison-2026-12-23.md"):
         contents = (directory / filename).read_text(encoding="utf-8")
         for path in re.findall(r"\]\(([^)]+)\)", contents):
             base, _, anchor = path.partition("#")
             file = base.partition("?")[0]
+            if file == "../engineering/paper-nest-verification.md":
+                report = directory.parent / "engineering" / "paper-nest-verification.md"
+                require(anchor == "language-coverage" and report.is_file() and not report.is_symlink()
+                        and "## Language coverage" in report.read_text(encoding="utf-8"),
+                        "Missing language coverage section")
+                continue
             require(re.fullmatch(r"[a-z0-9-]+\.(?:html|md)", file) and (directory / file).is_file(),
                     "Unknown design file " + path)
             if file == "activities.html" and anchor:
@@ -640,10 +655,401 @@ def design_comparison(directory, gallery, pairs, assets, proposal):
     print(f"Verified {len(samples)} Swift cases, 113 earlier and {len(current)} updated views, {len(encoded)} comparison images.")
 
 
-def check(directory, evidence=None):
-    gallery = (directory / "gallery.html").read_text(encoding="utf-8")
+def native_receipts(directory, evidence, data, subjects):
+    """Match the current gallery to its guest inputs, successful test cases and named images."""
+    def read(name):
+        return json.loads((evidence / name).read_bytes())
+
+    manifest = data["manifest"]
+    proof = read("verification.json")
+    inputs = (evidence / "inputs.sha256").read_bytes()
+    require(proof["manifest"] == hashlib.sha256(inputs).hexdigest() == manifest
+            and len(inputs.splitlines()) == proof["inputs"], "The test run and screenshots differ")
+    package = read("package.json")
+    require(package["manifest"] == manifest and proof["package"] == package, "Inconsistent build summary")
+    for mode in ("debug", "release"):
+        detail = read(mode + "-cases.json")
+        summary = detail["summary"]
+        require(detail["manifest"] == manifest and summary == package[mode] and summary["passed"] > 0
+                and summary["failures"] == summary["skipped"] == 0, "Invalid package results for " + mode)
+        suites = detail["suites"]
+        require(len(suites) == summary["suites"]
+                and sum(len(names) for names in suites.values()) == summary["passed"]
+                and all(len(names) == len(set(names)) for names in suites.values()),
+                "Package case counts differ for " + mode)
+    passed = {}
+    for mode in ("paper", "extended", "system"):
+        detail = read("desktop-" + mode + ".json")
+        summary = detail["summary"]
+        passed[mode] = set(detail["cases"])
+        require(detail["manifest"] == manifest and summary == proof["desktop"][mode]
+                and summary["passedTests"] == summary["totalTestCount"] == len(detail["cases"]) == len(passed[mode])
+                and passed[mode] and summary["failedTests"] == summary["skippedTests"] == 0,
+                "Invalid desktop results for " + mode)
+    require(passed["paper"].isdisjoint(passed["extended"])
+            and passed["system"] <= passed["paper"] | passed["extended"], "Unexpected desktop selection")
+    comparison = proof["comparison"]
+    require(comparison["fixtureBundle"] == data["fixtureBundle"]
+            and comparison["fixtureExecutable"] == data["fixtureExecutable"]
+            and comparison["matchedStates"] == data["parts"] and comparison["nativeSources"] == data["captures"]
+            and comparison["matchedViews"] == data["paired"]
+            and comparison["assets"]["compare.html"] == hashlib.sha256((directory / "compare-2026-12-23.html").read_bytes()).hexdigest(),
+            "Evidence belongs to another comparison")
+    batches = comparison["sourceBatches"].values()
+    require(sum(batch["photos"] for batch in batches) == data["captures"]
+            and all((v["fixtureBundle"], v["fixtureExecutable"]) ==
+                    (data["fixtureBundle"], data["fixtureExecutable"]) for v in batches),
+            "A screenshot batch used a different test application")
+    reading = read("controls-reading.json")
+    require(reading["manifest"] == manifest and len(reading["summary"]) == data["captures"],
+            "Incomplete checks of the guest images")
+    recognized = {item["image"]: item for item in reading["summary"]}
+    by_mode = {"dark": "dk", "light": "lt", "systemDark": "sd", "systemLight": "sl"}
+    references = 0
+    for key, frame in data["frames"].items():
+        if frame.get("matchedChoice"):
+            for tone, short in by_mode.items():
+                filename = "paired-live-" + short + "-" + key.removeprefix("now-") + ".png"
+                raw = (evidence / "matching-design" / filename).read_bytes()
+                require(hashlib.sha256(raw).hexdigest() == frame[tone + "Source"],
+                        "Changed design with matched choices " + filename)
+                references += 1
+        if key in subjects:
+            for tone, audit in frame["evidence"].items():
+                result = recognized[audit["capture"] + ".png"]
+                require(result["digest"] == frame[tone + "Source"] and not result["possibleLoading"]
+                        and not result["unreadable"], "Image needs further inspection " + audit["capture"])
+        if key in subjects and frame["surface"] == "attachment":
+            for tone, audit in frame["evidence"].items():
+                name = audit["case"].removesuffix("()")
+                suite = "system" if tone.startswith("system") else (
+                    "extended" if name.startswith("HistoryPanelSmokeTests/") else "paper")
+                require(name in passed[suite], "No successful desktop case for " + audit["capture"])
+    require(references == comparison["matchedDesignSources"], "Unexpected matched design references")
+    languages = read("english-observations.json")
+    locales = {"de", "ja", "fr", "es", "zh-Hans", "ko", "ru", "it", "zh-Hant", "pt", "nl"}
+    observed = languages["observed"]
+    require(languages["manifest"] == manifest and languages["host"] == data["fixtureBundle"]
+            and set(observed) == locales | {"en", "pl"}, "Incomplete native language preference checks")
+    with (evidence / "language-coverage.csv").open(newline="", encoding="utf-8") as file:
+        coverage_rows = list(csv.DictReader(file))
+    require(coverage_rows and all(row["Source"] == "en" and row["Location"] and
+            all(row[lang] == "deferred · English" for lang in locales) for row in coverage_rows),
+            "Missing per-element translation deferrals")
+    terms = sorted({row["English source candidate"] for row in coverage_rows})
+    digest = hashlib.sha256(json.dumps(terms, ensure_ascii=False).encode()).hexdigest()
+    for lang, observation in observed.items():
+        labels = observation["compiled"]
+        require(observation["reportedLanguage"] == observation["preference"] == lang
+                and labels == observed["en"]["compiled"] and len(labels["guideHeadings"]) == 7
+                and labels["guideHeadings"][1] == "Choose your History filters"
+                and labels["updateTitles"][3] == "Save to File" and "Activity sets" in labels["settings"]
+                and labels["customExpiry"][-1] == "Never" and labels["filters"][1] == "Proxies",
+                "Changed native fallback sample " + lang)
+        require(observation["englishSHA"] == digest and observation["fallbackChecks"] == 4 * len(terms)
+                and len(observation["bundles"]) == 4
+                and all(v == ["en"] for v in observation["bundles"].values()), "Resource scope differs " + lang)
+        words = observation["screenWords"]
+        require({"row buttons", "move to secrets", "go to folder", "paste on click"} <= set(words["view"])
+                and {"set up copynest", "skip setup", "continue", "what do you use copynest for"} <= set(words["guide"]),
+                "Missing visible English controls " + lang)
+        for surface in ("view", "guide"):
+            filename = "language-" + lang.lower() + "-" + surface + ".png"
+            photo = evidence / "english-native" / filename
+            require(hashlib.sha256(photo.read_bytes()).hexdigest() == observation["images"][filename]["sha256"],
+                    "Changed English fallback window " + filename)
+    wizard = read("wizard-fallback.json")
+    require(wizard["source"] == hashlib.sha256((directory / "activities-2026-12-23.html").read_bytes()).hexdigest()
+            and wizard["current"] and all(wizard["current"].values()) and not wizard["prior"]["blank"]
+            and wizard["prior"]["neighbor-after"], "Unverified per-message wizard fallback")
+    guide = read("prototype-fallback.json")
+    expected = {"step-" + tag + "-" + str(i) for tag in
+                ("en", "de", "ja", "fr", "es", "zh-hans", "ko", "ru") for i in range(7)}
+    require(expected <= {row["step"] for row in guide if not row["errors"]}, "Missing wizard language step")
+    print(f"Verified {len(coverage_rows)} source occurrences and {len(observed)} language preferences.")
+    timing = read("video-readiness.json")
+    require(timing["manifest"] == manifest, "Movie test results came from a different build")
+    starts = timing["measurements"]["player-probe"]
+    require(all(v["manifest"] == manifest and any(step.startswith("Reader closed")
+                for step in v["results"]["muted"]) for v in starts.values())
+            and set(starts) == {"slow-current", "refreshed-guest"},
+            "Missing player cleanup evidence")
+    media = read("media-regions.json")
+    require(media["manifest"] == manifest and len(media["checks"]) == 4 * 24,
+            "Incomplete checks of the media previews")
+    for filename, result in media["checks"].items():
+        require(result["complete"] and recognized[filename]["digest"] == result["sha256"],
+                "Media preview has not finished rendering " + filename)
+    buttons = read("popover-buttons.json")
+    require(buttons["manifest"] == manifest, "Popover geometry came from a different build")
+    for tone in by_mode:
+        for subject in ("note-info", "audio-info", "reference-info"):
+            filename = tone.lower() + "-" + subject + ".png"
+            dimensions = buttons["checks"][filename]
+            x, y, w, h = dimensions["buttonPixels"]
+            width, height = dimensions["windowPixels"]
+            require([width, height] == data["frames"]["native-" + subject]["evidence"][tone]["size"]
+                    and abs(w - 144) <= 6 and abs(h - 56) <= 6
+                    and x >= 0 and y >= 0 and width - x - w >= 28 and height - y - h >= 28,
+                    "Clipped or resized Done button " + filename)
+    checks = {c["name"]: c for c in comparison["webKitChecks"]}
+    for group, receipt in checks.items():
+        require(re.fullmatch(r"[a-z0-9-]+", group) and receipt["page"] in
+                {"compare.html", "activities.html", "design-compare.html", "gallery.html"},
+                "Invalid WebKit check name")
+        checked = evidence / (group + ".json")
+        require(comparison["assets"][receipt["page"]] == receipt["sourceDigest"]
+                and hashlib.sha256(checked.read_bytes()).hexdigest() == receipt["resultDigest"]
+                and len(read(group + ".json")) == receipt["states"], "Changed WebKit result " + group)
+        if receipt["screenshots"]:
+            album = evidence / ("matching-design" if group.startswith("paired-live-") else "web-checks")
+            inventory = (album / (group + ".images")).read_bytes()
+            require(hashlib.sha256(inventory).hexdigest() == receipt["imageIndexDigest"],
+                    "Changed WebKit image index " + group)
+            photos = json.loads(inventory)
+            require(len(photos) == receipt["screenshots"], "Missing WebKit snapshot " + group)
+            for name, digest in photos.items():
+                require(re.fullmatch(r"[a-z0-9-]+[.]png", name) and name.startswith(group + "-")
+                        and hashlib.sha256((album / name).read_bytes()).hexdigest() == digest,
+                        "Changed WebKit image " + name)
+    coverage = {"native-check-": data["parts"], "native-design-": comparison["additionalDesignOnlyStates"]}
+    for prefix, total in coverage.items():
+        for tone in by_mode:
+            name = prefix + tone.lower()
+            samples = read(name + ".json")
+            require(checks[name]["sourceDigest"] == comparison["assets"]["compare.html"]
+                    and checks[name]["states"] == len(samples) == total
+                    and all(not row["errors"] for row in samples), "Incomplete WebKit coverage " + name)
+    require(checks["native-navigation"]["states"] > 0
+            and all(not row["errors"] for row in read("native-navigation.json")), "Unverified desktop navigation")
+    print("Verified guest inputs, package and desktop cases, popover bounds and offline WebKit coverage.")
+
+
+def current_native(directory, gallery, earlier, evidence=None):
+    """Check all independent screen subjects, appearances, captures and Settings positions."""
+    page = (directory / "compare-2026-12-23.html").read_text(encoding="utf-8")
+    for marker in ('id="screenList"', 'id="reference"', 'id="partbar"', 'id="archive"',
+                   'data-tone="dark"', 'data-tone="light"', 'data-tone="system"',
+                   'data-mode="slider"', 'data-mode="audit"', "connect-src 'none'", "default-src 'none'"):
+        require(marker in page, "Missing comparison control " + marker)
+    require(not re.search(r'(?:src|href)\s*=\s*["\'](?:https?:|//|file:)', page, re.I)
+            and all(pattern not in page for pattern in ("/Users/", "/private/tmp/", "navigator.clipboard", "fetch(")),
+            "Comparison must stay local and use synthetic data")
+    tag = '<script id="index" type="application/json">'
+    require(page.count(tag) == 1, "Missing comparison index")
+    data = json.loads(page.split(tag, 1)[1].split("</script>", 1)[0])
+    reference = json.loads((directory / "design-compare-2026-12-23.html").read_text(encoding="utf-8")
+                           .split(tag, 1)[1].split("</script>", 1)[0])
+    manifest = data["manifest"]
+    require(data["schema"] == 2 and re.fullmatch("[0-9a-f]{64}", manifest), "Invalid Swift manifest")
+    entries, frames = data["entries"], data["frames"]
+    cases = {e["id"]: e for e in entries}
+    require(len(entries) == len(cases), "Duplicate desktop case")
+    # Keep the reviewed task and record mapping separate from the rendered
+    # index. Exchanging two intact screenshots must fail even if their hashes,
+    # sizes, test identifiers and corresponding appearance labels are valid.
+    with (directory / "native-pairs-2026-12-23.csv").open(newline="", encoding="utf-8") as file:
+        specifications = list(csv.DictReader(file))
+    approved = {(row["Screen ID"], row["Part"]): row for row in specifications}
+    require(len(approved) == len(specifications), "Duplicate reviewed comparison")
+    for item in entries:
+        for i, subject in enumerate(item["right"]):
+            address = (item["id"], str(i + 1))
+            row = approved.pop(address, None)
+            require(row and i < len(item["left"]) and item["left"][i] == row["Design"]
+                    and subject == "native-" + row["Swift capture"]
+                    and item["title"] == row["Screen"] and (item["parts"] or [""])[i] == row["Section"],
+                    "Changed design or native subject for " + item["id"] + " part " + address[1])
+    require(not approved, "A reviewed desktop comparison is missing")
+    require("history-before" in cases and entries[0]["id"] == "history-before", "Missing default History")
+    require(all(x["slug"] in cases or x["slug"] in data["aliases"] for x in earlier),
+            "An archived link has no destination")
+    for alias, (target, page_number) in data["aliases"].items():
+        require(re.fullmatch(r"[a-z0-9-]+", alias) and alias not in cases and target in cases and
+                1 <= page_number <= len(cases[target]["left"]), "Invalid comparison alias " + alias)
+    images, source_files = {}, set()
+    new_packs = set()
+    for name, pack in data["packs"].items():
+        require(re.fullmatch(r"[a-z0-9-]+", name), "Invalid asset name")
+        src = pack["src"]
+        if src == f"native-frames/{name}.js":
+            new_packs.add(name)
+        else:
+            require(src == f"design-frames/{name}.js" and reference["packs"].get(name) == pack,
+                    "Unknown design resource " + src)
+        path = directory / src
+        require(not path.is_symlink() and path.resolve().parent.parent == directory.resolve(), "Unexpected resource")
+        raw = path.read_bytes()
+        require(hashlib.sha256(raw).hexdigest() == pack["sha256"] and len(raw) == pack["bytes"],
+                "Changed asset " + name)
+        prefix = '/* CopyNest gallery. Bundled WebP screenshots. */\nwindow.copyNestFrames(' + json.dumps(name) + ','
+        text = raw.decode("ascii")
+        require(text.startswith(prefix) and text.endswith(");\n"), "Unsafe screenshot pack " + name)
+        assets = json.loads(text[len(prefix):-3])
+        require(len(assets) == pack["count"], "Image count mismatch")
+        for key, encoded in assets.items():
+            body = base64.b64decode(encoded, validate=True)
+            require(hashlib.sha256(body).hexdigest()[:20] == key, "Changed image " + key)
+            images[name, key] = size(body)
+    require(new_packs == {p.stem for p in (directory / "native-frames").glob("*.js")},
+            "Unreferenced native screenshot bundle")
+    tones = ("light", "dark", "systemLight", "systemDark")
+    touched, subjects, linked = set(), set(), set()
+    pair_count = parts = 0
+    for case in entries:
+        slug = case["id"]
+        left, right = case["left"], case["right"]
+        require(left and len(left) == len(set(left)), "Repeated design " + slug)
+        require(bool(right) == (case["status"] != "unpaired") and
+                (not right or len(left) == len(right)), "Missing matched subject " + slug)
+        require(len(left) == 1 or len(case["parts"]) == len(left), "Incomplete control labels " + slug)
+        require(case["title"] and case["group"] and case["note"] and re.fullmatch("[a-z0-9-]+", slug),
+                "Missing comparison description " + slug)
+        if not right:
+            require(case.get("context"), "A design-only state must explain the difference " + slug)
+            if case.get("related"):
+                require(cases.get(case["related"], {}).get("right"), "Invalid related comparison " + slug)
+        if right:
+            pair_count += 1
+            parts += len(right)
+        for key in left:
+            original = reference["frames"][key]
+            current = frames[key]
+            require(current["url"].startswith("activities.html?") and current["kind"] != "native",
+                    "Incorrect prototype link " + key)
+            for tone in tones:
+                if current.get("matchedChoice"):
+                    require("&example=desktop#" in current["url"] and current[tone][0].startswith("reference-"),
+                            "Missing matched controls " + key)
+                else:
+                    require(original[tone] == current[tone], "Design differs from the accepted board " + key)
+        for key in right:
+            native = frames[key]
+            require(key.startswith("native-") and native["kind"] == "native" and key not in subjects,
+                    "Unrelated or repeated native screen " + key)
+            subjects.add(key)
+            require(native["light"] != native["dark"], "Crossed Light and Dark " + key)
+            for tone in tones:
+                result = native["evidence"][tone]
+                direct = native["surface"] == "guest-window"
+                require(direct == ("rect" in result) and direct != ("case" in result),
+                        "Unidentified surface " + key)
+                if direct:
+                    x, y, w, h = result["rect"]
+                    dx, dy = result["display"]
+                    require(x >= -1 and y >= -1 and x+w <= dx+1 and y+h <= dy+1, "Offscreen capture " + key)
+                expected = tone.lower()
+                require("shared" not in result, "Each native appearance needs a distinct capture")
+                capture = result["capture"]
+                require(capture == expected + "-" + key[7:], "Mismatched subject or theme " + key)
+                source_files.add(capture)
+                require(tuple(result["size"]) == images[tuple(native[tone])], "Rescaled window " + key)
+                if key[7:] in {"note-info", "audio-info", "reference-info", "protected-info",
+                               "image-info", "video-info", "pdf-info"}:
+                    width, height = result["size"]
+                    require(not direct and 640 <= width <= 712 and 320 <= height <= 1100,
+                            "Item details must show the entire popover on its own " + capture)
+                if evidence is not None:
+                    path = evidence / "windows" / (capture + ".png")
+                    require(hashlib.sha256(path.read_bytes()).hexdigest() == native[tone + "Source"],
+                            "Native source changed " + capture)
+        for key in left + right:
+            linked.add(key)
+            for tone in tones:
+                ref = tuple(frames[key][tone])
+                require(ref in images and re.fullmatch("[0-9a-f]{64}", frames[key][tone+"Source"]),
+                        "Missing appearance " + key)
+                touched.add(ref)
+        if case["status"] == "scroll":
+            for tone in tones:
+                bottom = 0
+                for key in right:
+                    x, y, width, height, total, offset, maximum = frames[key]["evidence"][tone]["scroll"]
+                    require(0 <= offset <= bottom + 1 and bottom <= offset+height and
+                            abs(total-height-maximum) <= 2, "Settings gap " + slug)
+                    bottom = offset + height
+                require(bottom >= total-1, "Truncated Settings " + slug)
+    for name, state in {"proxy-history-all": "allProxies", "proxy-history-proxyfilter": "filterProxies",
+                        "proxy-history-bin": "inBin", "proxy-history-deleted": "deleted",
+                        "proxy-history-unavailable": "unavailable", "media-strip-four": "fourth",
+                        "media-strip-statuses": "stripStatus", "editable-file-txt": "plainFile"}.items():
+        for tone in tones:
+            require(frames["native-" + name]["evidence"][tone].get("selected") == state,
+                    "Unexpected fixture selection " + name)
+    for slug in ("basic", "code", "ai", "docs", "writing", "data", "design", "video", "audio", "media"):
+        key = "native-history-set" + slug
+        expected = "set" + ("AI" if slug == "ai" else slug.title())
+        for tone in tones:
+            require(frames[key]["evidence"][tone].get("selected") == expected, "Wrong activity " + slug)
+    require(set(frames) == linked and len(source_files) == data["captures"] == 4 * parts,
+            "Incomplete comparison data or reused capture")
+    # Both directions must select the same state and scroll section. The two
+    # retired presets have no live counterpart and must not open generic History.
+    shown = {k for e in entries for k in e["left"]}
+    expected = {k for source in ("swift", "paper") for e in reference["sets"][source] for k in e["right"]}
+    duplicates = data.get("duplicates", {})
+    require(shown.isdisjoint(duplicates), "Repeated desktop comparison")
+    for alias, original in duplicates.items():
+        a, b = reference["frames"][alias], reference["frames"][original]
+        require(original in shown and a["state"]["selected"] and a["state"] == b["state"]
+                and all(a[t + "Source"] == b[t + "Source"] for t in tones),
+                "A reference alias must match the selected item and all four captures " + alias)
+    require(shown | duplicates.keys() == expected, "The native board must account for every current design state")
+    expected_routes = set()
+    for collection, source in reference["sets"].items():
+        for origin in source:
+            route = "ref-" + collection + "-" + origin["id"]
+            targets = origin["left" if collection == "colors" else "right"]
+            if not targets:
+                continue
+            expected_routes.add(route)
+            actual = data["routes"].get(route, [])
+            require(len(targets) == len(actual), "Incomplete route " + route)
+            for key, (destination, part) in zip(targets, actual):
+                require(destination in cases and 0 < part <= len(cases[destination]["left"])
+                        and cases[destination]["left"][part - 1] == duplicates.get(key, key),
+                        "Misdirected link " + route)
+    require(expected_routes == set(data["routes"]), "Unknown design comparison route")
+    origins = {name + "/" + c["id"]: c["left" if name == "colors" else "right"]
+               for name, catalog in reference["sets"].items() for c in catalog}
+    for entry in entries:
+        require(len(entry["comparisonLinks"]) == len(entry["left"]), "Missing return link " + entry["id"])
+        for key, (route, part) in zip(entry["left"], entry["comparisonLinks"]):
+            require(route in origins and 0 < part <= len(origins[route]) and origins[route][part - 1] == key,
+                    "Return link opens a different task " + key)
+        for key in entry["right"]:
+            native = frames[key]
+            for tone in tones:
+                require([2 * n for n in native["points"][tone]] == native["evidence"][tone]["size"],
+                        "Wrong point scale " + key)
+    require({v for v in images if v[0] in new_packs} <= touched, "Unused native image")
+    require(pair_count == data["paired"] and parts == data["parts"] and parts >= 150,
+            "Incomplete comparison catalog")
+    require(all(cases[k+str(i)]["right"] for k, n in (("setup-", 7), ("slide-", 6)) for i in range(n)),
+            "A guide step has no corresponding native window")
+    for tone in tones:
+        for prefix, total in (("setup-", 7), ("slide-", 6)):
+            guide = [frames["native-" + prefix + str(i)]["evidence"][tone]["size"] for i in range(total)]
+            require(all(abs(w - guide[0][0]) <= 2 and abs(h - guide[0][1]) <= 2 for w, h in guide),
+                    "Guide size changed while advancing " + prefix + tone)
+        for key in ("strip-options", "item-expiration"):
+            w, h = frames["native-" + key]["evidence"][tone]["size"]
+            require(w < 1000 and h < 920, "The comparison needs the menu or sheet alone " + key)
+        require(frames["native-cleanup-range"]["evidence"][tone]["size"] ==
+                frames["native-cleanup-initial"]["evidence"][tone]["size"], "Mismatched cleanup window")
+    require(f'id="cr-compare-link" href="compare.html">Compare <span>{pair_count}</span>' in gallery,
+            "The original Swift navigation must link to the current comparison count")
+    require(f"{pair_count} screens" in gallery and f"{parts} matched" in gallery,
+            "Gallery counts do not match the desktop board")
+    if evidence is not None:
+        native_receipts(directory, evidence, data, subjects)
+    print(f"Verified {pair_count} desktop comparisons, {parts} paired states and {len(source_files)} source images.")
+
+
+def check(directory, evidence=None, native_evidence=None):
+    gallery = (directory / "gallery-2026-12-23.html").read_text(encoding="utf-8")
     icon_proposals(directory, gallery)
-    comparison = (directory / "compare.html").read_text(encoding="utf-8")
+    comparison = (directory / "compare-2026-12-20.html").read_text(encoding="utf-8")
     for marker in ('id="cr-pairs"', 'id="cr-comparison-section"', 'id="cr-pair-data"', 'id="cr-shot-'):
         require(marker not in gallery, "Comparison payload present in Swift review")
     for marker in ('id="cr-home-compare"', 'id="cr-compare-link"', 'id="cr-viewer-compare"',
@@ -712,16 +1118,29 @@ def check(directory, evidence=None):
             require(len(hashes) == 2, "Duplicated appearance " + p["slug"] + " " + side)
     require(expected == set(assets), "Unreferenced image data")
     activity_proposal(directory, gallery, pairs, assets)
+    current_native(directory, gallery, pairs, native_evidence)
     if evidence is not None:
         originals(evidence, pairs, assets, comparison)
-    print(f"Verified {len(pairs)} screens with {len(frames)} views per theme and {len(assets)} full-size and overview images.")
+    print(f"Verified the Dec 20 archive of {len(pairs)} screens with {len(frames)} views per theme and {len(assets)} full-size and overview images.")
     print("Both pages link to the same screens. Desktop interaction requires separate native tests.")
 
 
 if __name__ == "__main__":
     options = argparse.ArgumentParser(description=__doc__)
     options.add_argument("--evidence", type=Path, help="Local folder containing the PNGs and verification receipts")
+    options.add_argument("--native-evidence", type=Path, help="Local CopyFrost report or an earlier Paper Nest report")
+    options.add_argument("--paper-evidence", type=Path, help="Optional dated Paper Nest report alongside current evidence")
+    args = options.parse_args()
     try:
-        check(Path(__file__).resolve().parent, options.parse_args().evidence)
-    except (OSError, ValueError, LookupError, TypeError, struct.error) as error:
+        base = Path(__file__).resolve().parent
+        current = args.native_evidence
+        earlier = args.paper_evidence
+        if current and not (current / "copyfrost.json").exists():
+            require((current / "summary.json").exists() or (current / "receipt.json").exists()
+                    or (current / "verification.json").exists(), "Missing comparison evidence")
+            earlier, current = current, None
+        print("Checking the dated CopyNest and Paper Nest archives.")
+        check(base, args.evidence, earlier)
+        runpy.run_path(str(base / "frost/verify.py"))["check"](base, size, current)
+    except (OSError, ValueError, LookupError, TypeError, StopIteration, AssertionError, struct.error) as error:
         sys.exit("Review check failed. " + str(error))

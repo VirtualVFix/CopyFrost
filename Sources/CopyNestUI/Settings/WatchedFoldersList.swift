@@ -57,7 +57,7 @@ public struct WatchedFoldersList: View {
         .alert("Couldn’t save folder access", isPresented: $grantFailed) {
             Button("OK", role: .cancel) {}
         } message: {
-            Text("Choose the folder again and check that CopyNest has permission to read it.")
+            Text("Choose the folder again and check that CopyFrost has permission to read it.")
         }
     }
 
@@ -125,7 +125,7 @@ public struct WatchedFoldersList: View {
         guard
             let url = await FolderAccess.presentPicker(
                 suggested: suggested,
-                message: "Grant access to \(folder.displayName) so CopyNest can watch it for the media types enabled in Capture settings."
+                message: "Grant access to \(folder.displayName) so CopyFrost can watch it for the media types enabled in Capture settings."
             ),
             let bookmark = makeBookmark(url),
             let idx = folders.firstIndex(where: { $0.id == folder.id })

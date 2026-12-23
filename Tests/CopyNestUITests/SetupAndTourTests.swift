@@ -27,13 +27,36 @@ final class SetupAndTourTests: XCTestCase {
         let source = try files.filter { $0.pathExtension == "swift" }
             .map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
         let headings = [
-            "What do you use CopyNest for?", "Choose your History filters",
+            "What do you use CopyFrost for?", "Choose your History filters",
             "Pin your favorite transforms", "How should History look?",
             "Capture and delivery", "Privacy and locking", "Review your setup"
         ]
         let actions = ["How it works", "Skip setup", "Finish setup", "Apply changes"]
         XCTAssertEqual(headings.filter { !source.contains($0) }, [], "Missing setup step headings")
         XCTAssertEqual(actions.filter { !source.contains($0) }, [], "Missing setup actions")
+        XCTAssertEqual(SetupStep.allCases.map(\.heading), headings)
+        XCTAssertEqual(SetupStep.layout.rawValue, 3)
+    }
+
+    func testReopenedSetupCancelsSymbolEditsWithoutApplyingOrSavingADraft() throws {
+        var current = GuideFixture.snapshot
+        current.settings.menuIconPreset = .paws
+        var cancelled = false
+        let window = SetupView.makeWindow(
+            catalog: GuideFixture.catalog, snapshot: { current },
+            onFinish: { _ in XCTFail("Cancel must not submit changes"); return false },
+            onSkip: { _ in XCTFail("Cancel must not save a new draft") },
+            onCancel: { cancelled = true }
+        )
+        XCTAssertEqual(window.title, "Set Up CopyFrost")
+        let session = try XCTUnwrap(window.contentView as? NSHostingView<SetupView>).rootView.session
+        session.draft.visit(.layout)
+        XCTAssertEqual(session.draft.value.settings.menuIconPreset, .paws)
+        session.draft.value.settings.menuIconPreset = .clipboard
+        session.draft.visit(.review)
+        window.close()
+        XCTAssertTrue(cancelled)
+        XCTAssertEqual(current.settings.menuIconPreset, .paws)
     }
 
     func testCurrentReleaseShowsVersionAndIndependentUpdatePreference() throws {
@@ -46,7 +69,9 @@ final class SetupAndTourTests: XCTestCase {
         let buttons = try currentReleaseControls().buttons
         let slides = Set((1...6).map { "updates.slide.\($0)" })
         XCTAssertEqual(buttons.filter { $0.hasPrefix("updates.slide.") }, slides)
-        XCTAssertTrue(buttons.contains("updates.setup"), "Set Up CopyNest must be available from the tour")
+        XCTAssertTrue(buttons.contains("updates.setup"), "Set Up CopyFrost must be available from the tour")
+        XCTAssertEqual(TourSlide.appearance.title, "CopyFrost in Light and Dark")
+        XCTAssertEqual(TourSlide.appearance.detail, "Follow macOS or keep CopyFrost in Light or Dark.")
         XCTAssertTrue(buttons.contains("updates.apply"), "Applying a choice needs its own button")
         XCTAssertTrue(buttons.contains("updates.next"), "Next must advance without applying")
     }

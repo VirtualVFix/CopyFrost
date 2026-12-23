@@ -1,0 +1,180 @@
+Screen ID,Part,Screen,Section,Design,Swift capture
+history-before,1,Full history and preview,,match-history,history-before
+history-after,1,Pin a photo,,match-pinned,history-after
+history-buttons,1,History · Chosen buttons,,match-history-buttons,history-buttons
+details,1,Item details,,match-details,note-info
+item-expiration,1,Custom expiration · Selected item,,match-custom-time,item-expiration
+history-click,1,Paste on click,,match-click-history,history-click
+manual-copy,1,Copy without automatic paste,,match-manual-copy,history-copyonly
+history-filtered,1,Search results,,match-search,history-filtered
+no-match,1,No matching items,,match-no-match,history-no-match
+empty,1,Empty History,,match-empty,empty-before
+list-only,1,List only,,match-list,peek-list
+list-wrap,1,List only · Wrap filters,,now-list-wrap,peek-wrap
+history-layout,1,View options,,now-record-options,history-layout
+peek-keyboard,1,Space peek · Keyboard,,match-peek,peek-keyboard
+peek-after,1,Space peek · Click,,match-peek-click,peek-after
+resize-after,1,Resized History,,match-resize,resize-after
+font-history,1,Larger History text,,match-font-history,font-history
+expiration-before,1,Expiration countdowns,,example-countdown,expiration-before
+alerts-history,1,History · Multiple alerts,Two alerts,extra-alerts-two,notices-before
+alerts-history,2,History · Multiple alerts,One alert,extra-alerts-one,notices-after
+media-menu-before,1,Status menu,,match-menu,media-menu-before
+alerts-menu,1,Menu · Multiple alerts,,example-alerts-menu,menu-alerts
+menu-after,1,Menu · Pinned first,,match-menu-pinned,menu-after
+menu-buttons,1,Menu · Chosen buttons,,match-menu-buttons,menu-buttons
+menu-click,1,Menu · Paste on click,,match-click-menu,menu-click
+first,1,First use · Capture off,,example-first,first-use-before
+strip-one,1,Quick strip,,match-strip,media-strip-one
+strip-options,1,Quick strip · Row options,,now-strip-options,strip-options
+strip-noicons,1,One row without icons,,match-strip-text,media-strip-noicons
+strip-later,1,Scroll to later items,,match-strip-scroll,media-strip-later
+media-strip-two,1,Two rows,,match-strip-multi,media-strip-two
+strip-three,1,Three rows,,match-strip-three,media-strip-three
+strip-four,1,Four rows,,match-strip-four,media-strip-four
+strip-sparse,1,Nine clips · Four-row limit,,match-strip-sparse,media-strip-sparse
+strip-peek,1,Quick strip · Space peek,,now-strip-peek,media-strip-strippeek
+image-compact-before,1,Compact images,,match-thumb-compact,image-compact-before
+image-preview-before,1,Comfortable images,,match-thumb-comfortable,image-preview-before
+image-rich-before,1,Rich images,,match-thumb-rich,image-rich-before
+image-preview-noimages,1,Thumbnails off,,match-thumb-off,image-preview-noimages
+photo,1,Image only,,match-photo,history-photo
+image-info,1,Image details,,match-image-detail,image-info
+mixed,1,Image with text,,match-mixed,history-mixed
+video-preview-before,1,Video preview,,match-video,video-preview-before
+video-info,1,Video details,,match-video-detail,video-info
+audio-preview-before,1,Music preview,,match-music,audio-preview-before
+music-detail,1,Music details,,match-music-detail,audio-info
+pdf-preview-before,1,PDF preview,,match-pdf,pdf-preview-before
+pdf-info,1,PDF details,,match-pdf-detail,pdf-info
+text-file,1,Text file preview,,match-document,editable-file-txt
+markdown-file,1,Markdown file,,example-markdown-file,editable-file-after
+proxy-all,1,History · File proxies,,match-proxy-history,proxy-history-all
+proxy-history-before,1,Proxies filter,,match-proxy-filter,proxy-history-proxyfilter
+proxy-details,1,Proxy details,,match-proxy-details,reference-info
+proxy-history-bin,1,An original in the Bin,,match-proxy-tracking,proxy-history-bin
+proxy-history-deleted,1,Deleted original,,match-proxy-deleted,proxy-history-deleted
+proxy-history-unavailable,1,Original unavailable,,match-proxy-missing,proxy-history-unavailable
+proxies-before,1,Go to Folder in the menu,,match-proxy-menu,proxies-before
+proxies-after,1,Proxy status in the menu,,match-proxy-state-menu,proxies-after
+strip-proxies,1,Quick strip · File proxies,,match-proxy-strip,media-strip-proxies
+strip-status,1,Quick strip · Proxy status,,match-proxy-state-strip,media-strip-statuses
+preset-basic,1,Basic,,now-preset-basic,history-setbasic
+preset-code,1,Code,,now-preset-code,history-setcode
+preset-ai,1,AI & prompts,,now-preset-ai,history-setai
+preset-docs,1,Documents,,now-preset-docs,history-setdocs
+preset-writing,1,Writing,,now-preset-writing,history-setwriting
+preset-data,1,Data,,now-preset-data,history-setdata
+preset-design,1,Design,,now-preset-design,history-setdesign
+preset-video,1,Video,,now-preset-video,history-setvideo
+preset-audio,1,Audio,,now-preset-audio,history-setaudio
+preset-media,1,Media,,now-preset-media,history-setmedia
+link,1,Link,,match-link,link-preview-before
+code-preview-before,1,Code filter · Swift,,match-code-samples,code-preview-swift
+python,1,Python,,match-python,code-preview-python
+html,1,HTML,,match-html,code-preview-html
+json,1,JSON,,match-code,code-preview-json
+yaml,1,YAML,,match-yaml,code-preview-yaml
+xml,1,XML,,match-xml,code-preview-xml
+code-editor-before,1,Code editor,,match-edit-code,code-editor-before
+markdown-preview-before,1,Markdown preview,,match-markdown,markdown-preview-before
+markdown-preview-after,1,Markdown source,,match-markdown-source,markdown-preview-after
+markdown-editor-before,1,Markdown editor,,match-edit-item,markdown-editor-before
+color-preview-before,1,Color,,match-color,color-preview-before
+terminal-review-before,1,Restore terminal layout,,match-terminal,terminal-review-before
+terminal-confirm,1,Replace restored terminal text,,match-terminal-replace,terminal-confirm
+json-result,1,Transform result,,match-pretty,json-review-before
+invalid,1,Conversion failed,,example-invalid,invalid-review-before
+text-cleanup,1,Text cleanup,,match-quotes,text-review-before
+replace-item,1,Replace stored item,,match-replace-item,text-confirm
+color-review-before,1,Color format,,match-color-format,color-review-before
+editor-steps,1,Transform editor · Steps,,now-transform-editor,editor-steps
+editor-code,1,Transform editor · Code,,now-transform-code,editor-code
+editor-limits,1,Recipe limits and errors,,example-recipe-limits,editor-limits
+editor-color,1,Custom color transform,,example-color-recipe,editor-color
+editor-error,1,Transform service unavailable,,example-service-error,editor-error
+history-recording,1,Recording · History,,match-hide,history-recording
+menu-recording,1,Recording · Menu,,match-exclude-menu,menu-recording
+history-manual,1,Manual masking · History,,match-manual,history-manual
+reveal-one,1,Reveal one masked item,,match-reveal-one,revealed-one
+menu-manual,1,Manual masking · Menu,,match-mask-menu,menu-manual
+history-masked,1,Masked History,,match-masked,history-masked
+menu-masked,1,Masked menu,,match-record-menu,menu-masked
+menu-custommask,1,Chosen buttons with masking,,match-mask-buttons,menu-custommask
+strip-masked,1,Masked Quick strip,,match-record-strip,media-strip-masked
+history-locked,1,Locked History,,match-locked,history-locked
+menu-locked,1,Locked menu,,match-locked-menu,menu-locked
+secret,1,Protected record,,match-secret,history-secret
+protected-info,1,Protected item details,,match-secret-info,protected-info
+secret-visible,1,Revealed secret,,match-secret-visible,secret-visible
+move-secret,1,Move out of Secrets,,example-move-secret,correct-secret
+personal,1,Personal information,,match-personal,history-personal
+export-warning,1,Save an unprotected copy,,now-save-confirm,export-warning
+history-full,1,History is full,,now-history-full,history-full
+menu-full,1,History is full · Menu,,now-menu-full,menu-full
+cleanup,1,Clean Up History,,now-cleanup,cleanup-initial
+cleanup-range,1,Cleanup · Date range,,now-cleanup-range,cleanup-range
+cleanup-wildcards,1,Cleanup · Wildcards,,now-cleanup-wildcards,cleanup-matched
+cleanup-confirm,1,Review selected records,,now-cleanup-confirm,cleanup-confirm
+cleanup-all,1,All records,,now-cleanup-all,cleanup-all
+cleanup-empty,1,No matching records,,now-cleanup-empty,cleanup-empty
+cleanup-done,1,Cleanup complete,,now-cleanup-done,cleanup-done
+filter-wildcards,1,History · Wildcard search,,now-filter-wildcards,history-wildcard
+settings-wildcards,1,Settings · Wildcard search,,now-settings-wildcards,settings-wildcards
+settings-general-before,1,General settings,Startup,now-preferences-settings-startup,settings-general-settings0
+settings-general-before,2,General settings,Delivery,now-preferences-settings-delivery,settings-general-settings1
+settings-general-before,3,General settings,Reset,now-preferences-settings-reset,settings-general-settings2
+settings-view-before,1,View settings,Layout,now-view-layout,settings-view-settings0
+settings-view-before,2,View settings,Actions,now-view-rows,settings-view-settings1
+settings-view-before,3,View settings,Content,now-view-content,settings-view-settings2
+settings-view-before,4,View settings,Quick strip,now-view-strip,settings-view-settings3
+settings-view-before,5,View settings,Font,now-view-font,settings-view-settings4
+settings-capture-before,1,Capture settings,History,now-preferences-capture-limits,settings-capture-settings0
+settings-capture-before,2,Capture settings,Proxies,now-preferences-capture-proxies,settings-capture-settings1
+settings-capture-before,3,Capture settings,Media,now-preferences-capture-media,settings-capture-settings2
+settings-capture-before,4,Capture settings,Exclusions,now-preferences-capture-excluded,settings-capture-settings3
+settings-security-before,1,Security settings,Recording,now-preferences-security-recording,settings-security-settings0
+settings-security-before,2,Security settings,Locking,now-preferences-security-lock,settings-security-settings1
+settings-security-before,3,Security settings,Expiration,now-preferences-security-expiration,settings-security-settings2
+settings-security-before,4,Security settings,Retention,now-preferences-security-history,settings-security-settings3
+activities,1,Activity sets,,now-sets,settings-activities-before
+filter-settings,1,History filters,,now-filters,settings-filters-before
+transform-pins,1,Pinned transforms,,now-transforms,settings-transforms-before
+settings-transforms-before,1,Transform settings,Recipes,now-preferences-transforms-recipes,settings-transforms-recipes0
+settings-transforms-before,2,Transform settings,Terminal,now-preferences-transforms-format,settings-transforms-recipes1
+settings-transforms-before,3,Transform settings,Rules,now-preferences-transforms-rules,settings-transforms-recipes2
+settings-transforms-before,4,Transform settings,Built-ins,now-preferences-transforms-builtins,settings-transforms-recipes3
+settings-keyboard-before,1,Keyboard settings,Global,now-preferences-keyboard-keys,settings-keyboard-settings0
+settings-keyboard-before,2,Keyboard settings,Numbered,extra-numbered,settings-keyboard-settings1
+settings-keyboard-before,3,Keyboard settings,Editor,now-preferences-keyboard-panel,settings-keyboard-settings2
+settings-permissions-before,1,Permissions settings,macOS,now-preferences-permissions-macos,settings-permissions-settings0
+settings-permissions-before,2,Permissions settings,CopyNest,now-preferences-permissions-app,settings-permissions-settings1
+settings-permissions-before,3,Permissions settings,Protection,now-preferences-permissions-protection,settings-permissions-settings2
+settings-logs-before,1,Logs,Recent,now-logs,settings-logs-settings0
+settings-logs-before,2,Logs,Earlier,extra-logs-older,settings-logs-settings1
+settings-telemetry-before,1,Telemetry,,example-settings-telemetry,settings-telemetry-settings0
+filter-editor,1,New filter · Rules,,now-filter-editor,filter-rules
+filter-code,1,New filter · Code,,now-filter-code,filter-code
+settings-search,1,Find Paste on click,,extra-search-options,settings-search
+animation-hints,1,Menu icon animations,,example-animation-hints,animation-hints
+font-large,1,Font and size,,extra-font-large,font-large
+capture-legacy,1,Existing capture preferences,,example-capture-legacy,capture-legacy
+capture-folders,1,Watched folders,,example-capture-folders,capture-folders
+expiration-custom,1,Custom secret expiration,,example-secret-custom,expiration-custom
+keyboard-binding,1,Rebind numbered paste,,example-bind-key,keyboard-binding
+setup-0,1,Setup · Activities,,now-setup-0,setup-0
+setup-1,1,Setup · History filters,,now-setup-1,setup-1
+setup-2,1,Setup · Transforms,,now-setup-2,setup-2
+setup-3,1,Setup · Layout,,now-setup-3,setup-3
+setup-4,1,Setup · Capture & delivery,,now-setup-4,setup-4
+setup-5,1,Setup · Privacy & locking,,now-setup-5,setup-5
+setup-6,1,Setup · Review,,now-setup-6,setup-6
+slide-0,1,What’s New · Activity sets,,now-slide-0,slide-0
+slide-1,1,What’s New · Your own filters,,now-slide-1,slide-1
+slide-2,1,What’s New · Favorite transforms,,now-slide-2,slide-2
+slide-3,1,What’s New · Save any record to a file,,now-slide-3,slide-3
+slide-4,1,What’s New · Choose your view,,now-slide-4,slide-4
+slide-5,1,What’s New · Paper Nest in Light and Dark,,now-slide-5,slide-5
+setup-reminder,1,Resume setup · Menu,,now-reminder-menu,menu-skip
+setup-skipped,1,Resume setup · History,,now-skipped,history-skip
+about-before,1,About CopyNest,,now-about,about-before

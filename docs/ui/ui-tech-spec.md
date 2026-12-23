@@ -1,4 +1,6 @@
 # CopyNest UI Tech Spec
+
+These earlier screen specifications use the original name. See the [current CopyFrost interface](copyfrost-notes.md) and [native comparison](compare.html) for the updated artwork and control states.
 #copynest/ui #design #reference
 
 **Companion docs**:

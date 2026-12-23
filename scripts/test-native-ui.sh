@@ -14,7 +14,8 @@ if [[ $# -lt 1 || $# -gt 2 || $1 != /* || ! -d $1 || ( $# == 2 && $2 != --extend
     exit 1
 fi
 
-if /usr/bin/pgrep -x CopyNest >/dev/null || /usr/bin/pgrep -x CopyNestUITestHost >/dev/null; then
+if /usr/bin/pgrep -x CopyNest >/dev/null || /usr/bin/pgrep -x CopyFrost >/dev/null ||
+   /usr/bin/pgrep -x CopyNestUITestHost >/dev/null; then
     echo "Quit the product and any earlier fixture before running native tests." >&2
     exit 1
 fi
@@ -33,7 +34,7 @@ if [[ $# == 2 ]]; then
     expected=97
     suite=--list-extended
     if [[ $2 == --paper ]]; then
-        expected=52
+        expected=70
         suite=--list-paper
     fi
     /usr/bin/python3 -I -B scripts/native_ui_result.py "$suite" > "$receipt/selection.txt"

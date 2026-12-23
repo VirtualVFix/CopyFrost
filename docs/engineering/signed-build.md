@@ -1,6 +1,6 @@
-# Build CopyNest with the local transform service
+# Build CopyFrost with the local transform service
 
-Custom Steps and Code run in a separate sandboxed process. The app asks macOS to start it on demand for Run test or for an eligible custom transform. The helper can disappear between runs. It is local to the Mac running CopyNest. It has no server, launch agent, network permission or separate installer. See [Apple’s XPC overview](https://developer.apple.com/documentation/XPC).
+The Release editor offers **Steps**. The **Code** editor and its tests are available only in Debug. Custom transform execution uses a separate sandboxed process. The app asks macOS to start it on demand for Run test or for an eligible custom transform. The helper can disappear between runs. It is local to the Mac running CopyNest. It has no server, launch agent, network permission or separate installer. See [Apple’s XPC overview](https://developer.apple.com/documentation/XPC).
 
 ## Which build supports custom recipes?
 
@@ -20,7 +20,7 @@ Use a development Mac provisioned for both identifiers. Keep the existing signin
 
 1. Install Xcode, its command-line tools and XcodeGen. Select the Xcode installation and add the Apple Developer account to Xcode.
 2. Use the same team for the application and service. The team must be able to sign the existing identifiers and the app’s Keychain group. For Xcode setup, see [assigning targets to a team](https://developer.apple.com/documentation/xcode/preparing-your-app-for-distribution).
-3. Quit any standalone CopyNest process. From the project folder run this command, replacing the placeholder with your ten-character team ID.
+3. Quit any standalone CopyNestApp process and earlier copies of CopyFrost. From the project folder run this command, replacing the placeholder with your ten-character team ID.
 
 ```sh
 make run-app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID
@@ -31,7 +31,7 @@ For a build without launching, use `make app-signed DEVELOPMENT_TEAM=YOUR_TEAM_I
 The target regenerates the Xcode project, builds and checks this product.
 
 ```text
-.build/CopyNestSigned/Build/Products/Release/CopyNest.app
+.build/CopyNestSigned/Build/Products/Release/CopyFrost.app
 └── Contents
     └── XPCServices
         └── CopyNestTransformService.xpc
@@ -41,17 +41,19 @@ In VS Code, choose **Tasks → Run Task → make: run-app-signed** after setting
 
 ## Verify the result
 
-Use **Settings → Transforms → New transform**. Select **Steps**, give the draft a unique name and put `trim()` in the source field. Enter a sample with spaces on both sides of `hello`. Choose **Run test**. The result should be `hello`. Cancel to discard the example. Opening Settings by itself does not need to start the service.
+Use **Settings → Transforms → Pinned → New transform**. Use **Steps**, give the draft a unique name and put `trim()` in the source field. Enter a sample with spaces on both sides of `hello`. Choose **Run test**. The result should be `hello`. Cancel to discard the example. Opening Settings by itself does not need to start the service.
+
+For the Code editor, use the same signed Xcode targets with the Debug configuration. Code is labeled **Debug**. The filter editor’s code example evaluates a sample separately and cannot install a live filter program.
 
 The static checker verifies the package layout, executable permissions and both signatures against the selected team and identifiers. It checks App Sandbox on every architecture, requires one Keychain group consistent with the signed app identifier, and checks the helper’s limited entitlement keys. It cannot determine whether an older installation used the same Keychain group. It neither looks up signing identities nor launches the app. To check a separate, already-built copy, run it against that bundle.
 
 ```sh
-/usr/bin/python3 -I -B scripts/check-transform-app.py /path/to/CopyNest.app YOUR_TEAM_ID
+/usr/bin/python3 -I -B scripts/check-transform-app.py /path/to/CopyFrost.app YOUR_TEAM_ID
 ```
 
 | What you see | Next check |
 |---|---|
-| Unavailable in this build | Confirm the launched program is the executable inside `CopyNest.app`. A standalone executable cannot start an embedded XPC service. |
+| Unavailable in this build | Confirm the launched program is the executable inside `CopyFrost.app`. A standalone executable cannot start an embedded XPC service. |
 | Missing transform helper | Regenerate the project from the current `project.yml` and rebuild the entire app. Keep the service in `Contents/XPCServices`. |
 | Signature or sandbox mismatch | In Xcode check the signing team and provisioning for both targets. Preserve App Sandbox and the original app Keychain group. The helper allows only sandboxing and the required signing identity metadata. |
 | Helper did not respond | Try the same sample once after reopening the checked app. If it persists, record the app version, architecture, macOS version and error category. Omit clipboard contents, recipe source and signing credentials. |

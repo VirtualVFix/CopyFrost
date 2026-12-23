@@ -1,0 +1,128 @@
+/* Copyright (C) 2026 CopyNest. SPDX-License-Identifier: GPL-3.0-or-later */
+/* Paper Fox is confined to the mock desktop and to a noninteractive layer below the content. */
+#desktop .sky {background:#d5e5f4}
+[data-tone=dark] #desktop .sky {background:#182839}
+#desktop .sky i{display:none}
+#desktop .sky::before, #desktop .window.history::before, #desktop .window.strip::before,
+#desktop .window.status-menu::before,#desktop .window.about::before, #desktop .window.wizard::before, #desktop .window.settings::before,
+#desktop .window.paper::before {
+  content:""; position:absolute; inset:0; z-index:-1; pointer-events:none; border-radius:inherit;
+  background:var(--cf-illustration) right center/cover no-repeat; opacity:.055
+}
+#desktop .sky::before {opacity:.13; z-index:0}
+#desktop .window:is(.history,.strip,.about,.wizard,.settings,.paper,.status-menu){
+  position:relative; isolation:isolate
+}
+#desktop .app-surface {--cf-link:#105da7;--cf-panel:#ffffff6b}
+#desktop .app-surface[data-tone=dark] {--cf-link:#8bceff;--cf-panel:#0a0a0e2e}
+#desktop .with-side .preview.cf-empty {
+  align-items:center;justify-content:center;display:flex;flex-direction:column;gap:9px;
+  min-width:0;padding:20px;text-align:center;background:var(--cf-panel)
+}
+#desktop .cf-empty img {width:72px;height:72px;margin:0 0 8px;display:block}
+#desktop .cf-empty strong {font-size:17px}
+#desktop .cf-empty p {max-width:225px;margin:0;font-size:13px;color:var(--dim);line-height:1.4}
+/* Use the original row control in both lists. Menu bar animation badges are separate. */
+#desktop .app-surface[data-tone=light] {--cf-pin-ink:#ad5800}
+#desktop .app-surface[data-tone=dark] {--cf-pin-ink:#ffb13a}
+#desktop :is(.record,.menu-record) :is(.row-tools,.menu-row-tools) .ib[data-do=pin-row] {
+  width:22px;height:23px;border-radius:5px;padding:0;flex:none
+}
+#desktop :is(.record,.menu-record) .ib[data-do=pin-row] svg {width:13px;height:13px}
+#desktop :is(.record,.menu-record) :is(.row-tools,.menu-row-tools) .ib[data-do=pin-row][aria-pressed=true] {
+  color:var(--cf-pin-ink);background:#ffab1720;box-shadow:inset 0 0 0 1px #ffa61966
+}
+#desktop :is(.record,.menu-record) .ib[data-do=pin-row][aria-pressed=true]:hover {background:#ffab1739}
+#desktop .menu-icon svg {max-width:none;max-height:none}
+#desktop .menu-icon {display:inline-flex;align-items:center;justify-content:center;min-width:32px;height:27px}
+#desktop .about {width:min(396px,100%);text-align:center}
+#desktop .about>.titlebar {height:28px;min-height:28px}
+#desktop .about :is(.about-trust,.about-guide) {margin:0}
+#desktop .about-body {
+  padding:24px;display:flex;flex-direction:column;gap:13px;align-items:center;justify-content:center;
+  text-align:center;font-size:13px
+}
+#desktop .about-body>img {width:104px;height:104px;filter:drop-shadow(0 9px 10px #00296f38);margin:0}
+#desktop .about-body .cf-version {display:grid;gap:2px}
+#desktop .cf-version h1 {font-size:25px;line-height:32px;font-weight:700;letter-spacing:-.9px;margin:0}
+#desktop .cf-version small,#desktop .about-body>small {font-size:12px;line-height:17px;color:var(--dim);margin:0}
+#desktop .about-tagline {margin:0;font-size:13px;line-height:19px}
+#desktop .about-trust {display:flex;align-items:center;justify-content:flex-start;gap:10px;
+  padding:12px 15px;max-width:308px;text-align:left;border-radius:10px;
+  font-size:12.5px;line-height:1.35;color:var(--ink);background:var(--cf-panel);border:1px solid var(--edge)}
+#desktop .about-trust svg {width:18px;height:18px;color:var(--cf-link);flex-shrink:0}
+#desktop .about-body .about-links,#desktop .about-body .about-guide {gap:8px;flex-wrap:wrap}
+#desktop .about-body :is(.about-links,.about-guide) .btn {height:28px;display:inline-flex;align-items:center;justify-content:center;font-size:13px}
+#desktop .about-body .about-links .btn {width:94px}
+#desktop .about-body .about-guide .btn {min-width:110px;width:145px;padding-inline:12px}
+#desktop .about-body .about-extras {font-size:13px;line-height:20px}
+#desktop .about-body .about-extras .link {font-size:13px;color:var(--cf-link)}
+#desktop .cf-setup-brand {display:inline-flex;align-items:center;gap:6px;vertical-align:middle}
+#desktop .cf-setup-brand img {width:18px;height:18px}
+#desktop .wizard .cf-setup-symbol {margin:10px 0 0}
+#desktop .wizard .layout-options {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:7px}
+#desktop .wizard .layout-options .large-choice {gap:6px;padding:8px;min-height:58px}
+#desktop .wizard .layout-options .large-choice>svg {width:17px;height:17px}
+#desktop .wizard .layout-options .large-choice>span {min-width:0}
+#desktop .wizard .layout-options .large-choice small {line-height:1.22;overflow-wrap:anywhere}
+#desktop .wizard .layout-options .large-choice b {overflow-wrap:anywhere}
+#desktop .wizard:has(.cf-picker) .wiz-heading {margin-bottom:13px}
+#desktop .wizard:has(.cf-picker) .options-row {margin-top:7px}
+#desktop .wizard:has(.cf-picker) .appearance-choice {margin-top:8px}
+#desktop .wizard:has(.cf-picker) .wizard-body {padding-block:14px}
+#desktop .wizard .review-grid [translate=no] {display:contents}
+@media (max-width:420px) {
+  #desktop .wizard .layout-options {grid-template-columns:1fr}
+}
+#desktop .wizard .cf-setup-symbol .field-group,#desktop .wizard .cf-setup-symbol fieldset {margin-bottom:0}
+/* Include the macOS popover gutter around the 360-point player. */
+#desktop .cf-preview-dialog {width:min(386px,100%);max-width:calc(100vw - 32px);max-height:calc(100vh - 60px);
+  padding:12px 13px 13px;overflow:auto;border-radius:22px}
+@media (max-width:440px) {
+  #desktop .cf-preview-dialog {width:min(360px,100%);padding:0;border-radius:14px}
+}
+#desktop .cf-sheet {width:min(688px,100%);max-width:100%;margin-inline:auto;overflow:auto}
+#desktop .cf-sheet .cf-matrix {width:100%;min-width:686px;padding-inline:23px}
+#desktop .cf-sheet .titlebar {height:27px;min-height:27px}
+@media(min-width:1060px) {
+  #desktop[data-cf-view^=cf-setup] .wizard,
+  #desktop[data-cf-desktop] #stage>:is(.wizard,.news) {width:min(984px,100%);height:647px;min-height:647px}
+  #desktop[data-cf-view^=cf-general] .settings {width:720px;height:508px;min-height:508px}
+  #desktop[data-cf-view^=cf-symbol-search] .settings {width:680px;height:488px;min-height:488px}
+  #desktop[data-cf-view^=cf-] .settings .settings-grid {grid-template-columns:172px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
+  #desktop[data-cf-view^=cf-] .settings .sidebar {min-height:0;gap:6px;padding-block:9px}
+  #desktop[data-cf-view^=cf-] .settings .side-tab {padding-block:5px}
+  #desktop[data-cf-view^=cf-] .settings .pref-tabs {margin-bottom:8px}
+  #desktop[data-cf-view^=cf-] .settings .settings-body {min-height:0;overflow:auto}
+  #desktop[data-cf-view=cf-menu-auth] .status-menu {width:406px}
+  #desktop[data-cf-view=cf-menu-auth] .menu-status+.menu {min-height:125px}
+  /* Leave room for the caption, Review choices and footer at the native 647 pt height.
+     The miniature keeps its aspect ratio within the available space. */
+  #desktop:is([data-cf-view^=cf-setup],[data-cf-desktop]) #stage>.wizard .wizard-body {
+    min-height:0;overflow:auto;padding-block:14px
+  }
+  #desktop:is([data-cf-view^=cf-setup],[data-cf-desktop]) #stage>.wizard .wiz-heading {
+    min-height:68px;height:auto;margin-bottom:10px
+  }
+  #desktop:is([data-cf-view^=cf-setup],[data-cf-desktop]) #stage>.wizard .scaled {max-height:292px}
+  #desktop[data-cf-desktop] #stage>.wizard .pin-side:not(.filter-picks) .check-list {
+    min-height:0;height:290px;max-height:290px
+  }
+  #desktop[data-cf-desktop] #stage>.wizard .appearance-choice {padding-block:5px 0;gap:3px;margin-top:5px}
+  #desktop[data-cf-desktop] #stage>.wizard .options-row {margin-top:5px}
+  #desktop[data-cf-desktop] #stage>.wizard .layout-options .large-choice {padding-block:6px}
+}
+.cf-review-links {display:flex;gap:6px;flex-wrap:wrap;justify-content:center}
+.cf-review-links a {color:var(--link,var(--blue));font-size:12px;text-underline-offset:2px}
+.cf-review-links a:hover {text-decoration:underline}
+@media (max-width:450px) {
+  #desktop .about-body{padding:18px 12px}
+  #desktop .about-body .about-guide .btn{width:auto}
+}
+@media (prefers-contrast:more), (prefers-reduced-transparency:reduce), (forced-colors:active) {
+  #desktop .sky::before, #desktop .window::before {display:none!important}
+  #desktop .window:is(.history,.strip,.about,.wizard,.settings,.paper,.status-menu) {
+    background-color:Canvas!important; color:CanvasText;backdrop-filter:none!important;-webkit-backdrop-filter:none!important
+  }
+  #desktop .about-body>img {filter:none}
+}

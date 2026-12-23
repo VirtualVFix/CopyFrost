@@ -10,8 +10,8 @@ final class SettingsWildcardSearchTests: XCTestCase {
     func testInfixKeepsTitlePriorityAliasesAndExclusions() {
         XCTAssertEqual(SettingsSearch.matches(" TTL ").first?.id, "security.expiration")
         XCTAssertEqual(SettingsSearch.matches("PrÉview PANE").first?.id, "view.preview")
-        XCTAssertEqual(SettingsSearch.matches("pYnEs").first?.id, "general.login")
-        XCTAssertFalse(SettingsSearch.matches("pYnEs", excluding: ["general.login"]).contains { $0.id == "general.login" })
+        XCTAssertEqual(SettingsSearch.matches("pYfRo").first?.id, "general.login")
+        XCTAssertFalse(SettingsSearch.matches("pYfRo", excluding: ["general.login"]).contains { $0.id == "general.login" })
     }
 
     func testPatternsMatchWholeSettingsFieldsWithoutTokenizingPunctuation() {
@@ -19,8 +19,8 @@ final class SettingsWildcardSearchTests: XCTestCase {
             SettingsSearch.matches(query).contains { $0.id == "general.login" }
         }
 
-        XCTAssertTrue(findsLogin("CopyNest"))
-        XCTAssertFalse(findsLogin("CopyNest*"))
+        XCTAssertTrue(findsLogin("CopyFrost"))
+        XCTAssertFalse(findsLogin("CopyFrost*"))
         XCTAssertTrue(findsLogin("LAUNCH*log?n"))
         XCTAssertFalse(findsLogin("launch*login?"))
         XCTAssertFalse(findsLogin("launch.*login"))

@@ -149,7 +149,7 @@ public struct HistoryExportSource: Sendable {
                   let name = try? first.filename(base: (file as NSString).deletingPathExtension) {
             source.suggestedBase = (name as NSString).deletingPathExtension
         } else {
-            source.suggestedBase = "CopyNest item"
+            source.suggestedBase = "CopyFrost item"
         }
         return source
     }

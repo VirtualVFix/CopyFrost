@@ -42,6 +42,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
     // popover both write the same fields.
     public var appAppearance = CopyNestAppearance.system
     public var iconAppearance = CopyNestAppearance.system
+    public var menuIconPreset: MenuIconPreset = .fox
     public var wrapFilters = false
     public var allowMultipleFilterMatches = true
     public var setupState = CopyNestSetupState.finished
@@ -151,8 +152,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
              quickStripRows, quickStripShowsIcons, renderMarkdown, captureVideo,
              watchFolderVideos, contentFont, contentFontSize,
              captureAudio, captureFiles, proxyPolicy, shortcuts,
-             appAppearance, iconAppearance, wrapFilters, allowMultipleFilterMatches, setupState, captureMediaEnabled,
-             activitySelections, exportFolderBookmark, exportTextPreference, customHistoryFilters
+             appAppearance, iconAppearance, menuIconPreset, wrapFilters, allowMultipleFilterMatches, setupState,
+             captureMediaEnabled, activitySelections, exportFolderBookmark, exportTextPreference, customHistoryFilters
     }
 
     /// fix-17: per-field-tolerant decode. Every field decodes independently through
@@ -175,6 +176,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.maxItems = Self.decodeOrDefault(Int.self, key: .maxItems, default: fallback.maxItems, from: c, into: box) { Self.maxItemsRange.contains($0) }
         self.iconAppearance = Self.decodeOrDefault(CopyNestAppearance.self, key: .iconAppearance,
             default: fallback.iconAppearance, from: c, into: box)
+        self.menuIconPreset = Self.decodeOrDefault(MenuIconPreset.self, key: .menuIconPreset,
+            default: fallback.menuIconPreset, from: c, into: box)
         self.appAppearance = Self.decodeOrDefault(CopyNestAppearance.self, key: .appAppearance,
             default: fallback.appAppearance, from: c, into: box)
         self.wrapFilters = Self.decodeOrDefault(Bool.self, key: .wrapFilters,
@@ -615,6 +618,7 @@ public extension AppSettings {
         bool("Quick strip type icons", old.quickStripShowsIcons, quickStripShowsIcons)
         if appAppearance != old.appAppearance { note("App appearance changed") }
         if iconAppearance != old.iconAppearance { note("Icon appearance changed") }
+        if menuIconPreset != old.menuIconPreset { note("Menu bar symbol changed") }
         bool("Wrap filters", old.wrapFilters, wrapFilters)
         bool("Allow multiple filter matches", old.allowMultipleFilterMatches, allowMultipleFilterMatches)
         if setupState != old.setupState { note("Setup status changed") }

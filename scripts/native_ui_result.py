@@ -161,12 +161,33 @@ PAPER_NEST = (
     "PaperNestNativeTests/testFilterExampleShowsDebugResultAndCannotSaveCode",
 )
 
+COPY_FROST = (
+    "CopyFrostTests/testProtectedMenuAfterAuthenticationKeepsPreviewsHiddenWithoutClaimingCaptureIsPaused",
+    "CopyFrostTests/testAboutShowsCopyFrostName",
+    "CopyFrostTests/testGeneralOffersThreeMenuBarSymbols",
+    "CopyFrostTests/testSetupLayoutOffersThreeMenuBarSymbols",
+    "CopyFrostTests/testGeneralSymbolsAndExamplesLight",
+    "CopyFrostTests/testGeneralSymbolsAndExamplesDark",
+    "CopyFrostTests/testSetupSymbolsAndExamplesLight",
+    "CopyFrostTests/testSetupSymbolsAndExamplesDark",
+    "CopyFrostTests/testChangingSymbolLeavesAnimationDisabled",
+    "CopyFrostTests/testCompactSymbolSearchLight",
+    "CopyFrostTests/testCompactSymbolSearchDark",
+    "CopyFrostTests/testCompactLayoutKeepsSymbolChoicesAboveFooter",
+    "CopyFrostTests/testPopulatedHistoryLight",
+    "CopyFrostTests/testPopulatedHistoryDark",
+    "CopyFrostTests/testEmptyHistoryLight",
+    "CopyFrostTests/testEmptyHistoryDark",
+    "CopyFrostTests/testAboutLayoutLight",
+    "CopyFrostTests/testAboutLayoutDark",
+)
+
 
 def identifiers(extended=False, *, paper=False):
     if paper:
         if extended:
             raise ValueError("Select one test suite.")
-        return list(PAPER_NEST)
+        return list(PAPER_NEST + COPY_FROST)
     return ["HistoryPanelSmokeTests/" + name for name in (EXTENDED if extended else DEFAULT)]
 
 

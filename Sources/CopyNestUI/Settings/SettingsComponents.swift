@@ -183,7 +183,7 @@ enum SettingsChoices {
 
     static let recording: [SettingsChoice<RecordingMode>] = [
         .init(value: .exclude, identifier: "security.recording.exclude", title: "Exclude from recordings",
-              note: "Keep all windows open on your Mac. Ask compatible recorders to exclude CopyNest.", isDefault: true),
+              note: "Keep all windows open on your Mac. Ask compatible recorders to exclude CopyFrost.", isDefault: true),
         .init(value: .manualMask, identifier: "security.recording.manual", title: "Manual masking",
               note: "Start with all records masked, even without detection. Use Mask records in the menu to turn it on or off."),
         .init(value: .excludeAndMask, identifier: "security.recording.combined", title: "Exclude and mask on detection",

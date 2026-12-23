@@ -1,6 +1,8 @@
-# CopyNest UI Design: Screens, Interaction Model & ASCII Mockups
+# CopyFrost interface and earlier screen inventory
 
-For the current Swift candidate, use the [approved single page](ui/gallery.html#swift-review/latest), [interaction notes](ui/swift-review-notes.md) and [native acceptance map](engineering/design-acceptance.md). The [verification record](engineering/native-verification.md) separates guest evidence from open product and device checks.
+Use the [interactive design](ui/activities.html), [design changes](ui/design-compare.html) and [native comparison](ui/compare.html) for the current Swift candidate. The [verification record](engineering/copyfrost-verification.md) lists the build, controls, screenshots and remaining device checks.
+
+The older [Swift interaction notes](ui/swift-review-notes.md) and [acceptance map](engineering/design-acceptance.md) accompany the original CopyNest name and artwork.
 
 ## Earlier screen inventory
 

@@ -16,7 +16,7 @@ final class LogMessageTests: XCTestCase {
     func testPastingASecretLogsNoPayloadAndNoSize() {
         let request = PasteRequest(formats: [], plainText: secret, concealed: true, sourceBundleID: nil)
         let message = LogMessage.paste(request: request, targetApp: "VS Code")
-        XCTAssertEqual(message, "Pasted a credential to VS Code")
+        XCTAssertEqual(message, "Paste command sent to VS Code · credential")
         XCTAssertFalse(message.contains(secret), "a paste line must never carry the secret plaintext")
         XCTAssertFalse(message.contains(where: \.isNumber), "a credential paste discloses no byte size")
     }
@@ -25,7 +25,7 @@ final class LogMessageTests: XCTestCase {
         let text = "hello"
         let request = PasteRequest(formats: [], plainText: text, concealed: false, sourceBundleID: nil)
         let message = LogMessage.paste(request: request, targetApp: "Notes")
-        XCTAssertEqual(message, "Pasted to Notes · \(text.utf8.count) bytes")
+        XCTAssertEqual(message, "Paste command sent to Notes · \(text.utf8.count) bytes")
     }
 
     func testCopyToClipboardMirrorsPasteDiscipline() {

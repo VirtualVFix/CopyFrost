@@ -1,6 +1,18 @@
 # CopyNest language guide
 
-Use the relevant locale section with the [localization checklist](localization.md). English is the source. The first seven entries are the launch set. Russian also belongs to the project and has a setup prototype. Apply each section only within the assigned scope.
+Use the relevant locale section with the [localization checklist](localization.md). English is the source and per-element fallback.
+
+## Project languages
+
+Use this list for translation choices, assignments and coverage reports. The approved release manifest or direct request determines which languages to translate. Track bundled resources and native verification separately.
+
+| Scope | Languages |
+|---|---|
+| Launch plan | English (`en`), German (`de`), Japanese (`ja`), French (`fr`), Spanish (`es`), Simplified Chinese (`zh-Hans`), Korean (`ko`) |
+| Also in the setup prototype | Russian (`ru`) |
+| Additional translation targets | Italian (`it`), Traditional Chinese (`zh-Hant`), Portuguese (`pt`), Dutch (`nl`) |
+
+“All project languages” covers English and the eleven translation targets above. Keep the two Chinese scripts distinct. Count Portuguese once in language inventories and record the requested regional variant for translation and testing. If a variant matters and the brief leaves it open, resolve it with the lead before translating those strings.
 
 ## Decide what the text must do
 
@@ -54,6 +66,22 @@ Use concise action nouns on controls and a consistent polite style in guidance. 
 ### Russian · ru
 
 Prefer infinitives for actions and direct, consistent instructions. Check case after verbs and prepositions, aspect, agreement, and the difference between an action and a past result. Test 1, 2, 5, 11, 21, 22, 25 and 101 with each noun. Use «…», appropriate nonbreaking spaces and a consistent ё policy. Avoid “данный”, “осуществить”, “с лёгкостью”, “позволяет вам” and impersonal chains such as “будет произведено удаление”. Preserve natural Russian syntax when a variable cannot be declined. [Правка → Копировать / Вставить](https://support.apple.com/ru-ru/102553)
+
+### Italian · it
+
+Use short imperatives for commands and consistent direct instructions. Check articles, elision, accents and agreement around counts and file names. Distinguish the clipboard (Appunti) from saved history. Verify whether a command removes a reference or deletes the file before choosing Rimuovi or Elimina. Check long confirmations at the minimum width. [Modifica → Copia / Incolla](https://support.apple.com/it-it/102553)
+
+### Traditional Chinese · zh-Hant
+
+Use concise verb–object labels and review terminology in the requested region. For Taiwan, check 剪貼板 for the clipboard and 貼上 for Paste. Converting characters from Simplified Chinese can leave the wrong command or vocabulary. Check counters, negation, full-width punctuation, line breaks around 「」 and mixed Latin text. Review Hong Kong terminology separately when assigned. [編輯 → 拷貝 / 貼上](https://support.apple.com/zh-tw/102553)
+
+### Portuguese · pt
+
+Use infinitives for commands. Check agreement, contractions, accents and plural forms with zero, one and several items. Keep the form of address and system terminology consistent within each variant. For example, Apple uses “Pressione” in Brazil and “Prima” in Portugal for a keyboard instruction. Check the names of modifier keys and the clipboard in the same region. [Brazil (`pt-BR`) · Editar → Copiar / Colar](https://support.apple.com/pt-br/102553) · [Portugal (`pt-PT`) · Editar → Copiar / Colar](https://support.apple.com/pt-pt/102553)
+
+### Dutch · nl
+
+Use concise imperatives on controls and consistent je in explanations. Check compound nouns, separable verbs, articles and word order around placeholders. Keep the distinction between the clipboard (klembord) and its history (klembordgeschiedenis). Check long compounds at narrow widths and keep the object visible on destructive actions. [Wijzig → Kopieer / Plak](https://support.apple.com/nl-nl/102553)
 
 ## Record the decision
 

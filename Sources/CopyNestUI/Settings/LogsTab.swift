@@ -258,7 +258,7 @@ private struct ActivityExportView: View {
         }
         .padding(20).frame(width: 450, height: 375)
         .fileExporter(isPresented: $saving, document: document, contentType: .json,
-                      defaultFilename: "CopyNest-activity.json") { result in
+                      defaultFilename: "CopyFrost-activity.json") { result in
             switch result {
             case .success: dismiss()
             case .failure: failed = true

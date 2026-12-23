@@ -273,20 +273,20 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             switch reason {
             case .originalFileNeeded: return "A proxy needs a file path. Copy the file in Finder. No full-size copy was saved."
             case .oversizedMedia: return "This media exceeds the capture limit. Copy the original in Finder and use proxy copy."
-            case .unreadable: return "CopyNest couldn't read the image data, so it wasn't saved."
-            case .storeWrite: return "CopyNest couldn't save it to history, so it wasn't captured."
+            case .unreadable: return "CopyFrost couldn't read the image data, so it wasn't saved."
+            case .storeWrite: return "CopyFrost couldn't save it to history, so it wasn't captured."
             }
         case .watchedFolderAccessLost(_, let folderDisplayName):
-            return "CopyNest can't read \(folderDisplayName), so it can’t save new items from that folder."
+            return "CopyFrost can't read \(folderDisplayName), so it can’t save new items from that folder."
         case .permissionNeeded(let capability):
             switch capability {
             case .clipboard:
-                return "Allow clipboard access for CopyNest in Privacy & Security, then make a new copy."
+                return "Allow clipboard access for CopyFrost in Privacy & Security, then make a new copy."
             case .screenRecording:
-                return "Screen Recording access helps CopyNest warn you about some recorders. Manual masking works without detection."
+                return "Screen Recording access helps CopyFrost warn you about some recorders. Manual masking works without detection."
             }
         case .settingsReset:
-            return "CopyNest couldn't read part of your saved settings and reset those to safe defaults. Check Settings to confirm your preferences."
+            return "CopyFrost couldn't read part of your saved settings and reset those to safe defaults. Check Settings to confirm your preferences."
         case .oversizedText(let limitBytes, let sourceApp):
             let limit = Self.formatBytes(limitBytes)
             let from = sourceApp.map { " from \($0)" } ?? ""
@@ -294,7 +294,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
         case .decryptFailure:
             return "Some history items could not be decrypted. They may have been saved under a different encryption key."
         case .secureEnclaveFallback:
-            return "CopyNest could not use this Mac's Secure Enclave to protect your clipboard history and fell back to software encryption. Verify the app is signed and installed normally to restore hardware protection."
+            return "CopyFrost could not use this Mac's Secure Enclave to protect your clipboard history and fell back to software encryption. Verify the app is signed and installed normally to restore hardware protection."
         }
     }
 

@@ -24,7 +24,7 @@ struct LockView: View {
             Image(systemName: "lock")
                 .font(.system(size: 42, weight: .medium))
                 .foregroundStyle(.secondary)
-            Text(viewModel.sessionIsLocked ? "CopyNest is locked" : "Unlock history")
+            Text(viewModel.sessionIsLocked ? "CopyFrost is locked" : "Unlock history")
                 .font(.system(size: 23, weight: .semibold))
             Text(verbatim: Self.status(sessionLocked: viewModel.sessionIsLocked))
                 .multilineTextAlignment(.center)

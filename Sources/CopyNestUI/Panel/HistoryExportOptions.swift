@@ -44,7 +44,7 @@ final class HistoryExportOptions: NSObject {
         panel.canSelectHiddenExtension = false
         panel.isExtensionHidden = false
         panel.allowsOtherFileTypes = false
-        ScreenCaptureExclusion.apply(to: panel)
+        CopyFrostAppearance.prepare(panel)
         return panel
     }
 
@@ -57,7 +57,7 @@ final class HistoryExportOptions: NSObject {
         if source.isVideoFrame {
             guidance = "Save the selected frame as a separate PNG. The original video stays in place."
         } else if source.isProtected || source.isPersonal {
-            guidance = "Anyone with access to the file can read it. Expiration in CopyNest will leave the file in place."
+            guidance = "Anyone with access to the file can read it. Expiration in CopyFrost will leave the file in place."
         } else if source.isFile {
             guidance = "Copy the verified original. The original file and its History entry stay in place."
         } else if source.formats.contains(where: { $0.kind == .caption }) {

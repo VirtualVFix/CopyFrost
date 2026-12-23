@@ -41,7 +41,7 @@ public enum PermissionGroup: Int, CaseIterable, Identifiable, Sendable {
     public var id: Int { rawValue }
     public var title: String {
         switch self {
-        case .appManaged:    return "Managed by CopyNest"
+        case .appManaged:    return "Managed by CopyFrost"
         case .systemManaged: return "Managed by macOS"
         case .alwaysOn:      return "App protections"
         case .notInUse:      return "Not in use yet"
@@ -250,7 +250,7 @@ public final class PermissionsViewModel: ObservableObject {
     ) -> [PermissionRow] {
         [
             PermissionRow(id: .launchAtLogin, group: .appManaged, title: "Launch at login",
-                          detail: "Start CopyNest when you log in.",
+                          detail: "Start CopyFrost when you log in.",
                           status: launchAtLoginStatus(loginItemOn: loginItemOn, wantsLaunch: settings.launchAtLogin),
                           control: .toggle,
                           systemImage: "power", systemSettingsURL: nil, logName: "Launch at login"),
@@ -303,7 +303,7 @@ public final class PermissionsViewModel: ObservableObject {
     }()
 
     static func sandboxDetail(verified: Bool) -> String {
-        verified ? "This copy of CopyNest has the App Sandbox entitlement."
+        verified ? "This copy of CopyFrost has the App Sandbox entitlement."
                  : "The App Sandbox entitlement could not be verified for this build."
     }
 
@@ -344,10 +344,10 @@ public final class PermissionsViewModel: ObservableObject {
     /// "denied" (the honesty invariant: a wrong "denied" misleads the user about their own clipboard).
     static func clipboardDetail(_ access: PasteboardAccess) -> String {
         switch access {
-        case .allow:         return "CopyNest may read the clipboard."
+        case .allow:         return "CopyFrost may read the clipboard."
         case .ask:           return "macOS asks before each read."
         case .deny:          return "Reading the clipboard is turned off in System Settings."
-        case .systemDefault: return "No choice yet. macOS may ask when CopyNest first reads the clipboard."
+        case .systemDefault: return "No choice yet. macOS may ask when CopyFrost first reads the clipboard."
         case .unknown:       return "Managed by macOS 15.4+."
         }
     }

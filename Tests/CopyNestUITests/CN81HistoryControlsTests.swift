@@ -122,19 +122,34 @@ final class CN81HistoryControlsTests: XCTestCase {
         XCTAssertTrue(labels.contains { $0.contains(#""Close History layout""#) })
     }
 
+    func testRecordPinMatchesTheOriginalTiltedOutline() throws {
+        let outline = RecordPinGlyph.Outline().path(in: CGRect(x: 0, y: 0, width: 24, height: 24))
+        XCTAssertTrue(outline.contains(CGPoint(x: 12, y: 12)))
+        XCTAssertTrue(outline.contains(CGPoint(x: 17, y: 6)))
+        XCTAssertFalse(outline.contains(CGPoint(x: 5, y: 5)))
+        let tip = try XCTUnwrap(outline.currentPoint)
+        XCTAssertEqual(tip.x, 6.336, accuracy: 0.001)
+        XCTAssertEqual(tip.y, 18.994, accuracy: 0.001)
+        for filled in [false, true] {
+            let view = NSHostingView(rootView: RecordPinGlyph(filled: filled).fixedSize())
+            XCTAssertEqual(view.fittingSize, CGSize(width: 13, height: 13))
+        }
+    }
+
     func testPinGlyphAndAmberFollowSelectionWithoutChangingControlSize() {
         let pin = ClipActionButton.pin(false) {}
         let unpin = ClipActionButton.pin(true) {}
-        XCTAssertEqual(pin.symbol, "pin.circle")
-        XCTAssertEqual(unpin.symbol, pin.symbol)
+        XCTAssertEqual(pin.symbol, "pin")
+        XCTAssertEqual(unpin.symbol, "pin.fill")
         XCTAssertFalse(pin.emphasized)
         XCTAssertTrue(unpin.emphasized)
         XCTAssertEqual(pin.title, "Pin")
         XCTAssertEqual(unpin.title, "Unpin")
         XCTAssertEqual(ClipActionButton.amber(.dark), Color(.sRGB, red: 1, green: 177/255, blue: 58/255))
         XCTAssertEqual(ClipActionButton.amber(.light), Color(.sRGB, red: 173/255, green: 88/255, blue: 0))
-        XCTAssertEqual(NSHostingView(rootView: pin.fixedSize()).fittingSize,
-                       NSHostingView(rootView: unpin.fixedSize()).fittingSize)
+        let size = CGSize(width: 22, height: 23)
+        XCTAssertEqual(NSHostingView(rootView: pin.fixedSize()).fittingSize, size)
+        XCTAssertEqual(NSHostingView(rootView: unpin.fixedSize()).fittingSize, size)
     }
 
     func testRecordingRevealNeverEnablesPasteOrLocationOnEitherSurface() {

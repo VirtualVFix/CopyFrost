@@ -255,11 +255,11 @@ public struct TransformsSettingsPane: View {
         switch example {
         case .terminalLayout: "- Done. Reviewed the design. - Next. Verify the menu and shortcuts."
         case .trimWhitespace: "  Meet   at  noon.  "
-        case .stripRichText, .base64Encode: "CopyNest"
+        case .stripRichText, .base64Encode: "CopyFrost"
         case .straightQuotes: "“A fresh start”"
         case .jsonPretty: #"{"tabs":3,"view":"list"}"#
         case .jsonMinify: "{\n  \"tabs\": 3,\n  \"view\": \"list\"\n}"
-        case .base64Decode: "Q29weU5lc3Q="
+        case .base64Decode: "Q29weUZyb3N0"
         case .urlDecode: "Field%20notes%20%26%20ideas"
         case .colorFormat, .cssToken: "#0A84FF"
         case .fence: "let open = true"

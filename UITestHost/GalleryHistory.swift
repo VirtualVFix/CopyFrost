@@ -146,7 +146,7 @@ extension FixtureHistory {
         }
         if options.settings.quickStripMode {
             samples[9] = Example(.link, "https://example.org/notes/Work%20in%20progress", "Safari", 38)
-            samples[10] = Example(.text, "Q29weU5lc3Q=", "Terminal", 44)
+            samples[10] = Example(.text, "Q29weUZyb3N0", "Terminal", 44)
             samples[11] = Example(.file, "Brief.pdf", "Finder", 52, media: media[2])
             samples[12] = Example(.text, "Please review the release notes before the team meeting.", "Mail", 60)
             samples[13] = Example(.color, "#0A84FF", "Color picker", 120)

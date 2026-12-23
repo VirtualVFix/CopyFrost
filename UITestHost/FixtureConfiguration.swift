@@ -205,6 +205,7 @@ struct FixtureConfiguration {
     let recording: Bool
     let masked: Bool
     let locked: Bool
+    let menuOnlyLock: Bool
     let gateOnly: Bool
     let spacePeek: Bool
     let gallery: Bool
@@ -233,7 +234,7 @@ struct FixtureConfiguration {
                 guard arguments.indices.contains(index + 1) else { throw Failure.invalidLaunch }
                 values[key] = arguments[index + 1]
             case "--fixture-filtered", "--fixture-no-icons", "--fixture-recording", "--fixture-mask",
-                 "--fixture-locked", "--fixture-space-peek", "--fixture-gallery", "--fixture-shift-peek",
+                 "--fixture-locked", "--fixture-menu-auth", "--fixture-space-peek", "--fixture-gallery", "--fixture-shift-peek",
                  "--fixture-paste-click", "--fixture-small-settings", "--fixture-gate-only",
                  "--fixture-restricted-result", "--fixture-row-buttons", "--fixture-no-thumbnails", "--fixture-mask-pair",
                  "--fixture-unversioned", "--fixture-missing-notes", "--fixture-reveal-cycle",
@@ -320,7 +321,11 @@ struct FixtureConfiguration {
         minimalMaskButtons = flags.contains("--fixture-mask-pair")
         if minimalMaskButtons && (scene != .history || !masked) { throw Failure.invalidLaunch }
         gateOnly = flags.contains("--fixture-gate-only")
-        locked = flags.contains("--fixture-locked") || gateOnly
+        menuOnlyLock = flags.contains("--fixture-menu-auth")
+        if menuOnlyLock && (scene != .menu || gateOnly || flags.contains("--fixture-locked")) {
+            throw Failure.invalidLaunch
+        }
+        locked = flags.contains("--fixture-locked") || gateOnly || menuOnlyLock
         shiftPeek = flags.contains("--fixture-shift-peek")
         spacePeek = flags.contains("--fixture-space-peek") || shiftPeek
         pasteOnClick = flags.contains("--fixture-paste-click")
@@ -338,6 +343,9 @@ struct FixtureConfiguration {
         case "dark": NSApp.appearance = NSAppearance(named: .darkAqua)
         default: NSApp.appearance = nil
         }
+        // Only this test process simulates the desktop. The production per-window policy
+        // still handles the app's own System, Light and Dark choice.
+        CopyFrostAppearance.shared.configure(settings.appAppearance, desktop: NSApp.effectiveAppearance)
     }
 
     @MainActor func configureSession() throws {
@@ -385,8 +393,8 @@ struct FixtureConfiguration {
             // A display-only selection. No real bookmark, folder access or watcher is used.
             settings.watchedFolders = [WatchedFolder(displayName: "Desktop", bookmarkData: Data())]
         }
-        settings.previewPaneEnabled = scene == .history || scene == .resize || scene == .expiration || scene.detailedPanel ||
-            (scene == .view && !after)
+        settings.previewPaneEnabled = scene == .history || scene == .resize || scene == .expiration ||
+            scene.detailedPanel || (scene == .view && !after) || (gallery && scene == .empty)
         if scene == .markdownPreview { settings.renderMarkdown = !after }
         settings.peekOnClick = !listOnly && (scene == .peek || (scene == .view && after) || spacePeek)
         settings.wrapFilters = wrapFilters

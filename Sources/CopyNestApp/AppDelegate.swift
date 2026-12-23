@@ -174,13 +174,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             // Leave retry and quit reachable even when the key or store cannot be opened.
             let item = startupItem ?? NSStatusBar.system.statusItem(withLength: NSStatusItem.variableLength)
             startupItem = item
-            item.button?.title = "CopyNest ⚠"
+            item.button?.title = "CopyFrost ⚠"
             let menu = NSMenu()
             menu.addItem(withTitle: "History unavailable. Capture stopped.", action: nil, keyEquivalent: "")
             menu.addItem(withTitle: "Check Keychain access and the installed app.", action: nil, keyEquivalent: "")
             menu.addItem(.separator())
             menu.addItem(withTitle: "Retry", action: #selector(retryStartup), keyEquivalent: "r").target = self
-            menu.addItem(withTitle: "Quit CopyNest", action: #selector(NSApplication.terminate(_:)),
+            menu.addItem(withTitle: "Quit CopyFrost", action: #selector(NSApplication.terminate(_:)),
                          keyEquivalent: "q").target = NSApp
             item.menu = menu
             Self.log.error("History startup failed: \(String(describing: type(of: error)), privacy: .public)")
@@ -204,7 +204,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    func apply(settings: AppSettings) {
+    func apply(settings: AppSettings, resetting: Bool = false) {
 
         let previous = self.settings
         let previousLaunchAtLogin = previous.launchAtLogin
@@ -214,8 +214,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             cancelHistoryExport()
         }
         self.settings = settings
+        if resetting || settings.menuIconPreset != previous.menuIconPreset {
+            SetupView.updateMenuIconPreset(settings.menuIconPreset, retained: &setupDraft, window: setupWindow)
+        }
+        if settings != previous { SetupView.refreshFromSettings(in: setupWindow) }
         if settings.appAppearance != previous.appAppearance || settings.iconAppearance != previous.iconAppearance {
             applyAppAppearance()
+            WhatsNewView.refreshAppearance(in: whatsNewWindow)
+            if let host = aboutWindow?.contentViewController as? NSHostingController<AboutView> {
+                host.rootView = makeAboutView()
+            }
         }
         appMenus?.updateBindings()
         settingsStore.save(settings)
@@ -734,7 +742,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         )
     }
 
-    func refreshMenuBarCount(popoverOpening: Bool = false) {
+    func refreshMenuBarCount(popoverOpening: Bool = false, afterUnlock: Bool = false) {
         guard let query = historyQuery else { return }
         menuRefresh?.cancel()
         let locked = popoverIsLocked
@@ -743,7 +751,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         let limit = PopoverLockPolicy.recentFetchLimit(
             isLocked: locked, popoverVisible: visible, configured: settings.menuRecentItemCount
         )
-        if locked || !visible { applyMenuState(count: 0, recent: []) }
+        // Publish the new lock state before pulsing, even if an open popover is waiting for rows.
+        if locked || !visible || afterUnlock { applyMenuState(count: 0, recent: []) }
         menuRefresh = Task { [weak self] in
             do {
                 let count = try await query.count()
@@ -805,7 +814,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             contentFont: settings.contentFont, contentFontSize: settings.contentFontSize,
             captureMediaEnabled: settings.captureMediaEnabled, captureAudio: settings.captureAudio,
             historyFull: historyFull, setupSkipped: settings.setupState == .skipped && !setupLater,
-            appearance: settings.appAppearance
+            appearance: settings.appAppearance, menuIconPreset: settings.menuIconPreset,
+            animationsEnabled: settings.captureAnimationEnabled,
+            historyLocked: session.isLocked
         )
     }
 
@@ -969,13 +980,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private func presentFolderGrantFailed(folderName: String) {
         let alert = NSAlert()
         alert.alertStyle = .warning
-        alert.messageText = "CopyNest still can’t read “\(folderName)”."
+        alert.messageText = "CopyFrost still can’t read “\(folderName)”."
         alert.informativeText = """
-            macOS didn’t grant access to that folder, so CopyNest can’t resume watching it. \
+            macOS didn’t grant access to that folder, so CopyFrost can’t resume watching it. \
             Try choosing it again, or turn off folder watching. If this keeps happening, the app \
             may not be signed with folder-access permissions on this Mac.
             """
         alert.addButton(withTitle: "OK")
+        CopyFrostAppearance.prepare(alert.window)
         alert.runModal()
     }
 
@@ -1114,7 +1126,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 #if DEBUG
                 DebugUsage.shared.setLocked(self?.presentationBlocked ?? true)
                 #endif
-                self?.pulse(.unlock)
                 self?.reconcileProxies(restart: true)
                 self?.scheduleCaptureTransition(rebaseline: true)
                 self?.rebuildSearchIndexIfNeeded()
@@ -1122,7 +1133,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 // requireTouchIDOnOpen is off; when it's on, popoverIsLocked stays true by the
                 // unified predicate, so the badge deliberately stays lit through this session
                 // (Decision 1).
-                self?.refreshMenuBarCount()
+                self?.refreshMenuBarCount(afterUnlock: true)
+                self?.pulse(.unlock)
                 // The gate is deviceOwnerAuthentication (Touch ID or password); LAContext doesn't
                 // reliably report which, so the line stays honest at "Unlocked".
                 self?.appLog?.info("security", "Unlocked")
@@ -1338,7 +1350,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                                 self.scheduleExpiry()
                             }
                         } catch {
-                            self.appLog?.warning("history", "Pasted, but could not renew the saved item")
+                            self.appLog?.warning("history", "Paste command sent. The saved item could not be updated.")
                         }
                     }
                     self.appLog?.info("paste", LogMessage.paste(request: request,
@@ -1372,9 +1384,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         appLog?.error("history", message)
         guard !session.isLocked else { return }
         let alert = NSAlert()
-        alert.messageText = "CopyNest"
+        alert.messageText = "CopyFrost"
         alert.informativeText = message
         alert.addButton(withTitle: "OK")
+        CopyFrostAppearance.prepare(alert.window)
         alert.runModal()
     }
 
@@ -1416,6 +1429,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 let plan = try await store.planUnpinnedClear()
                 guard valid() else { return }
                 let alert = NSAlert()
+                CopyFrostAppearance.prepare(alert.window)
                 if plan.count == 0 {
                     alert.messageText = "No unpinned items to clear"
                     alert.runModal()
@@ -1702,12 +1716,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     private func togglePause() {
+        guard session.captureEnabled else { return }
         session.togglePause()
-        pulse(session.paused ? .pause : .resume)
         reconcileProxies(restart: true)
         cancelDelivery()
         scheduleCaptureTransition(rebaseline: true)
         refreshMenuBarCount()
+        if session.paused { pulse(.pause) }
+        else if !historyFull && session.canCapture { pulse(.resume) }
     }
 
     private func toggleScreenshotCapture() {
@@ -1817,7 +1833,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // clipped on the right (most visible on the wide Logs tab).
         hosting.sizingOptions = [.minSize, .maxSize]
         let window = NSWindow(contentViewController: hosting)
-        window.title = "CopyNest Settings"
+        window.title = "CopyFrost Settings"
         // .resizable so the min/ideal/max frame is actually usable; open at the ideal within bounds.
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.setContentSize(NSSize(width: SettingsLayout.windowIdealWidth, height: SettingsLayout.windowIdealHeight))
@@ -1825,7 +1841,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         window.center()
         self.settingsWindow = window
         restoreAccessoryPolicyWhenSettingsCloses(window)
-        ScreenCaptureExclusion.apply(to: window)
+        CopyFrostAppearance.prepare(window)
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -1867,11 +1883,23 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             aboutWindow.makeKeyAndOrderFront(nil)
             return
         }
+        let window = NSWindow(contentViewController: NSHostingController(rootView: makeAboutView()))
+        window.title = "About CopyFrost"
+        window.styleMask = [.titled, .closable]
+        window.isReleasedWhenClosed = false
+        window.center()
+        self.aboutWindow = window
+        restoreAccessoryPolicyWhenAboutCloses(window)
+        CopyFrostAppearance.prepare(window)
+        window.makeKeyAndOrderFront(nil)
+    }
+
+    private func makeAboutView() -> AboutView {
         let version = AboutCopy.versionLine(
             short: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
             build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String
         )
-        let view = AboutView(
+        return AboutView(
             versionLine: version,
             onWebsite: { NSWorkspace.shared.open(AboutLinks.website) },
             onSource: { NSWorkspace.shared.open(AboutLinks.sourceRepo) },
@@ -1879,17 +1907,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             onWhatsNew: { [weak self] in self?.showWhatsNew() },
             onAcknowledgements: { [weak self] in self?.showAcknowledgements(focus: nil) },
             onSetup: { [weak self] in self?.openSetup() },
-            onSettings: { [weak self] in self?.openSettings() }
+            onSettings: { [weak self] in self?.openSettings() },
+            iconAppearance: settings.iconAppearance
         )
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-        window.title = "About CopyNest"
-        window.styleMask = [.titled, .closable]
-        window.isReleasedWhenClosed = false
-        window.center()
-        self.aboutWindow = window
-        restoreAccessoryPolicyWhenAboutCloses(window)
-        ScreenCaptureExclusion.apply(to: window)
-        window.makeKeyAndOrderFront(nil)
     }
 
     /// Drops back to .accessory once the About window closes (only when no OTHER policy-window
@@ -1933,7 +1953,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         window.center()
         self.acknowledgementsWindow = window
         restoreAccessoryPolicyWhenAcknowledgementsCloses(window)
-        ScreenCaptureExclusion.apply(to: window)
+        CopyFrostAppearance.prepare(window)
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -2035,7 +2055,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         let window = whatsNewWindow ?? makeWhatsNewWindow()
-        ScreenCaptureExclusion.apply(to: window)
+        CopyFrostAppearance.prepare(window)
         window.makeKeyAndOrderFront(nil)
 
         if let shown = releaseNotes.notes.presentation(for: currentVersion),
@@ -2085,6 +2105,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         let appSupport = try FileManager.default.url(
             for: .applicationSupportDirectory, in: .userDomainMask, appropriateFor: nil, create: true
         )
+        // The existing history directory must survive changes to the product name.
         let dir = appSupport.appendingPathComponent("CopyNest", isDirectory: true)
         try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
         return dir

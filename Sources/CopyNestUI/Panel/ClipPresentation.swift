@@ -88,6 +88,42 @@ struct ProxyBadge: View {
     }
 }
 
+/// The 13-point row action from the original Swift design. Its head fills in place when pinned.
+struct RecordPinGlyph: View {
+    let filled: Bool
+
+    struct Outline: Shape {
+        func path(in rect: CGRect) -> Path {
+            let unit = min(rect.width, rect.height) / 24
+            let transform = CGAffineTransform(translationX: rect.midX, y: rect.midY)
+                .rotated(by: 39 * .pi / 180)
+                .scaledBy(x: unit, y: unit)
+                .translatedBy(x: -12, y: -12)
+            var path = Path()
+            path.addLines([
+                CGPoint(x: 7, y: 3), CGPoint(x: 17, y: 3), CGPoint(x: 17, y: 5),
+                CGPoint(x: 15.4, y: 6.4), CGPoint(x: 15.4, y: 11.5),
+                CGPoint(x: 18.3, y: 14.3), CGPoint(x: 18.3, y: 16),
+                CGPoint(x: 5.7, y: 16), CGPoint(x: 5.7, y: 14.3),
+                CGPoint(x: 8.6, y: 11.5), CGPoint(x: 8.6, y: 6.4), CGPoint(x: 7, y: 5)
+            ])
+            path.closeSubpath()
+            path.move(to: CGPoint(x: 12, y: 16))
+            path.addLine(to: CGPoint(x: 12, y: 21))
+            return path.applying(transform)
+        }
+    }
+
+    var body: some View {
+        ZStack {
+            if filled { Outline().fill() }
+            Outline().stroke(style: StrokeStyle(lineWidth: 13 * 1.7 / 24, lineCap: .round, lineJoin: .round))
+        }
+        .frame(width: 13, height: 13)
+        .accessibilityHidden(true)
+    }
+}
+
 struct ClipActionButton: View {
     let symbol: String
     let title: String
@@ -99,7 +135,7 @@ struct ClipActionButton: View {
     @Environment(\.colorScheme) private var scheme
 
     static func pin(_ pinned: Bool, action: @escaping () -> Void) -> Self {
-        Self(symbol: "pin.circle", title: pinned ? "Unpin" : "Pin", emphasized: pinned, action: action)
+        Self(symbol: pinned ? "pin.fill" : "pin", title: pinned ? "Unpin" : "Pin", emphasized: pinned, action: action)
     }
 
     static func amber(_ scheme: ColorScheme) -> Color {
@@ -115,20 +151,37 @@ struct ClipActionButton: View {
         return .secondary
     }
 
+    private var backgroundTint: Color {
+        if emphasized {
+            return Color(.sRGB, red: 1, green: 171/255, blue: 23/255).opacity(hovered && enabled ? 57/255 : 32/255)
+        }
+        return Color.secondary.opacity(hovered && enabled ? 0.15 : 0.08)
+    }
+
+    private var outlineTint: Color {
+        emphasized ? Color(.sRGB, red: 1, green: 166/255, blue: 25/255).opacity(0.4) : Color.secondary.opacity(0.18)
+    }
+
+    @ViewBuilder private var glyph: some View {
+        if symbol == "pin" || symbol == "pin.fill" {
+            RecordPinGlyph(filled: emphasized)
+        } else {
+            Image(systemName: symbol).font(.system(size: 11, weight: .medium))
+        }
+    }
+
     var body: some View {
         Button(action: action) {
-            Image(systemName: symbol)
-                .font(.system(size: symbol == "pin.circle" ? 15 : 11, weight: .medium))
+            glyph
                 .frame(width: 22, height: 23)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .foregroundStyle(tint)
-        .background((emphasized ? tint : Color.secondary).opacity(emphasized || (hovered && enabled) ? 0.15 : 0.08),
-                    in: RoundedRectangle(cornerRadius: 5))
+        .background(backgroundTint, in: RoundedRectangle(cornerRadius: 5))
         .overlay {
             RoundedRectangle(cornerRadius: 5)
-                .strokeBorder((emphasized ? tint : Color.secondary).opacity(emphasized ? 0.35 : 0.18))
+                .strokeBorder(outlineTint)
                 .allowsHitTesting(false)
         }
         .onHover { hovered = $0 }

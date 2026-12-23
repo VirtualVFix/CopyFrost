@@ -66,6 +66,8 @@ public final class PanelWindow: NSPanel {
         self.hidesOnDeactivate = false
         self.titleVisibility = .hidden
         self.titlebarAppearsTransparent = true
+        self.isOpaque = false
+        self.backgroundColor = .clear
         self.isMovableByWindowBackground = true
         self.standardWindowButton(.closeButton)?.isHidden = true
         self.standardWindowButton(.miniaturizeButton)?.isHidden = true
@@ -76,7 +78,7 @@ public final class PanelWindow: NSPanel {
         // .canJoinAllSpaces.
         self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
         // §6.5: excluded from screen capture; the debug-only opt-in flips to .readOnly.
-        ScreenCaptureExclusion.apply(to: self)
+        CopyFrostAppearance.prepare(self)
 
         let hosting = NSHostingView(rootView: rootView)
         hosting.sizingOptions = []

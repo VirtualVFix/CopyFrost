@@ -7,20 +7,10 @@ import SwiftUI
 import CopyNestCore
 
 struct HistorySurface: View {
-    @Environment(\.paperNestPalette) private var palette
-
     // Both layouts and the status menu use the same material.
     init(strip _: Bool = false) {}
 
-    var body: some View {
-        palette.glass
-            .background {
-                if palette.usesMaterial { Rectangle().fill(.regularMaterial) }
-            }
-            .overlay { palette.desktopShade }
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
-    }
+    var body: some View { CopyFrostSurface() }
 }
 
 struct HistoryNoticeLayout {

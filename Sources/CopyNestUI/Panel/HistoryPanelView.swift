@@ -274,9 +274,7 @@ public struct HistoryPanelView: View {
                         if let row = selectedRow {
                             detail(for: row)
                         } else {
-                            Text("Select an item to preview")
-                                .font(.callout).foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                            emptyPreview
                         }
                     }
                     .background { PaperNestFill(role: \.preview) }
@@ -342,7 +340,7 @@ public struct HistoryPanelView: View {
                     .buttonStyle(ReviewButtonStyle())
             }
         case .loaded:
-            if viewModel.activeFilter != .all || !viewModel.searchText.isEmpty {
+            if hasSearchOrFilter {
                 ContentUnavailableView {
                     Label("No matching items", systemImage: "magnifyingglass")
                 } actions: {
@@ -359,6 +357,16 @@ public struct HistoryPanelView: View {
                                        description: Text("New copies appear here when capture is enabled."))
             }
         }
+    }
+
+    private var hasSearchOrFilter: Bool {
+        viewModel.activeFilter != .all || !viewModel.searchText.isEmpty
+    }
+
+    var emptyPreview: EmptyHistoryPreview {
+        let firstItem = viewModel.loadState == .loaded && viewModel.hasCurrentResults &&
+            viewModel.rows.isEmpty && !hasSearchOrFilter && !viewModel.isMaskedForRecording
+        return EmptyHistoryPreview(firstItem: firstItem, iconAppearance: viewModel.settings.iconAppearance)
     }
 
     private func installKeyMonitor() {

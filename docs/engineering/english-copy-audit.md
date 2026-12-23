@@ -45,4 +45,4 @@ These are leads from the design dictionary. Confirm the relevant state on the na
 
 ## Scope at handoff
 
-The native surfaces above, along with menus, quick strip, settings, permission explanations, confirmations, notices, previews, time labels and accessible names, still need native resource coverage for de, ja, fr, es, zh-Hans and ko. Russian is an additional project language. Native translations and verified fallback remain pending. A release must inventory the final English source and include any new elements since this audit.
+The native surfaces above, along with menus, quick strip, settings, permission explanations, confirmations, notices, previews, time labels and accessible names, still need native resource coverage across the [project languages](language-guide.md#project-languages) beyond English. The setup audit covers the seven translations in the prototype. Italian, Traditional Chinese, Portuguese and Dutch have no prototype entries in that audit. Native translations and verified fallback remain pending. A release must inventory the final English source and include any new elements since this audit.

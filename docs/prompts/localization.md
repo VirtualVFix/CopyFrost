@@ -6,13 +6,15 @@ Use with [the checklist](../engineering/localization.md) and [language guide](..
 
 Use `functions.request_user_input_async` or the available interactive question UI. Include added and renamed elements even if the implementation reuses an existing string. State the surface, before/after, effect and the exact language set. If different controls need different decisions, group them by surface in one call. Do not send a terminal prompt. Never assume a preselected option was submitted.
 
+Build the options from the [project languages](../engineering/language-guide.md#project-languages). Keep the launch plan and full list separate. Include any relevant regional choice in the same interactive question when the request leaves it open.
+
 Example for an ordinary feature request, using a hypothetical edit:
 
 > I’m adding “Copy link” to Preview and renaming “Remove” to “Remove from History” in the row menu. The second action keeps the original file. English is the default. Which of these should I translate as part of this change?
 >
 > 1. English only now, list both for the next release
 > 2. Translate both into German, Japanese, French, Spanish, Simplified Chinese and Korean
-> 3. Translate both into those six languages plus Russian
+> 3. Translate both into those six plus Russian, Italian, Traditional Chinese, Portuguese and Dutch
 > 4. Choose specific elements and languages
 
 Use the answer as the scope. A custom answer such as “German for Copy link only” authorizes that exact pair. If the owner selects the last option without specifying details, collect the missing selection interactively. During release preparation offer the approved release languages first. If the owner already explicitly covered these elements and languages in the request, use that answer once. Ask for uncovered additions, including any found mid-task. Hold only undecided work.
@@ -44,7 +46,9 @@ For parallel language work on one catalog, each translator returns proposals and
 | “Add an icon-only action to Preview.” | Ask about its English tooltip and accessible label before editing. |
 | “Translate only the existing General pane into German.” | Use that decision. Check reused controls without expanding translation scope. |
 | “Build Release to reproduce a crash.” | Run only the authorized verification. No translation starts. |
-| “Prepare the launch release in the selected languages.” | Inventory English plus the six launch translations, include earlier gaps, ask about any uncovered new or renamed UI, and report findings by language. |
+| “Prepare the launch release in the selected languages.” | Inventory the approved release languages, include earlier gaps, ask about any uncovered new or renamed UI, and report findings by language. |
+| “Translate this pane into all project languages.” | Keep English as the source. Cover all eleven targets, including both Chinese scripts. Use the specified Portuguese variant or resolve any regional choice that affects the wording. |
+| “Translate this pane into Traditional Chinese only.” | Assign `zh-Hant`. Verify missing messages fall back to English even if a Simplified Chinese translation exists. |
 | The owner chooses English only for a renamed action. | Keep the current English fallback and record the old translation as stale. Verify the outdated action no longer appears. |
 | The longest button clips in Korean. | Compare peer bounds, adjust the shared layout and rerun English and affected locales. Reject shrinking only this label. |
 
@@ -54,7 +58,7 @@ Attach to the [delivery receipt](copynest-delivery.md). Group identical cases wh
 
 ```text
 Base and candidate identity
-Owner decision, trigger, surfaces and locale set
+Owner decision, trigger, surfaces and locale set including scripts and assigned regions
 Element ID | screen and state | previous → current English | effect | peer style
 Language | element ID | approved wording | comparable native path and version | reviewer
 Language | element ID | translated / English fallback / stale / deferred | remaining action

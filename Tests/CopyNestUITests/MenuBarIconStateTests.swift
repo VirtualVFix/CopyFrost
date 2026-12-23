@@ -9,14 +9,8 @@ import Combine
 import AppKit
 @testable import CopyNestUI
 
-/// ui-08: the pure menu-bar icon model. `MenuBarIconState.resolve` picks one state from
-/// the app signals with a documented precedence (locked > capturing > syncBusy >
-/// updateAvailable > idle), and `.symbol` maps each state to a base SF Symbol + optional
-/// corner badge. Both are pure, so the matrix pins every combination without composing a
-/// single NSImage (the image build and the `button.image` assignment are the impure edge,
-/// review/live-verified). The capturing pulse is the one timed effect; its STATE is pure
-/// (resolve flips capturing true→false), and the controller-level case drives the flip
-/// through the injected scheduler spy (fix-03 style: no real timer, no sleep).
+/// Resolve the shared status and check the Clipboard preset's symbol specifications.
+/// CFMenuBarTests exercises actual button assignments and all three presets.
 final class MenuBarIconStateTests: XCTestCase {
 
     // MARK: - resolve precedence (the table)
@@ -63,7 +57,7 @@ final class MenuBarIconStateTests: XCTestCase {
         XCTAssertEqual(state, .locked, "locked outranks every other signal")
     }
 
-    // 5. capturing beats the two stub signals: it is the only real transient today.
+    // 5. Capturing beats sync and update signals.
     func testCapturingBeatsSyncAndUpdate() {
         let state = MenuBarIconState.resolve(
             paused: false, locked: false, capturing: true, syncBusy: true, updateAvailable: true
@@ -260,13 +254,7 @@ final class MenuBarIconStateTests: XCTestCase {
         }
     }
 
-    // 10. The pulse flips capturing true -> false through the injected scheduler, with NO
-    // real timer. `pulseCapture()` does exactly: set capturing, schedule a revert at 0.15 s,
-    // and on fire clear capturing. We drive that flip through the SAME `ButtonPulseScheduler`
-    // seam and the pure `resolve`, so the state the icon shows is pinned at each step. The
-    // controller's NSImage composition / `button.image` assignment are the impure edge and
-    // are not constructible under `swift test` (no window server); they are review/live-
-    // verified (see the file note).
+    // Exercise the state resolver and shared capture deadline without a real timer.
     @MainActor
     func testPulseSchedulerRevertsToIdle() {
         let spy = PulseSchedulerSpy()
@@ -283,10 +271,10 @@ final class MenuBarIconStateTests: XCTestCase {
 
         // pulseCapture(): flip on + schedule the revert (the production body, headless).
         capturing = true
-        let handle = pulse(0.15) { capturing = false }
+        let handle = pulse(MenuIconRenderer.duration(for: .capture)) { capturing = false }
         XCTAssertEqual(iconState(), .capturing, "mid-pulse the icon shows the capturing badge")
         XCTAssertEqual(spy.scheduleCount, 1, "pulseCapture schedules exactly one revert")
-        XCTAssertEqual(spy.lastDelay, 0.15, "the capture flash is the spec'd ~150 ms")
+        XCTAssertEqual(spy.lastDelay, 0.35, "the capture flash lasts 350 ms")
         XCTAssertTrue(spy.hasPending, "the revert is parked until the timer (spy) fires")
 
         spy.fire()

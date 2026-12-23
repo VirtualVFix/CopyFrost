@@ -213,8 +213,8 @@ extension AppDelegate {
             modalDepth += 1
             defer { modalDepth -= 1 }
             reportFailure(attempt.destination == .watched
-                ? "Choose a folder CopyNest doesn’t watch. Saving here could add the copy to History again."
-                : "CopyNest couldn’t verify the destination against watched folders. Check folder access and try again.")
+                ? "Choose a folder CopyFrost doesn’t watch. Saving here could add the copy to History again."
+                : "CopyFrost couldn’t verify the destination against watched folders. Check folder access and try again.")
         }
     }
 
@@ -226,7 +226,7 @@ extension AppDelegate {
         alert.informativeText = "Choose a destination for this copy. Your default folder will stay the same."
         alert.addButton(withTitle: "Cancel")
         alert.addButton(withTitle: "Choose destination…")
-        ScreenCaptureExclusion.apply(to: alert.window)
+        CopyFrostAppearance.prepare(alert.window)
         return await withTaskCancellationHandler {
             !Task.isCancelled && alert.runModal() == .alertSecondButtonReturn
         } onCancel: {

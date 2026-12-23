@@ -26,10 +26,10 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
             return
         }
         installed = true
-        let app = menu("CopyNest")
-        add(app, "About CopyNest", "about")
+        let app = menu("CopyFrost")
+        add(app, "About CopyFrost", "about")
         add(app, "What’s New", "updates")
-        add(app, "Set Up CopyNest…", "setup")
+        add(app, "Set Up CopyFrost…", "setup")
         app.addItem(.separator())
         add(app, "Settings…", "settings", key: ",")
         let services = NSMenu(title: "Services")
@@ -37,9 +37,9 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         parent.submenu = services
         NSApp.servicesMenu = services
         app.addItem(.separator())
-        add(app, "Hide CopyNest", "hide", key: "h")
+        add(app, "Hide CopyFrost", "hide", key: "h")
         app.addItem(.separator())
-        add(app, "Quit CopyNest", "quit", key: "q")
+        add(app, "Quit CopyFrost", "quit", key: "q")
 
         let file = menu("File")
         add(file, "Open History", "history")
@@ -91,14 +91,14 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         NSApp.windowsMenu = window
 
         let help = menu("Help")
-        add(help, "CopyNest Help", "help")
+        add(help, "CopyFrost Help", "help")
         add(help, "Keyboard Shortcuts…", "keyboard")
         add(help, "Privacy and Recording…", "security")
         help.addItem(.separator())
         add(help, "What’s New", "help-updates")
-        add(help, "Set Up CopyNest…", "help-setup")
+        add(help, "Set Up CopyFrost…", "help-setup")
         add(help, "Acknowledgements", "credits")
-        add(help, "About CopyNest", "help-about")
+        add(help, "About CopyFrost", "help-about")
         NSApp.helpMenu = help
         NSApp.mainMenu = bar
         updateBindings()
@@ -317,7 +317,7 @@ extension AppDelegate {
 
     func showQuickHelp() {
         let alert = NSAlert()
-        alert.messageText = "CopyNest Help"
+        alert.messageText = "CopyFrost Help"
         alert.informativeText = """
         Open History and type to search. Press \(settings.shortcuts[.peek].label) in list view to peek at one item.
 
@@ -329,7 +329,7 @@ extension AppDelegate {
         """
         alert.addButton(withTitle: "Done")
         alert.addButton(withTitle: "Keyboard Shortcuts…")
-        ScreenCaptureExclusion.apply(to: alert.window)
+        CopyFrostAppearance.prepare(alert.window)
         if alert.runModal() == .alertSecondButtonReturn { openSettings(to: .keyboard) }
     }
 }

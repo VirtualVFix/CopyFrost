@@ -42,6 +42,8 @@ public enum MediaPreviewSupport {
         let image: CGImage?
         if let bitmap = preview.image {
             image = bitmap
+        } else if type == .video {
+            image = nil
         } else if let text = preview.text {
             image = textThumbnail(text, edge: edge)
         } else {

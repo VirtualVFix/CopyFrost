@@ -21,7 +21,7 @@ enum SetupStep: Int, CaseIterable, Codable, Sendable {
 
     var heading: String {
         switch self {
-        case .activities: "What do you use CopyNest for?"
+        case .activities: "What do you use CopyFrost for?"
         case .filters: "Choose your History filters"
         case .transforms: "Pin your favorite transforms"
         case .layout: "How should History look?"
@@ -56,7 +56,7 @@ enum SetupStep: Int, CaseIterable, Codable, Sendable {
         case .capture:
             "After you finish and allow access, only eligible new copies can be saved on this Mac. Pausing or locking stops collection. Automatic paste needs Accessibility access. Otherwise use ⌘V."
         case .privacy:
-            "Locking CopyNest stops capture until you unlock it. Manual masking works without recording detection. Some recorders ignore exclusion or escape detection. Check before sharing."
+            "Locking CopyFrost stops capture until you unlock it. Manual masking works without recording detection. Some recorders ignore exclusion or escape detection. Check before sharing."
         case .review:
             "Finishing applies these choices together. Changes that reduce protection may require authentication. Skipping a reopened guide leaves your existing settings alone."
         }
@@ -150,6 +150,7 @@ public struct SetupDraft: Codable, Sendable {
         copy(\.settings.allowMultipleFilterMatches)
         copy(\.settings.wrapFilters)
         copy(\.settings.appAppearance)
+        copy(\.settings.menuIconPreset)
         if base == nil || base?.layout == current.layout {
             copy(\.settings.quickStripMode)
             copy(\.settings.peekOnClick)
@@ -178,6 +179,13 @@ public struct SetupDraft: Codable, Sendable {
             copy(\.settings.maskRecords)
         }
         return result
+    }
+
+    /// Called on each committed Settings change, even after Skip. Comparing only the
+    /// final values would miss Fox → Paws → Fox and could revive an older draft choice.
+    mutating func receiveMenuIconPreset(_ preset: MenuIconPreset) {
+        baseline.settings.menuIconPreset = preset
+        value.settings.menuIconPreset = preset
     }
 
     func skipped() -> SetupDraft? {

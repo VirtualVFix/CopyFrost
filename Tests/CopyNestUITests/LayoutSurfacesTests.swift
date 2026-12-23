@@ -19,9 +19,8 @@ final class LayoutSurfacesTests: XCTestCase {
         let version = AboutCopy.versionLine(short: "0.1.0", build: "1")
         for scheme in [ColorScheme.light, .dark] {
             let size = aboutSize(version: version, scheme: scheme)
-            XCTAssertEqual(size.width, 380)
-            // The 482-point gallery includes 40 points of window chrome.
-            XCTAssertEqual(size.height, 442, accuracy: 1)
+            XCTAssertEqual(size.width, 396)
+            XCTAssertEqual(size.height, 424, accuracy: 1)
         }
     }
 

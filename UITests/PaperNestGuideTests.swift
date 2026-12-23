@@ -130,7 +130,7 @@ final class PaperNestGuideTests: XCTestCase {
         XCTAssertEqual(guide.frame.width, 792, accuracy: 1)
         XCTAssertEqual(guide.frame.height, 605, accuracy: 1)
         XCTAssertTrue(CGDisplayBounds(CGMainDisplayID()).contains(guide.frame))
-        try require(guide.staticTexts["What do you use CopyNest for?"])
+        try require(guide.staticTexts["What do you use CopyFrost for?"])
         try checkFooter(guide, backEnabled: false)
         let next = element(guide, "setup.continue")
         try click(next)
@@ -184,7 +184,7 @@ final class PaperNestGuideTests: XCTestCase {
         let guide = try require(app.windows.matching(identifier: first).firstMatch)
         let next = element(app, "setup.continue")
         let headings = [
-            "What do you use CopyNest for?", "Choose your History filters",
+            "What do you use CopyFrost for?", "Choose your History filters",
             "Pin your favorite transforms", "How should History look?",
             "Capture and delivery", "Privacy and locking", "Review your setup"
         ]
@@ -236,7 +236,7 @@ final class PaperNestGuideTests: XCTestCase {
             case 5:
                 try click(element(guide, "setup.privacy.testLock"))
                 try require(guide.staticTexts["After Mac unlock"])
-                XCTAssertFalse(app.staticTexts["CopyNest is locked"].exists)
+                XCTAssertFalse(app.staticTexts["CopyFrost is locked"].exists)
                 try click(element(guide, "setup.privacy.endTest"))
                 try require(guide.staticTexts["Recording detected"])
             case 6:
@@ -357,7 +357,7 @@ final class PaperNestGuideTests: XCTestCase {
         let manual = "fixture.guide.tour.1.markdown.side.manual"
         let apply = element(app, "updates.apply")
         let headings = ["Activity sets", "Your own filters", "Favorite transforms",
-                        "Save to File", "Choose your view", "Paper Nest in Light and Dark"]
+                        "Save to File", "Choose your view", "CopyFrost in Light and Dark"]
         try require(element(app, "updates.version"))
         XCTAssertFalse(try require(element(app, "updates.back")).isEnabled)
         for (index, heading) in headings.enumerated() {
@@ -371,7 +371,7 @@ final class PaperNestGuideTests: XCTestCase {
             case 1:
                 try click(element(app, "updates.back"))
                 try require(app.staticTexts[headings[0]])
-                try require(text(app, "The current CopyNest experience"))
+                try require(text(app, "The current CopyFrost experience"))
                 XCTAssertFalse(text(app, "Group snippets, structured data").exists)
                 try click(element(app, "updates.slide.2"))
                 try require(app.staticTexts[heading])
@@ -410,7 +410,7 @@ final class PaperNestGuideTests: XCTestCase {
         }
         try click(element(app, "updates.setup"))
         try require(element(app, "fixture.guide.setup.reopened"))
-        try require(app.staticTexts["What do you use CopyNest for?"])
+        try require(app.staticTexts["What do you use CopyFrost for?"])
         try click(element(app, "setup.skip"))
         try require(element(app, manual))
         XCTAssertFalse(element(app, "fixture.guide.resume").exists)

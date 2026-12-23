@@ -20,6 +20,7 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
     private static let everyFieldMutation: [(label: String, mutate: @Sendable (inout AppSettings) -> Void)] = [
         ("appAppearance", { $0.appAppearance = .dark }),
         ("iconAppearance", { $0.iconAppearance = .dark }),
+        ("menuIconPreset", { $0.menuIconPreset = .paws }),
         ("wrapFilters", { $0.wrapFilters = true }),
         ("allowMultipleFilterMatches", { $0.allowMultipleFilterMatches = false }),
         ("setupState", { $0.setupState = .skipped }),
@@ -106,7 +107,7 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
     // (feature-16, metadata only).
     func testAppSettingsFieldCountTripwireForChangeLogging() {
         let fieldCount = Mirror(reflecting: AppSettings.default).children.count
-        XCTAssertEqual(fieldCount, 63, "AppSettings stored-property count changed; see the comment above")
+        XCTAssertEqual(fieldCount, 64, "AppSettings stored-property count changed; see the comment above")
     }
 
     // suppressedNotices is deliberately NOT emitted here (the notice trail records the suppress).

@@ -111,7 +111,7 @@ public final class HistoryExportPanel: NSObject {
                     self?.collisionChoice() ?? .cancel
                 }, confirmUnprotected: { [weak self] in
                     self?.ask("Save an unprotected copy?",
-                              "Anyone with access to this file can read it. Locking CopyNest or expiring the record won’t remove the file.",
+                              "Anyone with access to this file can read it. Locking CopyFrost or expiring the record won’t remove the file.",
                               ["Cancel", "Save unprotected copy"]) == 1
                 }, progress: { [weak self] fraction in
                     guard !Task.isCancelled else { return }
@@ -176,7 +176,7 @@ public final class HistoryExportPanel: NSObject {
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = true
         panel.prompt = "Choose folder"
-        ScreenCaptureExclusion.apply(to: panel)
+        CopyFrostAppearance.prepare(panel)
         return pick(panel)
     }
 
@@ -195,7 +195,7 @@ public final class HistoryExportPanel: NSObject {
         prompt.messageText = title
         prompt.informativeText = detail
         for button in buttons { prompt.addButton(withTitle: button) }
-        ScreenCaptureExclusion.apply(to: prompt.window)
+        CopyFrostAppearance.prepare(prompt.window)
         alert = prompt
         defer { if alert === prompt { alert = nil } }
         let result = prompt.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
@@ -209,7 +209,7 @@ public final class HistoryExportPanel: NSObject {
                                  styleMask: [.titled], backing: .buffered, defer: false)
             window.title = "Saving a copy"
             window.isReleasedWhenClosed = false
-            ScreenCaptureExclusion.apply(to: window)
+            CopyFrostAppearance.prepare(window)
             let bar = NSProgressIndicator(frame: NSRect(x: 20, y: 54, width: 300, height: 16))
             bar.isIndeterminate = false
             bar.maxValue = 1

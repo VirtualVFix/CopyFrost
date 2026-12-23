@@ -62,11 +62,11 @@ final class TransformWorkerTests: XCTestCase {
 
     func testUnavailableWorkerAdviceDistinguishesBuildPackageAndConnectionIssues() {
         let diagnostic = TransformFailure.serviceGuidance
-        XCTAssertTrue(diagnostic(false, false, false).contains("signed CopyNest.app"))
+        XCTAssertTrue(diagnostic(false, false, false).contains("signed CopyFrost.app"))
         XCTAssertTrue(diagnostic(true, false, true).contains("missing its transform helper"))
         XCTAssertTrue(diagnostic(true, true, false).contains("Apple Developer team"))
         XCTAssertTrue(diagnostic(true, true, true).contains("same team"))
-        XCTAssertTrue(TransformFailure.workerUnavailable.presentationMessage.contains("signed CopyNest.app"))
+        XCTAssertTrue(TransformFailure.workerUnavailable.presentationMessage.contains("signed CopyFrost.app"))
         XCTAssertEqual(TransformFailure.workerTimeout.presentationMessage, "The transform service timed out.")
         XCTAssertEqual(TransformFailure("Invalid step.", line: 2).presentationMessage, "Line 2 · Invalid step.")
     }

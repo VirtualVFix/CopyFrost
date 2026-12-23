@@ -4,6 +4,8 @@
 
 This pass implements the approved Paper Nest changes, updates [the design comparison](../ui/design-compare.html) and refreshes [the native comparison](../ui/compare.html) from a verified Swift build. The [Swift reference](../ui/gallery.html#swift-review/all) still defines unchanged controls. The [interactive proposal](../ui/activities.html) documents new behavior. The owner decisions below supersede earlier previews.
 
+[Implementation record](paper-nest-results.md) · [Verification report](paper-nest-verification.md)
+
 ## Decisions and acceptance checks
 
 | ID | Area | Required behavior | Evidence |
@@ -19,12 +21,27 @@ This pass implements the approved Paper Nest changes, updates [the design compar
 | CN89 | Integration | Supply persisted appearance, settings, activity sets, independent Custom lists, filtering and transform pins, menus, alerts and command routing. Keep the original Dark appearance. System resolves to the newer dark palette when macOS is dark. Both light paths use the shared light palette. | Defaults and migration, window updates, sample matching, protected states, complete Debug and Release checks. |
 | CN90 | Comparison and verification | Compare the same item, layout, state and theme. Keep new examples on their own if no equivalent exists. Record the full Settings surface and every missing native case. | Matched guest images, actual native actions, test counts, checked file manifests and offline links. |
 
+## Follow-up from the movie captures
+
+A long sequence of guest launches exposed a real timing problem. On the same six-second MP4 the operating system took about 30 seconds to produce its first frame. The old 12-second metadata timeout closed a reader that could still return a valid image. The visible Play control then had no usable reader. The original guest reproduced both the failed playback authorization and the late appearance of play controls. The metadata-only and PDF controls passed.
+
+| ID | Area | Required behavior | Evidence |
+| --- | --- | --- | --- |
+| CN92 | Video reader lifetime | End the metadata deadline when metadata becomes ready. A slow optional frame must not revoke the movie. Keep the read limit, source checks, task cancellation and deadline for a nonresponding decoder. | Check the real local MP4 before and after the change. Simulate cancellation, the deadline racing metadata and the poster limit independently. Require playback eligibility to end on close. |
+| CN93 | Selected video | Show playback controls and metadata while the poster loads. Drop late results when an item changes, an original becomes unavailable or playback starts. Keep audio and other previews unchanged. | Use a controlled late completion and the same desktop playback test in the slow guest. Verify complete posters and thumbnails in the gallery before delivery. |
+
 ## Sequence
 
 1. Freeze the reviewed Swift baseline and the owner’s existing work. Record an independent failing example and a positive control before changing each area.
 2. Run the tests on the dedicated headless guest. Eight isolated curator tabs can work concurrently. The integration manager owns shared models, application wiring, docs, guest jobs and the comparison pages.
 3. Integrate the source changes in dependency order. Recheck focused failures and dependent tests, then run Debug, Release, bundle and desktop verification on the combined candidate.
 4. Update the interactive design and the two comparisons. Record any missing platform, signer, review or translation checks. Preserve the owner’s work, close only the completed curator tabs and release the owned guest.
+
+## Follow-up from review
+
+Keep the current GPL v3 or later resources, including the owner’s local changes to the About window. Compare the packaged application license byte-for-byte with LICENSE. Include the two original dependency notices and reject duplicate or stale application license files.
+
+Keep an edit in progress when another window changes an activity. Keep the initiating selection through file export and transform review. Check original file consistency even if the user edits it during a save confirmation. During cleanup, release excerpts when History changes. Handle revocation before commit and reconcile changes that finish while setup is waiting for its confirmation result.
 
 ## Boundaries
 

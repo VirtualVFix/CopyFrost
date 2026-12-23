@@ -10,6 +10,7 @@ import os
 from pathlib import Path
 import plistlib
 import re
+import runpy
 import shutil
 import subprocess
 import tempfile
@@ -84,25 +85,54 @@ def check_licenses(contents):
             "Stale application license.")
 
 
+def check_artwork(info, resources, renditions):
+    """Xcode stores all ten sizes in the asset catalog and writes a small compatibility ICNS."""
+    require(info.get("CFBundleIconName") == "AppIcon" and
+            info.get("CFBundleIconFile") in ("AppIcon", "AppIcon.icns"), "Unexpected Finder icon name.")
+    for name in ("AppIcon.icns", "Assets.car"):
+        path = resources / name
+        require(path.is_file() and not path.is_symlink() and path.stat().st_size > 0,
+                "Missing or empty artwork resource " + name)
+    require(isinstance(renditions, list) and all(isinstance(item, dict) for item in renditions),
+            "Could not read the app icon catalog.")
+    icons = [(v.get("PixelWidth"), v.get("PixelHeight"), v.get("Scale")) for v in renditions
+             if v.get("Name") == "AppIcon" and v.get("AssetType") == "Icon Image"]
+    expected = {(size * scale, size * scale, scale) for size in (16, 32, 128, 256, 512) for scale in (1, 2)}
+    require(len(icons) == len(expected) and set(icons) == expected, "Unexpected Finder icon sizes.")
+    artwork = {"IceFoldDark": (1254, 1254), "IceFoldLight": (1254, 1254),
+               "PaperFoxDark": (1585, 992), "PaperFoxLight": (1586, 992)}
+    for name, dimensions in artwork.items():
+        matches = [(v.get("PixelWidth"), v.get("PixelHeight")) for v in renditions if v.get("Name") == name]
+        require(matches == [dimensions], "Missing or unexpected " + name + " artwork.")
+    require(not any(str(v.get("Name", "")).startswith(("PaperNest", "Snowdrift")) for v in renditions),
+            "Found retired application artwork.")
+
+
 def check_product(root, configuration):
-    contents = root / "dd/Build/Products" / configuration / "CopyNest.app/Contents"
-    executable = contents / "MacOS/CopyNest"
+    project = Path(__file__).resolve().parents[1]
+    app = root / "dd/Build/Products" / configuration / "CopyFrost.app"
+    checker = runpy.run_path(str(Path(__file__).with_name("check-transform-app.py")))
+    try:
+        executable, service = checker["check_product_layout"](app)
+    except ValueError as problem:
+        raise SystemExit(str(problem)) from problem
+    contents = app / "Contents"
     info = plistlib.loads((contents / "Info.plist").read_bytes())
-    require(info["CFBundleIdentifier"] == "ai.copynest.CopyNest" and info["LSUIElement"] is True
-            and info["LSMinimumSystemVersion"] == "15.0", "Unexpected app identity or deployment target.")
+    require(info.get("LSUIElement") is True and info.get("LSMinimumSystemVersion") == "15.0",
+            "Unexpected app activation policy or deployment target.")
+    source_info = plistlib.loads((project / "Sources/CopyNestApp/Resources/Info.plist").read_bytes())
+    require(info.get("NSPasteboardUsageDescription") == source_info["NSPasteboardUsageDescription"],
+            "The bundled clipboard permission text differs from the reviewed copy.")
     output("lipo", str(executable), "-verify_arch", "arm64", "x86_64")
-    worker = contents / "XPCServices/CopyNestTransformService.xpc/Contents"
-    service = worker / "MacOS/CopyNestTransformService"
-    service_info = plistlib.loads((worker / "Info.plist").read_bytes())
-    require(service_info["CFBundleIdentifier"] == "ai.copynest.CopyNest.TransformService" and
-            service_info["CFBundlePackageType"] == "XPC!", "Missing or unexpected transform service.")
     output("lipo", str(service), "-verify_arch", "arm64", "x86_64")
     require(b"RecipeWorker" not in executable.read_bytes(), "Transform evaluator must stay out of the host.")
-    require(plistlib.loads(Path("Sources/CopyNestTransformService/CopyNestTransformService.entitlements").read_bytes())
-            == {"com.apple.security.app-sandbox": True}, "Unexpected requested service entitlements.")
+    rights = project / "Sources/CopyNestTransformService/CopyNestTransformService.entitlements"
+    require(plistlib.loads(rights.read_bytes()) == {"com.apple.security.app-sandbox": True},
+            "Unexpected requested service entitlements.")
     resources = contents / "Resources"
-    require((resources / "AppIcon.icns").stat().st_size > 0, "Empty app icon.")
-    privacy = Path("Sources/CopyNestApp/Resources/PrivacyInfo.xcprivacy")
+    catalog = json.loads(output("xcrun", "assetutil", "--info", str(resources / "Assets.car")))
+    check_artwork(info, resources, catalog)
+    privacy = project / "Sources/CopyNestApp/Resources/PrivacyInfo.xcprivacy"
     require(plistlib.loads((resources / privacy.name).read_bytes()) == plistlib.loads(privacy.read_bytes()),
             "The bundled privacy manifest differs from the reviewed copy.")
     check_licenses(contents)

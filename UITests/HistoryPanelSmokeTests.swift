@@ -537,7 +537,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         }
         XCTAssertTrue(failure.waitForExistence(timeout: 5))
         XCTAssertTrue(displayed(failure).contains("isolated transform service is unavailable"))
-        XCTAssertTrue(displayed(failure).contains("signed CopyNest.app"), "Name the bundle needed to run recipes")
+        XCTAssertTrue(displayed(failure).contains("signed CopyFrost.app"), "Name the bundle needed to run recipes")
         XCTAssertTrue(run.isEnabled && !save.isEnabled)
         app.buttons["transform.editor.cancel"].click()
         XCTAssertTrue(run.waitForNonExistence(timeout: 5))
@@ -1053,22 +1053,68 @@ final class HistoryPanelSmokeTests: XCTestCase {
         }
     }
 
-    func testPinnedPhotoKeepsNumberAndSelectionAcrossRefresh() throws {
-        let app = try launch("history", "light", arguments: ["--fixture-gallery"])
-        defer { finish(app) }
-        let photo = try control(app, "history.row.4")
-        photo.click()
-        let title = try control(app, "preview.title")
-        try waitUntil("The photo must be selected") { self.displayed(title).contains("Evening sail") }
-        app.typeKey("p", modifierFlags: .command)
-        let first = try control(app, "history.row.1")
-        let unpinned = try control(app, "history.row.2")
-        try waitUntil("The pin must move after the first pin, before regular rows, with its shortcut intact") {
-            photo.exists && photo.label.contains("Pinned,") && first.frame.midY < photo.frame.midY &&
-                photo.frame.midY < unpinned.frame.midY && self.displayed(title).contains("Evening sail")
+    private func photoPin(_ app: XCUIApplication, row: XCUIElement, label: String) throws -> XCUIElement {
+        let bounds = row.frame
+        let matches = app.buttons.matching(identifier: "history.row.pin").allElementsBoundByIndex.filter {
+            $0.label == label && $0.frame.midY >= bounds.minY && $0.frame.midY <= bounds.maxY
         }
-        let expiry = try control(app, "preview.retention")
-        XCTAssertTrue(displayed(expiry).contains("Pinned"))
+        XCTAssertEqual(matches.count, 1)
+        let button = try XCTUnwrap(matches.first)
+        XCTAssertTrue(button.isEnabled && button.isHittable)
+        XCTAssertEqual(button.frame.width, 22, accuracy: 1)
+        XCTAssertEqual(button.frame.height, 23, accuracy: 1)
+        return button
+    }
+
+    private func checkOriginalPhotoPin(_ button: XCUIElement) throws {
+        // The reference is a diagonal thumbtack without an enclosing circle. Inspect only
+        // the synthetic control. The two opposite corner regions exclude the pin itself.
+        let image = try XCTUnwrap(NSBitmapImageRep(data: button.screenshot().pngRepresentation))
+        var amber = 0, ring = 0
+        for y in 0..<image.pixelsHigh {
+            for x in 0..<image.pixelsWide {
+                let dx = (CGFloat(x) + 0.5) * 22 / CGFloat(image.pixelsWide) - 11
+                let dy = (CGFloat(y) + 0.5) * 23 / CGFloat(image.pixelsHigh) - 11.5
+                guard abs(dx) <= 8.5, abs(dy) <= 8.5,
+                      let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
+                      color.redComponent > 0.56, color.redComponent - color.greenComponent > 0.15,
+                      color.greenComponent - color.blueComponent > 0.18 else { continue }
+                amber += 1
+                if dx * dy > 9, hypot(dx, dy) > 5.9 { ring += 1 }
+            }
+        }
+        XCTAssertGreaterThan(amber, 12, "The selected photo must show a filled amber pin")
+        XCTAssertLessThanOrEqual(ring, 1, "The pin must not be enclosed by a circular ring")
+    }
+
+    func testPinnedPhotoKeepsNumberAndSelectionAcrossRefresh() throws {
+        for theme in ["light", "dark"] {
+            let app = try galleryApp("history", theme)
+            defer { finish(app) }
+            let photo = try control(app, "history.row.4")
+            photo.click()
+            let title = try control(app, "preview.title")
+            try waitUntil("The photo must be selected") { self.displayed(title).contains("Evening sail") }
+            let before = try photoPin(app, row: photo, label: "Pin").frame.midX
+            app.typeKey("p", modifierFlags: .command)
+            let first = try control(app, "history.row.1")
+            let unpinned = try control(app, "history.row.2")
+            try waitUntil("The pin must move after the first pin, before regular rows, with its shortcut intact") {
+                photo.exists && photo.label.contains("Pinned,") && first.frame.midY < photo.frame.midY &&
+                    photo.frame.midY < unpinned.frame.midY && self.displayed(title).contains("Evening sail")
+            }
+            let expiry = try control(app, "preview.retention")
+            XCTAssertTrue(displayed(expiry).contains("Pinned"))
+            let selected = try photoPin(app, row: photo, label: "Unpin")
+            XCTAssertEqual(selected.frame.midX, before, accuracy: 1)
+            try checkOriginalPhotoPin(selected)
+            selected.click()
+            try waitUntil("Unpin restores the original position and shortcut") {
+                photo.exists && photo.label.hasPrefix("Item 4,") && !photo.label.contains("Pinned,") &&
+                    unpinned.frame.midY < photo.frame.midY && self.displayed(title).contains("Evening sail")
+            }
+            XCTAssertEqual(try photoPin(app, row: photo, label: "Pin").frame.midX, before, accuracy: 1)
+        }
     }
 
     func testKeyboardMenuTransformUsesTheSelectedRow() throws {
@@ -1617,7 +1663,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
             try control(app, "transform.editor.run").click()
             let error = try control(app, "transform.editor.error")
             XCTAssertTrue(error.isHittable && !save.isEnabled)
-            XCTAssertTrue(displayed(error).contains("signed CopyNest.app"))
+            XCTAssertTrue(displayed(error).contains("signed CopyFrost.app"))
             XCTAssertTrue(try control(app, "transform.editor.run").isEnabled)
             XCTAssertLessThan(error.frame.maxY, save.frame.minY)
             try checkTransformEditorBounds(app)
@@ -2227,11 +2273,11 @@ final class HistoryPanelSmokeTests: XCTestCase {
             let trailing = flags.isEmpty ? app.buttons.matching(identifier: "menu.row.delete").firstMatch : more.firstMatch
             XCTAssertTrue(trailing.exists)
             let history = app.buttons["Open history…"]
-            let about = app.buttons["About CopyNest"]
+            let about = app.buttons["About CopyFrost"]
             XCTAssertFalse(app.buttons["Logs…"].exists)
-            let setup = app.buttons["Set Up CopyNest…"]
+            let setup = app.buttons["Set Up CopyFrost…"]
             let news = app.buttons["What’s New"]
-            let quit = app.buttons["Quit CopyNest"]
+            let quit = app.buttons["Quit CopyFrost"]
             let commands = [history, news, setup, about, quit]
             for command in commands {
                 XCTAssertTrue(command.isHittable)
@@ -2376,6 +2422,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
             let wasOn = try isOn(animation)
             let preview = app.descendants(matching: .any)["general.animation.preview"]
             XCTAssertTrue(preview.waitForExistence(timeout: 3))
+            try bringIntoView(preview, in: app)
             preview.click()
             for name in ["capture", "paste", "copy", "pin", "unpin", "delete", "lock", "unlock", "pause", "resume", "warning"] {
                 let example = app.descendants(matching: .any)["animation.example." + name]
@@ -2385,11 +2432,11 @@ final class HistoryPanelSmokeTests: XCTestCase {
             let clickTime = Date()
             let close = try control(app, "animation.close")
             let sample = try control(app, "animation.preview")
-            try waitUntil("The enlarged example must keep the orange pin after the 520 ms replay") {
+            try waitUntil("The enlarged example must retain the blue pin after the 520 ms replay") {
                 guard Date().timeIntervalSince(clickTime) > 0.6 else { return false }
                 return self.colorSamples(in: sample, inset: 3) {
-                    $0.redComponent > 0.75 && $0.redComponent - $0.greenComponent > 0.14 &&
-                        $0.greenComponent - $0.blueComponent > 0.15
+                    $0.blueComponent - $0.redComponent > 0.20 &&
+                        $0.greenComponent - $0.redComponent > 0.09
                 } > 45
             }
             try comparison(theme + "-animation-hints", app, containing: close)

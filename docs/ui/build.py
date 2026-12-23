@@ -20,6 +20,10 @@ script_block = '<script data-inlined="app.js">\n' + js + "\n</script>"
 
 count = 0
 for html in sorted(base.glob("*.html")):
+    # Dated evidence and the brand review are reproducible inputs for build-copyfrost.py.
+    if re.search(r"-\d{4}-\d{2}-\d{2}\.html$", html.name) or html.stem in {
+            "gallery", "activities", "compare", "design-compare", "copyfrost", "copyfox"}:
+        continue
     t = html.read_text(encoding="utf-8")
     orig = t
 

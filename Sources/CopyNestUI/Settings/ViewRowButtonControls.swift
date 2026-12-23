@@ -16,13 +16,16 @@ struct ViewRowButtonControls: View {
                 ForEach(RowButton.allCases, id: \.self) { button in
                     let enabled = settings.historyRowButtons[button]
                     Toggle(isOn: choice(button, in: $settings.historyRowButtons)) {
-                        Image(systemName: button.symbol)
-                            .font(.system(size: 13))
-                            .frame(maxWidth: .infinity, minHeight: 26)
-                            .foregroundStyle(enabled ? Color.accentColor : Color.secondary)
-                            .background((enabled ? Color.accentColor : Color.secondary).opacity(0.13),
-                                        in: RoundedRectangle(cornerRadius: 6))
-                            .contentShape(Rectangle())
+                        Group {
+                            if button == .pin { RecordPinGlyph(filled: false) }
+                            else { Image(systemName: button.symbol) }
+                        }
+                        .font(.system(size: 13))
+                        .frame(maxWidth: .infinity, minHeight: 26)
+                        .foregroundStyle(enabled ? Color.accentColor : Color.secondary)
+                        .background((enabled ? Color.accentColor : Color.secondary).opacity(0.13),
+                                    in: RoundedRectangle(cornerRadius: 6))
+                        .contentShape(Rectangle())
                     }
                     .toggleStyle(.button)
                     .buttonStyle(.plain)
@@ -92,7 +95,7 @@ private extension RowButton {
         case .moveToSecrets: "lock.shield"
         case .reveal: "eye"
         case .paste: "return"
-        case .pin: "pin.circle"
+        case .pin: "pin"
         case .delete: "trash"
         case .location: "folder"
         case .more: "ellipsis"

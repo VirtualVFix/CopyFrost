@@ -139,9 +139,9 @@ struct ViewSettingsControls: View {
     private var appearanceNote: String {
         switch settings.appAppearance {
         case .system:
-            scheme == .dark ? "Follows macOS. Currently using Paper Nest dark colors." : "Follows macOS. Currently Light."
-        case .dark: "Always dark with the original colors."
-        case .light: "CopyNest stays Light when macOS changes."
+            scheme == .dark ? "Follows macOS. Currently Dark." : "Follows macOS. Currently Light."
+        case .dark: "CopyFrost stays Dark when macOS changes."
+        case .light: "CopyFrost stays Light when macOS changes."
         }
     }
 
@@ -180,7 +180,7 @@ struct ViewSettingsControls: View {
         VStack(alignment: .leading, spacing: 17) {
             SettingsGroup("App appearance", note: appearanceNote) {
                 SettingsRow("Appearance") { appearancePicker }
-                SettingsRow("Paper Nest icon") {
+                SettingsRow("Ice Fold icon") {
                     Picker("Icon appearance", selection: $settings.iconAppearance) {
                         Text("Match app").tag(CopyNestAppearance.system)
                         Text("Light").tag(CopyNestAppearance.light)

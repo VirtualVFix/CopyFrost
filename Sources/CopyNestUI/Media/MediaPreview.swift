@@ -17,30 +17,45 @@ final class MediaPreviewModel: ObservableObject {
     @Published private(set) var position = 0.0
     @Published private(set) var page = 1
     @Published private(set) var pageImage: CGImage?
+    private(set) var posterTask: Task<Void, Never>?
     private var generation = UUID()
     private var pageTask: Task<Void, Never>?
     #if DEBUG
     var playbackCounter: DebugPlaybackCounter?
     #endif
 
-    func load(_ media: HistoryMedia, type: PrimaryType) async {
+    func load(
+        _ media: HistoryMedia, type: PrimaryType,
+        prepare: @Sendable (HistoryMedia, PrimaryType, Int?) async throws -> PreparedMedia = MediaPreviewSupport.prepare,
+        videoPoster: @escaping @MainActor (MediaAsset, Int) async throws -> CGImage = {
+            try await $0.videoPoster(maxPixelSize: $1)
+        }
+    ) async {
+        guard !Task.isCancelled else { return }
         reset()
         let current = generation
         do {
-            let result = try await MediaPreviewSupport.prepare(media, type: type, pixels: MediaPreviewSupport.maxDimension)
+            let result = try await prepare(media, type, type == .video ? nil : MediaPreviewSupport.maxDimension)
             guard !Task.isCancelled, generation == current else { result.close(); return }
             preview = result
-            while generation == current {
-                try await Task.sleep(for: .milliseconds(350))
-                guard generation == current else { return }
-                if result.source.reference != nil { try await Self.check(result.source) }
-                guard generation == current, !Task.isCancelled else { break }
-                if let player {
-                    guard player.currentItem?.status != .failed else { throw MediaPreviewError.unavailable }
-                    let seconds = player.currentTime().seconds
-                    if seconds.isFinite { position = max(0, seconds) }
-                    playing = player.timeControlStatus != .paused
+            if type == .video, let reader = result.asset {
+                loadPoster(reader, source: result.source, decode: videoPoster)
+            }
+            try await withTaskCancellationHandler {
+                while generation == current {
+                    try await Task.sleep(for: .milliseconds(350))
+                    guard generation == current else { return }
+                    if type == .video || result.source.reference != nil { try await Self.check(result.source) }
+                    guard generation == current, !Task.isCancelled else { break }
+                    if let player {
+                        guard player.currentItem?.status != .failed else { throw MediaPreviewError.unavailable }
+                        let seconds = player.currentTime().seconds
+                        if seconds.isFinite { position = max(0, seconds) }
+                        playing = player.timeControlStatus != .paused
+                    }
                 }
+            } onCancel: { [posterTask] in
+                posterTask?.cancel()
             }
             if generation == current { reset() }
         } catch {
@@ -54,8 +69,37 @@ final class MediaPreviewModel: ObservableObject {
         try source.verify()
     }
 
+    private func loadPoster(
+        _ reader: MediaAsset, source: MediaSource,
+        decode: @escaping @MainActor (MediaAsset, Int) async throws -> CGImage
+    ) {
+        let current = generation
+        posterTask = Task { [weak self] in
+            guard !Task.isCancelled else { return }
+            let image = try? await decode(reader, MediaPreviewSupport.maxDimension)
+            guard !Task.isCancelled else { return }
+            // A missing frame is optional. Losing access to the source revokes the whole preview.
+            let valid = (try? await Self.check(source)) != nil
+            guard !Task.isCancelled, let self, generation == current,
+                  preview?.source === source, player == nil else { return }
+            posterTask = nil
+            guard valid else {
+                reset()
+                error = .unavailable
+                return
+            }
+            preview?.image = image
+        }
+    }
+
+    private func cancelPoster() {
+        posterTask?.cancel()
+        posterTask = nil
+    }
+
     func reset() {
         generation = UUID()
+        cancelPoster()
         pageTask?.cancel()
         pageTask = nil
         #if DEBUG
@@ -85,7 +129,9 @@ final class MediaPreviewModel: ObservableObject {
             return
         }
         do {
+            cancelPoster()
             try reader.permitPlayback()
+            if preview.image != nil { self.preview?.image = nil }
             if player == nil {
                 let item = AVPlayerItem(asset: reader.asset)
                 item.preferredForwardBufferDuration = 2

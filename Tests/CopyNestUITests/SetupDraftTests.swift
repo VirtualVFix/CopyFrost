@@ -184,7 +184,7 @@ final class SetupDraftTests: XCTestCase {
                                               onFinish: { _ in XCTFail("Closing must not apply"); return false },
                                               onSkip: { saved = $0 }, onCancel: { cancellations += 1 })
             XCTAssertFalse(window.isVisible)
-            XCTAssertEqual(window.title, "Set Up CopyNest")
+            XCTAssertEqual(window.title, "Set Up CopyFrost")
             XCTAssertEqual(window.contentView?.bounds.size, SetupView.guideSize)
             XCTAssertEqual(window.sharingType, ScreenCaptureExclusion.sharingType)
             window.close()

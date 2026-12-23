@@ -49,7 +49,7 @@ public enum SecureEnclaveWrapError: Error {
 extension SecureEnclaveWrapError: LocalizedError {
     public var errorDescription: String? {
         guard case .migratedElsewhere = self else { return nil }
-        return "History was moved to protected storage by a signed install. Run the signed CopyNest app."
+        return "History was moved to protected storage by a signed install. Run the signed CopyFrost app."
     }
 }
 

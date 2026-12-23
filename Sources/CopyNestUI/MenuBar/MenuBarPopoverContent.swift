@@ -25,6 +25,7 @@ struct MenuBarPopoverModel: Equatable {
     let screenshotAutoCaptureEnabled: Bool
     let watchedFolderCount: Int
     let isLocked: Bool
+    let menuOnlyLock: Bool
     let itemCount: Int
     let historyFull: Bool
     let setupSkipped: Bool
@@ -62,7 +63,8 @@ struct MenuBarPopoverModel: Equatable {
         menuRowButtons: RowButtonPreferences = .menu,
         contentFont: ContentFont = .system, contentFontSize: Int = AppSettings.default.contentFontSize,
         captureMediaEnabled: Bool = true, captureAudio: Bool = false,
-        historyFull: Bool = false, setupSkipped: Bool = false, appearance: CopyNestAppearance = .system
+        historyFull: Bool = false, setupSkipped: Bool = false, appearance: CopyNestAppearance = .system,
+        menuOnlyLock: Bool = false
     ) {
         transformOptions = isLocked || isMaskedForRecording || !captureEnabled
             ? [] : availableTransforms.map(ClipTransformOption.init)
@@ -91,6 +93,7 @@ struct MenuBarPopoverModel: Equatable {
         self.screenshotAutoCaptureEnabled = screenshotAutoCaptureEnabled
         self.watchedFolderCount = watchedFolderCount
         self.isLocked = isLocked
+        self.menuOnlyLock = isLocked && menuOnlyLock
         self.itemCount = itemCount
         self.historyFull = historyFull
         self.setupSkipped = setupSkipped
@@ -191,7 +194,13 @@ struct MenuBarPopoverModel: Equatable {
         return permits(action, target: actionTarget(for: row), at: now) ? action : nil
     }
 
+    var lockExplanation: String {
+        if menuOnlyLock { return "Open History to authenticate and view saved items." }
+        return "Capture is paused."
+    }
+
     var status: String {
+        if menuOnlyLock { return "Menu previews locked" }
         if isLocked { return "Locked" }
         if historyFull { return "History full" }
         if isMaskedForRecording { return "Masked" }
@@ -211,9 +220,9 @@ struct MenuBarPopoverModel: Equatable {
 
     static let allApplicationCommands = [
         Command(title: "What’s New", symbol: "sparkles", action: .whatsNew),
-        Command(title: "Set Up CopyNest…", symbol: "slider.horizontal.3", action: .openSetup),
-        Command(title: "About CopyNest", symbol: "info.circle", action: .about),
-        Command(title: "Quit CopyNest", symbol: "power", action: .quit)
+        Command(title: "Set Up CopyFrost…", symbol: "slider.horizontal.3", action: .openSetup),
+        Command(title: "About CopyFrost", symbol: "info.circle", action: .about),
+        Command(title: "Quit CopyFrost", symbol: "power", action: .quit)
     ]
 
     var applicationCommands: [Command] {
@@ -277,7 +286,8 @@ struct MenuBarPopoverContent: View {
 
     static func lockControlSpec(for model: MenuBarPopoverModel) -> LockControlSpec {
         if model.isLocked {
-            return LockControlSpec(title: "Unlock", systemImage: "lock.open.fill", action: lockedPlaceholderAction)
+            return LockControlSpec(title: model.menuOnlyLock ? "Open History" : "Unlock",
+                                   systemImage: "lock.open.fill", action: lockedPlaceholderAction)
         }
         return LockControlSpec(title: "Lock", systemImage: "lock.fill", action: .lockNow)
     }
@@ -342,7 +352,7 @@ struct MenuBarPopoverContent: View {
             }
             Divider()
             HStack {
-                Text("CopyNest · \(model.status)").font(.system(size: 11.5))
+                Text("CopyFrost · \(model.status)").font(.system(size: 11.5))
                     .accessibilityIdentifier("menu.status")
                 Spacer()
                 Text("On this Mac").font(.system(size: 10, weight: .medium))
@@ -422,7 +432,8 @@ struct MenuBarPopoverContent: View {
 
     private var lockedPlaceholderRow: some View {
         let unlock = Self.lockControlSpec(for: model)
-        return prompt("History is locked", symbol: unlock.systemImage, detail: "Capture is paused.",
+        return prompt(model.menuOnlyLock ? "Menu previews locked" : "History is locked",
+                      symbol: unlock.systemImage, detail: model.lockExplanation,
                       button: unlock.title + "…", action: unlock.action)
     }
 

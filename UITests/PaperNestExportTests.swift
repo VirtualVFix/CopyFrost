@@ -67,7 +67,7 @@ final class PaperNestExportTests: XCTestCase {
         open.click()
         let picker = formatPicker(app)
         XCTAssertTrue(picker.isEnabled)
-        XCTAssertTrue(filename("CopyNest item.txt", in: app).waitForExistence(timeout: 5))
+        XCTAssertTrue(filename("CopyFrost item.txt", in: app).waitForExistence(timeout: 5))
         XCTAssertFalse(app.buttons["Continue…"].exists)
         picker.click()
         let markdown = app.menuItems["Markdown (.md)"]
@@ -75,15 +75,15 @@ final class PaperNestExportTests: XCTestCase {
         XCTAssertTrue(app.menuItems["Plain text · UTF-8 (.txt)"].exists)
         XCTAssertFalse(app.menuItems["Caption only (.txt)"].exists)
         markdown.click()
-        XCTAssertTrue(filename("CopyNest item.md", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(filename("CopyNest item.txt", in: app).exists)
+        XCTAssertTrue(filename("CopyFrost item.md", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(filename("CopyFrost item.txt", in: app).exists)
         app.buttons["CancelButton"].click()
         assertDismissed(app, status: "cancelled")
 
         // A cancelled choice must not become the next request's preference.
         open.click()
-        XCTAssertTrue(filename("CopyNest item.txt", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(filename("CopyNest item.md", in: app).exists)
+        XCTAssertTrue(filename("CopyFrost item.txt", in: app).waitForExistence(timeout: 5))
+        XCTAssertFalse(filename("CopyFrost item.md", in: app).exists)
         app.typeKey(.escape, modifierFlags: [])
         assertDismissed(app, status: "cancelled")
     }
@@ -112,7 +112,7 @@ final class PaperNestExportTests: XCTestCase {
         XCTAssertTrue(proceed.title == "Continue…" || proceed.label == "Continue…")
         XCTAssertFalse(formatPicker(app).isEnabled)
         XCTAssertTrue(filename("Protected item.txt", in: app).waitForExistence(timeout: 5))
-        XCTAssertFalse(filename("CopyNest item.txt", in: app).exists)
+        XCTAssertFalse(filename("CopyFrost item.txt", in: app).exists)
         XCTAssertFalse(app.buttons["Save unprotected copy"].exists)
         proceed.click()
         let confirm = app.buttons["Save unprotected copy"]

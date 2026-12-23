@@ -56,8 +56,13 @@ struct SetupIllustration: View {
     @Environment(\.colorScheme) private var scheme
 
     private var settings: AppSettings { snapshot.settings }
+    private var iconAppearance: CopyNestAppearance {
+        settings.iconAppearance == .system ? settings.appAppearance : settings.iconAppearance
+    }
+
     private var dark: Bool {
-        settings.appAppearance == .dark || (settings.appAppearance == .system && scheme == .dark)
+        let systemScheme = CopyFrostAppearance.shared.systemScheme ?? scheme
+        return CopyFrostAppearance.resolve(settings.appAppearance, system: systemScheme) == .dark
     }
 
     private func pins(_ library: SetupLibrary) -> [SetupChoice] {
@@ -70,7 +75,12 @@ struct SetupIllustration: View {
                 ForEach(0..<3, id: \.self) { _ in
                     Circle().fill(.secondary.opacity(0.4)).frame(width: 9, height: 9)
                 }
-                Text("Sample preview").font(.caption.weight(.medium)).frame(maxWidth: .infinity)
+                HStack(spacing: 5) {
+                    CopyFrostMark(appearance: iconAppearance)
+                        .frame(width: 20, height: 20)
+                        .accessibilityHidden(true)
+                    Text("Sample preview").font(.caption.weight(.medium))
+                }.frame(maxWidth: .infinity)
                 Image(systemName: "lock.shield").foregroundStyle(.secondary)
             }
             .padding(12).background(.primary.opacity(0.045))
@@ -92,20 +102,17 @@ struct SetupIllustration: View {
                     Text(snapshot.textFormat.title).foregroundStyle(.secondary)
                 case .appearance:
                     HStack(spacing: 18) {
-                        ForEach([false, true], id: \.self) { night in
+                        ForEach([CopyNestAppearance.light, .dark], id: \.self) { choice in
                             VStack {
                                 HStack(alignment: .bottom) {
                                     ForEach([50, 26], id: \.self) { size in
-                                        Image(systemName: "square.stack.3d.up.fill")
-                                            .font(.system(size: CGFloat(size) * 0.6))
-                                            .foregroundStyle(night ? Color.cyan : .blue)
+                                        CopyFrostMark(appearance: choice)
                                             .frame(width: CGFloat(size), height: CGFloat(size))
-                                            .background(night ? Color.indigo.opacity(0.8) : .white,
-                                                        in: RoundedRectangle(cornerRadius: CGFloat(size) / 4))
                                             .shadow(color: .black.opacity(0.16), radius: 3)
+                                            .accessibilityHidden(true)
                                     }
                                 }
-                                Text(night ? "Dark" : "Light").font(.caption)
+                                Text(choice.title).font(.caption)
                             }
                         }
                     }.frame(maxWidth: .infinity)
@@ -237,8 +244,8 @@ struct SetupIllustration: View {
 
     @ViewBuilder private var privacy: some View {
         if afterLock && settings.lockOnScreenLock {
-            Label("CopyNest is locked", systemImage: "lock.fill").font(.headline)
-            Text("Unlock CopyNest separately to see your saved items.")
+            Label("CopyFrost is locked", systemImage: "lock.fill").font(.headline)
+            Text("Unlock CopyFrost separately to see your saved items.")
         } else {
             let masked = settings.recordingMode == .manualMask ? settings.maskRecords :
                 settings.recordingMode == .excludeAndMask && recording && !afterLock

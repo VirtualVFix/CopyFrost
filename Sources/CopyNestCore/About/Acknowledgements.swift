@@ -26,7 +26,7 @@ public struct Acknowledgement: Equatable, Sendable {
 public extension Acknowledgement {
     /// The app's own GNU GPL v3 or later entry (listed first; the About "License" button focuses it).
     static let applicationLicense = Acknowledgement(
-        name: "CopyNest", blurb: "This application",
+        name: "CopyFrost", blurb: "This application",
         licenseName: "GNU GPL v3 or later", licenseResource: "copynest-gpl"
     )
 

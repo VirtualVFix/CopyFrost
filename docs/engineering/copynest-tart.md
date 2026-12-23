@@ -108,7 +108,7 @@ xc=( -project CopyNest.xcodeproj -scheme CopyNest -derivedDataPath "$G/dd"
      -destination 'generic/platform=macOS' CODE_SIGNING_ALLOWED=NO )
 xcodebuild "${xc[@]}" -configuration Debug build
 xcodebuild "${xc[@]}" -configuration Release build
-exe="$G/dd/Build/Products/Release/CopyNest.app/Contents/MacOS/CopyNest"
+exe="$G/dd/Build/Products/Release/CopyFrost.app/Contents/MacOS/CopyFrost"
 lipo "$exe" -verify_arch arm64 x86_64
 ```
 
@@ -118,7 +118,7 @@ Run the [native fixture](copynest-tests.md) in the same isolated guest when prac
 
 Use a dedicated **guest** account and synthetic fixtures. A fresh task directory does not reset macOS defaults, permissions, history or Keychain state. Detect existing app state before launch. Reserve a separate clean profile for first-run checks. Never discard unknown state, change the host's permissions or approve new system prompts without authorization.
 
-1. Launch the Debug bundle inside the guest. Use `open -n "$G/dd/Build/Products/Debug/CopyNest.app" --args -CopyNestDebugAllowScreenCapture YES` only for synthetic visual evidence. Verify the process, status item, real screen dimensions and labels before input. Use the guest's Accessibility tree or guest System Events, then window screenshots. Do not hard-code screen coordinates from another run.
+1. Launch the Debug bundle inside the guest. Use `open -n "$G/dd/Build/Products/Debug/CopyFrost.app" --args -CopyNestDebugAllowScreenCapture YES` only for synthetic visual evidence. Verify the process, status item, real screen dimensions and labels before input. Use the guest's Accessibility tree or guest System Events, then window screenshots. Do not hard-code screen coordinates from another run.
 2. Compare the approved [single page](../ui/gallery.html#swift-review/latest) and [implementation notes](../ui/swift-review-notes.md) to actual windows. Preserve older screenshots as dated baselines. Check empty, populated and filtered history, peek, strip, actions, all relevant settings and notices. Use both appearances. Verify arrow selection, keyboard focus, literal search, quick numbers, Escape and plain/full paste. Never send text into an unknown target.
 3. On the guest board, check normal text, all three excluded markers, URL representation, image-only and mixed formats, source exclusion, pause/resume, expiry, pin, manual protection, lock, cancelled authentication and relaunch. Check both the resulting content state and UI without logging payloads. Validate the highest-risk transitions again after integration.
 4. Check the actual capture policy on a fresh process with every override absent. Recording tools and supported OS versions need their own evidence. Keep permanent Keychain migration, successful authentication, VoiceOver, login item, signed folder grants, notarization and external distribution separate from offline Debug results.

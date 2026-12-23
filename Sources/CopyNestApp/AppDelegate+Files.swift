@@ -101,7 +101,7 @@ extension AppDelegate {
         picker.title = title
         picker.prompt = prompt
         picker.message = message
-        ScreenCaptureExclusion.apply(to: picker)
+        CopyFrostAppearance.prepare(picker)
         modalDepth += 1
         defer { modalDepth -= 1 }
         return picker.runModal() == .OK ? picker.url : nil
@@ -114,7 +114,7 @@ extension AppDelegate {
         // Once the picker owns this selection, closing the transient menu is expected.
         let authorized = accessTicket()
         guard let url = selectOriginal(title: "Locate Original", prompt: "Use Original",
-                                               message: "Select the original file. CopyNest checks its identity before restoring the reference."),
+                                               message: "Select the original file. CopyFrost checks its identity before restoring the reference."),
               authorized() else { return }
         do {
             let checked = try FileResolver().relink(reference, to: url)

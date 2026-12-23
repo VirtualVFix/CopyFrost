@@ -1,6 +1,14 @@
-# Swift verification · 20–21 December 2026
+# Swift verification
 
-[Design vs. native app](../ui/compare.html) · [Interactive design](../ui/gallery.html#swift-review) · [Icon concepts](../ui/icons.html) · [Screen ledger](ui-comparison.md) · [Signed build](signed-build.md) · [Earlier run](native-verification-2026-12-20-layout.md)
+[Current CopyFrost verification](copyfrost-verification.md) · [Design vs. native app](../ui/compare.html) · [Signed build](signed-build.md)
+
+The [Paper Nest checks](paper-nest-verification.md), [change record](paper-nest-results.md) and [earlier native comparison](../ui/compare-2026-12-23.html) describe the preceding build.
+
+## Previous run · 20–21 December 2026
+
+The results below belong to the previous controls pass. Its links open the archived comparison.
+
+[Design vs. native app](../ui/compare-2026-12-20.html) · [Interactive design](../ui/gallery.html#swift-review) · [Icon concepts](../ui/icons.html) · [Screen ledger](ui-comparison.md) · [Signed build](signed-build.md) · [Earlier run](native-verification-2026-12-20-layout.md)
 
 ## Results
 
@@ -145,7 +153,7 @@ Debug and Release exercise overlapping functionality. The build-specific cases c
 
 ## Visual coverage and boundaries
 
-- The [comparison](../ui/compare.html) includes 76 fixture windows and 21 named test attachments in each theme. The Settings views use measurable, overlapping scroll coverage through the end of each pane.
+- The [comparison](../ui/compare-2026-12-20.html) includes 76 fixture windows and 21 named test attachments in each theme. The Settings views use measurable, overlapping scroll coverage through the end of each pane.
 - WebKit opened 178 interactive examples at widths of 390 and 1,420 pixels in both themes. All 712 layouts passed the navigation and page-width checks. There were 194 verified cross-links and 87 focused control checks per theme.
 - Side-by-side and slider mode each decoded 388 pictures across 158 theme and screen combinations. The viewer passed 31 navigation checks and 14 multi-part page checks down to 320 px wide. Repeated rapid theme and screen changes preserved the active image and return link. The local report at `reports/2026-12-20-controls/index.html` retains the original captures, verified counts and SHA-256 checksums. The report directory stays local.
 - The [icon review](../ui/icons.html) passed Light, Dark and enlarged-image checks at 390, 840 and 1,300 px. The separate originals are RGBA PNGs, each 1,254 × 1,254. The package still uses the existing AppIcon catalog.

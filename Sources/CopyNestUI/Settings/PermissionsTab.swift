@@ -31,7 +31,7 @@ struct PermissionsTab: View {
                     ForEach(section.displayRows) { row in rowView(row) }
                     if section.group == .systemManaged {
                         permissionLine("Screen Recording", status: recordingAccess.map { $0 ? .on : .attention },
-                                       detail: "Supports detection of some recorders. CopyNest does not save a recording.", system: true) {
+                                       detail: "Supports detection of some recorders. CopyFrost does not save a recording.", system: true) {
                             if let recordingRequest {
                                 Button("Request…") { recordingRequest() }
                                     .accessibilityLabel("Request Screen Recording")

@@ -13,6 +13,14 @@ import re
 import pathlib
 
 base = pathlib.Path(__file__).parent
+if not (base / "index.html").exists():
+    # The current gallery keeps its historical single-page examples in the dated source.
+    import runpy
+    import sys
+    sys.argv = [str(base / "build-copyfrost.py"), "--gallery"] + sys.argv[1:]
+    runpy.run_path(sys.argv[0], run_name="__main__")
+    raise SystemExit(0)
+
 shared_css = (base / "assets" / "styles.css").read_text(encoding="utf-8")
 app_js = (base / "assets" / "app.js").read_text(encoding="utf-8")
 

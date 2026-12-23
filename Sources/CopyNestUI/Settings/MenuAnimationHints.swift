@@ -2,23 +2,97 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import CopyNestCore
 import SwiftUI
 
+enum MenuSymbolScope: String {
+    case general, setup
+
+    func identifier(for preset: MenuIconPreset) -> String { rawValue + ".symbol." + preset.rawValue }
+    var previewIdentifier: String { rawValue + ".animation.preview" }
+}
+
+struct MenuSymbolPicker: View {
+    @Binding var selection: MenuIconPreset
+    let scope: MenuSymbolScope
+    let animationsEnabled: Bool
+    @FocusState private var focused: MenuIconPreset?
+    @Environment(\.isEnabled) private var enabled
+
+    var body: some View {
+        SettingsGroup("Menu bar symbol", compact: scope == .setup) {
+            HStack(spacing: 6) {
+                ForEach(MenuIconPreset.allCases, id: \.self) { preset in
+                    option(preset)
+                }
+            }
+            MenuAnimationHints(preset: selection, scope: scope, animationsEnabled: animationsEnabled)
+        }
+    }
+
+    private func option(_ preset: MenuIconPreset) -> some View {
+        let current = selection == preset
+        let shape = RoundedRectangle(cornerRadius: 6)
+        return Button { select(preset) } label: {
+            HStack(spacing: 4) {
+                MenuAnimationGlyph(preset: preset, frame: .idle)
+                Text(preset.title).fixedSize()
+                Image(systemName: "checkmark").font(.caption.bold()).opacity(current ? 1 : 0)
+            }
+            .font(.system(size: 12, weight: .medium))
+            .padding(.horizontal, 4)
+            .frame(maxWidth: .infinity, minHeight: 32)
+            .background(current ? Color.accentColor.opacity(0.15) : Color.primary.opacity(0.055), in: shape)
+            .overlay(shape.strokeBorder(current ? Color.accentColor : Color(nsColor: .separatorColor)))
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable()
+        .focused($focused, equals: preset)
+        .onKeyPress(keys: [.leftArrow, .rightArrow, .return, .space], phases: .down) { key in
+            guard enabled, key.modifiers.intersection([.command, .option, .control, .shift]).isEmpty else {
+                return .ignored
+            }
+            if key.key == .return || key.key == .space {
+                select(preset)
+            } else if let index = MenuIconPreset.allCases.firstIndex(of: preset) {
+                let choices = MenuIconPreset.allCases
+                let offset = key.key == .leftArrow ? -1 : 1
+                focused = choices[(index + offset + choices.count) % choices.count]
+            }
+            return .handled
+        }
+        .accessibilityLabel(preset.title)
+        .accessibilityHint(MenuAnimationExample.capture.hint(for: preset))
+        .accessibilityAddTraits(current ? .isSelected : [])
+        .accessibilityIdentifier(scope.identifier(for: preset))
+    }
+
+    func select(_ preset: MenuIconPreset) {
+        if selection != preset { selection = preset }
+    }
+}
+
 struct MenuAnimationHints: View {
+    let preset: MenuIconPreset
+    let scope: MenuSymbolScope
+    let animationsEnabled: Bool
     @State private var showingExamples = false
     @State private var replay = UUID()
     @FocusState private var focused: Bool
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        SettingsRow("Menu bar icon", note: "A green dot confirms a capture.") {
+        SettingsRow(preset.title, note: MenuAnimationExample.capture.hint(for: preset)) {
             Button { showingExamples = true } label: {
                 HStack(spacing: 6) {
-                    MenuAnimationPlayer(example: .init(activity: .capture), replay: replay)
+                    MenuAnimationPlayer(preset: preset, example: .capture, replay: replay,
+                                        animationsEnabled: animationsEnabled)
                     Text("Preview animations")
                 }
             }
             .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 28))
+            .focusable()
             .focused($focused)
             .onHover { if $0 { previewCapture() } }
             .onChange(of: focused) { if focused { previewCapture() } }
@@ -27,11 +101,14 @@ struct MenuAnimationHints: View {
                 showingExamples = true
                 return .handled
             }
-            .help("Hover or focus to preview a capture. Click to see all animations.")
-            .accessibilityLabel("Preview animations")
-            .accessibilityHint("Shows sample menu bar actions without changing your settings.")
-            .accessibilityIdentifier("general.animation.preview")
-            .popover(isPresented: $showingExamples) { MenuAnimationExamples() }
+            .help("Hover or focus to preview a capture with \(preset.title). Click to see all animations.")
+            .accessibilityLabel("Preview \(preset.title) animations")
+            .accessibilityHint("Shows sample actions with \(preset.title) without changing your settings or clipboard.")
+            .accessibilityIdentifier(scope.previewIdentifier)
+            .onChange(of: preset) { previewCapture() }
+            .popover(isPresented: $showingExamples) {
+                MenuAnimationExamples(preset: preset, animationsEnabled: animationsEnabled)
+            }
         }
     }
 
@@ -41,17 +118,28 @@ struct MenuAnimationHints: View {
 }
 
 struct MenuAnimationExamples: View {
+    let preset: MenuIconPreset
+    let animationsEnabled: Bool
     @Environment(\.dismiss) private var dismiss
     @FocusState private var focused: String?
-    @State private var selected = MenuAnimationExample(activity: .capture)
+    @State private var selected = MenuAnimationExample.capture
     @State private var replay = UUID()
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                MenuAnimationPlayer(example: selected, replay: replay)
-                Text("Menu bar animations").font(.headline).accessibilityAddTraits(.isHeader)
+                Text("\(preset.title) animations").font(.headline).accessibilityAddTraits(.isHeader)
                 Spacer()
+                Button { play(selected) } label: {
+                    HStack(spacing: 5) {
+                        MenuAnimationPlayer(preset: preset, example: selected, replay: replay,
+                                            animationsEnabled: animationsEnabled)
+                        Text("Replay")
+                    }
+                }
+                .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 28))
+                .accessibilityLabel("Replay \(selected.title) with \(preset.title)")
+                .accessibilityIdentifier("animation.replay")
                 Button { dismiss() } label: { Image(systemName: "xmark") }
                     .buttonStyle(ReviewIconStyle())
                     .keyboardShortcut(.cancelAction)
@@ -59,11 +147,12 @@ struct MenuAnimationExamples: View {
                     .accessibilityIdentifier("animation.close")
             }
             HStack(spacing: 8) {
-                MenuAnimationPlayer(example: selected, replay: replay, magnification: 4)
+                MenuAnimationPlayer(preset: preset, example: selected, replay: replay,
+                                    animationsEnabled: animationsEnabled, enlarged: true)
                     .frame(width: 104, height: 104)
                 VStack(alignment: .leading, spacing: 4) {
                     Text(selected.title).font(.system(size: 14, weight: .semibold))
-                    Text(selected.hint).settingsNote()
+                    Text(selected.hint(for: preset)).settingsNote()
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .accessibilityElement(children: .combine)
@@ -71,7 +160,7 @@ struct MenuAnimationExamples: View {
             .padding(.trailing, 12)
             .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(selected.title + ". " + selected.hint)
+            .accessibilityLabel(preset.title + ", " + selected.title + ". " + selected.hint(for: preset))
             .accessibilityIdentifier("animation.preview")
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                 let examples = MenuAnimationExample.all
@@ -89,6 +178,7 @@ struct MenuAnimationExamples: View {
         .padding(14)
         .frame(width: 360)
         .onAppear { replay = UUID() }
+        .onChange(of: preset) { replay = UUID() }
     }
 
     private func play(_ example: MenuAnimationExample) {
@@ -101,7 +191,7 @@ struct MenuAnimationExamples: View {
         let shape = RoundedRectangle(cornerRadius: 6)
         return Button { play(example) } label: {
             HStack(spacing: 5) {
-                MenuAnimationGlyph(frame: example.frame(phase: 0, reduceMotion: true))
+                MenuAnimationGlyph(preset: preset, frame: example.frame(phase: 1, reduceMotion: true, keepBadge: true))
                 Text(example.title)
                     .font(.system(size: 11.5, weight: .medium))
                     .lineLimit(1)
@@ -113,6 +203,7 @@ struct MenuAnimationExamples: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
+        .focusable()
         .focused($focused, equals: example.id)
         .onChange(of: focused == example.id) { if focused == example.id { play(example) } }
         .onHover { if $0 { play(example) } }
@@ -121,8 +212,8 @@ struct MenuAnimationExamples: View {
             play(example)
             return .handled
         }
-        .accessibilityLabel("Preview \(example.title)")
-        .accessibilityHint(example.hint)
+        .accessibilityLabel("Preview \(example.title) with \(preset.title)")
+        .accessibilityHint(example.hint(for: preset))
         .accessibilityAddTraits(current ? .isSelected : [])
         .accessibilityIdentifier(example.id)
     }
@@ -130,125 +221,115 @@ struct MenuAnimationExamples: View {
 
 /// A sample event has no category, history item or connection to a status item.
 struct MenuAnimationExample: Identifiable, Sendable {
+    static let capture = Self(activity: .capture)
     static let all = MenuBarController.Activity.allCases.map { Self(activity: $0) }
     let activity: MenuBarController.Activity
-    var id: String { "animation.example." + details.name }
-    var title: String { details.name.capitalized }
-    var hint: String { details.hint }
+    var id: String { "animation.example." + name }
+    var title: String { name.capitalized }
 
-    private var details: (name: String, hint: String) {
+    private var name: String {
         switch activity {
-        case .capture: ("capture", "A green dot confirms a new capture without revealing the type of item.")
-        case .paste: ("paste", "A return arrow confirms a paste into another app.")
-        case .copy: ("copy", "Two pages show that an item was copied to the clipboard.")
-        case .pin: ("pin", "An orange pin marks an item pinned in history.")
-        case .unpin: ("unpin", "A crossed-out pin shows that the item was unpinned.")
-        case .delete: ("delete", "A trash can confirms removal from history.")
-        case .lock: ("lock", "The lock stays visible while history is locked.")
-        case .unlock: ("unlock", "An open lock confirms access to history.")
-        case .pause: ("pause", "Pause bars stay visible while capture is paused.")
-        case .resume: ("resume", "A play symbol confirms that capture resumed.")
-        case .warning: ("warning", "An orange triangle flags a warning.")
+        case .capture: "capture"
+        case .paste: "paste"
+        case .copy: "copy"
+        case .pin: "pin"
+        case .unpin: "unpin"
+        case .delete: "delete"
+        case .lock: "lock"
+        case .unlock: "unlock"
+        case .pause: "pause"
+        case .resume: "resume"
+        case .warning: "warning"
         }
     }
 
-    var keyframes: some Keyframes<Double> {
-        let duration = activity == .capture || activity == .copy ? 0.35 : 0.52
+    func hint(for preset: MenuIconPreset) -> String {
+        switch activity {
+        case .capture:
+            switch preset {
+            case .fox: "A green eye confirms a new capture."
+            case .paws: "All four toes turn green on capture."
+            case .clipboard: "A green dot confirms a new capture."
+            }
+        case .paste: "The return arrow means CopyFrost sent the Paste command."
+        case .copy: "Two sheets indicate a copy to the clipboard."
+        case .pin: "The pin marks an item kept in History."
+        case .unpin: "A crossed-out pin shows that the item was unpinned."
+        case .delete: "The trash can confirms removal from History."
+        case .lock: "The lock stays visible while History is locked."
+        case .unlock: "An open lock confirms access to History."
+        case .pause: "Pause bars stay visible while capture is paused."
+        case .resume: "The play symbol confirms that capture resumed."
+        case .warning: "An amber triangle flags a warning."
+        }
+    }
+
+    @MainActor var keyframes: some Keyframes<Double> {
+        let duration = MenuIconRenderer.duration(for: activity)
         return KeyframeTrack {
             MoveKeyframe(0.0)
-            LinearKeyframe(0.4, duration: duration * 0.4, timingCurve: .easeOut)
-            LinearKeyframe(1.0, duration: duration * 0.6, timingCurve: .easeIn)
+            LinearKeyframe(1.0, duration: duration)
         }
     }
 
-    struct Frame {
-        let base: String
-        let badge: BadgeSpec?
-        let scale: Double
-        let lift: Double
+    struct Frame: Equatable {
+        let state: MenuBarIconState
+        let activity: MenuBarController.Activity?
+        let phase: Double
+        let reduceMotion: Bool
+
+        static let idle = Self(state: .idle, activity: nil, phase: 1, reduceMotion: true)
+
+        @MainActor func image(preset: MenuIconPreset, dark: Bool, size: CGFloat) -> NSImage {
+            MenuIconRenderer.image(preset: preset, state: state, activity: activity, phase: phase,
+                                   reduceMotion: reduceMotion, dark: dark, size: size)
+        }
     }
 
-    func frame(phase: Double, reduceMotion: Bool, keepBadge: Bool = false) -> Frame {
-        let symbol: (base: String, badge: BadgeSpec?)
-        // The small player returns to the real resting icon. The enlarged
-        // sample keeps the chosen badge for inspection after the motion ends.
-        if phase >= 1 && !keepBadge {
-            let resting: MenuBarIconState = switch activity {
-            case .lock: .locked
-            case .pause: .paused
-            default: .idle
-            }
-            symbol = resting.symbol
-        } else if activity == .capture {
-            symbol = MenuBarIconState.capturing.symbol
-        } else {
-            let amber = activity == .pin || activity == .unpin || activity == .warning
-            symbol = (MenuBarIconState.idle.symbol.base, BadgeSpec(symbol: activity.symbol, corner: .bottomTrailing,
-                                                                  tint: amber ? .advisory : .accent))
+    func frame(phase: Double, reduceMotion: Bool, animationsEnabled: Bool = true, keepBadge: Bool = false) -> Frame {
+        let stationary = reduceMotion || !animationsEnabled
+        if phase < 1 || keepBadge {
+            return Frame(state: .idle, activity: activity, phase: stationary ? 1 : phase, reduceMotion: stationary)
         }
-        let lift = activity == .unpin || activity == .unlock
-        let amount = reduceMotion ? 0 : min(phase / 0.4, (1 - phase) / 0.6)
-        return Frame(base: symbol.base, badge: symbol.badge,
-                     scale: lift ? 1 : 1 + 0.22 * amount, lift: lift ? 3 * amount : 0)
+        let resting: MenuBarIconState = switch activity {
+        case .lock: .locked
+        case .pause: .paused
+        default: .idle
+        }
+        return Frame(state: resting, activity: nil, phase: 1, reduceMotion: stationary)
     }
 }
 
 private struct MenuAnimationPlayer: View {
+    let preset: MenuIconPreset
     let example: MenuAnimationExample
     let replay: UUID
-    var magnification: CGFloat = 1
+    let animationsEnabled: Bool
+    var enlarged = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         KeyframeAnimator(initialValue: 1.0, trigger: replay) { phase in
-            let frame = example.frame(phase: phase, reduceMotion: reduceMotion, keepBadge: magnification > 1)
-            MenuAnimationGlyph(frame: frame, magnification: magnification)
-                .scaleEffect(frame.scale)
-                .offset(y: -frame.lift * magnification)
+            let frame = example.frame(phase: phase, reduceMotion: reduceMotion,
+                                      animationsEnabled: animationsEnabled, keepBadge: enlarged)
+            MenuAnimationGlyph(preset: preset, frame: frame, size: enlarged ? 82 : 22)
         } keyframes: { _ in
             example.keyframes
         }
     }
 }
 
-/// Render SF Symbols at the requested size to keep the 4× sample sharp.
 private struct MenuAnimationGlyph: View {
+    let preset: MenuIconPreset
     let frame: MenuAnimationExample.Frame
-    var magnification: CGFloat = 1
+    var size: CGFloat = 22
+    @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        Image(systemName: frame.base)
-            .font(.system(size: 15 * magnification, weight: .regular))
-            .foregroundStyle(Color(nsColor: .labelColor))
-            .overlay {
-                if let badge = frame.badge {
-                    GeometryReader { proxy in
-                        let side = min(proxy.size.width, proxy.size.height) * 0.6
-                        Image(systemName: badge.symbol)
-                            .resizable()
-                            .scaledToFit()
-                            .font(.system(size: 7 * magnification, weight: .bold))
-                            .foregroundStyle(tint(badge.tint))
-                            .frame(width: side, height: side)
-                            .background(Color(nsColor: .windowBackgroundColor), in: Circle())
-                            .frame(maxWidth: .infinity, maxHeight: .infinity,
-                                   alignment: badge.corner == .topTrailing ? .topTrailing : .bottomTrailing)
-                    }
-                }
-            }
-            .frame(width: 22 * magnification, height: 22 * magnification)
+        Image(nsImage: frame.image(preset: preset, dark: scheme == .dark, size: size))
+            .renderingMode(.original)
+            .frame(width: size, height: size)
             .accessibilityHidden(true)
             .allowsHitTesting(false)
-    }
-
-    private func tint(_ tint: BadgeSpec.Tint) -> Color {
-        switch tint {
-        case .capturing: Color(nsColor: .systemGreen)
-        case .neutral: Color(nsColor: .secondaryLabelColor)
-        case .accent: Color(nsColor: .controlAccentColor)
-        case .advisory: Color(nsColor: .systemOrange)
-        case .permission: Color(nsColor: .systemRed)
-        case .update: Color(nsColor: .systemIndigo)
-        }
     }
 }

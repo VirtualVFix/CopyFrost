@@ -1,5 +1,7 @@
 # CopyNest Swift implementation notes
 
+These dated notes accompany the earlier Swift and Paper Nest designs. Use the [CopyFrost changes](copyfrost-notes.md) and [verification record](../engineering/copyfrost-verification.md) for the current candidate.
+
 Updated 20 December 2026. The owner approved this design for Swift implementation. These decisions are acceptance criteria. The [interactive page](gallery.html#swift-review/latest) uses synthetic clips. It does not write files, request macOS permissions, register system shortcuts, send telemetry or change the real clipboard.
 
 Use the [change list](gallery.html#swift-review/changes) and [native comparison](compare.html) with these notes. Newer owner choices here supersede older mockup values. Keep Swift on the main lineage, macOS 15 compatibility, GPL-3.0-or-later for original work and the existing MIT notices. The Terminal sample is user-supplied prose. Its mention of another branch has no architectural significance.

@@ -32,6 +32,9 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                     let window: NSWindow
                     switch flow {
                     case "setup", "tour": window = GuideFixture.window(tour: flow == "tour")
+                    case "motion-fox": window = MenuMotionFixture.window(.fox)
+                    case "motion-paws": window = MenuMotionFixture.window(.paws)
+                    case "motion-clipboard": window = MenuMotionFixture.window(.clipboard)
                     case "cleanup": window = try await CleanupFixture.window()
                     case "export": window = try await ExportFixture.window()
                     default: throw FixtureConfiguration.Failure.invalidLaunch

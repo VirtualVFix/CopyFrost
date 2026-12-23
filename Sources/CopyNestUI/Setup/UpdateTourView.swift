@@ -170,7 +170,7 @@ struct UpdateTourView<Header: View>: View {
                 Spacer()
                 ForEach(session.footer, id: \.self) { command in
                     switch command {
-                    case .setup: action(command, title: "Set Up CopyNest…")
+                    case .setup: action(command, title: "Set Up CopyFrost…")
                     case .back: action(command, title: "Back").disabled(slide == .activities)
                     case .next, .done:
                         action(command, title: command == .done ? "Done" : "Next")

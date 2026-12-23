@@ -31,7 +31,7 @@ extension AppDelegate {
                 alert.messageText = "Move out of Secrets?"
                 let why = switch plan.origin {
                 case .manual: "You marked this item as a Secret."
-                case .automatic: "CopyNest detected sensitive content. Move it only if this was a mistake."
+                case .automatic: "CopyFrost detected sensitive content. Move it only if this was a mistake."
                 case .legacy: "This older record has no verified original category."
                 }
                 alert.informativeText = why + "\n\nIts contents will be visible in previews and search. Pin and expiration are preserved. Authentication is required."
@@ -44,7 +44,7 @@ extension AppDelegate {
                 alert.accessoryView = choices
                 alert.addButton(withTitle: "Cancel")
                 alert.addButton(withTitle: "Move…")
-                ScreenCaptureExclusion.apply(to: alert.window)
+                CopyFrostAppearance.prepare(alert.window)
                 guard alert.runModal() == .alertSecondButtonReturn, current(),
                       plan.destinations.indices.contains(choices.indexOfSelectedItem) else { return }
                 let destination = plan.destinations[choices.indexOfSelectedItem]

@@ -21,11 +21,17 @@ struct SetupPreferences: View {
         }
     }
 
+    var symbolPicker: MenuSymbolPicker {
+        MenuSymbolPicker(selection: $value.settings.menuIconPreset, scope: .setup,
+                         animationsEnabled: value.settings.captureAnimationEnabled)
+    }
+
     @ViewBuilder private var layout: some View {
         SetupCards(choices: SetupLayout.allCases.map(\.choice), selected: [value.layout.rawValue]) { id in
             if let layout = SetupLayout(rawValue: id) { value.layout = layout }
         }
         Text(value.layout.choice.description).foregroundStyle(.secondary)
+        symbolPicker
         SettingsGroup("History", compact: true) {
             SettingsSwitch("Paste on click", note: value.settings.autoPasteEnabled ?
                            "Click to paste. Use the arrows to select without pasting." :
@@ -95,7 +101,7 @@ struct SetupPreferences: View {
 
     @ViewBuilder private var privacy: some View {
         SettingsGroup("History access", compact: true) {
-            SettingsSwitch("Lock CopyNest when macOS locks",
+            SettingsSwitch("Lock CopyFrost when macOS locks",
                            note: "Require a separate unlock even when the inactivity timer is set to Never.",
                            isOn: $value.settings.lockOnScreenLock)
             SettingsRow("Auto-lock after inactivity") {

@@ -21,12 +21,12 @@ public enum PaperNestCatalog {
     }
 
     private static let suggestions: [SetupActivity] = [
-        SetupActivity(choice: .init(id: "basic", name: "Basic", description: "The current CopyNest experience. Sort by type and keep the familiar Transform menu.",
+        SetupActivity(choice: .init(id: "basic", name: "Basic", description: "The current CopyFrost experience. Sort by type and keep the familiar Transform menu.",
                   symbol: "doc.on.clipboard", sample: "Review notes", matches: ["text"]),
                       filters: ["proxies","text","link","image","code","data","secret","personal","file","color","video","audio"],
                       transforms: ["terminal","color","trim","plain","quotes","pretty","minify","b64","unb64","url"]),
         SetupActivity(choice: .init(id: "code", name: "Code", description: "Group snippets, structured data and Terminal output. Clean up code before pasting.",
-                  symbol: "chevron.left.forwardslash.chevron.right", sample: "let title = \"CopyNest\"", matches: ["code"]),
+                  symbol: "chevron.left.forwardslash.chevron.right", sample: "let title = \"CopyFrost\"", matches: ["code"]),
                       filters: ["code","json","data","terminal","trace","patch","link"],
                       transforms: ["pretty","minify","terminal","fence","ansi","url"]),
         SetupActivity(choice: .init(id: "ai", name: "AI & prompts", description: "Collect prompts, replies and code blocks using local rules. Nothing goes to an AI service.",
@@ -73,7 +73,7 @@ public enum PaperNestCatalog {
         .init(id: "image", name: "Images", description: "Images and screenshots",
                   symbol: "photo", sample: "Lake at dusk.png", matches: ["image"]),
         .init(id: "code", name: "Code", description: "Source code and snippets",
-                  symbol: "chevron.left.forwardslash.chevron.right", sample: "let title = \"CopyNest\"", matches: ["code"]),
+                  symbol: "chevron.left.forwardslash.chevron.right", sample: "let title = \"CopyFrost\"", matches: ["code"]),
         .init(id: "data", name: "Data", description: "Structured text and tables",
                   symbol: "curlybraces", sample: "{\"section\":\"History\",\"items\":12}", matches: ["data"]),
         .init(id: "secret", name: "Secrets", description: "Protected copies, with hidden content",

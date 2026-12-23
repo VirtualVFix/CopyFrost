@@ -34,6 +34,14 @@ final class TransformControlTests: XCTestCase {
         }
     }
 
+    func testEncodingAndDecodingExamplesUseTheSameCurrentProductName() throws {
+        let encoding = TransformsSettingsPane.sample(for: .base64Encode)
+        let decoding = TransformsSettingsPane.sample(for: .base64Decode)
+        XCTAssertEqual(encoding, "CopyFrost")
+        XCTAssertEqual(try BuiltinTransform.base64Decode.apply(decoding), encoding)
+        XCTAssertEqual(try BuiltinTransform.base64Encode.apply(encoding), decoding)
+    }
+
     func testEverySettingsExampleProducesAResult() throws {
         for builtin in BuiltinTransform.allCases {
             let sample = TransformsSettingsPane.sample(for: builtin)

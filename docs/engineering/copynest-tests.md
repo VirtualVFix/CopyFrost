@@ -81,7 +81,7 @@ Only the test host accepts `--fixture-gallery --fixture-scroll N` on a Settings 
 
 For What’s New, open the real menu command in the `menu` scene or the link in `about`. The latter can simulate a missing version with `--fixture-unversioned` or missing release notes with `--fixture-missing-notes`. The fixture shares the production window factory. Its checkbox writes to a temporary in-memory preference. Dismiss, reopen, check the preference again and restore it.
 
-For transform reviews, confirm that the notice appears above the action buttons before and after choosing Replace. The editor coverage checks Name, Sample input, the result area and the sample-only notice while limits or a failure are visible. On small displays, scroll through the form and check that the notice, any error and the action row stay accessible. The test host lacks the production service. Verify that the error explains how to open the signed CopyNest.app, that Run test remains available and that Save stays disabled. Real recipe execution still needs the signed service.
+For transform reviews, confirm that the notice appears above the action buttons before and after choosing Replace. The editor coverage checks Name, Sample input, the result area and the sample-only notice while limits or a failure are visible. On small displays, scroll through the form and check that the notice, any error and the action row stay accessible. The test host lacks the production service. Verify that the error explains how to open the signed CopyFrost.app, that Run test remains available and that Save stays disabled. Real recipe execution still needs the signed service.
 
 For category expiration, set a custom value, cancel, verify the original default, then repeat and save. This changes only the test host’s temporary preference. In the media popover, check the last metadata rows above Done. In the settings footer, check Restore defaults and Try in history. Permissions → Edit ignored apps should open Capture with the same count.
 
@@ -114,22 +114,51 @@ directory inside the verified guest, run the following command with the actual g
 TEST_RUNNER_COPYNEST_UI_GUEST=copynest-mac-test ./scripts/test-native-ui.sh "$G" --extended
 ```
 
-The desktop tests attach **42 named screenshots**, 21 per appearance. These include the transform editor, limits and failure response, item details, shortcut editor, custom expiration, What’s New, replacement confirmation, animation popover, Settings search, two font states, two media-capture states, the revealed sample and the sparse Quick strip. Export only the expected `CopyNestReview-` attachments from successful cases with `xcrun xcresulttool export attachments` inside the guest. Match the panel, window, popover or sheet bounds to the recorded pixel dimensions. Keep full desktops and unrelated diagnostics in the guest.
+The extended tests attach **42 named screenshots**, 21 per appearance. These include the transform editor, limits and failure response, item details, shortcut editor, custom expiration, What’s New, replacement confirmation, animation popover, Settings search, two font states, two media-capture states, the revealed sample and the sparse Quick strip. Export only the expected `CopyNestReview-` attachments from successful cases with `xcrun xcresulttool export attachments` inside the guest. Match the panel, window, popover or sheet bounds to the recorded pixel dimensions. Keep full desktops and unrelated diagnostics in the guest.
 
 Use `--fixture-gallery --fixture-strip-count 10 --fixture-strip-rows 4` with `media-strip` to check two occupied rows. Remove the tenth synthetic record using its context menu. At 1,010 points wide the frame should shrink from 295 to 174 points with its top edge fixed. The deletion callback is limited to the isolated strip seed. Use `--fixture-large-content` for Serif at 20 pt. Use `--fixture-legacy-media` only with `settings-capture` to inspect independent clipboard and folder consent. The Desktop row is presentation-only data with no working bookmark. Verify that Remove clears the example and leaves Add folder available. The fixture never grants filesystem access. `--fixture-reveal-cycle` works only with the unmasked synthetic expiration scene and no session lock or recording. It exercises Reveal and Hide again without a system authentication prompt.
 
-The session checks initial and selected Raw/Preview states, arrow navigation and appearance of a keyboard-only focus indicator in the viewer, editor and View preferences. The transform icon test samples the glyph region and its gap separately. The animation test checks for an orange pin in the enlarged example after its 520 ms replay has finished. The four-row strip header names the limit. The revealed-item reminder must disappear on Hide again and on a selection change. These pixel checks use the opt-in capture flag only on the Debug fixture. The app’s default recording policy stays in place.
+The session checks initial and selected Raw/Preview states, arrow navigation and appearance of a keyboard-only focus indicator in the viewer, editor and View preferences. The transform icon test samples the glyph region and its gap separately. The animation test checks for a blue pin in the enlarged example after its 520 ms replay has finished. The four-row strip header names the limit. The revealed-item reminder must disappear on Hide again and on a selection change. These pixel checks use the opt-in capture flag only on the Debug fixture. The app’s default recording policy stays in place.
 
 Retain the result bundle and its validated totals separately from SwiftPM. A skip, duplicate, missing
 test or wrong runner cannot satisfy this check.
 
+## CopyFrost and Paper Nest workflows
+
+Use the same private job and generated project for the [CopyFrost checks](copyfrost-verification.md). The `--paper` selector retains its earlier name. It includes the [52 Paper Nest cases](paper-nest-verification.md) and 18 `CopyFrostTests` for a total of 70 methods. The cases cover the setup wizard, What’s New, click and keyboard behavior, filter and transform controls, the status menu, export and storage recovery. They also verify a two-week deadline stored on a single record, date and type filters in cleanup, and the Quick strip options menu. The result checker compares the names with the declared test methods and requires each case to pass exactly once.
+
+```sh
+TEST_RUNNER_COPYNEST_UI_GUEST=copynest-mac-test ./scripts/test-native-ui.sh "$G" --paper
+```
+
+Set `TEST_RUNNER_COPYNEST_NATIVE_REVIEW=1` for the reviewed synthetic window attachments. `TEST_RUNNER_COPYNEST_UI_SYSTEM=1` keeps CopyFrost’s app preference on System while the host selects an effective dark or light desktop for its own process. It leaves the Mac’s settings alone. The tests use fixtures for allowed and rejected requests. The Save panel exercises format selection and cancellation. Its file browser is deliberately excluded from the gallery.
+
+Only export the named `CopyNestReview-` and `PaperNest-` images associated with successful tests. Use `--fixture-match` with `--fixture-gallery` to choose a synthetic subject such as `filterProxies`, `inBin`, `deleted`, `setCode`, `setMedia` or `fourth`. Check the expected selected record and wait for `CN_SAMPLE` before using its window. A missing marker, offscreen panel, duplicate image name, unexpected file type or different input manifest invalidates that capture. Keep named guest evidence separate from the archived [December 20 comparison](../ui/compare-2026-12-20.html).
+
+For a symbol change, select all three presets in General and in the fourth setup step. Check Back, Skip, cancel and Finish. Test a skipped draft after changing Fox to Paws and back to Fox in Settings. Repeat after resetting preferences. Replay all eleven actions from both surfaces without performing them. Check the symbol at menu size and the enlarged mark after 350 ms for Capture and Copy or 520 ms for other actions. The menu keeps Lock and Pause while active. Increased contrast and reduced transparency suppress the decorative artwork. Reduce Motion keeps the status marks.
+
+Use `--paper-flow motion-fox`, `--paper-flow motion-paws` or `--paper-flow motion-clipboard` only with the synthetic Debug fixture. Each contact sheet uses the status renderer at explicit animation phases. Time-based tests and real menu-button tests are separate from these images. Verify the app catalog in Debug and Release. Xcode stores all ten Finder renditions in `Assets.car` and a compatibility set in `AppIcon.icns`.
+
+## Investigating slow video previews
+
+Use the six-second synthetic movie in `UITestHost/Samples`. The selected preview must show its metadata and Play control while the frame is loading. Try Play, Pause, selecting another row, then closing the panel. A frame delivered after selection changes must never appear on the next record. A real missing or changed original must still revoke access. Keep the 16 MiB pre-play budget intact.
+
+In the private guest checkout, run the focused reader and preview tests before a long capture session.
+
+```sh
+swift test --disable-automatic-resolution --jobs 2 \
+  --filter 'CN92ReaderTests|CN93PlayerTests|CN92MovieReadinessTests|CN83MediaActionTests|MediaPreviewTests|WatchedMoviePreviewTests'
+```
+
+The timing regression was reproduced on a long-running guest where AVFoundation took about 30 seconds to decode the bundled video directly. Compare the same clip and frame size before diagnosing a theme difference. For large screenshot batches check for a visible poster, a waveform and thumbnails on every unmasked movie card. A stable window frame alone can be ready before its media. Preserve the source digest and the test host identity across a guest restart, and repeat affected captures on the same inputs.
+
 ## Reviewing a comparison update
 
 1. Freeze the Swift inputs and record the digest. After the native test pass, use the same test host for each appearance. Select only its window by process ID and bundle identity. Check that the bounds are on the guest display and unchanged across capture. Stop the fixture before opening the next scene. Record the input manifest and the whole test host bundle digest before and after the batch.
-2. Keep the live examples in `gallery.html` and the paired pictures in `compare.html`. Use a stable screen name rather than a theme-specific index. Each screen needs both design and Swift pictures in both themes. Render the HTML in WebKit with the same window and divider geometry where possible. Do not recolor a single capture to simulate another appearance.
-3. Preserve original 2× PNGs and SHA-256 digests in the local report. The bundled WebP copies keep the original resolution. The overview uses separate 540-pixel-wide versions. The JSON screen list, image IDs and gallery return links must agree. Add any remaining system differences to the screen ledger.
-4. Check the static files with `python3 -I -B docs/ui/verify-comparison.py`. Add `--evidence reports/2026-12-20-controls` for the December 20 local receipts. This optional comparison checks each PNG and corresponding full-resolution WebP against the image inventory and matches the build digest against the test totals. For Settings, the scroll receipts must show a continuous sequence of distinct views from the top to the bottom.
-5. Exercise the page in an offline browser. Switch appearance inside each pair, the slider and the overview. Check both image sources, intrinsic dimensions, shared scale, title and return link. Check that category, divider and zoom survive a theme change. Try the earlier Bin link, narrow widths, keyboard navigation and a round trip through **Try this design**. A file inventory alone cannot verify these interactions.
+2. Keep the gallery links in `gallery.html`, the current interactive examples in `activities.html` and the paired pictures in `compare.html`. Use a stable screen name. Review the [task and record mapping](../ui/native-pairs.csv) independently when adding a case. A swapped record, changed view or unexpected section must fail the comparison checker even if each image is valid. Capture the effective desktop in both Light and Dark with System enabled, plus the two fixed palettes. Render the HTML in WebKit with the corresponding selection and window geometry. Capture each native appearance independently.
+3. Preserve original 2× PNGs and SHA-256 digests in the local report. The bundled WebP copies keep the original resolution. The December 20 overview has separate 540-pixel-wide versions. The current page loads the relevant full-resolution image packs on demand. The JSON screen list, image IDs and gallery return links must agree. Add any remaining system differences to the screen ledger.
+4. Check the static files with `python3 -I -B docs/ui/verify-comparison.py`. Add `--native-evidence reports/2026-12-23-copyfrost` for the current receipts or `--paper-evidence reports/2026-12-22-paper-nest` for the Paper Nest window captures and `--evidence reports/2026-12-20-controls` for the December 20 local receipts. This optional comparison checks each PNG and corresponding full-resolution WebP against the image inventory and matches the build digest against the test totals. For Settings, the scroll receipts must show a continuous sequence of distinct views from the top to the bottom.
+5. Exercise the page in an offline browser. Switch appearance inside each pair, the slider and the overview. Check both image sources, intrinsic dimensions, shared scale, title and return link. Check that category, divider and zoom survive a theme change. Try the earlier Bin link, narrow widths, keyboard navigation and a round trip through **Open design**. A file inventory alone cannot verify these interactions.
 
 ## Release checks
 
@@ -137,7 +166,7 @@ After the separate Release app build with the same derived data path, inspect
 the app's own resource and any manifests bundled by dependencies.
 
 ```sh
-app="$G/dd/Build/Products/Release/CopyNest.app"
+app="$G/dd/Build/Products/Release/CopyFrost.app"
 plutil -lint "$app/Contents/Resources/PrivacyInfo.xcprivacy"
 plutil -p "$app/Contents/Resources/PrivacyInfo.xcprivacy"
 find "$app" -name PrivacyInfo.xcprivacy

@@ -47,6 +47,28 @@ final class SetupSession {
         self.onSuccess = onSuccess
     }
 
+    // Settings and capture consent live outside this window's observation graph.
+    private var reviewRevision = 0
+
+    func refreshFromSettings() {
+        // These display preferences belong to Settings. They can change while setup
+        // is open and must not overwrite the owner's independent Layout choices.
+        let live = snapshot().settings
+        draft.value.settings.iconAppearance = live.iconAppearance
+        draft.value.settings.captureAnimationEnabled = live.captureAnimationEnabled
+        draft.value.settings.captureAnimationCategories = live.captureAnimationCategories
+        if draft.step == .review { reviewRevision &+= 1 }
+    }
+
+    var reviewSnapshot: SetupSnapshot {
+        _ = reviewRevision
+        return draft.finished(over: snapshot(), catalog: catalog)
+    }
+
+    var displayedSnapshot: SetupSnapshot {
+        draft.step == .review ? reviewSnapshot : draft.value
+    }
+
     func submit(confirmed: Bool = false) {
         guard draft.step == .review, !commit.pending else { return }
         let current = snapshot()
@@ -85,6 +107,20 @@ public struct SetupView: View {
         self.skip = skip
     }
 
+    /// Keep a retained first-run draft and an open guide in sync, without applying the
+    /// draft's other settings or retaining any data from a different session.
+    public static func updateMenuIconPreset(
+        _ preset: MenuIconPreset, retained: inout SetupDraft?, window: NSWindow?
+    ) {
+        retained?.receiveMenuIconPreset(preset)
+        let guide = (window?.contentView as? NSHostingView<SetupView>)?.rootView
+        guide?.session.draft.receiveMenuIconPreset(preset)
+    }
+
+    public static func refreshFromSettings(in window: NSWindow?) {
+        (window?.contentView as? NSHostingView<SetupView>)?.rootView.session.refreshFromSettings()
+    }
+
     public static func makeWindow(
         catalog: SetupCatalog, snapshot: @escaping () -> SetupSnapshot,
         firstRun: Bool = false, resume: SetupDraft? = nil,
@@ -96,7 +132,7 @@ public struct SetupView: View {
             SetupDraft(snapshot: current, catalog: catalog, firstRun: firstRun)
         let window = SetupWindow(contentRect: NSRect(origin: .zero, size: guideSize),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
-        window.title = "Set Up CopyNest"
+        window.title = "Set Up CopyFrost"
         window.isReleasedWhenClosed = false
         let session = SetupSession(draft: draft, catalog: catalog, snapshot: snapshot, onFinish: onFinish) {
             [weak window] in
@@ -112,7 +148,7 @@ public struct SetupView: View {
         host.sizingOptions = []
         window.contentView = host
         window.setContentSize(guideSize)
-        ScreenCaptureExclusion.apply(to: window)
+        CopyFrostAppearance.prepare(window)
         window.center()
         return window
     }
@@ -276,7 +312,7 @@ public struct SetupView: View {
     }
 
     private var illustration: some View {
-        SetupIllustration(snapshot: draft.value, catalog: catalog, scene: scene,
+        SetupIllustration(snapshot: session.displayedSnapshot, catalog: catalog, scene: scene,
                           example: draft.step == .activities ? catalog.filterExample(for: activity) : example,
                           afterLock: afterLock, recording: recording)
     }
@@ -317,7 +353,7 @@ public struct SetupView: View {
     }
 
     private var review: some View {
-        let value = draft.value
+        let value = session.displayedSnapshot
         let settings = value.settings
         return VStack(alignment: .leading, spacing: 11) {
             summary("Activities", value.activities.isEmpty ? catalog.basic.choice.name :
@@ -327,6 +363,7 @@ public struct SetupView: View {
                     (settings.allowMultipleFilterMatches ? "Multiple matches" : "Best match"), .filters, id: "filters")
             summary("Transforms", "\(value.transforms.ids.count) pins", .transforms, id: "transforms")
             summary("Layout", value.layout.choice.name + " · " + settings.appAppearance.setupChoice.name, .layout, id: "layout")
+            summary("Menu bar symbol", settings.menuIconPreset.title, .layout, id: "symbol")
             summary("Capture", value.captureEnabled ? "On · \(settings.maxItems) unpinned + pins" : "Off", .capture, id: "capture")
             summary("Delivery", settings.autoPasteEnabled ? "Paste into last app" : "Copy for ⌘V", .capture, id: "delivery")
             summary("Lock with macOS", settings.lockOnScreenLock ? "On" : "Off", .privacy, id: "lock")
@@ -341,6 +378,7 @@ public struct SetupView: View {
             Text(name).fontWeight(.medium)
             Spacer()
             Text(detail).foregroundStyle(.secondary)
+                .accessibilityIdentifier("setup.review." + id)
             Button("Edit") { visit(destination) }.buttonStyle(.link).accessibilityLabel("Edit " + name)
                 .accessibilityIdentifier("setup.review.edit." + id)
         }.padding(.bottom, 5)
@@ -351,7 +389,7 @@ public struct SetupView: View {
             Button("Skip setup", action: skip)
                 // Escape belongs to the help popover while it is open.
                 .keyboardShortcut(help ? nil : .cancelAction)
-                .accessibilityHint(draft.firstRun ? "Use Basic with saving off and resume later." :
+                .accessibilityHint(draft.firstRun ? "Keep your current settings and resume setup later." :
                                     "Close without changing settings.")
                 .accessibilityIdentifier("setup.skip")
             Spacer()

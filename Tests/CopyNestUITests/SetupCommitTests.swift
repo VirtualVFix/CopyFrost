@@ -41,6 +41,7 @@ final class SetupCommitTests: XCTestCase {
     private func skippedSnapshot() throws -> SetupSnapshot {
         var settings = AppSettings.default
         settings.setupState = .skipped
+        settings.menuIconPreset = .paws
         settings.activitySelections.selectedActivities = ["writing"]
         settings.activitySelections.filters = "custom"
         settings.activitySelections.customFilters = ["link", "code"]
@@ -62,6 +63,8 @@ final class SetupCommitTests: XCTestCase {
             draft.visit(.review)
             let result = draft.finished(over: current, catalog: catalog)
             XCTAssertTrue(result.captureEnabled)
+            XCTAssertEqual(result.appliedSettings.menuIconPreset, .paws)
+            XCTAssertEqual(result.appliedSettings.setupState, .skipped)
             XCTAssertEqual(result.activities, ["writing"])
             XCTAssertEqual(result.filters, current.filters)
             XCTAssertEqual(result.transforms, current.transforms)
@@ -78,9 +81,13 @@ final class SetupCommitTests: XCTestCase {
             onSkip: { _ in XCTFail("A reopened guide must not overwrite the skipped state") },
             onCancel: { cancellations += 1 }
         )
+        let session = try XCTUnwrap(window.contentView as? NSHostingView<SetupView>).rootView.session
+        session.draft.visit(.layout)
+        session.draft.value.settings.menuIconPreset = .clipboard
         XCTAssertEqual(cancellations, 0)
         window.close()
         XCTAssertEqual(cancellations, 1)
+        XCTAssertEqual(current.settings.menuIconPreset, .paws)
     }
 
     func testSetupOwnerDoesNotEndPresentationBeforeAwaitingCommit() throws {
@@ -101,6 +108,7 @@ final class SetupCommitTests: XCTestCase {
         var saved = try skippedSnapshot()
         var draft = SetupDraft(snapshot: saved, catalog: catalog, firstRun: false)
         draft.value.layout = .strip
+        draft.value.settings.menuIconPreset = .clipboard
         draft.visit(.review)
         let reply = GuideReply()
         var requests = 0
@@ -130,6 +138,8 @@ final class SetupCommitTests: XCTestCase {
                 XCTAssertTrue(session.commit.rejected)
                 XCTAssertEqual(session.draft.step, .review)
                 XCTAssertEqual(session.draft.value.layout, .strip)
+                XCTAssertEqual(session.draft.value.settings.menuIconPreset, .clipboard)
+                XCTAssertEqual(saved.settings.menuIconPreset, .paws)
                 XCTAssertEqual(saved.layout, .side)
                 XCTAssertEqual(successes, 0)
                 session.draft.visit(.layout)
@@ -140,6 +150,7 @@ final class SetupCommitTests: XCTestCase {
         XCTAssertEqual(successes, 1)
         XCTAssertFalse(session.commit.rejected)
         XCTAssertEqual(saved.layout, .strip)
+        XCTAssertEqual(saved.appliedSettings.menuIconPreset, .clipboard)
         XCTAssertEqual(saved.settings.quickStripRows, 3)
         XCTAssertNotEqual(saved.settings.showUpdateNotesOnLaunch, draft.baseline.settings.showUpdateNotesOnLaunch)
     }

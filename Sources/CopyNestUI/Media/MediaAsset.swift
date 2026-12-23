@@ -9,10 +9,15 @@ import os
 
 /// AVFoundation gets a private range reader, never a provider URL or a temporary movie.
 final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
+    typealias PosterStream = AsyncThrowingStream<CGImage, Error>
+    private enum Phase { case loading, audio, video, cancelled }
+
     private struct Access {
         var remaining = 16 * 1024 * 1024
         var playback = false
-        var cancelled = false
+        var phase = Phase.loading
+        var cancelled: Bool { phase == .cancelled }
+        var poster: PosterStream.Continuation?
     }
 
     private let access = OSAllocatedUnfairLock(initialState: Access())
@@ -56,13 +61,16 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
         }
     }
 
-    func cancel() {
-        let changed = access.withLock { state in
-            guard !state.cancelled else { return false }
-            state.cancelled = true
-            return true
+    func cancel(ifLoadingMetadata: Bool = false) {
+        let (changed, poster): (Bool, PosterStream.Continuation?) = access.withLock { state in
+            guard !state.cancelled, !ifLoadingMetadata || state.phase == .loading else {
+                return (false, nil)
+            }
+            state.phase = .cancelled
+            return (true, state.poster)
         }
         guard changed else { return }
+        poster?.finish()
         asset.cancelLoading()
         asset.resourceLoader.setDelegate(nil, queue: nil)
     }
@@ -164,10 +172,26 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
     }
 
     func details(video: Bool, posterSize: Int?) async throws -> (MediaMetadata, CGImage?, [Float]?) {
+        try source.verify()
+        guard access.withLock({ $0.phase == .loading }) else { throw MediaPreviewError.unavailable }
+        let (metadata, peaks) = try await loadMetadata(
+            video: video, includePeaks: posterSize == MediaPreviewSupport.maxDimension
+        )
+        try source.verify()
+        // A timer that already woke up must lose atomically to completed metadata.
+        try access.withLock { state in
+            guard state.phase == .loading else { throw MediaPreviewError.unavailable }
+            state.phase = video ? .video : .audio
+        }
+        guard video, let posterSize else { return (metadata, nil, peaks) }
+        return (metadata, try await optionalVideoPoster(maxPixelSize: posterSize), nil)
+    }
+
+    private func loadMetadata(video: Bool, includePeaks: Bool) async throws -> (MediaMetadata, [Float]?) {
         let timeout = Task { [weak self] in
             do { try await Task.sleep(for: .seconds(12)) }
             catch { return }
-            self?.cancel()
+            self?.cancel(ifLoadingMetadata: true)
         }
         defer { timeout.cancel() }
         var metadata = source.metadata
@@ -186,10 +210,7 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
         let tracks = try await asset.loadTracks(withMediaType: .video)
         guard video else {
             guard let first = audio.first, tracks.isEmpty else { throw MediaPreviewError.unsupported }
-            let peaks = posterSize == MediaPreviewSupport.maxDimension
-                ? audioPeaks(track: first, metadata: metadata) : nil
-            try source.verify()
-            return (metadata, nil, peaks)
+            return (metadata, includePeaks ? audioPeaks(track: first, metadata: metadata) : nil)
         }
         guard let track = tracks.first, tracks.count == 1 else { throw MediaPreviewError.unsupported }
         let size = try await track.load(.naturalSize)
@@ -203,16 +224,64 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
         if let desc = try await track.load(.formatDescriptions).first { metadata.videoCodec = Self.codec(desc) }
         let fps = try await track.load(.nominalFrameRate)
         if fps.isFinite && fps > 0 { metadata.frameRate = Double(fps) }
-        guard let posterSize else { return (metadata, nil, nil) }
+        return (metadata, nil)
+    }
+
+    func videoPoster(maxPixelSize: Int) async throws -> CGImage {
+        guard let image = try await optionalVideoPoster(maxPixelSize: maxPixelSize) else {
+            throw MediaPreviewError.unavailable
+        }
+        return image
+    }
+
+    private func optionalVideoPoster(maxPixelSize: Int) async throws -> CGImage? {
+        let edge = min(max(1, maxPixelSize), MediaPreviewSupport.maxDimension)
         let generator = AVAssetImageGenerator(asset: asset)
         generator.appliesPreferredTrackTransform = true
-        generator.maximumSize = CGSize(width: posterSize, height: posterSize)
-        let image = try await withTaskCancellationHandler {
-            try await generator.image(at: .zero).image
-        } onCancel: {
+        generator.maximumSize = CGSize(width: edge, height: edge)
+        return try await requestPoster { result in
+            generator.generateCGImageAsynchronously(for: .zero) { image, _, _ in
+                guard let image, image.width <= edge, image.height <= edge else {
+                    result.finish(throwing: MediaPreviewError.unavailable)
+                    return
+                }
+                result.yield(image)
+            }
+        } cancel: {
             generator.cancelAllCGImageGeneration()
         }
-        return (metadata, image, nil)
+    }
+
+    // Finishing the stream releases the waiter even if the decoder never calls back.
+    func requestPoster(
+        timeout: Duration = .seconds(60),
+        start: (PosterStream.Continuation) -> Void,
+        cancel: () -> Void
+    ) async throws -> CGImage? {
+        try source.verify()
+        let (images, result) = PosterStream.makeStream(bufferingPolicy: .bufferingOldest(1))
+        try access.withLock { state in
+            guard state.phase == .video, state.poster == nil else { throw MediaPreviewError.unavailable }
+            state.poster = result
+        }
+        let timer = Task {
+            do { try await Task.sleep(for: timeout) }
+            catch { return }
+            result.finish()
+        }
+        var image: CGImage?
+        defer {
+            timer.cancel()
+            result.finish()
+            if image == nil { cancel() }
+            access.withLock { $0.poster = nil }
+        }
+        start(result)
+        var iterator = images.makeAsyncIterator()
+        image = try await iterator.next()
+        try source.verify()
+        guard !access.withLock({ $0.cancelled }) else { throw MediaPreviewError.unavailable }
+        return image
     }
 
     private static func codec(_ description: CMFormatDescription) -> String? {

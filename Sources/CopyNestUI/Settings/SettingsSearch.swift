@@ -39,14 +39,15 @@ struct SettingsSearch {
     // Keep this list independent of live settings, filenames, recipes and activity.
     static let catalog: [Item] = {
         var items: [Item] = [
-            .init(.general, "login", "Launch CopyNest at login", "General", "startup start automatically"),
+            .init(.general, "login", "Launch CopyFrost at login", "General", "startup start automatically"),
             .init(.general, "app", "App settings", "General", "preferences application"),
-            .init(.general, "setup", "Set Up CopyNest", "Setup & updates", "setup wizard onboarding guide first run"),
+            .init(.general, "setup", "Set Up CopyFrost", "Setup & updates", "setup wizard onboarding guide first run"),
             .init(.activities, "sets", "Activity sets", "Activity sets", "presets profiles filters transforms lists"),
             .init(.filters, "multiple", "Allow multiple matches", "History filters", "best matching categories"),
             .init(.filters, "new", "New filter", "History filters", "conditions rules wildcard custom filters"),
             .init(.general, "save", "Save to File", "Save to File", "default folder destination directory downloads export format"),
             .init(.general, "animations", "Animate the menu icon on copy", "General", "animations preview menu bar categories"),
+            .init(.general, "symbol", "Menu bar symbol", "Menu bar symbol", "fox paws clipboard icon preset"),
             .init(.general, "promote", "Move pasted items below pins", "After pasting", "promote renew lifetime"),
             .init(.general, "recent", "Recent items", "Menu bar", "previews pins limit"),
             .init(.general, "updates", "Show update notes after an upgrade", "Updates and notifications", "release notes"),
@@ -57,7 +58,7 @@ struct SettingsSearch {
             .init(.view, "buttons", "Row buttons", "Row buttons", "history menu transform edit secrets reveal paste pin delete locate original more masked"),
             .init(.view, "font", "Font and size", "Font and size", "text family typeface larger smaller type point pt content rounded serif monospaced system"),
             .init(.view, "appearance", "App appearance", "App appearance", "system light dark mode theme"),
-            .init(.view, "icon", "Icon appearance", "App appearance", "paper nest icon dark light match"),
+            .init(.view, "icon", "Icon appearance", "App appearance", "ice fold icon dark light match"),
             .init(.view, "wrap", "Wrap filters", "History appearance", "wrapping chips rows filter bar"),
             .init(.view, "density", "Row density and type indicator", "History appearance", "compact comfortable rich icon chip color bar"),
             .init(.view, "thumbnails", "Image thumbnails", "History appearance", "video pdf previews"),
@@ -107,8 +108,8 @@ struct SettingsSearch {
             .init(.permissions, "accessibility", "Accessibility", "Managed by macOS", "access request review"),
             .init(.permissions, "clipboard", "Clipboard access", "Managed by macOS", "pasteboard privacy"),
             .init(.permissions, "recording", "Screen Recording access", "Managed by macOS", "request review"),
-            .init(.permissions, "paste", "Paste on click", "Managed by CopyNest", "auto-paste automatic delivery"),
-            .init(.permissions, "managed", "Managed by CopyNest", "Managed by CopyNest", "capture images watch folders ignored apps launch login authenticate protected items"),
+            .init(.permissions, "paste", "Paste on click", "Managed by CopyFrost", "auto-paste automatic delivery"),
+            .init(.permissions, "managed", "Managed by CopyFrost", "Managed by CopyFrost", "capture images watch folders ignored apps launch login authenticate protected items"),
             .init(.permissions, "protections", "App protections", "App protections", "sandbox encryption history encrypted")
         ]
         #if DEBUG

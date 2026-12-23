@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>CopyNest — UI Gallery</title>
+<title>CopyFrost · Design gallery</title>
 <style data-inlined="styles.css">
 /*
  * CopyNest — macOS 15 (Sequoia) UI mockups
@@ -4322,39 +4322,71 @@ html:has(#swift-review.active) {scrollbar-gutter:stable}
 #swift-review #cr-stage .cr-replay-grid{grid-template-columns:repeat(2,minmax(0,1fr))}
 }
 </style>
+<style>
+.frost-shortcuts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;padding:2px 6px}
+.frost-shortcuts a{color:var(--blue,#58afff);text-underline-offset:3px}
+.frost-shortcuts a:focus-visible{outline:2px solid currentColor;outline-offset:3px}
+#home .frost-shortcuts strong{font-weight:550;color:var(--label-2)}
+#home #cr-home-activities{background:linear-gradient(112deg,#18375ad9,#0d213da8),url('copyfrost/folded-tail-dark.png') center right/cover!important}
+#home .card-link img.ci{object-fit:cover;border-radius:22.5%}
+</style>
 </head>
 <body>
 <section class="page" id="home"><main class="stage">
   <header class="stage-head rise">
-    <div class="eyebrow">CopyNest · macOS 15 Sequoia · Dark</div>
-    <h1>UI Design Gallery</h1>
+    <div class="eyebrow">CopyFrost · macOS 15 and later</div>
+    <h1>CopyFrost design gallery</h1>
     <p>
-      <a href="design-refresh.md">Latest corrections and cleanup notes</a>
+      <a href="copyfrost-notes.md">Design and implementation notes</a>
       · <a id="cr-home-changes" href="design-changes.html">Earlier change list</a>
-      · Review the original and proposed screens, then open the
+      · Explore the current design or revisit the original
       <a href="ui-tech-spec.md">Swift design notes</a>.
     </p>
   </header>
 
   <section class="cards rise" style="animation-delay:.05s">
-    <a class="card-link" id="cr-home-copyfrost" href="copyfrost.html" style="grid-column:1/-1;background:linear-gradient(105deg,#0b203bec,#10274194 65%,#10274120),url('copyfrost/folded-tail-dark.png') right center/cover;border-color:#70ceff75">
-      <img class="ci" src="copyfrost/ice-fold-dark.png" alt="">
-      <h3 style="color:white">CopyFrost · Ice Fox</h3>
-      <p style="color:#e2f4ff;max-width:70%">Compare four Ice Fox icons and three subtle backgrounds in History and About. Replay Fox, Paws and Clipboard animations.</p>
-      <span class="st planned" style="color:#bdedff">System · Light · Dark</span>
-    </a>
     <a class="card-link" id="cr-home-activities" href="activities.html" style="grid-column:1/-1;border-color:rgba(37,148,255,.6);background:linear-gradient(112deg,rgba(48,151,255,.2),rgba(116,109,245,.08))">
-      <div class="ci" style="background:linear-gradient(155deg,#59afff,#3649d8)"><svg class="icon-lg"><use href="#i-sliders"/></svg></div>
-      <h3>Paper Nest · Setup and activity sets</h3>
-      <p>Try the seven-step guide, Activity sets, History and Quick strip. In View options, choose one line or wrap filters. Switch on Debug preview to review code editors.</p>
-      <span class="st planned">Design for review · 22 Dec 2026</span>
+      <img class="ci" src="copyfrost/ice-fold-dark.png" alt="">
+      <h3>Try CopyFrost</h3>
+      <p>Explore History and the seven-step setup. Choose Fox, Paws or Clipboard in Layout or Settings. Replay any of eleven actions.</p>
+      <span class="st planned">Interactive · Sample data only</span>
     </a>
+    <nav class="frost-shortcuts" aria-label="CopyFrost examples">
+      <a href="activities.html#cf-history" data-frost="cf-history">History</a>
+      <a href="activities.html#cf-history-empty" data-frost="cf-history-empty">Empty History</a>
+      <a href="activities.html#cf-general-fox" data-frost="cf-general-fox">Menu bar symbol</a>
+      <a href="activities.html#cf-setup-fox" data-frost="cf-setup-fox">Setup</a>
+      <a href="activities.html#cf-motion-fox" data-frost="cf-motion-fox">Fox</a>
+      <a href="activities.html#cf-motion-paws" data-frost="cf-motion-paws">Paws</a>
+      <a href="activities.html#cf-motion-clipboard" data-frost="cf-motion-clipboard">Clipboard</a>
+      <a href="activities.html#cf-about" data-frost="cf-about">About</a>
+      <a id="cr-home-photo" href="compare.html#compare/dark-history-after">Pin a photo · Compare</a>
+      <a href="../engineering/copyfrost-verification.md">Verification</a>
+    </nav>
     <a class="card-link" id="cr-home-design-compare" href="design-compare.html" style="grid-column:1/-1;border-color:rgba(40,183,165,.55);background:linear-gradient(112deg,rgba(26,179,156,.17),rgba(70,132,219,.07))">
       <div class="ci" style="background:linear-gradient(155deg,#2cbaa5,#146b88)"><svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="2.5" y="4" width="19" height="16" rx="3"/><path d="M12 4v16M5.5 9h3m-3 3h3m7-3h3m-3 3h3"/></svg></div>
-      <h3>Current design vs. updated design</h3>
-      <p>Compare the same item, menu or Settings section on both sides. New screens open on their own. Choose App colors to check 24 screens side by side.</p>
-      <span class="st planned">178 Swift examples · 138 updated screens · Dark, Light and System</span>
+      <h3>Design changes</h3>
+      <p>Compare the preceding Paper Nest design with CopyFrost. Follow the links to the original Swift examples or open a new feature on its own.</p>
+      <span class="st planned">323 design entries · 24 appearance comparisons</span>
     </a>
+    <a class="card-link" id="cr-home-compare" href="compare.html" style="grid-column:1/-1;border-color:rgba(146,118,255,.55);background:linear-gradient(112deg,rgba(117,84,219,.16),rgba(10,132,255,.08))">
+      <div class="ci" style="background:linear-gradient(155deg,#ae87ff,#6545cd)"><svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7"><rect x="2.5" y="4.5" width="8" height="15" rx="2"/><rect x="13.5" y="4.5" width="8" height="15" rx="2"/></svg></div>
+      <h3>Design vs. native app</h3>
+      <p>See matched samples in the design and in Swift on macOS. Check each symbol, the motion frames and every Settings section.</p>
+      <span class="st planned">186 screens · 208 matched states · 118 design only</span>
+    </a>
+    <a class="card-link" id="cr-home-copyfrost" href="copyfrost.html" style="grid-column:1/-1;background:linear-gradient(105deg,#0b203bec,#10274194 65%,#10274120),url('copyfrost/folded-tail-dark.png') right center/cover;border-color:#70ceff75">
+      <img class="ci" src="copyfrost/ice-fold-dark.png" alt="">
+      <h3 style="color:white">Artwork and animation studies</h3>
+      <p style="color:#e2f4ff;max-width:70%">Browse the Ice Fox studies and compare the three backgrounds. The app uses Ice Fold and Paper Fox.</p>
+      <span class="st planned" style="color:#bdedff">Concept gallery · Includes earlier alternatives</span>
+    </a>
+    <nav class="frost-shortcuts" aria-label="Earlier Paper Nest evidence">
+      <strong>Paper Nest · 23 Dec 2026</strong>
+      <a href="activities-2026-12-23.html">Prototype</a>
+      <a href="design-compare-2026-12-23.html">Design changes</a>
+      <a href="compare-2026-12-23.html">Desktop captures</a>
+    </nav>
     <a class="card-link" id="cr-home-cleanup" href="activities.html#history-full" style="grid-column:1/-1;border-color:rgba(196,134,41,.52);background:linear-gradient(112deg,rgba(235,162,43,.13),rgba(176,110,52,.035))">
       <div class="ci" style="background:linear-gradient(155deg,#e9a932,#b56217)"><svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><ellipse cx="12" cy="5.5" rx="8" ry="3"/><path d="M4 5.5v13c0 1.65 3.58 3 8 3s8-1.35 8-3v-13M4 12c0 1.65 3.58 3 8 3s8-1.35 8-3"/></svg></div>
       <h3>History cleanup &amp; wildcard search</h3>
@@ -4363,20 +4395,14 @@ html:has(#swift-review.active) {scrollbar-gutter:stable}
     </a>
     <a class="card-link" href="#swift-review/all" style="grid-column:1/-1;border-color:rgba(58,155,255,.55);background:linear-gradient(112deg,rgba(10,132,255,.16),rgba(99,70,200,.08))">
       <div class="ci" style="background:linear-gradient(155deg,#3a9bff,#0076ec)"><svg class="icon-lg"><use href="#i-clipboard"/></svg></div>
-      <h3>CopyNest · Corrected Swift design</h3>
+      <h3>CopyNest · Original Swift design</h3>
       <p>Try full history, the wider preview, transforms, fixed pin controls and three recording modes. Explore all eight Release settings panes and the 5–5,000 record range.</p>
       <span class="st planned">Interactive · 20 Dec 2026</span>
-    </a>
-    <a class="card-link" id="cr-home-compare" href="compare.html" style="grid-column:1/-1;border-color:rgba(146,118,255,.55);background:linear-gradient(112deg,rgba(117,84,219,.16),rgba(10,132,255,.08))">
-      <div class="ci" style="background:linear-gradient(155deg,#ae87ff,#6545cd)"><svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7"><rect x="2.5" y="4.5" width="8" height="15" rx="2"/><rect x="13.5" y="4.5" width="8" height="15" rx="2"/></svg></div>
-      <h3>Design vs. native app</h3>
-      <p>Compare the design with Swift windows captured in Tart. Browse full Settings panes and dialogs in either theme, side by side or with a slider.</p>
-      <span class="st planned">79 screens · 7 categories · Light and Dark</span>
     </a>
     <a class="card-link" id="cr-home-icons" href="icons.html" style="grid-column:1/-1;border-color:rgba(58,155,255,.35)">
       <div class="ci" style="background:linear-gradient(150deg,#008ede,#384ac9)"><svg class="icon-lg"><use href="#i-clipboard"/></svg></div>
       <h3>App icon proposals</h3>
-      <p>Paper Nest is the selected concept. Browse the original proposals, star favorites across all three sets and compare them at Dock size.</p>
+      <p>Browse the original CopyNest icon proposals and compare favorites at Dock size. The current app uses Ice Fold.</p>
       <span class="st planned">16 concepts · 16–128 px</span>
     </a>
     <a class="card-link" href="#affordances">
@@ -4486,13 +4512,13 @@ html:has(#swift-review.active) {scrollbar-gutter:stable}
   <main class="stage">
     <header class="stage-head">
       <div class="cr-brand"><span aria-hidden="true" class="cr-app-icon"></span>
-        <div><h1>CopyNest</h1><p>Swift design review</p></div>
+        <div><h1>CopyNest</h1><p>Swift archive · 20 Dec 2026</p></div>
       </div>
       <nav class="cn-nav" id="cr-nav" aria-label="On this page">
         <button data-jump="prototype" aria-current="location">Prototype</button>
         <button data-jump="latest">Latest</button>
         <button data-jump="motion">Icon motion</button>
-        <a id="cr-compare-link" href="compare.html">Compare <span>79</span></a>
+        <a id="cr-compare-link" href="compare.html">Compare <span>186</span></a>
         <button data-jump="screens">Screens <span>178</span></button>
         <button data-jump="changes">Changes <span>76</span></button>
       </nav>
@@ -11110,7 +11136,9 @@ document.addEventListener("DOMContentLoaded", function () {
     const preview='activities.html?appearance='+theme+'&app='+theme;
     document.getElementById('cr-home-activities').href=preview+'#setup';
     document.getElementById('cr-home-cleanup').href=preview+'#history-full';
-    document.getElementById('cr-home-design-compare').href='design-compare.html#diff/'+theme+'/swift/history';
+    document.getElementById('cr-home-design-compare').href='design-compare.html#diff/'+theme+'/frost/cf-history';
+    document.getElementById('cr-home-photo').href='compare.html#compare/'+theme+'-history-after';
+    document.querySelectorAll('a[data-frost]').forEach(n=>n.href=preview+'#'+n.dataset.frost);
     document.getElementById('cr-home-changes').href='design-changes.html?appearance='+theme;
     get('compare-link').href=comparisonLink(activeExample);
     if(viewer){
@@ -13428,7 +13456,15 @@ document.addEventListener("DOMContentLoaded", function () {
     window.addEventListener('resize',layoutBook);
     window.addEventListener('pageshow',layoutBook);
     document.addEventListener('visibilitychange',()=>{if(!document.hidden)layoutBook();});
-    if(typeof ResizeObserver==='function')new ResizeObserver(fitBook).observe(get('book'));
+    if(typeof ResizeObserver==='function'){
+      // Fitting examples changes the book height. Run it outside the resize
+      // callback so a width change cannot trigger another delivery in that pass.
+      let pendingFit=0;
+      const observer=new ResizeObserver(()=>{
+        if(!pendingFit)pendingFit=requestAnimationFrame(()=>{pendingFit=0;fitBook()});
+      });
+      observer.observe(get('book'));
+    }
     window.addEventListener('scroll',()=>{
       if(!sheet()||navFrame)return;
       navFrame=requestAnimationFrame(()=>{navFrame=0;updateSection();});
@@ -13472,8 +13508,8 @@ document.addEventListener("DOMContentLoaded", function () {
     const example=location.hash.match(/^#swift-review\/example\/(light|dark)-([a-z0-9-]+)(\?[a-z0-9=&-]+)?$/);
     const requested=location.hash.match(/^#swift-review\/all\?theme=(light|dark)$/);
     const jump={'#swift-review/recording':'prototype','#swift-review/latest':'latest','#swift-review/motion':'motion','#swift-review/guide':'screens','#swift-review/changes':'changes'}[location.hash];
-    if(!location.hash||location.hash==='#swift-review'||location.hash==='#swift-review/all'||jump||example||requested){
-      document.title='CopyNest · Complete design';
+    if(location.hash==='#swift-review'||location.hash==='#swift-review/all'||jump||example||requested){
+      document.title='CopyNest · Swift archive · December 2026';
       if(location.hash==='#swift-review/recording')state=initialState('hide');
       if(example||requested)theme=(example||requested)[1];
       openBook();
@@ -13504,7 +13540,7 @@ document.addEventListener("DOMContentLoaded", function () {
       }else jumpTo(jump||'prototype');
       return;
     }
-    document.title='CopyNest · UI gallery';
+    document.title='CopyFrost · Design gallery';
     root.classList.remove('cn-single');
     const match=location.hash.match(/^#swift-review(?:\/([a-z0-9-]+))?$/);
     if(!match)return;

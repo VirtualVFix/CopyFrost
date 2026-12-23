@@ -9,7 +9,7 @@ import XCTest
 final class AcknowledgementsTests: XCTestCase {
     func testApplicationLicenseIsFirst() {
         XCTAssertEqual(Acknowledgement.all.count, 3)
-        XCTAssertEqual(Acknowledgement.all.first?.name, "CopyNest")
+        XCTAssertEqual(Acknowledgement.all.first?.name, "CopyFrost")
         XCTAssertEqual(Acknowledgement.all.first?.licenseName, "GNU GPL v3 or later")
         XCTAssertEqual(Acknowledgement.all.first?.licenseResource, "copynest-gpl")
     }
