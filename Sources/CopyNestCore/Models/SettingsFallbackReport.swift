@@ -42,7 +42,7 @@ public struct SettingsFallbackReport: Equatable, Sendable {
         "captureFiles", "captureVideo", "captureAudio", "proxyPolicy", "promoteAfterPaste",
         "idleLockSeconds", "categoryTTLs", "deniedBundleIDs", "captureClipboardImages",
         "screenshotAutoCaptureEnabled", "watchFolderVideos", "suppressedNotices", "secretMaskStyle",
-        "syncEnabled", "syncedCategories", "autoPasteEnabled", "watchedFolders",
+        "syncEnabled", "syncedCategories", "autoPasteEnabled", "watchedFolders", "watchedVideoFolders",
     ]
 }
 

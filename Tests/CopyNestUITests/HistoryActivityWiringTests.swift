@@ -11,7 +11,9 @@ import XCTest
 
 @MainActor
 final class HistoryActivityWiringTests: XCTestCase {
-    private func makeModel(_ settings: AppSettings = .default) async throws -> HistoryPanelViewModel {
+    private func makeModel(_ settings: AppSettings = .default, transforms: [Transform] = [],
+                           onChange: @escaping (AppSettings) -> Void = { _ in }
+    ) async throws -> HistoryPanelViewModel {
         let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
         let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
         for (index, text) in ["text1", "text2", "2 text", "2text", "text but hidden"].enumerated() {
@@ -23,7 +25,8 @@ final class HistoryActivityWiringTests: XCTestCase {
             try await store.insert(item)
         }
         let query = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
-        let model = HistoryPanelViewModel(query: query, settings: settings)
+        let model = HistoryPanelViewModel(query: query, settings: settings, onSettingsChange: onChange,
+                                          availableTransforms: transforms)
         await model.reload()
         return model
     }
@@ -40,6 +43,33 @@ final class HistoryActivityWiringTests: XCTestCase {
         await model.searchTask?.value
         XCTAssertEqual(model.rows.map(\.preview), ["text1", "text2", "2 text", "2text"])
         XCTAssertTrue(model.rows.allSatisfy { !$0.isProtected })
+    }
+
+    func testTheFullFilterListAppliesAndPinsOnlyWhileHistoryIsVisible() async throws {
+        let model = try await makeModel()
+        let start = model.settings
+        model.chooseFilter("json")
+        XCTAssertEqual(model.activeFilter.activityID, "json")
+        XCTAssertEqual(model.settings, start, "Using a filter once pins nothing")
+        model.chooseFilter(nil)
+        XCTAssertEqual(model.activeFilter, .all)
+        model.toggleFilterPin("json")
+        XCTAssertEqual(model.settings.activitySelections.filters, "custom")
+        XCTAssertEqual(model.settings.activitySelections.customFilters, ActivityFilterCatalog.basicIDs + ["json"])
+        XCTAssertEqual(model.settings.activitySelections.transforms, AppSettings.default.activitySelections.transforms)
+        model.toggleFilterPin("json")
+        XCTAssertEqual(model.settings.chosenFilterIDs, ActivityFilterCatalog.basicIDs)
+
+        let before = model.settings
+        model.isMaskedForRecording = true
+        model.chooseFilter("json")
+        model.toggleFilterPin("json")
+        XCTAssertEqual(model.activeFilter, .all)
+        XCTAssertEqual(model.settings, before)
+        model.isMaskedForRecording = false
+        model.setLocked(true)
+        model.toggleFilterPin("json")
+        XCTAssertEqual(model.settings, before)
     }
 
     func testCustomSearchAndOverlappingCountsAreIndependentOfSelection() async throws {
@@ -69,20 +99,76 @@ final class HistoryActivityWiringTests: XCTestCase {
         }
     }
 
-    func testNoSavedCustomChoiceKeepsBothListsAndExplicitEmptyChoiceSurvives() async throws {
-        let model = try await makeModel()
+    func testFirstCustomChoiceCopiesOnlyThatListAndExplicitEmptyChoiceSurvives() async throws {
+        var writes = 0
+        let actions = TransformConfig.empty.availableTransforms()
+        let model = try await makeModel(transforms: actions) { _ in writes += 1 }
         model.chooseFilterSet("video")
         model.chooseTransformSet("code")
+        let filters = model.chosenFilters
+        let filterIDs = model.settings.chosenFilterIDs
+        func transformIDs() -> [TransformID] {
+            model.settings.orderedTransforms(model.availableTransforms, pinsOnly: true).map(\.id)
+        }
+        let transforms = transformIDs()
+        XCTAssertFalse(filterIDs.isEmpty)
+        XCTAssertFalse(transforms.isEmpty)
+        writes = 0
+
         model.chooseFilterSet("custom")
-        model.chooseTransformSet("custom")
-        XCTAssertEqual(model.settings.activitySelections.filters, "video")
+
+        XCTAssertEqual(model.settings.activitySelections.filters, "custom")
+        XCTAssertEqual(model.settings.activitySelections.customFilters, filterIDs)
+        XCTAssertEqual(model.chosenFilters, filters)
         XCTAssertEqual(model.settings.activitySelections.transforms, "code")
+        XCTAssertNil(model.settings.activitySelections.customTransforms)
+        XCTAssertEqual(writes, 1)
+
+        model.chooseTransformSet("custom")
+
+        XCTAssertEqual(model.settings.activitySelections.transforms, "custom")
+        XCTAssertEqual(model.settings.activitySelections.customTransforms,
+                       transforms.map { PaperNestCatalog.key(for: $0) })
+        XCTAssertEqual(transformIDs(), transforms)
+        XCTAssertEqual(model.settings.activitySelections.customFilters, filterIDs)
+        XCTAssertEqual(writes, 2)
+
+        model.chooseFilterSet("video")
+        model.chooseTransformSet("code")
         model.settings.activitySelections.customFilters = []
         model.settings.activitySelections.customTransforms = []
         model.chooseFilterSet("custom")
         model.chooseTransformSet("custom")
+        XCTAssertEqual(model.settings.activitySelections.filters, "custom")
+        XCTAssertEqual(model.settings.activitySelections.transforms, "custom")
+        XCTAssertEqual(model.settings.activitySelections.customFilters, [])
+        XCTAssertEqual(model.settings.activitySelections.customTransforms, [])
         XCTAssertEqual(model.chosenFilters, [.all])
-        XCTAssertTrue(model.settings.orderedTransforms(model.availableTransforms, pinsOnly: true).isEmpty)
+        XCTAssertTrue(transformIDs().isEmpty)
+    }
+
+    func testMaskedOrLockedHistoryCannotStartACustomList() async throws {
+        var writes = 0
+        let actions = TransformConfig.empty.availableTransforms()
+        let model = try await makeModel(transforms: actions) { _ in writes += 1 }
+        func choose() {
+            model.chooseFilterSet("custom")
+            model.chooseTransformSet("custom")
+        }
+        model.isMaskedForRecording = true
+        choose()
+        XCTAssertEqual(model.settings, .default)
+        model.isMaskedForRecording = false
+        model.setLocked(true)
+        choose()
+        XCTAssertEqual(model.settings, .default)
+        XCTAssertEqual(writes, 0)
+
+        model.setLocked(false)
+        choose()
+        XCTAssertEqual(model.settings.activitySelections.filters, "custom")
+        XCTAssertEqual(model.settings.activitySelections.transforms, "custom")
+        XCTAssertEqual(writes, 2)
     }
 
     func testSetupAndTransformMenuShareAllEnabledStableChoices() {

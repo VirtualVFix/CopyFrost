@@ -6,7 +6,7 @@ import AppKit
 import SwiftUI
 import CopyNestCore
 
-#if DEBUG
+#if DEBUG && COPYFROST_CODE_TOOLS
 struct TransformMethodPicker: View {
     @Binding var code: Bool
 
@@ -27,12 +27,14 @@ struct TransformEditor: View {
     @State private var issueHeight: CGFloat = 0
     @State private var guidanceHeight: CGFloat = 14
     @State private var sourceUndo = UndoManager()
+    private let windowHeight: CGFloat
     private let onPinNewTransform: ((TransformID) -> Void)?
 
-    init(config: Binding<TransformConfig>, initial: TransformDraft,
+    init(config: Binding<TransformConfig>, initial: TransformDraft, windowHeight: CGFloat = .infinity,
          onPinNewTransform: ((TransformID) -> Void)? = nil) {
         _config = config
         _session = State(initialValue: TransformEditorSession(initial, in: config.wrappedValue))
+        self.windowHeight = windowHeight
         self.onPinNewTransform = onPinNewTransform
     }
 
@@ -57,7 +59,7 @@ struct TransformEditor: View {
     private func run() { session.beginTest(in: config) }
 
     private var code: Bool {
-        #if DEBUG
+        #if DEBUG && COPYFROST_CODE_TOOLS
         draft.mode == .code
         #else
         false
@@ -70,13 +72,14 @@ struct TransformEditor: View {
     }
 
     /// Keep the whole document above the fixed actions whenever it fits.
-    /// On smaller screens the body scrolls and the footer stays reachable.
-    static func sheetHeight(code: Bool, document: CGFloat, issue: CGFloat, available: CGFloat) -> CGFloat {
+    /// On smaller screens and windows the body scrolls and the footer stays reachable.
+    static func sheetHeight(code: Bool, document: CGFloat, issue: CGFloat, available: CGFloat,
+                            window: CGFloat = .infinity) -> CGFloat {
         let minimum: CGFloat = code ? 580 : 490
         // Insets, title, divider, actions and three vertical gaps.
         let chrome: CGFloat = 32 + 28 + 1 + 28 + 30
         let full = ceil(document) + chrome + (issue > 0 ? ceil(issue) + 10 : 0)
-        return min(max(minimum, full), max(320, available - 92))
+        return min(max(minimum, full), max(320, min(available - 92, window)))
     }
 
     var body: some View {
@@ -98,7 +101,8 @@ struct TransformEditor: View {
         let token = session.runID
         let height = Self.sheetHeight(code: code, document: documentHeight + guidanceHeight + 10,
                                       issue: issue == nil ? 0 : issueHeight,
-                                      available: NSScreen.main?.visibleFrame.height ?? 740)
+                                      available: NSScreen.main?.visibleFrame.height ?? 740,
+                                      window: windowHeight)
         return VStack(alignment: .leading, spacing: 10) {
             header
             Divider()
@@ -159,10 +163,15 @@ struct TransformEditor: View {
     private var header: some View {
         HStack(spacing: 10) {
             TransformTile(symbol: code ? "chevron.left.forwardslash.chevron.right" : "wand.and.stars", size: 28)
+            #if COPYFROST_NEW_TRANSFORM
             Text(session.editing ? "Edit transform" : "New transform")
                 .font(.system(size: 16, weight: .bold)).accessibilityAddTraits(.isHeader)
+            #else
+            Text("Edit transform")
+                .font(.system(size: 16, weight: .bold)).accessibilityAddTraits(.isHeader)
+            #endif
             Spacer()
-            #if DEBUG
+            #if DEBUG && COPYFROST_CODE_TOOLS
             TransformMethodPicker(code: Binding(get: { code }, set: { session.switchMode($0 ? .code : .steps) }))
             SettingsBadge(text: "Debug", color: .orange)
                 .accessibilityLabel("Code is available in Debug builds only")
@@ -214,7 +223,7 @@ struct TransformEditor: View {
         VStack(alignment: .leading, spacing: 4) {
             HStack(spacing: 8) {
                 Text(code ? "Code" : "Text recipe")
-                #if DEBUG
+                #if DEBUG && COPYFROST_CODE_TOOLS
                 if code {
                     Text("Starlark subset").font(.system(size: 11)).foregroundStyle(.secondary)
                 }
@@ -240,6 +249,13 @@ struct TransformEditor: View {
         }
     }
 
+    private var limitsTitle: String {
+        #if DEBUG && COPYFROST_CODE_TOOLS
+        if code { return "Code, regular expressions and limits" }
+        #endif
+        return "Allowed steps and limits"
+    }
+
     private var help: some View {
         VStack(alignment: .leading, spacing: 8) {
             Button { showGuide.toggle() } label: {
@@ -247,7 +263,7 @@ struct TransformEditor: View {
                     Image(systemName: showGuide ? "chevron.down" : "chevron.right")
                         .font(.system(size: 10, weight: .semibold))
                         .frame(width: 12).accessibilityHidden(true)
-                    Text(code ? "Code, regular expressions and limits" : "Allowed steps and limits")
+                    Text(limitsTitle)
                         .fontWeight(.medium)
                     Spacer(minLength: 0)
                 }
@@ -260,7 +276,7 @@ struct TransformEditor: View {
             .accessibilityIdentifier("transform.editor.limits")
             if showGuide {
                 VStack(alignment: .leading, spacing: 6) {
-                    #if DEBUG
+                    #if DEBUG && COPYFROST_CODE_TOOLS
                     if code {
                         Text("Write one `def transform(text):` function. Use local variables, lists, integer arithmetic, comparisons, `if`, `elif`, `else` and bounded `for` loops. Return a single string.")
                         Text("Use `len`, `str`, `range`, `color(\"RGB\", text)`, `.strip()`, `.upper()`, `.lower()`, `.split()` with a separator, `.splitlines()`, `.join()`, `.replace()`, `.startswith()`, `.endswith()` and `.append()`.")
@@ -296,14 +312,13 @@ struct TransformEditor: View {
     }
 
     private var sample: some View {
-        HStack(alignment: .top, spacing: 10) {
+        VStack(alignment: .leading, spacing: 10) {
             VStack(alignment: .leading, spacing: 5) {
                 Text("Sample input")
                 RecipeTextView(text: field(\.sample), label: "Sample input",
                                identifier: "transform.editor.sample", onRun: run)
-                    .frame(height: 77).transformSurface(.field, radius: 7)
+                    .frame(height: 86).transformSurface(.field, radius: 7)
             }
-            .frame(maxWidth: .infinity)
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
                     Text("Result")
@@ -326,10 +341,9 @@ struct TransformEditor: View {
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 10).padding(.vertical, 8)
                 }
-                .frame(height: 77).transformSurface(.field, radius: 7)
+                .frame(height: 86).transformSurface(.field, radius: 7)
                 .accessibilityIdentifier("transform.editor.output")
             }
-            .frame(maxWidth: .infinity)
         }
     }
 

@@ -56,6 +56,7 @@ final class LayoutHistoryTests: XCTestCase {
             model.selectedID = item.id
             let panel = HistoryPanelView(viewModel: model)
             let common: [InlineRowAction] = [.moveToSecure, .paste, .pin(pinned: false), .delete]
+                + (pane ? [] : [.more])
             XCTAssertEqual(panel.historyRow(item).visibleActions, common)
             settings.historyRowButtons[.edit] = true
             settings.historyRowButtons[.transform] = true
@@ -64,6 +65,107 @@ final class LayoutHistoryTests: XCTestCase {
             model.isMaskedForRecording = true
             XCTAssertFalse(panel.historyRow(item).visibleActions.contains(.transform))
             XCTAssertFalse(panel.historyRow(item).visibleActions.contains(.edit))
+        }
+    }
+
+    func testListLayoutAlwaysEndsTheChosenUnmaskedRowWithMore() throws {
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+        var settings = AppSettings.default
+        settings.previewPaneEnabled = false
+        settings.inlineActions = false
+        for button in RowButton.allCases { settings.historyRowButtons[button] = false }
+        let model = HistoryPanelViewModel(query: HistoryQuery(dbQueue: store.dbQueue, crypto: crypto),
+                                          settings: settings)
+        let panel = HistoryPanelView(viewModel: model)
+        let item = row()
+        XCTAssertTrue(panel.historyRow(item).visibleActions.isEmpty)
+        model.selectedID = item.id
+        XCTAssertEqual(panel.historyRow(item).visibleActions, [.more])
+
+        // A covered row gains no button it did not have.
+        let secret = row(protected: true)
+        model.selectedID = secret.id
+        XCTAssertFalse(panel.historyRow(secret).visibleActions.contains(.more))
+        model.selectedID = item.id
+        model.isMaskedForRecording = true
+        XCTAssertFalse(panel.historyRow(item).visibleActions.contains(.more))
+    }
+
+    func testRowsFollowTheDensityAndKeepCodeToOneLine() {
+        func lines(_ type: PrimaryType, _ density: RowDensity, menu: Bool = false) -> Int {
+            let item = HistoryRow(id: UUID(), primaryType: type, sourceBundleID: nil, sourceAppName: nil,
+                                  capturedAt: Date(), expiresAt: nil, pinned: false, redacted: false,
+                                  byteSize: 4, preview: "Synthetic", labels: [])
+            return HistoryRowView(row: item, isSelected: false, isMasked: false, density: density,
+                                  isMenu: menu).captionLines
+        }
+        XCTAssertEqual(lines(.text, .comfortable), 2)
+        XCTAssertEqual(lines(.link, .comfortable), 2)
+        XCTAssertEqual(lines(.code, .comfortable), 1)
+        XCTAssertEqual(lines(.data, .comfortable), 1)
+        XCTAssertEqual(lines(.code, .rich), 1)
+        XCTAssertEqual(lines(.data, .rich), 1)
+        XCTAssertEqual(lines(.text, .rich), 3)
+        XCTAssertEqual(lines(.text, .compact), 1)
+        XCTAssertEqual(lines(.text, .comfortable, menu: true), 1)
+    }
+
+    func testOnlyOpenColorRowsShowTheCopiedColor() {
+        func color(_ preview: String, protected: Bool = false, masked: Bool = false) -> Color? {
+            let item = HistoryRow(id: UUID(), primaryType: .color, sourceBundleID: nil, sourceAppName: nil,
+                                  capturedAt: Date(), expiresAt: nil, pinned: false, redacted: protected,
+                                  byteSize: 7, preview: preview, labels: [])
+            return HistoryRowView(row: item, isSelected: false, isMasked: masked).swatch
+        }
+        XCTAssertEqual(color("#0A84FF"), PreviewText.swatch("#0A84FF"))
+        XCTAssertNotNil(color("#0A84FF"))
+        XCTAssertNil(color("#0A84FF", protected: true))
+        XCTAssertNil(color("#0A84FF", masked: true))
+        XCTAssertNil(color("not a color"))
+    }
+
+    func testSearchMarksUnderlineWithoutChangingTheWeight() {
+        let marked = [HistoryMatch.styled("Rate limiter", needle: "rate"),
+                      PreviewText.styled("Rate limiter", syntax: nil, search: "rate")]
+        for result in marked {
+            let runs = result.runs.filter { run in
+                let fill: Color? = run.backgroundColor
+                return fill != nil
+            }
+            XCTAssertEqual(runs.map { String(result.characters[$0.range]) }, ["Rate"])
+            for run in runs {
+                let underline: Text.LineStyle? = run.underlineStyle
+                XCTAssertNotNil(underline)
+                XCTAssertNil(run.inlinePresentationIntent)
+            }
+        }
+    }
+
+    func testOnlyOpenLinkRowsGetLinkStyleAndSearchKeepsIt() {
+        func link(_ type: PrimaryType, protected: Bool = false) -> HistoryRow {
+            HistoryRow(id: UUID(), primaryType: type, sourceBundleID: nil, sourceAppName: nil,
+                       capturedAt: Date(), expiresAt: nil, pinned: false, redacted: protected,
+                       byteSize: 4, preview: "https://example.org/review/42", labels: [])
+        }
+        XCTAssertTrue(ClipCaption.showsLink(link(.link), masked: false))
+        XCTAssertFalse(ClipCaption.showsLink(link(.link), masked: true))
+        XCTAssertFalse(ClipCaption.showsLink(link(.link, protected: true), masked: false))
+        XCTAssertFalse(ClipCaption.showsLink(link(.text), masked: false))
+
+        let ink = Color(.sRGB, red: 7/255, green: 104/255, blue: 206/255)
+        for needle in ["", "review"] {
+            let result = HistoryMatch.styled("https://example.org/review/42", needle: needle, link: ink)
+            XCTAssertTrue(result.runs.allSatisfy { run in
+                let color: Color? = run.foregroundColor
+                let underline: Text.LineStyle? = run.underlineStyle
+                return color == ink && underline != nil
+            }, needle)
+            let marked = result.runs.filter { run in
+                let background: Color? = run.backgroundColor
+                return background != nil
+            }.map { String(result[$0.range].characters) }
+            XCTAssertEqual(marked, needle.isEmpty ? [] : ["review"])
         }
     }
 
@@ -131,7 +233,8 @@ final class LayoutHistoryTests: XCTestCase {
         XCTAssertFalse(shown.permits(nil, at: now))
         XCTAssertFalse(MenuBarPopoverModel(recentClips: [row(id: item.id)]).permits(target, at: now))
         XCTAssertFalse(MenuBarPopoverModel(recentClips: [item], isLocked: true).permits(target, at: now))
-        XCTAssertFalse(MenuBarPopoverModel(recentClips: [item], captureEnabled: false).permits(target, at: now))
+        XCTAssertTrue(MenuBarPopoverModel(recentClips: [item], paused: true).permits(target, at: now))
+        XCTAssertTrue(MenuBarPopoverModel(recentClips: [item], awaitingSetup: true).permits(target, at: now))
         var masked = MenuBarPopoverModel(recentClips: [item], isMaskedForRecording: true,
                                          selectedClipID: item.id, revealedClipID: item.id)
         XCTAssertFalse(masked.permits(target, at: now))
@@ -268,7 +371,7 @@ final class LayoutHistoryTests: XCTestCase {
                 let foreground: Color? = hit.foregroundColor
                 XCTAssertNil(foreground)
                 XCTAssertNil(hit.inlinePresentationIntent)
-                XCTAssertEqual(hit.backgroundColor, Color(.sRGB, red: 248/255, green: 191/255, blue: 49/255, opacity: 89/255))
+                XCTAssertEqual(hit.backgroundColor, Color(.sRGB, red: 246/255, green: 191/255, blue: 70/255, opacity: 0.28))
             }
             XCTAssertEqual(HistoryMatch.styled(text, needle: ""), AttributedString(text))
         }

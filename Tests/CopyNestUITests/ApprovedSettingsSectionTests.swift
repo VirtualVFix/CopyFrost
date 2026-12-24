@@ -11,11 +11,14 @@ final class ApprovedSettingsSectionTests: XCTestCase {
         let names = SettingsSection.allCases.map(\.title)
         XCTAssertFalse(names.contains("Sync"))
         XCTAssertTrue(names.contains("Transforms"))
-        #if !DEBUG
-        XCTAssertEqual(names, ["General", "View", "Capture", "Security", "Activity sets", "Filters",
-                               "Transforms", "Keyboard", "Permissions", "Logs"])
+        var expected = ["General", "View", "Activity sets", "Filters", "Transforms", "Capture",
+                        "Clean Up History", "Security", "Keyboard", "Permissions"]
+        #if DEBUG && COPYFROST_TELEMETRY
+        expected.append("Telemetry")
+        #else
         XCTAssertNil(SettingsSection(rawValue: "telemetry"))
         #endif
+        XCTAssertEqual(names, expected + ["Logs"])
     }
 }
 #endif

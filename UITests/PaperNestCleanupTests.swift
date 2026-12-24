@@ -31,11 +31,12 @@ final class PaperNestCleanupTests: XCTestCase {
         XCTAssertTrue(window.waitForExistence(timeout: 10))
         XCTAssertEqual(window.title, "Clean Up History")
         try expect("25 items in History", in: window)
-        try expect("21 items matched", in: window)
+        try expect("23 items matched", in: window)
         try expect("21 selected", in: window)
         XCTAssertTrue(record("Revision notes", in: window).waitForExistence(timeout: 5))
         XCTAssertFalse(record("Studio brief", in: window).exists)
         XCTAssertFalse(record("Personal item", in: window).exists)
+        XCTAssertFalse(try checked(rowCheckBox("Protected item", in: window)))
         try assertRedacted(window)
         return app
     }
@@ -44,7 +45,7 @@ final class PaperNestCleanupTests: XCTestCase {
         guard ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" else { return }
         guard Guest.isEnabled, window.exists, window.identifier.hasPrefix("fixture.cleanup"),
               window.title == "Clean Up History", CGDisplayBounds(CGMainDisplayID()).contains(window.frame),
-              window.frame.width >= 790, window.frame.height >= 540 else {
+              window.frame.width >= 680, window.frame.height >= 460 else {
             throw Failure.unexpectedState
         }
         try assertRedacted(window)
@@ -118,11 +119,11 @@ final class PaperNestCleanupTests: XCTestCase {
         for theme in ["light", "dark"] {
             let app = try launch(theme)
             let window = app.windows["fixture.cleanup"]
-            // macOS exposes the picker label as a separate static text. The
-            // period picker is always first, with its current choice as value.
+            // The period menu fills its row and names itself. It is always first, with its
+            // current choice as value.
             let period = window.popUpButtons.firstMatch
             XCTAssertTrue(period.waitForExistence(timeout: 4) && period.isHittable)
-            XCTAssertTrue(window.staticTexts["Time period"].exists)
+            XCTAssertEqual(period.label, "Time period")
             XCTAssertEqual(period.value as? String, "All time")
             period.click()
             let older = app.menuItems["Older than"]
@@ -144,7 +145,7 @@ final class PaperNestCleanupTests: XCTestCase {
             let range = app.menuItems["Date range"]
             XCTAssertTrue(range.waitForExistence(timeout: 4))
             range.click()
-            try expect("11 items matched", in: window)
+            try expect("13 items matched", in: window)
             XCTAssertEqual(period.value as? String, "Date range")
             XCTAssertFalse(window.staticTexts["Age"].exists)
             XCTAssertTrue(window.staticTexts["From"].exists && window.staticTexts["Through"].exists)
@@ -160,13 +161,12 @@ final class PaperNestCleanupTests: XCTestCase {
             XCTAssertFalse(record("Review final captions", in: window).exists)
             XCTAssertTrue(window.buttons["cleanup.review"].isEnabled)
             try capture("range", window: window, theme: theme)
-            let reset = try control("Reset", in: window)
+            let reset = try control("cleanup.reset", in: window)
             XCTAssertTrue(reset.isHittable && reset.isEnabled)
             reset.click()
-            try expect("21 items matched", in: window)
+            try expect("23 items matched", in: window)
             try expect("21 selected", in: window)
             XCTAssertFalse(try checked(control("cleanup.pinned", in: window)))
-            XCTAssertFalse(try checked(control("cleanup.protected", in: window)))
             try assertRedacted(window)
             app.terminate()
             XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
@@ -183,21 +183,24 @@ final class PaperNestCleanupTests: XCTestCase {
         let app = try launch(theme)
         let window = app.windows["fixture.cleanup"]
         try capture("initial", window: window, theme: theme)
-        try enter("Note*", field: "cleanup.app", in: window)
+        try enter("Note*", field: "cleanup.search", in: window)
         try expect("4 items matched", in: window)
-        try enter("*review*", field: "cleanup.text", in: window)
+        let search = try control("cleanup.search", in: window)
+        // The test host has no Edit menu, so Command-A does nothing here.
+        search.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 5) + "*review*")
         try expect("3 items matched", in: window)
         try expect("3 selected", in: window)
         XCTAssertFalse(record("Revision notes", in: window).exists)
         XCTAssertTrue(record("Review Chapter 2", in: window).exists)
         XCTAssertTrue(record("Review final captions", in: window).exists)
 
-        let matches = try control("cleanup.matches", in: window)
-        XCTAssertTrue(try checked(matches))
-        matches.click()
+        let all = try control("cleanup.selectAll", in: window), none = try control("cleanup.deselectAll", in: window)
+        XCTAssertFalse(all.isEnabled)
+        none.click()
         try expect("No items selected", in: window)
+        XCTAssertFalse(none.isEnabled)
         XCTAssertFalse(try control("cleanup.review", in: window).isEnabled)
-        matches.click()
+        all.click()
         try expect("3 selected", in: window)
         let draft = try rowCheckBox("Review the draft", in: window)
         XCTAssertTrue(try checked(draft))
@@ -207,11 +210,10 @@ final class PaperNestCleanupTests: XCTestCase {
         try capture("matched", window: window, theme: theme)
         try control("cleanup.review", in: window).click()
         try expect("2 items of 25", in: window)
-        try expect("Automatic wildcards · all fields", in: window)
-        try expect("Note*", in: window)
+        try expect("Delete 2 items?", in: window)
+        try expect("Wildcard in any field", in: window)
         try expect("*review*", in: window)
-        XCTAssertFalse(record("Review the draft", in: window).exists)
-        XCTAssertFalse(window.checkBoxes["cleanup.confirmProtected"].exists)
+        XCTAssertFalse(window.buttons["cleanup.reviewProtected"].exists)
         XCTAssertTrue(try control("cleanup.delete", in: window).isEnabled)
         try capture("confirm", window: window, theme: theme)
         try control("cleanup.cancelReview", in: window).click()
@@ -219,7 +221,7 @@ final class PaperNestCleanupTests: XCTestCase {
         try expect("3 items matched", in: window)
         try expect("2 selected", in: window)
         XCTAssertFalse(try checked(rowCheckBox("Review the draft", in: window)))
-        XCTAssertEqual(try control("cleanup.text", in: window).value as? String, "*review*")
+        XCTAssertEqual(try control("cleanup.search", in: window).value as? String, "*review*")
         try control("cleanup.review", in: window).click()
         try expect("2 items of 25", in: window)
         let delete = try control("cleanup.delete", in: window)
@@ -231,11 +233,15 @@ final class PaperNestCleanupTests: XCTestCase {
         XCTAssertTrue(verified.waitForExistence(timeout: 8))
         try expect("2 items removed", in: verified)
         try expect("23 items left in History. No original files were deleted.", in: verified)
+        try expect("New copies are saved automatically.", in: verified)
         XCTAssertFalse(verified.buttons["cleanup.delete"].exists)
         try capture("done", window: verified, theme: theme)
-        verified.buttons["Done"].click()
-        XCTAssertTrue(app.windows.firstMatch.waitForNonExistence(timeout: 5))
-        XCTAssertNotEqual(app.state, .notRunning)
+        try control("cleanup.done", in: verified).click()
+        XCTAssertTrue(verified.buttons["cleanup.done"].waitForNonExistence(timeout: 5))
+        try expect("23 items in History", in: verified)
+        try expect("1 item matched", in: verified)
+        try expect("0 selected", in: verified)
+        XCTAssertEqual(try control("cleanup.search", in: verified).value as? String, "*review*")
     }
 
     func testSelectAllRedactsProtectedItemsAndCancelPreservesHistory() throws {
@@ -247,44 +253,98 @@ final class PaperNestCleanupTests: XCTestCase {
     private func protectedSelection(_ theme: String) throws {
         let app = try launch(theme)
         let window = app.windows["fixture.cleanup"]
-        try control("cleanup.all", in: window).click()
+        try control("cleanup.pinned", in: window).click()
         try expect("25 items matched", in: window)
-        try expect("25 selected", in: window)
+        try expect("23 selected", in: window)
         XCTAssertTrue(record("Studio brief", in: window).waitForExistence(timeout: 5))
-        XCTAssertTrue(record("Personal item", in: window).waitForExistence(timeout: 5))
-        let secret = NSPredicate(format: "(label BEGINSWITH 'Secret' AND NOT (label BEGINSWITH 'Secrets')) OR title == 'Secret'")
-        XCTAssertTrue(window.descendants(matching: .any).matching(secret).firstMatch.waitForExistence(timeout: 5))
+        try control("cleanup.selectAll", in: window).click()
+        try expect("25 selected", in: window)
+        let named = NSPredicate(format: "label BEGINSWITH 'Personal item' OR (label BEGINSWITH 'Secret' AND NOT (label BEGINSWITH 'Secrets'))")
+        XCTAssertFalse(window.descendants(matching: .any).matching(named).firstMatch.exists)
         try assertRedacted(window)
 
         try control("cleanup.review", in: window).click()
         try expect("25 items of 25", in: window)
         try expect("2 pinned · 2 protected · 0 proxies", in: window)
-        let delete = try control("cleanup.delete", in: window)
-        let confirm = try control("cleanup.confirmProtected", in: window)
-        XCTAssertFalse(try checked(confirm))
-        XCTAssertFalse(delete.isEnabled)
+        XCTAssertFalse(window.buttons["cleanup.delete"].exists)
         try capture("all", window: window, theme: theme)
-        confirm.click()
-        XCTAssertTrue(delete.isEnabled)
+        try control("cleanup.reviewProtected", in: window).click()
+        try expect("Delete protected records?", in: window)
         try assertRedacted(window)
-        try control("cleanup.cancelReview", in: window).click()
-        try expect("25 selected", in: window)
-        try control("cleanup.review", in: window).click()
-        XCTAssertFalse(try control("cleanup.delete", in: window).isEnabled)
-        XCTAssertFalse(try checked(control("cleanup.confirmProtected", in: window)))
-        try control("cleanup.cancelReview", in: window).click()
+        try capture("protected", window: window, theme: theme)
+        // The fixture refuses the authentication that protected records need.
+        try control("cleanup.delete", in: window).click()
+        try expect("Deletion wasn’t authorized. Nothing was removed.", in: window)
+        XCTAssertFalse(window.buttons["cleanup.delete"].exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(window.buttons["cleanup.cancelReview"].waitForNonExistence(timeout: 5))
         try expect("25 selected", in: window)
 
-        try enter("Hidden*", field: "cleanup.app", in: window)
+        try enter("Hidden*", field: "cleanup.search", in: window)
         try expect("No matching items", in: window)
         XCTAssertFalse(try control("cleanup.review", in: window).isEnabled)
         try capture("empty", window: window, theme: theme)
-        window.buttons["Reset filters"].click()
-        try expect("21 items matched", in: window)
+        try control("cleanup.emptyReset", in: window).click()
+        try expect("23 items matched", in: window)
         try expect("25 items in History", in: window)
-        window.buttons["Cancel"].click()
-        XCTAssertTrue(app.windows.firstMatch.waitForNonExistence(timeout: 5))
-        XCTAssertNotEqual(app.state, .notRunning)
+
+        // The unpinned action has its own scope and leaves the filters alone.
+        try control("cleanup.unpinned", in: window).click()
+        try expect("Remove 23 unpinned items?", in: window)
+        try control("cleanup.cancelReview", in: window).click()
+        XCTAssertTrue(window.buttons["cleanup.cancelReview"].waitForNonExistence(timeout: 5))
+        try expect("21 selected", in: window)
+        try expect("25 items in History", in: window)
+    }
+
+    private func pane(_ appearance: String, _ flags: [String]) throws -> (XCUIApplication, XCUIElement) {
+        continueAfterFailure = false
+        guard Guest.isEnabled else { throw Failure.unauthorized }
+        let app = XCUIApplication(bundleIdentifier: Guest.hostID)
+        guard app.state == .notRunning else { throw Failure.alreadyRunning }
+        app.launchEnvironment[Guest.variable] = Guest.name
+        app.launchArguments = Guest.fixtureArguments("settings-cleanup", appearance) + flags
+        app.launch()
+        addTeardownBlock { @MainActor in
+            if app.state != .notRunning { app.terminate() }
+        }
+        let window = app.windows.firstMatch
+        XCTAssertTrue(window.waitForExistence(timeout: 10))
+        return (app, window)
+    }
+
+    func testMinimumWindowKeepsEveryPartReachable() throws {
+        let (app, window) = try pane("light", ["--fixture-small-settings"])
+        try expect("23 items matched", in: window)
+        XCTAssertEqual(window.frame.width, 680, accuracy: 3)
+        for id in ["cleanup.review", "cleanup.period", "cleanup.selectAll", "cleanup.unpinned"] {
+            let item = try control(id, in: window)
+            XCTAssertTrue(window.frame.contains(item.frame), id)
+            XCTAssertTrue(item.isHittable, id)
+        }
+        XCTAssertTrue(try rowCheckBox("Revision notes", in: window).isHittable)
+        let search = try control("cleanup.search", in: window)
+        let filters = try control("cleanup.filters", in: window)
+        for _ in 0..<8 where !filters.frame.contains(search.frame) { filters.scroll(byDeltaX: 0, deltaY: -120) }
+        XCTAssertTrue(search.isHittable)
+        // Only the filters scrolled.
+        XCTAssertTrue(try control("cleanup.review", in: window).isHittable)
+        XCTAssertTrue(try control("cleanup.unpinned", in: window).isHittable)
+        app.terminate()
+    }
+
+    func testBlockedPaneShowsNoCountsOrRecords() throws {
+        for flag in ["--fixture-locked", "--fixture-mask"] {
+            let (app, window) = try pane("dark", [flag])
+            try expect("Unlock and turn off masking to review records.", in: window)
+            for id in ["cleanup.review", "cleanup.total", "cleanup.records", "cleanup.unpinned", "cleanup.search", "cleanup.unlock"] {
+                XCTAssertFalse(window.descendants(matching: .any)[id].exists, id)
+            }
+            XCTAssertFalse(record("Revision notes", in: window).exists)
+            try assertRedacted(window)
+            app.terminate()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
+        }
     }
 }
 #endif

@@ -2,9 +2,29 @@
 
 Run the Swift package suite, native UI tests, design screenshots and upgrade checks on `copynest-mac-test`. Its UI test host has a separate app identity and an in-memory store. A normal UI pass needs just this VM. The launcher always uses headless mode and retains a logged-in desktop inside the guest.
 
+## Normal runs
+
+Use `scripts/guest_check.py` for builds and tests. It queues for the single VM by itself.
+
+| Command | Use |
+|---|---|
+| `unit --tree DIR --filter REGEX` | Fast package check |
+| `build --tree DIR` | Build only |
+| `ui --tree DIR --only Class[/test]` | Selected native tests |
+| `full --tree DIR` | Full check, once per batch |
+| `flags --tree DIR --system swiftpm\|xcode --case NAME` | One feature flag combination built from an empty folder. `scripts/check-build-flags.py` lists the cases and checks what the product contains |
+| `status` | Current state |
+
+The manual start, staging and verification steps below describe what a run must satisfy. Follow them for work the tool does not cover: first launch in a clean profile, interactive checks, screenshots and diagnosis.
+
+`scripts/copynest-vm` and the commands below call `~/.codex/skills/macos-sandbox/scripts/vm`. Despite the path, Claude sessions use it too. Keep it: it holds the VM slot lock shared with another project.
+
+### When movie tests time out
+After a long uptime the guest's virtual video device can stop answering. Every program that opens a movie then waits 15 seconds, and `CN83MediaActionTests.testChosenMovieTimeProducesOneDecodablePNGAtDisplaySize` fails with "unavailable" after about 30 seconds. Check it with Apple's `avconvert` on any system movie: a `sample` of it stands in `VTParavirtualizationIsRunningInGuest`. Stop the guest, start it again and repeat the test. Don't raise the deadline in the app.
+
 ## Recreate the optional UI guest only for first launch
 
-The disposable `copynest-mac-ui` clone was removed on 20 December 2026 after the test evidence was saved. Leave it absent between jobs. Recreate it only when a test needs the **real app** in a clean macOS profile, for example to verify first-launch consent without disturbing the primary guest’s existing history and Keychain. An empty test folder or another build of the app does not reset a user profile.
+The disposable `copynest-mac-ui` clone was removed on 20 December 2026 after the test evidence was saved. Leave it absent between jobs. Recreate it only when a test needs the **real app** in a clean macOS profile, for example to verify first launch and setup without disturbing the primary guest’s existing history and Keychain. An empty test folder or another build of the app does not reset a user profile.
 
 If an unsigned build asks for a password to read an old vault, preserve the vault and verify the recovery path. Never enter a password or automatically trust a rebuilt binary. A new clone can exercise first launch. It cannot prove a signed upgrade preserves access to the existing vault.
 
@@ -112,7 +132,7 @@ exe="$G/dd/Build/Products/Release/CopyFrost.app/Contents/MacOS/CopyFrost"
 lipo "$exe" -verify_arch arm64 x86_64
 ```
 
-Run the [native fixture](copynest-tests.md) in the same isolated guest when practical. A passing fixture checks the production views against synthetic data. Launch the shipping app separately for consent, Keychain and clipboard acceptance. Inspect Release symbols for private APIs, effective bundle resources and debug-only flags. Keep unsigned builds distinct from signed sandbox and hardware results.
+Run the [native fixture](copynest-tests.md) in the same isolated guest when practical. A passing fixture checks the production views against synthetic data. Launch the shipping app separately for capture start, Keychain and clipboard acceptance. Inspect Release symbols for private APIs, effective bundle resources and debug-only flags. Keep unsigned builds distinct from signed sandbox and hardware results.
 
 ## Native checks
 

@@ -23,19 +23,31 @@ Use the repository root for these commands. The first one checks both archived a
 
 ```sh
 python3 -I -B docs/ui/verify-comparison.py
-python3 -I -B docs/ui/verify-comparison.py --native-evidence reports/2026-12-23-copyfrost
+python3 -I -B docs/ui/verify-comparison.py --native-evidence reports/2026-12-23-copyfrost-corrections
 python3 -I -B docs/ui/build-copyfrost.py --boards --check
 python3 -I -B docs/ui/build-copyfrost.py --check
 python3 -I -B docs/ui/build-copyfrost.py --gallery --check
 ```
 
-Omit `--check` to rebuild those pages in the same order. By default the board builder retains the verified indexes embedded in the current HTML. To restore the exact indexes from local evidence, add `--indexes reports/2026-12-23-copyfrost/indexes` to `--boards`. The optional command below checks all new display copies against the original PNGs. Use `cwebp` 1.6.0 with libsharpyuv 0.4.2. Add `--write` only when intentionally restoring the verified packs.
+Omit `--check` to rebuild those pages in the same order. By default the board builder retains the verified indexes embedded in the current HTML. To restore the exact indexes from local evidence, add `--indexes reports/2026-12-23-copyfrost-corrections/indexes` to `--boards`. The optional command below checks all new display copies against the original PNGs. Use `cwebp` 1.6.0 with libsharpyuv 0.4.2. Add `--write` only when intentionally restoring the verified packs.
 
 ```sh
-python3 -I -B docs/ui/frost/repack.py reports/2026-12-23-copyfrost
+python3 -I -B docs/ui/frost/repack.py reports/2026-12-23-copyfrost-corrections
 ```
 
 For new screenshots, use a separate worktree. `python3 -I -B docs/ui/build-copyfrost.py --capture-source` emits the working prototype without its screenshot atlas. The final generator checks that this interaction model matches the capture source. The photo pass adds the same verified WebP bytes that the boards use. Do not deliver a capture-source page as the final prototype.
+
+## Desktop test receipts
+
+A long Xcode run can time out while macOS synthesizes a click. For a busy test machine, use shorter groups on the same frozen build. Before running, list the registered methods with `scripts/native_ui_result.py --list-extended` and `--list-paper` in the guest. Partition by class or workflow. Pass each selection to Xcode with parallel testing disabled. Keep the 45 System repetitions separate.
+
+Retain the original Xcode summaries, test trees and action logs privately. The comparison checker reads the sanitized case lists and their checksums. Every accepted group must use the same test host, executable, source manifest and appearance policy. The groups must cover every required test exactly once with zero failures, skips or expected failures. For a failed group, preserve the attempt, investigate the cause and rerun the complete group. Bind each image to the successful run that produced it.
+
+The registered lists currently contain 97 extended and 129 design tests. Verify the combined test nodes with `native_ui_result.passed` for each complete suite. Run `python3 -I -B docs/ui/frost/test_selection.py` on the test Mac to exercise the receipt checker. Its six cases check missing tests, swapped evidence, overlapping methods, incorrect builds and incomplete repeats.
+
+The comparison checks the same Basic selection in Activity sets, Filters and Pinned. Its other board preserves the Media, AI and Video demonstrations. The Transform tests visit Pinned, Recipes & examples, Terminal & color, App rules and Built-ins, then return to Pinned. Check the tab position and confirm each pane offers one New transform action. Open the editor and cancel an unsaved draft before checking the next pane.
+
+For each screenshot of Settings, retain the document height, viewport height, offset and maximum scroll position in backing pixels. A short timeline has zero scroll range. A long timeline needs coverage from its first row through its last. The regular 908 × 644 settings window leaves at least 15 points above and 18 points below the form. History & editor must show both its heading and the Restore default shortcuts button at the initial position. Compare the selected layout and the visibility of the Appearance controls before scrolling in View options.
 
 ## New evidence
 

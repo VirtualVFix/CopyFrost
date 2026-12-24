@@ -1036,7 +1036,7 @@ final class ClipStoreInsertOrBumpTests: ClipStoreTestCase {
         }
     }
 
-    #if DEBUG
+    #if DEBUG && COPYFROST_TELEMETRY
     func testReportingExcludesRedactedPersonalAndPreviouslyProtectedTwins() async throws {
         let now = Date()
         for kind in [PrimaryType.credential, .personalInfo, .text, .code] {

@@ -12,7 +12,7 @@ Try [Settings with Paws](compare.html#compare/dark-cf-general-paws), [setup with
 
 Dark opens with the original Swift palette. Light uses the shared light colors. System follows the desktop and offers Light and Dark previews without changing macOS. [App colors](design-compare.html#diff/dark/colors/layout-side) shows the same example under System and a fixed appearance. The two light palettes agree. The selected setting can differ between otherwise identical views.
 
-Use the arrows to browse, **T** to cycle appearances, **M** for the map, **S** for the slider and **?** for shortcuts. An address retains the selection, appearance, position and mode. Select a picture to enlarge it. In [General](compare.html#compare/dark-settings-general-before) the four positions show the entire Settings page. The two sides move together.
+Use the arrows to browse, **T** to cycle appearances, **M** for the map, **S** for the slider and **?** for shortcuts. An address retains the selection, appearance, position and mode. Select a picture to enlarge it. In [General](compare.html#compare/dark-settings-general-before) the four positions show the four separate panes. The two sides move together.
 
 ## What is covered
 
@@ -25,7 +25,9 @@ Use the arrows to browse, **T** to cycle appearances, **M** for the map, **S** f
 | Setup | Seven steps in eight prototype languages. New labels use English. |
 | Desktop | 186 matched views with 208 positions per appearance. The four appearance combinations use 832 native images. |
 
-The desktop comparison starts with **Matched views**. The map separates 157 captured screens, eight scrolling views, five Debug examples and 16 labeled **Sample differs**. The latter cover the same task with a different window size, system popover frame, sample name, metadata, date or count. The note under each pair identifies the difference. All 28 new focused examples have their own native counterparts.
+See [Settings and History corrections](copyfrost-corrections.md) for a guide to all 27 Settings panes.
+
+The desktop comparison starts with **Matched views**. The map separates 164 captured screens, one scrolling view, five Debug examples and 16 labeled **Sample differs**. The latter cover the same task with a different window size, system popover frame, sample name, metadata, date or count. The note under each pair identifies the difference. All 28 new focused examples have their own native counterparts.
 
 Use **All states** or the map to inspect 118 **Design only** entries. These identify the missing counterpart or the difference in state. A link to a related example is provided where useful. Screens can have different dimensions. A missing capture does not establish whether an operation works.
 

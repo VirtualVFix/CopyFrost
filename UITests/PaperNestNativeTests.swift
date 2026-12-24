@@ -7,11 +7,58 @@ import XCTest
 
 @MainActor
 extension XCUIApplication {
+    private func settingsPartButton(_ part: String, file: StaticString, line: UInt) -> XCUIElement {
+        let button = buttons.matching(identifier: "settings.part." + part).element
+        XCTAssertTrue(button.waitForExistence(timeout: 5), "Missing Settings button \(part)", file: file, line: line)
+        XCTAssertTrue(button.wait(for: \.isHittable, toEqual: true, timeout: 5), part, file: file, line: line)
+        return button
+    }
+
+    func selectSettingsPart(_ part: String, file: StaticString = #filePath, line: UInt = #line) {
+        let button = settingsPartButton(part, file: file, line: line)
+        XCTAssertTrue(button.isEnabled, part, file: file, line: line)
+        button.click()
+        assertSettingsPart(part, file: file, line: line)
+    }
+
+    // Search, deep links and section restoration must reach the pane without an extra click.
+    func assertSettingsPart(_ part: String, file: StaticString = #filePath, line: UInt = #line) {
+        let button = settingsPartButton(part, file: file, line: line)
+        XCTAssertTrue(button.wait(for: \.isSelected, toEqual: true, timeout: 5), part, file: file, line: line)
+        let section = part.prefix { $0 != "." }
+        XCTAssertTrue(buttons["settings.section.\(section)"].isSelected, part, file: file, line: line)
+    }
+
     /// Media is decoded after the preview toolbar is mounted. Wait for the
     /// chosen content, including AVFoundation preparation on a cold guest.
-    func loadedPreview(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+    func loadedPreview(_ identifier: String, appearance: String? = nil,
+                       file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let marker = descendants(matching: .any).matching(identifier: identifier).firstMatch
-        XCTAssertTrue(marker.waitForExistence(timeout: 25), "Preview did not load \(identifier)", file: file, line: line)
+        if identifier == "preview.audio.waveform" {
+            // Cold AVFoundation preparation and waveform publication are distinct steps.
+            // Keep the waveform assertion even when the playback controls are already visible.
+            let playback = buttons["preview.playback"]
+            guard playback.exists || playback.waitForExistence(timeout: 60) else {
+                let loading = progressIndicators["Loading preview"].firstMatch.exists
+                let failed = staticTexts["Preview unavailable"].firstMatch.exists
+                XCTFail("Audio preparation timed out in \(appearance ?? "current"). Loading \(loading). Unavailable \(failed).",
+                        file: file, line: line)
+                return marker
+            }
+        }
+        guard marker.exists || marker.waitForExistence(timeout: 25) else {
+            // Keep the failure diagnostic limited to the fixture and control presence.
+            let expected = ["preview.media.summary", "preview.playback", "preview.audio.waveform",
+                            "preview.info", "preview.proxy", "preview.summary"]
+            let present = expected.filter { descendants(matching: .any).matching(identifier: $0).firstMatch.exists }
+            let unavailable = staticTexts["Preview unavailable"].firstMatch.exists
+            let loading = progressIndicators["Loading preview"].firstMatch.exists
+                || staticTexts["Loading preview…"].firstMatch.exists
+            let tone = appearance ?? "current"
+            XCTFail("Preview did not load \(identifier) in \(tone). Present \(present). Loading \(loading). Unavailable \(unavailable).",
+                    file: file, line: line)
+            return marker
+        }
         return marker
     }
 
@@ -93,15 +140,16 @@ final class PaperNestNativeTests: XCTestCase {
         guard Guest.isEnabled && app.state == .runningForeground else { throw Failure.unauthorized }
         let frame = popup.frame
         // At the edge of the display AppKit's outer shadow can be clipped.
-        // The entire 320-point content and both actions must remain visible.
-        XCTAssertTrue((320...356).contains(frame.width))
-        let margin = max(0, (frame.width - 320) / 2)
+        // The 334-point details surface must fit even when AppKit clips its outer shadow.
+        let contentWidth: CGFloat = 334
+        XCTAssertTrue((contentWidth...(contentWidth + 36)).contains(frame.width))
+        let margin = max(0, (frame.width - contentWidth) / 2)
         XCTAssertTrue(CGDisplayBounds(CGMainDisplayID()).contains(frame.insetBy(dx: margin, dy: margin)))
         let shot = popup.screenshot()
         let pixels = try XCTUnwrap(NSBitmapImageRep(data: shot.pngRepresentation))
         let scale = CGFloat(pixels.pixelsHigh) / frame.height
         XCTAssertGreaterThanOrEqual(scale, 1)
-        XCTAssertGreaterThanOrEqual(CGFloat(pixels.pixelsWide) / scale, 320)
+        XCTAssertGreaterThanOrEqual(CGFloat(pixels.pixelsWide) / scale, contentWidth)
         XCTAssertLessThanOrEqual(CGFloat(pixels.pixelsWide) / scale, frame.width + 1)
         XCTAssertEqual(popup.frame, frame)
         XCTAssertTrue(save.isHittable && done.isHittable && app.state == .runningForeground)
@@ -111,9 +159,9 @@ final class PaperNestNativeTests: XCTestCase {
         add(attachment)
     }
 
-    private func control(_ app: XCUIApplication, _ id: String,
+    private func control(_ root: XCUIElement, _ id: String,
                          file: StaticString = #filePath, line: UInt = #line) throws -> XCUIElement {
-        let item = app.descendants(matching: .any)[id]
+        let item = root.descendants(matching: .any)[id]
         guard item.waitForExistence(timeout: 5) else {
             XCTFail("Missing fixture control \(id)", file: file, line: line)
             throw Failure.missingControl
@@ -150,6 +198,7 @@ final class PaperNestNativeTests: XCTestCase {
         XCTAssertEqual(matches.count, 1)
         let button = try XCTUnwrap(matches.first)
         XCTAssertTrue(button.isEnabled && button.isHittable)
+        XCTAssertGreaterThan(button.frame.minX, row.frame.maxX)
         return button
     }
 
@@ -157,15 +206,28 @@ final class PaperNestNativeTests: XCTestCase {
     private func amberInk(_ button: XCUIElement) throws -> CGFloat? {
         let pixels = try XCTUnwrap(NSBitmapImageRep(data: button.screenshot().pngRepresentation))
         var tones: [CGFloat] = []
+        var ink: [CGPoint] = []
         for y in pixels.pixelsHigh / 5 ..< pixels.pixelsHigh * 4 / 5 {
             for x in pixels.pixelsWide / 5 ..< pixels.pixelsWide * 4 / 5 {
                 guard let rgb = pixels.colorAt(x: x, y: y)?.usingColorSpace(.sRGB),
                       rgb.redComponent > 0.58, rgb.redComponent - rgb.greenComponent > 0.15,
                       rgb.greenComponent - rgb.blueComponent > 0.22 else { continue }
+                ink.append(CGPoint(x: x, y: y))
                 tones.append(rgb.greenComponent / rgb.redComponent)
             }
         }
-        return tones.count >= 4 ? tones.sorted()[tones.count / 2] : nil
+        guard tones.count >= 4 else { return nil }
+        // The narrow end of the tilted pin extends left of the head. An upright pin fails this check.
+        let left = try XCTUnwrap(ink.map(\.x).min())
+        let right = try XCTUnwrap(ink.map(\.x).max())
+        let band = (right - left) / 4
+        let tip = ink.filter { $0.x <= left + band }
+        let head = ink.filter { $0.x >= right - band }
+        func centerY(_ points: [CGPoint]) -> CGFloat {
+            points.reduce(0) { $0 + $1.y } / CGFloat(points.count)
+        }
+        XCTAssertGreaterThan(abs(centerY(tip) - centerY(head)), CGFloat(pixels.pixelsHigh) * 0.1)
+        return tones.sorted()[tones.count / 2]
     }
 
     func testMenuPinKeepsAmberColumnAndShortcutWhenMovingInAndOutOfPinnedFirst() throws {
@@ -209,7 +271,7 @@ final class PaperNestNativeTests: XCTestCase {
         for theme in ["dark", "light"] {
             let app = try launch("settings-general", theme, extra: ["--fixture-small-settings"])
             let field = try control(app, "settings.search")
-            func navigate(_ phrase: String, _ route: String, _ destination: String) throws {
+            func navigate(_ phrase: String, _ route: String, _ part: String, _ destination: String) throws {
                 field.click()
                 app.typeKey("a", modifierFlags: .command)
                 field.typeText(phrase)
@@ -219,24 +281,38 @@ final class PaperNestNativeTests: XCTestCase {
                     try capture(theme + "-settings-wildcards", app, containing: result)
                 }
                 result.click()
+                app.assertSettingsPart(part)
                 let anchor = try control(app, destination)
                 let interactive = anchor.elementType == .radioGroup ? anchor.radioButtons.firstMatch : anchor
                 try waitFor("Settings search should bring \(destination) into view") {
                     interactive.exists && interactive.isHittable && field.value as? String == ""
                 }
             }
-            try navigate("app appearance", "view.appearance", "view.iconAppearance")
-            try navigate("space p*", "view.peek", "view.space-peek")
-            try navigate("terminal copies", "transforms.terminal", "transforms.terminal.auto")
+            try navigate("app appearance", "view.appearance", "view.layout", "view.appearance")
+            try navigate("icon appearance", "view.icon", "view.layout", "view.iconAppearance")
+            try navigate("space p*", "view.peek", "view.content", "view.content.space-peek")
+            try navigate("Use proxies for all media", "capture.proxy", "capture.proxies", "capture.proxy.media")
+            try navigate("terminal copies", "transforms.terminal", "transforms.format", "transforms.terminal.auto")
             XCTAssertFalse(app.buttons["activity.transforms.add"].exists)
-            try navigate("rules by source app", "transforms.rules", "transforms.sourceApp")
-            try navigate("pinned transforms", "transforms.pinned", "activity.transforms.add")
+            try navigate("Custom transforms", "transforms.selection", "transforms.pinned", "activity.transforms.add")
+            XCTAssertFalse(app.descendants(matching: .any)["transforms.terminal.auto"].exists)
+            try navigate("rules by source app", "transforms.rules", "transforms.rules", "transforms.rule.add")
+            try navigate("pinned transforms", "transforms.pinned", "transforms.pinned", "activity.transforms.add")
+            let preview = try control(app, "activity.transforms.preview")
+            try waitFor("The pinned list should expose its History preview") { preview.isHittable }
+            preview.click()
+            let all = app.menuItems["All transforms"].firstMatch
+            XCTAssertTrue(all.waitForExistence(timeout: 8) && all.isEnabled)
+            XCTAssertTrue(app.menuItems["Switch set"].firstMatch.isEnabled)
+            app.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(all.waitForNonExistence(timeout: 4))
+            XCTAssertTrue(try control(app, "preview.transform").isHittable)
             app.terminate()
             XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
         }
     }
 
-    func testEditingAQuickStripCardRestoresTheStripFromEitherListLayout() throws {
+    func testEditingAQuickStripCardStaysInItsPeek() throws {
         for peek in [false, true] {
             var flags = ["--fixture-gallery", "--fixture-strip-count", "15"]
             if peek { flags.append("--fixture-space-peek") }
@@ -244,27 +320,66 @@ final class PaperNestNativeTests: XCTestCase {
             let first = try control(app, "strip.row.1")
             let layout = try control(app, "strip.layout")
             XCTAssertTrue(first.isHittable)
-            first.rightClick()
-            let edit = app.menuItems["Edit item"]
+            first.click()
+            let hint = try control(app, "strip.togglePeek")
+            hint.click()
+            let preview = try control(app, "strip.peek")
+            try control(preview, "preview.more").click()
+            let edit = app.menuItems["Edit item…"]
             XCTAssertTrue(edit.waitForExistence(timeout: 4) && edit.isEnabled)
             edit.click()
             let entry = app.textViews["Edit stored text"]
             XCTAssertTrue(entry.waitForExistence(timeout: 6))
+            try waitFor("The editor should open under the card") {
+                layout.exists && preview.exists && entry.frame.minY > first.frame.maxY && preview.frame.contains(entry.frame)
+            }
+            try control(app, "preview.editor.cancel").click()
+            try waitFor("Cancel should restore the selected card and its Quick strip peek") {
+                !entry.exists && layout.exists && first.exists && first.isSelected &&
+                    preview.exists && preview.frame.minY > first.frame.maxY
+            }
+            try checkPeek(hint, shortcut: "Space", expanded: true)
+            hint.click()
+            XCTAssertTrue(preview.waitForNonExistence(timeout: 3))
+
+            first.rightClick()
+            XCTAssertTrue(edit.waitForExistence(timeout: 4) && edit.isEnabled)
+            edit.click()
+            XCTAssertTrue(entry.waitForExistence(timeout: 6))
             let save = try control(app, "preview.editor.save")
             try waitFor("The new editor must remain open and editable") {
-                entry.isHittable && !layout.exists && !save.isEnabled
+                entry.isHittable && layout.exists && !save.isEnabled
             }
             entry.click()
             app.typeKey("a", modifierFlags: .command)
             entry.typeText("Edited note")
             try waitFor("Editing should enable Save") { save.isEnabled }
             save.click()
-            try waitFor("Saving should restore the selected strip layout") {
+            try waitFor("Saving should keep the card in the strip") {
                 layout.exists && layout.isHittable && !entry.exists && first.exists && first.isHittable
             }
             app.terminate()
             XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
         }
+    }
+
+    /// A foreground app can still be building its gallery. Wait for the owned
+    /// panel first and verify the actual selectable slot before sending input.
+    private func firstGalleryRow(_ app: XCUIApplication, file: StaticString = #filePath,
+                                 line: UInt = #line) throws -> XCUIElement {
+        let panel = app.descendants(matching: .any).matching(identifier: "history.window").element
+        guard panel.exists || panel.waitForExistence(timeout: 30),
+              panel.elementType == .dialog || panel.elementType == .window else {
+            XCTFail("The gallery did not present its History panel", file: file, line: line)
+            throw Failure.missingControl
+        }
+        let row = panel.descendants(matching: .any).matching(identifier: "history.row.1").element
+        guard row.exists || row.waitForExistence(timeout: 15),
+              row.isHittable || row.wait(for: \.isHittable, toEqual: true, timeout: 5) else {
+            XCTFail("The first History slot did not become available in the gallery", file: file, line: line)
+            throw Failure.missingControl
+        }
+        return row
     }
 
     func testMaskedPreviewDeliveryRemainsDisabledAfterRevealing() throws {
@@ -273,7 +388,7 @@ final class PaperNestNativeTests: XCTestCase {
 
     private func checkMaskedPreview(_ theme: String) throws {
         let app = try launch("history", theme, extra: ["--fixture-gallery", "--fixture-mask"])
-        let first = try control(app, "history.row.1")
+        let first = try firstGalleryRow(app)
         first.click()
         let delivery = try control(app, "preview.paste")
         XCTAssertFalse(delivery.isEnabled)
@@ -362,7 +477,7 @@ final class PaperNestNativeTests: XCTestCase {
                 case "proxy-history": "preview.proxy"
                 default: "preview.summary"
                 }
-                _ = app.loadedPreview(anchor)
+                _ = app.loadedPreview(anchor, appearance: theme)
                 let info = app.buttons["preview.info"].firstMatch
                 XCTAssertTrue(info.waitForExistence(timeout: 6))
                 try waitFor("An available \(topic) item should open details") { info.isEnabled && info.isHittable }
@@ -373,6 +488,11 @@ final class PaperNestNativeTests: XCTestCase {
                     save.isHittable && save.isEnabled && done.isHittable && done.isEnabled
                 }
                 let popup = app.popovers.firstMatch
+                if scene != "history" {
+                    XCTAssertTrue(try control(popup, "details.media").isHittable)
+                    let field = scene == "audio-preview" ? "Duration" : "Dimensions"
+                    XCTAssertTrue(popup.staticTexts[field].firstMatch.waitForExistence(timeout: 5))
+                }
                 try captureDetails(theme + "-" + topic, app, popup: popup, save: save, done: done)
                 done.click()
                 XCTAssertTrue(save.waitForNonExistence(timeout: 4))
@@ -383,24 +503,43 @@ final class PaperNestNativeTests: XCTestCase {
         }
     }
 
-    func testActivityMenuCanSwitchBackWithoutInventingACustomList() throws {
+    func testActivityMenuSwitchesSetsAndOffersCustomBeforeAListExists() throws {
         let app = try launch("history", "dark", extra: ["--fixture-gallery"])
         let picker = try control(app, "history.filterSet")
         let first = try control(app, "history.row.1")
         XCTAssertTrue(picker.isHittable && first.isHittable)
-        for name in ["AI & prompts", "Documents", "Basic"] {
+        for name in ["AI & prompts", "Documents", "Basic", "Custom"] {
             picker.click()
             let choices = app.menus.containing(.menuItem, identifier: "All filters").children(matching: .menuItem)
             let choice = choices[name]
             XCTAssertTrue(choice.waitForExistence(timeout: 4) && choice.isEnabled)
             XCTAssertTrue(choices["Custom"].exists)
-            XCTAssertFalse(choices["Custom"].isEnabled)
+            XCTAssertTrue(choices["Custom"].isEnabled)
             choice.click()
             try waitFor("The chosen activity should reopen History with its filters") {
                 self.text(picker).contains(name) && picker.isHittable && first.exists && first.isHittable
             }
         }
         XCTAssertFalse(app.windows["CopyFrost Settings"].exists)
+    }
+
+    func testMaskingOffRestoresTheFilterRowWithAllFiltersAtItsEnd() throws {
+        let app = try launch("history", "dark", extra: ["--fixture-mask"])
+        XCTAssertTrue(try control(app, "recording.masked").exists)
+        XCTAssertFalse(app.descendants(matching: .any)["history.allFilters"].exists)
+        try control(app, "recording.maskingOff").click()
+        let all = try control(app, "history.allFilters")
+        let picker = try control(app, "history.filterSet")
+        try waitFor("Masking off should bring back the filter row") {
+            all.isHittable && !app.descendants(matching: .any)["recording.masked"].exists
+        }
+        XCTAssertGreaterThan(all.frame.minX, picker.frame.maxX)
+        all.click()
+        // The list draws its rows on demand, so look for this one.
+        try control(app, "chooser.filters.search").click()
+        app.typeText("transcripts")
+        XCTAssertTrue(try control(app, "chooser.filters.use.transcript").isHittable)
+        app.typeKey(.escape, modifierFlags: [])
     }
 
     func testFourRowsSelectTheLastDataCardWithoutGivingItANumber() throws {
@@ -455,15 +594,18 @@ final class PaperNestNativeTests: XCTestCase {
         try capture("menu-history-full", app, containing: cleanup)
         cleanup.click()
         let review = try control(app, "cleanup.review")
-        XCTAssertTrue(try control(app, "cleanup.matches").exists)
+        XCTAssertTrue(try control(app, "settings.section.cleanup").isSelected)
+        XCTAssertTrue(try control(app, "cleanup.selectAll").exists)
         XCTAssertFalse(app.buttons["cleanup.delete"].exists)
-        app.buttons["Cancel"].click()
+        try control(app, "settings.section.general").click()
         XCTAssertTrue(review.waitForNonExistence(timeout: 3))
     }
 
     func testMaskedFullMenuKeepsCleanupDisabled() throws {
         let app = try launch("menu", "dark", extra: ["--fixture-history-full", "--fixture-mask"])
-        XCTAssertTrue(try control(app, "recording.masked").exists)
+        // The switch says that records are masked, so the menu adds no notice.
+        XCTAssertTrue(try isOn(control(app, "menu.maskRecords")))
+        XCTAssertFalse(app.descendants(matching: .any)["recording.masked"].exists)
         let cleanup = app.buttons["Clean Up History…"]
         XCTAssertTrue(cleanup.exists && !cleanup.isEnabled)
         try control(app, "menu.maskRecords").click()
@@ -472,7 +614,7 @@ final class PaperNestNativeTests: XCTestCase {
 
     func testFinishSetupFromMenuOpensTheActualGuideAndCanClose() throws {
         let app = try launch("menu", "dark", extra: ["--fixture-setup-skipped"])
-        let finish = app.buttons["Finish setup"]
+        let finish = app.buttons["Continue setup"]
         XCTAssertTrue(finish.waitForExistence(timeout: 5) && finish.isHittable)
         XCTAssertTrue(app.buttons["Set Up CopyFrost…"].isHittable)
         finish.click()
@@ -551,9 +693,10 @@ final class PaperNestNativeTests: XCTestCase {
         let pitch = second.frame.midX - first.frame.midX
         XCTAssertEqual(pitch, 107, accuracy: 1)
         layout.click()
-        let two = app.menuItems["Up to 2 rows"]
-        XCTAssertTrue(two.waitForExistence(timeout: 3))
+        let two = try control(app, "strip.rows.2")
+        XCTAssertTrue(two.isEnabled && two.isHittable)
         two.click()
+        XCTAssertTrue(two.waitForNonExistence(timeout: 4))
         let last = try control(app, "strip.row.unnumbered")
         try waitFor("The tenth card should wrap under the first") {
             last.isHittable && abs(last.frame.midY - first.frame.midY - 121) < 2
@@ -562,15 +705,19 @@ final class PaperNestNativeTests: XCTestCase {
         XCTAssertEqual(last.frame.midX, first.frame.midX, accuracy: 1)
         try capture("strip-wrapped", app, containing: layout)
         layout.click()
-        XCTAssertTrue(app.menuItems["One row"].waitForExistence(timeout: 3))
-        XCTAssertTrue(app.menuItems["Show item icons"].exists)
-        XCTAssertTrue(app.menuItems["Paste on click"].exists)
-        app.menuItems["One row"].click()
+        let one = try control(app, "strip.rows.1")
+        XCTAssertTrue(try control(app, "strip.showIcons").isHittable)
+        XCTAssertTrue(try control(app, "strip.pasteOnClick").isHittable)
+        one.click()
+        XCTAssertTrue(one.waitForNonExistence(timeout: 4))
         XCTAssertTrue(try control(app, "strip.next").isHittable)
         XCTAssertTrue(first.label.hasPrefix("Item 1,"))
         layout.click()
-        XCTAssertTrue(app.menuItems["Quick strip settings…"].waitForExistence(timeout: 3))
+        let settings = try control(app, "strip.openSettings")
+        XCTAssertTrue(settings.isEnabled && settings.isHittable)
         app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(settings.waitForNonExistence(timeout: 4))
+        XCTAssertTrue(first.isSelected && layout.isHittable)
     }
 
     func testOneRowStripMenuKeepsRowsIconsAndDeliveryChoicesTogether() throws {
@@ -586,24 +733,28 @@ final class PaperNestNativeTests: XCTestCase {
             let height = window.frame.height
             XCTAssertEqual(height, 174, accuracy: 1)
             layout.click()
-            let items = app.menuItems
-            XCTAssertTrue(items["One row"].waitForExistence(timeout: 4))
-            let popup = app.menus.containing(.menuItem, identifier: "Quick strip settings…").firstMatch
+            let settings = try control(app, "strip.openSettings")
+            let popover = app.popovers.containing(.any, identifier: "strip.openSettings").firstMatch
+            let popup = popover.exists ? popover : app.windows.containing(.any, identifier: "strip.openSettings").firstMatch
             XCTAssertTrue(popup.waitForExistence(timeout: 4))
+            let ids = ["strip.rows.1", "strip.rows.2", "strip.rows.3", "strip.rows.4",
+                       "strip.showIcons", "strip.pasteOnClick", "strip.automaticPeek", "strip.openSettings"]
             let titles = ["One row", "Up to 2 rows", "Up to 3 rows", "Up to 4 rows",
-                          "Show item icons", "Paste on click", "Quick strip settings…"]
-            try waitFor("The open Quick strip menu should settle before measuring it") {
-                popup.frame.height > 50 && items["Quick strip settings…"].isHittable
+                          "Show item icons", "Paste on click", "Automatic Peek", "Quick strip settings…"]
+            let items = try ids.map { try control(popup, $0) }
+            try waitFor("All strip choices should fit together in the popover") {
+                settings.isHittable && items.allSatisfy { $0.isHittable && popup.frame.contains($0.frame) }
             }
             let frame = popup.frame
+            XCTAssertTrue((220...265).contains(frame.width))
+            XCTAssertTrue(popup.staticTexts["Quick strip"].isHittable)
             var y = frame.minY
-            for title in titles {
-                let item = items[title]
-                XCTAssertTrue(item.exists, "Missing strip choice \(title)")
-                XCTAssertTrue(item.isHittable, "Unreachable strip choice \(title)")
-                XCTAssertGreaterThan(item.frame.midY, y)
-                XCTAssertTrue(frame.contains(CGPoint(x: item.frame.midX, y: item.frame.midY)))
-                y = item.frame.midY
+            for (item, title) in zip(items, titles) {
+                XCTAssertTrue(item.isEnabled, title)
+                XCTAssertEqual(item.label.isEmpty ? item.title : item.label, title)
+                XCTAssertGreaterThanOrEqual(item.frame.minY, y, title)
+                XCTAssertGreaterThanOrEqual(item.frame.height, 22, title)
+                y = item.frame.maxY
             }
             if captureRequested {
                 guard Guest.isEnabled, app.state == .runningForeground,
@@ -611,19 +762,37 @@ final class PaperNestNativeTests: XCTestCase {
                       frame.width > 135, frame.height > 125 else { throw Failure.missingControl }
                 let shot = popup.screenshot()
                 XCTAssertEqual(frame, popup.frame)
-                XCTAssertTrue(items["One row"].isHittable && items["Quick strip settings…"].isHittable)
+                XCTAssertTrue(items[0].isHittable && settings.isHittable)
                 let attachment = XCTAttachment(screenshot: shot)
                 attachment.name = "PaperNest-" + theme + "-strip-options"
                 attachment.lifetime = .keepAlways
                 add(attachment)
             }
-            items["Up to 2 rows"].click()
+            items[1].click()
             XCTAssertTrue(popup.waitForNonExistence(timeout: 4))
             try waitFor("Switching the row limit should wrap without resizing cards") {
                 window.frame.height > height + 100 && app.buttons["strip.next"].isHittable &&
                     first.isHittable && first.frame.size == size
             }
             XCTAssertEqual(window.frame.height, 322, accuracy: 1)
+            XCTAssertEqual(layout.value as? String, "Up to 2 rows")
+            layout.click()
+            let link = try control(app, "strip.openSettings")
+            XCTAssertTrue(link.isHittable && link.isEnabled)
+            link.click()
+            XCTAssertTrue(link.waitForNonExistence(timeout: 4))
+            let strip = app.descendants(matching: .any).matching(identifier: "fixture.strip.settings").element
+            XCTAssertTrue(strip.exists || strip.waitForExistence(timeout: 4))
+            XCTAssertTrue(strip.elementType == .dialog || strip.elementType == .window)
+            XCTAssertTrue(strip.buttons["strip.layout"].exists)
+            app.assertSettingsPart("view.strip")
+            let rows = try control(app, "view.strip.rows")
+            XCTAssertTrue(rows.wait(for: \.isHittable, toEqual: true, timeout: 5))
+            XCTAssertTrue(rows.value as? String == "Up to 2 rows" || rows.title == "Up to 2 rows")
+            let destination = app.windows["fixture.route.view.rows"]
+            XCTAssertTrue(destination.exists || destination.waitForExistence(timeout: 5))
+            XCTAssertNotEqual(destination.identifier, strip.identifier)
+            XCTAssertTrue(destination.descendants(matching: .any)["view.strip.rows"].exists)
             app.terminate()
             XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
         }
@@ -646,16 +815,16 @@ final class PaperNestNativeTests: XCTestCase {
                     format: "identifier == %@ AND label CONTAINS %@", "strip.row.unnumbered", sample
                 )).firstMatch
             }
-            // Nine columns at 1,010 points. Track the same two synthetic cards through the scroll.
+            // Nine columns at 984 points. Track the same two synthetic cards through the scroll.
             let middle = card(containing: "Check the revised agenda.")
             let last = card(containing: "Edition 26.")
             try waitFor("Two full rows and a 27-point overflow cue should be visible") {
                 abs(window.frame.height - 322) <= 1 && viewport.exists && first.isHittable &&
                     middle.exists && middle.isHittable && last.exists && next.exists && next.isHittable
             }
-            XCTAssertEqual(window.frame.width, 1010, accuracy: 1)
+            XCTAssertEqual(window.frame.width, 984, accuracy: 1)
             XCTAssertFalse(previous.exists)
-            XCTAssertEqual(next.label, "Next clips")
+            XCTAssertEqual(next.label, "More items")
             XCTAssertEqual(next.frame.midX, viewport.frame.midX, accuracy: 2)
             XCTAssertGreaterThan(next.frame.midY, middle.frame.maxY)
             let bounds = viewport.frame
@@ -673,31 +842,32 @@ final class PaperNestNativeTests: XCTestCase {
             try capture(theme + "-strip-two-row-overflow", app, containing: next)
 
             next.click()
-            try waitFor("Next clips should scroll the last card fully into view") {
+            try waitFor("More items should scroll the last card fully into view") {
                 previous.exists && previous.isHittable && !next.exists && last.isHittable &&
                     bounds.contains(last.frame) && middle.frame.minY < middleFrame.minY - 80
             }
-            XCTAssertEqual(previous.label, "Previous clips")
+            XCTAssertEqual(previous.label, "Earlier items")
             XCTAssertEqual(middle.frame.minX, middleFrame.minX, accuracy: 1)
             XCTAssertEqual(middle.frame.height, middleFrame.height, accuracy: 1)
             let lastFrame = last.frame
             XCTAssertGreaterThan(lastFrame.height, visible.height)
             previous.click()
-            try waitFor("Previous clips should restore the original overflow position") {
+            try waitFor("Earlier items should restore the original overflow position") {
                 !previous.exists && next.exists && next.isHittable && first.isHittable &&
                     abs(middle.frame.minY - middleFrame.minY) <= 1
             }
             XCTAssertEqual(bounds.intersection(last.frame).height, visible.height, accuracy: 1)
 
             layout.click()
-            let four = app.menuItems["Up to 4 rows"]
-            XCTAssertTrue(four.waitForExistence(timeout: 3))
+            let four = try control(app, "strip.rows.4")
+            XCTAssertTrue(four.isHittable && four.isEnabled)
             four.click()
+            XCTAssertTrue(four.waitForNonExistence(timeout: 4))
             try waitFor("Three occupied rows should fit without either scroll cue") {
                 abs(window.frame.height - 416) <= 1 && !next.exists && !previous.exists &&
                     first.isHittable && last.isHittable && viewport.frame.contains(last.frame)
             }
-            XCTAssertEqual(window.frame.width, 1010, accuracy: 1)
+            XCTAssertEqual(window.frame.width, 984, accuracy: 1)
             XCTAssertEqual(second.frame.minX - first.frame.minX - 7, 100, accuracy: 1)
             XCTAssertEqual(middle.frame.minY - first.frame.minY - 7, 114, accuracy: 1)
             XCTAssertEqual(last.frame.minY - middle.frame.minY - 7, 114, accuracy: 1)
@@ -726,10 +896,50 @@ final class PaperNestNativeTests: XCTestCase {
         try checkPeek(hint, shortcut: "⇧Space", expanded: false)
         XCTAssertTrue(card.isHittable && layout.isHittable)
         XCTAssertFalse(app.descendants(matching: .any)["history.search"].exists)
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
+
+        let strip = try launch("media-strip", "dark", extra: ["--fixture-gallery", "--fixture-match", "stripStatus"])
+        for (status, heading, summary) in [
+            ("In Bin", "Original in Bin", "File · Studio brief.pdf"),
+            ("Deleted", "Original deleted", "Image · Evening sail.jpg"),
+            ("Unavailable", "Original file unavailable", "Video · Sunset sail.mp4")
+        ] {
+            let proxy = strip.descendants(matching: .any).matching(NSPredicate(
+                format: "identifier == %@ AND label CONTAINS %@", "strip.row.unnumbered", status
+            )).firstMatch
+            XCTAssertTrue(proxy.waitForExistence(timeout: 5) && proxy.isHittable)
+            proxy.rightClick()
+            let details = strip.menuItems["Show details"]
+            XCTAssertTrue(details.waitForExistence(timeout: 3) && details.isEnabled)
+            details.click()
+            let peek = try control(strip, "strip.peek")
+            let locate = try control(peek, "preview.locate")
+            let metadata = try control(peek, "preview.media.summary")
+            try waitFor("Show details should expand the selected proxy in place") {
+                proxy.isSelected && peek.frame.minY > proxy.frame.maxY && locate.isHittable &&
+                    metadata.frame.minY > locate.frame.maxY && peek.frame.contains(metadata.frame)
+            }
+            XCTAssertTrue(peek.staticTexts[heading].exists)
+            XCTAssertTrue(text(metadata).contains(summary))
+            XCTAssertTrue(locate.isEnabled)
+            for id in ["preview.paste", "preview.save", "preview.edit", "preview.transform", "strip.useSelection"] {
+                XCTAssertFalse(strip.descendants(matching: .any)[id].exists, id)
+            }
+            XCTAssertFalse(strip.descendants(matching: .any)["fixture.locate"].exists)
+            try capture("strip-" + status, strip, containing: locate)
+            if status == "Unavailable" {
+                locate.click()
+                XCTAssertTrue(strip.descendants(matching: .any)["fixture.locate"].waitForExistence(timeout: 3))
+            }
+            strip.typeKey(.escape, modifierFlags: [])
+            XCTAssertTrue(peek.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(proxy.isHittable && proxy.isSelected)
+        }
     }
 
     private func scrollTo(_ item: XCUIElement, in app: XCUIApplication) throws {
-        let surface = app.scrollViews.firstMatch
+        let surface = app.scrollViews.containing(.any, identifier: item.identifier).firstMatch
         XCTAssertTrue(surface.waitForExistence(timeout: 3))
         try waitFor("Settings control should scroll into view") {
             let bounds = surface.frame.insetBy(dx: 2, dy: 6)
@@ -742,6 +952,7 @@ final class PaperNestNativeTests: XCTestCase {
 
     func testKeyboardCanRebindPeekWithoutEnablingClickToPeek() throws {
         let app = try launch("settings-keyboard")
+        app.selectSettingsPart("keyboard.panel")
         let shortcut = try control(app, "keyboard.peek")
         try scrollTo(shortcut, in: app)
         XCTAssertEqual(shortcut.value as? String, "Space")
@@ -752,14 +963,61 @@ final class PaperNestNativeTests: XCTestCase {
         XCTAssertTrue(save.isEnabled)
         save.click()
         try waitFor("The saved Peek shortcut should include Shift") { shortcut.value as? String == "⇧Space" }
+        let available = "Use this shortcut in List only, Space peek or Quick strip."
+        let side = "Side preview shows the selected item. Switch to List only or Quick strip to peek."
+        XCTAssertTrue(app.staticTexts[available].waitForExistence(timeout: 5))
         XCTAssertFalse(app.staticTexts.matching(NSPredicate(
-            format: "label BEGINSWITH %@", "Enable Space peek in View"
+            format: "label BEGINSWITH %@ OR label CONTAINS %@", "Enable Space peek in View", "then enable Space peek"
         )).firstMatch.exists)
+        try control(app, "settings.section.view").click()
+        app.assertSettingsPart("view.layout")
+        XCTAssertTrue(try isOn(control(app, "view.list-only")))
+        XCTAssertFalse(try isOn(control(app, "view.space-peek")))
+
+        func checkLayout(_ id: String, note: String) throws {
+            let choice = try control(app, id)
+            try scrollTo(choice, in: app)
+            choice.click()
+            XCTAssertTrue(try isOn(choice))
+            try control(app, "settings.section.keyboard").click()
+            app.assertSettingsPart("keyboard.panel")
+            try scrollTo(shortcut, in: app)
+            XCTAssertEqual(shortcut.value as? String, "⇧Space")
+            XCTAssertTrue(app.staticTexts[note].waitForExistence(timeout: 5), id)
+            try control(app, "settings.section.view").click()
+            app.assertSettingsPart("view.layout")
+        }
+        try checkLayout("view.space-peek", note: available)
+        try checkLayout("view.preview-pane", note: side)
+        try checkLayout("view.quick-strip", note: available)
+        // The strip layout shows its own click switches. History's returns with a list layout.
+        try checkLayout("view.list-only", note: available)
+        let click = try control(app, "view.layout.paste")
+        try scrollTo(click, in: app)
+        XCTAssertFalse(try isOn(click))
+        click.click()
+        try checkLayout("view.list-only", note: available)
+        XCTAssertTrue(try isOn(click))
+        XCTAssertFalse(try isOn(control(app, "view.space-peek")))
+
+        app.terminate()
+        XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
+        let manual = try launch("settings-keyboard", "dark", extra: [
+            "--fixture-gallery", "--fixture-match", "manualCopy", "--fixture-paste-click"
+        ])
+        manual.selectSettingsPart("keyboard.panel")
+        try scrollTo(control(manual, "keyboard.peek"), in: manual)
+        XCTAssertTrue(manual.staticTexts[available].waitForExistence(timeout: 5))
+        try control(manual, "settings.section.view").click()
+        let copy = try control(manual, "view.layout.paste")
+        XCTAssertTrue(try isOn(copy))
+        XCTAssertEqual(copy.label.isEmpty ? copy.title : copy.label, "Copy on click")
+        XCTAssertTrue(try isOn(control(manual, "view.list-only")))
     }
 
     func testEmbeddedURLReviewsTheExactDestinationAndCancelPreservesSelection() throws {
         let app = try launch("history", "dark", extra: ["--fixture-gallery"])
-        let first = try control(app, "history.row.1")
+        let first = try firstGalleryRow(app)
         first.click()
         XCTAssertTrue(try control(app, "preview.edit").isHittable)
         XCTAssertFalse(app.descendants(matching: .any)["history.togglePeek"].exists)
@@ -782,7 +1040,7 @@ final class PaperNestNativeTests: XCTestCase {
             XCTAssertTrue(row.isSelected && link.isHittable)
             for commit in [false, true] {
                 row.rightClick()
-                let expiration = app.menuItems["Expiration"]
+                let expiration = app.menuItems["Set expiration"]
                 XCTAssertTrue(expiration.waitForExistence(timeout: 5) && expiration.isEnabled)
                 expiration.hover()
                 let custom = app.menuItems["Custom…"]
@@ -882,13 +1140,20 @@ final class PaperNestNativeTests: XCTestCase {
         XCTAssertFalse(app.buttons["preview.editor.save"].exists)
     }
 
-    func testEditableMarkdownFileOffersTransformWhilePhotoProxyDoesNot() throws {
+    func testEditableMarkdownAndPhotoProxyOfferCompatibleTransforms() throws {
         let app = try launch("editable-file", "dark", extra: ["--fixture-gallery", "--fixture-state", "after"])
         XCTAssertTrue(try control(app, "preview.markdown.mode").isHittable)
         let photo = try control(app, "history.row.1")
         photo.click()
         XCTAssertTrue(try control(app, "preview.proxy").isHittable)
-        XCTAssertFalse(app.descendants(matching: .any)["preview.transform"].exists)
+        let media = try control(app, "preview.transform")
+        XCTAssertTrue(media.isHittable && media.isEnabled)
+        media.click()
+        let dimensions = app.menuItems["Image dimensions"].firstMatch
+        XCTAssertTrue(dimensions.waitForExistence(timeout: 4) && dimensions.isEnabled)
+        XCTAssertFalse(app.menuItems["Trim & collapse whitespace"].firstMatch.exists)
+        app.typeKey(.escape, modifierFlags: [])
+        XCTAssertTrue(dimensions.waitForNonExistence(timeout: 4))
         let document = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier BEGINSWITH 'history.row.' AND label CONTAINS %@", "Studio brief.md")
         ).firstMatch
@@ -983,54 +1248,74 @@ final class PaperNestNativeTests: XCTestCase {
         XCTAssertTrue(try isOn(master))
         XCTAssertEqual(master.label, "Capture media")
         let summary = try control(app, "menu.mediaSettings")
-        XCTAssertEqual(summary.label, "Images and videos · Audio")
+        XCTAssertTrue(summary.isEnabled && summary.isHittable)
+        XCTAssertLessThan(summary.frame.maxX, master.frame.minX)
+        XCTAssertEqual(summary.label, "Images · Videos · Audio")
         master.click()
         try waitFor("The menu should stay open and list paused sources") {
-            try !self.isOn(master) && summary.label == "Off · Images and videos · Audio"
+            try !self.isOn(master) && summary.label == "Off · Images · Videos · Audio"
         }
         try capture("menu-media-off", app, containing: master)
         summary.click()
+        app.assertSettingsPart("capture.media")
         let settings = try control(app, "capture.media")
         try waitFor("Capture settings should open at the media master") { settings.isHittable }
         XCTAssertFalse(try isOn(settings))
+        let destination = app.windows["fixture.route.capture.mediaGate"]
+        XCTAssertTrue(destination.descendants(matching: .any)["capture.media"].exists)
         let images = try control(app, "capture.visualMedia")
+        let videos = try control(app, "capture.videos")
         let audio = try control(app, "capture.audio")
         let watch = try control(app, "capture.watch")
+        let watchVideos = try control(app, "capture.watch.videos")
         XCTAssertTrue(try isOn(images))
+        XCTAssertTrue(try isOn(videos))
         XCTAssertTrue(try isOn(audio))
         XCTAssertFalse(try isOn(watch))
+        XCTAssertFalse(try isOn(watchVideos))
         try capture("settings-media-off", app, containing: settings)
         settings.click()
         try waitFor("Settings should resume the master") { try self.isOn(settings) }
         XCTAssertTrue(try isOn(images))
+        XCTAssertTrue(try isOn(videos))
         XCTAssertTrue(try isOn(audio))
         XCTAssertFalse(try isOn(watch))
+        XCTAssertFalse(try isOn(watchVideos))
     }
 
     func testPausedCaptureMenuRestoresOnlyLegacySources() throws {
         let app = try launch("capture-menu", extra: ["--fixture-legacy-media", "--fixture-state", "after"])
         let master = try control(app, "menu.visualMedia")
         let summary = try control(app, "menu.mediaSettings")
-        let selection = "Images · Audio · Watched folders (images only)"
+        let selection = "Images · Audio · Image folders"
+        XCTAssertTrue(summary.isEnabled && summary.isHittable)
+        XCTAssertLessThan(summary.frame.maxX, master.frame.minX)
         XCTAssertFalse(try isOn(master))
         XCTAssertEqual(summary.label, "Off · " + selection)
         master.click()
-        try waitFor("Resume should keep both image-only choices") {
+        try waitFor("Resume should keep videos and video folders off") {
             try self.isOn(master) && summary.label == selection
         }
         summary.click()
+        app.assertSettingsPart("capture.media")
         let settings = try control(app, "capture.media")
         try waitFor("The resumed master should be visible in Capture") {
             try settings.isHittable && self.isOn(settings)
         }
-        XCTAssertTrue(try control(app, "capture.enableBoth").exists)
-        XCTAssertTrue(try control(app, "capture.includeVideos").exists)
+        XCTAssertFalse(app.descendants(matching: .any)["capture.enableBoth"].exists)
+        XCTAssertFalse(app.descendants(matching: .any)["capture.includeVideos"].exists)
+        XCTAssertTrue(try isOn(control(app, "capture.visualMedia")))
+        XCTAssertFalse(try isOn(control(app, "capture.videos")))
         XCTAssertTrue(try isOn(control(app, "capture.watch")))
+        XCTAssertFalse(try isOn(control(app, "capture.watch.videos")))
         XCTAssertTrue(try isOn(control(app, "capture.audio")))
+        let destination = app.windows["fixture.route.capture.mediaGate"]
+        XCTAssertTrue(destination.descendants(matching: .any)["capture.media"].exists)
     }
 
     func testAllMediaProxyDefaultIsIndependentOfLargeFilesAndCaptureMaster() throws {
         let app = try launch("settings-capture")
+        app.selectSettingsPart("capture.proxies")
         let large = try control(app, "capture.proxy.large")
         let media = try control(app, "capture.proxy.media")
         XCTAssertTrue(try isOn(large))
@@ -1042,11 +1327,15 @@ final class PaperNestNativeTests: XCTestCase {
         off.click()
         try waitFor("The explicit proxy opt-out should be visible") { self.text(media).contains("Off") }
         XCTAssertTrue(try isOn(large))
+        app.selectSettingsPart("capture.media")
+        XCTAssertTrue(media.waitForNonExistence(timeout: 3))
         let master = try control(app, "capture.media")
         try scrollTo(master, in: app)
         XCTAssertTrue(try isOn(master))
         master.click()
         try waitFor("The capture master should turn off") { try !self.isOn(master) }
+        app.selectSettingsPart("capture.proxies")
+        XCTAssertTrue(media.waitForExistence(timeout: 5))
         try scrollTo(media, in: app)
         XCTAssertTrue(text(media).contains("Off"))
         XCTAssertTrue(try isOn(large))

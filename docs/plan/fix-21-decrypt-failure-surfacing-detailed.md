@@ -487,8 +487,7 @@ the checklist as the positive arm.
    paragraph (decrypt-failure surfacing + provenance), CLAUDE.md §6 key
    bullet (one sentence on failure surfacing), component docs
    (`storage-arch`, `security-arch`, `notifications-arch`, `logging-arch`
-   cross-links), the PROGRESS.md ledger row with the stale premises above,
-   `graphify update .`.
+   cross-links), the PROGRESS.md ledger row with the stale premises above.
 
 Steps 1-6 each follow the copynest-tdd red-green loop with their H tests
 written first; steps 3 and 5-6 are security-sensitive and get their own

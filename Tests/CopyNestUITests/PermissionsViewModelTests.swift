@@ -59,18 +59,24 @@ final class PermissionsViewModelTests: XCTestCase {
         vm.sections.first { $0.group == group }
     }
 
-    func testMediaToggleNamesOnlyEnabledKindsForEarlierProfiles() {
-        for (images, videos, expected) in [(true, false, "Save copied images only"),
-                                           (false, true, "Save copied videos only"),
-                                           (true, true, "Save copied images and videos"),
-                                           (false, false, "Save copied images and videos")] {
+    func testCopiedImagesAndVideosAreTwoFixedRowsWhateverIsOn() {
+        for (images, videos) in [(true, false), (false, true), (true, true), (false, false)] {
             var profile = AppSettings.default
             profile.captureClipboardImages = images
             profile.captureVideo = videos
             let vm = makeVM(settings: { profile })
             vm.onAppear()
-            XCTAssertEqual(row(vm, .captureImages)?.title, expected)
+            XCTAssertEqual(row(vm, .captureImages)?.title, "Save copied images")
+            XCTAssertEqual(row(vm, .captureImages)?.detail, "Includes screenshots copied to the clipboard.")
+            XCTAssertEqual(row(vm, .captureVideos)?.title, "Save copied videos")
+            XCTAssertEqual(row(vm, .captureVideos)?.detail, "Includes screen recordings copied to the clipboard.")
         }
+    }
+
+    func testDeliverySwitchIsNamedForTheActiveApp() {
+        let vm = makeVM()
+        vm.onAppear()
+        XCTAssertEqual(row(vm, .autoPaste)?.title, "Paste into active app")
     }
 
     private func row(_ vm: PermissionsViewModel, _ id: PermissionRowID) -> PermissionRow? {
@@ -84,8 +90,37 @@ final class PermissionsViewModelTests: XCTestCase {
         vm.onAppear()
         XCTAssertEqual(
             section(vm, .appManaged)?.rows.map(\.id),
-            [.launchAtLogin, .autoPaste, .captureImages, .watchFolders, .touchIDReveal, .ignoredApps]
+            [.launchAtLogin, .autoPaste, .captureImages, .captureVideos, .watchFolders, .touchIDReveal, .ignoredApps]
         )
+    }
+
+    func testLoginSwitchLabelsOnlyAnApprovalMacOSStillNeeds() {
+        XCTAssertNil(PermissionsTab.launchWarning(.on))
+        XCTAssertNil(PermissionsTab.launchWarning(.off))
+        XCTAssertEqual(PermissionsTab.launchWarning(.attention), "Needs attention")
+    }
+
+    func testWatchedFoldersLabelOnlyAFolderThatNeedsAttention() {
+        XCTAssertNil(PermissionsTab.folderBadge(.on))
+        XCTAssertNil(PermissionsTab.folderBadge(.off))
+        XCTAssertEqual(PermissionsTab.folderBadge(.attention), .attention)
+    }
+
+    func testSandboxReadsUnverifiedOnlyWhenTheEntitlementCannotBeVerified() {
+        XCTAssertNil(PermissionsViewModel.sandboxBadge(verified: true))
+        XCTAssertEqual(PermissionsViewModel.sandboxBadge(verified: false), "Unverified")
+        let vm = makeVM()
+        vm.onAppear()
+        let sandbox = row(vm, .sandbox)
+        XCTAssertEqual(sandbox?.badge == nil, sandbox?.detail == PermissionsViewModel.sandboxDetail(verified: true))
+    }
+
+    func testEncryptionRowNamesWhatStaysReadable() {
+        let vm = makeVM()
+        vm.onAppear()
+        XCTAssertEqual(row(vm, .encryption)?.title, "History encryption")
+        XCTAssertEqual(row(vm, .encryption)?.detail,
+                       "Contents are encrypted on this Mac. Some metadata remains readable.")
     }
 
     func testSystemManagedGroupRows() {
@@ -125,12 +160,28 @@ final class PermissionsViewModelTests: XCTestCase {
         let denied = makeVM(accessibility: { false })
         denied.onAppear()
         XCTAssertEqual(row(denied, .accessibility)?.status, .attention)
+        XCTAssertEqual(row(granted, .accessibility)?.detail, "Enables automatic paste into the intended application.")
+        XCTAssertEqual(row(denied, .accessibility)?.detail,
+                       "Enables automatic paste into the intended application. "
+                       + "While it is off, CopyFrost copies the item and you press ⌘V to paste.")
+    }
+
+    func testUndecidedAndBlockedClipboardSayThatNothingIsRead() {
+        for (access, detail) in [
+            (PasteboardAccess.allow, "Capture checks the system decision before reading a new copy."),
+            (.ask, "macOS is set to ask, so CopyFrost reads nothing. Choose Allow in System Settings to save new copies."),
+            (.deny, "Reading the clipboard is turned off in System Settings.")
+        ] {
+            let vm = makeVM(clipboard: { access })
+            vm.onAppear()
+            XCTAssertEqual(row(vm, .clipboard)?.detail, detail)
+        }
     }
 
     func testClipboardStatusMapsEachPasteboardAccess() {
         for (access, expected) in [(PasteboardAccess.allow, PermissionStatus.on),
                                    (.ask, .ask),
-                                   (.deny, .attention),
+                                   (.deny, .blocked),
                                    (.systemDefault, .ask),
                                    (.unknown, .unavailable)] {
             let vm = makeVM(clipboard: { access })
@@ -188,7 +239,7 @@ final class PermissionsViewModelTests: XCTestCase {
     func testPureMirrorToggleRowsHaveNoLiveStatus() {
         let vm = makeVM(loginItem: { true })
         vm.onAppear()
-        for id in [PermissionRowID.autoPaste, .captureImages, .touchIDReveal] {
+        for id in [PermissionRowID.autoPaste, .captureImages, .captureVideos, .touchIDReveal] {
             XCTAssertNil(row(vm, id)?.status, "\(id) mirrors its settings field; no independent status pip")
         }
         XCTAssertNotNil(row(vm, .launchAtLogin)?.status, "launch-at-login keeps its live OS status")
@@ -199,24 +250,48 @@ final class PermissionsViewModelTests: XCTestCase {
     func testEnabledFolderWatchNeedsConfiguredAccessibleFolders() {
         var settings = AppSettings.default
         settings.screenshotAutoCaptureEnabled = true
+        let folder = WatchedFolder(displayName: "Synthetic", bookmarkData: Data([1]))
         let absent = makeVM(settings: { settings })
         absent.onAppear()
         XCTAssertEqual(row(absent, .watchFolders)?.status, .attention)
+        settings.watchedFolders = [folder]
         for granted in [false, true] {
             let vm = makeVM(folders: { [WatchedFolderHealth(displayName: "Synthetic", isAccessible: granted)] },
                             settings: { settings })
             vm.onAppear()
             XCTAssertEqual(row(vm, .watchFolders)?.status, granted ? .on : .attention)
         }
+        // A second switched-on list without a folder still needs one.
+        settings.watchFolderVideos = true
+        let half = makeVM(folders: { [WatchedFolderHealth(displayName: "Synthetic", isAccessible: true)] },
+                          settings: { settings })
+        half.onAppear()
+        XCTAssertEqual(row(half, .watchFolders)?.status, .attention)
     }
 
-    func testNoFolderSelectedDoesNotSuggestAProblemWithZeroGrants() {
+    func testWatchedFolderRowCountsBothListsAndSaysWhichSwitchIsOff() {
+        let folder = WatchedFolder(displayName: "Synthetic", bookmarkData: Data([1]))
+        var settings = AppSettings.default
+        XCTAssertEqual(settings.watchedFoldersDetail, "Images · 0 selected, off / Videos · 0 selected, off")
+        settings.addWatchedFolder(folder, for: .images)
+        settings.addWatchedFolder(WatchedFolder(displayName: "Other", bookmarkData: Data([2])), for: .images)
+        settings.addWatchedFolder(folder, for: .videos)
+        XCTAssertEqual(settings.watchedFoldersDetail, "Images · 2 selected / Videos · 1 selected")
+        settings.watchFolderVideos = false
+        for (needing, note) in [(0, ""), (1, ". Access needed for 1 folder."), (2, ". Access needed for 2 folders.")] {
+            let vm = makeVM(folders: {
+                (0..<2).map { WatchedFolderHealth(displayName: "Synthetic", isAccessible: $0 >= needing) }
+            }, settings: { settings })
+            vm.onAppear()
+            XCTAssertEqual(row(vm, .watchFolders)?.detail, "Images · 2 selected / Videos · 1 selected, off" + note)
+        }
+    }
+
+    func testNoSwitchOnReadsOffWithoutAnAccessWarning() {
         let vm = makeVM()
         vm.onAppear()
-        XCTAssertEqual(row(vm, .watchFolders)?.detail, "No folders selected")
-        XCTAssertEqual(FolderAccessSummary(total: 1, needingAccess: 0).detail, "1 folder selected")
-        XCTAssertEqual(FolderAccessSummary(total: 2, needingAccess: 0).detail, "2 folders selected")
-        XCTAssertEqual(FolderAccessSummary(total: 2, needingAccess: 1).detail, "Access needed for 1 of 2 folders")
+        XCTAssertEqual(row(vm, .watchFolders)?.status, .off)
+        XCTAssertNil(FolderAccessSummary(total: 2, needingAccess: 0).accessNote)
     }
 
     func testSandboxInformationDoesNotAssumeTheInstalledProcessIsSandboxed() {

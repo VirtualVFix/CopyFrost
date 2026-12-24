@@ -11,7 +11,7 @@ struct TransformEditorSession {
     private(set) var runID: UUID?
     private(set) var errorText: String?
     private(set) var hasRun = false
-    #if DEBUG
+    #if DEBUG && COPYFROST_CODE_TOOLS
     private var alternate: (source: String, sample: String)?
     #endif
 
@@ -21,7 +21,7 @@ struct TransformEditorSession {
     }
 
     static func allows(_ mode: RecipeMode) -> Bool {
-        #if DEBUG
+        #if DEBUG && COPYFROST_CODE_TOOLS
         true
         #else
         mode == .steps
@@ -84,7 +84,7 @@ struct TransformEditorSession {
     mutating func clear() {
         invalidate()
         draft.sample = ""
-        #if DEBUG
+        #if DEBUG && COPYFROST_CODE_TOOLS
         alternate = nil
         #endif
     }
@@ -105,7 +105,7 @@ struct TransformEditorSession {
         invalidate()
     }
 
-    #if DEBUG
+    #if DEBUG && COPYFROST_CODE_TOOLS
     mutating func switchMode(_ mode: RecipeMode) {
         guard mode != draft.mode, let first = TransformExample.examples(for: mode).first else { return }
         let previous = (draft.source, draft.sample)
@@ -130,7 +130,7 @@ struct TransformExample: Equatable {
         switch mode {
         case .steps: return steps
         case .code:
-            #if DEBUG
+            #if DEBUG && COPYFROST_CODE_TOOLS
             return code
             #else
             return []
@@ -138,12 +138,14 @@ struct TransformExample: Equatable {
         }
     }
 
+    #if COPYFROST_NEW_TRANSFORM
     static func newDraft() -> TransformDraft {
         var draft = TransformDraft()
         draft.source = replace.source
         draft.sample = replace.sample
         return draft
     }
+    #endif
 
     private static let replace = Self(title: "Replace text", source: #"replaceAll("draft", "final")"#,
                                       sample: "  release_draft_notes  ")
@@ -162,7 +164,7 @@ struct TransformExample: Equatable {
              sample: "xxxxxxxxx", failureName: "Repeat a pattern")
     ]
 
-    #if DEBUG
+    #if DEBUG && COPYFROST_CODE_TOOLS
     private static let code: [Self] = [
         Self(title: "Numbered list to bullets", source: #"""
             def transform(text):

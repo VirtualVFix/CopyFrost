@@ -17,6 +17,7 @@ extension AppDelegate {
               !session.isLocked, !recording.isMasked(settings), !previewController.isEditing,
               !savingFile, activeSheet == nil, modalDepth == 0 else { return }
 
+        let preview = vm.mediaReviewTicket()
         cancelDelivery()
         activePresentation?.cancel()
         let intent = coordinator.beginIntent()
@@ -36,7 +37,7 @@ extension AppDelegate {
                 !self.previewController.isEditing && row.isLive(at: Date())
         }
         let visible = { @MainActor in
-            authorized() && selection() && panel.isVisible && FileTransformSource.isSelected(row, in: vm)
+            preview() && authorized() && selection() && panel.isVisible && FileTransformSource.isSelected(row, in: vm)
         }
 
         activePresentation = Task { [weak self] in
@@ -60,7 +61,8 @@ extension AppDelegate {
                 if result.concealed && requireAuthentication {
                     modalDepth += 1
                     defer { modalDepth -= 1 }
-                    guard await SystemAuthGate().authenticate(reason: "paste a protected conversion"),
+                    let reason = DeliveryWording(autoPasteEnabled: autoPaste).protectedConversionReason
+                    guard await SystemAuthGate().authenticate(reason: reason),
                           visible() else { return }
                 }
 
@@ -69,21 +71,27 @@ extension AppDelegate {
                       source.matches(fresh, row: checked), activeSheet == nil,
                       vm.availableTransforms.contains(selected) else { return }
 
-                // Only the coordinator's own pre-keystroke hide can outlive the visible selection.
+                // @Published fires before panelDidHide revokes the initiating preview.
                 var dispatching = false
+                var hiddenContext: (@Sendable () -> Bool)?
                 let hide = vm.$isPanelHidden.dropFirst().sink { [weak self] hidden in
-                    dispatching = hidden && self?.hidingForDelivery == true
+                    dispatching = hidden && self?.hidingForDelivery == true && preview()
                 }
                 defer { hide.cancel() }
+                let deliveryIsCurrent = { @MainActor in
+                    guard self.activeSheet == nil, vm.availableTransforms.contains(selected) else { return false }
+                    if !dispatching { return visible() }
+                    guard authorized(), vm.isPanelHidden, !panel.isVisible else { return false }
+                    // Bind the keystroke delay to the uninterrupted hidden state after the coordinator's hide.
+                    if hiddenContext == nil { hiddenContext = vm.mediaReviewTicket() }
+                    return hiddenContext?() == true
+                }
                 activePresentation = nil
                 let status = await coordinator.paste(result, mode: .fullFormats, autoPasteEnabled: autoPaste,
                                                      intent: intent, isCurrent: {
-                    guard authorized(), self.activeSheet == nil, vm.availableTransforms.contains(selected),
-                          source.isUnchanged() else { return false }
-                    if dispatching { return authorized() && vm.isPanelHidden && !panel.isVisible }
-                    return visible()
+                    deliveryIsCurrent() && source.isUnchanged() && deliveryIsCurrent()
                 })
-                guard session.permitsDelivery(ticket) else { return }
+                guard deliveryIsCurrent() else { return }
                 vm.notePasteResult(status)
                 if status.retainsDeliveredCopy { vm.recordReviewedTransform(selected.id) }
                 switch status {

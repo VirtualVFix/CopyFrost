@@ -200,6 +200,8 @@ def main():
                 "-skipPackageUpdates", "-jobs", "2", "-destination", "generic/platform=macOS",
                 "CODE_SIGNING_ALLOWED=NO", "-configuration", configuration, "build")
             check_product(root, configuration)
+            run("flags-" + configuration, "/usr/bin/python3", "-I", "-B", "scripts/check-build-flags.py", "product",
+                root / "dd/Build/Products" / configuration / "CopyFrost.app", "--configuration", configuration.lower())
         check_pins(root / "dd/SourcePackages/checkouts")
         run("native", "./scripts/test-native-ui.sh", root)
         print("Verified the named XCUITest passed once with no skips", flush=True)

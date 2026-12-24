@@ -2,7 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#if DEBUG
+#if DEBUG && COPYFROST_TELEMETRY
 import XCTest
 @testable import CopyNestCore
 

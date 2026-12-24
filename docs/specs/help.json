@@ -1,0 +1,32 @@
+[
+  {
+    "id": "ui.help.menu",
+    "title": "Help menu and destinations",
+    "current": "The Swift Help menu has this order. Entries whose address is still missing open a short Link coming soon window. Debug marks the two forms with a build flag. Quick Help, Keyboard Shortcuts, Privacy and Recording, update notes, setup and acknowledgements moved out of Help and stay reachable from Settings, the CopyFrost menu and About.",
+    "target": "Group Getting Started and Frequently Asked Questions first. Follow them with Send Feedback and Report a Bug when their independent build flags are enabled, then Suggest a Feature and Rate on the App Store. All three forms stay hidden in Release until the owner gives an address. Finish with Website, Source Code and About CopyFrost. Both documentation links and Website await URLs. Rating opens the future App Store app page. Source Code opens the existing GitHub repository.",
+    "invariant": "Leave unpublished URLs unconfigured. Opening a sample never opens an external page. Only the user's Source Code action opens the repository. About stays inside the prototype.",
+    "example": "Open Help using the menu bar. Choose Frequently Asked Questions and dismiss the availability notice. Reopen Help and choose About CopyFrost.",
+    "scenes": ["help-menu", "match-mac-help", "help-start", "help-faq", "help-rate", "help-website", "about"],
+    "related": ["ui.help.forms"],
+    "source": [
+      ["Sources/CopyNestApp/CopyNestMenus.swift", "let help = menu(\"Help\")"],
+      ["docs/ui/studio/help.js", "const helpOrder="]
+    ],
+    "tests": [["Tests/CopyNestUITests/HelpMenuTests.swift", "testEveryFormSitsBetweenTheGuidesAndTheProjectLinks"], ["docs/ui/studio/help-test.cjs", "assert.equal(opened.length,0)"]]
+  },
+  {
+    "id": "ui.help.forms",
+    "title": "Private feedback, bug reports and feature requests",
+    "current": "Each form has its own window with edit, review, discard and done states. No address is set, so Debug offers Copy and Save only and Release hides all three. Copied reports carry the transient marker. App logs use the Logs export and are refused or removed while the app is locked or masked.",
+    "target": "Send Feedback and Report a Bug are independently compiled options, off by default in Release. Suggest a Feature has no build condition. All three stay hidden in Release until the owner gives an address. Use a separate titled window for each task. Each flow supports validation, review, editing, an explicit hand-over and cancellation with draft protection. Feedback and bugs open as a draft in the mail app. A suggestion is copied and the website form opens empty. Copy and Save are always offered as a fallback, and are the only choices while no address exists. Say Opened in Mail or Copied, never Sent. Manager default, owner can change: the labels are Open in Mail, Copy and Open Website, Copy and Save….",
+    "invariant": "Start with blank message fields. Only bug reports include the app version and build, OS version and processor family. App logs require a per-report opt-in and preview. Exclude clipboard contents, file paths and account identifiers. The prototype uses fixed sample diagnostics and never reads host data, persists a draft or sends a report. The email recipient and website form are pending. The app makes no request and needs no network entitlement. Message text never goes into a URL.",
+    "example": "Open Report a Bug, enter the summary and steps, then compare expected and actual behavior. Leave the reply address empty. Enable Attach app logs and check the sample events under the app and system prefix. Review, edit, cancel and choose Keep editing. Choose Open in Mail and verify the next form starts empty.",
+    "scenes": ["help-feedback", "help-bug", "help-feature"],
+    "related": ["ui.help.menu"],
+    "source": [
+      ["docs/ui/studio/help.js", "function supportWindow()"],
+      ["docs/ui/studio/help.js", "function supportAction(action)"]
+    ],
+    "tests": [["Tests/CopyNestUITests/SupportFormTests.swift", "testReleaseOffersNothingWithTodaysAddresses"], ["Tests/CopyNestUITests/SupportFormTests.swift", "testANewBugReportStartsWithLogsOff"], ["Tests/CopyNestUITests/HelpMenuTests.swift", "testCopiedReportIsMarkedSoNoHistoryKeepsIt"], ["docs/ui/studio/help-test.cjs", "assert.equal(opened.length,1)"]]
+  }
+]

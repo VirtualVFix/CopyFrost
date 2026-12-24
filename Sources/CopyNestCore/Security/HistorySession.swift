@@ -4,17 +4,23 @@
 import Foundation
 import os
 
-/// Consent, pause and explicit lock have separate lifetimes. A settings reset must not clear a lock.
+/// The setup wait, pause and explicit lock have separate lifetimes. A settings reset must not clear a lock.
 @MainActor
 public final class HistorySession {
+    /// What `resolveLaunch` found. Only `saving` lets the first copy in.
+    public enum Launch: Equatable, Sendable { case saving, paused, awaitingSetup }
+
     static let lockKey = "ai.copynest.locked"
-    static let consentKey = "ai.copynest.captureConsent"
-    private static let pauseKey = "ai.copynest.paused"
+    nonisolated static let consentKey = "ai.copynest.captureConsent"
+    nonisolated static let pauseKey = "ai.copynest.paused"
+    static let setupKey = "ai.copynest.awaitingSetup"
     private let defaults: UserDefaults
 
     public private(set) var isLocked: Bool
-    public private(set) var captureEnabled: Bool
     public private(set) var paused: Bool
+    /// A new install saves nothing until setup is finished or skipped.
+    public private(set) var awaitingSetup = false
+    private var resolved = false
     private let revision = OSAllocatedUnfairLock<UInt64>(initialState: 0)
     public var generation: UInt64 { revision.withLock { $0 } }
 
@@ -26,27 +32,56 @@ public final class HistorySession {
 
     public init(defaults: UserDefaults = .standard) {
         self.defaults = defaults
-        let saved = defaults.object(forKey: Self.lockKey)
-        isLocked = saved == nil ? false : (saved as? Bool ?? true)
-        captureEnabled = defaults.object(forKey: Self.consentKey) as? Bool ?? false
-        paused = defaults.object(forKey: Self.pauseKey) as? Bool ?? false
+        isLocked = Self.flag(defaults, Self.lockKey)
+        paused = Self.flag(defaults, Self.pauseKey)
     }
 
-    public var canCapture: Bool { captureEnabled && !paused && !isLocked }
-
-    public func enableCapture() {
-        setCaptureEnabled(true)
+    /// A stored value that is not a Bool reads as set, so a damaged lock or pause fails closed.
+    private static func flag(_ defaults: UserDefaults, _ key: String) -> Bool {
+        guard let saved = defaults.object(forKey: key) else { return false }
+        return saved as? Bool ?? true
     }
 
-    public func setCaptureEnabled(_ enabled: Bool) {
-        guard !isLocked, captureEnabled != enabled else { return }
-        captureEnabled = enabled
-        defaults.set(enabled, forKey: Self.consentKey)
+    public var canCapture: Bool { resolved && !awaitingSetup && !paused && !isLocked }
+
+    /// Call on every startup attempt, before the history file is created. Only an install with no
+    /// settings, no history and no earlier answer waits for setup. An install that had saving off,
+    /// never chose, or holds a value that cannot be read becomes paused, and Resume is the way back.
+    /// The stored pair (on, paused) also keeps an older build from saving. The lock is never changed.
+    @discardableResult
+    public func resolveLaunch(hasSavedSettings: Bool, historyExists: Bool) -> Launch {
+        let choice = defaults.object(forKey: Self.consentKey)
+        let marker = defaults.object(forKey: Self.setupKey)
+        paused = Self.flag(defaults, Self.pauseKey)
+        if choice as? Bool == true {
+            awaitingSetup = false
+        } else if choice == nil, (marker as? Bool) == true || (marker == nil && !hasSavedSettings && !historyExists) {
+            awaitingSetup = true
+            defaults.set(true, forKey: Self.setupKey)
+        } else {
+            awaitingSetup = false
+            paused = true
+            // The pause goes first: a crash after "on" alone would start saving at the next launch.
+            defaults.set(true, forKey: Self.pauseKey)
+            defaults.set(true, forKey: Self.consentKey)
+        }
+        if !awaitingSetup { defaults.removeObject(forKey: Self.setupKey) }
+        if paused { defaults.set(true, forKey: Self.pauseKey) }
+        resolved = true
+        invalidate()
+        return awaitingSetup ? .awaitingSetup : paused ? .paused : .saving
+    }
+
+    /// Finish and Skip end the wait of a new install. A pause or a lock stays as it is.
+    public func completeSetup() {
+        guard awaitingSetup else { return }
+        awaitingSetup = false
+        defaults.set(true, forKey: Self.consentKey)
+        defaults.removeObject(forKey: Self.setupKey)
         invalidate()
     }
 
     public func togglePause() {
-        guard captureEnabled else { return }
         paused.toggle()
         defaults.set(paused, forKey: Self.pauseKey)
         invalidate()
@@ -73,12 +108,26 @@ public final class HistorySession {
     }
 }
 
+public enum SetupReminder: Equatable, Sendable {
+    /// Finish or Skip is still ahead. This one has no Dismiss, because dismissing finishes setup.
+    case unfinished
+    case skipped
+}
+
+public extension HistorySession {
+    /// A waiting install always has a reminder, whatever the saved guide state says.
+    func setupReminder(for state: CopyNestSetupState) -> SetupReminder? {
+        if awaitingSetup || state == .pending { return .unfinished }
+        return state == .skipped ? .skipped : nil
+    }
+}
+
 public extension AppSettings {
     func changesCapturePolicy(from old: AppSettings) -> Bool {
         captureMediaEnabled != old.captureMediaEnabled
             || deniedBundleIDs != old.deniedBundleIDs || watchedFolders != old.watchedFolders
             || screenshotAutoCaptureEnabled != old.screenshotAutoCaptureEnabled
-            || watchFolderVideos != old.watchFolderVideos
+            || watchFolderVideos != old.watchFolderVideos || watchedVideoFolders != old.watchedVideoFolders
             || captureClipboardImages != old.captureClipboardImages || ocrImageText != old.ocrImageText
             || captureVideo != old.captureVideo || captureFiles != old.captureFiles
             || captureAudio != old.captureAudio || proxyPolicy != old.proxyPolicy

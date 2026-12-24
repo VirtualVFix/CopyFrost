@@ -9,8 +9,34 @@ import CopyNestCore
 
 @MainActor
 private final class SetupWindow: NSWindow {
+    /// Runs once for the red button and for Skip. Finish clears it first.
     var onCancel: (() -> Void)?
     var pendingCommit: GuideCommit?
+    private let stepCount = NSTextField(labelWithString: "")
+
+    /// The label holds only its text. It stays in the title bar when a lock takes the content away.
+    func addStepCount() {
+        let holder = NSView(frame: NSRect(x: 0, y: 0, width: 100, height: 28))
+        stepCount.font = .systemFont(ofSize: 12, weight: .medium)
+        stepCount.alignment = .right
+        stepCount.setAccessibilityIdentifier("setup.stepCount")
+        stepCount.translatesAutoresizingMaskIntoConstraints = false
+        holder.addSubview(stepCount)
+        NSLayoutConstraint.activate([
+            stepCount.trailingAnchor.constraint(equalTo: holder.trailingAnchor, constant: -13),
+            stepCount.leadingAnchor.constraint(greaterThanOrEqualTo: holder.leadingAnchor),
+            stepCount.centerYAnchor.constraint(equalTo: holder.centerYAnchor)
+        ])
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = holder
+        accessory.layoutAttribute = .trailing
+        addTitlebarAccessoryViewController(accessory)
+    }
+
+    func showStepCount(_ text: String, color: NSColor) {
+        if stepCount.stringValue != text { stepCount.stringValue = text }
+        stepCount.textColor = color
+    }
 
     override func orderOut(_ sender: Any?) {
         pendingCommit?.cancel()
@@ -26,23 +52,53 @@ private final class SetupWindow: NSWindow {
     }
 }
 
+/// A finished step is every step before the current one.
+enum SetupStepMark: Equatable {
+    case done, current, next
+
+    static let doneFill = Color(.sRGB, red: 39/255, green: 151/255, blue: 80/255)
+
+    init(_ step: SetupStep, current: SetupStep) {
+        self = step == current ? .current : step.rawValue < current.rawValue ? .done : .next
+    }
+
+    func label(for step: SetupStep) -> String {
+        let action = switch self {
+        case .done: "Back to "
+        case .current: "Current step, "
+        case .next: "Go to "
+        }
+        return action + step.longTitle
+    }
+}
+
 @MainActor
 @Observable
 final class SetupSession {
     var draft: SetupDraft
     let commit = GuideCommit()
     var needsConfirmation = false
+    /// What the pending proposal weakens.
+    private(set) var privacyEffects: [String] = []
     private let catalog: SetupCatalog
     private let snapshot: () -> SetupSnapshot
+    private let readStatus: () -> SetupStatus
+    private(set) var status: SetupStatus
+    /// The saved appearance. The draft's choice shows in the sample and applies with Finish.
+    private(set) var appearance: CopyNestAppearance
     private let onFinish: @MainActor (SetupSnapshot) async -> Bool
     private let onSuccess: @MainActor () -> Void
 
     init(draft: SetupDraft, catalog: SetupCatalog, snapshot: @escaping () -> SetupSnapshot,
+         status: @escaping () -> SetupStatus = { SetupStatus() },
          onFinish: @escaping @MainActor (SetupSnapshot) async -> Bool,
          onSuccess: @escaping @MainActor () -> Void) {
         self.draft = draft
         self.catalog = catalog
         self.snapshot = snapshot
+        readStatus = status
+        self.status = status()
+        appearance = snapshot().settings.appAppearance
         self.onFinish = onFinish
         self.onSuccess = onSuccess
     }
@@ -54,15 +110,27 @@ final class SetupSession {
         // These display preferences belong to Settings. They can change while setup
         // is open and must not overwrite the owner's independent Layout choices.
         let live = snapshot().settings
+        if appearance != live.appAppearance { appearance = live.appAppearance }
         draft.value.settings.iconAppearance = live.iconAppearance
         draft.value.settings.captureAnimationEnabled = live.captureAnimationEnabled
         draft.value.settings.captureAnimationCategories = live.captureAnimationCategories
         if draft.step == .review { reviewRevision &+= 1 }
     }
 
+    /// Pause and Accessibility change outside this window too.
+    func refreshStatus() {
+        let current = readStatus()
+        if current != status { status = current }
+    }
+
     var reviewSnapshot: SetupSnapshot {
         _ = reviewRevision
         return draft.finished(over: snapshot(), catalog: catalog)
+    }
+
+    var savedSnapshot: SetupSnapshot {
+        _ = reviewRevision
+        return snapshot()
     }
 
     var displayedSnapshot: SetupSnapshot {
@@ -74,6 +142,7 @@ final class SetupSession {
         let current = snapshot()
         let proposal = draft.finished(over: current, catalog: catalog)
         if !confirmed && proposal.settings.weakensProtection(from: current.settings) {
+            privacyEffects = proposal.privacyEffects(from: current.settings)
             needsConfirmation = true
             return
         }
@@ -84,17 +153,63 @@ final class SetupSession {
     }
 }
 
+/// A transparent title bar shows the window's own color, with the step at its right end.
+private struct WindowChrome: View {
+    let stepCount: String
+    @Environment(\.paperNestPalette) private var palette
+
+    private struct Fill: NSViewRepresentable {
+        let color: Color
+        let ink: Color
+        let stepCount: String
+
+        final class Attachment: NSView {
+            var apply: (NSWindow) -> Void = { _ in } { didSet { applyToWindow() } }
+
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                applyToWindow()
+            }
+
+            private func applyToWindow() {
+                if let window { apply(window) }
+            }
+        }
+
+        func makeNSView(context: Context) -> Attachment { Attachment() }
+        func updateNSView(_ view: Attachment, context: Context) {
+            view.apply = { [color, ink, stepCount] window in
+                window.backgroundColor = NSColor(color)
+                (window as? SetupWindow)?.showStepCount(stepCount, color: NSColor(ink))
+            }
+        }
+    }
+
+    var body: some View {
+        Fill(color: palette.chrome, ink: palette.dim, stepCount: stepCount).accessibilityHidden(true)
+    }
+}
+
 public struct SetupView: View {
     @Bindable private(set) var session: SetupSession
-    private let catalog: SetupCatalog
+    private let library: SetupCatalog
     private let skip: () -> Void
-    @State private var example: SetupChoice?
+    /// An activity, filter or transform ID, depending on the step.
+    @State private var example: String?
     @State private var help = false
     @State private var enlarged = false
     @State private var afterLock = false
     @State private var recording = true
     @State private var reviewScene = SetupScene.history
     @FocusState private var focus: SetupStep?
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+
+    /// This view sets the appearance for everything below it, so it can't read its own palette there.
+    private var palette: PaperNestPalette {
+        PaperNestPalette(session.appearance, system: scheme, contrast: contrast, reduceTransparency: reduceTransparency)
+    }
 
     private var draft: SetupDraft {
         get { session.draft }
@@ -103,9 +218,12 @@ public struct SetupView: View {
 
     private init(session: SetupSession, catalog: SetupCatalog, skip: @escaping () -> Void) {
         self.session = session
-        self.catalog = catalog
+        library = catalog
         self.skip = skip
     }
+
+    /// Everything on screen reads this one, so a hidden name has no other way in.
+    private var catalog: SetupCatalog { session.status.namesHidden ? library.hidingCustomNames : library }
 
     /// Keep a retained first-run draft and an open guide in sync, without applying the
     /// draft's other settings or retaining any data from a different session.
@@ -121,11 +239,20 @@ public struct SetupView: View {
         (window?.contentView as? NSHostingView<SetupView>)?.rootView.session.refreshFromSettings()
     }
 
+    /// What closing the window would hand back. A lock takes the window away without closing it.
+    public static func closedDraft(in window: NSWindow?) -> SetupDraft? {
+        (window?.contentView as? NSHostingView<SetupView>)?.rootView.session.draft.closed()
+    }
+
+    public static func refreshStatus(in window: NSWindow?) {
+        (window?.contentView as? NSHostingView<SetupView>)?.rootView.session.refreshStatus()
+    }
+
     public static func makeWindow(
         catalog: SetupCatalog, snapshot: @escaping () -> SetupSnapshot,
-        firstRun: Bool = false, resume: SetupDraft? = nil,
+        status: @escaping () -> SetupStatus = { SetupStatus() }, firstRun: Bool = false, resume: SetupDraft? = nil,
         onFinish: @escaping @MainActor (SetupSnapshot) async -> Bool, onSkip: @escaping (SetupDraft) -> Void,
-        onCancel: @escaping () -> Void = {}
+        onCancel: @escaping (SetupDraft?) -> Void = { _ in }
     ) -> NSWindow {
         let current = snapshot()
         let draft = resume?.resumed(over: current) ??
@@ -133,17 +260,23 @@ public struct SetupView: View {
         let window = SetupWindow(contentRect: NSRect(origin: .zero, size: guideSize),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Set Up CopyFrost"
+        window.titlebarAppearsTransparent = true
+        window.titlebarSeparatorStyle = .none
+        window.addStepCount()
         window.isReleasedWhenClosed = false
-        let session = SetupSession(draft: draft, catalog: catalog, snapshot: snapshot, onFinish: onFinish) {
+        let session = SetupSession(draft: draft, catalog: catalog, snapshot: snapshot, status: status,
+                                   onFinish: onFinish) {
             [weak window] in
             window?.onCancel = nil
             window?.close()
         }
         window.pendingCommit = session.commit
-        window.onCancel = {
-            if let saved = session.draft.skipped() { onSkip(saved) } else { onCancel() }
-        }
-        let view = SetupView(session: session, catalog: catalog, skip: { [weak window] in window?.close() })
+        // Only the Skip button skips. The red button leaves a first run pending and hands its draft back.
+        window.onCancel = { onCancel(session.draft.closed()) }
+        let view = SetupView(session: session, catalog: catalog, skip: { [weak window] in
+            if let saved = session.draft.skipped() { window?.onCancel = { onSkip(saved) } }
+            window?.close()
+        })
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
         window.contentView = host
@@ -158,68 +291,94 @@ public struct SetupView: View {
         return NSSize(width: min(990, screen.width - 40), height: min(650, screen.height - 65))
     }
 
+    /// These steps only fit the default window with less room around the heading.
+    private var dense: Bool { [.layout, .capture, .privacy, .review].contains(draft.step) }
+
     public var body: some View {
         VStack(spacing: 0) {
-            progress.padding(.horizontal, 22).padding(.vertical, 16)
-            Divider()
-            VStack(alignment: .leading, spacing: 16) {
+            progress.padding(.horizontal, 22).padding(.top, 13)
+            VStack(alignment: .leading, spacing: dense ? 12 : 17) {
                 heading
-                HStack(alignment: .top, spacing: 26) {
-                    ScrollView {
-                        options.padding(4).frame(maxWidth: .infinity, alignment: .leading)
+                SetupColumns {
+                    Group {
+                        // The shortcut list scrolls by itself.
+                        if draft.step.library != nil {
+                            options.padding(4).accessibilityElement(children: .contain)
+                        } else {
+                            ScrollView {
+                                options.padding(4).frame(maxWidth: .infinity, alignment: .leading)
+                            }
+                        }
                     }
                     .accessibilityIdentifier("setup.options")
-                    .id(draft.step).frame(maxWidth: .infinity)
-                    ScrollView {
-                        preview.padding(10).frame(maxWidth: .infinity)
-                    }.id(draft.step).frame(maxWidth: .infinity)
+                    .id(draft.step)
+                } preview: {
+                    preview.padding(.top, 4).id(draft.step)
                 }
-            }.padding(.horizontal, 23).padding(.vertical, 17)
-            Divider()
-            footer.padding(.horizontal, 24).padding(.vertical, 15)
+            }.padding(.horizontal, 26).padding(.top, dense ? 14 : 21).padding(.bottom, dense ? 14 : 20)
+            footer.guideFooter()
         }
         .disabled(session.commit.pending)
+        .background { WindowPlate() }
+        .background(WindowChrome(stepCount: "Step \(draft.step.rawValue + 1) of \(SetupStep.allCases.count)"))
         .background(ProtectedWindowAttachment())
-        .alert("Reduce protection?", isPresented: $session.needsConfirmation) {
+        .alert("Confirm privacy changes", isPresented: $session.needsConfirmation) {
             Button("Cancel", role: .cancel) {}
-            Button("Apply changes") { session.submit(confirmed: true) }
+            Button("Verify and apply") { session.submit(confirmed: true) }
         } message: {
-            Text("These changes reduce protection for History or secrets. You may need to authenticate.")
+            Text(session.privacyEffects.joined(separator: " "))
+        }
+        .sheet(isPresented: $help) {
+            SetupHelpSheet(help: SetupHelp(draft.step, draft: draft, catalog: catalog, status: session.status)) {
+                help = false
+            }
+            .background { PaperNestFill(role: \.plate) }
+        }
+        .onChange(of: example) { _, id in
+            guard let id, let list = draft.step.library,
+                  let name = catalog[list].first(where: { $0.id == id })?.name else { return }
+            var words = AttributedString("Example for " + name)
+            words.accessibilitySpeechAnnouncementPriority = .low
+            AccessibilityNotification.Announcement(words).post()
         }
         .sheet(isPresented: $enlarged) {
-            VStack {
-                ScrollView { illustration.padding(22) }
-                Button("Done") { enlarged = false }.keyboardShortcut(.defaultAction)
-            }
-            .padding().frame(width: 610, height: 480).background(ProtectedWindowAttachment())
+            SetupEnlargedPreview(close: { enlarged = false }) { sample }
         }
+        .paperNestAppearance(session.appearance)
     }
 
     private var progress: some View {
         HStack(spacing: 0) {
             ForEach(SetupStep.allCases, id: \.self) { step in
-                let current = draft.step == step
+                let mark = SetupStepMark(step, current: draft.step)
                 Button { visit(step) } label: {
                     VStack(spacing: 5) {
                         HStack(spacing: 4) {
-                            track(hidden: step == .activities, complete: step.rawValue <= draft.step.rawValue)
+                            track(hidden: step == .activities, complete: mark != .next)
                             ZStack {
-                                Circle().fill(current ? Color.accentColor : Color.primary.opacity(0.08))
-                                if step.rawValue < draft.step.rawValue {
-                                    Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
-                                } else {
-                                    Text(String(step.rawValue + 1)).foregroundStyle(current ? Color.white : .primary)
+                                switch mark {
+                                case .done:
+                                    Circle().fill(SetupStepMark.doneFill)
+                                    Image(systemName: "checkmark").foregroundStyle(.white).fontWeight(.bold)
+                                case .current:
+                                    Circle().fill(Color.accentColor)
+                                    Text(String(step.rawValue + 1)).foregroundStyle(.white)
+                                case .next:
+                                    Circle().fill(palette.panel).strokeBorder(palette.edge)
+                                    Text(String(step.rawValue + 1)).foregroundStyle(palette.dim)
                                 }
-                            }.frame(width: 25, height: 25)
-                            track(hidden: step == .review, complete: step.rawValue < draft.step.rawValue)
+                            }
+                            .font(.system(size: 11.5, weight: .semibold)).monospacedDigit()
+                            .frame(width: 22, height: 22)
+                            track(hidden: step == .review, complete: mark == .done)
                         }
-                        Text(step.title).font(.caption.weight(current ? .bold : .medium))
+                        Text(step.title).font(.system(size: 11.5, weight: mark == .current ? .semibold : .medium))
+                            .foregroundStyle(mark == .next ? palette.dim : palette.link)
                     }.frame(maxWidth: .infinity).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .focused($focus, equals: step)
-                .accessibilityLabel((current ? "Current step, " : step.rawValue < draft.step.rawValue ?
-                                     "Back to " : "Go to ") + step.title)
+                .accessibilityLabel(mark.label(for: step))
                 .accessibilityIdentifier("setup.step.\(step.rawValue + 1)")
                 .onKeyPress(keys: [.leftArrow, .rightArrow, .home, .end]) { key in
                     switch key.key {
@@ -233,10 +392,11 @@ public struct SetupView: View {
             }
         }
         .accessibilityElement(children: .contain).accessibilityLabel("Setup progress")
+        .accessibilityValue("\(draft.step.longTitle) · Step \(draft.step.rawValue + 1) of \(SetupStep.allCases.count)")
     }
 
     private func track(hidden: Bool, complete: Bool) -> some View {
-        Rectangle().fill(complete ? Color.accentColor : Color.secondary.opacity(0.25))
+        Rectangle().fill(complete ? Color.accentColor : palette.edge)
             .frame(height: 2).opacity(hidden ? 0 : 1)
     }
 
@@ -248,26 +408,32 @@ public struct SetupView: View {
     }
 
     private var heading: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack {
-                Text(draft.step.heading).font(.system(size: 21, weight: .bold)).accessibilityAddTraits(.isHeader)
-                Button("How it works", systemImage: "info.circle") { help.toggle() }
-                    .buttonStyle(.link)
-                    .keyboardShortcut(help ? .cancelAction : nil)
-                    .accessibilityLabel("How it works")
-                    .accessibilityIdentifier("setup.help")
-                    .popover(isPresented: $help) {
-                        VStack(alignment: .leading, spacing: 10) {
-                            Text(draft.step.heading).font(.headline)
-                            Text(draft.step.help).fixedSize(horizontal: false, vertical: true)
-                                .accessibilityIdentifier("setup.help.detail")
-                        }.padding(18).frame(width: 330)
-                            .onExitCommand { help = false }
-                    }
-                Spacer()
-                Text("Step \(draft.step.rawValue + 1) of \(SetupStep.allCases.count)").foregroundStyle(.secondary)
+        GuideHeading(title: draft.step.heading,
+                     detail: draft.step.detail(firstRun: draft.firstRun, status: session.status)) {
+            CopyFrostMark(appearance: draft.value.settings.iconAppearance == .system
+                          ? draft.value.settings.appAppearance : draft.value.settings.iconAppearance)
+                .frame(width: 59, height: 59).accessibilityHidden(true)
+        } accessory: {
+            Button { help.toggle() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: "info.circle").font(.system(size: 13))
+                    Text("How it works").font(.system(size: 12, weight: .medium))
+                }
             }
-            Text(draft.step.detail).foregroundStyle(.secondary)
+            .buttonStyle(.link).foregroundStyle(palette.link)
+            .accessibilityLabel("How it works")
+            .accessibilityIdentifier("setup.help")
+        } extra: {
+            if let library = draft.step.library {
+                let context = draft.context(library, catalog: catalog)
+                HStack(spacing: 10) {
+                    (Text(context.lead).foregroundStyle(palette.dim) + Text(context.name).fontWeight(.semibold))
+                        .lineLimit(1).truncationMode(.tail)
+                        .accessibilityIdentifier("setup.context")
+                    Button("Change activities") { visit(.activities) }.buttonStyle(.link)
+                        .accessibilityIdentifier("setup.changeActivities")
+                }.font(.system(size: 12))
+            }
         }
     }
 
@@ -275,29 +441,51 @@ public struct SetupView: View {
         switch draft.step {
         case .activities:
             VStack(alignment: .leading, spacing: 14) {
-                SetupCards(choices: catalog.activities.map(\.choice), selected: draft.value.activities) { id in
+                SetupActivityTiles(choices: catalog.activities.map(\.choice), selected: draft.value.activities) { id in
                     draft.toggleActivity(id, catalog: catalog)
                     example = nil
                 }
-                HStack {
-                    Button("Use Basic") { draft.useBasic(catalog); example = nil }
-                        .disabled(draft.canRestore)
-                    if draft.canRestore { Button("Restore choices") { draft.restore(); example = nil } }
-                }.buttonStyle(ReviewButtonStyle())
-                Text(activity.name).font(.headline)
-                Text(activity.description).foregroundStyle(.secondary)
+                activitySummary
             }
         case .filters, .transforms:
             SetupPinEditor(draft: $session.draft, example: $example, catalog: catalog,
                            library: draft.step == .filters ? .filters : .transforms)
         case .layout, .capture, .privacy:
-            SetupPreferences(value: $session.draft.value, step: draft.step)
+            SetupPreferences(value: $session.draft.value, step: draft.step, status: session.status)
         case .review: review
         }
     }
 
+    private var activitySummary: some View {
+        let ids = draft.value.activities
+        let basic = draft.startsFromBasic
+        return VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 7) {
+                Text(!ids.isEmpty ? activity.name : basic ? catalog.basic.choice.name : "Current setup").font(.system(size: 13, weight: .semibold))
+                if ids.count > 1 { SettingsBadge(text: "\(ids.count) selected", color: .accentColor) }
+                Spacer()
+                switch draft.activityAction {
+                case .restore:
+                    Button("Restore choices") { draft.restore(); example = nil }.buttonStyle(.link)
+                        .accessibilityIdentifier("setup.restoreChoices")
+                case .useBasic:
+                    Button("Use Basic") { draft.useBasic(catalog); example = nil }.buttonStyle(.link)
+                        .accessibilityIdentifier("setup.useBasic")
+                case .isDefault:
+                    SettingsBadge(text: "Default", color: .accentColor)
+                }
+            }.frame(minHeight: 22)
+            Text(!ids.isEmpty ? activity.description : basic ? Self.basicNote :
+                 "Keep your current filter and transform lists or select an activity.")
+                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+        }.padding(.horizontal, 2)
+    }
+
+    static let basicNote = "No activities selected. Basic starts with everyday copies like text, links and photos. " +
+        "Choose any activities above to tailor the next two steps."
+
     private var activity: SetupChoice {
-        example ?? draft.value.activities.last.flatMap { catalog.activity($0)?.choice } ?? catalog.basic.choice
+        (example ?? draft.value.activities.last).flatMap { catalog.activity($0)?.choice } ?? catalog.basic.choice
     }
 
     private var scene: SetupScene {
@@ -311,86 +499,146 @@ public struct SetupView: View {
         }
     }
 
-    private var illustration: some View {
-        SetupIllustration(snapshot: session.displayedSnapshot, catalog: catalog, scene: scene,
-                          example: draft.step == .activities ? catalog.filterExample(for: activity) : example,
-                          afterLock: afterLock, recording: recording)
+    private var privacySample: SetupPrivacySample? {
+        scene != .privacy ? nil :
+            SetupPrivacySample(session.displayedSnapshot.settings, afterLock: afterLock, recording: recording)
+    }
+
+    private var history: SampleHistoryScene {
+        let subject: SampleHistoryScene.Subject = switch scene {
+        case .transforms: .transforms(draft.step == .transforms ? example : nil)
+        case .filters: .filters(draft.step == .filters ? example : nil)
+        default: .layout
+        }
+        // Outside the first step `example` is a filter or a transform.
+        let shown = draft.step == .activities ? activity.id : draft.value.activities.last ?? catalog.basic.id
+        return SampleHistoryScene(session.displayedSnapshot, catalog: catalog, subject: subject, activity: shown)
+    }
+
+    @ViewBuilder private var sample: some View {
+        switch scene {
+        case .capture, .privacy:
+            ScaledSample(canvas: SetupSampleWindow.size) {
+                SetupSampleWindow(snapshot: session.displayedSnapshot, status: session.status, privacy: privacySample)
+            }
+        default:
+            SampleHistory(snapshot: session.displayedSnapshot, scene: history, canPaste: session.status.canPaste)
+        }
+    }
+
+    /// Names what the sample shows, for the caption and for the button that enlarges it.
+    private var previewTitle: String {
+        switch scene {
+        case .capture: return "History preview"
+        case .privacy: return privacySample?.title ?? ""
+        default: return history.title
+        }
     }
 
     private var preview: some View {
-        VStack(spacing: 14) {
-            if draft.step == .activities && draft.value.activities.count > 1 {
-                Picker("Preview activity", selection: Binding(get: { activity.id }, set: {
-                    example = catalog.activity($0)?.choice
-                })) {
-                    ForEach(draft.value.activities, id: \.self) { id in
-                        if let choice = catalog.activity(id)?.choice { Text(choice.name).tag(id) }
-                    }
-                }
-            }
+        VStack(spacing: 8) {
+            SetupPreviewFrame(title: previewTitle, enlarge: { enlarged = true }) { sample }
+            caption
             if draft.step == .review {
                 Picker("Review example", selection: $reviewScene) {
                     Text("History").tag(SetupScene.history)
                     Text("Transforms").tag(SetupScene.transforms)
                     Text("Capture").tag(SetupScene.capture)
                     Text("Privacy").tag(SetupScene.privacy)
-                }.labelsHidden().pickerStyle(.segmented)
+                }.labelsHidden().pickerStyle(.segmented).fixedSize()
             }
-            illustration
-            HStack {
-                if scene == .privacy {
-                    Button(afterLock ? "Back to preview" : "Test Mac lock") { afterLock.toggle() }
-                        .buttonStyle(ReviewButtonStyle(compact: true))
-                        .accessibilityIdentifier(afterLock ? "setup.privacy.endTest" : "setup.privacy.testLock")
-                    if !afterLock { Toggle("Simulate recording", isOn: $recording).font(.caption) }
+            previewNote
+        }.frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private var caption: some View {
+        HStack(spacing: 8) {
+            Text(previewTitle).lineLimit(1).accessibilityIdentifier("setup.preview.caption")
+            if draft.step == .activities && draft.value.activities.count > 1 {
+                Spacer(minLength: 0)
+                Picker("Preview activity", selection: Binding(get: { activity.id }, set: { example = $0 })) {
+                    ForEach(draft.value.activities, id: \.self) { id in
+                        if let choice = catalog.activity(id)?.choice { Text(choice.name).tag(id) }
+                    }
+                }.labelsHidden().fixedSize().frame(height: 24)
+                    .accessibilityIdentifier("setup.preview.activity")
+            } else if scene == .capture {
+                Spacer(minLength: 0)
+                Text("Example only")
+            } else if scene == .privacy {
+                Spacer(minLength: 0)
+                Button(afterLock ? "Back to preview" : "Test Mac lock") { afterLock.toggle() }
+                    .buttonStyle(ReviewButtonStyle(compact: true))
+                    .accessibilityIdentifier(afterLock ? "setup.privacy.endTest" : "setup.privacy.testLock")
+                if !afterLock {
+                    Text("Recording").accessibilityHidden(true)
+                    Toggle("Simulate recording detection", isOn: $recording)
+                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                        .tint(SettingsSwitch.tint(scheme, contrast))
+                        .accessibilityIdentifier("setup.privacy.recordingExample")
                 }
-                Spacer()
-                Button("Enlarge", systemImage: "arrow.up.left.and.arrow.down.right") { enlarged = true }
-                    .buttonStyle(.link)
             }
-            Text("Examples use sample data only.").font(.caption).foregroundStyle(.secondary)
         }
+        .font(.system(size: 12)).foregroundStyle(palette.dim)
+        .frame(maxWidth: .infinity, minHeight: 25)
+    }
+
+    @ViewBuilder private var previewNote: some View {
+        switch draft.step {
+        case .activities:
+            VStack(spacing: 3) {
+                Text("\(draft.value.filters.ids.count) filters").fontWeight(.semibold)
+                    + Text(" · ").foregroundStyle(palette.dim)
+                    + Text("\(draft.value.transforms.ids.count) transforms").fontWeight(.semibold)
+                Text("Filters find copies. Transforms prepare a new version to use.")
+                    .font(.system(size: 11.5)).foregroundStyle(palette.dim)
+            }
+            .font(.system(size: 12)).multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+            .accessibilityElement(children: .combine)
+        case .review:
+            note(session.status.finishNote).multilineTextAlignment(.center).frame(maxWidth: .infinity)
+        case .layout: leading(draft.value.layoutHint(canPaste: session.status.canPaste))
+        case .capture:
+            leading(draft.value.settings.proxyPolicy.largeFilesEnabled ?
+                "A proxy saves disk space. Keep the original file available to paste or export it." :
+                "A full copy uses more space and stays available if the original moves.")
+        case .privacy: leading(privacyWarning)
+        case .filters: leading(history.matchNote)
+        case .transforms:
+            leading("Pin built-in or custom actions to show them first for matching items. Pinning an action never runs it.")
+        }
+    }
+
+    private func leading(_ text: String) -> some View { note(text).frame(maxWidth: .infinity, alignment: .leading) }
+
+    private func note(_ text: String) -> some View {
+        Text(text).font(.system(size: 12)).foregroundStyle(palette.dim).fixedSize(horizontal: false, vertical: true)
+    }
+
+    private var privacyWarning: String {
+        let settings = draft.value.settings
+        if afterLock {
+            return settings.lockOnScreenLock ? "You’ll need to unlock CopyFrost separately after unlocking your Mac." :
+                "Locking macOS won’t lock CopyFrost. Your separate auto-lock timer still applies."
+        }
+        return settings.recordingMode == .manualMask ?
+            "The eye button reveals one item. Manual masking also works when detection misses a recording." :
+            "Some recorders ignore exclusion. Check your recording before sharing it."
     }
 
     private var review: some View {
         let value = session.displayedSnapshot
-        let settings = value.settings
-        return VStack(alignment: .leading, spacing: 11) {
-            summary("Activities", value.activities.isEmpty ? catalog.basic.choice.name :
-                    value.activities.compactMap { catalog.activity($0)?.choice.name }.joined(separator: ", "),
-                    .activities, id: "activities")
-            summary("History filters", "\(value.filters.ids.count) pins · " +
-                    (settings.allowMultipleFilterMatches ? "Multiple matches" : "Best match"), .filters, id: "filters")
-            summary("Transforms", "\(value.transforms.ids.count) pins", .transforms, id: "transforms")
-            summary("Layout", value.layout.choice.name + " · " + settings.appAppearance.setupChoice.name, .layout, id: "layout")
-            summary("Menu bar symbol", settings.menuIconPreset.title, .layout, id: "symbol")
-            summary("Capture", value.captureEnabled ? "On · \(settings.maxItems) unpinned + pins" : "Off", .capture, id: "capture")
-            summary("Delivery", settings.autoPasteEnabled ? "Paste into last app" : "Copy for ⌘V", .capture, id: "delivery")
-            summary("Lock with macOS", settings.lockOnScreenLock ? "On" : "Off", .privacy, id: "lock")
-            summary("Secret expiration", settings.categoryTTLs[.credential]?.selectionTitle ?? "Default", .privacy, id: "expiration")
-            summary("Recording", settings.recordingMode == .exclude ? "Request exclusion" :
-                    settings.recordingMode == .manualMask ? "Manual masking" : "Exclude and mask", .privacy, id: "recording")
-        }
-    }
-
-    private func summary(_ name: String, _ detail: String, _ destination: SetupStep, id: String) -> some View {
-        HStack {
-            Text(name).fontWeight(.medium)
-            Spacer()
-            Text(detail).foregroundStyle(.secondary)
-                .accessibilityIdentifier("setup.review." + id)
-            Button("Edit") { visit(destination) }.buttonStyle(.link).accessibilityLabel("Edit " + name)
-                .accessibilityIdentifier("setup.review.edit." + id)
-        }.padding(.bottom, 5)
+        return SetupReview(snapshot: value, saved: session.savedSnapshot, catalog: catalog, canPaste: session.status.canPaste, edit: visit)
     }
 
     private var footer: some View {
         HStack(spacing: 10) {
             Button("Skip setup", action: skip)
-                // Escape belongs to the help popover while it is open.
-                .keyboardShortcut(help ? nil : .cancelAction)
-                .accessibilityHint(draft.firstRun ? "Keep your current settings and resume setup later." :
-                                    "Close without changing settings.")
+                // On a first run Skip starts saving, so a stray Escape must not press it.
+                .keyboardShortcut(draft.firstRun ? nil : .cancelAction)
+                .accessibilityHint(!draft.firstRun ? "Close without changing settings." : session.status.startsSaving ?
+                                   "Start saving new copies with your current settings and resume setup later." :
+                                   "Keep your current settings and resume setup later.")
                 .accessibilityIdentifier("setup.skip")
             Spacer()
             if session.commit.rejected {
@@ -398,14 +646,15 @@ public struct SetupView: View {
                     .foregroundStyle(.secondary).font(.callout)
                     .accessibilityIdentifier("setup.commit.error")
             }
-            Button("Back") { visit(draft.step.offset(-1)) }.disabled(draft.step == .activities)
-                .accessibilityIdentifier("setup.back")
+            if draft.step != .activities {
+                Button("Back") { visit(draft.step.offset(-1)) }.accessibilityIdentifier("setup.back")
+            }
             Button(session.commit.pending ? "Applying…" :
                     draft.step != .review ? "Continue" : draft.firstRun ? "Finish setup" : "Apply changes") {
                 guard draft.step == .review else { visit(draft.step.offset(1)); return }
                 session.submit()
             }
-            .buttonStyle(ReviewButtonStyle(primary: true, width: 130))
+            .buttonStyle(ReviewButtonStyle(primary: true, minWidth: 94))
             .keyboardShortcut(.defaultAction)
             .accessibilityIdentifier("setup.continue")
         }.buttonStyle(ReviewButtonStyle())

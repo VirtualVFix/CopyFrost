@@ -12,7 +12,8 @@ final class PaperNestGuideTests: XCTestCase {
     private enum Failure: Error { case unauthorized, alreadyRunning, missingControl, unsafeCapture }
 
     private func launch(_ flow: String, _ appearance: String, capture: Bool = false,
-                        compact: Bool = false, rejectOnce: Bool = false, skipped: Bool = false) throws -> XCUIApplication {
+                        compact: Bool = false, rejectOnce: Bool = false, skipped: Bool = false,
+                        tabToButtons: Bool = false) throws -> XCUIApplication {
         continueAfterFailure = false
         guard Guest.isEnabled else { throw Failure.unauthorized }
         let app = XCUIApplication(bundleIdentifier: Guest.hostID)
@@ -25,6 +26,7 @@ final class PaperNestGuideTests: XCTestCase {
         if rejectOnce { app.launchArguments.append("--paper-guide-reject-once") }
         if skipped { app.launchArguments.append("--paper-guide-skipped") }
         if capture { app.launchArguments.append("--debug-allow-screen-capture") }
+        if tabToButtons { app.launchArguments += ["-AppleKeyboardUIMode", "2"] }
         app.launch()
         let hosts = NSRunningApplication.runningApplications(withBundleIdentifier: Guest.hostID)
         guard hosts.count == 1, let owned = hosts.first else { throw Failure.missingControl }
@@ -109,18 +111,18 @@ final class PaperNestGuideTests: XCTestCase {
 
     private func checkFooter(_ guide: XCUIElement, backEnabled: Bool) throws {
         let skip = try require(element(guide, "setup.skip"))
-        let back = try require(element(guide, "setup.back"))
+        let back = element(guide, "setup.back")
         let next = try require(element(guide, "setup.continue"))
-        for control in [skip, back, next] {
+        for control in backEnabled ? [skip, try require(back), next] : [skip, next] {
             XCTAssertFalse(control.frame.isEmpty)
             XCTAssertTrue(guide.frame.contains(control.frame))
             XCTAssertGreaterThan(control.frame.minY, guide.frame.maxY - 70)
         }
+        XCTAssertTrue(skip.isEnabled && skip.isHittable && next.isEnabled && next.isHittable)
+        guard backEnabled else { XCTAssertFalse(back.exists, "The first step has nothing to go back to"); return }
         XCTAssertLessThanOrEqual(skip.frame.maxX, back.frame.minX)
         XCTAssertLessThanOrEqual(back.frame.maxX, next.frame.minX)
-        XCTAssertTrue(skip.isEnabled && skip.isHittable && next.isEnabled && next.isHittable)
-        XCTAssertEqual(back.isEnabled, backEnabled)
-        if backEnabled { XCTAssertTrue(back.isHittable) }
+        XCTAssertTrue(back.isEnabled && back.isHittable)
     }
 
     private func exerciseCompactSetup(_ appearance: String) throws {
@@ -137,9 +139,9 @@ final class PaperNestGuideTests: XCTestCase {
         try require(guide.staticTexts["Choose your History filters"])
         try checkFooter(guide, backEnabled: true)
 
-        let options = try require(element(guide, "setup.options"))
-        let first = try require(guide.buttons["Show example for Proxies"])
-        let last = guide.buttons["Show example for Music"]
+        let options = try require(element(guide, "setup.filters.choices"))
+        let first = try require(guide.buttons["Example for Proxies"])
+        let last = guide.buttons["Example for Music"]
         XCTAssertTrue(first.isHittable && options.frame.contains(first.frame))
         XCTAssertFalse(last.exists && options.frame.contains(last.frame))
         let footerFrame = next.frame
@@ -148,7 +150,7 @@ final class PaperNestGuideTests: XCTestCase {
             options.scroll(byDeltaX: 0, deltaY: -180)
         }
         try click(last)
-        try require(guide.staticTexts["Morning notes.m4a"])
+        try require(guide.staticTexts["History · Music"])
         XCTAssertTrue(options.frame.contains(last.frame))
         XCTAssertFalse(first.exists && options.frame.contains(first.frame))
         XCTAssertEqual(next.frame, footerFrame)
@@ -159,21 +161,20 @@ final class PaperNestGuideTests: XCTestCase {
         try click(element(guide, "setup.step.4"))
         try require(guide.staticTexts["How should History look?"])
         try click(guide.buttons["Quick strip"])
-        try require(text(app, "Browse compact cards with the arrow keys"))
+        try require(text(app, "Use the arrow keys to select."))
         try click(element(guide, "setup.back"))
         try require(guide.staticTexts["Pin your favorite transforms"])
         try click(next)
         try require(guide.staticTexts["How should History look?"])
-        try require(text(app, "Browse compact cards with the arrow keys"))
+        try require(text(app, "Use the arrow keys to select."))
         try click(element(guide, "setup.step.5"))
-        try require(guide.staticTexts["Saving off"])
-        try click(element(guide, "setup.capture.consent"))
-        try require(guide.staticTexts["Saving on"])
+        try require(guide.staticTexts["Automatic history"])
+        XCTAssertFalse(element(guide, "setup.capture.consent").exists)
         try click(element(guide, "setup.step.7"))
         try require(guide.staticTexts["Review your setup"])
         try checkFooter(guide, backEnabled: true)
         try click(element(guide, "setup.skip"))
-        try require(element(app, "fixture.guide.skipped.basic.off.side"))
+        try require(element(app, "fixture.guide.skipped.basic.side"))
         XCTAssertTrue(try require(element(app, "fixture.guide.resume")).isHittable)
         XCTAssertFalse(guide.exists)
     }
@@ -186,7 +187,7 @@ final class PaperNestGuideTests: XCTestCase {
         let headings = [
             "What do you use CopyFrost for?", "Choose your History filters",
             "Pin your favorite transforms", "How should History look?",
-            "Capture and delivery", "Privacy and locking", "Review your setup"
+            "Clipboard capture and paste", "Privacy and locking", "Review your setup"
         ]
         for (index, heading) in headings.enumerated() {
             try require(guide.staticTexts[heading])
@@ -196,11 +197,11 @@ final class PaperNestGuideTests: XCTestCase {
             XCTAssertTrue(try require(element(guide, "setup.skip")).isHittable)
             switch index {
             case 0:
-                XCTAssertFalse(try require(element(guide, "setup.back")).isEnabled)
+                XCTAssertFalse(element(guide, "setup.back").exists)
                 let code = guide.buttons["Code"]
                 XCTAssertTrue(try require(code).isHittable)
                 try click(helpAction)
-                let detail = text(app, "Suggestions follow the order you select")
+                let detail = text(app, "Pick one activity or combine several")
                 let help = try require(element(app, "setup.help.detail"))
                 try require(detail)
                 app.typeKey(.escape, modifierFlags: [])
@@ -212,38 +213,57 @@ final class PaperNestGuideTests: XCTestCase {
                 try click(code)
                 try require(text(app, "Group snippets, structured data and Terminal output"))
             case 1:
-                try click(guide.buttons["Show example for JSON"])
-                try require(text(app, #"{"section":"History","items":12}"#))
-                XCTAssertFalse(guide.buttons["Show example for Proxies"].exists)
+                try click(guide.buttons["Example for JSON"])
+                try require(guide.staticTexts["History · JSON"])
+                let sample = try require(element(guide, "setup.preview.sample"))
+                XCTAssertTrue(sample.label.contains("Selected: Service response from Xcode"), sample.label)
+                XCTAssertFalse(guide.buttons["Example for Proxies"].exists)
+                try click(element(guide, "setup.filters.browse"))
+                try require(element(guide, "chooser.filters.search"))
+                try capture(app, windowID: first, anchor: "chooser.filters.done", name: "\(appearance)-setup-chooser")
+                try click(element(guide, "chooser.filters.done"))
             case 2:
-                try click(guide.buttons["Show example for JSON pretty-print"])
-                try require(guide.staticTexts["Before"])
-                try require(guide.staticTexts["After"])
+                try click(guide.buttons["Example for JSON pretty-print"])
+                try require(guide.staticTexts["Transform menu · JSON"])
+                let sample = try require(element(guide, "setup.preview.sample"))
+                XCTAssertTrue(sample.label.contains("Pinned: JSON pretty-print"), sample.label)
                 try click(element(guide, "setup.step.2"))
                 try require(guide.staticTexts[headings[1]])
-                XCTAssertTrue(try require(guide.buttons["Show example for JSON"]).isHittable)
-                XCTAssertFalse(guide.buttons["Show example for Proxies"].exists)
+                XCTAssertTrue(try require(guide.buttons["Example for JSON"]).isHittable)
+                XCTAssertFalse(guide.buttons["Example for Proxies"].exists)
                 try click(next)
                 try require(guide.staticTexts[heading])
             case 3:
                 try click(guide.buttons["Quick strip"])
-                try require(text(app, "Browse compact cards with the arrow keys"))
+                try require(text(app, "Use the arrow keys to select."))
+                try capture(app, windowID: first, anchor: "setup.layout.rows", name: "\(appearance)-setup-strip")
             case 4:
-                try require(app.staticTexts["Saving off"])
-                try click(element(app, "setup.capture.consent"))
-                try require(app.staticTexts["Saving on"])
-                XCTAssertFalse(app.staticTexts["Saving off"].exists)
+                try require(app.staticTexts["Automatic history"])
+                XCTAssertFalse(element(app, "setup.capture.consent").exists)
             case 5:
                 try click(element(guide, "setup.privacy.testLock"))
-                try require(guide.staticTexts["After Mac unlock"])
+                try require(guide.staticTexts["You’re back on your Mac"])
                 XCTAssertFalse(app.staticTexts["CopyFrost is locked"].exists)
                 try click(element(guide, "setup.privacy.endTest"))
-                try require(guide.staticTexts["Recording detected"])
+                try require(guide.staticTexts["Screen recording detected"])
+                try click(element(guide, "setup.preview.enlarge"))
+                try require(app.staticTexts["Your current choices"])
+                try capture(app, windowID: first, anchor: "setup.preview.done", name: "\(appearance)-setup-enlarged")
+                try click(element(app, "setup.preview.done"))
+                XCTAssertTrue(app.staticTexts["Your current choices"].waitForNonExistence(timeout: 4))
+                try click(element(guide, "setup.preview.enlarge"))
+                try require(app.staticTexts["Your current choices"])
+                app.typeKey(.escape, modifierFlags: [])
+                XCTAssertTrue(app.staticTexts["Your current choices"].waitForNonExistence(timeout: 4),
+                              "Escape must close the enlarged preview")
+                XCTAssertTrue(next.exists && next.isHittable, "Setup must stay open")
+                try require(guide.staticTexts[heading])
             case 6:
-                try require(guide.staticTexts["Code"])
-                try require(text(app, "On · 15 unpinned + pins"))
-                try click(link(guide, id: "setup.review.edit.capture", label: "Edit Capture"))
-                try require(guide.staticTexts["Saving on"])
+                try checkReview(guide, "filters", "Code")
+                try checkReview(guide, "layout", "Quick strip")
+                try checkReview(guide, "capture", "25 unpinned")
+                try click(link(guide, id: "setup.review.edit.capture", label: "Edit History limit"))
+                try require(guide.staticTexts["Automatic history"])
                 try click(element(guide, "setup.step.7"))
                 try require(guide.staticTexts[heading])
             default: break
@@ -251,42 +271,124 @@ final class PaperNestGuideTests: XCTestCase {
             try capture(app, windowID: first, anchor: "setup.continue", name: "\(appearance)-setup-\(index)")
             try click(next)
         }
-        try require(element(app, "fixture.guide.finished.code.on.strip"))
+        try require(element(app, "fixture.guide.finished.code.strip"))
         XCTAssertFalse(element(app, "fixture.guide.resume").exists)
         XCTAssertFalse(next.exists)
     }
 
-    func testSkipKeepsBasicAndSavingOffUntilResumedSetupIsApplied() throws {
+    private func checkReview(_ root: XCUIElement, _ row: String, _ value: String,
+                             file: StaticString = #filePath, line: UInt = #line) throws {
+        let item = try require(element(root, "setup.review." + row), file: file, line: line)
+        let shown = [item.label, item.value as? String ?? ""].joined(separator: " ")
+        XCTAssertTrue(shown.contains(value), "\(row) shows \(shown)", file: file, line: line)
+    }
+
+    func testTheChooserAddsAFilterToTheCustomListAndTheReview() throws {
+        let app = try launch("setup", "light")
+        try click(element(app, "setup.step.2"))
+        try click(element(app, "setup.filters.browse"))
+        let search = try require(element(app, "chooser.filters.search"))
+        app.typeText("transcripts")
+        XCTAssertEqual(search.value as? String, "transcripts", "The search field takes the keys first")
+        try click(element(app, "chooser.filters.choice.transcript"))
+        try click(element(app, "chooser.filters.done"))
+        let list = try require(element(app, "setup.filters.choices"))
+        let added = app.staticTexts["Added from the library"]
+        for _ in 0..<8 where !added.exists { list.scroll(byDeltaX: 0, deltaY: -180) }
+        try require(added)
+        try require(text(app, "Custom · Your filters"))
+        try click(element(app, "setup.step.7"))
+        try checkReview(app, "filters", "Custom · 13")
+        try require(text(app, "Only your Custom filters will be updated."))
+    }
+
+    func testLoweringTheHistoryLimitAsksOverSetupLight() throws { try exerciseLimit("light") }
+    func testLoweringTheHistoryLimitAsksOverSetupDark() throws { try exerciseLimit("dark") }
+
+    private func exerciseLimit(_ appearance: String) throws {
+        let app = try launch("setup", appearance, capture: true)
+        try click(element(app, "setup.step.5"))
+        try click(element(app, "setup.capture.limit"))
+        try click(app.menuItems["15"])
+        try click(element(app, "setup.step.7"))
+        try checkReview(app, "capture", "15 unpinned")
+        try click(element(app, "setup.continue"))
+        let cancel = try require(element(app, "limit.cancel"))
+        try capture(app, windowID: "fixture.guide.setup.first", anchor: "limit.apply",
+                    name: "\(appearance)-setup-limit")
+        try click(cancel)
+        try require(element(app, "setup.commit.error"))
+        try checkReview(app, "capture", "15 unpinned")
+        try click(element(app, "setup.continue"))
+        try click(element(app, "limit.apply"))
+        try require(element(app, "fixture.guide.finished.basic.side"))
+    }
+
+    func testTabGoesFromTheOptionsPastTheSampleToEnlarge() throws {
+        let app = try launch("setup", "light", tabToButtons: true)
+        let guide = try require(app.windows.matching(identifier: "fixture.guide.setup.first").firstMatch)
+        let last = try require(element(guide, "setup.activity.media"))
+        let tiles = guide.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'setup.activity.'")).count
+        XCTAssertGreaterThan(tiles, 5)
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeKey(.end, modifierFlags: [])
+        // How it works comes between the last step and the tiles.
+        for _ in 0...tiles { app.typeKey(.tab, modifierFlags: []) }
+        app.typeKey(.space, modifierFlags: [])
+        let selected = expectation(for: NSPredicate(format: "isSelected == true"), evaluatedWith: last)
+        wait(for: [selected], timeout: 5)
+        try require(element(guide, "setup.useBasic"))
+        // Use Basic is the last option. The rows, chips and buttons in the sample must not come after it.
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeKey(.tab, modifierFlags: [])
+        app.typeKey(.space, modifierFlags: [])
+        try require(element(app, "setup.preview.done"))
+    }
+
+    func testClosingTheWindowKeepsAFirstRunPendingAndEscapeDoesNotSkipIt() throws {
+        let app = try launch("setup", "light")
+        try click(element(app, "setup.step.5"))
+        let guide = app.windows.matching(identifier: "fixture.guide.setup.first").firstMatch
+        app.typeKey(.escape, modifierFlags: [])
+        try require(guide.staticTexts["Automatic history"])
+        XCTAssertFalse(element(app, "fixture.guide.resume").exists)
+        try click(guide.buttons[XCUIIdentifierCloseWindow])
+        try require(element(app, "fixture.guide.cancelled.basic.side"))
+        try click(element(app, "fixture.guide.resume"))
+        try require(element(app, "fixture.guide.setup.resumed"))
+        try require(app.staticTexts["Clipboard capture and paste"])
+    }
+
+    func testSkipKeepsBasicUntilResumedSetupIsApplied() throws {
         let app = try launch("setup", "light")
         try click(app.buttons["Code"])
         try click(element(app, "setup.step.5"))
-        try require(app.staticTexts["Saving off"])
-        try click(element(app, "setup.capture.consent"))
-        try require(app.staticTexts["Saving on"])
+        try require(app.staticTexts["Automatic history"])
         try click(element(app, "setup.skip"))
-        try require(element(app, "fixture.guide.skipped.basic.off.side"))
+        try require(element(app, "fixture.guide.skipped.basic.side"))
         XCTAssertFalse(element(app, "setup.continue").exists)
         try click(element(app, "fixture.guide.resume"))
         try require(element(app, "fixture.guide.setup.resumed"))
-        try require(app.staticTexts["Capture and delivery"])
-        try require(app.staticTexts["Saving on"])
+        try require(app.staticTexts["Clipboard capture and paste"])
+        try require(app.staticTexts["Automatic history"])
         try click(element(app, "setup.step.2"))
-        try require(app.buttons["Show example for JSON"])
+        try require(app.buttons["Example for JSON"])
         try click(element(app, "setup.step.7"))
         try require(app.staticTexts["Review your setup"])
         try click(element(app, "setup.continue"))
-        try require(element(app, "fixture.guide.finished.code.on.side"))
+        try require(element(app, "fixture.guide.finished.code.side"))
         XCTAssertFalse(element(app, "fixture.guide.resume").exists)
     }
 
-    func testSkippedRelaunchWithoutDraftAppliesExistingCodeListsAndConsent() throws {
+    func testSkippedRelaunchWithoutDraftAppliesExistingCodeLists() throws {
         let app = try launch("setup", "light", skipped: true)
         try require(element(app, "fixture.guide.setup.reopened"))
         try click(element(app, "setup.step.7"))
-        try require(app.staticTexts["Code"])
-        try require(text(app, "On · 15 unpinned + pins"))
+        try checkReview(app, "filters", "Code")
+        try checkReview(app, "capture", "25 unpinned")
         try click(element(app, "setup.continue"))
-        try require(element(app, "fixture.guide.finished.code.on.side"))
+        try require(element(app, "fixture.guide.finished.code.side"))
         XCTAssertFalse(element(app, "fixture.guide.resume").exists)
     }
 
@@ -299,14 +401,14 @@ final class PaperNestGuideTests: XCTestCase {
         let warning = try require(element(app, "setup.commit.error"))
         XCTAssertTrue(warning.isHittable)
         try require(app.staticTexts["Review your setup"])
-        try require(app.staticTexts["Code"])
+        try checkReview(app, "filters", "Code")
         XCTAssertTrue(submit.isEnabled)
         XCTAssertFalse(element(app, "fixture.guide.resume").exists)
         try click(element(app, "setup.step.4"))
         try click(app.buttons["Quick strip"])
         try click(element(app, "setup.step.7"))
         try click(submit)
-        try require(element(app, "fixture.guide.finished.code.off.strip"))
+        try require(element(app, "fixture.guide.finished.code.strip"))
         XCTAssertTrue(submit.waitForNonExistence(timeout: 5))
     }
 
@@ -319,10 +421,10 @@ final class PaperNestGuideTests: XCTestCase {
         let warning = try require(element(app, "updates.commit.error"))
         XCTAssertTrue(warning.isHittable)
         try require(element(app, "fixture.guide.tour.0.match.side.auto"))
-        try require(element(app, "Review.md"))
+        try require(element(app, "Review notes.md"))
         XCTAssertTrue(apply.isEnabled)
         try click(app.buttons["Plain text"])
-        try require(element(app, "Review.txt"))
+        try require(element(app, "Review notes.txt"))
         try click(apply)
         try require(element(app, "fixture.guide.tour.1.plain.side.auto"))
         XCTAssertTrue(warning.waitForNonExistence(timeout: 5))
@@ -335,16 +437,17 @@ final class PaperNestGuideTests: XCTestCase {
         try click(app.buttons["Space peek"])
         let paste = element(app, "setup.layout.pasteOnClick")
         try click(paste)
-        let hint = text(app, "Press Space to preview it.")
+        let hint = text(app, "Use ↑ ↓ to select.")
         try require(hint)
         try click(app.buttons["Space peek"])
         XCTAssertTrue(hint.waitForNonExistence(timeout: 5))
         try click(element(app, "setup.step.7"))
         // The layout change must preserve the fixture's explicit app preference.
         let followsSystem = ProcessInfo.processInfo.environment["COPYNEST_UI_SYSTEM"] == "1"
-        try require(text(app, followsSystem ? "Space peek · System" : "Space peek · Light"))
+        try checkReview(app, "layout", "Space peek")
+        try checkReview(app, "appearance", followsSystem ? "System" : "Light")
         try click(element(app, "setup.continue"))
-        try require(element(app, "fixture.guide.finished.basic.off.peek"))
+        try require(element(app, "fixture.guide.finished.basic.peek"))
     }
 
     func testTourLight() throws { try exerciseTour("light") }
@@ -357,7 +460,7 @@ final class PaperNestGuideTests: XCTestCase {
         let manual = "fixture.guide.tour.1.markdown.side.manual"
         let apply = element(app, "updates.apply")
         let headings = ["Activity sets", "Your own filters", "Favorite transforms",
-                        "Save to File", "Choose your view", "CopyFrost in Light and Dark"]
+                        "Save any record to a file", "Choose your view", "CopyFrost in Light and Dark"]
         try require(element(app, "updates.version"))
         XCTAssertFalse(try require(element(app, "updates.back")).isEnabled)
         for (index, heading) in headings.enumerated() {
@@ -379,17 +482,17 @@ final class PaperNestGuideTests: XCTestCase {
                 try click(app.buttons["Writing"])
                 try require(text(app, "Separate drafts, links and quotes"))
             case 3:
-                try require(element(app, "Review.rtf"))
+                try require(element(app, "Review notes.rtf"))
                 try click(app.buttons["Markdown"])
-                try require(element(app, "Review.md"))
+                try require(element(app, "Review notes.md"))
                 try require(element(app, initial))
                 try click(element(app, "updates.slide.5"))
                 try require(app.staticTexts[headings[4]])
                 try click(element(app, "updates.back"))
-                try require(element(app, "Review.rtf"))
-                XCTAssertFalse(element(app, "Review.md").exists)
+                try require(element(app, "Review notes.rtf"))
+                XCTAssertFalse(element(app, "Review notes.md").exists)
                 try click(app.buttons["Markdown"])
-                try require(element(app, "Review.md"))
+                try require(element(app, "Review notes.md"))
                 try click(apply)
                 try require(element(app, applied))
                 XCTAssertFalse(apply.isEnabled)
@@ -397,10 +500,10 @@ final class PaperNestGuideTests: XCTestCase {
                 try require(element(app, manual))
             case 4:
                 try click(app.buttons["Quick strip"])
-                try require(text(app, "Browse compact cards with the arrow keys"))
+                try require(text(app, "Browse cards and press Space to peek."))
             case 5:
                 try click(app.buttons["Dark"])
-                try require(text(app, "Use dark windows throughout the day"))
+                try require(text(app, "Keep CopyFrost in Dark as macOS changes"))
                 XCTAssertFalse(element(app, "updates.next").exists)
             default: break
             }

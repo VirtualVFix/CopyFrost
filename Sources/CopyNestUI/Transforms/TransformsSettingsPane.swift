@@ -5,23 +5,82 @@
 import SwiftUI
 import CopyNestCore
 
+enum TransformSettingsReview {
+    case restore(TransformConfig)
+    case delete(TransformRecipe)
+
+    var title: String {
+        switch self {
+        case .restore: "Restore transform defaults?"
+        case .delete: "Delete transform?"
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .restore:
+            "This removes all source app rules, turns on all built-in transforms and turns off your custom recipes without deleting them. It also resets formatting options and turns off “Restore layout on copy” for Terminal."
+        case .delete:
+            "This also removes its source app rules and any pin in your Custom transform list."
+        }
+    }
+
+    var action: String {
+        switch self {
+        case .restore: "Restore defaults"
+        case .delete: "Delete"
+        }
+    }
+
+    var identifier: String {
+        switch self {
+        case .restore: "transforms.reset"
+        case .delete: "transforms.delete"
+        }
+    }
+
+    func change(over current: TransformConfig, confirmed: Bool) -> TransformConfig? {
+        guard confirmed else { return nil }
+        var next = current
+        switch self {
+        case .restore(let reviewed):
+            guard current == reviewed else { return nil }
+            next.restoreDefaults()
+        case .delete(let recipe):
+            guard current.recipes.contains(recipe) else { return nil }
+            next.removeRecipe(id: recipe.transformID)
+        }
+        return next
+    }
+}
+
 public struct TransformsSettingsPane: View {
     @Binding private var config: TransformConfig
     private let onReviewTerminal: (() -> Void)?
-    private let onOpenHistory: (() -> Void)?
+    let onOpenHistory: (() -> Void)?
     private let onPinNewTransform: ((TransformID) -> Void)?
+    /// Set when the window heading shows "New transform…" and counts its clicks.
+    private let newTransformRequest: Int?
+    /// The key that repeats a transform, as the built-ins note names it.
+    private let repeatKey: String?
+    @Environment(\.settingsPart) private var part
+    @Environment(\.colorSchemeContrast) private var contrast
     @State private var draft: TransformDraft?
-    @State private var deleting: TransformRecipe?
-    @State private var bundleID = ""
+    @State private var review: TransformSettingsReview?
+    @State private var addingRule = false
+    @State private var windowHeight = CGFloat.infinity
     @State private var showingSample = false
     @State private var example = BuiltinTransform.jsonPretty
 
     public init(config: Binding<TransformConfig>, onReviewTerminal: (() -> Void)? = nil,
-                onOpenHistory: (() -> Void)? = nil, onPinNewTransform: ((TransformID) -> Void)? = nil) {
+                onOpenHistory: (() -> Void)? = nil, onPinNewTransform: ((TransformID) -> Void)? = nil,
+                newTransformRequest: Int? = nil, repeatKey: String? = nil) {
         _config = config
         self.onReviewTerminal = onReviewTerminal
         self.onOpenHistory = onOpenHistory
         self.onPinNewTransform = onPinNewTransform
+        self.newTransformRequest = newTransformRequest
+        self.repeatKey = repeatKey
     }
 
     private func enabled(_ id: TransformID) -> Binding<Bool> {
@@ -30,24 +89,30 @@ public struct TransformsSettingsPane: View {
     }
 
     public var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 17) {
+        SettingsPage {
+            #if COPYFROST_NEW_TRANSFORM
+            if newTransformRequest == nil, let part, part != "recipes" && part != "pinned" {
+                HStack {
+                    Spacer()
+                    newTransform
+                }
+            }
+            #endif
+            if part == nil || part == "recipes" {
                 custom
+                examples
+            }
+            if part == nil || part == "format" {
                 terminal
                 color
-                examples
+            }
+            if part == nil || part == "rules" {
                 rules
-                group("In the Transform menu", note: "Turn off a transform to hide it and pause its rules.") {
-                    builtinRows(BuiltinTransform.basic)
-                    Divider()
-                    DisclosureGroup("More built-in transforms") {
-                        builtinRows(BuiltinTransform.allCases.filter { !BuiltinTransform.basic.contains($0) })
-                    }
-                    .padding(12)
-                    .accessibilityIdentifier("transforms.more")
-                }
+            }
+            if part == nil || part == "builtins" {
+                builtins
                 HStack {
-                    Button("Restore defaults") { config.restoreDefaults() }
+                    Button("Restore defaults") { review = restoreReview }
                         .buttonStyle(.link)
                         .accessibilityIdentifier("transforms.reset")
                     Spacer()
@@ -58,55 +123,101 @@ public struct TransformsSettingsPane: View {
                     }
                 }
             }
-            .font(.system(size: 12.5))
-            .toggleStyle(.switch)
-            .padding(.horizontal, 19).padding(.top, 17).padding(.bottom, 24)
         }
-        .transformSurface(.plate)
+        .id(part)
+        .toggleStyle(.switch)
+        #if COPYFROST_NEW_TRANSFORM
+        .onChange(of: newTransformRequest) { _, request in
+            if request != nil, part != "recipes", draft == nil { draft = TransformExample.newDraft() }
+        }
+        #endif
+        .modifier(SettingsWindowHeight(height: $windowHeight))
         .sheet(item: $draft) { item in
-            TransformEditor(config: $config, initial: item, onPinNewTransform: onPinNewTransform)
+            TransformEditor(config: $config, initial: item, windowHeight: windowHeight,
+                            onPinNewTransform: onPinNewTransform)
         }
-        .alert("Delete transform?", isPresented: Binding(
-            get: { deleting != nil }, set: { if !$0 { deleting = nil } }
-        ), presenting: deleting) { recipe in
-            Button("Cancel", role: .cancel) {}
-            Button("Delete", role: .destructive) { config.removeRecipe(id: recipe.transformID) }
-        } message: { _ in
-            Text("This also removes its source rules.")
+        .alert(review?.title ?? "", isPresented: Binding(
+            get: { review != nil }, set: { if !$0 { review = nil } }
+        ), presenting: review) { item in
+            Button("Cancel", role: .cancel) { finish(item, confirmed: false) }
+                .accessibilityIdentifier(item.identifier + ".cancel")
+            Button(item.action, role: .destructive) { finish(item, confirmed: true) }
+                .accessibilityIdentifier(item.identifier + ".confirm")
+        } message: { item in
+            Text(item.message)
+        }
+    }
+
+    var restoreReview: TransformSettingsReview { .restore(config) }
+
+    func finish(_ item: TransformSettingsReview, confirmed: Bool) {
+        if let next = item.change(over: config, confirmed: confirmed) { config = next }
+    }
+
+    static func repeatKey(_ shortcuts: ShortcutPreferences) -> String? {
+        shortcuts.issue(for: .repeatTransform) == nil ? shortcuts[.repeatTransform].label : nil
+    }
+
+    static func builtinsNote(repeatKey: String?) -> String {
+        let note = "Turn off a transform to hide it and pause its rules."
+        guard let repeatKey else { return note }
+        return note + " Use \(repeatKey) to repeat your last successful transform."
+    }
+
+    private var builtins: some View {
+        SettingsGroup("In the Transform menu", note: Self.builtinsNote(repeatKey: repeatKey), compact: true) {
+            // Keep the text actions together in Settings. The active preset controls menu order.
+            builtinRows(BuiltinTransform.basic.filter { $0 != .colorFormat } + [.colorFormat])
+            DisclosureGroup("More built-in transforms") {
+                VStack(spacing: 10) {
+                    builtinRows(BuiltinTransform.allCases.filter { !BuiltinTransform.basic.contains($0) })
+                }.padding(.vertical, 6)
+            }
+            .accessibilityIdentifier("transforms.more")
         }
     }
 
     private func builtinRows(_ values: [BuiltinTransform]) -> some View {
         ForEach(values, id: \.id) { builtin in
-            if builtin != values.first { Divider() }
-            TransformRow(title: builtin.title, icon: TransformIcon(builtin)) {
+            HStack(spacing: 12) {
+                HStack(spacing: 9) {
+                    TransformIcon(builtin).foregroundStyle(contrast == .increased ? Color.primary : PreviewText.Ink.dim)
+                    Text(builtin.title).fixedSize(horizontal: false, vertical: true)
+                }
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(builtin.title)
+                .accessibilityAddTraits(.isStaticText)
+                Spacer(minLength: 0)
                 Toggle(builtin.title, isOn: enabled(builtin.id))
                     .labelsHidden()
+                    .tint(.green)
                     .accessibilityLabel(builtin.title)
                     .accessibilityIdentifier("transforms.enabled.\(builtin.id.rawValue)")
             }
         }
     }
 
-    private func group(_ title: String, note: String, @ViewBuilder rows: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.system(size: 12, weight: .semibold)).frame(minHeight: 16)
-                .accessibilityAddTraits(.isHeader)
-            VStack(spacing: 0) { rows() }
-                .frame(maxWidth: .infinity)
-                .transformSurface(.group, radius: 9)
-            Text(note).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                .lineSpacing(3).padding(.horizontal, 3).fixedSize(horizontal: false, vertical: true)
-        }
-        .modifier(SettingsSearchDestination(heading: title))
+    #if COPYFROST_NEW_TRANSFORM
+    private var newTransform: some View {
+        Self.newButton(primary: part != nil && part != "recipes") { draft = TransformExample.newDraft() }
     }
 
+    static func newButton(primary: Bool, compact: Bool = true, action: @escaping () -> Void) -> some View {
+        NewTransformButton(primary: primary, compact: compact, action: action)
+            .accessibilityIdentifier("transforms.new")
+    }
+
+    private static let customNote: String? = "Enter sample text and run a test before saving. The editor shows limits, results and errors in place."
+    #else
+    private static let customNote: String? = nil
+    #endif
+
     private var custom: some View {
-        group("My transforms", note: "Enter sample text and run a test before saving. The editor shows limits, results and any errors in place.") {
+        SettingsGroup("My transforms", note: Self.customNote) {
             ForEach(config.recipes) { recipe in
-                TransformRow(title: recipe.name) {
+                SettingsRow(recipe.name) {
                     if TransformEditorSession.allows(recipe.mode) {
-                        #if DEBUG
+                        #if DEBUG && COPYFROST_CODE_TOOLS
                         if recipe.mode == .code {
                             SettingsBadge(text: "Debug", color: .orange)
                         }
@@ -118,43 +229,43 @@ public struct TransformsSettingsPane: View {
                         Text("Code").foregroundStyle(.secondary)
                             .accessibilityLabel("Code transform, editing unavailable")
                     }
-                    Button { deleting = recipe } label: { Image(systemName: "trash") }
+                    Button { review = .delete(recipe) } label: { Image(systemName: "trash") }
                         .buttonStyle(ReviewIconStyle())
                         .accessibilityLabel("Delete transform")
+                        .accessibilityIdentifier("transforms.delete.\(recipe.id.uuidString)")
                     Toggle(recipe.name, isOn: enabled(recipe.transformID)).labelsHidden()
                 }
-                Divider()
             }
-            TransformRow(title: TransformEditorSession.allows(.code) ? "Steps or code" : "Steps") {
-                Button("+ New transform…") { draft = TransformExample.newDraft() }
-                    .buttonStyle(ReviewButtonStyle(compact: true))
-                    .accessibilityLabel("New transform…")
-                    .accessibilityIdentifier("transforms.new")
+            #if COPYFROST_NEW_TRANSFORM
+            SettingsRow(TransformEditorSession.allows(.code) ? "Steps or code" : "Steps") {
+                newTransform
             }
+            #else
+            if config.recipes.isEmpty {
+                Text("No custom transforms").foregroundStyle(.secondary)
+                    .accessibilityIdentifier("transforms.empty")
+            }
+            #endif
             if !config.userScripts.isEmpty {
-                Divider()
                 Text("Legacy JavaScript is inactive. Create and test a text recipe to replace it.")
-                    .foregroundStyle(.secondary).padding(10)
+                    .foregroundStyle(.secondary)
             }
         }
     }
 
     private var terminal: some View {
         let disabled = config.disabledBuiltins.contains(BuiltinTransform.terminalLayout.id)
-        return group("Terminal copies", note: disabled
+        return SettingsGroup("Terminal copies", note: disabled
             ? "Enable Restore terminal layout in the Transform menu first."
             : "Separate list items, indent wrapped text and keep URLs intact. Missing breaks are estimated. The system clipboard stays unchanged.") {
-            TransformRow(title: "Restore layout on copy", note: "For new plain text from Terminal. Skip secrets, code and commands.") {
-                Toggle("Restore layout on copy", isOn: $config.restoreTerminalOnCopy)
-                    .labelsHidden().disabled(disabled)
-                    .accessibilityIdentifier("transforms.terminal.auto")
-            }
-            Divider()
-            TransformRow(title: "Line width") {
+            SettingsSwitch("Restore layout on copy", note: "For new plain text from Terminal. Skip secrets, code and commands.",
+                           isOn: $config.restoreTerminalOnCopy)
+                .disabled(disabled)
+                .accessibilityIdentifier("transforms.terminal.auto")
+            SettingsRow("Line width") {
                 TerminalWidthPicker(width: $config.options.terminalWidth)
             }
-            Divider()
-            TransformRow(title: "Sample output") {
+            SettingsRow("Sample output") {
                 Button("Simulate Terminal copy") { showingSample.toggle() }
                     .buttonStyle(ReviewButtonStyle(compact: true))
                     .accessibilityIdentifier("transforms.terminal.simulate")
@@ -163,12 +274,10 @@ public struct TransformsSettingsPane: View {
                 let sample = "To do: 1. Review the list. 2. Open https://example.invalid/reference for more information."
                 let output = config.restoredTerminalText(sample, sourceBundleID: "com.apple.Terminal") ?? sample
                 TransformPreviewText(text: output, maxHeight: 138, terminal: true)
-                    .padding(.horizontal, 12).padding(.bottom, 10)
                     .accessibilityIdentifier("transforms.terminal.sample")
             }
             if let onReviewTerminal {
-                Divider()
-                TransformRow(title: "Existing item", note: "Compare both versions before replacing stored text.") {
+                SettingsRow("Existing item", note: "Compare both versions before replacing stored text.") {
                     Button("Review & replace…", action: onReviewTerminal)
                         .buttonStyle(ReviewButtonStyle(compact: true))
                         .disabled(disabled)
@@ -179,11 +288,10 @@ public struct TransformsSettingsPane: View {
     }
 
     private var color: some View {
-        group("Color format", note: "CMYK uses an approximate conversion without a printer profile. The color preview lets you change the format for one item.") {
-            TransformRow(title: "Default output") {
+        SettingsGroup("Color format", note: "CMYK uses an approximate conversion without a printer profile. The color preview lets you change the format for one item.") {
+            SettingsRow("Default output") {
                 ColorFormatPicker(format: $config.options.colorFormat, title: "Default output")
             }
-            Divider()
             HStack(spacing: 6) {
                 TransformSwatch(source: "#0A84FF")
                 Text("#0A84FF")
@@ -191,10 +299,9 @@ public struct TransformsSettingsPane: View {
                 Text(verbatim: (try? config.options.colorFormat.convert("#0A84FF")) ?? "")
                     .font(.system(size: 12, design: .monospaced))
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
-            Divider()
-            TransformRow(title: "Save a custom format") {
-                Button("+ New color transform…") {
+            #if COPYFROST_NEW_TRANSFORM
+            SettingsRow("Save a custom format") {
+                NewTransformButton(title: "New color transform…", primary: false, compact: true) {
                     let format = config.options.colorFormat.rawValue
                     var preset = TransformDraft()
                     preset.name = "Color to \(format)"
@@ -202,53 +309,54 @@ public struct TransformsSettingsPane: View {
                     preset.sample = "#0A84FF"
                     draft = preset
                 }
-                .buttonStyle(ReviewButtonStyle(compact: true))
-                .accessibilityLabel("New color transform…")
                 .accessibilityIdentifier("transforms.color.new")
             }
+            #endif
         }
     }
 
     private var examples: some View {
         let sample = Self.sample(for: example)
-        return group("Built-in examples", note: "Examples use sample text. The original clip stays unchanged.") {
-            TransformRow(title: "Sample") {
+        return SettingsGroup("Built-in examples", note: "Examples use sample text. The original clip stays unchanged.") {
+            SettingsRow("Sample") {
                 Picker("Preview transform", selection: $example) {
                     ForEach(BuiltinTransform.allCases, id: \.id) { value in Text(value.title).tag(value) }
                 }
                 .labelsHidden().fixedSize().accessibilityIdentifier("transforms.example")
             }
             if example == .jsonPretty {
-                Divider()
-                TransformRow(title: "Indentation") {
+                SettingsRow("Indentation") {
                     Picker("JSON indentation", selection: $config.options.jsonIndent) {
                         ForEach(JSONIndent.allCases, id: \.self) { value in Text(value.rawValue).tag(value) }
                     }
                     .labelsHidden().fixedSize().accessibilityIdentifier("transforms.indent")
                 }
             } else if example == .trimWhitespace {
-                Divider()
-                TransformRow(title: "Collapse repeated spaces") {
+                SettingsRow("Collapse repeated spaces") {
                     Toggle("Collapse spaces and tabs", isOn: $config.options.collapseWhitespace)
                         .labelsHidden().accessibilityIdentifier("transforms.collapse")
                 }
             }
-            Divider()
-            HStack(alignment: .top, spacing: 0) {
+            VStack(spacing: 0) {
                 exampleText("Original", text: sample.replacingOccurrences(of: "\u{1B}", with: #"\u001B"#))
                 Divider()
-                exampleText("Result", text: (try? example.apply(sample, options: config.options)) ?? "No valid result")
+                exampleText("Result", text: (try? example.apply(sample, options: config.options)) ?? "No valid result",
+                            tint: .accentColor)
             }
+            // The cells reach the group's edges, past the padding of an ordinary row.
+            .padding(.horizontal, -12).padding(.vertical, -6)
         }
     }
 
-    private func exampleText(_ label: String, text: String) -> some View {
+    private func exampleText(_ label: String, text: String, tint: Color = .secondary) -> some View {
         VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
-            Text(verbatim: text).font(.system(size: 11.7, design: .monospaced)).lineSpacing(3)
+            Text(label).font(.system(size: 11.5, weight: .medium)).foregroundStyle(tint)
+            Text(verbatim: text).font(.system(size: 11.7, design: .monospaced)).lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
+                .textSelection(.enabled)
         }
-        .frame(maxWidth: .infinity, alignment: .leading).padding(12)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(.horizontal, 12).padding(.vertical, 10)
     }
 
     static func sample(for example: BuiltinTransform) -> String {
@@ -286,43 +394,49 @@ public struct TransformsSettingsPane: View {
     }
 
     private var rules: some View {
-        group("Rules by source app", note: "Rules preview results on paste. Manual choices take priority. Disabled transforms pause their rules.") {
-            ForEach(config.rulesByBundleID.keys.sorted(), id: \.self) { key in
-                HStack {
-                    Text(verbatim: key).lineLimit(1).truncationMode(.middle)
-                    Spacer()
-                    let choice = config.rulesByBundleID[key].flatMap { config.transform(withID: $0) }
-                    Menu(choice?.displayTitle ?? "Paused") { choices(for: key) }
-                    Button { config.rulesByBundleID[key] = nil } label: { Image(systemName: "minus.circle") }
+        let rows = SourceAppRule.rows(in: config)
+        return SettingsGroup("Rules by source app", note: "A rule previews the result on Paste. A manual choice takes priority. Secrets and items without text are skipped.") {
+            ForEach(rows) { rule in
+                SettingsRow(rule.name, note: rule.note) {
+                    Menu(title(of: rule.transform)) {
+                        ForEach(config.availableTransforms(), id: \.id) { transform in
+                            Button(transform.displayTitle) { config.setRule(transform.id, for: rule.id) }
+                        }
+                    }
+                    .fixedSize()
+                    .accessibilityLabel("Transform for " + rule.name)
+                    .accessibilityValue(title(of: rule.transform))
+                    Button { config.removeRule(for: rule.id) } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(ReviewIconStyle())
-                        .accessibilityLabel("Remove rule")
+                        .accessibilityLabel("Remove rule for " + rule.name)
                 }
-                .padding(.horizontal, 12).padding(.vertical, 8)
-                Divider()
             }
-            HStack {
-                TextField("Source app bundle identifier", text: $bundleID)
-                    .autocorrectionDisabled()
-                    .accessibilityIdentifier("transforms.sourceApp")
-                Menu("Add rule…") { choices(for: bundleID) }
-                    .fixedSize().disabled(!canAddRule)
+            SettingsRow(rows.isEmpty ? "No automatic rules" : "Source apps") {
+                Button("+ Add rule…") { addingRule = true }
+                    .buttonStyle(ReviewButtonStyle(compact: true))
+                    .disabled(config.availableTransforms().isEmpty)
+                    .accessibilityLabel("Add rule…")
+                    .accessibilityIdentifier("transforms.rule.add")
+                    .sheet(isPresented: $addingRule) { TransformRulePrompt(config: $config) }
             }
-            .padding(.horizontal, 12).padding(.vertical, 10)
         }
     }
 
-    private var canAddRule: Bool {
-        !bundleID.isEmpty && bundleID.utf8.count <= 255 && !config.availableTransforms().isEmpty &&
-            config.rulesByBundleID[bundleID] == nil &&
-            bundleID.allSatisfy { $0.isASCII && ($0.isLetter || $0.isNumber || $0 == "." || $0 == "-") }
+    /// A paused rule still names its transform.
+    private func title(of id: TransformID) -> String {
+        config.transform(withID: id)?.displayTitle
+            ?? BuiltinTransform.allCases.first { $0.id == id }?.title
+            ?? config.recipes.first { $0.transformID == id }?.name ?? "Unavailable"
     }
+}
 
-    private func choices(for key: String) -> some View {
-        ForEach(config.availableTransforms(), id: \.id) { transform in
-            Button(transform.displayTitle) {
-                config.rulesByBundleID[key] = transform.id
-                if key == bundleID { bundleID = "" }
-            }
+/// The detail pane reaches the window's bottom edge, so its lowest point is the height a sheet can use.
+struct SettingsWindowHeight: ViewModifier {
+    @Binding var height: CGFloat
+
+    func body(content: Content) -> some View {
+        content.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
+            if $0 > 0 { height = $0 }
         }
     }
 }

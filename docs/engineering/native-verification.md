@@ -2,6 +2,8 @@
 
 [Current CopyFrost verification](copyfrost-verification.md) · [Design vs. native app](../ui/compare.html) · [Signed build](signed-build.md)
 
+License wording in this record names the license the app ships now, GPL v3 or later. The run itself checked the license text bundled at that time.
+
 The [Paper Nest checks](paper-nest-verification.md), [change record](paper-nest-results.md) and [earlier native comparison](../ui/compare-2026-12-23.html) describe the preceding build.
 
 ## Previous run · 20–21 December 2026

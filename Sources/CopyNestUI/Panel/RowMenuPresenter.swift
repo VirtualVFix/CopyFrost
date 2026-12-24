@@ -8,12 +8,17 @@ import SwiftUI
 import AppKit
 import CopyNestCore
 
-private extension RowMenuEntry.KeyHint {
-    var command: LocalCommand {
+extension RowMenuEntry.KeyHint {
+    func shortcut(in preferences: ShortcutPreferences) -> LocalShortcut {
         switch self {
-        case .returnKey: .paste
-        case .optionReturn: .plain
-        case .optionCommandReturn: .repeatTransform
+        case .returnKey: preferences[.paste]
+        case .optionReturn: preferences[.plain]
+        case .optionCommandReturn: preferences[.repeatTransform]
+        case .pin: preferences[.pin]
+        case .reveal: preferences[.reveal]
+        case .delete: preferences[.remove]
+        // Fixed in the File menu and reserved from rebinding.
+        case .save: LocalShortcut(key: "s", modifiers: [.command, .shift])
         }
     }
 }
@@ -29,6 +34,19 @@ private extension ShortcutModifiers {
     }
 }
 
+extension HistoryPanelViewModel {
+    /// The commands of every row menu: the context menu, the strip's More button and the keyboard menu.
+    /// While masking is on, a revealed row still gets the masked commands.
+    func rowMenuSections(for row: HistoryRow) -> [[RowMenuEntry]] {
+        let revealed = isRevealed(row.id)
+        if isMaskedForRecording { return RecordingRowMenu.sections(for: row, locked: isLocked, revealed: revealed) }
+        return RowMenuModel.sections(for: row, isLocked: isLocked, transforms: rowTextTransforms(for: row),
+                                     revealed: revealed, autoPasteEnabled: settings.autoPasteEnabled,
+                                     repeatTransform: lastTransformID,
+                                     strip: displayMode == .strip)
+    }
+}
+
 /// SwiftUI rendering of RowMenuModel for the .contextMenu surface. Pure mapping:
 /// every Button routes through performMenuAction; no visibility or security logic
 /// lives here (the model and the VM own those).
@@ -38,10 +56,7 @@ struct RowContextMenuContent: View {
     var onCustomExpiration: (() -> Void)? = nil
 
     var body: some View {
-        let sections = RowMenuModel.sections(for: row, isLocked: viewModel.isLocked,
-                                             transforms: viewModel.availableTransforms,
-                                             isMasked: viewModel.isMaskedForRecording && !viewModel.isRevealed(row.id),
-                                             revealed: viewModel.isRevealed(row.id))
+        let sections = viewModel.rowMenuSections(for: row)
         ForEach(Array(sections.enumerated()), id: \.offset) { index, section in
             if index > 0 { Divider() }
             ForEach(section) { entry in
@@ -58,7 +73,10 @@ struct RowContextMenuContent: View {
             button(for: entry)
         } else {
             Menu(entry.title) {
-                ForEach(entry.submenu) { sub in button(for: sub) }
+                ForEach(entry.submenu) { sub in
+                    if sub.separatorBefore { Divider() }
+                    if sub.isNote { Button(sub.title) {}.disabled(true) } else { button(for: sub) }
+                }
             }
         }
     }
@@ -80,7 +98,7 @@ struct RowContextMenuContent: View {
         } else if entry.action == .editItem && viewModel.isMaskedForRecording {
             EmptyView()
         } else if let hint = entry.keyHint {
-            let shortcut = viewModel.settings.shortcuts[hint.command]
+            let shortcut = hint.shortcut(in: viewModel.settings.shortcuts)
             if let key = shortcut.menuKey.first {
                 base.keyboardShortcut(KeyEquivalent(key), modifiers: shortcut.modifiers.viewModifiers)
             } else {
@@ -132,12 +150,12 @@ enum RowMenuPresenter {
         guard entry.submenu.isEmpty else {
             let parent = NSMenuItem(title: entry.title, action: nil, keyEquivalent: "")
             parent.image = NSImage(systemSymbolName: entry.systemImage, accessibilityDescription: nil)
-            // A submenu parent can still advertise a hotkey (the ⌥⌘↩ "paste with last transform"
-            // applies to the Transform submenu). NSMenu shows the equivalent on the parent row.
-            applyKeyHint(entry.keyHint, preferences: preferences, to: parent)
             let sub = NSMenu()
             sub.autoenablesItems = false
-            for child in entry.submenu { sub.addItem(item(for: child, preferences: preferences, onCustomExpiration: onCustomExpiration, onAction: onAction)) }
+            for child in entry.submenu {
+                if child.separatorBefore { sub.addItem(.separator()) }
+                sub.addItem(item(for: child, preferences: preferences, onCustomExpiration: onCustomExpiration, onAction: onAction))
+            }
             parent.submenu = sub
             return parent
         }
@@ -146,6 +164,7 @@ enum RowMenuPresenter {
             else if let action = entry.action { onAction(action) }
         }
         if entry.isCustomExpiration { item.isEnabled = onCustomExpiration != nil }
+        if entry.isNote { item.isEnabled = false }
         item.image = NSImage(systemSymbolName: entry.systemImage, accessibilityDescription: nil)
         applyKeyHint(entry.keyHint, preferences: preferences, to: item)
         return item
@@ -153,7 +172,7 @@ enum RowMenuPresenter {
 
     private static func applyKeyHint(_ hint: RowMenuEntry.KeyHint?, preferences: ShortcutPreferences, to item: NSMenuItem) {
         guard let hint else { return }
-        let shortcut = preferences[hint.command]
+        let shortcut = hint.shortcut(in: preferences)
         item.keyEquivalent = shortcut.menuKey
         item.keyEquivalentModifierMask = shortcut.modifiers.eventFlags
     }

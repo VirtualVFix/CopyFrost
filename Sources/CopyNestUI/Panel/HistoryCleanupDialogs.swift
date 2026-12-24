@@ -1,0 +1,352 @@
+// CopyNest: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyNest.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#if canImport(AppKit) && canImport(SwiftUI)
+import AppKit
+import CopyNestCore
+import SwiftUI
+
+/// The shared look of the removal dialogs: a centered header, the facts, and Cancel away from the action.
+struct ReviewSheet<Content: View, Actions: View>: View {
+    static var width: CGFloat { 450 }
+
+    let title: String
+    let symbol: String?
+    let tint: Color
+    @ViewBuilder let content: Content
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            summary
+            if Actions.self != EmptyView.self {
+                PaperNestFill(role: \.edge).frame(height: 1)
+                HStack(spacing: 10) { actions }
+                    .padding(.horizontal, 22)
+                    .padding(.vertical, 12)
+            }
+        }
+        .frame(width: Self.width)
+        .fixedSize(horizontal: false, vertical: true)
+        // Without this, an identifier on the dialog replaces the ones of its buttons.
+        .accessibilityElement(children: .contain)
+    }
+
+    private var summary: some View {
+        VStack(spacing: 0) {
+            VStack(spacing: 11) {
+                if let symbol {
+                    Image(systemName: symbol)
+                        .font(.system(size: 22, weight: .medium))
+                        .foregroundStyle(.white)
+                        .frame(width: 44, height: 44)
+                        .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+                        .accessibilityHidden(true)
+                }
+                Text(title)
+                    .font(.system(size: 18, weight: .semibold))
+                    .multilineTextAlignment(.center)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .accessibilityAddTraits(.isHeader)
+            }
+            .padding(.top, 20)
+            .padding(.bottom, 14)
+            VStack(alignment: .leading, spacing: 12) { content }
+                .font(.system(size: 13))
+                .frame(maxWidth: .infinity, alignment: .leading)
+        }
+        .padding(.horizontal, 22)
+        .padding(.bottom, 18)
+    }
+}
+
+struct ReviewImpact: View {
+    let removed: Int
+    let kept: Int
+
+    var body: some View {
+        VStack(spacing: 8) {
+            HStack(alignment: .firstTextBaseline) {
+                figure(removed, "to delete")
+                Spacer()
+                figure(kept, "to keep")
+            }
+            GeometryReader { bar in
+                Rectangle().fill(Color.accentColor)
+                    .overlay(alignment: .leading) {
+                        Rectangle().fill(Color(red: 223/255, green: 82/255, blue: 72/255))
+                            .frame(width: bar.size.width * Double(removed) / Double(max(1, removed + kept)))
+                    }
+                    .clipShape(Capsule())
+            }
+            .frame(height: 6)
+            .accessibilityHidden(true)
+        }
+        .padding(.horizontal, 14).padding(.vertical, 12)
+        .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
+    }
+
+    private func figure(_ count: Int, _ label: String) -> some View {
+        HStack(alignment: .firstTextBaseline, spacing: 4) {
+            Text(count.formatted()).font(.system(size: 20, weight: .semibold)).monospacedDigit()
+            Text(label).font(.system(size: 12)).foregroundStyle(.secondary)
+        }
+        .accessibilityElement(children: .combine)
+    }
+}
+
+struct ReviewFacts: View {
+    let facts: [ReviewFact]
+
+    var body: some View {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 6) {
+            ForEach(facts) { fact in
+                GridRow {
+                    Text(fact.label).foregroundStyle(.secondary)
+                    Text(verbatim: fact.value).fixedSize(horizontal: false, vertical: true)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        }
+        .font(.system(size: 12))
+        .padding(.horizontal, 12).padding(.vertical, 11)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .modifier(SettingsSurface())
+    }
+}
+
+struct RecordPager: View {
+    private enum Move: Hashable { case first, previous, next, last }
+
+    let page: RecordPage
+    let show: (Int) -> Void
+    @FocusState private var focus: Move?
+
+    var body: some View {
+        if page.isPaged {
+            HStack(spacing: 6) {
+                Text(page.label).monospacedDigit()
+                    .accessibilityAddTraits(.updatesFrequently)
+                Spacer(minLength: 6)
+                button(.first, "«", "First page", 0)
+                button(.previous, "‹", "Previous page", page.index - 1)
+                button(.next, "›", "Next page", page.index + 1)
+                button(.last, "»", "Last page", page.last)
+            }
+            .font(.system(size: 12))
+            .accessibilityElement(children: .contain)
+            .accessibilityLabel("Record pages")
+        }
+    }
+
+    private func button(_ move: Move, _ title: String, _ label: String, _ target: Int) -> some View {
+        Button(title) {
+            show(target)
+            // The first and last page disable two of the buttons. Keep the keyboard in the pager.
+            if target <= 0, move != .next { focus = .next }
+            else if target >= page.last, move != .previous { focus = .previous }
+            else { focus = move }
+        }
+        .buttonStyle(ReviewButtonStyle(compact: true, width: 28))
+        .focused($focus, equals: move)
+        .disabled(target == page.index || !(0...page.last).contains(target))
+        .accessibilityLabel(label)
+        .accessibilityIdentifier("pages." + label.split(separator: " ")[0].lowercased())
+    }
+}
+
+/// The exact records a dialog is about, 50 at a time.
+struct ReviewRecordList: View {
+    let title: String
+    let count: Int
+    let line: (Int) -> ReviewLine
+    @State private var expanded: Bool
+    @State private var requested = 0
+    @FocusState private var listFocused: Bool
+
+    init(title: String, count: Int, line: @escaping (Int) -> ReviewLine) {
+        self.title = title
+        self.count = count
+        self.line = line
+        _expanded = State(initialValue: count <= 3)
+    }
+
+    var body: some View {
+        let page = RecordPage(requested, count: count)
+        DisclosureGroup(isExpanded: $expanded) {
+            VStack(alignment: .leading, spacing: 6) {
+                ViewThatFits(in: .vertical) {
+                    rows(page)
+                    ScrollView { rows(page) }
+                }
+                .frame(maxHeight: 141)
+                .id(page.index)
+                .overlay(alignment: .top) { Divider() }
+                .overlay(alignment: .bottom) { Divider() }
+                .focusable()
+                .focused($listFocused)
+                .accessibilityElement(children: .contain)
+                .accessibilityLabel(title)
+                RecordPager(page: page) { requested = $0 }
+            }
+            .padding(.top, 5)
+        } label: {
+            Text("\(title) (\(count.formatted()))")
+                .fontWeight(.medium)
+                .foregroundStyle(Color.accentColor)
+                .contentShape(Rectangle())
+                .onTapGesture { expanded.toggle() }
+                .accessibilityIdentifier("review.records")
+        }
+        .font(.system(size: 12))
+    }
+
+    private func rows(_ page: RecordPage) -> some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ForEach(page.range.map(line)) { line in
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(verbatim: line.title).fontWeight(.medium).lineLimit(2)
+                    Text(verbatim: line.detail).font(.system(size: 11)).foregroundStyle(.secondary)
+                        .accessibilityLabel(Text(verbatim: line.exact ?? line.detail))
+                }
+                .padding(.vertical, 6)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .help(Text(verbatim: line.exact ?? ""))
+                .accessibilityElement(children: .combine)
+            }
+        }
+    }
+}
+
+struct CleanupDialogView: View {
+    private enum Focus: Hashable { case cancel, done }
+
+    @ObservedObject var model: HistoryCleanupModel
+    let historyFull: Bool
+    let savesCopies: Bool
+    @FocusState private var focus: Focus?
+
+    var body: some View {
+        Group {
+            switch model.dialog {
+            case .review: if let review = model.review { confirmation(review) }
+            case .protected: if let review = model.review { protectedConfirmation(review) }
+            case .removing: if let review = model.review { progress(review.records.count) }
+            case .receipt: if let receipt = model.receipt { finished(receipt) }
+            case nil: Color.clear.frame(width: ReviewSheet<EmptyView, EmptyView>.width, height: 120)
+            }
+        }
+        .background(ProtectedWindowAttachment())
+        .interactiveDismissDisabled()
+        .onChange(of: model.dialog, initial: true) { _, dialog in
+            focus = dialog == .receipt ? .done : .cancel
+        }
+        // Return must never delete. The destructive button needs a click or the space bar.
+        .onKeyPress(.return) { model.dialog == .receipt ? .ignored : .handled }
+    }
+
+    private var cancel: some View {
+        Button("Cancel") { model.cancelReview() }
+            .buttonStyle(ReviewButtonStyle())
+            .keyboardShortcut(.cancelAction)
+            .focused($focus, equals: .cancel)
+            .disabled(model.busy)
+            .accessibilityIdentifier("cleanup.cancelReview")
+    }
+
+    private func delete(_ count: Int) -> some View {
+        Button("Delete \(CleanupText.items(count))", role: .destructive) {
+            Task { await model.commit() }
+        }
+        .buttonStyle(ReviewButtonStyle(primary: true))
+        .disabled(!model.canCommit)
+        .accessibilityIdentifier("cleanup.delete")
+    }
+
+    @ViewBuilder private var message: some View {
+        if let message = model.message {
+            Text(message).fixedSize(horizontal: false, vertical: true)
+                .accessibilityIdentifier("cleanup.reviewMessage")
+        }
+    }
+
+    private func confirmation(_ review: HistoryCleanupReview) -> some View {
+        let count = review.records.count
+        return ReviewSheet(title: CleanupText.reviewTitle(review, unpinned: model.reviewsUnpinned), symbol: "trash",
+                           tint: Color(red: 219/255, green: 65/255, blue: 64/255)) {
+            Text(CleanupText.reviewNote(unpinned: model.reviewsUnpinned))
+                .fixedSize(horizontal: false, vertical: true)
+            if count >= HistoryCleanupModel.progressThreshold {
+                ReviewImpact(removed: count, kept: review.total - count)
+            }
+            ReviewFacts(facts: CleanupText.facts(review))
+            ReviewRecordList(title: "Selected records", count: count) { index in
+                let record = review.records[index]
+                return ReviewLine(id: record.id, title: CleanupText.title(record), detail: CleanupText.detail(record),
+                                  exact: CleanupText.detail(record, exact: true))
+            }
+            Text(CleanupText.warning(review)).fontWeight(.medium).modifier(PaperNestForeground(role: \.danger))
+                .fixedSize(horizontal: false, vertical: true)
+            message
+        } actions: {
+            cancel
+            Spacer()
+            if review.protectedCount > 0 {
+                Button("Review protected items…") { model.reviewProtected() }
+                    .buttonStyle(ReviewButtonStyle(primary: true))
+                    .disabled(model.busy)
+                    .accessibilityIdentifier("cleanup.reviewProtected")
+            } else {
+                delete(count)
+            }
+        }
+        .accessibilityIdentifier("cleanup.dialog.review")
+    }
+
+    private func protectedConfirmation(_ review: HistoryCleanupReview) -> some View {
+        ReviewSheet(title: "Delete protected records?", symbol: nil, tint: .red) {
+            Text(CleanupText.protectedNote(review.protectedCount)).fixedSize(horizontal: false, vertical: true)
+            message
+        } actions: {
+            cancel
+            Spacer()
+            delete(review.records.count)
+        }
+        .accessibilityIdentifier("cleanup.dialog.protected")
+    }
+
+    private func progress(_ count: Int) -> some View {
+        ReviewSheet(title: "Removing \(CleanupText.items(count))…", symbol: nil, tint: .red) {
+            ProgressView().progressViewStyle(.linear)
+                .accessibilityLabel("Removing History records")
+            Text("Original files and your current clipboard stay unchanged.")
+                .fixedSize(horizontal: false, vertical: true)
+        } actions: {}
+        .accessibilityIdentifier("cleanup.dialog.removing")
+    }
+
+    private var savingNote: String {
+        if historyFull { return "Not enough storage. Saving is paused." }
+        return savesCopies ? "New copies are saved automatically." : "Saving new copies stays paused."
+    }
+
+    private func finished(_ receipt: HistoryCleanupReceipt) -> some View {
+        ReviewSheet(title: "\(CleanupText.items(receipt.removedIDs.count)) removed", symbol: "checkmark",
+                    tint: Color(red: 39/255, green: 151/255, blue: 80/255)) {
+            Text("\(CleanupText.items(receipt.remainingCount)) left in History. No original files were deleted.")
+                .fixedSize(horizontal: false, vertical: true)
+            Text(savingNote)
+                .fixedSize(horizontal: false, vertical: true)
+        } actions: {
+            Spacer()
+            Button("Done") { model.finish() }
+                .buttonStyle(ReviewButtonStyle(primary: true))
+                .keyboardShortcut(.cancelAction)
+                .focused($focus, equals: .done)
+                .accessibilityIdentifier("cleanup.done")
+        }
+        .accessibilityIdentifier("cleanup.dialog.done")
+    }
+}
+#endif

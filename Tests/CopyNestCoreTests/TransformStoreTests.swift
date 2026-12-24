@@ -138,6 +138,54 @@ final class TransformStoreTests: XCTestCase {
         XCTAssertEqual(config.autoTransform(forBundleID: "example.other"), .builtin(.jsonPretty))
         XCTAssertFalse(config.restoreTerminalOnCopy)
         XCTAssertEqual(config.options, TransformOptions())
+        XCTAssertEqual(config.rulesByBundleID, legacy.rulesByBundleID)
+        XCTAssertTrue(config.ruleAppNames.isEmpty)
+    }
+
+    func testRuleKeepsTheAppNameAcrossRelaunchAndRemovalDropsIt() {
+        let (store, _) = makeStore()
+        var config = TransformConfig()
+        config.setRule(BuiltinTransform.trimWhitespace.id, for: "com.example.editor", appName: "Example Editor")
+        config.setRule(BuiltinTransform.jsonPretty.id, for: "com.example.console", appName: "Example Console")
+        config.setRule(BuiltinTransform.jsonMinify.id, for: "com.example.unnamed")
+        XCTAssertEqual(config.rulesByBundleID, [
+            "com.example.editor": BuiltinTransform.trimWhitespace.id,
+            "com.example.console": BuiltinTransform.jsonPretty.id,
+            "com.example.unnamed": BuiltinTransform.jsonMinify.id
+        ])
+        let names = ["com.example.editor": "Example Editor", "com.example.console": "Example Console"]
+        XCTAssertEqual(config.ruleAppNames, names)
+
+        store.save(config)
+        var restored = store.load()
+        XCTAssertEqual(restored, config)
+        XCTAssertEqual(restored.ruleAppNames, names)
+
+        restored.removeRule(for: "com.example.editor")
+        XCTAssertNil(restored.rulesByBundleID["com.example.editor"])
+        XCTAssertEqual(restored.ruleAppNames, ["com.example.console": "Example Console"])
+        XCTAssertEqual(restored.rulesByBundleID.count, 2)
+
+        restored.restoreDefaults()
+        XCTAssertTrue(restored.rulesByBundleID.isEmpty)
+        XCTAssertTrue(restored.ruleAppNames.isEmpty)
+    }
+
+    func testRemovingARecipeDropsOnlyItsRulesAndAppNames() async throws {
+        var config = TransformConfig()
+        var draft = TransformDraft()
+        draft.name = "Example"
+        let tested = try await TransformEngine(runner: TestRecipeRunner()).test(draft)
+        try config.save(tested)
+        let recipe = try XCTUnwrap(config.recipes.first?.transformID)
+        config.setRule(recipe, for: "com.example.editor", appName: "Example Editor")
+        config.setRule(BuiltinTransform.jsonPretty.id, for: "com.example.console", appName: "Example Console")
+        XCTAssertEqual(config.ruleAppNames.count, 2)
+
+        config.removeRecipe(id: recipe)
+
+        XCTAssertEqual(config.rulesByBundleID, ["com.example.console": BuiltinTransform.jsonPretty.id])
+        XCTAssertEqual(config.ruleAppNames, ["com.example.console": "Example Console"])
     }
 
     func testDisabledBuiltinPausesRuleAndDefaultsKeepRecipes() async throws {

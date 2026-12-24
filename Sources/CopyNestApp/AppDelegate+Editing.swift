@@ -66,11 +66,8 @@ extension AppDelegate {
     }
 
     private func refreshEdited(_ id: UUID, query: HistoryQuery) async {
-        let permit = session.commitPermission()
-        await searchIndex?.remove(ids: [id])
-        if permit(), let entry = try? await query.indexableEntry(for: id), permit() {
-            await searchIndex?.add(id: id, text: entry.text)
-        }
+        // Only a lock keeps the item out. A pause also ends the commit permission, but the edit is saved.
+        await searchIndex?.update(id, from: query, ifCurrent: { [session] in !session.isLocked })
         await refreshPanelIfNeeded()
         refreshMenuBarCount()
         reconcileProxies()
@@ -123,12 +120,12 @@ extension AppDelegate {
                 if current() { reportFailure("The content changed, duplicates another item or is not valid for this type.") }
                 return false
             }
-            #if DEBUG
+            #if DEBUG && COPYFROST_TELEMETRY
             if !replacingTransform {
                 DebugUsage.shared.count(.edit, category: row.primaryType, protected: row.isProtected)
             }
             #endif
-            panelVM?.invalidateContent()
+            panelVM?.refreshAfterSave(row.id, replacing: revision)
             await refreshEdited(row.id, query: query)
             return true
         } catch is CancellationError {
@@ -191,7 +188,8 @@ extension AppDelegate {
                   live.isLive(at: Date()), historyRevision.current == version else { return false }
             return !self.recording.isMasked(self.settings)
         }
-        guard valid() else { return .cancel }
+        let available = transformConfig.textReviewChoices(for: live, verifiedFile: fileIsCurrent != nil)
+        guard valid(), available.contains(choice) else { return .cancel }
         let observation = Task { [weak self, weak review] in
             // Never wait on a database read before hiding a revoked or expired preview.
             while !Task.isCancelled {
@@ -204,11 +202,17 @@ extension AppDelegate {
             }
         }
         let result = await review.present(transform: choice, original: input, options: options,
-                                          available: transformConfig.availableTransforms(), canPaste: settings.autoPasteEnabled,
+                                          available: available, canPaste: settings.autoPasteEnabled,
                                           allowsReplacement: fileIsCurrent == nil,
                                           parent: panel?.isVisible == true ? panel : nil, isCurrent: valid)
         observation.cancel()
-        return valid() && row.isLive(at: Date()) ? result : .cancel
+        guard valid(), row.isLive(at: Date()) else { return .cancel }
+        switch result {
+        case .use(let selected, _, _), .replace(let selected, _):
+            return available.contains(selected) ? result : .cancel
+        case .cancel:
+            return .cancel
+        }
     }
 }
 

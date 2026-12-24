@@ -70,15 +70,15 @@ row surface unit-tests with injected fakes.
 
 | Type | File | Role |
 |---|---|---|
-| `SettingsSection` | `SettingsView.swift` | The sidebar enum (now `public`). ui-13 inserts `.permissions` at index 6, between `.keyboard` and `.logs`; `.logs` stays last and the first six keep their raw values, so a persisted selection can't shift. `title` / `systemImage` per case (`checkmark.shield` for permissions). |
+| `SettingsSection` | `SettingsView.swift` | The sidebar enum (`public`), in the order General, View, Activity sets, Filters, Transforms, Capture, Clean Up History, Security, Keyboard, Permissions, Logs (Telemetry above Logs in Debug telemetry builds). The stored selection is the case name, so reordering is safe. `title` / `systemImage` / `sidebarImage` / `tint` per case. |
 | `SettingsSection.selectionDefaultsKey` | `SettingsView.swift` | One `public` constant, `"settings.selectedSection"`, so the `@AppStorage` selection and the app-module deep-link helper write the SAME string. |
-| `PermissionGroup` | `PermissionsViewModel.swift` | The four groups, `.appManaged` / `.systemManaged` / `.alwaysOn` / `.notInUse`, each with a section title. The order is fixed (app-managed first, not-in-use last). |
+| `PermissionGroup` | `PermissionsViewModel.swift` | The groups, each with a section title. The pane shows `.systemManaged`, `.appManaged` and `.alwaysOn` in that order; `.notInUse` has no rows. |
 | `PermissionRowID` | `PermissionsViewModel.swift` | Stable id per row (`launchAtLogin`, `autoPaste`, `captureImages`, `watchFolders`, `touchIDReveal`, `ignoredApps`, `accessibility`, `clipboard`, `sandbox`, `encryption`, `screenCaptureProtection`, `recordingMask`, `iCloudSync`). |
 | `PermissionStatus` | `PermissionsViewModel.swift` | The status pip state: `.on` / `.off` / `.attention` / `.ask` / `.unavailable` / `.info`. `.unavailable` is the honest pre-15.4 clipboard state, never rendered as denied. |
 | `PermissionControl` | `PermissionsViewModel.swift` | What the row renders on its right: `.toggle`, `.systemSettings`, `.requestAndSystemSettings`, `.folderHealth(summary)`, `.ignoreCount(n)`, `.readOnly`. |
 | `PermissionRow` / `PermissionGroupSection` | `PermissionsViewModel.swift` | The pure row data (id, group, title, detail, status, control, SF Symbol, deep-link URL, log name) and the grouped section. Both `Equatable` + `Sendable`. |
 | `WatchedFolderHealth` / `FolderAccessSummary` | `PermissionsViewModel.swift` | Folder-health metadata: one display name + a bool per folder, reduced to `total` / `needingAccess` counts. Counts only reach a row, never names. |
-| `PermissionsViewModel` | `PermissionsViewModel.swift` | The headless seam: holds the live probe values as `@Published`, recomputes the four sections, owns the deep-link URLs + the one-time Accessibility request, and emits two metadata-only `AppLog` lines. Mirrors `LogsViewModel`. |
+| `PermissionsViewModel` | `PermissionsViewModel.swift` | The headless seam: holds the live probe values as `@Published`, recomputes the sections, owns the deep-link URLs + the one-time Accessibility request, and emits two metadata-only `AppLog` lines. Mirrors `LogsViewModel`. |
 | `PermissionsTab` / `StatusPip` | `PermissionsTab.swift` | The dumb view: a `Form` of grouped sections, a `rowView` switch over `PermissionControl`, and a small `StatusPip` that maps a `PermissionStatus` to an SF Symbol + tint. |
 
 ## The flow: probes to rows to controls
@@ -119,10 +119,12 @@ from the answer.
 
 | Group (section title) | Rows | Who controls the grant | What the pane offers |
 |---|---|---|---|
-| Managed by CopyNest (`appManaged`) | Launch at login, Auto-paste, Capture clipboard images, Watch folders, Require Touch ID to reveal, Ignored apps | CopyNest (flips a settings field or the login item) | Real toggles bound to the existing `$settings.<field>`; folder-health and ignore-count rows jump to Capture |
-| Managed by macOS (`systemManaged`) | Accessibility, Clipboard access | The OS (TCC grant / macOS 15.4+ pasteboard privacy) | Live status pip + "Open System Settings…" deep-link; Accessibility also offers a one-time "Request…" |
-| Always on (`alwaysOn`) | Runs sandboxed, History encrypted, Windows hidden from capture, Masks while recording | Built-in, no grant exists | Read-only transparency rows (info pip, no control) |
-| Not in use yet (`notInUse`) | iCloud sync (CloudKit) | Inactive until feature-12 ships | Read-only, off until end-to-end-encrypted sync lands |
+| Managed by macOS (`systemManaged`) | Accessibility, Clipboard | The OS (TCC grant / macOS 15.4+ pasteboard privacy) | Live status + "Open System Settings…" deep-link; Accessibility also offers a one-time "Request…" |
+| Managed by CopyFrost (`appManaged`) | Launch at login, Paste into active app, Save copied images, Save copied videos, Watched folders, Authenticate for protected items, Ignored apps | CopyFrost (flips a settings field or the login item) | Toggles bound to the existing `$settings.<field>`; watched-folder and ignored-app rows show counts and lead to Capture |
+| App protections (`alwaysOn`) | App Sandbox, History encryption | Built-in, no grant exists | Read-only rows. An unverified sandbox gets an "Unverified" badge |
+
+A watched-folder row shows a badge only when it needs attention. The launch-at-login row adds
+"Needs attention" only when the user asked for it and macOS does not have the login item.
 
 **App-managed rows reflect the live state, not an optimistic flag.** `launchAtLogin` deliberately
 reads the OS login-item state (`loginItemEnabled`), not `settings.launchAtLogin`, so the row can't
@@ -137,10 +139,10 @@ clipboard row maps `PasteboardAccess` to a pip and deep-links to the Privacy roo
 
 | `PasteboardAccess` | Status pip | Row detail |
 |---|---|---|
-| `.allow` | `.on` | "CopyNest may read the clipboard." |
-| `.ask` | `.ask` | "macOS asks before each read." |
+| `.allow` | `.on` | "Capture checks the system decision before reading a new copy." |
+| `.ask` | `.ask` | "macOS is set to ask, so CopyFrost reads nothing. Choose Allow in System Settings to save new copies." |
 | `.deny` | `.attention` | "Reading the clipboard is turned off in System Settings." |
-| `.systemDefault` | `.ask` | "No choice yet. macOS may ask when CopyNest first reads the clipboard." |
+| `.systemDefault` | `.ask` | "No choice yet. macOS may ask when CopyFrost first reads the clipboard." |
 | `.unknown` | `.unavailable` | "Managed by macOS 15.4+." |
 
 The `.unknown` case is the pre-15.4 (or unavailable) state. It reads "Managed by macOS 15.4+" and
@@ -151,9 +153,8 @@ decided yet" to the user) but carries its own detail line, since capture is alre
 under `.systemDefault` while a true `.ask` is still deferring. The 15.4 gate is confined to
 `systemClipboardAccess()`, so the view model body never touches an AppKit version check.
 
-**Always-on rows have no toggle on purpose.** A toggle on the sandbox, the Secure Enclave key
-wrap, the screen-capture exclusion, or the recording mask could only weaken a guarantee this pane
-exists to confirm, so those rows are read-only transparency.
+**App protection rows have no toggle on purpose.** A toggle on the sandbox or the encryption
+could only weaken a guarantee this pane exists to confirm, so those rows are read-only.
 
 ## The deep-link seam (ui-15)
 
@@ -198,7 +199,7 @@ is logged in exactly one place.
 - **No new attack surface.** The pane adds no persisted setting (`AppSettings` still decodes from
   an empty blob), grants nothing in process, and writes only the two content-free log lines above.
 - **No weakening toggle.** The always-on guarantees are read-only; the pane offers no control that
-  could flip the sandbox, the encryption, the capture exclusion, or the recording mask off.
+  could turn the sandbox or the encryption off.
 
 ## Public surface and wiring
 
@@ -222,9 +223,9 @@ recomputing statuses, the baseline-first logging rule (the first read logs no ch
 grant/revoke and a clipboard change each log exactly once, metadata only), the deep-link open
 logging once, the Request-then-refresh path, the ignored-apps count, and the security guard that no
 row leaks a settings-derived string and the pane adds no required settings key.
-`SettingsSectionTests` pins the enum-stability guard: the spec order with `.permissions` at index 6
-and `.logs` still last, the title and SF Symbol, the `rawValue` round-trip, the first six raw
-values unchanged, and `selectionDefaultsKey` matching the `@AppStorage` string. The `PermissionsTab`
+`SettingsSectionTests` pins the enum-stability guard: the sidebar order with `.logs` last, the
+title and SF Symbol, the stable `rawValue` of every case, and `selectionDefaultsKey` matching the
+`@AppStorage` string. The `PermissionsTab`
 render, the live System Settings deep-link, the real Accessibility prompt, and a live grant are
 verified by hand in the running app.
 

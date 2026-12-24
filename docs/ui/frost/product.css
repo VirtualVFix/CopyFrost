@@ -87,7 +87,7 @@
 @media(min-width:1060px) {
   #desktop[data-cf-view^=cf-setup] .wizard,
   #desktop[data-cf-desktop] #stage>:is(.wizard,.news) {width:min(984px,100%);height:647px;min-height:647px}
-  #desktop[data-cf-view^=cf-general] .settings {width:720px;height:508px;min-height:508px}
+  #desktop[data-cf-view^=cf-general] .settings {width:min(908px,100%);height:644px;min-height:644px}
   #desktop[data-cf-view^=cf-symbol-search] .settings {width:680px;height:488px;min-height:488px}
   #desktop[data-cf-view^=cf-] .settings .settings-grid {grid-template-columns:172px minmax(0,1fr);grid-template-rows:minmax(0,1fr)}
   #desktop[data-cf-view^=cf-] .settings .sidebar {min-height:0;gap:6px;padding-block:9px}
@@ -125,4 +125,27 @@
     background-color:Canvas!important; color:CanvasText;backdrop-filter:none!important;-webkit-backdrop-filter:none!important
   }
   #desktop .about-body>img {filter:none}
+}
+
+/* History layout uses two compact pickers and matching groups below them. */
+#desktop .layout-rows .font-picks,
+#desktop .layout-rows [aria-label="App appearance"] {width:min(184px,100%);flex:none}
+#desktop .layout-rows [aria-label="App appearance"] .segment {flex:1;padding-inline:5px}
+#desktop .strip-use {display:inline-flex;align-items:center;color:var(--dim);cursor:default}
+#desktop .strip>header button:focus-visible {outline:none;background:var(--tint)}
+@media(max-width:689px){#desktop #stage>.strip>header .strip-use{display:none}}
+@media(min-width:1060px) {
+  #desktop #stage>.settings {width:min(908px,100%);height:644px;min-height:644px}
+  #desktop[data-cf-view^=cf-symbol-search] #stage>.settings {width:680px;height:488px;min-height:488px}
+  #desktop .settings .settings-body {min-height:0;overflow:auto}
+}
+
+/* The Pinned introduction stays above the tabs. The other headings use the original single line. */
+#desktop .tab-transforms .page-heading {min-height:28px}
+#desktop .tab-transforms .cf-transform-command {gap:10px;margin-bottom:11px}
+#desktop .tab-transforms .cf-transform-command p {font-size:12.5px;line-height:1.35;color:var(--dim)}
+#desktop .tab-transforms .cf-transform-command .btn {flex:none}
+@media (max-width:680px) {
+  #desktop .tab-transforms .cf-transform-command {flex-wrap:wrap}
+  #desktop .tab-transforms .cf-transform-command p {flex:1 1 270px}
 }

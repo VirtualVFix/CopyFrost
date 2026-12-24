@@ -1,0 +1,336 @@
+[
+  {
+    "id": "app.lifecycle.setup",
+    "title": "Launch, setup and saved choices",
+    "current": "Swift checks saved settings and the stored capture state at launch. Setup has seven steps and stages changes in a draft. Finished steps show a white check on a green circle. Closing the window or locking on a first run keeps the draft in memory and leaves setup pending, and only the Skip button skips. A mask or a detected recording replaces the names of custom rules in the open guide, and a lock closes it. One short message says what Finish, Skip or closing a reopened guide did, and it names a pause that stays or missing storage. The application owns the commit and any required capacity or protection reviews. Setup shows a sample History with fixed made-up records. It reads no store, runs no rule and takes no focus or clicks.",
+    "target": "Start with the existing settings when reopening Setup. Show effects on synthetic records only. Back and forward preserve the draft. Skip on a new install uses Basic. Saving starts on Finish or Skip, not at launch. Closing the guide leaves setup pending. Cancelling an existing setup discards its draft. On Finish, check permissions and ask before removing records. On all seven steps, the progress row shows every step before the current one with a white check on a green circle. The current step stays blue with its number. Manager default, owner can change: Close on a first run keeps the draft and shows no message, and the reminder in the menu and in History says what is left. Its button is \"Continue setup\", because Resume names the capture action only. Keep the native window size if all seven steps fit without clipping. While History is masked or a recording is detected, custom rules appear in Setup and its samples as \"Custom filter\" and \"Custom transform\", without their descriptions.",
+    "invariant": "Preserve pause, ongoing recording protection, ignored apps, stored limits, media choices and unrelated settings. Never commit a stale or rejected removal plan. Quitting stops capture.",
+    "example": "Start from a masked History, apply unchanged setup, then check every row is still hidden. Repeat with an ignored application, non-default size limits and a deliberate pause.",
+    "scenes": [
+      "setup",
+      "setup-0",
+      "setup-1",
+      "setup-2",
+      "setup-3",
+      "setup-5",
+      "setup-6",
+      "setup-mix",
+      "setup-steps",
+      "setup-custom",
+      "setup-custom-transforms",
+      "setup-locked",
+      "setup-recording",
+      "guide-0",
+      "guide-1",
+      "guide-2",
+      "guide-3",
+      "guide-5",
+      "guide-6",
+      "skipped",
+      "reminder-menu",
+      "feature-first",
+      "feature-startup",
+      "feature-closed",
+      "settings",
+      "feature-settings-general",
+      "preferences-settings-reset",
+      "feature-reset-all",
+      "feature-reset",
+      "pending",
+      "pending-menu"
+    ],
+    "related": [
+      "app.capture.consent",
+      "ui.setup.custom",
+      "app.history.capacity",
+      "ui.appearance.symbol"
+    ],
+    "source": [
+      [
+        "Sources/CopyNestApp/AppDelegate.swift",
+        "func applicationDidFinishLaunching"
+      ],
+      [
+        "Sources/CopyNestApp/AppDelegate.swift",
+        "func applicationShouldTerminate"
+      ],
+      [
+        "Sources/CopyNestApp/AppDelegate+Setup.swift",
+        "store.planCapacity"
+      ],
+      [
+        "Sources/CopyNestUI/Setup/SetupView.swift",
+        "func submit(confirmed:"
+      ],
+      [
+        "docs/ui/studio/continuity.py",
+        "Object.assign(S.prefs,clone(c))"
+      ],
+      [
+        "docs/ui/studio/pending.py",
+        "function closeSetup(){"
+      ],
+      [
+        "Sources/CopyNestUI/Setup/SetupView.swift",
+        "private var progress: some View"
+      ],
+      [
+        "docs/ui/studio/desktop.css",
+        ".step.done .step-dot"
+      ]
+    ],
+    "tests": [
+      [
+        "Tests/CopyNestUITests/SetupDraftTests.swift",
+        "testCurrentSettingsWinWhenChangedWhileGuideIsOpen"
+      ],
+      [
+        "Tests/CopyNestUITests/SetupDraftTests.swift",
+        "testClosingTheWindowDecidesNothingOnAFirstRunAndDropsAReopenedGuide"
+      ],
+      [
+        "Tests/CopyNestUITests/SetupVisitTests.swift",
+        "testALockDuringAFirstRunComesBackToTheSameStepAndChoices"
+      ],
+      [
+        "Tests/CopyNestUITests/SetupReviewStepTests.swift",
+        "testAMaskHidesOnlyTheNamesOfCustomRules"
+      ],
+      [
+        "Tests/CopyNestUITests/SetupReviewStepTests.swift",
+        "testTheClosingMessageNeverClaimsThatAPauseEnded"
+      ],
+      [
+        "docs/ui/studio/continuity-test.cjs",
+        "assertMasked()"
+      ],
+      [
+        "docs/ui/studio/limit-review-test.cjs",
+        "reset-settings"
+      ],
+      [
+        "docs/ui/studio/pending-test.cjs",
+        "click('close-setup')"
+      ],
+      [
+        "docs/ui/studio/pending-test.cjs",
+        ".step.done .step-dot"
+      ]
+    ]
+  },
+  {
+    "id": "ui.appearance.symbol",
+    "title": "Menu symbol and activity feedback",
+    "current": "Swift shares Fox, Paws and Clipboard between General and Setup → Layout under Menu bar icon set. The Fox capture bows 31° around the neck over 560 ms. Copy and resume keep their 9° dip and 5° lift. The Paws action badge is 25% of the artwork. Resting badges are unchanged.",
+    "target": "General applies a symbol immediately. Setup previews it only in the draft until Finish. Fox capture bows 31° around the neck over 560 ms with a green eye. Paws lights the four toes on capture. Center the other marks on the pad at 50% across and 67.5% down with a diameter of 25% of the artwork. Keep the pad visible through the 1.1× animation peak. Clipboard uses a green dot. Eleven activities have a menu-size and enlarged preview. Manager default, owner can change: the group is called \"Menu bar icon set\" in General, Setup, Review and search.",
+    "invariant": "Keep icon appearance, recording protection and capture preferences independent. Replaying a signal performs no clipboard action. Reduce Motion keeps the signal stationary. A resting lock or pause remains visible.",
+    "example": "Select Paws in Setup, preview Capture and close the preview with Escape. Skip to keep Fox. Repeat and finish to apply Paws. In General switch to Clipboard and inspect the same action.",
+    "scenes": [
+      "preferences-settings-startup",
+      "setup-3",
+      "feature-animation-hints",
+      "frost-animations",
+      "cf-symbol-search",
+      "cf-symbol-search-result",
+      "cf-general-fox",
+      "cf-general-fox-capture",
+      "cf-general-fox-pin",
+      "cf-general-paws",
+      "cf-general-paws-capture",
+      "cf-general-paws-pin",
+      "cf-general-clipboard",
+      "cf-general-clipboard-capture",
+      "cf-general-clipboard-pin",
+      "cf-setup-fox",
+      "cf-setup-fox-capture",
+      "cf-setup-fox-pin",
+      "cf-setup-paws",
+      "cf-setup-paws-capture",
+      "cf-setup-paws-pin",
+      "cf-setup-clipboard",
+      "cf-setup-clipboard-capture",
+      "cf-setup-clipboard-pin",
+      "cf-motion-fox",
+      "cf-motion-paws",
+      "cf-motion-clipboard"
+    ],
+    "related": [
+      "app.lifecycle.setup",
+      "ui.appearance.product"
+    ],
+    "source": [
+      [
+        "Sources/CopyNestUI/Setup/SetupPreferences.swift",
+        "MenuSymbolPicker(selection:"
+      ],
+      [
+        "Sources/CopyNestUI/Setup/SetupReview.swift",
+        "name: \"Menu bar icon set\""
+      ],
+      [
+        "Sources/CopyNestUI/MenuBar/MenuIconRenderer.swift",
+        "private static func bowAngle"
+      ],
+      [
+        "docs/ui/studio/identity.py",
+        "function cfPeak"
+      ]
+    ],
+    "tests": [
+      [
+        "Tests/CopyNestUITests/MenuBarIconStateTests.swift",
+        "testPausedBadgePersistsUntilResume"
+      ],
+      [
+        "docs/ui/studio/icon-set-test.cjs",
+        "cf-motion-fox"
+      ],
+      [
+        "docs/ui/studio/pending-test.cjs",
+        "open('icon set','Menu bar icon set')"
+      ]
+    ]
+  },
+  {
+    "id": "ui.appearance.product",
+    "title": "Identity, appearance and About",
+    "current": "The product is CopyFrost. The package and repository retain the CopyNest name. Ice Fold and Paper Fox are the current artwork. The design gallery retains alternate concepts for comparison.",
+    "target": "Keep the History search header free of an app icon. Show the effective icon in an empty side preview and About. Follow the selected app appearance or the explicit icon override. Distinguish fixed Dark and System Dark. Suppress decorative backgrounds for reduced transparency and increased contrast.",
+    "invariant": "Switching themes preserves selection and settings. Keep the GPL and MIT acknowledgements intact. App identity is independent of the menu symbol. Website remains pending in the studio. The source link retains the project destination.",
+    "example": "Compare empty History and About in each appearance. Change the menu symbol and verify the app artwork remains unchanged. Open and dismiss acknowledgements.",
+    "scenes": [
+      "cf-about",
+      "cf-history",
+      "cf-history-empty",
+      "cf-history-search",
+      "match-empty",
+      "match-history",
+      "about",
+      "feature-about",
+      "feature-status-about",
+      "acknowledgements",
+      "feature-license",
+      "frost-icons",
+      "feature-compare-live",
+      "view",
+      "feature-settings-view",
+      "view-font",
+      "feature-font-large",
+      "match-font-history"
+    ],
+    "related": [
+      "ui.appearance.symbol",
+      "ui.help.menu"
+    ],
+    "source": [
+      [
+        "docs/ui/copyfrost-notes.md",
+        "CopyFrost uses the Ice Fold app icon"
+      ],
+      [
+        "docs/ui/activities.html",
+        "function cfEmptyPreview()"
+      ]
+    ],
+    "tests": [
+      [
+        "Tests/CopyNestUITests/CN81AppearanceTests.swift",
+        "testReduceTransparencyAndIncreasedContrastEachUseOpaquePlates"
+      ],
+      [
+        "docs/ui/studio/icon-set-test.cjs",
+        "cf-history-empty"
+      ]
+    ]
+  },
+  {
+    "id": "ui.lifecycle.updates",
+    "title": "Release notes and the feature tour",
+    "current": "The app resolves bundled version notes and presents a reusable window with an interactive tour. Setup and the tour use separate drafts. The tour has six slides for activity sets, filters, transforms, the save format, the layout and the appearance. A choice is saved only when applied, and the tour reads settings but never History, files or folders. An open window closes when History becomes masked or locked, and opening it then shows the release notes alone.",
+    "target": "Open the window manually even when automatic display is off. Show the actual fallback version when exact notes are absent. A slide can preview a change without applying it. Keep the draft editable after a rejected change.",
+    "invariant": "Visiting slides or closing a preview cannot change pinned choices, delivery or folder access. An explicit Apply affects only the advertised choice.",
+    "example": "Preview a layout and change slides without Apply. Check the original layout. Return, apply Quick strip and inspect History. Disable automatic display and open the tour from About.",
+    "scenes": [
+      "updates",
+      "feature-updates",
+      "updates-mix",
+      "updates-strip",
+      "slide-0",
+      "slide-1",
+      "slide-2",
+      "slide-3",
+      "slide-4",
+      "slide-5",
+      "preferences-settings-reset"
+    ],
+    "related": [
+      "app.lifecycle.setup",
+      "ui.history.strip"
+    ],
+    "source": [
+      [
+        "Sources/CopyNestCore/Updates/ReleaseNotes.swift",
+        "func presentation(for currentVersion:"
+      ],
+      [
+        "Sources/CopyNestUI/Updates/WhatsNewView.swift",
+        "struct WhatsNewView"
+      ]
+    ],
+    "tests": [
+      [
+        "Tests/CopyNestUITests/UpdateTourTests.swift",
+        "testHostedNavigationDropsPreviewsAndOnlyExplicitApplyEmitsAChange"
+      ]
+    ]
+  },
+  {
+    "id": "ui.settings.navigation",
+    "title": "Settings search and destinations",
+    "current": "Swift searches visible settings by title, group and alias. Names of custom filters and transforms lead to their list without appearing in a result, and are left out while History is masked or a recording is detected. A result opens its section and pane and outlines the group for a moment. The studio also has a separate catalog for trying synthetic examples.",
+    "target": "Keep the query in the Settings sidebar. Use arrows to move and Return to open a result. Escape clears a query. Plain terms can match inside a field. Wildcards match one complete field. Resolve every result to the visible section containing that control. Manager default, owner can change: leave names of custom filters and transforms out of the results while History is masked or a recording is detected. \"Paste on click\" and \"Automatic Peek\" lead to View > Quick strip. Notes under a setting say what it does in the same words as the app.",
+    "invariant": "Searching settings never reads History records. Exclude unavailable Debug options. Opening a result cannot change a preference or grant access.",
+    "example": "Search for video folders and open the result. Check that the Videos section is visible without enabling monitoring. Repeat with a wildcard and check the matching field.",
+    "scenes": [
+      "settings",
+      "settings-wildcards",
+      "feature-search-options",
+      "features",
+      "cf-symbol-search",
+      "cf-symbol-search-result",
+      "capture",
+      "security",
+      "feature-capture-legacy"
+    ],
+    "related": [
+      "ui.capture.media",
+      "ui.appearance.symbol",
+      "app.capture.exclusions"
+    ],
+    "source": [
+      [
+        "Sources/CopyNestUI/Settings/SettingsSearch.swift",
+        "static func matches("
+      ],
+      [
+        "Sources/CopyNestUI/Settings/SettingsView.swift",
+        "private func showResult("
+      ]
+    ],
+    "tests": [
+      [
+        "Tests/CopyNestUITests/SettingsWildcardSearchTests.swift",
+        "testWildcardsCanMatchAnAliasButNeverJoinFields"
+      ],
+      [
+        "docs/ui/studio/media-test.cjs",
+        "Watch folders for videos"
+      ],
+      [
+        "docs/ui/studio/pending-test.cjs",
+        "assert.equal(find(),null)"
+      ],
+      ["docs/ui/studio/examples-test.cjs", "/The current"]
+    ]
+  }
+]

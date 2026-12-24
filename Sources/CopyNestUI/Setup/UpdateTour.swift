@@ -29,13 +29,12 @@ public enum TourChange: Equatable, Sendable {
             snapshot.filters.saveCustom()
         case .transforms(let pins):
             if pins.usesCustom {
-                guard let custom = snapshot.transforms.custom else { return }
-                snapshot.transforms.ids = custom
+                snapshot.transforms.restoreCustom()
             } else {
                 snapshot.transforms.ids = pins.ids
                 snapshot.transforms.suggestedBy = pins.suggestedBy
+                snapshot.transforms.usesCustom = false
             }
-            snapshot.transforms.usesCustom = pins.usesCustom
         case .textFormat(let format): snapshot.textFormat = format
         case .layout(let layout): layout.apply(to: &snapshot.settings)
         case .appearance(let appearance): snapshot.settings.appAppearance = appearance
@@ -48,17 +47,25 @@ public struct WhatsNewTour {
     let catalog: SetupCatalog
     let snapshot: () -> SetupSnapshot
     let onApply: @MainActor (TourChange) async -> Bool
-    let onSetup: () -> Void
     let onEditFilter: (() -> Void)?
+    let onEditPins: (() -> Void)?
+    let onOpenHistory: (() -> Void)?
+    let onSetup: () -> Void
+    /// The sample says Paste or Copy, as History would.
+    let canPaste: () -> Bool
 
     public init(catalog: SetupCatalog, snapshot: @escaping () -> SetupSnapshot,
                 onApply: @escaping @MainActor (TourChange) async -> Bool, onSetup: @escaping () -> Void,
-                onEditFilter: (() -> Void)? = nil) {
+                onEditFilter: (() -> Void)? = nil, onEditPins: (() -> Void)? = nil,
+                onOpenHistory: (() -> Void)? = nil, canPaste: @escaping () -> Bool = { false }) {
         self.catalog = catalog
         self.snapshot = snapshot
         self.onApply = onApply
         self.onSetup = onSetup
         self.onEditFilter = onEditFilter
+        self.onEditPins = onEditPins
+        self.onOpenHistory = onOpenHistory
+        self.canPaste = canPaste
     }
 }
 
@@ -70,20 +77,59 @@ enum TourSlide: Int, CaseIterable {
         case .activities: "Activity sets"
         case .filters: "Your own filters"
         case .transforms: "Favorite transforms"
-        case .save: "Save to File"
+        case .save: "Save any record to a file"
         case .layout: "Choose your view"
         case .appearance: "CopyFrost in Light and Dark"
         }
     }
 
-    var detail: String {
+    /// The keys in these lines are the ones History answers to.
+    func detail(_ settings: AppSettings) -> String {
         switch self {
-        case .activities: "Choose an activity or combine several to update both Custom lists when you apply."
-        case .filters: "Pin a shortcut for the kinds of copies you look for most often."
-        case .transforms: "Switch your transform shortcuts while keeping your History filters."
-        case .save: "Choose a preferred format for saving text from an item’s More menu."
-        case .layout: "Choose how History opens. Preview the list and the selected copy together."
-        case .appearance: "Follow macOS or keep CopyFrost in Light or Dark."
+        case .activities: "Choose an activity. Combining several updates your two Custom lists when you apply."
+        case .filters: "Keep an eye on action items, project files or quoted text." + Self.filterBuilder
+        case .transforms: "Put often-used actions at the top of Transform. The menu shows compatible pins for the selected item."
+        case .save: "Choose Save to File from an item’s More menu or press "
+            + RowMenuEntry.KeyHint.save.shortcut(in: settings.shortcuts).label
+            + ". Verified proxies save a complete copy of the original."
+        case .layout: "Keep a preview beside the list, expand one item with \(settings.shortcuts[.peek].label), "
+            + "or use compact cards in Quick strip."
+        case .appearance: "Match CopyFrost to macOS or keep it in Light or Dark. "
+            + "The Ice Fold icon follows the app unless you choose a separate look in View."
+        }
+    }
+
+    /// Only what the filter editor of this build can do.
+    private static var filterBuilder: String {
+        #if DEBUG && COPYFROST_NEW_FILTER && COPYFROST_CODE_TOOLS
+        " Start with conditions, or write a text-only match and try a sample."
+        #elseif COPYFROST_NEW_FILTER
+        " Start with conditions and try a sample."
+        #else
+        ""
+        #endif
+    }
+
+    /// The name above the choices.
+    var label: String {
+        switch self {
+        case .activities: "Activity set"
+        case .filters: "Add a History shortcut"
+        case .transforms: "Pinned transforms"
+        case .save: "Default for text"
+        case .layout: "Open History in"
+        case .appearance: "App appearance"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .activities: "square.stack.3d.up"
+        case .filters: "slider.horizontal.3"
+        case .transforms: "wand.and.stars"
+        case .save: "square.and.arrow.down"
+        case .layout: "sidebar.left"
+        case .appearance: "paintpalette"
         }
     }
 
@@ -108,11 +154,12 @@ enum TourSlide: Int, CaseIterable {
 extension CopyNestAppearance {
     var setupChoice: SetupChoice {
         switch self {
-        case .system: .init(id: "system", name: "System", description: "Follow the appearance of macOS.",
+        case .system: .init(id: "system", name: "System",
+                            description: "Follow macOS as it switches between Light and Dark.",
                             symbol: "desktopcomputer", sample: "System")
-        case .light: .init(id: "light", name: "Light", description: "Keep light windows throughout the day.",
+        case .light: .init(id: "light", name: "Light", description: "Keep CopyFrost in Light as macOS changes.",
                            symbol: "sun.max", sample: "Light")
-        case .dark: .init(id: "dark", name: "Dark", description: "Use dark windows throughout the day.",
+        case .dark: .init(id: "dark", name: "Dark", description: "Keep CopyFrost in Dark as macOS changes.",
                           symbol: "moon", sample: "Dark")
         }
     }
@@ -121,13 +168,17 @@ extension CopyNestAppearance {
 extension SetupTextFormat {
     var choice: SetupChoice {
         let detail: String
+        let symbol: String
         let sample: String
         switch self {
-        case .match: detail = "Keep the closest available text format."; sample = "Review.rtf"
-        case .plain: detail = "Write the text in a UTF-8 file."; sample = "Review.txt"
-        case .markdown: detail = "Save text in a Markdown file."; sample = "Review.md"
+        case .match:
+            (detail, symbol, sample) = ("Keep the closest available text format.", "square.stack.3d.up", "Review.rtf")
+        case .plain:
+            (detail, symbol, sample) = ("Save just the text in a UTF-8 file.", "textformat", "Review.txt")
+        case .markdown:
+            (detail, symbol, sample) = ("Use a Markdown file for supported text.", "doc", "Review.md")
         }
-        return .init(id: rawValue, name: title, description: detail, symbol: "doc.text", sample: sample)
+        return .init(id: rawValue, name: title, description: detail, symbol: symbol, sample: sample)
     }
 }
 
@@ -216,9 +267,8 @@ struct TourDraft {
             var pins = current.transforms
             if let id = choice?.id {
                 pins.suggest(.transforms, activities: id == catalog.basic.id ? [] : [id], catalog: catalog)
-            } else if let saved = pins.custom {
-                pins.ids = saved
-                pins.usesCustom = true
+            } else if pins.custom != nil {
+                pins.restoreCustom()
             } else { return nil }
             return .transforms(pins)
         case .save:

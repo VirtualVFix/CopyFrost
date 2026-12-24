@@ -1,0 +1,502 @@
+[
+  {
+    "id": "ui.history.selection",
+    "title": "Selection and navigation",
+    "current": "History selects a row by ID. Changing the selection closes a manual Peek and cancels access to the previous reveal. Up and Down clamp at the visible list boundaries.",
+    "target": "Open History with a selection when a row exists. Clicking selects by default. Keep the same visible record during a reload when possible. After deleting the selection choose the first available record. If the last row goes away, clear the preview.",
+    "invariant": "Navigation never pastes. A stale selection must not act on a different revision or expose a previous reveal.",
+    "example": "Open a list, select a second row and press Space. Move down, delete the selection, then clear the last record. Check the selection, preview and empty guidance after each action.",
+    "scenes": ["history", "match-history", "cf-history", "match-list", "match-pinned", "feature-compare-live", "match-peek", "match-peek-click", "match-empty", "cf-history-empty", "match-no-match", "record-detail"],
+    "related": ["ui.history.layouts", "ui.history.cards", "app.history.search"],
+    "source": [
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func moveSelection(by"],
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func select(_ id"],
+      ["Sources/CopyNestUI/Panel/HistoryPanelView.swift", "func focusList("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testMoveSelectionUpRetreatsAndClampsAtFirst"],
+      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testSelectionRepointsToFirstAfterDelete"],
+      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testSelectionNilAfterDeletingLastRow"],
+      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testSelectDifferentRowClearsPeek"]
+    ]
+  },
+  {
+    "id": "app.history.search",
+    "title": "Search eligibility and paging",
+    "current": "Core checks live records before returning search hits. HistoryTextMatch treats ordinary text as a case-insensitive substring. A star matches zero or more characters, a question mark matches one character, and a pattern applies to an entire field. Patterns over 4 KiB fail closed.",
+    "target": "Search authorized fields, including matches beyond the visible preview. Apply filters and count matches before slicing pages. Keep literal wildcard escapes, clear-query behavior and source highlights consistent across results. Filter counts follow the query, and filters without a match leave the bar until the query changes.",
+    "invariant": "An index hit cannot grant access to text. Exclude hidden content, drop expired results and discard late replies from a replaced search. Missing index coverage must not count as a definitive miss.",
+    "example": "Compare text* with text in the wildcard example. Clear the query, try a no-match term and then change the category while a longer search is loading. Do not retain actions for the old results.",
+    "scenes": ["cf-history-search", "match-search", "match-no-match", "match-empty", "filter-wildcards", "match-proxy-filter", "match-mask-buttons", "match-masked", "match-mac-edit"],
+    "related": ["ui.history.selection", "ui.history.filters", "app.history.availability"],
+    "source": [
+      ["Sources/CopyNestCore/Models/HistoryTextMatch.swift", "func isPattern("],
+      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func panelPage("],
+      ["Sources/CopyNestCore/Storage/SearchIndex.swift", "func matchingIDs("],
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func loadMore("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/HistoryWildcardSearchTests.swift", "testLiteralFindsInfixButStarStartsAtBeginningOfField"],
+      ["Tests/CopyNestCoreTests/HistoryWildcardSearchTests.swift", "testOneUnicodeCharacterAndEscapedSignsWithLiteralPunctuation"],
+      ["Tests/CopyNestUITests/HistoryPanelSearchTests.swift", "testStaleContentHitsCannotMatchProtectedRows"],
+      ["Tests/CopyNestUITests/HistoryPanelSearchTests.swift", "testLoadMoreCannotSupersedePendingReplacementSearch"],
+      ["Tests/CopyNestUITests/HistoryPanelSearchTests.swift", "testSearchReaches501stLiveRowWithPins"],
+      ["docs/ui/studio/examples-test.cjs", "type(get('[data-bind=search]'),'harbor')"]
+    ]
+  },
+  {
+    "id": "ui.history.filters",
+    "title": "History filters and activity sets",
+    "current": "The active filter set controls the shortcuts shown in History. Core supports matching several eligible categories and selecting a single best match. Category counts reflect the search across eligible rows. The All filters popover closes when History is masked, locked or hidden. When the shortcuts overflow, both arrows keep their place and the one at its end is disabled. Open menus close when History is masked or locked, and hiding History closes only its own menus.",
+    "target": "Keep All first and allow one horizontal strip by default. Wrap chips only when requested. A selection from the full filter list is temporary unless pinned. Editing pins saves that library as Custom. Filter and transform sets remain independent. Counts in the bar follow the search. A filter without matches is hidden unless it is selected. Describe every built-in filter by what it matches.",
+    "invariant": "Category grouping cannot expose private text, duplicate a row within one category, or move its numbered shortcut. Unchecking the final filter must leave All available.",
+    "example": "Choose a media set and find a video under several eligible categories. Switch to one best match and confirm the active order breaks ties. Turn on wrapping and narrow the window.",
+    "scenes": ["history-custom", "filters", "all-filters", "multi-match", "only-best", "list-wrap", "record-options", "view-layout", "match-proxy-filter", "match-mac-view", "filter-wildcards", "setup-1", "set-basic", "set-code", "set-ai", "set-docs", "set-writing", "set-data", "set-design", "set-video", "set-audio", "set-media"],
+    "related": ["app.history.search", "ui.setup.custom", "ui.history.layouts"],
+    "source": [
+      ["Sources/CopyNestCore/Models/ActivityFilterCatalog.swift", "enum ActivityFilterCatalog"],
+      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func panelPage("],
+      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func chooseFilterSet("],
+      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func chooseTransformSet("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testMediaOverlapsAudioAndVideoAfterSearchBeforePaging"],
+      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testSingleWinnerUsesActiveListThenCatalogAndNeverDuplicatesTemporarySelection"],
+      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testPrivateFieldsCannotParticipateInCustomRulesOrRecordingCounts"],
+      ["Tests/CopyNestUITests/CN81HistoryControlsTests.swift", "testWrappingPreservesOrderAndFitsExactBoundariesWithoutAnEmptyFirstLine"],
+      ["docs/ui/studio/examples-test.cjs", "type(get('[data-bind=search]'),'harbor')"]
+    ]
+  },
+  {
+    "id": "ui.history.cards",
+    "title": "Record presentation and action controls",
+    "current": "RowAppearance supplies metrics and type colors. History and the status menu have independent inline action preferences. Eligibility depends on the active record, its source, visibility and supported formats.",
+    "target": "Show the selected state, assigned digit, type, title, source and age where allowed. Compact uses one line, comfortable keeps metadata aligned and rich adds room for text. Place the color bar before the number. Preserve pin and reveal positions on hover. Support secondary click and Command-period for eligible hidden actions. A Paste control is disabled while its item is hidden.",
+    "invariant": "Masked and protected rows omit identifying filenames and sizes. An action hidden by preference can remain available in More, but an unavailable operation cannot become authorized there.",
+    "example": "Compare the same row at all densities. Hide thumbnails and toggle the type indicator. Disable Transform on one surface only, then inspect the context menu and repeat with masking enabled.",
+    "scenes": ["match-history", "record-menu", "view-rows", "view-font", "view-content", "match-history-buttons", "match-menu-buttons", "feature-row-buttons", "match-mask-buttons", "match-thumb-compact", "match-thumb-comfortable", "match-thumb-rich", "match-thumb-off", "history-color-bar", "feature-font-large", "match-font-history", "match-actions", "record-more", "match-reveal-one", "match-secret-visible", "match-strip-text"],
+    "related": ["ui.history.selection", "ui.history.menu", "app.history.order"],
+    "source": [
+      ["Sources/CopyNestUI/Panel/HistoryRowView.swift", "func inlineActionOrder("],
+      ["Sources/CopyNestUI/Panel/RowAppearance.swift", "func forDensity("],
+      ["Sources/CopyNestCore/Models/RowButtonPreferences.swift", "struct RowButtonPreferences"],
+      ["Sources/CopyNestUI/Settings/ViewRowButtonControls.swift", "struct ViewRowButtonControls"],
+      ["Sources/CopyNestUI/Settings/ContentFontControls.swift", "struct ContentTypography"],
+      ["Sources/CopyNestUI/Panel/RowMenuModel.swift", "func sections("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/HistoryRowViewTests.swift", "testProtectedAndRecordingMaskedRowsOmitSizeAndNamesAcrossSurfaces"],
+      ["Tests/CopyNestUITests/RowAppearanceTests.swift", "testOnlyCompactIsSingleLine"],
+      ["Tests/CopyNestUITests/LayoutHistoryTests.swift", "testMaskedActionSlotsDoNotMoveWhenPasteAndMoreAppearOnHover"],
+      ["Tests/CopyNestUITests/LayoutHistoryTests.swift", "testHiddenButtonsLeaveMenuShortcutsAndAuthorizedTransformsAvailable"],
+      ["docs/ui/studio/examples-test.cjs", "assert.ok(get('.preview .paste').disabled)"]
+    ]
+  },
+  {
+    "id": "app.history.order",
+    "title": "Pins, stable shortcuts and manual order",
+    "current": "Core persists a grouped manual order and tracks pin slots separately from recency. A move is checked against the displayed projection. Unpinning can require a reviewed removal if the ordinary list is full or the item has expired.",
+    "target": "Keep pins ahead of unpinned records. A pin or unpin keeps its assigned digit. Drag or use the configured keyboard gesture inside the same group. Reject cross-group drops. Show a removal count before an unpin that would discard a record.",
+    "invariant": "Pins are outside the ordinary capacity and expiry sweep. A manual move does not renew expiry or choose a capacity victim. Never commit an unpin against a different victim or revision.",
+    "example": "Pin the fourth item and inspect its digit in History and the menu. Move it among the pins. At capacity, cancel an unpin that would remove a record and verify the original pin and order remain.",
+    "scenes": ["match-pinned", "match-menu-pinned", "match-history", "match-list", "match-actions", "match-strip", "record-more", "feature-at-limit", "match-pasted", "match-paste-refresh", "history-limit-review", "cleanup-all"],
+    "related": ["app.history.capacity", "app.history.expiry", "ui.history.cards", "ui.history.keyboard"],
+    "source": [
+      ["Sources/CopyNestCore/Storage/HistoryOrder.swift", "func move("],
+      ["Sources/CopyNestCore/Storage/HistoryOrder.swift", "func planUnpin("],
+      ["Sources/CopyNestUI/Panel/ClipReorder.swift", "func reorderItem<ID"],
+      ["Sources/CopyNestApp/AppDelegate+History.swift", "func moveItem("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/PolishHistoryTests.swift", "testFilteredAndLimitedCrossGroupDropsLeaveEverySlotAndRevisionAlone"],
+      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testFilteredMovePersistsAndRejectsAnObsoleteProjection"],
+      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testUnpinAtCapacityRequiresTheSameVictimAndRevision"],
+      ["Tests/CopyNestUITests/CN81HistoryControlsTests.swift", "testPinKeepsOneTrailingSlotAndItsOriginalDigitAcrossListLayouts"]
+    ]
+  },
+  {
+    "id": "app.history.reuse",
+    "title": "Countdown and reuse after paste",
+    "current": "Each record can have its own lifetime. Queries exclude expired unpinned records. Maintenance retries failed lookups and purges. When paste refresh is enabled a successful paste can renew an eligible record from its stored lifetime.",
+    "target": "Allow a preset or custom duration and show the computed deadline before applying it. Refresh the remaining time without changing the selected row. On eligible reuse, move the record after pins and renew only the saved rule.",
+    "invariant": "Pinning prevents normal expiry removal. Pasting a pinned item must not renew its deadline. A stale, denied or cancelled delivery cannot refresh a record.",
+    "example": "Change a record to a ten-minute lifetime and paste it just before expiry. Compare its new countdown to a pinned item. Change the rule to a calendar month and check the boundary at month end.",
+    "scenes": ["match-ttl", "record-ttl", "match-custom-time", "feature-countdown", "feature-expiration", "feature-secret-custom", "preferences-security-expiration", "match-secret-info", "match-paste-refresh", "match-pasted", "preferences-settings-delivery"],
+    "related": ["app.history.order", "app.history.capacity", "app.history.expiry", "app.history.retention", "app.delivery.paste"],
+    "source": [
+      ["Sources/CopyNestCore/Storage/HistoryExpiryMaintenance.swift", "func run("],
+      ["Sources/CopyNestCore/Storage/HistoryOrder.swift", "func recordSuccessfulPaste("],
+      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func nextExpiry("],
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func setTTL("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/HistoryExpiryMaintenanceTests.swift", "testFailedLookupAndPurgeBothRetryWithoutNewInput"],
+      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testCalendarMonthRenewalUsesTheSavedRuleAndPinnedRowsDoNotRenew"],
+      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testEditedLifetimeReplacesOriginalRenewalAndNeverExpiresWhenCleared"]
+    ]
+  },
+  {
+    "id": "ui.history.layouts",
+    "title": "Layout choices, divider and Quick strip",
+    "current": "The panel supports a side preview, Peek on click, list only and a compact strip. The strip fits whole cards using available width, row limit and occupied rows. Reopening an already visible strip expands full History.",
+    "target": "Keep the divider draggable along its full height using a nine-point target. Preserve window bounds during a split change. Show overflow cues only for remaining items. Arrow keys move among visible cards, Space opens Peek and Return uses the configured delivery action.",
+    "invariant": "Switching layouts does not activate a record. Arrow navigation must not deliver content. Do not lose the editing draft or leave a stale preview visible after a lock.",
+    "example": "Drag the divider at its top and bottom, cancel one drag, then resize the strip horizontally. Compare nine items with a tenth item. Change the row limit and check Setup, Review and What’s New previews.",
+    "scenes": ["view-layout", "view-strip", "view-font", "feature-settings-view", "record-options", "feature-options", "match-resize", "match-list", "match-peek", "match-peek-click", "list-peek", "peek-click-copy", "match-strip", "match-strip-text", "match-strip-scroll", "match-strip-multi", "match-strip-three", "match-strip-four", "match-strip-sparse", "strip-peek", "strip-two", "strip-options", "strip-narrow", "setup-strip", "review-strip", "updates-strip", "layout-side", "layout-peek", "layout-list", "layout-strip", "setup-3", "guide-3", "slide-4", "match-mac-view", "feature-mac-window", "match-record-strip"],
+    "related": ["ui.history.strip", "ui.history.peek-edit", "ui.history.selection"],
+    "source": [
+      ["Sources/CopyNestUI/Panel/HistoryDivider.swift", "func mouseDragged("],
+      ["Sources/CopyNestUI/Panel/PanelShowPolicy.swift", "enum PanelShowPolicy"],
+      ["Sources/CopyNestUI/Panel/QuickStripView.swift", "struct StripLayout"],
+      ["Sources/CopyNestUI/Settings/ViewSettingsControls.swift", "struct HistoryLayoutChoices"],
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func togglePeek("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/HistoryDividerTests.swift", "testDragUsesWindowDisplacementAndPersistsOnlyOnRelease"],
+      ["Tests/CopyNestUITests/CN81HistoryControlsTests.swift", "testWrappedStripUsesColumnsForVerticalArrowsAndNeighborsForHorizontalArrows"],
+      ["Tests/CopyNestUITests/StripRowLimitTests.swift", "testFourRowLimitUsesOccupiedRowsAndReservesPeekOnlyForOverflow"],
+      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testMoveSelectionTransfersPeekOnlyWithAutoExpansionAndNoSidePreview"]
+    ]
+  },
+  {
+    "id": "ui.preview.text",
+    "title": "Text, Markdown, code, links and color",
+    "current": "The typed preview selects syntax, Markdown formatting, link ranges and color samples. Embedded URL activation is checked against the selected revision. The reader can preserve the original source while presenting styled text.",
+    "target": "Keep Raw and Preview available where applicable. Use monospaced text for code and data. A visible URL opens review on deliberate activation only. Show a color swatch and let the user inspect another representation before using it. In Peek long text grows to the available screen height, then scrolls.",
+    "invariant": "Never treat displayed code or markup as executable. A selection change, lock, expired item, masked text or an unsupported URL invalidates an action. A format preview must not modify the source.",
+    "example": "Switch a Markdown clip to Raw and back. Compare Swift, Python, HTML and structured data, inspect a color conversion and cancel a URL review without opening a page.",
+    "scenes": ["match-link", "match-markdown", "match-markdown-source", "match-swift", "match-python", "match-html", "match-code", "match-yaml", "match-xml", "match-code-samples", "match-data-samples", "match-color", "match-color-format", "record-color", "match-pretty", "match-quotes", "match-terminal", "record-terminal", "feature-markdown-file", "match-document", "view-content"],
+    "related": ["ui.preview.details", "ui.preview.edit", "app.delivery.paste"],
+    "source": [
+      ["Sources/CopyNestUI/Preview/PreviewText.swift", "func markdown("],
+      ["Sources/CopyNestUI/Preview/PreviewText.swift", "func embeddedLinkRanges("],
+      ["Sources/CopyNestUI/Panel/DetailPaneView.swift", "func colorPreview("],
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func openEmbeddedLink("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/PreviewTextTests.swift", "testSixLanguagesPreserveOriginalUTF8AndHaveNoActiveLinks"],
+      ["Tests/CopyNestUITests/PreviewTextTests.swift", "testMarkdownFormatsHeadingsTasksQuotesAndCodeWithoutLoadingMarkup"],
+      ["Tests/CopyNestUITests/PreviewEmbeddedLinkTests.swift", "testMembershipRequiresAWholeCurrentByteExactMatch"],
+      ["Tests/CopyNestUITests/PreviewEmbeddedLinkTests.swift", "testMarkupUnsupportedSchemesAndUnboundedInputStayInert"]
+    ]
+  },
+  {
+    "id": "ui.preview.details",
+    "title": "Item details and protected actions",
+    "current": "Info uses the current item and authorized metadata. Eligible text offers Edit. Reveal uses separate access checks. More exposes commands that fit the formats and current protection state.",
+    "target": "Show type, size, source, formats, expiration and original availability only where eligible. Include Save to File for an authorized selection. Keep the compact Peek action menu accessible without duplicating header actions. Move out of Secrets requires confirmation for eligible records. The header of a protected item names its origin, Detected automatically or Marked by you, and the time left. Move out of Secrets sits beside Reveal and is available before a reveal. The confirmation says that authentication is required.",
+    "invariant": "Keep protected details limited even after reveal. During masking suppress protected metadata. Recheck the target before an action and discard transient reveal state when leaving it.",
+    "example": "Compare Info for a PDF, proxy and protected item. Reveal one sample, return to its details and select another item. Open the previous menu and verify a replaced target is refused.",
+    "scenes": ["match-details", "record-detail", "match-actions", "record-more", "match-pdf-detail", "match-image-detail", "match-video-detail", "match-music-detail", "match-proxy-details", "match-secret-info", "match-secret", "match-personal", "match-secret-visible", "feature-marked-secret", "feature-move-secret", "feature-detected-move", "feature-old-secret", "feature-reveal", "match-reveal-one", "match-mask-buttons"],
+    "related": ["ui.preview.text", "ui.preview.media", "ui.export.options", "ui.history.menu"],
+    "source": [
+      ["Sources/CopyNestUI/Panel/DetailPaneView.swift", "func requestSave("],
+      ["Sources/CopyNestUI/Panel/DetailPaneView.swift", "func requestCorrection("],
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func moveOutOfSecrets("],
+      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func correctSecret("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/LayoutPreviewTests.swift", "testProtectedDetailStaysPrivateEvenAfterReveal"],
+      ["Tests/CopyNestUITests/LayoutPreviewTests.swift", "testMoreKeepsEligibleEditAndInfoWithoutExpandingCoveredActions"],
+      ["Tests/CopyNestUITests/LayoutHistoryTests.swift", "testRetainedPopoverCommandsRejectReplacementConcealAndMaskTransitions"],
+      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testExplicitCorrectionRejectsExpiryOrMutationDuringAuthentication"],
+      ["docs/ui/studio/examples-test.cjs", "/^Detected automatically"]
+    ]
+  },
+  {
+    "id": "ui.preview.media",
+    "title": "Image, PDF, video and audio readers",
+    "current": "Media loading checks the active source and limits preview work. A PDF loads one bounded page. Video and music offer playback controls. A media action requires a live visible preview and eligible content.",
+    "target": "Show an image and any original caption distinctly. Keep PDF page controls, playback, mute and seek available where supported. Stop playback when leaving the item. Missing originals offer recovery instead of an unusable player. Peek centers the caption and the size line under the picture in History and Quick strip.",
+    "invariant": "Do not resolve inline content as a remote locator. Revoke preview access on close or source change. Hidden, protected or unavailable content must never enter a media action through a stale control.",
+    "example": "Move between a photo, captioned image, PDF and video. Try a page beyond the document, then play and pause audio. Replace the source while a preview is loading and verify the previous result is discarded.",
+    "scenes": ["match-photo", "match-image-detail", "match-mixed", "match-pdf", "record-pdf", "match-pdf-detail", "match-video", "record-movie", "match-video-detail", "match-music", "record-sound", "match-music-detail", "match-proxy-history", "match-proxy-strip", "strip-peek", "match-record-strip", "save-mixed"],
+    "related": ["app.files.reference", "app.export.commit", "ui.preview.details"],
+    "source": [
+      ["Sources/CopyNestUI/Media/MediaPreview.swift", "func showPage("],
+      ["Sources/CopyNestUI/Media/MediaPreview.swift", "func togglePlayback("],
+      ["Sources/CopyNestUI/Media/MediaSource.swift", "func verify("],
+      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func imagePayload("],
+      ["Sources/CopyNestApp/AppDelegate+Files.swift", "func selectedMedia("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/MediaPreviewTests.swift", "testPDFRendersOneBoundedPageAndRejectsOutOfRangePages"],
+      ["Tests/CopyNestUITests/MediaPreviewTests.swift", "testClosedOrReplacedSourceCannotContinueReading"],
+      ["Tests/CopyNestUITests/MediaPreviewTests.swift", "testInlineLocatorsCannotBecomeMediaSources"],
+      ["Tests/CopyNestUITests/CN83MediaReviewTests.swift", "testSelectionRequiresLiveVisibleUnmaskedPreview"],
+      ["Tests/CopyNestCoreTests/HistoryQueryImagePreviewTests.swift", "testCredentialImageMasksAndYieldsNoBytes"],
+      ["docs/ui/studio/examples-test.cjs", "textAlign==='center'"]
+    ]
+  },
+  {
+    "id": "app.files.reference",
+    "title": "Original files, proxies and identity",
+    "current": "Stored file references record identity separately from a display name. Proxy and ordinary reference storage are distinguished. The resolver checks availability, opens a preview lease and verifies a proposed replacement. The monitor reconciles file events. An open proxy or reference row shows the source app and the original's size once its sealed reference opens, never while masked, locked or protected.",
+    "target": "Show proxy status in History, the menu, Quick strip and details. Make Show in Finder independent of Paste. Offer Locate for unavailable originals. Distinguish the Bin, confirmed deletion, changed identity and temporarily unavailable access.",
+    "invariant": "Never infer deletion from a missing permission. Do not treat a path or matching basename as proof. Cleanup can remove a qualifying unpinned reference after a confirmed event. It cannot remove the original file.",
+    "example": "Choose a reference, inspect its details and move the example into the Bin. Compare deletion with temporary unavailability. Try the wrong same-name replacement and then verify the original again.",
+    "scenes": ["preferences-capture-proxies", "feature-proxy-settings", "feature-proxy-cleanup", "match-proxy-history", "match-proxy-filter", "match-proxy-details", "match-proxy-menu", "match-proxy-strip", "feature-proxy-folder", "match-proxy-missing", "match-proxy-deleted", "match-proxy-tracking", "match-proxy-state-menu", "match-proxy-state-strip", "match-file", "match-document", "proxy-missing", "save-verify", "save-proxy"],
+    "related": ["ui.preview.media", "ui.preview.edit", "app.export.commit", "app.history.cleanup"],
+    "source": [
+      ["Sources/CopyNestCore/Files/FileReference.swift", "func shouldRemoveReference("],
+      ["Sources/CopyNestCore/Files/FileResolver.swift", "func availability("],
+      ["Sources/CopyNestCore/Files/FileResolver.swift", "func openPreview("],
+      ["Sources/CopyNestCore/Storage/HistoryMedia.swift", "func relinkProxy("],
+      ["Sources/CopyNestApp/ProxyMonitor.swift", "func reconcile("],
+      ["Sources/CopyNestApp/AppDelegate+Files.swift", "func relinkOriginal("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/ProxyFileResolverTests.swift", "testReplacementAndEditedOriginalCannotReuseAccess"],
+      ["Tests/CopyNestCoreTests/ProxyFileResolverTests.swift", "testCleanupOnlyAppliesToNewConfirmedEventsAndNeverToPins"],
+      ["Tests/CopyNestCoreTests/HistoryQueryProxyTests.swift", "testNewBinEventOnlyRemovesUnpinnedReferenceAndNeverTouchesOriginal"],
+      ["Tests/CopyNestUITests/LayoutHistoryTests.swift", "testLocationAndPasteAreIndependentForMissingOriginals"]
+    ]
+  },
+  {
+    "id": "ui.preview.edit",
+    "title": "Editing a saved clip or original text file",
+    "current": "The preview controller holds a draft and undo history. Saving a clip replaces eligible stored text. An original file follows a separate verified document workflow with an explicit destination decision. Editable text files can supply transform input without giving the transform write access.",
+    "target": "Keep the selected item visible while editing. Allow Raw and Preview, undo and redo. Save only a changed valid draft. Prompt before discarding. Retain the draft on a recoverable save error. A stored-item replacement requires a separate decision.",
+    "invariant": "Reject a locked, hidden, protected, expired or changed target. Do not overwrite another file at the same path. Preserve the supported original encoding and line endings. Saving cannot implicitly paste.",
+    "example": "Edit a Markdown note, undo a change and cancel. Edit a code clip and save. For an original text file, replace the file before confirmation and verify that the pending write fails.",
+    "scenes": ["record-editor", "match-edit-item", "match-edit-code", "edit-from-peek", "strip-edit-peek", "feature-edit-file", "feature-markdown-file", "feature-save-file", "match-document", "match-replace-item", "match-terminal-replace", "match-mac-edit", "match-mac-file"],
+    "related": ["ui.history.peek-edit", "app.files.reference", "ui.export.options"],
+    "source": [
+      ["Sources/CopyNestUI/Preview/PreviewController.swift", "func startEdit("],
+      ["Sources/CopyNestCore/Storage/HistoryEditing.swift", "func replaceText("],
+      ["Sources/CopyNestUI/Media/MediaTextDocument.swift", "func saveCoordinated("],
+      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func saveText("],
+      ["Sources/CopyNestApp/AppDelegate+Files.swift", "func saveFile("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/PreviewControllerTests.swift", "testFailedSaveKeepsDraftAndRetryClearsUndoWithoutPasting"],
+      ["Tests/CopyNestUITests/PreviewControllerTests.swift", "testWrongRevisionLockedAndCoveredRowsRejectEditing"],
+      ["Tests/CopyNestUITests/MediaTextDocumentTests.swift", "testSupportedEncodingsPreserveBOMAndLineEndings"],
+      ["Tests/CopyNestUITests/MediaTextDocumentTests.swift", "testDifferentFileSameNameAndCancelledSessionDoNotWrite"]
+    ]
+  },
+  {
+    "id": "ui.export.options",
+    "title": "Save to File and format selection",
+    "current": "History export is separate from clipboard delivery and editing. The export source offers representations supported by the selected record. The save panel allows a format choice, folder, base name and collision decision.",
+    "target": "Expose Save to File from File, details and eligible item menus. Default to the configured folder and allow a one-time destination. Preserve the chosen name across format changes. Show separate choices for an image and its caption. Offer specific recovery for unavailable or conflicting destinations. General shows the starting folder by icon and name beside Choose… and Reset. There is no list of preset folders, because the sandbox needs the folder picker for each one. Reset is off while the folder is Downloads.",
+    "invariant": "Do not offer internal payloads, OCR or exclusion markers as formats. Closing the panel cancels the request. Protected exports require the current reveal and a new authorization for each export.",
+    "example": "Export only the text of a mixed record, then choose its image. Compare the output extension. Try a collision, choose Keep Both, then cancel a second export. Verify that only the requested output exists.",
+    "scenes": ["save", "save-menu", "save-mixed", "save-secret", "save-confirm", "save-proxy", "save-verify", "save-success", "save-collision", "folder-default", "folder-unavailable", "proxy-missing", "settings", "record-more", "match-details", "match-mac-file", "preferences-keyboard-keys", "slide-3"],
+    "related": ["app.export.commit", "ui.preview.details", "ui.preview.edit"],
+    "source": [
+      ["Sources/CopyNestUI/Panel/HistoryExportPanel.swift", "func present("],
+      ["Sources/CopyNestCore/Files/HistoryExportFormat.swift", "func choices("],
+      ["Sources/CopyNestCore/Files/HistoryExportSource.swift", "func preferredFormat("],
+      ["Sources/CopyNestApp/AppDelegate+Export.swift", "func chooseHistoryExportDestination("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/HistoryExportPanelTests.swift", "testNativeSavePanelOffersAFormatAccessoryForTheChosenDestination"],
+      ["Tests/CopyNestUITests/HistoryExportPresentationTests.swift", "testKeepBothNumbersOnlyTheBaseAndFormatChangesPreserveDotsInTheName"],
+      ["Tests/CopyNestCoreTests/HistoryExportSourceTests.swift", "testMixedRecordHasSeparateImageAndCaptionUntilExpiry"],
+      ["Tests/CopyNestCoreTests/HistoryExportFormatTests.swift", "testInternalPayloadsAndExclusionMarkersNeverBecomeFileFormats"],
+      ["docs/ui/studio/examples-test.cjs", "assert.equal(text('.folder-name'),'Downloads')"]
+    ]
+  },
+  {
+    "id": "app.export.commit",
+    "title": "Destination checks and export commit",
+    "current": "The app binds an export to its source and revision. Core checks eligibility, original file identity and destination policy, including active folder grants. An approved menu request can outlive a normal dismissal under a limited ticket.",
+    "target": "Validate the representation and destination before writing and recheck access at commit. A rejected or superseded request should explain recovery. Report success only after completing the output. The studio simulates file creation.",
+    "invariant": "Reject a watched destination, unresolved active grant or alias of the original. Preserve the original and any previous output on cancellation, changed identity or lost authorization. A reveal cannot authorize future exports.",
+    "example": "Choose a proxy, replace the original with a different same-name file before confirmation and verify refusal. Repeat with an expired selection and a revoked protected reveal. Confirm that existing output stays intact.",
+    "scenes": ["save", "save-secret", "save-confirm", "save-success", "save-proxy", "save-verify", "save-mixed", "save-collision", "proxy-missing", "folder-unavailable", "match-proxy-details", "match-video-detail", "record-movie"],
+    "related": ["ui.export.options", "app.files.reference", "ui.preview.media"],
+    "source": [
+      ["Sources/CopyNestApp/AppDelegate+Export.swift", "func exportSelectionIsCurrent("],
+      ["Sources/CopyNestCore/Files/HistoryExportPolicy.swift", "func requiringAuthentication("],
+      ["Sources/CopyNestCore/Files/HistoryExportPolicy.swift", "func check("],
+      ["Sources/CopyNestCore/Files/HistoryExportWriter.swift", "func commit("],
+      ["Sources/CopyNestCore/Files/MenuExportAuthorization.swift", "func dismiss("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/HistoryExportPolicyTests.swift", "testInactiveWatcherDoesNotResolveFolderGrantsAndUnverifiedActiveGrantFailsClosed"],
+      ["Tests/CopyNestCoreTests/HistoryExportWriterTests.swift", "testChangedOriginalAndRevokedTicketDuringCopyPreserveTheDestination"],
+      ["Tests/CopyNestCoreTests/HistoryExportWriterTests.swift", "testProtectedExportRequiresLiveRevealAndNewConfirmationEveryTime"],
+      ["Tests/CopyNestUITests/CN91MenuExportAuthorizationTests.swift", "testOnlyNormalDismissalTransfersTheOriginalTicketUntilReopen"]
+    ]
+  },
+  {
+    "id": "ui.history.keyboard",
+    "title": "Panel shortcuts and focus ownership",
+    "current": "The panel resolves commands against current bindings, focus, layout and modifiers. Default local controls include Return for paste, Option-Return for plain text, Space for Peek and Command-period for actions. Numbered paste uses Command with 1–9 by default.",
+    "target": "Show the active keys consistently in History, the menu and Quick strip. Let the user rebind a command or the numbered modifiers. Explain conflicts and keep the last valid choice on cancellation. Keep global opening shortcuts distinct from local commands. Show a hint only while its shortcut works on the selected item. As text needs text, so a picture without text has none.",
+    "invariant": "Text editing and search own their typing keys. An absent, expired, concealed or unauthorized slot must not be replaced with a different record. Escape closes the active menu or Peek before dismissing its parent.",
+    "example": "Rebind numbered paste and test a conflicting combination. Select a category containing only a subset of records and verify digits stay assigned. Type Space and Return in an editor and verify that nothing is delivered.",
+    "scenes": ["keyboard", "preferences-keyboard-keys", "preferences-keyboard-panel", "feature-settings-keyboard", "feature-bind-key", "match-mac-edit", "match-mac-file", "match-actions", "match-pinned", "match-strip", "match-menu-pinned", "match-peek", "list-peek", "match-manual-copy"],
+    "related": ["app.delivery.paste", "app.history.order", "ui.history.layouts"],
+    "source": [
+      ["Sources/CopyNestCore/Models/ShortcutPreferences.swift", "enum LocalCommand"],
+      ["Sources/CopyNestCore/Models/ShortcutPreferences.swift", "func issue("],
+      ["Sources/CopyNestUI/Settings/LocalShortcutSettings.swift", "struct ShortcutEditor"],
+      ["Sources/CopyNestUI/Panel/HistoryPanelView.swift", "func installKeyMonitor("],
+      ["Sources/CopyNestApp/CopyNestMenus.swift", "func updateBindings("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/NativeClipPresentationTests.swift", "testCustomBindingsReplaceDefaultsAndKeepNavigationAndSearchEditing"],
+      ["Tests/CopyNestUITests/SettingsControlTests.swift", "testNumberedPasteRejectsConflictsAndRecoversAllNineSlots"],
+      ["Tests/CopyNestUITests/PreviewControllerTests.swift", "testEditorShortcutsKeepReturnAndSpaceForTyping"],
+      ["Tests/CopyNestUITests/HistoryPanelSearchTests.swift", "testNumberedPasteKeepsSlotsAcrossCategoryFiltering"],
+      ["docs/ui/studio/examples-test.cjs", "show('match-photo')"]
+    ]
+  },
+  {
+    "id": "app.delivery.paste",
+    "title": "Clipboard delivery and the previous app",
+    "current": "The coordinator remembers the external app before History takes focus. Each request binds the target, intent and current revision. Ordinary paste can deliver several formats, while plain-text delivery publishes the string representation only. The copy-only path leaves manual paste to the user.",
+    "target": "Use the configured delivery mode after an eligible click, key or menu action. When direct paste cannot proceed after a successful copy, explain manual Command-V. Distinguish cancellation and failed publication from a usable clipboard result.",
+    "invariant": "Keep protected metadata in the same pasteboard write as its payload. Never publish OCR or internal references. A newer intent, revoked access, lost focus or an invalid source must prevent stale dispatch.",
+    "example": "Select a mixed record and compare full and plain-text paste. Try manual copy. Then change selection or switch apps during preparation. Verify the original target does not receive a late keystroke.",
+    "scenes": ["match-click-history", "match-click-menu", "match-manual-copy", "match-paste-refresh", "match-pasted", "match-mixed", "match-menu", "match-strip", "match-mask-buttons", "match-proxy-menu", "match-mac-edit", "setup-delivery", "preferences-settings-delivery", "preferences-permissions-macos", "view-rows"],
+    "related": ["ui.history.keyboard", "app.history.reuse", "app.files.reference", "ui.history.menu"],
+    "source": [
+      ["Sources/CopyNestCore/Security/PasteCoordinator.swift", "func rememberActiveApp("],
+      ["Sources/CopyNestCore/Security/PasteCoordinator.swift", "func writeToPasteboard("],
+      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func pasteRequest("],
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func deliverGated("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/PasteCoordinatorTests.swift", "testPlainTextOnlyWritesStringAndDropsRichFormats"],
+      ["Tests/CopyNestCoreTests/PasteCoordinatorTests.swift", "testConcealedRequestStampsConcealedMarker"],
+      ["Tests/CopyNestCoreTests/PasteCoordinatorTests.swift", "testActivationFailureAndFocusLossPreventDispatch"],
+      ["Tests/CopyNestCoreTests/DeliveryIntentTests.swift", "testSelectionCannotInheritANewApplicationTarget"],
+      ["Tests/CopyNestCoreTests/HistoryQueryPasteRequestTests.swift", "testPasteRequestExcludesOCRPayload"]
+    ]
+  },
+  {
+    "id": "ui.history.menu",
+    "title": "Status menu and application commands",
+    "current": "The status popover projects recent rows with pins grouped before the configurable limit. The limit is independent of total History capacity. The app validates commands for the current surface. Menu selection and reveal are separate from History. The quick action reads Pause or Resume. The state line ranks Menu previews locked, Locked, Setup not finished, History full, Masked and Paused before the item count. The setup reminder offers Continue setup and Later, and Dismiss only after Skip.",
+    "target": "Show recent records, eligible row actions, capture status, Settings and Quit. Clicking an item keeps the current Swift behavior: it pastes when Paste on click is on for the menu, otherwise it selects the row in place. Keep that setting independent from History. Show at most 15 recent items, with 5 by default and 0 hiding previews. Keep alerts and access guidance visible without obscuring commands. Manager default, owner can change: before setup is finished the state reads \"Setup not finished\". It follows a lock and comes before full storage, masking and pause. The reminder button is \"Continue setup\". The setup reminder has a close button only after Skip, in the menu and in History. While masked, a row shows dots and its controls, without a time or source.",
+    "invariant": "Lock or a failed access check cannot expose recent previews. Recording protection blocks delivery even after a temporary reveal. A media pause preserves the chosen sources. A full store pauses new saves without clearing History.",
+    "example": "Compare a pinned item in the popover and panel. Change the menu click mode, reduce recent items and open a hidden shortcut. Compare deliberate pause, full storage, masking and authentication on open. Close History and reopen it from the status item.",
+    "scenes": ["match-menu", "record-menu", "match-menu-pinned", "match-click-menu", "match-menu-buttons", "match-proxy-menu", "match-proxy-state-menu", "match-paused", "match-locked-menu", "match-mask-menu", "match-exclude-menu", "match-record-menu", "cf-menu-auth", "feature-classic", "feature-closed", "feature-first", "feature-gate", "feature-alerts-menu", "feature-status-about", "feature-mac-menu", "match-mac-file", "match-mac-edit", "match-mac-view", "feature-mac-window", "match-mac-help", "menu-full", "reminder-menu", "preferences-settings-delivery", "pending-menu"],
+    "related": ["ui.history.cards", "app.delivery.paste", "ui.history.keyboard", "app.history.storage"],
+    "source": [
+      ["Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift", "func recentBlockState("],
+      ["Sources/CopyNestUI/MenuBar/MenuBarController.swift", "func handleKey("],
+      ["Sources/CopyNestApp/AppDelegate+History.swift", "func wireStatusMenu("],
+      ["Sources/CopyNestApp/CopyNestMenus.swift", "func validateMenuItem("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testMenuAppliesFifteenItemCeilingAfterGroupingPins"],
+      ["Tests/CopyNestUITests/CN85MenuCaptureTests.swift", "testMaskedMenuBlocksClickAndBothPasteShortcutsEvenAfterReveal"],
+      ["Tests/CopyNestUITests/CN85MenuCaptureTests.swift", "testStatusAndApplicationCommandsRespectLockMaskAndFullHistory"],
+      ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testSetupReminderHidesWhileLockedAndOnlyASkippedOneCanBeDismissed"],
+      ["Tests/CopyNestUITests/HistoryPanelLockTests.swift", "testStaleMenuRevisionCannotPromptRevealOrDeliverReplacement"],
+      ["docs/ui/studio/pending-test.cjs", "/Setup not finished/"],
+      ["docs/ui/studio/examples-test.cjs", "assert.equal(!!get('.reminder [data-do=dismiss-reminder]'),closable,id)"]
+    ]
+  },
+  {
+    "id": "app.history.availability",
+    "title": "Empty, inaccessible and unreadable History",
+    "current": "Opening checks whether an existing store needs its current key. Row queries distinguish masked content from a payload that could not be opened. Search indexing and paste preparation reject unreadable material.",
+    "target": "Show separate guidance for empty History, a query with no results, a locked panel, an unreadable item and a failed reload. Offer a retry or access action suited to the failure. Keep previously saved data intact.",
+    "invariant": "A failed database or key lookup cannot authorize starting over as an empty store. An unreadable row must not appear as blank valid text or be pasted. A response received after locking cannot repopulate History.",
+    "example": "Compare first use with a no-match query, then open the unreadable and load-failure examples. Retry while the panel locks. Verify the user can distinguish each state and that no stale preview appears.",
+    "scenes": ["match-empty", "cf-history-empty", "match-no-match", "feature-first", "feature-broken", "feature-load-failure", "feature-failure", "feature-denied", "match-locked", "match-locked-menu", "history-full", "feature-alerts-history", "feature-alerts-review"],
+    "related": ["ui.history.selection", "app.history.search", "app.history.storage"],
+    "source": [
+      ["Sources/CopyNestCore/Storage/HistoryOpening.swift", "func requiresExistingKey("],
+      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func reportFailures("],
+      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func indexableEntries("],
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func setLocked("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/HistoryOpeningTests.swift", "testUnreadableStoreCannotBeMistakenForEmptyHistory"],
+      ["Tests/CopyNestCoreTests/HistoryOpeningTests.swift", "testNoCreationWhenHistoryExistsAndKeyIsAbsent"],
+      ["Tests/CopyNestCoreTests/HistoryQueryDecryptFailureTests.swift", "testPasteRequestOnBrokenRowReturnsNilAndCounts"],
+      ["Tests/CopyNestUITests/UnreadableRowDisplayTests.swift", "testUnreadableRowDisplaysCaptionNotMaskAndNotBlank"],
+      ["Tests/CopyNestUITests/HistoryPanelLockTests.swift", "testDelayedReloadCannotRepublishRowsAfterLock"]
+    ]
+  },
+  {
+    "id": "app.history.delete",
+    "title": "Remove one History record",
+    "current": "Every path selects the record and asks first. The question names the record, or says Protected item, and Cancel is the default. It closes by itself when that revision changes, hides or expires. Deletion resolves the selected ID and expected revision. The store checks the current authorization at commit. A successful removal updates the search index and triggers proxy reconciliation.",
+    "target": "Offer the action on eligible rows and contextual menus. Every path asks first: the key, the row button, menus and Quick strip. Keep the affected record identifiable during the confirmation. Refresh selection, count and preview on success. Provide empty History guidance when the last item is removed.",
+    "invariant": "A previous menu cannot delete a new revision. Do not remove the original file, issue a paste or report a removal when the operation is rejected. Cancel keeps the record and the selection.",
+    "example": "Open the menu for an eligible record. Change its revision and try the earlier delete request. Verify refusal. Delete a current record and check the new selection and search results.",
+    "scenes": ["match-actions", "record-more", "match-history", "match-menu", "match-proxy-history", "match-empty", "match-mac-edit"],
+    "related": ["ui.history.selection", "app.history.cleanup", "app.files.reference"],
+    "source": [
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func delete(rowID:"],
+      ["Sources/CopyNestApp/AppDelegate.swift", "func delete(rowID:"],
+      ["Sources/CopyNestCore/Storage/ClipStore.swift", "public func delete("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/RowConfirmationTests.swift", "testEveryRouteAsksAndOnlyTheAnswerActs"],
+      ["Tests/CopyNestUITests/RowConfirmationTests.swift", "testStaleQuestionsAreDroppedAndDoNothing"],
+      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testConfirmedDeleteRejectsStaleRevisionAndAcceptsCurrentOne"],
+      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testTogglePinAndDeleteDoNotPasteOrClose"],
+      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testSelectionNilAfterDeletingLastRow"]
+    ]
+  },
+  {
+    "id": "ui.history.saved-limit",
+    "title": "History limits beyond the slider",
+    "current": "The native limit section accepts typed amounts from 5 through 5,000. Its slider spans 10 through 512. A saved value outside the slider can remain valid. When a lower limit removes records, Settings and Setup show the same review sheet with counts, dates, types and a paged list built from metadata. Protected records stay generic. Nothing changes before confirmation, and a changed History needs a new review. When History opens locked, the review authenticates before it lists records, and Settings hides counts and the receipt. It does not ask again on Apply.",
+    "target": "Start new profiles at 25. A stored limit never changes on update. Keep a saved 5,000-item limit intact when showing the 10–512 slider. Apply only a valid deliberate edit. Preview the removal count, require confirmation and preserve the prior limit on cancellation. When History opens locked, the review authenticates before it lists records, and Settings hides counts and the receipt.",
+    "invariant": "Display clamping must not rewrite a typed limit. Pins stay outside the count. Restoring unrelated preferences cannot remove rows or silently lower a saved limit below the current unpinned count.",
+    "example": "Open the 5,000-item example. Leave without editing and reopen. Then reduce a populated sample, cancel, and check the saved value and membership before retrying.",
+    "scenes": ["feature-legacy", "preferences-capture-limits", "history-limit-reduce", "history-limit-review", "preferences-settings-reset", "feature-reset-all", "setup-4"],
+    "related": ["app.history.capacity", "app.history.order"],
+    "source": [
+      ["Sources/CopyNestUI/Settings/CapturePreferences.swift", "struct HistoryLimitSection"],
+      ["Sources/CopyNestCore/Models/Settings.swift", "historySliderRange"],
+      ["Sources/CopyNestApp/AppDelegate+Preferences.swift", "func requestHistoryLimit("],
+      ["Sources/CopyNestUI/Panel/HistoryLimitReview.swift", "public final class HistoryLimitReview"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/DeliveryPolicyTests.swift", "testValidHistoricalValuesSurvive"],
+      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testCapacityPreviewIsNonDestructiveAndRejectsChangedRows"],
+      ["Tests/CopyNestCoreTests/CapacityReviewTests.swift", "testProtectedVictimsCarryNoKindSourceOrContent"]
+    ]
+  },
+  {
+    "id": "ui.history.recording-status",
+    "title": "Exclusion and mask status across History",
+    "current": "Presentation preferences distinguish exclusion alone from manual masking and exclusion with detection. The exclusion-only mode does not mask local rows. Combined mode evaluates the current override or detection state.",
+    "target": "Keep the detection warning visible while eligible local actions remain available in exclusion-only mode. Show covered rows and restrict actions when masking is active. The menu and Quick strip reflect the same current policy. While masked, no surface shows a record's time or an item count, and the preview uses the crossed-out eye instead of a lock. Paste, As text, 1–9 and ⌘F hints are absent because they do nothing. Quick strip cards keep the pin button.",
+    "invariant": "An exclusion request cannot guarantee every recorder honors it. Turning a warning on or off must not grant access. End a stale reveal or pending detail when masking takes effect.",
+    "example": "Compare Recording · Exclusion with the masked sample. Select the same row through History, the status menu and Quick strip. Confirm the masked state hides identifying details and blocks delivery.",
+    "scenes": ["match-hide", "match-exclude-menu", "match-manual", "match-masked", "match-mask-menu", "match-record-menu", "match-record-strip", "feature-alerts-recording", "preferences-security-recording"],
+    "related": ["ui.security.recording", "ui.history.menu", "ui.history.cards"],
+    "source": [
+      ["Sources/CopyNestCore/Models/PresentationPreferences.swift", "func isMasked("],
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func invalidateContent("],
+      ["Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift", "func permits("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/PresentationPreferencesTests.swift", "testOldRecordingSettingAndNewOverridesAreIndependent"],
+      ["Tests/CopyNestUITests/HistoryPanelLockTests.swift", "testRecordingInvalidatesPendingDetailAndCachedThumbnail"],
+      ["Tests/CopyNestUITests/CN85MenuCaptureTests.swift", "testMaskedMenuBlocksClickAndBothPasteShortcutsEvenAfterReveal"],
+      ["docs/ui/studio/examples-test.cjs", "for(const id of ['match-manual','match-masked'])"]
+    ]
+  },
+  {
+    "id": "app.history.key-notice",
+    "title": "History key fallback advisory",
+    "current": "The app uses the reported key provenance to decide whether to post a software fallback advisory. Release posts it when Secure Enclave setup falls back to software. Debug suppresses that development notice. A software-only configuration is distinct from an unexpected fallback.",
+    "target": "Show the standing warning for a reported fallback without a mute action. Describe the affected protection without exposing item data or implying that saved records were cleared. Keep access failure distinct from an empty History.",
+    "invariant": "Do not replace an existing wrapped key when it cannot be opened. Keep diagnostics free of clipboard text, key values and private paths. A simulated warning cannot establish signed-device behavior.",
+    "example": "Open the software key fallback example and compare it with a dismissible size advisory. Verify that only the ordinary advisory can be muted. Check actual Release behavior separately on authorized hardware.",
+    "scenes": ["feature-fallback", "feature-alerts-review", "feature-alerts-menu", "feature-load-failure"],
+    "related": ["app.history.availability", "ui.notices.lifecycle"],
+    "source": [
+      ["Sources/CopyNestCore/Security/MasterKeyStore.swift", "func secureEnclaveFallbackNoticeShouldPost("],
+      ["Sources/CopyNestCore/Security/SecureEnclaveMasterKeyStore.swift", "func isSoftwareFallbackError("],
+      ["Sources/CopyNestApp/AppDelegate.swift", "noticeCenter.post(.secureEnclaveFallback())"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/MasterKeyReportingTests.swift", "testFallbackNoticeDecisionIsReleaseArmedOnly"],
+      ["Tests/CopyNestCoreTests/HistoryOpeningTests.swift", "testNoCreationWhenHistoryExistsAndKeyIsAbsent"]
+    ]
+  }
+]

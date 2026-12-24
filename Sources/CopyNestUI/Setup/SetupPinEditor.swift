@@ -8,95 +8,108 @@ import CopyNestCore
 
 struct SetupPinEditor: View {
     @Binding var draft: SetupDraft
-    @Binding var example: SetupChoice?
+    @Binding var example: String?
     let catalog: SetupCatalog
     let library: SetupLibrary
-    @State private var showAll = false
-    @State private var search = ""
+    @State private var browsing = false
 
     private var pins: SetupPins { draft.value[library] }
+    private var noun: String { library == .filters ? "filters" : "transforms" }
 
-    private var rows: [SetupChoice] {
-        let options = catalog[library]
-        let suggested = draft.suggestions(library, catalog: catalog)
-        let available = showAll ? options.map(\.id) : pins.usesCustom ? pins.custom ?? [] : suggested
-        var seen = Set<String>()
-        return (pins.ids + available).compactMap { id in
-            guard seen.insert(id).inserted, let item = options.first(where: { $0.id == id }) else { return nil }
-            return search.isEmpty || HistoryTextMatch.matches(item.name, query: search) ? item : nil
-        }
+    static func matchNote(_ multiple: Bool) -> String {
+        multiple ? "Show a copy in every matching filter and once in All." :
+            "Show the best match and All. Filter order breaks ties."
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 11) {
-            Picker(library.title, selection: Binding(get: { pins.usesCustom }, set: { restore($0) })) {
+        VStack(alignment: .leading, spacing: 9) {
+            Picker(library == .filters ? "History filter selection" : "Transform selection",
+                   selection: Binding(get: { pins.usesCustom }, set: { custom in
+                draft.use(custom: custom, for: library, catalog: catalog)
+                example = nil
+            })) {
                 Text("Suggested").tag(false)
-                Text("Custom").tag(true).disabled(pins.custom == nil)
-            }.labelsHidden().pickerStyle(.segmented)
+                Text("Custom").tag(true)
+            }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                .accessibilityIdentifier("setup.\(noun).list")
             if library == .filters {
-                Toggle("Allow multiple matches", isOn: $draft.value.settings.allowMultipleFilterMatches)
-                Toggle("Wrap filters", isOn: $draft.value.settings.wrapFilters)
+                SettingsSwitch("Allow multiple matches",
+                               note: Self.matchNote(draft.value.settings.allowMultipleFilterMatches),
+                               isOn: $draft.value.settings.allowMultipleFilterMatches)
+                    .accessibilityIdentifier("setup.filters.multiple")
+                    .padding(.horizontal, 10).padding(.vertical, 8).modifier(SettingsSurface())
             }
             HStack {
-                TextField(library == .filters ? "Find a filter" : "Find a transform", text: $search)
-                    .textFieldStyle(.roundedBorder)
-                Toggle(library == .filters ? "All filters" : "All transforms", isOn: $showAll)
-                    .toggleStyle(.button)
-                if showAll {
-                    Button("Pin all") {
-                        let existing = Set(pins.ids)
-                        draft.value[library].ids += catalog[library].map(\.id).filter { !existing.contains($0) }
-                    }.buttonStyle(ReviewButtonStyle(compact: true))
-                }
-            }
+                Text("\(pins.ids.count) selected").fontWeight(.semibold)
+                    .accessibilityIdentifier("setup.\(noun).count")
+                Spacer()
+                Button("All \(noun)…") { browsing = true }.buttonStyle(.link)
+                    .accessibilityIdentifier("setup.\(noun).browse")
+            }.font(.system(size: 13))
+            list
             HStack {
-                Button(pins.custom == nil ? "Use as Custom" : "Update Custom") {
-                    draft.value[library].saveCustom()
-                }
-                Button(pins.usesCustom ? "Restore Custom" : "Restore suggestions") { restore(pins.usesCustom) }
-                Button("Clear selection") { draft.value[library].ids = []; example = nil }
-            }.buttonStyle(ReviewButtonStyle(compact: true))
-            if rows.isEmpty { Text("No matching shortcuts.").foregroundStyle(.secondary) }
-            ForEach(rows) { item in
-                row(item)
-                Divider()
-            }
+                Button(pins.usesCustom ? "Restore Custom" : "Restore suggestions") {
+                    draft.restorePins(library, catalog: catalog)
+                    example = nil
+                }.accessibilityIdentifier("setup.\(noun).restore")
+                Spacer()
+                Button("Clear selection") {
+                    draft.clearPins(library, catalog: catalog)
+                    example = nil
+                }.accessibilityIdentifier("setup.\(noun).clear")
+            }.buttonStyle(.link).font(.system(size: 13))
+        }
+        .sheet(isPresented: $browsing) {
+            LibraryChooser(library: library, choices: catalog[library], pinned: pins.ids,
+                           purpose: .select(all: { draft.pinAll(library, catalog: catalog) }),
+                           toggle: { toggle($0, fromLibrary: true) }, close: { browsing = false })
+                .background { PaperNestFill(role: \.plate) }
         }
     }
 
-    private func restore(_ custom: Bool) {
-        draft.restoreList(library, custom: custom, catalog: catalog)
-        example = nil
-        search = ""
-        showAll = false
+    private func toggle(_ id: String, fromLibrary: Bool = false) {
+        draft.togglePin(id, in: library, catalog: catalog, fromLibrary: fromLibrary)
+        example = pins.ids.contains(id) ? id : nil
+    }
+
+    private var list: some View {
+        let rows = draft.rows(library, catalog: catalog)
+        let known = Dictionary(uniqueKeysWithValues: catalog[library].map { ($0.id, $0) })
+        let base = rows.base.compactMap { known[$0] }
+        let added = rows.added.compactMap { known[$0] }
+        return ScrollView {
+            LazyVStack(alignment: .leading, spacing: 0) {
+                if base.isEmpty && added.isEmpty {
+                    VStack(spacing: 6) {
+                        Text("This set has no shortcuts yet.").foregroundStyle(.secondary)
+                        Button("Browse all \(noun)") { browsing = true }.buttonStyle(.link)
+                    }.frame(maxWidth: .infinity).padding(28)
+                }
+                ForEach(base) { row($0) }
+                if !added.isEmpty {
+                    Text("Added from the library").font(.system(size: 11, weight: .semibold))
+                        .foregroundStyle(.secondary).padding(.top, 9).padding(.bottom, 3)
+                        .accessibilityAddTraits(.isHeader)
+                    ForEach(added) { row($0) }
+                }
+            }.padding(.horizontal, 10)
+        }
+        .frame(minHeight: 140, maxHeight: 308).libraryCard()
+        .accessibilityIdentifier("setup.\(noun).choices")
     }
 
     private func row(_ item: SetupChoice) -> some View {
-        let index = pins.ids.firstIndex(of: item.id)
-        return HStack(spacing: 5) {
-            Toggle(isOn: Binding(get: { index != nil }, set: { pinned in
-                guard pinned != pins.ids.contains(item.id) else { return }
-                draft.togglePin(item.id, in: library)
-                example = pinned ? item : nil
-            })) {
-                VStack(alignment: .leading, spacing: 3) {
-                    Label(item.name, systemImage: item.symbol).fontWeight(.medium)
-                    Text(item.description).font(.caption).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
+        VStack(spacing: 0) {
+            HStack(spacing: 5) {
+                ShortcutCheckRow(item: item, library: library, selected: pins.ids.contains(item.id), prefix: "setup.\(noun)") {
+                    toggle(item.id)
                 }
+                Button { example = item.id } label: { Image(systemName: "info.circle") }
+                    .buttonStyle(ReviewIconStyle(size: 22))
+                    .accessibilityLabel("Example for " + item.name)
             }
-            .toggleStyle(.checkbox)
-            .accessibilityLabel("Pin " + item.name)
-            Spacer(minLength: 4)
-            if let index {
-                Button { draft.move(item.id, in: library, by: -1) } label: { Image(systemName: "chevron.up") }
-                    .disabled(index == 0).accessibilityLabel("Move " + item.name + " up")
-                Button { draft.move(item.id, in: library, by: 1) } label: { Image(systemName: "chevron.down") }
-                    .disabled(index == pins.ids.count - 1).accessibilityLabel("Move " + item.name + " down")
-            }
-            Button { example = item } label: { Image(systemName: "info.circle") }
-                .accessibilityLabel("Show example for " + item.name)
-        }.buttonStyle(ReviewIconStyle(size: 22))
+            Divider()
+        }
     }
 }
 #endif

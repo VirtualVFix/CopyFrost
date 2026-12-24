@@ -17,7 +17,7 @@ final class CFDraftTests: XCTestCase {
         let catalog = GuideFixture.catalog
         var settings = AppSettings.default
         settings.setupState = .pending
-        let initial = catalog.snapshot(settings, captureEnabled: false)
+        let initial = catalog.snapshot(settings)
         var first = SetupDraft(snapshot: initial, catalog: catalog, firstRun: true)
         first.visit(.layout)
         first.value.settings.menuIconPreset = .paws
@@ -28,7 +28,7 @@ final class CFDraftTests: XCTestCase {
 
         settings.menuIconPreset = .clipboard
         store.save(settings)
-        let current = catalog.snapshot(SettingsStore(defaults: defaults).load(), captureEnabled: false)
+        let current = catalog.snapshot(SettingsStore(defaults: defaults).load())
         XCTAssertEqual(skipped.resumed(over: current).value.settings.menuIconPreset, .clipboard)
         var reopened = SetupDraft(snapshot: current, catalog: catalog, firstRun: false)
         XCTAssertEqual(reopened.value.settings.menuIconPreset, .clipboard)
@@ -53,7 +53,7 @@ final class CFDraftTests: XCTestCase {
 
     func testLiveSymbolWinsOverSkippedDraftEvenWhenLiveChoiceReturnsToFox() throws {
         let catalog = GuideFixture.catalog
-        var current = catalog.snapshot(.default, captureEnabled: true)
+        var current = catalog.snapshot(.default)
         current.settings.setupState = .pending
         current.settings.menuIconPreset = .paws
         var draft = SetupDraft(snapshot: current, catalog: catalog, firstRun: true)
@@ -79,19 +79,18 @@ final class CFDraftTests: XCTestCase {
         XCTAssertEqual(result.appliedSettings.menuIconPreset, .fox)
         XCTAssertEqual(result.appliedSettings.captureAnimationCategories, [.image])
         XCTAssertEqual(result.appliedSettings.setupState, .skipped)
-        XCTAssertTrue(result.captureEnabled)
     }
 
     func testReopenedSetupMergesSymbolIndependentlyOfLayoutAndRechecksItAtFinish() {
         let catalog = GuideFixture.catalog
-        var current = catalog.snapshot(.default, captureEnabled: false)
+        var current = catalog.snapshot(.default)
         current.settings.setupState = .finished
         current.settings.menuIconPreset = .clipboard
         var draft = SetupDraft(snapshot: current, catalog: catalog, firstRun: false)
         draft.visit(.layout)
         XCTAssertEqual(draft.value.settings.menuIconPreset, .clipboard)
         draft.value.settings.menuIconPreset = .fox
-        draft.value.settings.wrapFilters = true
+        draft.value.settings.allowMultipleFilterMatches = false
         draft.visit(.review)
         XCTAssertNil(draft.skipped())
         current.layout = .strip
@@ -104,21 +103,29 @@ final class CFDraftTests: XCTestCase {
         current.settings.menuIconPreset = .paws
         let latest = draft.finished(over: current, catalog: catalog)
         XCTAssertEqual(latest.appliedSettings.menuIconPreset, .paws)
-        XCTAssertTrue(latest.appliedSettings.wrapFilters)
+        XCTAssertFalse(latest.appliedSettings.allowMultipleFilterMatches)
         XCTAssertEqual(latest.appliedSettings.setupState, .finished)
     }
 
     func testSetupUsesCopyFrostInActivitiesAndPrivacyHelp() {
         XCTAssertEqual(SetupStep.review.heading, "Review your setup")
         XCTAssertEqual(SetupStep.activities.heading, "What do you use CopyFrost for?")
-        XCTAssertTrue(SetupStep.privacy.help.contains("Locking CopyFrost stops capture until you unlock it."))
+        for locks in [true, false] {
+            var start = GuideFixture.snapshot
+            start.settings.lockOnScreenLock = locks
+            let help = SetupHelp(.privacy, draft: SetupDraft(snapshot: start, catalog: GuideFixture.catalog, firstRun: true),
+                                 catalog: GuideFixture.catalog, status: SetupStatus())
+            XCTAssertTrue(help.sections.contains {
+                $0.text.contains("Locking CopyFrost stops capture until you unlock it.")
+            })
+        }
     }
 
     func testSkippedLayoutChoiceSurvivesResumeAndFinishOverUnrelatedSettingsChange() throws {
         let catalog = GuideFixture.catalog
         let input = #"{"setupState":"pending","appAppearance":"dark","menuIconPreset":"clipboard"}"#
         let edited = try JSONDecoder().decode(AppSettings.self, from: Data(input.utf8))
-        var current = catalog.snapshot(.default, captureEnabled: false)
+        var current = catalog.snapshot(.default)
         current.settings.setupState = .pending
         var draft = SetupDraft(snapshot: current, catalog: catalog, firstRun: true)
         draft.visit(.layout)
@@ -133,7 +140,6 @@ final class CFDraftTests: XCTestCase {
         XCTAssertEqual(resumed.step, .layout)
         XCTAssertNil(resumed.skipped())
         let result = resumed.finished(over: current, catalog: catalog)
-        XCTAssertFalse(result.captureEnabled)
         let settings = result.appliedSettings
         XCTAssertEqual(settings.setupState, .skipped)
         XCTAssertFalse(settings.captureAnimationEnabled)

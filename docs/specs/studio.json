@@ -1,0 +1,68 @@
+[
+  {
+    "id": "app.capture.consent",
+    "title": "Clipboard capture and paste",
+    "current": "HistorySession lets nothing in before the launch is resolved. A new install waits for Finish or Skip and then saves by itself. Capture also requires an unlocked, unpaused session and available storage. Settings, Setup and the menu have no capture switch. The menu offers Pause and Resume and reads Setup not finished while a new install waits, and History says how to start saving.",
+    "target": "A new install saves nothing until setup is finished or skipped. Then CopyFrost monitors the clipboard automatically while running, subject to macOS access, exclusions, lock, storage and pause. Closing the guide without either leaves setup pending and saves nothing. Remove the master capture switch. Keep media rules independent of the action for saved items. Manager default, owner can change: until then History says \"Finish or skip setup to start saving new copies.\" and the menu state reads \"Setup not finished\". Until then the setup reminder has Continue setup and Later, and no close button.",
+    "invariant": "Nothing copied before saving starts is imported later. Pause skips new copies without clearing History. Resume only affects future copies. Quit stops monitoring. The design studio never reads the actual clipboard.",
+    "example": "On a new install copy an item before finishing setup and verify it never appears. Skip setup, pause from the menu bar, re-open setup, finish and verify monitoring remains paused. Resume, then quit.",
+    "scenes": ["setup-4", "setup-delivery", "setup-6", "guide-4", "preferences-capture-limits", "skipped", "match-menu", "match-paused", "pending", "pending-menu"],
+    "related": ["app.history.storage", "ui.history.strip"],
+    "source": [
+      ["Sources/CopyNestCore/Security/HistorySession.swift", "public var canCapture: Bool { resolved && !awaitingSetup && !paused && !isLocked }"],
+      ["Sources/CopyNestApp/AppDelegate+Setup.swift", "session.completeSetup()"],
+      ["Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift", "if awaitingSetup { return \"Setup not finished\" }"],
+      ["Sources/CopyNestUI/Panel/HistoryPanelView.swift", "Finish or skip setup to start saving new copies."],
+      ["docs/ui/studio/monitoring.py", "S.paused=!S.paused;"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testNewInstallWaitsForSetupAndSavesNothing"],
+      ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testFinishOrSkipStartsSavingOnANewInstallAndTheNextLaunchKeepsIt"],
+      ["Tests/CopyNestCoreTests/PasteboardPollerTests.swift", "testFirstStartAfterWaitingForSetupIgnoresWhatWasCopiedBefore"],
+      ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testStatusReportsTheHighestRankedState"],
+      ["Tests/CopyNestUITests/HistoryControlsTests.swift", "testEmptyGuidanceRanksSetupOverPauseAndAFilterOverBoth"],
+      ["Tests/CopyNestUITests/CN81AppearanceTests.swift", "testDismissCannotFinishASetupThatIsStillAhead"],
+      ["docs/ui/studio/identity-test.cjs", "assert.equal(paused().textContent,'Resume')"],
+      ["docs/ui/studio/pending-test.cjs", "Finish or skip setup to start saving new copies"],
+      ["docs/ui/studio/examples-test.cjs", "assert.equal(!!get('.reminder [data-do=dismiss-reminder]'),closable,id)"]
+    ]
+  },
+  {
+    "id": "ui.history.strip",
+    "title": "Quick strip navigation and Peek",
+    "current": "Swift StripLayout uses a 984-point default width for nine full 100 × 114 cards and drops a dragged width when the row limit changes. The strip reads its own Paste on click and Automatic Peek settings. The explicit use action is a button, More sits in the card title area and the selection scrolls with a 30-point margin. Peek uses the preview material and grows with its content. Extra card rows give way first, then the content scrolls above the actions. More shows on pointer hover and keyboard focus, and stays available to VoiceOver. A wide strip states a detected recording in a notice above the cards. A missing original still offers Peek.",
+    "target": "Keep nine complete cards across at the default studio width. Recalculate width on a row-limit change. Turn Paste on click on for Quick strip for everyone, including existing installs. History and the status menu keep their own stored choice. Automatic Peek is optional and mutually exclusive with Paste on click. When enabled, clicking or navigating with arrows expands the selected eligible item without pasting. With both off, clicks only select. Space remains a manual toggle. Keep the explicit action visible. Preserve individual click preferences for History, Quick strip and the status menu when switching layouts. Show a distinct focus border. Put More beside the card title. Center Play on the video thumbnail, excluding the metadata row, with the same alignment in embedded previews. Keep keyboard hints neutral while highlighting hovered links. Manager default, owner can change: plain 1–9 keeps delivering while the hint names the configured shortcut only, masked cards have no More button, the key hints and Use hide below 440 points, and the panel height does not animate while media loads. A protected or masked card shows Reveal in the leading corner without a type icon under it, and masked cards keep the pin button. With item icons off, text cards show four lines under the title row. Center the caption and the size line under a picture in Peek.",
+    "invariant": "Arrow key navigation never delivers content. Hidden or missing content cannot be pasted. The History Peek shortcut uses neutral text and the usual key hint in both states. Highlight only the action label on hover. Peek uses preview material, a blue leading line and the ordinary selected row. Images and video must fit with controls visible. Long text grows to the available screen height, then scrolls.",
+    "example": "Resize a strip, change its row limit, verify Paste on click is on by default, navigate with arrows, use Space on an image and a movie, then Return. Compare the embedded previews across Setup, Review and What’s New.",
+    "scenes": ["match-strip", "strip-auto-peek", "strip-options", "strip-narrow", "strip-peek", "list-peek", "setup-strip", "review-strip", "updates-strip", "history-color-bar"],
+    "related": ["app.capture.consent"],
+    "source": [
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func clickStripCard("],
+      ["docs/ui/studio/strip.css", ".strip .strip-entry.selected"],
+      ["docs/ui/studio/strip.py", "delete S.geometry.frames.strip"]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/StripRowLimitTests.swift", "testFourRowLimitUsesOccupiedRowsAndReservesPeekOnlyForOverflow"],
+      ["docs/ui/studio/strip-test.cjs", "key('ArrowRight')"],
+      ["docs/ui/studio/examples-test.cjs", "assert.equal(protectedCard.querySelector('.tile'),null)"]
+    ]
+  },
+  {
+    "id": "ui.setup.custom",
+    "title": "First use of Custom",
+    "current": "Settings, the History pickers and Setup offer Custom at once and copy the active list on first use. In Setup, any change to a list moves only that list to Custom. Unsaved edits survive switching, and Restore Custom returns to the list from before the guide.",
+    "target": "Selecting or deselecting a pin automatically switches the edited list to Custom in both Setup and Settings. When no prior list exists, copy the active ordered pins into Custom. Restore that list on subsequent visits. Let users switch directly between Suggested and Custom without a separate save action. In Settings only, drag pinned rows or use Up and Down to reorder, keep focus on the moved row and save the order to Custom. Setup never reorders. Manager default, owner can change: VoiceOver offers Move up and Move down.",
+    "invariant": "Filter and transform lists are independent. An existing empty list is a valid saved choice. A preview in What’s New cannot commit a change before Apply.",
+    "example": "Edit suggested filter pins and choose Custom. Switch to Suggested and back. Confirm the saved edits and verify that transform pins stayed intact.",
+    "scenes": ["setup-1", "setup-2", "filters", "transforms", "slide-2"],
+    "related": ["ui.history.strip"],
+    "source": [
+      ["Sources/CopyNestUI/Setup/SetupDraft.swift", "mutating func use(custom: Bool"],
+      ["docs/ui/studio/custom.py", "function keepCustomDraft"]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/SetupDraftTests.swift", "testCustomListsAreIndependentAndAnEmptySelectionSurvives"],
+      ["docs/ui/studio/custom-test.cjs", "assert.deepEqual(selected(),first)"]
+    ]
+  }
+]

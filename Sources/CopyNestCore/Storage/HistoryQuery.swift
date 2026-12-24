@@ -397,10 +397,12 @@ public actor HistoryQuery: RevealBypassing {
                 var preview: (preview: String, unreadable: Bool)?
                 var matchedText: String?
                 let visibleReference = includePreviews && !protected && !legacy && fileBacked
+                var reference: FileReference?
                 var fileLabel: String?
                 if visibleReference, !needle.isEmpty || activity != nil {
-                    fileLabel = try Self.reference(db, row: row, crypto: crypto,
-                                                  kind: original ? .original : .proxy)?.capturedName
+                    reference = try Self.reference(db, row: row, crypto: crypto,
+                                                  kind: original ? .original : .proxy)
+                    fileLabel = reference?.capturedName
                 }
                 if !needle.isEmpty, protected {
                     // Keep the existing literal source lookup separate from content and pattern matching.
@@ -509,8 +511,9 @@ public actor HistoryQuery: RevealBypassing {
                     continue
                 }
                 if visibleReference, needle.isEmpty, activity == nil {
-                    fileLabel = try Self.reference(db, row: row, crypto: crypto,
-                                                  kind: original ? .original : .proxy)?.capturedName
+                    reference = try Self.reference(db, row: row, crypto: crypto,
+                                                  kind: original ? .original : .proxy)
+                    fileLabel = reference?.capturedName
                 }
                 if let matchedText {
                     preview = (Self.snippet(matchedText), false)
@@ -524,10 +527,13 @@ public actor HistoryQuery: RevealBypassing {
                 let tail = readable ? StoredPolicy.open(row["mask_tail"], id: id.uuidString, side: "tail", crypto: crypto) : nil
                 let visible = readable && !protected
                 let number = (deliveryID == nil || expectedRevision != nil) && entry.slot < 9 ? entry.slot + 1 : nil
+                // A file row stores its reference. Its app and the original's size need that reference to open.
+                let app: String? = reference != nil ? row["source_app_name"] : (visible ? source : nil)
+                let bytes: Int = reference?.revision.size ?? (visible ? row["byte_size"] : 0)
                 rows.append(HistoryRow(
-                    id: id, primaryType: type, sourceBundleID: visible ? row["source_bundle_id"] : nil, sourceAppName: visible ? source : nil,
+                    id: id, primaryType: type, sourceBundleID: visible ? row["source_bundle_id"] : nil, sourceAppName: app,
                     capturedAt: Date(timeIntervalSince1970: row["captured_at"]), expiresAt: expiry, pinned: pinned,
-                    redacted: redacted, byteSize: visible ? row["byte_size"] : 0, preview: preview?.preview ?? "", labels: labels,
+                    redacted: redacted, byteSize: bytes, preview: preview?.preview ?? "", labels: labels,
                     unreadable: preview?.unreadable ?? false, fileName: visible ? row["file_name"] : nil, charCount: readable ? row["char_count"] : nil,
                     maskHead: head, maskTail: tail, lastSeenAt: Date(timeIntervalSince1970: row["last_seen_at"]),
                     hasPlainText: !fileBacked && (row["has_text"] as Bool), quickNumber: number, revision: revision,

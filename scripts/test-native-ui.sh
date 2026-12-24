@@ -34,7 +34,7 @@ if [[ $# == 2 ]]; then
     expected=97
     suite=--list-extended
     if [[ $2 == --paper ]]; then
-        expected=70
+        expected=129
         suite=--list-paper
     fi
     /usr/bin/python3 -I -B scripts/native_ui_result.py "$suite" > "$receipt/selection.txt"

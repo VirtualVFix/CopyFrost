@@ -53,12 +53,21 @@ final class CN83TransformTests: XCTestCase {
         try checkSourceLine("replaceAll(\"draft\", \"\(replacement)\")", mode: .steps)
     }
 
-    #if DEBUG
+    #if DEBUG && COPYFROST_CODE_TOOLS
     func testCodeKeepsIndentedReturnOnOneScrollableLine() throws {
         let suffix = String(repeating: "title ", count: 30)
         try checkSourceLine("def transform(text):\n    return text + \"\(suffix)\"", mode: .code)
     }
     #endif
+
+    /// The same draft in every build. Release has no New Transform to start one from.
+    private static func sampleDraft() -> TransformDraft {
+        let example = TransformExample.examples(for: .steps)[0]
+        var draft = TransformDraft()
+        draft.source = example.source
+        draft.sample = example.sample
+        return draft
+    }
 
     private func savedConfig(mode: RecipeMode = .code) throws -> TransformConfig {
         let source = mode == .code ? #"def transform(text):\n    return text.upper()"# : "uppercase()"
@@ -79,7 +88,7 @@ final class CN83TransformTests: XCTestCase {
         XCTAssertNil(draft.output)
         withEditor(draft, config: config) { fields in
             let editable = fields.filter { $0.isEditable }
-            #if DEBUG
+            #if DEBUG && COPYFROST_CODE_TOOLS
             XCTAssertTrue(editable.contains { $0.string == draft.source })
             XCTAssertTrue(editable.contains { $0.string == draft.sample })
             #else
@@ -94,7 +103,7 @@ final class CN83TransformTests: XCTestCase {
         let saved = try XCTUnwrap(config.recipes.first)
         var session = TransformEditorSession(TransformDraft(editing: saved), in: config)
         session.beginTest(in: config)
-        #if DEBUG
+        #if DEBUG && COPYFROST_CODE_TOOLS
         XCTAssertNotNil(session.runID)
         XCTAssertFalse(session.examples.isEmpty)
         #else
@@ -104,7 +113,7 @@ final class CN83TransformTests: XCTestCase {
         session.beginTest(in: config)
         XCTAssertNil(session.runID, "A Steps draft must not overwrite an existing Code record in Release")
         #endif
-        var steps = TransformEditorSession(TransformExample.newDraft())
+        var steps = TransformEditorSession(Self.sampleDraft())
         XCTAssertEqual(steps.selectedExample?.title, "Replace text")
         XCTAssertEqual(steps.status, "Not tested")
         steps.beginTest(in: config)
@@ -116,7 +125,7 @@ final class CN83TransformTests: XCTestCase {
     }
 
     func testChangingExamplesDropsLateDiagnosticsAndKeepsTheDraftEditable() throws {
-        var session = TransformEditorSession(TransformExample.newDraft())
+        var session = TransformEditorSession(Self.sampleDraft())
         session.draft.name = "My title"
         session.draft.enabled = false
         session.beginTest(in: .empty)
@@ -145,9 +154,9 @@ final class CN83TransformTests: XCTestCase {
         XCTAssertTrue(session.draft.sample.isEmpty)
     }
 
-    #if DEBUG
+    #if DEBUG && COPYFROST_CODE_TOOLS
     func testDebugFailureExamplesKeepSourceSampleAndLineFeedbackInPlace() throws {
-        var session = TransformEditorSession(TransformExample.newDraft())
+        var session = TransformEditorSession(Self.sampleDraft())
         let steps = session.draft
         session.switchMode(.code)
         XCTAssertEqual(session.status, "Not tested")

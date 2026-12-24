@@ -14,8 +14,9 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     public enum Action: Sendable, Equatable {
         case openHistory
         case lockNow
-        case enableCapture
         case togglePause
+        case deferSetup
+        case dismissSetup
         case toggleScreenshotCapture
         case openSettings
         case openCaptureMediaSettings
@@ -26,6 +27,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         case quit
         case about
         case pasteClip(UUID)           // paste a specific recent clip by id (re-gated app-side)
+        case copyWithoutPasting(UUID)
         case whatsNew
     }
 
@@ -89,6 +91,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     public var onClipAction: (@MainActor (ClipAction) -> Void)?
     public var onToggleMaskRecords: (@MainActor () -> Void)?
     public var thumbnailProvider: (@MainActor (UUID) async -> NSImage?)?
+    private struct Question {
+        let target: RowActionTarget
+        let alert: NSAlert
+        let reply: CheckedContinuation<Bool, Never>
+    }
+    private var question: Question?
     public var visibleClipIDs: [UUID] { isPopoverShown ? popoverModel.visibleRows.map(\.id) : [] }
 
     /// Schedules one MainActor revert after a delay and returns a cancellation handle.
@@ -131,8 +139,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// feature-15: the badge severity, derived from the ACTIVE slice only, so a snoozed/closed
     /// notice does not light the icon badge.
     private var badgeSeverity: NoticeSeverity?
-    private let popover = NSPopover()
-    private var popoverModel = MenuBarPopoverModel(captureEnabled: false)
+    private let popover: NSPopover
+    private var popoverModel = MenuBarPopoverModel()
 
     public private(set) var paused: Bool = false
     public private(set) var itemCount: Int = 0
@@ -183,9 +191,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         statusItem: NSStatusItem, pulse: @escaping ButtonPulseScheduler,
         uptime: @escaping @MainActor () -> TimeInterval,
         reduceMotion: @escaping @MainActor () -> Bool,
-        frames: AnyPublisher<Void, Never>,
+        frames: AnyPublisher<Void, Never>, popover: NSPopover = NSPopover(),
         onAction: @escaping @MainActor (Action) -> Void
     ) {
+        self.popover = popover
         self.pulse = pulse
         self.onAction = onAction
         self.statusItem = statusItem
@@ -201,21 +210,21 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     public func updateState(
         itemCount: Int,
         paused: Bool,
-        captureEnabled: Bool = true,
         isLocked: Bool,
         recentClips: [HistoryRow] = [],
         isMaskedForRecording: Bool,
         captureClipboardImages: Bool = false,
         captureVideo: Bool? = nil,
-        watchFolderVideos: Bool = true,
+        watchFolderVideos: Bool = false,
         screenshotAutoCaptureEnabled: Bool = false,
-        watchedFolderCount: Int = 0,
+        watchedFolderCount: Int = 0, watchedVideoFolderCount: Int = 0,
         secretMaskStyle: SecretMaskStyle = .hideAll,   // feature-17 R7: popover parity with the panel
         updateAvailable: Bool,         // ui-10: unseen-notes flag (was a hard-coded-false stub)
         listedNotices: [UserNotice] = [],   // ui-18: Active ∪ Snoozed -> the fallback-menu rows
         inbox: [NoticeEntry] = [],          // ui-18: the popover Inbox slice
         badgeSeverity: NoticeSeverity? = nil,
         menuRecentItemCount: Int = 5, menuPasteOnSelect: Bool = false,
+        autoPasteEnabled: Bool = true,
         showImageThumbnails: Bool = true, isRecordingDetected: Bool = false,
         maskRecords: Bool? = nil, manualMenuOrder: Bool = false,
         selectedClipID: UUID? = nil, revealedClipID: UUID? = nil, revealedText: String? = nil,
@@ -223,7 +232,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         menuRowButtons: RowButtonPreferences = .menu,
         contentFont: ContentFont = .system, contentFontSize: Int = AppSettings.default.contentFontSize,
         captureMediaEnabled: Bool = true, captureAudio: Bool = false,
-        historyFull: Bool = false, setupSkipped: Bool = false, appearance: CopyNestAppearance = .system,
+        historyFull: Bool = false, setupReminder: SetupReminder? = nil, awaitingSetup: Bool = false,
+        appearance: CopyNestAppearance = .system,
         menuIconPreset: MenuIconPreset = .fox, animationsEnabled: Bool = true,
         historyLocked: Bool? = nil
     ) {
@@ -260,31 +270,32 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             isMaskedForRecording: isMaskedForRecording,
             secretMaskStyle: secretMaskStyle,
             paused: paused,
-            captureEnabled: captureEnabled,
             captureClipboardImages: captureClipboardImages,
             captureVideo: captureVideo, watchFolderVideos: watchFolderVideos,
             screenshotAutoCaptureEnabled: screenshotAutoCaptureEnabled,
-            watchedFolderCount: watchedFolderCount,
+            watchedFolderCount: watchedFolderCount, watchedVideoFolderCount: watchedVideoFolderCount,
             isLocked: isLocked,
             itemCount: itemCount,
             updateAvailable: updateAvailable,       // drives the popover's What's New row
             inbox: inbox,                           // drives the popover's notice Inbox
             focusedNoticeID: focusedNoticeID,
             menuRecentItemCount: menuRecentItemCount, menuPasteOnSelect: menuPasteOnSelect,
+            autoPasteEnabled: autoPasteEnabled,
             showImageThumbnails: showImageThumbnails, isRecordingDetected: isRecordingDetected,
             maskRecords: maskRecords, manualMenuOrder: manualMenuOrder, selectedClipID: selectedClipID,
             revealedClipID: revealedClipID, revealedText: revealedText, shortcuts: shortcuts,
             availableTransforms: availableTransforms, menuRowButtons: menuRowButtons,
             contentFont: contentFont, contentFontSize: contentFontSize,
             captureMediaEnabled: captureMediaEnabled, captureAudio: captureAudio,
-            historyFull: historyFull, setupSkipped: setupSkipped, appearance: appearance,
-            menuOnlyLock: menuOnlyLock
+            historyFull: historyFull, setupReminder: setupReminder, appearance: appearance,
+            menuOnlyLock: menuOnlyLock, awaitingSetup: awaitingSetup
         )
         // If the popover is open, reflect the fresh model live (e.g. a capture while it's up).
         if popover.isShown {
             popoverModel.removeExpired(at: Date())
             refreshContent()
             scheduleExpiry()
+            dropStaleQuestion()
         }
         if newWarning && canPulse(.warning) && activePulse?.action != .capture && activePulse?.action != .lock {
             pulseAction(.warning)
@@ -363,6 +374,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             self.popoverModel.removeExpired(at: Date())
             self.refreshContent()
             self.scheduleExpiry()
+            self.dropStaleQuestion()
         }
     }
 
@@ -371,6 +383,37 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         guard isPopoverShown, !locked, popoverModel.selectClip(id, revision: revision, at: Date()) else { return false }
         if changed { refreshContent() }
         return true
+    }
+
+    /// Asks over the open menu, so Cancel returns to the same row. Losing the menu or the row means no.
+    public func confirm(_ action: RowConfirmation.Action, id: UUID, revision: UUID) async -> Bool {
+        guard question == nil, isPopoverShown, !locked,
+              let window = popover.contentViewController?.view.window, window.attachedSheet == nil,
+              let row = popoverModel.visibleRows.first(where: { $0.id == id && $0.revision == revision }) else { return false }
+        let target = popoverModel.actionTarget(for: row)
+        let alert = RowConfirmation(action, row: row, target: target).alert(over: window)
+        let confirmed = await withCheckedContinuation { reply in
+            question = Question(target: target, alert: alert, reply: reply)
+            alert.beginSheetModal(for: window) { [weak self] response in
+                guard self?.question?.alert === alert else { return }
+                self?.answer(response == .alertSecondButtonReturn)
+            }
+        }
+        return confirmed && isPopoverShown && !locked && popoverModel.permits(target, at: Date())
+    }
+
+    private func answer(_ confirmed: Bool) {
+        guard let pending = question else { return }
+        question = nil
+        let sheet = pending.alert.window
+        sheet.sheetParent?.endSheet(sheet, returnCode: .cancel)
+        sheet.orderOut(nil)
+        pending.reply.resume(returning: confirmed)
+    }
+
+    private func dropStaleQuestion() {
+        guard let question, locked || !popoverModel.permits(question.target, at: Date()) else { return }
+        answer(false)
     }
 
     private func refreshContent() {
@@ -406,13 +449,13 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                     guard self.isPopoverShown,
                           self.popoverModel.mediaSwitchAction(enabled: !mediaWasOn) == action else { return }
                     self.onAction(action)
-                case .pasteClip(let id):
-                    self.popoverModel.removeExpired(at: Date())
-                    guard self.isPopoverShown, !self.menuDrag.blocksActivation, !self.popoverModel.isMaskedForRecording,
-                          self.popoverModel.permits(presented[id], at: Date()), presented[id]?.available == true else { return }
-                    // The owner binds the approved revision while the visible feed still exists.
+                case .deferSetup, .dismissSetup:
+                    // The reminder leaves in place, like the switch above.
+                    guard self.isPopoverShown, self.popoverModel.showsSetupReminder,
+                          action == .deferSetup || self.popoverModel.canDismissSetup else { return }
                     self.onAction(action)
-                    self.popover.performClose(nil)
+                case .pasteClip(let id), .copyWithoutPasting(let id):
+                    self.deliver(action, target: presented[id])
                 default:
                     self.popover.performClose(nil)
                     self.onAction(action)
@@ -473,7 +516,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func handleKey(_ event: NSEvent) -> Bool {
-        guard popover.isShown, let window = popover.contentViewController?.view.window,
+        guard question == nil, popover.isShown, let window = popover.contentViewController?.view.window,
               window === event.window, !(window.firstResponder is NSTextView),
               let command = PanelKeyCommand.resolve(
                 key: event.keyCode, characters: event.charactersIgnoringModifiers, flags: event.modifierFlags,
@@ -526,7 +569,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 }
             case .actions: showClipCommands(row, in: window)
             case .repeatTransform:
-                guard !popoverModel.isMaskedForRecording, row.canTransformText, let onRepeatTransform else { return true }
+                guard !popoverModel.textTransformOptions(for: row, at: Date()).isEmpty,
+                      let onRepeatTransform else { return true }
                 onRepeatTransform(row.id)
                 popover.performClose(nil)
             default: break
@@ -542,6 +586,28 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         popover.performClose(nil)
     }
 
+    private func deliver(_ action: Action, target: RowActionTarget?) {
+        let now = Date()
+        popoverModel.removeExpired(at: now)
+        guard isPopoverShown, !locked,
+              popoverModel.permitsDelivery(target, blocked: menuDrag.blocksActivation, at: now) else { return }
+        // The owner binds the approved revision while the visible feed still exists.
+        onAction(action)
+        popover.performClose(nil)
+    }
+
+    static func copyOriginalItem(
+        for row: HistoryRow, in model: MenuBarPopoverModel,
+        deliver: @escaping @MainActor (Action, RowActionTarget) -> Void
+    ) -> NSMenuItem? {
+        guard let action = model.copyOriginalAction(for: row, at: Date()) else { return nil }
+        let target = model.actionTarget(for: row)
+        let item = ClosureMenuItem(title: model.copyOriginalTitle) { deliver(action, target) }
+        item.identifier = NSUserInterfaceItemIdentifier(MenuBarPopoverModel.copyOriginalID)
+        item.toolTip = MenuBarPopoverModel.copyOriginalHelp
+        return item
+    }
+
     private func showClipCommands(_ row: HistoryRow, in window: NSWindow) {
         let presented = popoverModel.actionTarget(for: row)
         let menu = NSMenu()
@@ -551,6 +617,11 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                       self.popoverModel.permits(action, target: presented, at: Date()) else { return }
                 self.onClipAction?(action)
             }
+        }
+        if let copy = Self.copyOriginalItem(for: row, in: popoverModel, deliver: { [weak self] action, target in
+            self?.deliver(action, target: target)
+        }) {
+            menu.addItem(copy)
         }
         add(row.pinned ? "Unpin" : "Pin", .togglePin(row.id))
         if row.canRevealInRow(recording: popoverModel.isMaskedForRecording) {
@@ -565,11 +636,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         if !popoverModel.isMaskedForRecording && !row.isProtected && row.canEditInline {
             add("Edit item", .editItem(row.id))
         }
-        if let revision = row.revision, row.canTransformText, row.isAvailable, !popoverModel.isMaskedForRecording {
+        if let revision = row.revision {
             let choices = NSMenu(title: "Transform")
             let id = row.id
-            for option in popoverModel.transformOptions
-                where popoverModel.permitsTransform(option.id, id: id, revision: revision, now: Date()) {
+            for option in popoverModel.textTransformOptions(for: row, at: Date()) {
                 addItem(choices, title: option.label, keyEquivalent: "") { [weak self] in
                     self?.chooseTransform(option.id, id: id, revision: revision)
                 }
@@ -596,6 +666,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// the next open's recent block appears one async hop after the popover (the will-show feed
     /// is a Task); `recentBlockState` already renders `.hidden` for the empty frame in between.
     public func popoverDidClose(_ notification: Notification) {
+        answer(false)
         expiryTask?.cancel()
         expiryTask = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
@@ -617,10 +688,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private func showFallbackMenu() {
         let menu = NSMenu()
         if !locked {
-            let action = popoverModel.captureAction
-            addItem(menu, title: popoverModel.captureTitle, keyEquivalent: "") { [weak self] in
-                guard let self, !self.locked, self.popoverModel.captureAction == action else { return }
-                self.onAction(action)
+            let title = popoverModel.captureTitle
+            addItem(menu, title: title, keyEquivalent: "") { [weak self] in
+                guard let self, !self.locked, self.popoverModel.captureTitle == title else { return }
+                self.onAction(.togglePause)
             }
             menu.addItem(.separator())
         }
@@ -704,7 +775,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     public func pulseAction(_ action: Activity) {
         guard canPulse(action) else { return }
         cancelPulse()
-        let next = Pulse(action: action, start: uptime(), duration: MenuIconRenderer.duration(for: action))
+        let duration = MenuIconRenderer.duration(for: action, preset: menuIconPreset)
+        let next = Pulse(action: action, start: uptime(), duration: duration)
         activePulse = next
         refreshIconDisplay()
         pulseHandle = pulse(next.duration) { [weak self] in

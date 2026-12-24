@@ -32,31 +32,29 @@ extension AppDelegate {
     }
 
     var setupSnapshot: SetupSnapshot {
-        activityCatalog.snapshot(settings, captureEnabled: session.captureEnabled)
+        activityCatalog.snapshot(settings)
     }
 
     func openMediaSettings() {
-        openSettings(to: .capture)
-        Task { @MainActor in
-            await Task.yield()
-            SettingsView.reveal("capture.mediaGate")
-        }
+        openSettings(to: .captureMedia)
     }
 
-    func setCaptureConsent(_ enabled: Bool) {
-        guard !session.isLocked, session.captureEnabled != enabled else { return }
-        objectWillChange.send()
-        session.setCaptureEnabled(enabled)
-        SetupView.refreshFromSettings(in: setupWindow)
+    /// Finish and Skip start saving on a new install. A pause or a lock stays, and the new
+    /// baseline keeps out whatever was copied while the guide was open. The session is written
+    /// before the settings, so a crash in between reopens the guide instead of hiding the wait.
+    private func endSetupWait(saving save: () -> Void) {
+        let starting = session.awaitingSetup
+        session.completeSetup()
+        save()
+        guard starting else { return }
         reconcileProxies(restart: true)
         scheduleCaptureTransition(rebaseline: true)
-        refreshMenuBarCount()
     }
 
     func openSetup() {
         guard !session.isLocked else { openPanel(); return }
-        guard !guidesRestricted, !previewController.isEditing, !changingLimit,
-              cleanupWindow == nil, !exportPanel.isPresenting else { return }
+        guard !setupLocked, !previewController.isEditing, !changingLimit,
+              !exportPanel.isPresenting else { return }
         if let setupWindow {
             NSApp.activate(ignoringOtherApps: true)
             setupWindow.makeKeyAndOrderFront(nil)
@@ -66,26 +64,45 @@ extension AppDelegate {
         let first = settings.setupState == .pending
         let guide = SetupView.makeWindow(
             catalog: activityCatalog, snapshot: { [weak self] in self?.setupSnapshot ?? initial },
-            firstRun: first, resume: setupDraft,
+            status: { [weak self] in self?.setupStatus ?? SetupStatus() }, firstRun: first, resume: setupVisit.draft,
             onFinish: { [weak self] next in
                 guard let self, await self.applySetup(next, finishing: true) else { return false }
                 self.finishSetupPresentation()
+                self.showSetupMessage(.finished)
                 return true
             }, onSkip: { [weak self] draft in
                 guard let self else { return }
                 self.finishSetupPresentation()
-                self.setupDraft = draft
-                self.setupLater = false
+                let lists = self.settings.activitySelections
+                let outcome = self.setupVisit.end(
+                    .skip(basic: lists.filters == "basic" && lists.transforms == "basic"), saved: draft)
                 var current = self.settings
                 current.setupState = .skipped
-                self.update(settings: current)
+                self.endSetupWait { self.update(settings: current) }
                 self.refreshSetupReminder()
-            }, onCancel: { [weak self] in self?.finishSetupPresentation() }
+                self.showSetupMessage(outcome)
+            }, onCancel: { [weak self] draft in
+                guard let self else { return }
+                self.finishSetupPresentation()
+                self.showSetupMessage(self.setupVisit.end(.close, saved: draft))
+                self.refreshSetupReminder()
+            }
         )
+        setupMessage.dismiss()
         setupWindow = guide
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
         guide.makeKeyAndOrderFront(nil)
+    }
+
+    private var setupStatus: SetupStatus {
+        SetupStatus(awaitingSetup: session.awaitingSetup, paused: session.paused,
+                    canPaste: AccessibilityPermission.isGranted, namesHidden: guidesRestricted)
+    }
+
+    private func showSetupMessage(_ outcome: SetupOutcome?) {
+        guard let outcome else { return }
+        setupMessage.show(outcome, paused: session.paused, historyFull: historyFull)
     }
 
     private func finishSetupPresentation() {
@@ -96,19 +113,34 @@ extension AppDelegate {
     }
 
     func deferSetup() {
-        setupLater = true
+        setupVisit.postpone()
+        refreshSetupReminder()
+    }
+
+    /// Later hides the reminder until the next launch. It never hides that nothing is saved yet.
+    var setupReminder: SetupReminder? {
+        setupVisit.postponed ? nil : session.setupReminder(for: settings.setupState)
+    }
+
+    func dismissSetupReminder() {
+        guard setupReminder == .skipped, !session.isLocked else { return }
+        var current = settings
+        current.setupState = .finished
+        update(settings: current)
         refreshSetupReminder()
     }
 
     func refreshSetupReminder() {
-        panelVM?.showSetupReminder = settings.setupState == .skipped && !setupLater
+        panelVM?.showSetupReminder = setupReminder != nil
+        panelVM?.awaitingSetup = session.awaitingSetup
         refreshMenuBarCount()
     }
 
     /// A guide only reports success after every required decision and the settings write.
-    /// A change to consent, settings, lock state or the source window revokes pending work.
+    /// A change to settings, lock state or the source window revokes pending work.
     func applySetup(_ value: SetupSnapshot, finishing: Bool = false) async -> Bool {
-        guard !guidesRestricted, !changingLimit, !committingGuide, !Task.isCancelled else { return false }
+        func blocked() -> Bool { finishing ? setupLocked : guidesRestricted }
+        guard !blocked(), !changingLimit, !committingGuide, !Task.isCancelled else { return false }
         guard activityCatalog.permits(value, over: setupSnapshot) else { return false }
         let prior = settings
         let config = transformConfig
@@ -116,7 +148,7 @@ extension AppDelegate {
         let current = guideValidity.ticket()
         let allowed: @Sendable () -> Bool = { !Task.isCancelled && sessionAccess() && current() }
         func canContinue() -> Bool {
-            allowed() && !guidesRestricted && settings == prior && transformConfig == config
+            allowed() && !blocked() && settings == prior && transformConfig == config
         }
         var proposed = value.appliedSettings
         if finishing { proposed.setupState = .finished }
@@ -143,9 +175,7 @@ extension AppDelegate {
                 let plan = try await store.planCapacity(maxItems: proposed.maxItems)
                 guard canContinue() else { return false }
                 if plan.removalCount > 0 {
-                    guard await allowRemoval(plan.removalCount, protected: plan.includesProtected,
-                                             action: "Set History size to \(proposed.maxItems)?",
-                                             confirmation: "Apply Limit") else { return false }
+                    guard await confirmLimit(plan, saved: prior.maxItems, on: setupWindow) else { return false }
                 }
                 guard canContinue(), !previewController.isEditing else { return false }
                 cancelDelivery()
@@ -153,6 +183,9 @@ extension AppDelegate {
                 coordinator?.invalidatePendingCaptures()
                 defer { scheduleCaptureTransition(rebaseline: true) }
                 removed = try await store.enforceCapacity(confirming: plan, ifCurrent: allowed)
+            } catch ClipStore.ClearFailure.historyChanged {
+                reportFailure(Self.staleLimitMessage)
+                return false
             } catch { return false }
         }
         guard canContinue() else {
@@ -165,20 +198,17 @@ extension AppDelegate {
                     apply(settings: reconciled)
                 }
                 await afterRemoval(removed)
-                if !guidesRestricted && !Task.isCancelled {
+                if !blocked() && !Task.isCancelled {
                     reportFailure("The confirmed History cleanup finished. Review the other setup choices before applying them.")
                 }
             }
             return false
         }
         if finishing {
-            setupDraft = nil
-            setupLater = false
+            _ = setupVisit.end(.finish)
         }
-        let consentChanged = session.captureEnabled != value.captureEnabled
-        if consentChanged { session.setCaptureEnabled(value.captureEnabled) }
-        apply(settings: proposed)
-        if consentChanged || changingCapacity { scheduleCaptureTransition(rebaseline: true) }
+        if finishing { endSetupWait { apply(settings: proposed) } } else { apply(settings: proposed) }
+        if changingCapacity { scheduleCaptureTransition(rebaseline: true) }
         refreshSetupReminder()
         if !removed.isEmpty { await afterRemoval(removed) }
         return true
@@ -194,7 +224,10 @@ extension AppDelegate {
                                 return await self.applySetup(snapshot)
                             },
                             onSetup: { [weak self] in self?.openSetup() },
-                            onEditFilter: { [weak self] in self?.openSettings(to: .filters) })
+                            onEditFilter: { [weak self] in self?.openSettings(to: .filters) },
+                            onEditPins: { [weak self] in self?.openSettings(to: .editPins) },
+                            onOpenHistory: { [weak self] in self?.showRegularHistory() },
+                            canPaste: { AccessibilityPermission.isGranted })
     }
 }
 #endif

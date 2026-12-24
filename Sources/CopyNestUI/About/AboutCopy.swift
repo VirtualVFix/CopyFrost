@@ -9,7 +9,7 @@ public enum AboutCopy {
     static let protection = "Saved content is encrypted on this Mac. Keychain protects the encryption key."
     static let setup = "Set Up CopyFrost…"
     static let license = "© 2026 CopyFrost · GNU GPL v3 or later"
-    static let attribution = "Copyright 2026 CopyNest contributors"
+    static let attribution = "Copyright 2026 CopyFrost contributors"
     static let acknowledgements = "CopyFrost uses the GNU GPL v3 or later. Bundled libraries retain their own licenses."
 
     /// "Version 0.1.0 (build 1)" from the two bundle strings. A missing build drops the

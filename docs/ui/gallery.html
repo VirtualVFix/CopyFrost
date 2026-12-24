@@ -4372,9 +4372,21 @@ html:has(#swift-review.active) {scrollbar-gutter:stable}
     <a class="card-link" id="cr-home-compare" href="compare.html" style="grid-column:1/-1;border-color:rgba(146,118,255,.55);background:linear-gradient(112deg,rgba(117,84,219,.16),rgba(10,132,255,.08))">
       <div class="ci" style="background:linear-gradient(155deg,#ae87ff,#6545cd)"><svg class="icon-lg" viewBox="0 0 24 24" fill="none" stroke="white" stroke-width="1.7"><rect x="2.5" y="4.5" width="8" height="15" rx="2"/><rect x="13.5" y="4.5" width="8" height="15" rx="2"/></svg></div>
       <h3>Design vs. native app</h3>
-      <p>See matched samples in the design and in Swift on macOS. Check each symbol, the motion frames and every Settings section.</p>
+      <p>Compare the design with Swift views in the macOS test host. Check all 27 Settings panes, preview actions, Quick strip and menu symbols.</p>
       <span class="st planned">186 screens · 208 matched states · 118 design only</span>
     </a>
+    <nav class="frost-shortcuts" aria-label="Review updated controls">
+      <strong>Review the changes</strong>
+      <a href="compare.html#compare/dark-settings-general-before" data-board="settings-general-before">Settings</a>
+      <a href="compare.html#compare/dark-history-layout" data-board="history-layout">View options</a>
+      <a href="compare.html#compare/dark-peek-keyboard" data-board="peek-keyboard">Space peek</a>
+      <a href="compare.html#compare/dark-media-menu-before" data-board="media-menu-before">Status menu</a>
+      <a href="compare.html#compare/dark-strip-options" data-board="strip-options">Row options</a>
+      <a href="compare.html#compare/dark-strip-peek" data-board="strip-peek">Photo in Quick strip</a>
+      <a href="compare.html#compare/dark-image-info" data-board="image-info">Image details</a>
+      <a href="compare.html#compare/dark-proxy-history-bin" data-board="proxy-history-bin">Missing original</a>
+      <a href="copyfrost-corrections.md">All corrections</a>
+    </nav>
     <a class="card-link" id="cr-home-copyfrost" href="copyfrost.html" style="grid-column:1/-1;background:linear-gradient(105deg,#0b203bec,#10274194 65%,#10274120),url('copyfrost/folded-tail-dark.png') right center/cover;border-color:#70ceff75">
       <img class="ci" src="copyfrost/ice-fold-dark.png" alt="">
       <h3 style="color:white">Artwork and animation studies</h3>
@@ -11138,6 +11150,7 @@ document.addEventListener("DOMContentLoaded", function () {
     document.getElementById('cr-home-cleanup').href=preview+'#history-full';
     document.getElementById('cr-home-design-compare').href='design-compare.html#diff/'+theme+'/frost/cf-history';
     document.getElementById('cr-home-photo').href='compare.html#compare/'+theme+'-history-after';
+    document.querySelectorAll('a[data-board]').forEach(n=>n.href='compare.html#compare/'+theme+'-'+n.dataset.board);
     document.querySelectorAll('a[data-frost]').forEach(n=>n.href=preview+'#'+n.dataset.frost);
     document.getElementById('cr-home-changes').href='design-changes.html?appearance='+theme;
     get('compare-link').href=comparisonLink(activeExample);

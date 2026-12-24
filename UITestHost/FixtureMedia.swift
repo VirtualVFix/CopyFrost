@@ -50,6 +50,20 @@ struct FixtureMedia {
         }
     }
 
+    /// 300 by 1,200 pixels of one color, so any part drawn outside its frame is easy to find.
+    static func tall() throws -> FixtureMedia {
+        guard let context = CGContext(data: nil, width: 300, height: 1_200, bitsPerComponent: 8, bytesPerRow: 0,
+                                      space: CGColorSpaceCreateDeviceRGB(),
+                                      bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)
+        else { throw FixtureConfiguration.Failure.inconsistentSeed }
+        context.setFillColor(red: 0.9, green: 0.1, blue: 0.7, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: 300, height: 1_200))
+        guard let image = context.makeImage(),
+              let png = NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:])
+        else { throw FixtureConfiguration.Failure.inconsistentSeed }
+        return Self(type: .image, name: "Tall note.png", uti: PasteboardUTI.png, bytes: png)
+    }
+
     /// A quiet eight-second synthetic tone. Nothing starts playback automatically.
     private static func track() -> Data {
         var wav = Data("RIFF".utf8)

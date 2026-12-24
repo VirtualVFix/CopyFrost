@@ -1,0 +1,71 @@
+// CopyNest: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyNest.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+import Foundation
+
+/// The Help entries that lead to a web page.
+public enum HelpPage: String, CaseIterable, Sendable {
+    case guide, faq, rate, website
+
+    public var menuTitle: String {
+        switch self {
+        case .guide: "Getting Started"
+        case .faq: "Frequently Asked Questions"
+        case .rate: "Rate on the App Store…"
+        case .website: "Website"
+        }
+    }
+
+    public var title: String { menuTitle.replacingOccurrences(of: "…", with: "") }
+
+    /// Shown while the page has no address.
+    var detail: String {
+        switch self {
+        case .guide: "This will open the Getting Started guide on the CopyFrost website."
+        case .faq: "This will open the FAQ on the CopyFrost website."
+        case .rate: "This will open the CopyFrost app page in the App Store once the listing is available."
+        case .website: "This will open the CopyFrost website when it is available."
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .guide: "doc.text"
+        case .faq: "questionmark"
+        case .rate: "star"
+        case .website: "link"
+        }
+    }
+
+    public var url: URL? {
+        switch self {
+        case .guide: AboutLinks.guide
+        case .faq: AboutLinks.faq
+        case .rate: AboutLinks.appStore
+        case .website: AboutLinks.website
+        }
+    }
+}
+
+/// The Help menu from top to bottom.
+public enum HelpMenu {
+    public enum Entry: Hashable, Sendable {
+        case page(HelpPage), form(SupportForm), source, about, separator
+
+        public var title: String {
+            switch self {
+            case .page(let page): page.menuTitle
+            case .form(let form): form.menuTitle
+            case .source: "Source Code"
+            case .about: "About CopyFrost"
+            case .separator: ""
+            }
+        }
+    }
+
+    public static func entries(forms: [SupportForm] = SupportForm.offered) -> [Entry] {
+        [.page(.guide), .page(.faq), .separator] + forms.map(Entry.form)
+            + [.page(.rate), .separator, .page(.website), .source, .about]
+    }
+}

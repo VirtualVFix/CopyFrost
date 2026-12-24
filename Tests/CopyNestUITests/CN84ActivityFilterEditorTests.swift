@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import Foundation
+import SwiftUI
 import XCTest
 import CopyNestCore
 @testable import CopyNestUI
@@ -21,6 +22,15 @@ final class CN84ActivityFilterEditorTests: XCTestCase {
         for label in ["Test sample", "Run test", "Save & pin"] {
             XCTAssertTrue(editor.contains("\"\(label)\""), "Missing filter editor control: \(label)")
         }
+    }
+
+    @MainActor
+    func testPatternHintShowsItsBackslashes() {
+        let words = #"Patterns match the whole field. * matches any number of characters and ? matches one. "#
+            + #"Use \* or \? for a literal sign."#
+        XCTAssertEqual(ActivityFilterEditor.patternHint, Text(verbatim: words))
+        // The control: read as Markdown, the same words are a different text and lose the backslashes.
+        XCTAssertNotEqual(Text(LocalizedStringKey(words)), Text(verbatim: words))
     }
 
     func testMatchAndNoMatchBothRequireCurrentTestAndUniqueName() throws {
@@ -79,7 +89,7 @@ final class CN84ActivityFilterEditorTests: XCTestCase {
         XCTAssertNil(edit.validatedRule(excluding: []))
     }
 
-    #if DEBUG
+    #if DEBUG && COPYFROST_CODE_TOOLS
     func testCodeAcceptsOnlyFixedSampleExamplesAndNeverProducesASavableRule() {
         var draft = ActivityFilterDraft(rule: nil)
         draft.apply(.action)

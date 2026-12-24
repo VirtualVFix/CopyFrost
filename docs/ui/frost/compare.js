@@ -162,9 +162,9 @@ function compare(){
  if(wipe){byId('range').oninput=e=>updateRatio(e.target.value);updateRatio(ratio)}
  for(const img of root.querySelectorAll('img'))loadPicture(img,serial);
  const key=currentKey(1),native=shownFrame(key);
- const label=single()?'Design only':active.status==='debug'?'Debug build':active.status==='scroll'?'Full scroll coverage':'Native window checked';
+ const label=single()?'Design only':active.status==='debug'?'Debug build':active.status==='scroll'?'Full scroll coverage':active.settingsPart?'Matching Settings pane':'Native window checked';
  const context=active.context||'The two views show the same task and record type. Small text and window placement can vary with macOS.';
- const detail=!native?'':native.surface==='attachment'?'Captured while the desktop test exercised the control.':'The test host displayed the production Swift view with synthetic records.';
+ const detail=!native?'':native.surface==='attachment'?'An automated test used this control in the macOS test host with sample data.':'The test host displayed the production Swift view with synthetic records.';
  const note=active.partNotes?.[cursor[0]]||'';
  const report=single()?'':detail;
  const nearby=active.related&&data.entries.find(row=>row.id===active.related&&row.right.length);
@@ -182,12 +182,12 @@ function renderParts(){
  const b=byId('partbar');
  b.hidden=!active||active.left.length<2||mode==='audit';
  if(b.hidden){b.replaceChildren();return}
- b.innerHTML='<span>'+esc(active.group==='Settings'?'Scroll position':'View')+'</span><div class="seg" role="group" aria-label="Matching parts">'+active.left.map((key,i)=>'<button data-pane="0" data-step="'+i+'" aria-pressed="'+(i===cursor[0])+'">'+esc((i+1)+' · '+(active.parts[i]||screens[key].label||'Part '+(i+1)))+'</button>').join('')+'</div>';
+ b.innerHTML='<span>'+esc(active.settingsPart?'Settings pane':active.status==='scroll'?'Scroll position':'View')+'</span><div class="seg" role="group" aria-label="Matching parts">'+active.left.map((key,i)=>'<button data-pane="0" data-step="'+i+'" aria-pressed="'+(i===cursor[0])+'">'+esc((i+1)+' · '+(active.parts[i]||screens[key].label||'Part '+(i+1)))+'</button>').join('')+'</div>';
 }
 function audit(){
  const totals=new Map();
  for(const entry of entries)totals.set(entry.status,(totals.get(entry.status)||0)+1);
- const note=data.paired+' comparison entries cover '+data.parts+' states in each appearance. The CopyFrost group includes additional desktop test captures of History and About.';
+ const note=data.paired+' comparison entries cover '+data.parts+' states in each appearance. All 27 Settings panes have named desktop counterparts. History and About also include independent test captures.';
  const unpaired=data.entries.filter(x=>!x.right.length).length;
  const gaps='<button class="link" data-unpaired="1">Design only · '+unpaired+glyph('next')+'</button>';
  byId('audit').innerHTML='<div class="audit-evidence"><p>'+esc(note)+'</p>'+gaps+action('Earlier Paper Nest captures','compare-2026-12-23.html')+action('Read verification report','../engineering/copyfrost-verification.md')+'</div><div class="summary">'+[...totals].map(([name,n])=>'<button data-state="'+name+'" data-scope="'+name+'" aria-pressed="'+(kind.value===name)+'"><span class="badge"><i class="mark"></i>'+kinds[name]+'</span><b>'+n+'</b></button>').join('')+'</div>'+

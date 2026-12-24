@@ -66,20 +66,104 @@ struct CopyFrostSurface: View {
                 WindowBlur()
                 palette.glass
                 palette.desktopShade
-                GeometryReader { proxy in
-                    CopyFrostArtwork.decoration(asset)
-                        .resizable()
-                        .scaledToFill()
-                        .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
-                        .clipped()
-                        .opacity(Self.paperOpacity)
-                }
+                PaperFoxLayer(asset: asset)
             } else {
                 palette.plate
             }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
+    }
+}
+
+/// The opaque ground of Settings and Setup. The desktop never shows through, so the boxes on it keep
+/// their contrast.
+struct WindowPlate: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.paperNestPalette) private var palette
+
+    var body: some View {
+        ZStack {
+            palette.plate
+            if let asset = CopyFrostSurface.paperAsset(in: scheme, palette: palette) { PaperFoxLayer(asset: asset) }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
+
+/// Gives a titled window the title bar color of the design. A transparent bar shows the window's own color.
+/// Use it as a background of the window's root view, inside `paperNestAppearance`.
+struct WindowTitleBar: View {
+    @Environment(\.paperNestPalette) private var palette
+
+    private struct Fill: NSViewRepresentable {
+        let color: Color
+
+        final class Attachment: NSView {
+            var color: NSColor? { didSet { apply() } }
+
+            override func viewDidMoveToWindow() {
+                super.viewDidMoveToWindow()
+                apply()
+            }
+
+            private func apply() {
+                guard let window, let color else { return }
+                window.titlebarAppearsTransparent = true
+                window.titlebarSeparatorStyle = .none
+                window.backgroundColor = color
+            }
+        }
+
+        func makeNSView(context: Context) -> Attachment { Attachment() }
+        func updateNSView(_ view: Attachment, context: Context) {
+            view.color = NSColor(color)
+        }
+    }
+
+    var body: some View { Fill(color: palette.chrome).accessibilityHidden(true) }
+}
+
+extension View {
+    /// The title bar in the plate's color. AppKit draws no separator under a transparent bar,
+    /// so the content draws the design's line.
+    func plateTitleBar() -> some View {
+        overlay(alignment: .top) { PaperNestFill(role: \.edge).frame(height: 1) }
+            .background { WindowTitleBar() }
+    }
+}
+
+/// The ground of a plain titled window: the chosen appearance, the opaque plate and the matching title bar.
+struct PlateWindow: ViewModifier {
+    func body(content: Content) -> some View {
+        content
+            .background { WindowPlate() }
+            .plateTitleBar()
+            .paperNestAppearance(CopyFrostAppearance.shared.selected ?? .system)
+    }
+}
+
+/// Text in a palette color. It reads the palette where it is drawn, below the window's appearance.
+struct PaperNestForeground: ViewModifier {
+    let role: KeyPath<PaperNestPalette, Color>
+    @Environment(\.paperNestPalette) private var palette
+
+    func body(content: Content) -> some View { content.foregroundStyle(palette[keyPath: role]) }
+}
+
+private struct PaperFoxLayer: View {
+    let asset: String
+
+    var body: some View {
+        GeometryReader { proxy in
+            CopyFrostArtwork.decoration(asset)
+                .resizable()
+                .scaledToFill()
+                .frame(width: proxy.size.width, height: proxy.size.height, alignment: .trailing)
+                .clipped()
+                .opacity(CopyFrostSurface.paperOpacity)
+        }
     }
 }
 

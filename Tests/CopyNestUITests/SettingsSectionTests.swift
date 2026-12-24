@@ -7,21 +7,14 @@
 import XCTest
 @testable import CopyNestUI
 
-// ui-09: the Settings window's sidebar/detail split is driven by the pure SettingsSection
-// enum (CaseIterable, one title + SF Symbol per case, in the old TabView order). Only the
-// enum is headlessly testable -- the NavigationSplitView shell, the bindings, and the
-// @AppStorage persistence need a live window and are review-/live-verified. These tests
-// lock the section model so a reorder, a relabel, or (most importantly) a rawValue rename
-// can't slip through: the @AppStorage("settings.selectedSection") key persists the
-// rawValue, so renaming a case would silently drop a user's saved section back to General.
-//
-// ui-19 appends the `.logs` section LAST. The append-LAST rule + the unchanged raw values
-// are the stability guard: a reorder or a rename would reset a user's persisted selection.
+// Sidebar order drives navigation. AppStorage saves the section's raw string independently.
 final class SettingsSectionTests: XCTestCase {
 
     func testSidebarOmitsUnavailableSync() {
-        var expected: [SettingsSection] = [.general, .view, .capture, .security, .activities, .filters, .transforms, .keyboard, .permissions]
-        #if DEBUG
+        var expected: [SettingsSection] = [
+            .general, .view, .activities, .filters, .transforms, .capture, .cleanup, .security, .keyboard, .permissions
+        ]
+        #if DEBUG && COPYFROST_TELEMETRY
         expected.append(.telemetry)
         #endif
         XCTAssertEqual(SettingsSection.allCases, expected + [.logs])
@@ -36,6 +29,7 @@ final class SettingsSectionTests: XCTestCase {
         XCTAssertEqual(SettingsSection.general.title, "General")
         XCTAssertEqual(SettingsSection.view.title, "View")
         XCTAssertEqual(SettingsSection.capture.title, "Capture")
+        XCTAssertEqual(SettingsSection.cleanup.title, "Clean Up History")
         XCTAssertEqual(SettingsSection.security.title, "Security")
         XCTAssertEqual(SettingsSection.sync.title, "Sync")
         XCTAssertEqual(SettingsSection.keyboard.title, "Keyboard")
@@ -52,6 +46,8 @@ final class SettingsSectionTests: XCTestCase {
         XCTAssertEqual(SettingsSection.general.systemImage, "gearshape")
         XCTAssertEqual(SettingsSection.view.systemImage, "slider.horizontal.3")
         XCTAssertEqual(SettingsSection.capture.systemImage, "doc.on.clipboard")
+        XCTAssertEqual(SettingsSection.cleanup.systemImage, "trash")
+        XCTAssertEqual(SettingsSection.cleanup.sidebarImage, "trash")
         XCTAssertEqual(SettingsSection.security.systemImage, "lock")
         XCTAssertEqual(SettingsSection.sync.systemImage, "icloud")
         XCTAssertEqual(SettingsSection.keyboard.systemImage, "keyboard")
@@ -68,6 +64,7 @@ final class SettingsSectionTests: XCTestCase {
             .general: "general",
             .view: "view",
             .capture: "capture",
+            .cleanup: "cleanup",
             .security: "security",
             .activities: "activities",
             .filters: "filters",
@@ -77,16 +74,15 @@ final class SettingsSectionTests: XCTestCase {
             .permissions: "permissions",
             .logs: "logs",
         ]
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         expected[.telemetry] = "telemetry"
         #endif
-        for section in SettingsSection.allCases {
-            XCTAssertEqual(section.rawValue, expected[section], "\(section) rawValue changed")
-            XCTAssertEqual(
-                SettingsSection(rawValue: section.rawValue),
-                section,
-                "\(section) does not round-trip through rawValue"
-            )
+        XCTAssertEqual(Set(expected.keys), Set(SettingsSection.allCases + [.sync]))
+        for (section, savedID) in expected {
+            XCTAssertEqual(section.rawValue, savedID)
+            let restored = SettingsSection(rawValue: savedID)
+            XCTAssertEqual(restored, section)
+            XCTAssertEqual(restored?.availableSection, section == .sync ? .general : section)
         }
     }
 
@@ -97,9 +93,6 @@ final class SettingsSectionTests: XCTestCase {
         }
     }
 
-    // E1 (ui-19): `.logs` is the LAST case. Appending last leaves the existing six at their
-    // positions, so a user who last viewed Security still decodes to .security. Inserting it
-    // anywhere else is the failure this pins.
     func testLogsIsLastCase() {
         XCTAssertEqual(SettingsSection.allCases.last, .logs, "the Logs section must be appended LAST")
     }

@@ -26,6 +26,29 @@ extension AppDelegate {
         appMenus?.install()
     }
 
+    private var canPreviewHistoryFilter: Bool {
+        !presentationBlocked && !session.isLocked && !recording.isMasked(settings) &&
+            !previewController.isEditing && !previewController.isSaving && panelVM?.isAuthenticating != true &&
+            activeSheet == nil && modalDepth == 0 && panel?.attachedSheet == nil && !exportPanel.isPresenting
+    }
+
+    func previewHistoryFilter(_ id: String) {
+        guard canPreviewHistoryFilter, let panel = buildPanelIfNeeded(), let vm = panelVM,
+              !vm.isMaskedForRecording, !panel.isVisible || !vm.isLocked,
+              vm.libraryFilter(for: id) != nil else { NSSound.beep(); return }
+        let wasVisible = panel.isVisible
+        let permission = session.commitPermission()
+        showRegularHistory()
+        guard vm.requestLibraryFilter(id, sessionPermission: permission, ifCurrent: { [weak self, weak panel] in
+            guard let self, let panel, self.panel === panel, panel.isVisible else { return false }
+            return self.canPreviewHistoryFilter
+        }) else {
+            if !wasVisible, self.panel === panel, panel.isVisible { panel.hide() }
+            NSSound.beep()
+            return
+        }
+    }
+
     @objc private func windowWillDisplay(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         CopyFrostAppearance.prepare(window)
@@ -41,11 +64,14 @@ extension AppDelegate {
         reconcileProxies()
         let changed = panelVM?.isMaskedForRecording != mask
         presentationBlocked = session.isLocked || mask
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         DebugUsage.shared.setLocked(presentationBlocked)
         #endif
+        if mask {
+            limitReview.dismiss()
+            cleanup.close()
+        }
         if changed || mask {
-            closeHistoryCleanup()
             cancelHistoryExport()
             menuValidity.invalidate()
             cancelDelivery()
@@ -57,11 +83,23 @@ extension AppDelegate {
         }
         panelVM?.isRecordingDetected = recording.isDetected
         panelVM?.isMaskedForRecording = mask
+        if !presentationBlocked { cleanup.protectionEnded() }
         refreshMenuBarCount()
     }
 
     func toggleMenuMask() {
-        guard !popoverIsLocked, settings.recordingMode.supportsMasking else { return }
+        guard !popoverIsLocked else { return }
+        toggleMask()
+    }
+
+    /// The panel authorized its own open, so its lock decides here, not the menu's.
+    func unmaskFromPanel() {
+        guard !session.isLocked, panelVM?.isLocked == false, recording.isMasked(settings) else { return }
+        toggleMask()
+    }
+
+    private func toggleMask() {
+        guard settings.recordingMode.supportsMasking else { return }
         var next = settings
         recording.toggle(&next)
         if next != settings { update(settings: next) }
@@ -77,8 +115,12 @@ extension AppDelegate {
         guideValidity.invalidate()
         cancelDelivery()
         endContentPresentation(preservingEditor: true)
+        let prior = transformConfig
         transformConfig = value
         transformStore.save(value)
+        if let updated = settings.removingDeletedRecipePins(from: prior, to: value) {
+            update(settings: updated)
+        }
         panelVM?.setAvailableTransforms(value.availableTransforms())
         scheduleCaptureTransition(rebaseline: true)
     }
@@ -99,18 +141,21 @@ extension AppDelegate {
             do {
                 let plan = try await store.planCapacity(maxItems: AppSettings.default.maxItems)
                 guard permitted(), self.settings == previous, transformConfig == transforms else { return }
-                var defaults = AppSettings.default
-                defaults.launchAtLogin = previous.launchAtLogin
-                if plan.removalCount > 0 { defaults.maxItems = previous.maxItems }
+                var defaults = AppSettings.reset(from: previous, awaitingSetup: session.awaitingSetup,
+                                                 limitRemovesRecords: plan.removalCount > 0)
                 let alert = NSAlert()
                 alert.messageText = "Reset all settings?"
-                var effects = "Reset shortcuts, recording, view, capture and expiration preferences. Remove source rules and watched folders. Keep custom transforms turned off. History, pins, existing deadlines and system permissions stay unchanged."
-                if plan.removalCount > 0 {
-                    effects += "\n\nYour current History size will be kept. Review the smaller default in Capture before removing any items."
-                }
-                #if DEBUG
-                effects += "\n\nDebug telemetry will be turned off and cleared."
+                var effects = "Restore all preferences. Remove source rules and watched folders. Your custom transforms will be kept but turned off."
+                #if DEBUG && COPYFROST_TELEMETRY
+                effects += " Debug telemetry will be turned off and cleared."
                 #endif
+                effects += "\n\nHistory, pins, existing deadlines, logs and macOS permissions stay unchanged."
+                if previous.secretMaskStyle != defaults.secretMaskStyle {
+                    effects += "\n\nMask style changes to Show tail, which can show the last three characters of protected items. macOS asks you to authenticate first."
+                }
+                if plan.removalCount > 0 {
+                    effects += "\n\nYour current History size will be kept. Review the \(AppSettings.fresh.maxItems)-item limit separately in Capture."
+                }
                 alert.informativeText = effects
                 alert.addButton(withTitle: "Cancel")
                 alert.addButton(withTitle: "Reset All Settings").hasDestructiveAction = true
@@ -131,7 +176,7 @@ extension AppDelegate {
                 restored.restoreDefaults()
                 GlobalHotkey.restoreDefaults()
                 restoreLayout()
-                #if DEBUG
+                #if DEBUG && COPYFROST_TELEMETRY
                 DebugUsage.shared.setEnabled(false)
                 #endif
                 recording.resetOverride()
@@ -144,10 +189,28 @@ extension AppDelegate {
         }
     }
 
+    static let staleLimitMessage = "History changed. Review the limit again."
+
+    /// Shows exactly which records a lower limit removes. Authentication comes first when History opens locked.
+    func confirmLimit(_ plan: ClipStore.CapacityPlan, saved: Int, on parent: NSWindow?) async -> Bool {
+        guard !presentationBlocked else {
+            reportFailure("Unlock History and turn off masking to review the affected items.")
+            return false
+        }
+        let policy = settings
+        let valid = session.commitPermission()
+        let answer = await limitReview.confirm(plan, saved: saved, settings: policy, gate: SystemAuthGate(), on: parent) {
+            valid() && !presentationBlocked && settings == policy
+        }
+        if answer == .stale { reportFailure(Self.staleLimitMessage) }
+        return answer == .confirmed
+    }
+
     func requestHistoryLimit(_ value: Int) {
         guard AppSettings.maxItemsRange.contains(value), value != settings.maxItems,
               !session.isLocked, !changingLimit, let store else { return }
         changingLimit = true
+        limitReceipt = nil
         let previous = settings
         let valid = session.commitPermission()
         Task { [weak self] in
@@ -155,13 +218,11 @@ extension AppDelegate {
             defer { changingLimit = false }
             do {
                 let plan = try await store.planCapacity(maxItems: value)
-                guard valid(), settings == previous else { return }
+                guard valid(), settings == previous else { throw ClipStore.ClearFailure.historyChanged }
                 if plan.removalCount > 0 {
-                    guard await allowRemoval(plan.removalCount, protected: plan.includesProtected,
-                                            action: "Set History size to \(value)?",
-                                            confirmation: "Apply Limit") else { return }
+                    guard await confirmLimit(plan, saved: previous.maxItems, on: settingsWindow) else { return }
                 }
-                guard valid(), settings == previous else { return }
+                guard valid(), settings == previous else { throw ClipStore.ClearFailure.historyChanged }
                 cancelDelivery()
                 coordinator?.invalidatePendingCaptures()
                 defer { scheduleCaptureTransition(rebaseline: true) }
@@ -170,12 +231,14 @@ extension AppDelegate {
                     var next = settings
                     next.maxItems = value
                     update(settings: next)
+                    if !removed.isEmpty { limitReceipt = historyLimitReceipt(plan) }
                 }
                 await afterRemoval(removed)
-            } catch is CancellationError {
-                return
             } catch ClipStore.ClearFailure.historyChanged {
-                reportFailure("History changed. Review the new removal count before applying this limit.")
+                reportFailure(Self.staleLimitMessage)
+            } catch is CancellationError {
+                // The store refuses the write when the session changed after the review.
+                reportFailure(Self.staleLimitMessage)
             } catch {
                 reportFailure("The new history limit could not be applied.")
             }

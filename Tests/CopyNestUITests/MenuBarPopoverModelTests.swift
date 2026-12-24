@@ -198,18 +198,82 @@ final class MenuBarPopoverModelTests: XCTestCase {
         XCTAssertEqual(itemCountLabel(42), "42 items")
     }
 
-    func testCaptureRequiresExplicitEnableBeforePauseAndResume() {
-        for paused in [true, false] {
-            let firstRun = MenuBarPopoverModel(paused: paused, captureEnabled: false)
-            XCTAssertEqual(firstRun.captureTitle, "Enable capture")
-            guard case .enableCapture = firstRun.captureAction else { return XCTFail("Missing consent action") }
-            let content = MenuBarPopoverContent(model: firstRun, onAction: { _ in XCTFail("Unexpected toggle") })
-            content.screenshotCaptureBinding.wrappedValue = true
+    /// `awaitingSetup` is the last initializer argument, so build every state here.
+    private func stateModel(
+        clips: [HistoryRow] = [], masked: Bool = false, paused: Bool = false, isLocked: Bool = false,
+        historyFull: Bool = false, reminder: SetupReminder? = nil, menuOnlyLock: Bool = false,
+        awaitingSetup: Bool = false
+    ) -> MenuBarPopoverModel {
+        MenuBarPopoverModel(recentClips: clips, isMaskedForRecording: masked, paused: paused,
+                            isLocked: isLocked, itemCount: 12, historyFull: historyFull,
+                            setupReminder: reminder, menuOnlyLock: menuOnlyLock, awaitingSetup: awaitingSetup)
+    }
 
-            let enabled = MenuBarPopoverModel(paused: paused, captureEnabled: true)
-            XCTAssertEqual(enabled.captureTitle, paused ? "Resume capture" : "Pause")
-            guard case .togglePause = enabled.captureAction else { return XCTFail("Missing pause action") }
+    func testQuickActionReadsPauseOrResume() {
+        XCTAssertEqual(stateModel().captureTitle, "Pause")
+        XCTAssertEqual(stateModel(paused: true).captureTitle, "Resume")
+    }
+
+    func testMaskNoteSaysHowToRevealOrWhyMaskingIsOn() {
+        for (masked, recording, note) in [
+            (true, false, "Use the eye to reveal one item."),
+            (true, true, "Applies to this recording."),
+            (false, false, "Records are visible on screen."),
+            (false, true, "Records are visible on screen."),
+        ] {
+            let model = MenuBarPopoverModel(isRecordingDetected: recording, maskRecords: masked)
+            XCTAssertEqual(model.maskNote, note, "masked \(masked), recording \(recording)")
         }
+        XCTAssertNil(MenuBarPopoverModel(isRecordingDetected: true).maskNote)
+    }
+
+    func testStatusReportsTheHighestRankedState() {
+        // Each model also sets every lower-ranked flag, so a wrong order shows the wrong label.
+        let ranked: [(String, MenuBarPopoverModel)] = [
+            ("Menu previews locked", stateModel(masked: true, paused: true, isLocked: true, historyFull: true,
+                                                menuOnlyLock: true, awaitingSetup: true)),
+            ("Locked", stateModel(masked: true, paused: true, isLocked: true, historyFull: true,
+                                  awaitingSetup: true)),
+            ("Setup not finished", stateModel(masked: true, paused: true, historyFull: true, awaitingSetup: true)),
+            ("History full", stateModel(masked: true, paused: true, historyFull: true)),
+            ("Masked", stateModel(masked: true, paused: true)),
+            ("Paused", stateModel(paused: true)),
+            ("12 items", stateModel())
+        ]
+        for (expected, model) in ranked { XCTAssertEqual(model.status, expected) }
+    }
+
+    func testWaitingForSetupOrPausedStillListsRecentRows() throws {
+        let revision = UUID()
+        let row = makeRow(revision: revision)
+        for (awaitingSetup, paused) in [(true, false), (false, true), (true, true)] {
+            var model = stateModel(clips: [row], paused: paused, awaitingSetup: awaitingSetup)
+            XCTAssertEqual(model.visibleRows.map(\.id), [row.id])
+            XCTAssertEqual(recentBlockState(for: model), .clips([row]))
+            XCTAssertEqual(model.captureTitle, paused ? "Resume" : "Pause")
+            XCTAssertNotNil(model.mediaSwitchAction(enabled: !model.screenshotCaptureEnabled))
+            XCTAssertTrue(model.selectClip(row.id, revision: revision, at: base))
+        }
+    }
+
+    func testSetupReminderHidesWhileLockedAndOnlyASkippedOneCanBeDismissed() {
+        let cases: [(reminder: SetupReminder?, shows: Bool, dismissable: Bool)] = [
+            (nil, false, false), (.unfinished, true, false), (.skipped, true, true)
+        ]
+        for item in cases {
+            let model = stateModel(reminder: item.reminder)
+            XCTAssertEqual(model.showsSetupReminder, item.shows)
+            XCTAssertEqual(model.canDismissSetup, item.dismissable)
+            let locked = stateModel(isLocked: true, reminder: item.reminder)
+            XCTAssertFalse(locked.showsSetupReminder)
+            XCTAssertFalse(locked.canDismissSetup)
+        }
+    }
+
+    func testLockExplanationDistinguishesTheMenuOnlyLock() {
+        XCTAssertEqual(stateModel(isLocked: true).lockExplanation, "Nothing is saved while locked.")
+        XCTAssertEqual(stateModel(isLocked: true, menuOnlyLock: true).lockExplanation,
+                       "Open History to authenticate and view saved items.")
     }
 
     // MARK: - ui-18: the popover Inbox slice
@@ -424,16 +488,16 @@ final class MenuBarPopoverModelTests: XCTestCase {
                 XCTAssertEqual(content.screenshotCaptureBinding.wrappedValue, images || folders)
                 let expected: String
                 switch (images, folders) {
-                case (true, true): expected = "Images and videos · Watched folders"
-                case (true, false): expected = "Images and videos"
-                case (false, true): expected = "Watched folders"
+                case (true, true): expected = "Images · Videos · Image folders"
+                case (true, false): expected = "Images · Videos"
+                case (false, true): expected = "Image folders"
                 case (false, false): expected = "Choose sources in Capture settings"
                 }
                 XCTAssertEqual(model.imageSettingsSummary, expected)
             }
         }
         let noFolders = MenuBarPopoverModel(screenshotAutoCaptureEnabled: true, watchedFolderCount: 0)
-        XCTAssertTrue(noFolders.imageSettingsSummary.contains("no folders"))
+        XCTAssertEqual(noFolders.imageSettingsSummary, "Choose sources in Capture settings")
     }
 
     func testLegacyMediaChoicesAreVisibleInTheMenu() {
@@ -445,7 +509,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
                                          watchFolderVideos: false, screenshotAutoCaptureEnabled: true,
                                          watchedFolderCount: 1)
         XCTAssertEqual(images.mediaCaptureLabel, "Capture media")
-        XCTAssertEqual(images.imageSettingsSummary, "Images · Watched folders (images only)")
+        XCTAssertEqual(images.imageSettingsSummary, "Images · Image folders")
         XCTAssertEqual(MenuBarPopoverModel().mediaCaptureLabel, "Capture media")
     }
 
@@ -553,7 +617,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
         let spec = MenuBarPopoverContent.lockControlSpec(
             for: MenuBarPopoverModel(recentClips: [], isLocked: false))
         XCTAssertEqual(spec.title, "Lock")
-        XCTAssertEqual(spec.systemImage, "lock.fill")
+        XCTAssertEqual(spec.systemImage, "lock")
         guard case .lockNow = spec.action else {
             return XCTFail("unlocked control must dispatch .lockNow")
         }
@@ -566,7 +630,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
         let spec = MenuBarPopoverContent.lockControlSpec(
             for: MenuBarPopoverModel(recentClips: [], isLocked: true))
         XCTAssertEqual(spec.title, "Unlock")
-        XCTAssertEqual(spec.systemImage, "lock.open.fill")
+        XCTAssertEqual(spec.systemImage, "lock.open")
         guard case .openHistory = spec.action else {
             return XCTFail("locked control must dispatch .openHistory, the real auth gate")
         }

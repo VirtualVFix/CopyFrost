@@ -22,7 +22,7 @@ public enum PaperNestCatalog {
 
     private static let suggestions: [SetupActivity] = [
         SetupActivity(choice: .init(id: "basic", name: "Basic", description: "The current CopyFrost experience. Sort by type and keep the familiar Transform menu.",
-                  symbol: "doc.on.clipboard", sample: "Review notes", matches: ["text"]),
+                  symbol: "list.clipboard", sample: "Review notes", matches: ["text"]),
                       filters: ["proxies","text","link","image","code","data","secret","personal","file","color","video","audio"],
                       transforms: ["terminal","color","trim","plain","quotes","pretty","minify","b64","unb64","url"]),
         SetupActivity(choice: .init(id: "code", name: "Code", description: "Group snippets, structured data and Terminal output. Clean up code before pasting.",
@@ -30,7 +30,7 @@ public enum PaperNestCatalog {
                       filters: ["code","json","data","terminal","trace","patch","link"],
                       transforms: ["pretty","minify","terminal","fence","ansi","url"]),
         SetupActivity(choice: .init(id: "ai", name: "AI & prompts", description: "Collect prompts, replies and code blocks using local rules. Nothing goes to an AI service.",
-                  symbol: "sparkles", sample: "Prompt: Write a short summary", matches: ["prompt","text"]),
+                  symbol: "sparkle", sample: "Prompt: Write a short summary", matches: ["prompt","text"]),
                       filters: ["prompt","response","fences","markdown","json","link"],
                       transforms: ["prompt","context","extract","cleanmd","pretty","plain"]),
         SetupActivity(choice: .init(id: "docs", name: "Documents", description: "Keep PDFs, office files and text documents close. Prepare readable excerpts and citations.",
@@ -50,7 +50,7 @@ public enum PaperNestCatalog {
                       filters: ["image","screenshot","color","svg","pdf","hex"],
                       transforms: ["color","cssToken","dimensions","imageMd","fileName"]),
         SetupActivity(choice: .init(id: "video", name: "Video", description: "Find footage, recordings and subtitle files. Save a frame or convert captions.",
-                  symbol: "film", sample: "Harbor cut.mp4", matches: ["video","proxies"]),
+                  symbol: "video", sample: "Harbor cut.mp4", matches: ["video","proxies"]),
                       filters: ["video","recordings","subtitles","timestamps","proxies","missing"],
                       transforms: ["frame","mediaInfo","timecode","srt","fileName"]),
         SetupActivity(choice: .init(id: "audio", name: "Audio", description: "Organize tracks, lossless audio, transcripts and cue times. Prepare notes from a recording.",
@@ -58,7 +58,7 @@ public enum PaperNestCatalog {
                       filters: ["audio","lossless","transcript","timestamps","proxies"],
                       transforms: ["duration","mediaInfo","untimed","cueList","fileName"]),
         SetupActivity(choice: .init(id: "media", name: "Media", description: "Video and audio in one filter. Check media details and find missing originals.",
-                  symbol: "play.rectangle", sample: "Harbor cut.mp4", matches: ["video","media","proxies"]),
+                  symbol: "play.fill", sample: "Harbor cut.mp4", matches: ["video","media","proxies"]),
                       filters: ["media","video","audio","subtitles","timestamps","proxies","missing"],
                       transforms: ["mediaInfo","duration","fileName","frame","untimed"])
     ]
@@ -67,7 +67,7 @@ public enum PaperNestCatalog {
         .init(id: "proxies", name: "Proxies", description: "Items that point to an original on disk",
                   symbol: "arrow.up.forward.square", sample: "Lake at dusk.png", matches: ["proxies"]),
         .init(id: "text", name: "Text", description: "Plain or formatted writing",
-                  symbol: "text.alignleft", sample: "Notes for tomorrow", matches: ["text"]),
+                  symbol: "textformat", sample: "Notes for tomorrow", matches: ["text"]),
         .init(id: "link", name: "Links", description: "URLs copied from other apps",
                   symbol: "link", sample: "https://example.org/notes", matches: ["link"]),
         .init(id: "image", name: "Images", description: "Images and screenshots",
@@ -85,7 +85,7 @@ public enum PaperNestCatalog {
         .init(id: "color", name: "Colors", description: "Color values and conversions",
                   symbol: "paintpalette", sample: "#0A84FF", matches: ["color"]),
         .init(id: "video", name: "Video", description: "Clips and recordings",
-                  symbol: "film", sample: "Harbor cut.mp4", matches: ["video"]),
+                  symbol: "video", sample: "Harbor cut.mp4", matches: ["video"]),
         .init(id: "audio", name: "Music", description: "Audio tracks and voice notes",
                   symbol: "music.note", sample: "Morning notes.m4a", matches: ["audio"]),
         .init(id: "pinned", name: "Pinned", description: "Records you pinned",
@@ -95,9 +95,9 @@ public enum PaperNestCatalog {
         .init(id: "missing", name: "Missing originals", description: "Original in the Bin, missing, changed or inaccessible",
                   symbol: "exclamationmark.triangle", sample: "Archive.zip", matches: ["missing"]),
         .init(id: "media", name: "Media", description: "All video and audio, including music",
-                  symbol: "play.rectangle", sample: "Harbor cut.mp4", matches: ["video","media","proxies"]),
+                  symbol: "play.fill", sample: "Harbor cut.mp4", matches: ["video","media","proxies"]),
         .init(id: "recordings", name: "Recordings", description: "Video files identified as screen recordings",
-                  symbol: "film", sample: "Screen Recording.mov", matches: ["recordings"]),
+                  symbol: "video", sample: "Screen Recording.mov", matches: ["recordings"]),
         .init(id: "lossless", name: "Lossless audio", description: "WAV, AIFF, FLAC or ALAC",
                   symbol: "music.note", sample: "Session.flac", matches: ["lossless"]),
         .init(id: "subtitles", name: "Captions", description: "SubRip or WebVTT subtitle text and files",
@@ -127,9 +127,9 @@ public enum PaperNestCatalog {
         .init(id: "markdown", name: "Markdown", description: "Markdown headings, lists, emphasis or code fences",
                   symbol: "text.alignleft", sample: "## Review notes", matches: ["markdown"]),
         .init(id: "prompt", name: "Prompts", description: "Marked prompts or text with a Prompt or Instructions heading",
-                  symbol: "sparkles", sample: "Prompt: Write a short summary", matches: ["prompt"]),
+                  symbol: "sparkle", sample: "Prompt: Write a short summary", matches: ["prompt"]),
         .init(id: "response", name: "AI replies", description: "Text from locally selected assistant apps, or marked as a reply",
-                  symbol: "sparkles", sample: "Here’s the revised paragraph.", matches: ["response"]),
+                  symbol: "sparkle", sample: "Here’s the revised paragraph.", matches: ["response"]),
         .init(id: "fences", name: "Code blocks", description: "Text containing fenced snippets",
                   symbol: "chevron.left.forwardslash.chevron.right", sample: "```swift\nlet x = 1\n```", matches: ["fences"]),
         .init(id: "terminal", name: "Terminal", description: "Text from a terminal app",
@@ -151,6 +151,57 @@ public enum PaperNestCatalog {
         .init(id: "hex", name: "Hex colors", description: "Three, six or eight digit hexadecimal colors",
                   symbol: "paintpalette", sample: "#007AFF", matches: ["hex"])
     ]
+
+    /// Setup explains a filter to someone who sees it for the first time. Settings keeps the exact rule.
+    private static let filterGuides = [
+        "proxies": "Files saved as links to their originals.",
+        "text": "Plain and formatted writing.",
+        "link": "Web addresses you can open again.",
+        "image": "Pictures and screenshots.",
+        "code": "Source code, such as Swift or Python.",
+        "data": "Structured data, such as JSON or tables.",
+        "secret": "Protected copies hidden until you reveal them.",
+        "personal": "Contact details and other personal information.",
+        "file": "Documents and other files copied in Finder.",
+        "color": "Color values copied from a design or text.",
+        "video": "Movie clips and screen recordings.",
+        "audio": "Songs, voice notes and other sound files.",
+        "pinned": "Items you pinned to keep close at hand.",
+        "recent": "Copies from the last 60 minutes.",
+        "missing": "Files you need to restore, locate or reconnect.",
+        "media": "Video and audio in one place.",
+        "recordings": "Videos identified as screen recordings.",
+        "lossless": "Audio in WAV, AIFF, FLAC or ALAC format.",
+        "subtitles": "Subtitle files and text in SRT or WebVTT.",
+        "transcript": "Speech divided by speaker or time.",
+        "timestamps": "Time markers in captions or notes.",
+        "screenshot": "Screen captures from a tool or watched folder.",
+        "documents": "PDFs, slides, spreadsheets and written work.",
+        "pdf": "PDF files and copied PDF content.",
+        "word": "Documents from Word, Pages and similar apps.",
+        "slides": "Slides from Keynote, PowerPoint or Impress.",
+        "sheets": "Spreadsheet files and rows of table data.",
+        "notes": "Writing from notes or chat apps.",
+        "quotes": "Quoted passages and block quotes.",
+        "todo": "Text with TODO or an unchecked task.",
+        "markdown": "Formatted text with Markdown markers.",
+        "prompt": "Prompts and text marked as instructions.",
+        "response": "Replies from assistant apps you select.",
+        "fences": "Code enclosed in Markdown fences.",
+        "terminal": "Commands and output copied from a terminal.",
+        "trace": "Error messages and stack traces.",
+        "patch": "Lines added or removed in a code change.",
+        "json": "JSON objects and lists.",
+        "tables": "Rows separated by commas or tabs.",
+        "yaml": "Settings written in YAML.",
+        "xml": "Structured text with XML tags.",
+        "svg": "Vector images and their SVG code.",
+        "hex": "Colors written as hexadecimal values."
+    ]
+
+    static func guide(for item: SetupChoice, in library: SetupLibrary) -> String {
+        library == .filters && !item.isCustom ? filterGuides[item.id] ?? item.description : item.description
+    }
 
     private static let actions: [SetupChoice] = [
         .init(id: "terminal", name: "Restore terminal layout", description: "Rebuild line breaks in pasted console output.",
@@ -237,7 +288,7 @@ public enum PaperNestCatalog {
             let id = key(for: action.id)
             guard !actions.contains(where: { $0.id == id }) else { return nil }
             return .init(id: id, name: action.displayTitle, description: "Your saved transform",
-                         symbol: "wand.and.stars", sample: "Run an example in Transforms")
+                         symbol: "wand.and.stars", sample: "Run an example in Transforms", isCustom: true)
         }
         let valid = Set(enabled.map(\.id))
         let choices = suggestions.map {

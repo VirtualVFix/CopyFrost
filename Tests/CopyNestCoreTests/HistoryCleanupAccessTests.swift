@@ -25,6 +25,21 @@ final class HistoryCleanupAccessTests: XCTestCase {
         }
     }
 
+    func testRequirementFollowsTheActionAndSettings() {
+        for onOpen in [false, true] {
+            for forSecrets in [false, true] {
+                var settings = AppSettings.default
+                settings.requireTouchIDOnOpen = onOpen
+                settings.requireTouchIDForCredentials = forSecrets
+                XCTAssertEqual(HistoryCleanupAccess.open.requiresAuthentication(settings), onOpen)
+                XCTAssertEqual(HistoryCleanupAccess.delete(includesProtected: false).requiresAuthentication(settings),
+                               onOpen)
+                XCTAssertEqual(HistoryCleanupAccess.delete(includesProtected: true).requiresAuthentication(settings),
+                               onOpen || forSecrets)
+            }
+        }
+    }
+
     func testProtectedRemovalRequiresFreshAuthEvenAfterOpen() async {
         var settings = AppSettings.default
         settings.requireTouchIDOnOpen = true

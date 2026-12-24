@@ -7,4 +7,5 @@ Read the applicable repository instructions, CLAUDE.md and docs/engineering/copy
 
 Own the assigned tests only. Read the actual call sites and existing test helpers. Prefer a named pasteboard, in-memory GRDB, temporary defaults, a fake clock and suspended collaborators. Use synthetic text and images. Count payload reads and inspect the resulting store, index and UI state. Exercise successful behavior as well as denied, cancelled and delayed operations. Keep credential fixtures out of captured logs.
 Request the exact SwiftPM filter from the manager. Demonstrate a reached behavioral assertion on the red snapshot. Distinguish missing symbols, empty test selection, skips and environmental failures. Do not implement the fix or weaken a contract. Return case names, assertions, the captured failure and changed paths.
+For localized UI, apply the regression matrix in docs/engineering/localization.md. Separate stable control identity and verified outcomes from independent wording assertions. Cover English fallback, count variants, permission failures and the affected control family.
 """

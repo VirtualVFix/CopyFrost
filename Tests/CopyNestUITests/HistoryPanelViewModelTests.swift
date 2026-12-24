@@ -351,6 +351,56 @@ final class HistoryPanelViewModelTests: XCTestCase {
 
     // MARK: - ui-03: inline actions + paste-on-select
 
+    func testHistoryFooterRequiresTheSameLiveSelectionAndAction() async throws {
+        var deletions: [UUID] = []
+        let (vm, store, _, crypto) = try makeViewModelWithStore(onDelete: { deletions.append($0) })
+        let id = try await insertTextItem("First", into: store, crypto: crypto)
+        let other = try await insertTextItem("Second", into: store, crypto: crypto)
+        vm.settings.previewPaneEnabled = true
+        await vm.reload()
+        vm.select(id)
+        let target = vm.actionTarget(for: try XCTUnwrap(vm.rows.first { $0.id == id }))
+        func allowed(_ action: HistoryFooterAction, editing: Bool = false, blocked: Bool = false) -> Bool {
+            action.permits(target, in: vm, editing: editing, blocked: blocked)
+        }
+        for action in [HistoryFooterAction.pin, .delete, .more] {
+            XCTAssertTrue(allowed(action))
+            XCTAssertFalse(allowed(action, editing: true))
+            XCTAssertFalse(allowed(action, blocked: true))
+            vm.select(other)
+            XCTAssertFalse(allowed(action))
+            vm.select(id)
+        }
+        vm.settings.previewPaneEnabled = false
+        XCTAssertFalse(allowed(.delete))
+        XCTAssertTrue(allowed(.pin))
+        XCTAssertTrue(allowed(.more))
+        vm.settings.previewPaneEnabled = true
+        vm.ask(.delete, rowID: id)
+        let stale = try XCTUnwrap(vm.pendingConfirmation)
+        XCTAssertTrue(deletions.isEmpty, "Asking does not remove the item")
+        try await store.setPinned(true, id: id)
+        await vm.reload()
+        XCTAssertEqual(vm.selectedID, id)
+        XCTAssertFalse(allowed(.delete), "An old confirmation cannot remove a changed item")
+        XCTAssertFalse(allowed(.pin))
+        XCTAssertFalse(allowed(.more))
+        XCTAssertNil(vm.pendingConfirmation)
+        vm.confirm(stale)
+        XCTAssertTrue(deletions.isEmpty)
+        vm.ask(.delete, rowID: id)
+        vm.confirm(try XCTUnwrap(vm.pendingConfirmation))
+        XCTAssertEqual(deletions, [id])
+        vm.isMaskedForRecording = true
+        XCTAssertFalse(HistoryFooterAction.pin.isVisible(in: vm))
+        XCTAssertFalse(HistoryFooterAction.delete.isVisible(in: vm))
+        vm.settings.historyRowButtons[.more] = false
+        XCTAssertFalse(HistoryFooterAction.more.isVisible(in: vm))
+        vm.settings.historyRowButtons[.more] = true
+        XCTAssertTrue(HistoryFooterAction.more.isVisible(in: vm))
+        XCTAssertFalse(allowed(.more))
+    }
+
     // 1. The Pin button reaches the app with the right row id, exactly once.
     func testTogglePinInvokesOnPinWithRowID() throws {
         var captured: [UUID] = []
@@ -1184,6 +1234,8 @@ final class HistoryPanelViewModelTests: XCTestCase {
         await vm.reload()
 
         vm.performMenuAction(.moveToSecure, rowID: id)
+        XCTAssertNil(forwarded, "the menu route asks before it moves")
+        vm.confirm(try XCTUnwrap(vm.pendingConfirmation))
 
         XCTAssertEqual(forwarded, id, "the menu route reaches the one moveToSecure intent with the row id")
     }

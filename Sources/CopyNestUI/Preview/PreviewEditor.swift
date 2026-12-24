@@ -24,55 +24,92 @@ enum EditorCommand: Equatable {
 struct PreviewEditor: View {
     @ObservedObject var controller: PreviewController
     let row: HistoryRow
+    /// In the Quick strip the editor has a fixed height, and the window grows around it.
+    var strip = false
     @Environment(\.contentTypography) private var typography
+    @Environment(\.paperNestPalette) private var palette
+    @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.colorScheme) private var scheme
     @State private var preview = false
+    @State private var focused = false
     @State private var formatting = DraftFormatting()
+
+    /// About a fifth of the screen, within the limits that keep a few lines in view and the cards on screen.
+    static func stripTextHeight(screen: CGFloat) -> CGFloat {
+        min(190, max(116, (screen * 0.19).rounded()))
+    }
+
+    private var textHeight: CGFloat? {
+        strip ? Self.stripTextHeight(screen: NSScreen.main?.frame.height ?? 0) : nil
+    }
+
+    private var inset: CGFloat { strip ? 12 : 13 }
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(alignment: .leading, spacing: 9) {
-                if let draft = controller.draft {
+            if let draft = controller.draft {
+                VStack(alignment: .leading, spacing: 6) {
                     toolbar
                     if let file = controller.document {
                         Label(file.fileName, systemImage: "doc.text")
                             .font(.caption).lineLimit(1).truncationMode(.middle)
                     }
+                }
+                .padding(.horizontal, inset).padding(.vertical, strip ? 6 : 9)
+                Divider()
+                // The text runs from edge to edge between the toolbar and the buttons.
+                Group {
                     if preview {
                         Self.draftPreview(draft.text, row: row, documentIsMarkdown: controller.document?.isMarkdown)
-                            .padding(10)
-                            .previewField(radius: 7)
+                            .padding(14)
                     } else {
                         DraftTextView(controller: controller, sensitive: row.isProtected, formatting: formatting,
-                                      font: typography.editorFont(isCode: usesCodeFont))
+                                      font: typography.editorFont(isCode: usesCodeFont),
+                                      focusChanged: { focused = $0 })
                             .accessibilityHidden(row.isProtected)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                            .previewField(radius: 7)
                     }
-                } else if controller.issue == nil {
-                    ProgressView("Opening editor…").frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    Spacer()
                 }
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .frame(height: textHeight)
+                // The field is sunk below the window in Dark.
+                .background(!preview && scheme == .dark ? Color.black.opacity(0.24) : palette.subtle)
+                .overlay {
+                    if focused && !preview {
+                        Rectangle().strokeBorder(palette.selection, lineWidth: 2).allowsHitTesting(false)
+                    }
+                }
+                // Removing the field for Preview does not report that it lost focus.
+                .onChange(of: preview) { focused = false }
+            } else if controller.issue == nil {
+                ProgressView("Opening editor…").frame(maxWidth: .infinity, maxHeight: .infinity)
+                    .frame(height: textHeight)
+            } else if !strip {
+                Spacer()
+            }
+            Group {
                 if let problem = controller.issue ?? controller.validation {
-                    Text(problem).font(.system(size: 11)).foregroundStyle(.red)
+                    Text(problem).foregroundStyle(.red)
                 } else if controller.draft != nil {
-                    Text(hint).font(.system(size: 11)).foregroundStyle(.secondary)
+                    Text(hint).foregroundStyle(palette.dim)
                 }
             }
-            .padding(.horizontal, 13).padding(.vertical, 9)
+            .font(.system(size: 11))
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, inset).padding(.vertical, 6)
             Divider()
-            HStack(spacing: 7) {
-                Spacer(minLength: 0)
-                if controller.isSaving { ProgressView().controlSize(.small) }
+            HStack(spacing: strip ? 8 : 7) {
                 Button("Cancel") { controller.requestClose() }
                     .buttonStyle(ReviewButtonStyle(width: 72)).disabled(controller.isSaving)
                     .accessibilityIdentifier("preview.editor.cancel")
+                Spacer(minLength: 0)
+                if controller.isSaving { ProgressView().controlSize(.small) }
                 Button(controller.document == nil ? "Save changes" : "Save file…") { controller.save() }
                     .buttonStyle(ReviewButtonStyle(primary: true, width: 106))
                     .disabled(!controller.canSave)
                     .accessibilityIdentifier("preview.editor.save")
             }
-            .padding(.horizontal, 13).padding(.vertical, 11)
+            .padding(.horizontal, inset).padding(.vertical, strip ? 9 : 11)
         }
     }
 
@@ -95,12 +132,23 @@ struct PreviewEditor: View {
         !row.isProtected && (documentIsMarkdown ?? [.text, .personalInfo].contains(row.primaryType))
     }
 
-    private func tool(_ symbol: String, _ label: String, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Image(systemName: symbol) }
-            .buttonStyle(ReviewIconStyle(size: 23))
-            .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 5))
-            .overlay { RoundedRectangle(cornerRadius: 5).strokeBorder(.secondary.opacity(0.2)).allowsHitTesting(false) }
-            .help(label).accessibilityLabel(label)
+    /// Formatting tools sit on a fill. Undo and redo are bare.
+    private func tool(_ symbol: String, _ label: String, filled: Bool = true,
+                      action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 5)
+        return Button(action: action) {
+            if symbol == "H" {
+                Text(verbatim: symbol)
+            } else {
+                Image(systemName: symbol)
+            }
+        }
+        .buttonStyle(ReviewIconStyle(size: 23))
+        .background(filled ? palette.subtle : .clear, in: shape)
+        .overlay {
+            if filled && contrast == .increased { shape.strokeBorder(palette.edge).allowsHitTesting(false) }
+        }
+        .help(label).accessibilityLabel(label)
     }
 
     private var toolbar: some View {
@@ -125,19 +173,20 @@ struct PreviewEditor: View {
     private var commands: some View {
         HStack(spacing: 7) {
             HStack(spacing: 2) {
-                tool("arrow.uturn.backward", "Undo", action: controller.undo)
+                tool("arrow.uturn.backward", "Undo", filled: false, action: controller.undo)
                     .disabled(!controller.canUndo).accessibilityIdentifier("preview.editor.undo")
-                tool("arrow.uturn.forward", "Redo", action: controller.redo)
+                tool("arrow.uturn.forward", "Redo", filled: false, action: controller.redo)
                     .disabled(!controller.canRedo).accessibilityIdentifier("preview.editor.redo")
             }
             if Self.allowsMarkdown(row, documentIsMarkdown: controller.document?.isMarkdown) {
+                Divider().frame(height: 18)
                 HStack(spacing: 3) {
                     tool("bold", "Bold") { formatting.wrap("**", "**") }
                         .accessibilityIdentifier("preview.editor.bold")
                     tool("italic", "Italic") { formatting.wrap("*", "*") }
-                    tool("textformat.size.larger", "Heading") { formatting.wrap("## ", "") }
-                    tool("list.bullet", "List") { formatting.wrap("- ", "") }
                     tool("chevron.left.forwardslash.chevron.right", "Inline code") { formatting.wrap("`", "`") }
+                    tool("H", "Heading") { formatting.wrap("## ", "") }
+                    tool("list.bullet", "List") { formatting.wrap("- ", "") }
                 }
                 .disabled(preview || controller.isSaving)
             } else if !row.isProtected {
@@ -180,6 +229,13 @@ private struct DraftTextView: NSViewRepresentable {
     let sensitive: Bool
     let formatting: DraftFormatting
     let font: NSFont
+    let focusChanged: @MainActor (Bool) -> Void
+
+    /// The design's ink. AppKit's own text colour is pure black or white.
+    private static func ink(_ scheme: ColorScheme) -> NSColor {
+        scheme == .dark ? NSColor(white: 1, alpha: 0.92)
+            : NSColor(srgbRed: 32 / 255, green: 33 / 255, blue: 39 / 255, alpha: 1)
+    }
 
     func makeNSView(context: Context) -> NSScrollView {
         let scroll = NSScrollView()
@@ -213,7 +269,8 @@ private struct DraftTextView: NSViewRepresentable {
         view.autoresizingMask = [.width]
         view.textContainer?.widthTracksTextView = true
         view.textContainer?.containerSize = NSSize(width: scroll.contentSize.width, height: CGFloat.greatestFiniteMagnitude)
-        view.textContainerInset = NSSize(width: 5, height: 9)
+        // With the line fragment padding this is 14 points from each side.
+        view.textContainerInset = NSSize(width: 9, height: 14)
         let paragraph = NSMutableParagraphStyle()
         paragraph.lineSpacing = 4
         paragraph.tabStops = []
@@ -224,6 +281,7 @@ private struct DraftTextView: NSViewRepresentable {
         view.setAccessibilityLabel(controller.document == nil ? "Edit stored text" : "Edit file contents")
         if sensitive { view.setAccessibilityElement(false) }
         view.controller = controller
+        view.focusChanged = focusChanged
         scroll.documentView = view
         return scroll
     }
@@ -234,15 +292,22 @@ private struct DraftTextView: NSViewRepresentable {
         guard !view.hasMarkedText() else { return }
         if view.font != font { view.font = font }
         let value = controller.draft?.text ?? ""
-        guard !view.string.utf8.elementsEqual(value.utf8) else { return }
-        let cursor = min(view.selectedRange().location, value.utf16.count)
-        view.string = value
-        view.setSelectedRange(NSRange(location: cursor, length: 0))
+        if !view.string.utf8.elementsEqual(value.utf8) {
+            let cursor = min(view.selectedRange().location, value.utf16.count)
+            view.string = value
+            view.setSelectedRange(NSRange(location: cursor, length: 0))
+        }
+        let ink = Self.ink(context.environment.colorScheme)
+        if view.textColor != ink {
+            view.textColor = ink
+            view.insertionPointColor = ink
+        }
     }
 
     static func dismantleNSView(_ scroll: NSScrollView, coordinator: ()) {
         guard let view = scroll.documentView as? DraftField else { return }
         view.controller = nil
+        view.focusChanged = nil
         view.string = ""
         scroll.documentView = nil
     }
@@ -252,6 +317,25 @@ private final class DraftField: NSTextView {
     weak var controller: PreviewController?
     var sensitive = false
     var focusOnAttachment = false
+    var focusChanged: (@MainActor (Bool) -> Void)?
+
+    // Deferred: focus can move while SwiftUI is still updating the view.
+    private func report(_ focused: Bool) {
+        let changed = focusChanged
+        Task { @MainActor in changed?(focused) }
+    }
+
+    override func becomeFirstResponder() -> Bool {
+        let accepted = super.becomeFirstResponder()
+        if accepted { report(true) }
+        return accepted
+    }
+
+    override func resignFirstResponder() -> Bool {
+        let accepted = super.resignFirstResponder()
+        if accepted { report(false) }
+        return accepted
+    }
 
     override func viewDidMoveToWindow() {
         super.viewDidMoveToWindow()

@@ -8,19 +8,19 @@ Use synthetic data until the [signed sandbox, key migration and device checks](d
 >
 ## First use
 
-1. Open the CopyFrost menu bar item and choose **Enable capture**. Only subsequent copies are eligible. On an upgrade, enable capture once if you have never made this choice.
+1. Finish setup or choose **Skip setup**. On a new install CopyFrost saves nothing before that. Then it starts by itself, and only later copies are eligible. If you close the guide, choose **Continue setup** in the menu bar item. An older install that had saving off, or never chose, starts **Paused**. Choose **Resume** in the menu bar item to save new copies.
 2. Press **⌥⌘V** and type to search. Select a row with the arrow keys. Use **⌘P** to pin, **⌘F** to return to search and **⌘1–9** to paste a numbered record. Filtering keeps the original numbers. With the side preview off, press **Space** to peek.
 3. Press **Return** to restore an item, or **⌥Return** for plain text when available. Automatic paste requires Accessibility, a valid target and an unchanged clipboard. If permission is missing, use **⌘V** in the intended app after the item is copied.
-4. Choose **Pause** to stop new copies or **Lock** to hide history and stop capture. **⌃⌥⌘L** locks immediately. Explicit lock survives relaunch and requires macOS authentication. Cancelling leaves the lock in place.
+4. Choose **Pause** to stop new copies or **Lock** to hide history and save nothing until you unlock. The two are independent, so unlocking does not end a pause. Copies made while paused or locked are never added later. **⌃⌥⌘L** locks immediately. Explicit lock survives relaunch and requires macOS authentication. Cancelling leaves the lock in place.
 
 ## History and Settings
 
-- **General → Menu bar symbol** offers Fox, Paws and Clipboard. Fox is the default. The same choice is available in **Setup → Layout**. Preview any of the eleven actions with sample feedback. Replaying a preview leaves capture and History alone.
+- **General → Menu bar icon set** offers Fox, Paws and Clipboard. Fox is the default. The same choice is available in **Setup → Layout**. Preview any of the eleven actions with sample feedback. Replaying a preview leaves capture and History alone.
 - **View → Icon appearance** lets Ice Fold follow the app or stay light or dark. Finder uses the packaged light icon. Paper Fox is a decorative layer inside the app. It does not change your desktop picture.
 - Drag a whole record to reorder it. Resize History from any edge, or drag the preview divider. **View** controls density, thumbnails, click behavior and the one-to-four-row Quick strip. **Keyboard** lets you rebind shortcuts.
-- **Capture** starts with a limit of 15 unpinned items. The slider covers 10–256 and the field accepts 5–5,000. Large files use references by default from 10 MB. Find them under **Proxies** and use **Go to Folder** to select the original in Finder. Missing originals stay in History by default.
+- **Capture** starts with a limit of 25 unpinned items. The slider covers 10–512 and the field accepts 5–5,000. Large files use references by default from 10 MB. Find them under **Proxies** and use **Go to Folder** to select the original in Finder. Missing originals stay in History by default.
 - Preview media and PDF pages or edit supported text. Markdown offers Raw and Preview. Use **⌘Z** or **Control-Z** to undo. **Transforms** lets you test a sample, review the result and confirm replacement separately.
-- **General**, **View**, **Capture**, **Security**, **Transforms**, **Keyboard**, **Permissions** and **Logs** are the eight standard panes. Screenshot folder access and on-device OCR are optional. **Clear unpinned history** in Security confirms the count and preserves pins and the system clipboard.
+- **General**, **View**, **Capture**, **Security**, **Transforms**, **Keyboard**, **Permissions** and **Logs** are the eight standard panes. Images and videos have separate clipboard switches and folder lists. Folder access and on-device OCR are optional. **Clear unpinned history** in Security confirms the count and preserves pins and the system clipboard.
 
 ## Privacy and limitations
 

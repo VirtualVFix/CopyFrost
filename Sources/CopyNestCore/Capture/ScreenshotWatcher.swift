@@ -68,33 +68,53 @@ public actor ScreenshotWatcher {
         self.onNotice = onNotice
         self.onResolveNotice = onResolveNotice
         self.appLog = appLog
-        let baseline = Self.listMedia(at: directURL, includeVideos: settings.allowsWatchedVideos) ?? [:]
+        let media = Self.media(for: folder, securityScoped: false, settings: settings)
+        let baseline = Self.listMedia(at: directURL, media: media) ?? [:]
         let state = FolderState(folder: folder, url: directURL, securityScoped: false, lastSeen: baseline, stream: nil)
         self.folderStates = [folder.id: state]
     }
 
     public func updateSettings(_ settings: AppSettings) async {
-        let wasEnabled = self.settings.screenshotAutoCaptureEnabled
-        let videoChanged = self.settings.allowsWatchedVideos != settings.allowsWatchedVideos
+        let wasEnabled = self.settings.watchesAnyFolders
+        let before = folderStates.mapValues { media(for: $0) }
         self.settings = settings
-        // An existing grant can gain video access without restarting its stream.
-        if videoChanged, settings.screenshotAutoCaptureEnabled, !isPaused {
-            for (id, state) in folderStates where !state.securityScoped || settings.watchedFolders.contains(state.folder) {
+        // A folder that gains or loses a kind keeps its stream and takes a new baseline, so
+        // files of the new kind that were already there are never imported.
+        if settings.watchesAnyFolders, !isPaused {
+            for (id, state) in folderStates {
+                let now = media(for: state)
+                guard now != before[id], !now.isEmpty else { continue }
                 folderStates[id]?.invalidatePending()
                 _ = refresh(id)
             }
         }
-        if !wasEnabled, settings.screenshotAutoCaptureEnabled {
+        if !wasEnabled, settings.watchesAnyFolders {
             await start()
-        } else if wasEnabled, !settings.screenshotAutoCaptureEnabled {
+        } else if wasEnabled, !settings.watchesAnyFolders {
             stop()
         } else if isStarted {
             await reconcileFolders()
         }
     }
 
+    /// The kinds to take from a folder. A folder handed in directly for a test has no list
+    /// entry: it delivers images, plus videos while the video switch is on. Videos are not even
+    /// listed while the menu switch is off; the coordinator skips images in that state.
+    private static func media(
+        for folder: WatchedFolder, securityScoped: Bool, settings: AppSettings
+    ) -> Set<WatchedMedia> {
+        var kinds = settings.watchedMedia(in: folder.id)
+        if !securityScoped, settings.watchedFolder(id: folder.id) == nil { kinds = [.images, .videos] }
+        if !settings.allowsWatchedVideos { kinds.remove(.videos) }
+        return kinds
+    }
+
+    private func media(for state: FolderState) -> Set<WatchedMedia> {
+        Self.media(for: state.folder, securityScoped: state.securityScoped, settings: settings)
+    }
+
     public func start() async {
-        guard !isStarted, settings.screenshotAutoCaptureEnabled else { return }
+        guard !isStarted, settings.watchesAnyFolders else { return }
         isStarted = true
         await reconcileFolders()
     }
@@ -124,7 +144,7 @@ public actor ScreenshotWatcher {
     private func refresh(_ id: UUID) -> [String: FileStamp]? {
         guard var state = folderStates[id] else { return nil }
         guard let directory = state.directory, FileIdentity.directory(at: state.url) == directory,
-              let listing = Self.listMedia(at: state.url, includeVideos: settings.allowsWatchedVideos) else {
+              let listing = Self.listMedia(at: state.url, media: media(for: state)) else {
             state.invalidatePending()
             folderStates[id] = state
             postAccessLost(state.folder, reason: "listing-failed")
@@ -142,11 +162,12 @@ public actor ScreenshotWatcher {
     }
 
     private func reconcileFolders() async {
-        let desired = Set(settings.watchedFolders.map(\.id))
+        let folders = settings.activeWatchedFolders
+        let desired = Set(folders.map(\.id))
 
         for id in Array(folderStates.keys) {
             guard let current = folderStates[id],
-                  !settings.watchedFolders.contains(current.folder) || notifiedFolders.contains(id) else { continue }
+                  !folders.contains(current.folder) || notifiedFolders.contains(id) else { continue }
             if let state = folderStates.removeValue(forKey: id) {
                 release(state)
             }
@@ -160,7 +181,7 @@ public actor ScreenshotWatcher {
             resolveAccessLost(id)
         }
 
-        for folder in settings.watchedFolders {
+        for folder in folders {
             if folderStates[folder.id] != nil { continue }
             await startWatching(folder)
         }
@@ -190,7 +211,8 @@ public actor ScreenshotWatcher {
         // (wrongly) re-post an access-lost notice the user just cleared. Listing is also exactly
         // what the relay needs, and matches FolderAccess.isAccessible so grant-verify and the
         // watcher never disagree about the same bookmark.
-        guard let baseline = Self.listMedia(at: url, includeVideos: settings.allowsWatchedVideos),
+        let media = Self.media(for: folder, securityScoped: true, settings: settings)
+        guard let baseline = Self.listMedia(at: url, media: media),
               FileIdentity.directory(at: url) != nil else {
             url.stopAccessingSecurityScopedResource()
             postAccessLost(folder, reason: "not-listable")
@@ -444,13 +466,13 @@ public actor ScreenshotWatcher {
         return monotonicChangeCount
     }
 
-    private static func listMedia(at url: URL, includeVideos: Bool) -> [String: FileStamp]? {
+    private static func listMedia(at url: URL, media: Set<WatchedMedia>) -> [String: FileStamp]? {
         guard let entries = try? FileManager.default.contentsOfDirectory(atPath: url.path) else { return nil }
         var result: [String: FileStamp] = [:]
         for name in entries where !name.hasPrefix(".") {
             let ext = (name as NSString).pathExtension.lowercased()
-            let image = imageExtensions.contains(ext)
-            guard image || (includeVideos && videoExtensions.contains(ext)) else { continue }
+            let image = media.contains(.images) && imageExtensions.contains(ext)
+            guard image || (media.contains(.videos) && videoExtensions.contains(ext)) else { continue }
             let file = url.appendingPathComponent(name, isDirectory: false)
             guard image || PasteboardUTI.fileType(for: file) == .video else { continue }
             result[file.path] = FileStamp.read(file.path)

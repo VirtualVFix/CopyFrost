@@ -11,12 +11,16 @@ struct ClipTimeLabel: Equatable {
     let text: String
     let color: Color
 
-    static func duration(_ seconds: TimeInterval) -> String {
+    /// `compact` is the visible age. Deadlines and accessibility labels keep whole words.
+    static func duration(_ seconds: TimeInterval, compact: Bool = false) -> String {
         guard seconds.isFinite, seconds > 0 else { return "0 sec" }
         let whole = max(1, Int(min(seconds, Date.distantFuture.timeIntervalSince1970)))
         if whole < 60 { return "\(whole) sec" }
         if whole < 3600 { return "\(whole / 60) min" }
-        if whole < 86400 { return whole < 7200 ? "1 hour" : "\(whole / 3600) hours" }
+        if whole < 86400 {
+            if compact { return "\(whole / 3600) hr" }
+            return whole < 7200 ? "1 hour" : "\(whole / 3600) hours"
+        }
         return whole < 172800 ? "1 day" : "\(whole / 86400) days"
     }
 
@@ -57,7 +61,9 @@ struct RelativeAgeText: View {
     var body: some View {
         TimelineView(AgeTimelineSchedule(capturedAt: capturedAt)) { context in
             let age = context.date.timeIntervalSince(capturedAt)
-            Text(age < 1 ? "now" : ClipTimeLabel.duration(age) + (short ? "" : " ago"))
+            let suffix = short ? "" : " ago"
+            Text(age < 1 ? "now" : ClipTimeLabel.duration(age, compact: true) + suffix)
+                .accessibilityLabel(age < 1 ? "now" : ClipTimeLabel.duration(age) + suffix)
         }
     }
 }
@@ -65,14 +71,20 @@ struct RelativeAgeText: View {
 struct DeadlineText: View {
     @Environment(\.colorScheme) private var scheme
     let expiresAt: Date
+    /// The ink while the deadline is not urgent.
+    var neutral = Color.secondary
 
     private func ink(for color: Color) -> Color {
-        guard scheme == .light else { return color == .gray ? .secondary : color }
+        guard scheme == .light else {
+            // The system yellow is too pure on the dark window.
+            if color == .yellow { return ClipActionButton.amber(scheme) }
+            return color == .gray ? neutral : color
+        }
         // Light-mode urgency colors need darker shades on a pale selection background.
         if color == .yellow { return Color(red: 0.51, green: 0.36, blue: 0.0) }
         if color == .orange { return Color(red: 0.67, green: 0.26, blue: 0.02) }
         if color == .red { return Color(red: 0.75, green: 0.09, blue: 0.12) }
-        return .secondary
+        return neutral
     }
 
     var body: some View {

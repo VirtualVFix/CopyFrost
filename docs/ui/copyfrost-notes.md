@@ -2,6 +2,10 @@
 
 [Interactive design](activities.html) · [Design changes](design-compare.html#diff/dark/frost/cf-history) · [Design vs. native app](compare.html#compare/dark-cf-history) · [Verification](../engineering/copyfrost-verification.md)
 
+## Current review
+
+[Settings and History corrections](copyfrost-corrections.md) includes the row controls, photo peek, measured media details, available actions and Settings destinations.
+
 ## Product and artwork
 
 CopyFrost uses the Ice Fold app icon. **View → Icon appearance** offers Match app, Light and Dark. Match app follows the app’s appearance, including a System choice in setup. The light icon is the packaged Finder image. A running app requests the chosen icon from AppKit. A Dock or Finder refresh depends on macOS and its caches.
@@ -38,6 +42,6 @@ Review, its sample and Enlarge use the same effective choices as Finish. Changes
 
 - Start with **Paper Nest** to see the preceding design next to CopyFrost. **Swift** and **Earlier** retain the original review routes. A new view without an earlier counterpart appears on its own.
 - Choose Dark, Light or System. The System control lets you simulate either desktop appearance without changing macOS. Fixed Dark keeps the original dark palette. System on a dark desktop uses the alternate dark palette. The two light modes use the same colors.
-- In the [desktop comparison](compare.html), choose a section to see the corresponding position in long windows. General now uses four overlapping captures. **Design only** indicates a missing native counterpart. Such entries do not count as desktop coverage.
+- In the [desktop comparison](compare.html), choose a section to see the corresponding position in long windows. General has four native panes, and the same selector opens the matching pane on both sides. **Design only** indicates a missing native counterpart. Such entries do not count as desktop coverage.
 - [Rebuild the pages or verify them locally](frost/README.md). The display copies retain the screenshot dimensions and link to their matching states.
 - The [earlier proposal](activities-2026-12-23.html), [earlier design comparison](design-compare-2026-12-23.html) and [earlier desktop evidence](compare-2026-12-23.html) retain the names and artwork of the builds shown. Their navigation links may lead to the current review.

@@ -7,8 +7,9 @@ import CopyNestCore
 
 @MainActor
 public enum MenuIconRenderer {
-    public static func duration(for activity: MenuBarController.Activity) -> TimeInterval {
-        activity == .capture || activity == .copy ? 0.35 : 0.52
+    public static func duration(for activity: MenuBarController.Activity, preset: MenuIconPreset) -> TimeInterval {
+        if MenuIconFrame.isBow(preset, activity) { return 0.56 }
+        return activity == .capture || activity == .copy ? 0.35 : 0.52
     }
 
     /// The caller resolves priority and ends a pulse by passing nil. Phase 1 holds the example.
@@ -52,6 +53,10 @@ struct MenuIconFrame {
     let opacity: CGFloat
     let capturing: Bool
 
+    static func isBow(_ preset: MenuIconPreset, _ activity: MenuBarController.Activity) -> Bool {
+        preset == .fox && activity == .capture
+    }
+
     init(preset: MenuIconPreset, state: MenuBarIconState, activity: MenuBarController.Activity?,
          phase: Double, reduceMotion: Bool) {
         self.preset = preset
@@ -77,7 +82,8 @@ struct MenuIconFrame {
         let placement: (x: CGFloat, y: CGFloat, diameter: CGFloat)
         switch preset {
         case .fox: placement = (0.82, 0.83, 0.52)
-        case .paws: placement = (0.50, 0.67, 0.28)
+        // The resting mark keeps its earlier size. The smaller action badge leaves a rim of the pad.
+        case .paws: placement = activity == nil ? (0.50, 0.67, 0.28) : (0.50, 0.675, 0.25)
         case .clipboard where capturing: placement = (0.80, 0.18, 0.42)
         case .clipboard:
             let top = activity == nil && state.symbol.badge?.corner == .topTrailing
@@ -92,6 +98,12 @@ struct MenuIconFrame {
     private static func motion(_ preset: MenuIconPreset, _ activity: MenuBarController.Activity?,
                                _ t: CGFloat) -> CGAffineTransform {
         guard let activity, t < 1 else { return .identity }
+        if isBow(preset, activity) {
+            // Turn about the nape so the muzzle reaches down while the neck stays planted.
+            return CGAffineTransform(translationX: 7.92, y: 16.8)
+                .rotated(by: bowAngle(t) * .pi / 180)
+                .translatedBy(x: -7.92, y: -16.8)
+        }
         let x: CGFloat = preset == .fox ? 9.6 : 12
         let y: CGFloat = preset == .fox ? 17.28 : 12
         let peak = t < 0.4 ? ease(t / 0.4) : 1 - ease((t - 0.4) / 0.6)
@@ -99,7 +111,7 @@ struct MenuIconFrame {
         var degrees: CGFloat = 0
         var shift: CGFloat = 0
         switch (preset, activity) {
-        case (.fox, .capture), (.fox, .copy), (.fox, .resume):
+        case (.fox, .copy), (.fox, .resume):
             let down = t < 0.28 ? ease(t / 0.28) : 1 - ease((t - 0.28) / 0.36)
             let up = t < 0.64 ? ease((t - 0.28) / 0.36) : 1 - ease((t - 0.64) / 0.36)
             degrees = 9 * down - 5 * up
@@ -116,6 +128,15 @@ struct MenuIconFrame {
         return CGAffineTransform(translationX: x, y: y + 24 * shift)
             .rotated(by: degrees * .pi / 180).scaledBy(x: scale, y: scale)
             .translatedBy(x: -x, y: -y)
+    }
+
+    private static func bowAngle(_ t: CGFloat) -> CGFloat {
+        let poses: [(time: CGFloat, degrees: CGFloat)] = [
+            (0, 0), (0.13, -4), (0.44, 31), (0.54, 29), (0.86, -2), (1, 0)
+        ]
+        let next = poses.firstIndex { $0.time > 0 && $0.time >= t } ?? poses.count - 1
+        let from = poses[next - 1], to = poses[next]
+        return from.degrees + (to.degrees - from.degrees) * ease((t - from.time) / (to.time - from.time))
     }
 
     // CSS ease, cubic-bezier(.25, .1, .25, 1), applied between successive keyframes.

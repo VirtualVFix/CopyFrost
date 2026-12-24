@@ -1,0 +1,58 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: GPL-3.0-or-later -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>CopyFrost · Design studio</title>
+<link rel="icon" href="copyfrost/ice-fold-dark.png">
+<link rel="stylesheet" href="studio/studio.css">
+<script defer src="studio/snapshot.js"></script>
+<script defer src="studio/spec.js"></script>
+<script defer src="studio/studio.js"></script>
+</head>
+<body>
+<header>
+ <button id="browse" title="Toggle screen list" aria-label="Toggle screen list" aria-expanded="true"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M8 3v14"/></svg></button>
+ <img src="copyfrost/ice-fold-dark.png" width="32" height="32" alt="">
+ <b>CopyFrost</b><span>Design studio</span>
+ <div class="grow"></div>
+ <div class="switch"><button id="try" aria-pressed="true">▶　Try</button><button id="inspect" aria-pressed="false">⌖　Inspect</button></div>
+ <div class="grow"></div>
+ <select aria-label="Appearance" id="theme"><option value="dark">Dark</option><option value="light">Light</option><option value="system">System</option></select>
+ <button id="reset" title="Restore this example">↺　Reset</button>
+ <button id="details" aria-label="Toggle inspector" title="Toggle inspector" aria-expanded="true"><svg viewBox="0 0 20 20"><rect x="2" y="3" width="16" height="14" rx="3"/><path d="M12 3v14"/></svg></button>
+</header>
+<main>
+ <aside id="left">
+  <div class="search"><input id="find" type="search" placeholder="Find a screen…" aria-label="Find a screen"></div>
+  <nav aria-label="Screens" id="screens"></nav>
+  <footer><span id="count"></span><a href="gallery.html#home" target="_blank" rel="noopener">Gallery ↗</a></footer>
+ </aside>
+ <section id="canvas">
+  <div class="tools"><strong id="name">Preparing samples…</strong><div class="grow"></div>
+   <details id="build-options">
+    <summary><b id="profile-label">Debug</b> ▾</summary>
+    <div class="build-sheet">
+     <strong>Build preview</strong>
+     <p>Choose which features to include in this simulated build.</p>
+     <div class="switch" aria-label="Build configuration"><button data-profile="debug">Debug</button><button data-profile="release">Release</button></div>
+     <div id="flags"></div>
+     <small id="build-note"></small>
+     <p>Applying a build resets this example and discards unsaved drafts.</p>
+     <div class="build-foot"><button id="build-cancel">Cancel</button><button id="build-apply">Apply preview</button></div>
+    </div>
+   </details>
+   <select id="icon" aria-label="App icon"><option value="ice-fold">Ice Fold</option><option value="prism-fox">Prism Fox</option><option value="polar-cut">Polar Cut</option><option value="snow-note">Snow Note</option></select>
+   <select id="wall" aria-label="Desktop background"><option value="folded-tail">Paper Fox</option><option value="drift">Snowdrift</option><option value="ice-bloom">Frost Bloom</option></select>
+   <select id="zoom" aria-label="Canvas zoom"><option value="0">Fit</option><option>75%</option><option>100%</option><option>125%</option><option>150%</option></select>
+  </div>
+  <div id="viewport"><div id="frame"><iframe title="Interactive macOS prototype" allow="clipboard-read 'none'; clipboard-write 'none'"></iframe></div></div>
+  <footer><span id="hint" role="status">Sample data only</span><span id="scale"></span></footer>
+ </section>
+ <aside id="right">
+  <div class="tabs"><button>Specification</button><button>Workflow</button><button>Tree</button><button>Notes</button></div>
+  <section id="panel" aria-label="Inspector"></section>
+ </aside>
+</main>
+</body></html>

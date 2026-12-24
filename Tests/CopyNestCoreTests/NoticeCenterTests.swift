@@ -31,6 +31,15 @@ final class NoticeCenterTests: XCTestCase {
         return (center, box)
     }
 
+    /// Turns both folder switches on with these folders in both lists, as notices about them assume.
+    private func watch(_ folders: [UUID], in box: SettingsBox) {
+        let list = folders.map { WatchedFolder(id: $0, displayName: "Sample", bookmarkData: Data([1])) }
+        box.settings.watchedFolders = list
+        box.settings.watchedVideoFolders = list
+        box.settings.screenshotAutoCaptureEnabled = true
+        box.settings.watchFolderVideos = true
+    }
+
     private func isListed(_ center: NoticeCenter, _ notice: UserNotice) -> Bool {
         center.listed.contains { $0.id == notice.id }
     }
@@ -353,12 +362,14 @@ final class NoticeCenterTests: XCTestCase {
     // .action(.disableFolderWatching) per removed folder notice and flips the setting off.
     func testDisableFolderWatchingEmitsActionEvents() {
         let (center, box) = makeCenter()
-        box.settings.screenshotAutoCaptureEnabled = true
+        let ids = [UUID(), UUID()]
+        watch(ids, in: box)
         let spy = LogSpy()
         center.onLog = { spy.record($0) }
-        center.post(.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "A"))
-        center.post(.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "B"))
-        center.disableFolderWatching()
+        let first = UserNotice.watchedFolderAccessLost(folderID: ids[0], folderDisplayName: "A")
+        center.post(first)
+        center.post(.watchedFolderAccessLost(folderID: ids[1], folderDisplayName: "B"))
+        center.disableFolderWatching(for: first)
 
         let actionEvents = spy.transitions.filter { $0 == .action(.disableFolderWatching) }
         XCTAssertEqual(actionEvents.count, 2, "one .action per removed folder notice")
@@ -504,10 +515,11 @@ final class NoticeCenterTests: XCTestCase {
         XCTAssertTrue(spy.events.isEmpty, "nothing fired, so nothing is logged")
     }
 
-    func testStoppingClipboardMediaDoesNotResolveUnrelatedFailures() {
+    func testStoppingCopiedImagesDoesNotResolveUnrelatedFailures() {
         for watching in [false, true] {
             let (center, box) = makeCenter()
-            box.settings.watchMediaFolders = watching
+            box.settings.screenshotAutoCaptureEnabled = watching
+            box.settings.watchFolderVideos = watching
             let failures: [UserNotice] = [.captureFailed(reason: .storeWrite), .captureFailed(reason: .originalFileNeeded),
                                           .captureFailed(reason: .oversizedMedia)]
             let image = UserNotice.oversizedImage(limitBytes: 4096)
@@ -516,8 +528,10 @@ final class NoticeCenterTests: XCTestCase {
             let spy = LogSpy()
             center.onLog = { spy.record($0) }
             center.disableClipboardImageCapture()
-            XCTAssertEqual(box.settings.watchMediaFolders, watching)
-            XCTAssertFalse(box.settings.captureClipboardMedia)
+            XCTAssertEqual(box.settings.screenshotAutoCaptureEnabled, watching)
+            XCTAssertEqual(box.settings.watchFolderVideos, watching)
+            XCTAssertFalse(box.settings.captureClipboardImages)
+            XCTAssertTrue(box.settings.captureVideo, "Copied videos keep their own switch")
             XCTAssertEqual(Set(center.entries.map(\.id)), Set(failures.map(\.id)))
             XCTAssertEqual(spy.transitions, [.action(.disableCapture), .resolved])
             XCTAssertEqual(spy.events.map(\.notice.id), [image.id, image.id])
@@ -528,27 +542,64 @@ final class NoticeCenterTests: XCTestCase {
         let (center, box) = makeCenter()
         let folderWarning = UserNotice.oversizedWatchedImage(limitBytes: 4096)
         let clipboardWarning = UserNotice.oversizedImage(limitBytes: 4096)
-        box.settings.watchMediaFolders = true
-        box.settings.captureClipboardMedia = true
+        watch([UUID()], in: box)
         center.post(folderWarning)
         center.post(clipboardWarning)
         XCTAssertEqual(Set(center.entries.map(\.id)), [folderWarning.id, clipboardWarning.id])
-        XCTAssertTrue(clipboardWarning.actions.contains { $0.id == .disableCapture && $0.title.contains("clipboard") })
+        XCTAssertTrue(clipboardWarning.actions.contains { $0.id == .disableCapture && $0.title == "Stop saving copied images" })
         center.disableClipboardImageCapture()
         XCTAssertTrue(box.settings.screenshotAutoCaptureEnabled && box.settings.watchFolderVideos)
-        XCTAssertFalse(box.settings.captureClipboardMedia)
+        XCTAssertFalse(box.settings.captureClipboardImages)
+        XCTAssertTrue(box.settings.captureVideo)
         XCTAssertEqual(center.entries.map(\.id), [folderWarning.id])
-        center.disableFolderWatching()
-        XCTAssertFalse(box.settings.screenshotAutoCaptureEnabled || box.settings.watchFolderVideos)
+        center.disableFolderWatching(for: folderWarning)
+        XCTAssertFalse(box.settings.screenshotAutoCaptureEnabled)
+        XCTAssertTrue(box.settings.watchFolderVideos, "An image warning must not stop video folders")
         XCTAssertTrue(center.entries.isEmpty)
 
-        box.settings.captureClipboardMedia = true
-        box.settings.watchMediaFolders = true
+        box.settings.captureClipboardImages = true
+        box.settings.screenshotAutoCaptureEnabled = true
         center.post(clipboardWarning)
         center.post(folderWarning)
-        center.disableFolderWatching()
+        center.disableFolderWatching(for: folderWarning)
         XCTAssertTrue(box.settings.captureClipboardImages && box.settings.captureVideo)
         XCTAssertEqual(center.entries.map(\.id), [clipboardWarning.id])
+    }
+
+    func testTurningOffFolderWatchingStopsOnlyTheListsThatHoldTheFolder() {
+        let shared = WatchedFolder(displayName: "Both", bookmarkData: Data([1]))
+        let images = WatchedFolder(displayName: "Images", bookmarkData: Data([2]))
+        let videos = WatchedFolder(displayName: "Videos", bookmarkData: Data([3]))
+        let cases: [(WatchedFolder, Bool, Bool, [WatchedFolder])] = [
+            (images, false, true, [shared, videos]), (videos, true, false, [shared, images]), (shared, false, false, [])
+        ]
+        for (folder, imagesOn, videosOn, left) in cases {
+            let (center, box) = makeCenter()
+            box.settings.watchedFolders = [shared, images]
+            box.settings.watchedVideoFolders = [shared, videos]
+            box.settings.screenshotAutoCaptureEnabled = true
+            box.settings.watchFolderVideos = true
+            func notice(_ folder: WatchedFolder) -> UserNotice {
+                .watchedFolderAccessLost(folderID: folder.id, folderDisplayName: folder.displayName)
+            }
+            for each in [shared, images, videos] { center.post(notice(each)) }
+            center.disableFolderWatching(for: notice(folder))
+            XCTAssertEqual(box.settings.screenshotAutoCaptureEnabled, imagesOn, folder.displayName)
+            XCTAssertEqual(box.settings.watchFolderVideos, videosOn, folder.displayName)
+            XCTAssertEqual(box.settings.watchedFolders, [shared, images], "The lists are kept")
+            XCTAssertEqual(box.settings.watchedVideoFolders, [shared, videos])
+            XCTAssertEqual(Set(center.entries.map(\.id)), Set(left.map { notice($0).id }), folder.displayName)
+        }
+    }
+
+    func testAStaleFolderNoticeTurnsNothingOff() {
+        let (center, box) = makeCenter()
+        watch([UUID()], in: box)
+        let gone = UserNotice.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "Gone")
+        center.post(gone)
+        center.disableFolderWatching(for: gone)
+        XCTAssertTrue(box.settings.screenshotAutoCaptureEnabled && box.settings.watchFolderVideos)
+        XCTAssertTrue(center.entries.isEmpty)
     }
 
     func testDisableClipboardImageCaptureFlipsSettingAndClearsNotices() {
@@ -557,16 +608,18 @@ final class NoticeCenterTests: XCTestCase {
         center.post(.captureFailed(reason: .unreadable))
         center.disableClipboardImageCapture()
         XCTAssertFalse(box.settings.captureClipboardImages, "capture is turned off")
-        XCTAssertFalse(box.settings.captureVideo)
+        XCTAssertTrue(box.settings.captureVideo)
         XCTAssertTrue(center.entries.isEmpty, "the oversize + capture-failure notices are cleared")
     }
 
     func testDisableFolderWatchingFlipsSettingAndClearsFolderNotices() {
         let (center, box) = makeCenter()
-        box.settings.watchMediaFolders = true
-        center.post(.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "A"))
-        center.post(.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "B"))
-        center.disableFolderWatching()
+        let ids = [UUID(), UUID()]
+        watch(ids, in: box)
+        let first = UserNotice.watchedFolderAccessLost(folderID: ids[0], folderDisplayName: "A")
+        center.post(first)
+        center.post(.watchedFolderAccessLost(folderID: ids[1], folderDisplayName: "B"))
+        center.disableFolderWatching(for: first)
         XCTAssertFalse(box.settings.screenshotAutoCaptureEnabled, "folder watching is turned off")
         XCTAssertFalse(box.settings.watchFolderVideos)
         XCTAssertTrue(center.entries.isEmpty, "every folder-access notice is cleared")
@@ -583,13 +636,14 @@ final class NoticeCenterTests: XCTestCase {
     // Item 1: disableFolderWatching emits `.resolved` for the removed folder entry AND drops it.
     func testDisableFolderWatchingEmitsResolvedAndRemovesEntry() {
         let (center, box) = makeCenter()
-        box.settings.screenshotAutoCaptureEnabled = true
-        let notice = UserNotice.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "Shots")
+        let folder = UUID()
+        watch([folder], in: box)
+        let notice = UserNotice.watchedFolderAccessLost(folderID: folder, folderDisplayName: "Shots")
         center.post(notice)
         let spy = LogSpy()
         center.onLog = { spy.record($0) }   // attach AFTER post so we measure only the disable
 
-        center.disableFolderWatching()
+        center.disableFolderWatching(for: notice)
 
         XCTAssertTrue(spy.transitions.contains(.resolved),
                       "a disable resolves the notice it removes (the Logs pill reads this)")
@@ -636,14 +690,16 @@ final class NoticeCenterTests: XCTestCase {
     // this route (CLAUDE.md §6 invariant).
     func testDisableResolvesButNeverMutes() {
         let (center, box) = makeCenter()
-        box.settings.watchMediaFolders = true
-        center.post(.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "A"))
+        let folder = UUID()
+        watch([folder], in: box)
+        let lost = UserNotice.watchedFolderAccessLost(folderID: folder, folderDisplayName: "A")
+        center.post(lost)
         center.post(.oversizedImage(limitBytes: 10 * 1024 * 1024))
         center.post(.captureFailed(reason: .unreadable))
         let spy = LogSpy()
         center.onLog = { spy.record($0) }
 
-        center.disableFolderWatching()
+        center.disableFolderWatching(for: lost)
         center.disableClipboardImageCapture()
 
         XCTAssertTrue(box.settings.suppressedNotices.isEmpty,
@@ -659,13 +715,14 @@ final class NoticeCenterTests: XCTestCase {
     // already pinned by LogsViewModelTests.testPillIsNewestTransition).
     func testDisableEmitsResolvedAsNewestTransitionForLogsPill() {
         let (center, box) = makeCenter()
-        box.settings.screenshotAutoCaptureEnabled = true
-        let notice = UserNotice.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "Shots")
+        let folder = UUID()
+        watch([folder], in: box)
+        let notice = UserNotice.watchedFolderAccessLost(folderID: folder, folderDisplayName: "Shots")
         center.post(notice)
         let spy = LogSpy()
         center.onLog = { spy.record($0) }
 
-        center.disableFolderWatching()
+        center.disableFolderWatching(for: notice)
 
         XCTAssertEqual(spy.transitions.last, .resolved,
                        "the newest emitted transition is .resolved, so the Logs pill reads Resolved not Active")
@@ -676,13 +733,14 @@ final class NoticeCenterTests: XCTestCase {
     // resolved/action events inherit that.
     func testDisableResolveEventsCarryMetadataOnly() {
         let (center, box) = makeCenter()
-        box.settings.screenshotAutoCaptureEnabled = true
-        let notice = UserNotice.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "Shots")
+        let folder = UUID()
+        watch([folder], in: box)
+        let notice = UserNotice.watchedFolderAccessLost(folderID: folder, folderDisplayName: "Shots")
         center.post(notice)
         let spy = LogSpy()
         center.onLog = { spy.record($0) }
 
-        center.disableFolderWatching()
+        center.disableFolderWatching(for: notice)
 
         guard let resolved = spy.events.first(where: { $0.transition == .resolved }) else {
             return XCTFail("expected a .resolved event")

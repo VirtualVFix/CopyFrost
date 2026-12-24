@@ -51,6 +51,14 @@ final class FixtureOriginals: Sendable {
         }
     }
 
+    /// Only the generated photo in this test's private directory can be invalidated.
+    func removeTestPhoto() throws {
+        guard Guest.isEnabled, Bundle.main.bundleIdentifier == Guest.hostID else {
+            throw FixtureConfiguration.Failure.invalidLaunch
+        }
+        try FileManager.default.removeItem(at: directory.appendingPathComponent("Evening sail.jpg"))
+    }
+
     func close() {
         try? FileManager.default.removeItem(at: directory)
     }

@@ -17,7 +17,8 @@ final class MenuAnimationHintsTests: XCTestCase {
                      "lock", "unlock", "pause", "resume", "warning"]
         XCTAssertEqual(examples.map(\.id), names.map { "animation.example." + $0 })
         XCTAssertEqual(examples.map(\.title), names.map { $0.capitalized })
-        XCTAssertEqual(MenuAnimationExample.capture.hint(for: .fox), "A green eye confirms a new capture.")
+        XCTAssertEqual(MenuAnimationExample.capture.hint(for: .fox),
+                       "The fox dips her head to pick up the new item. Her eye glows green.")
         XCTAssertEqual(MenuAnimationExample.capture.hint(for: .paws), "All four toes turn green on capture.")
         XCTAssertEqual(MenuAnimationExample.capture.hint(for: .clipboard), "A green dot confirms a new capture.")
         for preset in MenuIconPreset.allCases {
@@ -70,28 +71,31 @@ final class MenuAnimationHintsTests: XCTestCase {
     }
 
     func testOneShotMatchesProductionPeakDurationAndRestingState() {
-        for example in MenuAnimationExample.all {
-            let timeline = KeyframeTimeline(initialValue: 1.0) { example.keyframes }
-            let duration = example.activity == .capture || example.activity == .copy ? 0.35 : 0.52
-            XCTAssertEqual(timeline.duration, duration, accuracy: 0.0001)
-            // The renderer applies the Fox, Paws and Clipboard curves to elapsed time.
-            for progress in [0.2, 0.28, 0.4, 0.45, 0.64, 0.72, 0.999] {
-                let phase = timeline.value(time: duration * progress)
-                let active = example.frame(phase: phase, reduceMotion: false)
-                XCTAssertEqual(active.phase, progress, accuracy: 0.0001)
-                XCTAssertEqual(active.activity, example.activity)
-                XCTAssertEqual(active.state, .idle)
-                XCTAssertFalse(active.reduceMotion)
+        for preset in MenuIconPreset.allCases {
+            for example in MenuAnimationExample.all {
+                let timeline = KeyframeTimeline(initialValue: 1.0) { example.keyframes(for: preset) }
+                let usual = example.activity == .capture || example.activity == .copy ? 0.35 : 0.52
+                let duration = preset == .fox && example.activity == .capture ? 0.56 : usual
+                XCTAssertEqual(timeline.duration, duration, accuracy: 0.0001, "\(preset) \(example.id)")
+                // The renderer applies the Fox, Paws and Clipboard curves to elapsed time.
+                for progress in [0.13, 0.2, 0.28, 0.4, 0.44, 0.45, 0.54, 0.64, 0.72, 0.86, 0.999] {
+                    let phase = timeline.value(time: duration * progress)
+                    let active = example.frame(phase: phase, reduceMotion: false)
+                    XCTAssertEqual(active.phase, progress, accuracy: 0.0001)
+                    XCTAssertEqual(active.activity, example.activity)
+                    XCTAssertEqual(active.state, .idle)
+                    XCTAssertFalse(active.reduceMotion)
+                }
+                let end = example.frame(phase: timeline.value(progress: 1), reduceMotion: false)
+                let resting: MenuBarIconState = switch example.activity {
+                case .lock: .locked
+                case .pause: .paused
+                default: .idle
+                }
+                XCTAssertEqual(end.state, resting)
+                XCTAssertNil(end.activity)
+                XCTAssertEqual(end.phase, 1)
             }
-            let end = example.frame(phase: timeline.value(progress: 1), reduceMotion: false)
-            let resting: MenuBarIconState = switch example.activity {
-            case .lock: .locked
-            case .pause: .paused
-            default: .idle
-            }
-            XCTAssertEqual(end.state, resting)
-            XCTAssertNil(end.activity)
-            XCTAssertEqual(end.phase, 1)
         }
     }
 

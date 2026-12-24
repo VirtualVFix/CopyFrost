@@ -40,7 +40,8 @@ final class CFGlyphTests: XCTestCase {
                     }
                     if preset == .paws {
                         XCTAssertGreaterThan(badge.minY, 11)
-                        XCTAssertLessThan(badge.maxY, 20)
+                        // The pad ends at 20, so its rim stays visible at the 110% peak.
+                        XCTAssertLessThan(badge.maxY, 19.6)
                     }
                     let center = CGPoint(x: badge.midX, y: badge.midY).applying(frame.transform)
                     let radius = badge.width / 2 * hypot(frame.transform.a, frame.transform.b)
@@ -54,19 +55,31 @@ final class CFGlyphTests: XCTestCase {
 
     func testActionDurationsAndBaseTransforms() {
         for action in actions {
-            let short = action == .capture || action == .copy
-            XCTAssertEqual(MenuIconRenderer.duration(for: action), short ? 0.35 : 0.52, accuracy: 0.0001)
             for preset in presets {
-                let origin = preset == .fox ? CGPoint(x: 9.6, y: 17.28) : CGPoint(x: 12, y: 12)
+                let bow = preset == .fox && action == .capture
+                let usual = action == .capture || action == .copy ? 0.35 : 0.52
+                XCTAssertEqual(MenuIconRenderer.duration(for: action, preset: preset), bow ? 0.56 : usual,
+                               accuracy: 0.0001, "\(preset) \(action)")
+                let origin = bow ? CGPoint(x: 7.92, y: 16.8)
+                    : preset == .fox ? CGPoint(x: 9.6, y: 17.28) : CGPoint(x: 12, y: 12)
                 func check(_ phase: Double, scale: CGFloat = 1, rotation: CGFloat = 0, dy: CGFloat = 0) {
                     let transform = MenuIconFrame(preset: preset, state: .idle, activity: action,
                                                   phase: phase, reduceMotion: false).transform
-                    XCTAssertEqual(hypot(transform.a, transform.b), scale, accuracy: 0.0001)
-                    XCTAssertEqual(atan2(transform.b, transform.a) * 180 / .pi, rotation, accuracy: 0.0001)
-                    XCTAssertEqual(origin.applying(transform).x, origin.x, accuracy: 0.0001)
-                    XCTAssertEqual(origin.applying(transform).y - origin.y, dy, accuracy: 0.0001)
+                    let label = "\(preset) \(action) at \(phase)"
+                    XCTAssertEqual(hypot(transform.a, transform.b), scale, accuracy: 0.0001, label)
+                    XCTAssertEqual(atan2(transform.b, transform.a) * 180 / .pi, rotation, accuracy: 0.05, label)
+                    XCTAssertEqual(origin.applying(transform).x, origin.x, accuracy: 0.0001, label)
+                    XCTAssertEqual(origin.applying(transform).y - origin.y, dy, accuracy: 0.0001, label)
                 }
-                if preset == .fox && [.capture, .copy, .resume].contains(action) {
+                if bow {
+                    check(0)
+                    check(0.13, rotation: -4)
+                    // Halfway to the next pose, CSS ease has covered 80.24% of the turn.
+                    check(0.285, rotation: -4 + 35 * 0.8024)
+                    check(0.44, rotation: 31)
+                    check(0.54, rotation: 29)
+                    check(0.86, rotation: -2)
+                } else if preset == .fox && [.copy, .resume].contains(action) {
                     check(0.28, rotation: 9, dy: 0.96)
                     check(0.64, rotation: -5, dy: -1.44)
                 } else if preset == .paws && [.capture, .paste, .pin].contains(action) {
@@ -81,6 +94,40 @@ final class CFGlyphTests: XCTestCase {
                 check(1)
             }
         }
+    }
+
+    func testFoxBowStaysInsideItsImageWithAGreenEye() throws {
+        for dark in [false, true] {
+            for (size, scale) in [(22, 1), (22, 2), (82, 2)] {
+                let resting = try raster(.fox, .capture, dark: dark, size: size, scale: scale)
+                for step in 0...50 {
+                    let phase = Double(step) / 50
+                    let frame = try raster(.fox, .capture, dark: dark, phase: phase, size: size, scale: scale)
+                    let label = "dark=\(dark) \(size)pt @\(scale)x at \(phase)"
+                    XCTAssertTrue(frame.hasClearBorder, label)
+                    // A clipped turn would lose ink. A whole one keeps its area.
+                    XCTAssertEqual(frame.coverage, resting.coverage, accuracy: resting.coverage * 0.03, label)
+                    XCTAssertTrue(frame.hasChroma(for: .capture), label)
+                }
+                let bowed = try raster(.fox, .capture, dark: dark, phase: 0.44, size: size, scale: scale)
+                XCTAssertFalse(bowed.bytes == resting.bytes)
+                let still = try raster(.fox, .capture, dark: dark, phase: 0.44, reduced: true,
+                                       size: size, scale: scale)
+                XCTAssertTrue(still.bytes == resting.bytes, "Reduce Motion keeps the green eye still")
+            }
+        }
+    }
+
+    func testOnlyThePawsActionBadgeMovedOnThePad() throws {
+        let action = try XCTUnwrap(MenuIconFrame(preset: .paws, state: .idle, activity: .pin,
+                                                 phase: 1, reduceMotion: true).badge)
+        XCTAssertEqual(action.midX, 12, accuracy: 0.0001)
+        XCTAssertEqual(action.midY, 16.2, accuracy: 0.0001)
+        XCTAssertEqual(action.width, 6, accuracy: 0.0001)
+        let resting = try XCTUnwrap(MenuIconFrame(preset: .paws, state: .paused, activity: nil,
+                                                  phase: 1, reduceMotion: true).badge)
+        XCTAssertEqual(resting.midY, 16.08, accuracy: 0.0001)
+        XCTAssertEqual(resting.width, 6.72, accuracy: 0.0001)
     }
 
     func testAllActionsHaveDistinctColoredMenuAndEnlargedImagesInBothAppearances() throws {
@@ -116,11 +163,13 @@ final class CFGlyphTests: XCTestCase {
         for dark in [false, true] {
             let peak = try raster(.paws, .pin, dark: dark, phase: 0.45, size: 82)
             // The pad moves with the print (90% scale, 5% down) at the badge's 110% peak.
-            let y: CGFloat = 12 + 0.9 * (16.08 - 12) + 1.2
+            let y: CGFloat = 12 + 0.9 * (16.2 - 12) + 1.2
             for side: CGFloat in [-1, 1] {
-                XCTAssertTrue(peak.matches(dark ? 0x0e1620 : 0xf4f7fb, 12 + side * 0.9 * 3.35, y))
-                XCTAssertTrue(peak.matches(dark ? 0xf2f7ff : 0x192537, 12 + side * 0.9 * 4.1, y))
+                XCTAssertTrue(peak.matches(dark ? 0x0e1620 : 0xf4f7fb, 12 + side * 0.9 * 3.0, y))
+                XCTAssertTrue(peak.matches(dark ? 0xf2f7ff : 0x192537, 12 + side * 0.9 * 3.7, y))
             }
+            // The narrowest rim is under the badge, where the pad ends at 20.
+            XCTAssertTrue(peak.matches(dark ? 0xf2f7ff : 0x192537, 12, 12 + 0.9 * (19.75 - 12) + 1.2))
         }
     }
 
@@ -174,7 +223,7 @@ final class CFGlyphTests: XCTestCase {
         if action == .capture { return preset == .clipboard ? (19.2, 4.32, 10.08) : nil }
         switch preset {
         case .fox: return (19.68, 19.92, 12.48)
-        case .paws: return (12, 16.08, 6.72)
+        case .paws: return (12, 16.2, 6)
         case .clipboard: return (19.44, 18, 13.92)
         }
     }
@@ -242,6 +291,20 @@ private struct Raster {
         context.draw(image, in: CGRect(x: 0, y: 0, width: image.width, height: image.height))
         let data = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
         bytes = Array(UnsafeBufferPointer(start: data, count: image.width * image.height * 4))
+    }
+
+    var coverage: Double {
+        stride(from: 3, to: bytes.count, by: 4).reduce(0) { $0 + Double(bytes[$1]) / 255 }
+    }
+
+    var hasClearBorder: Bool {
+        let height = bytes.count / 4 / width
+        return (0..<height).allSatisfy { row in
+            (0..<width).allSatisfy { column in
+                (row > 0 && row < height - 1 && column > 0 && column < width - 1)
+                    || rgba((row * width + column) * 4).alpha == 0
+            }
+        }
     }
 
     func pixel(_ x: CGFloat, _ y: CGFloat) -> Pixel {

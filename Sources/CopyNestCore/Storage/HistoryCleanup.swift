@@ -31,26 +31,27 @@ public struct HistoryCleanupScope: Equatable, Sendable {
     public var period: Period = .all
     public var types: Set<PrimaryType> = []
     public var proxies = false
-    public var app = ""
-    public var text = ""
-    public var file = ""
     public var includePinned = false
-    public var includeProtected = false
+    /// Matches the app name, the text or the file name of an unprotected record. Any one of them is enough.
+    public var query = "" {
+        didSet {
+            if query.count > Self.queryLimit { query = String(query.prefix(Self.queryLimit)) }
+        }
+    }
 
+    public static let queryLimit = 150
+
+    /// Every unpinned record, protected ones included.
     public init() {}
 
     public static var allRecords: Self {
         var scope = Self()
         scope.includePinned = true
-        scope.includeProtected = true
         return scope
     }
 
-    public var usesPatterns: Bool {
-        [app, text, file].contains { HistoryTextMatch.isPattern($0) }
-    }
-
-    fileprivate var hasQuery: Bool { !app.isEmpty || !text.isEmpty || !file.isEmpty }
+    public var searchText: String { query.trimmingCharacters(in: .whitespacesAndNewlines) }
+    public var usesPatterns: Bool { HistoryTextMatch.isPattern(searchText) }
 
     fileprivate func bounds(now: Date, calendar: Calendar) throws -> Bounds {
         guard now.timeIntervalSince1970.isFinite else { throw HistoryCleanupError.invalidPeriod }
@@ -104,6 +105,7 @@ public struct HistoryCleanupPreview: Sendable {
     public let scope: HistoryCleanupScope
     public let referenceDate: Date
     public let total: Int
+    public let unpinnedTotal: Int
     public let records: [HistoryCleanupRecord]
     public let nextExpiry: Date?
     fileprivate let bounds: HistoryCleanupScope.Bounds
@@ -115,6 +117,7 @@ public struct HistoryCleanupReview: Sendable {
     public let referenceDate: Date
     public let total: Int
     public let records: [HistoryCleanupRecord]
+    public let nextExpiry: Date?
     public let pinnedCount: Int
     public let protectedCount: Int
     public let proxyCount: Int
@@ -150,7 +153,7 @@ extension ClipStore {
         }
         return HistoryCleanupReview(
             scope: preview.scope, referenceDate: preview.referenceDate, total: preview.total, records: selected,
-            pinnedCount: selected.count(where: \.pinned), protectedCount: selected.count(where: \.isProtected),
+            nextExpiry: preview.nextExpiry, pinnedCount: selected.count(where: \.pinned), protectedCount: selected.count(where: \.isProtected),
             proxyCount: selected.count(where: \.isProxy),
             typeCounts: Dictionary(grouping: selected, by: \.type).mapValues(\.count),
             bounds: preview.bounds, membership: preview.membership
@@ -190,6 +193,8 @@ extension ClipStore {
         var records: [HistoryCleanupRecord] = []
         var membership = Data("CopyNest.cleanup.v1".utf8)
         var total = 0
+        var unpinnedTotal = 0
+        let query = HistoryCleanupQuery(scope.searchText)
         var nextExpiry: Date?
         let cursor = try Row.fetchCursor(db, sql: """
             SELECT * FROM items WHERE \(HistoryQuery.notExpiredCondition) ORDER BY captured_at DESC, id
@@ -204,6 +209,7 @@ extension ClipStore {
             total += 1
             membership.append(row["policy_mac"] as Data)
             let pinned: Bool = row["pinned"]
+            if !pinned { unpinnedTotal += 1 }
             if !pinned, let seconds: Double = row["expires_at"] {
                 let expiry = Date(timeIntervalSince1970: seconds)
                 nextExpiry = min(nextExpiry ?? expiry, expiry)
@@ -218,16 +224,15 @@ extension ClipStore {
             let proxy = (row["file_availability"] as String?) != nil
             guard (scope.types.isEmpty && !scope.proxies) || scope.types.contains(type)
                     || (scope.proxies && proxy) else { continue }
-            let protected = type == .credential || type == .personalInfo
             var app: String?
             var file: String?
             var excerpt: String?
             var unreadable = false
-            if protected {
-                guard scope.includeProtected, !scope.hasQuery else { continue }
+            if type == .credential || type == .personalInfo {
+                // A search result would confirm a guess about the content or the source.
+                guard query == nil else { continue }
             } else {
                 app = row["source_app_name"]
-                guard Self.cleanupMatches(app, query: scope.app) else { continue }
                 let kind = try StoredFile.kind(db, row: row)
                 if let kind {
                     file = try HistoryQuery.reference(db, row: row, crypto: crypto, kind: kind)?.capturedName
@@ -235,9 +240,8 @@ extension ClipStore {
                 } else {
                     file = row["file_name"]
                 }
-                guard Self.cleanupMatches(file, query: scope.file) else { continue }
                 let text = kind == nil ? HistoryQuery.decryptPreviewText(db: db, itemID: id, crypto: crypto) : nil
-                guard Self.cleanupMatches(text, query: scope.text) else { continue }
+                if let query, ![app, file, text].contains(where: query.matches) { continue }
                 if let text {
                     excerpt = HistoryQuery.collapseToSingleLine(String(text.prefix(140)))
                 } else if kind == nil {
@@ -252,17 +256,11 @@ extension ClipStore {
             ))
         }
         guard ifCurrent(), !Task.isCancelled else { throw CancellationError() }
-        return HistoryCleanupPreview(scope: scope, referenceDate: now, total: total, records: records,
-                                     nextExpiry: nextExpiry, bounds: bounds, membership: crypto.mac(membership))
+        return HistoryCleanupPreview(scope: scope, referenceDate: now, total: total, unpinnedTotal: unpinnedTotal,
+                                     records: records, nextExpiry: nextExpiry, bounds: bounds, membership: crypto.mac(membership))
     }
 
-    private static func cleanupMatches(_ value: String?, query: String) -> Bool {
-        if query.isEmpty { return true }
-        guard let value, !value.isEmpty else { return false }
-        return HistoryTextMatch.matches(value, query: query)
-    }
-
-    private static func cleanupType(_ row: Row) throws -> PrimaryType {
+    static func cleanupType(_ row: Row) throws -> PrimaryType {
         let json: String = row["labels_json"]
         guard let type = PrimaryType(rawValue: row["primary_type"]),
               let labels = try? JSONDecoder().decode(Set<ClassifierLabel>.self, from: Data(json.utf8)) else {
@@ -274,6 +272,21 @@ extension ClipStore {
         }
         if labels.contains(where: { $0.isPII || $0 == .ssn || $0 == .iban }) { return .personalInfo }
         return type
+    }
+}
+
+/// One parsed search for a whole pass. An unusable pattern matches nothing instead of everything.
+private struct HistoryCleanupQuery {
+    private let match: HistoryTextMatch?
+
+    init?(_ text: String) {
+        guard !text.isEmpty else { return nil }
+        match = HistoryTextMatch(text)
+    }
+
+    func matches(_ value: String?) -> Bool {
+        guard let value, !value.isEmpty else { return false }
+        return match?.matches(value) == true
     }
 }
 

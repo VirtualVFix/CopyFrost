@@ -176,12 +176,18 @@ public func start(interval: TimeInterval = 2.0) -> Bool {
     if timer != nil { return true }          // idempotent: already running
     guard preflight() else { return false }  // DENIED: no window-list probe, no prompt
     update()
-    timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-        Task { @MainActor in self?.update() }
+    let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+        MainActor.assumeIsolated { self?.update() }
     }
+    RunLoop.main.add(timer, forMode: .common)
+    self.timer = timer
     return true
 }
 ```
+
+The timer covers the common run loop modes and updates in place, so a recording is also seen while
+a menu is open. `OpenMenus` (`Sources/CopyNestUI/Security/OpenMenus.swift`) then closes that menu.
+It does the same for a lock and for a hidden History panel.
 
 When the preflight is denied, `start()` returns `false` WITHOUT touching the window list, so
 nothing reads `CGWindowList` until Screen Recording is granted. `update()` now routes through

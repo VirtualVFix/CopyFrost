@@ -28,6 +28,8 @@ public struct SettingsStore {
         self.key = key
     }
 
+    /// False only before the first save. A damaged blob still means someone was here before, so
+    /// `HistorySession.resolveLaunch` does not take such an install for a new one.
     public var hasSavedSettings: Bool { defaults.object(forKey: key) != nil }
 
     public func load() -> AppSettings {

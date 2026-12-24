@@ -1,0 +1,8 @@
+{
+  "filters": {"label":"New Filter","condition":"COPYFROST_NEW_FILTER","release":true},
+  "transforms": {"label":"New Transform","condition":"COPYFROST_NEW_TRANSFORM","release":true},
+  "feedback": {"label":"Send Feedback","condition":"COPYFROST_FEEDBACK","release":true},
+  "bug": {"label":"Report a Bug","condition":"COPYFROST_BUG_REPORT","release":true},
+  "telemetry": {"label":"Telemetry","condition":"COPYFROST_TELEMETRY","release":false},
+  "code": {"label":"Code editor and tests","condition":"COPYFROST_CODE_TOOLS","release":false}
+}

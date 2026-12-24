@@ -129,7 +129,7 @@ final class HistoryExportPolicyTests: XCTestCase {
             let watching = settings.shouldWatchFolders(
                 canCapture: canCapture, historyFull: full, suspended: coordinator.isCaptureSuspended
             )
-            return HistoryExportDestinationPolicy.check(file, watching: watching, folders: settings.watchedFolders)
+            return HistoryExportDestinationPolicy.check(file, watching: watching, folders: settings.activeWatchedFolders)
         }
 
         XCTAssertEqual(check(), .unverified)
@@ -147,6 +147,31 @@ final class HistoryExportPolicyTests: XCTestCase {
         XCTAssertFalse(settings.watchFolderVideos || settings.captureClipboardImages)
         settings.screenshotAutoCaptureEnabled = false
         settings.watchFolderVideos = true
+        XCTAssertEqual(check(), .allowed, "An image folder is not watched by the video switch")
+        settings.watchedVideoFolders = settings.watchedFolders
+        XCTAssertEqual(check(), .unverified)
+        settings.watchFolderVideos = false
+        XCTAssertEqual(check(), .allowed)
+    }
+
+    func testAFolderWatchedOnlyForVideosIsAWatchedExportDestinationUntilItsSwitchIsOff() throws {
+        let root = try makeSyntheticDirectory()
+        let folder = WatchedFolder(displayName: "Synthetic", bookmarkData: try FolderAccess.makeBookmark(for: root))
+        var settings = AppSettings.default
+        settings.watchedVideoFolders = [folder]
+        let file = root.appendingPathComponent("Synthetic.png")
+
+        func check() -> HistoryExportDestinationPolicy {
+            let watching = settings.shouldWatchFolders(canCapture: true, historyFull: false, suspended: false)
+            return HistoryExportDestinationPolicy.check(file, watching: watching, folders: settings.activeWatchedFolders)
+        }
+
+        settings.watchFolderVideos = true
+        XCTAssertEqual(check(), .watched)
+        settings.watchFolderVideos = false
+        XCTAssertEqual(check(), .allowed)
+        // Watching images elsewhere does not bring the switched-off video list back.
+        settings.screenshotAutoCaptureEnabled = true
         XCTAssertEqual(check(), .allowed)
     }
 }

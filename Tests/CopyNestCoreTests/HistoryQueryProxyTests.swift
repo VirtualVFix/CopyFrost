@@ -23,6 +23,76 @@ final class HistoryQueryProxyTests: ClipStoreTestCase {
         return url
     }
 
+    /// A proxy and a Finder reference, each with the columns a row could show by mistake.
+    private func fileRows() async throws -> [ClipItem] {
+        var items = [try proxy(try fixture()), try ordinaryFile(try fixture())]
+        for index in items.indices {
+            items[index].sourceAppName = "Finder"
+            items[index].charCount = 40
+            items[index].maskHead = "head"
+            items[index].maskTail = "tail"
+            try await store.insert(items[index])
+        }
+        return items
+    }
+
+    private func assertNothingShown(_ rows: [HistoryRow], file: StaticString = #filePath, line: UInt = #line) {
+        XCTAssertFalse(rows.isEmpty, file: file, line: line)
+        for row in rows {
+            XCTAssertNil(row.sourceAppName, file: file, line: line)
+            XCTAssertEqual(row.byteSize, 0, file: file, line: line)
+            XCTAssertNil(row.charCount, file: file, line: line)
+            XCTAssertTrue(row.maskHead == nil && row.maskTail == nil, file: file, line: line)
+        }
+    }
+
+    func testOpenFileRowsCarryTheAppAndTheOriginalSize() async throws {
+        let items = try await fileRows()
+        for needle in ["", "finder", "*.txt"] {
+            let rows = try await query.panelPage(needle: needle).rows
+            XCTAssertEqual(rows.count, items.count, needle)
+            for row in rows {
+                XCTAssertEqual(row.sourceAppName, "Finder", needle)
+                // The fixture holds seven bytes. The stored reference is far larger.
+                XCTAssertEqual(row.byteSize, 7, needle)
+                XCTAssertNil(row.sourceBundleID)
+                XCTAssertNil(row.charCount)
+                XCTAssertTrue(row.maskHead == nil && row.maskTail == nil)
+            }
+        }
+    }
+
+    func testCoveredFileRowsCarryNeitherAppNorSize() async throws {
+        let items = try await fileRows()
+        // Masked and locked surfaces read without previews.
+        assertNothingShown(try await query.panelPage(includePreviews: false).rows)
+        assertNothingShown(try await query.recent(includePreviews: false))
+        for item in items {
+            let metadata = try await query.deliveryRow(for: item.id)
+            assertNothingShown([try XCTUnwrap(metadata)])
+        }
+        for item in items {
+            let secured = try await store.reclassifyAsCredential(id: item.id)
+            XCTAssertTrue(secured)
+        }
+        assertNothingShown(try await query.panelPage().rows)
+        assertNothingShown(try await query.panelPage(needle: "finder").rows)
+    }
+
+    func testLegacyAndUnopenableReferencesShowNoSize() async throws {
+        let items = try await fileRows()
+        try await store.dbQueue.write { db in
+            try db.execute(sql: "UPDATE payloads SET ciphertext = x'00' WHERE item_id = ?",
+                           arguments: [items[0].id.uuidString])
+            try db.execute(sql: "UPDATE payloads SET uti = ? WHERE item_id = ?",
+                           arguments: [PasteboardUTI.fileURL, items[1].id.uuidString])
+        }
+        let rows = try await query.panelPage().rows
+        XCTAssertEqual(rows.count, items.count)
+        XCTAssertEqual(rows.first { $0.id == items[1].id }?.requiresRecopy, true)
+        assertNothingShown(rows)
+    }
+
     func testVisibleFileLabelsAreEphemeralAndProtectedProxyDoesNotCount() async throws {
         let url = try fixture()
         let item = try proxy(url)

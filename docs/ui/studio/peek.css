@@ -1,0 +1,10 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+.window .peek.peek-edit { padding:0; overflow:visible }
+.peek-edit .editor-open { display:flex; flex-direction:column; min-width:0 }
+.peek-edit .editor-open .preview-head { padding:7px 12px; min-height:36px }
+.peek-edit .editor-open .editor-bar { padding:6px 12px; flex-wrap:wrap }
+.peek-edit .editor-open .editor-content { flex:none; height:clamp(116px,19vh,190px); overflow:auto }
+.peek-edit .editor-content > textarea { width:100%; min-height:0; resize:none; box-sizing:border-box }
+.peek-edit .editor-content .preview-pane { width:100%; overflow:auto }
+.peek-edit .editor-open .preview-actions { margin-top:0; padding:9px 12px; gap:8px }
+.peek-edit .editor-open .format-tools { flex-wrap:wrap }

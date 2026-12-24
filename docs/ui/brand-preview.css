@@ -218,7 +218,8 @@ dialog img{width:min(65vh,550px,72vw);margin:18px auto}
 [data-event=capture] .badge::before{content:"";width:72%;height:72%;border-radius:50%;background:#20ba5b}
 .glyph[data-symbol=fox] .badge{inset:auto -8% -9% auto;width:52%;height:52%}
 /* Leave a rim inside the pad even at the 1.1× peak of the badge animation. */
-.glyph[data-symbol=paw] .badge{inset:53% auto auto 36%;width:28%;height:28%}
+.glyph[data-symbol=paw] .badge{inset:55% auto auto 37.5%;width:25%;height:25%;overflow:hidden}
+.glyph[data-symbol=paw] .badge svg{min-width:0;min-height:0}
 :is([data-event=pin],[data-event=unpin],[data-event=warning]) .badge{color:var(--pin)}
 [data-event=warning] .badge{color:#bc6400}
 [data-tone=dark] [data-event=warning] .badge{color:#ffbc5f}
@@ -248,7 +249,7 @@ dialog img{width:min(65vh,550px,72vw);margin:18px auto}
   .icon-choice:hover .variant.active img,.icon-choice:focus-visible .variant.active img{animation:icon-lift .48s}
   .selected-art.pulse{animation:icon-lift .48s}
   @keyframes icon-lift{40%{transform:translateY(-5%) scale(1.05);filter:brightness(1.12)}}
-  .glyph.playing[data-symbol=fox]:is([data-event=capture],[data-event=copy],[data-event=resume]){animation-name:fox-nod}
+  .glyph.playing[data-symbol=fox]:is([data-event=copy],[data-event=resume]){animation-name:fox-nod}
   .glyph.playing[data-symbol=paw]:is([data-event=capture],[data-event=paste],[data-event=pin]){animation-name:paw-print}
   @keyframes fox-nod{
     28%{transform:translateY(4%) rotate(9deg)}

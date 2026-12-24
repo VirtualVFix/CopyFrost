@@ -16,7 +16,7 @@ public extension WhatsNewTour {
 }
 
 enum TourAction: Hashable {
-    case go(TourSlide), back, next, done, apply, setup
+    case go(TourSlide), back, next, done, apply, setup, editFilter, editPins, openHistory
 
     var identifier: String {
         switch self {
@@ -26,6 +26,9 @@ enum TourAction: Hashable {
         case .done: "updates.continue"
         case .apply: "updates.apply"
         case .setup: "updates.setup"
+        case .editFilter: "updates.editFilter"
+        case .editPins: "updates.editPins"
+        case .openHistory: "updates.openHistory"
         }
     }
 }
@@ -56,8 +59,27 @@ final class TourSession: NSObject {
 
     var forward: TourAction { draft.slide == .appearance ? .done : .next }
     var navigation: [TourAction] { TourSlide.allCases.map(TourAction.go) }
-    var footer: [TourAction] { [.setup, .back, forward] }
+    var pager: [TourAction] { [.back] + navigation + [.next] }
+    var footer: [TourAction] { [.setup, forward] }
     let applyAction = TourAction.apply
+
+    /// The one place the slide points to, when the owner gave it a way there.
+    var link: TourAction? {
+        switch draft.slide {
+        case .filters: tour.onEditFilter == nil ? nil : .editFilter
+        case .transforms: tour.onEditPins == nil ? nil : .editPins
+        case .layout: tour.onOpenHistory == nil ? nil : .openHistory
+        case .activities, .save, .appearance: nil
+        }
+    }
+
+    func isEnabled(_ action: TourAction) -> Bool {
+        switch action {
+        case .back: draft.slide != .activities
+        case .next: draft.slide != .appearance
+        default: true
+        }
+    }
 
     func reset() {
         commit.cancel()
@@ -80,6 +102,9 @@ final class TourSession: NSObject {
                 self.draft.acknowledge(self.tour.snapshot())
             })
         case .setup: tour.onSetup()
+        case .editFilter: tour.onEditFilter?()
+        case .editPins: tour.onEditPins?()
+        case .openHistory: tour.onOpenHistory?()
         case .done:
             commit.cancel()
             dismiss()
@@ -87,101 +112,51 @@ final class TourSession: NSObject {
     }
 }
 
-struct UpdateTourView<Header: View>: View {
+struct UpdateTourView<Footnote: View>: View {
     let session: TourSession
     @Binding var showAfterUpdates: Bool
     let preferenceIdentifier: String
-    @ViewBuilder let header: () -> Header
+    /// The version and the release notes, beside the checkbox.
+    @ViewBuilder let footnote: () -> Footnote
     @State private var enlarged = false
     @FocusState private var focused: Bool
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.paperNestPalette) private var palette
 
     private var draft: TourDraft { session.draft }
     private var slide: TourSlide { draft.slide }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            HStack {
-                Text("What’s New").font(.headline)
-                header()
-                Spacer()
-                Text("\(slide.rawValue + 1) of \(TourSlide.allCases.count)").foregroundStyle(.secondary)
-            }
-            Divider()
-            Text(slide.title).font(.system(size: 23, weight: .bold)).accessibilityAddTraits(.isHeader)
-            Text(slide.detail).foregroundStyle(.secondary)
-            HStack(alignment: .top, spacing: 20) {
-                VStack(alignment: .leading, spacing: 12) {
-                    ScrollView {
-                        SetupCards(choices: draft.choices, selected: draft.selected) { id in
-                            session.draft.choose(id)
-                        }.padding(4)
-                    }.id(slide)
-                    if slide == .transforms && draft.current.transforms.custom != nil {
-                        Button("Custom transforms") { session.draft.chooseCustomTransforms() }
-                            .buttonStyle(.link)
-                    }
-                    if let choice = draft.choice {
-                        Text(choice.name).font(.headline)
-                        Text(choice.description).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                    } else if slide == .transforms {
-                        Text("Your saved Custom transforms")
-                    }
-                    if session.commit.rejected {
-                        Text("Couldn’t apply this change. Review your choice and try again.")
-                            .font(.callout).foregroundStyle(.secondary)
-                            .accessibilityIdentifier("updates.commit.error")
-                    }
-                    HStack {
-                        if slide == .filters, let edit = session.tour.onEditFilter {
-                            Button("Build a filter…", action: edit).buttonStyle(.link)
+        VStack(spacing: 0) {
+            VStack(spacing: 14) {
+                heading
+                SetupColumns {
+                    VStack(spacing: 10) {
+                        ViewThatFits(in: .vertical) {
+                            choices
+                            ScrollView { choices }
                         }
-                        Spacer()
-                        action(session.applyAction, title: session.commit.pending ? "Applying…" : draft.applied ? "Applied" :
-                               draft.change == nil && slide == .filters ? "Pinned" : slide.action)
-                            .disabled(draft.applied || draft.change == nil)
+                        .frame(maxHeight: .infinity)
+                        .id(slide)
+                        applyRow.frame(height: 30)
                     }
-                }.frame(maxWidth: .infinity)
-                ScrollView {
-                    illustration.padding(12)
-                    Button("Enlarge", systemImage: "arrow.up.left.and.arrow.down.right") { enlarged = true }
-                        .buttonStyle(.link)
-                }.frame(maxWidth: .infinity)
-            }
-            HStack {
-                Spacer()
-                ForEach(session.navigation, id: \.self) { command in
-                    if case .go(let page) = command {
-                        Button { session.perform(command) } label: {
-                            Circle().fill(page == slide ? Color.accentColor : Color.secondary.opacity(0.5))
-                                .frame(width: 9, height: 9).frame(width: 24, height: 24).contentShape(Rectangle())
+                } preview: {
+                    VStack(spacing: 8) {
+                        VStack(spacing: 8) {
+                            sample
+                            Text(caption).font(.system(size: 12)).foregroundStyle(palette.dim)
+                                .accessibilityIdentifier("updates.preview.caption")
                         }
-                        .buttonStyle(.plain)
-                        .accessibilityLabel(page.title)
-                        .accessibilityIdentifier(command.identifier)
-                        .accessibilityAddTraits(page == slide ? .isSelected : [])
+                        .frame(maxHeight: .infinity)
+                        Text("Only changes you apply take effect.")
+                            .font(.system(size: 12)).foregroundStyle(palette.dim).frame(height: 30)
                     }
                 }
-                Spacer()
+                pager
             }
-            Divider()
-            HStack(spacing: 10) {
-                Toggle("Show after updates", isOn: $showAfterUpdates).toggleStyle(.checkbox)
-                    .accessibilityIdentifier(preferenceIdentifier)
-                Spacer()
-                ForEach(session.footer, id: \.self) { command in
-                    switch command {
-                    case .setup: action(command, title: "Set Up CopyFrost…")
-                    case .back: action(command, title: "Back").disabled(slide == .activities)
-                    case .next, .done:
-                        action(command, title: command == .done ? "Done" : "Next")
-                            .buttonStyle(ReviewButtonStyle(primary: true, width: 82))
-                            .keyboardShortcut(.defaultAction)
-                    default: EmptyView()
-                    }
-                }
-            }
+            .padding(.horizontal, 26).padding(.top, 19).padding(.bottom, 10)
+            footer.guideFooter()
         }
-        .padding(24)
         .disabled(session.commit.pending)
         .onDisappear { session.commit.cancel() }
         .buttonStyle(ReviewButtonStyle())
@@ -192,10 +167,197 @@ struct UpdateTourView<Header: View>: View {
             return .handled
         }
         .sheet(isPresented: $enlarged) {
-            VStack {
-                ScrollView { illustration.padding(20) }
-                Button("Done") { enlarged = false }.keyboardShortcut(.defaultAction)
-            }.padding().frame(width: 610, height: 480).background(ProtectedWindowAttachment())
+            SetupEnlargedPreview(note: "Only changes you apply take effect.", close: { enlarged = false }) { largeSample }
+        }
+    }
+
+    private var heading: some View {
+        HStack(spacing: 12) {
+            GuideHeading(title: slide.title, detail: slide.detail(draft.current.settings),
+                         titleSize: 22, detailSize: 12.5) {
+                SetupTileIcon(activity: "tour", symbol: slide.symbol, color: .accentColor, side: 42)
+                    .accessibilityHidden(true)
+            } accessory: {
+                EmptyView()
+            } extra: {
+                EmptyView()
+            }
+            Text("\(slide.rawValue + 1) of \(TourSlide.allCases.count)")
+                .font(.system(size: 12, weight: .medium)).foregroundStyle(palette.dim)
+        }
+        .frame(minHeight: 62)
+    }
+
+    private var choices: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            HStack {
+                Text(slide.label).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Spacer()
+                if slide == .activities || slide == .transforms {
+                    chip("Basic", label: "Use Basic", selected: draft.selected == [draft.catalog.basic.id]) {
+                        session.draft.choose(draft.catalog.basic.id)
+                    }
+                }
+            }
+            .frame(minHeight: 24).padding(.bottom, 8)
+            tiles.padding(1)
+            if slide == .transforms && draft.current.transforms.custom != nil {
+                chip("Custom", label: "Custom transforms", symbol: "wand.and.stars", selected: draft.selected.isEmpty) {
+                    session.draft.chooseCustomTransforms()
+                }.padding(.top, 8)
+            }
+            summary.padding(.top, 11).padding(.horizontal, 2)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    private var tiles: some View {
+        let shown = draft.choices.filter { slide == .filters || $0.id != draft.catalog.basic.id }
+        let tones: [UInt32] = switch slide {
+        case .activities, .transforms: []
+        case .filters: [0x087ceb, 0x6e58d6, 0xcc4b57, 0x158e79]
+        case .save: [0x087ceb, 0x728096, 0x178778]
+        case .layout: [0x087ceb]
+        case .appearance: [0x087ceb, 0xd18a08, 0x5f5ec7]
+        }
+        var colors: [String: Color] = [:]
+        for (index, choice) in shown.enumerated() where !tones.isEmpty {
+            let value = tones[index % tones.count]
+            colors[choice.id] = Color(.sRGB, red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
+                                      blue: Double(value & 255) / 255)
+        }
+        let columns = slide == .layout ? 2 : 3
+        let height: CGFloat = switch slide {
+        case .activities, .transforms: 70
+        case .filters: 55
+        case .layout: 91
+        case .save, .appearance: 97
+        }
+        return SetupActivityTiles(choices: shown, selected: draft.selected, columns: columns, height: height,
+                                  small: slide == .filters, identifier: "updates.choice.", group: slide.label,
+                                  colors: colors) { id in
+            session.draft.choose(id)
+        }
+    }
+
+    private func chip(_ title: String, label: String, symbol: String? = nil, selected: Bool,
+                      action: @escaping () -> Void) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 7)
+        return Button(action: action) {
+            HStack(spacing: 5) {
+                if let symbol { Image(systemName: symbol) }
+                Text(title)
+            }
+            .font(.system(size: 11.5, weight: .medium))
+            .foregroundStyle(selected ? palette.link : Color.primary)
+            .padding(.horizontal, 9).padding(.vertical, 4)
+            .background(selected ? palette.selection : palette.panel, in: shape)
+            .overlay { shape.strokeBorder(selected ? Color.accentColor : palette.edge) }
+            .contentShape(shape)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+
+    private var summary: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack {
+                Text(draft.choice?.name ?? "Custom").font(.system(size: 13, weight: .semibold))
+                Spacer()
+                if slide == .activities {
+                    SettingsBadge(text: "\(draft.preview.filters.ids.count) filters · "
+                                  + "\(draft.preview.transforms.ids.count) transforms", color: .accentColor)
+                } else if slide == .transforms {
+                    SettingsBadge(text: "\(draft.preview.transforms.ids.count) pinned", color: .accentColor)
+                }
+            }
+            .frame(minHeight: 22)
+            Text(draft.choice?.description ?? "Your saved Custom transforms")
+                .font(.system(size: 12)).foregroundStyle(palette.dim).fixedSize(horizontal: false, vertical: true)
+            if session.commit.rejected {
+                Text("Couldn’t apply this change. Review your choice and try again.")
+                    .font(.system(size: 12)).foregroundStyle(palette.dim)
+                    .accessibilityIdentifier("updates.commit.error")
+            }
+        }
+    }
+
+    private var applyRow: some View {
+        HStack {
+            if let link = session.link {
+                action(link, title: title(of: link)).buttonStyle(.link)
+            }
+            Spacer()
+            action(session.applyAction, title: session.commit.pending ? "Applying…" : draft.applied ? "Applied" :
+                   draft.change == nil && slide == .filters ? "Pinned" : slide.action)
+                .buttonStyle(ReviewButtonStyle(primary: true))
+                .disabled(draft.applied || draft.change == nil)
+        }
+    }
+
+    private func title(of link: TourAction) -> String {
+        switch link {
+        case .editPins: return "Edit pins…"
+        case .openHistory: return "Open History"
+        default:
+            #if COPYFROST_NEW_FILTER
+            return "Build a filter…"
+            #else
+            return "Manage filters…"
+            #endif
+        }
+    }
+
+    private var pager: some View {
+        HStack(spacing: 2) {
+            chevron(.back, symbol: "chevron.left", label: "Previous slide", identifier: TourAction.back.identifier)
+                .keyboardShortcut("[", modifiers: .command)
+            ForEach(session.navigation, id: \.self) { command in
+                if case .go(let page) = command {
+                    Button { session.perform(command) } label: {
+                        Circle().fill(page == slide ? Color.accentColor : palette.edge)
+                            .frame(width: 7, height: 7).frame(width: 18, height: 24).contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(page.title)
+                    .accessibilityIdentifier(command.identifier)
+                    .accessibilityAddTraits(page == slide ? .isSelected : [])
+                }
+            }
+            // The footer's Next keeps "updates.next".
+            chevron(.next, symbol: "chevron.right", label: "Next slide", identifier: "updates.pager.next")
+        }
+    }
+
+    private func chevron(_ command: TourAction, symbol: String, label: String, identifier: String) -> some View {
+        Button { session.perform(command) } label: { Image(systemName: symbol) }
+            .buttonStyle(ReviewIconStyle(size: 24))
+            .disabled(!session.isEnabled(command))
+            .accessibilityLabel(label)
+            .accessibilityIdentifier(identifier)
+    }
+
+    private var footer: some View {
+        HStack(spacing: 10) {
+            Toggle("Show after updates", isOn: $showAfterUpdates).toggleStyle(.checkbox)
+                .accessibilityIdentifier(preferenceIdentifier)
+            footnote().padding(.leading, 6)
+            Spacer()
+            ForEach(session.footer, id: \.self) { command in
+                switch command {
+                case .setup:
+                    Button { session.perform(command) } label: {
+                        Label("Set Up CopyFrost…", systemImage: "sparkle").labelStyle(.titleAndIcon)
+                    }
+                    .accessibilityIdentifier(command.identifier)
+                case .next, .done:
+                    action(command, title: command == .done ? "Done" : "Next")
+                        .buttonStyle(ReviewButtonStyle(primary: true, width: 94))
+                        .keyboardShortcut(.defaultAction)
+                default: EmptyView()
+                }
+            }
         }
     }
 
@@ -203,20 +365,66 @@ struct UpdateTourView<Header: View>: View {
         Button(title) { session.perform(command) }.accessibilityIdentifier(command.identifier)
     }
 
-    private var illustration: some View {
-        let scene: SetupScene
-        let example: SetupChoice?
+    private var dark: Bool {
+        CopyFrostAppearance.resolve(draft.preview.settings.appAppearance,
+                                    system: CopyFrostAppearance.shared.systemScheme ?? scheme) == .dark
+    }
+
+    /// The draft as History would show it for this slide.
+    private var history: (snapshot: SetupSnapshot, scene: SampleHistoryScene) {
+        var shown = draft.preview
+        let catalog = draft.catalog
+        let basic = catalog.basic.id
+        let current = draft.current.activities.last ?? basic
+        let subject: SampleHistoryScene.Subject
+        let activity: String
         switch slide {
-        case .activities:
-            scene = .filters
-            example = draft.choice.flatMap { draft.catalog.filterExample(for: $0) }
-        case .filters: scene = .filters; example = draft.choice
-        case .transforms: scene = .transforms; example = nil
-        case .layout: scene = .history; example = nil
-        case .save: scene = .save; example = nil
-        case .appearance: scene = .appearance; example = nil
+        case .filters: (subject, activity) = (.filters(draft.choice?.id), current)
+        case .transforms:
+            (subject, activity) = (.transforms(nil), draft.choice?.id ?? current)
+            // Only the pins are applied. The sample shows the matching filters so they have something to work on.
+            if let id = draft.choice?.id {
+                shown.filters.suggest(.filters, activities: id == basic ? [] : [id], catalog: catalog)
+            }
+        case .layout: (subject, activity) = (.layout, basic)
+        default: (subject, activity) = (.filters(nil), draft.choice?.id ?? basic)
         }
-        return SetupIllustration(snapshot: draft.preview, catalog: draft.catalog, scene: scene, example: example)
+        return (shown, SampleHistoryScene(shown, catalog: catalog, subject: subject, activity: activity))
+    }
+
+    private var caption: String {
+        switch slide {
+        case .save: return "Text export · " + draft.preview.textFormat.choice.name
+        case .appearance:
+            let system = draft.preview.settings.appAppearance == .system ? "System · " : ""
+            return system + (dark ? "Dark" : "Light") + " appearance"
+        default: return history.scene.title
+        }
+    }
+
+    @ViewBuilder private var sample: some View {
+        if slide == .appearance {
+            SampleAppearancePair(chosen: dark ? .dark : .light) { enlarged = true }
+        } else {
+            SetupPreviewFrame(title: caption, enlarge: { enlarged = true }) { largeSample }
+        }
+    }
+
+    @ViewBuilder private var largeSample: some View {
+        switch slide {
+        case .save:
+            ScaledSample(canvas: SampleSaveWindow.canvas) {
+                SampleSaveWindow(format: draft.preview.textFormat,
+                                 defaultFolder: draft.preview.settings.exportFolderBookmark.isEmpty)
+                    .paperNestAppearance(draft.preview.settings.appAppearance)
+                    .environment(\.colorScheme, dark ? .dark : .light)
+            }
+        case .appearance:
+            SampleAppearancePair(chosen: dark ? .dark : .light) {}
+        default:
+            let shown = history
+            SampleHistory(snapshot: shown.snapshot, scene: shown.scene, canPaste: session.tour.canPaste())
+        }
     }
 }
 #endif

@@ -1,0 +1,31 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+#popover[data-placement=bar-help] .win-pop {width:276px}
+#popover[data-placement=bar-help] .command {min-height:28px;font-size:13px}
+#menubar [data-v=help][aria-expanded=true]{background:#8294b455}
+.support-window{width:min(510px,100%);max-height:calc(100vh - 78px)}
+.support-window .titlebar{flex:none}
+.support-heading{display:flex;align-items:center;gap:14px;padding:20px}
+.support-heading h2{font-size:17px;line-height:1.25;letter-spacing:-.3px}
+.support-heading p{margin:4px 0 0;font-size:12.5px;line-height:1.42}
+.support-fields,.support-review{margin:0;padding:2px 20px 16px;min-height:0;overflow:auto;overscroll-behavior:contain}
+.support-fields{display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.support-fields .stack-label{gap:5px;font-weight:550}
+.support-fields :is(input,textarea){font:inherit;font-weight:400;font-size:13px;line-height:1.4;padding:7px 9px;width:100%;border:1px solid var(--edge);background:var(--panel);color:var(--ink);border-radius:7px}
+.support-fields input{height:31px}
+.support-fields textarea{resize:vertical;min-height:54px}
+.support-fields #support-error{color:var(--bad);font-size:12px}
+.support-fields [aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
+.support-review dt{font-weight:550;font-size:12px;color:var(--dim)}
+.support-review dd{padding:5px 0 12px;margin:0 0 12px;border-bottom:1px solid var(--edge);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+.support-review dd:last-child{border:0;margin:0}
+.support-window .window-foot{gap:9px}
+.support-window[data-topic=bug]{width:min(548px,100%)}
+.support-window[data-topic=bug] .support-heading{padding:14px 20px}
+.support-window[data-topic=bug] .support-fields{gap:9px}
+.support-review dl{margin:0}
+.support-review .bug-diagnostics{margin-bottom:16px}
+.bug-diagnostics{padding:10px 12px;border:1px solid var(--edge);background:var(--well);border-radius:10px;font-size:12px}
+.bug-environment{margin:4px 0 8px;padding-bottom:8px;border-bottom:1px solid var(--edge);color:var(--dim)}
+.bug-logs{margin-top:7px}
+.bug-logs summary{color:var(--link);cursor:pointer}
+.bug-logs pre{margin:7px 0 0;padding:9px;background:var(--panel);border-radius:6px;white-space:pre-wrap;font-size:11.5px;user-select:text}

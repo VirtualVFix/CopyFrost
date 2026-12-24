@@ -45,10 +45,11 @@ struct QuickNumberBadge: View {
     var boxed = true
     var selected = false
     var overMedia = false
+    @Environment(\.paperNestPalette) private var palette
     var body: some View {
         Text("\(number)")
             .font(.system(size: 11, weight: .medium, design: .monospaced))
-            .foregroundStyle(overMedia ? Color.white : selected ? Color.accentColor : Color.secondary)
+            .foregroundStyle(overMedia ? Color.white : selected ? palette.link : Color.secondary)
             .frame(width: boxed ? 18 : 15, height: boxed ? 20 : 15)
             .background(overMedia ? .black.opacity(0.54) : Color.secondary.opacity(boxed ? 0.1 : 0),
                         in: RoundedRectangle(cornerRadius: 4))
@@ -63,7 +64,7 @@ struct QuickNumberBadge: View {
 /// surface that shows a masked clip (the list row, the strip cell, the detail body, the
 /// popover's last clip), so none can diverge onto a different glyph. The count and any
 /// fragments always come from `maskedDisplay`/`detailDisplay`'s `MaskSpec`; this view only
-/// renders head + bullets + tail as one monospaced run.
+/// renders head + bullets + tail as one run in the row's text font.
 struct MaskedBlocks: View {
     /// fix-09: a bullet, not the old heavy `▓` block, matching macOS's native secure-field
     /// look. A named constant so the render is unit-testable without a view inspector.
@@ -74,10 +75,11 @@ struct MaskedBlocks: View {
     var tail: String? = nil
     var fontSize: CGFloat = 13
     var lineLimit: Int? = nil
+    @Environment(\.contentTypography) private var typography
     var body: some View {
         Text((head ?? "") + String(repeating: String(Self.glyph), count: count) + (tail ?? ""))
-            .font(.system(size: fontSize, design: .monospaced))
-            .foregroundStyle(.secondary)
+            .font(typography.font(at: fontSize))
+            .foregroundStyle(.primary)
             .lineLimit(lineLimit)
             .truncationMode(.tail)
             .accessibilityLabel("Hidden content")
@@ -88,18 +90,21 @@ extension PrimaryType {
     /// The one per-type color. The icon chip and the color bar BOTH read this, so the
     /// bar can never drift from the chip (ui-04 done-criterion).
     var indicatorColor: Color {
-        switch self {
-        case .data: return .teal
-        case .video: return .purple
-        case .music: return .cyan
-        case .credential: return .red
-        case .link: return .blue
-        case .code: return .purple
-        case .image: return .pink
-        case .color: return .indigo
-        case .personalInfo: return .teal
-        default: return .secondary
+        let value: UInt32 = switch self {
+        case .text, .other: 0x858993
+        case .link: 0x178aff
+        case .image: 0xf7457a
+        case .code: 0xa541ef
+        case .data: 0x049580
+        case .credential: 0xf64a3f
+        case .personalInfo: 0x0ba2ae
+        case .file: 0x79889c
+        case .color: 0x7350ec
+        case .video: 0x525eda
+        case .music: 0xe44a80
         }
+        return Color(.sRGB, red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
+                     blue: Double(value & 255) / 255)
     }
 
     var iconName: String {
@@ -113,8 +118,8 @@ extension PrimaryType {
         case .file: return "doc"
         case .color: return "paintpalette"
         case .code: return "chevron.left.forwardslash.chevron.right"
-        case .credential: return "lock.fill"
-        case .personalInfo: return "person.text.rectangle"
+        case .credential: return "lock"
+        case .personalInfo: return "person"
         case .other: return "doc.text"
         }
     }

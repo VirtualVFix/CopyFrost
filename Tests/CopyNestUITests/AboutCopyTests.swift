@@ -21,13 +21,13 @@ final class AboutCopyTests: XCTestCase {
 
     func testAboutPreservesLicenseTermsAndDependencyNotice() {
         XCTAssertEqual(AboutCopy.license, "© 2026 CopyFrost · GNU GPL v3 or later")
-        XCTAssertEqual(AboutCopy.attribution, "Copyright 2026 CopyNest contributors")
+        XCTAssertEqual(AboutCopy.attribution, "Copyright 2026 CopyFrost contributors")
         XCTAssertEqual(AboutCopy.acknowledgements,
                        "CopyFrost uses the GNU GPL v3 or later. Bundled libraries retain their own licenses.")
     }
 
-    func testProjectLinksStillOpenTheExistingRepositoryAndReadme() {
-        XCTAssertEqual(AboutLinks.website.absoluteString, "https://github.com/VirtualVFix/CopyNest#readme")
+    func testSourceOpensTheRepositoryAndTheWebsiteIsNotPublished() {
+        XCTAssertNil(AboutLinks.website)
         XCTAssertEqual(AboutLinks.sourceRepo.absoluteString, "https://github.com/VirtualVFix/CopyNest")
     }
 

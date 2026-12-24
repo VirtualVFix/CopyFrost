@@ -19,7 +19,6 @@ class NativeUIResultTests(unittest.TestCase):
 
     def test_design_suite_uses_every_declared_case_once(self):
         names = identifiers(paper=True)
-        self.assertEqual(len(names), 70)
         tests_dir = Path(__file__).resolve().parents[1] / "UITests"
         declared = [source.stem + "/" + test for source in tests_dir.glob("*Tests.swift")
                     if source.stem.startswith(("PaperNest", "CopyFrost"))

@@ -35,21 +35,16 @@ extension AppDelegate {
 
     func wirePanel(_ vm: HistoryPanelViewModel) {
         vm.historyFull = historyFull
-        vm.showSetupReminder = settings.setupState == .skipped && !setupLater
+        vm.showSetupReminder = setupReminder != nil
+        vm.awaitingSetup = session.awaitingSetup
         vm.onRequestExport = { [weak self] row in self?.presentHistoryExport(row) }
         vm.onFileTransform = { [weak self] row, transform in self?.reviewFileTransform(row, transform: transform) }
         vm.onActivityMedia = { [weak self] row, action in self?.reviewActivityMedia(row, action: action) }
         vm.onOpenSetup = { [weak self] in self?.openSetup() }
         vm.onDeferSetup = { [weak self] in self?.deferSetup() }
         vm.onManageFilters = { [weak self] in self?.openSettings(to: .filters) }
-        vm.onStripSettings = { [weak self] in
-            self?.openSettings(to: .view)
-            Task { @MainActor in
-                await Task.yield()
-                SettingsView.reveal("view.rows")
-            }
-        }
-        vm.onManageTransforms = { [weak self] in self?.openSettings(to: .transforms) }
+        vm.onStripSettings = { [weak self] in self?.openSettings(to: .stripOptions) }
+        vm.onManageTransforms = { [weak self] in self?.openSettings(to: .editPins) }
         vm.onOpenCleanup = { [weak self] in self?.openHistoryCleanup() }
         vm.onProtectRow = { [weak self] id, revision in self?.moveToSecure(rowID: id, revision: revision) }
         vm.onMoveRow = { [weak self] from, to, ids in
@@ -101,7 +96,7 @@ extension AppDelegate {
             self?.cancelHistoryExport()
             if self?.activeSheet != nil { self?.endContentPresentation() }
         }
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         let usage = DebugUsage.shared
         usage.$enabled.combineLatest(usage.$locked).sink { [weak self, weak vm] enabled, locked in
             guard let self, let vm else { return }
@@ -135,7 +130,7 @@ extension AppDelegate {
             attemptStartRecordingDetector()
             refreshMenuBarCount(popoverOpening: true)
             pasteCoordinator?.rememberActiveApp()
-            #if DEBUG
+            #if DEBUG && COPYFROST_TELEMETRY
             if !popoverIsLocked { DebugUsage.shared.count(.menu) }
             #endif
         }
@@ -182,7 +177,7 @@ extension AppDelegate {
         case .move(_, let to):
             guard !hidden, isVisibleInMenu(to) else { return }
             moveItem(from: id, to: to, ids: menuBar.visibleClipIDs, menu: true)
-        case .moveToSecure: if !hidden { moveToSecure(rowID: id, revision: revision) }
+        case .moveToSecure: if !hidden { moveToSecretsFromMenu(id, revision: revision) }
         case .showInFinder: if !hidden { openOriginal(id, revision: revision, menu: true) }
         case .relinkProxy: if !hidden { openOriginal(id, revision: revision, locate: true, menu: true) }
         case .moveOutOfSecrets: if !hidden { correctSecret(id, revision: revision, menu: true) }
@@ -213,7 +208,8 @@ extension AppDelegate {
         let valid = accessTicket(menu: true)
         menuActionTask?.cancel()
         menuActionTask = Task { [weak self] in
-            guard let self, let row = try? await historyQuery?.deliveryRow(for: id),
+            guard let self, await menuBar?.confirm(.delete, id: id, revision: revision) == true, valid(),
+                  let row = try? await historyQuery?.deliveryRow(for: id),
                   valid(), !Task.isCancelled, row.revision == revision, isVisibleInMenu(id) else { return }
             if row.isProtected && settings.requireTouchIDForCredentials {
                 guard await SystemAuthGate().authenticate(reason: "delete this protected item") else { return }
@@ -225,12 +221,22 @@ extension AppDelegate {
         }
     }
 
+    private func moveToSecretsFromMenu(_ id: UUID, revision: UUID) {
+        let valid = accessTicket(menu: true)
+        menuActionTask?.cancel()
+        menuActionTask = Task { [weak self] in
+            guard let self, await menuBar?.confirm(.moveToSecrets, id: id, revision: revision) == true,
+                  valid(), menuSelection == id, isVisibleInMenu(id) else { return }
+            moveToSecure(rowID: id, revision: revision)
+        }
+    }
+
     func moveItem(from: UUID, to: UUID, ids: [UUID], menu: Bool) {
         guard !session.isLocked, ids.contains(from), ids.contains(to), from != to else { return }
         mutate { store, query, valid in
             guard let row = try await query.deliveryRow(for: from), valid() else { return false }
             let moved = try await store.move(id: from, to: to, visibleIDs: ids, menu: menu, ifCurrent: valid)
-            #if DEBUG
+            #if DEBUG && COPYFROST_TELEMETRY
             if moved { DebugUsage.shared.count(.move, category: row.primaryType, protected: row.isProtected) }
             #endif
             return moved

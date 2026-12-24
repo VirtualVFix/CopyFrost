@@ -2,18 +2,50 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#if DEBUG && canImport(SwiftUI)
+#if DEBUG && COPYFROST_TELEMETRY && canImport(SwiftUI)
 import SwiftUI
 import CopyNestCore
+
+struct UsageBreakdown {
+    enum Filter: String, CaseIterable { case all = "All", used = "Used", unused = "Unused" }
+
+    let counts: [String: Int]
+    let total: Int
+    private let ranked: [String]
+
+    init(_ counts: [String: Int]) {
+        self.counts = counts
+        total = counts.values.reduce(0, +)
+        ranked = counts.sorted {
+            $0.value == $1.value ? $0.key < $1.key : $0.value > $1.value
+        }.map(\.key)
+    }
+
+    var top: String? { total == 0 ? nil : ranked.first }
+    var copyUnit: String { total == 1 ? "copy" : "copies" }
+
+    func keys(for filter: Filter) -> [String] {
+        switch filter {
+        case .all: ranked
+        case .used: ranked.filter { counts[$0, default: 0] > 0 }
+        case .unused: ranked.filter { counts[$0] == 0 }
+        }
+    }
+
+    func filterTitle(_ filter: Filter) -> String {
+        "\(filter.rawValue) \(keys(for: filter).count.formatted())"
+    }
+}
 
 /// Compiled only in Debug. No network service, automatic export or recurring report.
 struct DebugUsagePane: View {
     private enum Chart: String, CaseIterable { case copies = "Copy types", features = "Features" }
-    private enum Filter: String, CaseIterable { case all = "All", used = "Used", unused = "Unused" }
+    private static let rowHeight: CGFloat = 22
+    @Environment(\.paperNestPalette) private var palette
     @ObservedObject private var usage = DebugUsage.shared
     @State private var days = 7
     @State private var chart: Chart = .copies
-    @State private var filter: Filter = .all
+    @State private var filter: UsageBreakdown.Filter = .all
     @State private var reviewing = false
     @State private var approvedTotals: DebugUsage.Report?
     @State private var permissionRevision: UInt64 = 0
@@ -21,61 +53,44 @@ struct DebugUsagePane: View {
 
     var body: some View {
         let report = usage.report(days: days)
+        // Clearing removes every retained day, so it does not depend on the shown period.
+        let clearable = usage.report(days: 90)?.hasData == true
         SettingsPage {
-            SettingsGroup("Usage on this Mac", badge: "Debug only") {
+            SettingsGroup("Usage on this Mac") {
                 SettingsSwitch("Collect usage statistics",
                                note: usage.enabled ? "Local counts for up to 90 days. Turning this off clears them."
                                                    : "Off by default. No usage data is collected.",
                                isOn: Binding(get: { usage.enabled }, set: { usage.setEnabled($0) }))
                     .disabled(usage.locked && !usage.enabled)
                     .accessibilityIdentifier("telemetry.collect")
-                SettingsRow("Help improve CopyFrost", note: "Debug only. Review each report before sharing.") {
-                    Button("Review report…") {
+                SettingsRow("Help improve CopyFrost", note: "Review the totals before sharing a single report.") {
+                    Button {
                         approvedTotals = report
                         permissionRevision = usage.permissionRevision
                         reviewing = true
+                    } label: {
+                        actionLabel("Review report…")
                     }
-                    .buttonStyle(ReviewButtonStyle(compact: true))
+                    .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 26))
                     .disabled(report?.hasData != true)
                     .accessibilityIdentifier("telemetry.review")
                 }
             }
             if let report {
-                VStack(alignment: .leading, spacing: 12) {
-                    HStack {
-                        Picker("View", selection: $chart) {
-                            ForEach(Chart.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }.labelsHidden().pickerStyle(.segmented).frame(maxWidth: 222)
-                        Spacer()
-                        Picker("Period", selection: $days) {
-                            Text("Today").tag(1)
-                            ForEach([7, 30, 90], id: \.self) { Text("Last \($0) days").tag($0) }
-                        }.labelsHidden().fixedSize()
-                    }
-                    if chart == .features {
-                        Picker("Filter", selection: $filter) {
-                            ForEach(Filter.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                        }.pickerStyle(.segmented)
-                    }
-                    chartContent(report)
-                    Button("Clear data…", role: .destructive) { clearing = true }
-                        .buttonStyle(ReviewButtonStyle(compact: true))
-                        .accessibilityIdentifier("telemetry.clear")
-                }
-                .padding(12)
-                .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
+                chartContent(UsageBreakdown(chart == .copies ? report.copies : report.features),
+                             clearable: clearable)
             } else {
                 emptyState
             }
-            HStack(alignment: .top, spacing: 10) {
-                Image(systemName: "checkmark.shield").foregroundStyle(.blue)
-                VStack(alignment: .leading, spacing: 7) {
+            HStack(alignment: .top, spacing: 8) {
+                Image(systemName: "checkmark.shield").foregroundStyle(Color.accentColor).accessibilityHidden(true)
+                VStack(alignment: .leading, spacing: 5) {
                     Text("What gets counted?").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
                     Text("Daily totals by type and feature only. No clipboard contents, filenames, URLs, source apps, searches, transform code or identifiers. Secrets and Personal clips are excluded.").settingsNote()
                     Text("No background sharing. A report contains only totals for the selected period.").settingsNote()
                 }
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, 4)
         }
         .onChange(of: usage.enabled) { _, enabled in if !enabled { reviewing = false } }
         .onChange(of: usage.locked) { _, locked in if locked { reviewing = false } }
@@ -105,7 +120,7 @@ struct DebugUsagePane: View {
             Image(systemName: "chart.bar.xaxis")
                 .font(.system(size: 19)).foregroundStyle(.white)
                 .frame(width: 38, height: 38)
-                .background(.teal.gradient, in: RoundedRectangle(cornerRadius: 9))
+                .background(SettingsSection.telemetry.tint.gradient, in: RoundedRectangle(cornerRadius: 9))
                 .accessibilityHidden(true)
             Text(locked ? "Unlock to see usage" : "Telemetry is off")
                 .font(.system(size: 14, weight: .semibold))
@@ -116,13 +131,9 @@ struct DebugUsagePane: View {
                 .fixedSize(horizontal: false, vertical: true)
                 .frame(maxWidth: 330)
         }
-        .padding(.vertical, 22)
+        .padding(.vertical, 22).padding(.horizontal, 14)
         .frame(maxWidth: .infinity)
-        .background(.black.opacity(0.08), in: RoundedRectangle(cornerRadius: 11))
-        .overlay {
-            RoundedRectangle(cornerRadius: 11)
-                .strokeBorder(.secondary.opacity(0.45), style: StrokeStyle(lineWidth: 1, dash: [3, 3]))
-        }
+        .modifier(SettingsSurface())
     }
 
     private func title(_ key: String) -> String {
@@ -135,41 +146,185 @@ struct DebugUsagePane: View {
                 "media":"Media playback"][key] ?? key.capitalized
     }
 
-    @ViewBuilder private func chartContent(_ report: DebugUsage.Report) -> some View {
-        let values = chart == .copies ? report.copies : report.features
-        let ranked = values.keys.sorted { a, b in
-            let left = values[a] ?? 0, right = values[b] ?? 0
-            return left == right ? a < b : left > right
-        }
-        let visible = ranked.filter { key in
-            chart == .copies || filter == .all || ((values[key] ?? 0) > 0) == (filter == .used)
-        }
-        let sum = values.values.reduce(0, +)
-        let highest = max(1, values.values.max() ?? 1)
-        let used = values.values.filter { $0 > 0 }.count
-        HStack {
-            Text(chart == .copies ? "\(sum) copies" : "\(used) / \(values.count) features used").font(.headline)
-            Spacer()
-            if let top = ranked.first, sum > 0 {
-                Text("Most used · " + title(top)).font(.callout).foregroundStyle(.secondary)
-            }
-        }
-        if visible.isEmpty { Text("No matching features in this period.").preferenceNote() }
-        ForEach(visible, id: \.self) { key in
-            let value = values[key] ?? 0
-            HStack {
-                Text(title(key)).frame(width: 128, alignment: .leading)
-                ProgressView(value: Double(value), total: Double(highest))
-                Text(value.formatted()).monospacedDigit().frame(minWidth: 35, alignment: .trailing)
-                if chart == .copies {
-                    Text((Double(value) / Double(max(sum, 1))).formatted(.percent.precision(.fractionLength(0))))
-                        .monospacedDigit().foregroundStyle(.secondary).frame(width: 40, alignment: .trailing)
+    private func actionLabel(_ text: String) -> some View {
+        // With the compact padding this makes a button at least 118 pt wide.
+        Text(text).frame(minWidth: 102)
+    }
+
+    private func chartContent(_ summary: UsageBreakdown, clearable: Bool) -> some View {
+        let copies = chart == .copies
+        let visible = summary.keys(for: copies ? .all : filter)
+        let highest = max(1, summary.counts.values.max() ?? 1)
+        return VStack(alignment: .leading, spacing: 0) {
+            HStack(spacing: 8) {
+                UsageSegments(label: "Statistics", identifier: "telemetry.view", values: Chart.allCases,
+                              width: 222, title: \.rawValue, selection: $chart)
+                Spacer(minLength: 0)
+                Picker("Period", selection: $days) {
+                    Text("Today").tag(1)
+                    ForEach([7, 30, 90], id: \.self) { Text("Last \($0) days").tag($0) }
                 }
+                .labelsHidden().fixedSize()
+                .accessibilityIdentifier("telemetry.period")
             }
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel(title(key))
-            .accessibilityValue(value.formatted())
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            Divider()
+            HStack(spacing: 10) {
+                HStack(alignment: .firstTextBaseline, spacing: 7) {
+                    Text(copies ? summary.total.formatted() : "\(summary.keys(for: .used).count) / \(summary.counts.count)")
+                        .font(.system(size: 22, weight: .semibold)).tracking(-0.4).monospacedDigit().fixedSize()
+                    Text(copies ? summary.copyUnit : "features used").settingsNote()
+                }
+                .accessibilityElement(children: .combine)
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 1) {
+                    Text(copies ? "Most copied" : "Most used").settingsNote()
+                    Text(summary.top.map(title) ?? "—")
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.accentColor)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 10)
+            if !copies {
+                UsageSegments(label: "Feature use", identifier: "telemetry.filter",
+                              values: UsageBreakdown.Filter.allCases, width: 300,
+                              title: summary.filterTitle, selection: $filter)
+                    .padding(.horizontal, 12).padding(.bottom, 8)
+            }
+            if copies && summary.total == 0 {
+                Text("No copies in this period. Counting starts when you turn it on.").settingsNote()
+                    .padding(.horizontal, 12).padding(.vertical, 14)
+            } else if visible.isEmpty {
+                Text("No features match this filter.").settingsNote()
+                    .padding(.horizontal, 12).padding(.vertical, 14)
+            } else {
+                ScrollView {
+                    VStack(spacing: 0) {
+                        ForEach(visible, id: \.self) { key in
+                            usageRow(key, value: summary.counts[key, default: 0], highest: highest,
+                                     total: summary.total)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(copies ? "Copies by type" : "Feature counts")
+                }
+                .scrollBounceBehavior(.basedOnSize)
+                .frame(height: min(CGFloat(visible.count) * Self.rowHeight, 198))
+                .accessibilityIdentifier("telemetry.rows")
+            }
+            Divider().padding(.top, 10)
+            HStack(spacing: 8) {
+                Text("Only activity since opt-in").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                Spacer()
+                Button(role: .destructive) { clearing = true } label: {
+                    actionLabel("Clear data…").foregroundStyle(palette.danger)
+                }
+                .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 26))
+                .disabled(!clearable)
+                .accessibilityIdentifier("telemetry.clear")
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
         }
+        .modifier(SettingsSurface())
+    }
+
+    private func usageRow(_ key: String, value: Int, highest: Int, total: Int) -> some View {
+        let copies = chart == .copies
+        let amount = !copies && value == 0 ? "Unused" : value.formatted()
+        let type = copies ? PrimaryType(rawValue: key) : nil
+        let share = (Double(value) / Double(max(total, 1))).formatted(.percent.precision(.fractionLength(0)))
+        return HStack(spacing: 10) {
+            Text(title(key)).font(.system(size: 12))
+                .frame(width: copies ? 94 : 124, alignment: .leading)
+            GeometryReader { proxy in
+                let fraction = value == 0 ? 0 : max(0.01, CGFloat(value) / CGFloat(highest))
+                RoundedRectangle(cornerRadius: 4).fill(type?.indicatorColor ?? Color.accentColor)
+                    .frame(width: proxy.size.width * fraction)
+            }
+            .frame(minWidth: 30).frame(height: 6)
+            .background(.primary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
+            Text(amount).fontWeight(.medium).fixedSize()
+                .frame(minWidth: copies ? 44 : 56, alignment: .trailing)
+            if copies {
+                Text(share).foregroundStyle(.secondary).fixedSize().frame(minWidth: 40, alignment: .trailing)
+            }
+        }
+        .frame(height: Self.rowHeight)
+        .font(.system(size: 11.5)).monospacedDigit()
+        .foregroundStyle(value == 0 ? Color.secondary : Color.primary)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel(title(key))
+        .accessibilityValue(copies ? "\(amount), \(share)" : amount)
+    }
+}
+
+/// Equal parts at a fixed width. One focus stop, where the arrows change the choice.
+private struct UsageSegments<Value: Hashable>: View {
+    let label: String
+    let identifier: String
+    let values: [Value]
+    let width: CGFloat
+    let title: (Value) -> String
+    @Binding var selection: Value
+    // AppKit first responder: the search field keeps the keys when only SwiftUI focus moves.
+    @State private var keyboard = SettingsPartFocus()
+    @State private var focused = false
+    @State private var pointerFocus = false
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 7)
+        let ring = focused && !pointerFocus
+        HStack(spacing: 2) {
+            ForEach(values, id: \.self) { segment($0) }
+        }
+        .padding(2)
+        .background(.primary.opacity(0.055), in: shape)
+        .overlay {
+            shape.strokeBorder(Color(nsColor: ring ? .keyboardFocusIndicatorColor : .separatorColor),
+                               lineWidth: ring ? 2 : 1)
+                .allowsHitTesting(false)
+        }
+        .frame(width: width)
+        .background {
+            SettingsPartKeyboard(focus: keyboard) { offset in
+                guard let index = values.firstIndex(of: selection) else { return }
+                pointerFocus = false
+                selection = values[(index + offset + values.count) % values.count]
+            } indicate: {
+                focused = $0
+                if !$0 { pointerFocus = false }
+            }
+        }
+        .accessibilityElement(children: .contain)
+        .accessibilityLabel(label)
+    }
+
+    private func segment(_ value: Value) -> some View {
+        let selected = selection == value
+        let shape = RoundedRectangle(cornerRadius: 5)
+        return Button {
+            pointerFocus = true
+            keyboard.activate()
+            selection = value
+        } label: {
+            Text(title(value))
+                .font(.system(size: 12, weight: .medium)).monospacedDigit().lineLimit(1)
+                .foregroundStyle(selected ? Color.primary : .secondary)
+                .frame(maxWidth: .infinity, minHeight: 22)
+                .background {
+                    if selected {
+                        shape.fill(scheme == .dark ? Color.white.opacity(0.14) : .white)
+                            .shadow(color: .black.opacity(0.14), radius: 1, y: 1)
+                    }
+                }
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .focusable(false)
+        .accessibilityAddTraits(selected ? .isSelected : [])
+        .accessibilityIdentifier(identifier + "." + String(describing: value))
     }
 }
 

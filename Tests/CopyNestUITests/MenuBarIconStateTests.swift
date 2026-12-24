@@ -271,10 +271,10 @@ final class MenuBarIconStateTests: XCTestCase {
 
         // pulseCapture(): flip on + schedule the revert (the production body, headless).
         capturing = true
-        let handle = pulse(MenuIconRenderer.duration(for: .capture)) { capturing = false }
+        let handle = pulse(MenuIconRenderer.duration(for: .capture, preset: .fox)) { capturing = false }
         XCTAssertEqual(iconState(), .capturing, "mid-pulse the icon shows the capturing badge")
         XCTAssertEqual(spy.scheduleCount, 1, "pulseCapture schedules exactly one revert")
-        XCTAssertEqual(spy.lastDelay, 0.35, "the capture flash lasts 350 ms")
+        XCTAssertEqual(spy.lastDelay, 0.56, "the fox capture bow lasts 560 ms")
         XCTAssertTrue(spy.hasPending, "the revert is parked until the timer (spy) fires")
 
         spy.fire()

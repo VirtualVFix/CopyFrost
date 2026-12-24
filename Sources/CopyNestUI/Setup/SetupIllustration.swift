@@ -51,8 +51,6 @@ struct SetupIllustration: View {
     let catalog: SetupCatalog
     let scene: SetupScene
     var example: SetupChoice?
-    var afterLock = false
-    var recording = false
     @Environment(\.colorScheme) private var scheme
 
     private var settings: AppSettings { snapshot.settings }
@@ -83,15 +81,14 @@ struct SetupIllustration: View {
                 }.frame(maxWidth: .infinity)
                 Image(systemName: "lock.shield").foregroundStyle(.secondary)
             }
-            .padding(12).background(.primary.opacity(0.045))
+            .padding(.horizontal, 12).padding(.vertical, 12).background(.primary.opacity(0.045))
             Divider()
             VStack(alignment: .leading, spacing: 12) {
                 switch scene {
                 case .history: history
                 case .filters: filterExample
                 case .transforms: transformExample
-                case .capture: capture
-                case .privacy: privacy
+                case .capture, .privacy: EmptyView() // SetupSampleWindow draws these.
                 case .save:
                     Label(snapshot.textFormat.choice.sample, systemImage: "doc.text")
                         .font(.title2.weight(.semibold))
@@ -119,7 +116,7 @@ struct SetupIllustration: View {
                     history
                 }
             }
-            .padding(16).frame(maxWidth: .infinity, minHeight: 245, alignment: .leading)
+            .padding(.horizontal, 16).padding(.vertical, 16).frame(maxWidth: .infinity, minHeight: 245, alignment: .leading)
         }
         .background(dark ? Color(white: settings.appAppearance == .dark ? 0.137 : 0.16) : .white)
         .clipShape(RoundedRectangle(cornerRadius: 13))
@@ -139,21 +136,18 @@ struct SetupIllustration: View {
                                 in: RoundedRectangle(cornerRadius: 6))
     }
 
+    /// One row of cards stays large. More rows share a taller area.
+    nonisolated static func stripHeight(rows: Int) -> CGFloat { rows > 1 ? 214 : 132 }
+
     private var history: some View {
-        let items = ["Review notes", "Harbor.jpg", "Outline.md", "Project brief", "Draft", "Agenda", "Sketch", "Report"]
+        let items = ["Review notes", "Harbor.jpg", "Outline.md"]
         return VStack(alignment: .leading, spacing: 10) {
             Label(snapshot.layout.choice.name, systemImage: snapshot.layout.choice.symbol).font(.headline)
             if snapshot.layout == .strip {
-                let rows = min(4, max(1, settings.quickStripRows))
-                LazyVGrid(columns: [GridItem(.flexible()), GridItem(.flexible())], spacing: 6) {
-                    ForEach(items.prefix(rows * 2), id: \.self) { name in
-                        HStack(spacing: 5) {
-                            if settings.quickStripShowsIcons { Image(systemName: "doc.text") }
-                            Text(name).font(.caption)
-                        }.frame(maxWidth: .infinity).padding(8)
-                            .background(.primary.opacity(0.07), in: RoundedRectangle(cornerRadius: 7))
-                    }
-                }
+                GeometryReader { area in
+                    SampleStrip(settings: settings, fit: .init(rows: settings.quickStripRows, in: area.size))
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                }.frame(height: Self.stripHeight(rows: settings.quickStripRows))
             } else {
                 HStack(spacing: 9) {
                     VStack(alignment: .leading, spacing: 3) {
@@ -171,10 +165,6 @@ struct SetupIllustration: View {
                     }
                 }
             }
-            Divider()
-            Text((settings.pasteOnSelect ? "Click" : "Return") +
-                 (settings.autoPasteEnabled ? " to paste" : " to copy for ⌘V"))
-                .font(.caption).foregroundStyle(.secondary)
         }
     }
 
@@ -213,50 +203,16 @@ struct SetupIllustration: View {
         let choices = pins(.transforms)
         if let focus = example ?? choices.first {
             Label(focus.name, systemImage: focus.symbol).font(.headline)
-            Text("Before").font(.caption).foregroundStyle(.secondary)
+            Text("Original").font(.caption).foregroundStyle(.secondary)
             Text(verbatim: focus.sample).font(.system(.body, design: .monospaced))
             Divider()
-            Text("After").font(.caption).foregroundStyle(.secondary)
+            Text("Result").font(.caption).foregroundStyle(.secondary)
             Text(verbatim: focus.result ?? "No sample result available.").font(.system(.body, design: .monospaced))
         } else { Text("Choose a transform to see its example.") }
         if !choices.isEmpty {
             Text(choices.prefix(4).map(\.name).joined(separator: " · ")).font(.caption)
         }
         Text("\(choices.count) pinned · Only compatible actions appear first.").font(.caption)
-    }
-
-    private func status(_ included: Bool) -> String {
-        guard snapshot.captureEnabled else { return "Not saved" }
-        return included ? "Saved" : "Skipped"
-    }
-
-    @ViewBuilder private var capture: some View {
-        let media = settings.captureMediaEnabled
-        let proxy = settings.proxyPolicy.largeFilesEnabled && settings.proxyPolicy.thresholdBytes <= 126_000_000
-        Text(snapshot.captureEnabled ? "Saving on" : "Saving off").font(.headline)
-        row("Review notes", "text.alignleft", status(true))
-        row("Harbor.jpg", "photo", status(media && settings.captureClipboardImages))
-        row(proxy ? "Cut.mov · Proxy" : "Cut.mov · 126 MB", "film", status(media && settings.captureVideo))
-        row("Low tide.wav", "waveform", status(media && settings.captureAudio))
-        Text("\(settings.maxItems) unpinned + pins · " + (settings.autoPasteEnabled ? "Paste" : "Copy for ⌘V"))
-            .font(.caption).foregroundStyle(.secondary)
-    }
-
-    @ViewBuilder private var privacy: some View {
-        if afterLock && settings.lockOnScreenLock {
-            Label("CopyFrost is locked", systemImage: "lock.fill").font(.headline)
-            Text("Unlock CopyFrost separately to see your saved items.")
-        } else {
-            let masked = settings.recordingMode == .manualMask ? settings.maskRecords :
-                settings.recordingMode == .excludeAndMask && recording && !afterLock
-            Text(afterLock ? "After Mac unlock" : recording ? "Recording detected" : "Privacy preview").font(.headline)
-            row(masked ? "••••••••" : "Review notes", masked ? "eye.slash" : "doc.text", "")
-            row("Protected item", "lock", settings.categoryTTLs[.credential]?.selectionTitle ?? "")
-            Text(masked ? "Records are masked." : "Items remain visible on this Mac.")
-            Text(settings.requireTouchIDForCredentials ?
-                 (settings.credentialRevealPolicy == .everyTime ? "Verify every reveal" : "Verify once after unlocking")
-                 : "Verification is off.").font(.caption).foregroundStyle(.secondary)
-        }
     }
 }
 #endif

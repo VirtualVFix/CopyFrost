@@ -11,7 +11,7 @@ remain separate from the [unsigned guest checks](../engineering/copynest-tests.m
 ## Earlier plan log
 
 Orchestrator-maintained record of the plan loop from the owner's notes.
-The original loop ran plans in dependency order on the former `dev` branch. Each plan: detail → implement →
+One plan at a time, in dependency order, on `main` (named `dev` until 2026-12-13). Each plan: detail → implement →
 test → review → fix → (UI review) → summarize → commit.
 
 Verification bar: `swift build` and `swift test` green before a plan is marked done.

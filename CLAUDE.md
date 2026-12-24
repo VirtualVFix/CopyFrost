@@ -1,6 +1,7 @@
 # CLAUDE.md
 
 Guidance for AI assistants (Claude Code and others) working in this repository.
+Read [AGENTS.md](AGENTS.md) too: it holds the rules shared with other tools.
 
 > **Read this first.** This file describes both the **current state** of the
 > repository and the **agreed conventions** the project is built around. Sections
@@ -39,39 +40,36 @@ At handoff, report missing, stale and unverified translations per element and la
 
 ## 2. Current repository state (factual)
 
-The project is a working **Swift Package** (`Package.swift`, swift-tools 6.0)
-targeting macOS 15. It builds and tests cleanly (`swift build` / `swift test`).
+A **Swift Package** (`Package.swift`, swift-tools 6.0) targeting macOS 15. The
+visible product is **CopyFrost** (`CopyFrost.app`); the repository, modules and
+identifiers keep the CopyNest name.
 
 ```
 .
-├── Package.swift                 # SPM manifest: Swift libraries, app, C declarations, package tests
-├── project.yml                   # XcodeGen spec for the signable .app
-├── Makefile                      # build / test / run / project shortcuts
-├── scripts/generate-project.sh   # wraps `xcodegen generate`
-├── Sources/
-│   ├── CopyNestCore/             # models, capture, storage, security, classifier (no UI)
-│   ├── CopyNestUI/               # SwiftUI views, NSStatusItem menu bar
-│   └── CopyNestApp/              # @main executable; AppDelegate wires it together
-├── Tests/
-│   ├── CopyNestCoreTests/        # classifier, Luhn, crypto, capture skip paths
-│   └── CopyNestUITests/
-├── docs/
-│   ├── design.md                 # conceptual & technical design (§0.5 = implementation status)
-│   ├── ui-design.md              # UI spec: screens, interaction model, ASCII mockups, statuses
-│   ├── feature-implementation.md # per-feature build sheet: permissions, App Store risk, status
-│   ├── plan/                     # plan-loop files + PROGRESS.md execution ledger
-│   ├── prompts/                  # plan-loop orchestration prompts
-│   └── ui/                       # rendered UX demo (ux-design.html)
-├── LICENSE                       # GNU GPL v3 or later
-└── README.md
+|-- Package.swift            # libraries, app, transform runtime, package tests
+|-- project.yml              # XcodeGen spec: app, XPC service, UI test host, native UI tests
+|-- Makefile                 # build / test / run / project shortcuts
+|-- scripts/                 # guest, staging, verification and spec check tools
+|-- Sources/                 # CopyNestCore, CopyNestUI, CopyNestApp, CopyNestTransformService
+|-- Tests/                   # CopyNestCoreTests, CopyNestUITests (package tests)
+|-- UITestHost/              # synthetic host app for native UI tests
+|-- UITests/                 # XCUITest cases
+|-- docs/
+|   |-- components/          # one doc per component
+|   |-- engineering/         # delivery, guest, localization and verification records
+|   |-- specs/               # app and UI records (JSON)
+|   |-- plan/                # plan files and PROGRESS.md ledger
+|   |-- prompts/             # orchestration and role prompts
+|   `-- ui/                  # studio.html + studio/ (current design), older galleries
+|-- .claude/                 # Claude agents and skills
+|-- .agents/                 # skills shared with Codex (single source)
+|-- .codex/                  # Codex agents, rules and hooks
+`-- LICENSE                  # GNU GPL v3 or later
 ```
 
 - Dependencies: **GRDB** (SQLite store) and **KeyboardShortcuts** (global hotkey).
-- Branches: `main` (the Swift app, default; named `dev` until 2026-12-13).
-
-**Implication for assistants:** the build and tests are real. Run them rather than
-guessing. Keep capture/storage/security logic in `CopyNestCore` (no UI imports) so it
-stays testable.
+- Branches: `main` is the GitHub default. Current delivery integrates in
+  `claude/copyfrost-delivery`.
 
 ---
 
@@ -95,26 +93,16 @@ CopyNest is a native macOS clipboard utility. The stack in use:
 
 ---
 
-## 4. Planned repository structure (convention)
+## 4. Module map
 
-Aim for a clear separation between clipboard capture, storage, and UI so the
-security-critical filtering logic can be unit-tested in isolation:
+| Module | Holds |
+|---|---|
+| `CopyNestCore` | Capture, classifier, storage, security, files, logging, notifications, transforms, updates. No UI imports. |
+| `CopyNestUI` | SwiftUI and AppKit views: panel, menu bar, settings, setup, preview, media, transforms. |
+| `CopyNestApp` | `@main`, `AppDelegate` and its extensions, menus, assets and entitlements. |
+| `CopyNestTransformService` | Sandboxed XPC service that runs restricted transform recipes. |
 
-```
-CopyNest/
-├── CopyNest.xcodeproj            # or Package.swift
-├── CopyNest/
-│   ├── App/                      # @main entry, MenuBarExtra, app lifecycle
-│   ├── Clipboard/                # NSPasteboard polling, sensitivity filtering
-│   ├── Storage/                  # encrypted history store (SwiftData/SQLite)
-│   ├── Security/                 # Keychain wrapper, encryption helpers
-│   ├── Features/                 # search, pinning, paste-stack, settings
-│   └── Resources/                # assets, Info.plist, entitlements
-├── CopyNestTests/                # unit tests (filtering, storage, crypto)
-└── docs/                         # design notes, security model
-```
-
-Keep `Clipboard/` and `Security/` free of UI imports so they remain testable
+Keep capture, storage and security policy in `CopyNestCore` so it stays testable
 and auditable.
 
 ---
@@ -200,8 +188,11 @@ This is the single most important platform change for a clipboard manager:
 ## 6. Clipboard & security conventions (the core of the product)
 
 Use [Swift local history](docs/engineering/local-history.md) for the current
-behavior. Require explicit capture consent. Only subsequent eligible copies may
-enter the store. Lock and pause are independent. Explicit lock blocks both
+behavior. A new install starts saving when setup is finished or skipped, never
+before. An install that had capture off, or never chose, becomes Paused and
+resumes only from the menu. Nothing copied before that moment or while paused or
+locked is imported. (Approved rule; the local history guide changes with the
+code.) Lock and pause are independent. Explicit lock blocks both
 capture paths across launches until successful authentication. Recheck active
 authorization, target, clipboard revision, row eligibility and expiry at delivery.
 Schema v7 seals optional mask fragments and authenticates policy metadata.
@@ -341,32 +332,23 @@ managers don't capture it.
 
 ## 7. Build & development workflow (actual)
 
-Use the manager's isolated CopyNest guest for Swift builds, tests, app launches
-and UI interaction. See [the guest runbook](docs/engineering/copynest-tart.md).
-The pinned dependency graph requires Swift tools 6.1 or later. Keep the 15.0
-deployment target in SwiftPM and XcodeGen. Run the package suites inside the guest.
+Swift builds, tests, app launches and UI interaction run only in the CopyNest
+Tart guest, never on the host. `scripts/guest_check.py` is the normal entry point
+and queues for the single VM: `unit --tree DIR --filter REGEX`, `build --tree DIR`,
+`ui --tree DIR --only Class[/test]`, `full --tree DIR`, `status`. Manual steps and
+limits are in [the guest runbook](docs/engineering/copynest-tart.md).
 
-```bash
-swift build          # builds CopyNestCore, CopyNestUI, and the CopyNestApp executable
-swift test           # runs the suite (classifier, Luhn, crypto, capture)
-```
-
-Convenience targets in the `Makefile`:
-
-```bash
-make build           # swift build
-make test            # swift test
-make run             # swift run CopyNestApp (unbundled smoke run, no sandbox)
-make project         # xcodegen generate -> CopyNest.xcodeproj
-make open            # generate the project and open it in Xcode
-```
+Inside the guest the package commands are `swift build` and `swift test`
+(`make build|test|run|project|open` wraps them and XcodeGen). The pinned
+dependency graph requires Swift tools 6.1 or later. Keep the 15.0 deployment
+target in SwiftPM and XcodeGen.
 
 For a signable, archivable `.app` (sandbox + entitlements), generate the Xcode
-project from `project.yml` (`make project`, needs `brew install xcodegen`) and use the
-**CopyNest** scheme; set `DEVELOPMENT_TEAM` in `project.yml` first.
-The scheme's native test uses a separate guest-only fixture. Follow
-[the exact test procedure](docs/engineering/copynest-tests.md) and verify the
-named test passed without skips. The unsigned app cannot verify signed behavior.
+project from `project.yml` and use the **CopyNest** scheme; set
+`DEVELOPMENT_TEAM` first. The scheme's native test uses a separate guest-only
+fixture. Follow [the test procedure](docs/engineering/copynest-tests.md) and
+verify the named test passed without skips. The unsigned app cannot verify signed
+behavior.
 
 **Code style:**
 - Follow standard Swift API Design Guidelines and idiomatic SwiftUI/AppKit.
@@ -402,9 +384,10 @@ named test passed without skips. The unsigned app cannot verify signed behavior.
 ## 8. Git & contribution workflow
 
 - **`main`** is the Swift app and the GitHub default branch (it was `dev` until
-  2026-12-13). Plan commits land on `main`.
-- Develop on feature branches. The current convention seen in this repo is the
-  prefixed form, e.g. `claude/<short-topic>` for assistant-driven work.
+  2026-12-13).
+- Develop on `claude/<package>` branches in worktrees under
+  `~/projects/CopyNest-worktrees/<package>`. The manager merges accepted work into
+  `claude/copyfrost-delivery`.
 - **Push with upstream tracking:** `git push -u origin <branch-name>`.
 - On transient network failures, retry with exponential backoff (2s, 4s, 8s,
   16s); up to ~4 attempts.
@@ -423,9 +406,11 @@ for GRDB.swift and KeyboardShortcuts. Review new dependencies separately.
 
 ## 9. Notes for AI assistants
 
-- **Be honest about the empty repo.** Don't fabricate build output, test
-  results, or file contents. If there's nothing to run, say so.
-- **Consult the design docs.** Two documents in `docs/` hold the design intent:
+- **Report only what ran.** Don't fabricate build output, test results or file
+  contents.
+- **Consult the design docs.** For screens the authority is
+  `docs/ui/studio.html`, `docs/specs/*.json` and `docs/ui/studio/updates.md`; the
+  newest decision wins. Architecture and earlier UI intent:
   [`docs/design.md`](docs/design.md) covers architecture, security, storage, sync,
   and platform targeting; [`docs/ui-design.md`](docs/ui-design.md) is the UI spec
   (screen inventory, interaction / smart-paste model, ASCII mockups, and a

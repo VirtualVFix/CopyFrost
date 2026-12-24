@@ -42,6 +42,12 @@ extension HistoryRow {
         return quickNumber
     }
 
+    /// Only an open, readable color record shows its color.
+    func colorSwatch(masked: Bool) -> Color? {
+        guard !masked, !isProtected, !unreadable, primaryType == .color else { return nil }
+        return PreviewText.swatch(preview)
+    }
+
     func proxyLabel(masked: Bool) -> String? {
         guard isProxy, !masked, !isProtected, !unreadable else { return nil }
         switch fileAvailability {
@@ -71,20 +77,50 @@ struct ProxyBadge: View {
     let label: String
     let unavailable: Bool
     var deleted = false
+    /// Quick strip cards use smaller text, and only the icon where the whole badge has no room.
+    var strip = false
+    @Environment(\.paperNestPalette) private var palette
+    @Environment(\.colorScheme) private var scheme
 
-    private var tint: Color { deleted ? .red : unavailable ? .orange : .accentColor }
+    private var missing: Bool { deleted || unavailable }
+    private var tint: Color { missing ? NoticeTone.warning(scheme) : palette.link }
+    private var fill: Color {
+        missing ? Color(.sRGB, red: 235/255, green: 158/255, blue: 21/255, opacity: 0.125) : tint.opacity(0.13)
+    }
 
     var body: some View {
-        HStack(spacing: 3) {
-            Image(systemName: "arrow.up.forward.square").accessibilityHidden(true)
-            Text(label)
+        Group {
+            if strip && unavailable {
+                // The status must stay readable, so the icon goes first and the text may shrink a little.
+                badge(icon: false, text: true).minimumScaleFactor(0.85)
+            } else if strip {
+                ViewThatFits(in: .horizontal) {
+                    badge(icon: true, text: true)
+                    badge(icon: true, text: false)
+                }
+            } else {
+                badge(icon: true, text: true)
+            }
         }
-            .font(.system(size: 10, weight: .medium))
-            .foregroundStyle(tint)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 1)
-            .background(tint.opacity(0.13), in: RoundedRectangle(cornerRadius: 4))
-            .accessibilityLabel(unavailable ? "Proxy, \(label)" : label)
+        .accessibilityLabel(unavailable ? "Proxy, \(label)" : label)
+    }
+
+    private func badge(icon: Bool, text: Bool) -> some View {
+        HStack(spacing: strip ? 2 : 3) {
+            if icon {
+                let symbol = Image(systemName: "folder")
+                Group {
+                    if strip { symbol.resizable().scaledToFit().frame(width: 10, height: 10) } else { symbol }
+                }
+                .accessibilityHidden(true)
+            }
+            if text { Text(label) }
+        }
+        .font(.system(size: missing ? 9 : strip ? 9.5 : 10, weight: .medium))
+        .foregroundStyle(tint)
+        .padding(.horizontal, icon ? 4 : 3)
+        .padding(.vertical, 1)
+        .background(fill, in: RoundedRectangle(cornerRadius: 4))
     }
 }
 
@@ -200,6 +236,28 @@ struct RevealButton: View {
     }
 }
 
+/// The picture the chosen row already loaded. The preview header shows it without another read.
+struct LoadedThumbnail: Equatable, @unchecked Sendable {
+    let id: UUID
+    let revision: UUID?
+    let image: NSImage
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.id == rhs.id && lhs.revision == rhs.revision && lhs.image === rhs.image
+    }
+}
+
+struct LoadedThumbnailKey: PreferenceKey {
+    static let defaultValue: LoadedThumbnail? = nil
+    static func reduce(value: inout LoadedThumbnail?, nextValue: () -> LoadedThumbnail?) {
+        value = value ?? nextValue()
+    }
+}
+
+extension EnvironmentValues {
+    @Entry var rowThumbnail: LoadedThumbnail? = nil
+}
+
 /// The provider owns authorization and decoding. Never keep a previous revision's image on screen.
 struct ClipThumbnail: View {
     let row: HistoryRow
@@ -207,14 +265,14 @@ struct ClipThumbnail: View {
     let provider: (@MainActor (HistoryRow) async -> NSImage?)?
     var generation: UUID? = nil
     var showFallbackIcon = true
-    var strip = false
+    var publishes = false
     @State private var image: NSImage?
 
     var body: some View {
         Group {
             if row.primaryType == .music && showFallbackIcon {
                 // Audio without embedded artwork must still be legible in both appearances.
-                ClipCategoryChip(type: .music, size: min(height, strip ? 42 : 28))
+                ClipCategoryChip(type: .music, size: min(height, 28))
             } else if let image {
                 GeometryReader { proxy in
                     Image(nsImage: image).resizable()
@@ -225,18 +283,10 @@ struct ClipThumbnail: View {
                         .overlay {
                             if row.primaryType == .video {
                                 Image(systemName: "play.fill")
-                                    .font(.system(size: strip ? 10 : 7, weight: .bold))
+                                    .font(.system(size: 7, weight: .bold))
                                     .foregroundStyle(.white)
-                                    .padding(strip ? 7 : 4)
+                                    .padding(4)
                                     .background(.black.opacity(0.55), in: Circle())
-                            }
-                        }
-                        .overlay(alignment: .bottomLeading) {
-                            if strip && row.primaryType == .file {
-                                Text("PDF").font(.system(size: 9, weight: .bold))
-                                    .foregroundStyle(.white).padding(3)
-                                    .background(.red, in: RoundedRectangle(cornerRadius: 3))
-                                    .padding(3)
                             }
                         }
                 }
@@ -250,6 +300,9 @@ struct ClipThumbnail: View {
         .frame(height: height)
         .clipShape(RoundedRectangle(cornerRadius: 4))
         .accessibilityHidden(true)
+        .preference(key: LoadedThumbnailKey.self, value: publishes ? image.map {
+            LoadedThumbnail(id: row.id, revision: row.revision, image: $0)
+        } : nil)
         .task(id: [row.id, row.revision, generation]) {
             image = nil
             guard row.primaryType != .music else { return }
@@ -262,20 +315,32 @@ struct ClipThumbnail: View {
 }
 
 enum HistoryMatch {
-    static func styled(_ text: String, needle: String, syntax: TextSyntax? = nil) -> AttributedString {
+    /// The link ink goes on after the matches, so a match inside a link keeps it.
+    static func styled(_ text: String, needle: String, syntax: TextSyntax? = nil,
+                       link: Color? = nil) -> AttributedString {
+        var result = marked(text, needle: needle, syntax: syntax)
+        if let link {
+            result.foregroundColor = link
+            // A match keeps its own underline.
+            for run in result.runs {
+                let underline: Text.LineStyle? = run.underlineStyle
+                if underline == nil { result[run.range].underlineStyle = Text.LineStyle(pattern: .solid) }
+            }
+        }
+        return result
+    }
+
+    private static func marked(_ text: String, needle: String, syntax: TextSyntax?) -> AttributedString {
         var result = syntax == nil
             ? highlightedPreview(text, needle: needle)
             : PreviewText.styled(text, syntax: syntax, search: needle)
         guard !needle.isEmpty else { return result }
         // Reuse the existing match ranges without changing row width or syntax colors.
-        let amber = Color(.sRGB, red: 248/255, green: 191/255, blue: 49/255,
-                          opacity: syntax == nil ? 89/255 : 110/255)
-        for run in result.runs {
-            let background: Color? = run.backgroundColor
-            guard background != nil || run.inlinePresentationIntent == .stronglyEmphasized else { continue }
+        guard syntax == nil else { return result }
+        for run in result.runs where run.inlinePresentationIntent == .stronglyEmphasized {
             result[run.range].inlinePresentationIntent = nil
-            if syntax == nil { result[run.range].foregroundColor = Optional<Color>.none }
-            result[run.range].backgroundColor = amber
+            result[run.range].foregroundColor = Optional<Color>.none
+            PreviewText.mark(run.range, in: &result)
         }
         return result
     }
@@ -283,6 +348,7 @@ enum HistoryMatch {
 
 struct ClipCaption: View {
     @Environment(\.contentTypography) private var typography
+    @Environment(\.paperNestPalette) private var palette
     let row: HistoryRow
     let masked: Bool
     let revealedText: String?
@@ -290,6 +356,12 @@ struct ClipCaption: View {
     var needle = ""
     var fontSize: CGFloat = 12
     var lines = 2
+    /// Lines for a file name before it is cut in the middle, which keeps its extension.
+    var nameLines: Int?
+
+    static func showsLink(_ row: HistoryRow, masked: Bool) -> Bool {
+        !masked && !row.isProtected && row.primaryType == .link
+    }
 
     var body: some View {
         Group {
@@ -299,7 +371,7 @@ struct ClipCaption: View {
                 // Keep the extension readable in narrow rows next to the location controls.
                 Text(HistoryMatch.styled(name, needle: needle))
                     .font(typography.font(at: fontSize))
-                    .lineLimit(1)
+                    .lineLimit(nameLines ?? 1)
                     .truncationMode(.middle)
             } else if row.originalUnavailable, let label = row.proxyLabel(masked: masked) {
                 Text("Original \(label.lowercased())")
@@ -321,11 +393,14 @@ struct ClipCaption: View {
                 Text(HistoryMatch.styled(row.fileName ?? CaptureAnimationCategoryList.settingsLabel(for: row.primaryType),
                                          needle: needle))
                     .font(typography.font(at: fontSize))
+                    .lineLimit(nameLines ?? lines)
+                    .truncationMode(nameLines == nil ? .tail : .middle)
             } else if !row.isProtected && (row.primaryType == .code || row.primaryType == .data) {
                 Text(HistoryMatch.styled(preview, needle: needle, syntax: PreviewText.language(preview)))
                     .font(typography.font(at: fontSize, monospaced: true))
             } else {
-                Text(HistoryMatch.styled(preview, needle: row.isProtected ? "" : needle))
+                Text(HistoryMatch.styled(preview, needle: row.isProtected ? "" : needle,
+                                         link: Self.showsLink(row, masked: masked) ? palette.link : nil))
                     .font(typography.font(at: fontSize))
             }
         case .image:

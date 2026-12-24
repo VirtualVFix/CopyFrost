@@ -15,7 +15,7 @@ public final class CopyFrostAppearance {
     public static let shared = CopyFrostAppearance()
 
     private(set) var systemScheme: ColorScheme?
-    private var selected: CopyNestAppearance?
+    private(set) var selected: CopyNestAppearance?
     private let windows = NSHashTable<NSWindow>.weakObjects()
 
     static func windowAppearance(for selection: CopyNestAppearance) -> NSAppearance? {

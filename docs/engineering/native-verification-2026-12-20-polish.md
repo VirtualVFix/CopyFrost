@@ -2,6 +2,8 @@
 
 [Design vs. native app](../ui/compare.html) · [Screen ledger](ui-comparison.md) · [Interactive design](../ui/gallery.html#swift-review) · [Device verification](copynest-device-checks.md)
 
+License wording in this record names the license the app ships now, GPL v3 or later. The run itself checked the license text bundled at that time.
+
 ## Local result
 
 The local Swift candidate is verified for the package and desktop checks below. Shipping remains subject to signing, privacy and system integration checks. Product data was left intact. All UI interactions used the synthetic guest host.

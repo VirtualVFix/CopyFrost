@@ -29,7 +29,7 @@ final class SetupAndTourTests: XCTestCase {
         let headings = [
             "What do you use CopyFrost for?", "Choose your History filters",
             "Pin your favorite transforms", "How should History look?",
-            "Capture and delivery", "Privacy and locking", "Review your setup"
+            "Clipboard capture and paste", "Privacy and locking", "Review your setup"
         ]
         let actions = ["How it works", "Skip setup", "Finish setup", "Apply changes"]
         XCTAssertEqual(headings.filter { !source.contains($0) }, [], "Missing setup step headings")
@@ -46,7 +46,7 @@ final class SetupAndTourTests: XCTestCase {
             catalog: GuideFixture.catalog, snapshot: { current },
             onFinish: { _ in XCTFail("Cancel must not submit changes"); return false },
             onSkip: { _ in XCTFail("Cancel must not save a new draft") },
-            onCancel: { cancelled = true }
+            onCancel: { cancelled = $0 == nil }
         )
         XCTAssertEqual(window.title, "Set Up CopyFrost")
         let session = try XCTUnwrap(window.contentView as? NSHostingView<SetupView>).rootView.session
@@ -71,9 +71,9 @@ final class SetupAndTourTests: XCTestCase {
         XCTAssertEqual(buttons.filter { $0.hasPrefix("updates.slide.") }, slides)
         XCTAssertTrue(buttons.contains("updates.setup"), "Set Up CopyFrost must be available from the tour")
         XCTAssertEqual(TourSlide.appearance.title, "CopyFrost in Light and Dark")
-        XCTAssertEqual(TourSlide.appearance.detail, "Follow macOS or keep CopyFrost in Light or Dark.")
         XCTAssertTrue(buttons.contains("updates.apply"), "Applying a choice needs its own button")
         XCTAssertTrue(buttons.contains("updates.next"), "Next must advance without applying")
+        XCTAssertTrue(buttons.contains("updates.back"), "The previous slide needs a button of its own")
     }
 
     // An offscreen NSHostingView does not reliably publish its accessibility tree.
@@ -100,7 +100,7 @@ final class SetupAndTourTests: XCTestCase {
         XCTAssertFalse(window.isVisible)
         XCTAssertLessThanOrEqual(host.bounds.width, 990)
         XCTAssertLessThanOrEqual(host.bounds.height, 650)
-        let commands = session.navigation + session.footer + [session.applyAction]
+        let commands = session.pager + session.footer + [session.applyAction]
         return ([try XCTUnwrap(view.versionIdentifier), view.preferenceIdentifier],
                 Set(commands.map(\.identifier)))
     }

@@ -4,6 +4,7 @@
 
 #if DEBUG
 import AppKit
+import Combine
 import SwiftUI
 import CopyNestCore
 import CopyNestUI
@@ -16,12 +17,19 @@ final class VisualFixture {
     private var notesWindow: NSWindow?
     private var suppressUpdatePopup = false
     private var settings: AppSettings
+    private var libraryConfig = TransformConfig.empty
     private var menu: MenuBarController?
     private var recent: [HistoryRow] = []
+    var previewHistory: ((AppSettings, TransformConfig, String?) -> Void)?
     private var selected: UUID?
     private var masked: Bool
     private var manualOrder = false
+    private var reminderHidden = false
     private var generation = UUID()
+    private lazy var cleanup = CleanupFixture.controller(history.store, settings: settings) { [weak self] in
+        guard let self else { return true }
+        return options.locked || masked
+    }
 
     init(history: FixtureHistory) {
         self.history = history
@@ -32,8 +40,25 @@ final class VisualFixture {
     func show() async throws {
         NSApp.activate(ignoringOtherApps: true)
         if let section = options.scene.section {
+            if options.libraryExamples {
+                // In-memory editor examples. Opening a row must not run or save either recipe.
+                let samples = """
+                {"userScripts":[],"rulesByBundleID":{},"recipes":[
+                    {"id":"551152D8-F7AD-435D-BCA0-65136D38EE79","name":"Review title",
+                     "source":"lowercase()","mode":"Steps","enabled":true},
+                    {"id":"3259AA63-E4A9-45FC-AA0A-5E147CE9336F","name":"Review code",
+                     "source":"def transform(text): return text","mode":"Code","enabled":true}
+                ]}
+                """
+                libraryConfig = try JSONDecoder().decode(TransformConfig.self, from: Data(samples.utf8))
+            }
             let logs = section == .logs ? try await sampleLogs() : nil
+            if section == .cleanup { _ = try await CleanupFixture.seed(history.store, crypto: history.crypto) }
+            if section == .capture && options.gallery { try await history.seedGallery() }
             showSettings(logs: logs)
+            if section == .capture && options.gallery && options.after {
+                Task { @MainActor in await Self.reviewSampleLimit(history, on: window) }
+            }
         } else if options.scene == .filterEditor {
             showWindow("New filter", view: ActivityFilterEditor(
                 existingNames: [], onSave: { _ in NSApp.terminate(nil) },
@@ -74,18 +99,50 @@ final class VisualFixture {
         }
     }
 
-    private func showSettings(logs: LogsViewModel? = nil, captureMedia: Bool = false) {
-        if captureMedia {
-            UserDefaults.standard.set(SettingsSection.capture.rawValue, forKey: SettingsSection.selectionDefaultsKey)
+    /// The sheet a lower history limit opens, over Settings or Setup, with synthetic records.
+    static func reviewSampleLimit(_ history: FixtureHistory, on window: NSWindow?) async {
+        guard let plan = try? await history.store.planCapacity(maxItems: 3), plan.removalCount > 0 else {
+            NSApp.terminate(nil)
+            return
+        }
+        _ = await HistoryLimitReview().ask(plan, saved: 25, needsAuthentication: plan.includesProtected, on: window)
+    }
+
+    func showPanelSettings(_ route: SettingsRoute, in panel: PanelWindow, model: HistoryPanelViewModel) {
+        settings = model.settings
+        masked = model.isMaskedForRecording
+        showSettings(route: route, parent: panel)
+    }
+
+    private func showSettings(logs: LogsViewModel? = nil, route: SettingsRoute? = nil, parent: PanelWindow? = nil) {
+        if let route {
+            UserDefaults.standard.set(route.section.rawValue, forKey: SettingsSection.selectionDefaultsKey)
         }
         let view = FixtureSettings(
-            initial: settings, logs: logs, captureMedia: captureMedia, historyFull: options.historyFull,
+            initial: settings, config: libraryConfig, fallbackPanes: options.fallbackPanes,
+            logs: logs, part: options.settingsPart,
+            blocked: options.locked || masked, historyFull: options.historyFull, cleanup: cleanup,
+            store: history.store,
+            previewHistory: previewHistory,
             changed: { [weak self] in self?.settings = $0 },
             signal: { [weak self] action in self?.window?.setAccessibilityIdentifier("fixture." + action) }
         )
+        .onReceive(NotificationCenter.default.publisher(for: SettingsView.navigate)) { [weak self] notice in
+            guard let route, notice.object as? String == route.destination else { return }
+            self?.window?.setAccessibilityIdentifier("fixture.route." + route.destination)
+        }
         let size = NSSize(width: options.smallSettings ? SettingsLayout.windowMinWidth : SettingsLayout.windowIdealWidth,
                           height: options.smallSettings ? SettingsLayout.windowMinHeight : SettingsLayout.windowIdealHeight)
-        showWindow("CopyFrost Settings", view: view, size: size)
+        showWindow("CopyFrost Settings", view: view, size: size, parent: parent)
+        if let route {
+            Task { @MainActor [weak window] in
+                await Task.yield()
+                guard window?.isVisible == true,
+                      UserDefaults.standard.string(forKey: SettingsSection.selectionDefaultsKey) == route.section.rawValue
+                else { return }
+                route.reveal()
+            }
+        }
         if options.recipeOptions {
             Task { @MainActor in
                 try? await Task.sleep(for: .milliseconds(130))
@@ -183,17 +240,21 @@ final class VisualFixture {
     private func showMenu() async throws {
         let controller = MenuBarController { [weak self] action in
             switch action {
-            case .quit, .pasteClip: NSApp.terminate(nil)
+            case .quit, .pasteClip, .copyWithoutPasting: NSApp.terminate(nil)
             case .about: self?.showAbout()
             case .whatsNew: self?.showUpdates()
             case .openSetup: self?.showSetup()
             case .cleanUpHistory: self?.showCleanup()
             case .toggleScreenshotCapture:
-                guard let self, !options.locked, options.scene != .firstUse,
-                      settings.captureClipboardMedia || settings.captureAudio || settings.watchMediaFolders else { return }
-                settings.captureMediaEnabled.toggle()
+                guard let self, !options.locked, options.scene != .firstUse else { return }
+                let next = settings.togglingScreenshotMaster()
+                guard next != settings else { showSettings(route: .captureMedia); return }
+                settings = next
                 publish()
-            case .openCaptureMediaSettings: self?.showSettings(captureMedia: true)
+            case .openCaptureMediaSettings: self?.showSettings(route: .captureMedia)
+            case .deferSetup, .dismissSetup:
+                self?.reminderHidden = true
+                self?.publish()
             default: break
             }
         }
@@ -262,6 +323,14 @@ final class VisualFixture {
         case .togglePin(let id) where visible.contains(id) && options.scene != .proxies:
             selected = id
             refresh { try await self.history.togglePin(id) }
+        case .delete(let id) where visible.contains(id) && options.scene != .proxies:
+            guard let revision = recent.first(where: { $0.id == id })?.revision else { return }
+            selected = id
+            publish()
+            Task {
+                guard await menu.confirm(.delete, id: id, revision: revision) else { return }
+                refresh { _ = try await self.history.store.delete(id: id, expectedRevision: revision) }
+            }
         case .move(let id, let to) where !masked && options.scene != .proxies:
             guard visible.contains(id), visible.contains(to) else { return }
             refresh {
@@ -319,14 +388,16 @@ final class VisualFixture {
         let first = options.scene == .firstUse
         menu?.updateState(
             itemCount: options.scene == .proxies && !options.gallery ? recent.count : history.ids.count,
-            paused: false, captureEnabled: !first, isLocked: options.locked, recentClips: recent,
+            paused: false, isLocked: options.locked, recentClips: recent,
             isMaskedForRecording: masked, captureClipboardImages: settings.captureClipboardImages,
             captureVideo: settings.captureVideo, watchFolderVideos: settings.watchFolderVideos,
             screenshotAutoCaptureEnabled: settings.screenshotAutoCaptureEnabled,
-            watchedFolderCount: settings.watchedFolders.count, updateAvailable: false,
+            watchedFolderCount: settings.watchedFolders.count,
+            watchedVideoFolderCount: settings.watchedVideoFolders.count, updateAvailable: false,
             listedNotices: options.notices, inbox: options.notices.map { NoticeEntry(notice: $0) },
             badgeSeverity: first ? .permission : nil,
             menuRecentItemCount: 5, menuPasteOnSelect: options.pasteOnClick,
+            autoPasteEnabled: settings.autoPasteEnabled,
             showImageThumbnails: settings.showImageThumbnails,
             isRecordingDetected: options.recording,
             maskRecords: first || options.locked || (options.gallery && !options.masked) ? nil : masked,
@@ -335,7 +406,10 @@ final class VisualFixture {
             menuRowButtons: settings.menuRowButtons,
             contentFont: settings.contentFont, contentFontSize: settings.contentFontSize,
             captureMediaEnabled: settings.captureMediaEnabled, captureAudio: settings.captureAudio,
-            historyFull: options.historyFull, setupSkipped: options.setupSkipped, appearance: settings.appAppearance,
+            historyFull: options.historyFull,
+            setupReminder: reminderHidden ? nil : first ? .unfinished : options.setupSkipped ? .skipped : nil,
+            awaitingSetup: first,
+            appearance: settings.appAppearance,
             menuIconPreset: settings.menuIconPreset, animationsEnabled: settings.captureAnimationEnabled,
             historyLocked: options.locked && !options.menuOnlyLock
         )
@@ -343,7 +417,7 @@ final class VisualFixture {
 
     private func showSetup() {
         let catalog = PaperNestCatalog.make(available: TransformConfig.empty.availableTransforms())
-        let snapshot = catalog.snapshot(settings, captureEnabled: options.scene != .firstUse)
+        let snapshot = catalog.snapshot(settings)
         let setup = SetupView.makeWindow(catalog: catalog, snapshot: { snapshot },
                                          onFinish: { [weak self] next in
                                              guard let self else { return false }
@@ -357,13 +431,11 @@ final class VisualFixture {
 
     private func showCleanup() {
         guard options.historyFull, !masked, !options.locked else { return }
-        let review = HistoryCleanupSheet(store: history.store, ifCurrent: { !Task.isCancelled },
-                                         authorize: { _ in false }, onCommitted: { _ in NSApp.terminate(nil) },
-                                         onCancel: { [weak self] in self?.window?.close() })
-        showWindow("Clean Up History", view: review, size: NSSize(width: 860, height: 610))
+        showSettings(route: .cleanUpHistory)
     }
 
-    private func showWindow<Content: View>(_ title: String, view: Content, size: NSSize? = nil) {
+    private func showWindow<Content: View>(_ title: String, view: Content, size: NSSize? = nil,
+                                           parent: PanelWindow? = nil) {
         let surface = NSWindow(contentViewController: NSHostingController(rootView: view))
         surface.title = title
         surface.styleMask = [.titled, .closable, .resizable]
@@ -372,6 +444,11 @@ final class VisualFixture {
         CopyFrostAppearance.prepare(surface)
         surface.center()
         window = surface
+        if let parent {
+            // Keep the strip and its accessibility signal alive while Settings takes key focus.
+            surface.level = parent.level
+            parent.addChildWindow(surface, ordered: .above)
+        }
         NSApp.activate(ignoringOtherApps: true)
         surface.makeKeyAndOrderFront(nil)
         if let offset = options.settingsOffset {
@@ -382,23 +459,37 @@ final class VisualFixture {
 
 private struct FixtureSettings: View {
     @State private var settings: AppSettings
-    @State private var transforms = TransformConfig.empty
+    @State private var transforms: TransformConfig
+    let fallbackPanes: Bool
     private let permissions: PermissionsViewModel
     private let logs: LogsViewModel?
-    let captureMedia: Bool
+    let part: String?
+    let blocked: Bool
     let historyFull: Bool
-    @State private var captureEnabled = true
+    let cleanup: HistoryCleanupController
+    private let store: ClipStore
+    @State private var counts: ClipStore.CapacityCounts?
     let changed: (AppSettings) -> Void
+    let previewHistory: ((AppSettings, TransformConfig, String?) -> Void)?
 
     let signal: (String) -> Void
 
-    init(initial: AppSettings, logs: LogsViewModel?, captureMedia: Bool, historyFull: Bool,
+    init(initial: AppSettings, config: TransformConfig, fallbackPanes: Bool,
+         logs: LogsViewModel?, part: String?, blocked: Bool, historyFull: Bool, cleanup: HistoryCleanupController,
+         store: ClipStore,
+         previewHistory: ((AppSettings, TransformConfig, String?) -> Void)?,
          changed: @escaping (AppSettings) -> Void, signal: @escaping (String) -> Void) {
         self.signal = signal
-        self.captureMedia = captureMedia
+        self.part = part
+        self.previewHistory = previewHistory
+        self.blocked = blocked
         self.historyFull = historyFull
+        self.cleanup = cleanup
+        self.store = store
         self.changed = changed
         _settings = State(initialValue: initial)
+        _transforms = State(initialValue: config)
+        self.fallbackPanes = fallbackPanes
         self.logs = logs
         permissions = PermissionsViewModel(
             accessibilityGranted: { false }, clipboardAccess: { .unknown },
@@ -408,30 +499,21 @@ private struct FixtureSettings: View {
     }
 
     var body: some View {
-        if captureMedia {
-            ScrollViewReader { reader in
-                preferences.task {
-                    await Task.yield()
-                    reader.scrollTo("Images and video", anchor: .top)
-                }
-            }
-        } else {
-            preferences
-        }
-    }
-
-    private var preferences: some View {
         SettingsView(
-            settings: $settings, onClearUnpinned: { signal("clear") },
-            makeLogsViewModel: { logs }, makePermissionsViewModel: { permissions }, transforms: $transforms,
+            settings: $settings, makeLogsViewModel: { logs }, makePermissionsViewModel: { permissions }, transforms: $transforms,
             onReviewTerminal: { signal("terminal") }, onReset: { signal("reset") },
             onRestoreSize: { signal("restore") }, onOpenHistory: { signal("history") },
+            onPreviewTransforms: fallbackPanes ? nil : { if !blocked { previewHistory?(settings, transforms, nil) } },
+            onPreviewFilter: { id in if !blocked { previewHistory?(settings, transforms, id) } },
+            onOpenQuickStrip: { signal("strip") },
             recordingAccessGranted: { false }, onRequestRecordingAccess: { signal("recording") },
-            onSetup: { signal("setup") }, onUpdates: { signal("updates") },
-            onCleanup: { signal("cleanup") }, historyFull: historyFull,
-            captureEnabled: captureEnabled, onCapture: { captureEnabled = $0 }
+            contentBlocked: blocked, onSetup: { signal("setup") }, onUpdates: { signal("updates") },
+            onAbout: fallbackPanes ? nil : { signal("about") },
+            cleanup: cleanup, savesCopies: !historyFull, historyFull: historyFull,
+            historyCounts: counts, initialPart: part
         )
         .onChange(of: settings) { _, value in changed(value) }
+        .task { counts = try? await store.capacityCounts() }
     }
 }
 #endif

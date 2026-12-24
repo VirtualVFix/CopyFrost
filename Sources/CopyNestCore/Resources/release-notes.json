@@ -16,7 +16,7 @@
         {
           "title": "Privacy while sharing",
           "symbol": "checkmark.shield",
-          "text": "Choose recording exclusion, manual masking, or both with automatic masking. Lock pauses capture."
+          "text": "Choose recording exclusion, manual masking, or both with automatic masking. Nothing is saved while locked."
         },
         {
           "title": "Move out of Secrets",
@@ -38,7 +38,7 @@
         {
           "title": "Your history limit",
           "symbol": "clock",
-          "text": "Keep 5–5,000 unpinned items. New histories start at 15. Enable capture from the menu bar."
+          "text": "New installs keep 25 unpinned items and start saving when setup is finished or skipped. Choose any limit from 5 to 5,000."
         }
       ]
     }

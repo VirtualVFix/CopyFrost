@@ -22,6 +22,14 @@ extension TTLOption {
     private func quantity(_ count: Int, _ unit: String) -> String {
         "\(count) " + unit + (count == 1 ? "" : "s")
     }
+
+    fileprivate var compactSelectionTitle: String {
+        switch self {
+        case .seconds(let count): "\(count) sec"
+        case .minutes(let count): "\(count) min"
+        default: selectionTitle
+        }
+    }
 }
 
 struct CategoryTTLRow: View {
@@ -48,9 +56,11 @@ struct CategoryTTLRow: View {
                     .accessibilityIdentifier(identifier + ".custom")
             } label: {
                 HStack(spacing: 3) {
-                    Text(binding.selectionTitle)
-                        .font(.system(size: 12))
-                        .minimumScaleFactor(0.75)
+                    ViewThatFits(in: .horizontal) {
+                        Text(binding.selectionTitle).fixedSize()
+                        Text(binding.compactSelectionTitle).fixedSize()
+                    }
+                    .font(.system(size: 12))
                     Spacer(minLength: 0)
                     Image(systemName: "chevron.up.chevron.down")
                         .font(.system(size: 9, weight: .semibold))
@@ -125,8 +135,23 @@ struct CustomExpirationPicker: View {
     var body: some View {
         let duration = unit.duration(Int(amount) ?? 0)
         VStack(alignment: .leading, spacing: 12) {
-            Text("Custom expiration").font(.headline)
-            Text(scope.caption(for: label)).foregroundStyle(.secondary)
+            if scope == .newItems {
+                HStack(spacing: 10) {
+                    Image(systemName: "timer")
+                        .font(.system(size: 18, weight: .medium))
+                        .foregroundStyle(.orange)
+                        .frame(width: 35, height: 35)
+                        .background(.orange.opacity(0.14), in: RoundedRectangle(cornerRadius: 10))
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("Custom expiration").font(.system(size: 16, weight: .bold))
+                        Text(scope.caption(for: label)).settingsNote()
+                    }
+                }
+            } else {
+                Text("Custom expiration").font(.headline)
+                Text(scope.caption(for: label)).foregroundStyle(.secondary)
+            }
             HStack {
                 TextField("Amount", text: $amount).frame(width: 92).accessibilityLabel("Duration")
                     .accessibilityIdentifier("expiration.quantity")
@@ -139,7 +164,8 @@ struct CustomExpirationPicker: View {
             if !duration.isValid {
                 Text("Choose a positive whole number up to one year.").font(.callout).foregroundStyle(.red)
             } else if scope == .newItems {
-                Text("Existing items keep their current expiration.").preferenceNote()
+                Text("New items expire after \(duration.selectionTitle). Existing items keep their current expiration.")
+                    .preferenceNote()
             } else if let end = duration.expiration(from: Date()) {
                 Text("From now until \(end.formatted(date: .abbreviated, time: .shortened))").preferenceNote()
             }

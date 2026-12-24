@@ -12,6 +12,19 @@ public struct PaperNestPalette: Equatable, Sendable {
     public let preview: Color
     public let glass: Color
     public let selection: Color
+    let link: Color
+    /// Secondary text, icons and counts.
+    let dim: Color
+    /// A light fill for chips, cards and boxes on top of the window.
+    let subtle: Color
+    /// The one point outline of those shapes.
+    let edge: Color
+    /// A list or a small button that stands out from its box.
+    let panel: Color
+    /// Text of an action that deletes or resets.
+    let danger: Color
+    /// An opaque fill for popovers, so the window behind does not show through.
+    let popover: Color
     let desktopShade: Color
     let usesMaterial: Bool
 
@@ -20,6 +33,7 @@ public struct PaperNestPalette: Equatable, Sendable {
         usesMaterial = !reduceTransparency && contrast != .increased
         desktopShade = usesMaterial && preference == .dark && system == .light
             ? Self.rgb(0x06080b, alpha: 110/255) : .clear
+        let strong = contrast == .increased
         let tint: Color
         if preference == .dark {
             plate = Self.rgb(0x222228)
@@ -27,20 +41,37 @@ public struct PaperNestPalette: Equatable, Sendable {
             preview = Self.rgb(0x0a0a0e, alpha: 0.18)
             tint = Self.rgb(0x202026, alpha: 0.78)
             selection = Self.rgb(0x0a84ff, alpha: 0.208)
+            dim = strong ? .primary : Self.rgb(0xadb0bc)
+            subtle = Self.rgb(0xffffff, alpha: 0.055)
+            edge = Self.rgb(0xffffff, alpha: strong ? 0.6 : 0.105)
+            panel = Self.rgb(0x2e2e34)
+            popover = panel
         } else if preference == .system && system == .dark {
             plate = Self.rgb(0x28292e)
             chrome = Self.rgb(0x353538)
             preview = Self.rgb(0x35363b, alpha: 0.30)
             tint = Self.rgb(0x292a31, alpha: 0.97)
             selection = Self.rgb(0x29486c)
+            dim = strong ? .primary : Self.rgb(0xb1b1bb)
+            subtle = Self.rgb(0xf1f3ff, alpha: 18/255)
+            edge = Self.rgb(0xf0f0ff, alpha: strong ? 0.6 : 36/255)
+            panel = Self.rgb(0x35363b)
+            popover = Self.rgb(0x33343b)
         } else {
             plate = Self.rgb(0xf5f5f8)
             chrome = Self.rgb(0xf0f0f2)
             preview = Self.rgb(0xffffff, alpha: 0.30)
             tint = Self.rgb(0xf8f9fd, alpha: 0.954)
             selection = Self.rgb(0xd6e7fc)
+            dim = strong ? .primary : Self.rgb(0x676b73)
+            subtle = Self.rgb(0x22283d, alpha: 13/255)
+            edge = Self.rgb(0x191b26, alpha: strong ? 0.6 : 31/255)
+            panel = Self.rgb(0xffffff)
+            popover = Self.rgb(0xf8f9fc)
         }
         glass = usesMaterial ? tint : plate
+        danger = Self.rgb(preference == .dark || preference == .system && system == .dark ? 0xff7770 : 0xbc252a)
+        link = StripColors.link(preference, preference == .light ? .light : system)
     }
 
     private static func rgb(_ value: UInt32, alpha: Double = 1) -> Color {
@@ -81,6 +112,13 @@ public extension View {
     /// Resolve the material before overriding the scheme. Both dark paths use dark native controls.
     func paperNestAppearance(_ appearance: CopyNestAppearance) -> some View {
         modifier(PaperNestAppearance(appearance: appearance))
+    }
+}
+
+extension View {
+    /// An opaque popover fill. It reaches past the content, so the arrow takes it too.
+    func popoverFill() -> some View {
+        background { PaperNestFill(role: \.popover).padding(-80) }
     }
 }
 

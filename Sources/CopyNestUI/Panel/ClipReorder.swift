@@ -6,25 +6,35 @@
 import SwiftUI
 import CopyNestCore
 
+typealias ClipReorder = ListReorder<UUID>
+
 /// A local gesture avoids creating a drag pasteboard, thumbnail or transferable payload.
 @MainActor
-final class ClipReorder: ObservableObject {
-    @Published private(set) var source: UUID?
-    @Published private(set) var target: UUID?
+final class ListReorder<ID: Hashable & Sendable>: ObservableObject {
+    @Published private(set) var source: ID?
+    @Published private(set) var target: ID?
+    /// The insertion line sits on the far side of the target.
+    @Published private(set) var after = false
     @Published private(set) var edge = 0
     private var cancelled = false
     private var location: CGPoint?
-    private var startingIDs: [UUID] = []
+    private var startingIDs: [ID] = []
+    private let splitsRows: Bool
+
+    /// With `splitsRows` the pointer half decides between above and below a row.
+    /// Otherwise the dragged item takes the place of its target.
+    init(splitsRows: Bool = false) { self.splitsRows = splitsRows }
 
     var dragging: Bool { source != nil }
     private var finishing = false
     var blocksActivation: Bool { dragging || finishing }
 
-    func update(start: CGPoint, location: CGPoint, frames: [UUID: CGRect], ids: [UUID],
-                viewport: CGRect, horizontal: Bool) {
+    func update(start: CGPoint, location: CGPoint, frames: [ID: CGRect], ids: [ID],
+                viewport: CGRect, horizontal: Bool, trailingControl: CGFloat = 0) {
         guard !cancelled else { return }
         if source == nil {
-            guard let id = frames.first(where: { $0.value.contains(start) })?.key, ids.contains(id) else {
+            guard let (id, frame) = frames.first(where: { $0.value.contains(start) }), ids.contains(id),
+                  start.x < frame.maxX - trailingControl else {
                 cancelled = true
                 return
             }
@@ -36,10 +46,11 @@ final class ClipReorder: ObservableObject {
         retarget(frames: frames, viewport: viewport, horizontal: horizontal)
     }
 
-    func retarget(frames: [UUID: CGRect], viewport: CGRect, horizontal: Bool) {
+    func retarget(frames: [ID: CGRect], viewport: CGRect, horizontal: Bool) {
         guard let location, dragging, !cancelled else { return }
         guard viewport.contains(location) else {
             target = nil
+            after = false
             edge = 0
             return
         }
@@ -48,8 +59,28 @@ final class ClipReorder: ObservableObject {
         let maxEdge = horizontal ? viewport.maxX : viewport.maxY
         let direction = coordinate < minEdge + 22 ? -1 : coordinate > maxEdge - 22 ? 1 : 0
         if edge != direction { edge = direction }
-        let id = frames.first { $0.value.contains(location) }?.key
-        if target != id { target = id }
+        let row = frames.first { $0.value.contains(location) }
+        if target != row?.key { target = row?.key }
+        let far = row.map { id, frame in
+            splitsRows ? coordinate >= (horizontal ? frame.midX : frame.midY) : isAhead(id)
+        } ?? false
+        if after != far { after = far }
+    }
+
+    private func isAhead(_ id: ID) -> Bool {
+        guard let source, let from = startingIDs.firstIndex(of: source),
+              let to = startingIDs.firstIndex(of: id) else { return false }
+        return from < to
+    }
+
+    /// The item whose place the source takes, or nil when nothing would move.
+    private func destination(in ids: [ID]) -> ID? {
+        guard let source, let target, source != target, let from = ids.firstIndex(of: source),
+              let to = ids.firstIndex(of: target) else { return nil }
+        guard splitsRows else { return target }
+        let gap = to + (after ? 1 : 0)
+        let index = gap - (from < gap ? 1 : 0)
+        return index == from ? nil : ids[index]
     }
 
     func cancel() {
@@ -58,21 +89,21 @@ final class ClipReorder: ObservableObject {
         edge = 0
     }
 
-    func finish(ids: [UUID], move: (UUID, UUID) -> Void) {
+    func finish(ids: [ID], move: (ID, ID) -> Void) {
         defer { reset() }
         if dragging {
             // Keep the drop's mouse-up from activating the row in the same event turn.
             finishing = true
             DispatchQueue.main.async { [weak self] in self?.finishing = false }
         }
-        guard !cancelled, let source, let target, source != target, ids == startingIDs,
-              ids.contains(target) else { return }
-        move(source, target)
+        guard !cancelled, ids == startingIDs, let source, let place = destination(in: ids) else { return }
+        move(source, place)
     }
 
     func reset() {
         source = nil
         target = nil
+        after = false
         edge = 0
         location = nil
         cancelled = false
@@ -80,29 +111,29 @@ final class ClipReorder: ObservableObject {
     }
 }
 
-private struct ClipFrames: PreferenceKey {
-    static let defaultValue: [UUID: CGRect] = [:]
-    static func reduce(value: inout [UUID: CGRect], nextValue: () -> [UUID: CGRect]) {
+private struct ReorderFrames<ID: Hashable & Sendable>: PreferenceKey {
+    static var defaultValue: [ID: CGRect] { [:] }
+    static func reduce(value: inout [ID: CGRect], nextValue: () -> [ID: CGRect]) {
         value.merge(nextValue(), uniquingKeysWith: { _, latest in latest })
     }
 }
 
 extension View {
-    @MainActor func reorderItem(_ id: UUID, ids: [UUID], drag: ClipReorder, horizontal: Bool = false) -> some View {
+    @MainActor func reorderItem<ID: Hashable & Sendable>(_ id: ID, ids: [ID], drag: ListReorder<ID>,
+                                                         horizontal: Bool = false) -> some View {
         background {
             GeometryReader { geo in
-                Color.clear.preference(key: ClipFrames.self, value: [id: geo.frame(in: .global)])
+                Color.clear.preference(key: ReorderFrames<ID>.self, value: [id: geo.frame(in: .global)])
             }
         }
         .overlay {
-            if drag.target == id, let source = drag.source, source != id,
-               let from = ids.firstIndex(of: source), let to = ids.firstIndex(of: id) {
+            if drag.target == id, let source = drag.source, source != id, ids.contains(source) {
                 if horizontal {
                     Color.accentColor.frame(width: 2)
-                        .frame(maxWidth: .infinity, alignment: from < to ? .trailing : .leading)
+                        .frame(maxWidth: .infinity, alignment: drag.after ? .trailing : .leading)
                 } else {
                     Color.accentColor.frame(height: 2)
-                        .frame(maxHeight: .infinity, alignment: from < to ? .bottom : .top)
+                        .frame(maxHeight: .infinity, alignment: drag.after ? .bottom : .top)
                 }
             }
         }
@@ -110,20 +141,22 @@ extension View {
     }
 }
 
-struct ReorderRegion: ViewModifier {
-    @ObservedObject var drag: ClipReorder
-    let ids: [UUID]
+struct ReorderRegion<ID: Hashable & Sendable>: ViewModifier {
+    @ObservedObject var drag: ListReorder<ID>
+    let ids: [ID]
     let proxy: ScrollViewProxy
     var horizontal = false
     var enabled = true
-    let move: (UUID, UUID) -> Void
-    @State private var frames: [UUID: CGRect] = [:]
+    /// Width at the end of each row where a control, not a drag, owns the pointer.
+    var trailingControl: CGFloat = 0
+    let move: (ID, ID) -> Void
+    @State private var frames: [ID: CGRect] = [:]
     @State private var viewport: CGRect = .zero
 
     func body(content: Content) -> some View {
         content
             .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { viewport = $0 }
-            .onPreferenceChange(ClipFrames.self) { frames = $0 }
+            .onPreferenceChange(ReorderFrames<ID>.self) { frames = $0 }
             .onChange(of: frames) { _, latest in
                 drag.retarget(frames: latest, viewport: viewport, horizontal: horizontal)
             }
@@ -134,13 +167,15 @@ struct ReorderRegion: ViewModifier {
                 .onChanged { value in
                     guard enabled else { return }
                     drag.update(start: value.startLocation, location: value.location, frames: frames,
-                                ids: ids, viewport: viewport, horizontal: horizontal)
+                                ids: ids, viewport: viewport, horizontal: horizontal,
+                                trailingControl: trailingControl)
                 }
                 .onEnded { value in
                     guard enabled else { drag.reset(); return }
                     if drag.dragging {
                         drag.update(start: value.startLocation, location: value.location, frames: frames,
-                                    ids: ids, viewport: viewport, horizontal: horizontal)
+                                    ids: ids, viewport: viewport, horizontal: horizontal,
+                                    trailingControl: trailingControl)
                     }
                     drag.finish(ids: ids, move: move)
                 })

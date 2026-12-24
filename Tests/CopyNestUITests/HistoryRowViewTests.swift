@@ -5,6 +5,8 @@
 
 #if canImport(SwiftUI)
 import XCTest
+import AppKit
+import SwiftUI
 @testable import CopyNestCore
 @testable import CopyNestUI
 
@@ -36,6 +38,29 @@ final class HistoryRowViewTests: XCTestCase {
                 XCTAssertTrue(label.contains("Pinned"))
             }
         }
+    }
+
+    func testFileRowsShowTheAppAndSizeOnlyWhileOpen() {
+        func view(_ availability: FileAvailability?, bytes: Int = 126_000_000, masked: Bool = false,
+                  protected: Bool = false) -> HistoryRowView {
+            let row = HistoryRow(id: UUID(), primaryType: .video, sourceBundleID: nil, sourceAppName: "Finder",
+                                 capturedAt: Date(), expiresAt: nil, pinned: false, redacted: protected,
+                                 byteSize: bytes, preview: "", labels: [], revision: UUID(),
+                                 fileAvailability: availability, hasFileURL: availability == nil)
+            return HistoryRowView(row: row, isSelected: false, isMasked: masked)
+        }
+        for availability in [FileAvailability.available, nil] {
+            XCTAssertEqual(view(availability).visibleSource, "Finder")
+            XCTAssertNotNil(view(availability).byteSizePretty)
+            // A reference that could not be opened has no size to show.
+            XCTAssertNil(view(availability, bytes: 0).byteSizePretty)
+            for covered in [view(availability, masked: true), view(availability, protected: true)] {
+                XCTAssertNil(covered.visibleSource)
+                XCTAssertNil(covered.byteSizePretty)
+            }
+        }
+        XCTAssertNil(view(.deleted).visibleSource)
+        XCTAssertNil(view(.deleted).byteSizePretty)
     }
 
     func testRevealedTextCannotBeCopiedThroughNativeSelectionInPaneOrPeek() {
@@ -81,6 +106,80 @@ final class HistoryRowViewTests: XCTestCase {
             XCTAssertEqual(Array(order.dropFirst()), [.paste, .pin(pinned: true), .delete],
                            "Paste, Pin, Delete always follow the leading slot, in that order")
         }
+    }
+
+    private func typed(_ type: PrimaryType, protected: Bool = false, unreadable: Bool = false,
+                       fileName: String? = nil) -> HistoryRow {
+        HistoryRow(id: UUID(), primaryType: type, sourceBundleID: nil, sourceAppName: nil, capturedAt: Date(),
+                   expiresAt: nil, pinned: false, redacted: protected, byteSize: 4, preview: "Synthetic",
+                   labels: [], unreadable: unreadable, fileName: fileName, quickNumber: 1)
+    }
+
+    private func leading(_ row: HistoryRow, _ indicator: TypeIndicator, masked: Bool = false,
+                         thumbnails: Bool = true, menu: Bool = false) -> HistoryRowView {
+        HistoryRowView(row: row, isSelected: false, isMasked: masked, typeIndicator: indicator,
+                       thumbnails: thumbnails, isMenu: menu)
+    }
+
+    func testImageAndPDFRowsKeepTheirThumbnailBesideTheColorBar() {
+        for row in [typed(.image), typed(.file, fileName: "Guide.pdf")] {
+            let view = leading(row, .bar)
+            XCTAssertEqual(view.typeBar, row.primaryType)
+            XCTAssertEqual(view.typeTile, .thumbnail)
+            XCTAssertNil(leading(row, .chip).typeBar)
+            XCTAssertEqual(leading(row, .bar, thumbnails: false).typeTile, .none)
+        }
+        let data = typed(.data)
+        XCTAssertEqual(leading(data, .bar).typeBar, .data)
+        XCTAssertEqual(leading(data, .bar).typeTile, .none)
+        XCTAssertEqual(leading(data, .chip).typeTile, .chip(.data))
+        XCTAssertNil(leading(data, .none).typeBar)
+        XCTAssertEqual(leading(data, .none).typeTile, .none)
+    }
+
+    func testProtectedAndHiddenRowsShowTheLockTileAndNoTypeColor() {
+        for indicator in TypeIndicator.allCases {
+            for view in [leading(typed(.link, protected: true), indicator),
+                         leading(typed(.link), indicator, masked: true),
+                         leading(typed(.image), indicator, masked: true)] {
+                XCTAssertNil(view.typeBar)
+                XCTAssertEqual(view.typeTile, .chip(.credential))
+            }
+            XCTAssertNil(leading(typed(.link, unreadable: true), indicator).typeBar)
+            XCTAssertEqual(leading(typed(.link, unreadable: true), indicator).typeTile, .none)
+            // The status menu keeps its chips and shows nothing for a covered record.
+            let menu = leading(typed(.link), .chip, menu: true)
+            XCTAssertNil(menu.typeBar)
+            XCTAssertEqual(menu.typeTile, .chip(.link))
+            XCTAssertEqual(leading(typed(.link), .chip, masked: true, menu: true).typeTile, .none)
+        }
+    }
+
+    private func bitmap(_ view: some View) throws -> NSBitmapImageRep {
+        let renderer = ImageRenderer(content: view.background(Color.white).environment(\.colorScheme, .light))
+        renderer.scale = 1
+        return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+    }
+
+    private func isColored(_ image: NSBitmapImageRep, _ x: Int, _ y: Int) -> Bool {
+        guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { return false }
+        let parts = [color.redComponent, color.greenComponent, color.blueComponent]
+        return parts.max()! - parts.min()! > 0.3
+    }
+
+    func testColorBarLeadsTheRowBeforeTheNumber() throws {
+        let image = try bitmap(leading(typed(.data), .bar).frame(width: 360))
+        let column = (0..<image.pixelsWide).first { x in (0..<image.pixelsHigh).contains { isColored(image, x, $0) } }
+        XCTAssertLessThan(try XCTUnwrap(column), 13)
+    }
+
+    func testPeekSeparatorContinuesTheBlueLine() throws {
+        let open = try bitmap(RowSeparator(continuesLine: true).frame(width: 40))
+        XCTAssertEqual(open.pixelsHigh, 1)
+        XCTAssertTrue(isColored(open, 1, 0))
+        XCTAssertFalse(isColored(open, 10, 0))
+        let closed = try bitmap(RowSeparator().frame(width: 40))
+        XCTAssertFalse(isColored(closed, 1, 0))
     }
 }
 #endif

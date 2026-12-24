@@ -1,0 +1,19 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Pivot at the nape so the muzzle reaches down while the neck stays planted. */
+@keyframes fox-capture-bow {
+  0%   { transform:rotate(0deg);  animation-timing-function:ease-out }
+  13%  { transform:rotate(-4deg); animation-timing-function:cubic-bezier(.45,0,.32,1) }
+  44%  { transform:rotate(31deg); animation-timing-function:ease-out }
+  54%  { transform:rotate(29deg); animation-timing-function:cubic-bezier(.4,0,.2,1) }
+  86%  { transform:rotate(-2deg); animation-timing-function:ease-in-out }
+  100% { transform:rotate(0deg) }
+}
+.glyph.playing[data-symbol=fox][data-event=capture],
+#swift-review .cr-badge-sample.is-playing[data-symbol=fox][data-event=capture] {
+  transform-origin:33% 70%;
+  animation:fox-capture-bow var(--duration,560ms) both;
+}
+@media (prefers-reduced-motion:reduce) {
+  .glyph.playing[data-symbol=fox][data-event=capture],
+  #swift-review .cr-badge-sample.is-playing[data-symbol=fox][data-event=capture] { animation:none }
+}

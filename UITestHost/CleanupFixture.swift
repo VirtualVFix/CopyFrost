@@ -8,7 +8,6 @@ import CopyNestCore
 import CopyNestUI
 import CryptoKit
 import SwiftUI
-import os
 
 @MainActor
 enum CleanupFixture {
@@ -59,13 +58,8 @@ enum CleanupFixture {
         .init(.text, "First edition", "Pages", 120 * 1440)
     ]
 
-    static func window() async throws -> NSWindow {
-        guard Guest.isEnabled, Bundle.main.bundleIdentifier == Guest.hostID else {
-            throw FixtureConfiguration.Failure.invalidLaunch
-        }
-        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
-        let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
-        let query = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
+    /// Records on their own in-memory store. `expected` are the two that the review test deletes.
+    static func seed(_ store: ClipStore, crypto: CryptoBox) async throws -> (ids: Set<UUID>, expected: Set<UUID>) {
         let now = Date()
         var ids = Set<UUID>()
         var expected = Set<UUID>()
@@ -84,63 +78,62 @@ enum CleanupFixture {
                 expected.insert(item.id)
             }
         }
-        guard ids.count == 25, expected.count == 2, try await storedIDs(query) == ids else {
+        return (ids, expected)
+    }
+
+    /// Refuses every challenge, like a user who cancels the macOS prompt.
+    private struct RefusingGate: AuthGating {
+        func authenticate(reason: String) async -> Bool { false }
+    }
+
+    static func controller(_ store: ClipStore, settings: AppSettings, blocked: @escaping @MainActor () -> Bool,
+                           onCommitted: @escaping @MainActor (HistoryCleanupReceipt) -> Void = { _ in }) -> HistoryCleanupController {
+        HistoryCleanupController(host: .init(
+            store: { store },
+            permission: {
+                guard Guest.isEnabled, !blocked() else { return nil }
+                return { true }
+            },
+            settings: { settings }, gate: RefusingGate(), onCommitted: onCommitted
+        ))
+    }
+
+    static func window() async throws -> NSWindow {
+        guard Guest.isEnabled, Bundle.main.bundleIdentifier == Guest.hostID else {
+            throw FixtureConfiguration.Failure.invalidLaunch
+        }
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+        let query = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
+        let (original, pair) = try await seed(store, crypto: crypto)
+        guard original.count == 25, pair.count == 2, try await storedIDs(query) == original else {
             throw FixtureConfiguration.Failure.inconsistentSeed
         }
 
-        let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 860, height: 610),
-                              styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false)
-        window.title = "Clean Up History"
+        let settings = try FixtureConfiguration().settings
+        let window = NSWindow(contentRect: .zero, styleMask: [.titled, .closable, .resizable],
+                              backing: .buffered, defer: false)
         window.identifier = NSUserInterfaceItemIdentifier("fixture.cleanup")
         window.setAccessibilityIdentifier("fixture.cleanup")
         window.isReleasedWhenClosed = false
-        let active = OSAllocatedUnfairLock(initialState: true)
-        let original = ids
-        let pair = expected
-        var survivors = original
-        let sheet = HistoryCleanupSheet(
-            store: store, ifCurrent: { active.withLock { $0 } },
-            authorize: { [weak window] review in
-                guard Guest.isEnabled, let window, window.isVisible, active.withLock({ $0 }),
-                      review.total == original.count, review.selectedIDs.count == pair.count,
-                      review.selectedIDs == pair,
-                      review.pinnedCount == 0, review.protectedCount == 0,
-                      (try? await storedIDs(query)) == original else {
-                    window?.setAccessibilityIdentifier("fixture.cleanup.refused")
-                    return false
+        let controller = controller(store, settings: settings, blocked: { false }) { [weak window] receipt in
+            let remaining = original.subtracting(pair)
+            Task { @MainActor [weak window] in
+                guard let window else { return }
+                guard receipt.removedIDs.count == pair.count, Set(receipt.removedIDs) == pair,
+                      receipt.remainingCount == remaining.count, (try? await storedIDs(query)) == remaining else {
+                    window.setAccessibilityIdentifier("fixture.cleanup.failed")
+                    return
                 }
-                return window.isVisible && active.withLock { $0 }
-            },
-            onCommitted: { [weak window] receipt in
-                let remaining = original.subtracting(pair)
-                survivors = remaining
-                Task { @MainActor [weak window] in
-                    guard let window else { return }
-                    guard receipt.removedIDs.count == pair.count, Set(receipt.removedIDs) == pair,
-                          receipt.remainingCount == remaining.count, (try? await storedIDs(query)) == remaining else {
-                        window.setAccessibilityIdentifier("fixture.cleanup.failed")
-                        return
-                    }
-                    window.setAccessibilityIdentifier("fixture.cleanup.verified.23")
-                }
-            },
-            onCancel: { [weak window] in
-                active.withLock { $0 = false }
-                let expectedIDs = survivors
-                Task { @MainActor [weak window] in
-                    guard let window else { return }
-                    guard (try? await storedIDs(query)) == expectedIDs else {
-                        window.setAccessibilityIdentifier("fixture.cleanup.failed")
-                        return
-                    }
-                    window.close()
-                }
+                window.setAccessibilityIdentifier("fixture.cleanup.verified.23")
             }
-        )
-        let hosting = NSHostingController(rootView: sheet)
-        hosting.sizingOptions = [.minSize]
+        }
+        UserDefaults.standard.set(SettingsSection.cleanup.rawValue, forKey: SettingsSection.selectionDefaultsKey)
+        let hosting = NSHostingController(rootView: SettingsView(settings: .constant(settings), cleanup: controller,
+                                                                 savesCopies: true))
+        hosting.sizingOptions = [.minSize, .maxSize]
         window.contentViewController = hosting
-        window.setContentSize(NSSize(width: 860, height: 610))
+        window.setContentSize(NSSize(width: SettingsLayout.windowIdealWidth, height: SettingsLayout.windowIdealHeight))
         ScreenCaptureExclusion.apply(to: window)
         window.center()
         return window

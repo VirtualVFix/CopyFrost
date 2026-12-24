@@ -6,6 +6,42 @@ import AppKit
 import CopyNestCore
 import SwiftUI
 
+public enum TextReviewDecision: Equatable, Sendable {
+    case noRule
+    case review(Transform)
+    case incompatibleRule(String)
+    case cancel
+}
+
+public extension TransformConfig {
+    /// Only an absent or paused rule permits ordinary delivery without review.
+    func resolve(explicit id: TransformID?, bundleID: String?, for row: HistoryRow,
+                 autoPasteEnabled: Bool) -> TextReviewDecision {
+        let access = PreviewActionAccess(row: row, recording: false, revealed: false)
+        guard access.transformTarget(file: false, editable: false) == .text else { return .cancel }
+        if let id {
+            guard access.allowsTextTransform(id), let choice = transform(withID: id) else { return .cancel }
+            return .review(choice)
+        }
+        guard let rule = autoTransform(forBundleID: bundleID) else { return .noRule }
+        if access.allowsTextTransform(rule.id) { return .review(rule) }
+
+        let command = RowDeliveryLabels(autoPasteEnabled: autoPasteEnabled).explicitCopy(alongsidePrimary: true).title
+        return .incompatibleRule(String(
+            localized: "history.transform.incompatibleCaptionRule",
+            defaultValue: "This source app rule can’t transform a caption. To copy the original, right-click the item in History and choose “\(command)”.",
+            comment: "An automatic transform was blocked. The argument is the History command that copies without applying rules or pasting."
+        ))
+    }
+
+    /// Delivery rows omit media names. Reserve media actions by type even when no preview is available.
+    func textReviewChoices(for row: HistoryRow, verifiedFile: Bool = false) -> [Transform] {
+        let access = PreviewActionAccess(row: row, recording: false, revealed: false)
+        guard access.transformTarget(file: verifiedFile, editable: verifiedFile) != nil else { return [] }
+        return availableTransforms().filter { access.allowsTextTransform($0.id) }
+    }
+}
+
 public enum ActivityMediaAction: String, Sendable, CaseIterable {
     case dimensions, mediaInfo, frame, fileName, imageMd, duration
 
@@ -33,10 +69,21 @@ public enum ActivityMediaAction: String, Sendable, CaseIterable {
     }
 
     @MainActor public func isSelected(_ row: HistoryRow, in vm: HistoryPanelViewModel) -> Bool {
-        !vm.isLocked && !vm.isPanelHidden && !vm.isMaskedForRecording && !vm.isAuthenticating &&
-            vm.hasCurrentResults && vm.loadState == .loaded && vm.displayMode == .full &&
-            (vm.settings.previewPaneEnabled || vm.peekedID == row.id) && vm.selectedID == row.id &&
-            vm.rows.contains(row) && Self.available(for: row).contains(self)
+        guard !vm.isLocked, !vm.isPanelHidden, !vm.isMaskedForRecording, !vm.isAuthenticating,
+              vm.hasCurrentResults, vm.loadState == .loaded, vm.selectedID == row.id,
+              !vm.allowsPeek || vm.peekedID == row.id,
+              vm.rows.first(where: { $0.id == row.id }) == row, vm.permits(vm.actionTarget(for: row)),
+              Self.available(for: row).contains(self) else { return false }
+        if let builtin = BuiltinTransform(rawValue: rawValue) {
+            return vm.availableTransforms.contains(.builtin(builtin))
+        }
+        return true
+    }
+
+    @MainActor func request(for row: HistoryRow, in vm: HistoryPanelViewModel, preview: MediaPreviewModel) {
+        guard let review = vm.onActivityMedia, isSelected(row, in: vm),
+              preview.verifyForTransform() else { return }
+        review(row, self)
     }
 
     static func eligible(_ row: HistoryRow) -> Bool {
@@ -56,6 +103,12 @@ public enum ActivityMediaAction: String, Sendable, CaseIterable {
 
 /// Keeps one verified source open through review and the final delivery check.
 public final class ActivityMediaReview: Sendable {
+    public static let unavailableMessage = String(
+        localized: "preview.media.transform.unavailable",
+        defaultValue: "This item is unavailable. Check the original and try again.",
+        comment: "Shown when a media transform can no longer verify the selected source."
+    )
+
     public enum Decision: Sendable {
         case copy(PasteRequest)
         case frame(Data)

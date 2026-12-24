@@ -13,6 +13,7 @@ final class WatchedVideoTests: ClipStoreTestCase {
         settings.screenshotAutoCaptureEnabled = true
         settings.watchFolderVideos = true
         settings.watchedFolders = [folder]
+        settings.watchedVideoFolders = [folder]
         settings.captureClipboardImages = false
         settings.captureVideo = false
         settings.captureFiles = false
@@ -144,7 +145,7 @@ final class WatchedVideoTests: ClipStoreTestCase {
     func testMasterOffSkipsVideoEvenWithClipboardEnabled() async throws {
         let directory = try makeSyntheticDirectory()
         var settings = shared
-        settings.screenshotAutoCaptureEnabled = false
+        settings.captureMediaEnabled = false
         settings.captureVideo = true
         settings.captureFiles = true
         let coordinator = CaptureCoordinator(settings: settings, store: store, classifier: Classifier(), crypto: crypto)
@@ -156,6 +157,103 @@ final class WatchedVideoTests: ClipStoreTestCase {
         await watcher.pumpForTesting(folderID: folder.id)
         let rows = try await query.recent()
         XCTAssertTrue(rows.isEmpty)
+    }
+
+    /// Every pair of switches and list memberships delivers exactly the kinds that a switched-on list allows.
+    func testAFolderDeliversOnlyTheKindsItsSwitchedOnListsAllow() async throws {
+        for mask in 0..<16 {
+            var settings = shared
+            settings.screenshotAutoCaptureEnabled = mask & 1 != 0
+            settings.watchFolderVideos = mask & 2 != 0
+            settings.watchedFolders = mask & 4 != 0 ? [folder] : []
+            settings.watchedVideoFolders = mask & 8 != 0 ? [folder] : []
+            guard mask & 12 != 0 else { continue }
+            let directory = try makeSyntheticDirectory()
+            let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+            let coordinator = CaptureCoordinator(
+                settings: settings, store: store, classifier: Classifier(minHighEntropyLength: .max), crypto: crypto
+            )
+            let watcher = ScreenshotWatcher(
+                coordinator: coordinator, settings: settings, directURL: directory, folder: folder,
+                stabilizationWait: {}
+            )
+            try Data(count: 16).write(to: directory.appendingPathComponent("new.mov"))
+            try makeFakePNG().write(to: directory.appendingPathComponent("new.png"))
+            await watcher.pumpForTesting(folderID: folder.id)
+            var expected: Set<PrimaryType> = []
+            if mask & 5 == 5 { expected.insert(.image) }
+            if mask & 10 == 10 { expected.insert(.video) }
+            let rows = try await HistoryQuery(dbQueue: store.dbQueue, crypto: crypto).recent()
+            XCTAssertEqual(Set(rows.map(\.primaryType)), expected, "\(mask)")
+            XCTAssertEqual(rows.count, expected.count, "\(mask)")
+        }
+    }
+
+    func testAddingEitherKindToAWatchedFolderSkipsTheFilesAlreadyThere() async throws {
+        for added in WatchedMedia.allCases {
+            let directory = try makeSyntheticDirectory()
+            var settings = shared
+            if added == .images { settings.watchedFolders = [] } else { settings.watchedVideoFolders = [] }
+            let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+            let coordinator = CaptureCoordinator(settings: settings, store: store, classifier: Classifier(), crypto: crypto)
+            let watcher = ScreenshotWatcher(
+                coordinator: coordinator, settings: settings, directURL: directory, folder: folder,
+                stabilizationWait: {}
+            )
+            func write(_ name: String) throws {
+                let file = directory.appendingPathComponent(name)
+                try (added == .images ? makeFakePNG() : Data(count: 16))
+                    .write(to: file.appendingPathExtension(added == .images ? "png" : "mov"))
+            }
+            try write("before")
+            await watcher.pumpForTesting(folderID: folder.id)
+            settings.addWatchedFolder(folder, for: added)
+            await coordinator.updateSettings(settings)
+            await watcher.updateSettings(settings)
+            await watcher.pumpForTesting(folderID: folder.id)
+            let query = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
+            let existing = try await query.recent()
+            XCTAssertTrue(existing.isEmpty, "\(added): files from before the choice must stay out")
+            try write("after")
+            await watcher.pumpForTesting(folderID: folder.id)
+            let rows = try await query.recent()
+            XCTAssertEqual(rows.map(\.primaryType), [added == .images ? .image : .video])
+        }
+    }
+
+    func testRemovingOneKindWhileItsFileSettlesKeepsTheOtherKindWorking() async throws {
+        for removed in WatchedMedia.allCases {
+            let directory = try makeSyntheticDirectory()
+            let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+            let coordinator = CaptureCoordinator(settings: shared, store: store, classifier: Classifier(), crypto: crypto)
+            let waiting = expectation(description: "\(removed) file is settling")
+            waiting.assertForOverFulfill = false
+            let gate = AsyncStream<Void>.makeStream()
+            let watcher = ScreenshotWatcher(
+                coordinator: coordinator, settings: shared, directURL: directory, folder: folder,
+                stabilizationWait: { waiting.fulfill(); for await _ in gate.stream {} }
+            )
+            let image = makeFakePNG(), movie = Data(count: 16)
+            try (removed == .images ? image : movie)
+                .write(to: directory.appendingPathComponent(removed == .images ? "pending.png" : "pending.mov"))
+            let folderID = folder.id
+            let pump = Task { await watcher.pumpForTesting(folderID: folderID) }
+            await fulfillment(of: [waiting], timeout: 5)
+            var settings = shared
+            settings.removeWatchedFolder(id: folder.id, from: removed)
+            await coordinator.updateSettings(settings)
+            await watcher.updateSettings(settings)
+            gate.continuation.finish()
+            await pump.value
+            let query = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
+            let none = try await query.recent()
+            XCTAssertTrue(none.isEmpty, "\(removed): the pending file belongs to the removed kind")
+            try image.write(to: directory.appendingPathComponent("later.png"))
+            try movie.write(to: directory.appendingPathComponent("later.mov"))
+            await watcher.pumpForTesting(folderID: folder.id)
+            let rows = try await query.recent()
+            XCTAssertEqual(rows.map(\.primaryType), [removed == .images ? .video : .image])
+        }
     }
 
     func testRevocationDuringStabilizationAndDeniedSourceCannotReplay() async throws {

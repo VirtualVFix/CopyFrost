@@ -5,15 +5,15 @@ Run these examples only in the isolated CopyNest guest after the manager verifie
 ## Identify the product window
 
 ```sh
-osascript -e 'tell application "System Events" to tell process "CopyNest" to get name of windows'
-osascript -e 'tell application "System Events" to tell process "CopyNest" to get description of every menu bar item of menu bar 2'
+osascript -e 'tell application "System Events" to tell process "CopyFrost" to get name of windows'
+osascript -e 'tell application "System Events" to tell process "CopyFrost" to get description of every menu bar item of menu bar 2'
 ```
 
 Check the owner and description before clicking. Prefer a named accessibility action. Geometry depends on the guest display, menu titles and other status items. A key sequence affects the currently focused process. Stop if the target changes or a system sheet appears.
 
 ## Synthetic input
 
-After verifying consent, put an ordinary control on the guest board and allow one poll. Check the menu for the new row. For excluded items, compile this small Swift fixture in the private guest job directory. Each call writes one prepared item with both its marker and text.
+After verifying that capture is running, put an ordinary control on the guest board and allow one poll. Check the menu for the new row. For excluded items, compile this small Swift fixture in the private guest job directory. Each call writes one prepared item with both its marker and text.
 
 ```swift
 import AppKit
@@ -43,7 +43,7 @@ Verify the stored count has not changed after each marked write. Repeat with a n
 
 ## Capture and exit
 
-Obtain the window number of the owned CopyNest panel from the current CoreGraphics window list, then capture that window alone in the guest.
+Obtain the window number of the owned CopyFrost panel from the current CoreGraphics window list, then capture that window alone in the guest.
 
 ```sh
 screencapture -x -o -l "$windowID" "$G/visual/history.png"

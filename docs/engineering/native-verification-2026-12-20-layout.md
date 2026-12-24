@@ -2,6 +2,8 @@
 
 [Design vs. native app](../ui/compare.html) · [Interactive gallery](../ui/gallery.html#swift-review) · [UI audit](ui-comparison.md) · [Previous comparison run](native-verification-2026-12-20-polish.md) · [Earlier baseline](native-verification-2026-12-19.md)
 
+License wording in this record names the license the app ships now, GPL v3 or later. The run itself checked the license text bundled at that time.
+
 ## Local result
 
 The Swift changes passed verification on a headless Mac guest. This is a local, unsigned build. The current [device checklist](copynest-device-checks.md) covers the remaining system checks.

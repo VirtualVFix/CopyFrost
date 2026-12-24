@@ -62,10 +62,76 @@ final class CN85MenuCaptureTests: XCTestCase {
         let empty = MenuBarPopoverModel(captureClipboardImages: false, captureVideo: false)
         XCTAssertEqual(sources.mediaCaptureLabel, "Capture media")
         XCTAssertEqual(empty.mediaCaptureLabel, "Capture media")
-        XCTAssertEqual(sources.imageSettingsSummary, "Images and videos · Watched folders")
+        XCTAssertEqual(sources.imageSettingsSummary, "Images · Videos · Image folders")
         XCTAssertEqual(empty.imageSettingsSummary, "Choose sources in Capture settings")
         XCTAssertTrue(sources.screenshotCaptureEnabled)
         XCTAssertFalse(empty.screenshotCaptureEnabled)
+    }
+
+    func testMediaSummaryNamesOnlySelectedClipboardKindsWithMasterOnAndOff() {
+        let choices = [
+            (true, true, true, "Images · Videos · Audio"),
+            (true, true, false, "Images · Videos"),
+            (true, false, true, "Images · Audio"),
+            (false, true, true, "Videos · Audio"),
+            (true, false, false, "Images"),
+            (false, true, false, "Videos"),
+            (false, false, true, "Audio")
+        ]
+        for enabled in [true, false] {
+            for (images, video, audio, expected) in choices {
+                let menu = MenuBarPopoverModel(captureClipboardImages: images, captureVideo: video,
+                                               captureMediaEnabled: enabled, captureAudio: audio)
+                XCTAssertEqual(menu.imageSettingsSummary, enabled ? expected : "Off · " + expected)
+                XCTAssertEqual(menu.screenshotCaptureEnabled, enabled)
+                let watching = MenuBarPopoverModel(isMaskedForRecording: true, paused: true,
+                                                   captureClipboardImages: images, captureVideo: video,
+                                                   watchFolderVideos: true, screenshotAutoCaptureEnabled: true,
+                                                   captureMediaEnabled: enabled, captureAudio: audio)
+                XCTAssertEqual(watching.imageSettingsSummary, menu.imageSettingsSummary, "An empty list is not a source")
+                XCTAssertEqual(watching.screenshotCaptureEnabled, enabled)
+                XCTAssertEqual(watching.mediaSwitchAction(enabled: !enabled), .toggleScreenshotCapture)
+            }
+            let empty = MenuBarPopoverModel(captureMediaEnabled: enabled)
+            XCTAssertEqual(empty.imageSettingsSummary, "Choose sources in Capture settings")
+            XCTAssertFalse(empty.screenshotCaptureEnabled)
+            XCTAssertEqual(empty.mediaSwitchAction(enabled: true), .openCaptureMediaSettings)
+        }
+    }
+
+    func testLegacyImageAndAudioSummaryKeepsWatchedFolderStatusSeparate() {
+        let menu = MenuBarPopoverModel(captureClipboardImages: true, captureVideo: false,
+                                       watchFolderVideos: false, screenshotAutoCaptureEnabled: true,
+                                       watchedFolderCount: 1, captureMediaEnabled: false, captureAudio: true)
+        XCTAssertEqual(menu.imageSettingsSummary, "Off · Images · Audio · Image folders")
+        XCTAssertEqual(menu.mediaSwitchAction(enabled: true), .toggleScreenshotCapture)
+    }
+
+    func testMenuNamesTheSameSourcesAsTheSettingsForEveryCombination() {
+        let folder = WatchedFolder(displayName: "Fixture", bookmarkData: Data([1]))
+        for mask in 0..<128 {
+            var settings = AppSettings.default
+            settings.captureClipboardImages = mask & 1 != 0
+            settings.captureVideo = mask & 2 != 0
+            settings.captureAudio = mask & 4 != 0
+            settings.screenshotAutoCaptureEnabled = mask & 8 != 0
+            settings.watchFolderVideos = mask & 16 != 0
+            settings.watchedFolders = mask & 32 != 0 ? [folder] : []
+            settings.watchedVideoFolders = mask & 64 != 0 ? [folder] : []
+            let menu = MenuBarPopoverModel(
+                captureClipboardImages: settings.captureClipboardImages, captureVideo: settings.captureVideo,
+                watchFolderVideos: settings.watchFolderVideos,
+                screenshotAutoCaptureEnabled: settings.screenshotAutoCaptureEnabled,
+                watchedFolderCount: settings.watchedFolders.count,
+                watchedVideoFolderCount: settings.watchedVideoFolders.count, captureAudio: settings.captureAudio
+            )
+            XCTAssertEqual(menu.mediaSources, settings.mediaSources, "\(mask)")
+            XCTAssertEqual(menu.mediaSwitchAction(enabled: !menu.screenshotCaptureEnabled),
+                           settings.togglingScreenshotMaster() == settings
+                               ? .openCaptureMediaSettings : .toggleScreenshotCapture, "\(mask)")
+        }
+        XCTAssertEqual(CaptureSource.allCases.map(\.menuName),
+                       ["Images", "Videos", "Audio", "Image folders", "Video folders"])
     }
 
     func testEmptySourceSwitchCannotSilentlyEnableClipboardAndLockedSwitchCannotChangePolicy() {
@@ -107,7 +173,62 @@ final class CN85MenuCaptureTests: XCTestCase {
         XCTAssertNil(off.mediaSwitchAction(enabled: false))
         let all = MenuBarPopoverModel(captureClipboardImages: true, screenshotAutoCaptureEnabled: true,
                                       watchedFolderCount: 2, captureMediaEnabled: false, captureAudio: true)
-        XCTAssertEqual(all.imageSettingsSummary, "Off · Images and videos · Audio · Watched folders")
+        XCTAssertEqual(all.imageSettingsSummary, "Off · Images · Videos · Audio · Image folders")
+    }
+
+    func testRemovingLastWatchedFolderLeavesMasterOffAndRoutesMenuToSettings() {
+        var settings = AppSettings.default
+        settings.captureClipboardImages = false
+        settings.captureVideo = false
+        settings.captureAudio = false
+        settings.screenshotAutoCaptureEnabled = true
+        settings.watchFolderVideos = false
+        let control = CaptureMediaSwitch(settings: Binding(get: { settings }, set: { settings = $0 }))
+
+        for enabled in [true, false] {
+            settings.captureMediaEnabled = enabled
+            settings.watchedFolders = [WatchedFolder(displayName: "Fixture", bookmarkData: Data([1]))]
+            for selected in [true, false] {
+                if !selected { settings.watchedFolders.removeAll() }
+                let before = settings
+                let menu = MenuBarPopoverModel(watchFolderVideos: false, screenshotAutoCaptureEnabled: true,
+                                               watchedFolderCount: before.watchedFolders.count,
+                                               captureMediaEnabled: enabled)
+                var actions: [MenuBarController.Action] = []
+                let content = MenuBarPopoverContent(model: menu, onAction: { actions.append($0) })
+                XCTAssertEqual(control.master.wrappedValue, selected && enabled)
+                XCTAssertEqual(content.screenshotCaptureBinding.wrappedValue, selected && enabled)
+                XCTAssertEqual(menu.imageSettingsSummary, selected
+                    ? (enabled ? "" : "Off · ") + "Image folders" : "Choose sources in Capture settings")
+                content.screenshotCaptureBinding.wrappedValue = !(selected && enabled)
+                XCTAssertEqual(actions, [selected ? .toggleScreenshotCapture : .openCaptureMediaSettings])
+                control.master.wrappedValue = !enabled
+                XCTAssertEqual(settings, before.togglingScreenshotMaster())
+                settings = before
+            }
+        }
+    }
+
+    func testMediaSwitchExplanationsTreatAnEmptyFolderListAsNoSource() {
+        var settings = AppSettings.default
+        settings.captureClipboardImages = false
+        settings.captureVideo = false
+        settings.captureAudio = false
+        let control = CaptureMediaSwitch(settings: Binding(get: { settings }, set: { settings = $0 }))
+        XCTAssertEqual(control.note, "Choose a media source below to use this switch.")
+        XCTAssertEqual(MenuBarPopoverModel().mediaSwitchHint, "Choose sources in Capture settings")
+
+        settings.screenshotAutoCaptureEnabled = true
+        settings.watchFolderVideos = true
+        let empty = MenuBarPopoverModel(watchFolderVideos: true, screenshotAutoCaptureEnabled: true)
+        XCTAssertEqual(control.note, "Choose a media source below to use this switch.")
+        XCTAssertEqual(empty.mediaSwitchHint, "Choose sources in Capture settings")
+
+        settings.captureAudio = true
+        let audio = MenuBarPopoverModel(screenshotAutoCaptureEnabled: true, captureAudio: true)
+        XCTAssertEqual(control.note, "The menu switch turns your chosen sources on or off together. Your choices below are kept.")
+        XCTAssertEqual(audio.mediaSwitchHint, "Turn the selected media sources on or off together.")
+        XCTAssertTrue(control.master.wrappedValue)
     }
 
     func testSettingsMasterOnlyChangesThePersistedMasterBit() throws {
@@ -137,14 +258,14 @@ final class CN85MenuCaptureTests: XCTestCase {
 
     func testStatusAndApplicationCommandsRespectLockMaskAndFullHistory() {
         let row = proxy(pinned: true, digit: 1)
-        let full = MenuBarPopoverModel(recentClips: [row], historyFull: true, setupSkipped: true)
+        let full = MenuBarPopoverModel(recentClips: [row], historyFull: true, setupReminder: .skipped)
         XCTAssertEqual(full.visibleRows.map(\.id), [row.id])
         XCTAssertEqual(full.status, "History full")
         XCTAssertTrue(full.canCleanUp && full.showsSetupReminder)
         XCTAssertEqual(full.applicationCommands.map(\.action), [.whatsNew, .openSetup, .about, .quit])
         XCTAssertEqual(full.applicationCommands.map(\.title),
                        ["What’s New", "Set Up CopyFrost…", "About CopyFrost", "Quit CopyFrost"])
-        let locked = MenuBarPopoverModel(isLocked: true, historyFull: true, setupSkipped: true)
+        let locked = MenuBarPopoverModel(isLocked: true, historyFull: true, setupReminder: .skipped)
         XCTAssertEqual(locked.status, "Locked")
         XCTAssertFalse(locked.canCleanUp || locked.showsSetupReminder)
         XCTAssertEqual(locked.applicationCommands.map(\.action), [.whatsNew, .openSetup, .quit])
@@ -166,6 +287,8 @@ final class CN85MenuCaptureTests: XCTestCase {
         let model = MenuBarPopoverModel(recentClips: [file])
         let target = model.actionTarget(for: file)
         XCTAssertEqual(model.saveAction(for: file, at: now), .saveToFile(id))
+        XCTAssertEqual(model.copyOriginalAction(for: file, at: now), .copyWithoutPasting(id))
+        XCTAssertNil(model.copyOriginalAction(for: row(.available), at: now), "Do not copy a different revision.")
         XCTAssertTrue(model.permits(.showInFinder(id), target: target, at: now))
         XCTAssertFalse(model.permits(.relinkProxy(id), target: target, at: now))
         let newer = MenuBarPopoverModel(recentClips: [row(.available)])
@@ -173,15 +296,19 @@ final class CN85MenuCaptureTests: XCTestCase {
         let masked = MenuBarPopoverModel(recentClips: [file], isMaskedForRecording: true,
                                          selectedClipID: id, revealedClipID: id)
         XCTAssertNil(masked.saveAction(for: file, at: now))
+        XCTAssertNil(masked.copyOriginalAction(for: file, at: now))
+        XCTAssertNil(MenuBarPopoverModel(recentClips: [file], isLocked: true).copyOriginalAction(for: file, at: now))
         XCTAssertFalse(masked.permits(.showInFinder(id), target: masked.actionTarget(for: file), at: now))
         XCTAssertNil(MenuBarPopoverModel(recentClips: [file], isLocked: true).saveAction(for: file, at: now))
         let expired = row(.available, expiry: now.addingTimeInterval(-1))
         XCTAssertNil(MenuBarPopoverModel(recentClips: [expired]).saveAction(for: expired, at: now))
+        XCTAssertNil(MenuBarPopoverModel(recentClips: [expired]).copyOriginalAction(for: expired, at: now))
         for state in [FileAvailability.unavailable, .inBin, .deleted] {
             let missing = row(state)
             let menu = MenuBarPopoverModel(recentClips: [missing])
             let missingTarget = menu.actionTarget(for: missing)
             XCTAssertNil(menu.saveAction(for: missing, at: now))
+            XCTAssertNil(menu.copyOriginalAction(for: missing, at: now))
             XCTAssertTrue(menu.permits(.relinkProxy(id), target: missingTarget, at: now))
             XCTAssertFalse(menu.permits(.showInFinder(id), target: missingTarget, at: now))
         }

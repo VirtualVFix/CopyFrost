@@ -13,7 +13,8 @@ from io import BytesIO
 ROOT = Path(__file__).resolve().parents[1]
 ROOTS = ("Sources", "Tests", "UITestHost", "UITests")
 FILES = ("Package.swift", "Package.resolved", "project.yml", "LICENSE", "Makefile",
-         "scripts/check-transform-app.py", "scripts/test_transform_app.py", "scripts/generate-project.sh",
+         "scripts/check-build-flags.py", "scripts/check-transform-app.py", "scripts/test_transform_app.py",
+         "scripts/generate-project.sh",
          "scripts/test-native-ui.sh", "scripts/native_ui_result.py",
          "scripts/test_native_ui_result.py", "scripts/verify-guest.py")
 SUFFIXES = {".swift", ".c", ".h", ".plist", ".entitlements", ".json", ".png",

@@ -35,6 +35,7 @@ struct FixtureConfiguration {
         case general = "settings-general"
         case view = "settings-view"
         case capture = "settings-capture"
+        case cleanup = "settings-cleanup"
         case security = "settings-security"
         case transforms = "settings-transforms"
         case filters = "settings-filters"
@@ -56,13 +57,14 @@ struct FixtureConfiguration {
             case .general: .general
             case .view: .view
             case .capture: .capture
+            case .cleanup: .cleanup
             case .security: .security
             case .transforms: .transforms
             case .filters: SettingsSection(rawValue: "filters")
             case .activities: SettingsSection(rawValue: "activities")
             case .keyboardSettings: .keyboard
             case .permissions, .permissionsSettings: .permissions
-            case .telemetry: .telemetry
+            case .telemetry: SettingsSection(rawValue: "telemetry")
             case .logs: .logs
             default: nil
             }
@@ -177,12 +179,12 @@ struct FixtureConfiguration {
             case .python: 14
             case .third: 18
             case .fourth: 53
-            case .stripPeek, .oneRow, .setBasic, .setWriting, .manualCopy: 0
+            case .oneRow, .setBasic, .setWriting, .manualCopy: 0
             case .setCode: 12
             case .setAI: 4
             case .setDocs: 9
             case .setData: 2
-            case .setDesign, .photo: 3
+            case .setDesign, .photo, .stripPeek: 3
             case .setVideo, .setMedia: 5
             case .setAudio: 14
             }
@@ -209,6 +211,10 @@ struct FixtureConfiguration {
     let gateOnly: Bool
     let spacePeek: Bool
     let gallery: Bool
+    let fallbackPanes: Bool
+    let libraryExamples: Bool
+    let manualDelivery: Bool
+    let expireOriginal: Bool
     let shiftPeek: Bool
     let pasteOnClick: Bool
     let smallSettings: Bool
@@ -218,7 +224,10 @@ struct FixtureConfiguration {
     let unversioned: Bool
     let missingNotes: Bool
     let revealCycle: Bool
+    let tallPhoto: Bool
+    let recordsOpenMenus: Bool
     let settingsOffset: Int?
+    let settingsPart: String?
     let originalStatus: FileAvailability?
     var loadsMedia: Bool { scene.includesMedia || gallery }
 
@@ -230,7 +239,7 @@ struct FixtureConfiguration {
             guard flags.insert(key).inserted else { throw Failure.invalidLaunch }
             switch key {
             case "--fixture-appearance", "--fixture-scene", "--fixture-state", "--fixture-strip-rows", "--fixture-original",
-                 "--fixture-strip-count", "--fixture-scroll", "--fixture-match":
+                 "--fixture-strip-count", "--fixture-scroll", "--fixture-match", "--fixture-part":
                 guard arguments.indices.contains(index + 1) else { throw Failure.invalidLaunch }
                 values[key] = arguments[index + 1]
             case "--fixture-filtered", "--fixture-no-icons", "--fixture-recording", "--fixture-mask",
@@ -239,9 +248,12 @@ struct FixtureConfiguration {
                  "--fixture-restricted-result", "--fixture-row-buttons", "--fixture-no-thumbnails", "--fixture-mask-pair",
                  "--fixture-unversioned", "--fixture-missing-notes", "--fixture-reveal-cycle",
                  "--fixture-large-content", "--fixture-legacy-media",
+                 "--fixture-manual-delivery", "--fixture-expire-original",
+                 "--fixture-library", "--fixture-pane-fallback",
                  "--fixture-history-full", "--fixture-setup-skipped", "--fixture-system-theme",
                  "--fixture-list-only", "--fixture-wrap-filters", "--fixture-no-match", "--fixture-menu-alerts",
-                 "--fixture-wildcard", "--fixture-recipe-options": break
+                 "--fixture-wildcard", "--fixture-recipe-options",
+                 "--fixture-tall-photo", "--fixture-record-menus": break
             default: throw Failure.invalidLaunch
             }
         }
@@ -268,6 +280,16 @@ struct FixtureConfiguration {
             if selected.activity != nil && scene != .history { throw Failure.invalidLaunch }
             comparison = selected
         } else { comparison = nil }
+        libraryExamples = flags.contains("--fixture-library")
+        fallbackPanes = flags.contains("--fixture-pane-fallback")
+        if libraryExamples && scene != .transforms || fallbackPanes && scene != .general { throw Failure.invalidLaunch }
+        manualDelivery = flags.contains("--fixture-manual-delivery")
+        expireOriginal = flags.contains("--fixture-expire-original")
+        if manualDelivery && ![Scene.menu, .proxies, .proxyHistory].contains(scene) { throw Failure.invalidLaunch }
+        if expireOriginal {
+            guard gallery, scene == .proxyHistory, comparison == .filterProxies,
+                  !manualDelivery, originalStatus == nil else { throw Failure.invalidLaunch }
+        }
         if let number = values["--fixture-strip-count"] {
             guard gallery, scene == .mediaStrip, let count = Int(number), (7...54).contains(count)
             else { throw Failure.invalidLaunch }
@@ -290,6 +312,17 @@ struct FixtureConfiguration {
         if (listOnly || wrapFilters) && scene != .peek { throw Failure.invalidLaunch }
         if (emptySearch || wildcardSearch) && (scene != .history || !gallery) { throw Failure.invalidLaunch }
         if recipeOptions && scene != .transforms { throw Failure.invalidLaunch }
+        tallPhoto = flags.contains("--fixture-tall-photo")
+        if tallPhoto && (!gallery || scene != .peek) { throw Failure.invalidLaunch }
+        recordsOpenMenus = flags.contains("--fixture-record-menus")
+        if recordsOpenMenus && (!gallery || !scene.panel) { throw Failure.invalidLaunch }
+        if let part = values["--fixture-part"] {
+            guard gallery, let section = scene.section, !recipeOptions,
+                  SettingsView.hasPart(part, in: section) else { throw Failure.invalidLaunch }
+            settingsPart = part
+        } else {
+            settingsPart = nil
+        }
         if let position = values["--fixture-scroll"] {
             guard gallery, scene.section != nil, let offset = Int(position), (0...20_000).contains(offset)
             else { throw Failure.invalidLaunch }
@@ -348,6 +381,24 @@ struct FixtureConfiguration {
         CopyFrostAppearance.shared.configure(settings.appAppearance, desktop: NSApp.effectiveAppearance)
     }
 
+    private var sampleUsage: Bool { scene == .telemetry && after }
+
+    #if COPYFROST_TELEMETRY
+    /// Fictional totals for the Telemetry layout. Nothing is read from a clipboard or history.
+    @MainActor private static func seedUsage() {
+        let usage = DebugUsage.shared
+        usage.setEnabled(true)
+        let copies: [(PrimaryType, Int)] = [(.text, 120), (.link, 46), (.image, 55), (.code, 42), (.data, 27),
+                                            (.file, 23), (.color, 4), (.video, 28), (.music, 1)]
+        for (kind, total) in copies {
+            for _ in 0..<total { usage.countCopy(kind) }
+        }
+        for (index, feature) in DebugUsage.Feature.allCases.enumerated() where feature != .copy && feature != .move {
+            for _ in 0..<(index + 1) { usage.count(feature) }
+        }
+    }
+    #endif
+
     @MainActor func configureSession() throws {
         configureAppearance()
         guard scene.section != nil || scene.detailedPanel else { return }
@@ -361,9 +412,13 @@ struct FixtureConfiguration {
             // would override every subsequent sidebar click and keyboard navigation.
             overrides.removeValue(forKey: SettingsSection.selectionDefaultsKey)
             defaults.set(section.rawValue, forKey: SettingsSection.selectionDefaultsKey)
-            overrides["ai.copynest.debug.usage.enabled"] = false
+            // Drop the sample of an earlier launch before the shared counter reads it.
+            defaults.removeObject(forKey: "ai.copynest.debug.usage.enabled")
+            defaults.removeObject(forKey: "ai.copynest.debug.usage.totals")
+            overrides.removeValue(forKey: "ai.copynest.debug.usage.enabled")
+            if !sampleUsage { overrides["ai.copynest.debug.usage.enabled"] = false }
         }
-        if scene.detailedPanel {
+        if scene.detailedPanel && !gallery {
             overrides["history.geometry.wide"] = ""
             overrides["history.geometry.split"] = 310.0
         }
@@ -371,12 +426,18 @@ struct FixtureConfiguration {
             defaults.removeVolatileDomain(forName: domain)
         }
         defaults.setVolatileDomain(overrides, forName: domain)
-        if let section = scene.section {
+        if sampleUsage {
+            #if COPYFROST_TELEMETRY
+            Self.seedUsage()
+            #endif
+        } else if let section = scene.section {
             guard defaults.string(forKey: SettingsSection.selectionDefaultsKey) == section.rawValue,
                   !defaults.bool(forKey: "ai.copynest.debug.usage.enabled") else { throw Failure.invalidLaunch }
+            #if COPYFROST_TELEMETRY
             // The production pane uses the shared object. Disable opt-in without mutating consent.
             guard !DebugUsage.shared.enabled else { throw Failure.invalidLaunch }
             DebugUsage.shared.setLocked(true)
+            #endif
         }
     }
 
@@ -384,6 +445,7 @@ struct FixtureConfiguration {
         var settings = AppSettings.default
         if !followsSystem, let choice = CopyNestAppearance(rawValue: appearance) { settings.appAppearance = choice }
         settings.deniedBundleIDs = []
+        if setupSkipped { settings.setupState = .skipped }
         if scene == .captureMenu { settings.captureMediaEnabled = !after }
         if largeContent { settings.contentFont = .serif; settings.contentFontSize = 20 }
         if legacyMedia {
@@ -398,13 +460,20 @@ struct FixtureConfiguration {
         if scene == .markdownPreview { settings.renderMarkdown = !after }
         settings.peekOnClick = !listOnly && (scene == .peek || (scene == .view && after) || spacePeek)
         settings.wrapFilters = wrapFilters
-        if comparison == .manualCopy { settings.autoPasteEnabled = false }
+        if comparison == .manualCopy || manualDelivery { settings.autoPasteEnabled = false }
+        if fallbackPanes {
+            settings.activitySelections.filters = "writing"
+            settings.activitySelections.transforms = "docs"
+            settings.activitySelections.selectedActivities = ["code", "ai"]
+        }
         if let activity = comparison?.activity {
             settings.activitySelections.selectedActivities = activity.name == "basic" ? [] : [activity.name]
             settings.activitySelections.filters = activity.name
             settings.activitySelections.transforms = activity.name
         }
         settings.pasteOnSelect = pasteOnClick
+        // Fixtures keep clicks selecting unless a scene asks for delivery. The product default is Paste on click.
+        settings.stripPasteOnClick = pasteOnClick
         settings.menuPasteOnSelect = pasteOnClick
         if shiftPeek { settings.shortcuts.bindings[.peek] = LocalShortcut(key: "space", modifiers: .shift) }
         settings.quickStripMode = scene == .strip || scene == .mediaStrip

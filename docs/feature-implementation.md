@@ -7,10 +7,10 @@ The [design gallery](ui/gallery.html#swift-review/latest) and [70-change accepta
 | Area | Current Swift candidate |
 |---|---|
 | History | Resizable window, full-edge split, Space and click peek, stable digit shortcuts, row reordering and in-place editing |
-| Capture | Explicit consent, media and document preferences, large-file references and separate proxy cleanup choices |
+| Capture | Saving after setup is finished or skipped, separate image, video and audio choices, document preferences, large-file references and separate proxy cleanup choices |
 | Preview | Syntax-aware code and data, Raw and Preview, PDF pages with zoom, video and music controls, item details and color proposals |
 | Protection | Ten-minute Secret default, optional manual masking, combined masking and detection, per-session reveal and authenticated correction |
-| Settings | Eight normal panes, optional Debug-only usage, keyboard rebinding, resets and independent row actions |
+| Settings | Eleven normal panes, optional Debug-only usage, keyboard rebinding, resets and independent row actions |
 | Transforms | Built-ins, Terminal layout review, source rules and a separate service for restricted text recipes. Legacy JavaScript remains inactive. |
 
 ## Earlier build sheet
@@ -156,10 +156,10 @@ This historical inventory uses the earlier design. Refer to the [acceptance map]
 | Menu-bar menu | Shipped | `MenuBar/MenuBarController.swift` |
 | Icon state overlays | Implemented | Capture pulse, lock and update. There is no active sync status. |
 | Capture animation by category | Shipped | ui-14: `AppSettings.captureAnimationCategories` (`Set<PrimaryType>`, all-on default, additive decode) under the master `captureAnimationEnabled`; pure `shouldAnimateCapture(for:)` gate; General-tab per-category checklist + shared `CaptureAnimationCategoryList.settingsLabel`. Same pulse visual for every category (category never reaches `MenuBarController`); the `onCapture` seam carries the escalated committed `PrimaryType`, metadata only. No new permission/entitlement/schema. `Models/Settings.swift`, `Capture/CaptureCoordinator.swift`, `Settings/{SettingsView,CaptureAnimationCategoryList}.swift`. Detail: `docs/components/ui-settings-arch.md` |
-| Menu-bar popover | Implemented | Enable capture, pause, lock, bounded notices and protected recent rows. A secondary click opens the fallback menu. |
-| Onboarding wizard | Retired | First-use consent is in the menu. |
-| First use | Implemented | The menu starts capture only after an explicit enable gesture. Clipboard permission guidance never reads a sample. |
-| Settings sections | Implemented | General, View, Capture, Security, Keyboard, Permissions and Logs. Older Sync selections resolve to General. |
+| Menu-bar popover | Implemented | Pause and Resume, lock, bounded notices and protected recent rows. A secondary click opens the fallback menu. |
+| Onboarding wizard | Retired | The seven-step setup guide replaced it. |
+| First use | Implemented | A new install saves nothing until setup is finished or skipped. An older install that had saving off, or never chose, starts Paused. Clipboard permission guidance never reads a sample. |
+| Settings sections | Implemented | General, View, Activity sets, Filters, Transforms, Capture, Clean Up History, Security, Keyboard, Permissions and Logs. Older Sync selections resolve to General. |
 | Settings: View tab | Shipped | `Settings/SettingsView.swift` (ui-01) |
 | Settings persistence across launches | Shipped | `Storage/SettingsStore.swift`, UserDefaults JSON (infra-01). fix-17: decode is per-field tolerant (a corrupt field falls back alone, never the whole blob); `loadReporting()` returns a metadata-only fallback report that a security-relevant fallback maps to one `settingsReset` advisory + one log line. Detail: `docs/components/settings-arch.md` |
 | Settings: sidebar nav (variant B) | Shipped | ui-09: `NavigationSplitView` sidebar, `Settings/SettingsView.swift` |
@@ -244,7 +244,7 @@ are ordered by how likely they are to draw a reviewer question.
 | Feature | Risk | Why | Mitigation |
 |---|---|---|---|
 | Auto-paste (synthesized ⌘V) | **Moderate–high** | Simulating keystrokes into another app reads as automation; reviewers may ask what it is for. | Reviewer notes + 30-second demo. Accessibility is a runtime grant, not review-gated. Fallback: default the toggle **off** and present it as advanced (a one-line change). See design §7.5. |
-| Pasteboard read | Permission dependent | Monitoring needs an app-level choice and OS access. | Enable capture in the menu. Skip the initial board and defer on denied or undecided access. |
+| Pasteboard read | Permission dependent | Monitoring needs a finished or skipped setup and OS access. | Save nothing before setup ends. Skip the initial board and defer on denied or undecided access. |
 | User scripts | Outside Release | Private watchdog is for Debug only. | Keep built-ins available. Review public bounded execution before restoring scripts. |
 | Release binary | Required check | Declarations alone do not prove which symbols shipped. | Inspect both slices for private symbol references and debug triggers. |
 | Screen-recording mask | Best effort | Window owner names can miss recorders or match inactive apps. | Preflight access. Request permission only on explicit action. Do not promise invisibility. |
@@ -533,8 +533,7 @@ flowchart TD
 
 ## 9. Menu bar, onboarding, settings (area E)
 
-The settings tabs are shipped (seven sections now: the five original plus Permissions
-and Logs). The launch onboarding walkthrough was removed in ui-15. The menu bar and the
+The settings sections are shipped (see the status table above for the list). The launch onboarding walkthrough was removed in ui-15. The menu bar and the
 settings shell both grow.
 
 **Icon state overlays** (#1): Shipped (partial) (ui-08). A pure `MenuBarIconState`
@@ -605,9 +604,9 @@ sidebar shipped in ui-09. The chrome moved from a top `TabView` to a
 sidebar list and the detail pane reuses the existing tab bodies. No permission.
 Location: `Settings/SettingsView.swift`.
 
-**Permissions.** The Permissions section groups app controls, macOS permissions and information about built-in protections. Folder status requires a valid grant. Ignored apps and watched folders link to Capture. The Accessibility status supports an explicit request. Clipboard guidance opens System Settings without reading an item.
+**Permissions.** The Permissions section groups macOS permissions, app controls and app protections (App Sandbox and History encryption). Folder status requires a valid grant and shows a badge only when it needs attention. Ignored apps and watched folders link to Capture. The Accessibility status supports an explicit request. Clipboard guidance opens System Settings without reading an item.
 
-**First use.** Capture remains off until the user chooses Enable capture. Starting with a new baseline excludes the board present at that point. The recording detector preflights on either a panel or popover opening when the setting is enabled. Missing access produces an in-app notice. It does not silently grant recording access.
+**First use.** A new install saves nothing until setup is finished or skipped. An older install that had saving off, or never chose, starts Paused, and Resume in the menu is the way back. Starting with a new baseline excludes the board present at that point. The recording detector preflights on either a panel or popover opening when the setting is enabled. Missing access produces an in-app notice. It does not silently grant recording access.
 
 ---
 
@@ -637,9 +636,8 @@ notes are viewed (viewing writes `lastSeenVersion = current` on show). Locations
 **About window** (#14): Shipped (ui-11). `AppDelegate.showAbout` builds a custom SwiftUI
 panel (`CopyNestUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPanel`: icon,
 name, version + build (`CFBundleShortVersionString` / `CFBundleVersion`, formatted by the
-pure `AboutCopy.versionLine`), tagline, the CopyNest acronym line (the pure
-`AboutCopy.acronymAttributed()`, whose bold runs spell `COPYNeST` with the lowercase sixth
-`e` of "Needs", unit-pinned), a one-line security statement, and copyright + GNU GPL v3 or later. Buttons:
+pure `AboutCopy.versionLine`), a one-line description, the encryption statement, and copyright
++ GNU GPL v3 or later. Buttons:
 Website / Source (`NSWorkspace.open` the placeholder `AboutLinks` URLs), License (opens the
 Acknowledgements reader on the application entry), What's New (opens #13 via the existing
 `showWhatsNew()`), and Acknowledgements. Check-for-Updates is omitted (honest: there is no

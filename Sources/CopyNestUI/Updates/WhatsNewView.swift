@@ -99,18 +99,20 @@ public struct WhatsNewView: View {
                     set: { updatePreference(!$0) }
                 ), preferenceIdentifier: preferenceIdentifier) {
                     HStack {
-                        versionLabel
                         Button("Release notes") { showNotes = true }.buttonStyle(.link)
                             .popover(isPresented: $showNotes) {
                                 notesBody.padding().frame(width: 440, height: 390)
                                     .background(ProtectedWindowAttachment())
                             }
+                        versionLabel
                     }
                 }
             } else {
                 compactNotes
             }
         }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .modifier(PlateWindow())
         .background(ProtectedWindowAttachment())
         .onChange(of: appearsActive, initial: true) { _, active in
             if active { displayedPreference = suppressAutoPopup }

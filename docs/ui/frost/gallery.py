@@ -62,7 +62,7 @@ def build(ui: Path):
            "Compare the preceding Paper Nest design with CopyFrost. Follow the links to the original Swift examples or open a new feature on its own.",
            f"{changes} design entries · {themes} appearance comparisons")
     revise("compare", "Design vs. native app",
-           "See matched samples in the design and in Swift on macOS. Check each symbol, the motion frames and every Settings section.",
+           "Compare the design with Swift views in the macOS test host. Check all 27 Settings panes, preview actions, Quick strip and menu symbols.",
            f"{screens} screens · {states} matched states · {without_pair} design only")
     hero = cards["activities"]
     hero = re.sub(r'<div class="ci"[^>]*>.*?</div>', '<img class="ci" src="copyfrost/ice-fold-dark.png" alt="">', hero, count=1)
@@ -79,6 +79,19 @@ def build(ui: Path):
       <a href="../engineering/copyfrost-verification.md">Verification</a>
     </nav>
 """
+    corrections = """    <nav class="frost-shortcuts" aria-label="Review updated controls">
+      <strong>Review the changes</strong>
+      <a href="compare.html#compare/dark-settings-general-before" data-board="settings-general-before">Settings</a>
+      <a href="compare.html#compare/dark-history-layout" data-board="history-layout">View options</a>
+      <a href="compare.html#compare/dark-peek-keyboard" data-board="peek-keyboard">Space peek</a>
+      <a href="compare.html#compare/dark-media-menu-before" data-board="media-menu-before">Status menu</a>
+      <a href="compare.html#compare/dark-strip-options" data-board="strip-options">Row options</a>
+      <a href="compare.html#compare/dark-strip-peek" data-board="strip-peek">Photo in Quick strip</a>
+      <a href="compare.html#compare/dark-image-info" data-board="image-info">Image details</a>
+      <a href="compare.html#compare/dark-proxy-history-bin" data-board="proxy-history-bin">Missing original</a>
+      <a href="copyfrost-corrections.md">All corrections</a>
+    </nav>
+"""
     earlier = """    <nav class="frost-shortcuts" aria-label="Earlier Paper Nest evidence">
       <strong>Paper Nest · 23 Dec 2026</strong>
       <a href="activities-2026-12-23.html">Prototype</a>
@@ -87,12 +100,13 @@ def build(ui: Path):
     </nav>
 """
     marker = '    <a class="card-link" id="cr-home-cleanup"'
-    change(marker, hero + links + cards["design-compare"] + cards["compare"] + cards["copyfrost"] + earlier + marker)
+    change(marker, hero + links + cards["design-compare"] + cards["compare"] + corrections + cards["copyfrost"] + earlier + marker)
     change("Paper Nest is the selected concept. Browse the original proposals, star favorites across all three sets and compare them at Dock size.",
            "Browse the original CopyNest icon proposals and compare favorites at Dock size. The current app uses Ice Fold.")
     change("document.getElementById('cr-home-design-compare').href='design-compare.html#diff/'+theme+'/swift/history';",
            """document.getElementById('cr-home-design-compare').href='design-compare.html#diff/'+theme+'/frost/cf-history';
     document.getElementById('cr-home-photo').href='compare.html#compare/'+theme+'-history-after';
+    document.querySelectorAll('a[data-board]').forEach(n=>n.href='compare.html#compare/'+theme+'-'+n.dataset.board);
     document.querySelectorAll('a[data-frost]').forEach(n=>n.href=preview+'#'+n.dataset.frost);""")
     change("</head>", """<style>
 .frost-shortcuts{grid-column:1/-1;display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center;font-size:13px;padding:2px 6px}

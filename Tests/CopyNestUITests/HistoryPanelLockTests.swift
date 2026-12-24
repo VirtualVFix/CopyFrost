@@ -40,7 +40,8 @@ final class HistoryPanelLockTests: XCTestCase {
         let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
         defer { defaults.removePersistentDomain(forName: name) }
         let session = HistorySession(defaults: defaults)
-        session.enableCapture()
+        session.resolveLaunch(hasSavedSettings: false, historyExists: false)
+        session.completeSetup()
         var settings = AppSettings.default
         settings.requireTouchIDOnOpen = true
         let gate = FakeAuthGate(result: true)
@@ -59,12 +60,12 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertTrue(vm.isLocked)
         XCTAssertTrue(session.canCapture)
         XCTAssertFalse(vm.sessionIsLocked)
-        XCTAssertFalse(LockView.status(sessionLocked: vm.sessionIsLocked).contains("suspended"))
+        XCTAssertFalse(LockView.status(sessionLocked: vm.sessionIsLocked).contains("Nothing is saved"))
         session.lock()
         await showHistory()
         XCTAssertFalse(session.canCapture)
         XCTAssertTrue(vm.sessionIsLocked)
-        XCTAssertTrue(LockView.status(sessionLocked: vm.sessionIsLocked).contains("Capture is suspended."))
+        XCTAssertTrue(LockView.status(sessionLocked: vm.sessionIsLocked).hasSuffix("Nothing is saved while locked."))
     }
 
     // MARK: - Fakes
@@ -507,10 +508,13 @@ final class HistoryPanelLockTests: XCTestCase {
         retained.onPasteRow()
         retained.onPinRow()
         retained.onDeleteRow()
+        XCTAssertNil(vm.pendingConfirmation)
         XCTAssertTrue(pasted.isEmpty && pinned.isEmpty && deleted.isEmpty)
         let current = panel.historyRow(try XCTUnwrap(vm.rows.first))
         current.onPinRow()
         current.onDeleteRow()
+        XCTAssertTrue(deleted.isEmpty, "The button only asks")
+        vm.confirm(try XCTUnwrap(vm.pendingConfirmation))
         current.onPasteRow()
         XCTAssertEqual(pinned, [id])
         XCTAssertEqual(deleted, [id])
@@ -534,6 +538,7 @@ final class HistoryPanelLockTests: XCTestCase {
         original.onPasteRow()
         current.onPinRow()
         current.onDeleteRow()
+        XCTAssertNil(vm.pendingConfirmation)
         current.onPasteRow()
         revealed.onSelectRow()
         revealed.onPasteRow()
@@ -971,6 +976,195 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(gate.reasons, ["unlock your clipboard history"], "one prompt, the unlock reason")
     }
 
+    func testExplicitLayoutIsForOneSuccessfulUnlockOnly() async throws {
+        for mode in [PanelDisplayMode.strip, .full] {
+            let gate = BlockingAuthGate(result: true)
+            var settings = credentialSettings(quickStrip: mode == .full)
+            settings.requireTouchIDOnOpen = true
+            let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, settings: settings,
+                onPaste: { _, _ in XCTFail("Opening a layout must not paste") })
+            try await insertTextItem("Synthetic", into: store, crypto: crypto)
+            vm.setLocked(true)
+            vm.requestOpen()
+            vm.requestUnlock(mode: mode)
+            guard await reachedTestGate({ gate.isWaiting }) else { return }
+            XCTAssertEqual(vm.displayMode, .full)
+            XCTAssertTrue(vm.rows.isEmpty)
+            gate.release()
+            await vm.unlockTask?.value
+            XCTAssertFalse(vm.isLocked)
+            XCTAssertEqual(vm.displayMode, mode)
+            XCTAssertEqual(vm.rows.count, 1)
+            XCTAssertEqual(vm.settings, settings)
+            XCTAssertNil(vm.transformMenuRequest)
+            vm.panelDidHide()
+            vm.setLocked(true)
+            vm.requestOpen()
+            vm.requestUnlock()
+            guard await reachedTestGate({ gate.isWaiting }) else { return }
+            gate.release()
+            await vm.unlockTask?.value
+            XCTAssertFalse(vm.isLocked)
+            XCTAssertEqual(vm.displayMode, mode == .strip ? .full : .strip)
+        }
+    }
+
+    func testFailedOrCancelledStripDoesNotChangeTheNextUnlock() async throws {
+        for cancel in [false, true] {
+            let gate = BlockingAuthGate(result: cancel)
+            var settings = credentialSettings(quickStrip: false)
+            settings.requireTouchIDOnOpen = true
+            let (vm, _, _, _, _, _) = try makeVM(gate: gate, settings: settings)
+            vm.setLocked(true)
+            vm.requestOpen()
+            vm.requestUnlock(mode: .strip)
+            let attempt = try XCTUnwrap(vm.unlockTask)
+            guard await reachedTestGate({ gate.isWaiting }) else { return }
+            if cancel { vm.panelDidHide() }
+            gate.release()
+            await attempt.value
+            XCTAssertTrue(vm.isLocked)
+            XCTAssertEqual(vm.displayMode, .full)
+            if cancel { vm.requestOpen() }
+            gate.result = true
+            vm.requestUnlock()
+            guard await reachedTestGate({ gate.isWaiting }) else { return }
+            gate.release()
+            await vm.unlockTask?.value
+            XCTAssertFalse(vm.isLocked)
+            XCTAssertEqual(vm.displayMode, .full)
+            XCTAssertEqual(vm.settings, settings)
+        }
+    }
+
+    func testPreviewRechecksPresentationAfterAuthentication() async throws {
+        let gate = BlockingAuthGate(result: true)
+        var settings = credentialSettings(quickStrip: true)
+        settings.requireTouchIDOnOpen = true
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, settings: settings)
+        let controller = PreviewController()
+        controller.bind(to: vm)
+        vm.setAvailableTransforms([.builtin(.trimWhitespace)])
+        try await insertTextItem("Synthetic", into: store, crypto: crypto)
+        vm.setLocked(true)
+        vm.requestOpen()
+        vm.requestUnlock(mode: .full)
+        vm.requestTransformMenu(using: controller)
+        guard await reachedTestGate({ gate.isWaiting }) else { return }
+        vm.canPresentTransformMenu = { false }
+        gate.release()
+        await vm.unlockTask?.value
+        XCTAssertFalse(vm.isLocked)
+        XCTAssertEqual(vm.displayMode, .strip)
+        XCTAssertNil(vm.transformMenuRequest)
+        XCTAssertNil(vm.peekedID)
+        vm.canPresentTransformMenu = { true }
+        vm.expandToFull()
+        await vm.reload()
+        XCTAssertNil(vm.transformMenuRequest)
+
+        vm.panelDidHide()
+        vm.setLocked(true)
+        vm.requestOpen()
+        vm.requestUnlock(mode: .full)
+        vm.requestTransformMenu(using: controller)
+        guard await reachedTestGate({ gate.isWaiting }) else { return }
+        gate.release()
+        await vm.unlockTask?.value
+        XCTAssertEqual(vm.displayMode, .full)
+        let request = try XCTUnwrap(vm.transformMenuRequest)
+        let row = try XCTUnwrap(vm.rows.first)
+        vm.canPresentTransformMenu = { false }
+        let presented = await vm.takeTransformMenuRequest(request, for: row, using: controller)
+        XCTAssertFalse(presented)
+        XCTAssertNil(vm.transformMenuRequest)
+        XCTAssertEqual(vm.settings, settings)
+    }
+
+    func testFilterPreviewChecksSessionBeforeUnlockAndPresentationAfterward() async throws {
+        enum Change: CaseIterable { case none, session, presentation }
+        let name = "CopyNest-Filter-\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: name))
+        defer { defaults.removePersistentDomain(forName: name) }
+        let session = HistorySession(defaults: defaults)
+        session.resolveLaunch(hasSavedSettings: false, historyExists: false)
+        session.completeSetup()
+        for change in Change.allCases {
+            let gate = BlockingAuthGate(result: true)
+            var settings = credentialSettings()
+            settings.requireTouchIDOnOpen = true
+            var current = true
+            var unlocks = 0
+            let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, settings: settings, onUnlock: {
+                unlocks += 1
+                session.didAuthenticate()
+                if change == .presentation { current = false }
+            })
+            let id = try await insertTextItem("Synthetic", into: store, crypto: crypto)
+            vm.setLocked(true)
+            vm.requestOpen()
+            vm.requestUnlock(mode: .full)
+            let permission = session.commitPermission()
+            XCTAssertTrue(vm.requestLibraryFilter("text", sessionPermission: permission, ifCurrent: { current }))
+            let attempt = try XCTUnwrap(vm.unlockTask)
+            guard await reachedTestGate({ gate.isWaiting }) else { return }
+            if change == .session {
+                session.togglePause()
+                session.togglePause()
+            }
+            gate.release()
+            await attempt.value
+            await vm.searchTask?.value
+            XCTAssertFalse(permission())
+            XCTAssertTrue(session.canCapture)
+            XCTAssertEqual(unlocks, change == .session ? 0 : 1)
+            if change == .none {
+                XCTAssertEqual(vm.activeFilter, .text)
+                XCTAssertEqual(vm.rows.map(\.id), [id])
+            } else {
+                XCTAssertTrue(vm.rows.isEmpty, "\(change)")
+                XCTAssertNil(vm.selectedID, "\(change)")
+            }
+        }
+    }
+
+    func testOrdinaryOpenCanSupersedeAFilterPreviewDuringAuthentication() async throws {
+        let gate = BlockingAuthGate(result: true)
+        var settings = credentialSettings()
+        settings.requireTouchIDOnOpen = true
+        let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, settings: settings)
+        let id = try await insertTextItem("Synthetic", into: store, crypto: crypto)
+        vm.setLocked(true)
+        vm.requestOpen()
+        vm.requestUnlock(mode: .full)
+        XCTAssertTrue(vm.requestLibraryFilter("audio"))
+        guard await reachedTestGate({ gate.isWaiting }) else { return }
+        vm.requestOpen()
+        vm.requestUnlock()
+        gate.release()
+        await vm.unlockTask?.value
+        XCTAssertEqual(gate.callCount, 1)
+        XCTAssertFalse(vm.isLocked)
+        XCTAssertEqual(vm.activeFilter, .all)
+        XCTAssertEqual(vm.rows.map(\.id), [id])
+    }
+
+    func testSupersedingOpenDropsStripWithoutStackingPrompts() async throws {
+        let gate = BlockingAuthGate(result: true)
+        let (vm, _, _, _, _, _) = try makeVM(gate: gate, settings: credentialSettings(quickStrip: false))
+        vm.setLocked(true)
+        vm.requestOpen()
+        vm.requestUnlock(mode: .strip)
+        guard await reachedTestGate({ gate.isWaiting }) else { return }
+        vm.requestOpen()
+        vm.requestUnlock()
+        gate.release()
+        await vm.unlockTask?.value
+        XCTAssertFalse(vm.isLocked)
+        XCTAssertEqual(vm.displayMode, .full)
+        XCTAssertEqual(gate.callCount, 1)
+    }
+
     // 6. A failing gate keeps the panel locked and empty; onUnlock never fires.
     func testUnlockFailureStaysLockedAndEmpty() async throws {
         let gate = FakeAuthGate(result: false)
@@ -1323,6 +1517,24 @@ final class HistoryPanelLockTests: XCTestCase {
     }
 
     // 19. The recording mask BEATS the reveal on BOTH shims: a revealed secret still hides on-air.
+    func testMaskingOffIsRequestedOnlyFromAVisibleUnlockedMaskedPanel() throws {
+        let (vm, _, _, _, _, _) = try makeVM(gate: nil)
+        var requests = 0
+        vm.onTurnOffMasking = { requests += 1 }
+        vm.turnOffMasking()
+        XCTAssertEqual(requests, 0)
+        vm.isMaskedForRecording = true
+        vm.turnOffMasking()
+        XCTAssertEqual(requests, 1)
+        XCTAssertTrue(vm.isMaskedForRecording, "only the app applies the recording policy")
+        vm.panelDidHide()
+        vm.turnOffMasking()
+        vm.requestOpen()
+        vm.setLocked(true)
+        vm.turnOffMasking()
+        XCTAssertEqual(requests, 1)
+    }
+
     func testRecordingMaskTrumpsReveal() {
         let row = makeRow(primaryType: .credential, preview: "sk-secret")
         if case .text = maskedDisplay(for: row, isMasked: true, revealedText: "the-secret") {

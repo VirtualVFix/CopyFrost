@@ -49,6 +49,7 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
         ("pollingBoostSeconds", { $0.pollingBoostSeconds = 9 }),
         ("screenshotAutoCaptureEnabled", { $0.screenshotAutoCaptureEnabled.toggle() }),
         ("watchedFolders", { $0.watchedFolders.append(WatchedFolder(displayName: "Inbox", bookmarkData: nil)) }),
+        ("watchedVideoFolders", { $0.watchedVideoFolders.append(WatchedFolder(displayName: "Clips", bookmarkData: nil)) }),
         ("captureClipboardImages", { $0.captureClipboardImages.toggle() }),
         ("launchAtLogin", { $0.launchAtLogin.toggle() }),
         ("previewPaneEnabled", { $0.previewPaneEnabled.toggle() }),
@@ -80,7 +81,10 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
         ("captureFiles", { $0.captureFiles.toggle() }),
         ("proxyPolicy", { $0.proxyPolicy.removeOnBin.toggle() }),
         ("shortcuts", { $0.shortcuts.bindings[.find] = .init(key: "y", modifiers: .command) }),
-        ("secretMaskStyle", { $0.secretMaskStyle = .showTail })
+        ("secretMaskStyle", { $0.secretMaskStyle = .showTail }),
+        ("stripPasteOnClick", { $0.stripPasteOnClick = false }),
+        // Also turns paste on click off, still one line.
+        ("stripAutomaticPeek", { $0.stripAutomaticPeek = true })
     ]
 
     // Test 16: every user-facing field, mutated one at a time, produces exactly one line - no
@@ -107,7 +111,7 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
     // (feature-16, metadata only).
     func testAppSettingsFieldCountTripwireForChangeLogging() {
         let fieldCount = Mirror(reflecting: AppSettings.default).children.count
-        XCTAssertEqual(fieldCount, 64, "AppSettings stored-property count changed; see the comment above")
+        XCTAssertEqual(fieldCount, 67, "AppSettings stored-property count changed; see the comment above")
     }
 
     // suppressedNotices is deliberately NOT emitted here (the notice trail records the suppress).
@@ -125,14 +129,30 @@ final class AppSettingsChangeMessagesTests: XCTestCase {
         changed.watchedFolders.append(WatchedFolder(displayName: "Receipts", bookmarkData: nil))
         let messages = changed.changeMessages(since: .default)
         XCTAssertTrue(messages.contains("Setting changed: Deny list +1 -0"), "\(messages)")
-        XCTAssertTrue(messages.contains("Setting changed: Watched folders +1 -0"), "\(messages)")
+        XCTAssertTrue(messages.contains("Setting changed: Watched image folders +1 -0"), "\(messages)")
+    }
+
+    func testFolderChangesNameTheirOwnKindOnly() {
+        let folder = WatchedFolder(displayName: "Receipts", bookmarkData: nil)
+        var images = AppSettings.default
+        images.addWatchedFolder(folder, for: .images)
+        XCTAssertEqual(Set(images.changeMessages(since: .default).map { $0.contains("image") }), [true])
+        XCTAssertTrue(images.changeMessages(since: .default).contains("Setting changed: Watched image folders +1 -0"))
+        XCTAssertEqual(images.changeMessages(since: .default).count, 2)
+        var videos = AppSettings.default
+        videos.addWatchedFolder(folder, for: .videos)
+        let messages = videos.changeMessages(since: .default)
+        XCTAssertEqual(messages.count, 2)
+        XCTAssertTrue(messages.contains("Setting changed: Watched video folders +1 -0"), "\(messages)")
+        XCTAssertTrue(messages.allSatisfy { $0.contains("video") && !$0.contains("Receipts") }, "\(messages)")
+        XCTAssertTrue(messages.contains { $0.hasPrefix("Setting changed: Watch video folders") }, "\(messages)")
     }
 
     // Two readable shapes worth pinning.
     func testReadableMessageShapes() {
         var changed = AppSettings.default
         changed.maxItems = 500
-        XCTAssertEqual(changed.changeMessages(since: .default), ["Setting changed: History limit 15 to 500"])
+        XCTAssertEqual(changed.changeMessages(since: .default), ["Setting changed: History limit 25 to 500"])
 
         var off = AppSettings.default
         off.captureClipboardImages = false

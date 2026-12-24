@@ -18,6 +18,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     private var layout: AnyCancellable?
     private var initialEdit: AnyCancellable?
     private var quitSource: DispatchSourceSignal?
+    private var menuRecording: MenuRecordingFixture?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         Task {
@@ -37,11 +38,18 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                     case "motion-clipboard": window = MenuMotionFixture.window(.clipboard)
                     case "cleanup": window = try await CleanupFixture.window()
                     case "export": window = try await ExportFixture.window()
+                    case "support": window = SupportFixture.window()
                     default: throw FixtureConfiguration.Failure.invalidLaunch
                     }
                     flowWindow = window
                     NSApp.activate(ignoringOtherApps: true)
                     window.makeKeyAndOrderFront(nil)
+                    // Setup asks for the same confirmation as Settings before a lower limit removes records.
+                    if flow == "setup" && options.scene == .capture {
+                        let history = try FixtureHistory(options: options)
+                        try await history.seedGallery()
+                        await VisualFixture.reviewSampleLimit(history, on: window)
+                    }
                     return
                 }
                 let history = try FixtureHistory(options: options)
@@ -52,6 +60,21 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                 } else {
                     let fixture = VisualFixture(history: history)
                     visualFixture = fixture
+                    fixture.previewHistory = { [weak self] settings, config, filterID in
+                        guard Guest.isEnabled, !options.locked, !options.masked, options.scene.section != nil else { return }
+                        Task { @MainActor in
+                            guard let self, self.panel == nil else { return }
+                            do {
+                                if history.ids.isEmpty {
+                                    try await history.seedGallery(includeProxies: filterID == "proxies")
+                                    if let files = history.originals { self.cleanUpOnQuit(files) }
+                                }
+                                try await self.showHistory(history, libraryPreview: (settings, config), filterID: filterID)
+                            } catch {
+                                NSApp.terminate(nil)
+                            }
+                        }
+                    }
                     try await fixture.show()
                 }
             } catch {
@@ -76,7 +99,8 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         }
     }
 
-    private func showHistory(_ history: FixtureHistory) async throws {
+    private func showHistory(_ history: FixtureHistory,
+                             libraryPreview: (AppSettings, TransformConfig)? = nil, filterID: String? = nil) async throws {
         let options = history.options
         let index = SearchIndex()
         if !options.masked && !options.locked {
@@ -85,7 +109,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         }
         let preview = PreviewController()
         let model = HistoryPanelViewModel(
-            query: history.query, settings: options.settings, searchIndex: index,
+            query: history.query, settings: libraryPreview?.0 ?? options.settings, searchIndex: index,
             onClose: { [weak self] in
                 guard self?.panel?.attachedSheet == nil else { return }
                 if preview.requestClose() { self?.panel?.hide() }
@@ -121,7 +145,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                 guard let panel = self?.panel, let model = self?.model else { return }
                 FixtureReviews.reviewLink(url, in: panel, model: model, history: history)
             },
-            availableTransforms: TransformConfig.empty.availableTransforms()
+            availableTransforms: (libraryPreview?.1 ?? TransformConfig.empty).availableTransforms()
         )
         self.model = model
         if options.revealCycle {
@@ -161,13 +185,23 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             preview.saveFile = { _, _, _ in false }
             model.onFileTransform = { [weak self, weak model] row, transform in
                 guard let panel = self?.panel, let model else { return }
+                let ticket = model.mediaReviewTicket()
                 Task {
                     await FixtureReviews.transformFile(row, transform: transform, in: panel,
-                                                       model: model, history: history)
+                                                       model: model, history: history, ticket: ticket)
                 }
             }
         }
+        model.onRequestExport = { [weak self, weak model] row in
+            guard let panel = self?.panel, let model else { return }
+            FixtureReviews.observeRequest(row, in: panel, model: model, preview: preview, history: history)
+        }
         if options.loadsMedia {
+            model.onActivityMedia = { [weak self, weak model] row, action in
+                guard let panel = self?.panel, let model else { return }
+                FixtureReviews.observeRequest(row, action: action, in: panel, model: model,
+                                              preview: preview, history: history)
+            }
             model.mediaThumbnail = { row in await history.thumbnail(for: row) }
             preview.loadMedia = { row in await history.media(for: row) }
             preview.loadAttachedText = { [weak model] row in
@@ -183,6 +217,11 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         model.onShowInFinder = { [weak self, weak model] id, revision in
             guard let row = model?.rows.first(where: { $0.id == id }), row.revision == revision,
                   row.isProxy, row.isAvailable else { NSApp.terminate(nil); return }
+            if options.expireOriginal {
+                guard model?.selectedID == id, row.referenceName == "Evening sail.jpg", row.primaryType == .image,
+                      let originals = history.originals else { NSApp.terminate(nil); return }
+                do { try originals.removeTestPhoto() } catch { NSApp.terminate(nil); return }
+            }
             self?.panel?.setAccessibilityIdentifier("fixture.folder")
         }
         model.onRelinkProxy = { [weak self, weak model] id, revision in
@@ -213,6 +252,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                 guard try await history.store.replaceText(id: row.id, revision: revision, text: text)
                 else { return false }
             } catch { return false }
+            model.refreshAfterSave(row.id, replacing: revision)
             await index.remove(ids: [row.id])
             if let entry = try? await history.query.indexableEntry(for: row.id) {
                 await index.add(id: entry.id, text: entry.text)
@@ -223,12 +263,21 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         model.onRecordingSettings = { [weak self] in
             self?.panel?.setAccessibilityIdentifier("fixture.recording-settings")
         }
+        model.onTurnOffMasking = { [weak model] in model?.isMaskedForRecording = false }
         model.listedNotices = options.notices
         model.showsAccessibilityHint = options.comparison == .manualCopy
         model.historyFull = options.historyFull
         model.showSetupReminder = options.setupSkipped
         model.onOpenCleanup = { [weak self] in self?.panel?.setAccessibilityIdentifier("fixture.cleanup") }
         model.onOpenSetup = { [weak self] in self?.panel?.setAccessibilityIdentifier("fixture.setup") }
+        let showPanelSettings: @MainActor (SettingsRoute) -> Void = { [weak self, weak model] route in
+            guard let self, let panel, let model, !model.isLocked, !model.isPanelHidden else { return }
+            if model.displayMode == .strip { panel.setAccessibilityIdentifier("fixture.strip.settings") }
+            let fixture = VisualFixture(history: history)
+            visualFixture = fixture
+            fixture.showPanelSettings(route, in: panel, model: model)
+        }
+        model.onStripSettings = { showPanelSettings(.stripOptions) }
         model.onDeferSetup = { [weak model] in model?.showSetupReminder = false }
         model.onNoticeAction = { [weak model] _, notice in
             model?.listedNotices.removeAll { $0.id == notice.id }
@@ -238,6 +287,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         model.isMaskedForRecording = options.masked
         model.setLocked(options.locked, sessionLocked: options.locked && !options.gateOnly)
         model.requestOpen()
+        if libraryPreview != nil { model.expandToFull() }
         if options.filtered { model.searchText = options.gallery ? "review" : "cedar" }
         if let activity = options.comparison?.activity {
             guard let filter = CategoryFilter(rawValue: activity.filter) else {
@@ -285,7 +335,9 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             model.togglePeek()
         }
 
-        let window = PanelWindow(rootView: HistoryPanelView(viewModel: model, previewController: preview))
+        let window = PanelWindow(rootView: HistoryPanelView(
+            viewModel: model, previewController: preview, openSettings: showPanelSettings
+        ))
         window.suppressAutoHide = { [weak window] in preview.isEditing || window?.attachedSheet != nil }
         window.onHide = {
             preview.dismiss()
@@ -293,10 +345,12 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         }
         panel = window
         // Reset only the synthetic host's geometry. The product defaults domain is never opened.
-        if !options.scene.detailedPanel { window.resetHistorySize() }
+        if options.gallery || !options.scene.detailedPanel { window.resetHistorySize() }
         layout = window.observeLayout(of: model)
         if options.scene.detailedPanel {
-            window.setContentSize(NSSize(width: 860, height: 630), anchoredTopLeft: false)
+            if !options.gallery {
+                window.setContentSize(NSSize(width: 860, height: 630), anchoredTopLeft: false)
+            }
             if options.scene.opensEditor && !options.masked && !options.locked, let first = target {
                 // HistoryPanelView binds its controller on appearance, then publishes the loaded rows.
                 initialEdit = model.$rows
@@ -309,13 +363,19 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                         model.editItem(rowID: first)
                     }
             }
-        } else if options.scene == .peek {
+        } else if options.scene == .peek && !options.gallery {
             window.setContentSize(NSSize(width: 520, height: 670), anchoredTopLeft: false)
         } else if options.scene == .resize && options.after {
             window.setContentSize(NSSize(width: 840, height: 620), anchoredTopLeft: false)
         }
         NSApp.activate(ignoringOtherApps: true)
         window.show()
+        if options.recordsOpenMenus { menuRecording = MenuRecordingFixture(model: model) }
+        if let filterID {
+            guard model.requestLibraryFilter(filterID) else { throw FixtureConfiguration.Failure.inconsistentSeed }
+        } else if libraryPreview != nil {
+            model.requestTransformMenu(using: preview)
+        }
         if let comparison = options.comparison {
             // The mounted panel reloads after the fixture's initial sizing read. Select
             // against its displayed result and require that exact item to remain current.
@@ -338,7 +398,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             case .manualCopy: row.primaryType == .text && !model.settings.autoPasteEnabled
             case .json, .yaml, .xml: row.primaryType == .data
             case .swift, .python, .html, .third: row.primaryType == .code
-            case .stripPeek: model.peekedID == target
+            case .stripPeek: model.peekedID == target && row.primaryType == .image && row.hasPlainText
             case .later: row.primaryType == .link
             case .fourth: row.primaryType == .data
             case .oneRow: row.primaryType == .text

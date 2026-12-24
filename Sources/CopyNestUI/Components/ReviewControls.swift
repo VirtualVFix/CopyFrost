@@ -11,26 +11,31 @@ struct ReviewButtonStyle: ButtonStyle {
     let compact: Bool
     let rowHeight: CGFloat?
     let width: CGFloat?
+    let minWidth: CGFloat?
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
-    init(primary: Bool = false, compact: Bool = false, rowHeight: CGFloat? = nil, width: CGFloat? = nil) {
+    init(primary: Bool = false, compact: Bool = false, rowHeight: CGFloat? = nil, width: CGFloat? = nil,
+         minWidth: CGFloat? = nil) {
         self.rowHeight = rowHeight
         self.width = width
+        self.minWidth = minWidth
         self.primary = primary
         self.compact = compact
+    }
+
+    static func primaryColors(_ scheme: ColorScheme) -> [Color] {
+        scheme == .dark
+            ? [Color(red: 0.16, green: 0.61, blue: 1), Color(red: 0, green: 0.48, blue: 0.95)]
+            : [Color(red: 0.075, green: 0.53, blue: 0.94), Color(red: 0, green: 0.43, blue: 0.855)]
     }
 
     private func colors(for role: ButtonRole?) -> [Color] {
         if primary && role == .destructive {
             return [Color(red: 0.91, green: 0.29, blue: 0.25), Color(red: 0.82, green: 0.19, blue: 0.16)]
         }
-        if primary {
-            return scheme == .dark
-                ? [Color(red: 0.16, green: 0.61, blue: 1), Color(red: 0, green: 0.48, blue: 0.95)]
-                : [Color(red: 0.075, green: 0.53, blue: 0.94), Color(red: 0, green: 0.43, blue: 0.855)]
-        }
+        if primary { return Self.primaryColors(scheme) }
         return scheme == .dark
             ? [.white.opacity(0.155), .white.opacity(0.095)]
             : [.white, Color(red: 0.973, green: 0.973, blue: 0.985)]
@@ -45,7 +50,7 @@ struct ReviewButtonStyle: ButtonStyle {
             .lineLimit(1)
             .padding(.horizontal, width == nil ? (compact ? 8 : 11) : 0)
             .frame(width: width, height: width == nil ? nil : height)
-            .frame(minHeight: height)
+            .frame(minWidth: minWidth, minHeight: height)
             .background {
                 shape.fill(LinearGradient(colors: colors(for: configuration.role), startPoint: .top, endPoint: .bottom))
                     .shadow(color: .black.opacity(scheme == .dark ? 0.23 : 0.12), radius: 1, y: 1)

@@ -37,12 +37,22 @@ public struct ActivitySelections: Codable, Equatable, Hashable, Sendable {
     public var transforms = "basic"
     public var customFilters: [String]?
     public var customTransforms: [String]?
+    public var customFilterOrigin: String?
+    public var customTransformOrigin: String?
     public var selectedActivities: [String] = []
 
     public init() {}
 
+    /// Editing the active list replaces Custom. Choosing an existing Custom list keeps its origin.
+    public mutating func saveCustomFilters(_ ids: [String]) {
+        if filters != "custom" { customFilterOrigin = filters }
+        customFilters = ids
+        filters = "custom"
+    }
+
     var isValid: Bool {
-        guard filters.count <= 80, transforms.count <= 80 else { return false }
+        guard [filters, transforms, customFilterOrigin, customTransformOrigin]
+            .allSatisfy({ ($0?.count ?? 0) <= 80 }) else { return false }
         return [customFilters ?? [], customTransforms ?? [], selectedActivities].allSatisfy {
             $0.count <= 200 && Set($0).count == $0.count && $0.allSatisfy { !$0.isEmpty && $0.count <= 100 }
         }

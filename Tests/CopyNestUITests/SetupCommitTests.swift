@@ -47,12 +47,11 @@ final class SetupCommitTests: XCTestCase {
         settings.activitySelections.customFilters = ["link", "code"]
         settings.activitySelections.transforms = "writing"
         settings.activitySelections.customTransforms = []
-        return catalog.snapshot(try roundTrip(settings), captureEnabled: true)
+        return catalog.snapshot(try roundTrip(settings))
     }
 
     func testSkippedRelaunchWithoutDraftKeepsConsentAndIndependentListsEvenWithStaleFirstRunFlag() throws {
         let current = try skippedSnapshot()
-        XCTAssertTrue(current.captureEnabled)
         XCTAssertEqual(current.filters.ids, ["link", "code"])
         XCTAssertEqual(current.transforms.ids, [GuideFixture.trim, GuideFixture.quotes])
         // The original launch path treated every unfinished installation as a first run.
@@ -62,7 +61,6 @@ final class SetupCommitTests: XCTestCase {
             XCTAssertEqual(draft.value, current)
             draft.visit(.review)
             let result = draft.finished(over: current, catalog: catalog)
-            XCTAssertTrue(result.captureEnabled)
             XCTAssertEqual(result.appliedSettings.menuIconPreset, .paws)
             XCTAssertEqual(result.appliedSettings.setupState, .skipped)
             XCTAssertEqual(result.activities, ["writing"])
@@ -79,7 +77,10 @@ final class SetupCommitTests: XCTestCase {
             catalog: catalog, snapshot: { current }, firstRun: false, resume: nil,
             onFinish: { _ in XCTFail("Opening setup must not submit preferences"); return false },
             onSkip: { _ in XCTFail("A reopened guide must not overwrite the skipped state") },
-            onCancel: { cancellations += 1 }
+            onCancel: { draft in
+                XCTAssertNil(draft, "A reopened guide keeps nothing")
+                cancellations += 1
+            }
         )
         let session = try XCTUnwrap(window.contentView as? NSHostingView<SetupView>).rootView.session
         session.draft.visit(.layout)
@@ -162,7 +163,7 @@ final class SetupCommitTests: XCTestCase {
             let window = SetupView.makeWindow(
                 catalog: catalog, snapshot: { GuideFixture.snapshot },
                 onFinish: { _ in await reply.wait() },
-                onSkip: { _ in XCTFail("No first-run reminder") }, onCancel: { cancellations += 1 }
+                onSkip: { _ in XCTFail("No first-run reminder") }, onCancel: { _ in cancellations += 1 }
             )
             let session = try XCTUnwrap(window.contentView as? NSHostingView<SetupView>).rootView.session
             session.draft.visit(.review)

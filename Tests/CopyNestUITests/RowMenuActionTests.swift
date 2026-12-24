@@ -279,10 +279,107 @@ final class RowMenuActionTests: XCTestCase {
         XCTAssertFalse(opened, "locked: no URL open")
         XCTAssertFalse(closed, "locked: no panel close")
         XCTAssertFalse(settingsPropagated, "locked: no settings write")
+        XCTAssertNil(vm.pendingConfirmation, "locked: no question")
         XCTAssertTrue(gate.reasons.isEmpty, "locked: the gate is never consulted")
     }
 
     // MARK: - Copy without pasting (the gate parity with paste)
+
+    func testManualCopyOriginalBypassesActiveSourceRuleWhilePrimaryStillResolvesIt() async throws {
+        let source = "example.trim"
+        let trim = BuiltinTransform.trimWhitespace.id
+        let config = TransformConfig(rulesByBundleID: [source: trim])
+        var settings = AppSettings.default
+        settings.autoPasteEnabled = false
+        var primary: [UUID] = []
+        var copied: [UUID] = []
+        let (vm, store, query, crypto, _) = try makeVM(gate: nil, settings: settings, onPaste: { id, plain, explicit in
+            XCTAssertFalse(plain)
+            XCTAssertNil(explicit)
+            primary.append(id)
+        }, onCopy: { copied.append($0) })
+        let id = try await insertTextItem("  sample  ", sourceBundleID: source, into: store, crypto: crypto)
+        await vm.reload()
+        let row = try XCTUnwrap(vm.rows.first { $0.id == id })
+        let stored = try await query.pasteRequest(for: id, revision: row.revision, now: base)
+        let request = try XCTUnwrap(stored)
+        XCTAssertFalse(request.concealed)
+        XCTAssertNotNil(request.plainText)
+        XCTAssertEqual(config.resolve(explicit: nil, bundleID: request.sourceBundleID)?.id, trim)
+        vm.setAvailableTransforms(config.availableTransforms())
+        let menu = RowMenuModel.sections(for: row, isLocked: false, transforms: vm.availableTransforms,
+                                         autoPasteEnabled: settings.autoPasteEnabled)
+        let more = PreviewMoreMenu.sections(row: row, locked: false, recording: false, revealed: false,
+                                            transforms: vm.availableTransforms, canEdit: true, file: false,
+                                            customExpiration: true, autoPasteEnabled: settings.autoPasteEnabled)
+        for sections in [menu, more] {
+            let entries = sections.flatMap { $0 }
+            primary.removeAll()
+            copied.removeAll()
+            vm.performMenuAction(try XCTUnwrap(entries.first { $0.id == "paste" }?.action), rowID: id)
+            XCTAssertEqual(primary, [id])
+            XCTAssertTrue(copied.isEmpty)
+            vm.performMenuAction(try XCTUnwrap(entries.first { $0.id == "copy" }?.action), rowID: id)
+            XCTAssertEqual(copied, [id])
+            XCTAssertEqual(primary, [id])
+            XCTAssertNil(vm.lastTransformID)
+        }
+    }
+
+    func testCredentialPromptMatchesHistoryPopoverAndExplicitCopy() async throws {
+        for (automatic, reason) in [(true, "paste a stored credential"), (false, "copy a stored credential")] {
+            var settings = gateSettings()
+            settings.autoPasteEnabled = automatic
+            let gate = FakeAuthGate(result: true)
+            var primary: [UUID] = []
+            var copied: [UUID] = []
+            let (vm, store, _, crypto, _) = try makeVM(gate: gate, settings: settings,
+                onPaste: { id, _, _ in primary.append(id) }, onCopy: { copied.append($0) })
+            let id = try await insertCredentialItem("sample", into: store, crypto: crypto)
+            await vm.reload()
+            let revision = try XCTUnwrap(vm.rows.first { $0.id == id }?.revision)
+            vm.performMenuAction(.paste, rowID: id)
+            await vm.pasteGateTask?.value
+            vm.performMenuAction(.copyWithoutPasting, rowID: id)
+            await vm.pasteGateTask?.value
+            vm.panelDidHide()
+            vm.menuDidShow()
+            await vm.pasteFromPopover(id: id, expectedRevision: revision)
+            XCTAssertEqual(gate.reasons, [reason, "copy a stored credential", reason])
+            XCTAssertEqual(primary, [id, id])
+            XCTAssertEqual(copied, [id])
+        }
+    }
+
+    func testPopoverOriginalRequiresCurrentRevisionAndCopyAuthorization() async throws {
+        for automatic in [true, false] {
+            var settings = gateSettings()
+            settings.autoPasteEnabled = automatic
+            let gate = FakeAuthGate(result: false)
+            var copied: [UUID] = []
+            let (vm, store, query, crypto, _) = try makeVM(gate: gate, settings: settings,
+                onPaste: { _, _, _ in XCTFail("Original copy must bypass paste processing") },
+                onCopy: { copied.append($0) })
+            let id = try await insertCredentialItem("sample", into: store, crypto: crypto)
+            let live = try await query.deliveryRow(for: id, now: base)
+            let revision = try XCTUnwrap(live?.revision)
+            vm.markNeverOpened()
+            await vm.pasteFromPopover(id: id, copyWithoutPasting: true)
+            await vm.pasteFromPopover(id: id, expectedRevision: UUID(), copyWithoutPasting: true)
+            await vm.pasteFromPopover(id: id, asPlainText: true, expectedRevision: revision, copyWithoutPasting: true)
+            vm.isMaskedForRecording = true
+            await vm.pasteFromPopover(id: id, expectedRevision: revision, copyWithoutPasting: true)
+            vm.isMaskedForRecording = false
+            XCTAssertTrue(gate.reasons.isEmpty)
+            await vm.pasteFromPopover(id: id, expectedRevision: revision, copyWithoutPasting: true)
+            XCTAssertEqual(gate.reasons, ["copy a stored credential"])
+            XCTAssertTrue(copied.isEmpty)
+            gate.result = true
+            await vm.pasteFromPopover(id: id, expectedRevision: revision, copyWithoutPasting: true)
+            XCTAssertEqual(gate.reasons, ["copy a stored credential", "copy a stored credential"])
+            XCTAssertEqual(copied, [id])
+        }
+    }
 
     // 4. A non-secret copy fires onCopy once, unprompted (today's paste parity).
     func testCopyNonSecretFiresOnCopyUnprompted() async throws {
@@ -410,6 +507,9 @@ final class RowMenuActionTests: XCTestCase {
         XCTAssertFalse(vm.settings.deniedBundleIDs.contains("com.tinyspeck.slackmacgap"), "precondition: not yet denied")
 
         vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+        XCTAssertFalse(vm.settings.deniedBundleIDs.contains("com.tinyspeck.slackmacgap"), "asked first")
+        XCTAssertNil(propagated, "no settings write before the answer")
+        vm.confirm(try XCTUnwrap(vm.pendingConfirmation))
 
         XCTAssertTrue(vm.settings.deniedBundleIDs.contains("com.tinyspeck.slackmacgap"),
                       "the bundle is inserted into the live settings")
@@ -427,6 +527,7 @@ final class RowMenuActionTests: XCTestCase {
 
         vm.performMenuAction(.neverCaptureFromApp, rowID: id)
 
+        XCTAssertNil(vm.pendingConfirmation, "nothing to ask about without a source app")
         XCTAssertEqual(vm.settings.deniedBundleIDs, before, "a nil-source row denies nothing")
         XCTAssertFalse(propagated, "no settings write, so no propagation")
     }

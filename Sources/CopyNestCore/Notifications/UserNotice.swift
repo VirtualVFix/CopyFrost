@@ -147,7 +147,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
         case .oversizedImage:
             list = [
                 .init(id: .raiseLimit, title: "Raise limit", role: .primary),
-                .init(id: .disableCapture, title: "Stop clipboard images & video", role: .standard),
+                .init(id: .disableCapture, title: "Stop saving copied images", role: .standard),
                 .init(id: .suppressAdvisory, title: "Don't show again", role: .destructive),
             ]
         case .captureFailed(let reason, _):
@@ -156,7 +156,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
                 list = [.init(id: .raiseLimit, title: "Review capture settings…", role: .primary)]
             case .unreadable:
                 // "Disable capture" is the only remedy for an unreadable image -> primary.
-                list = [.init(id: .disableCapture, title: "Stop clipboard images & video", role: .primary)]
+                list = [.init(id: .disableCapture, title: "Stop saving copied images", role: .primary)]
             case .storeWrite:
                 // A store-write failure (disk full / crypto) has no image-only remedy: Later + the
                 // ✕ chrome are the only moves.
@@ -241,7 +241,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             case .originalFileNeeded: return "Original file needed"
             case .oversizedMedia: return "Media not saved"
             case .unreadable: return "Screenshot not captured"
-            case .storeWrite: return "Couldn't save to history"
+            case .storeWrite: return "Couldn’t save to history"
             }
         case .watchedFolderAccessLost:
             return "Folder access needed"

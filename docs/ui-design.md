@@ -35,6 +35,92 @@ Two sibling documents go further:
 
 Use [local history](engineering/local-history.md) for the current behavior. Keep the existing layout and native materials. The remaining mockups are historical where they show cloud UI, a launch wizard, a password field, unavailable actions or guaranteed capture exclusion. Authentication always belongs to macOS.
 
+## Current surfaces
+
+This section describes the app as built. Where a later sketch or note differs, this section wins. The [studio](ui/studio.html) holds the approved screens.
+
+### History rows and menu
+- Rows show up to two lines of a copy at Comfortable density. Code and data stay on one line. Link rows read as links.
+- Ages are short on screen ("2 min ago", "1 hr ago"). VoiceOver reads whole words.
+- Without a side preview, the chosen open row ends with **More**, which opens the row menu. Masked and protected rows get no such button.
+- A color swatch appears in the type tile for open color rows only.
+- A masked History row reads "Masked record" under the dots at the two-line densities. Masked and protected rows lay out the same for every type.
+- An open proxy or Finder reference row shows the source app and the size of the original. A masked, locked or protected row shows neither, and so does a reference that cannot be opened or a legacy one.
+- The row menu keeps Pin, Go to Folder or Edit, Set expiration and Move to Secrets together. A pinned record's expiration menu says that a pin keeps it past its deadline.
+
+### Filters, search and states
+- The filter bar draws the set button, its chips and the scroll arrows. The **All filters** popover closes when History is masked, locked or hidden.
+- When the chips overflow, both arrows keep their place. At an end, the arrow with nowhere to go is transparent and disabled, and passes keyboard focus to the active chip.
+- Open menus close when History is masked or locked, because an open menu is its own window and can show app, filter and transform names. Hiding History closes only its own menus.
+- Empty, no-match and load-failure states share one layout with a symbol, a title and one action.
+- Recording notices sit above the filters. Setup, storage and recording notices share one outlined style.
+- A locked panel shows a closed lock, the unlock instructions and **Unlock…**. Only a locked session says that nothing is saved.
+- After a skipped setup the reminder reads "Your earlier choices are ready to review."
+
+### Preview and Peek
+- Peek shows pictures with their size centered under them. A pinned item does not repeat that it is pinned.
+- A protected preview shows a lock and "Protected item", never the mask with its head or tail. A record masked for recording shows one fixed text.
+- The text editor uses the face the preview reads in, so code stays fixed pitch. In Dark the field is sunk below the window, and keyboard focus draws a ring around it. Its footer offers Save changes, Undo and Cancel.
+
+### Quick strip
+- Cards are tiles with a number badge, a pin ring and a text mark on pictures that hold text. The mark says nothing about the text.
+- **More** appears on pointer hover and keyboard focus, and stays available to VoiceOver. A masked card has no menu.
+- Music, video and file cards have their own forms. A card covered for recording shows eight dots.
+- A wide strip states a detected recording in a notice above the cards and grows by its height. A narrow strip keeps the header symbol.
+- A missing original still offers Peek, which shows its status and **Locate original**. Nothing is read and nothing can be delivered.
+
+### Status menu
+The popover holds, in order: the setup, storage, recording and other notices, recent records or one locked callout, Pause, Lock and Settings (Settings and About while locked), **Capture media**, **Mask records** when manual masking is offered, a status line ("CopyFrost" and the state), Open history, What's New, Set Up CopyFrost, About and Quit. A locked callout shows a closed lock and an Unlock or Open History button. While locked, the media and masking rows, Open history and the About command are hidden.
+
+### Setup
+- Seven steps: Activities, Filters, Transforms, Layout, Capture, Privacy and Review. The step count is in the title bar. The first step has no Back button.
+- Next to the choices is a sample History built from fixed made-up records. It reads no store, runs no rule and takes no focus or clicks. VoiceOver hears one label for the whole picture, and hidden names stay hidden.
+- **Enlarge** opens the sample in a larger sheet. Capture and Privacy draw their own window. Privacy can test a Mac lock and simulate recording detection.
+- Filter rows and the All sheet describe each filter in plain words. Settings keeps the exact rule.
+- Review says when saving several activities will replace a Custom list built earlier.
+- Turning on images, videos or audio while Capture media is off also turns that switch on.
+- Closing or locking a first run keeps the draft in memory and leaves setup unfinished.
+
+### Settings
+The sidebar lists General, View, Activity sets, Filters, Transforms, Capture, Clean Up History, Security, Keyboard, Permissions and Logs. Debug builds with telemetry add Telemetry above Logs.
+
+- Settings and Setup stand on one opaque window surface. The sidebar shows a focus ring for keyboard focus only.
+- A raised keycap can be changed. A small flat one is fixed.
+- General holds Save to File: the default folder with **Choose…** and **Reset**, the default format for text, and the **⇧⌘S** link to Keyboard.
+- View keeps the row-button **Restore defaults** on the heading line of that table.
+- View previews are drawn from the Setup sample records and read no store or file. **Row preview** shows the photo and the movie as History rows without row buttons, with **See Markdown** beside the heading. **Quick strip preview** is a small strip window with its header over sample cards, the one Setup draws. Clicking it enlarges it, and **Open Quick strip** opens the real one.
+- Transforms names the repeat shortcut in the built-ins note only while that shortcut works.
+- Permissions has Managed by macOS, Managed by CopyFrost and App protections. A watched-folder badge appears only when the folders need attention. An unverified sandbox is labeled "Unverified". Launch at login adds a label only when the login item needs attention.
+- Logs filters by source and level with the same segments as the other panes.
+- Reset All Settings says that History, pins, existing deadlines, logs and macOS permissions stay unchanged.
+- When History opens locked, History size shows no record counts and no receipt, and the limit review authenticates before it lists records.
+
+### Clean Up History and reviews
+- One search field, the time period, type chips in History's filter order and the list of matches. **Other** appears after Proxies only when it has something to filter.
+- A row shows the day. Its help text and accessibility label keep the exact time. A protected record has the same red tile whatever its kind.
+- A record that cannot be read is titled "Can't read this item" and shows its date and pin only, with no tile, type, app or proxy mark. The summary counts it as "Unreadable item".
+
+### About, help forms and What's New
+These windows stand on the same opaque plate as Settings, with a line under the title bar. About shows the mark, product name, version, one-line description, the encryption statement, Website, Source and License, What's New and Acknowledgements, Set Up CopyFrost and Settings, and the license line.
+
+What's New opens as a tour of six slides:
+
+| Slide | Choice | Apply button | Link |
+| --- | --- | --- | --- |
+| Activity sets | Basic or one or more activities | Use both lists | |
+| Your own filters | One filter for the History bar | Pin filter | Filter settings |
+| Favorite transforms | One set of pinned transforms, or the saved Custom one | Use these pins | **Edit pins…** |
+| Save any record to a file | Default format for text | Apply format | |
+| Choose your view | How History opens | Use this view | **Open History** |
+| CopyFrost in Light and Dark | System, Light or Dark | Apply appearance | |
+
+- Beside the choices is a preview of the choice before it is applied: the sample History on the filter, transform, activity and layout slides, a sample Save to File window, or the icon in Light and Dark. A preview can be enlarged.
+- The arrows and dots under the slide and the Left and Right keys move between slides. Moving drops a choice that was not applied.
+- A choice is saved only when its Apply button is pressed. The **Show after updates** checkbox takes effect at once.
+- The tour reads the current settings and never History, files or folders. The sample Save window opens no panel.
+- The footer holds **Show after updates**, **Release notes** with the version, **Set Up CopyFrost…** and **Next** or **Done**.
+- While History is masked or locked, What's New opens without the tour, as a window with the release notes. An open What's New window closes when History becomes masked or locked.
+
 ## 1. Status legend
 
 Each surface below is tagged with one of:
@@ -76,8 +162,8 @@ For permissions and full build requirements per row, see
 | 7 | Screen-recording masked mode | (automatic) | **SHIPPED** (feature-04) | `Security/ScreenRecordingDetector.swift` heuristic wired to the mask across rows/strip/pane/peek; SCStream deliberately not used (TCC); Touch ID reveal is feature-05 |
 | 8 | Credential masking + inline reveal | (in panel) | **SHIPPED** (feature-05) | `Panel/HistoryRowView.swift` mask + the eye/⌘R reveal gated by `Security/AuthGate.swift` |
 | 9 | Lock / Touch-ID-to-open / panic | (automatic, ⌃⌥⌘L) | **SHIPPED** (feature-05) | `Panel/LockView.swift`, `AppDelegate.lockNow` wipes + re-auths; idle timer + panic hotkey |
-| 10 | First-use consent | Status menu | **SHIPPED** | Enable capture in the menu. The four-step wizard was removed. |
-| 11 | Settings window | Status menu | **SHIPPED** | Seven sections including Permissions and Logs. Security can clear unpinned history. |
+| 10 | First use | Setup guide and status menu | **SHIPPED** | Saving starts when setup is finished or skipped. The menu has Pause, Resume and the setup reminder. The four-step wizard was removed. |
+| 11 | Settings window | Status menu | **SHIPPED** | Eleven sections, see Current surfaces. Clean Up History can remove unpinned records. |
 | 11 | Settings: View tab + sidebar nav | ⌘, | **SHIPPED** (ui-01 View tab, ui-09 sidebar) | `NavigationSplitView` sidebar, `Settings/SettingsView.swift` |
 | 12 | Paste transforms | Row menu | **SHIPPED** | Built-ins plus Debug-only scripts. |
 | 13 | Scrollable update notes | About or launch after version change | **SHIPPED** | `Updates/WhatsNewView.swift` |
@@ -102,8 +188,8 @@ When the user invokes ⌥⌘V and chooses an entry:
    **Accessibility runtime permission** (gated by `AXIsProcessTrusted()`; not a
    sandbox entitlement). Onboarding requests it on first launch. If not granted,
    step 1 still happens and the user presses ⌘V manually; the app surfaces a
-   non-blocking "Enable one-key paste" hint in the panel footer and in
-   Settings → General.
+   non-blocking "Enable one-key paste" hint in the panel footer (only while
+   automatic paste is on) and in Settings → General.
 3. The "previous active clipboard item" is **preserved as the new top-of-history
    entry**, so the user never loses anything; it becomes the first row in ⌥⌘V
    again.
@@ -143,7 +229,7 @@ capturing is the only real transient today; the two notice badges are planned, u
 The pure `resolve()` + `symbol` mapping is unit-tested; the NSImage composition and the
 `button.image` assignment are the impure edge.
 
-Wired today: **idle** (no badge), **capturing** (a ~350 ms transient on a real
+Wired today: **idle** (no badge), **capturing** (a ~350 ms transient, 560 ms for the Fox bow, on a real
 capture commit: the base swaps to the filled `doc.on.clipboard.fill` glyph plus a
 green dot, with a short scale pop on the button so it reads as motion, not a glyph
 nobody notices. Driven by an EXPLICIT capture-commit signal: `CaptureCoordinator`'s
@@ -183,7 +269,7 @@ Idle:        ┌─────────────────┐
              │ … ⌘ 100% [bat] [CN] │   ← [CN] is the clipboard glyph, template-tinted
              └─────────────────┘
 
-Capturing:   [CN]·   (filled glyph + green dot + scale pop, ~350 ms, on every committed copy)
+Capturing:   [CN]·   (filled glyph + green dot + scale pop, ~350 ms, 560 ms for the Fox bow, on every committed copy)
 
 Locked:      [CN]L   (gray lock badge; shown whenever isLocked is fed true)
 
@@ -204,11 +290,10 @@ menu (Open history · Settings · Quit) for the "just get me out" case. The stat
 item moved off `statusItem.menu` to a `button.action` with `sendAction(on:
 [.leftMouseUp, .rightMouseUp])`, sidestepping the during-menu-tracking action
 firing fix-01 removed. The popover is rebuilt from the live `paused`/`isLocked` on
-every open, so the quick-row label and lock state are never stale. The quick-row
-lock control is itself stateful (fix-24): unlocked it reads Lock and locks
-immediately; locked it reads Unlock (`lock.open.fill`) and sends `.openHistory`,
-the same route as the locked placeholder row, landing on the panel's auth prompt
-instead of being a dead second Lock. The panel itself still uses ⌥⌘V.
+every open, so the quick-row label and lock state are never stale. Unlocked, the quick
+row has Pause or Resume, Lock and Settings. Locked, it has Settings and About, and the locked
+callout carries **Unlock…** or **Open History…**, which sends `.openHistory` and lands on the
+panel's auth prompt. The panel itself still uses ⌥⌘V.
 
 **Security:** the popover lists the most recent clips (clipboard content on a new
 on-screen surface), so its backing window is screen-capture-excluded exactly like
@@ -271,54 +356,38 @@ freshly built panel view model is seeded locked whenever either auth setting is
 on, so no caller can ever reach a born-unlocked VM. This also fixed the
 menu-bar badge (§5.1), which previously ignored `requireTouchIDOnOpen`.
 
-**Count is live:** the "CopyNest · N items" header is fed by the metadata-only
+**Count is live:** the status line at the bottom is fed by the metadata-only
 `HistoryQuery.count(now:)` (carries `notExpiredCondition`, no decrypt) on launch,
-after every capture, and on popover-open. This fixed the prior stale "0 items"
-header (the count was only ever pushed from `togglePause` with `itemCount: 0`).
+after every capture, and on popover-open. While locked, paused, masked, full or in
+unfinished setup the line names that state instead of the count.
 
-The "iCloud Sync" line renders the VM's `cloudStatusText` ("Synced"); sync itself
-is still a no-op placeholder (`CloudSyncService`), so it is cosmetic. **What's New**
-is intentionally absent (hidden, not disabled) until ui-10 ships the update-notes
-surface and a `lastSeenVersion`.
-
-**Screenshot/image capture switch (ui-16, bug G).** A labeled `.switch` row sits just below the quick row and is the MASTER for screenshot/image capture. Turning it off stops capture entirely: both clipboard images (`AppSettings.captureClipboardImages`) and folder-watch (`screenshotAutoCaptureEnabled`). Turning it on re-enables only the permissionless clipboard-image path; folder-watch stays opt-in in Settings → Capture, since it needs an explicit folder grant (so the switch never silently turns it on). Flipping it routes a `.toggleScreenshotCapture` action up through `AppDelegate`'s `update(settings:)` path (persist → live `CaptureCoordinator`/`ScreenshotWatcher` re-feed → one settings log line per changed field, so turning the master off when both gates were on logs two lines). The master decision itself is the pure, unit-tested `AppSettings.togglingScreenshotMaster()`. The popover never writes the setting itself; it re-reads the live value and reflects whether ANY screenshot capture is active on every open. Laid out per the design: a leading icon, the label on the left, the switch on the right (full-width row), the standard green-on macOS switch.
+**Capture media** turns the chosen image, video and audio sources on or off together and
+keeps every choice below it. The row is hidden while locked. The popover never writes the
+setting itself; the change goes through `AppDelegate`'s settings path.
 
 ```
 ┌────────────────────────────────────────┐
-│  [icon] most recent clip…              │  ← newest first; click a row to paste
-│  [icon] previous clip…                 │  ← masked • if credential / recording
-│  [icon] older clip…                    │  ← list size: General ▸ Menu bar (0-25)
+│  notices (setup, storage, recording)   │
+│  [icon] most recent clip…              │  ← click a row to use it
+│  [icon] previous clip…                 │  ← masked if credential / recording
 │  ────────────────────────────────────  │
-│  [⏸ Pause] [🔒 Lock] [⚙ Settings]      │  ← quick row: full-width, icon-over-label, tall
-│  📷 Capture screenshots            (●)  │  ← master switch (off = no screenshot capture)
+│  [Pause]     [Lock]     [Settings]     │
+│  Capture media                    (●)  │
+│  Mask records                     (○)  │  ← only with manual masking
 │  ────────────────────────────────────  │
-│  CopyNest · 25 items                   │  ← live count (notExpiredCondition)
+│  CopyFrost · 25 items     On this Mac  │
 │  Open history…                         │
-│  ────────────────────────────────────  │
-│  iCloud Sync: Synced                   │  ← cosmetic stub (feature-12)
-│  About CopyNest                        │
-│  Quit                                  │
+│  What's New                            │
+│  Set Up CopyFrost…                     │
+│  About CopyFrost                       │
+│  Quit CopyFrost                        │
 └────────────────────────────────────────┘
 ```
 
-**Locked state** (fix-10): the recent-clips block collapses to one row, never a
-masked list:
-
-```
-┌────────────────────────────────────────┐
-│  🔒 Locked, open history to unlock     │  ← one row, no previews; tap → .openHistory
-│  ────────────────────────────────────  │
-│  [⏸ Pause] [🔓 Unlock] [⚙ Settings]    │  ← quick row; Lock toggled to Unlock (fix-24)
-│  📷 Capture screenshots            (●)  │
-│  ────────────────────────────────────  │
-│  CopyNest · 25 items                   │  ← count still shows (metadata only)
-│  Open history…                         │
-│  ────────────────────────────────────  │
-│  iCloud Sync: Synced                   │
-│  About CopyNest                        │
-│  Quit                                  │
-└────────────────────────────────────────┘
-```
+**Locked** (fix-10): the recent records collapse to one callout with a closed lock, "History is
+locked" or "Menu previews locked", a short explanation and an **Unlock…** or **Open History…**
+button. No previews and no rows. The quick row then holds Settings and About. The media and
+masking rows and Open history are hidden.
 
 ---
 
@@ -372,10 +441,10 @@ The TTL countdown renders from the stored expiry.
 **Notes on the row design:**
 - Left column: type tag. `[T]` text, `[L]` link, `[I]` image, `[S]` secret/credential, `[C]` code, `[#]` color, `[F]` file.
 - Pinned items get an extra `[pin]` tag before the type tag.
-- Second line shows source app name, relative time, byte size, and the TTL countdown when the item has one (size and TTL coexist). The relative time is keyed on `last_seen_at`, not first capture (fix-16 C): re-copying a live row bumps it, so it reads "just now" and sorts back to the top, matching where `recent()` now places it. The detail pane's "Captured" field (§6.3) is unaffected, it stays the original first-copy timestamp. Times are coarse single units: `Ns ago` / `Nm ago` / `Nh ago` / `Nd ago` for last-seen time, and a bare `Ns` / `Nm` / `Nh` / `Nd` for the TTL countdown (buckets 1-59s, 1-59m, 1-23h, 1-99d).
+- Second line shows source app name, age and, when the item has one, the TTL countdown. Age is keyed on `last_seen_at`, not first capture (fix-16 C): re-copying a live row bumps it, so it reads "now" and sorts back to the top. The detail pane's "Captured" field (§6.3) stays the first-copy time. Ages are short on screen ("sec", "min", "hr", "day") with whole words for VoiceOver.
 - The selected row is marked by a faint accent background tint, not a left-edge bar.
 - The credential row shows **only metadata** by default. To reveal: focus the row and press `⌘R` → Touch ID sheet → contents shown until panel closes. Any hide of the panel (Esc, the global hotkey, or a click-away) or a lock wipes the revealed value; the one exception is a click-away while the Touch ID/password prompt itself is in flight (fix-09), which is suppressed so the sheet taking key doesn't read as a click-away and cancel the reveal. Revealing another row re-masks this one, only one secret is ever shown at a time. Pressing the eye (show or hide) also moves the selection to that row, immediately on press, so the row the auth sheet is about is the highlighted one. **Hide's wipe is broader than just the reveal (fix-11):** the shared `wipeTransientContent()` also drops the open detail body, the peek, the search needle, and the thumbnail cache, and cancels any in-flight detail/search/reveal load so a late decrypt can't land into a hidden panel. It deliberately keeps the row list itself, which holds only mask-gated preview strings, so a hide doesn't blank the list on every reopen; a lock is the structural wipe for the rows, and the idle-lock timer is the backstop that turns a hidden-and-forgotten panel into a locked one.
-- **Secret display (feature-17, 2026-07-05 revision: fragments as stored metadata; fix-25, 2026-07-22, removed the real-size disclosure).** The masked bullets default to 16 (not the old effective 8), for every masked-shape row (credential, redacted, or PII-adjacent secret) across the list, strip, detail, and popover; the old fixed 28-glyph cap is gone. One opt-in disclosure lives in Settings ▸ Security ▸ "Secret display" (§8.2): a mask-style picker (hide all, default; show tail `•••••••••••••456`; show head `1234••••••••••••`; show both ends `1234••••••••3456`). The partial-style head/tail fragments come from plaintext metadata columns (`mask_head`, `mask_tail`) written at CAPTURE time, from the plaintext already in hand, not from a display-time decrypt. A short-secret guard (at least 4 characters stay masked, at most half ever visible) is enforced when those columns are written and re-checked defensively when they render. The rendered run is ALWAYS the constant 16 minus the visible fragment width, on every surface, for every style, locked or recording or not; a secret's real character count is metadata the app stores and reads internally (`char_count` still feeds the render guard) but fix-25 removed every path that displayed it, including the old detail-pane "N characters" caption. Every surface (list, strip, detail, and the popover) renders identically through the one shared shim, fragments included: there is no fragment-free carve-out left anywhere (§5.2). While screen recording, every masked row renders the constant 16 bullets regardless of style. This is identification, not reveal: the auth-gated `⌘R` full reveal above is unchanged.
+- **Secret display (feature-17, 2026-07-05 revision: fragments as stored metadata; fix-25, 2026-07-22, removed the real-size disclosure).** The masked bullets default to 16 (not the old effective 8), for every masked-shape row (credential, redacted, or PII-adjacent secret) across the list, strip, and popover (the preview shows the words "Protected item" and no bullets); the old fixed 28-glyph cap is gone. One opt-in disclosure lives in Settings ▸ Security ▸ "Secret display" (§8.2): a mask-style picker (hide all, default; show tail `•••••••••••••456`; show head `1234••••••••••••`; show both ends `1234••••••••3456`). The partial-style head/tail fragments come from plaintext metadata columns (`mask_head`, `mask_tail`) written at CAPTURE time, from the plaintext already in hand, not from a display-time decrypt. A short-secret guard (at least 4 characters stay masked, at most half ever visible) is enforced when those columns are written and re-checked defensively when they render. The rendered run is ALWAYS the constant 16 minus the visible fragment width, on every surface, for every style, locked or recording or not; a secret's real character count is metadata the app stores and reads internally (`char_count` still feeds the render guard) but fix-25 removed every path that displayed it, including the old detail-pane "N characters" caption. Every surface (list, strip, detail, and the popover) renders identically through the one shared shim, fragments included: there is no fragment-free carve-out left anywhere (§5.2). While screen recording, every masked row renders the constant 16 bullets regardless of style. This is identification, not reveal: the auth-gated `⌘R` full reveal above is unchanged.
 - **Unreadable row (fix-21).** A row whose stored ciphertext fails to decrypt (sealed under a
   foreign key, tampered, or structurally corrupt) renders inline as a neutral caption, "Can't
   read this item," in place of the preview -- across the list, the quick strip, and the
@@ -448,8 +517,8 @@ over decrypted text + OCR'd image text + source app name + tags, subsecond on
 
 ### 6.3 Preview pane (peek)
 
-**Status: PLANNED.** Documented in the Keyboard reference (§9), but there is no
-Space-key gesture handler in the panel and no expand state on the row.
+**Status: SHIPPED** (ui-05). See Current surfaces for what Peek shows. The sketch below is
+an early layout.
 
 Press **Space** on any row to expand a preview without leaving the panel:
 
@@ -483,7 +552,7 @@ Press **Space** on any row to expand a preview without leaving the panel:
 **Status: SHIPPED (partial)** as of ui-07. The ⌃click / right-click `.contextMenu`
 and the ⌘. key binding both open the menu (one shared `RowMenuModel`, so the two
 surfaces can't drift). Wired entries: Paste, Paste as plain text, Copy without
-pasting, Pin/Unpin, Set TTL (1h/1d/7d/30d/Keep forever, counted from now), Open
+pasting, Pin/Unpin, Set expiration (a preset or Custom, counted from now), Open
 URL (link rows only, http/https only), Never capture from this app, Show details,
 Delete. All paste/copy entries route through the feature-05 gated funnel, so a
 credential still demands Touch ID. **Pending entries are hidden, not disabled**
@@ -495,8 +564,8 @@ surfaces are ui-17. It reclassifies the row to the Secrets category in place, so
 row keeps its position, the content masks, and it keeps its original expiry (fix-09):
 it no longer gets cut down to the 60-second credential-category default the moment it's
 secured. The move is one-way (escalate-only) and the entry is offered only on rows that
-are not already secret; it sits after Set TTL in the Pin section. ui-17 also adds an
-inline `lock.shield` button to the row-action cluster (Secure · Paste · Pin · Delete),
+are not already secret; it sits after Set expiration in the Pin section. ui-17 also adds an
+inline `checkmark.shield` button to the row-action cluster (Secure · Paste · Pin · Delete),
 with the same non-secret gate, and a Secrets-filter follow: securing a row while a specific
 category is filtered switches the active filter to Secrets so the just-secured row
 stays on screen, while All and Secrets are left alone (no-op escalations never move the
@@ -549,7 +618,7 @@ masked mode automatically:
 ┌──────────────────────────────────────────────────────────┐
 │  [search]  Search history…                       ⌥⌘V X   │
 ├──────────────────────────────────────────────────────────┤
-│  Recording detected. Contents hidden.                    │
+│  Screen recording detected.                   [Privacy]  │
 ├──────────────────────────────────────────────────────────┤
 │ [T]  •••••••••••••••••••••••••••••••••• (text · 324 B)  │
 │      Slack          ·  2m ago                            │
@@ -579,7 +648,7 @@ them from accidentally leaking history.
 deleted in ui-15. It was dead UI (never wired onto the launch path) and its model
 was exactly the launch-time, permission-demanding flow ui-15 exists to replace.
 
-CopyNest waits for **Enable capture** in the status menu. The clipboard at enable time is skipped. When the OS requires a decision, the notice links to permission guidance without sampling the clipboard. The screens below record the retired flow.
+A new install saves nothing until setup is finished or skipped. The item on the clipboard at that time is skipped. An older install that had saving off, or never chose, starts Paused. When the OS requires a decision, the notice links to permission guidance without sampling the clipboard. The screens below record the retired flow.
 
 ### 7.1 Screen 1: Welcome
 
@@ -709,7 +778,7 @@ one constant so the ui-13 deep-link helper writes the same string), defaulting t
 General. Built on a pure `SettingsSection` enum (the testable seam); the section
 bodies reuse the structs the old `TabView` used.
 
-The current sections are **General, View, Capture, Security, Keyboard, Permissions and Logs**. Older Sync selections resolve to General. Permission notices can open the corresponding pane. The original sketches below retain the previous options for reference.
+The current sections are listed under Current surfaces. Older Sync selections resolve to General. Permission notices can open the corresponding pane. The original sketches below retain the previous options for reference.
 
 The General section also holds the capture-animation controls (ui-14): the master "Animate
 menu-bar icon on copy" toggle and, under it, a "Pulse for these categories" checklist (one
@@ -779,7 +848,7 @@ seam.
 └──────────────────────────────────────────────────────────┘
 ```
 
-The Capture tab has two independent screenshot controls: **Capture screenshots & images copied to the clipboard** (`captureClipboardImages`, opt-out, no permission) and **Auto-capture screenshots saved to disk** (`screenshotAutoCaptureEnabled`, opt-in, needs a watched folder + grant; **off by default** so launch never probes a TCC-protected folder, see consent-first in CLAUDE.md §6). The menu-bar popover switch (§5.2, ui-16/bug G) is a MASTER over BOTH: it shows on when either is active, off turns both off, on re-enables only the clipboard-image path. The **Never capture from these apps** section lists ignored bundle IDs (friendly names when the app is installed) with an empty-state hint and an **Add app…** picker, plus the per-row "Never capture from X" menu action.
+The Capture tab has the groups Images, Videos and Audio. **Save copied images** (`captureClipboardImages`) and **Save copied videos** (`captureVideo`) are on by default and need no folder access. **Watch folders for images** (`screenshotAutoCaptureEnabled`) and **Watch folders for videos** (`watchFolderVideos`) are off by default, so launch never probes a TCC-protected folder. Each has its own folder list and grant. The menu-bar switch **Capture media** (§5.2) turns the chosen sources on or off together and never changes the choices below it. The **Never capture from these apps** section lists ignored bundle IDs (friendly names when the app is installed) with an empty-state hint and an **Add app…** picker, plus the per-row "Never capture from X" menu action.
 
 ### 8.2 Settings → Security
 
@@ -902,55 +971,23 @@ value degrades to hide-all rather than resetting the rest of the settings blob.
 
 ### 8.5 Settings → Permissions
 
-**Status: SHIPPED** (ui-13). The single home for every grant CopyNest depends on,
-grouped by who actually controls it. A headless `PermissionsViewModel` reads the
-live probes and builds four grouped row sets; `PermissionsTab` renders them. The
-pane carries metadata only (a label, a status pip, and a deep-link or a count per
-row), so the window keeps its default `sharingType` (no screen-capture exclusion).
-Detail: [[ui-settings-arch]].
+**Status: SHIPPED** (ui-13). The single home for every grant CopyFrost depends on,
+grouped by who controls it. A headless `PermissionsViewModel` reads the live probes and
+builds the row sets; `PermissionsTab` renders them. The pane carries metadata only (a label,
+a status, and a deep-link or a count per row). Detail: [[ui-settings-arch]].
 
-```
-┌──────────────────────────────────────────────────────────┐
-│   Permissions                                            │
-│                                                          │
-│   Managed by CopyNest                                    │
-│   Launch at login                            (●)         │
-│   Auto-paste into the active app             (●)         │
-│   Capture clipboard images                   (●)         │
-│   Watch folders for screenshots   2 · 1 need  [Re-grant…]│
-│   Require Touch ID to reveal secrets         (●)         │
-│   Ignored apps                    3 apps      [ Edit… ]  │
-│                                                          │
-│   Managed by macOS                                       │
-│   ✓ Accessibility            [Request…] [Open Settings…] │
-│   ✓ Clipboard access           [Open Privacy & Security…]│
-│                                                          │
-│   Always on                                              │
-│   ✓ Runs sandboxed                                       │
-│   ✓ History encrypted on this Mac                        │
-│   ✓ Windows hidden from screen capture                   │
-│   ✓ Masks while your screen is recorded                  │
-│                                                          │
-│   Not in use yet                                         │
-│   ⓘ iCloud sync (CloudKit)   off until sync ships (F12)  │
-│                                                          │
-└──────────────────────────────────────────────────────────┘
-```
+| Group | Rows |
+|---|---|
+| Managed by macOS | Accessibility, Clipboard |
+| Managed by CopyFrost | Launch at login, Paste into active app, Save copied images, Save copied videos, Watched folders, Authenticate for protected items, Ignored apps |
+| App protections | App Sandbox, History encryption |
 
-The grouping is the honest part. **Managed by CopyNest** rows are real toggles
-bound to the existing `$settings.<field>` (so a flip flows through the same persist
-path and logs once via `changeMessages`, no new field); the folder-health and
-ignored-apps rows show counts and jump to the Capture section. **Managed by macOS**
-rows are OS-owned grants the app cannot set in process, so each shows the live
-status and an "Open System Settings…" deep-link (Accessibility adds a one-time
-"Request…"); the clipboard row maps `NSPasteboard.accessBehavior` to a pip
-(allow maps to on, ask maps to ask, deny maps to attention; a fresh install's
-`default` also renders the `ask` pip, though fix-12 makes capture proceed under
-it instead of deferring) on macOS 15.4+, and reads "Managed by
-macOS 15.4+" as `.unavailable` below 15.4, never as denied. **Always on** rows are
-read-only transparency for the built-in guarantees (no toggle could weaken the
-sandbox, encryption, capture exclusion, or recording mask). **Not in use yet** is
-the declared-but-inactive iCloud entitlement set, off until feature-12.
+**Managed by CopyFrost** rows are bound to the existing settings, so a change flows through the
+same persist path. The watched-folder and ignored-apps rows show counts and lead to Capture.
+**Managed by macOS** rows show the live status and open System Settings. Accessibility also
+offers a request. The clipboard row maps `NSPasteboard.accessBehavior` on macOS 15.4+ and reads
+"Managed by macOS 15.4+" below it, never denied. **App protections** rows are read-only. The
+encryption row says that some metadata remains readable.
 
 `launchAtLogin` reads the live OS login-item state, not `settings.launchAtLogin`,
 so it can't claim a registration the OS doesn't have. The pane writes two
@@ -959,29 +996,36 @@ refresh; the first read is the baseline and logs nothing). The `selectedSection`
 deep-link seam is shared so a future permission notice (ui-12) lands here via
 `openSettings(to: .permissions)` (ui-15).
 
+### 8.6 Pinned order and source app rules
+
+**Status: SHIPPED** (`Settings/PinnedOrderList.swift`, `Transforms/SourceAppRules.swift`).
+
+The pinned column in Filters and Transforms is where their order changes:
+
+- Drag a row by any part of it except its unpin button. Escape cancels the drag.
+- Or select a row and press ↑ or ↓. VoiceOver offers Move up and Move down.
+- All stays first among filters. Changes save to the Custom set.
+
+A rule in Transforms > Rules by source app shows the app's installed name. When the app
+is not installed it shows the name saved with the rule, and without one the bundle
+identifier. Rules sort by that name, ignoring case. One app has one rule. Add rule
+accepts any identifier up to 255 bytes without control characters.
+
 ---
 
 ## 9. Lock & Touch ID reveal
 
 **Implemented.** The lock screen uses macOS authentication. A cancelled attempt cannot authorize a later session. Protected text, including a revealed value in the pane or Space peek, has no native selection Copy action. An explicit lock cancels pending operations and stops capture across launches. A cancelled prompt leaves history locked. Both the reveal action and credential restore check the current authentication policy. The sketches below show the intended interaction. macOS owns the authentication prompt.
 
-When `requireTouchIDOnOpen` is on, the panel opens locked:
+When `requireTouchIDOnOpen` is on, the panel opens locked. A session locked by hand reads
+"CopyFrost is locked" and adds that nothing is saved.
 
 ```
 ┌──────────────────────────────────────────────────────────┐
-│                                                          │
-│                      [lock]                              │
-│                                                          │
-│                 CopyNest is locked                       │
-│                                                          │
-│            Touch ID to view history                      │
-│                                                          │
-│           or type your Mac password                      │
-│           ┌────────────────────────┐                     │
-│           │                        │                     │
-│           └────────────────────────┘                     │
-│                                                          │
-│                                                          │
+│                         [lock]                           │
+│                      Unlock history                      │
+│     Use Touch ID or your Mac password to unlock history. │
+│                        [ Unlock… ]                       │
 └──────────────────────────────────────────────────────────┘
 ```
 
@@ -1169,29 +1213,22 @@ no new permission.
 ## 15. About (ux-design.html #14)
 
 **Status: SHIPPED (ui-11).** `AppDelegate.showAbout` builds a custom SwiftUI About
-window (`CopyNestUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPanel`:
-icon, name, `Version 0.1.0 (build 1)` (from `CFBundleShortVersionString` /
-`CFBundleVersion`), the tagline, the CopyNest acronym line, a one-line security
-statement, and `© 2026 CopyNest · GNU GPL v3 or later`. It mirrors the What's New window
-(a retained `NSWindow`, `.regular` while up) with its OWN `aboutCloseObserver` so
-closing it can't clobber another window's `.accessory` restore.
+window (`CopyNestUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPanel`.
+It mirrors the What's New window (a retained `NSWindow`, `.regular` while up) with its own
+`aboutCloseObserver`.
 
 ```
 ┌────────────────────────────────────┐
-│                [CN]                 │
-│              CopyNest               │
-│         Version 0.3 (build 42)      │
-│   A private clipboard history…      │
-│                                     │
-│  Copy Once · Paste Your Needs ·     │  ← bold letters spell CopyNest
-│  Secure and Trust                   │
-│                                     │
-│  🔒 Encrypted on device · the key   │
-│     lives in your Keychain          │
-│                                     │
-│  [ Website ] [ Source ] [ License ] │
-│  What's New · Acknowledgements      │
-│  © 2026 CopyNest · GNU GPL v3 or later       │
+│               [mark]               │
+│              CopyFrost             │
+│       Version 0.3 (build 42)       │
+│ Private clipboard history for your │
+│                Mac.                │
+│  Saved content is encrypted on ... │
+│  [ Website ] [ Source ] [ License ]│
+│    What's New · Acknowledgements   │
+│ [ Set Up CopyFrost… ] [ Settings… ]│
+│ © 2026 CopyFrost · GNU GPL v3 or later │
 └────────────────────────────────────┘
 ```
 
@@ -1200,9 +1237,7 @@ constants, still placeholders pending the real public repo/site), and into the
 License + Acknowledgements reader and What's New (§14). The mockup's "Check for
 Updates…" button is intentionally dropped: there is no network/Sparkle updater, so a
 button faking one would be dishonest; **What's New** carries the changelog need
-instead. The acronym renders via `AboutCopy.acronymAttributed()`, an `AttributedString`
-built from an explicit run list whose bold letters spell `COPYNeST` (the sixth is the
-lowercase `e` of "Ne**e**ds"); the emphasis is unit-pinned so it can't drift. An
+instead. An
 **Acknowledgements** window (`AcknowledgementsView`) lists the app's own GNU GPL v3 or later first,
 then the SPM dependencies (GRDB, KeyboardShortcuts, both MIT), and shows each full
 license text scrollably. The texts ride `Bundle.module` on CopyNestCore (`.process`

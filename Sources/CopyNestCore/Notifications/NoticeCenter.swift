@@ -139,9 +139,9 @@ public final class NoticeCenter: ObservableObject {
 
     /// The req-3/req-4 "make it stop" path: turn off clipboard image capture and clear the notices
     /// that prompted it. After this the capture-disabled gate drops images before the size check,
-    /// so no further oversize/failure notice fires.
+    /// so no further oversize/failure notice fires. Copied videos keep their own switch.
     public func disableClipboardImageCapture() {
-        mutate { $0.captureClipboardMedia = false }
+        mutate { $0.captureClipboardImages = false }
         removeResolveAndLog(where: { notice in
             // Storage, file reference and media-size failures can come from
             // other sources that are still active, including audio or text.
@@ -152,14 +152,29 @@ public final class NoticeCenter: ObservableObject {
         }, action: .disableCapture)
     }
 
-    /// The folder-access notice's "Turn off folder watching": disable the whole screenshot
-    /// folder-watch feature and clear every folder-access notice it raised. The watcher stops on
-    /// the settings change, so no further access-lost notice fires.
-    public func disableFolderWatching() {
-        mutate { $0.watchMediaFolders = false }
-        removeResolveAndLog(where: { notice in
-            if case .oversizedWatchedImage = notice.detail { return true }
-            return notice.kind == .watchedFolderAccessLost
+    /// "Turn off folder watching" on a notice turns off only the switches that notice is about:
+    /// the image switch for an oversized image, and for a folder that lost access the switch of
+    /// each list that holds it. The other kind keeps its switch, list and access. Notices for
+    /// folders that are still watched stay.
+    public func disableFolderWatching(for notice: UserNotice) {
+        var kinds: Set<WatchedMedia> = [.images]
+        if case .watchedFolderAccessLost(let folderID, _) = notice.detail {
+            kinds = Set(WatchedMedia.allCases.filter { media in
+                settings().folders(for: media).contains { $0.id == folderID }
+            })
+        }
+        mutate { settings in
+            if kinds.contains(.images) { settings.screenshotAutoCaptureEnabled = false }
+            if kinds.contains(.videos) { settings.watchFolderVideos = false }
+        }
+        let current = settings()
+        removeResolveAndLog(where: { other in
+            switch other.detail {
+            case .oversizedWatchedImage: return !current.screenshotAutoCaptureEnabled
+            case .watchedFolderAccessLost(let folderID, _):
+                return other.id == notice.id || current.watchedMedia(in: folderID).isEmpty
+            default: return false
+            }
         }, action: .disableFolderWatching)
     }
 

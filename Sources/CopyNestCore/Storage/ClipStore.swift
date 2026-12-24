@@ -376,7 +376,7 @@ public final class ClipStore: ClipStoring {
         }
     }
 
-    #if DEBUG
+    #if DEBUG && COPYFROST_TELEMETRY
     /// The incoming category can differ from a protected twin. Inspect the
     /// authenticated row in the write transaction, before another action can edit it.
     public func insertOrBumpReporting(
@@ -618,44 +618,7 @@ public final class ClipStore: ClipStoring {
         return ids.compactMap(UUID.init(uuidString:))
     }
 
-    public struct UnpinnedClear: Equatable, Sendable {
-        fileprivate let ids: [String]
-        fileprivate let policies: [Data]
-        public let includesProtected: Bool
-        public var count: Int { ids.count }
-    }
-
     public enum ClearFailure: Error { case historyChanged }
-
-    public func planUnpinnedClear() async throws -> UnpinnedClear {
-        try await dbQueue.read { db in try self.unpinnedClear(in: db) }
-    }
-
-    private func unpinnedClear(in db: Database) throws -> UnpinnedClear {
-        var ids: [String] = []
-        var policies: [Data] = []
-        var protected = false
-        let rows = try Row.fetchCursor(db, sql: "SELECT * FROM items WHERE pinned = 0 ORDER BY id")
-        while let row = try rows.next() {
-            try StoredPolicy.verify(row, crypto: crypto)
-            ids.append(row["id"])
-            policies.append(row["policy_mac"])
-            protected = protected || HistoryQuery.shouldMaskPreview(
-                primaryType: PrimaryType(rawValue: row["primary_type"]) ?? .other,
-                redacted: row["redacted"], labels: HistoryQuery.decodeLabels(row["labels_json"])
-            )
-        }
-        return UnpinnedClear(ids: ids, policies: policies, includesProtected: protected)
-    }
-
-    public func clearUnpinned(
-        confirming plan: UnpinnedClear, ifCurrent: @escaping @Sendable () -> Bool = { true }
-    ) async throws -> [UUID] {
-        try await writeIfCurrent(ifCurrent) { db in
-            guard try self.unpinnedClear(in: db) == plan else { throw ClearFailure.historyChanged }
-            return try self.deleteItems(ids: plan.ids, in: db)
-        }
-    }
 
     @discardableResult
     public func deleteAll(preservePinned: Bool) async throws -> [UUID] {

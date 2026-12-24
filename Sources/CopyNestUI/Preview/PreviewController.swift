@@ -117,7 +117,6 @@ public final class PreviewController: ObservableObject {
     private weak var vm: HistoryPanelViewModel?
     private(set) var operation: Task<Void, Never>?
     private var moreButtonOwner: UUID?
-    private var returnToStrip = false
     private var openedTemporaryPeek = false
     private var pendingViewSettings: AppSettings?
 
@@ -154,8 +153,8 @@ public final class PreviewController: ObservableObject {
 
     private var currentRow: HistoryRow? {
         guard let editing, let vm, editing == PreviewIdentity.selected(in: vm),
-              vm.displayMode == .full, vm.settings.previewPaneEnabled || vm.peekedID == editing.id else { return nil }
-        return vm.rows.first { $0.id == editing.id }
+              let row = vm.rows.first(where: { $0.id == editing.id }), vm.hostsEditor(for: row) else { return nil }
+        return row
     }
 
     func bind(to model: HistoryPanelViewModel) {
@@ -176,15 +175,19 @@ public final class PreviewController: ObservableObject {
         live.quickStripMode = panel.settings.quickStripMode
         live.pasteOnSelect = panel.settings.pasteOnSelect
         live.peekOnClick = panel.settings.peekOnClick
+        // These two exclude each other, so the second assignment keeps the pair the panel already has.
+        live.stripAutomaticPeek = panel.settings.stripAutomaticPeek
+        live.stripPasteOnClick = panel.settings.stripPasteOnClick
         pendingViewSettings = live == value ? nil : value
         panel.settings = live
     }
 
     func reconcile() {
         if isEditing && currentRow == nil {
-            // A successful store save invalidates the page before refreshing its index and rows.
-            // Wipe the editor immediately without cancelling that post-commit refresh.
-            let refreshing = isSaving && vm?.rows.isEmpty == true && vm?.isPanelHidden == false &&
+            // A committed save empties its row until the reload. The editor closes now,
+            // and the save task goes on to load the new text.
+            let refreshing = isSaving && (vm?.isRefreshingSave == true || vm?.rows.isEmpty == true) &&
+                vm?.isPanelHidden == false &&
                 vm?.isLocked == false && vm?.isMaskedForRecording == false
             clear(cancelOperation: !refreshing)
         }
@@ -215,7 +218,7 @@ public final class PreviewController: ObservableObject {
     public func startEdit(id: UUID, revision: UUID) {
         guard !isEditing, let vm, !vm.isMaskedForRecording, vm.hasCurrentResults, let target = PreviewIdentity.selected(in: vm),
               target.id == id, target.revision == revision,
-              let row = vm.rows.first(where: { $0.id == id }) else { return }
+              let row = vm.rows.first(where: { $0.id == id }), vm.displayMode == .full || !row.isProtected else { return }
         let file = row.primaryType == .file && (row.hasFileURL || row.isProxy) && !row.isProtected
         if file {
             guard saveFile != nil, loadMedia != nil else { return }
@@ -223,15 +226,15 @@ public final class PreviewController: ObservableObject {
             guard !row.isProxy, row.hasPlainText, !row.hasFileURL, saveText != nil,
                   row.primaryType != .image || loadAttachedText != nil else { return }
         }
-        returnToStrip = vm.displayMode == .strip
-        openedTemporaryPeek = !vm.settings.previewPaneEnabled && vm.peekedID != id
-        if returnToStrip { vm.expandToFull() }
+        // The editor takes over the Peek or the side pane. A Peek opened only for it closes with it.
+        openedTemporaryPeek = !vm.hostsEditor(for: row)
         vm.showDetails(rowID: id)
         moreButtonOwner = nil
         editing = target
         let token = generation
         operation = Task { [weak self, weak vm] in
-            guard let self, let vm, currentRow != nil, generation == token, !Task.isCancelled else { return }
+            guard let self, let vm, generation == token, !Task.isCancelled else { return }
+            guard currentRow != nil else { return }
             if file {
                 guard let media = await loadMedia?(row), currentRow != nil, generation == token, !Task.isCancelled,
                       PreviewIdentity.matchesMedia(media, row: row),
@@ -313,7 +316,7 @@ public final class PreviewController: ObservableObject {
             confirmDiscard = true
             return false
         }
-        dismiss()
+        clear(cancelOperation: true)
         return true
     }
 
@@ -334,10 +337,9 @@ public final class PreviewController: ObservableObject {
         confirmDiscard = false
         let pending = pendingViewSettings
         pendingViewSettings = nil
-        defer { returnToStrip = false; openedTemporaryPeek = false }
+        defer { openedTemporaryPeek = false }
         guard let vm else { return }
         if openedTemporaryPeek { vm.closePeek() }
-        if returnToStrip, !vm.isLocked, !vm.isPanelHidden { vm.displayMode = .strip }
         if let pending { vm.settings = pending }
     }
 }

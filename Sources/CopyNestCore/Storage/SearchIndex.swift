@@ -27,6 +27,19 @@ public protocol SearchIndexing: Sendable {
     func matchingIDs(for needle: String) async -> Set<UUID>?
 }
 
+public extension SearchIndexing {
+    /// Replaces the entry of an item whose change is already committed. Cancelling the caller must not
+    /// stop this halfway: between the two steps the item is in no search, and a cancelled write wipes the index.
+    func update(_ id: UUID, from query: HistoryQuery, ifCurrent: @escaping @MainActor () -> Bool) async {
+        await Task {
+            await remove(ids: [id])
+            guard await ifCurrent(), let entry = try? await query.indexableEntry(for: id),
+                  await ifCurrent() else { return }
+            await add(id: id, text: entry.text)
+        }.value
+    }
+}
+
 public actor SearchIndex: SearchIndexing {
     private static let log = Logger(subsystem: "ai.copynest.CopyNest", category: "search")
     /// Per-row cap on indexed characters. Text payloads can be 4 MiB

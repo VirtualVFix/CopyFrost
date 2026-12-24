@@ -1,0 +1,42 @@
+[
+  {
+    "id": "ui.capture.media",
+    "title": "Image and video sources",
+    "current": "Settings shows the groups Images, Videos and Audio. Images and videos each have a clipboard switch, a folder switch and their own folder list. A folder in both lists keeps one id and one bookmark, and the watcher opens it once with the kinds its switched-on lists allow. The status menu names the chosen sources in the order Images, Videos, Audio, Image folders, Video folders and turns them on or off together. Stored combined settings are read as described in the target. Setup offers images, videos and audio as three choices. While the menu switch is off, all three show off. Turning one on also turns the menu switch on, and the other two are saved as shown. Setup writes no media choice the user left alone.",
+    "target": "Setup and Settings offer separate clipboard choices for images and videos. Settings gives each type its own folder switch, list and access request. The status menu summarizes and pauses the chosen media sources together. Manager default, owner can change: a folder used by both lists shares one access bookmark, released only when neither list needs it. If the old \"Include videos\" was on, copy the old list to the video list and keep it watched. If it was off, start with an empty video list and its switch off.",
+    "invariant": "Changing one clipboard choice leaves the other type, folder access and audio unchanged. Removing a folder from one list leaves the other list and all original files intact. Existing files are skipped. The prototype uses synthetic folders only.",
+    "example": "Choose images without videos in Setup. Monitor Pictures for images and Movies for videos. Pause image monitoring, verify video monitoring continues and resume the original image list.",
+    "scenes": ["setup-4", "preferences-capture-media", "media-folders", "feature-capture-folders", "preferences-permissions-app"],
+    "related": ["app.capture.consent"],
+    "source": [
+      ["Sources/CopyNestCore/Models/Settings.swift", "public var watchedFolders: [WatchedFolder]"],
+      ["Sources/CopyNestCore/Capture/FolderCapturePolicy.swift", "func watchedMedia(in folderID: UUID)"],
+      ["Sources/CopyNestCore/Capture/ScreenshotWatcher.swift", "private func media(for state: FolderState)"],
+      ["Sources/CopyNestUI/Settings/CaptureSettingsPane.swift", "WatchedFoldersList(settings: $settings, media: .videos)"],
+      ["docs/ui/studio/media.py", "function watchedMedia(key)"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/MediaCaptureSettingsTests.swift", "testStatusSwitchPausesSelectedSourcesWithoutRewritingThem"],
+      ["Tests/CopyNestCoreTests/MediaCaptureSettingsTests.swift", "testChangingOneListOrSwitchLeavesTheOtherUntouched"],
+      ["Tests/CopyNestCoreTests/WatchedVideoTests.swift", "testAFolderDeliversOnlyTheKindsItsSwitchedOnListsAllow"],
+      ["Tests/CopyNestCoreTests/WatchedVideoTests.swift", "testAddingEitherKindToAWatchedFolderSkipsTheFilesAlreadyThere"],
+      ["Tests/CopyNestUITests/SetupCaptureStepTests.swift", "testMediaSwitchesFollowTheMenuSwitchBehindThem"],
+      ["docs/ui/studio/media-test.cjs", "add('videos','Movies')"]
+    ]
+  },
+  {
+    "id": "ui.history.peek-edit",
+    "title": "Edit inside Space Peek",
+    "current": "The editor replaces the side preview in History or the expanded Peek in History and Quick strip. The strip never edits a protected item, even a revealed one. A save returns to the same Peek with the new text. The loader checks revision, visibility, availability, lock and masking before returning editable content.",
+    "target": "Replace the contents of the expanded Peek with a draft editor in History and Quick strip. Keep the selected record, current layout and filter context. Retain the existing side editor when that layout is already active. In reading mode long text grows to the available screen height, then scrolls with the header and actions in view.",
+    "invariant": "Do not enter editing for protected, masked, locked or unavailable records. Keep edits in a draft. Saving updates only the selected sample. Confirm before discarding unsaved changes.",
+    "example": "Press Space, choose More → Edit item…, type a change, switch to Preview and return to Raw. Save to see the revised item in the same layout. Repeat with Cancel and discard the draft.",
+    "scenes": ["edit-from-peek", "strip-edit-peek", "list-peek", "match-peek", "match-strip"],
+    "related": ["ui.history.strip"],
+    "source": [
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func hostsEditor(for row: HistoryRow)"],
+      ["docs/ui/studio/peek.py", "function openPeekEditorExample"]
+    ],
+    "tests": [["docs/ui/studio/peek-test.cjs", "get('.peek-edit')"]]
+  }
+]

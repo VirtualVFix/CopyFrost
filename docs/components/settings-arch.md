@@ -63,8 +63,7 @@ A 2026-07-04 audit found one retention gap and two integrity gaps in the pre-fix
 
 ## Per-field tolerant decode
 
-`AppSettings.init(from:)` no longer decodes as one synthesized unit. Every one of its 32
-stored properties goes through `decodeOrDefault<T>` (or a bespoke variant for
+`AppSettings.init(from:)` no longer decodes as one synthesized unit. Each stored property goes through `decodeOrDefault<T>` (or a bespoke variant for
 `categoryTTLs`/`suppressedNotices`) individually:
 
 ```swift
@@ -262,6 +261,13 @@ had already changed it). The real, live defect was capture's hardcoded 60 s, whi
 fix closes. Whether Move to Secure should ALSO adopt the credential TTL is an open owner
 decision, not something this fix changes. See `docs/findings.md` (2026-07-24) and
 [[move-to-secure-arch]].
+
+## Reset All Settings
+
+`AppSettings.reset(from:awaitingSetup:limitRemovesRecords:)` builds what the reset writes: the
+fresh defaults, with launch at login kept, an unfinished setup kept pending, and the previous
+History limit kept when the default one would remove records. It is pure, so the package tests
+cover it (`Tests/CopyNestCoreTests/ApprovedSettingsTests.swift`).
 
 ## Security invariants
 

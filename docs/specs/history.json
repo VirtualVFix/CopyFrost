@@ -1,0 +1,80 @@
+[
+  {
+    "id": "app.history.capacity",
+    "title": "Automatic history rollover",
+    "current": "After inserting a distinct record, purge expired entries, then enforce the limit on unpinned records in a separate write. Order by last_seen_at and ID. Default 25, allowed 5–5,000. A stored limit is kept. A duplicate bump does not insert a row. A failed maintenance write can leave too many rows until a later insert.",
+    "target": "Start with 25 unpinned records on fresh installs and after Reset. A stored limit stays on update. Keep the 5–5,000 numeric field and extend the slider to 10–512. Keep automatic rollover. When lowering a limit removes records, show exact counts, dates, types and a paginated list with protected entries concealed. Cancel preserves the saved limit and records. Use the same review in Settings and Setup. Reset keeps a larger saved limit when reducing it would remove records. Verify access again before committing.",
+    "invariant": "A pin consumes no ordinary slot. Reaching the count limit alone never pauses capture.",
+    "example": "Start with 25 unpinned and two pinned records. Insert a distinct item with no expired rows. Keep 25 unpinned and both pins, evict the least recently seen unpinned item and remove it from search.",
+    "scenes": ["preferences-capture-limits", "setup-4", "history-limit-reduce", "history-limit-review"],
+    "related": ["app.history.storage", "ui.history.cleanup"],
+    "source": [
+      ["Sources/CopyNestCore/Models/Settings.swift", "maxItems: 25,"],
+      ["docs/ui/studio/history.py", "rangeValue(n,10,512)"],
+      ["docs/ui/studio/limit-review.js", "function limitPlan(limit,now)"],
+      ["Sources/CopyNestCore/Capture/CaptureCoordinator.swift", "store.enforceCapacity(maxItems: settings.maxItems)"],
+      ["Sources/CopyNestCore/Storage/ClipStore.swift", "unpinned.dropLast(maxItems)"],
+      ["Sources/CopyNestApp/AppDelegate+Preferences.swift", "func requestHistoryLimit"]
+    ],
+    "tests": [
+      ["docs/ui/studio/identity-test.cjs", "assert.equal(range.max,'512')"],
+      ["docs/ui/studio/limit-review-test.cjs", "100 · 100 unpinned · 10 pinned"],
+      ["Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift", "testSuccessfulCaptureRunsPurgeThenCapacity"],
+      ["Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift", "testBumpRunsNoPurgeOrCapacityMaintenance"]
+    ]
+  },
+  {
+    "id": "app.history.storage",
+    "title": "Storage failure and recovery",
+    "current": "A write that fails with a recognized full-storage error suspends saves. History remains readable subject to access rules. Retry a database write probe every 60 seconds while full. Recovery rechecks the capture policy.",
+    "target": "Explain the shortage as “Not enough storage”. Offer cleanup from the affected surface and route it to Settings → Clean Up History. In the example, completing cleanup simulates recovery.",
+    "invariant": "A failed probe cannot clear the warning. A successful probe cannot override a deliberate pause, lock or unfinished first setup.",
+    "example": "Simulate full storage, open cleanup and cancel. The warning remains. Free space externally and verify recovery without deleting a record.",
+    "scenes": ["history-full", "menu-full"],
+    "related": ["app.history.capacity", "ui.history.cleanup"],
+    "source": [
+      ["Sources/CopyNestCore/Storage/HistoryCleanup.swift", ".SQLITE_FULL"],
+      ["Sources/CopyNestCore/Capture/CaptureCoordinator.swift", "onStorageFull?()"],
+      ["Sources/CopyNestApp/AppDelegate+Cleanup.swift", "Task.sleep(for: .seconds(60))"],
+      ["Sources/CopyNestApp/AppDelegate+Cleanup.swift", "try await store.probeHistoryStorage()"]
+    ],
+    "tests": [["Tests/CopyNestCoreTests/HistoryCleanupAccessTests.swift", "testDatabasePageLimitRefusesRecoveryUntilCapacityIsAvailable"]]
+  },
+  {
+    "id": "app.history.cleanup",
+    "title": "Reviewed deletion",
+    "current": "CopyNestCore freezes the selected identifiers, revisions, bounds and library membership. Commit requires a current authorization and explicit confirmation for protected entries. Recheck all live revisions, including unchecked rows, and expiry inside the transaction. Reject a changed snapshot.",
+    "target": "Keep the same safeguards when moving review into Settings. The browser samples model selection and confirmation only. Native authorization and transactional checks require separate evidence.",
+    "invariant": "A stale or unauthorized operation removes nothing. Preserve the current clipboard, originals, settings and all unchecked records.",
+    "example": "Review two records. Replace one with a different record while keeping the total count unchanged. Reject the entire operation and require fresh review.",
+    "scenes": ["cleanup", "cleanup-confirm", "cleanup-all", "cleanup-done"],
+    "related": ["ui.history.cleanup", "app.history.storage"],
+    "source": [
+      ["Sources/CopyNestCore/Storage/HistoryCleanup.swift", "func reviewCleanup("],
+      ["Sources/CopyNestCore/Storage/HistoryCleanup.swift", "current.membership == review.membership"],
+      ["Sources/CopyNestCore/Storage/HistoryCleanup.swift", "review.protectedCount == 0 || protectedConfirmed"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/HistoryCleanupDeletionTests.swift", "testMissingSelectedIDRefusesEntireDeletionEvenAfterSameCountReplacement"],
+      ["Tests/CopyNestCoreTests/HistoryCleanupDeletionTests.swift", "testPermissionRevokedBeforeCommitRollsBackEverySelectedRow"],
+      ["Tests/CopyNestCoreTests/HistoryCleanupDeletionTests.swift", "testExactSelectionRemovesOnlyCheckedIDsAndReportsEachOnce"]
+    ]
+  },
+  {
+    "id": "ui.history.cleanup",
+    "title": "Settings → Clean Up History",
+    "current": "Clean Up History is a Settings section between Capture and Security. HistoryCleanupController loads records only while the pane is on screen and History is neither locked nor masked, after the open authorization. It drops every excerpt when that ends. The earlier gallery still shows a separate window. A row shows the day and keeps the exact time in its help and accessibility texts. The type chips follow History's filter order, with Other only when it has something to filter. A record that cannot be read shows its date and pin only and counts as Unreadable item.",
+    "target": "Clean Up History has its own Settings section. Use one search field for app name, copied text or file name. Match any one field, count each record once and combine with the other filters. Use the Settings page heading and insets, with Review selection beside the title. Group filters in standard Settings rows. Keep results and filters independently scrollable, with the unpinned action in its own section below both. Select all and Deselect all affect current matches only. Remove unpinned records belongs in Clean Up History and reviews all unpinned records across filters, independently of the current selection. Use separate dialogs for review, protected confirmation and completion. Show 50 rows per page for large lists. Changing pages preserves selection. For 100 or more items the prototype shows an indeterminate progress bar during a simulated 1.5-second wait. Capture → History & limits opens this section from a Clean Up History row with the note \"Review records by age, type, app, text or file name.\"",
+    "invariant": "Cancel gets initial focus during review. Escape returns to the intact selection. Disable review for empty or invalid selections. Include pinned items is the only exclusion switch. Protected rows start unchecked with generic labels and no content or source search.",
+    "example": "Start with 25 items, 23 visible and 21 selected. Enter *review* and keep two matches selected. Cancel review, reopen and delete two. Verify the popup reports 23 remaining. Done keeps the filters with no rows checked.",
+    "scenes": ["cleanup", "cleanup-range", "cleanup-wildcards", "cleanup-empty", "cleanup-confirm", "cleanup-all", "cleanup-done", "cleanup-2000", "cleanup-2000-review", "cleanup-2000-done", "feature-clear", "preferences-capture-limits"],
+    "related": ["app.history.cleanup", "app.history.capacity", "app.history.storage"],
+    "source": [
+      ["Sources/CopyNestUI/Settings/HistoryCleanupPane.swift", "struct HistoryCleanupPane: View"],
+      ["Sources/CopyNestUI/Panel/HistoryCleanupController.swift", "public final class HistoryCleanupController"],
+      ["Sources/CopyNestUI/Panel/HistoryCleanupModel.swift", "func beginReview()"],
+      ["docs/ui/studio/adapter.js", "function cleanupSettings()"]
+    ],
+    "tests": [["docs/ui/studio/test.cjs", "function testFlow()"], ["docs/ui/studio/cleanup-layout-test.cjs", "function cleanupLayout"], ["docs/ui/studio/large-cleanup-test.cjs", "2,000 items removed"], ["docs/ui/studio/examples-test.cjs", "show('preferences-capture-limits')"]]
+  }
+]

@@ -34,8 +34,8 @@ final class LayoutSurfacesTests: XCTestCase {
 
     func testStripOverflowKeepsViewportAndPageOverlapOnBothAxes() {
         XCTAssertEqual(QuickStripView.cellCount, 9)
-        XCTAssertEqual(QuickStripView.size(rows: 1), CGSize(width: 1010, height: 174))
-        XCTAssertEqual(QuickStripView.size(rows: 2), CGSize(width: 1010, height: 322))
+        XCTAssertEqual(QuickStripView.size(rows: 1), CGSize(width: 984, height: 174))
+        XCTAssertEqual(QuickStripView.size(rows: 2), CGSize(width: 984, height: 322))
         let viewport = CGRect(x: 0, y: 0, width: 982, height: 264)
         for horizontal in [true, false] {
             let fits = StripEdges(visible: viewport, content: viewport.size, horizontal: horizontal)
@@ -44,7 +44,7 @@ final class LayoutSurfacesTests: XCTestCase {
                                       horizontal: horizontal)
             XCTAssertFalse(overflow.before)
             XCTAssertTrue(overflow.after)
-            XCTAssertEqual(overflow.page(before: false), horizontal ? 982 - 36 : 264 - 27)
+            XCTAssertEqual(overflow.page(before: false), horizontal ? 982 - 101 : 264 - 101)
             XCTAssertEqual(overflow.page(before: true), 0)
         }
     }

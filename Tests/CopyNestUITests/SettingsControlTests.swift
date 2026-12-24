@@ -37,6 +37,20 @@ final class SettingsControlTests: XCTestCase {
         }
     }
 
+    func testDeliveryWordingDistinguishesCopyFromPaste() {
+        for automatic in [true, false] {
+            let wording = DeliveryWording(autoPasteEnabled: automatic)
+            XCTAssertEqual(wording.shortcutTitle(.numbered), automatic ? "Paste items 1–9" : "Copy items 1–9")
+            XCTAssertEqual(wording.shortcutTitle(.numberedPlain),
+                           automatic ? "Paste items 1–9 as text" : "Copy items 1–9 as text")
+            XCTAssertEqual(wording.shortcutTitle(.paste), automatic ? "Paste selected item" : "Copy selected item")
+            XCTAssertEqual(wording.shortcutTitle(.plain), automatic ? "Paste as text" : "Copy as text")
+            XCTAssertEqual(wording.shortcutTitle(.repeatTransform), "Repeat last transform")
+            XCTAssertEqual(wording.protectedConversionReason,
+                           automatic ? "paste a protected conversion" : "copy a protected conversion")
+        }
+    }
+
     func testNumberedPasteRejectsConflictsAndRecoversAllNineSlots() {
         var preferences = ShortcutPreferences()
         preferences.bindings[.numbered] = LocalCommand.numberedPlain.standard
@@ -58,7 +72,7 @@ final class SettingsControlTests: XCTestCase {
                 for level in [LogLevel?.none, .warning, .error] {
                     let filters = LogFilters(source: .constant(source), level: .constant(level), showsDebug: debug)
                     let measured = size(filters)
-                    XCTAssertEqual(measured, CGSize(width: debug ? 409 : 361, height: 18))
+                    XCTAssertEqual(measured, CGSize(width: debug ? 409 : 361, height: 28))
                     XCTAssertLessThanOrEqual(measured.width, available)
                 }
             }

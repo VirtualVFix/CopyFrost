@@ -238,6 +238,33 @@ final class PasteboardPollerTests: XCTestCase {
         await poller.stop()
     }
 
+    // A new install keeps the poller paused and unstarted until setup is finished or skipped.
+    // The first start must take its own baseline, so what was copied during the wait, and is
+    // still on the clipboard, never becomes a History item.
+    func testFirstStartAfterWaitingForSetupIgnoresWhatWasCopiedBefore() async {
+        let snapshot = MutableSnapshot(changeCount: 1)
+        let poller = PasteboardPoller(snapshot: snapshot, settings: fastSettings())
+        await poller.setPaused(true)
+        snapshot.set(7)
+
+        let sawEarlierCopy = expectation(description: "ticked for a copy made before setup ended")
+        sawEarlierCopy.isInverted = true
+        let sawNextCopy = expectation(description: "ticked for the first copy after setup ended")
+        await poller.setPaused(false)
+        await poller.start { snap in
+            switch snap.changeCount {
+            case 7: sawEarlierCopy.fulfill()
+            case 8: sawNextCopy.fulfill()
+            default: break
+            }
+        }
+        await fulfillment(of: [sawEarlierCopy], timeout: 0.4)
+
+        snapshot.set(8)
+        await fulfillment(of: [sawNextCopy], timeout: 1.0)
+        await poller.stop()
+    }
+
     // fix-15: pins the `setPaused(_:)` seam itself (replaces AppDelegate's old stop/start Task
     // pair, which had a window where a resume start() could land before a pending pause stop(),
     // silently no-op, then be killed by the late stop() -- "pause can't be resumed"). The loop

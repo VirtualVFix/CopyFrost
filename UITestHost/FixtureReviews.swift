@@ -9,10 +9,55 @@ import CopyNestUI
 
 @MainActor
 enum FixtureReviews {
+    private static var validatedSaveRequests = 0
+
     private static func selected(_ id: UUID, revision: UUID, in model: HistoryPanelViewModel) -> Bool {
         !model.isPanelHidden && !model.isLocked && !model.isMaskedForRecording &&
             model.hasCurrentResults && model.selectedID == id &&
             model.rows.contains { $0.id == id && $0.revision == revision && $0.isLive(at: Date()) && $0.isAvailable }
+    }
+
+    // Show the real preview against the synthetic source. No destination, clipboard or delivery is involved.
+    static func observeRequest(_ row: HistoryRow, action: ActivityMediaAction? = nil, in panel: PanelWindow,
+                               model: HistoryPanelViewModel, preview: PreviewController, history: FixtureHistory) {
+        guard history.ids.contains(row.id), let revision = row.revision else { return }
+        let ticket = model.mediaReviewTicket()
+        let current = { @MainActor in
+            ticket() && panel.isVisible && !preview.isEditing && !preview.isSaving &&
+                model.loadState == .loaded && !model.isAuthenticating && selected(row.id, revision: revision, in: model) &&
+                model.rows.contains(row) && (action?.isSelected(row, in: model) ?? true)
+        }
+        guard current(), panel.attachedSheet == nil else { return }
+        Task { @MainActor in
+            guard current(), let live = try? await history.query.deliveryRow(for: row.id),
+                  current(), live.revision == revision, live.primaryType == row.primaryType,
+                  live.isAvailable, live.isProtected == row.isProtected, live.isLive(at: Date()),
+                  panel.attachedSheet == nil else { return }
+            guard let action else {
+                validatedSaveRequests += 1
+                panel.setAccessibilityIdentifier("fixture.save.requested.\(validatedSaveRequests)")
+                return
+            }
+            guard let media = await history.media(for: row), current(),
+                  let review = try? await ActivityMediaReview.open(media, row: row, action: action) else { return }
+            defer { review.close() }
+            guard current() else { return }
+            let checked: HistoryRow
+            if action == .fileName || action == .imageMd {
+                guard let named = try? await history.query.previewRow(for: row.id, revision: revision) else { return }
+                checked = named
+            } else {
+                checked = live
+            }
+            guard current(), panel.attachedSheet == nil, review.matches(media, row: checked) else { return }
+            panel.setAccessibilityIdentifier("fixture.media." + action.rawValue)
+            let sheet = NSPanel(contentRect: NSRect(x: 0, y: 0, width: 500, height: 300),
+                                styleMask: [.titled, .nonactivatingPanel], backing: .buffered, defer: false)
+            // Discard any result. Only the production app can deliver or save it.
+            _ = await review.present(in: sheet, parent: panel) {
+                current() && (panel.attachedSheet == nil || panel.attachedSheet === sheet)
+            }
+        }
     }
 
     static func reviewLink(_ url: URL, in panel: PanelWindow, model: HistoryPanelViewModel, history: FixtureHistory) {
@@ -76,16 +121,18 @@ enum FixtureReviews {
     }
 
     static func transformFile(_ row: HistoryRow, transform: TransformID, in panel: PanelWindow,
-                              model: HistoryPanelViewModel, history: FixtureHistory) async {
-        guard history.options.scene == .editableFile, history.ids.last == row.id,
-              FileTransformSource.isSelected(row, in: model),
-              let media = await history.media(for: row),
+                              model: HistoryPanelViewModel, history: FixtureHistory,
+                              ticket: @Sendable () -> Bool) async {
+        func current() -> Bool {
+            ticket() && panel.isVisible && panel.attachedSheet == nil && FileTransformSource.isSelected(row, in: model)
+        }
+        guard history.options.scene == .editableFile, history.ids.last == row.id, current(),
+              let media = await history.media(for: row), current(),
               let source = try? await FileTransformSource.open(media, row: row) else { return }
         defer { source.close() }
-        guard let live = try? await history.query.deliveryRow(for: row.id),
-              source.matches(media, row: live), FileTransformSource.isSelected(row, in: model),
-              let choice = model.availableTransforms.first(where: { $0.id == transform }),
-              panel.attachedSheet == nil else { return }
+        guard current(), let live = try? await history.query.deliveryRow(for: row.id),
+              current(), source.matches(media, row: live),
+              let choice = model.availableTransforms.first(where: { $0.id == transform }) else { return }
         let sheet = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
         let review = TransformReviewContainer(
             original: source.text, initial: choice, options: .init(),

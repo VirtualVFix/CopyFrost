@@ -91,14 +91,19 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         NSApp.windowsMenu = window
 
         let help = menu("Help")
-        add(help, "CopyFrost Help", "help")
-        add(help, "Keyboard Shortcuts…", "keyboard")
-        add(help, "Privacy and Recording…", "security")
-        help.addItem(.separator())
-        add(help, "What’s New", "help-updates")
-        add(help, "Set Up CopyFrost…", "help-setup")
-        add(help, "Acknowledgements", "credits")
-        add(help, "About CopyFrost", "help-about")
+        for entry in HelpMenu.entries() {
+            switch entry {
+            case .page(let page): add(help, entry.title, "page-" + page.rawValue)
+            case .form(let form):
+                add(help, entry.title, "support-" + form.id)
+                #if DEBUG
+                if form.isFlagged { custom["support-" + form.id]?.badge = NSMenuItemBadge(string: "Debug") }
+                #endif
+            case .source: add(help, entry.title, "source")
+            case .about: add(help, entry.title, "help-about")
+            case .separator: help.addItem(.separator())
+            }
+        }
         NSApp.helpMenu = help
         NSApp.mainMenu = bar
         updateBindings()
@@ -128,20 +133,35 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         custom["find"]?.keyEquivalentModifierMask = find.modifiers.eventFlags
     }
 
+    private struct TransformCommand {
+        let rowID: UUID
+        let revision: UUID
+        let choice: TransformID
+    }
+
     func menuNeedsUpdate(_ menu: NSMenu) {
         guard menu.title == "Transform Text", let owner else { return }
         menu.removeAllItems()
-        guard let row = selected, row.hasPlainText, !row.isProtected, !row.isProxy, row.isAvailable,
+        guard let vm = owner.panelVM, let row = selected, let revision = row.revision,
+              row.hasPlainText, !row.isProtected, !row.isProxy, !row.hasFileURL, row.isAvailable,
               !owner.previewController.isEditing, !owner.recording.isMasked(owner.settings) else {
             menu.addItem(withTitle: "Select visible text", action: nil, keyEquivalent: "")
             return
         }
-        for item in owner.transformConfig.availableTransforms() {
+        for item in vm.rowTextTransforms(for: row) {
             let action = menu.addItem(withTitle: item.displayTitle, action: #selector(transform(_:)), keyEquivalent: "")
-            action.representedObject = item.id.rawValue
+            action.representedObject = TransformCommand(rowID: row.id, revision: revision, choice: item.id)
             action.target = self
         }
         if menu.items.isEmpty { menu.addItem(withTitle: "No enabled transforms", action: nil, keyEquivalent: "") }
+    }
+
+    func menuWillOpen(_ menu: NSMenu) {
+        if menu.title == "Transform Text" { OpenMenus.shared.menuBarShowsNames = true }
+    }
+
+    func menuDidClose(_ menu: NSMenu) {
+        if menu.title == "Transform Text" { OpenMenus.shared.menuBarShowsNames = false }
     }
 
     private var selected: HistoryRow? {
@@ -158,11 +178,13 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         let history = owner.panel?.isVisible == true && !owner.session.isLocked && vm?.isLocked == false
         if owner.activeSheet != nil || owner.modalDepth > 0 { return false }
         if item.action == #selector(transform(_:)) {
-            return !editing && row?.isAvailable == true && row?.hasPlainText == true && row?.isProtected == false
-                && row?.isProxy == false && !owner.recording.isMasked(owner.settings)
+            guard !editing, !owner.recording.isMasked(owner.settings), let vm, vm.hasCurrentResults,
+                  let row, let command = item.representedObject as? TransformCommand,
+                  row.id == command.rowID, row.revision == command.revision else { return false }
+            return vm.rowTextTransforms(for: row).contains { $0.id == command.choice }
         }
         switch item.identifier?.rawValue {
-        case "setup", "help-setup": return !editing && !owner.session.isLocked
+        case "setup": return !editing && !owner.session.isLocked
         case "cleanup":
             return !editing && !owner.presentationBlocked && !owner.session.isLocked && vm?.isLocked != true
         case "export":
@@ -204,10 +226,9 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
     }
 
     @objc private func transform(_ item: NSMenuItem) {
-        guard validateMenuItem(item), let owner, let row = selected, let key = item.representedObject as? String else { return }
-        let id = TransformID(key)
-        guard owner.transformConfig.transform(withID: id) != nil else { return }
-        owner.panelVM?.pasteWithTransform(rowID: row.id, transform: id)
+        guard validateMenuItem(item), let owner, let command = item.representedObject as? TransformCommand,
+              owner.transformConfig.transform(withID: command.choice) != nil else { return }
+        owner.panelVM?.pasteWithTransform(rowID: command.rowID, transform: command.choice)
     }
 
     @objc private func performCommand(_ item: NSMenuItem) {
@@ -217,7 +238,7 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         let id = item.identifier?.rawValue
         switch id {
         case "about", "help-about": owner.showAbout()
-        case "updates", "help-updates": owner.showWhatsNew()
+        case "updates": owner.showWhatsNew()
         case "settings", "window-settings": owner.openSettings()
         case "hide": NSApp.hide(nil)
         case "quit": NSApp.terminate(nil)
@@ -229,7 +250,7 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
             else { owner.panelVM?.relinkProxy(rowID: row.id) }
         case "details": if let row = selected { owner.panelVM?.showDetails(rowID: row.id) }
         case "edit": if let row = selected { owner.panelVM?.editItem(rowID: row.id) }
-        case "setup", "help-setup": owner.openSetup()
+        case "setup": owner.openSetup()
         case "cleanup": owner.openHistoryCleanup()
         case "export": if let row = selected { owner.panelVM?.requestSaveToFile(row.id) }
         case "save": editor.save()
@@ -262,20 +283,39 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         case "options":
             if owner.panel?.isVisible == true, owner.panelVM?.isLocked == false {
                 NotificationCenter.default.post(name: .copyNestShowViewOptions, object: owner.panel)
-            } else { owner.openSettings(to: .view) }
+            } else { owner.openSettings(to: .viewOptions) }
         case "reset-size": owner.restoreLayout()
-        case "help": owner.showQuickHelp()
-        case "keyboard": owner.openSettings(to: .keyboard)
-        case "security": owner.openSettings(to: .security)
-        case "credits": owner.showAcknowledgements(focus: nil)
+        case "source": NSWorkspace.shared.open(AboutLinks.sourceRepo)
+        case let id? where id.hasPrefix("page-"):
+            if let page = HelpPage(rawValue: String(id.dropFirst(5))) { owner.showHelp(page) }
+        case let id? where id.hasPrefix("support-"):
+            if let form = SupportForm(rawValue: String(id.dropFirst(8))) { owner.showSupport(form) }
         default: break
         }
     }
 }
 
 extension AppDelegate {
+    private var canPreviewHistoryTransforms: Bool {
+        !presentationBlocked && !session.isLocked && !recording.isMasked(settings) &&
+            !previewController.isEditing && panelVM?.isAuthenticating != true &&
+            activeSheet == nil && modalDepth == 0 && panel?.attachedSheet == nil
+    }
+
+    func previewHistoryTransforms() {
+        guard canPreviewHistoryTransforms else { return }
+        showRegularHistory()
+        guard let panel, panel.isVisible, panel.attachedSheet == nil, let vm = panelVM else { return }
+        vm.canPresentTransformMenu = { [weak self, weak panel] in
+            guard let self, let panel, self.panel === panel, panel.isVisible else { return false }
+            return self.canPreviewHistoryTransforms
+        }
+        vm.requestTransformMenu(using: previewController)
+    }
+
     func showRegularHistory() {
         guard previewController.requestClose() else { return }
+        panelVM?.cancelOpenDestination()
         pasteCoordinator?.rememberActiveApp()
         presentedHistory = true
         NSApp.setActivationPolicy(.regular)
@@ -290,6 +330,7 @@ extension AppDelegate {
 
     func showQuickStrip() {
         guard previewController.requestClose() else { return }
+        panelVM?.cancelOpenDestination()
         pasteCoordinator?.rememberActiveApp()
         endRegularHistory()
         if let vm = panelVM, panel?.isVisible == true {
@@ -313,24 +354,6 @@ extension AppDelegate {
             guard let self, let panel, panel.isVisible, panelVM?.isLocked == false else { return }
             NotificationCenter.default.post(name: .copyNestFocusSearch, object: panel)
         }
-    }
-
-    func showQuickHelp() {
-        let alert = NSAlert()
-        alert.messageText = "CopyFrost Help"
-        alert.informativeText = """
-        Open History and type to search. Press \(settings.shortcuts[.peek].label) in list view to peek at one item.
-
-        \(settings.shortcuts[.numbered].label) pastes a numbered clip. Drag the whole row to reorder.
-
-        Proxies keep a reference to the original. Click Proxy in the preview to show the file in Finder.
-
-        Use Security for manual masking and recording options. Other apps control their own windows.
-        """
-        alert.addButton(withTitle: "Done")
-        alert.addButton(withTitle: "Keyboard Shortcuts…")
-        CopyFrostAppearance.prepare(alert.window)
-        if alert.runModal() == .alertSecondButtonReturn { openSettings(to: .keyboard) }
     }
 }
 #endif

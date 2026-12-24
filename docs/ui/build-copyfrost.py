@@ -153,13 +153,151 @@ def interface(shell, body):
     body = once(body, "if(choices[id])actions.push(ib(s,action,r.id,title,'tiny '+cls,disabled(off)))",
                 """if(choices[id])actions.push(ib(s,action,r.id,title,'tiny '+cls,disabled(off)+
      (action==='pin-row'?attrs('aria-pressed',!!r.pinned):'')))""")
-    # The earlier desktop sample has the pinned Slack note open. Preserve the interactive photo example.
+    # Match the configured media types. Older profiles can still choose only images or only video.
+    body = once(body, """function mediaSummary(c){
+ const labels=[c.images?'Images and videos':'',c.audio?'Audio':'',c.watch?'Watched folders':''].filter(Boolean);""",
+                """function clipboardKinds(c){
+ const kinds=[c.images?'Images':'',(c.videos??c.images)?'video':'',c.audio?'audio':''].filter(Boolean);
+ const result=kinds.length>1?kinds.slice(0,-1).join(', ')+' and '+kinds.at(-1):kinds[0]||'';
+ return result?result[0].toUpperCase()+result.slice(1):''
+}
+function mediaSummary(c){
+ const labels=[clipboardKinds(c),c.watch?'Watched folders':''].filter(Boolean);""")
+    body = once(body, "included=[c.images||c.videos?'Images and videos':'',c.audio?'Audio':'',c.watch?'Watched folders':'']",
+                "included=[clipboardKinds(c),c.watch?'Watched folders':'']")
+    body = once(body, "const labels=[clipboardKinds(c),c.watch?'Watched folders':''].filter(Boolean);", """const labels=[clipboardKinds(c),watchedSources(c)].filter(Boolean);
+ if(c.watch&&!canCaptureMedia(c))return watchedSources(c);""")
+    body = once(body, "function mediaPreferencePanel(){", """
+function watchedSources(c){
+ if(!c.watch)return '';
+ if(!c.folders?.length)return 'Watched folders (no folders selected)';
+ return c.watchVideo===false?'Watched folders (images only)':'Watched folders'
+}
+function canCaptureMedia(c){return !!(clipboardKinds(c)||c.watch&&c.folders?.length)}
+function mediaPreferencePanel(){""")
+    body = once(body, "setting('Capture media','media',c.media&&!!(c.images||c.audio||c.watch),'capture-media','The menu switch turns your chosen sources on or off together. Your choices below are kept.')",
+                """row('Capture media',toggle('Capture media','media',c.media&&canCaptureMedia(c),'capture-media',!canCaptureMedia(c)),
+  canCaptureMedia(c)?'The menu switch turns your chosen sources on or off together. Your choices below are kept.':
+   c.watch?'The menu switch opens Capture settings until you add a folder or choose a clipboard source.':'Choose a media source below to use this switch.')""")
+    body = once(body, "c.media&&!!(c.images||c.audio||c.watch)", "c.media&&canCaptureMedia(c)")
+    body = once(body, "if(!c.images&&!c.audio&&!c.watch){showPart('capture','media');", "if(!canCaptureMedia(c)){showPart('capture','media');")
+    body = once(body, "included=[clipboardKinds(c),c.watch?'Watched folders':'']", "included=[clipboardKinds(c),watchedSources(c)]")
+    body = once(body, "c.mediaEnabled!==false&&!!included", "c.mediaEnabled!==false&&canCaptureMedia(c)")
+    body = once(body, "c.images=c.videos=p.images;c.audio=p.audio;c.auto=p.delivery==='paste';",
+                "c.images=c.videos=p.images;c.audio=p.audio;c.auto=p.delivery==='paste';c.watch=!!p.watch;c.watchVideo=p.watchVideo??c.watch;c.folders=clone(p.folders||[]);")
+    body = once(body, "p.watch=!!c.watch;p.ocr=!!c.ocr;", "p.watch=!!c.watch;p.watchVideo=!!c.watchVideo;p.folders=clone(c.folders||[]);p.ocr=!!c.ocr;")
+    # Keep Return on the selected row. The displayed key is a hint, with no click or focus behavior.
+    body = once(body, "btn(kbd(c.bindings?.paste||'↩')+deliveryLabel(c),'paste',selected.id,'strip-use','Use selected item')",
+                """'<span class="strip-use">'+kbd(c.bindings?.paste||'↩')+deliveryLabel(c)+'</span>'""")
+    body = once(body, "command('return','Paste on click','strip-click'",
+                "command('return',deliveryLabel(c)+' on click','strip-click'")
+    # Use the shipping test host's photo and file names on the current comparison routes.
+    # The archived PNG and illustration examples stay available on the earlier pages.
+    body = once(body, "const rows=source.items.map(matchedItem);", """const examples=source.items;
+ if(['proxy-tracking','proxy-deleted','proxy-missing','proxy-filter'].includes(id)){
+  for(const entry of examples.filter(item=>item.ref)){
+   const missing=entry.id==='ref-file'?(id==='proxy-tracking'?'bin':id==='proxy-missing'?'unavailable':''):
+    entry.id==='ref-image'&&id==='proxy-deleted'?'deleted':'';
+   if(missing)entry.missing=missing;else delete entry.missing
+  }
+ }
+ const rows=examples.map(matchedItem);""")
+    body = once(body, "    if(row.image)return [['Dimensions'",
+                "    if(row.image===1&&row.formats==='JPEG')return [['Dimensions','960 × 540 px'],['Color space','RGB']];\n    if(row.image)return [['Dimensions'")
+    body = once(body, " if(raw.lifetime)r.lifeSetting={label:raw.lifetime};", """ if(raw.id==='photo' || raw.id==='ref-image'){
+  Object.assign(r,{art:0,name:'Evening sail.jpg',ext:'jpg',dimensions:'960 × 540 px',
+   formats:raw.ref?'File reference':'JPEG',size:raw.missing?'':'89 KB',
+   details:raw.missing?[]:[['Dimensions','960 × 540 px'],['Color space','RGB']]});
+  if(raw.ref)r.ref='~/Pictures/Evening sail.jpg'
+ }
+ if(raw.id==='ref-file'){
+  Object.assign(r,{name:'Studio brief.pdf',ext:'pdf',ref:'~/Documents/Studio brief.pdf',size:''})
+ }
+ if(raw.id==='link')r.size='29 B';
+ if(raw.id==='code')r.size='75 B';
+ if(raw.id==='quote')r.size='65 B';
+ if(raw.lifetime)r.lifeSetting={label:raw.lifetime};""")
+    body = once(body, "[isRef(r)?'Original size':'Size',r.size],['Captured',",
+                "[isRef(r)?'Original size':'Size',r.name==='Evening sail.jpg'&&r.size==='89 KB'?'89 KB (89,489 B)':r.size],['Captured',")
+    body = once(body, "function imageArt(variant) {",
+                """function imageArt(variant) {
+    if(variant===1&&state?.pairedNotices)return `<img class="cr-art" width="960" height="540" src="${sourceFor('sample-photo')}" alt="Evening sail">`;""")
+    body = once(body, "seedAlerts(s);s.scene=id==='alerts-menu'?'menu':'history';",
+                """seedAlerts(s);s.scene=id==='alerts-menu'?'menu':'history';
+        if(id==='alerts-history'||id==='alerts-menu'){
+          s.alerts=s.alerts.filter(event=>['folder-access','image-limit'].includes(event.key));
+          s.pairedNotices=true;
+          const photo=s.items.find(row=>row.id==='photo');
+          if(photo)Object.assign(photo,{file:'Evening sail.jpg',formats:'JPEG',bytes:'89 KB'});
+          s.alerts[0].level='Error';
+          s.alerts[1].times=1;
+          s.alerts[1].body='An image exceeded the 10 MB limit.'
+        }""")
+    body = once(body, """const label=[errors?errors+(errors===1?' error':' errors'):'',warnings?warnings+(warnings===1?' warning':' warnings'):''].filter(Boolean).join(' · ');""",
+                """const label=state.pairedNotices?
+      [errors?errors+(errors===1?' needs attention':' need attention'):'',warnings?warnings+(warnings===1?' advisory':' advisories'):''].filter(Boolean).join(' · '):
+      [errors?errors+(errors===1?' error':' errors'):'',warnings?warnings+(warnings===1?' warning':' warnings'):''].filter(Boolean).join(' · ');""")
+    body = once(body, """<span class="cr-alert-icon">${icon('warn')}</span>""",
+                """<span class="cr-alert-icon">${icon(state.pairedNotices?items[0].glyph:'warn')}</span>""")
+    body = once(body, "root.dataset.embed=port?'prefs':'screen';",
+                """root.dataset.embed=port?'prefs':'screen';
+  root.toggleAttribute('data-notice-list',name==='alerts-history'&&!!S.alertCount);""")
+    body = once(body, "if(name==='alerts-history'&&S.alertCount)example.alerts=",
+                "if(name==='alerts-history'&&S.alertCount)example.settings.pane=false;\n    if(name==='alerts-history'&&S.alertCount)example.alerts=")
+    shell = once(shell, "#swift-review .cr-list .cr-filters {flex-wrap:wrap;row-gap:5px}",
+                 """#swift-review .cr-list .cr-filters {flex-wrap:wrap;row-gap:5px}
+#swift-review[data-notice-list] .cr-list .cr-filters{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}""")
+    # Pair Quick strip with the same fourth item, position and caption as the native sample.
     body = once(body, "  const c=prefs(),strip=id==='strip-peek',automatic=id==='peek-click-copy';",
-                """  const desktopNote=id==='strip-peek'&&new URLSearchParams(location.search).get('example')==='desktop';
-  if(desktopNote)matchedScene('strip');
+                """  if(id==='strip-peek'){
+   matchedScene('strip');
+   const caption='Evening sail over the bay.';
+   Object.assign(getRow('photo'),{name:'Evening sail.jpg',ext:'jpg',source:'Screenshot',size:'89 KB',
+     formats:'JPEG + Text',dimensions:'960 × 540 px',caption,text:caption,mixed:true})
+  }
   const c=prefs(),strip=id==='strip-peek',automatic=id==='peek-click-copy';""")
-    body = once(body, "resetSelection(strip?'photo':automatic?'json':'reply')",
-                """resetSelection(strip?(desktopNote?'note':'photo'):automatic?'json':'reply')""")
+    # Use the actual delivery verb for visible and spoken actions. Saved choices keep their keys.
+    body = once(body, "<span>Paste on click</span>${grow}${toggle('Paste on click','pasteOnClick'",
+                "<span>${deliveryLabel(c)} on click</span>${grow}${toggle(deliveryLabel(c)+' on click','pasteOnClick'")
+    body = once(body, "[['button','Paste button'],['click','Paste on click']]",
+                "[['button',key==='pasteOnClick'||!c.rowButtons.menu.paste?'Select on click':deliveryLabel(c)+' button'],['click',deliveryLabel(c)+' on click']]")
+    body = once(body, "'Choose Paste button or Paste on click separately for History and the menu.'",
+                "cfg().auto&&cfg().access?'Choose whether a click selects or pastes in History and Quick strip. Set the menu action separately.':'Choose whether a click selects or copies in History and Quick strip. Set the menu action separately.'")
+    # Keep one explicit, unmodified copy route when normal delivery uses a source rule.
+    body = once(body, "!restricted&&delivery==='Paste'&&command('copy','Copy without pasting','copy-item',r.id,'',missing)",
+                "!restricted&&command('copy',delivery==='Paste'?'Copy without pasting':'Copy original','copy-item',r.id,'',missing)")
+    body = once(body, "(!copy?mi('copy','Copy without pasting','copy',row.id):'')+rule",
+                "mi('copy',copy?'Copy original':'Copy without pasting','copy',row.id)+rule")
+    body = once(body, "const matrix=viewButtons.map(([id,n,s])=>",
+                "const matrix=displayButtons(c).map(([id,n,s])=>")
+    body = once(body, "const buttons=viewButtons.map(([id,title,s])=>",
+                "const buttons=displayButtons(c).map(([id,title,s])=>")
+    body = once(body, "function rowSettings(c){", """function displayButtons(c){
+ return viewButtons.map(row=>row[0]==='paste'?[row[0],deliveryLabel(c),row[2]]:row)
+}
+function rowSettings(c){""")
+    body = once(body, "'Paste on click follows your delivery choice. Arrow keys select without pasting. Masked items allow safe actions only.'",
+                "deliveryLabel(c)+' on click follows your delivery choice. Arrow keys only select items. Masked items allow safe actions only.'")
+    body = once(body, "setting('Paste on click','pasteOnClick',c.pasteOnClick",
+                "setting(deliveryLabel(c)+' on click','pasteOnClick',c.pasteOnClick")
+    body = once(body, "row('Paste on click',toggle('Paste on click','pasteOnClick'",
+                "row(deliveryLabel(c)+' on click',toggle(deliveryLabel(c)+' on click','pasteOnClick'")
+    body = once(body, "masked?'Paste unavailable while masked':deliveryLabel(c)",
+                "masked?deliveryLabel(c)+' unavailable while masked':deliveryLabel(c)")
+    body = once(body, "action,v,'command','',disabled(off))", "action,v,'command','',disabled(off)+(action==='copy-item'?attrs('title','Copy the original without applying source app rules or pasting.'):''))")
+    body = once(body, "'key-hint numbered-help','Numbered paste shortcuts'", "'key-hint numbered-help',automaticDelivery(c)?'Numbered paste shortcuts':'Numbered copy shortcuts'")
+    body = once(body, "const keyTitle=id=>keyDefinitions.find(([k])=>k===id)?.[1]||'Shortcut';",
+                """const keyTitle=id=>{
+    const label=keyDefinitions.find(([k])=>k===id)?.[1]||'Shortcut';
+    return cfg().auto?label:label.replace(/^Paste /,'Copy ')
+  };""")
+    body = once(body, "function keyRow([id,label]){", "function keyRow([id]){const label=keyTitle(id);")
+    body = once(body, "group('Numbered paste',keyDefinitions.slice", "group(cfg().auto?'Numbered paste':'Numbered copy',keyDefinitions.slice")
+    body = once(body, "In Quick strip, bare 1–9 also paste. Plain digits", "In Quick strip, bare 1–9 also '+(cfg().auto?'paste':'copy')+'. Plain digits")
+    body = once(body, "if(title)node.hidden=!sections.includes(title.textContent.trim());",
+                "if(title)node.hidden=!sections.includes(title.textContent.trim().replace(/^Numbered copy$/,'Numbered paste'));")
+    # Keep known metadata below recovery. A missing original has no location to reveal.
+    body = once(body, "r.proxy&&!hidden?btn(icon('folder')+'Proxy'", "r.proxy&&!hidden&&!unavailable(r)?btn(icon('folder')+'Proxy'")
     # These are demo events in a local page. No commands are sent outside it.
     body = once(body, "notice((copy?'Copy':'Paste')+(plain?", "cfSignal(copy?'copy':'paste');notice((copy?'Copy':'Paste')+(plain?")
     body = once(body, "case 'copy-item':notice(", "case 'copy-item':cfSignal('copy');notice(")
@@ -238,6 +376,14 @@ def interface(shell, body):
  ['Setup and Settings','Change the symbol in Layout. Finish applies the draft. Any later choice in Settings wins when you resume.','cf-setup-paws'],
  ['Motion','Compare all eleven activities at menu size and enlarged. The small example returns to rest. Lock and Pause stay visible while active.','cf-motion-clipboard'],
  ['Full History',""")
+    # Keep the original Pinned heading, explanation and action above the tabs.
+    # The Recipes pane already offers creation inside its own form.
+    body = once(body, """const extra=key==='settings'?btn('About CopyFrost','route','about','btn small'):key==='transforms'?primary('New transform…','new-custom','transforms'):'';""",
+                """const extra=key==='settings'?btn('About CopyFrost','route','about','btn small'):'';
+ const create=key==='transforms'&&part!=='recipes'
+   ?`<div class="line cf-transform-command">${grow}${btn(icon('plus')+' New transform…','new-custom','transforms','btn primary small')}</div>`:'';""")
+    body = once(body, "return pageShell(key,titleTab(key),extra)+extraRows+inheritedControls(tab)+bottom",
+                "return pageShell(key,titleTab(key),extra)+create+extraRows+inheritedControls(tab)+bottom")
     assert "<b>C</b>opy" not in body and "Paper Nest" not in body
     return shell, body
 
@@ -297,6 +443,10 @@ def compose(capture=False):
     head, body = interface(head, body)
     original_media = json.loads(data)
     media = {"sample-photo": original_media["sample-photo"]}
+    photo = UI.parents[1] / "UITestHost/Samples/EveningSail.jpg"
+    expected_photo = "data:image/jpeg;base64," + base64.b64encode(photo.read_bytes()).decode("ascii")
+    if media["sample-photo"] != expected_photo or len(photo.read_bytes()) != 89_489:
+        raise ValueError("Check the verified evening photo and its details in both galleries.")
     for mode in ("light", "dark"):
         name = "IceFold" + mode.title()
         catalog = UI.parents[1] / "Sources/CopyNestApp/Resources/Assets.xcassets"

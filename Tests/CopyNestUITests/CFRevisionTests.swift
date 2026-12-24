@@ -24,19 +24,19 @@ final class CFRevisionTests: XCTestCase {
         let reset = try source("CopyNestApp/AppDelegate+Preferences")
         XCTAssertTrue(owner.contains("settings.menuIconPreset != previous.menuIconPreset"))
         XCTAssertTrue(owner.contains("SetupView.updateMenuIconPreset"))
-        XCTAssertTrue(owner.contains("retained: &setupDraft"))
+        XCTAssertTrue(owner.contains("retained: &setupVisit.draft"))
         XCTAssertTrue(reset.contains("apply(settings: defaults, resetting: true)"))
         XCTAssertTrue(owner.contains("animationsEnabled: settings.captureAnimationEnabled"))
     }
 
     func testLaterSettingsChoiceReturningToInitialFoxSurvivesResumeAndReset() throws {
         let catalog = GuideFixture.catalog
-        var live = catalog.snapshot(.default, captureEnabled: false)
+        var live = catalog.snapshot(.default)
         live.settings.setupState = .pending
         var draft = SetupDraft(snapshot: live, catalog: catalog, firstRun: true)
         draft.visit(.layout)
         draft.value.settings.menuIconPreset = .clipboard
-        draft.value.settings.wrapFilters = true
+        draft.value.settings.allowMultipleFilterMatches = false
         var saved = draft.skipped()
         live.settings.setupState = .skipped
         XCTAssertEqual(saved?.resumed(over: live).value.settings.menuIconPreset, .clipboard)
@@ -44,11 +44,10 @@ final class CFRevisionTests: XCTestCase {
             live.settings.menuIconPreset = choice
             SetupView.updateMenuIconPreset(choice, retained: &saved, window: nil)
             let resumed = try XCTUnwrap(saved).resumed(over: live)
-            XCTAssertTrue(resumed.value.settings.wrapFilters)
+            XCTAssertFalse(resumed.value.settings.allowMultipleFilterMatches)
             XCTAssertEqual(resumed.value.settings.menuIconPreset, choice)
             let applied = resumed.finished(over: live, catalog: catalog)
             XCTAssertEqual(applied.appliedSettings.menuIconPreset, choice)
-            XCTAssertFalse(applied.captureEnabled)
         }
 
         // Reset All must supersede a pending choice even when the persisted preset is already Fox.
@@ -59,7 +58,7 @@ final class CFRevisionTests: XCTestCase {
 
     func testOpenGuideAndReviewUseTheSameProjectionAsCommit() throws {
         let catalog = GuideFixture.catalog
-        var live = catalog.snapshot(.default, captureEnabled: false)
+        var live = catalog.snapshot(.default)
         var saved: SetupDraft?
         let window = SetupView.makeWindow(catalog: catalog, snapshot: { live },
                                           onFinish: { _ in XCTFail("No commit requested"); return false },
@@ -87,7 +86,7 @@ final class CFRevisionTests: XCTestCase {
 
     func testLiveIconAppearanceAndAnimationSettingsRefreshAnOpenLayoutWithoutReplacingDraftEdits() throws {
         let catalog = GuideFixture.catalog
-        var live = catalog.snapshot(.default, captureEnabled: true)
+        var live = catalog.snapshot(.default)
         live.settings.iconAppearance = .light
         live.settings.captureAnimationEnabled = true
         let window = SetupView.makeWindow(catalog: catalog, snapshot: { live },
@@ -114,7 +113,12 @@ final class CFRevisionTests: XCTestCase {
             XCTAssertEqual(current.layout, .strip)
             XCTAssertEqual(live.settings.menuIconPreset, .fox)
             XCTAssertEqual(session.draft.step, .layout)
+            XCTAssertEqual(session.appearance, live.settings.appAppearance, "Only Finish applies the drafted appearance")
         }
+        live.settings.appAppearance = .light
+        SetupView.refreshFromSettings(in: window)
+        XCTAssertEqual(session.appearance, .light)
+        XCTAssertEqual(session.draft.value.settings.appAppearance, .dark)
     }
 
     func testSystemPreviewsHaveASystemSourceAndRetainedWindowsRefresh() throws {
@@ -127,7 +131,10 @@ final class CFRevisionTests: XCTestCase {
         XCTAssertFalse(lifecycle.contains("NSApp.appearance = switch"))
         XCTAssertTrue(lifecycle.contains("NSApp.effectiveAppearance"))
         XCTAssertTrue(illustration.contains("systemScheme"))
-        XCTAssertTrue(update.contains("SetupIllustration(snapshot: draft.preview"))
+        XCTAssertTrue(try source("CopyNestUI/Setup/SetupPreview").contains("CopyFrostAppearance.shared.systemScheme"))
+        XCTAssertTrue(update.contains("var shown = draft.preview"))
+        XCTAssertTrue(update.contains("CopyFrostAppearance.shared.systemScheme"))
+        XCTAssertTrue(try source("CopyNestUI/Setup/SampleHistory").contains("CopyFrostAppearance.shared.systemScheme"))
     }
 
     func testSystemPreviewsFollowTheDesktopInEitherFixedWindowAndRespectIconOverrides() throws {
@@ -218,14 +225,16 @@ final class CFRevisionTests: XCTestCase {
 
     func testReviewAndEnlargedIllustrationsUseTheSameSnapshotAsTheSummary() throws {
         let view = try source("CopyNestUI/Setup/SetupView")
-        XCTAssertTrue(view.contains("ScrollView { illustration.padding("))
-        XCTAssertTrue(view.contains("SetupIllustration(snapshot: session.displayedSnapshot"))
+        XCTAssertTrue(view.contains("SetupPreviewFrame(title: previewTitle, enlarge: { enlarged = true }) { sample }"))
+        XCTAssertTrue(view.contains("SetupEnlargedPreview(close: { enlarged = false }) { sample }"))
+        XCTAssertTrue(view.contains("SampleHistory(snapshot: session.displayedSnapshot"))
+        XCTAssertTrue(view.contains("SetupSampleWindow(snapshot: session.displayedSnapshot"))
         XCTAssertTrue(view.contains("let value = session.displayedSnapshot"))
     }
 
     func testReviewReconcilesLiveCaptureAndRecordingSettingsInBothExamples() throws {
         let catalog = GuideFixture.catalog
-        var live = catalog.snapshot(.default, captureEnabled: false)
+        var live = catalog.snapshot(.default)
         let window = SetupView.makeWindow(catalog: catalog, snapshot: { live },
                                           onFinish: { _ in XCTFail("No save requested"); return false },
                                           onSkip: { _ in XCTFail("Existing setup") })
@@ -234,13 +243,13 @@ final class CFRevisionTests: XCTestCase {
         session.draft.visit(.layout)
         session.draft.value.settings.menuIconPreset = .paws
         session.draft.visit(.review)
-        XCTAssertFalse(session.displayedSnapshot.captureEnabled)
-        live.captureEnabled = true
+        let images = live.settings.captureClipboardImages
+        live.settings.captureClipboardImages = !images
         live.settings.recordingMode = .manualMask
         live.settings.maskRecords = true
         SetupView.refreshFromSettings(in: window)
         let display = session.displayedSnapshot
-        XCTAssertTrue(display.captureEnabled)
+        XCTAssertEqual(display.settings.captureClipboardImages, !images)
         XCTAssertEqual(display.settings.recordingMode, .manualMask)
         XCTAssertTrue(display.settings.maskRecords)
         XCTAssertEqual(display.settings.menuIconPreset, .paws)
@@ -251,12 +260,13 @@ final class CFRevisionTests: XCTestCase {
     func testBothLockPresentationsExcludeRecordsButOnlyExplicitLockReportsPausedCapture() {
         let locked = MenuBarPopoverModel(isLocked: true)
         XCTAssertEqual(locked.status, "Locked")
-        XCTAssertEqual(locked.lockExplanation, "Capture is paused.")
+        XCTAssertEqual(locked.lockExplanation, "Nothing is saved while locked.")
         XCTAssertEqual(MenuBarPopoverContent.lockControlSpec(for: locked).title, "Unlock")
 
         let policy = MenuBarPopoverModel(isLocked: true, itemCount: 9, menuOnlyLock: true)
         XCTAssertEqual(policy.status, "Menu previews locked")
         XCTAssertFalse(policy.lockExplanation.contains("paused"))
+        XCTAssertFalse(policy.lockExplanation.contains("Nothing is saved"))
         XCTAssertEqual(MenuBarPopoverContent.recentBlockState(for: policy), .locked)
         XCTAssertEqual(MenuBarPopoverContent.lockControlSpec(for: policy).action, .openHistory)
         XCTAssertEqual(MenuBarPopoverContent.lockControlSpec(for: policy).title, "Open History")

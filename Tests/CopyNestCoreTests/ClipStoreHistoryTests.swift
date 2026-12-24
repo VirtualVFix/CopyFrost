@@ -155,6 +155,17 @@ final class ClipStoreHistoryTests: ClipStoreTestCase {
         XCTAssertEqual(after.map(\.id), [pin, survivor])
     }
 
+    func testCapacityCountsSplitPinnedAndUnpinned() async throws {
+        let empty = try await store.capacityCounts()
+        XCTAssertEqual(empty, .init(unpinned: 0, pinned: 0))
+        _ = try await insertTextItem("alpha", capturedAt: base, pinned: true)
+        _ = try await insertTextItem("beta", primaryType: .credential, capturedAt: base)
+        _ = try await insertTextItem("gamma", capturedAt: base, expiresAt: base.addingTimeInterval(-1))
+        let counts = try await store.capacityCounts()
+        // Capacity counts every stored row, so an expired one that is not purged yet counts too.
+        XCTAssertEqual(counts, .init(unpinned: 2, pinned: 1))
+    }
+
     func testUnpinAtCapacityRequiresTheSameVictimAndRevision() async throws {
         let pin = try await insertTextItem("alpha", primaryType: .credential, capturedAt: base, pinned: true)
         let current = try await insertTextItem("beta", capturedAt: base.addingTimeInterval(1))

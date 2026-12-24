@@ -23,9 +23,19 @@ public struct ActivityFilterEditor: View {
         self.onCancel = onCancel
     }
 
+    /// Verbatim, because Markdown would take the backslashes away.
+    static var patternHint: Text {
+        Text(verbatim: #"Patterns match the whole field. * matches any number of characters and ? matches one. "#
+            + #"Use \* or \? for a literal sign."#)
+    }
+
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
+            #if COPYFROST_NEW_FILTER
             Text(editing ? "Edit filter" : "New filter").font(.headline)
+            #else
+            Text("Edit filter").font(.headline)
+            #endif
             HStack(spacing: 10) {
                 TextField("Name", text: $draft.rule.name)
                     .accessibilityIdentifier("filter.editor.name")
@@ -36,7 +46,7 @@ public struct ActivityFilterEditor: View {
                 }
                 .fixedSize()
                 .accessibilityIdentifier("filter.editor.example")
-                #if DEBUG
+                #if DEBUG && COPYFROST_CODE_TOOLS
                 ModeSegments(title: "Filter method", first: "Rules", second: "Code", firstWidth: 52,
                              secondSelected: $draft.code)
                     .accessibilityIdentifier("filter.editor.method")
@@ -47,7 +57,7 @@ public struct ActivityFilterEditor: View {
             }
             ScrollView {
                 VStack(alignment: .leading, spacing: 12) {
-                    #if DEBUG
+                    #if DEBUG && COPYFROST_CODE_TOOLS
                     if draft.code {
                         TextEditor(text: $draft.source)
                             .font(.system(.body, design: .monospaced))
@@ -62,7 +72,7 @@ public struct ActivityFilterEditor: View {
                     #endif
                     sample
                     DisclosureGroup("Limits & errors", isExpanded: $showLimits) {
-                        #if DEBUG
+                        #if DEBUG && COPYFROST_CODE_TOOLS
                         if draft.code {
                             Text("Use one expression or the two-line example format. The limit is 16 comparisons, 4 KiB and 100 lines of source, and 64 KiB of sample text. Use nonempty double-quoted strings. Each comparison accepts one strip() and one lower().")
                                 .fixedSize(horizontal: false, vertical: true)
@@ -92,7 +102,7 @@ public struct ActivityFilterEditor: View {
     }
 
     private var testingCode: Bool {
-        #if DEBUG
+        #if DEBUG && COPYFROST_CODE_TOOLS
         draft.code
         #else
         false
@@ -105,7 +115,7 @@ public struct ActivityFilterEditor: View {
             .fixedSize(horizontal: false, vertical: true)
     }
 
-    #if DEBUG
+    #if DEBUG && COPYFROST_CODE_TOOLS
     private var predicateHelp: some View {
         VStack(alignment: .leading, spacing: 5) {
             Text("Test the sample text only. Code and samples are never saved. Switch to Rules to save a filter.")
@@ -148,7 +158,7 @@ public struct ActivityFilterEditor: View {
                     if draft.rule.conditions.indices.contains(index) { draft.rule.conditions.remove(at: index) }
                 }
             }
-            Text("Patterns match the whole field. * matches any number of characters and ? matches one. Use \\* or \\? for a literal sign.")
+            Self.patternHint
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
         }
     }
@@ -157,7 +167,7 @@ public struct ActivityFilterEditor: View {
         GroupBox {
             VStack(alignment: .leading, spacing: 8) {
                 Text("Test sample").fontWeight(.semibold)
-                #if DEBUG
+                #if DEBUG && COPYFROST_CODE_TOOLS
                 if !draft.code { sampleFields }
                 #else
                 sampleFields

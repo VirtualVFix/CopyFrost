@@ -354,6 +354,10 @@ switch needs it) but not reachable through `fullPreview` today: the detail pane'
 accepted residual (fix-21 E3), not a regression; a dedicated detail-pane treatment is UI polish
 for a later plan. Row affordances stay as they were: paste already no-ops (nil `PasteRequest`),
 delete and pin keep working (they're metadata operations that never touch ciphertext).
+Clean Up History shows an unreadable record's date and pin only and counts it as "Unreadable item".
+
+An open proxy or Finder reference row takes its app name and the original's size from `recent()` only
+after the sealed reference opens. Protected, legacy and preview-less queries get neither.
 
 ### Accepted residuals
 

@@ -1,41 +1,30 @@
 ---
 name: copynest-plan-loop
 description: >-
-  Orchestrate CopyNest design and implementation the way the owner's notes
-  "Plan loop" prescribes. IMPORTANT vocabulary: the word "design" ALWAYS means a
-  rendered HTML mockup under docs/ui/, never a markdown plan file. Three modes.
-  (A) DESIGN (HTML only): "create design", "design X", "mock up X", "show me
-  variants", "build a gallery" → build HTML variants as a new section in
-  docs/ui/gallery.html, render them, and STOP for approval. Do NOT write plan
-  files or edit the markdown design docs in this mode. (B) DESIGN + PLANS: "create
-  design AND feature plans", "design X and plan it", "write the plans for the
-  approved design" → the HTML design (A) → approval → promote to ux-design.html,
-  then write light docs/plan/*.md files + update docs. A pure backend feature with
-  NO new UI (the user explicitly says "write a plan" with no design word) is the
-  only case that skips the HTML and goes straight to plan files. (C) IMPLEMENT:
-  "implement the plans", "run the plan loop", "build feature-07 / ui-12", "execute
-  the selected plans" → pick which plans, ask whether to drive the live UI, then
-  loop each through detail→test-first build
-  (TDD)→coverage→simplify→docs→review→fix→summarize→commit, each step on its
-  routed model (see Model routing). Never answer a
-  "design" request with markdown plans. Reach for this skill even when the user
-  just names a plan id and says "do it". The orchestrator dispatches subagents and
-  never writes the code itself.
+  Orchestrate CopyNest design and implementation as plan files. The word "design"
+  always means a rendered HTML example in the design studio under docs/ui/, never
+  a markdown plan. Three modes. (A) Design: "create design", "design X", "mock up
+  X", "show me variants" - build examples in the studio and stop for approval.
+  (B) Design + plans: "design X and plan it", "write the plans for the approved
+  design" - approved design, then light docs/plan/*.md files and doc updates; a
+  backend feature with no new UI goes straight to plan files. (C) Implement:
+  "implement the plans", "run the plan loop", "build feature-07 / ui-12" - pick
+  plans, ask about live UI, then per plan: detail, TDD, coverage, simplify, docs,
+  review, fix, summarize, commit, each step on its routed model. Use it also when
+  the user just names a plan id and says "do it". The orchestrator dispatches
+  agents and never writes the code itself.
 ---
 
 # CopyNest plan loop
 
-> For the current Swift delivery, use [the manager and curator process](../../../docs/engineering/copynest-delivery.md)
-> and [guest checks](../../../docs/engineering/copynest-tart.md). The design-only modes below remain available
-> when explicitly requested. The older serial implementation loop and model assignments are historical.
-> Keep product execution and UI interaction in a headless CopyNest guest. Use prior task authority
-> and ask only for a necessary decision through the interactive UI.
+> Package deliveries follow [the manager and curator process](../../../docs/engineering/copynest-delivery.md);
+> this loop covers design requests and `docs/plan` work. Builds, tests and UI run only in the guest through
+> `scripts/guest_check.py` ([runbook](../../../docs/engineering/copynest-tart.md)). Ask the owner with AskUserQuestion.
 
 You are the **orchestrator**. You don't write feature code yourself. You break
 work into plans, dispatch subagents on explicit models, review what they produce,
-and move one plan at a time. This skill encodes the the owner's notes
-"Plan loop (Fable planning and review, Sonnet coding and docs, Opus tests)"
-approach as a repeatable workflow with three modes.
+and move one plan at a time. This skill encodes the "Plan loop" in
+the owner's notes as a repeatable workflow with three modes.
 
 The reason this skill exists: CopyNest is a secure clipboard manager, so plans,
 design docs, and the ledger have to stay in lockstep with the security spec, and
@@ -47,18 +36,16 @@ skips the review pass. Security is the spec (`CLAUDE.md` §6).
 Match the user's words to one mode. If it's genuinely ambiguous, ask which they
 want before starting. Don't blend modes in one run.
 
-> **The word "design" means HTML.** When the user says "create design", "design
-> this", "mock it up", or "show me variants", they want a **rendered HTML mockup**
-> under `docs/ui/`, NOT a markdown plan. Produce HTML and stop for approval
-> (Mode A). Only write `docs/plan/*.md` files when the user explicitly says
-> "plan(s)" or "design **and** plans" (Mode B). Never answer a "design" request
-> with plan files — that is the exact mistake this rule exists to prevent.
+> **The word "design" means HTML.** A design request gets a rendered example in
+> the design studio, not a markdown plan. Produce it and stop for approval (Mode A).
+> Write `docs/plan/*.md` files only when the user says "plan(s)" or "design **and**
+> plans" (Mode B).
 
 | Mode | User says | Produces |
 |---|---|---|
-| **A — Design (HTML only)** | "create design", "design X", "mock up X", "show me variants", "build a gallery" | A new variant section in `docs/ui/gallery.html`, rendered → **STOP for approval**. No standalone file, no plans, no markdown design-doc edits. |
-| **B — Design + plans** | "create design **and** feature plans", "design X and plan it", "write the plans for the approved design" | the HTML design (Mode A, unless already approved) → approval → promote to `ux-design.html` + light `docs/plan/*.md` files + doc updates |
-| **C — Implement** | "implement the plans", "run the plan loop", "build feature-07 / ui-12", "execute the selected plans" | code, tests, review, commit, updated ledger — one plan at a time |
+| **A - Design** | "create design", "design X", "mock up X", "show me variants" | Examples in `docs/ui/studio.html`, then **STOP for approval**. No plans. |
+| **B - Design + plans** | "design X and plan it", "write the plans for the approved design" | Approved design, spec records, light `docs/plan/*.md` files, doc updates |
+| **C - Implement** | "implement the plans", "run the plan loop", "build feature-07 / ui-12" | Code, tests, review, commit, updated ledger, one plan at a time |
 
 Mode C is the loop; A and B feed it. Default to **stopping after each mode** (after
 the HTML in A, after the plans in B) so the user reviews before the next step. A
@@ -70,30 +57,35 @@ explicitly says "write a plan" with no design word, go straight to the plan file
 
 **Read the context before doing anything.** Don't plan or build blind.
 - `CLAUDE.md` — security spec, macOS version matrix, build/test/git rules. Follow it.
-- `docs/design.md` (architecture, security, storage, sync, entitlements),
-  `docs/ui-design.md` (UI spec), `docs/ui/ux-design.html` (rendered mockups),
-  `docs/ui/ui-tech-spec.md`, `docs/feature-implementation.md` (feature/status sheet).
+- `docs/ui/studio.html`, `docs/specs/*.json` and `docs/ui/studio/updates.md`: the
+  design authority; the newest decision wins.
+- `docs/design.md`, `docs/ui-design.md`, `docs/ui/ui-tech-spec.md`,
+  `docs/feature-implementation.md` (architecture and earlier intent).
 - `docs/plan/README.md` — build order + per-plan dependencies (both tracks).
 - `docs/plan/PROGRESS.md` — the execution ledger and the **authority** on status.
 
-**Model routing (per step).** Spawn each subagent on the model its step calls
-for (Agent tool `model:`); the orchestrator itself stays on the session model:
-- **Fable** (`model: "fable"`): plan detailing (Mode C step 2) and review
-  (step 7). Also Mode A/B design-exploration and planning subagents.
-- **Sonnet** (`model: "sonnet"`): the green/refactor half of the TDD loop
-  (step 3), the `/simplify` pass (step 5), docs (step 6), and triage-fix
-  subagents (step 8).
-- **Opus** (`model: "opus"`): the failing-test (red) half of the TDD loop
-  (step 3) and coverage / final test writing (step 4).
+**Model routing (per step).** Roles, models and efforts are in the
+[delivery table](../../../docs/engineering/copynest-delivery.md#roles-and-models).
+The orchestrator stays on the session model.
+
+| Step | Agent | Model |
+|---|---|---|
+| Design examples (A, B) | copynest-spec-author | opus |
+| Plan detailing (C2) | copynest-curator | opus |
+| Red tests and coverage (C3, C4) | copynest-tests | sonnet |
+| Green and refactor, fixes (C3, C8) | copynest-implementer | sonnet |
+| Simplify and docs (C5, C6) | general-purpose | sonnet |
+| Review (C7) | copynest-reviewer and copynest-privacy | opus |
+
+The reviewers have no shell: give them the diff and the changed-file list.
 
 **Subagent skills.** Tell each subagent to invoke the matching skill and follow it:
-- test-first implementation → `copynest-tdd` (red → green → refactor)
-- test craft + coverage expansion → `copynest-writing-tests`
-- docs (per-component, cross-linked, diagrams) → `copynest-docs`
-- review → `copynest-review-changes` (it wraps the superpowers review + the
-  CopyNest security pass; don't invoke superpowers separately)
-- live UI (Mode C, only if the user opts in — see the gate) → `copynest-ui-automation`
-- non-trivial design exploration → the planning subagent may use `superpowers:brainstorming`
+- test-first implementation: `copynest-tdd` (red, green, refactor)
+- test craft and coverage: `copynest-writing-tests`
+- docs: `copynest-docs`
+- review: `copynest-review-changes`
+- live UI (Mode C, only if the user opts in): `copynest-ui-automation`
+- UI records: `copynest-ui-spec`; UI text changes: `copynest-localize`
 
 **Test-first is non-negotiable.** Implementation is test-driven (`copynest-tdd`): a
 behavior gets a failing test before its code, and security-safety tests (store /
@@ -103,9 +95,11 @@ hides a leak, so the red step (seeing the test fail) is the point, not overhead.
 
 **Discipline.** One plan at a time (concurrent plans collide). Respect
 dependencies from `README.md` — confirm a plan's deps are done before starting it.
-Use a scoped branch from the Swift `main` line (`CLAUDE.md` §8). Verify before
-claiming done: `swift build` and `swift test` must pass, and you must see the
-green output, not assume it. Keep `PROGRESS.md` current.
+Work on a `claude/<package>` branch in `~/projects/CopyNest-worktrees/<package>`;
+accepted work merges into `claude/copyfrost-delivery` (`CLAUDE.md` section 8), never into
+`main` or a Rust branch without the owner. Verify before
+claiming done with `scripts/guest_check.py` (`unit` per plan, `full` per batch) and
+read the result. Where this skill says `swift test`, run it that way. Keep `PROGRESS.md` current.
 
 **Finish one plan completely, commit included, before starting the next.** The
 per-plan flow ends at the commit (step 11), and the commit is what makes a plan
@@ -122,35 +116,19 @@ onto the next plan on an uncommitted tree.
 
 ---
 
-## Mode A — Design (HTML only)
+## Mode A - Design (HTML only)
 
-The user wants to **see** a design. Build it in HTML, in the existing visual
-language, and stop. Do NOT write plans, do NOT edit the markdown design docs, do
-NOT touch the ledger. The only output is HTML the user can open and judge. Don't
-invent a new visual language; extend the one in `ux-design.html`.
+The user wants to **see** a design. Do not write plans, edit the markdown design
+docs or touch the ledger.
 
-1. **Explore variants — IN `docs/ui/gallery.html`.** Build a few distinct variants
-   of the addition and add them as a **new `<section class="page" id="...">` inside
-   `docs/ui/gallery.html`**, reusing the patterns, tokens, and spacing already in
-   that file and `docs/ui/assets/styles.css`. Do NOT create a separate standalone
-   `.html` file for the variants — the gallery is the one variant-comparison surface
-   and the only place they belong. Match the existing section shape: a
-   `stage-head`, then `block` sections whose varying parts use the
-   `.variants` / `.variant-bar[data-group="..."]` / `.variant-pane` switcher
-   (the inlined `app.js` drives it from the `data-variant` / `data-pick` attrs),
-   plus a home-grid `card-link` so the section is reachable. Scope any new
-   page-local CSS to your section id (e.g. `#yourid .foo {}`) and append it as its
-   own `<style>` block so it can't clobber other surfaces. **`gallery.html` is
-   hand-maintained:** `build-single.py` is stale (it reads a missing `index.html`
-   and its `PAGES` list no longer matches the file), and `build-design.py` only
-   writes `ux-design.html`, so edit `gallery.html` directly and do not run a
-   builder over it. Drive sync rewrites files, and Playwright blocks `file://`,
-   so to confirm it renders serve the folder (`python3 -m http.server` in
-   `docs/ui/`) and open `gallery.html#yourid` before handing it over.
-2. **STOP for approval.** Show the user the variants and wait. This is a hard gate
-   and the end of Mode A. Do not promote to `ux-design.html`, edit other docs, or
-   write plans. Use `AskUserQuestion` if a clean pick helps. If the user then asks
-   for plans, continue into Mode B; otherwise you're done.
+1. **Build variants in the studio.** Follow `copynest-ui-spec` and the inputs listed
+   in `docs/engineering/spec-maintenance.md`, extend the existing visual language,
+   mark them as proposed, add a route to `docs/ui/studio/updates.md`, then rebuild
+   with `python3 docs/ui/studio/build.py` and run `python3 scripts/check_specs.py`.
+   The older galleries are builder inputs or history: start no new design work in
+   them.
+2. **STOP for approval.** Show the variants and wait. Use `AskUserQuestion` if a
+   pick helps.
 
 ---
 
@@ -162,13 +140,10 @@ approved, then promote it and write the plans.
 
 1. **Design + approval.** If there's no approved design yet, run Mode A (variants
    → STOP for approval) first. Don't write plans against an unapproved look.
-2. **Promote the chosen design.** Fold the approved variant(s) into the
-   consolidated `docs/ui/ux-design.html` (generated by `docs/ui/build-design.py`;
-   `build.py` inlines the shared `assets/` CSS/JS). Edit the source the builder
-   reads, then re-run it, rather than hand-patching generated HTML.
+2. **Record the decision.** Keep the approved variant as the current example,
+   note it in `docs/ui/studio/updates.md` and update the records in `docs/specs`.
 3. **Update the docs.** Reflect the approved design in `docs/ui-design.md`,
-   `docs/design.md`, and `docs/ui/ui-tech-spec.md` if affected. Keep them
-   consistent with the surrounding docs.
+   `docs/design.md`, and `docs/ui/ui-tech-spec.md` if affected.
 4. **Write the plans.** Add **light** plan files under `docs/plan/` for the UI work
    and every feature it needs (see "Plan file format"). Slot each into
    `docs/plan/README.md` with its track and dependencies, add a row to the
@@ -225,7 +200,7 @@ Record the choice so you don't re-ask every plan in the same run.
 For each selected plan, in dependency order:
 
 1. **Select and record.** Mark it `in progress` in `PROGRESS.md`.
-2. **Detail the plan.** Spawn a planning subagent on Fable (`ultrathink`) to expand
+2. **Detail the plan.** Spawn a planning subagent on Opus (`ultrathink`) to expand
    the light plan into a concrete `docs/plan/<plan>-detailed.md` (matching the
    existing detailed-plan files). It reads the design docs and follows `CLAUDE.md`.
    Skip this only when the light plan is already concrete enough to build from
@@ -233,12 +208,12 @@ For each selected plan, in dependency order:
    ledger rather than writing a detail file for its own sake.
 3. **Implement, test-first.** Two subagents share the `copynest-tdd` loop against
    the detailed plan, one behavior (or small batch) at a time: a test author on
-   Opus writes the next failing test (red; security-relevant behavior
+   Sonnet writes the next failing test (red; security-relevant behavior
    secret-safety-test-first, the test must be seen to fail), then an implementer
    on Sonnet writes the minimal code to pass and refactors with the suite green.
    No production code for a behavior before its failing test exists. Repeat
    red → green → refactor until the plan's behaviors are built.
-4. **Expand coverage.** Spawn an Opus subagent that uses `copynest-writing-tests` to
+4. **Expand coverage.** Spawn a Sonnet subagent that uses `copynest-writing-tests` to
    fix/tighten the step-3 spec tests and add the cases TDD didn't (every branch,
    edge/error paths, the full security matrix). Run `swift test`, confirm green.
 5. **Simplify.** Run `/simplify` on Sonnet over the diff (quality only, not bug
@@ -253,10 +228,11 @@ For each selected plan, in dependency order:
    the docs too, and the doc pass often surfaces a stale invariant worth fixing in
    code. (The ledger/plan-status bookkeeping is still step 10; this is the prose +
    diagrams.)
-7. **Review.** Spawn a Fable subagent that uses `copynest-review-changes` on the
-   diff. Findings come back ranked by severity, security first.
+7. **Review.** Spawn the two Opus reviewers on the
+   diff; you run the `copynest-review-changes` checklist with them. Findings come back ranked by severity, security first.
 8. **Triage and fix.** Decide which findings are valid; tell a fix subagent on Sonnet
-   what to address and what to reject, with reasons. Re-review if the fixes are large.
+   what to address and what to reject, with reasons. A plan or batch gets one review
+   pass; a second pass only on a HOLD.
 9. **UI verification.** Per Gate 2: either `copynest-ui-automation` (opted in) or
    tests-only + manual handoff (opted out).
 10. **Summarize.** Mark the plan done in **all three** places, or the records drift
@@ -272,7 +248,7 @@ For each selected plan, in dependency order:
     docs/ledger changes), only after the user's go-ahead (the project rule is: don't
     commit without explicit approval; a standing per-run go-ahead counts, honoring
     any plans the user excluded). Write a scoped message explaining the *why*;
-    security-sensitive changes get their own focused commit (`CLAUDE.md` §8). Don't
+    security-sensitive changes get their own focused commit (`CLAUDE.md` section 8). Don't
     open a PR unless asked. If you have no go-ahead yet, STOP here and ask for it;
     do not advance to the next plan on an uncommitted tree. Committing each plan as
     you finish it is also what keeps per-plan commits possible: defer them and the

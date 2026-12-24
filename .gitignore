@@ -43,5 +43,16 @@ build/
 # Claude
 .claude/skills/*-workspace
 
-# hook, AST-only, no LLM). ~10MB regenerated per commit, so we don't version them;
+# Local verification reports
 reports/
+
+# Generated review pages and capture bundles, up to 95 MB each. docs/ui/build-copyfrost.py joins
+# them from capture indexes. The guest captures themselves can't be rebuilt from this repo alone.
+docs/ui/activities*.html
+docs/ui/compare*.html
+docs/ui/gallery-20*.html
+docs/ui/design-frames/
+docs/ui/native-frames/
+
+__pycache__/
+*.pyc

@@ -167,7 +167,8 @@ final class CFMenuBarTests: XCTestCase {
                     clock.now = 0
                     let index = clock.delays.count
                     if action == .capture { menu.pulseCapture() } else { menu.pulseAction(action) }
-                    let duration: TimeInterval = action == .capture || action == .copy ? 0.35 : 0.52
+                    let usual: TimeInterval = action == .capture || action == .copy ? 0.35 : 0.52
+                    let duration = preset == .fox && action == .capture ? 0.56 : usual
                     XCTAssertEqual(clock.delays.last, duration)
                     XCTAssertEqual(button.accessibilityLabel(), "CopyFrost, \(status)")
                     let state: MenuBarIconState = action == .capture ? .capturing : .idle
@@ -220,7 +221,7 @@ final class CFMenuBarTests: XCTestCase {
             feed(menu, notice: .advisory)
             try clock.finish(0)
             try assertIcon(button, state: .noticeAdvisory)
-            XCTAssertEqual(clock.delays, [0.35])
+            XCTAssertEqual(clock.delays, [0.56])
             feed(menu, update: true)
             try assertIcon(button, state: .updateAvailable)
         }
@@ -248,7 +249,7 @@ final class CFMenuBarTests: XCTestCase {
             try clock.finish(1)
             try assertIcon(button, state: .locked)
             XCTAssertEqual(button.accessibilityLabel(), "CopyFrost, History locked")
-            XCTAssertEqual(clock.delays, [0.52, 0.35])
+            XCTAssertEqual(clock.delays, [0.52, 0.56])
         }
     }
 

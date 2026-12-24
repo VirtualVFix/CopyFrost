@@ -53,7 +53,7 @@ final class CopyFrostTests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Menu previews locked"].exists)
         XCTAssertTrue(app.staticTexts["Open History to authenticate and view saved items."].exists)
         XCTAssertFalse(app.staticTexts["History is locked"].exists)
-        XCTAssertFalse(app.staticTexts["Capture is paused."].exists)
+        XCTAssertFalse(app.staticTexts["Nothing is saved while locked."].exists)
         XCTAssertFalse(app.descendants(matching: .any)["menu.row.1"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["menu.row.paste"].exists)
     }
@@ -67,6 +67,10 @@ final class CopyFrostTests: XCTestCase {
 
     func testGeneralOffersThreeMenuBarSymbols() throws {
         let app = try launch("settings-general", "light")
+        XCTAssertTrue(try control(app, "general.setup").exists)
+        app.assertSettingsPart("general.setup")
+        XCTAssertFalse(app.buttons["general.symbol.fox"].exists)
+        app.selectSettingsPart("general.startup")
         let preview = app.descendants(matching: .any)["general.animation.preview"]
         XCTAssertTrue(preview.waitForExistence(timeout: 6))
         checkSymbolButtons(in: app, scope: "general")
@@ -175,7 +179,7 @@ final class CopyFrostTests: XCTestCase {
         let buttons = root.buttons.matching(NSPredicate(format: "identifier BEGINSWITH %@", scope + ".symbol."))
         let choices = try presets.map { try control(root, "\(scope).symbol.\($0)") }
         XCTAssertEqual(buttons.count, presets.count)
-        XCTAssertTrue(root.staticTexts["Menu bar symbol"].waitForExistence(timeout: 4))
+        XCTAssertTrue(root.staticTexts["Menu bar icon set"].waitForExistence(timeout: 4))
         for (item, preset) in zip(choices, presets) {
             XCTAssertTrue(item.isEnabled && displayed(item).contains(preset.capitalized), preset)
         }
@@ -292,9 +296,9 @@ final class CopyFrostTests: XCTestCase {
     private func exerciseGeneral(_ theme: String) throws {
         let app = try launch("settings-capture", theme)
         let window = app.windows.firstMatch
-        let capture = try control(app, "capture.enabled")
-        XCTAssertTrue(try isOn(capture))
+        XCTAssertFalse(app.descendants(matching: .any)["capture.enabled"].exists)
         try control(app, "settings.section.general").click()
+        app.selectSettingsPart("general.startup")
         let animate = try control(app, "general.animate")
         let page = try control(app, "settings.page")
         try reveal([animate], in: page)
@@ -310,13 +314,15 @@ final class CopyFrostTests: XCTestCase {
         XCTAssertTrue(try isOn(animate))
         XCTAssertFalse(try isOn(text))
         try control(app, "settings.section.capture").click()
-        XCTAssertTrue(try isOn(control(app, "capture.enabled")))
+        XCTAssertTrue(try control(app, "capture.cleanup").exists)
         try control(app, "settings.section.general").click()
+        app.assertSettingsPart("general.startup")
         try checkSelection(checkPicker(app, scope: "general"), "clipboard")
     }
 
     func testChangingSymbolLeavesAnimationDisabled() throws {
         let app = try launch("settings-general", "light")
+        app.selectSettingsPart("general.startup")
         let page = try control(app, "settings.page")
         let animate = try control(app, "general.animate")
         try reveal([animate], in: page)
@@ -328,29 +334,29 @@ final class CopyFrostTests: XCTestCase {
         choices[1].click()
         try checkSelection(choices, "paws")
         XCTAssertFalse(try isOn(animate))
-        try control(app, "settings.section.capture").click()
-        XCTAssertTrue(try isOn(control(app, "capture.enabled")))
     }
 
     private func exerciseSetup(_ theme: String) throws {
         let app = try launch("history", theme, arguments: ["--paper-flow", "setup"])
         let guide = app.windows.matching(identifier: "fixture.guide.setup.first").firstMatch
         try control(guide, "setup.step.5").click()
-        XCTAssertFalse(try isOn(control(guide, "setup.capture.consent")))
+        XCTAssertFalse(guide.descendants(matching: .any)["setup.capture.consent"].exists)
+        XCTAssertTrue(guide.staticTexts["Automatic history"].waitForExistence(timeout: 5))
         try control(guide, "setup.back").click()
         XCTAssertTrue(guide.staticTexts["How should History look?"].waitForExistence(timeout: 5))
         try exercisePicker(app, window: guide, scope: "setup", theme: theme)
         try control(guide, "setup.continue").click()
-        XCTAssertFalse(try isOn(control(guide, "setup.capture.consent")))
+        XCTAssertTrue(guide.staticTexts["Automatic history"].waitForExistence(timeout: 5))
         try control(guide, "setup.back").click()
         try checkSelection(checkPicker(guide, scope: "setup"), "clipboard")
         try control(guide, "setup.step.7").click()
         let summary = try control(guide, "setup.review.symbol")
         XCTAssertTrue(displayed(summary).contains("Clipboard"))
         let appearance = system ? "System" : theme.capitalized
-        XCTAssertTrue(guide.staticTexts["Side preview · \(appearance)"].waitForExistence(timeout: 4))
+        XCTAssertTrue(displayed(try control(guide, "setup.review.layout")).contains("Side preview"))
+        XCTAssertTrue(displayed(try control(guide, "setup.review.appearance")).contains(appearance))
         try control(guide, "setup.skip").click()
-        XCTAssertTrue(try control(app, "fixture.guide.skipped.basic.off.side").exists)
+        XCTAssertTrue(try control(app, "fixture.guide.skipped.basic.side").exists)
         try control(app, "fixture.guide.resume").click()
         let resumed = try control(app, "fixture.guide.setup.resumed")
         try control(resumed, "setup.step.4").click()
@@ -358,7 +364,7 @@ final class CopyFrostTests: XCTestCase {
         try control(resumed, "setup.step.7").click()
         XCTAssertTrue(displayed(try control(resumed, "setup.review.symbol")).contains("Clipboard"))
         try control(resumed, "setup.continue").click()
-        XCTAssertTrue(try control(app, "fixture.guide.finished.basic.off.side").exists)
+        XCTAssertTrue(try control(app, "fixture.guide.finished.basic.side").exists)
     }
 
     func testCompactSymbolSearchLight() throws { try exerciseSearch("light") }
@@ -376,6 +382,7 @@ final class CopyFrostTests: XCTestCase {
         try waitUntil("The symbol result should be ready for Return") { result.isSelected && result.isHittable }
         try attach(app, window, anchor: result, theme: theme, slug: "symbol-search")
         app.typeKey(.return, modifierFlags: [])
+        app.assertSettingsPart("general.startup")
         let choices = try checkPicker(app, scope: "general")
         try waitUntil("Keyboard search must reveal all three choices without manual scrolling") {
             field.value as? String == "" && choices.allSatisfy { $0.isHittable && window.frame.contains($0.frame) }
@@ -389,6 +396,7 @@ final class CopyFrostTests: XCTestCase {
         XCTAssertTrue(result.waitForExistence(timeout: 4))
         app.typeKey(.escape, modifierFlags: [])
         XCTAssertTrue(result.waitForNonExistence(timeout: 4))
+        app.assertSettingsPart("general.startup")
         try checkSelection(choices, "paws")
     }
 
@@ -411,7 +419,7 @@ final class CopyFrostTests: XCTestCase {
         try checkSelection(choices, "paws")
         XCTAssertEqual(footer, next.frame)
         next.click()
-        XCTAssertFalse(try isOn(control(guide, "setup.capture.consent")))
+        XCTAssertTrue(guide.staticTexts["Automatic history"].waitForExistence(timeout: 5))
         try control(guide, "setup.back").click()
         try checkSelection(checkPicker(guide, scope: "setup"), "paws")
     }

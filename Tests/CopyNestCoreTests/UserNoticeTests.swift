@@ -12,7 +12,7 @@ final class UserNoticeTests: XCTestCase {
     // distinction the title/actions branch on (a store write offers no image-only remedy).
     func testCaptureFailedTitleDistinguishesStoreWriteFromUnreadable() {
         let storeWrite = UserNotice.captureFailed(reason: .storeWrite)
-        XCTAssertEqual(storeWrite.title, "Couldn't save to history")
+        XCTAssertEqual(storeWrite.title, "Couldn’t save to history")
         XCTAssertFalse(storeWrite.title.contains("Screenshot"),
                        "a store-write failure can be a text clip; it must not say Screenshot")
         XCTAssertFalse(storeWrite.isUnreadableImageFailure,

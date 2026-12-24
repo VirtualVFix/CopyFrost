@@ -54,11 +54,25 @@ public extension ShortcutPreferences {
     }
 }
 
-extension LocalCommand {
-    var title: String {
-        switch self {
-        case .paste: "Paste selected item"
-        case .plain: "Paste as text"
+public struct DeliveryWording {
+    private let autoPasteEnabled: Bool
+
+    public init(autoPasteEnabled: Bool) {
+        self.autoPasteEnabled = autoPasteEnabled
+    }
+
+    public var protectedConversionReason: String {
+        autoPasteEnabled
+            ? String(localized: "paste a protected conversion")
+            : String(localized: "copy a protected conversion")
+    }
+
+    func shortcutTitle(_ command: LocalCommand) -> String {
+        switch command {
+        case .paste:
+            autoPasteEnabled ? String(localized: "Paste selected item") : String(localized: "Copy selected item")
+        case .plain:
+            autoPasteEnabled ? String(localized: "Paste as text") : String(localized: "Copy as text")
         case .repeatTransform: "Repeat last transform"
         case .find: "Search history"
         case .pin: "Pin or unpin"
@@ -66,8 +80,10 @@ extension LocalCommand {
         case .reveal: "Reveal item"
         case .peek: "Peek in list view"
         case .remove: "Delete selected item"
-        case .numbered: "Paste items 1–9"
-        case .numberedPlain: "Paste items 1–9 as text"
+        case .numbered:
+            autoPasteEnabled ? String(localized: "Paste items 1–9") : String(localized: "Copy items 1–9")
+        case .numberedPlain:
+            autoPasteEnabled ? String(localized: "Paste items 1–9 as text") : String(localized: "Copy items 1–9 as text")
         }
     }
 }

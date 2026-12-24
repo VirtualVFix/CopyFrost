@@ -162,22 +162,115 @@ final class MediaPreviewTests: XCTestCase {
         XCTAssertThrowsError(try preview.source.verify())
     }
 
-    func testSyntheticPCMMetadataWithoutAnyPlayback() async throws {
+    func testShortStereoWaveKeepsBothChannelsInTheSameTimeBucket() async throws {
+        var samples = [Int16](repeating: 0, count: 80_000 * 2)
+        // Frame 833 belongs in bucket zero. Counting interleaved samples puts its right channel in bucket one.
+        samples[833 * 2] = 8_192
+        samples[833 * 2 + 1] = .min
+        samples[40_000 * 2] = -16_384
+        samples[samples.count - 1] = 4_096
+        let standard = wave(samples, channels: 2)
+        // A valid extra RIFF chunk requires the regular decoder.
+        var extended = standard
+        extended.insert(contentsOf: Array("JUNK".utf8) + [4, 0, 0, 0, 1, 2, 3, 4], at: 36)
+        var size = UInt32(extended.count - 8).littleEndian
+        withUnsafeBytes(of: &size) { extended.replaceSubrange(4..<8, with: $0) }
+        var expected = [Float](repeating: 0, count: 96)
+        expected[0] = 1
+        expected[48] = 0.5
+        expected[95] = 0.125
+        for (layout, data) in [("standard", standard), ("extra chunk", extended)] {
+            let media = HistoryMedia.inline(uti: "com.microsoft.waveform-audio", data: data)
+            let preview = try await MediaPreviewSupport.prepare(
+                media, type: .music, pixels: MediaPreviewSupport.maxDimension
+            )
+            defer { preview.close() }
+            XCTAssertEqual(preview.metadata.channels, 2, layout)
+            XCTAssertEqual(try XCTUnwrap(preview.audioPeaks), expected, layout)
+        }
+    }
+
+    func testQuietEightSecondWaveHasRealPeaksOnlyAtPreviewSize() async throws {
+        let samples = (0..<64_000).map { index -> Int16 in
+            let amplitude: Int16 = index < 32_000 ? 200 : 400
+            return index % 4 == 1 ? amplitude : (index % 4 == 3 ? -amplitude : 0)
+        }
+        let media = HistoryMedia.inline(uti: "com.microsoft.waveform-audio", data: wave(samples))
+        let details = try await MediaPreviewSupport.prepare(media, type: .music, pixels: nil)
+        defer { details.close() }
+        XCTAssertEqual(details.metadata.duration, 8)
+        XCTAssertNil(details.audioPeaks)
+        let preview = try await MediaPreviewSupport.prepare(media, type: .music, pixels: MediaPreviewSupport.maxDimension)
+        defer { preview.close() }
+        let expected = [Float](repeating: 0.5, count: 48) + [Float](repeating: 1, count: 48)
+        XCTAssertEqual(try XCTUnwrap(preview.audioPeaks), expected)
+    }
+
+    func testPCM16WaveRequiresExactHeaderAndConfirmedMetadata() {
+        let wav = wave([Int16](repeating: 0, count: 8_000))
+        var metadata = MediaMetadata(fileName: nil, byteCount: wav.count, format: "WAV")
+        metadata.channels = 1
+        metadata.sampleRate = 8_000
+        metadata.duration = 1
+        let header = wav.prefix(44)
+        XCTAssertEqual(MediaAsset.pcm16FrameCount(header, metadata: metadata), 8_000)
+        XCTAssertNil(MediaAsset.pcm16FrameCount(header.dropLast(), metadata: metadata))
+        var truncated = MediaMetadata(fileName: nil, byteCount: wav.count - 2, format: "WAV")
+        truncated.channels = 1
+        truncated.sampleRate = 8_000
+        truncated.duration = 1
+        XCTAssertNil(MediaAsset.pcm16FrameCount(header, metadata: truncated))
+
+        // Change each signature, format field and length independently.
+        for offset in [0, 4, 8, 12, 16, 20, 22, 24, 28, 32, 34, 36, 40] {
+            var invalid = header
+            invalid[offset] ^= 1
+            XCTAssertNil(MediaAsset.pcm16FrameCount(invalid, metadata: metadata), "Offset \(offset)")
+        }
+        for offset in [4, 16, 24, 28, 40] {
+            var oversized = header
+            oversized.replaceSubrange(offset..<(offset + 4), with: [UInt8](repeating: 255, count: 4))
+            XCTAssertNil(MediaAsset.pcm16FrameCount(oversized, metadata: metadata), "Offset \(offset)")
+        }
+        let partial = wave([Int16](repeating: 0, count: 8_001), channels: 2)
+        var stereo = MediaMetadata(fileName: nil, byteCount: partial.count, format: "WAV")
+        stereo.channels = 2
+        stereo.sampleRate = 8_000
+        stereo.duration = 0.5
+        XCTAssertNil(MediaAsset.pcm16FrameCount(partial.prefix(44), metadata: stereo))
+
+        metadata.channels = 2
+        XCTAssertNil(MediaAsset.pcm16FrameCount(header, metadata: metadata))
+        metadata.channels = 1
+        metadata.sampleRate = 16_000
+        XCTAssertNil(MediaAsset.pcm16FrameCount(header, metadata: metadata))
+        metadata.sampleRate = 8_000
+        metadata.duration = 0.99
+        XCTAssertNil(MediaAsset.pcm16FrameCount(header, metadata: metadata))
+    }
+
+    private func wave(_ samples: [Int16], channels: UInt32 = 1) -> Data {
         var wav = Data("RIFF".utf8)
         func append(_ value: UInt32) {
             var word = value.littleEndian
             withUnsafeBytes(of: &word) { wav.append(contentsOf: $0) }
         }
-        append(16_036)
+        let length = UInt32(samples.count * 2)
+        append(length + 36)
         wav.append(contentsOf: "WAVEfmt ".utf8)
         append(16)
-        append(0x0001_0001)
+        append((channels << 16) | 1)
         append(8000)
-        append(16_000)
-        append(0x0010_0002)
+        append(16_000 * channels)
+        append(0x0010_0000 | (2 * channels))
         wav.append(contentsOf: "data".utf8)
-        append(16_000)
-        wav.append(Data(count: 16_000))
+        append(length)
+        samples.withUnsafeBytes { wav.append(contentsOf: $0) }
+        return wav
+    }
+
+    func testSyntheticPCMMetadataWithoutAnyPlayback() async throws {
+        var wav = wave([Int16](repeating: 0, count: 8_000))
         let metadata = try await MediaPreviewSupport.metadata(
             for: .inline(uti: "com.microsoft.waveform-audio", data: wav), type: .music
         )

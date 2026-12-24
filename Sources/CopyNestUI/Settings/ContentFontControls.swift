@@ -35,17 +35,19 @@ struct ContentTypography: Equatable, Sendable {
         .system(size: originalSize + adjustment, design: monospaced ? .monospaced : design)
     }
 
-    // Raw text and drafts have always used the system's fixed-pitch face by default.
+    // Raw text has always used the system's fixed-pitch face by default.
     func sourceFont(isCode: Bool) -> Font {
         font(at: 12, monospaced: isCode || face == .system)
     }
 
+    /// A draft reads in the content font. Only code and data are fixed pitch.
     func editorFont(isCode: Bool) -> NSFont {
-        let size = 12 + adjustment
-        if isCode || face == .system || face == .monospaced {
+        let size = 13 + adjustment
+        if isCode || face == .monospaced {
             return .monospacedSystemFont(ofSize: size, weight: .regular)
         }
         let system = NSFont.systemFont(ofSize: size)
+        if face == .system { return system }
         guard let descriptor = system.fontDescriptor.withDesign(face == .rounded ? .rounded : .serif) else {
             return system
         }
@@ -61,7 +63,7 @@ struct ContentFontControls: View {
     @Binding var settings: AppSettings
 
     var body: some View {
-        SettingsGroup("Font and size", note: "Changes item text in History, the menu, Quick strip, previews and the editor. Code and data stay monospaced.") {
+        SettingsGroup("Font and size", note: "Applies to History, the menu, Quick strip, previews and the editor. Code and data stay monospaced.", compact: true) {
             SettingsRow("Font") {
                 Picker("Font", selection: $settings.contentFont) {
                     ForEach(ContentFont.allCases, id: \.self) { font in
@@ -69,7 +71,8 @@ struct ContentFontControls: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 125)
+                .frame(width: 150)
+                .accessibilityLabel("Font")
                 .accessibilityIdentifier("view.font")
             }
             SettingsRow("Size") {
@@ -79,7 +82,8 @@ struct ContentFontControls: View {
                     }
                 }
                 .labelsHidden()
-                .frame(width: 125)
+                .frame(width: 150)
+                .accessibilityLabel("Size")
                 .accessibilityIdentifier("view.font.size")
             }
             HStack(spacing: 12) {

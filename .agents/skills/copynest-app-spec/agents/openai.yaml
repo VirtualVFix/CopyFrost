@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyNest app specifications"
+  short_description: "Trace app behavior through Swift, storage and tests"
+  default_prompt: "Use $copynest-app-spec to reconcile the requested capability with its Swift behavior, invariants and test evidence."

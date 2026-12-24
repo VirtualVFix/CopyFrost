@@ -8,144 +8,54 @@ import SwiftUI
 import CopyNestCore
 import CopyNestUI
 
-@MainActor
-private final class HistoryCleanupWindow: NSWindow {
-    var presentation: Task<Void, Never>?
-    var protection: AnyCancellable?
-    var permission: @Sendable () -> Bool = { false }
-}
-
 extension AppDelegate {
-    // Recovery outlives the sheet. A newer full-store signal must supersede a pending probe.
+    // Recovery outlives the pane. A newer full-store signal must supersede a pending probe.
     private static let historyFullValidity = ContentLifetime()
 
-    private var canShowHistoryCleanup: Bool {
+    private var showsHistoryRecords: Bool {
         !session.isLocked && !presentationBlocked && !recording.isMasked(settings)
             && panelVM?.isLocked != true && panelVM?.isMaskedForRecording != true
-            && !previewController.isEditing && !previewController.isSaving && !savingFile && !changingLimit
-            && activeSheet == nil && modalDepth == 0
+    }
+
+    func makeCleanupController() -> HistoryCleanupController {
+        HistoryCleanupController(host: .init(
+            store: { [weak self] in self?.store },
+            permission: { [weak self] in
+                guard let self, self.showsHistoryRecords else { return nil }
+                return self.session.commitPermission()
+            },
+            settings: { [weak self] in self?.settings ?? .default },
+            gate: SystemAuthGate(),
+            allowsDeletion: { [weak self] in
+                guard let self else { return false }
+                return !self.previewController.isEditing && !self.previewController.isSaving && !self.savingFile
+                    && !self.applyingLimit && self.activeSheet == nil && self.modalDepth == 0
+            },
+            willDelete: { [weak self] in self?.cancelDelivery() },
+            willShow: { [weak self] in
+                guard let self else { return }
+                self.cancelDelivery()
+                self.menuActionTask?.cancel()
+                self.panelVM?.clearMenuReveal()
+                self.attemptStartRecordingDetector()
+            },
+            didClose: { [weak self] in self?.recordingDetectorDidClose() },
+            onCommitted: { [weak self] in self?.didCleanHistory($0) }
+        ))
     }
 
     func openHistoryCleanup() {
-        guard let store, canShowHistoryCleanup else {
-            closeHistoryCleanup()
-            return
-        }
-        if let window = cleanupWindow as? HistoryCleanupWindow, window.permission() {
-            showCleanupWindow(window)
-            return
-        }
-        closeHistoryCleanup()
-        cancelDelivery()
-        menuActionTask?.cancel()
-        panelVM?.clearMenuReveal()
-        let current = cleanupValidity.ticket()
-        let permitted = session.commitPermission()
-        let window = HistoryCleanupWindow(
-            contentRect: NSRect(x: 0, y: 0, width: 860, height: 610),
-            styleMask: [.titled, .closable, .resizable], backing: .buffered, defer: false
-        )
-        window.permission = { current() && permitted() }
-        window.title = "Clean Up History"
-        window.isReleasedWhenClosed = false
-        window.contentMinSize = NSSize(width: 790, height: 540)
-        let loading = NSHostingController(rootView: ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity))
-        loading.sizingOptions = []
-        window.contentViewController = loading
-        window.setContentSize(NSSize(width: 860, height: 610))
-        window.center()
-        cleanupWindow = window
-        cleanupObserver = NotificationCenter.default.addObserver(
-            forName: NSWindow.willCloseNotification, object: window, queue: .main
-        ) { [weak self] notification in
-            let closing = notification.object as? NSWindow
-            MainActor.assumeIsolated {
-                guard let self, let closing, self.cleanupWindow === closing else { return }
-                self.releaseCleanupWindow(closing)
-            }
-        }
-        observeCleanupProtection()
-        guard cleanupWindow === window else { return }
-        showCleanupWindow(window)
-        window.presentation = Task { @MainActor [weak self, weak window] in
-            guard let self, let window, self.cleanupWindow === window else { return }
-            defer { window.presentation = nil }
-            guard await self.authorizeCleanup(.open, in: window), self.cleanupWindow === window,
-                  window.permission(), self.canShowHistoryCleanup else {
-                if self.cleanupWindow === window { self.closeHistoryCleanup() }
-                return
-            }
-            let sheet = HistoryCleanupSheet(
-                store: store, ifCurrent: window.permission,
-                authorize: { [weak self, weak window] review in
-                    guard let self, let window else { return false }
-                    let action = HistoryCleanupAccess.delete(includesProtected: review.protectedCount > 0)
-                    guard await self.authorizeCleanup(action, in: window), self.cleanupWindow === window,
-                          window.permission(), self.canShowHistoryCleanup else { return false }
-                    self.cancelDelivery()
-                    return true
-                },
-                onCommitted: { [weak self] receipt in
-                    self?.didCleanHistory(receipt)
-                },
-                onCancel: { [weak self, weak window] in
-                    guard let self, let window, self.cleanupWindow === window else { return }
-                    self.closeHistoryCleanup()
-                }
-            )
-            let hosting = NSHostingController(rootView: sheet)
-            hosting.sizingOptions = [.minSize]
-            window.contentViewController = hosting
-        }
+        openSettings(to: .cleanup)
+        cleanup.unlock()
     }
 
-    /// Settings may show Cleanup before History has ever been opened.
+    /// Settings may show Clean Up History before the History window has ever been opened.
     func observeCleanupProtection() {
-        guard let window = cleanupWindow as? HistoryCleanupWindow, let panelVM else { return }
-        window.protection = panelVM.$isLocked.combineLatest(panelVM.$isMaskedForRecording)
-            .sink { [weak self, weak window] locked, masked in
-                guard let self, let window, self.cleanupWindow === window, locked || masked else { return }
-                self.closeHistoryCleanup()
+        guard let panelVM else { return }
+        cleanupProtection = panelVM.$isLocked.combineLatest(panelVM.$isMaskedForRecording)
+            .sink { [weak self] locked, masked in
+                if locked || masked { self?.cleanup.close() } else { self?.cleanup.protectionEnded() }
             }
-    }
-
-    private func showCleanupWindow(_ window: NSWindow) {
-        CopyFrostAppearance.prepare(window)
-        NSApp.setActivationPolicy(.regular)
-        NSApp.activate(ignoringOtherApps: true)
-        appMenus?.install()
-        window.makeKeyAndOrderFront(nil)
-        attemptStartRecordingDetector()
-    }
-
-    private func authorizeCleanup(_ action: HistoryCleanupAccess, in window: HistoryCleanupWindow) async -> Bool {
-        let policy = settings
-        return await action.authorize(settings: policy, gate: SystemAuthGate()) {
-            self.cleanupWindow === window && window.isVisible && window.permission()
-                && self.canShowHistoryCleanup && self.settings == policy
-        }
-    }
-
-    func closeHistoryCleanup() {
-        guard let window = cleanupWindow else { return }
-        releaseCleanupWindow(window)
-        window.close()
-    }
-
-    private func releaseCleanupWindow(_ window: NSWindow) {
-        cleanupValidity.invalidate()
-        cleanupWindow = nil
-        if let cleanupObserver {
-            NotificationCenter.default.removeObserver(cleanupObserver)
-            self.cleanupObserver = nil
-        }
-        if let cleanup = window as? HistoryCleanupWindow {
-            cleanup.presentation?.cancel()
-            cleanup.protection?.cancel()
-        }
-        window.contentViewController = nil
-        recordingDetectorDidClose()
-        restoreAccessoryUnlessOtherPolicyWindowVisible(closing: window)
     }
 
     private func didCleanHistory(_ receipt: HistoryCleanupReceipt) {
@@ -158,7 +68,7 @@ extension AppDelegate {
         if let menuSelection, removed.contains(menuSelection) { self.menuSelection = nil }
         panelVM?.clearMenuReveal()
         panelVM?.invalidateContent()
-        if let selection, !removed.contains(selection), panel?.isVisible == true, canShowHistoryCleanup {
+        if let selection, !removed.contains(selection), panel?.isVisible == true, showsHistoryRecords {
             panelVM?.select(selection)
         }
         applyMenuState(count: receipt.remainingCount, recent: [])

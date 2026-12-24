@@ -29,7 +29,7 @@ those columns are still NULL (see "The char_count + mask fragment backfill" belo
 
 - Sources/CopyNestCore/Storage/ClipStore.swift (`reclassifyAsCredential(id:style:now:)`)
 - Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift (`moveToSecure(rowID:)` + `onMoveToSecure` + the Secrets-filter follow)
-- Sources/CopyNestUI/Panel/HistoryRowView.swift (the `lock.shield` inline button, ui-17)
+- Sources/CopyNestUI/Panel/HistoryRowView.swift (the `checkmark.shield` inline button, ui-17)
 - Sources/CopyNestUI/Panel/RowMenuModel.swift (the `move-to-secure` entry, ui-17)
 - Sources/CopyNestApp/AppDelegate.swift (`moveToSecure(rowID:)` wiring)
 - Sources/CopyNestCore/Storage/SearchIndex.swift (`remove(ids:)`)
@@ -57,7 +57,7 @@ layer owns one concern.
 
 | Layer | Type / method | Owns |
 |---|---|---|
-| Surface (ui-17) | `HistoryRowView` `lock.shield` button, `RowMenuModel` "Move to Secure" entry (⌃click + `⌘.`) | the click; both call the one `viewModel.moveToSecure(rowID:)`. Both gate on `!isSecretShaped(row)`. Not feature-14. |
+| Surface (ui-17) | `HistoryRowView` `checkmark.shield` button, `RowMenuModel` "Move to Secure" entry (⌃click + `⌘.`) | the click; both call the one `viewModel.moveToSecure(rowID:)`. Both gate on `!isSecretShaped(row)`. Not feature-14. |
 | View model | `HistoryPanelViewModel.moveToSecure(rowID:)` | the guards (locked / already `.credential` / id gone), clears `revealedContent[rowID]` and any open detail (pane selection / peek), the ui-17 Secrets-filter follow, forwards through `onMoveToSecure`. No store, no crypto. |
 | App | `AppDelegate.moveToSecure(rowID:)` | the store call, the search-index drop, the one log line, the panel reload. No TTL policy here since fix-09 (it used to compute `now + categoryTTLs[.credential]`). |
 | Store | `ClipStore.reclassifyAsCredential(id:style:now:)` | the one atomic write (`primary_type`, plus a `char_count` + `mask_head`/`mask_tail` backfill since feature-17, `style` defaulting to `.hideAll` and passed by the caller as the live `settings.secretMaskStyle`) and the one-way guard. `expires_at` is untouched (fix-09). Returns `Bool`. |
@@ -70,7 +70,7 @@ CLAUDE.md §6 already made for `setExpiry` / `setPinned`.
 flowchart TD
     subgraph UI["CopyNestUI (the VM intent; ui-17 surfaces call it)"]
         direction TB
-        Surface["lock.shield button + RowMenu/⌘. entry (ui-17, non-secret rows)"]
+        Surface["checkmark.shield button + RowMenu/⌘. entry (ui-17, non-secret rows)"]
         Intent["HistoryPanelViewModel.moveToSecure(rowID:)"]
         Guards["guard: !locked · row exists · not .credential · clears revealedContent + open detail · Secrets-filter follow"]
         Surface --> Intent --> Guards
@@ -103,7 +103,7 @@ feature-14 shipped the engine and a single VM intent. ui-17 is the thin UI over 
 new store, crypto, or log path, only two ways to trigger the existing
 `moveToSecure(rowID:)`.
 
-- **Inline shield.** The active row's action cluster gets a `lock.shield` "Move to
+- **Inline shield.** The active row's action cluster gets a `checkmark.shield` "Move to
   Secure" button in its leading slot, so the cluster reads Secure · Paste · Pin · Delete
   (the leading slot's fixed ordering is fix-09, see below). Like the rest of the cluster
   it reads no content: a fixed symbol acting on the row id through a closure
@@ -315,7 +315,7 @@ category-TTL map at all.
 | `ClipStoreReclassifyTests` | the row masks everywhere after reclassify; the crypto columns and `content_hash` are byte-identical and the payload still decrypts; pastes concealed; an unpinned row keeps its original `expires_at` and a pinned row keeps its override (fix-09: neither is recomputed); one-way no-op on a credential / missing row; `captured_at` (and so the position) is kept; feature-17: a NULL `char_count` is backfilled (grapheme count) on a real reclassify, an already-set `char_count` is never overwritten, a no-op reclassify never backfills, and an image-only row (no plain-text payload to decrypt) leaves `char_count`/mask columns NULL without throwing; 2026-07-05 revision: a partial style backfills fragments AND `char_count` together from one shared decrypt (`testReclassifyWithPartialStyleBackfillsFragmentsAndCharCountTogether`), `.hideAll` leaves the mask columns NULL even when it backfills `char_count` (`testReclassifyWithHideAllLeavesMaskColumnsNull`), already-set mask columns are never overwritten (`testReclassifyDoesNotOverwriteExistingMaskColumns`), and a row with `char_count` already set can still backfill just the mask columns in one call (`testReclassifyBackfillsOnlyMaskColumnsWhenCharCountAlreadySet`) |
 | `ClipStoreMaskFragmentsTests` | v5 migration applies; insert → `recent()` round-trips `maskHead`/`maskTail`; `touchLastSeen` writes and NULLs the columns on a dedupe bump; `clearMaskFragments` purges every row; `deleteAll` destroys rows carrying fragments (the panic-wipe pin) |
 | `HistoryPanelViewModelTests` | the intent forwards the id; no-ops when locked / already credential / gone; clears `revealedContent`; the now-secret content is no longer searchable through a store-backed `SearchIndex`; a real escalation emits exactly one metadata-only `security` line while a no-op emits none; ui-17: the `⌘.`/context-menu route reaches the one intent; the Secrets-filter follow (from a category pill to Secrets; All and Secrets left alone; a no-op never moves the filter) |
-| `RowMenuModelTests` (ui-17) | a non-secret row offers a "Move to Secure" entry routing to `.moveToSecure`, glyphed `lock.shield`; an already-secret (credential or redacted) row hides it (the same `isSecretShaped` gate as the inline shield); the entry sits after Set TTL in the state section; it advertises no key hint |
+| `RowMenuModelTests` (ui-17) | a non-secret row offers a "Move to Secure" entry routing to `.moveToSecure`, glyphed `checkmark.shield`; an already-secret (credential or redacted) row hides it (the same `isSecretShaped` gate as the inline shield); the entry sits after Set TTL in the state section; it advertises no key hint |
 
 ---
 *Generated: 2026-06-28*

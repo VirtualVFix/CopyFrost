@@ -59,6 +59,8 @@ public struct TransformConfig: Codable, Hashable, Sendable {
     public var restoreTerminalOnCopy = false
     public var disabledBuiltins: Set<TransformID> = []
     public private(set) var recipes: [TransformRecipe] = []
+    /// The last known name of each rule's app, shown after the app is removed from this Mac.
+    public private(set) var ruleAppNames: [String: String] = [:]
 
     public init(userScripts: [UserScript] = [], rulesByBundleID: [String: TransformID] = [:]) {
         self.userScripts = userScripts
@@ -73,6 +75,8 @@ public struct TransformConfig: Codable, Hashable, Sendable {
         restoreTerminalOnCopy = try c.decodeIfPresent(Bool.self, forKey: .restoreTerminalOnCopy) ?? false
         disabledBuiltins = try c.decodeIfPresent(Set<TransformID>.self, forKey: .disabledBuiltins) ?? []
         recipes = try c.decodeIfPresent([TransformRecipe].self, forKey: .recipes) ?? []
+        // A damaged label must not cost anyone their rules.
+        ruleAppNames = (try? c.decodeIfPresent([String: String].self, forKey: .ruleAppNames)) ?? [:]
     }
 
     public static let empty = TransformConfig()
@@ -103,11 +107,23 @@ public struct TransformConfig: Codable, Hashable, Sendable {
     public mutating func removeRecipe(id: TransformID) {
         recipes.removeAll { $0.transformID == id }
         rulesByBundleID = rulesByBundleID.filter { $0.value != id }
+        ruleAppNames = ruleAppNames.filter { rulesByBundleID[$0.key] != nil }
+    }
+
+    public mutating func setRule(_ transform: TransformID, for bundleID: String, appName: String? = nil) {
+        rulesByBundleID[bundleID] = transform
+        if let appName { ruleAppNames[bundleID] = appName }
+    }
+
+    public mutating func removeRule(for bundleID: String) {
+        rulesByBundleID[bundleID] = nil
+        ruleAppNames[bundleID] = nil
     }
 
     public mutating func restoreDefaults() {
         for index in recipes.indices { recipes[index].enabled = false }
         rulesByBundleID = [:]
+        ruleAppNames = [:]
         disabledBuiltins = []
         options = .init()
         restoreTerminalOnCopy = false

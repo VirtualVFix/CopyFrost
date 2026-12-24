@@ -1,6 +1,7 @@
 # Copyright (C) 2026 CopyNest.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Validate the latest CopyFrost pages and optional synthetic guest receipts without opening windows."""
+import ast
 import base64
 import csv
 from collections import Counter
@@ -83,7 +84,7 @@ def links(ui, name, page):
 def notes(ui, design, app):
     root = ui.parent.parent
     files = ("README.md", "docs/ui-design.md", "docs/ui/frost/README.md", "docs/ui/copyfrost-notes.md",
-             "docs/ui/activity-design.md", "docs/ui/design-comparison.md", "docs/ui/design-refresh.md",
+             "docs/ui/activity-design.md", "docs/ui/copyfrost-corrections.md", "docs/ui/design-comparison.md", "docs/ui/design-refresh.md",
              "docs/ui/ui-tech-spec.md", "docs/ui/swift-review-notes.md", "docs/engineering/copynest-tests.md",
              "docs/engineering/copynest-tart.md", "docs/engineering/copyfrost-plan.md",
              "docs/engineering/copyfrost-verification.md", "docs/engineering/native-verification.md",
@@ -246,6 +247,37 @@ def design_checks(board, dimensions, cards, previous):
     require(len(board["sets"]["colors"]) == 24, "App color coverage changed")
 
 
+def scroll_extent(row, key):
+    """Check pixel measurements from the guest ScrollView, including content shorter than its viewport."""
+    require(isinstance(row, list) and len(row) == 7 and all(type(v) is int and v >= 0 for v in row),
+            "Invalid scroll metrics in " + key)
+    _, _, width, height, content, offset, maximum = row
+    distance = max(0, content - height)
+    require(min(width, height, content) > 0 and offset <= maximum and abs(distance - maximum) <= 2
+            and (distance > 0 or maximum == 0), "Impossible scroll position in " + key)
+    return height, content, offset, maximum
+
+
+def verify_scroll_coverage(parts, key):
+    require(parts, "Missing scroll measurements in " + key)
+    end = 0
+    last = 0
+    total = 0
+    for row in parts:
+        height, content, offset, _ = scroll_extent(row, key)
+        require(not total or abs(total - content) <= 2, "Changed scroll content in " + key)
+        require(last <= offset <= end + 1 and (end or offset == 0) and end <= offset + height,
+                "Scroll gap in " + key)
+        end, last, total = offset + height, offset, content
+    require(end >= total - 1, "Missing bottom of " + key)
+
+
+def verify_settings_viewport(row, key):
+    # At regular width, SettingsPage has 15 pt above the first group and 18 pt below the last.
+    height, content, offset, _ = scroll_extent(row, key)
+    require(offset <= 30 and content - height - offset <= 36, "Settings controls may be clipped in " + key)
+
+
 def native_checks(ui, data, design, dimensions, cards, previous):
     require(data["product"] == "CopyFrost" and data["schema"] == 3, "Wrong native generation")
     require(data["renderInput"] == design["renderInput"], "Different interaction models")
@@ -269,6 +301,7 @@ def native_checks(ui, data, design, dimensions, cards, previous):
     previous_paths = {row["id"] for row in previous["entries"]} | previous["aliases"].keys()
     require(previous_paths <= paths, "A prior desktop link disappeared")
     seen, captures, named = set(), set(), {}
+    panes = set()
     for key, item in entries.items():
         right, left = item["right"], item["left"]
         require(left and (len(right) == len(left) or not right and item["status"] == "unpaired"),
@@ -287,21 +320,37 @@ def native_checks(ui, data, design, dimensions, cards, previous):
             if not frames[design_key].get("matchedChoice"):
                 require(all(current[t + "Source"] == frames[design_key][t + "Source"] for t in TONES),
                         "Unverified design variant " + design_key)
+        if item.get("settingsPart"):
+            parts = item["settingsPart"]
+            require(len(parts) == len(right), "Incorrect Settings pane mapping for " + key)
+            for position, slug in enumerate(parts):
+                subject = right[position]
+                section = subject.removeprefix("native-settings-").split("-")[0]
+                panes.add((section, slug))
+                for theme in TONES:
+                    info = frames[subject]["evidence"][theme]
+                    require(info.get("requestedPart") == slug and info["size"] == [1816, 1288]
+                            and frames[left[position]]["points"][theme] == [908, 644],
+                            "Incorrect Settings window for " + subject + " · " + theme)
+                    verify_settings_viewport(info.get("scroll"), subject + " · " + theme)
         if item["status"] == "scroll":
             for theme in TONES:
                 parts = [frames[x]["evidence"][theme]["scroll"] for x in right]
-                end = 0
-                for _, _, _, height, content, offset, maximum in parts:
-                    require(abs(content - height - maximum) <= 2 and offset <= end + 1 and end <= offset + height,
-                            "Scroll gap in " + key)
-                    end = offset + height
-                require(end >= content - 1, "Missing bottom of " + key)
+                verify_scroll_coverage(parts, key + " · " + theme)
         for number, (route, part) in enumerate(item["comparisonLinks"]):
             group, slug = route.split("/")
             origin = next(e for e in design["sets"][group] if e["id"] == slug)
             columns = origin["left"] if group == "colors" else origin["right"]
             require(1 <= part <= len(columns) and columns[part - 1] == left[number],
                     "Incorrect reverse link for " + key)
+    expected_panes = {
+        "general": "setup startup delivery reset", "view": "layout rows content strip font",
+        "capture": "limits media proxies excluded", "security": "recording lock expiration history",
+        "transforms": "pinned recipes format rules builtins", "keyboard": "keys panel",
+        "permissions": "macos app protection",
+    }
+    require(panes == {(k, value) for k, group in expected_panes.items() for value in group.split()},
+            "Some Settings panes are missing")
     require(not approved and seen == frames.keys(), "Missing or unreachable source views")
     require(all(ref in entries and 1 <= pos <= len(entries[ref]["left"]) for ref, pos in data["aliases"].values()),
             "Broken desktop alias")
@@ -340,6 +389,77 @@ def native_checks(ui, data, design, dimensions, cards, previous):
                 named[name] = (frame[theme + "Source"], evidence)
     require(len(captures) == data["captures"], "Missing native originals")
     return named
+
+
+def desktop_rosters(ui):
+    """Read the fixed Xcode case lists without importing or executing a project script."""
+    script = read(ui.parent.parent / "scripts" / "native_ui_result.py")
+    fields = {}
+    for node in ast.parse(script).body:
+        if not isinstance(node, ast.Assign) or len(node.targets) != 1 or not isinstance(node.targets[0], ast.Name):
+            continue
+        key = node.targets[0].id
+        if key in {"DEFAULT", "PAPER_NEST", "COPY_FROST", "PANEL_AND_SETTINGS"}:
+            fields[key] = ast.literal_eval(node.value)
+        elif key == "EXTENDED":
+            value = node.value
+            require(isinstance(value, ast.BinOp) and isinstance(value.op, ast.Add) and
+                    isinstance(value.left, ast.Name) and value.left.id == "DEFAULT", "Unknown Xcode list format")
+            fields[key] = fields["DEFAULT"] + ast.literal_eval(value.right)
+    extended = ["HistoryPanelSmokeTests/" + name for name in fields["EXTENDED"]]
+    paper = list(fields["PAPER_NEST"] + fields["COPY_FROST"] + fields["PANEL_AND_SETTINGS"])
+    require(len(extended) == len(set(extended)) == 97 and len(paper) == len(set(paper)) == 129 and
+            set(extended).isdisjoint(paper), "Invalid Xcode roster")
+    return {"extended": set(extended), "paper": set(paper)}
+
+
+def verify_desktop_selections(report, record, family, manifest, host, executable):
+    """Each group must be one full, successful Xcode run with a disjoint list of methods."""
+    selections = record["selections"]
+    require(len(selections) > 1, "Missing desktop groups")
+    names = set()
+    routes = {}
+    accepted = set()
+
+    def receipt(identifier):
+        require(re.fullmatch(r"frost-[a-z0-9-]+", identifier) is not None, "Invalid selection name")
+        item = load(report / "rechecks" / ("xcresult-" + identifier + ".json"))
+        require(item["id"] == identifier and item["manifest"] == manifest and
+                item["family"] == family and item["system"] is (family == "system") and
+                item["bundle"] == "CopyNestNativeUITests" and
+                item["host"] == host and item["executable"] == executable,
+                "Unexpected desktop selection, bundle or fixture")
+        methods = item["cases"]
+        counts = item["summary"]
+        require(methods and set(methods.values()) <= {"Passed", "Failed", "Skipped"} and
+                all(re.fullmatch(r"\w+Tests/test\w+", name) for name in methods), "Invalid test identifiers")
+        require(counts["totalTestCount"] == len(methods) and
+                all(counts[key] == list(methods.values()).count(value) for key, value in
+                    (("passedTests", "Passed"), ("failedTests", "Failed"), ("skippedTests", "Skipped"))),
+                "Incorrect desktop selection totals")
+        require(all(re.fullmatch("[0-9a-f]{64}", item[field])
+                    for field in ("outputSHA", "testTreeSHA", "summarySHA")), "Missing Xcode checksums")
+        return item
+
+    for selection in selections:
+        identifier = selection["id"]
+        raw = receipt(identifier)
+        cases = raw["cases"]
+        require(raw == selection and identifier not in accepted and names.isdisjoint(cases) and
+                set(cases.values()) == {"Passed"} and raw["exit"] == 0 and raw["expectedFailures"] == 0,
+                "Overlapping or unsuccessful Xcode selection")
+        accepted.add(identifier)
+        names.update(cases)
+        routes.update({case: identifier for case in cases})
+    require(names == set(record["cases"]), "Incomplete desktop selections")
+    earlier = record["earlierAttempts"]
+    require(len(set(earlier)) == len(earlier) and not accepted.intersection(earlier),
+            "Inconsistent desktop retry ledger")
+    for identifier in earlier:
+        attempt = receipt(identifier)
+        require(attempt["exit"] and any(set(attempt["cases"]) == set(r["cases"]) for r in selections),
+                "A failed group needs a full repeat with the same tests")
+    return routes
 
 
 def evidence_checks(ui, report, data, design, subjects):
@@ -383,6 +503,8 @@ def evidence_checks(ui, report, data, design, subjects):
         require({"IceFoldDark", "IceFoldLight", "PaperFoxDark", "PaperFoxLight"} <=
                 {x["Name"] for x in bundle["art"]}, "Missing packaged art")
     passing = {}
+    routes = {}
+    rosters = desktop_rosters(ui)
     for family in ("extended", "paper", "system"):
         record = load(report / ("desktop-" + family + ".json"))
         cases = record["cases"]
@@ -390,27 +512,13 @@ def evidence_checks(ui, report, data, design, subjects):
         require(record["manifest"] == manifest and
                 0 < len(set(cases)) == len(cases) == result["totalTestCount"] == result["passedTests"] and
                 result["failedTests"] == result["skippedTests"] == 0, "Incorrect desktop selection " + family)
+        if family in rosters:
+            require(set(cases) == rosters[family], "Missing registered desktop cases in " + family)
+        else:
+            require(len(cases) == 45, "Incomplete System appearance run")
         if "selections" in record:
-            require(family == "system" and len(record["selections"]) > 1, "Unexpected test selection split")
-            by_name = {}
-            for selection in record["selections"]:
-                identifier = selection["id"]
-                require(re.fullmatch(r"frost-[a-z0-9-]+", identifier) is not None, "Invalid selection name")
-                raw = load(report / "rechecks" / ("xcresult-" + identifier + ".json"))
-                names = raw["cases"]
-                counts = raw["summary"]
-                require(raw == selection and raw["manifest"] == manifest and names and
-                        not by_name.keys() & names.keys() and set(names.values()) == {"Passed"} and
-                        counts["passedTests"] == counts["totalTestCount"] == len(names) and
-                        not counts["failedTests"] and not counts["skippedTests"], "Unverified System selection")
-                by_name.update(names)
-            require(set(by_name) == set(cases), "Incomplete System selections")
-            for identifier in record["earlierAttempts"]:
-                require(re.fullmatch(r"frost-[a-z0-9-]+", identifier) is not None, "Invalid earlier selection")
-                attempt = load(report / "rechecks" / ("xcresult-" + identifier + ".json"))
-                require(attempt["manifest"] == manifest and set(attempt["cases"]) == set(cases) and
-                        attempt["summary"]["failedTests"] == list(attempt["cases"].values()).count("Failed"),
-                        "Missing the initial System test result")
+            routes[family] = verify_desktop_selections(
+                report, record, family, manifest, data["fixtureBundle"], data["fixtureExecutable"])
         passing[family] = set(cases)
     require(passing["extended"].isdisjoint(passing["paper"]) and
             passing["system"] <= passing["extended"] | passing["paper"], "Inconsistent desktop lists")
@@ -431,14 +539,20 @@ def evidence_checks(ui, report, data, design, subjects):
         if "case" in metadata:
             case = re.sub(r"^CopyNestNativeUITests[/\.]", "", metadata["case"]).removesuffix("()")
             case = case.replace(".test", "/test")
-            require(case in passing[frame["suite"]] and frame["suite"] in passing,
-                    "No passing case for " + name)
+            family = frame["suite"]
+            require(family in passing and case in passing[family], "No passing case for " + name)
+            if family in routes:
+                require(frame["run"] == routes[family][case], "Capture belongs to another Xcode run")
     controls = load(report / "controls-reading.json")
     require(controls["manifest"] == manifest and len(controls["summary"]) == len(subjects), "Missing control checks")
     checked = {r["image"].removesuffix(".png"): r for r in controls["summary"]}
     require(checked.keys() == subjects.keys() and all(checked[n]["digest"] == v[0] and
             not checked[n]["unreadable"] and not checked[n]["possibleLoading"] for n, v in subjects.items()),
             "Review a loading or unreadable desktop frame")
+    verify_settings_selection(report, data, checked)
+    verify_library_samples(load(report / "matched-libraries.json"), data)
+    verify_matching_contexts(load(report / "matched-contexts.json"), data)
+    verify_transform_tabs(load(report / "fixed-transform.json"), data["renderInput"])
     for tone in TONES:
         for preset in ("fox", "paws", "clipboard"):
             name = tone.lower() + "-cf-motion-" + preset
@@ -486,6 +600,10 @@ def evidence_checks(ui, report, data, design, subjects):
                 "Unverified visible English controls for " + locale)
         for name, image in sample["images"].items():
             require(sha(read(report / "english-native" / name)) == image["sha256"], "Missing locale sample " + locale)
+    for family, minimum in (("CopyFrostLayoutTests", 14), ("CopyFrostPreviewTests", 25), ("CopyFrostSettingsTests", 11),
+                            ("CopyFrostLibraryTests", 3), ("CopyFrostPaneTests", 3), ("CopyFrostRowTests", 3)):
+        require(sum(case.startswith(family + "/") for case in passing["paper"]) >= minimum,
+                "Missing desktop regression coverage for " + family)
     for name in ("language-coverage.csv", "wizard-language-coverage.csv"):
         with (report / name).open(newline="", encoding="utf-8") as file:
             table = list(csv.DictReader(file))
@@ -494,6 +612,100 @@ def evidence_checks(ui, report, data, design, subjects):
         require(proof["pages"][k] == sha(read(ui / (k + ".html"))), "Different page " + k)
     print(f"Verified the current package, {len(passing['extended'] | passing['paper'])} desktop methods, "
           f"{len(subjects)} native originals and {len(accepted)} distinct design sources.")
+
+
+def verify_library_samples(proof, board):
+    """The history of the design retains Media, AI and Video. The Swift examples start with Basic."""
+    require(proof["manifest"] == board["manifest"] and proof["source"] == board["renderInput"],
+            "Different library comparison input")
+    required = {(key, tone) for key in ("now-sets", "now-filters", "now-transforms") for tone in TONES}
+    for sample in proof["windows"]:
+        key, tone = sample["key"], sample["theme"]
+        require((key, tone) in required, "Unknown or repeated library choice")
+        required.remove((key, tone))
+        frame = board["frames"][key]
+        category = "" if key == "now-sets" else "All"
+        require(frame.get("matchedChoice") and frame[tone + "Source"] == sample["sha256"]
+                and sample["preset"] == "basic" and sample["category"] == category
+                and sample["geometry"] == frame["points"][tone] == [908, 644],
+                "Incorrect library comparison for " + key + " · " + tone)
+    require(not required, "Incomplete library coverage")
+
+
+def verify_matching_contexts(proof, board):
+    """A matching alert count is insufficient if one window has a side preview."""
+    require(proof["manifest"] == board["manifest"] and proof["source"] == board["renderInput"],
+            "Different notice or exclusion sample")
+    pairs = {
+        "extra-alerts-two": ("native-notices-before", [520, 560], 2),
+        "extra-alerts-one": ("native-notices-after", [520, 560], 1),
+        "now-preferences-capture-excluded": ("native-settings-capture-settings3", [908, 644], None),
+    }
+    remaining = {(key, tone) for key in pairs for tone in TONES}
+    for entry in proof["observations"]:
+        key, tone = entry["key"], entry["theme"]
+        require((key, tone) in remaining, "Unexpected comparison context")
+        remaining.remove((key, tone))
+        native, size, count = pairs[key]
+        design_side, swift_side = board["frames"][key], board["frames"][native]
+        require(design_side.get("matchedChoice") and design_side[tone + "Source"] == entry["design"]
+                and swift_side[tone + "Source"] == entry["native"] and swift_side["points"][tone] == size
+                and entry["size"] == size and all(abs(a - b) <= 1 for a, b in zip(design_side["points"][tone], size)),
+                "Unmatched sample or window dimensions in " + key + " · " + tone)
+        if count is not None:
+            require(entry["layout"] == "list" and entry["notices"] == count, "Wrong alert layout or count")
+        else:
+            require(entry["layout"] == "excluded" and entry["ignored"] == 0, "Different ignored application count")
+    require(not remaining, "Missing comparison contexts")
+
+
+def verify_transform_tabs(proof, render_input):
+    require(proof["source"] == render_input and set(proof["measured"]) == {"dk", "lt", "sd", "sl"},
+            "Different Transform tab prototype")
+    for appearance, rows in proof["measured"].items():
+        require([row["state"] for row in rows] == ["pinned", "recipes", "format", "rules", "builtins", "pinned"],
+                "Incomplete Transform tab navigation")
+        for row in rows:
+            pinned = row["state"] == "pinned"
+            require(abs(row["barY"] - (102.5 if pinned else 86.5)) <= 1 and row["actions"] == 1,
+                    "Unexpected Transform heading or creation count in " + appearance)
+            if pinned:
+                require(row["actionY"] > 32 and row["actionBottom"] < row["barY"]
+                        and row["actionX"] > row["hintRight"] and row["hintBottom"] < row["barY"]
+                        and row["hintBottom"] > row["titleBottom"],
+                        "Pinned action and explanation must precede the tabs in " + appearance)
+            else:
+                require(row["actionY"] > row["barY"] + 30, "Unexpected Pinned header in " + appearance)
+
+
+def verify_settings_selection(report, board, checked):
+    """Match the highlighted segment in each native window to the design's selected control."""
+    measurements = load(report / "settings-review.json")
+    require(measurements["manifest"] == board["manifest"] and measurements["fixture"] == board["fixtureBundle"]
+            and not measurements["findings"] and measurements["table"] == sha(read(report / "settings-review.csv")),
+            "Missing Settings review or unresolved selection differences")
+    controls = load(report / "design-controls.json")["screens"]
+    checked_positions = 0
+    for entry in board["entries"]:
+        for position, slug in enumerate(entry.get("settingsPart", [])):
+            left, right = entry["left"][position], entry["right"][position]
+            for tone in TONES:
+                example = controls[entry["id"]][left][tone]
+                pane = example["preferences"]
+                tabs = [tab for tab in pane["tabset"] if tab[1]]
+                require(example["source"] == board["frames"][left][tone + "Source"] and
+                        [tab[0] for tab in tabs] == [slug] and pane["overflow"] <= 2,
+                        "Wrong design selection on " + left + " in " + tone)
+                native = board["frames"][right]["evidence"][tone]["capture"]
+                fill = checked[native]["visual"].get("selectedSettingsTab")
+                require(fill and len(fill) == 5 and fill[4] >= 3, "Missing selected tab in " + native)
+                x, y, width, height = tabs[0][2]
+                require(abs(fill[0] + fill[2] / 2 - x - width / 2) <= 9 and abs(fill[2] - width) <= 16
+                        and abs(fill[1] + fill[3] / 2 - y - height / 2) <= 15 and abs(fill[3] - height) <= 6,
+                        "Native and design tabs differ in " + native)
+                checked_positions += 1
+    require(checked_positions == measurements["count"] == 112 and measurements["distinctPanes"] == 27,
+            "Incomplete four-appearance Settings coverage")
 
 
 def check(ui, webp_size, evidence=None):

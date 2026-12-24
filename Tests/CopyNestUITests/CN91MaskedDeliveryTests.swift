@@ -55,12 +55,13 @@ final class CN91DeliveryFixture {
         model.requestOpen()
     }
 
-    func insert(_ type: PrimaryType, sample: String = "Sample") async throws -> UUID {
+    func insert(_ type: PrimaryType, sample: String = "Sample", maskTail: String? = nil) async throws -> UUID {
         let bytes = Data(sample.utf8)
         let part = ContentRef(uti: type == .image ? PasteboardUTI.png : PasteboardUTI.utf8PlainText,
                               storage: .inline(bytes), byteSize: bytes.count)
         let item = ClipItem(contentRefs: [part], primaryType: type, byteSize: bytes.count,
-                            contentHash: crypto.mac(bytes), encryption: EncryptionMetadata(keyID: crypto.keyID))
+                            contentHash: crypto.mac(bytes), encryption: EncryptionMetadata(keyID: crypto.keyID),
+                            charCount: sample.count, maskTail: maskTail)
         try await store.insert(item)
         return item.id
     }

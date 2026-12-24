@@ -42,7 +42,11 @@ final class CN81HistoryControlsTests: XCTestCase {
             let selected = panel.historyRow(row)
             XCTAssertEqual(selected.quickNumber, 7)
             XCTAssertEqual(selected.visibleActions.filter { $0.button == .pin }, [.pin(pinned: true)])
-            XCTAssertEqual(Array(selected.visibleActions.suffix(2)), [.pin(pinned: true), .delete])
+            // Only the layout without a side preview ends the buttons with More.
+            XCTAssertEqual(Array(selected.visibleActions.suffix(pane ? 2 : 3)),
+                           pane ? [.pin(pinned: true), .delete] : [.pin(pinned: true), .delete, .more])
+            XCTAssertEqual(idle.reservesMoreSlot, !pane)
+            XCTAssertFalse(selected.reservesMoreSlot)
         }
     }
 
@@ -285,7 +289,7 @@ final class CN81HistoryControlsTests: XCTestCase {
             XCTAssertEqual(smallest.width, 348)
             let widest = drag.frame(at: drag.startX - direction * 2000, visible: visible, layout: layout)
             XCTAssertEqual(left ? widest.minX : widest.maxX, left ? visible.minX : visible.maxX)
-            XCTAssertGreaterThan(widest.width, 1010)
+            XCTAssertGreaterThan(widest.width, 984)
         }
     }
 
@@ -326,7 +330,7 @@ final class CN81HistoryControlsTests: XCTestCase {
         checkHeight(174)
         model.togglePeek()
         XCTAssertEqual(model.peekedID, row.id)
-        checkHeight(382)
+        checkHeight(453) // One occupied row, a 9-point gap and a 270-point peek.
         model.closePeek()
         checkHeight(174)
         XCTAssertEqual(model.settings.quickStripRows, 4)

@@ -84,7 +84,10 @@ final class ContentFontTests: XCTestCase {
         XCTAssertGreaterThan(mono, width(.text, .rounded))
         XCTAssertEqual(width(.code, .rounded), mono)
         XCTAssertEqual(width(.data, .serif), mono)
-        XCTAssertEqual(width(.text, .rounded, masked: true), width(.code, .serif, masked: true))
+        // Mask dots follow the chosen face but never the record's type.
+        let dots = width(.text, .serif, masked: true)
+        XCTAssertEqual(width(.code, .serif, masked: true), dots)
+        XCTAssertEqual(width(.data, .serif, masked: true), dots)
     }
 
     func testCaptionOffsetsAndFixedPitchOverrideAtBothSizeLimits() {
@@ -104,10 +107,11 @@ final class ContentFontTests: XCTestCase {
         }
     }
 
-    func testRawAndEditorKeepDefaultPitchAndRespectProseDesignOnlyOutsideCode() {
+    func testEditorReadsInTheContentFontAndKeepsCodeFixedPitch() {
         let original = ContentTypography(.default)
         XCTAssertEqual(original.sourceFont(isCode: false), .system(size: 12, design: .monospaced))
-        XCTAssertEqual(original.editorFont(isCode: false), .monospacedSystemFont(ofSize: 12, weight: .regular))
+        XCTAssertEqual(original.editorFont(isCode: false), .systemFont(ofSize: 13))
+        XCTAssertEqual(original.editorFont(isCode: true), .monospacedSystemFont(ofSize: 13, weight: .regular))
 
         var settings = AppSettings.default
         settings.contentFont = .rounded
@@ -115,9 +119,9 @@ final class ContentFontTests: XCTestCase {
         let typography = ContentTypography(settings)
         XCTAssertEqual(typography.sourceFont(isCode: false), .system(size: 17, design: .rounded))
         XCTAssertEqual(typography.sourceFont(isCode: true), .system(size: 17, design: .monospaced))
-        XCTAssertEqual(typography.editorFont(isCode: false).pointSize, 17)
+        XCTAssertEqual(typography.editorFont(isCode: false).pointSize, 18)
         XCTAssertNotEqual(typography.editorFont(isCode: false), typography.editorFont(isCode: true))
-        XCTAssertEqual(typography.editorFont(isCode: true), .monospacedSystemFont(ofSize: 17, weight: .regular))
+        XCTAssertEqual(typography.editorFont(isCode: true), .monospacedSystemFont(ofSize: 18, weight: .regular))
     }
 }
 #endif

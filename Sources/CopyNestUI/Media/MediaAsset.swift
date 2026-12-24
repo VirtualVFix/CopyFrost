@@ -11,6 +11,8 @@ import os
 final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Sendable {
     typealias PosterStream = AsyncThrowingStream<CGImage, Error>
     private enum Phase { case loading, audio, video, cancelled }
+    private static let waveHeaderSize = 44
+    private static let peakCount = 96
 
     private struct Access {
         var remaining = 16 * 1024 * 1024
@@ -22,6 +24,7 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
 
     private let access = OSAllocatedUnfairLock(initialState: Access())
     private let source: MediaSource
+    private let isWave: Bool
     private let queue = DispatchQueue(label: "ai.copynest.media.reader", qos: .userInitiated)
     let asset: AVURLAsset
 
@@ -33,6 +36,7 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
             url.appendPathExtension(source.ext)
         }
         self.source = source
+        isWave = header.starts(with: "RIFF".utf8)
         asset = AVURLAsset(url: url, options: [
             AVURLAssetReferenceRestrictionsKey: NSNumber(value: AVAssetReferenceRestrictions.forbidAll.rawValue)
         ])
@@ -108,18 +112,22 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
         while offset < end {
             guard !request.isCancelled else { throw CancellationError() }
             let count = min(MediaSource.maxChunk, end - offset)
-            try access.withLock { state in
-                guard !state.cancelled else { throw CancellationError() }
-                if !state.playback {
-                    guard count <= state.remaining else { throw MediaPreviewError.tooLarge }
-                    state.remaining -= count
-                }
-            }
-            let bytes = try source.read(offset: offset, count: count)
+            let bytes = try read(offset: offset, count: count, forWaveform: false)
             guard !request.isCancelled, !access.withLock({ $0.cancelled }) else { throw CancellationError() }
             range.respond(with: bytes)
             offset += count
         }
+    }
+
+    private func read(offset: Int, count: Int, forWaveform: Bool) throws -> Data {
+        try access.withLock { state in
+            guard !state.cancelled else { throw CancellationError() }
+            if forWaveform || !state.playback {
+                guard count <= state.remaining else { throw MediaPreviewError.tooLarge }
+                state.remaining -= count
+            }
+        }
+        return try source.read(offset: offset, count: count)
     }
 
     /// Summarize short clips for the selected preview only. The reader shares the private
@@ -129,10 +137,21 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
               metadata.byteCount <= 4 * 1024 * 1024,
               let rate = metadata.sampleRate, (1...96_000).contains(rate),
               let channels = metadata.channels, (1...2).contains(channels),
-              !Task.isCancelled, !access.withLock({ $0.cancelled }),
-              let reader = try? AVAssetReader(asset: asset) else { return nil }
-        let total = Int((duration * rate).rounded(.up)) * channels
+              !Task.isCancelled, !access.withLock({ $0.cancelled }) else { return nil }
+        let frames = Int((duration * rate).rounded(.up))
+        let total = frames * channels
         guard total > 0, total <= 5_000_000 else { return nil }
+        var waveDeadline: ContinuousClock.Instant?
+        if isWave, metadata.audioCodec == "lpcm", metadata.byteCount > Self.waveHeaderSize {
+            let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+            guard let header = try? read(offset: 0, count: Self.waveHeaderSize, forWaveform: true),
+                  !Task.isCancelled, !access.withLock({ $0.cancelled }), ContinuousClock.now < deadline else { return nil }
+            if let frames = Self.pcm16FrameCount(header, metadata: metadata) {
+                return try? wavePeaks(frames: frames, channels: channels, deadline: deadline)
+            }
+            waveDeadline = deadline
+        }
+        guard let reader = try? AVAssetReader(asset: asset) else { return nil }
         let output = AVAssetReaderTrackOutput(track: track, outputSettings: [
             AVFormatIDKey: kAudioFormatLinearPCM,
             AVLinearPCMBitDepthKey: 16,
@@ -144,9 +163,9 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
         reader.add(output)
         guard reader.startReading() else { return nil }
         defer { reader.cancelReading() }
-        var buckets = [Int](repeating: 0, count: 96)
+        var buckets = [Int](repeating: 0, count: Self.peakCount)
         var consumed = 0
-        let deadline = ContinuousClock.now.advanced(by: .seconds(2))
+        let deadline = waveDeadline ?? ContinuousClock.now.advanced(by: .seconds(2))
         while !Task.isCancelled && !access.withLock({ $0.cancelled }) && ContinuousClock.now < deadline {
             guard let packet = output.copyNextSampleBuffer() else { break }
             guard let block = CMSampleBufferGetDataBuffer(packet) else { return nil }
@@ -160,13 +179,74 @@ final class MediaAsset: NSObject, AVAssetResourceLoaderDelegate, @unchecked Send
             }
             guard status == kCMBlockBufferNoErr else { return nil }
             for value in pcm {
-                let index = min(consumed * buckets.count / total, buckets.count - 1)
+                // The fallback decoder also emits interleaved audio. A stereo frame has one time.
+                let index = min((consumed / channels) * buckets.count / frames, buckets.count - 1)
                 buckets[index] = max(buckets[index], abs(Int(Int16(littleEndian: value))))
                 consumed += 1
             }
         }
         guard !Task.isCancelled, reader.status == .completed, consumed > 0,
               !access.withLock({ $0.cancelled }) else { return nil }
+        return Self.normalized(buckets)
+    }
+
+    // Only the canonical fmt + data layout can skip a second decoder. Leave other layouts to AVFoundation.
+    static func pcm16FrameCount(_ header: Data, metadata: MediaMetadata) -> Int? {
+        guard header.count == waveHeaderSize, metadata.byteCount > waveHeaderSize,
+              header.starts(with: "RIFF".utf8),
+              header.dropFirst(8).starts(with: "WAVEfmt ".utf8),
+              header.dropFirst(36).starts(with: "data".utf8),
+              let duration = metadata.duration else { return nil }
+        return header.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) -> Int? in
+            func uint16(_ offset: Int) -> Int {
+                Int(UInt16(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: UInt16.self)))
+            }
+            func uint32(_ offset: Int) -> Int {
+                Int(UInt32(littleEndian: bytes.loadUnaligned(fromByteOffset: offset, as: UInt32.self)))
+            }
+            let channels = uint16(22)
+            let rate = uint32(24)
+            let frameBytes = channels * 2
+            let length = metadata.byteCount - waveHeaderSize
+            guard uint32(4) == metadata.byteCount - 8, uint32(16) == 16, uint16(20) == 1,
+                  (1...2).contains(channels), channels == metadata.channels,
+                  (1...96_000).contains(rate), Double(rate) == metadata.sampleRate,
+                  uint32(28) == rate * frameBytes, uint16(32) == frameBytes, uint16(34) == 16,
+                  uint32(40) == length, length.isMultiple(of: frameBytes) else { return nil }
+            let frames = length / frameBytes
+            guard abs(duration * Double(rate) - Double(frames)) < 0.5 else { return nil }
+            return frames
+        }
+    }
+
+    private func wavePeaks(frames: Int, channels: Int, deadline: ContinuousClock.Instant) throws -> [Float]? {
+        var buckets = [Int](repeating: 0, count: Self.peakCount)
+        let frameBytes = channels * 2
+        var first = 0
+        while first < frames {
+            try Task.checkCancellation()
+            guard ContinuousClock.now < deadline else { return nil }
+            let count = min(frames - first, MediaSource.maxChunk / frameBytes)
+            let offset = Self.waveHeaderSize + first * frameBytes
+            let chunk = try read(offset: offset, count: count * frameBytes, forWaveform: true)
+            guard ContinuousClock.now < deadline, !Task.isCancelled, !access.withLock({ $0.cancelled }) else { return nil }
+            chunk.withUnsafeBytes { (bytes: UnsafeRawBufferPointer) in
+                for frame in 0..<count {
+                    let index = (first + frame) * buckets.count / frames
+                    for channel in 0..<channels {
+                        let offset = frame * frameBytes + channel * 2
+                        let value = bytes.loadUnaligned(fromByteOffset: offset, as: Int16.self)
+                        buckets[index] = max(buckets[index], abs(Int(Int16(littleEndian: value))))
+                    }
+                }
+            }
+            first += count
+        }
+        guard ContinuousClock.now < deadline, !Task.isCancelled, !access.withLock({ $0.cancelled }) else { return nil }
+        return Self.normalized(buckets)
+    }
+
+    private static func normalized(_ buckets: [Int]) -> [Float] {
         let peak = Float(max(1, buckets.max() ?? 1))
         return buckets.map { Float($0) / peak }
     }

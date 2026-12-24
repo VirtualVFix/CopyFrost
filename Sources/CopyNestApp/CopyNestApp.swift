@@ -33,8 +33,7 @@ struct SettingsRoot: View {
         SettingsView(settings: Binding(
             get: { delegate.settings },
             set: { delegate.update(settings: $0) }
-        ), onClearUnpinned: { delegate.confirmClearUnpinned() },
-           makeLogsViewModel: { delegate.makeLogsViewModel() },
+        ), makeLogsViewModel: { delegate.makeLogsViewModel() },
            makePermissionsViewModel: { delegate.makePermissionsViewModel() },
            transforms: Binding(get: { delegate.guideCapacity.editingValue(delegate.transformConfig) },
                                set: { delegate.updateTransforms($0) }),
@@ -43,12 +42,16 @@ struct SettingsRoot: View {
            onReset: { delegate.confirmReset() },
            onRestoreSize: { delegate.restoreLayout() },
            onOpenHistory: { delegate.showRegularHistory() },
+           onPreviewTransforms: { delegate.previewHistoryTransforms() },
+           onPreviewFilter: { delegate.previewHistoryFilter($0) },
+           onOpenQuickStrip: { delegate.showQuickStrip() },
            onRequestRecordingAccess: { delegate.requestOrOpenScreenRecording() },
            contentBlocked: delegate.presentationBlocked,
            onSetup: { delegate.openSetup() }, onUpdates: { delegate.showWhatsNew() },
-           onCleanup: { delegate.openHistoryCleanup() }, historyFull: delegate.historyFull,
-           captureEnabled: delegate.session.captureEnabled,
-           onCapture: { delegate.setCaptureConsent($0) })
+           onAbout: { delegate.showAbout() },
+            cleanup: delegate.cleanup, savesCopies: delegate.session.canCapture && !delegate.historyFull,
+            historyFull: delegate.historyFull, limitReceipt: delegate.limitReceipt,
+            historyCounts: delegate.historyCounts, hidesCustomNames: delegate.recording.isDetected)
         // Capture SwiftUI's Settings-scene action so the AppKit status-bar menu can
         // reopen Settings without the private `showSettingsWindow:` selector (which
         // logs "Please use SettingsLink…" on macOS 14+). See AppDelegate.openSettings().

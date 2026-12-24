@@ -11,7 +11,7 @@ import CryptoKit
 
 @MainActor
 final class PreviewControllerTests: XCTestCase {
-    private func fixture(pane: Bool = true, protected: Bool = false) async throws
+    private func fixture(pane: Bool = true, protected: Bool = false, gate: AuthGating? = nil) async throws
         -> (HistoryPanelViewModel, PreviewController, HistoryRow, UUID) {
         let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
         let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
@@ -23,8 +23,13 @@ final class PreviewControllerTests: XCTestCase {
         try await store.insert(item)
         var settings = AppSettings.default
         settings.previewPaneEnabled = pane
+        if gate != nil {
+            settings.requireTouchIDForCredentials = true
+            settings.credentialRevealPolicy = .everyTime
+        }
         let vm = HistoryPanelViewModel(query: HistoryQuery(dbQueue: store.dbQueue, crypto: crypto),
-                                       settings: settings, onPaste: { _, _, _ in XCTFail("Editing must not deliver") })
+                                       settings: settings, authGate: gate,
+                                       onPaste: { _, _, _ in XCTFail("Editing must not deliver") })
         await vm.reload()
         let row = try XCTUnwrap(vm.rows.first)
         let revision = try XCTUnwrap(row.revision)
@@ -32,6 +37,192 @@ final class PreviewControllerTests: XCTestCase {
         controller.bind(to: vm)
         controller.saveText = { _, _ in true }
         return (vm, controller, row, revision)
+    }
+
+    private func textRow(id: UUID = UUID(), revision: UUID = UUID(), expiresAt: Date? = nil,
+                         redacted: Bool = false, unreadable: Bool = false) -> HistoryRow {
+        HistoryRow(id: id, primaryType: .text, sourceBundleID: nil, sourceAppName: nil, capturedAt: Date(),
+                   expiresAt: expiresAt, pinned: false, redacted: redacted, byteSize: 0, preview: "",
+                   labels: [], unreadable: unreadable, hasPlainText: true, revision: revision)
+    }
+
+    func testCancellingStripEditRestoresOnlyTheOpeningPeek() async throws {
+        for pane in [false, true] {
+            for peek in [false, true] {
+                let (vm, controller, row, _) = try await fixture(pane: pane)
+                vm.rows.insert(textRow(), at: 0)
+                vm.displayMode = .strip
+                if peek { vm.togglePeek() }
+                XCTAssertEqual(vm.peekedID, peek ? row.id : nil)
+                vm.onEditItem = { controller.startEdit(id: $0, revision: $1) }
+                vm.performMenuAction(.editItem, rowID: row.id)
+                await controller.operation?.value
+                XCTAssertNotNil(controller.draft)
+                XCTAssertEqual(vm.displayMode, .strip, "The editor replaces the Peek under the same card")
+                XCTAssertEqual(vm.peekedID, row.id)
+                XCTAssertEqual(StripLayout.peekedCard(in: vm)?.id, row.id)
+
+                XCTAssertTrue(controller.requestClose())
+                XCTAssertNil(controller.draft)
+                XCTAssertEqual(vm.displayMode, .strip)
+                XCTAssertEqual(vm.selectedID, row.id)
+                XCTAssertEqual(vm.peekedID, peek ? row.id : nil)
+                await vm.detailTask?.value
+                XCTAssertEqual(vm.detail?.id, peek ? row.id : nil)
+            }
+        }
+    }
+
+    func testCancellingFullHistoryEditKeepsOnlyAnExistingListPeek() async throws {
+        for pane in [false, true] {
+            for peek in [false, true] where !pane || !peek {
+                let (vm, controller, row, revision) = try await fixture(pane: pane)
+                if peek { vm.togglePeek() }
+                controller.startEdit(id: row.id, revision: revision)
+                await controller.operation?.value
+                XCTAssertNotNil(controller.draft)
+                XCTAssertTrue(controller.requestClose())
+                XCTAssertEqual(vm.displayMode, .full)
+                XCTAssertEqual(vm.selectedID, row.id)
+                XCTAssertEqual(vm.peekedID, peek ? row.id : nil)
+                await vm.detailTask?.value
+                XCTAssertEqual(vm.detail?.id, pane || peek ? row.id : nil)
+            }
+        }
+    }
+
+    func testStripDraftEndsWhenItsItemChanges() async throws {
+        enum Change: CaseIterable {
+            case mask, lock, hide, remove, replace, expire, protect, unreadable, selectOther, selectAgain
+        }
+        for change in Change.allCases {
+            let (vm, controller, row, revision) = try await fixture()
+            vm.displayMode = .strip
+            vm.togglePeek()
+            controller.startEdit(id: row.id, revision: revision)
+            await controller.operation?.value
+            controller.replaceDraft("Unfinished")
+            XCTAssertTrue(controller.hasUnsavedChanges)
+            let other = textRow()
+            switch change {
+            case .mask: vm.isMaskedForRecording = true
+            case .lock: vm.setLocked(true)
+            case .hide: vm.panelDidHide()
+            case .remove: vm.rows = []
+            case .replace: vm.rows = [textRow(id: row.id)]
+            case .expire: vm.rows = [textRow(id: row.id, revision: revision, expiresAt: .distantPast)]
+            case .protect: vm.rows = [textRow(id: row.id, revision: revision, redacted: true)]
+            case .unreadable: vm.rows = [textRow(id: row.id, revision: revision, unreadable: true)]
+            case .selectOther, .selectAgain:
+                vm.rows = [row, other]
+                vm.select(other.id)
+                if change == .selectAgain { vm.select(row.id) }
+            }
+            XCTAssertFalse(controller.canSave, "\(change)")
+            controller.reconcile()
+            XCTAssertFalse(controller.isEditing, "\(change)")
+            XCTAssertNil(controller.draft, "\(change)")
+            if [.mask, .lock, .hide, .selectOther, .selectAgain].contains(change) {
+                XCTAssertNil(vm.peekedID, "\(change)")
+                XCTAssertNil(vm.detail, "\(change)")
+            }
+            if [.remove, .expire].contains(change) { XCTAssertNil(StripLayout.peekedCard(in: vm), "\(change)") }
+            if change == .selectOther { XCTAssertEqual(vm.selectedID, other.id) }
+        }
+    }
+
+    func testDiscardingAStripDraftReturnsToTheSamePeek() async throws {
+        let (vm, controller, row, revision) = try await fixture(pane: false)
+        vm.displayMode = .strip
+        vm.togglePeek()
+        controller.startEdit(id: row.id, revision: revision)
+        await controller.operation?.value
+        controller.replaceDraft("Discard this draft")
+        XCTAssertFalse(controller.requestClose())
+        XCTAssertTrue(controller.confirmDiscard)
+        XCTAssertTrue(controller.isEditing)
+        controller.dismiss()
+        XCTAssertNil(controller.draft)
+        XCTAssertEqual(vm.displayMode, .strip)
+        XCTAssertEqual(vm.peekedID, row.id)
+        await vm.detailTask?.value
+        XCTAssertEqual(vm.detail?.body, .text("Synthetic editor input"))
+    }
+
+    func testAFailedStripSaveKeepsTheDraftUnderItsCard() async throws {
+        let (vm, controller, row, revision) = try await fixture(pane: false)
+        controller.saveText = { _, _ in false }
+        vm.displayMode = .strip
+        vm.togglePeek()
+        controller.startEdit(id: row.id, revision: revision)
+        await controller.operation?.value
+        controller.replaceDraft("Revised")
+        controller.save()
+        await controller.operation?.value
+        XCTAssertTrue(controller.isEditing)
+        XCTAssertNotNil(controller.issue)
+        XCTAssertEqual(controller.draft?.text, "Revised")
+        XCTAssertEqual(StripLayout.peekedCard(in: vm)?.id, row.id)
+    }
+
+    func testStripNeverEditsAProtectedItem() async throws {
+        for pane in [false, true] {
+            for peek in [false, true] {
+                let gate = HistoryPanelLockTests.FakeAuthGate(result: true)
+                let (vm, controller, row, revision) = try await fixture(pane: pane, protected: true, gate: gate)
+                vm.displayMode = .strip
+                if peek { vm.togglePeek() }
+                vm.toggleReveal(rowID: row.id)
+                await vm.revealTask?.value
+                XCTAssertTrue(vm.isRevealed(row.id))
+                func offersEdit(strip: Bool) -> String? {
+                    RowMenuModel.sections(for: row, isLocked: false, revealed: true, strip: strip)
+                        .flatMap { $0 }.first { $0.action == .editItem }?.title
+                }
+                XCTAssertNil(offersEdit(strip: true))
+                XCTAssertEqual(offersEdit(strip: false), "Edit item\u{2026}")
+
+                vm.onEditItem = { _, _ in XCTFail("The strip must not ask for an editor") }
+                vm.performMenuAction(.editItem, rowID: row.id)
+                controller.startEdit(id: row.id, revision: revision)
+                XCTAssertFalse(controller.isEditing)
+                XCTAssertNil(controller.operation)
+                XCTAssertNil(controller.draft)
+                XCTAssertEqual(vm.displayMode, .strip)
+                XCTAssertEqual(vm.peekedID, peek ? row.id : nil)
+                XCTAssertEqual(gate.reasons.count, 1, "Refusing asks for nothing")
+            }
+        }
+    }
+
+    func testStripPeekStaysMountedButInactiveWhileTheListReloads() async throws {
+        let (vm, _, row, _) = try await fixture(pane: false)
+        vm.displayMode = .strip
+        vm.togglePeek()
+        let access = PreviewActionAccess(row: row, recording: false, revealed: false)
+        XCTAssertTrue(access.isCurrent(in: vm))
+        vm.searchText = "pending"
+        XCTAssertFalse(vm.hasCurrentResults)
+        XCTAssertNil(StripLayout.selectedCard(in: vm))
+        XCTAssertEqual(StripLayout.peekedCard(in: vm), row)
+        XCTAssertFalse(access.isCurrent(in: vm))
+        vm.closePeek()
+        XCTAssertNil(StripLayout.peekedCard(in: vm))
+    }
+
+    func testRevealedProtectedFullHistoryEditUsesCurrentGrant() async throws {
+        let gate = HistoryPanelLockTests.FakeAuthGate(result: true)
+        let (vm, controller, row, revision) = try await fixture(protected: true, gate: gate)
+        vm.toggleReveal(rowID: row.id)
+        await vm.revealTask?.value
+        controller.startEdit(id: row.id, revision: revision)
+        await controller.operation?.value
+        XCTAssertEqual(gate.reasons.count, 1)
+        XCTAssertTrue(controller.draft?.text == "Synthetic editor input")
+        vm.toggleReveal(rowID: row.id)
+        controller.reconcile()
+        XCTAssertFalse(controller.isEditing)
+        XCTAssertNil(controller.draft)
     }
 
     func testFilterAndLayoutChangesWaitForOpenDraftAndLeaveProtectionLive() async throws {
@@ -42,7 +233,7 @@ final class PreviewControllerTests: XCTestCase {
             controller.startEdit(id: row.id, revision: revision)
             await controller.operation?.value
             controller.reconcile()
-            XCTAssertEqual(vm.displayMode, .full)
+            XCTAssertEqual(vm.displayMode, .strip)
             XCTAssertEqual(vm.peekedID, row.id)
             controller.replaceDraft("Unfinished")
             var new = vm.settings
@@ -50,13 +241,16 @@ final class PreviewControllerTests: XCTestCase {
             new.activitySelections.filters = "video"
             new.quickStripMode = true
             new.previewPaneEnabled = true
+            new.stripAutomaticPeek = true
             new.idleLockSeconds = 600
             controller.applyPanelSettings(new, to: vm)
             controller.reconcile()
             XCTAssertTrue(controller.hasUnsavedChanges)
             XCTAssertEqual(controller.draft?.text, "Unfinished")
             XCTAssertEqual(vm.settings.idleLockSeconds, 600)
-            XCTAssertEqual(vm.displayMode, .full)
+            XCTAssertTrue(vm.settings.stripPasteOnClick, "Changing the strip's click choice would close the Peek")
+            XCTAssertFalse(vm.settings.stripAutomaticPeek)
+            XCTAssertEqual(vm.displayMode, .strip)
             XCTAssertEqual(vm.peekedID, row.id)
             XCTAssertFalse(controller.requestClose())
             XCTAssertTrue(controller.confirmDiscard)

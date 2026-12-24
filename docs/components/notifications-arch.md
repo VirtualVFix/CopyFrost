@@ -121,8 +121,8 @@ surfaces below), so the old per-kind switch is gone.
 
 | Kind / detail | actions (in order) | roles | ✕ chrome |
 |---|---|---|---|
-| `oversizedImageSkipped` (advisory) | Raise limit · Disable capture · Don't show again · Later | primary · standard · destructive · cancel | yes |
-| `clipboardCaptureFailed` `.unreadable` (permission) | Disable capture · Later | primary · cancel | yes |
+| `oversizedImageSkipped` (advisory) | Raise limit · Stop saving copied images · Don't show again · Later | primary · standard · destructive · cancel | yes |
+| `clipboardCaptureFailed` `.unreadable` (permission) | Stop saving copied images · Later | primary · cancel | yes |
 | `clipboardCaptureFailed` `.storeWrite` (permission) | Later | cancel | yes |
 | `watchedFolderAccessLost` (permission) | Grant Access… · Stop watching FOLDER · Turn off folder watching · Later | primary · standard · destructive · cancel | yes |
 | `settingsReset` (advisory, fix-17) | Don't show again · Later | destructive · cancel | yes |
@@ -216,8 +216,10 @@ seam is exercised; feature-16 swaps in `logStore.append`.
 Two helpers keep the log trail complete without the app knowing the store:
 `noteAction(_:on:)` records a functional action the app handles itself (Grant Access…, Raise
 limit) as an `.action(...)` event with no entry change, and the cross-cutting
-`disableClipboardImageCapture()` / `disableFolderWatching()` flip their setting and emit an
-`.action(...)` event per cleared entry.
+`disableClipboardImageCapture()` / `disableFolderWatching(for:)` flip their setting and emit an
+`.action(...)` event per cleared entry. Each turns off only what the notice is about: copied
+images, the image folder switch for an oversized image, or the switch of each list that holds a
+folder that lost access. The other kind keeps its switch, list and access.
 
 ## Wiring
 `AppDelegate` owns one `NoticeCenter`, built with closures over the settings store so Core
@@ -316,7 +318,7 @@ RowDisplayText`: a pure decision the view renders), so the table is unit-pinned 
 | `NoticeActionRole` | `NoticeActionStyle` | SwiftUI treatment | Example label |
 |---|---|---|---|
 | `.primary` | `.prominent` | `.buttonStyle(.borderedProminent)` | Raise limit, Grant Access… |
-| `.standard` | `.bordered` | `.buttonStyle(.bordered)` | Disable capture, Stop watching FOLDER |
+| `.standard` | `.bordered` | `.buttonStyle(.bordered)` | Stop saving copied images, Stop watching FOLDER |
 | `.destructive` | `.destructive` | `Button(role: .destructive)` + `.bordered` | Don't show again, Turn off folder watching |
 | `.cancel` | `.deemphasized` | `Button(role: .cancel)` + `.borderless` | Later |
 

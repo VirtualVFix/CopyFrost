@@ -53,7 +53,7 @@ final class TransformControlTests: XCTestCase {
     func testTransformMethodMatchesReaderAndEditorSize() {
         for selected in [true, false] {
             let size = CGSize(width: 108, height: 26)
-            #if DEBUG
+            #if DEBUG && COPYFROST_CODE_TOOLS
             let method = TransformMethodPicker(code: .constant(selected))
             XCTAssertEqual(NSHostingView(rootView: method.fixedSize()).fittingSize, size)
             #else
@@ -89,7 +89,7 @@ final class TransformControlTests: XCTestCase {
             defer { window.contentView = nil }
             host.layoutSubtreeIfNeeded()
             let editors = fields(in: host)
-            #if !DEBUG
+            #if !(DEBUG && COPYFROST_CODE_TOOLS)
             if mode == .code {
                 XCTAssertFalse(editors.contains { $0.isEditable })
                 continue

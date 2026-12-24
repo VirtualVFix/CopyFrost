@@ -8,20 +8,24 @@ public enum HistoryCleanupAccess: Sendable {
     case open
     case delete(includesProtected: Bool)
 
+    public func requiresAuthentication(_ settings: AppSettings) -> Bool {
+        switch self {
+        case .open: settings.requireTouchIDOnOpen
+        case .delete(let protected):
+            settings.requireTouchIDOnOpen || (protected && settings.requireTouchIDForCredentials)
+        }
+    }
+
     /// A successful challenge is scoped to this request and the still-visible window.
     @MainActor
     public func authorize(settings: AppSettings, gate: any AuthGating,
                           ifCurrent: @MainActor () -> Bool) async -> Bool {
         guard !Task.isCancelled, ifCurrent() else { return false }
-        let reason: String
-        switch self {
-        case .open:
-            guard settings.requireTouchIDOnOpen else { return true }
-            reason = "review clipboard history for cleanup"
-        case .delete(let protected):
-            guard settings.requireTouchIDOnOpen || (protected && settings.requireTouchIDForCredentials)
-            else { return true }
-            reason = protected ? "delete selected protected items from History" : "delete selected items from History"
+        guard requiresAuthentication(settings) else { return true }
+        let reason = switch self {
+        case .open: "review clipboard history for cleanup"
+        case .delete(true): "delete selected protected items from History"
+        case .delete(false): "delete selected items from History"
         }
         guard await gate.authenticate(reason: reason) else { return false }
         return !Task.isCancelled && ifCurrent()

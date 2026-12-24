@@ -11,23 +11,12 @@ import AppKit
 import CopyNestCore
 
 extension AppSettings {
-    var clipboardMediaTitle: String {
-        if captureClipboardImages == captureVideo { return "Save copied images and videos" }
-        return captureVideo ? "Save copied videos only" : "Save copied images only"
-    }
-
-    var clipboardMediaNote: String {
-        if captureClipboardImages == captureVideo { return "Includes screenshots and screen recordings copied to the clipboard." }
-        return captureVideo ? "Includes screen recordings copied to the clipboard." : "Includes screenshots copied to the clipboard."
-    }
-
-    var folderMediaTitle: String {
-        watchMediaFolders && !watchFolderVideos ? "Save new images from folders" : "Save new images and videos from folders"
-    }
-
-    var permissionsMediaNote: String {
-        if captureClipboardImages == captureVideo { return "Includes screenshots and screen recordings." }
-        return "Choose Enable both in Capture to include " + (captureVideo ? "images." : "videos.")
+    /// "Images · 2 selected / Videos · 0 selected, off": every list's size, and which switch is off.
+    var watchedFoldersDetail: String {
+        WatchedMedia.allCases.map { media in
+            (media == .images ? "Images" : "Videos") + " · \(folders(for: media).count) selected"
+                + (watchesFolders(for: media) ? "" : ", off")
+        }.joined(separator: " / ")
     }
 }
 
@@ -50,7 +39,7 @@ public enum PermissionGroup: Int, CaseIterable, Identifiable, Sendable {
 }
 
 public enum PermissionRowID: String, Sendable {
-    case launchAtLogin, autoPaste, captureImages, watchFolders, touchIDReveal, ignoredApps   // app-managed
+    case launchAtLogin, autoPaste, captureImages, captureVideos, watchFolders, touchIDReveal, ignoredApps   // app-managed
     case accessibility, clipboard                                                            // system-managed
     case sandbox, encryption, screenCaptureProtection, recordingMask                         // always-on
     case iCloudSync                                                                          // not-in-use
@@ -58,7 +47,7 @@ public enum PermissionRowID: String, Sendable {
 
 /// What the row's status pip says. `.unavailable` is the honest pre-15.4 clipboard state ("Managed by
 /// macOS 15.4+"), NEVER rendered as denied. `.info` is an always-on / not-in-use row.
-public enum PermissionStatus: Equatable, Sendable { case on, off, attention, ask, unavailable, info }
+public enum PermissionStatus: Equatable, Sendable { case on, off, attention, ask, blocked, unavailable, info }
 
 public enum PermissionControl: Equatable, Sendable {
     case toggle                              // app-managed; the view binds $settings.<field> by row id
@@ -82,6 +71,7 @@ public struct PermissionRow: Identifiable, Equatable, Sendable {
     public let systemImage: String
     public let systemSettingsURL: String?     // the deep-link for system rows, nil otherwise
     public let logName: String                // metadata-only name for the "Opened System Settings: X" line
+    var badge: String? = nil                  // shown instead of a read-only row's icon
 }
 
 public struct PermissionGroupSection: Identifiable, Equatable, Sendable {
@@ -104,10 +94,10 @@ public struct FolderAccessSummary: Equatable, Sendable {
     public let needingAccess: Int
     public static let empty = FolderAccessSummary(total: 0, needingAccess: 0)
 
-    var detail: String {
-        guard total > 0 else { return "No folders selected" }
-        let folders = total == 1 ? "1 folder" : "\(total) folders"
-        return needingAccess == 0 ? "\(folders) selected" : "Access needed for \(needingAccess) of \(folders)"
+    /// Nil while every folder of a switched-on list can be read.
+    var accessNote: String? {
+        guard needingAccess > 0 else { return nil }
+        return needingAccess == 1 ? "Access needed for 1 folder." : "Access needed for \(needingAccess) folders."
     }
 
     public init(from statuses: [WatchedFolderHealth]) {
@@ -254,19 +244,22 @@ public final class PermissionsViewModel: ObservableObject {
                           status: launchAtLoginStatus(loginItemOn: loginItemOn, wantsLaunch: settings.launchAtLogin),
                           control: .toggle,
                           systemImage: "power", systemSettingsURL: nil, logName: "Launch at login"),
-            PermissionRow(id: .autoPaste, group: .appManaged, title: "Paste on click",
+            PermissionRow(id: .autoPaste, group: .appManaged, title: "Paste into active app",
                           detail: "Send all Paste actions to the previous app with Accessibility. Choose which rows paste on click in View.",
                           status: nil, control: .toggle,
-                          systemImage: "doc.on.clipboard", systemSettingsURL: nil, logName: "Paste on click"),
-            PermissionRow(id: .captureImages, group: .appManaged, title: settings.clipboardMediaTitle,
-                          detail: settings.permissionsMediaNote,
+                          systemImage: "doc.on.clipboard", systemSettingsURL: nil, logName: "Paste into active app"),
+            PermissionRow(id: .captureImages, group: .appManaged, title: "Save copied images",
+                          detail: "Includes screenshots copied to the clipboard.",
                           status: nil, control: .toggle,
-                          systemImage: "photo", systemSettingsURL: nil, logName: "Save copied images and videos"),
+                          systemImage: "photo", systemSettingsURL: nil, logName: "Save copied images"),
+            PermissionRow(id: .captureVideos, group: .appManaged, title: "Save copied videos",
+                          detail: "Includes screen recordings copied to the clipboard.",
+                          status: nil, control: .toggle,
+                          systemImage: "video", systemSettingsURL: nil, logName: "Save copied videos"),
             PermissionRow(id: .watchFolders, group: .appManaged, title: "Watched folders",
-                          detail: folderSummary.detail,
-                          status: settings.screenshotAutoCaptureEnabled
-                              ? (folderSummary.total == 0 || folderSummary.needingAccess > 0 ? .attention : .on)
-                              : .off,
+                          detail: ([settings.watchedFoldersDetail] + [folderSummary.accessNote].compactMap { $0 })
+                              .joined(separator: ". "),
+                          status: watchedFoldersStatus(folderSummary, settings: settings),
                           control: .folderHealth(folderSummary),
                           systemImage: "folder", systemSettingsURL: nil, logName: "Watch folders"),
             PermissionRow(id: .touchIDReveal, group: .appManaged, title: "Authenticate for protected items",
@@ -280,12 +273,26 @@ public final class PermissionsViewModel: ObservableObject {
         ]
     }
 
+    /// Off when neither switch is on. A switched-on list that is empty or holds a folder that can't
+    /// be read needs attention. `summary` covers the switched-on lists only.
+    static func watchedFoldersStatus(_ summary: FolderAccessSummary, settings: AppSettings) -> PermissionStatus {
+        let watching = WatchedMedia.allCases.filter(settings.watchesFolders(for:))
+        guard !watching.isEmpty else { return .off }
+        let empty = watching.contains { settings.folders(for: $0).isEmpty }
+        return empty || summary.needingAccess > 0 ? .attention : .on
+    }
+
+    static func accessibilityDetail(granted: Bool) -> String {
+        let purpose = "Enables automatic paste into the intended application."
+        return granted ? purpose : purpose + " While it is off, CopyFrost copies the item and you press ⌘V to paste."
+    }
+
     /// System-managed: the OS owns the grant, so each row shows the live status + a deep-link (and, for
     /// Accessibility, the one-time request). The status is the live read mapped to a pip, never cached.
     private static func systemManagedRows(accessibility: Bool, clipboard: PasteboardAccess) -> [PermissionRow] {
         [
             PermissionRow(id: .accessibility, group: .systemManaged, title: "Accessibility",
-                          detail: "Enables automatic paste into the intended application.",
+                          detail: accessibilityDetail(granted: accessibility),
                           status: accessibility ? .on : .attention, control: .requestAndSystemSettings,
                           systemImage: "accessibility", systemSettingsURL: accessibilityURL,
                           logName: "Accessibility"),
@@ -307,15 +314,22 @@ public final class PermissionsViewModel: ObservableObject {
                  : "The App Sandbox entitlement could not be verified for this build."
     }
 
+    static func sandboxBadge(verified: Bool) -> String? {
+        verified ? nil : "Unverified"
+    }
+
     private static func alwaysOnRows() -> [PermissionRow] {
-        func row(_ id: PermissionRowID, _ title: String, _ detail: String, _ image: String) -> PermissionRow {
+        func row(_ id: PermissionRowID, _ title: String, _ detail: String, _ image: String,
+                 badge: String? = nil) -> PermissionRow {
             PermissionRow(id: id, group: .alwaysOn, title: title, detail: detail, status: .info,
-                          control: .readOnly, systemImage: image, systemSettingsURL: nil, logName: title)
+                          control: .readOnly, systemImage: image, systemSettingsURL: nil, logName: title,
+                          badge: badge)
         }
         return [
-            row(.sandbox, "App Sandbox", sandboxDetail(verified: hasSandboxEntitlement), "shield.lefthalf.filled"),
-            row(.encryption, "History encrypted on this Mac",
-                "Clipboard contents are encrypted. Some metadata remains readable.", "lock.shield"),
+            row(.sandbox, "App Sandbox", sandboxDetail(verified: hasSandboxEntitlement), "shield.lefthalf.filled",
+                badge: sandboxBadge(verified: hasSandboxEntitlement)),
+            row(.encryption, "History encryption",
+                "Contents are encrypted on this Mac. Some metadata remains readable.", "lock.shield"),
         ]
     }
 
@@ -334,7 +348,7 @@ public final class PermissionsViewModel: ObservableObject {
         switch access {
         case .allow:         return .on
         case .ask:           return .ask
-        case .deny:          return .attention
+        case .deny:          return .blocked   // saving may be on, but nothing can be read
         case .systemDefault: return .ask // no choice recorded yet; renders like the undecided .ask pip
         case .unknown:       return .unavailable
         }
@@ -344,8 +358,8 @@ public final class PermissionsViewModel: ObservableObject {
     /// "denied" (the honesty invariant: a wrong "denied" misleads the user about their own clipboard).
     static func clipboardDetail(_ access: PasteboardAccess) -> String {
         switch access {
-        case .allow:         return "CopyFrost may read the clipboard."
-        case .ask:           return "macOS asks before each read."
+        case .allow:         return "Capture checks the system decision before reading a new copy."
+        case .ask:           return "macOS is set to ask, so CopyFrost reads nothing. Choose Allow in System Settings to save new copies."
         case .deny:          return "Reading the clipboard is turned off in System Settings."
         case .systemDefault: return "No choice yet. macOS may ask when CopyFrost first reads the clipboard."
         case .unknown:       return "Managed by macOS 15.4+."

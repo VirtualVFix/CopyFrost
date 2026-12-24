@@ -150,35 +150,35 @@ cleanup-done,1,Cleanup complete,,now-cleanup-done,cleanup-done
 filter-wildcards,1,History · Wildcard search,,now-filter-wildcards,history-wildcard
 settings-wildcards,1,Settings · Wildcard search,,now-settings-wildcards,settings-wildcards
 settings-general-before,1,General settings,Setup & files,now-general,settings-general-settings0
-settings-general-before,2,General settings,Startup,now-preferences-settings-startup,settings-general-settings1
-settings-general-before,3,General settings,Delivery,now-preferences-settings-delivery,settings-general-settings2
-settings-general-before,4,General settings,Reset,now-preferences-settings-reset,settings-general-settings3
+settings-general-before,2,General settings,Startup & icons,now-preferences-settings-startup,settings-general-settings1
+settings-general-before,3,General settings,Menu & paste,now-preferences-settings-delivery,settings-general-settings2
+settings-general-before,4,General settings,Updates & reset,now-preferences-settings-reset,settings-general-settings3
 settings-view-before,1,View settings,Layout,now-view-layout,settings-view-settings0
-settings-view-before,2,View settings,Actions,now-view-rows,settings-view-settings1
+settings-view-before,2,View settings,Row actions,now-view-rows,settings-view-settings1
 settings-view-before,3,View settings,Content,now-view-content,settings-view-settings2
 settings-view-before,4,View settings,Quick strip,now-view-strip,settings-view-settings3
-settings-view-before,5,View settings,Font,now-view-font,settings-view-settings4
-settings-capture-before,1,Capture settings,History,now-preferences-capture-limits,settings-capture-settings0
-settings-capture-before,2,Capture settings,Proxies,now-preferences-capture-proxies,settings-capture-settings1
-settings-capture-before,3,Capture settings,Media,now-preferences-capture-media,settings-capture-settings2
-settings-capture-before,4,Capture settings,Exclusions,now-preferences-capture-excluded,settings-capture-settings3
+settings-view-before,5,View settings,Font & window,now-view-font,settings-view-settings4
+settings-capture-before,1,Capture settings,History & limits,now-preferences-capture-limits,settings-capture-settings0
+settings-capture-before,2,Capture settings,"Images, video & audio",now-preferences-capture-media,settings-capture-settings2
+settings-capture-before,3,Capture settings,Proxies,now-preferences-capture-proxies,settings-capture-settings1
+settings-capture-before,4,Capture settings,Ignored apps,now-preferences-capture-excluded,settings-capture-settings3
 settings-security-before,1,Security settings,Recording,now-preferences-security-recording,settings-security-settings0
-settings-security-before,2,Security settings,Locking,now-preferences-security-lock,settings-security-settings1
+settings-security-before,2,Security settings,Lock & secrets,now-preferences-security-lock,settings-security-settings1
 settings-security-before,3,Security settings,Expiration,now-preferences-security-expiration,settings-security-settings2
-settings-security-before,4,Security settings,Retention,now-preferences-security-history,settings-security-settings3
+settings-security-before,4,Security settings,Masks & history,now-preferences-security-history,settings-security-settings3
 activities,1,Activity sets,,now-sets,settings-activities-before
 filter-settings,1,History filters,,now-filters,settings-filters-before
 transform-pins,1,Pinned transforms,,now-transforms,settings-transforms-before
-settings-transforms-before,1,Transform settings,Recipes,now-preferences-transforms-recipes,settings-transforms-recipes0
-settings-transforms-before,2,Transform settings,Terminal,now-preferences-transforms-format,settings-transforms-recipes1
-settings-transforms-before,3,Transform settings,Rules,now-preferences-transforms-rules,settings-transforms-recipes2
+settings-transforms-before,1,Transform settings,Recipes & examples,now-preferences-transforms-recipes,settings-transforms-recipes0
+settings-transforms-before,2,Transform settings,Terminal & color,now-preferences-transforms-format,settings-transforms-recipes1
+settings-transforms-before,3,Transform settings,App rules,now-preferences-transforms-rules,settings-transforms-recipes2
 settings-transforms-before,4,Transform settings,Built-ins,now-preferences-transforms-builtins,settings-transforms-recipes3
-settings-keyboard-before,1,Keyboard settings,Global,now-preferences-keyboard-keys,settings-keyboard-settings0
-settings-keyboard-before,2,Keyboard settings,Numbered,extra-numbered,settings-keyboard-settings1
-settings-keyboard-before,3,Keyboard settings,Editor,now-preferences-keyboard-panel,settings-keyboard-settings2
+settings-keyboard-before,1,Keyboard settings,Global & numbered,now-preferences-keyboard-keys,settings-keyboard-settings0
+settings-keyboard-before,2,Keyboard settings,Numbered paste,extra-numbered,settings-keyboard-settings1
+settings-keyboard-before,3,Keyboard settings,History & editor,now-preferences-keyboard-panel,settings-keyboard-settings2
 settings-permissions-before,1,Permissions settings,macOS,now-preferences-permissions-macos,settings-permissions-settings0
 settings-permissions-before,2,Permissions settings,CopyFrost,now-preferences-permissions-app,settings-permissions-settings1
-settings-permissions-before,3,Permissions settings,Protection,now-preferences-permissions-protection,settings-permissions-settings2
+settings-permissions-before,3,Permissions settings,App protections,now-preferences-permissions-protection,settings-permissions-settings2
 settings-logs-before,1,Logs,Recent,now-logs,settings-logs-settings0
 settings-logs-before,2,Logs,Earlier,extra-logs-older,settings-logs-settings1
 settings-telemetry-before,1,Telemetry,,example-settings-telemetry,settings-telemetry-settings0

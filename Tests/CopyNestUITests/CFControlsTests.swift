@@ -16,14 +16,15 @@ final class CFControlsTests: XCTestCase {
         XCTAssertEqual(animations.id, "general.animations")
         XCTAssertTrue(animations.targets("General"))
 
-        search.update("Menu bar symbol")
+        search.update("Menu bar icon set")
         let picker = try XCTUnwrap(search.selected, "The picker needs its own search destination")
         XCTAssertEqual(picker.section, .general)
-        XCTAssertEqual(picker.title, "Menu bar symbol")
-        XCTAssertTrue(picker.targets("Menu bar symbol"))
+        XCTAssertEqual(picker.title, "Menu bar icon set")
+        XCTAssertTrue(picker.targets("Menu bar icon set"))
         XCTAssertNotEqual(picker.id, animations.id)
 
-        for query in ["Fox", "Paws", "Clipboard symbol"] {
+        // The earlier group name still finds it.
+        for query in ["Menu bar symbol", "Fox", "Paws", "Clipboard symbol"] {
             search.update(query)
             XCTAssertEqual(search.selected?.id, picker.id, query)
         }
@@ -93,7 +94,6 @@ final class CFControlsTests: XCTestCase {
         let finished = resumed.finished(over: current, catalog: catalog)
         XCTAssertEqual(finished.settings.menuIconPreset, .paws)
         XCTAssertEqual(finished.settings.showUpdateNotesOnLaunch, current.settings.showUpdateNotesOnLaunch)
-        XCTAssertEqual(finished.captureEnabled, start.captureEnabled)
 
         current.settings.menuIconPreset = .clipboard
         XCTAssertEqual(saved.resumed(over: current).value.settings.menuIconPreset, .clipboard)

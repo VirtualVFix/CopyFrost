@@ -29,7 +29,8 @@ final class NativeClipPresentationTests: XCTestCase {
         XCTAssertEqual(manual.visibleRows.map(\.id), [rows[1].id, rows[3].id])
         XCTAssertEqual(manual.visibleRows.map(\.shortcutDigit), [4, nil])
         XCTAssertTrue(MenuBarPopoverModel(recentClips: rows, menuRecentItemCount: 0).visibleRows.isEmpty)
-        XCTAssertTrue(MenuBarPopoverModel(recentClips: rows, captureEnabled: false).visibleRows.isEmpty)
+        let idle = MenuBarPopoverModel(recentClips: rows, paused: true, awaitingSetup: true)
+        XCTAssertEqual(idle.visibleRows.map(\.id), [rows[1].id, rows[3].id, rows[0].id, rows[2].id])
     }
 
     func testCustomBindingsReplaceDefaultsAndKeepNavigationAndSearchEditing() {
@@ -208,6 +209,16 @@ final class NativeClipPresentationTests: XCTestCase {
         for (duration, text, color) in examples {
             XCTAssertEqual(ClipTimeLabel.remaining(duration), ClipTimeLabel(text: text, color: color))
         }
+    }
+
+    func testVisibleAgesShortenHoursOnly() {
+        let examples: [(TimeInterval, String)] = [
+            (59, "59 sec"), (120, "2 min"), (3600, "1 hr"), (10800, "3 hr"), (86400, "1 day"), (172800, "2 days")
+        ]
+        for (duration, text) in examples {
+            XCTAssertEqual(ClipTimeLabel.duration(duration, compact: true), text)
+        }
+        XCTAssertEqual(ClipTimeLabel.duration(10800), "3 hours")
     }
 
     func testStripCuesIgnoreHiddenOuterPaddingButStillRevealClippedCards() {

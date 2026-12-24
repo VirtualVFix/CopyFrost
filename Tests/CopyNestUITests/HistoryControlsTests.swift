@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if canImport(SwiftUI)
+import AppKit
 import SwiftUI
 import XCTest
 import CryptoKit
@@ -138,6 +139,52 @@ final class HistoryControlsTests: XCTestCase {
         XCTAssertNotEqual(Notification.Name.copyNestShowViewOptions, .copyNestFocusSearch)
     }
 
+    func testHistoryFooterYieldsToNavigationThenReturnsSpaceAndReturnToTheRow() throws {
+        _ = NSApplication.shared
+        let window = NSWindow(contentRect: .zero, styleMask: [.borderless], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+        let model = HistoryPanelViewModel(query: HistoryQuery(dbQueue: store.dbQueue, crypto: crypto))
+        model.settings.previewPaneEnabled = false
+        model.settings.peekOnClick = false
+        let rows = (0..<2).map { _ in
+            HistoryRow(id: UUID(), primaryType: .text, sourceBundleID: nil, sourceAppName: nil,
+                       capturedAt: Date(), expiresAt: nil, pinned: false, redacted: false,
+                       byteSize: 4, preview: "Test", labels: [])
+        }
+        model.rows = rows
+        model.select(rows[0].id)
+        var focus: StripKeyboardFocus?
+        func command(_ key: UInt16, editing: Bool = false) -> PanelKeyCommand? {
+            PanelKeyCommand.resolve(key: key, characters: key == 49 ? " " : nil, flags: [], mode: .full,
+                                    editing: editing, locked: false, stripControlFocused: focus != nil,
+                                    previewControlFocused: focus?.isPreview == true)
+        }
+        XCTAssertEqual(command(49), .peek)
+        XCTAssertNil(command(49, editing: true))
+        let moves: [(UInt16, Int)] = [(125, 1), (126, 0)]
+        for (key, destination) in moves {
+            let original = model.selectedID
+            var released = false
+            focus = StripKeyboardFocus(id: UUID(), isPreview: true) {
+                XCTAssertEqual(model.selectedID, original)
+                released = true
+            }
+            XCTAssertNil(command(49))
+            XCTAssertNil(command(36))
+            XCTAssertNil(command(76))
+            guard case .navigate(let step) = command(key) else { return XCTFail("Expected row navigation") }
+            HistoryPanelView.navigate(by: step, in: model, window: window, stripFocus: &focus)
+            XCTAssertTrue(released)
+            XCTAssertNil(focus)
+            XCTAssertEqual(model.selectedID, rows[destination].id)
+            XCTAssertEqual(command(49), .peek)
+            XCTAssertEqual(command(36), .paste(index: nil, plain: false))
+        }
+    }
+
     func testFocusedFilterOwnsActivationAndArrowsWhileFindStillWorks() {
         for key in [UInt16(36), 76, 49, 123, 124, 125, 126] {
             XCTAssertNil(PanelKeyCommand.resolve(key: key, characters: nil, flags: [], mode: .full,
@@ -149,6 +196,75 @@ final class HistoryControlsTests: XCTestCase {
                                                editing: false, locked: false), .peek)
         XCTAssertNil(PanelKeyCommand.resolve(key: 49, characters: " ", flags: [], mode: .full,
                                              editing: true, locked: false))
+    }
+
+    private func emptyModel() throws -> HistoryPanelViewModel {
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+        return HistoryPanelViewModel(query: HistoryQuery(dbQueue: store.dbQueue, crypto: crypto))
+    }
+
+    func testEmptyPausedAndNoResultMessagesFollowTheDesign() throws {
+        let model = try emptyModel()
+        let panel = HistoryPanelView(viewModel: model)
+        XCTAssertEqual(panel.emptyMessage, HistoryEmptyMessage(
+            title: "No history yet",
+            guidance: "Copy something to see it here. Pinned items stay until you unpin them."))
+        model.capturePaused = true
+        XCTAssertEqual(panel.emptyMessage.guidance, "Choose Resume in the menu bar to save new copies.")
+        model.searchText = "synthetic"
+        XCTAssertEqual(panel.emptyMessage, HistoryEmptyMessage(
+            title: "No matching items", guidance: "Try a different search or clear the selected category."))
+        model.activeFilter = .proxies
+        var settings = model.settings
+        settings.allowMultipleFilterMatches = false
+        model.setSettings(settings)
+        XCTAssertEqual(panel.emptyMessage.guidance,
+                       "Each copy has one best filter. Check All or allow multiple matches in Filters.")
+    }
+
+    func testEmptyGuidanceRanksSetupOverPauseAndAFilterOverBoth() {
+        func message(filtered: Bool = false, paused: Bool, awaitingSetup: Bool) -> HistoryEmptyMessage {
+            .make(filtered: filtered, singleBestMatch: false, paused: paused, awaitingSetup: awaitingSetup)
+        }
+        for paused in [false, true] {
+            XCTAssertEqual(message(paused: paused, awaitingSetup: true), HistoryEmptyMessage(
+                title: "No history yet", guidance: "Finish or skip setup to start saving new copies."))
+        }
+        XCTAssertEqual(message(paused: true, awaitingSetup: false), HistoryEmptyMessage(
+            title: "No history yet", guidance: "Choose Resume in the menu bar to save new copies."))
+        XCTAssertEqual(message(paused: false, awaitingSetup: false), HistoryEmptyMessage(
+            title: "No history yet",
+            guidance: "Copy something to see it here. Pinned items stay until you unpin them."))
+        XCTAssertEqual(message(filtered: true, paused: true, awaitingSetup: true), HistoryEmptyMessage(
+            title: "No matching items", guidance: "Try a different search or clear the selected category."))
+    }
+
+    private func pixels(_ view: some View) throws -> NSBitmapImageRep {
+        let renderer = ImageRenderer(content: view.background(Color.white).environment(\.colorScheme, .light))
+        renderer.scale = 1
+        return NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+    }
+
+    private func differingColumns(_ a: NSBitmapImageRep, _ b: NSBitmapImageRep) -> [Int] {
+        (0..<a.pixelsWide).filter { x in (0..<a.pixelsHigh).contains { a.colorAt(x: x, y: $0) != b.colorAt(x: x, y: $0) } }
+    }
+
+    func testPeekHintStaysNeutralWhenPeekIsOpen() throws {
+        let closed = try pixels(PeekShortcut(binding: "Space", expanded: false) {})
+        let open = try pixels(PeekShortcut(binding: "Space", expanded: true) {})
+        XCTAssertEqual(closed.pixelsWide, open.pixelsWide)
+        XCTAssertEqual(differingColumns(closed, open), [])
+    }
+
+    func testHoverColorsOnlyTheActionLabel() throws {
+        let rest = try pixels(ShortcutHint(binding: "Space", action: "Peek"))
+        let hovered = try pixels(ShortcutHint(binding: "Space", action: "Peek", actionHighlighted: true))
+        let key = try pixels(ShortcutHint(binding: "Space"))
+        XCTAssertEqual(rest.pixelsWide, hovered.pixelsWide)
+        let changed = differingColumns(rest, hovered)
+        XCTAssertFalse(changed.isEmpty)
+        XCTAssertTrue(changed.allSatisfy { $0 >= key.pixelsWide })
     }
 }
 #endif

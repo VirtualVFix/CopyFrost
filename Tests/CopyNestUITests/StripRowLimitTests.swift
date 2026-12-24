@@ -28,7 +28,7 @@ final class StripRowLimitTests: XCTestCase {
         return model
     }
 
-    private func measuredHeight(limit: Int, count: Int, width: CGFloat = 1010) throws -> CGFloat {
+    private func measuredHeight(limit: Int, count: Int, width: CGFloat = 984) throws -> CGFloat {
         let model = try makeModel(limit: limit, count: count)
         let host = NSHostingController(rootView: QuickStripView(viewModel: model))
         return host.sizeThatFits(in: CGSize(width: width, height: 700)).height
@@ -136,7 +136,7 @@ extension StripRowLimitTests {
         let layout = StripLayout(limit: 4, itemCount: 18)
         XCTAssertEqual(layout.size(fitting: CGSize(width: 800, height: 700)), CGSize(width: 800, height: 416))
         XCTAssertEqual(layout.size(fitting: CGSize(width: 800, height: 380)), CGSize(width: 800, height: 380))
-        XCTAssertEqual(layout.size(fitting: CGSize(width: 1440, height: 800)), CGSize(width: 1010, height: 295))
+        XCTAssertEqual(layout.size(fitting: CGSize(width: 1440, height: 800)), CGSize(width: 984, height: 295))
     }
 }
 #endif

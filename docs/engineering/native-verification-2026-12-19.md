@@ -2,6 +2,8 @@
 
 **Local unsigned candidate.** The [approved design](../ui/gallery.html#swift-review/latest) has 163 examples. The [acceptance map](design-acceptance.md) links 70 decisions to Swift and tests. The manager kept development on the Swift lineage of `main` at `52f7f1f`. The comparison point is design commit `51b73bedc5df58fcb39ca640bf491b9c661b4976`, tree `9af65e70117b74eaeebe600dbb95794723ff1442`. The earlier [delivery record](delivery-results.md) covers a different version.
 
+License wording in this record names the license the app ships now, GPL v3 or later. The run itself checked the license text bundled at that time.
+
 ## Candidate identity
 
 - Snapshot `cn24` contains 338 package, app, script and test inputs. Manifest SHA-256 `8f758963ffc713b6ba7be585dc83ee5ef96f8eab28cb39f5725593743e42cffb`.

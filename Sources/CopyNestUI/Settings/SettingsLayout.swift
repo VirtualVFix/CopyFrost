@@ -15,14 +15,15 @@ public enum SettingsLayout {
     // The hosting window's resize bounds. SettingsView's `.frame` uses min/ideal/max; the AppKit
     // window opens at the ideal and clamps to [min, max] (AppDelegate.openSettings).
     public static let windowMinWidth: CGFloat = 680
-    public static let windowIdealWidth: CGFloat = 720
-    public static let windowMaxWidth: CGFloat = 820
+    public static let windowIdealWidth: CGFloat = 908
+    public static let windowMaxWidth: CGFloat = 1100
     public static let windowMinHeight: CGFloat = 460
-    public static let windowIdealHeight: CGFloat = 480
-    public static let windowMaxHeight: CGFloat = 700
+    public static let windowIdealHeight: CGFloat = 616
+    public static let windowMaxHeight: CGFloat = 800
 
-    /// Fixed sidebar column width (min == ideal == max), so switching tabs never reflows the sidebar.
+    /// Preserve the compact detail width when the window is resized.
     public static let sidebarWidth: CGFloat = 172
+    static let regularSidebarWidth: CGFloat = 178
 
     /// Leading label-column widths that align a section's rows. Two values because the columns hold
     /// different content: category names in the TTL list, shortcut names in the Keyboard tab.

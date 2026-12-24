@@ -14,9 +14,11 @@ public struct SetupChoice: Identifiable, Equatable, Sendable {
     public let result: String?
     /// Matching filter IDs for this synthetic sample, strongest match first.
     public let matches: [String]
+    /// Made by the user, so the name can say something about them.
+    public let isCustom: Bool
 
     public init(id: String, name: String, description: String, symbol: String, sample: String,
-                result: String? = nil, matches: [String] = []) {
+                result: String? = nil, matches: [String] = [], isCustom: Bool = false) {
         self.id = id
         self.name = name
         self.description = description
@@ -24,6 +26,7 @@ public struct SetupChoice: Identifiable, Equatable, Sendable {
         self.sample = sample
         self.result = result
         self.matches = matches
+        self.isCustom = isCustom
     }
 }
 
@@ -60,6 +63,18 @@ public struct SetupCatalog: Sendable {
         self.filters = filters.filter { seen.insert($0.id).inserted }
         seen.removeAll()
         self.transforms = transforms.filter { seen.insert($0.id).inserted }
+    }
+
+    /// The same shortcuts without anything the user wrote.
+    var hidingCustomNames: SetupCatalog {
+        func hidden(_ choices: [SetupChoice], as name: String) -> [SetupChoice] {
+            choices.map {
+                $0.isCustom ? SetupChoice(id: $0.id, name: name, description: "", symbol: $0.symbol,
+                                          sample: name, matches: $0.matches, isCustom: true) : $0
+            }
+        }
+        return SetupCatalog(basic: basic, activities: activities, filters: hidden(filters, as: "Custom filter"),
+                            transforms: hidden(transforms, as: "Custom transform"))
     }
 
     public func activity(_ id: String) -> SetupActivity? {
@@ -113,6 +128,8 @@ public struct SetupCatalog: Sendable {
 public struct SetupPins: Equatable, Codable, Sendable {
     public var ids: [String]
     public var custom: [String]?
+    /// Belongs to the saved list even while another preset is in use.
+    var customOrigin: String?
     public var usesCustom: Bool
     public var suggestedBy: [String]?
 
@@ -124,8 +141,25 @@ public struct SetupPins: Equatable, Codable, Sendable {
     }
 
     mutating func saveCustom() {
+        if !usesCustom, let suggestedBy {
+            customOrigin = suggestedBy.count == 1 ? suggestedBy[0] : "basic"
+        }
         custom = ids
         usesCustom = true
+    }
+
+    mutating func restoreCustom() {
+        guard let custom else { return }
+        ids = custom
+        usesCustom = true
+        if let customOrigin {
+            suggestedBy = customOrigin == "basic" ? [] : [customOrigin]
+        }
+    }
+
+    /// The first use keeps the pins on screen. Later uses bring back the saved order, even an empty one.
+    mutating func useCustom() {
+        if custom == nil { saveCustom() } else { restoreCustom() }
     }
 
     mutating func suggest(_ library: SetupLibrary, activities: [String], catalog: SetupCatalog) {
@@ -169,10 +203,10 @@ public enum SetupLayout: String, Codable, CaseIterable, Sendable {
     var choice: SetupChoice {
         let info: (String, String, String)
         switch self {
-        case .side: info = ("Side preview", "rectangle.split.2x1", "Select an item to read it beside the list.")
-        case .peek: info = ("Space peek", "eye", "Click to expand one item at a time. Choosing this turns off Paste on click.")
-        case .list: info = ("List only", "list.bullet", "Browse rows without a side pane.")
-        case .strip: info = ("Quick strip", "rectangle.grid.1x2", "Browse compact cards with the arrow keys.")
+        case .side: info = ("Side preview", "rectangle.split.2x1", "Select a row to read it beside the list.")
+        case .peek: info = ("Space peek", "eye", "Click or use ↑ ↓ to expand one item at a time.")
+        case .list: info = ("List only", "list.bullet", "Press Space when you want a preview.")
+        case .strip: info = ("Quick strip", "rectangle.split.3x1", "Browse cards and press Space to peek.")
         }
         return SetupChoice(id: rawValue, name: info.0, description: info.2, symbol: info.1, sample: "Review notes")
     }
@@ -180,16 +214,14 @@ public enum SetupLayout: String, Codable, CaseIterable, Sendable {
 
 public struct SetupSnapshot: Equatable, Codable, Sendable {
     public var settings: AppSettings
-    public var captureEnabled: Bool
     public var activities: [String]
     public var filters: SetupPins
     public var transforms: SetupPins
     public var textFormat: SetupTextFormat
 
-    public init(settings: AppSettings, captureEnabled: Bool, activities: [String],
+    public init(settings: AppSettings, activities: [String],
                 filters: SetupPins, transforms: SetupPins, textFormat: SetupTextFormat = .match) {
         self.settings = settings
-        self.captureEnabled = captureEnabled
         self.activities = activities
         self.filters = filters
         self.transforms = transforms
@@ -215,9 +247,35 @@ public struct SetupSnapshot: Equatable, Codable, Sendable {
         set { newValue.apply(to: &settings) }
     }
 
+    /// What the guide shows for images, videos and audio. Capture media off in the menu switches off all three.
+    func keepsMedia(_ choice: KeyPath<AppSettings, Bool>) -> Bool {
+        settings.captureMediaEnabled && settings[keyPath: choice]
+    }
+
+    var mediaChoices: [Bool] {
+        [keepsMedia(\.captureClipboardImages), keepsMedia(\.captureVideo), keepsMedia(\.captureAudio)]
+    }
+
+    mutating func keepMedia(_ choice: WritableKeyPath<AppSettings, Bool>, _ on: Bool) {
+        guard on != keepsMedia(choice) else { return }
+        if !settings.captureMediaEnabled {
+            // The other two showed off. Turning the main switch on must not bring them back.
+            settings.captureClipboardImages = false
+            settings.captureVideo = false
+            settings.captureAudio = false
+            settings.captureMediaEnabled = true
+        }
+        settings[keyPath: choice] = on
+    }
+
+    /// Quick strip and the History list each keep their own click choice.
     var pasteOnClick: Bool {
-        get { settings.pasteOnSelect }
+        get { layout == .strip ? settings.stripPasteOnClick : settings.pasteOnSelect }
         set {
+            guard layout != .strip else {
+                settings.stripPasteOnClick = newValue
+                return
+            }
             settings.pasteOnSelect = newValue
             if newValue { settings.peekOnClick = false }
         }

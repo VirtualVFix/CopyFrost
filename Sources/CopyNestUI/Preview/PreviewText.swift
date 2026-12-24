@@ -38,7 +38,8 @@ enum PreviewText {
                            options: .regularExpression) != nil || MarkdownInline.matches(start)
     }
 
-    static func styled(_ source: String, syntax: TextSyntax?, search: String = "") -> AttributedString {
+    static func styled(_ source: String, syntax: TextSyntax?, search: String = "",
+                       link: Color = .accentColor) -> AttributedString {
         var result = AttributedString(source)
         guard source.utf8.count <= 128 * 1024 else { return result }
         if let syntax {
@@ -75,7 +76,7 @@ enum PreviewText {
         if syntax == nil {
             for range in addressRanges(in: source) {
                 guard let target = Range(range, in: result) else { continue }
-                result[target].foregroundColor = Color.accentColor
+                result[target].foregroundColor = link
                 result[target].underlineStyle = Text.LineStyle(pattern: .solid)
             }
         }
@@ -83,15 +84,21 @@ enum PreviewText {
         return result
     }
 
-    fileprivate static func highlight(_ search: String, in source: String, result: inout AttributedString, emphasize: Bool = true) {
+    /// A search match keeps the text's weight, so it does not move while the user types.
+    static func mark(_ range: Range<AttributedString.Index>, in result: inout AttributedString) {
+        result[range].backgroundColor = Color(.sRGB, red: 246/255, green: 191/255, blue: 70/255, opacity: 0.28)
+        result[range].underlineStyle = Text.LineStyle(pattern: .solid,
+            color: Color(.sRGB, red: 233/255, green: 170/255, blue: 28/255))
+    }
+
+    fileprivate static func highlight(_ search: String, in source: String, result: inout AttributedString) {
         let query = search.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !query.isEmpty else { return }
         var rest = source.startIndex..<source.endIndex
         var matches = 0
         while matches < 1024, let match = source.range(of: query, options: [.literal, .caseInsensitive], range: rest),
               !match.isEmpty, let indices = Range(match, in: result) {
-            result[indices].backgroundColor = Color.yellow.opacity(0.35)
-            if emphasize { result[indices].inlinePresentationIntent = .stronglyEmphasized }
+            mark(indices, in: &result)
             rest = match.upperBound..<source.endIndex
             matches += 1
         }
@@ -168,9 +175,11 @@ enum PreviewText {
 struct PreviewModePicker: View {
     let title: String
     @Binding var preview: Bool
+    var onActivate: (() -> Void)? = nil
 
     var body: some View {
-        ModeSegments(title: title, first: "Raw", second: "Preview", firstWidth: 40, secondSelected: $preview)
+        ModeSegments(title: title, first: "Raw", second: "Preview", firstWidth: 40,
+                     secondSelected: $preview, onActivate: onActivate)
     }
 }
 
@@ -178,7 +187,13 @@ struct PreviewModePicker: View {
 /// consumes left/right before a SwiftUI key handler can change the selection.
 private struct ModeKeyboardTarget: NSViewRepresentable {
     @MainActor final class Focus {
+        let id = UUID()
         weak var field: Field?
+
+        func resign() {
+            guard let field, let window = field.window, window.firstResponder === field else { return }
+            window.makeFirstResponder(nil)
+        }
 
         func selectByPointer() {
             guard let field, let window = field.window else { return }
@@ -191,12 +206,17 @@ private struct ModeKeyboardTarget: NSViewRepresentable {
         var enabled = true
         var highlight: Binding<Bool>?
         var onArrow: ((Bool) -> Void)?
+        var onActivate: (() -> Void)?
         override var acceptsFirstResponder: Bool { enabled }
         override func hitTest(_ point: NSPoint) -> NSView? { nil }
 
         override func becomeFirstResponder() -> Bool {
             guard super.becomeFirstResponder() else { return false }
-            if NSApp.currentEvent?.type == .keyDown { highlight?.wrappedValue = true }
+            if onActivate != nil {
+                highlight?.wrappedValue = PreviewControlFocus.isTabFocus(in: window)
+            } else if NSApp.currentEvent?.type == .keyDown {
+                highlight?.wrappedValue = true
+            }
             return true
         }
 
@@ -207,19 +227,25 @@ private struct ModeKeyboardTarget: NSViewRepresentable {
         }
 
         override func keyDown(with event: NSEvent) {
-            guard enabled, [123, 124].contains(event.keyCode),
-                  event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
+            guard enabled, event.modifierFlags.intersection([.command, .option, .control, .shift]).isEmpty else {
                 super.keyDown(with: event)
                 return
             }
-            highlight?.wrappedValue = true
-            onArrow?(event.keyCode == 124)
+            if [123, 124].contains(event.keyCode) {
+                highlight?.wrappedValue = true
+                onArrow?(event.keyCode == 124)
+            } else if let onActivate, highlight?.wrappedValue == true, [36, 49, 76].contains(event.keyCode) {
+                if !event.isARepeat { onActivate() }
+            } else {
+                super.keyDown(with: event)
+            }
         }
     }
 
     let focus: Focus
     let enabled: Bool
     @Binding var highlighted: Bool
+    let onActivate: (() -> Void)?
     let select: (Bool) -> Void
 
     func makeNSView(context: Context) -> Field {
@@ -234,11 +260,13 @@ private struct ModeKeyboardTarget: NSViewRepresentable {
         field.enabled = enabled
         field.highlight = $highlighted
         field.onArrow = select
+        field.onActivate = onActivate
     }
 
     static func dismantleNSView(_ field: Field, coordinator: ()) {
         field.highlight = nil
         field.onArrow = nil
+        field.onActivate = nil
     }
 }
 
@@ -248,10 +276,12 @@ struct ModeSegments: View {
     let second: String
     let firstWidth: CGFloat
     @Binding var secondSelected: Bool
+    var onActivate: (() -> Void)? = nil
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var enabled
     @Environment(\.layoutDirection) private var direction
+    @Environment(\.paperNestPalette) private var palette
     @State private var keyboardFocus = false
     @State private var focus = ModeKeyboardTarget.Focus()
 
@@ -261,13 +291,20 @@ struct ModeSegments: View {
             segment(second, value: true, width: 100 - firstWidth)
         }
         .padding(3)
-        .previewField(radius: 7)
+        .background(palette.subtle, in: RoundedRectangle(cornerRadius: 7))
+        .overlay {
+            if contrast == .increased {
+                RoundedRectangle(cornerRadius: 7).strokeBorder(palette.edge).allowsHitTesting(false)
+            }
+        }
         .fixedSize()
         .background {
-            ModeKeyboardTarget(focus: focus, enabled: enabled, highlighted: $keyboardFocus) { right in
+            ModeKeyboardTarget(focus: focus, enabled: enabled, highlighted: $keyboardFocus,
+                               onActivate: onActivate) { right in
                 select(right == (direction == .leftToRight))
             }
         }
+        .preference(key: StripKeyboardFocus.self, value: previewFocus)
         .overlay {
             if keyboardFocus {
                 RoundedRectangle(cornerRadius: 7)
@@ -278,6 +315,11 @@ struct ModeSegments: View {
         .accessibilityElement(children: .contain)
         .accessibilityLabel(title)
         .accessibilityValue(secondSelected ? second : first)
+    }
+
+    private var previewFocus: StripKeyboardFocus? {
+        guard keyboardFocus, enabled, onActivate != nil else { return nil }
+        return StripKeyboardFocus(id: focus.id, isPreview: true) { focus.resign() }
     }
 
     private func select(_ value: Bool) {
@@ -301,7 +343,7 @@ struct ModeSegments: View {
                     if selected {
                         shape.fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
                             .shadow(color: .black.opacity(0.15), radius: 1, y: 1)
-                            .overlay(shape.strokeBorder(.primary.opacity(contrast == .increased ? 0.5 : 0.1)))
+                            .overlay { if contrast == .increased { shape.strokeBorder(.primary.opacity(0.5)) } }
                     }
                 }
                 .contentShape(Rectangle())
@@ -321,7 +363,7 @@ struct MarkdownModeBar: View {
                 Text("Markdown").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
                     .accessibilityIdentifier("preview.markdown.label")
                 Spacer(minLength: 0)
-                PreviewModePicker(title: "Markdown", preview: $preview)
+                PreviewModePicker(title: "Markdown", preview: $preview, onActivate: { preview.toggle() })
                     .accessibilityIdentifier("preview.markdown.mode")
             }
             Divider()
@@ -351,8 +393,31 @@ private struct PreviewField: ViewModifier {
     }
 }
 
+/// A scroll view whose source block, a quiet fill with a one point edge, stays whole: it ends with
+/// its text, or with the space it has, and then the text scrolls inside it.
+private struct SourceBlockScroll<Content: View>: View {
+    let block: Bool
+    @ViewBuilder let content: Content
+    @Environment(\.paperNestPalette) private var palette
+    @State private var height: CGFloat = 0
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        ScrollView {
+            content.onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = $0 }
+        }
+        .background { if block { sized(shape.fill(palette.subtle)) } }
+        .overlay { if block { sized(shape.strokeBorder(palette.edge)).allowsHitTesting(false) } }
+    }
+
+    private func sized(_ layer: some View) -> some View {
+        GeometryReader { space in layer.frame(height: min(height, space.size.height)) }
+    }
+}
+
 struct PreviewTextView: View {
     @Environment(\.contentTypography) private var typography
+    @Environment(\.paperNestPalette) private var palette
     let source: String
     let syntax: TextSyntax?
     let markdown: Bool
@@ -371,30 +436,37 @@ struct PreviewTextView: View {
         return PreviewEmbeddedLinks(source: source, search: search, open: openEmbeddedLink)
     }
 
+    private var rendersMarkdown: Bool { markdown && source.utf8.count <= 128 * 1024 }
+
+    private var isSourceBlock: Bool {
+        !sensitive && openLink == nil && !rendersMarkdown && !inEditor
+            && (block || isCode || syntax != nil || markdown)
+    }
+
     var body: some View {
-        ScrollView {
+        SourceBlockScroll(block: isSourceBlock) {
             Group {
                 if sensitive {
                     Text(verbatim: source).font(typography.font(at: 13, monospaced: isCode))
                         .accessibilityHidden(true)
                 } else if let openLink {
-                    Button(action: openLink) {
-                        Text(PreviewText.styled(source, syntax: nil, search: search))
+                    previewButton(action: openLink) {
+                        Text(PreviewText.styled(source, syntax: nil, search: search, link: palette.link))
                             .font(typography.font(at: 13.5)).lineSpacing(5)
-                            .foregroundStyle(Color.accentColor).underline()
+                            .foregroundStyle(palette.link).underline()
                             .multilineTextAlignment(.leading)
                     }
                     .buttonStyle(.plain)
                     .help("Open link")
                     .accessibilityAddTraits(.isLink)
                     .accessibilityIdentifier("preview.link")
-                } else if markdown && source.utf8.count <= 128 * 1024 {
+                } else if rendersMarkdown {
                     MarkdownBody(text: source, search: search, typography: typography)
                 } else if block || isCode || syntax != nil || markdown {
                     let code = original.font(typography.sourceFont(isCode: isCode || syntax != nil)).lineSpacing(4.5)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if inEditor { code }
-                    else { code.padding(13).previewField().accessibilityIdentifier("preview.source") }
+                    else { code.padding(13).accessibilityIdentifier("preview.source") }
                 } else if let embeddedLinks {
                     embeddedLinks.font(typography.font(at: 13.5)).lineSpacing(5)
                 } else {
@@ -407,7 +479,7 @@ struct PreviewTextView: View {
     }
 
     @ViewBuilder private var original: some View {
-        let text = Text(PreviewText.styled(source, syntax: syntax, search: search))
+        let text = Text(PreviewText.styled(source, syntax: syntax, search: search, link: palette.link))
         if selectable { text.textSelection(.enabled) }
         else { text.textSelection(.disabled) }
     }
@@ -427,6 +499,7 @@ struct PreviewEmbeddedLinks: View {
     let content: AttributedString
     private let matches: [Match]
     private let open: (String) -> Void
+    @Environment(\.paperNestPalette) private var palette
 
     init?(source: String, search: String, open: @escaping (String) -> Void) {
         let ranges = PreviewText.embeddedLinkRanges(in: source)
@@ -453,7 +526,9 @@ struct PreviewEmbeddedLinks: View {
         for (index, match) in matches.enumerated() {
             let range = match.range
             let prefix = Text(AttributedString(content[cursor..<range.lowerBound]))
-            let link = Text(AttributedString(content[range])).customAttribute(Address(index: index))
+            var address = AttributedString(content[range])
+            address.foregroundColor = palette.link
+            let link = Text(address).customAttribute(Address(index: index))
             text = Text("\(text)\(prefix)\(link)")
             cursor = range.upperBound
         }
@@ -469,12 +544,11 @@ struct PreviewEmbeddedLinks: View {
                     ForEach(targets.indices, id: \.self) { index in
                         let fragment = targets[index]
                         let rect = fragment.rect
-                        Button { activate(fragment.address) } label: {
+                        previewButton(focusable: fragment.first) { activate(fragment.address) } label: {
                             Color.clear.frame(width: rect.width, height: rect.height)
                                 .contentShape(Rectangle())
                         }
                         .buttonStyle(.plain)
-                        .focusable(fragment.first)
                         .help("Open link")
                         .accessibilityLabel(Text(verbatim: matches[fragment.address].raw))
                         .accessibilityAddTraits(.isLink)
@@ -574,6 +648,7 @@ private struct MarkdownBody: View {
     let text: String
     let search: String
     let typography: ContentTypography
+    @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
         let blocks = MarkdownBlock.parse(text)
@@ -592,9 +667,9 @@ private struct MarkdownBody: View {
                 .font(typography.font(at: level == 1 ? 20 : level == 2 ? 15 : 13).weight(.semibold))
                 .padding(.top, level == 1 ? 0 : 8).padding(.bottom, 4)
         case .quote:
-            inline(block.text).foregroundStyle(.secondary)
-                .padding(.vertical, 4).padding(.leading, 12)
-                .overlay(alignment: .leading) { Rectangle().fill(.secondary.opacity(0.4)).frame(width: 3) }
+            inline(block.text).foregroundStyle(palette.dim)
+                .padding(.vertical, 3).padding(.leading, 14)
+                .overlay(alignment: .leading) { Rectangle().fill(palette.link).frame(width: 3) }
                 .padding(.top, 6)
         case .code(let language):
             Text(PreviewText.styled(block.text, syntax: language, search: search))
@@ -604,16 +679,18 @@ private struct MarkdownBody: View {
         case .bullet:
             let marker = block.text.prefix { !$0.isWhitespace }
             HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(verbatim: String(marker)).foregroundStyle(Color.accentColor).frame(minWidth: 14)
+                Text(verbatim: String(marker)).foregroundStyle(palette.link).frame(minWidth: 14)
                 inline(String(block.text.dropFirst(marker.count + 1)))
             }
+            // With the stack's spacing, list lines are 22 high and 9 apart.
+            .frame(minHeight: 22).padding(.vertical, 2)
             .accessibilityElement(children: .combine)
         case .prose: inline(block.text)
         }
     }
 
     private func inline(_ line: String) -> Text {
-        Text(MarkdownInline.render(line, search: search, typography: typography))
+        Text(MarkdownInline.render(line, search: search, typography: typography, link: palette.link))
     }
 }
 
@@ -626,7 +703,8 @@ enum MarkdownInline {
         token?.firstMatch(in: text, range: NSRange(text.startIndex..., in: text)) != nil
     }
 
-    static func render(_ line: String, search: String, typography: ContentTypography) -> AttributedString {
+    static func render(_ line: String, search: String, typography: ContentTypography,
+                       link: Color = .accentColor) -> AttributedString {
         var value = AttributedString()
         var cursor = line.startIndex
         let matches = token?.matches(in: line, range: NSRange(line.startIndex..., in: line)) ?? []
@@ -638,7 +716,7 @@ enum MarkdownInline {
             if let label = Range(match.range(at: 1), in: line) {
                 let prefix = span.first == "!" ? "Image · " : ""
                 piece = AttributedString(prefix + String(line[label]))
-                piece.foregroundColor = Color.accentColor
+                piece.foregroundColor = link
                 piece.underlineStyle = Text.LineStyle(pattern: .solid)
             } else {
                 let strong = span.hasPrefix("**") || span.hasPrefix("__")
@@ -657,7 +735,7 @@ enum MarkdownInline {
         }
         value.append(AttributedString(String(line[cursor...])))
         if !search.isEmpty {
-            PreviewText.highlight(search, in: String(value.characters), result: &value, emphasize: false)
+            PreviewText.highlight(search, in: String(value.characters), result: &value)
         }
         return value
     }

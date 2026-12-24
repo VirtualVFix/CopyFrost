@@ -46,9 +46,13 @@ public final class ScreenRecordingDetector: ObservableObject {
         if timer != nil { return true }
         guard preflight() else { return false }
         update()
-        timer = Timer.scheduledTimer(withTimeInterval: interval, repeats: true) { [weak self] _ in
-            Task { @MainActor in self?.update() }
+        // An open menu runs the run loop in its own mode and can hold up main actor tasks, so the timer
+        // covers the common modes and updates at once. A recording must be seen while a menu shows names.
+        let timer = Timer(timeInterval: interval, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.update() }
         }
+        RunLoop.main.add(timer, forMode: .common)
+        self.timer = timer
         return true
     }
 

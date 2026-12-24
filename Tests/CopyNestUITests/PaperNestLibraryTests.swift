@@ -27,14 +27,14 @@ final class PaperNestLibraryTests: XCTestCase {
         settings.activitySelections.transforms = "code"
         settings.activitySelections.customFilters = ["json", "data"]
         settings.activitySelections.customTransforms = []
-        let snapshot = catalog.snapshot(settings, captureEnabled: false)
+        let snapshot = catalog.snapshot(settings)
         XCTAssertEqual(snapshot.filters.ids.first, "video")
         XCTAssertTrue(snapshot.filters.ids.contains("proxies"))
         XCTAssertTrue(snapshot.transforms.ids.contains("pretty"))
         XCTAssertFalse(snapshot.transforms.ids.contains("cssToken"))
         XCTAssertEqual(snapshot.appliedSettings.activitySelections, settings.activitySelections)
         settings.activitySelections.transforms = "custom"
-        XCTAssertEqual(catalog.snapshot(settings, captureEnabled: false).transforms.ids, [])
+        XCTAssertEqual(catalog.snapshot(settings).transforms.ids, [])
     }
 
     func testCustomFilterKeepsItsConditionsAndNeverLogsItsContent() throws {

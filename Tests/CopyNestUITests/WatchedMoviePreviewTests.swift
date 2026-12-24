@@ -29,9 +29,10 @@ final class WatchedMoviePreviewTests: XCTestCase {
         defer { try? FileManager.default.removeItem(at: folderURL) }
         let folder = WatchedFolder(displayName: "Example", bookmarkData: Data())
         var settings = settings
-        settings.watchedFolders = [folder]
-        settings.watchMediaFolders = true
-        settings.captureClipboardMedia = false
+        settings.watchedVideoFolders = [folder]
+        settings.watchFolderVideos = true
+        settings.captureClipboardImages = false
+        settings.captureVideo = false
         let key = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
         let store = try ClipStore(databasePath: ":memory:", crypto: key)
         let query = HistoryQuery(dbQueue: store.dbQueue, crypto: key)

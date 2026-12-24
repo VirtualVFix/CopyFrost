@@ -40,6 +40,22 @@ final class PaperNestPreviewTests: XCTestCase {
         })
     }
 
+    func testAddressesInThePreviewUseTheGivenLinkInk() {
+        let ink = Color(.sRGB, red: 67/255, green: 164/255, blue: 1)
+        let styled = PreviewText.styled("See https://example.invalid/notes", syntax: nil, link: ink)
+        let linked = styled.runs.filter { run in
+            let color: Color? = run.foregroundColor
+            return color == ink
+        }.map { String(styled.characters[$0.range]) }.joined()
+        XCTAssertEqual(linked, "https://example.invalid/notes")
+        let markdown = MarkdownInline.render("[Notes](https://example.invalid)", search: "",
+                                             typography: ContentTypography(.default), link: ink)
+        XCTAssertTrue(markdown.runs.allSatisfy { run in
+            let color: Color? = run.foregroundColor
+            return color == ink
+        })
+    }
+
     func testEmphasisAloneSelectsTheSamePreviewForCopiedTextAndMarkdownFiles() {
         let source = "Read *this* first.\r\n"
         let file = PreviewEditor.draftPreview(source, row: row(.file), documentIsMarkdown: true)
@@ -60,6 +76,41 @@ final class PaperNestPreviewTests: XCTestCase {
         XCTAssertEqual(blocks.last, MarkdownBlock(style: .code(.swift), text: "13. Literal"))
         XCTAssertTrue(blocks.contains { $0.text == "12. Next" && $0.style != .prose })
         XCTAssertEqual(blocks.filter { $0.style == .prose }.map(\.text), ["Start here"])
+    }
+
+    func testPreviewMoreWithoutPreparedImageKeepsTrimButNeverUsesCaptionForNamedActions() async throws {
+        let item = HistoryRow(id: UUID(), primaryType: .image, sourceBundleID: nil, sourceAppName: nil,
+                              capturedAt: .distantPast, expiresAt: nil, pinned: false, redacted: false,
+                              byteSize: 1, preview: "", labels: [], fileName: "Evening sail.jpg",
+                              hasPlainText: true, revision: UUID())
+        let transforms: [Transform] = [.builtin(.fileName), .builtin(.trimWhitespace), .builtin(.imageMd)]
+        func actions(_ row: HistoryRow) throws -> [RowMenuAction] {
+            let entries = PreviewMoreMenu.sections(row: row, locked: false, recording: false, revealed: false,
+                                                   transforms: transforms, canEdit: true, file: false,
+                                                   customExpiration: false).flatMap { $0 }
+            return try XCTUnwrap(entries.first { $0.id == "transform" }).submenu.compactMap(\.action)
+        }
+        XCTAssertEqual(try actions(row(.text)), transforms.map { .pasteWithTransform($0.id) })
+        XCTAssertEqual(try actions(item), [.pasteWithTransform(BuiltinTransform.trimWhitespace.id)])
+
+        let fixture = try CN91DeliveryFixture()
+        let vm = fixture.model
+        defer { vm.panelDidHide() }
+        await vm.reload()
+        vm.settings.previewPaneEnabled = true
+        vm.setAvailableTransforms(transforms)
+        vm.rows = [item]
+        vm.select(item.id)
+        let access = PreviewActionAccess(row: item, recording: false, revealed: false)
+        for transform in transforms {
+            access.requestTransform(transform.id, file: false, editable: true, in: vm) { _, _ in
+                XCTFail("An inline caption cannot start a file review")
+            }
+        }
+        XCTAssertEqual(fixture.pastes.map { $0.transform }, [fixture.trim])
+        XCTAssertEqual(fixture.intents, 1)
+        let prompts = await fixture.gate.prompts
+        XCTAssertEqual(prompts, 0)
     }
 
     func testEditableFilePreviewOffersTheSameTransformAsTextOnlyWhileEligible() {
@@ -320,6 +371,26 @@ final class PaperNestPreviewTests: XCTestCase {
         let both = NSHostingView(rootView: PreviewInfoActions(save: {}).fixedSize())
         XCTAssertEqual(done.fittingSize, CGSize(width: 72, height: 28))
         XCTAssertEqual(both.fittingSize, CGSize(width: 191, height: 28))
+    }
+
+    func testInfoActionsUseDialogHeightWhenOfferedTheItemDetailsWidth() {
+        for save in [nil, {}] as [(() -> Void)?] {
+            let actions = PreviewInfoActions(save: save)
+            let intrinsic = NSHostingView(rootView: actions.fixedSize())
+            XCTAssertEqual(intrinsic.fittingSize.height, 28)
+            let dialog = NSHostingView(rootView: actions.frame(width: 293))
+            XCTAssertEqual(dialog.fittingSize, CGSize(width: 293, height: 30))
+        }
+    }
+
+    func testInfoFormatsKeepCompanionRepresentationsAfterMediaVerification() {
+        let jpeg = "public.jpeg"
+        let types = [jpeg, PasteboardUTI.utf8PlainText, PasteboardUTI.html, PasteboardUTI.png]
+        XCTAssertEqual(PreviewInfoFormats.names(types, verifiedUTI: jpeg), ["Text", "HTML", "PNG"])
+        XCTAssertEqual(PreviewInfoFormats.names([jpeg], verifiedUTI: jpeg), [])
+        XCTAssertEqual(PreviewInfoFormats.names([PasteboardUTI.png], verifiedUTI: nil), ["PNG"])
+        XCTAssertEqual(PreviewInfoFormats.names([PasteboardUTI.rtf, PasteboardUTI.url], verifiedUTI: nil),
+                       ["RTF", "URL"])
     }
 }
 #endif

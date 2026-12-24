@@ -19,7 +19,6 @@ public struct AboutView: View {
     public let iconAppearance: CopyNestAppearance
 
     @Environment(\.colorScheme) private var scheme
-    @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.paperNestPalette) private var palette
     @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
 
@@ -51,14 +50,14 @@ public struct AboutView: View {
                     .tracking(-0.9 * scale)
                     .frame(minHeight: 32)
                 Text(verbatim: versionLine)
-                    .foregroundStyle(detailColor)
+                    .modifier(PaperNestForeground(role: \.dim))
                     .frame(minHeight: 17)
                     .accessibilityIdentifier("about.version")
             }
             Text(verbatim: AboutCopy.description)
                 .font(.system(size: 13 * scale))
                 .frame(minHeight: 19)
-            securityLine
+            AboutTrustLine()
             HStack(spacing: 8) {
                 Button("Website", action: onWebsite)
                 Button(action: onSource) {
@@ -75,28 +74,28 @@ public struct AboutView: View {
             HStack(spacing: 9) {
                 Button("What’s New", action: onWhatsNew)
                     .accessibilityLabel("What's New")
-                Text("·").foregroundStyle(Color.primary).accessibilityHidden(true)
+                Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
                 Button("Acknowledgements", action: onAcknowledgements)
             }
             .buttonStyle(.plain)
-            .foregroundStyle(Color.accentColor)
+            .foregroundStyle(AboutTrustLine.link(scheme))
             .font(.system(size: 13 * scale, weight: .medium))
             .frame(minHeight: 19)
             if onSetup != nil || onSettings != nil {
                 HStack(spacing: 8) {
                     if let onSetup {
-                        Button(AboutCopy.setup, action: onSetup)
+                        Button(action: onSetup) { iconTitle("sparkle", AboutCopy.setup) }
                             .accessibilityIdentifier("about.setup")
                     }
                     if let onSettings {
-                        Button("Settings…", action: onSettings)
+                        Button(action: onSettings) { iconTitle("gearshape", "Settings…") }
                             .accessibilityIdentifier("about.settings")
                     }
                 }
                 .buttonStyle(ReviewButtonStyle(width: 145))
             }
             Text(verbatim: AboutCopy.license)
-                .foregroundStyle(detailColor)
+                .modifier(PaperNestForeground(role: \.dim))
                 .frame(minHeight: 17)
                 .accessibilityIdentifier("about.license")
         }
@@ -104,28 +103,43 @@ public struct AboutView: View {
         .multilineTextAlignment(.center)
         .padding(24)
         .frame(width: 396)
-        .background { CopyFrostSurface() }
+        .modifier(PlateWindow())
         .background(ProtectedWindowAttachment())
         .fixedSize(horizontal: false, vertical: true)
     }
 
-    private var detailColor: Color {
-        if contrast == .increased { return .primary }
-        return scheme == .dark
-            ? Color(red: 189/255, green: 203/255, blue: 220/255)
-            : Color(red: 73/255, green: 94/255, blue: 115/255)
+    private func iconTitle(_ symbol: String, _ title: String) -> some View {
+        HStack(spacing: 6) {
+            Image(systemName: symbol)
+                .font(.system(size: 14))
+                .accessibilityHidden(true)
+            Text(verbatim: title)
+        }
+    }
+}
+
+private struct AboutTrustLine: View {
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.paperNestPalette) private var palette
+    @ScaledMetric(relativeTo: .body) private var scale: CGFloat = 1
+
+    /// The design's link blue on About. It also draws the lock.
+    static func link(_ scheme: ColorScheme) -> Color {
+        scheme == .dark
+            ? Color(.sRGB, red: 139/255, green: 206/255, blue: 1)
+            : Color(.sRGB, red: 16/255, green: 93/255, blue: 167/255)
     }
 
-    private var securityLine: some View {
+    var body: some View {
         let shape = RoundedRectangle(cornerRadius: 10)
         let fill = scheme == .dark
-            ? Color(red: 8/255, green: 21/255, blue: 41/255).opacity(0.5)
-            : Color.white.opacity(0.62)
+            ? Color(.sRGB, red: 10/255, green: 10/255, blue: 14/255, opacity: 0.18)
+            : Color.white.opacity(0.42)
         return HStack(spacing: 10) {
             Image(systemName: "lock")
-                .font(.system(size: 12))
-                .foregroundStyle(Color.accentColor)
-                .frame(width: 16)
+                .font(.system(size: 15.5, weight: .medium))
+                .foregroundStyle(Self.link(scheme))
+                .frame(width: 18)
                 .accessibilityHidden(true)
             Text(verbatim: AboutCopy.protection)
                 .font(.system(size: 12.5 * scale))
@@ -138,9 +152,7 @@ public struct AboutView: View {
         .padding(.vertical, 12)
         .frame(maxWidth: 308)
         .background(palette.usesMaterial ? fill : palette.plate, in: shape)
-        .overlay {
-            shape.strokeBorder(Color.primary.opacity(contrast == .increased ? 0.45 : 0.14))
-        }
+        .overlay { shape.strokeBorder(palette.edge) }
     }
 }
 #endif

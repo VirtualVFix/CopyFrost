@@ -1,0 +1,272 @@
+[
+  {
+    "id": "ui.activities.presets",
+    "title": "Activity recommendations and independent lists",
+    "current": "SetupActivitySelection checks that a requested activity exists. It can apply filter recommendations, transform recommendations or both together. Valid pin changes update the corresponding Custom list. A search narrows available choices using names, descriptions and IDs.",
+    "target": "Preview an activity without committing it. Apply the chosen side or both, preserve the other list on a one-sided change and retain each saved Custom order. In Setup, stage changes until Finish. Several activities share the Custom list there, so the review step says when a saved Custom list will be replaced. In Settings, show the new active list immediately.",
+    "invariant": "Changing an activity never rewrites History, capture permissions or the contents of a transform. An unavailable activity cannot silently replace a saved selection. An intentionally empty list stays empty.",
+    "example": "Start with Custom transforms, preview Code and apply only its filters. Open the History picker to verify the new filter list. Return to Transforms and verify that the Custom order is intact.",
+    "scenes": ["sets", "filters", "transforms", "setup-0", "setup-1", "setup-2", "setup-mix", "setup-custom", "setup-custom-transforms", "history-custom", "guide-0", "updates-mix", "slide-0", "slide-1", "slide-2", "set-basic", "set-code", "set-ai", "set-docs", "set-writing", "set-data", "set-design", "set-video", "set-audio", "set-media"],
+    "related": ["ui.setup.custom", "app.filters.assignment", "ui.transforms.actions"],
+    "source": [
+      ["Sources/CopyNestUI/Setup/SetupActivitySelection.swift", "func applying(_ action: Action, to snapshot: SetupSnapshot)"],
+      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func chooseFilterSet(_ id: String)"],
+      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func chooseTransformSet(_ id: String)"],
+      ["docs/ui/studio/custom.py", "function editWizardPins"]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/SetupActivitySelectionTests.swift", "testActivityPreviewAndUnknownCardDoNotWriteAndBothListsCommitTogether"],
+      ["Tests/CopyNestUITests/SetupActivitySelectionTests.swift", "testFiltersOnlyUsesRecommendationsAndPreservesSavedCustomAndTransformOrder"],
+      ["Tests/CopyNestUITests/SetupActivitySelectionTests.swift", "testTransformsOnlyPreservesAnIntentionallyEmptyCustomListAndActiveFilters"],
+      ["Tests/CopyNestUITests/SetupReviewStepTests.swift", "testTheReviewSaysWhenSeveralActivitiesReplaceASavedCustomList"],
+      ["docs/ui/studio/custom-test.cjs", "assert.deepEqual(pins(),moved)"]
+    ]
+  },
+  {
+    "id": "app.filters.assignment",
+    "title": "All matches and one best match",
+    "current": "One ActivityFilterPlan serves a page read. Multiple matches are enabled by default. In single-match mode, rank matching active IDs first, then fall back to the ranked catalog. List order breaks equal-rank ties. A temporary selection cannot change the winner. Match before paging and compute counts across the matches.",
+    "target": "All remains available. A record can appear under more than one eligible filter in multiple-match mode. Switching to one best match must show one assignment per eligible record without changing its stored type. Search and filter choices must agree with the counts.",
+    "invariant": "Secrets receive only the secret assignment. Personal and unreadable content cannot contribute text or custom-rule matches. A proxy path cannot stand in for copied text. A recently captured item can age out of Recent without a new copy.",
+    "example": "Choose a video that also matches Media. Compare All matches with One best match, then open a temporary filter. Verify the winner does not change until the active list or rules change.",
+    "scenes": ["multi-match", "only-best", "all-filters", "filters", "guide-1", "match-proxy-filter", "match-search", "match-no-match", "match-code-samples", "match-data-samples", "match-swift", "match-python", "match-html", "match-code", "match-yaml", "match-xml"],
+    "related": ["ui.activities.presets", "ui.filters.editor"],
+    "source": [
+      ["Sources/CopyNestCore/Models/ActivityFilterCatalog.swift", "public enum ActivityFilterCatalog"],
+      ["Sources/CopyNestCore/Models/ActivityFilterContext.swift", "priority = ranked(context.orderedIDs) + ranked(catalog)"],
+      ["Sources/CopyNestCore/Models/ActivityFilterContext.swift", "func assignments(for sample:"],
+      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func activityContext(for category:"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testJSONSelectedBeforeOffsetAndLimitWithCountsAcrossAllMatches"],
+      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testSingleWinnerUsesActiveListThenCatalogAndNeverDuplicatesTemporarySelection"],
+      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testPrivateFieldsCannotParticipateInCustomRulesOrRecordingCounts"],
+      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testLastHourTracksCaptureTimeAndReevaluatesAtBoundary"],
+      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testProxyUsesCapturedBasenameAndNeverTreatsTheReferenceAsText"]
+    ]
+  },
+  {
+    "id": "ui.filters.editor",
+    "title": "Test and save a custom filter",
+    "current": "A declarative rule combines 1–16 conditions using All or Any. Each condition value must be nonblank and fit 4,096 UTF-8 bytes. The trimmed name must fit 44 characters and 256 UTF-8 bytes and avoid reserved or duplicate names. A passing test may report either a match or a nonmatch. Debug code examples are sample-only.",
+    "target": "Choose a template, edit fields, test a synthetic sample and inspect the result below the input. Accept wildcard patterns in eligible fields. Require a current test after changing a draft. Keep the editor open with an actionable error for invalid rules.",
+    "invariant": "One invalid condition invalidates the entire rule, even with Any. Only validated declarative rules enter settings. Neither the sample nor Debug code becomes a saved filter.",
+    "example": "Use the app pattern Note* with a text condition. Test a matching sample and a nonmatching sample. Save with a unique name. In Debug preview, open the code example and verify that it cannot be saved as a rule.",
+    "scenes": ["filter-builder", "filter-code", "filter-limit", "filter-wildcards", "guide-1", "filters", "all-filters", "slide-1"],
+    "related": ["app.filters.assignment", "ui.activities.presets"],
+    "source": [
+      ["Sources/CopyNestCore/Models/ActivityFilterRule.swift", "(1...16).contains(rule.conditions.count)"],
+      ["Sources/CopyNestUI/Settings/ActivityFilterDraft.swift", "func validatedRule(excluding names:"],
+      ["Sources/CopyNestUI/Settings/ActivityFilterPredicate.swift", "struct ActivityFilterPredicate"],
+      ["Sources/CopyNestUI/Settings/ActivityFilterEditor.swift", "struct ActivityFilterEditor"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/CN84ActivityFilterRuleTests.swift", "testMalformedOrOversizedConditionsCannotBroadenAnyGroup"],
+      ["Tests/CopyNestUITests/CN84ActivityFilterEditorTests.swift", "testMatchAndNoMatchBothRequireCurrentTestAndUniqueName"],
+      ["Tests/CopyNestUITests/CN84ActivityFilterEditorTests.swift", "testCodeAcceptsOnlyFixedSampleExamplesAndNeverProducesASavableRule"]
+    ]
+  },
+  {
+    "id": "ui.transforms.actions",
+    "title": "Available actions and pinned transforms",
+    "current": "The catalog identifies built-ins by stable IDs and supplies Basic and specialized actions. The review container orders unique eligible pins ahead of unpinned choices. Disabled built-ins, disabled recipes and ambiguous recipe IDs are excluded from the available configuration.",
+    "target": "Expose compatible actions for the selected item. Keep the full eligible list accessible when an action is unpinned. Let users switch sets or pin a shortcut independently of previewing or performing it. Show Original above Result in examples.",
+    "invariant": "Pinning never executes a transform or grants access to hidden data. Typed media actions require separate eligibility checks and cannot be treated as plain-text transforms.",
+    "example": "Choose the Data transform set and open a JSON record. Compare the pinned actions with All transforms. Remove a pin and verify the underlying action remains available. Reopen an incompatible item and verify eligibility is recalculated.",
+    "scenes": ["tools-basic", "tools-code", "tools-ai", "tools-docs", "tools-writing", "tools-data", "tools-design", "tools-video", "tools-audio", "tools-media", "transforms", "all-transforms", "match-transform", "preferences-transforms-builtins", "preferences-transforms-recipes", "feature-settings-transforms", "guide-2", "slide-2"],
+    "related": ["ui.activities.presets", "app.transforms.builtins", "ui.transforms.review", "app.transforms.media"],
+    "source": [
+      ["Sources/CopyNestCore/Transform/Transform.swift", "public static let basic: [BuiltinTransform]"],
+      ["Sources/CopyNestCore/Storage/TransformStore.swift", "public func availableTransforms()"],
+      ["Sources/CopyNestUI/Components/TransformReviewContainer.swift", "static func orderedTransforms("],
+      ["Sources/CopyNestUI/Transforms/TransformsSettingsPane.swift", "static func sample(for example:"]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testPinsOrderOnlyUniqueEligibleChoicesAndPreserveUnpinnedOrder"],
+      ["Tests/CopyNestCoreTests/CN83ActivityConfigTests.swift", "testTextCatalogResolvesByStableIDAndExcludesMediaOnlyActions"],
+      ["Tests/CopyNestUITests/TransformControlTests.swift", "testEverySettingsExampleProducesAResult"]
+    ]
+  },
+  {
+    "id": "app.transforms.builtins",
+    "title": "Built-in text conversions",
+    "current": "TransformEngine dispatches built-ins directly in Swift. Options include whitespace handling and JSON indentation. Other actions format code fences and prompts, clean writing, convert tables and links, and process durations or captions. The text engine checks the 64 KiB UTF-8 input and result limits and rejects empty results.",
+    "target": "Show the selected conversion and its applicable options. Present the source above the converted result. Keep invalid input visible with a clear error and disable actions that require usable output.",
+    "invariant": "Live conversion failure cannot deliver the original as a substitute. Check transformed content before preview and again for publication. Narrow exceptions for deterministic encodings do not waive protected-write requirements.",
+    "example": "Pretty-print valid JSON and change indentation. Try invalid JSON and verify that no result can be used. In a separate sample, convert timed captions and check that numeric dialogue is preserved.",
+    "scenes": ["match-pretty", "match-quotes", "feature-invalid", "preferences-transforms-recipes", "preferences-transforms-builtins", "match-code-samples", "match-data-samples", "tools-code", "tools-ai", "tools-docs", "tools-writing", "tools-data", "tools-audio", "tools-video"],
+    "related": ["ui.transforms.actions", "ui.transforms.review", "app.transforms.terminal", "app.transforms.color"],
+    "source": [
+      ["Sources/CopyNestCore/Transform/TransformEngine.swift", "private func permitsOutput"],
+      ["Sources/CopyNestCore/Transform/Transform.swift", "static func reformatJSON("],
+      ["Sources/CopyNestCore/Transform/ActivityTransformText.swift", "static func table("],
+      ["Sources/CopyNestCore/Transform/ActivityTransformCaptions.swift", "static func convert("],
+      ["Sources/CopyNestCore/Transform/ActivityTransformReferences.swift", "static func markdownLink("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/TransformBuiltinTests.swift", "testJSONPrettyThrowsOnInvalid"],
+      ["Tests/CopyNestCoreTests/TransformBuiltinTests.swift", "testStoredDecodingRejectsProtectedOutputAndKeepsOrdinaryConversions"],
+      ["Tests/CopyNestCoreTests/CN83ActivityTransformTests.swift", "testCaptionsConvertCueTimesWithoutRewritingDialogue"],
+      ["Tests/CopyNestCoreTests/TransformEngineConcealedTests.swift", "testLiveTransformFailureDoesNotReturnOriginalForDelivery"]
+    ]
+  },
+  {
+    "id": "ui.transforms.review",
+    "title": "Review, deliver or replace a stored item",
+    "current": "The app binds transform work to the selected record and revision. The preview tracks the source, result, choice and options. A changed selection or newer revision invalidates pending work. A separate confirmation protects replacement of an eligible stored item.",
+    "target": "Stack Original above Result. Leave room for formatting controls and the replacement warning. Distinguish using the output from changing History. Cancel closes review without publication. Do not offer replacement for a source file.",
+    "invariant": "Never reuse confirmation for changed result bytes or options, even after reselecting a record. Empty or unchanged output cannot replace the original. Check the selection and current authorization before the final write.",
+    "example": "Review a conversion, start replacement, change the selection and return to the original row. Require fresh review. Repeat with an unchanged row and cancel at confirmation, then verify the source is unchanged.",
+    "scenes": ["match-transform", "match-replace-item", "match-terminal-replace", "match-terminal", "match-pretty", "match-quotes", "match-color-format", "feature-invalid", "match-document", "record-more"],
+    "related": ["ui.transforms.actions", "app.transforms.builtins", "app.transforms.media"],
+    "source": [
+      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func reviewTransform("],
+      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func finish(_ decision: ReviewChoice)"],
+      ["Sources/CopyNestUI/Transforms/TransformPreviewPane.swift", "struct TransformReview: Equatable"],
+      ["Sources/CopyNestCore/Transform/TransformEngine.swift", "public func preparePaste("]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/TransformReviewTests.swift", "testReplacementReviewBindsExactBytesChoiceAndOptions"],
+      ["Tests/CopyNestUITests/TransformReviewTests.swift", "testUnchangedAndEmptyResultsCannotBeConfirmed"],
+      ["Tests/CopyNestUITests/CN91TransformSelectionTests.swift", "testReplacementCannotReuseApprovalAfterSelectionChangesAndReturns"],
+      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testStackedReviewBudgetReservesBothFieldsWithOptionsOrConfirmation"]
+    ]
+  },
+  {
+    "id": "ui.transforms.recipes",
+    "title": "Edit and test a transform recipe",
+    "current": "The editor supports Steps. Debug builds also allow editing and testing Code. A test has a run identifier. Changing the mode, source or sample invalidates the result. Saving requires a successful test and a unique one-line name of 1–120 UTF-8 bytes.",
+    "target": "Keep editable source and sample visible with the test result below. Show line-specific failures inline. Keep Save unavailable until the current draft passes. Offer to pin a newly saved enabled recipe. Keep the existing recipe intact when editing is cancelled.",
+    "invariant": "Ignore late results from an earlier test. Restoring the previous sample text does not restore its pass. Imported legacy scripts must never run. A studio example cannot establish that the signed helper ran.",
+    "example": "Run a valid Steps example. Change the sample, then restore it. Verify Save still requires another test. In Debug preview, use a denied operation or excessive loop count and verify the draft remains editable.",
+    "scenes": ["transform-builder", "transform-code", "feature-new-transform", "feature-program", "feature-program-denied", "feature-program-budget", "feature-recipe-limits", "feature-recipe-error", "feature-recipe-limit", "feature-service-error", "feature-color-recipe", "preferences-transforms-recipes", "guide-2"],
+    "related": ["app.transforms.worker", "app.transforms.rules", "ui.transforms.actions"],
+    "source": [
+      ["Sources/CopyNestUI/Transforms/TransformEditor.swift", "struct TransformEditor: View"],
+      ["Sources/CopyNestUI/Transforms/TransformEditorSession.swift", "static func allows(_ mode: RecipeMode)"],
+      ["Sources/CopyNestUI/Transforms/TransformEditorSession.swift", "mutating func finishTest("],
+      ["Sources/CopyNestUI/Transforms/TransformSourceHighlight.swift", "static func apply(to editor:"],
+      ["Sources/CopyNestCore/Storage/TransformStore.swift", "guard draft.output != nil"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/TransformRecipeTests.swift", "testEditingInvalidatesPassEvenIfSampleIsRestored"],
+      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testChangingExamplesDropsLateDiagnosticsAndKeepsTheDraftEditable"],
+      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testReopeningSavedCodeOnlyOffersEditableSourceAndSampleInDebug"],
+      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testOnlyNewEnabledRecipesOfferToPinOnSuccessfulSave"],
+      ["Tests/CopyNestCoreTests/TransformEngineSandboxTests.swift", "testLegacyProgramsNeverExecuteEvenInDebug"]
+    ]
+  },
+  {
+    "id": "app.transforms.worker",
+    "title": "Isolated transform service and execution limits",
+    "current": "The host validates the request and opens an XPC channel to the signed helper. The service checks its peer and rejects overlapping work. RecipeWorker validates the mode and UTF-8 data again. The parser accepts up to 16 Steps instructions or 100 Code instructions. The evaluator bounds the total loop count at 1,000. Source is limited to 4 KiB and text values to 64 KiB. Cooperative execution uses 150 ms, the worker watchdog 200 ms and 96 MiB of resident memory, and the host allows two seconds including startup and peer checks.",
+    "target": "Show content-free diagnostic messages with a line number where available. Explain when the signed application or helper is required. Leave the draft editable and offer a fresh test after interruption. Distinguish editor limits from the process and connection budgets.",
+    "invariant": "Never evaluate a failed service request in the host. Cancellation, malformed replies, timeout and interruption must end the request once. Ignore later completions. A failed operation cannot publish a result or replace History.",
+    "example": "Test a valid Steps recipe in an authorized signed build. Simulate interruption, then retry using a fresh request. Separately exercise unsupported syntax, malformed patterns, excessive output and a late success after cancellation with synthetic fixtures.",
+    "scenes": ["feature-service-error", "feature-program", "feature-program-denied", "feature-program-budget", "feature-recipe-limits", "feature-recipe-limit", "feature-recipe-error", "transform-code", "transform-builder"],
+    "related": ["ui.transforms.recipes", "ui.transforms.review"],
+    "source": [
+      ["Sources/CopyNestCore/Transform/TransformWorkerClient.swift", "timeout = .seconds(2)"],
+      ["Sources/CopyNestCore/Transform/TransformWorkerProtocol.swift", "func validatedOutput()"],
+      ["Sources/CopyNestCore/Transform/TransformEngine.swift", "func executeRecipe("],
+      ["Sources/CopyNestTransformService/Service.swift", "Self.slot.wait(timeout: .now()) == .success"],
+      ["Sources/CopyNestTransformService/Service.swift", "connection.setCodeSigningRequirement(requirement)"],
+      ["Sources/CopyNestTransformService/Runtime/RecipeWorker.swift", "enum RecipeProcessLimits"],
+      ["Sources/CopyNestTransformService/Runtime/RecipeParser.swift", "let limit = mode == .steps ? 16 : 100"],
+      ["Sources/CopyNestTransformService/Runtime/RecipeProgram.swift", "private var iterations = 1_000"],
+      ["Sources/CopyNestTransformService/Runtime/RecipePattern.swift", "func replacing(in text: String"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/TransformWorkerTests.swift", "testPackageHostCannotSilentlyEvaluateLocally"],
+      ["Tests/CopyNestCoreTests/TransformWorkerTests.swift", "testWorkerProcessBudgetRejectsMissingUsageDeadlineAndExcessMemory"],
+      ["Tests/CopyNestCoreTests/TransformWorkerTests.swift", "testHostRejectsCorruptOversizedAndInconsistentReplies"],
+      ["Tests/CopyNestCoreTests/TransformWorkerTests.swift", "testCancellationInFlightClosesOnceAndRejectsLateSuccess"],
+      ["Tests/CopyNestCoreTests/TransformRecipeTests.swift", "testLimitsAndInvalidPatternsFailClosed"]
+    ],
+    "testGap": "A signed, sandboxed application and its embedded XPC service require separate runtime evidence for launch, peer validation and watchdog recovery."
+  },
+  {
+    "id": "app.transforms.rules",
+    "title": "Source rules and saved transform configuration",
+    "current": "TransformStore saves configuration to UserDefaults. Missing or undecodable configuration yields the empty configuration. An available explicit transform takes precedence over an app rule. Rules resolve by source bundle identifier and only enabled, available transforms qualify. Deleting a recipe drops its associated rules.",
+    "target": "Show the source app and action together. Disabling an action must prevent the rule from running. On Reset, remove source rules and retain custom recipes disabled. Allow intentional re-enabling after review. Manager default, owner can change: the app picker uses the same source as Ignored apps. A missing app shows its last known name, otherwise its identifier with “Not installed”.",
+    "invariant": "Never infer an app rule from display text, a pinned action or a matching title. A disabled action cannot be executed through a stale rule. Restoring an old configuration cannot silently activate a legacy script.",
+    "example": "Assign an enabled transform to a sample app. Choose a different explicit action for one use. Disable the rule’s target and verify it becomes unavailable. Reset and verify the recipe survives disabled with its rule gone.",
+    "scenes": ["preferences-transforms-rules", "feature-transform-rule", "preferences-transforms-builtins", "feature-settings-transforms", "feature-reset-all", "preferences-settings-reset"],
+    "related": ["ui.transforms.recipes", "ui.transforms.actions"],
+    "source": [
+      ["Sources/CopyNestCore/Storage/TransformStore.swift", "public func resolve(explicit id:"],
+      ["Sources/CopyNestCore/Storage/TransformStore.swift", "public mutating func removeRecipe("],
+      ["Sources/CopyNestCore/Storage/TransformStore.swift", "public mutating func restoreDefaults()"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/TransformStoreTests.swift", "testResolveExplicitWinsOverRuleThenFallsThrough"],
+      ["Tests/CopyNestCoreTests/TransformStoreTests.swift", "testDisabledBuiltinPausesRuleAndDefaultsKeepRecipes"],
+      ["Tests/CopyNestCoreTests/TransformStoreTests.swift", "testResetRetainsRecipesDisabledAcrossRelaunchUntilExplicitlyEnabled"],
+      ["Tests/CopyNestCoreTests/TransformStoreTests.swift", "testDegradesToEmptyOnCorruptData"]
+    ]
+  },
+  {
+    "id": "app.transforms.terminal",
+    "title": "Restore terminal text layout",
+    "current": "Manual restoration supports paragraph preservation or a column count. Automatic restoration on copy requires explicit opt-in, an eligible plain-text capture from Apple Terminal and an enabled terminal-layout built-in. A failed, empty or byte-identical result produces no automatic override.",
+    "target": "Show the original and restored text vertically. Let the user inspect and change width before choosing a result. Distinguish the saved format preference from a temporary review choice. Keep replacement as a separate decision.",
+    "invariant": "Preserve command lines, structured input and unbroken URLs. Pinning the action must not enable automatic restoration. No transform may weaken capture admission rules.",
+    "example": "Preview wrapped prose and a long link at a narrow width, then inspect a shell command. Verify a temporary custom width does not change the default and that cancelling a replacement preserves the record.",
+    "scenes": ["record-terminal", "match-terminal", "match-terminal-replace", "feature-terminal-clean", "feature-terminal-width", "feature-terminal-settings", "preferences-transforms-format", "tools-code"],
+    "related": ["app.transforms.builtins", "ui.transforms.review", "app.transforms.rules"],
+    "source": [
+      ["Sources/CopyNestCore/Transform/TerminalLayout.swift", "func restoredTerminalText("],
+      ["Sources/CopyNestCore/Transform/TerminalLayout.swift", "static func restore("],
+      ["Sources/CopyNestUI/Transforms/TransformControls.swift", "struct TerminalWidthPicker"],
+      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func reviewTerminal()"]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/TerminalLayoutTests.swift", "testAutomaticRestorationRequiresOptInAndEligibleSourceAndEnabledBuiltin"],
+      ["Tests/CopyNestCoreTests/TerminalLayoutTests.swift", "testCommandsAndStructuredTextStayByteIdentical"],
+      ["Tests/CopyNestCoreTests/TerminalLayoutTests.swift", "testCustomWidthPreservesLongWordsAndNeverWritesDefault"]
+    ]
+  },
+  {
+    "id": "app.transforms.color",
+    "title": "Color representation and review",
+    "current": "The color parser validates channels and converts supported HEX, RGB, HSL, HSV and CMYK input. The output format belongs to transform options. Changing it invalidates a reviewed replacement.",
+    "target": "Keep the color swatch, source and selected output together. Stack Original above Result. Label approximate CMYK where applicable. Keep invalid input editable with no usable output. The recipe and built-in format picker should agree on supported formats.",
+    "invariant": "Do not silently clamp invalid channels or discard alpha. Do not apply a confirmation obtained for another format.",
+    "example": "Convert a translucent HEX sample to RGB, then switch to HSL while reviewing a replacement. Verify the alpha is retained and a fresh confirmation is required. Try an out-of-range channel.",
+    "scenes": ["record-color", "match-color", "match-color-format", "feature-color-recipe", "preferences-transforms-format", "tools-design"],
+    "related": ["app.transforms.builtins", "ui.transforms.review", "ui.transforms.recipes"],
+    "source": [
+      ["Sources/CopyNestCore/Transform/TransformColor.swift", "public enum TransformColorFormat"],
+      ["Sources/CopyNestCore/Transform/Transform.swift", "return try options.colorFormat.convert(input)"],
+      ["Sources/CopyNestUI/Transforms/TransformPreviewPane.swift", "private func isCurrent("]
+    ],
+    "tests": [
+      ["Tests/CopyNestCoreTests/ColorTransformTests.swift", "testEquivalentFormatsKeepAlpha"],
+      ["Tests/CopyNestCoreTests/ColorTransformTests.swift", "testMalformedAndOutOfRangeChannelsFail"],
+      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testChangingColorFormatInvalidatesTheReviewedReplacement"]
+    ]
+  },
+  {
+    "id": "app.transforms.media",
+    "title": "Original file and media actions",
+    "current": "The app reviews eligible file transforms against the complete verified text. Media actions use the selected representation and availability to offer dimensions, metadata, times or a PNG frame. Source identity and selection are checked again before delivery.",
+    "target": "Show eligible actions for documents, images, video and audio. Keep missing-file recovery separate from performing a transform. Use the reviewed representation only. Offer a separate destination for frame export and keep the original file unchanged.",
+    "invariant": "Reject stale selections, unavailable sources, protected or masked data and unsupported types. A filename must not expose a path. A thumbnail cannot substitute for verified source bytes. Never replace the original file through review.",
+    "example": "Select an available movie, inspect its duration, then choose a frame. Expect text for the duration and PNG for the frame. Change the source before final publication and verify that the pending operation is rejected.",
+    "scenes": ["tools-design", "tools-video", "tools-audio", "tools-media", "record-movie", "record-sound", "match-document", "feature-edit-file", "match-photo", "match-video", "match-music", "match-mixed", "match-proxy-missing"],
+    "related": ["ui.transforms.actions", "ui.transforms.review", "ui.capture.media"],
+    "source": [
+      ["Sources/CopyNestApp/AppDelegate+ActivityMedia.swift", "func reviewActivityMedia("],
+      ["Sources/CopyNestApp/AppDelegate+FileTransform.swift", "func reviewFileTransform("],
+      ["Sources/CopyNestUI/Media/ActivityMediaActions.swift", "public static func framePNG("],
+      ["Sources/CopyNestUI/Media/ActivityMediaReview.swift", "public func matches(_ fresh:"]
+    ],
+    "tests": [
+      ["Tests/CopyNestUITests/CN83MediaReviewTests.swift", "testMovieTimeAndSummaryProduceTextWhileChosenFrameProducesOnlyPNG"],
+      ["Tests/CopyNestUITests/CN83MediaReviewTests.swift", "testProtectedStaleOrUnavailableItemsHaveNoEntryPoint"],
+      ["Tests/CopyNestUITests/FileTransformSourceTests.swift", "testOriginalAndProxyUseCompleteDecodedTextAndPreserveTheOriginalBytes"],
+      ["Tests/CopyNestUITests/FileTransformSourceTests.swift", "testLateSourceChangeAbortsPublicationAfterPasteboardPreparation"]
+    ]
+  }
+]

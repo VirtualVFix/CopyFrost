@@ -7,4 +7,5 @@ Read the applicable repository instructions, CLAUDE.md and docs/engineering/copy
 
 Use the copynest-tart skill. Coordinate the single guest slot with the manager. If assigned only an evidence review, do not start a guest. Read the chosen variant in docs/ui/ux-design.html and the interaction spec. Require real window states, keyboard and pointer outcomes, accessibility labels and a verified resulting state for each claim.
 Use only reviewed synthetic fixtures. Separate visual inspection in Debug from capture-protection checks with all overrides absent. Compare light and dark, no content, no result, a selected row, errors, pause, lock and cancellation as applicable. Report differences with a design anchor, action, result and evidence path. Identify untested VoiceOver, signed hardware, cross-device and OS cases. Never change host permissions or source files.
+For English and localized text, apply the fit checklist in docs/engineering/localization.md. Report peer typography, insets, baselines, clipping, focus and press outcomes for each state and language. Include the widest translation and the English control group after each fix.
 """

@@ -25,11 +25,14 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public var pollingIdleHz: Double
     public var pollingBoostHz: Double
     public var pollingBoostSeconds: TimeInterval
+    /// "Watch folders for images". The key predates the video list.
     public var screenshotAutoCaptureEnabled: Bool
-    /// The pre-video watcher had permission to ingest images only. Keep this opt-in
-    /// independent of the clipboard policy when decoding an existing grant.
+    /// "Watch folders for videos". Independent of the image switch and of the clipboard choices.
     public var watchFolderVideos = false
+    /// Folders watched for images.
     public var watchedFolders: [WatchedFolder]
+    /// Folders watched for videos. A folder in both lists keeps one id and one bookmark.
+    public var watchedVideoFolders: [WatchedFolder] = []
     /// Capture images/screenshots that arrive on the clipboard (⌘⇧⌃3 / ⌘⇧⌃4 and any copied
     /// image). Default on (opt-out), independent of the folder-watch `screenshotAutoCaptureEnabled`.
     /// There is no reliable way to tell a clipboard screenshot from a pasted image, so this
@@ -62,6 +65,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public var menuRowButtons = RowButtonPreferences.menu
     public var quickStripMode: Bool
     public var pasteOnSelect: Bool
+    /// Quick strip clicks are separate from `pasteOnSelect`. Pasting and Automatic Peek exclude each other.
+    public var stripPasteOnClick = true { didSet { if stripPasteOnClick { stripAutomaticPeek = false } } }
+    public var stripAutomaticPeek = false { didSet { if stripAutomaticPeek { stripPasteOnClick = false } } }
     /// Whether the menu-bar icon plays a brief pulse when a clip is captured. Default on;
     /// the user can mute it. Only the animation is gated; the count + open panel still update.
     public var captureAnimationEnabled: Bool
@@ -90,9 +96,9 @@ public struct AppSettings: Codable, Hashable, Sendable {
     /// Recent clips in the status menu. The menu limit is independent of total History capacity.
     public var menuRecentItemCount: Int
 
-    // feature-17: the mask style for secret-shaped rows. Conservative-by-default (CLAUDE.md
-    // §6): hideAll shows no fragment; the bullet count is always the neutral default length,
-    // never the secret's real size (fix-25 removed the disclosure toggle entirely).
+    // feature-17: the mask style for secret-shaped rows. Every fallback is hideAll, which shows no
+    // fragment (CLAUDE.md §6). Only `fresh` starts at showTail. The bullet count is always the
+    // neutral default length, never the secret's real size (fix-25 removed the disclosure toggle).
     public var secretMaskStyle: SecretMaskStyle
 
     public var manualMaskingEnabled: Bool = false
@@ -127,10 +133,11 @@ public struct AppSettings: Codable, Hashable, Sendable {
     /// These are value bounds; the Settings window's LAYOUT dimensions live in `SettingsLayout`.
     public static let maxItemsRange: ClosedRange<Int> = 5...5000
     public static let maxItemsStep: Int = 1
-    public static let historySliderRange = 10...256
+    public static let historySliderRange = 10...512
     static let pollingRange = 0.1...60.0
-    static let maximumImageBytes = 50 * 1024 * 1024
-    static let maximumTextBytes = 16 * 1024 * 1024
+    public static let bytesPerMegabyte = 1024 * 1024
+    public static let maximumImageBytes = 50 * 1024 * 1024
+    public static let maximumTextBytes = 16 * 1024 * 1024
     var imageBudget: Int { min(maxImageBytes, Self.maximumImageBytes) }
     var textBudget: Int { min(maxInlineTextBytes, Self.maximumTextBytes) }
     public static let menuRecentItemRange: ClosedRange<Int> = 0...15
@@ -142,9 +149,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
         case maxItems, maxImageBytes, maxInlineTextBytes, autoPasteEnabled, requireTouchIDOnOpen,
              requireTouchIDForCredentials, maskWhileRecording, idleLockSeconds, categoryTTLs,
              deniedBundleIDs, syncEnabled, syncedCategories, pollingIdleHz, pollingBoostHz,
-             pollingBoostSeconds, screenshotAutoCaptureEnabled, watchedFolders, captureClipboardImages,
+             pollingBoostSeconds, screenshotAutoCaptureEnabled, watchedFolders, watchedVideoFolders,
+             captureClipboardImages,
              launchAtLogin, previewPaneEnabled, rowDensity, typeIndicator, inlineActions, historyRowButtons, menuRowButtons,
-             quickStripMode, pasteOnSelect, captureAnimationEnabled, captureAnimationCategories,
+             quickStripMode, pasteOnSelect, stripPasteOnClick, stripAutomaticPeek, captureAnimationEnabled, captureAnimationCategories,
              ocrImageText, suppressedNotices, showUpdateNotesOnLaunch, menuRecentItemCount,
              secretMaskStyle,
              manualMaskingEnabled, maskRecords, credentialRevealPolicy, lockOnScreenLock,
@@ -264,6 +272,14 @@ public struct AppSettings: Codable, Hashable, Sendable {
         // and a fresh install watches nothing either (consent-first; the user enables it explicitly).
         self.screenshotAutoCaptureEnabled = Self.decodeOrDefault(Bool.self, key: .screenshotAutoCaptureEnabled, default: false, from: c, into: box)
         self.watchedFolders = Self.decodeOrDefault([WatchedFolder].self, key: .watchedFolders, default: [], from: c, into: box)
+        if c.contains(.watchedVideoFolders) {
+            self.watchedVideoFolders = Self.decodeOrDefault([WatchedFolder].self, key: .watchedVideoFolders, default: [], from: c, into: box)
+        } else {
+            // One list and one switch used to serve both kinds. "Include videos" copies the list.
+            // Under a switched-off watcher the copy is kept, but videos must not start being watched.
+            self.watchedVideoFolders = watchFolderVideos ? watchedFolders : []
+            self.watchFolderVideos = watchFolderVideos && screenshotAutoCaptureEnabled
+        }
         self.captureClipboardImages = Self.decodeOrDefault(Bool.self, key: .captureClipboardImages, default: fallback.captureClipboardImages, from: c, into: box)
         self.launchAtLogin = Self.decodeOrDefault(Bool.self, key: .launchAtLogin, default: fallback.launchAtLogin, from: c, into: box)
         self.previewPaneEnabled = Self.decodeOrDefault(Bool.self, key: .previewPaneEnabled, default: fallback.previewPaneEnabled, from: c, into: box)
@@ -274,6 +290,12 @@ public struct AppSettings: Codable, Hashable, Sendable {
         self.menuRowButtons = Self.decodeButtons(.menuRowButtons, defaults: .menu, from: c, into: box)
         self.quickStripMode = Self.decodeOrDefault(Bool.self, key: .quickStripMode, default: fallback.quickStripMode, from: c, into: box)
         self.pasteOnSelect = Self.decodeOrDefault(Bool.self, key: .pasteOnSelect, default: fallback.pasteOnSelect, from: c, into: box)
+        // On for existing people too. A damaged choice must not turn a click into a paste.
+        self.stripPasteOnClick = Self.decodeOrDefault(Bool.self, key: .stripPasteOnClick,
+            default: !c.contains(.stripPasteOnClick), from: c, into: box)
+        self.stripAutomaticPeek = Self.decodeOrDefault(Bool.self, key: .stripAutomaticPeek,
+            default: fallback.stripAutomaticPeek, from: c, into: box)
+        if stripAutomaticPeek { stripPasteOnClick = false }
         self.captureAnimationEnabled = Self.decodeOrDefault(Bool.self, key: .captureAnimationEnabled, default: fallback.captureAnimationEnabled, from: c, into: box)
         // A pre-feature blob (no key) loads all nine, so the master-on default keeps pulsing for
         // everything: byte-for-byte the old behavior (the syncedCategories/categoryTTLs precedent).
@@ -473,7 +495,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
     }
 
     public static let `default` = AppSettings(
-        maxItems: 15,
+        maxItems: 25,
         maxImageBytes: 10 * 1024 * 1024,
         maxInlineTextBytes: 4 * 1024 * 1024,
         autoPasteEnabled: true,
@@ -534,10 +556,26 @@ public struct AppSettings: Codable, Hashable, Sendable {
         showUpdateNotesOnLaunch: true,
         // 5 recent clips in the menu by default; user-tunable 0...15 in General ▸ Menu bar.
         menuRecentItemCount: 5,
-        // Conservative by construction (CLAUDE.md §6): no fragment shown until the user opts in
-        // from Settings ▸ Security ▸ Secret display. The real secret length is never shown at all.
+        // Damaged or missing settings land here, so no fragment may show (CLAUDE.md §6).
+        // `fresh` holds the first-launch choice. The real secret length is never shown at all.
         secretMaskStyle: .hideAll
     )
+
+    /// First launch and Reset All Settings only. Never a fallback for settings that can't be read.
+    public static let fresh: AppSettings = {
+        var settings = AppSettings.default
+        settings.secretMaskStyle = .showTail
+        return settings
+    }()
+
+    /// What Reset All Settings writes. A reset never applies a History limit that would remove records.
+    public static func reset(from previous: AppSettings, awaitingSetup: Bool, limitRemovesRecords: Bool) -> AppSettings {
+        var settings = AppSettings.fresh
+        settings.launchAtLogin = previous.launchAtLogin
+        if awaitingSetup { settings.setupState = .pending }
+        if limitRemovesRecords { settings.maxItems = previous.maxItems }
+        return settings
+    }
 }
 
 public extension AppSettings {
@@ -553,27 +591,9 @@ public extension AppSettings {
         captureAnimationEnabled && captureAnimationCategories.contains(category)
     }
 
-    /// A legacy installation may deliberately have only one kind enabled. Reading
-    /// a shared switch never expands that choice. Only an explicit edit sets both.
-    var captureClipboardMedia: Bool {
-        get { captureClipboardImages || captureVideo }
-        set {
-            captureClipboardImages = newValue
-            captureVideo = newValue
-        }
-    }
-
-    var watchMediaFolders: Bool {
-        get { screenshotAutoCaptureEnabled }
-        set {
-            screenshotAutoCaptureEnabled = newValue
-            watchFolderVideos = newValue
-        }
-    }
-
-    /// A pause must never broaden a legacy source selection or erase a folder grant.
+    /// The menu switch changes nothing below it: no source choice, no folder list, no grant.
     func togglingScreenshotMaster() -> AppSettings {
-        guard captureClipboardMedia || captureAudio || (watchMediaFolders && !watchedFolders.isEmpty) else { return self }
+        guard !mediaSources.isEmpty else { return self }
         var updated = self
         updated.captureMediaEnabled.toggle()
         return updated
@@ -618,7 +638,7 @@ public extension AppSettings {
         bool("Quick strip type icons", old.quickStripShowsIcons, quickStripShowsIcons)
         if appAppearance != old.appAppearance { note("App appearance changed") }
         if iconAppearance != old.iconAppearance { note("Icon appearance changed") }
-        if menuIconPreset != old.menuIconPreset { note("Menu bar symbol changed") }
+        if menuIconPreset != old.menuIconPreset { note("Menu bar icon set changed") }
         bool("Wrap filters", old.wrapFilters, wrapFilters)
         bool("Allow multiple filter matches", old.allowMultipleFilterMatches, allowMultipleFilterMatches)
         if setupState != old.setupState { note("Setup status changed") }
@@ -653,15 +673,22 @@ public extension AppSettings {
         if old.pollingIdleHz != pollingIdleHz { note("Idle polling \(old.pollingIdleHz) to \(pollingIdleHz) Hz") }
         if old.pollingBoostHz != pollingBoostHz { note("Boost polling \(old.pollingBoostHz) to \(pollingBoostHz) Hz") }
         if old.pollingBoostSeconds != pollingBoostSeconds { note("Boost window \(old.pollingBoostSeconds)s to \(pollingBoostSeconds)s") }
-        bool("Watch folder videos", old.watchFolderVideos, watchFolderVideos)
-        bool("Watch folders", old.screenshotAutoCaptureEnabled, screenshotAutoCaptureEnabled)
+        bool("Watch video folders", old.watchFolderVideos, watchFolderVideos)
+        bool("Watch image folders", old.screenshotAutoCaptureEnabled, screenshotAutoCaptureEnabled)
 
         if old.watchedFolders != watchedFolders {
             let oldIDs = Set(old.watchedFolders.map(\.id))
             let newIDs = Set(watchedFolders.map(\.id))
             let added = newIDs.subtracting(oldIDs).count
             let removed = oldIDs.subtracting(newIDs).count
-            if added + removed > 0 { note("Watched folders +\(added) -\(removed)") }
+            if added + removed > 0 { note("Watched image folders +\(added) -\(removed)") }
+        }
+        if old.watchedVideoFolders != watchedVideoFolders {
+            let oldIDs = Set(old.watchedVideoFolders.map(\.id))
+            let newIDs = Set(watchedVideoFolders.map(\.id))
+            let added = newIDs.subtracting(oldIDs).count
+            let removed = oldIDs.subtracting(newIDs).count
+            if added + removed > 0 { note("Watched video folders +\(added) -\(removed)") }
         }
         bool("Clipboard image capture", old.captureClipboardImages, captureClipboardImages)
         bool("Launch at login", old.launchAtLogin, launchAtLogin)
@@ -673,6 +700,9 @@ public extension AppSettings {
         if menuRowButtons != old.menuRowButtons { note("Menu row buttons changed") }
         bool("Quick strip mode", old.quickStripMode, quickStripMode)
         bool("Paste on select", old.pasteOnSelect, pasteOnSelect)
+        if stripPasteOnClick != old.stripPasteOnClick || stripAutomaticPeek != old.stripAutomaticPeek {
+            note("Quick strip click " + (stripAutomaticPeek ? "opens Peek" : stripPasteOnClick ? "pastes" : "selects"))
+        }
         bool("Capture animation", old.captureAnimationEnabled, captureAnimationEnabled)
         if old.captureAnimationCategories != captureAnimationCategories {
             let added = captureAnimationCategories.subtracting(old.captureAnimationCategories).count
@@ -719,7 +749,7 @@ public enum TypeIndicator: String, Codable, Hashable, Sendable, CaseIterable {
 }
 
 /// feature-17: how a masked secret's row/detail rendering partially identifies the underlying
-/// value. `.hideAll` (default) shows no fragment; the other three reveal a head and/or tail
+/// value. `.hideAll` (every fallback) shows no fragment; the other three reveal a head and/or tail
 /// substring, gated by `SecretMaskPolicy`'s short-secret guard. String-raw so it round-trips
 /// through `AppSettings`' JSON blob.
 public enum SecretMaskStyle: String, Codable, CaseIterable, Sendable {

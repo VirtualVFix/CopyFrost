@@ -10,6 +10,7 @@ import UniformTypeIdentifiers
 import CopyNestCore
 
 struct LogsTab: View {
+    @Environment(\.paperNestPalette) private var palette
     @StateObject private var viewModel: LogsViewModel
     @State private var confirmingClear = false
     @State private var preview: ActivityDocument?
@@ -20,6 +21,7 @@ struct LogsTab: View {
     }
 
     var body: some View {
+        let timeline = viewModel.timeline
         VStack(spacing: 0) {
             toolbar
             if viewModel.clearFailed || viewModel.loadFailed {
@@ -42,9 +44,9 @@ struct LogsTab: View {
                 .padding(.bottom, 8)
             }
             Divider()
-            content
+            content(timeline)
             Divider()
-            footer
+            footer(hasMatches: !timeline.isEmpty)
         }
         .onAppear { viewModel.onAppear() }
         .onDisappear { preview = nil }
@@ -57,12 +59,15 @@ struct LogsTab: View {
     // MARK: Toolbar (search + source + level)
 
     private var toolbar: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 11) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Logs").font(.system(size: 20, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text("Logs").font(.system(size: 18, weight: .semibold)).tracking(-0.36)
+                    .accessibilityAddTraits(.isHeader)
                 Text("Notices, actions and app events. Clipboard contents stay out of the log.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+            .padding(.horizontal, 2)
             ViewThatFits(in: .horizontal) {
                 HStack(spacing: 7) { searchField; filters }
                 VStack(alignment: .leading, spacing: 7) {
@@ -70,23 +75,15 @@ struct LogsTab: View {
                     filters
                 }
             }
+            .modifier(SettingsSearchDestination(heading: "Logs"))
         }
         .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 13)
     }
 
     private var searchField: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "magnifyingglass").foregroundStyle(.secondary)
-            TextField("Search messages…", text: $viewModel.searchText)
-                .textFieldStyle(.plain)
-                .accessibilityIdentifier("logs.search")
-        }
-        .font(.system(size: 11.5))
-        .padding(.horizontal, 7)
-        .frame(minWidth: 125, idealWidth: 125, maxWidth: .infinity)
-        .frame(height: 26)
-        .background(.black.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
-        .overlay { RoundedRectangle(cornerRadius: 7).strokeBorder(Color(nsColor: .separatorColor)) }
+        SettingsSearchField(prompt: "Search messages…", label: "Search messages", text: $viewModel.searchText)
+            .accessibilityIdentifier("logs.search")
+            .frame(minWidth: 125, idealWidth: 125, maxWidth: .infinity)
     }
 
     private var filters: some View {
@@ -96,23 +93,21 @@ struct LogsTab: View {
 
     // MARK: Content (loading / empty / list)
 
-    @ViewBuilder private var content: some View {
-        // Only the FIRST load (nothing to show yet) gets the full-screen spinner. A reload while the
-        // List is already up (clear, a notice dispatch) refreshes in place instead of swapping the List
-        // out for a spinner and back, which both flickers and adds table-update churn.
-        if viewModel.isLoading && viewModel.timeline.isEmpty {
+    @ViewBuilder private func content(_ timeline: [LogTimelineItem]) -> some View {
+        // Keep existing entries visible during a reload.
+        if viewModel.isLoading && timeline.isEmpty {
             ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
         } else if viewModel.loadFailed && viewModel.entries.isEmpty {
             Spacer()
-        } else if viewModel.timeline.isEmpty {
+        } else if timeline.isEmpty {
             placeholder
         } else {
             ScrollView {
                 LazyVStack(alignment: .leading, spacing: 0) {
-                    ForEach(viewModel.timeline) { item in
+                    ForEach(timeline) { item in
                         row(for: item)
                             .padding(.horizontal, 19).padding(.vertical, 10)
-                        Divider()
+                        if item.id != timeline.last?.id { Divider() }
                     }
                 }
             }
@@ -122,13 +117,11 @@ struct LogsTab: View {
 
     private var placeholder: some View {
         VStack(spacing: 6) {
-            Image(systemName: "list.bullet.rectangle").font(.system(size: 28)).foregroundStyle(.tertiary)
-            Text(viewModel.entries.isEmpty ? "No activity logged yet." : "No matching entries.")
+            Image(systemName: "list.bullet.rectangle").font(.system(size: 28))
+                .foregroundStyle(.tertiary).accessibilityHidden(true)
+            Text(viewModel.entries.isEmpty ? "No events" : "No matching events")
                 .font(.headline).foregroundStyle(.secondary)
-            if viewModel.entries.isEmpty {
-                Text("Captures, pastes, expiries, and notices show up here.")
-                    .font(.callout).foregroundStyle(.tertiary)
-            }
+            Text("Activity messages exclude clipboard contents.").settingsNote()
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -151,9 +144,10 @@ struct LogsTab: View {
 
     // MARK: Footer
 
-    private var footer: some View {
-        HStack(spacing: 8) {
-            SettingsBadge(text: viewModel.buildChipText, color: .secondary)
+    private func footer(hasMatches: Bool) -> some View {
+        HStack(spacing: 9) {
+            LogBadge(text: viewModel.buildChipText, color: .secondary,
+                     font: .system(size: 9.5, weight: .semibold, design: .monospaced))
             Text("\(viewModel.policy.maxEntries.formatted()) entries · \(Int(viewModel.policy.maxAge / 86_400)) days")
                 .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 .accessibilityLabel(viewModel.retentionText).help(viewModel.retentionText)
@@ -167,18 +161,18 @@ struct LogsTab: View {
             }
             .buttonStyle(ReviewButtonStyle(compact: true, width: 84))
             .accessibilityIdentifier("logs.export")
-            .disabled(viewModel.isLoading || viewModel.loadFailed || viewModel.timeline.isEmpty)
+            .disabled(viewModel.isLoading || viewModel.loadFailed || !hasMatches)
             Button(role: .destructive) {
                 confirmingClear = true
             } label: {
-                Label("Clear All…", systemImage: "trash").foregroundStyle(.red)
+                Label("Clear All…", systemImage: "trash").foregroundStyle(palette.danger)
             }
             .buttonStyle(ReviewButtonStyle(compact: true, width: 94))
             .accessibilityIdentifier("logs.clear")
             .disabled(viewModel.isLoading || viewModel.loadFailed || viewModel.entries.isEmpty)
         }
         .padding(.horizontal, 17).padding(.vertical, 11)
-        .background(.black.opacity(0.05))
+        .background { PaperNestFill(role: \.preview) }
         .confirmationDialog("Clear all log entries?", isPresented: $confirmingClear) {
             Button("Clear All", role: .destructive) { viewModel.clear() }
             Button("Cancel", role: .cancel) {}
@@ -192,27 +186,40 @@ struct LogFilters: View {
     @Binding var source: LogSource?
     @Binding var level: LogLevel?
     let showsDebug: Bool
+    @State private var sourceFocus = SettingsPartFocus()
+    @State private var levelFocus = SettingsPartFocus()
 
     var body: some View {
         HStack(spacing: 7) {
-            Picker("Source", selection: $source) {
-                Text("All").tag(LogSource?.none)
-                Text("Notices").tag(LogSource?.some(.notice))
-                Text("App").tag(LogSource?.some(.app))
+            SettingsSegments(values: [nil, .notice, .app], selection: source, label: Text("Source"), focus: sourceFocus,
+                             compact: true, identifier: { "logs.source." + ($0?.rawValue ?? "all") },
+                             choose: { source = $0 }) { value in
+                switch value {
+                case nil: Text("All")
+                case .notice?: Text("Notices")
+                case .app?: Text("App")
+                }
             }
-            .frame(width: 162, height: 18)
+            .frame(width: 162, height: 28)
             .accessibilityIdentifier("logs.source")
-            Picker("Level", selection: $level) {
-                Text("All").tag(LogLevel?.none)
-                if showsDebug { Text("Debug").tag(LogLevel?.some(.debug)) }
-                Text("Info").tag(LogLevel?.some(.info))
-                Text("Warn").tag(LogLevel?.some(.warning))
-                Text("Error").tag(LogLevel?.some(.error))
+            SettingsSegments(values: levels, selection: level, label: Text("Minimum level"), focus: levelFocus,
+                             compact: true, identifier: { "logs.level." + ($0?.rawValue ?? "all") },
+                             choose: { level = $0 }) { value in
+                switch value {
+                case nil: Text("All")
+                case .debug?: Text("Debug")
+                case .info?: Text("Info")
+                case .warning?: Text("Warn")
+                case .error?: Text("Error")
+                }
             }
-            .frame(width: showsDebug ? 240 : 192, height: 18)
+            .frame(width: showsDebug ? 240 : 192, height: 28)
             .accessibilityIdentifier("logs.level")
         }
-        .labelsHidden().pickerStyle(.segmented).controlSize(.small)
+    }
+
+    private var levels: [LogLevel?] {
+        showsDebug ? [nil, .debug, .info, .warning, .error] : [nil, .info, .warning, .error]
     }
 }
 
@@ -267,27 +274,42 @@ private struct ActivityExportView: View {
     }
 }
 
+private struct LogBadge: View {
+    let text: String
+    let color: Color
+    var width: CGFloat?
+    var font: Font = .system(size: 10, weight: .semibold)
+
+    var body: some View {
+        Text(text)
+            .font(font)
+            .tracking(0.24)
+            .fixedSize()
+            .padding(.horizontal, width == nil ? 6 : 0)
+            .frame(width: width, height: 18)
+            .foregroundStyle(color)
+            .background(color.opacity(0.13), in: RoundedRectangle(cornerRadius: 4))
+    }
+}
+
 private struct LogStamp: View {
     let date: Date
     let level: LogLevel
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         Text(date, format: .dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits))
             .font(.system(size: 11, design: .monospaced)).foregroundStyle(.secondary)
             .frame(width: 49, height: 18, alignment: .leading)
             .accessibilityLabel(date.formatted())
             .help(date.formatted())
-        Text(level == .warning ? "WARN" : level.rawValue.uppercased())
-            .font(.system(size: 10, weight: .semibold))
-            .frame(width: 44, height: 18)
-            .foregroundStyle(color)
-            .background(color.opacity(0.15), in: RoundedRectangle(cornerRadius: 4))
+        LogBadge(text: level == .warning ? "WARN" : level.rawValue.uppercased(), color: color, width: 44)
     }
 
     private var color: Color {
         switch level {
         case .debug: .secondary
         case .info: .blue
-        case .warning: .orange
+        case .warning: NoticeTone.warning(scheme)
         case .error: .red
         }
     }
@@ -412,12 +434,13 @@ struct LogActionButton: View {
 
 private struct LogPill: View {
     let pill: NoticeLogPill
+    @Environment(\.colorScheme) private var scheme
     var body: some View {
         switch pill {
-        case .active: SettingsBadge(text: "ACTIVE", color: .orange)
-        case .snoozed: SettingsBadge(text: "SNOOZED", color: .blue)
-        case .closed: SettingsBadge(text: "CLOSED", color: .secondary)
-        case .resolved: SettingsBadge(text: "RESOLVED", color: .green)
+        case .active: LogBadge(text: "ACTIVE", color: NoticeTone.warning(scheme))
+        case .snoozed: LogBadge(text: "SNOOZED", color: .blue)
+        case .closed: LogBadge(text: "CLOSED", color: .secondary)
+        case .resolved: LogBadge(text: "RESOLVED", color: .green)
         }
     }
 }

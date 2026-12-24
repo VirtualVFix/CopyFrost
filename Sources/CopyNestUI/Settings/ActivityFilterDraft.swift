@@ -41,7 +41,7 @@ struct ActivityFilterDraft {
             return sample
         }
 
-        #if DEBUG
+        #if DEBUG && COPYFROST_CODE_TOOLS
         var source: String {
             let body = switch self {
             case .action: #"return "TODO" in text"#
@@ -63,7 +63,7 @@ struct ActivityFilterDraft {
     var sample = Example.action.sample { didSet { invalidate() } }
     private(set) var result: Bool?
     private(set) var error: String?
-    #if DEBUG
+    #if DEBUG && COPYFROST_CODE_TOOLS
     var code = false { didSet { invalidate() } }
     var source = Example.action.source { didSet { invalidate() } }
     #endif
@@ -74,7 +74,7 @@ struct ActivityFilterDraft {
 
     mutating func apply(_ example: Example) {
         sample = example.sample
-        #if DEBUG
+        #if DEBUG && COPYFROST_CODE_TOOLS
         source = example.source
         if code { return }
         #endif
@@ -90,7 +90,7 @@ struct ActivityFilterDraft {
 
     mutating func run() {
         invalidate()
-        #if DEBUG
+        #if DEBUG && COPYFROST_CODE_TOOLS
         if code {
             do throws(ActivityFilterPredicate.Failure) {
                 let predicate = try ActivityFilterPredicate(source)
@@ -110,7 +110,7 @@ struct ActivityFilterDraft {
     }
 
     func validatedRule(excluding names: [String]) -> ActivityFilterRule? {
-        #if DEBUG
+        #if DEBUG && COPYFROST_CODE_TOOLS
         guard !code else { return nil }
         #endif
         guard result != nil, rule.hasValidName(excluding: names) else { return nil }

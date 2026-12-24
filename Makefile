@@ -15,7 +15,13 @@ export
 # Code signing for the .app targets: when DEVELOPMENT_TEAM is set (in .env) build
 # signed with it; otherwise compile-check unsigned so no Apple team is required.
 SIGN := $(if $(strip $(DEVELOPMENT_TEAM)),CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM=$(strip $(DEVELOPMENT_TEAM)),CODE_SIGNING_ALLOWED=NO)
-XCODEBUILD := xcodebuild -project CopyNest.xcodeproj -scheme CopyNest
+
+# Optional features: `make app-release COPYFROST_FEEDBACK=1` adds one to a build and =0 takes it
+# out. Package.swift reads the exported variable, the app target gets a build setting.
+FEATURES := COPYFROST_NEW_FILTER COPYFROST_NEW_TRANSFORM COPYFROST_FEEDBACK COPYFROST_BUG_REPORT \
+	COPYFROST_TELEMETRY COPYFROST_CODE_TOOLS
+XCODEBUILD := xcodebuild -project CopyNest.xcodeproj -scheme CopyNest \
+	$(foreach name,$(FEATURES),$(if $($(name)),$(name)=$($(name))))
 
 .PHONY: help build build-release build-tests test run run-capture build-signed run-signed dev-cert dev-cert-remove project open app app-release app-signed run-app-signed xcbuild clean
 

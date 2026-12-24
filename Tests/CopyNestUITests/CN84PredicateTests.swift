@@ -15,7 +15,7 @@ final class CN84PredicateTests: XCTestCase {
         XCTAssertEqual(draft.validatedRule(excluding: []), draft.rule)
     }
 
-    #if DEBUG
+    #if DEBUG && COPYFROST_CODE_TOOLS
     private func codeDraft() -> ActivityFilterDraft {
         var draft = ActivityFilterDraft(rule: nil)
         draft.apply(.action)

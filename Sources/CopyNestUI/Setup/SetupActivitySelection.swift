@@ -9,12 +9,32 @@ import CopyNestCore
 struct SetupActivitySelection {
     let catalog: SetupCatalog
 
+    struct Reset: Equatable {
+        let library: SetupLibrary
+        let pins: SetupPins
+        let preset: SetupActivity
+
+        var label: String { pins.usesCustom ? "Restore " + preset.choice.name : "Use Basic" }
+        var title: String { "Use " + preset.choice.name + "?" }
+        var message: String {
+            let order = "Restore its " + library.rawValue + " in their original order."
+            return pins.custom == nil ? order : order + " You can return to Custom at any time."
+        }
+    }
+
+    func reset(for library: SetupLibrary, in snapshot: SetupSnapshot) -> Reset {
+        let pins = snapshot[library]
+        let origin = pins.usesCustom ? pins.customOrigin : nil
+        return Reset(library: library, pins: pins, preset: origin.flatMap(catalog.activity) ?? catalog.basic)
+    }
+
     enum Action {
         case use(String, only: SetupLibrary?)
         case restore(SetupLibrary)
         case pin(String, in: SetupLibrary)
         case unpin(String, in: SetupLibrary)
         case move(String, by: Int, in: SetupLibrary)
+        case place(String, at: Int, in: SetupLibrary)
         case pinAll(SetupLibrary)
     }
 
@@ -31,9 +51,7 @@ struct SetupActivitySelection {
                 next.select(ids, catalog: catalog)
             }
         case .restore(let library):
-            guard let saved = snapshot[library].custom else { return snapshot }
-            next[library].ids = saved
-            next[library].usesCustom = true
+            next[library].useCustom()
         case let .pin(id, library):
             guard catalog[library].contains(where: { $0.id == id }),
                   !snapshot[library].ids.contains(id) else { return snapshot }
@@ -45,9 +63,14 @@ struct SetupActivitySelection {
             next[library].saveCustom()
         case let .move(id, offset, library):
             let ids = snapshot[library].ids
-            guard offset == -1 || offset == 1, let index = ids.firstIndex(of: id),
-                  ids.indices.contains(index + offset) else { return snapshot }
-            next[library].ids.swapAt(index, index + offset)
+            guard offset == -1 || offset == 1, let index = ids.firstIndex(of: id) else { return snapshot }
+            return applying(.place(id, at: index + offset, in: library), to: snapshot)
+        case let .place(id, destination, library):
+            let ids = snapshot[library].ids
+            guard let index = ids.firstIndex(of: id), index != destination,
+                  ids.indices.contains(destination) else { return snapshot }
+            next[library].ids.remove(at: index)
+            next[library].ids.insert(id, at: destination)
             next[library].saveCustom()
         case .pinAll(let library):
             guard !catalog[library].isEmpty else { return snapshot }

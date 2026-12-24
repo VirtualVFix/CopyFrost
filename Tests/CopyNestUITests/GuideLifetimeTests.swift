@@ -17,16 +17,14 @@ final class GuideLifetimeTests: XCTestCase {
         return try String(contentsOf: path, encoding: .utf8)
     }
 
-    func testPendingReopenReflectsConsentAfterLockInsteadOfRestagingSavingOff() {
+    func testPendingReopenKeepsTheCurrentActivitiesInsteadOfRestagingBasic() {
         var current = GuideFixture.snapshot
         current.settings.setupState = .pending
         current.settings.activitySelections.filters = "code"
-        current.captureEnabled = true
         current.select(["code"], catalog: GuideFixture.catalog)
         let draft = SetupDraft(snapshot: current, catalog: GuideFixture.catalog, firstRun: true)
-        XCTAssertTrue(draft.value.captureEnabled)
+        XCTAssertEqual(draft.value.activities, ["code"])
         let applied = draft.finished(over: current, catalog: GuideFixture.catalog)
-        XCTAssertTrue(applied.captureEnabled)
         XCTAssertEqual(applied.activities, ["code"])
         XCTAssertEqual(applied.filters, current.filters)
         XCTAssertTrue(draft.firstRun)
@@ -45,9 +43,54 @@ final class GuideLifetimeTests: XCTestCase {
         XCTAssertTrue(source.contains("closing.contentView = nil"))
     }
 
+    /// The source between two markers, so a call only counts in the function that has to make it.
+    private func part(of source: String, from start: String, to end: String) throws -> Substring {
+        let begin = try XCTUnwrap(source.range(of: start), start).upperBound
+        return source[begin..<(try XCTUnwrap(source[begin...].range(of: end), end)).lowerBound]
+    }
+
+    func testALockClosesSetupWhileAMaskOnlyHidesNames() throws {
+        let app = try appSource("AppDelegate")
+        let lock = try part(of: app, from: "func lockNow(", to: "switch reason {")
+        XCTAssertTrue(lock.contains("        discardProtectedGuides()\n"))
+        XCTAssertTrue(lock.contains("        presentationBlocked = true\n"))
+
+        let blocked = try part(of: app, from: "@Published var presentationBlocked", to: "@Published var historyFull")
+        XCTAssertTrue(blocked.contains("if setupLocked {\n                    discardProtectedGuides()\n                } else {"))
+        XCTAssertTrue(blocked.contains("SetupView.refreshStatus(in: setupWindow)"))
+
+        let discard = try part(of: app, from: "private func discardProtectedGuides()", to: "private func discardUpdateTour()")
+        for step in ["closing?.orderOut(nil)", "closing?.contentView = nil", "setupWindow = nil", "discardUpdateTour()"] {
+            XCTAssertTrue(discard.contains(step), step)
+        }
+
+        XCTAssertTrue(app.contains(
+            "SetupAccess(locked: session.isLocked, blocked: presentationBlocked, masked: recording.isMasked(settings))"
+        ))
+        XCTAssertTrue(app.contains("var setupLocked: Bool { setupAccess == .closed }"))
+        XCTAssertTrue(app.contains("var guidesRestricted: Bool { setupAccess != .open }"))
+        XCTAssertTrue(try appSource("AppDelegate+Setup").contains("namesHidden: guidesRestricted"))
+        XCTAssertEqual(SetupAccess(locked: true, blocked: true, masked: true), .closed)
+        XCTAssertEqual(SetupAccess(locked: false, blocked: true, masked: true), .namesHidden)
+    }
+
+    /// The status menu and the menu bar have no History model behind them, so the app closes them itself.
+    func testTheAppClosesOpenMenusWhenItBlocksPresentation() throws {
+        let app = try appSource("AppDelegate")
+        let blocked = try part(of: app, from: "@Published var presentationBlocked", to: "@Published var historyFull")
+        XCTAssertTrue(blocked.contains("if presentationBlocked && !oldValue {\n                OpenMenus.shared.close()"))
+        XCTAssertTrue(try part(of: app, from: "func applicationDidFinishLaunching(", to: "retryStartup()")
+            .contains("_ = OpenMenus.shared"))
+        let menus = try appSource("CopyNestMenus")
+        XCTAssertTrue(try part(of: menus, from: "func menuWillOpen(", to: "func menuDidClose(")
+            .contains(#"if menu.title == "Transform Text" { OpenMenus.shared.menuBarShowsNames = true }"#))
+        XCTAssertTrue(try part(of: menus, from: "func menuDidClose(", to: "private var selected")
+            .contains(#"if menu.title == "Transform Text" { OpenMenus.shared.menuBarShowsNames = false }"#))
+    }
+
     func testFilterSuggestionsStartWithARelevantUnpinnedExampleAndKeepAllChoices() {
         let catalog = PaperNestCatalog.make(available: TransformConfig.empty.availableTransforms())
-        var current = catalog.snapshot(.default, captureEnabled: false)
+        var current = catalog.snapshot(.default)
         let draft = TourDraft(snapshot: current, catalog: catalog, slide: .filters)
         XCTAssertEqual(draft.choice?.id, "todo")
         XCTAssertEqual(Set(draft.choices.map(\.id)), Set(catalog.filters.map(\.id)))
@@ -75,12 +118,12 @@ final class GuideLifetimeTests: XCTestCase {
         live.transforms = .init(ids: ["paused", GuideFixture.trim], custom: ["paused", GuideFixture.trim],
                                 usesCustom: true)
         var draft = SetupDraft(snapshot: live, catalog: catalog, firstRun: false)
-        draft.togglePin(GuideFixture.pretty, in: .transforms)
+        draft.togglePin(GuideFixture.pretty, in: .transforms, catalog: catalog)
         let proposed = draft.finished(over: live, catalog: catalog)
         XCTAssertTrue(catalog.permits(proposed, over: live))
         XCTAssertEqual(proposed.appliedSettings.activitySelections.customTransforms,
                        ["paused", GuideFixture.trim, GuideFixture.pretty])
-        draft.togglePin("deleted", in: .transforms)
+        draft.togglePin("deleted", in: .transforms, catalog: catalog)
         XCTAssertFalse(catalog.permits(draft.finished(over: live, catalog: catalog), over: live))
     }
 

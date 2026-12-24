@@ -12,16 +12,19 @@ private final class HistoryExportAttempt {
     let id: UUID
     let revision: UUID
     let menuTicket: (@Sendable () -> Bool)?
+    let previewTicket: (@Sendable () -> Bool)?
     let content: HistoryExportContent
     var menuAuthorization: MenuExportAuthorization?
     var destination: HistoryExportDestinationPolicy = .allowed
     var locateRequested = false
 
     init(id: UUID, revision: UUID, menuTicket: (@Sendable () -> Bool)? = nil,
+         previewTicket: (@Sendable () -> Bool)? = nil,
          content: HistoryExportContent = .record) {
         self.id = id
         self.revision = revision
         self.menuTicket = menuTicket
+        self.previewTicket = previewTicket
         self.content = content
     }
 }
@@ -34,11 +37,11 @@ extension AppDelegate {
     }
 
     /// Called after extraction and confirmation while the initiating selection ticket is still valid.
-    func exportSelectedFrame(_ row: HistoryRow, png: Data) {
-        guard let revision = row.revision else { return }
+    func exportSelectedFrame(_ row: HistoryRow, png: Data, preview: @escaping @Sendable () -> Bool) {
+        guard preview(), let revision = row.revision else { return }
         let content = HistoryExportContent.videoFrame(id: row.id, revision: revision, png: png)
         guard content.permits(row) else { return }
-        startHistoryExport(HistoryExportAttempt(id: row.id, revision: revision, content: content))
+        startHistoryExport(HistoryExportAttempt(id: row.id, revision: revision, previewTicket: preview, content: content))
     }
 
     /// The popover may dismiss immediately after this synchronous command returns.
@@ -62,7 +65,7 @@ extension AppDelegate {
     private var exportPolicyAllowsAccess: Bool {
         !Task.isCancelled && !session.isLocked && !presentationBlocked && !recording.isMasked(settings) &&
             panelVM?.isMaskedForRecording != true && panelVM?.isLocked != true && panelVM?.isAuthenticating != true &&
-            !previewController.isEditing && !savingFile && activeSheet == nil
+            !previewController.isEditing && !previewController.isSaving && !savingFile && activeSheet == nil
     }
 
     func invalidateMenuOnDismissal() {
@@ -101,6 +104,9 @@ extension AppDelegate {
               vm.hasCurrentResults, vm.selectedID == id, vm.loadState == .loaded,
               let selected = vm.rows.first(where: { $0.id == id && $0.revision == attempt.revision })
         else { return false }
+        if case .videoFrame = attempt.content {
+            guard attempt.previewTicket?() == true, ActivityMediaAction.frame.isSelected(selected, in: vm) else { return false }
+        }
         return selected.isLive(at: Date()) && !selected.unreadable && !selected.requiresRecopy &&
             (selected.isAvailable || selected.isProxy) && attempt.content.permits(selected)
     }
@@ -112,9 +118,10 @@ extension AppDelegate {
         cancelDelivery()
         let attemptValid = exportValidity.ticket()
         let selection = accessTicket()
+        let preview = attempt.previewTicket
         let version = historyRevision.current
         let valid: @Sendable () -> Bool = {
-            attemptValid() && selection() && historyRevision.current == version
+            attemptValid() && selection() && preview?() != false && historyRevision.current == version
         }
         if let visible = attempt.menuTicket {
             let approval = MenuExportAuthorization(id: attempt.id, revision: attempt.revision) {
@@ -164,7 +171,7 @@ extension AppDelegate {
                         suspended: coordinator?.isCaptureSuspended ?? true
                     )
                     attempt.destination = HistoryExportDestinationPolicy.check(
-                        url, watching: watching, folders: settings.watchedFolders
+                        url, watching: watching, folders: settings.activeWatchedFolders
                     )
                     return attempt.destination == .allowed && selected()
                 }

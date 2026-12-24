@@ -139,6 +139,19 @@ final class CN81AppearanceTests: XCTestCase {
         try check(\.chrome, .light, 240, 240, 242)
     }
 
+    func testSettingsBoxesStandOnAnOpaquePlateInEveryAppearance() throws {
+        for preference in [CopyNestAppearance.light, .dark, .system] {
+            let plate = try sample(WindowPlate().paperNestAppearance(preference), desktop: .dark)
+            if preference != .system {
+                XCTAssertEqual(try sample(WindowPlate().paperNestAppearance(preference), desktop: .light), plate)
+            }
+            let box = Color.clear.modifier(SettingsSurface()).background { WindowPlate() }
+            let filled = try sample(box.paperNestAppearance(preference), desktop: .dark)
+            let steps = zip(filled, plate).map { abs($0 - $1) }
+            XCTAssertGreaterThanOrEqual(try XCTUnwrap(steps.max()), 8, "\(preference) \(filled) on \(plate)")
+        }
+    }
+
     func testNoticeActionsRecheckVisibilityMaskAndLockAtInvocation() throws {
         let model = try makeModel()
         var calls: [String] = []
@@ -161,6 +174,17 @@ final class CN81AppearanceTests: XCTestCase {
         invokeAll()
         XCTAssertEqual(calls, ["cleanup", "setup", "later"])
         calls.removeAll()
+        var skipped = model.settings
+        skipped.setupState = .skipped
+        model.setSettings(skipped)
+        model.isMaskedForRecording = true
+        notices.perform(.dismiss)
+        XCTAssertEqual(model.settings.setupState, .skipped)
+        model.isMaskedForRecording = false
+        notices.perform(.dismiss)
+        XCTAssertEqual(model.settings.setupState, .finished)
+        XCTAssertFalse(model.showSetupReminder)
+        model.showSetupReminder = true
         model.historyFull = true
         model.isMaskedForRecording = true
         XCTAssertTrue(notices.layout.full)
@@ -180,6 +204,60 @@ final class CN81AppearanceTests: XCTestCase {
         XCTAssertTrue(calls.isEmpty)
     }
 
+    func testDismissCannotFinishASetupThatIsStillAhead() throws {
+        for (state, awaitingSetup) in [(CopyNestSetupState.pending, false), (.skipped, true), (.pending, true)] {
+            var settings = AppSettings.default
+            settings.setupState = state
+            let model = try makeModel(settings)
+            model.showSetupReminder = true
+            model.awaitingSetup = awaitingSetup
+            var calls: [String] = []
+            model.onOpenSetup = { calls.append("setup") }
+            model.onDeferSetup = { calls.append("later") }
+            let notices = HistoryPanelNotices(viewModel: model)
+            XCTAssertTrue(notices.layout.setup)
+            XCTAssertFalse(notices.enabled(.dismiss))
+            notices.perform(.dismiss)
+            XCTAssertEqual(model.settings.setupState, state)
+            XCTAssertTrue(model.showSetupReminder)
+            notices.perform(.setup)
+            notices.perform(.later)
+            XCTAssertEqual(calls, ["setup", "later"])
+        }
+    }
+
+    func testOnlyASkippedSetupNamesTheEarlierChoicesInHistoryAndTheMenu() throws {
+        let ahead = "Choose your filters and layout."
+        for (state, awaitingSetup, reminder, text) in [
+            (CopyNestSetupState.pending, false, SetupReminder.unfinished, ahead),
+            (.skipped, true, .unfinished, ahead),
+            (.skipped, false, .skipped, "Your earlier choices are ready to review.")
+        ] {
+            var settings = AppSettings.default
+            settings.setupState = state
+            let model = try makeModel(settings)
+            model.awaitingSetup = awaitingSetup
+            XCTAssertEqual(HistoryPanelNotices(viewModel: model).setupDetail, text)
+            XCTAssertEqual(MenuBarPopoverModel(setupReminder: reminder).setupDetail, text)
+        }
+    }
+
+    func testTheMenuNamesARecordingAndNotManualMasking() {
+        func height(detected: Bool, masked: Bool, compact: Bool) -> CGFloat {
+            let view = VStack(spacing: 0) {
+                RecordingWarning(detected: detected, masked: masked, compact: compact)
+                Color.clear.frame(height: 10)
+            }
+            return NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: 364, height: 400)).height
+        }
+        // The Mask records switch and the status line already say that records are masked.
+        XCTAssertEqual(height(detected: false, masked: true, compact: true), 10)
+        XCTAssertGreaterThan(height(detected: true, masked: false, compact: true), 10)
+        XCTAssertGreaterThan(height(detected: true, masked: true, compact: true), 10)
+        // History keeps its own masking notice.
+        XCTAssertGreaterThan(height(detected: false, masked: true, compact: false), 10)
+    }
+
     func testStripNoticesKeepOccupiedCardsAndOverflowSliverAtMinimumWidth() throws {
         var settings = AppSettings.default
         settings.quickStripMode = true
@@ -189,9 +267,9 @@ final class CN81AppearanceTests: XCTestCase {
         model.historyFull = true
         model.showSetupReminder = true
         let notices = HistoryPanelNotices(viewModel: model)
-        XCTAssertEqual(notices.layout.stripHeight, 92)
+        XCTAssertEqual(notices.layout.stripHeight, 134)
         let noticeHost = NSHostingController(rootView: notices.fixedSize(horizontal: false, vertical: true))
-        XCTAssertEqual(noticeHost.sizeThatFits(in: CGSize(width: 320, height: 300)).height, 84)
+        XCTAssertEqual(noticeHost.sizeThatFits(in: CGSize(width: 320, height: 300)).height, 126)
         func height(_ count: Int) -> CGFloat {
             model.rows = (0..<count).map { _ in
                 HistoryRow(id: UUID(), primaryType: .text, sourceBundleID: nil, sourceAppName: nil,
@@ -201,12 +279,15 @@ final class CN81AppearanceTests: XCTestCase {
             let host = NSHostingController(rootView: QuickStripView(viewModel: model))
             return host.sizeThatFits(in: CGSize(width: 348, height: 700)).height
         }
-        XCTAssertEqual(height(3), 174 + 92)
-        XCTAssertEqual(height(6), 295 + 92)
-        XCTAssertEqual(height(7), 322 + 92)
+        XCTAssertEqual(height(3), 174 + 134)
+        XCTAssertEqual(height(6), 295 + 134)
+        XCTAssertEqual(height(7), 322 + 134)
         model.showSetupReminder = false
-        XCTAssertEqual(height(7), 322 + 52)
+        XCTAssertEqual(height(7), 322 + 67)
         model.historyFull = false
+        XCTAssertEqual(height(7), 322)
+        // Too narrow for the recording notice: the header icon stands for it.
+        model.isRecordingDetected = true
         XCTAssertEqual(height(7), 322)
     }
 
@@ -229,14 +310,20 @@ final class CN81AppearanceTests: XCTestCase {
         XCTAssertEqual(panel.frame.height, 174)
         model.showSetupReminder = true
         await settle()
-        XCTAssertEqual(panel.frame.height, 214)
+        XCTAssertEqual(panel.frame.height, 241)
         model.historyFull = true
         await settle()
-        XCTAssertEqual(panel.frame.height, 266)
+        XCTAssertEqual(panel.frame.height, 308)
         model.showSetupReminder = false
         await settle()
-        XCTAssertEqual(panel.frame.height, 226)
+        XCTAssertEqual(panel.frame.height, 241)
         model.historyFull = false
+        await settle()
+        XCTAssertEqual(panel.frame.height, 174)
+        model.isRecordingDetected = true
+        await settle()
+        XCTAssertEqual(panel.frame.height, 241)
+        model.isRecordingDetected = false
         await settle()
         XCTAssertEqual(panel.frame.height, 174)
     }

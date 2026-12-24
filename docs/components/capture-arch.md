@@ -381,6 +381,16 @@ flowchart TD
     F -->|"no"| G["coordinator.handle(snapshot: ...)"]
 ```
 
+**One folder, a set of kinds.** Images and videos have their own folder switch and list
+(`screenshotAutoCaptureEnabled` with `watchedFolders`, `watchFolderVideos` with
+`watchedVideoFolders`). `AppSettings.activeWatchedFolders` gives the watcher one entry per
+folder, so a folder in both lists gets one stream and one access scope, released only when
+no switched-on list holds it. `watchedMedia(in:)` says which kinds to list there. When that
+set changes, the watcher drops the pending files of the folder and takes a new baseline, so
+files that were already present are not imported. `forFolderWatcher` turns both switches off
+in the watcher's copy while saving is paused, locked, waiting for setup or full, or while
+**Capture media** is off. The saved choices are not touched.
+
 **Size-gate before read (fix-22 item 3a).** Before this fix, `ingest` called
 `Data(contentsOf: fileURL)` and only THEN compared `data.count` to
 `settings.maxImageBytes` -- a multi-gigabyte screenshot was loaded into memory in
@@ -395,30 +405,19 @@ advisory and returns without ever calling `Data(contentsOf:)`. The post-read
 attribute read itself fails (`attributeSize` returns nil, e.g. a permission hiccup);
 `shouldReadBytes` only gates when a size is actually in hand.
 
-**Disable recheck at the same seam (fix-22 item 3b).** fix-15 already rechecked
-`isPaused` in `ingest`, right after the `awaitStableSize` wait -- the one point where
-the actor is free and a pause can land mid-flight. A user turning folder-watch off
-entirely (`screenshotAutoCaptureEnabled` false via Settings) mid-stabilization is the
-SAME race, so fix-22 extends the SAME recheck rather than adding a second one:
-`guard !isPaused, captureEnabledSinceLastUpdate else { return }`. `updateSettings`
-writes `captureEnabledSinceLastUpdate = settings.screenshotAutoCaptureEnabled` on
-every call, so the guard always reads the LATEST state at the recheck instant, not a
-snapshot taken when the ingest started (level-triggered, not edge-triggered): a
-disable landing mid-flight aborts the ingest, but a disable immediately followed by a
-re-enable before the recheck fires lets the ingest proceed, last-writer-wins.
-`isPaused` and `captureEnabledSinceLastUpdate` are independent guards in the same
-`guard`, so a restored enable flag does not override an active pause. Pinned by
-`ScreenshotWatcherDisableTests.swift`; see [[findings]] for the write-up of the
-level-triggered decision and a test-seam limitation it surfaced.
-
-`captureEnabledSinceLastUpdate` starts `true` and is written ONLY by
-`updateSettings`, deliberately not seeded from the constructor's initial
-`settings.screenshotAutoCaptureEnabled`: the `directURL` test seam (`internal
-init(coordinator:settings:directURL:folder:...)`) can hand `ingest` a settings
-snapshot with capture already off, bypassing the `start()`/`isStarted` gate that
-keeps production code out of `ingest` entirely, and `pumpForTesting` still expects a
-plain enabled-watcher test to ingest normally without ever calling `updateSettings`
-first.
+**Stopping a file that is still settling.** Every watched folder carries a
+`generation` id, and each event works under the generation it started with.
+`isActive(folderID, generation)` is true only while the watcher isn't paused and the
+folder still has that generation. `handleEvent` checks it after each stability wait,
+and `ingest` checks it again after every suspension, together with the coordinator's
+epoch, so a pause, a lock or a settings change that lands mid-flight aborts the
+import. Turning the last watched kind off calls `stop()`, which drops the folder
+states. Turning it back on starts a new generation with a new baseline, so a file
+that was settling when the folder was switched off is not imported afterwards.
+Pausing and changing the kinds of a folder call `invalidatePending()`, which also
+assigns a new generation and asks for a new baseline. Pinned by
+`ScreenshotWatcherDisableTests.swift` and `ScreenshotWatcherPauseTests.swift`. The
+earlier flag-based recheck is described in [[findings]] as history.
 
 ## Security invariants
 
@@ -457,7 +456,7 @@ first.
 | `FingerprintV2Tests.swift` | the pure `fingerprintInput` framing in isolation (see [[storage-arch]] for the full list) |
 | `CaptureCoordinatorLogRedactionTests.swift` | fix-22: `loggableTypes` count-always-equals-`types.count`, every allowlisted UTI constant and marker raw value passes by name, near-miss strings (superstring/prefix/case/whitespace variants) are never named, order and duplicates are preserved, no third-party UTI substring survives a joined rendering of `known` |
 | `ScreenshotWatcherSizeGateTests.swift` | fix-22: `shouldReadBytes` boundaries (`>`cap rejects, `==`cap admits, under-cap admits), the zero/negative-size and zero-cap edges, `awaitStableSize` fails closed for a missing/unstatable file |
-| `ScreenshotWatcherDisableTests.swift` | fix-22: a mid-flight capture-disable during the stable-size wait aborts the ingest with no store write; the control proves an enabled watcher genuinely ingests; a disable immediately followed by a re-enable before the recheck still ingests (level-triggered); an active pause still aborts even after the enable flag is restored; the settings-driven consent boundary end to end (no new copy stored once folder-watch is off) |
+| `ScreenshotWatcherDisableTests.swift` | fix-22: a mid-flight capture-disable during the stable-size wait aborts the ingest with no store write; the control proves an enabled watcher genuinely ingests; a disable followed by a re-enable invalidates the old watch, so the settling file isn't imported; an active pause still aborts after watching is switched back on; no new copy is stored once folder-watch is off |
 
 ---
 *Generated: 2026-07-24*

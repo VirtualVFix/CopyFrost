@@ -20,14 +20,14 @@ final class CFPreferenceTests: XCTestCase {
         for choice in [MenuIconPreset.paws, .clipboard] {
             let previous = settings
             settings.menuIconPreset = choice
-            XCTAssertEqual(settings.changeMessages(since: previous), ["Setting changed: Menu bar symbol changed"])
+            XCTAssertEqual(settings.changeMessages(since: previous), ["Setting changed: Menu bar icon set changed"])
             store.save(settings)
             XCTAssertEqual(store.load().menuIconPreset, choice)
         }
         store.save(.default)
         let restored = store.load()
         XCTAssertEqual(restored.menuIconPreset, .fox)
-        XCTAssertEqual(restored.changeMessages(since: settings), ["Setting changed: Menu bar symbol changed"])
+        XCTAssertEqual(restored.changeMessages(since: settings), ["Setting changed: Menu bar icon set changed"])
         XCTAssertTrue(restored.changeMessages(since: .default).isEmpty)
     }
 

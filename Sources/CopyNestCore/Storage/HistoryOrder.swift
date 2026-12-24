@@ -261,30 +261,71 @@ extension ClipStore {
 }
 
 extension ClipStore {
+    /// What a limit change would remove. Metadata only: no app, name or text, and no kind for a protected record.
     public struct CapacityPlan: Equatable, Sendable {
-        fileprivate let limit: Int
+        public struct Victim: Identifiable, Equatable, Sendable {
+            public let id: UUID
+            public let capturedAt: Date
+            /// nil for a protected record.
+            public let type: PrimaryType?
+            public var isProtected: Bool { type == nil }
+        }
+
+        public let limit: Int
+        public let pinnedCount: Int
+        /// In removal order, least recently seen first.
+        public let victims: [Victim]
         fileprivate let ids: [String]
         fileprivate let revisions: [String]
-        public let includesProtected: Bool
-        public var removalCount: Int { max(0, ids.count - limit) }
+        public var unpinnedCount: Int { ids.count }
+        public var removalCount: Int { victims.count }
+        public var protectedCount: Int { victims.count(where: \.isProtected) }
+        public var includesProtected: Bool { victims.contains(where: \.isProtected) }
+    }
+
+    /// What a history limit counts against, and the pins it leaves alone.
+    public struct CapacityCounts: Equatable, Sendable {
+        public let unpinned: Int
+        public let pinned: Int
+
+        public init(unpinned: Int, pinned: Int) {
+            self.unpinned = unpinned
+            self.pinned = pinned
+        }
+    }
+
+    public func capacityCounts() async throws -> CapacityCounts {
+        try await dbQueue.read { db in
+            let all = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM items") ?? 0
+            let unpinned = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM items WHERE pinned = 0") ?? 0
+            return CapacityCounts(unpinned: unpinned, pinned: all - unpinned)
+        }
     }
 
     private func capacityPlan(_ db: Database, maxItems: Int) throws -> CapacityPlan {
         guard maxItems > 0 else { throw ClearFailure.historyChanged }
+        let unpinned = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM items WHERE pinned = 0") ?? 0
+        let excess = max(0, unpinned - maxItems)
         let rows = try Row.fetchCursor(db, sql: "SELECT * FROM items ORDER BY last_seen_at, id")
         var ids: [String] = []
         var revisions: [String] = []
-        var firstProtected: Int?
+        var victims: [CapacityPlan.Victim] = []
+        var pinned = 0
         while let row = try rows.next() {
             try Task.checkCancellation()
             try StoredPolicy.verify(row, crypto: crypto)
-            guard !(row["pinned"] as Bool) else { continue }
-            if firstProtected == nil && HistoryOrder.protected(row) { firstProtected = ids.count }
+            guard !(row["pinned"] as Bool) else { pinned += 1; continue }
+            if ids.count < excess {
+                guard let id = UUID(uuidString: row["id"]) else { throw StoredPolicy.Failure.invalidMetadata }
+                let type = try Self.cleanupType(row)
+                let protected = HistoryOrder.protected(row) || type == .credential || type == .personalInfo
+                victims.append(.init(id: id, capturedAt: Date(timeIntervalSince1970: row["captured_at"]),
+                                     type: protected ? nil : type))
+            }
             ids.append(row["id"])
             revisions.append(row["revision"])
         }
-        let protected = firstProtected.map { $0 < ids.count - maxItems } ?? false
-        return CapacityPlan(limit: maxItems, ids: ids, revisions: revisions, includesProtected: protected)
+        return CapacityPlan(limit: maxItems, pinnedCount: pinned, victims: victims, ids: ids, revisions: revisions)
     }
 
     public func planCapacity(maxItems: Int) async throws -> CapacityPlan {

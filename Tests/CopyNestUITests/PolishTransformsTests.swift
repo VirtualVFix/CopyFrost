@@ -2,6 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import AppKit
 import SwiftUI
 import XCTest
 import CopyNestCore
@@ -73,6 +74,45 @@ final class PolishTransformsTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(guide, 569)
         XCTAssertGreaterThanOrEqual(error, 515)
         XCTAssertLessThanOrEqual(short, 538)
+    }
+
+    func testTransformSheetNeverOutgrowsItsWindow() {
+        for code in [false, true] {
+            for document: CGFloat in [350, 640, 900] {
+                for issue: CGFloat in [0, 70] {
+                    let free = TransformEditor.sheetHeight(code: code, document: document, issue: issue,
+                                                           available: 900)
+                    let roomy = TransformEditor.sheetHeight(code: code, document: document, issue: issue,
+                                                            available: 900, window: 1_200)
+                    XCTAssertEqual(roomy, free, "A tall window keeps the present height")
+                    let capped = TransformEditor.sheetHeight(code: code, document: document, issue: issue,
+                                                             available: 900, window: 460)
+                    XCTAssertLessThanOrEqual(capped, 460, "code \(code), document \(document), issue \(issue)")
+                    XCTAssertGreaterThanOrEqual(capped, 320)
+                    XCTAssertEqual(TransformEditor.sheetHeight(code: code, document: document, issue: issue,
+                                                               available: 900, window: 200), 320)
+                }
+            }
+        }
+    }
+
+    func testStepsSampleInputUsesTheFullEditorWidth() throws {
+        let draft = TransformDraft()
+        let host = NSHostingView(rootView: TransformEditor(config: .constant(.empty), initial: draft))
+        let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
+                              styleMask: .borderless, backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.contentView = host
+        defer { window.contentView = nil }
+        host.layoutSubtreeIfNeeded()
+        func fields(in view: NSView) -> [NSTextView] {
+            if let field = view as? NSTextView { return [field] }
+            return view.subviews.flatMap { fields(in: $0) }
+        }
+        let sample = try XCTUnwrap(fields(in: host).first { $0.string == draft.sample })
+        let width = try XCTUnwrap(sample.enclosingScrollView).frame.width
+        XCTAssertGreaterThanOrEqual(width, 480)
+        XCTAssertLessThanOrEqual(width, 540)
     }
 
     func testStepsEditorIsNarrowerThanCodeEditor() {

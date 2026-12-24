@@ -31,8 +31,35 @@ struct StripResize {
 public final class PanelWindow: NSPanel {
     private var requestedSize = QuickStripView.fullSize
     private var stripLayout: StripLayout?
+    private var stripPeekHeight: CGFloat?
+    private var measuredStrip: StripLayout? {
+        guard var layout = stripLayout else { return nil }
+        if let stripPeekHeight { layout.peekHeight = stripPeekHeight }
+        return layout
+    }
+    /// Where the panel wanted its top edge while a tall Peek had to push it up, and the frame it got instead.
+    private var pushed: (top: CGFloat, frame: CGRect)?
     private var stripResize: StripResize?
     private static let stripWidthKey = "history.geometry.stripWidth"
+    private static let stripWidthRowsKey = "history.geometry.stripWidthRows"
+
+    /// A width dragged under another row limit was sized for that limit's columns, so it is dropped.
+    static func savedStripWidth(limit: Int, defaults: UserDefaults = .standard) -> CGFloat? {
+        let width = CGFloat(defaults.double(forKey: stripWidthKey))
+        guard width.isFinite, width >= StripLayout.minimumWidth else { return nil }
+        if let rows = defaults.object(forKey: stripWidthRowsKey) as? Int, rows != limit {
+            defaults.removeObject(forKey: stripWidthKey)
+            defaults.removeObject(forKey: stripWidthRowsKey)
+            return nil
+        }
+        defaults.set(limit, forKey: stripWidthRowsKey)
+        return width
+    }
+
+    static func saveStripWidth(_ width: CGFloat, limit: Int, defaults: UserDefaults = .standard) {
+        defaults.set(width, forKey: stripWidthKey)
+        defaults.set(limit, forKey: stripWidthRowsKey)
+    }
     private let stripEdges = [StripEdge(left: true), StripEdge(left: false)]
     private var mode: PanelDisplayMode { stripLayout == nil ? .full : .strip }
     private var paneEnabled = false
@@ -80,7 +107,13 @@ public final class PanelWindow: NSPanel {
         // §6.5: excluded from screen capture; the debug-only opt-in flips to .readOnly.
         CopyFrostAppearance.prepare(self)
 
-        let hosting = NSHostingView(rootView: rootView)
+        let hosting = NSHostingView(rootView: rootView.onPreferenceChange(StripPeekHeight.self) { [weak self] height in
+            Task { @MainActor in
+                guard let self, self.stripPeekHeight != height else { return }
+                self.stripPeekHeight = height
+                if self.stripLayout?.expanded == true, self.stripResize == nil { self.fitToActiveScreen() }
+            }
+        })
         hosting.sizingOptions = []
         // The panel draws its own title row. A second AppKit title inset clips the last strip row.
         hosting.safeAreaRegions = []
@@ -145,6 +178,7 @@ public final class PanelWindow: NSPanel {
 
     public func hide() {
         cancelStripResize()
+        OpenMenus.shared.close(from: self)
         orderOut(nil)
         onHide?()
     }
@@ -212,7 +246,8 @@ public final class PanelWindow: NSPanel {
         let stripChanges = model.$peekedID
             .combineLatest(model.$historyFull, model.$showSetupReminder, model.$isMaskedForRecording)
             .dropFirst().map { _ in () }.receive(on: RunLoop.main)
-        return model.windowLayoutChanges.merge(with: stripChanges).sink { [weak self, weak model] in
+        let recordingChanges = model.$isRecordingDetected.dropFirst().map { _ in () }.receive(on: RunLoop.main)
+        return model.windowLayoutChanges.merge(with: stripChanges).merge(with: recordingChanges).sink { [weak self, weak model] in
             guard let self, let model, !model.isPanelHidden else { return }
             // Compare against the applied layout, including any synchronous resize before show().
             guard self.stripLayout != Self.layout(for: model) ||
@@ -223,8 +258,9 @@ public final class PanelWindow: NSPanel {
 
     private static func layout(for model: HistoryPanelViewModel) -> StripLayout? {
         guard var layout = model.stripLayout else { return nil }
-        layout.expanded = model.peekedID != nil && model.peekedID == StripLayout.selectedCard(in: model)?.id
+        layout.expanded = StripLayout.peekedCard(in: model) != nil
         layout.noticeHeight = HistoryNoticeLayout(model).stripHeight
+        layout.recording = model.isRecordingDetected && !model.isLocked && !model.isPanelHidden
         return layout
     }
 
@@ -248,8 +284,7 @@ public final class PanelWindow: NSPanel {
             contentMinSize = .zero
             requestedSize = QuickStripView.size(rows: strip.limit)
             requestedSize.height += strip.additionalHeight
-            let width = CGFloat(UserDefaults.standard.double(forKey: Self.stripWidthKey))
-            if width.isFinite && width >= StripLayout.minimumWidth { requestedSize.width = width }
+            if let width = Self.savedStripWidth(limit: strip.limit) { requestedSize.width = width }
         } else {
             if !styleMask.contains(.resizable) { styleMask.insert(.resizable) }
             let minimum = CGSize(width: paneEnabled ? 612 : 330, height: 420)
@@ -263,7 +298,8 @@ public final class PanelWindow: NSPanel {
     }
 
     public func resetHistorySize() {
-        for key in ["history.geometry.wide", "history.geometry.list", Self.splitKey, Self.stripWidthKey] {
+        for key in ["history.geometry.wide", "history.geometry.list", Self.splitKey, Self.stripWidthKey,
+                    Self.stripWidthRowsKey] {
             UserDefaults.standard.removeObject(forKey: key)
         }
         configure(strip: stripLayout, previewPaneEnabled: paneEnabled)
@@ -293,16 +329,28 @@ public final class PanelWindow: NSPanel {
 
     private func fitToActiveScreen(anchoredTopLeft: Bool = true) {
         guard let visible = (screen ?? NSScreen.main)?.visibleFrame else {
-            super.setContentSize(stripLayout?.size(fitting: requestedSize, preferredWidth: requestedSize.width) ?? requestedSize)
+            super.setContentSize(measuredStrip?.size(fitting: requestedSize, preferredWidth: requestedSize.width) ?? requestedSize)
             return
         }
         let available = Self.fittedSize(requestedSize, visibleFrame: visible)
-        let size = stripLayout?.size(fitting: available, preferredWidth: requestedSize.width) ?? available
+        // A strip may use the whole free screen height. Its layout decides how much of it the Peek needs.
+        let size = measuredStrip?.size(fitting: CGSize(width: available.width, height: visible.height),
+                                       preferredWidth: requestedSize.width) ?? available
         var next = frameRect(forContentRect: CGRect(origin: frame.origin, size: size))
-        if anchoredTopLeft { next.origin.y = frame.maxY - next.height }
+        // Moving the panel by hand drops the remembered edge.
+        let top = pushed.flatMap { $0.frame == frame ? $0.top : nil } ?? frame.maxY
+        next = Self.placed(next, top: anchoredTopLeft ? top : nil, visible: visible)
+        if frame != next { setFrame(next, display: true) }
+        pushed = anchoredTopLeft && stripLayout != nil && next.maxY != top ? (top, frame) : nil
+    }
+
+    /// Hangs the frame from `top` and moves it back onto the screen when it would not fit there.
+    static func placed(_ frame: CGRect, top: CGFloat?, visible: CGRect) -> CGRect {
+        var next = frame
+        if let top { next.origin.y = top - next.height }
         next.origin.x = min(max(next.minX, visible.minX), visible.maxX - next.width)
         next.origin.y = min(max(next.minY, visible.minY), visible.maxY - next.height)
-        if frame != next { setFrame(next, display: true) }
+        return next
     }
 
     @discardableResult
@@ -314,14 +362,15 @@ public final class PanelWindow: NSPanel {
     }
 
     private func dragStrip(to x: CGFloat, commit: Bool) {
-        guard let resize = stripResize, let stripLayout, let visible = screen?.visibleFrame else { return }
+        guard let resize = stripResize, let stripLayout = measuredStrip, let visible = screen?.visibleFrame else { return }
         let next = resize.frame(at: x, visible: visible, layout: stripLayout)
         if next != frame { setFrame(next, display: true) }
         if commit {
             stripResize = nil
             guard next.width != resize.initial.width else { return }
             requestedSize.width = next.width
-            UserDefaults.standard.set(next.width, forKey: Self.stripWidthKey)
+            Self.saveStripWidth(next.width, limit: stripLayout.limit)
+            if stripLayout.expanded { fitToActiveScreen() }
         }
     }
 

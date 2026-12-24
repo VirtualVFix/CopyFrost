@@ -16,7 +16,8 @@ struct MenuBarPopoverModel: Equatable {
     let isMaskedForRecording: Bool
     let secretMaskStyle: SecretMaskStyle
     let paused: Bool
-    let captureEnabled: Bool
+    /// A new install before Finish or Skip. Nothing is saved yet.
+    let awaitingSetup: Bool
     let captureClipboardImages: Bool
     let captureVideo: Bool
     let captureAudio: Bool
@@ -24,17 +25,19 @@ struct MenuBarPopoverModel: Equatable {
     let watchFolderVideos: Bool
     let screenshotAutoCaptureEnabled: Bool
     let watchedFolderCount: Int
+    let watchedVideoFolderCount: Int
     let isLocked: Bool
     let menuOnlyLock: Bool
     let itemCount: Int
     let historyFull: Bool
-    let setupSkipped: Bool
+    let setupReminder: SetupReminder?
     let appearance: CopyNestAppearance
     let updateAvailable: Bool
     let inbox: [NoticeEntry]
     var focusedNoticeID: String?
     let menuRecentItemCount: Int
     let menuPasteOnSelect: Bool
+    let autoPasteEnabled: Bool
     let menuRowButtons: RowButtonPreferences
     let contentFont: ContentFont
     let contentFontSize: Int
@@ -50,12 +53,14 @@ struct MenuBarPopoverModel: Equatable {
     init(
         recentClips: [HistoryRow] = [], isMaskedForRecording: Bool = false,
         secretMaskStyle: SecretMaskStyle = .hideAll, paused: Bool = false,
-        captureEnabled: Bool = true, captureClipboardImages: Bool = false,
-        captureVideo: Bool? = nil, watchFolderVideos: Bool = true,
+        captureClipboardImages: Bool = false,
+        captureVideo: Bool? = nil, watchFolderVideos: Bool = false,
         screenshotAutoCaptureEnabled: Bool = false, watchedFolderCount: Int = 0,
+        watchedVideoFolderCount: Int = 0,
         isLocked: Bool = false, itemCount: Int = 0, updateAvailable: Bool = false,
         inbox: [NoticeEntry] = [], focusedNoticeID: String? = nil,
         menuRecentItemCount: Int = 15, menuPasteOnSelect: Bool = false,
+        autoPasteEnabled: Bool = true,
         showImageThumbnails: Bool = true, isRecordingDetected: Bool = false,
         maskRecords: Bool? = nil, manualMenuOrder _: Bool = false,
         selectedClipID: UUID? = nil, revealedClipID: UUID? = nil, revealedText: String? = nil,
@@ -63,14 +68,14 @@ struct MenuBarPopoverModel: Equatable {
         menuRowButtons: RowButtonPreferences = .menu,
         contentFont: ContentFont = .system, contentFontSize: Int = AppSettings.default.contentFontSize,
         captureMediaEnabled: Bool = true, captureAudio: Bool = false,
-        historyFull: Bool = false, setupSkipped: Bool = false, appearance: CopyNestAppearance = .system,
-        menuOnlyLock: Bool = false
+        historyFull: Bool = false, setupReminder: SetupReminder? = nil, appearance: CopyNestAppearance = .system,
+        menuOnlyLock: Bool = false, awaitingSetup: Bool = false
     ) {
-        transformOptions = isLocked || isMaskedForRecording || !captureEnabled
-            ? [] : availableTransforms.map(ClipTransformOption.init)
-        self.recentClips = isLocked || !captureEnabled ? [] : recentClips
+        transformOptions = isLocked || isMaskedForRecording ? [] : availableTransforms.map(ClipTransformOption.init)
+        self.recentClips = isLocked ? [] : recentClips
         self.menuRecentItemCount = min(15, max(0, menuRecentItemCount))
         self.menuPasteOnSelect = menuPasteOnSelect
+        self.autoPasteEnabled = autoPasteEnabled
         self.menuRowButtons = menuRowButtons
         self.contentFont = contentFont
         self.contentFontSize = contentFontSize
@@ -84,7 +89,7 @@ struct MenuBarPopoverModel: Equatable {
         self.isMaskedForRecording = isMaskedForRecording
         self.secretMaskStyle = secretMaskStyle
         self.paused = paused
-        self.captureEnabled = captureEnabled
+        self.awaitingSetup = awaitingSetup
         self.captureClipboardImages = captureClipboardImages
         self.captureVideo = captureVideo ?? captureClipboardImages
         self.captureMediaEnabled = captureMediaEnabled
@@ -92,11 +97,12 @@ struct MenuBarPopoverModel: Equatable {
         self.watchFolderVideos = watchFolderVideos
         self.screenshotAutoCaptureEnabled = screenshotAutoCaptureEnabled
         self.watchedFolderCount = watchedFolderCount
+        self.watchedVideoFolderCount = watchedVideoFolderCount
         self.isLocked = isLocked
         self.menuOnlyLock = isLocked && menuOnlyLock
         self.itemCount = itemCount
         self.historyFull = historyFull
-        self.setupSkipped = setupSkipped
+        self.setupReminder = setupReminder
         self.appearance = appearance
         self.updateAvailable = updateAvailable
         self.inbox = NoticeSummary.unresolved(inbox)
@@ -109,7 +115,7 @@ struct MenuBarPopoverModel: Equatable {
     }
 
     var visibleRows: [HistoryRow] {
-        guard !isLocked, captureEnabled, menuRecentItemCount > 0 else { return [] }
+        guard !isLocked, menuRecentItemCount > 0 else { return [] }
         let ordered = recentClips.filter(\.pinned) + recentClips.filter { !$0.pinned }
         return Array(ordered.prefix(menuRecentItemCount))
     }
@@ -135,7 +141,9 @@ struct MenuBarPopoverModel: Equatable {
             return !isMaskedForRecording && !target.protected && !target.available && target.fileAvailability != nil
         case .saveToFile:
             return !isMaskedForRecording && target.available && (!target.protected || target.revealed)
-        case .move, .moveToSecure, .moveOutOfSecrets, .editItem, .transform:
+        case .transform(let id, let revision, let choice):
+            return permitsTransform(choice, id: id, revision: revision, now: now)
+        case .move, .moveToSecure, .moveOutOfSecrets, .editItem:
             return !isMaskedForRecording
         }
     }
@@ -151,7 +159,7 @@ struct MenuBarPopoverModel: Equatable {
 
     /// Keyboard navigation and the next command can arrive in a single run-loop turn.
     mutating func selectClip(_ id: UUID, revision: UUID, at now: Date) -> Bool {
-        guard !isLocked, captureEnabled,
+        guard !isLocked,
               visibleRows.contains(where: { $0.id == id && $0.revision == revision && $0.isLive(at: now) })
         else { return false }
         if selectedClipID != id {
@@ -167,13 +175,18 @@ struct MenuBarPopoverModel: Equatable {
     }
 
     func isRevealed(_ row: HistoryRow) -> Bool {
-        !isLocked && captureEnabled && row.id == revealedClipID && row.isAvailable
+        !isLocked && row.id == revealedClipID && row.isAvailable
+    }
+
+    func textTransformOptions(for row: HistoryRow, at now: Date) -> [ClipTransformOption] {
+        guard !isLocked, !isMaskedForRecording, row.revision != nil, row.isAvailable,
+              row.isLive(at: now), row.canTransformText else { return [] }
+        return transformOptions.filter { row.allowsRowTextTransform($0.id) }
     }
 
     func permitsTransform(_ choice: TransformID, id: UUID, revision: UUID, now: Date) -> Bool {
-        guard !isLocked, !isMaskedForRecording, transformOptions.contains(where: { $0.id == choice }),
-              let row = visibleRows.first(where: { $0.id == id }) else { return false }
-        return row.revision == revision && row.isAvailable && row.isLive(at: now) && row.canTransformText
+        guard let row = visibleRows.first(where: { $0.id == id }), row.revision == revision else { return false }
+        return textTransformOptions(for: row, at: now).contains { $0.id == choice }
     }
 
     func shortcutTarget(index: Int?) -> HistoryRow? {
@@ -189,6 +202,22 @@ struct MenuBarPopoverModel: Equatable {
         return target
     }
 
+    static let copyOriginalID = "menu.row.copyOriginal"
+    static let copyOriginalHelp = String(localized: "Copy the original without applying source app rules or pasting.")
+
+    var copyOriginalTitle: String {
+        RowDeliveryLabels(autoPasteEnabled: autoPasteEnabled).explicitCopy(alongsidePrimary: true).title
+    }
+
+    func permitsDelivery(_ target: RowActionTarget?, blocked: Bool, at now: Date) -> Bool {
+        !blocked && !isMaskedForRecording && target?.available == true && permits(target, at: now)
+    }
+
+    func copyOriginalAction(for row: HistoryRow, at now: Date) -> MenuBarController.Action? {
+        guard permitsDelivery(actionTarget(for: row), blocked: false, at: now) else { return nil }
+        return .copyWithoutPasting(row.id)
+    }
+
     func saveAction(for row: HistoryRow, at now: Date) -> MenuBarController.ClipAction? {
         let action = MenuBarController.ClipAction.saveToFile(row.id)
         return permits(action, target: actionTarget(for: row), at: now) ? action : nil
@@ -196,21 +225,24 @@ struct MenuBarPopoverModel: Equatable {
 
     var lockExplanation: String {
         if menuOnlyLock { return "Open History to authenticate and view saved items." }
-        return "Capture is paused."
+        return "Nothing is saved while locked."
     }
 
     var status: String {
         if menuOnlyLock { return "Menu previews locked" }
         if isLocked { return "Locked" }
+        if awaitingSetup { return "Setup not finished" }
         if historyFull { return "History full" }
         if isMaskedForRecording { return "Masked" }
-        if !captureEnabled { return "Capture off" }
         if paused { return "Paused" }
         return itemCountLabel(itemCount)
     }
 
     var canCleanUp: Bool { historyFull && !isLocked && !isMaskedForRecording }
-    var showsSetupReminder: Bool { setupSkipped && !isLocked }
+    var showsSetupReminder: Bool { setupReminder != nil && !isLocked }
+    var setupDetail: String { HistoryNoticeLayout.setupDetail(for: setupReminder ?? .unfinished) }
+    /// Dismiss finishes setup, and finishing starts saving. Only a skipped setup offers it.
+    var canDismissSetup: Bool { showsSetupReminder && setupReminder == .skipped }
 
     struct Command: Sendable {
         let title: String
@@ -229,29 +261,51 @@ struct MenuBarPopoverModel: Equatable {
         Self.allApplicationCommands.filter { !isLocked || $0.action != .about }
     }
 
-    var captureAction: MenuBarController.Action { captureEnabled ? .togglePause : .enableCapture }
-    var captureTitle: String { captureEnabled ? (paused ? "Resume capture" : "Pause") : "Enable capture" }
-    var hasMediaSources: Bool { captureClipboardImages || captureVideo || captureAudio || screenshotAutoCaptureEnabled }
+    var captureTitle: String { paused ? "Resume" : "Pause" }
+    /// Same order and rules as `AppSettings.mediaSources`: a folder source needs its switch
+    /// on and a folder in its list.
+    var mediaSources: [CaptureSource] {
+        CaptureSource.allCases.filter { source in
+            switch source {
+            case .images: return captureClipboardImages
+            case .videos: return captureVideo
+            case .audio: return captureAudio
+            case .imageFolders: return screenshotAutoCaptureEnabled && watchedFolderCount > 0
+            case .videoFolders: return watchFolderVideos && watchedVideoFolderCount > 0
+            }
+        }
+    }
+    var hasMediaSources: Bool { !mediaSources.isEmpty }
     var screenshotCaptureEnabled: Bool { captureMediaEnabled && hasMediaSources }
     var mediaCaptureLabel: String { "Capture media" }
 
+    var mediaSwitchHint: String {
+        hasMediaSources
+            ? String(localized: "menu.media.configured",
+                     defaultValue: "Turn the selected media sources on or off together.",
+                     comment: "Status menu media switch help and spoken hint.")
+            : String(localized: "menu.media.noSources",
+                     defaultValue: "Choose sources in Capture settings",
+                     comment: "Status menu media switch help and spoken hint when no source is chosen.")
+    }
+
     func mediaSwitchAction(enabled: Bool) -> MenuBarController.Action? {
-        guard captureEnabled, !isLocked, enabled != screenshotCaptureEnabled else { return nil }
+        guard !isLocked, enabled != screenshotCaptureEnabled else { return nil }
         return hasMediaSources ? .toggleScreenshotCapture : .openCaptureMediaSettings
+    }
+
+    /// Nil when the recording mode offers no masking. An unmasked row never claims protection,
+    /// even while a recording is detected.
+    var maskNote: String? {
+        maskRecords.map { masked in
+            guard masked else { return "Records are visible on screen." }
+            return isRecordingDetected ? "Applies to this recording." : "Use the eye to reveal one item."
+        }
     }
 
     var imageSettingsSummary: String {
         guard hasMediaSources else { return "Choose sources in Capture settings" }
-        var labels = captureMediaEnabled ? [] : ["Off"]
-        if captureClipboardImages && captureVideo { labels.append("Images and videos") }
-        else if captureClipboardImages { labels.append("Images") }
-        else if captureVideo { labels.append("Videos") }
-        if captureAudio { labels.append("Audio") }
-        if screenshotAutoCaptureEnabled {
-            if watchedFolderCount == 0 { labels.append("Watched folders (no folders selected)") }
-            else { labels.append(watchFolderVideos ? "Watched folders" : "Watched folders (images only)") }
-        }
-        return labels.joined(separator: " · ")
+        return ((captureMediaEnabled ? [] : ["Off"]) + mediaSources.map(\.menuName)).joined(separator: " · ")
     }
 }
 
@@ -287,9 +341,9 @@ struct MenuBarPopoverContent: View {
     static func lockControlSpec(for model: MenuBarPopoverModel) -> LockControlSpec {
         if model.isLocked {
             return LockControlSpec(title: model.menuOnlyLock ? "Open History" : "Unlock",
-                                   systemImage: "lock.open.fill", action: lockedPlaceholderAction)
+                                   systemImage: "lock.open", action: lockedPlaceholderAction)
         }
-        return LockControlSpec(title: "Lock", systemImage: "lock.fill", action: .lockNow)
+        return LockControlSpec(title: "Lock", systemImage: "lock", action: .lockNow)
     }
 
     let model: MenuBarPopoverModel
@@ -304,29 +358,20 @@ struct MenuBarPopoverContent: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
-            if model.showsSetupReminder {
-                prompt("Setup skipped", symbol: "slider.horizontal.3", button: "Finish setup", action: .openSetup)
-            }
-            if model.historyFull {
-                prompt("History is full", symbol: "exclamationmark.triangle.fill",
-                       detail: model.canCleanUp ? "New copies are paused." : "Unlock and show History before cleanup.",
-                       button: "Clean Up History…", action: .cleanUpHistory, enabled: model.canCleanUp)
-            }
+            if model.showsSetupReminder { setupReminder }
+            if model.historyFull { storageNotice }
             RecordingWarning(detected: model.isRecordingDetected, masked: model.isMaskedForRecording,
                              compact: true, onSettings: model.isLocked ? nil : { onAction(.openRecordingSettings) })
             NoticeSummary(entries: model.inbox, concealed: model.isLocked || model.isMaskedForRecording,
-                          focusedID: model.focusedNoticeID, onAction: onNoticeAction)
+                          focusedID: model.focusedNoticeID, boxed: true, onAction: onNoticeAction)
             switch Self.recentBlockState(for: model) {
             case .hidden: EmptyView()
             case .locked: lockedPlaceholderRow
             case .clips(let rows): list(rows)
             }
-            if !model.captureEnabled && !model.isLocked {
-                Text("Enable capture to save new copies in history.").font(.callout)
-            }
             Divider()
             quickRow.padding(.horizontal, 5).padding(.vertical, 2)
-            if model.captureEnabled && !model.isLocked {
+            if !model.isLocked {
                 Divider()
                 screenshotCaptureRow.padding(.horizontal, 6)
             }
@@ -336,7 +381,7 @@ struct MenuBarPopoverContent: View {
                     Image(systemName: "eye.slash").frame(width: 18).foregroundStyle(.secondary)
                     VStack(alignment: .leading, spacing: 2) {
                         Text("Mask records")
-                        Text(mask ? "Reveal one item at a time." : "Records are visible on screen.")
+                        Text(model.maskNote ?? "")
                             .font(.system(size: 11)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: 4)
@@ -363,8 +408,8 @@ struct MenuBarPopoverContent: View {
                 if !model.isLocked {
                     commandRow("Open history…", systemImage: "clock", action: .openHistory,
                                shortcut: GlobalHotkey.historyLabel)
-                    Divider().padding(.vertical, 4)
                 }
+                Divider().padding(.vertical, 4)
                 ForEach(model.applicationCommands, id: \.symbol) { command in
                     commandRow(command.title, systemImage: command.symbol, action: command.action,
                                shortcut: command.action == .quit ? "⌘Q" : nil)
@@ -380,23 +425,55 @@ struct MenuBarPopoverContent: View {
         }
     }
 
-    private func prompt(_ title: String, symbol: String, detail: String? = nil, button: String,
-                        action: MenuBarController.Action, enabled: Bool = true) -> some View {
+    private var setupReminder: some View {
         HStack(spacing: 7) {
-            Image(systemName: symbol).foregroundStyle(.orange).accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title).font(.system(size: 12, weight: .semibold))
-                if let detail {
-                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary)
+            NoticeIcon(tone: .info)
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Finish setting up CopyFrost").font(.system(size: 12, weight: .semibold))
+                    .fixedSize(horizontal: false, vertical: true)
+                Text(model.setupDetail).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+            Button("Continue setup") { onAction(.openSetup) }
+                .buttonStyle(ReviewButtonStyle(primary: true, compact: true)).fixedSize()
+                .accessibilityIdentifier("menu.setup")
+            Button("Later") { onAction(.deferSetup) }
+                .buttonStyle(.link).fixedSize()
+                .accessibilityIdentifier("menu.setupLater")
+            if model.canDismissSetup {
+                Button { onAction(.dismissSetup) } label: {
+                    Image(systemName: "xmark").frame(width: 16, height: 16).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .help("Dismiss setup reminder")
+                .accessibilityLabel("Dismiss setup reminder")
+                .accessibilityIdentifier("menu.setupDismiss")
+            }
+        }
+        .padding(9)
+        .modifier(NoticeCallout(tone: .info))
+    }
+
+    private var storageNotice: some View {
+        HStack(spacing: 9) {
+            HStack(alignment: .top, spacing: 9) {
+                NoticeIcon(tone: .caution)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Not enough storage").font(.system(size: 12, weight: .semibold))
+                    Text(model.canCleanUp ? "Free up space to resume saving clipboard history."
+                         : "Unlock and show History before cleanup.")
+                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
                 }
             }
             Spacer(minLength: 0)
-            Button(button) { onAction(action) }
-                .buttonStyle(ReviewButtonStyle(compact: true)).disabled(!enabled)
+            Button("Clean Up…") { onAction(.cleanUpHistory) }
+                .buttonStyle(ReviewButtonStyle(compact: true)).disabled(!model.canCleanUp)
+                .accessibilityLabel("Clean Up History…")
         }
-        .padding(8)
-        .background(.orange.opacity(0.10), in: RoundedRectangle(cornerRadius: 7))
+        .padding(9)
+        .modifier(NoticeCallout(tone: .caution))
     }
 
     private func list(_ rows: [HistoryRow]) -> some View {
@@ -430,11 +507,26 @@ struct MenuBarPopoverContent: View {
         }
     }
 
+    /// A closed lock states what is so. The button says what happens next.
     private var lockedPlaceholderRow: some View {
         let unlock = Self.lockControlSpec(for: model)
-        return prompt(model.menuOnlyLock ? "Menu previews locked" : "History is locked",
-                      symbol: unlock.systemImage, detail: model.lockExplanation,
-                      button: unlock.title + "…", action: unlock.action)
+        return HStack(spacing: 9) {
+            HStack(alignment: .top, spacing: 9) {
+                NoticeIcon(tone: .info, symbol: "lock")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(model.menuOnlyLock ? "Menu previews locked" : "History is locked")
+                        .font(.system(size: 12, weight: .semibold))
+                    Text(model.lockExplanation)
+                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            Button(unlock.title + "…") { onAction(unlock.action) }
+                .buttonStyle(ReviewButtonStyle(compact: true))
+        }
+        .padding(9)
+        .modifier(NoticeCallout(tone: .info))
     }
 
     private func selected(_ row: HistoryRow) -> Bool {
@@ -477,7 +569,8 @@ struct MenuBarPopoverContent: View {
             onDeleteRow: { onClipAction(.delete(row.id)) },
             onToggleReveal: { onClipAction(.toggleReveal(row.id)) },
             thumbnailProvider: { await thumbnailProvider?($0.id) },
-            thumbnails: model.showImageThumbnails, pasteOnClick: model.menuPasteOnSelect, isMenu: true,
+            thumbnails: model.showImageThumbnails, pasteOnClick: model.menuPasteOnSelect,
+            autoPasteEnabled: model.autoPasteEnabled, isMenu: true,
             recordingMaskEnabled: model.isMaskedForRecording, revealed: revealed,
             onShowInFinder: {
                 guard !drag.blocksActivation, row.proxyLabel(masked: model.isMaskedForRecording) != nil,
@@ -490,7 +583,7 @@ struct MenuBarPopoverContent: View {
                 onClipAction(.relinkProxy(row.id))
             },
             onEdit: { onClipAction(.editItem(row.id)) },
-            transformOptions: model.transformOptions,
+            transformOptions: model.textTransformOptions(for: row, at: Date()),
             onTransform: { choice in
                 guard let revision = row.revision, !drag.blocksActivation,
                       model.permitsTransform(choice, id: row.id, revision: revision, now: Date()) else { return }
@@ -498,6 +591,13 @@ struct MenuBarPopoverContent: View {
             }
         )
         return content.contextMenu {
+            if let action = model.copyOriginalAction(for: row, at: Date()) {
+                Button(model.copyOriginalTitle) {
+                    if !drag.blocksActivation { onAction(action) }
+                }
+                .help(MenuBarPopoverModel.copyOriginalHelp)
+                .accessibilityIdentifier(MenuBarPopoverModel.copyOriginalID)
+            }
             content.itemCommands
             if !model.isMaskedForRecording && row.isProtected && row.isAvailable {
                 Button("Move out of Secrets…") { onClipAction(.moveOutOfSecrets(row.id)) }
@@ -513,17 +613,18 @@ struct MenuBarPopoverContent: View {
         let lockControl = Self.lockControlSpec(for: model)
         return HStack(spacing: 7) {
             if !model.isLocked {
-                quickButton(model.captureTitle,
-                            systemImage: !model.captureEnabled || model.paused ? "play.fill" : "pause.fill",
-                            action: model.captureAction)
-                quickButton(lockControl.title, systemImage: lockControl.systemImage, action: lockControl.action)
+                quickButton(model.captureTitle, systemImage: model.paused ? "play.fill" : "pause.fill",
+                            action: .togglePause)
+                quickButton(lockControl.title, systemImage: lockControl.systemImage, action: lockControl.action,
+                            identifier: "lock.fill")
             }
             quickButton("Settings", systemImage: "gearshape", action: .openSettings)
             if model.isLocked { quickButton("About", systemImage: "info.circle", action: .about) }
         }
     }
 
-    private func quickButton(_ title: String, systemImage: String, action: MenuBarController.Action) -> some View {
+    private func quickButton(_ title: String, systemImage: String, action: MenuBarController.Action,
+                             identifier: String? = nil) -> some View {
         Button { onAction(action) } label: {
             VStack(spacing: 4) {
                 Image(systemName: systemImage).font(.system(size: 16))
@@ -532,23 +633,18 @@ struct MenuBarPopoverContent: View {
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 53))
-        .accessibilityIdentifier("menu.action." + systemImage)
+        .accessibilityIdentifier("menu.action." + (identifier ?? systemImage))
     }
 
     private var screenshotCaptureRow: some View {
-        let hint = model.hasMediaSources ? "Turn the selected media sources on or off together."
-            : "Choose sources in Capture settings"
+        let hint = model.mediaSwitchHint
         return HStack(spacing: 7) {
-            Image(systemName: "photo.on.rectangle").foregroundStyle(.secondary).frame(width: 18)
+            Image(systemName: "photo").foregroundStyle(.secondary).frame(width: 18)
             VStack(alignment: .leading, spacing: 2) {
                 Text(model.mediaCaptureLabel).font(.system(size: 12.5))
-                Button { onAction(.openCaptureMediaSettings) } label: {
-                    Text(model.imageSettingsSummary).font(.system(size: 11))
-                        .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
-                }
-                .buttonStyle(.link)
+                MenuMediaSummaryLink(summary: model.imageSettingsSummary) { onAction(.openCaptureMediaSettings) }
                 .accessibilityIdentifier("menu.mediaSettings")
-                .accessibilityHint("Open Capture media in Settings.")
+                .accessibilityHint("Configure media in Capture settings")
                 .help("Configure media in Capture settings")
             }
             Spacer(minLength: 4)
@@ -577,9 +673,7 @@ struct MenuBarPopoverContent: View {
                 Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 18)
                 Text(title)
                 Spacer(minLength: 0)
-                if let shortcut {
-                    Text(verbatim: shortcut).font(.system(size: 11)).foregroundStyle(.secondary)
-                }
+                if let shortcut { MenuShortcut(binding: shortcut) }
             }
             .font(.system(size: 13))
             .frame(minHeight: 28)
@@ -588,6 +682,36 @@ struct MenuBarPopoverContent: View {
         .accessibilityLabel(title)
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+    }
+}
+
+private struct MenuShortcut: View {
+    let binding: String
+    @Environment(\.paperNestPalette) private var palette
+
+    var body: some View {
+        Text(verbatim: binding).font(.system(size: 12, weight: .medium)).foregroundStyle(palette.dim)
+    }
+}
+
+/// Quiet text at rest. Hover and keyboard focus show that it opens Settings.
+private struct MenuMediaSummaryLink: View {
+    let summary: String
+    let action: () -> Void
+    @State private var hovered = false
+    @FocusState private var focused: Bool
+    @Environment(\.paperNestPalette) private var palette
+
+    var body: some View {
+        let active = hovered || focused
+        Button(action: action) {
+            Text(summary).font(.system(size: 11)).underline(active)
+                .foregroundStyle(active ? palette.link : palette.dim)
+                .multilineTextAlignment(.leading).fixedSize(horizontal: false, vertical: true)
+        }
+        .buttonStyle(.plain)
+        .focused($focused)
+        .onHover { hovered = $0 }
     }
 }
 #endif

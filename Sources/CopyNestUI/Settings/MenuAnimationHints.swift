@@ -20,7 +20,7 @@ struct MenuSymbolPicker: View {
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        SettingsGroup("Menu bar symbol", compact: scope == .setup) {
+        SettingsGroup("Menu bar icon set", compact: scope == .setup) {
             HStack(spacing: 6) {
                 ForEach(MenuIconPreset.allCases, id: \.self) { preset in
                     option(preset)
@@ -247,7 +247,7 @@ struct MenuAnimationExample: Identifiable, Sendable {
         switch activity {
         case .capture:
             switch preset {
-            case .fox: "A green eye confirms a new capture."
+            case .fox: "The fox dips her head to pick up the new item. Her eye glows green."
             case .paws: "All four toes turn green on capture."
             case .clipboard: "A green dot confirms a new capture."
             }
@@ -264,8 +264,8 @@ struct MenuAnimationExample: Identifiable, Sendable {
         }
     }
 
-    @MainActor var keyframes: some Keyframes<Double> {
-        let duration = MenuIconRenderer.duration(for: activity)
+    @MainActor func keyframes(for preset: MenuIconPreset) -> some Keyframes<Double> {
+        let duration = MenuIconRenderer.duration(for: activity, preset: preset)
         return KeyframeTrack {
             MoveKeyframe(0.0)
             LinearKeyframe(1.0, duration: duration)
@@ -314,7 +314,7 @@ private struct MenuAnimationPlayer: View {
                                       animationsEnabled: animationsEnabled, keepBadge: enlarged)
             MenuAnimationGlyph(preset: preset, frame: frame, size: enlarged ? 82 : 22)
         } keyframes: { _ in
-            example.keyframes
+            example.keyframes(for: preset)
         }
     }
 }

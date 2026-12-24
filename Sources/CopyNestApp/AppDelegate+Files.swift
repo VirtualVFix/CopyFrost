@@ -161,10 +161,15 @@ extension AppDelegate {
                 guard valid(), try await store.commitProxySave(confirming: plan, replacement: replacement, ifCurrent: valid)
                 else { throw MediaPreviewError.savedNeedsRefresh }
             }
-            #if DEBUG
+            #if DEBUG && COPYFROST_TELEMETRY
             DebugUsage.shared.count(.edit, category: row.primaryType)
             #endif
-            if valid() { await refreshPanelIfNeeded(); refreshMenuBarCount() }
+            if valid() {
+                // The reference has a new revision. Without this the list would drop the selection and the Peek.
+                if plan != nil { panelVM?.refreshAfterSave(row.id, replacing: revision) }
+                await refreshPanelIfNeeded()
+                refreshMenuBarCount()
+            }
             return true
         } catch MediaPreviewError.savedNeedsRefresh {
             written = true

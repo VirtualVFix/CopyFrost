@@ -24,7 +24,7 @@ enum RowMenuAction: Equatable {
     case showDetails
     case moveToSecure                      // feature-14 reclassify; ui-17 surface
     case showInFinder, relinkProxy, moveOutOfSecrets, editItem
-    case delete
+    case reveal, delete
 }
 
 /// The Set TTL choices: a fresh countdown FROM NOW ("keep this one more hour"), never
@@ -50,7 +50,7 @@ enum RowMenuTTL: String, CaseIterable, Equatable {
 }
 
 /// One rendered menu entry. `keyHint` is DISPLAY-ONLY (the panel key monitor owns the
-/// real bindings) and appears only on entries whose keys actually work today (↩ / ⌥↩),
+/// real bindings) and appears only on entries whose keys actually work,
 /// per the ui-02 no-dead-hints rule. A non-empty `submenu` makes this a submenu parent
 /// (`action` nil).
 struct RowMenuEntry: Identifiable, Equatable {
@@ -61,13 +61,17 @@ struct RowMenuEntry: Identifiable, Equatable {
     var keyHint: KeyHint? = nil
     var action: RowMenuAction? = nil
     var submenu: [RowMenuEntry] = []
+    var separatorBefore = false
 
     var isCustomExpiration: Bool { id == "ttl-custom" }
+    /// A line of explanation inside a menu, never an action.
+    var isNote: Bool { id == "ttl-note" }
 
     enum KeyHint: Equatable {
         case returnKey            // ↩
         case optionReturn         // ⌥↩
         case optionCommandReturn  // ⌥⌘↩ (paste with the last transform; feature-06)
+        case pin, reveal, save, delete
     }
 }
 
@@ -75,105 +79,163 @@ extension HistoryRow {
     var canTransformText: Bool { hasPlainText && !isProtected && !unreadable && !isProxy && !hasFileURL }
 }
 
+struct RowDeliveryLabels {
+    let autoPasteEnabled: Bool
+
+    var title: String {
+        autoPasteEnabled ? String(localized: "Paste") : String(localized: "Copy")
+    }
+
+    var plainText: String {
+        autoPasteEnabled ? String(localized: "Paste as text") : String(localized: "Copy as text")
+    }
+
+    var transform: String {
+        autoPasteEnabled ? String(localized: "Paste with transform") : String(localized: "Copy with transform")
+    }
+
+    var masked: String {
+        autoPasteEnabled
+            ? String(localized: "Paste unavailable while masked")
+            : String(localized: "Copy unavailable while masked")
+    }
+
+    var missingOriginal: String {
+        autoPasteEnabled
+            ? String(localized: "Locate the original before pasting.")
+            : String(localized: "Locate the original before copying.")
+    }
+
+    func explicitCopy(alongsidePrimary: Bool) -> RowMenuEntry {
+        let label: String
+        if autoPasteEnabled {
+            label = String(localized: "Copy without pasting")
+        } else {
+            label = alongsidePrimary ? String(localized: "Copy original") : title
+        }
+        return RowMenuEntry(id: "copy", title: label, systemImage: "doc.on.doc", action: .copyWithoutPasting)
+    }
+}
+
 /// One row's action menu, as data. Pure so the matrix (which entries show for which
 /// row shape/state) unit-tests without SwiftUI or AppKit, and so the .contextMenu and
 /// the keyboard action menu render the same entries.
 enum RowMenuModel {
-    static var expirationItems: [RowMenuEntry] {
-        RowMenuTTL.allCases.flatMap { choice -> [RowMenuEntry] in
-            let item = RowMenuEntry(id: "ttl-\(choice.rawValue)", title: choice.title,
-                                    systemImage: "timer", action: .setTTL(choice))
-            if choice == .forever {
-                return [RowMenuEntry(id: "ttl-custom", title: "Custom…", systemImage: "calendar"), item]
-            }
-            return [item]
+    static func expirationItems(pinned: Bool) -> [RowMenuEntry] {
+        var items = RowMenuTTL.allCases.map { choice in
+            RowMenuEntry(id: "ttl-\(choice.rawValue)", title: choice.title,
+                         systemImage: "timer", action: .setTTL(choice))
         }
+        items.append(RowMenuEntry(id: "ttl-custom", title: "Custom…", systemImage: "calendar",
+                                  separatorBefore: true))
+        if pinned {
+            items.append(RowMenuEntry(id: "ttl-note", title: "A pin keeps the record past its deadline.",
+                                      systemImage: ""))
+        }
+        return items
     }
 
     /// Empty while locked, including a menu opened before a state transition.
     static func sections(for row: HistoryRow, isLocked: Bool, transforms: [Transform] = [],
-                         isMasked: Bool = false, revealed: Bool = false) -> [[RowMenuEntry]] {
+                         isMasked: Bool = false, revealed: Bool = false,
+                         autoPasteEnabled: Bool = true, repeatTransform: TransformID? = nil,
+                         previewTransforms: [(id: TransformID, title: String, isMedia: Bool)]? = nil,
+                         strip: Bool = false) -> [[RowMenuEntry]] {
         guard !isLocked else { return [] }
+        let labels = RowDeliveryLabels(autoPasteEnabled: autoPasteEnabled)
         var sections: [[RowMenuEntry]] = []
 
         if row.isAvailable {
-            var delivery = [RowMenuEntry(id: "paste", title: "Paste",
-                                         systemImage: "arrow.right.doc.on.clipboard",
+            var delivery = [RowMenuEntry(id: "paste", title: labels.title,
+                                         systemImage: "return",
                                          keyHint: .returnKey, action: .paste)]
             if row.hasPlainText && !isMasked {
-                delivery.append(RowMenuEntry(id: "paste-plain", title: "Paste as plain text",
+                delivery.append(RowMenuEntry(id: "paste-plain", title: labels.plainText,
                                              systemImage: "doc.plaintext",
                                              keyHint: .optionReturn, action: .pastePlainText))
             }
-            delivery.append(RowMenuEntry(id: "copy", title: "Copy without pasting",
-                                         systemImage: "doc.on.doc", action: .copyWithoutPasting))
+            // The primary action can apply a source rule even when automatic paste is off.
+            delivery.append(labels.explicitCopy(alongsidePrimary: true))
             if !isMasked && row.revision != nil {
                 delivery.append(RowMenuEntry(id: "save-to-file", title: "Save to File…",
-                                             systemImage: "square.and.arrow.down", action: .saveToFile))
+                                             systemImage: "square.and.arrow.down",
+                                             keyHint: .save, action: .saveToFile))
             }
             sections.append(delivery)
         }
 
-        if !isMasked && !row.unreadable {
-            if !row.isProtected && row.isProxy {
-                let action = row.originalUnavailable
-                    ? RowMenuEntry(id: "relink", title: "Locate original…", systemImage: "folder.badge.questionmark", action: .relinkProxy)
-                    : RowMenuEntry(id: "finder", title: "Go to Folder", systemImage: "folder", action: .showInFinder)
-                sections.append([action])
-            } else if row.canEditInline && (!row.isProtected || revealed) {
-                sections.append([RowMenuEntry(id: "edit", title: "Edit item", systemImage: "pencil", action: .editItem)])
-            }
-        }
-
-        let expirations = isMasked ? expirationItems.filter { !$0.isCustomExpiration } : expirationItems
         var stateSection: [RowMenuEntry] = [
             RowMenuEntry(id: "pin",
                          title: row.pinned ? "Unpin" : "Pin",
                          systemImage: row.pinned ? "pin.slash" : "pin",
-                         action: .togglePin),
-            RowMenuEntry(id: "ttl", title: "Expiration", systemImage: "timer",
-                         submenu: expirations)
+                         keyHint: .pin, action: .togglePin)
         ]
+        if !isMasked && !row.unreadable {
+            if !row.isProtected && row.isProxy {
+                stateSection.append(row.originalUnavailable
+                    ? RowMenuEntry(id: "relink", title: "Locate original…", systemImage: "folder.badge.questionmark", action: .relinkProxy)
+                    : RowMenuEntry(id: "finder", title: "Go to Folder", systemImage: "folder", action: .showInFinder))
+            } else if row.canEditInline && (!row.isProtected || (revealed && !strip)) {
+                stateSection.append(RowMenuEntry(id: "edit", title: "Edit item…", systemImage: "pencil", action: .editItem))
+            }
+        }
+        let expirations = expirationItems(pinned: row.pinned).filter { !isMasked || !$0.isCustomExpiration }
+        stateSection.append(RowMenuEntry(id: "ttl", title: "Set expiration", systemImage: "timer",
+                                         submenu: expirations))
         // ui-17: escalate to the Secrets category. Offered only for a non-secret row (an
         // already-secret row has nothing to escalate), the same isSecretShaped gate the inline
-        // shield reads, so the menu and the cluster never disagree. No keyHint: there is no global
-        // hotkey for this, and the no-dead-hints rule forbids advertising a key that does nothing.
+        // shield reads, so the menu and the cluster never disagree.
         if !isMasked && !row.isProtected && row.isAvailable {
-            stateSection.append(RowMenuEntry(id: "move-to-secure", title: "Move to Secure",
-                                             systemImage: "lock.shield", action: .moveToSecure))
+            stateSection.append(RowMenuEntry(id: "move-to-secure", title: "Move to Secrets…",
+                                             systemImage: "checkmark.shield", action: .moveToSecure))
         }
         if !isMasked && row.isProtected && row.isAvailable && row.revision != nil {
             stateSection.append(RowMenuEntry(id: "move-out", title: "Move out of Secrets…",
                                              systemImage: "lock.open", action: .moveOutOfSecrets))
         }
+        if row.canRevealInRow(recording: isMasked || revealed) {
+            stateSection.append(RowMenuEntry(id: "reveal", title: revealed ? "Hide again" : "Reveal…",
+                                             systemImage: revealed ? "eye.slash" : "eye",
+                                             keyHint: .reveal, action: .reveal))
+        }
         sections.append(stateSection)
 
-        // "Paste with transform" submenu: a credential cannot be transformed (the done-criterion),
-        // so it is offered ONLY for non-secret rows, and only when at least one transform exists.
-        // The ⌥⌘↩ hint sits on the submenu PARENT (the hotkey applies the last transform); the
-        // children carry no hint.
-        if !isMasked, row.canTransformText, !transforms.isEmpty {
-            sections.append([
-                RowMenuEntry(id: "transform", title: "Paste with transform",
+        // Only a preview can supply verified media actions. Repeat still applies to text only.
+        let textTransforms = !isMasked && row.canTransformText ? transforms : []
+        let choices = previewTransforms ?? textTransforms.map { (id: $0.id, title: $0.displayTitle, isMedia: false) }
+        var convert: [RowMenuEntry] = []
+        if !isMasked, !row.isProtected, row.isAvailable, !choices.isEmpty {
+            let textOnly = row.canTransformText && !choices.contains { $0.isMedia }
+            let title = textOnly ? labels.transform : String(
+                localized: "preview.more.transform", defaultValue: "Transform",
+                comment: "Preview More submenu for actions that can copy or save a result."
+            )
+            convert.append(
+                RowMenuEntry(id: "transform", title: title,
                              systemImage: "wand.and.stars",
-                             keyHint: .optionCommandReturn,
-                             submenu: transforms.map { t in
-                                 RowMenuEntry(id: "transform-\(t.id.rawValue)", title: t.displayTitle,
+                             submenu: choices.map { t in
+                                 RowMenuEntry(id: "transform-\(t.id.rawValue)", title: t.title,
                                               systemImage: "wand.and.stars",
                                               action: .pasteWithTransform(t.id))
                              })
-            ])
+            )
         }
 
         // Open URL only for link rows that are not secret-shaped: a redacted or
         // credential-labelled link must not offer a content-reading action. The read
         // itself (fullPreview) still fail-closes if this races a state change.
         if !isMasked, row.primaryType == .link, row.canTransformText {
-            sections.append([
-                RowMenuEntry(id: "open-url", title: "Open URL",
-                             systemImage: "arrow.up.right.square", action: .openURL)
-            ])
+            convert.append(RowMenuEntry(id: "open-url", title: "Open link…",
+                                        systemImage: "arrow.up.right.square", action: .openURL))
         }
+
+        if let id = repeatTransform, !row.isProtected, row.isAvailable,
+           textTransforms.contains(where: { $0.id == id }) {
+            convert.append(RowMenuEntry(id: "repeat-transform", title: "Repeat transform",
+                                        systemImage: "repeat", keyHint: .optionCommandReturn,
+                                        action: .pasteWithTransform(id)))
+        }
+        if !convert.isEmpty { sections.append(convert) }
 
         var info: [RowMenuEntry] = []
         if let bundleID = row.sourceBundleID {
@@ -189,7 +251,7 @@ enum RowMenuModel {
 
         sections.append([
             RowMenuEntry(id: "delete", title: "Delete", systemImage: "trash",
-                         isDestructive: true, action: .delete)
+                         isDestructive: true, keyHint: .delete, action: .delete)
         ])
         return sections
     }

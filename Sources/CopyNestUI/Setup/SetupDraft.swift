@@ -19,46 +19,33 @@ enum SetupStep: Int, CaseIterable, Codable, Sendable {
         }
     }
 
+    /// Spoken names. The labels under the dots are shorter.
+    var longTitle: String {
+        switch self {
+        case .filters: "History filters"
+        case .capture: "Capture & paste"
+        case .privacy: "Privacy & locking"
+        default: title
+        }
+    }
+
     var heading: String {
         switch self {
         case .activities: "What do you use CopyFrost for?"
         case .filters: "Choose your History filters"
         case .transforms: "Pin your favorite transforms"
         case .layout: "How should History look?"
-        case .capture: "Capture and delivery"
+        case .capture: "Clipboard capture and paste"
         case .privacy: "Privacy and locking"
         case .review: "Review your setup"
         }
     }
 
-    var detail: String {
+    var library: SetupLibrary? {
         switch self {
-        case .activities: "Choose one or more activities for suggested shortcuts, or continue with Basic."
-        case .filters: "Choose which shortcuts appear above History. All stays available even with no pins."
-        case .transforms: "A transform makes a new version of a copy, such as plain text from a formatted paragraph."
-        case .layout: "Choose how to browse saved copies and what happens when you click one."
-        case .capture: "Saving starts off. Turn it on to reuse an earlier copy after you’ve copied something else."
-        case .privacy: "Choose when History locks and what happens when you reveal a secret or share your screen."
-        case .review: "Use Edit to revisit a step. Your choices take effect only when you finish."
-        }
-    }
-
-    var help: String {
-        switch self {
-        case .activities:
-            "Suggestions follow the order you select. Shared shortcuts appear once. Combine activities to save both lists as Custom. Switching activities leaves saved copies and rules alone."
-        case .filters:
-            "A copy can match several filters. Turn off multiple matches to count it only under the best match. Use the info buttons to try examples without changing pins."
-        case .transforms:
-            "Compatible pins come first when you open Transform. Choose an example to compare the input and result. Setup never runs your own code."
-        case .layout:
-            "Use the arrow keys to select an item. Return uses it. Quick strip grows only when it needs another row. Open full History for a larger view."
-        case .capture:
-            "After you finish and allow access, only eligible new copies can be saved on this Mac. Pausing or locking stops collection. Automatic paste needs Accessibility access. Otherwise use ⌘V."
-        case .privacy:
-            "Locking CopyFrost stops capture until you unlock it. Manual masking works without recording detection. Some recorders ignore exclusion or escape detection. Check before sharing."
-        case .review:
-            "Finishing applies these choices together. Changes that reduce protection may require authentication. Skipping a reopened guide leaves your existing settings alone."
+        case .filters: .filters
+        case .transforms: .transforms
+        default: nil
         }
     }
 
@@ -73,6 +60,9 @@ public struct SetupDraft: Codable, Sendable {
     private(set) var step: SetupStep = .activities
     private(set) var firstRun: Bool
     private var previous: SetupSnapshot?
+    // Optional, so a draft saved by an earlier version still opens.
+    private var listed: [String: Rows]?
+    private var firstCustom: [String: [String]]?
 
     init(snapshot: SetupSnapshot, catalog: SetupCatalog, firstRun: Bool) {
         baseline = snapshot
@@ -97,6 +87,18 @@ public struct SetupDraft: Codable, Sendable {
 
     var canRestore: Bool { previous != nil }
 
+    enum ActivityAction: Equatable { case restore, useBasic, isDefault }
+
+    /// The remembered choices stay within reach until the user takes them back or picks an activity.
+    var activityAction: ActivityAction { canRestore ? .restore : startsFromBasic ? .isDefault : .useBasic }
+
+    /// A reopened guide can start from another set, or from Custom, with no activity chosen.
+    var startsFromBasic: Bool {
+        value.activities.isEmpty && SetupLibrary.allCases.allSatisfy {
+            (value[$0].suggestedBy ?? []).isEmpty && (firstRun || !value[$0].usesCustom)
+        }
+    }
+
     mutating func useBasic(_ catalog: SetupCatalog) {
         previous = value
         value.select([], catalog: catalog)
@@ -105,8 +107,16 @@ public struct SetupDraft: Codable, Sendable {
     mutating func restore() {
         guard let previous else { return }
         value.activities = previous.activities
-        value.filters = previous.filters
-        value.transforms = previous.transforms
+        for library in SetupLibrary.allCases {
+            var pins = previous[library]
+            // A Custom list edited after Use Basic keeps those edits.
+            if let custom = value[library].custom, custom != pins.custom {
+                pins.custom = custom
+                pins.customOrigin = value[library].customOrigin
+                if pins.usesCustom { pins.ids = custom }
+            }
+            value[library] = pins
+        }
         self.previous = nil
     }
 
@@ -114,41 +124,130 @@ public struct SetupDraft: Codable, Sendable {
         catalog.suggestions(library, for: value[library].suggestedBy ?? value.activities)
     }
 
-    mutating func restoreList(_ library: SetupLibrary, custom: Bool, catalog: SetupCatalog) {
-        if custom {
-            guard let saved = value[library].custom else { return }
-            value[library].ids = saved
-        } else {
-            value[library].ids = suggestions(library, catalog: catalog)
+    /// The shortcuts a step lists. An unchecked one keeps its row, so it can be checked again.
+    struct Rows: Codable, Equatable, Sendable {
+        var base: [String]
+        /// Checked in the All sheet and not part of the list before.
+        var added: [String] = []
+
+        var all: [String] { base + added }
+
+        mutating func include(_ ids: [String], fromLibrary: Bool = false) {
+            let known = Set(all)
+            let new = ids.filter { !known.contains($0) }
+            if fromLibrary { added += new } else { base += new }
         }
-        value[library].usesCustom = custom
     }
 
-    mutating func togglePin(_ id: String, in library: SetupLibrary) {
-        if value[library].ids.contains(id) { value[library].ids.removeAll { $0 == id } }
-        else { value[library].ids.append(id) }
+    func rows(_ library: SetupLibrary, catalog: SetupCatalog) -> Rows {
+        let pins = value[library]
+        var rows = Rows(base: suggestions(library, catalog: catalog))
+        if pins.usesCustom { rows = listed?[library.rawValue] ?? Rows(base: pins.custom ?? []) }
+        rows.include(pins.ids)
+        return rows
     }
 
-    mutating func move(_ id: String, in library: SetupLibrary, by offset: Int) {
+    /// Every manual change belongs to that library's Custom list, whichever list was showing.
+    private mutating func edit(_ library: SetupLibrary, _ ids: [String], catalog: SetupCatalog,
+                               fromLibrary: Bool = false) {
+        var rows = rows(library, catalog: catalog)
+        rows.include(ids, fromLibrary: fromLibrary)
+        listed = (listed ?? [:]).merging([library.rawValue: rows]) { $1 }
+        value[library].ids = ids
+        rememberFirstCustom(library)
+        value[library].saveCustom()
+    }
+
+    private mutating func rememberFirstCustom(_ library: SetupLibrary) {
+        guard value[library].custom == nil else { return }
+        firstCustom = (firstCustom ?? [:]).merging([library.rawValue: value[library].ids]) { $1 }
+    }
+
+    mutating func togglePin(_ id: String, in library: SetupLibrary, catalog: SetupCatalog, fromLibrary: Bool = false) {
+        var ids = value[library].ids
+        if ids.contains(id) { ids.removeAll { $0 == id } } else { ids.append(id) }
+        edit(library, ids, catalog: catalog, fromLibrary: fromLibrary)
+    }
+
+    mutating func pinAll(_ library: SetupLibrary, catalog: SetupCatalog) {
         let ids = value[library].ids
-        guard let index = ids.firstIndex(of: id), ids.indices.contains(index + offset) else { return }
-        value[library].ids.swapAt(index, index + offset)
+        let known = Set(ids)
+        edit(library, ids + catalog[library].map(\.id).filter { !known.contains($0) },
+             catalog: catalog, fromLibrary: true)
     }
 
-    /// Keep unrelated preferences, folder bookmarks and app exclusions out of a saved draft.
+    mutating func clearPins(_ library: SetupLibrary, catalog: SetupCatalog) {
+        edit(library, [], catalog: catalog)
+    }
+
+    /// The first use of Custom starts with the checked shortcuts. Later uses resume its edits.
+    mutating func use(custom: Bool, for library: SetupLibrary, catalog: SetupCatalog) {
+        guard custom != value[library].usesCustom else { return }
+        mergeAdded(library)
+        guard custom else {
+            value[library].ids = suggestions(library, catalog: catalog)
+            value[library].usesCustom = false
+            return
+        }
+        // Suggested keeps following the activities chosen in this guide, not the origin of the saved list.
+        let suggested = value[library].suggestedBy
+        rememberFirstCustom(library)
+        value[library].useCustom()
+        value[library].suggestedBy = suggested
+    }
+
+    /// Back to the suggestions, or to the Custom list as it was before this guide changed it.
+    mutating func restorePins(_ library: SetupLibrary, catalog: SetupCatalog) {
+        mergeAdded(library)
+        guard value[library].usesCustom else {
+            value[library].ids = suggestions(library, catalog: catalog)
+            return
+        }
+        if let original = baseline[library].custom {
+            value[library].ids = original
+            value[library].customOrigin = baseline[library].customOrigin
+        } else if let first = firstCustom?[library.rawValue] {
+            value[library].ids = first
+        }
+        value[library].saveCustom()
+    }
+
+    /// Where the visible list comes from. The name of the set stands out.
+    struct Context: Equatable {
+        let lead: String
+        var name = ""
+
+        var text: String { lead + name }
+    }
+
+    func context(_ library: SetupLibrary, catalog: SetupCatalog) -> Context {
+        if value[library].usesCustom { return Context(lead: "Custom · Your " + library.rawValue) }
+        let ids = value[library].suggestedBy ?? value.activities
+        let names = ids.compactMap { catalog.activity($0)?.choice.name }.joined(separator: " + ")
+        let shown = names.isEmpty ? catalog.basic.choice.name : names
+        return Context(lead: value.activities.isEmpty && !startsFromBasic ? "Current set · " : "Suggested for ", name: shown)
+    }
+
+    private mutating func mergeAdded(_ library: SetupLibrary) {
+        guard let rows = listed?[library.rawValue] else { return }
+        listed?[library.rawValue] = Rows(base: rows.all)
+    }
+
+    /// Copies only the choices the guide shows. Everything else stays as stored, also in a saved draft:
+    /// folder bookmarks, app exclusions, size limits and the Settings-only preferences.
     private static func projected(_ source: SetupSnapshot, onto current: SetupSnapshot,
                                   unchangedSince base: SetupSnapshot? = nil) -> SetupSnapshot {
         var result = current
         func copy<T: Equatable>(_ key: WritableKeyPath<SetupSnapshot, T>) {
-            if let base, base[keyPath: key] != current[keyPath: key] { return }
+            if let base, base[keyPath: key] != current[keyPath: key] || base[keyPath: key] == source[keyPath: key] {
+                return
+            }
             result[keyPath: key] = source[keyPath: key]
         }
         copy(\.activities)
         copy(\.filters)
         copy(\.transforms)
-        copy(\.captureEnabled)
         copy(\.settings.allowMultipleFilterMatches)
-        copy(\.settings.wrapFilters)
         copy(\.settings.appAppearance)
         copy(\.settings.menuIconPreset)
         if base == nil || base?.layout == current.layout {
@@ -157,21 +256,31 @@ public struct SetupDraft: Codable, Sendable {
             copy(\.settings.previewPaneEnabled)
         }
         copy(\.settings.pasteOnSelect)
-        if result.settings.pasteOnSelect || result.settings.previewPaneEnabled {
+        // Clicking either pastes or opens a preview. A pair the guide did not touch stays as stored.
+        if result.layout != current.layout || result.settings.pasteOnSelect != current.settings.pasteOnSelect,
+           result.settings.pasteOnSelect || result.settings.previewPaneEnabled {
             result.settings.peekOnClick = false
+        }
+        // The two strip click choices exclude each other, so they move together.
+        if base == nil || (base?.settings.stripPasteOnClick == current.settings.stripPasteOnClick &&
+                           base?.settings.stripAutomaticPeek == current.settings.stripAutomaticPeek) {
+            copy(\.settings.stripPasteOnClick)
+            copy(\.settings.stripAutomaticPeek)
         }
         copy(\.settings.quickStripRows)
         copy(\.settings.quickStripShowsIcons)
-        copy(\.settings.captureMediaEnabled)
-        copy(\.settings.captureClipboardImages)
-        copy(\.settings.captureVideo)
-        copy(\.settings.captureAudio)
+        // Three switches that look the same as before write nothing, also not the main switch behind them.
+        if base == nil || (base?.mediaChoices != source.mediaChoices &&
+                           base?.settings.captureMediaEnabled == current.settings.captureMediaEnabled) {
+            copy(\.settings.captureMediaEnabled)
+            copy(\.settings.captureClipboardImages)
+            copy(\.settings.captureVideo)
+            copy(\.settings.captureAudio)
+        }
         copy(\.settings.maxItems)
         copy(\.settings.proxyPolicy.largeFilesEnabled)
-        copy(\.settings.proxyPolicy.thresholdBytes)
         copy(\.settings.autoPasteEnabled)
         copy(\.settings.lockOnScreenLock)
-        copy(\.settings.idleLockSeconds)
         copy(\.settings.categoryTTLs[.credential])
         copy(\.settings.credentialRevealPolicy)
         if base == nil || base?.settings.recordingMode == current.settings.recordingMode {
@@ -188,15 +297,22 @@ public struct SetupDraft: Codable, Sendable {
         value.settings.menuIconPreset = preset
     }
 
+    /// Skip ends the first run. The choices stay available for a later visit.
     func skipped() -> SetupDraft? {
+        guard var saved = closed() else { return nil }
+        saved.firstRun = false
+        return saved
+    }
+
+    /// Closing the window of a first run decides nothing: setup is still pending when it reopens.
+    func closed() -> SetupDraft? {
         guard firstRun else { return nil }
         var saved = self
-        let empty = SetupSnapshot(settings: .default, captureEnabled: false, activities: [],
+        let empty = SetupSnapshot(settings: .default, activities: [],
                                   filters: .init(ids: []), transforms: .init(ids: []))
         saved.previous = nil
         saved.value = Self.projected(value, onto: empty)
         saved.baseline = Self.projected(baseline, onto: empty)
-        saved.firstRun = false
         return saved
     }
 
@@ -205,6 +321,10 @@ public struct SetupDraft: Codable, Sendable {
         draft.value = Self.projected(value, onto: current, unchangedSince: baseline)
         draft.baseline = current
         draft.previous = nil
+        for library in SetupLibrary.allCases where draft.value[library] != value[library] {
+            draft.listed?[library.rawValue] = nil
+            draft.firstCustom?[library.rawValue] = nil
+        }
         return draft
     }
 

@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+body { padding:0!important; margin:0; max-width:none }
+body>.review-head, .review-nav, .review-foot, main>:not(#desktop) { display:none!important }
+#desktop { border:0; border-radius:0; min-height:100vh }
+#desktop>.sky { background:var(--wall) center / cover!important }
+.sky i { display:none }
+#desktop>#stage { min-height:calc(100vh - 29px); padding:16px }
+#desktop .window.settings { width:1020px; height:704px; max-height:calc(100vh - 68px) }
+/* Inherit Settings insets and headings. Keep both lists within the pane. */
+.settings-body.tab-cleanup { display:flex; flex-direction:column; min-height:0 }
+.tab-cleanup>.page-heading,.tab-cleanup>.field-group { flex:none }
+.tab-cleanup>.field-group { margin:16px 0 0 }
+.cleanup-columns { display:grid; grid-template-columns:minmax(0,43fr) minmax(0,57fr); gap:16px; flex:1; min-height:320px }
+.cleanup-filters { min-width:0; overflow:auto; overscroll-behavior:contain }
+.cleanup-filters .field-group:last-child { margin-bottom:0 }
+.cleanup-columns .field-group>h3 { line-height:18px }
+.cleanup-filters .clean-dates { margin:0; padding:6px 0; border-bottom:1px solid var(--edge) }
+.cleanup-filters .clean-dates select { width:100%; min-width:0 }
+.cleanup-filters .clean-type-grid { padding:10px 0 }
+.cleanup-filters [data-bind=clean-query] { width:100%; min-width:0; height:28px }
+.cleanup-matches { min-width:0; min-height:0; display:flex; flex-direction:column; margin:0 }
+.cleanup-matches .cleanup-preview { flex:1; overflow:hidden }
+.cleanup-preview>.clean-bar { gap:9px; flex-wrap:wrap; padding:10px 12px }
+.cleanup-preview .clean-bar .link { white-space:nowrap }
+.cleanup-preview .clean-bar .link:hover:not(:disabled) { text-decoration:underline }
+.cleanup-preview .clean-record { padding-inline:0 }
+.cleanup-preview .cleanup-summary { padding:10px 12px }
+.cleanup-preview .cleanup-pages { padding-inline:12px }
+#desktop .settings-grid { grid-template-rows:minmax(0,1fr) }
+#desktop .sidebar { overflow:auto }
+.cleanup-pages{display:flex;align-items:center;gap:6px;padding:8px 14px;border-top:1px solid var(--edge);font-size:12px;font-variant-numeric:tabular-nums}
+.cleanup-pages .btn.small{font-size:16px;min-width:28px;padding:0 6px}
+.clean-confirmed .cleanup-pages{padding-inline:0;border-top:none}
+.cleanup-impact{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding:12px 14px;margin:12px 0;border-radius:10px;background:var(--subtle);font-size:12px}
+.cleanup-impact strong{font-size:20px;letter-spacing:-.4px;font-variant-numeric:tabular-nums}
+.cleanup-impact>div:nth-child(2){text-align:right}
+.cleanup-impact>div:last-child{grid-column:1/-1;background:var(--blue);height:6px;border-radius:3px;overflow:hidden}
+.cleanup-impact span{display:block;height:100%;background:#df5248}
+.cleanup-review progress{width:100%;accent-color:var(--blue)}
+.pin-entry[data-pin-row]{cursor:grab;user-select:none;-webkit-user-select:none}
+.pin-entry[data-pin-row]:focus{background:var(--tint);outline:2px solid var(--blue);outline-offset:-2px;border-radius:6px}
+.pin-entry.pin-moving{opacity:.55;cursor:grabbing}
+.pin-entry.pin-insert-before{box-shadow:inset 0 2px var(--blue)}
+.pin-entry.pin-insert-after{box-shadow:inset 0 -2px var(--blue)}
+.pin-entry .rank{font-variant-numeric:tabular-nums}
+.pin-entry .pin-grip{width:7px;height:12px;background:radial-gradient(circle,var(--dim) 1px,transparent 1.3px) center/4px 4px;opacity:.7;flex:none}
+.settings-body.tab-telemetry{padding-block:15px 12px}
+.tab-telemetry>.page-heading{margin-bottom:11px;justify-content:flex-start;gap:8px}
+.step.done .step-dot{color:#fff;background:#279750}
+.step.done:not(:hover,:focus-visible) .step-dot{box-shadow:0 0 0 4px var(--paper)}

@@ -18,22 +18,36 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var settings: AppSettings = .default
     @Published var presentationBlocked = false {
         didSet {
-            if presentationBlocked && !oldValue { discardProtectedGuides() }
+            if presentationBlocked && !oldValue {
+                OpenMenus.shared.close()
+                if setupLocked {
+                    discardProtectedGuides()
+                } else {
+                    guideValidity.invalidate()
+                    discardUpdateTour()
+                }
+                supportWindows.removeLogs()
+            }
+            SetupView.refreshStatus(in: setupWindow)
         }
     }
     @Published var historyFull = false
+    lazy var supportWindows = makeSupportWindows()
     var storageRetry: Task<Void, Never>?
-    var cleanupWindow: NSWindow?
-    let cleanupValidity = ContentLifetime()
-    var cleanupObserver: NSObjectProtocol?
+    private(set) lazy var cleanup = makeCleanupController()
+    var cleanupProtection: AnyCancellable?
+    let limitReview = HistoryLimitReview()
+    /// What the last confirmed limit change removed, shown next to the limit until Settings closes.
+    @Published var limitReceipt: String?
+    @Published var historyCounts: ClipStore.CapacityCounts?
     let exportPanel = HistoryExportPanel()
     let exportValidity = ContentLifetime()
     var exportTask: Task<Void, Never>?
     var pendingMenuExport: MenuExportAuthorization?
     var setupWindow: NSWindow?
+    let setupMessage = SetupMessage()
     var iconObserver: NSKeyValueObservation?
-    var setupDraft: SetupDraft?
-    var setupLater = false
+    var setupVisit = SetupVisit()
     let guideValidity = ContentLifetime()
     let guideCapacity = GuideCapacityCommit()
     var committingGuide = false
@@ -49,6 +63,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     var menuRevealObserver: AnyCancellable?
     var menuActionTask: Task<Void, Never>?
     var changingLimit = false
+    /// A limit change that is past its review, or has none. Quit and other History changes wait for it.
+    var applyingLimit: Bool { changingLimit && !limitReview.isOpen }
     var savingFile = false
     var panelRefreshPending = false
     var activeSheet: NSWindow?
@@ -63,7 +79,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     let previewController = PreviewController()
     var selectionObserver: AnyCancellable?
     var callbackCancellables: Set<AnyCancellable> = []
-    #if DEBUG
+    #if DEBUG && COPYFROST_TELEMETRY
     var usageSubscriptions: Set<AnyCancellable> = []
     #endif
 
@@ -149,16 +165,18 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
+        _ = OpenMenus.shared
         retryStartup()
     }
 
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
-        guard !savingFile, !changingLimit, !previewController.isSaving else { return .terminateCancel }
+        guard !savingFile, !applyingLimit, !previewController.isSaving else { return .terminateCancel }
         guard previewController.requestClose() else {
             panel?.makeKeyAndOrderFront(nil)
             return .terminateCancel
         }
-        closeHistoryCleanup()
+        limitReview.dismiss()
+        cleanup.close()
         cancelHistoryExport()
         endContentPresentation()
         fileMonitor.stop()
@@ -210,14 +228,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         let previousLaunchAtLogin = previous.launchAtLogin
         if previous != settings {
             guideValidity.invalidate()
-            closeHistoryCleanup()
             cancelHistoryExport()
         }
         self.settings = settings
+        limitReceipt = historyLimitReceipt(limitReceipt, from: previous, to: settings)
         if resetting || settings.menuIconPreset != previous.menuIconPreset {
-            SetupView.updateMenuIconPreset(settings.menuIconPreset, retained: &setupDraft, window: setupWindow)
+            SetupView.updateMenuIconPreset(settings.menuIconPreset, retained: &setupVisit.draft, window: setupWindow)
         }
-        if settings != previous { SetupView.refreshFromSettings(in: setupWindow) }
+        if settings != previous {
+            SetupView.refreshFromSettings(in: setupWindow)
+            SetupView.refreshStatus(in: setupWindow)
+        }
         if settings.appAppearance != previous.appAppearance || settings.iconAppearance != previous.iconAppearance {
             applyAppAppearance()
             WhatsNewView.refreshAppearance(in: whatsNewWindow)
@@ -253,7 +274,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             ScreenCaptureExclusion.configure(for: settings.recordingMode)
             refreshProtection()
         }
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         if previous.renderMarkdown != settings.renderMarkdown { DebugUsage.shared.count(.markdown) }
         #endif
         if previous.proxyPolicy != settings.proxyPolicy || previous.requireTouchIDOnOpen != settings.requireTouchIDOnOpen {
@@ -262,6 +283,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if settings.changesCapturePolicy(from: previous) || previous.shortcuts != settings.shortcuts {
             cancelDelivery()
         }
+        // The records can depend on what just changed. The filters stay as they are.
+        if previous != settings { cleanup.settingsChanged() }
         refreshMenuBarCount()
         // Only touch the OS login item when the flag actually changed; this method
         // fires on every settings write. reconcile is idempotent regardless.
@@ -298,10 +321,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     func applicationDidBecomeActive(_ notification: Notification) {
         retryStorageIfNeeded()
         appMenus?.install()
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         DebugUsage.shared.refresh()
         #endif
         reconcileProxies()
+        // The user may come back from allowing Accessibility in System Settings.
+        SetupView.refreshStatus(in: setupWindow)
         guard noticeCenter?.contains(kind: .screenRecordingNeeded) == true,
               recordingDetector?.isScreenRecordingGranted() == true else { return }
         resolveScreenRecordingGranted(log: "Screen recording granted")
@@ -313,7 +338,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// (the panel-open path, attemptStartRecordingDetector, starts it normally otherwise). Idempotent.
     private func resolveScreenRecordingGranted(log: String) {
         resolvePermissionNotice(.screenRecordingNeeded, log: log)
-        if panel?.isVisible == true || menuBar?.isPopoverShown == true || cleanupWindow != nil || exportPanel.isPresenting {
+        if panel?.isVisible == true || menuBar?.isPopoverShown == true || cleanup.isOpen || exportPanel.isPresenting {
             recordingDetector?.start()
         }
     }
@@ -338,7 +363,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         self.settings = settingsLoad.settings
         applyAppAppearance()
         ScreenCaptureExclusion.configure(for: settings.recordingMode)
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         DebugUsage.shared.setLocked(session.isLocked)
         #endif
 
@@ -346,8 +371,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         transformEngine = TransformEngine()
 
         let dbURL = try Self.databaseDirectory().appendingPathComponent("clipboard.sqlite")
-        let firstLaunch = !settingsStore.hasSavedSettings && !session.captureEnabled
-            && !FileManager.default.fileExists(atPath: dbURL.path)
+        // Before ClipStore creates the file: afterwards a new install looks like an older one.
+        let launch = session.resolveLaunch(
+            hasSavedSettings: settingsStore.hasSavedSettings,
+            historyExists: FileManager.default.fileExists(atPath: dbURL.path)
+        )
+        let firstLaunch = launch == .awaitingSetup && !settingsStore.hasSavedSettings
+        if firstLaunch { settings = .fresh }
         let requiresKey = try HistoryOpening.requiresExistingKey(at: dbURL)
         let keyStore = MasterKeyStoreFactory.make(requiresExistingKey: requiresKey)
         Self.log.info("key store: \(String(describing: type(of: keyStore)), privacy: .public)")
@@ -671,7 +701,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
         // Decide whether to pop the What's New notes, badge, or silently advance the marker
         // (ui-10). Runs last in bootstrap, after the menu is up; re-feeds the menu bar itself.
-        if firstLaunch {
+        // A waiting install must keep its guide and reminder, or nothing could ever start saving.
+        if firstLaunch || (session.awaitingSetup && settings.setupState != .pending) {
             settings.setupState = .pending
             settingsStore.save(settings)
         }
@@ -696,18 +727,20 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             switch action {
             case .openHistory: self.showOrToggleStrip()
             case .lockNow: self.lockNow(reason: .menu)
-            case .enableCapture: self.enableCapture()
             case .togglePause: self.togglePause()
+            case .deferSetup: self.deferSetup()
+            case .dismissSetup: self.dismissSetupReminder()
             case .toggleScreenshotCapture: self.toggleScreenshotCapture()
             case .openCaptureMediaSettings: self.openMediaSettings()
             case .openSetup: self.openSetup()
             case .cleanUpHistory: self.openHistoryCleanup()
             case .openSettings: self.openSettings()
-            case .openRecordingSettings: self.openSettings(to: .security)
+            case .openRecordingSettings: self.openSettings(to: .recording)
             case .openLogs: self.openSettings(to: .logs)
             case .about: self.showAbout()
             case .quit: NSApp.terminate(nil)
             case .pasteClip(let id): self.pasteClip(id: id)
+            case .copyWithoutPasting(let id): self.pasteClip(id: id, copyWithoutPasting: true)
             case .whatsNew: self.showWhatsNew()
             }
         }
@@ -753,10 +786,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         )
         // Publish the new lock state before pulsing, even if an open popover is waiting for rows.
         if locked || !visible || afterUnlock { applyMenuState(count: 0, recent: []) }
+        // Settings shows the counts, so they follow the same rule as the menu's previews.
+        if locked && historyCounts != nil { historyCounts = nil }
         menuRefresh = Task { [weak self] in
             do {
                 let count = try await query.count()
+                // A failed count only drops them.
+                var counts = try? await self?.store?.capacityCounts()
                 guard !Task.isCancelled else { return }
+                if self?.popoverIsLocked != false { counts = nil }
+                if self?.historyCounts != counts { self?.historyCounts = counts }
                 let recent = limit == 0 ? [] : try await query.recent(limit: limit, includePreviews: !masking)
                 let manual = limit == 0 ? false : try await query.manualMenuOrder()
                 guard let self, !Task.isCancelled, self.recording.isMasked(self.settings) == masking else { return }
@@ -794,17 +833,19 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         let shownID = panelVM?.menuRevealedRow?.id
         let masked = recording.isMasked(settings)
         menuBar?.updateState(
-            itemCount: count, paused: session.paused, captureEnabled: session.captureEnabled,
+            itemCount: count, paused: session.paused,
             isLocked: popoverIsLocked, recentClips: clips,
             isMaskedForRecording: masked,
             captureClipboardImages: settings.captureClipboardImages,
             captureVideo: settings.captureVideo, watchFolderVideos: settings.watchFolderVideos,
             screenshotAutoCaptureEnabled: settings.screenshotAutoCaptureEnabled,
             watchedFolderCount: settings.watchedFolders.count,
+            watchedVideoFolderCount: settings.watchedVideoFolders.count,
             secretMaskStyle: settings.secretMaskStyle, updateAvailable: hasUnseenUpdateNotes,
             listedNotices: noticeCenter?.listed ?? [], inbox: noticeCenter?.inbox ?? [],
             badgeSeverity: noticeCenter?.badgeSeverity,
             menuRecentItemCount: settings.menuRecentItemCount, menuPasteOnSelect: settings.menuPasteOnSelect,
+            autoPasteEnabled: settings.autoPasteEnabled,
             showImageThumbnails: settings.showImageThumbnails, isRecordingDetected: recording.isDetected,
             maskRecords: settings.recordingMode.supportsMasking && !popoverIsLocked ? masked : nil,
             manualMenuOrder: menuOrderIsManual, selectedClipID: menuSelection, revealedClipID: shownID,
@@ -813,7 +854,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             menuRowButtons: settings.menuRowButtons,
             contentFont: settings.contentFont, contentFontSize: settings.contentFontSize,
             captureMediaEnabled: settings.captureMediaEnabled, captureAudio: settings.captureAudio,
-            historyFull: historyFull, setupSkipped: settings.setupState == .skipped && !setupLater,
+            historyFull: historyFull, setupReminder: setupReminder, awaitingSetup: session.awaitingSetup,
             appearance: settings.appAppearance, menuIconPreset: settings.menuIconPreset,
             animationsEnabled: settings.captureAnimationEnabled,
             historyLocked: session.isLocked
@@ -851,7 +892,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         switch action {
         case .raiseLimit:
             noticeCenter.noteAction(.raiseLimit, on: notice)
-            openSettings(to: .capture)
+            openSettings(to: .captureReview(for: notice))
         case .disableCapture:
             noticeCenter.disableClipboardImageCapture()
         case .suppressAdvisory:
@@ -865,10 +906,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         case .stopWatchingFolder:
             stopWatchingFolderFromNotice(notice)
         case .disableFolderWatching:
-            noticeCenter.disableFolderWatching()
+            noticeCenter.disableFolderWatching(for: notice)
         case .reviewPermissions:
             noticeCenter.noteAction(.reviewPermissions, on: notice)
-            openSettings(to: .permissions)            // ui-13 deep-link seam
+            openSettings(to: .reviewPermissions)
         case .grantClipboardAccess:
             noticeCenter.noteAction(.grantClipboardAccess, on: notice)
             requestClipboardAccessOnce()
@@ -935,7 +976,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // The folder was removed from settings since the notice posted (e.g. via Settings): the
         // notice is stale, so clear it rather than prompt a picker that would resurrect a folder
         // the user dropped.
-        guard settings.watchedFolders.contains(where: { $0.id == folderID }) else {
+        guard settings.watchedFolder(id: folderID) != nil else {
             Self.grantLog.info("grant: folder \(folderID, privacy: .public) gone from settings; resolving stale notice")
             noticeCenter?.resolve(notice)
             return
@@ -955,8 +996,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             return
         }
         var updated = settings
-        // Re-find the index after the async picker; settings may have changed while it was open.
-        guard let idx = updated.watchedFolders.firstIndex(where: { $0.id == folderID }) else {
+        // Look again after the async picker; settings may have changed while it was open.
+        guard updated.watchedFolder(id: folderID) != nil else {
             Self.grantLog.info("grant: folder \(folderID, privacy: .public) index gone after picker; resolving notice")
             noticeCenter?.resolve(notice)
             return
@@ -965,8 +1006,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             presentFolderGrantFailed(folderName: url.lastPathComponent)
             return
         }
-        updated.watchedFolders[idx].bookmarkData = bookmark
-        updated.watchedFolders[idx].displayName = url.lastPathComponent
+        updated.grantFolderAccess(id: folderID, bookmark: bookmark, displayName: url.lastPathComponent)
         update(settings: updated)
         noticeCenter?.noteAction(.grantFolderAccess, on: notice)
         noticeCenter?.resolve(notice)
@@ -991,8 +1031,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         alert.runModal()
     }
 
-    /// "Stop watching": drop the folder from settings (restarts the watcher without it) and
-    /// resolve the notice for good. Unlike the grant path, resolving here is unconditional: a
+    /// "Stop watching": drop the folder from both lists (restarts the watcher without it) and
+    /// resolve the notice for good. The notice is about the folder, whose one bookmark serves
+    /// both. Unlike the grant path, resolving here is unconditional: a
     /// removed folder can't become readable on its own, so we clear it on this runloop tick for
     /// immediate feedback. The watcher's reconcile-drop sweep also resolves the same id moments
     /// later (a harmless idempotent no-op), kept so removal via Settings is covered too.
@@ -1000,12 +1041,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard let folderID = folderID(from: notice) else { return }
         var updated = settings
         updated.watchedFolders.removeAll { $0.id == folderID }
+        updated.watchedVideoFolders.removeAll { $0.id == folderID }
         update(settings: updated)
         noticeCenter?.noteAction(.stopWatchingFolder, on: notice)
         noticeCenter?.resolve(notice)
     }
 
-    func pasteClip(id: UUID, plain: Bool = false, transform: TransformID? = nil) {
+    func pasteClip(id: UUID, plain: Bool = false, transform: TransformID? = nil, copyWithoutPasting: Bool = false) {
         guard !popoverIsLocked else { openPanel(); return }
         guard !recording.isMasked(settings), let expected = menuFeed[id],
               !previewController.isEditing, activeSheet == nil,
@@ -1019,7 +1061,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             guard context(), original() else { return }
             await vm.pasteFromPopover(id: id, intent: intent, asPlainText: plain,
                                       transform: transform, expectedRevision: expected,
-                                      ifCurrent: original)
+                                      copyWithoutPasting: copyWithoutPasting, ifCurrent: original)
         }
     }
 
@@ -1058,7 +1100,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         vm.setLocked(opensLocked, sessionLocked: session.isLocked)
         vm.requestOpen()
         if let mode, !opensLocked { vm.displayMode = mode }
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         DebugUsage.shared.setLocked(opensLocked || recording.isMasked(settings))
         if !opensLocked { DebugUsage.shared.count(vm.displayMode == .strip ? .strip : .history) }
         #endif
@@ -1066,7 +1108,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         panel.show()
         attemptStartRecordingDetector()           // ui-15: start the mask detector on show, gated by preflight
         vm.onAppear()
-        if opensLocked { vm.requestUnlock() }     // auto-prompt; Unlock button = retry
+        if opensLocked { vm.requestUnlock(mode: mode) }
     }
 
     /// Try to bring up the recording-mask detector for the visible panel. start() preflights with no
@@ -1123,7 +1165,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             onUnlock: { [weak self] in
                 self?.session.didAuthenticate()
                 self?.presentationBlocked = self?.recording.isMasked(self?.settings ?? .default) ?? false
-                #if DEBUG
+                #if DEBUG && COPYFROST_TELEMETRY
                 DebugUsage.shared.setLocked(self?.presentationBlocked ?? true)
                 #endif
                 self?.reconcileProxies(restart: true)
@@ -1174,9 +1216,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // anchored at the status item -- away from the panel, and it would dismiss the floating panel.
         // The menu-bar icon + right-click fallback keep handleNoticeOpen (menuBar?.onNoticeOpen).
         vm.onNoticeOpen = { [weak self] notice in self?.noticeCenter?.noteOpened(notice) }
-        vm.onRecordingSettings = { [weak self] in self?.openSettings(to: .security) }
+        vm.onRecordingSettings = { [weak self] in self?.openSettings(to: .recording) }
+        vm.onTurnOffMasking = { [weak self] in self?.unmaskFromPanel() }
+        vm.capturePaused = session.paused
         wirePanel(vm)
-        let window = PanelWindow(rootView: HistoryPanelView(viewModel: vm, previewController: previewController))
+        let window = PanelWindow(rootView: HistoryPanelView(
+            viewModel: vm, previewController: previewController,
+            openSettings: { [weak self] route in self?.openSettings(to: route) }
+        ))
         self.panel = window
         // fix-09 #3: while a reveal/paste/unlock auth sheet is up, the panel must not read its
         // resignKey (the sheet took NSApp.keyWindow) as a click-away and close out from under it.
@@ -1241,21 +1288,39 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             do {
                 guard let live = try await query.deliveryRow(for: id),
                       live.revision == approvedRevision, live.isAvailable,
-                      live.isProtected == approval.isProtected, live.isLive(at: Date()),
-                      valid(),
-                      var request = try await query.pasteRequest(for: id, revision: approvedRevision),
+                      live.isProtected == approval.isProtected, live.isLive(at: Date()), valid() else {
+                    if valid() { await self.refreshPanelIfNeeded() }
+                    return
+                }
+                if let transform {
+                    guard config.textReviewChoices(for: live).contains(where: { $0.id == transform }) else { return }
+                }
+                guard var request = try await query.pasteRequest(for: id, revision: approvedRevision),
                       live.isProtected == request.concealed, valid() else {
                     if valid() { await self.refreshPanelIfNeeded() }
                     return
                 }
                 var appliedTransform: TransformID?
-                let eligible = mode != nil && request.plainText != nil &&
-                    !request.concealed && !live.isProxy
+                // A caption that fails to decode must not bypass an active source rule.
+                let eligible = mode != nil && live.hasPlainText && !request.concealed && !live.isProxy
                 if transform != nil && !eligible { return }
                 if eligible {
-                    if let transform, config.transform(withID: transform) == nil { return }
-                    if let choice = config.resolve(explicit: transform, bundleID: request.sourceBundleID),
-                       let engine = self.transformEngine, let text = request.plainText {
+                    switch config.resolve(explicit: transform, bundleID: request.sourceBundleID,
+                                          for: live, autoPasteEnabled: autoPaste) {
+                    case .noRule:
+                        break
+                    case .cancel:
+                        return
+                    case .incompatibleRule(let message):
+                        guard let checked = try await query.deliveryRow(for: id), checked == live,
+                              checked.isLive(at: Date()), valid(), self.activeSheet == nil,
+                              self.modalDepth == 0 else { return }
+                        self.modalDepth += 1
+                        defer { self.modalDepth -= 1 }
+                        self.reportFailure(message)
+                        return
+                    case .review(let choice):
+                        guard let engine = self.transformEngine, let text = request.plainText else { return }
                         var proposed = config.options
                         if let format = approval.colorFormat {
                             guard choice.id == BuiltinTransform.colorFormat.id, live.primaryType == .color,
@@ -1276,7 +1341,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                             if await self.saveText(live, text: output, replacingTransform: true,
                                                    ifCurrent: selection) {
                                 self.panelVM?.recordReviewedTransform(selected.id)
-                                #if DEBUG
+                                #if DEBUG && COPYFROST_TELEMETRY
                                 DebugUsage.shared.count(.transform, category: live.primaryType)
                                 #endif
                             }
@@ -1287,7 +1352,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                             guard valid(), self.transformConfig == config, let output = result.plainText,
                                   output.utf8.elementsEqual(approved.utf8) else { return }
                             if result.concealed && self.settings.requireTouchIDForCredentials {
-                                guard await SystemAuthGate().authenticate(reason: "paste a protected conversion"),
+                                let reason = DeliveryWording(autoPasteEnabled: autoPaste).protectedConversionReason
+                                guard await SystemAuthGate().authenticate(reason: reason),
                                       valid(), self.transformConfig == config else { return }
                             }
                             request = result
@@ -1331,7 +1397,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 if let appliedTransform, result.retainsDeliveredCopy {
                     self.panelVM?.recordReviewedTransform(appliedTransform)
                 }
-                #if DEBUG
+                #if DEBUG && COPYFROST_TELEMETRY
                 if result == .posted || result == .copied || result == .notPermitted || result == .disabled {
                     let feature: DebugUsage.Feature = result == .posted ? (mode == .plainTextOnly ? .plain : .paste) : .copy
                     DebugUsage.shared.count(feature, category: live.primaryType, protected: request.concealed)
@@ -1410,63 +1476,21 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func recordingDetectorDidClose() {
-        if activeSheet == nil && cleanupWindow == nil && exportTask == nil && !exportPanel.isPresenting && panel?.isVisible != true && menuBar?.isPopoverShown != true {
+        if activeSheet == nil && !cleanup.isOnScreen && exportTask == nil && !exportPanel.isPresenting && panel?.isVisible != true && menuBar?.isPopoverShown != true {
             recordingDetector?.stop()
         }
     }
 
-    private var confirmingClear = false
-
-    func confirmClearUnpinned() {
-        guard !confirmingClear, let store else { return }
-        guard !session.isLocked else { openPanel(); return }
-        confirmingClear = true
-        let valid = session.commitPermission()
-        Task { [weak self] in
-            guard let self else { return }
-            defer { self.confirmingClear = false }
-            do {
-                let plan = try await store.planUnpinnedClear()
-                guard valid() else { return }
-                let alert = NSAlert()
-                CopyFrostAppearance.prepare(alert.window)
-                if plan.count == 0 {
-                    alert.messageText = "No unpinned items to clear"
-                    alert.runModal()
-                    return
-                }
-                alert.alertStyle = .warning
-                alert.messageText = plan.count == 1 ? "Clear 1 unpinned item?" : "Clear \(plan.count) unpinned items?"
-                alert.informativeText = "This removes unpinned items across all filters. Pins and the system clipboard stay unchanged. This cannot be undone."
-                alert.addButton(withTitle: "Cancel")
-                alert.addButton(withTitle: "Clear unpinned history").hasDestructiveAction = true
-                guard alert.runModal() == .alertSecondButtonReturn, valid() else { return }
-                if self.settings.requireTouchIDOnOpen || (plan.includesProtected && self.settings.requireTouchIDForCredentials) {
-                    guard await SystemAuthGate().authenticate(reason: "clear unpinned clipboard history") else { return }
-                }
-                guard valid() else { return }
-                self.cancelDelivery()
-                let deleted = try await store.clearUnpinned(confirming: plan, ifCurrent: valid)
-                self.panelVM?.invalidateContent()
-                await self.searchIndex?.remove(ids: deleted)
-                await self.refreshPanelIfNeeded()
-                self.refreshMenuBarCount()
-                self.scheduleExpiry()
-                self.appLog?.info("history", "Cleared unpinned history")
-            } catch is CancellationError {
-                return
-            } catch ClipStore.ClearFailure.historyChanged {
-                self.reportFailure("History changed. Review the current items and confirm again.")
-            } catch {
-                self.reportFailure("Could not clear unpinned history. No changes were committed.")
-            }
-        }
-    }
+    private static let unconfirmedChangeMessage = "Could not update history. The change was not confirmed."
 
     func mutate(
         _ operation: @escaping @MainActor (ClipStore, HistoryQuery, @escaping @Sendable () -> Bool) async throws -> Bool
     ) {
-        guard let store, let query = historyQuery, !session.isLocked, !changingLimit else { return }
+        guard let store, let query = historyQuery, !session.isLocked else { return }
+        guard !applyingLimit else {
+            reportFailure(Self.unconfirmedChangeMessage)
+            return
+        }
         cancelDelivery()
         let valid = session.commitPermission()
         Task { [weak self] in
@@ -1482,7 +1506,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             } catch is CancellationError {
                 return
             } catch {
-                self.reportFailure("Could not update history. The change was not confirmed.")
+                self.reportFailure(Self.unconfirmedChangeMessage)
                 await self.refreshPanelIfNeeded()
             }
         }
@@ -1508,7 +1532,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 guard try await store.setPinned(true, id: rowID, ifCurrent: valid) else { return false }
             }
             self.pulse(row.pinned ? .unpin : .pin)
-            #if DEBUG
+            #if DEBUG && COPYFROST_TELEMETRY
             DebugUsage.shared.count(.pin, category: row.primaryType, protected: row.isProtected)
             #endif
             return true
@@ -1647,11 +1671,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             await beforeUpdate()
             await coordinator.updateTransformConfig(transforms)
             await poller.updateSettings(snapshot)
-            var folders = snapshot
-            folders.screenshotAutoCaptureEnabled = snapshot.shouldWatchFolders(
+            await watcher.updateSettings(snapshot.forFolderWatcher(
                 canCapture: self.session.canCapture, historyFull: self.historyFull, suspended: suspended
-            )
-            await watcher.updateSettings(folders)
+            ))
             guard !suspended, !self.historyFull, self.session.canCapture else { return }
             await watcher.start()
             if rebaseline {
@@ -1680,12 +1702,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         fileMonitor.stop()
         menuSelection = nil
         presentationBlocked = true
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         DebugUsage.shared.setLocked(true)
         #endif
         pulse(.lock)
         cancelHistoryExport()
-        closeHistoryCleanup()
+        cleanup.close()
+        limitReview.dismiss()
         discardProtectedGuides()
         menuValidity.invalidate()
         let requiresUnlock = forceReauthOnNextOpen || settings.requireTouchIDOnOpen
@@ -1710,14 +1733,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         refreshMenuBarCount()
     }
 
-    func enableCapture() {
-        guard !session.isLocked else { openPanel(); return }
-        setCaptureConsent(true)
-    }
-
     private func togglePause() {
-        guard session.captureEnabled else { return }
         session.togglePause()
+        panelVM?.capturePaused = session.paused
+        SetupView.refreshStatus(in: setupWindow)
         reconcileProxies(restart: true)
         cancelDelivery()
         scheduleCaptureTransition(rebaseline: true)
@@ -1751,6 +1770,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         )
     }
 
+    /// The activity a bug report can attach, as the Logs export writes it. Nil when it can't be read.
+    func activityLog() async -> SupportLog? {
+        guard let entries = try? await logStore?.readRecent(limit: LogRetentionPolicy.current.maxEntries,
+                                                            source: nil, minLevel: nil) else { return nil }
+        return SupportLog(entries: entries)
+    }
+
     /// ui-13: build the Settings ▸ Permissions view model over the app's real permission probes. The
     /// probes are READ-ONLY reflections of OS / login-item / folder state; the VM never grants or
     /// persists anything. The clipboard read uses the VM's 15.4-gated default. `log` routes the two
@@ -1767,12 +1793,13 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         )
     }
 
-    /// Map each watched folder to whether it is usable right now, for the Permissions folder-health
-    /// summary. A bookmarked folder uses the same `isAccessible` capability test the watcher uses (so
+    /// Map each folder of a switched-on list to whether it is usable right now, for the Permissions
+    /// folder-health summary. A folder in both lists counts once. A bookmarked folder uses the
+    /// same `isAccessible` capability test the watcher uses (so
     /// they can't disagree); a seeded default with no bookmark (Desktop, resolved directly when
     /// unsandboxed) is treated as accessible. Metadata only (a display name + a bool), never content.
     private func watchedFolderHealth() -> [WatchedFolderHealth] {
-        settings.watchedFolders.map { folder in
+        settings.activeWatchedFolders.map { folder in
             let accessible = folder.bookmarkData.map(FolderAccess.isAccessible(bookmark:)) ?? false
             return WatchedFolderHealth(displayName: folder.displayName, isAccessible: accessible)
         }
@@ -1794,21 +1821,29 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// window closes. Each handler passes its own window; we test only the OTHER three.
     func restoreAccessoryUnlessOtherPolicyWindowVisible(closing: NSWindow?) {
         guard !presentedHistory else { return }
-        let others = [settingsWindow, whatsNewWindow, aboutWindow, acknowledgementsWindow, setupWindow, cleanupWindow]
+        let others = [settingsWindow, whatsNewWindow, aboutWindow, acknowledgementsWindow, setupWindow]
             .compactMap { $0 }
-            .filter { $0 !== closing }
+            .filter { $0 !== closing } + supportWindows.windows
         guard !others.contains(where: \.isVisible) else { return }
         NSApp.setActivationPolicy(.accessory)
     }
 
-    /// ui-13: open Settings landing directly on `section`. Writes the SAME @AppStorage key the sidebar
-    /// reads (via the shared `SettingsSection.selectionDefaultsKey` constant) BEFORE building/showing
-    /// the window, so the deep-link target is selected when the view first appears. The seam a future
-    /// ui-12/ui-15 permission notice calls as `openSettings(to: .permissions)`.
+    /// Section links such as Keyboard Shortcuts keep the window's last visited pane.
     func openSettings(to section: SettingsSection) {
         if let settingsWindow { SettingsView.dismissSearch(in: settingsWindow) }
         UserDefaults.standard.set(section.rawValue, forKey: SettingsSection.selectionDefaultsKey)
         openSettings()
+    }
+
+    func openSettings(to route: SettingsRoute) {
+        openSettings(to: route.section)
+        Task { @MainActor [weak self] in
+            await Task.yield()
+            guard self?.settingsWindow?.isVisible == true,
+                  UserDefaults.standard.string(forKey: SettingsSection.selectionDefaultsKey) == route.section.rawValue
+            else { return }
+            route.reveal()
+        }
     }
 
     func openSettings() {
@@ -1821,6 +1856,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
+        cleanup.windowOpened()
         if let settingsWindow {
             settingsWindow.makeKeyAndOrderFront(nil)
             return
@@ -1865,6 +1901,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             // assumeIsolated block trips Swift 6's sending-risks-data-race check.
             let closing = notification.object as? NSWindow
             MainActor.assumeIsolated {
+                self?.cleanup.windowClosed()
+                self?.limitReceipt = nil
                 self?.restoreAccessoryUnlessOtherPolicyWindowVisible(closing: closing)
             }
         }
@@ -1901,7 +1939,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         )
         return AboutView(
             versionLine: version,
-            onWebsite: { NSWorkspace.shared.open(AboutLinks.website) },
+            onWebsite: { [weak self] in self?.showHelp(.website) },
             onSource: { NSWorkspace.shared.open(AboutLinks.sourceRepo) },
             onLicense: { [weak self] in self?.showAcknowledgements(focus: .applicationLicense) },
             onWhatsNew: { [weak self] in self?.showWhatsNew() },
@@ -2020,15 +2058,22 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// lives for the app's lifetime, isReleasedWhenClosed = false).
     private var whatsNewCloseObserver: NSObjectProtocol?
 
-    var guidesRestricted: Bool {
-        presentationBlocked || session.isLocked || recording.isMasked(settings)
+    private var setupAccess: SetupAccess {
+        SetupAccess(locked: session.isLocked, blocked: presentationBlocked, masked: recording.isMasked(settings))
     }
 
-    /// The editable tour contains custom filter and transform names. Detach the
-    /// entire hosting tree as soon as these libraries are no longer available.
+    var guidesRestricted: Bool { setupAccess != .open }
+    var setupLocked: Bool { setupAccess == .closed }
+
+    /// Both guides contain custom filter and transform names. Detach the entire hosting tree as soon as
+    /// these libraries are no longer available. A first run keeps its choices, like the close button does.
     private func discardProtectedGuides() {
         guideValidity.invalidate()
         let closing = setupWindow
+        if closing != nil {
+            _ = setupVisit.end(.lock, saved: SetupView.closedDraft(in: closing))
+            refreshSetupReminder()
+        }
         closing?.orderOut(nil)
         closing?.contentView = nil
         setupWindow = nil

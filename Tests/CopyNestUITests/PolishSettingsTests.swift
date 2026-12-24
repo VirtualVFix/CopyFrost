@@ -56,7 +56,7 @@ final class PolishSettingsTests: XCTestCase {
         let sections = model.sections
         let rows = sections.flatMap(\.rows)
         XCTAssertEqual(rows.first { $0.id == .accessibility }?.status, .on)
-        XCTAssertEqual(rows.first { $0.id == .clipboard }?.status, .attention)
+        XCTAssertEqual(rows.first { $0.id == .clipboard }?.status, .blocked)
         XCTAssertEqual(rows.first { $0.id == .autoPaste }?.control, .toggle)
         XCTAssertEqual(sections.map(\.group), [.systemManaged, .appManaged, .alwaysOn])
     }
@@ -129,10 +129,18 @@ final class PolishSettingsTests: XCTestCase {
         XCTAssertEqual(SettingsSection.logs.sidebarFocus(previous: .keyboard), .logs)
         XCTAssertNil(SettingsSection.logs.sidebarFocus(previous: nil))
         XCTAssertEqual(SettingsSection.sync.sidebarFocus(previous: .view), .general)
-        XCTAssertEqual(SettingsSection.security.adjacent(offset: 1), .activities)
-        XCTAssertEqual(SettingsSection.activities.adjacent(offset: 1), .filters)
-        XCTAssertEqual(SettingsSection.filters.adjacent(offset: 1), .transforms)
-        XCTAssertEqual(SettingsSection.keyboard.adjacent(offset: -1), .transforms)
+        var order: [SettingsSection] = [
+            .general, .view, .activities, .filters, .transforms, .capture, .cleanup, .security, .keyboard, .permissions
+        ]
+        #if DEBUG && COPYFROST_TELEMETRY
+        order.append(.telemetry)
+        #endif
+        order.append(.logs)
+        XCTAssertNil(SettingsSection.general.adjacent(offset: -1))
+        for (previous, next) in zip(order, order.dropFirst()) {
+            XCTAssertEqual(previous.adjacent(offset: 1), next)
+            XCTAssertEqual(next.adjacent(offset: -1), previous)
+        }
         XCTAssertNil(SettingsSection.logs.adjacent(offset: 1))
     }
 
@@ -165,8 +173,13 @@ final class PolishSettingsTests: XCTestCase {
     }
 
     func testSettingsWindowReservesTheDesignWidthForDetail() {
-        XCTAssertEqual(SettingsLayout.windowIdealWidth, 720)
-        XCTAssertEqual(SettingsLayout.windowIdealWidth - SettingsLayout.sidebarWidth, 548)
+        XCTAssertEqual(SettingsLayout.windowMinWidth, 680)
+        XCTAssertEqual(SettingsLayout.windowMinHeight, 460)
+        XCTAssertEqual(720 - SettingsLayout.sidebarWidth, 548)
+        XCTAssertEqual(SettingsLayout.windowIdealWidth, 908)
+        XCTAssertEqual(SettingsLayout.windowIdealHeight, 616)
+        XCTAssertGreaterThanOrEqual(SettingsLayout.windowMaxWidth, SettingsLayout.windowIdealWidth)
+        XCTAssertGreaterThanOrEqual(SettingsLayout.windowMaxHeight, SettingsLayout.windowIdealHeight)
     }
 }
 #endif

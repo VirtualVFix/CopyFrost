@@ -20,7 +20,7 @@ final class MediaPreviewModel: ObservableObject {
     private(set) var posterTask: Task<Void, Never>?
     private var generation = UUID()
     private var pageTask: Task<Void, Never>?
-    #if DEBUG
+    #if DEBUG && COPYFROST_TELEMETRY
     var playbackCounter: DebugPlaybackCounter?
     #endif
 
@@ -37,6 +37,12 @@ final class MediaPreviewModel: ObservableObject {
         do {
             let result = try await prepare(media, type, type == .video ? nil : MediaPreviewSupport.maxDimension)
             guard !Task.isCancelled, generation == current else { result.close(); return }
+            // The original can change between preparation and publication on the main actor.
+            if result.source.reference != nil {
+                do { try await Self.check(result.source) }
+                catch { result.close(); throw error }
+                guard !Task.isCancelled, generation == current else { result.close(); return }
+            }
             preview = result
             if type == .video, let reader = result.asset {
                 loadPoster(reader, source: result.source, decode: videoPoster)
@@ -67,6 +73,18 @@ final class MediaPreviewModel: ObservableObject {
 
     private nonisolated static func check(_ source: MediaSource) async throws {
         try source.verify()
+    }
+
+    func verifyForTransform() -> Bool {
+        guard let source = preview?.source, !Task.isCancelled else { return false }
+        do {
+            try source.verify()
+            return true
+        } catch {
+            reset()
+            self.error = .unavailable
+            return false
+        }
     }
 
     private func loadPoster(
@@ -102,7 +120,7 @@ final class MediaPreviewModel: ObservableObject {
         cancelPoster()
         pageTask?.cancel()
         pageTask = nil
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         playbackCounter?.cancel()
         #endif
         player?.pause()
@@ -121,7 +139,7 @@ final class MediaPreviewModel: ObservableObject {
     func togglePlayback() {
         guard let preview, let reader = preview.asset else { return }
         if playing {
-            #if DEBUG
+            #if DEBUG && COPYFROST_TELEMETRY
             playbackCounter?.cancel()
             #endif
             player?.pause()
@@ -141,7 +159,7 @@ final class MediaPreviewModel: ObservableObject {
                 player = newPlayer
             }
             if let duration = preview.metadata.duration, position >= duration - 0.05 { seek(0) }
-            #if DEBUG
+            #if DEBUG && COPYFROST_TELEMETRY
             playbackCounter?.begin(.shared, player: player)
             #endif
             player?.play()
@@ -191,11 +209,14 @@ public struct MediaPreview: View {
     @State private var info = false
     @State private var zoomStep = 0
     private var inWorkspace = false
+    /// The Quick strip Peek makes room for the whole audio player before it scrolls.
+    private var growing = false
     private var displayName: String?
     private var metadataLine: ((MediaMetadata?) -> PreviewMetadata)?
-    #if DEBUG
+    #if DEBUG && COPYFROST_TELEMETRY
     private var playbackCounter: DebugPlaybackCounter?
     #endif
+    @Environment(\.paperNestPalette) private var palette
 
     public init(media: HistoryMedia, type: PrimaryType) {
         self.media = media
@@ -206,15 +227,18 @@ public struct MediaPreview: View {
         self.init(media: media, type: row.primaryType)
         inWorkspace = true
         if !row.isProtected && row.isAvailable { displayName = row.referenceName ?? row.fileName }
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         if case .proxy = media { return }
         guard DebugUsage.shared.collecting else { return }
         playbackCounter = DebugPlaybackCounter(row: row, usage: .shared)
         #endif
     }
 
-    init(media: HistoryMedia, row: HistoryRow, metadataLine: @escaping (MediaMetadata?) -> PreviewMetadata) {
+    init(media: HistoryMedia, row: HistoryRow, model: MediaPreviewModel, growing: Bool = false,
+         metadataLine: @escaping (MediaMetadata?) -> PreviewMetadata) {
         self.init(media: media, row: row)
+        _model = StateObject(wrappedValue: model)
+        self.growing = growing
         self.metadataLine = metadataLine
     }
 
@@ -238,6 +262,7 @@ public struct MediaPreview: View {
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .foregroundStyle(.secondary)
                         }
+                        .modifier(PreviewControlFocus(activate: { info.toggle() }, usesNativeFocus: true))
                         .font(.caption)
                     }
                 }
@@ -255,14 +280,19 @@ public struct MediaPreview: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: showsPicture ? .top : .center)
         .task {
-            #if DEBUG
+            #if DEBUG && COPYFROST_TELEMETRY
             model.playbackCounter = playbackCounter
             #endif
             await model.load(media, type: type)
         }
         .onDisappear { model.reset() }
+    }
+
+    /// The History preview lays a picture out from the top, at the width of the pane.
+    private var showsPicture: Bool {
+        type == .image && metadataLine != nil && model.preview?.image != nil && model.preview?.metadata.pageCount == nil
     }
 
     @ViewBuilder private func content(_ preview: PreparedMedia) -> some View {
@@ -279,6 +309,19 @@ public struct MediaPreview: View {
             video(preview, duration: duration)
         } else if type == .music, let duration = preview.metadata.duration {
             audio(preview.metadata, duration: duration, peaks: preview.audioPeaks)
+        } else if showsPicture, let image = preview.image {
+            VStack(alignment: .leading, spacing: 12) {
+                Image(decorative: image, scale: 1)
+                    .resizable().scaledToFit()
+                    .clipShape(RoundedRectangle(cornerRadius: 8))
+                    .frame(maxWidth: .infinity)
+                    .accessibilityLabel("Media preview")
+                if let width = preview.metadata.width, let height = preview.metadata.height {
+                    Text(verbatim: "\(width) × \(height) px")
+                        .font(.system(size: 11.5)).foregroundStyle(palette.dim)
+                        .accessibilityIdentifier("preview.media.dimensions")
+                }
+            }
         } else if let image = model.pageImage ?? preview.image {
             if let pages = preview.metadata.pageCount {
                 VStack(spacing: 0) {
@@ -327,25 +370,25 @@ public struct MediaPreview: View {
 
     private func pagination(_ pages: Int) -> some View {
         HStack(spacing: 4) {
-            Button { model.showPage(model.page - 1) } label: { Image(systemName: "chevron.left") }
+            previewButton { model.showPage(model.page - 1) } label: { Image(systemName: "chevron.left") }
                 .disabled(model.page <= 1).accessibilityLabel("Previous page")
                 .help("Previous page").accessibilityIdentifier("preview.pdf.previous")
             Text("\(model.page) of \(pages)").monospacedDigit()
                 .font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
                 .lineLimit(1).fixedSize()
                 .accessibilityIdentifier("preview.pdf.position")
-            Button { model.showPage(model.page + 1) } label: { Image(systemName: "chevron.right") }
+            previewButton { model.showPage(model.page + 1) } label: { Image(systemName: "chevron.right") }
                 .disabled(model.page >= pages).accessibilityLabel("Next page")
                 .help("Next page").accessibilityIdentifier("preview.pdf.next")
             Spacer(minLength: 0)
-            Button { zoomStep = max(0, zoomStep - 1) } label: { Image(systemName: "minus") }
+            previewButton { zoomStep = max(0, zoomStep - 1) } label: { Image(systemName: "minus") }
                 .disabled(zoomStep == 0).accessibilityLabel("Zoom out")
                 .help("Zoom out").accessibilityIdentifier("preview.pdf.zoomOut")
-            Button { zoomStep = 0 } label: { Image(systemName: "viewfinder") }
+            previewButton { zoomStep = 0 } label: { Image(systemName: "viewfinder") }
                 .disabled(zoomStep == 0).accessibilityLabel("Fit page")
                 .accessibilityValue("\(100 + zoomStep * 50)%")
                 .help("Fit page").accessibilityIdentifier("preview.pdf.fit")
-            Button { zoomStep = min(6, zoomStep + 1) } label: { Image(systemName: "plus") }
+            previewButton { zoomStep = min(6, zoomStep + 1) } label: { Image(systemName: "plus") }
                 .disabled(zoomStep == 6).accessibilityLabel("Zoom in")
                 .help("Zoom in").accessibilityIdentifier("preview.pdf.zoomIn")
         }
@@ -367,7 +410,7 @@ public struct MediaPreview: View {
                 }
                 .overlay {
                     if !model.playing {
-                        Button(action: model.togglePlayback) {
+                        previewButton(action: model.togglePlayback) {
                             Image(systemName: "play.fill")
                                 .font(.system(size: 16)).foregroundStyle(.white)
                                 .frame(width: 44, height: 44)
@@ -394,77 +437,85 @@ public struct MediaPreview: View {
     }
 
     private func audio(_ metadata: MediaMetadata, duration: Double, peaks: [Float]?) -> some View {
-        let title = metadata.fileName ?? displayName ?? metadata.format
-        return ScrollView {
-            VStack(spacing: 12) {
-                HStack(spacing: 15) {
-                    ClipCategoryChip(type: .music, size: 88)
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(verbatim: title).font(.system(size: 17, weight: .semibold))
-                            .lineLimit(2).truncationMode(.middle)
-                        Text(verbatim: metadata.audioSummary)
-                            .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    }
-                    Spacer(minLength: 0)
-                }
-                VStack(spacing: 2) {
-                    if let peaks, !peaks.isEmpty {
-                        let progress = model.position / duration
-                        Canvas { context, size in
-                            let width = size.width / CGFloat(peaks.count)
-                            for (i, peak) in peaks.enumerated() {
-                                let height = max(2, CGFloat(peak) * size.height)
-                                let rect = CGRect(x: CGFloat(i) * width, y: (size.height - height) / 2,
-                                                  width: max(1, width * 0.63), height: height)
-                                let played = Double(i) / Double(peaks.count) < progress
-                                let tint = played ? Color.accentColor : Color.secondary.opacity(0.65)
-                                context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(tint))
-                            }
-                        }
-                        .frame(height: 32)
-                        .accessibilityElement(children: .ignore)
-                        .accessibilityLabel("Audio waveform")
-                        .accessibilityIdentifier("preview.audio.waveform")
-                    }
-                    scrubber(duration)
-                    HStack {
-                        Text(verbatim: mediaClock(model.position))
-                        Spacer()
-                        Text(verbatim: mediaClock(duration))
-                    }
-                    .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
-                }
-                HStack(spacing: 19) {
-                    Button { model.seek(0) } label: { Image(systemName: "backward.end.fill") }
-                        .buttonStyle(ReviewIconStyle())
-                        .disabled(model.player == nil || model.position <= 0)
-                        .accessibilityLabel("Restart track").accessibilityIdentifier("preview.audio.restart")
-                    Button(action: model.togglePlayback) {
-                        Image(systemName: model.playing ? "pause.fill" : "play.fill")
-                            .foregroundStyle(Color(nsColor: .windowBackgroundColor))
-                            .frame(width: 35, height: 35).background(Color.primary, in: Circle())
-                    }
-                    .buttonStyle(.plain).accessibilityLabel(model.playing ? "Pause" : "Play")
-                    .accessibilityIdentifier("preview.playback")
-                    Button(action: model.toggleMute) {
-                        Image(systemName: model.muted ? "speaker.slash" : "speaker.wave.2")
-                    }
-                    .buttonStyle(ReviewIconStyle())
-                    .accessibilityLabel(model.muted ? "Unmute track" : "Mute track")
-                    .accessibilityIdentifier("preview.audio.mute")
-                }
+        Group {
+            if growing {
+                PeekReading { audioPlayer(metadata, duration: duration, peaks: peaks) }
+            } else {
+                ScrollView { audioPlayer(metadata, duration: duration, peaks: peaks) }
             }
-            .padding(.horizontal, 15).padding(.vertical, 14)
-            .background(LinearGradient(colors: [.teal.opacity(0.15), .clear],
-                                       startPoint: .topLeading, endPoint: .bottomTrailing))
-            .clipShape(RoundedRectangle(cornerRadius: 10))
-            .previewField(radius: 10)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
     }
 
+    private func audioPlayer(_ metadata: MediaMetadata, duration: Double, peaks: [Float]?) -> some View {
+        let title = metadata.fileName ?? displayName ?? metadata.format
+        return VStack(spacing: 12) {
+            HStack(spacing: 15) {
+                ClipCategoryChip(type: .music, size: 88)
+                VStack(alignment: .leading, spacing: 5) {
+                    Text(verbatim: title).font(.system(size: 17, weight: .semibold))
+                        .lineLimit(2).truncationMode(.middle)
+                    Text(verbatim: metadata.audioSummary)
+                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                }
+                Spacer(minLength: 0)
+            }
+            VStack(spacing: 2) {
+                if let peaks, !peaks.isEmpty {
+                    let progress = model.position / duration
+                    Canvas { context, size in
+                        let width = size.width / CGFloat(peaks.count)
+                        for (i, peak) in peaks.enumerated() {
+                            let height = max(2, CGFloat(peak) * size.height)
+                            let rect = CGRect(x: CGFloat(i) * width, y: (size.height - height) / 2,
+                                              width: max(1, width * 0.63), height: height)
+                            let played = Double(i) / Double(peaks.count) < progress
+                            let tint = played ? Color.accentColor : Color.secondary.opacity(0.65)
+                            context.fill(Path(roundedRect: rect, cornerRadius: 2), with: .color(tint))
+                        }
+                    }
+                    .frame(height: 32)
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Audio waveform")
+                    .accessibilityIdentifier("preview.audio.waveform")
+                }
+                scrubber(duration)
+                HStack {
+                    Text(verbatim: mediaClock(model.position))
+                    Spacer()
+                    Text(verbatim: mediaClock(duration))
+                }
+                .font(.system(size: 10, design: .monospaced)).foregroundStyle(.secondary)
+            }
+            HStack(spacing: 19) {
+                previewButton { model.seek(0) } label: { Image(systemName: "backward.end.fill") }
+                    .buttonStyle(ReviewIconStyle())
+                    .disabled(model.player == nil || model.position <= 0)
+                    .accessibilityLabel("Restart track").accessibilityIdentifier("preview.audio.restart")
+                previewButton(action: model.togglePlayback) {
+                    Image(systemName: model.playing ? "pause.fill" : "play.fill")
+                        .foregroundStyle(Color(nsColor: .windowBackgroundColor))
+                        .frame(width: 35, height: 35).background(Color.primary, in: Circle())
+                }
+                .buttonStyle(.plain).accessibilityLabel(model.playing ? "Pause" : "Play")
+                .accessibilityIdentifier("preview.playback")
+                previewButton(action: model.toggleMute) {
+                    Image(systemName: model.muted ? "speaker.slash" : "speaker.wave.2")
+                }
+                .buttonStyle(ReviewIconStyle())
+                .accessibilityLabel(model.muted ? "Unmute track" : "Mute track")
+                .accessibilityIdentifier("preview.audio.mute")
+            }
+        }
+        .padding(.horizontal, 15).padding(.vertical, 14)
+        .background(LinearGradient(colors: [.teal.opacity(0.15), .clear],
+                                   startPoint: .topLeading, endPoint: .bottomTrailing))
+        .clipShape(RoundedRectangle(cornerRadius: 10))
+        .previewField(radius: 10)
+    }
+
     private var playButton: some View {
-        Button(action: model.togglePlayback) {
+        previewButton(action: model.togglePlayback) {
             Image(systemName: model.playing ? "pause.fill" : "play.fill")
         }
         .accessibilityLabel(model.playing ? "Pause" : "Play")
@@ -473,6 +524,8 @@ public struct MediaPreview: View {
 
     private func scrubber(_ duration: Double) -> some View {
         Slider(value: Binding(get: { min(model.position, duration) }, set: { model.seek($0) }), in: 0...duration)
+            // A slider has no press action. Reserve activation without seeking or starting playback.
+            .modifier(PreviewControlFocus(activate: {}, usesNativeFocus: true))
             .controlSize(.small)
             .disabled(model.player == nil).accessibilityLabel("Playback position")
             .accessibilityIdentifier("preview.scrubber")
@@ -513,10 +566,13 @@ extension MediaMetadata {
         return parts.joined(separator: " · ")
     }
 
-    var summary: String {
+    var summary: String { line(dimensions: true) }
+
+    /// The preview's bottom line. A picture already shows its pixel size above it.
+    func line(dimensions: Bool) -> String {
         var parts = [format, PreviewMetadata.size(byteCount)]
         if let duration, duration.isFinite, duration > 0 { parts.append(mediaClock(duration)) }
-        if let width, let height { parts.append("\(width) × \(height) px") }
+        if dimensions, let width, let height { parts.append("\(width) × \(height) px") }
         if let pageCount { parts.append(pageCount == 1 ? "1 page" : "\(pageCount) pages") }
         if let frameRate { parts.append(String(format: "%.2f FPS", frameRate)) }
         if let sampleRate { parts.append(String(format: "%.0f Hz", sampleRate)) }
@@ -527,9 +583,15 @@ extension MediaMetadata {
 
     var detailFields: [(label: String, value: String)] {
         let sizeLabel = fileName == nil ? "Size" : "Original size"
-        var fields = [("Format", format), (sizeLabel, PreviewMetadata.size(byteCount))]
-        if let width, let height { fields.append(("Dimensions", "\(width) × \(height) px")) }
-        if let dpiX, let dpiY { fields.append(("Resolution", String(format: "%.0f × %.0f DPI", dpiX, dpiY))) }
+        let size = PreviewMetadata.size(byteCount)
+        let exactSize = byteCount < 1000 ? size : "\(size) (\(byteCount.formatted()) B)"
+        var fields = [("Format", format), (sizeLabel, exactSize)]
+        if let width, let height, width > 0, height > 0 {
+            fields.append((duration == nil ? "Dimensions" : "Resolution", "\(width) × \(height) px"))
+        }
+        if let dpiX, let dpiY, dpiX.isFinite, dpiY.isFinite, dpiX > 0, dpiY > 0 {
+            fields.append(("Print resolution", String(format: "%.0f × %.0f dpi", dpiX, dpiY)))
+        }
         if let colorSpace { fields.append(("Color space", colorSpace)) }
         if let hasAlpha { fields.append(("Alpha", hasAlpha ? "Alpha channel" : "Opaque")) }
         if let frames, frames > 1 { fields.append(("Frames", "\(frames) frames")) }

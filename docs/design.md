@@ -19,13 +19,13 @@ The current build is a local Swift macOS clipboard manager. The [approved Swift 
 
 ## 0.5 Implementation Status (v0.1)
 
-The current Swift tree keeps the menu-bar app, history, preview, quick strip, configurable shortcuts, per-category retention, on-device classification, opt-in OCR and watched folders. It adds explicit capture consent, durable panic lock, bounded admission, guarded delivery, paged search and a confirmed clear of unpinned history.
+The current Swift tree keeps the menu-bar app, history, preview, quick strip, configurable shortcuts, per-category retention, on-device classification, opt-in OCR and watched folders. It adds saving that starts only after setup, durable panic lock, bounded admission, guarded delivery, paged search and a confirmed clear of unpinned history.
 
 See [current behavior](engineering/local-history.md) for the actual protection, retention and recovery contracts. The store uses GRDB and AES-GCM for inline data. Schema v7 authenticates retention and protection metadata and encrypts the optional mask fragments. Schema v8 reassesses existing representations and preserves duplicate protection across older pasteboard format orders. Schema v9 preserves earlier deadlines and tracks revisions, stable ordering, retention rules, Secret origin and reference availability. Plaintext metadata still exists. Do not describe this as whole-database encryption.
 
 Custom text recipes use a separate sandboxed Swift XPC service. A restricted grammar and bounded execution replace the old JavaScriptCore approach. Unavailable or untrusted workers leave the recipe inactive. See the [service and device checks](engineering/copynest-device-checks.md) for pending signed evidence.
 
-Settings has seven sections including Permissions and Logs. The earlier Sync page and onboarding wizard are absent. Sync, cloud account setup, script authoring, key rotation and log export are outside the current application. Release includes the built-in transforms only. About and Acknowledgements display GNU GPL v3 or later plus both MIT notices.
+Settings has eleven sections: General, View, Activity sets, Filters, Transforms, Capture, Clean Up History, Security, Keyboard, Permissions and Logs. Debug builds with telemetry add Telemetry. The earlier Sync page and onboarding wizard are absent. A seven-step setup guide replaced the wizard. Sync, cloud account setup, JavaScript transforms and key rotation are outside the current application. Logs can export metadata. Release leaves out the ways to start a new filter or transform unless its [build condition](engineering/build-features.md) is set. About and Acknowledgements display GNU GPL v3 or later plus both MIT notices.
 
 The [acceptance record](engineering/delivery-results.md) distinguishes the tested candidate from the remaining device checks. The [guest guide](engineering/copynest-tart.md) covers offline verification and UI acceptance. The [native fixture](engineering/copynest-tests.md) has a distinct target, bundle and data. A signed sandbox and permanent Secure Enclave migration need separate evidence.
 
@@ -43,7 +43,7 @@ The product is shaped by three immovable facts:
 2. **macOS 26 ships its own clipboard history in Spotlight** (30 min / 8 h / 7 d retention, no pinning, plaintext on disk, has leaked through screen recording). The differentiator is therefore **security**, not the existence of history itself.
 3. **macOS 26 introduced an iOS-style pasteboard privacy alert.** Apps that read `NSPasteboard.general` outside a user-initiated paste action can be required to re-prompt. The app is designed around the new `accessBehavior` API and the new non-reading **detect** APIs from day one, asks for "always allow" exactly once during onboarding, and never polls more than necessary.
 
-**Current interaction.** Enable capture in the menu. Press **⌥⌘V** to find a recent eligible item, then Return to restore it. Automatic paste depends on Accessibility and the intended target. Lock history before sharing a screen. There is no active cloud transport. See [current behavior](engineering/local-history.md).
+**Current interaction.** Finish or skip setup, after which new copies are saved until you choose Pause. Press **⌥⌘V** to find a recent eligible item, then Return to restore it. Automatic paste depends on Accessibility and the intended target. Lock history before sharing a screen. There is no active cloud transport. See [current behavior](engineering/local-history.md).
 
 ---
 

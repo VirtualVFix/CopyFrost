@@ -63,7 +63,7 @@ struct MenuMotionFixture: View {
     }
 
     private func row(_ action: Action) -> some View {
-        let duration = Int((MenuIconRenderer.duration(for: action) * 1_000).rounded())
+        let duration = Int((MenuIconRenderer.duration(for: action, preset: preset) * 1_000).rounded())
         return HStack(spacing: 0) {
             Text(String(describing: action).capitalized)
                 .fontWeight(.medium)
@@ -78,7 +78,8 @@ struct MenuMotionFixture: View {
 
     private func peak(_ action: Action) -> Double {
         switch (preset, action) {
-        case (.fox, .capture), (.fox, .copy), (.fox, .resume): 0.28
+        case (.fox, .capture): 0.44
+        case (.fox, .copy), (.fox, .resume): 0.28
         case (.paws, .capture), (.paws, .paste), (.paws, .pin): 0.45
         default: 0.4
         }

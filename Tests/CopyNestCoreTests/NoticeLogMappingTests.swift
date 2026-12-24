@@ -24,7 +24,7 @@ final class NoticeLogMappingTests: ClipStoreTestCase {
         await log.append(NoticeLogEvent(notice: fromFolder, transition: .action(.disableFolderWatching)))
         let rows = await log.recent()
         XCTAssertEqual(rows.first { $0.noticeID == fromFolder.id }?.message, "Turned off folder watching")
-        XCTAssertEqual(rows.first { $0.noticeID == oversize.id }?.message, "Stopped clipboard images and videos")
+        XCTAssertEqual(rows.first { $0.noticeID == oversize.id }?.message, "Stopped saving copied images")
     }
 
     func testNoticeLogEntryCarriesMetadataOnly() async {

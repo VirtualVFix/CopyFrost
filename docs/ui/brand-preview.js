@@ -151,10 +151,11 @@ let menuSymbol = menuSymbols[0][0];
 let activeEvent = 'capture';
 let resetTimer;
 const captureHints = {
-  fox: 'A green eye confirms a new capture.',
+  fox: 'The fox dips her head to pick up the new item. Her eye glows green.',
   paw: 'All four toes turn green on capture.'
 };
-const duration = id => id === 'capture' || id === 'copy' ? 350 : 520;
+const foxCapture = id => menuSymbol === 'fox' && id === 'capture';
+const duration = id => foxCapture(id) ? 560 : id === 'capture' || id === 'copy' ? 350 : 520;
 function glyph(id,playing = false) {
   const entry = activities.find(([key]) => key === id);
   const builtInCapture = id === 'capture' && menuSymbol !== 'clipboard';
@@ -183,7 +184,9 @@ function playEvent(id,playing = true) {
   const resting = id === 'lock' || id === 'pause' ? id : 'idle';
   const rest = () => small.forEach(node => node.innerHTML = glyph(resting));
   if (!playing) return rest();
-  pulseArtwork();
+  if (foxCapture(id)) {
+    document.querySelectorAll('.selected-art.pulse').forEach(image => image.classList.remove('pulse'));
+  } else pulseArtwork();
   small.forEach(node => node.innerHTML = glyph(id,true));
   resetTimer = setTimeout(rest, duration(id));
 }

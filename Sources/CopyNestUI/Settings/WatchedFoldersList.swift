@@ -8,14 +8,28 @@ import SwiftUI
 import AppKit
 import CopyNestCore
 
+extension WatchedMedia {
+    /// The plural used in the folder rows, labels and the access prompt.
+    var noun: String { self == .images ? "images" : "videos" }
+
+    var accessMessage: String {
+        "Choose a folder for \(noun). Grant access for new and changed \(noun) only. Existing files are skipped."
+    }
+}
+
+/// One kind's folder list. Images and videos each have their own, and the same folder may be in both.
 public struct WatchedFoldersList: View {
-    @Binding var folders: [WatchedFolder]
+    @Binding var settings: AppSettings
+    let media: WatchedMedia
     @State private var isPickingFolder: Bool = false
     @State private var grantFailed = false
 
-    public init(folders: Binding<[WatchedFolder]>) {
-        self._folders = folders
+    public init(settings: Binding<AppSettings>, media: WatchedMedia) {
+        self._settings = settings
+        self.media = media
     }
+
+    private var folders: [WatchedFolder] { settings.folders(for: media) }
 
     public var body: some View {
         VStack(alignment: .leading, spacing: 8) {
@@ -23,36 +37,37 @@ public struct WatchedFoldersList: View {
                 HStack(spacing: 8) {
                     Image(systemName: "folder")
                         .foregroundStyle(.secondary)
+                        .accessibilityHidden(true)
                     Text(folder.displayName)
-                        .font(.system(size: 13))
-                    // A seeded default (Desktop) with no granted bookmark yet: in the sandboxed
-                    // build the user grants it once here; unsandboxed it already works.
+                        .fixedSize(horizontal: false, vertical: true)
+                    Spacer(minLength: 0)
                     if folder.bookmarkData == nil {
                         Button("Grant Access…") {
                             Task { await grantAccess(to: folder) }
                         }
                         .buttonStyle(ReviewButtonStyle(compact: true))
-                        .controlSize(.small)
+                        .fixedSize()
                         .disabled(isPickingFolder)
                     }
-                    Spacer()
                     Button {
-                        folders.removeAll { $0.id == folder.id }
+                        settings.removeWatchedFolder(id: folder.id, from: media)
                     } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(ReviewIconStyle())
-                        .accessibilityLabel("Remove watched folder")
+                        .accessibilityLabel("Stop watching \(folder.displayName) for \(media.noun)")
                 }
-                .padding(.vertical, 4)
                 Divider()
             }
-
-            Button {
-                Task { await addFolder() }
-            } label: {
-                Label("Add folder…", systemImage: "plus")
+            SettingsRow(folders.isEmpty ? "No folders selected" : "Watched folders") {
+                Button {
+                    Task { await addFolder() }
+                } label: {
+                    Label("Add folder…", systemImage: "plus")
+                }
+                .buttonStyle(ReviewButtonStyle(compact: true))
+                .disabled(isPickingFolder)
+                .accessibilityLabel("Add folder for \(media.noun)")
+                .accessibilityIdentifier("capture.folders.\(media.rawValue).add")
             }
-            .buttonStyle(ReviewButtonStyle(compact: true))
-            .disabled(isPickingFolder)
         }
         .alert("Couldn’t save folder access", isPresented: $grantFailed) {
             Button("OK", role: .cancel) {}
@@ -79,24 +94,23 @@ public struct WatchedFoldersList: View {
     private func addFolder() async {
         isPickingFolder = true
         defer { isPickingFolder = false }
-        guard let url = await FolderAccess.presentPicker(
-            suggested: nil,
-            message: "Choose a folder to watch for the media types enabled in Capture settings."
-        ) else { return }
-        guard let bookmark = makeBookmark(url) else { return }
-        // Already watching this path? If it matches an ungranted seed (the Desktop default, no
+        guard let url = await FolderAccess.presentPicker(suggested: nil, message: media.accessMessage),
+              let bookmark = makeBookmark(url) else { return }
+        // Already in this list? If it matches an ungranted seed (the Desktop default, no
         // bookmark yet), grant that entry in place instead of appending a duplicate row.
-        if let idx = folders.firstIndex(where: { Self.watches($0, url: url) }) {
-            if folders[idx].bookmarkData == nil {
-                folders[idx].bookmarkData = bookmark
-                folders[idx].displayName = url.lastPathComponent
+        if let own = settings.folders(for: media).first(where: { Self.watches($0, url: url) }) {
+            if own.bookmarkData == nil {
+                settings.grantFolderAccess(id: own.id, bookmark: bookmark, displayName: url.lastPathComponent)
             }
             return
         }
-        folders.append(WatchedFolder(
-            displayName: url.lastPathComponent,
-            bookmarkData: bookmark
-        ))
+        // The other list may hold the same folder. Reuse its id so both share one bookmark.
+        let other: WatchedMedia = media == .images ? .videos : .images
+        let shared = settings.folders(for: other).first { Self.watches($0, url: url) }
+        settings.addWatchedFolder(
+            WatchedFolder(id: shared?.id ?? UUID(), displayName: url.lastPathComponent, bookmarkData: bookmark),
+            for: media
+        )
     }
 
     /// Whether `folder` already watches `url`: a granted entry compares its resolved bookmark
@@ -114,24 +128,17 @@ public struct WatchedFoldersList: View {
     }
 
     /// Grant a folder that has no bookmark yet (the seeded Desktop default). Picker is
-    /// pre-pointed at the real Desktop for the default entry; on success we store the
-    /// security-scoped bookmark against the SAME id so the watcher picks it up on the next
-    /// settings update.
+    /// pre-pointed at the real Desktop for the default entry; on success the bookmark is stored
+    /// against the SAME id, in both lists when both hold it, so the watcher picks it up on the
+    /// next settings update.
     @MainActor
     private func grantAccess(to folder: WatchedFolder) async {
         isPickingFolder = true
         defer { isPickingFolder = false }
         let suggested = folder.isDefault ? ScreenshotWatcher.realHomeDesktopURL() : nil
-        guard
-            let url = await FolderAccess.presentPicker(
-                suggested: suggested,
-                message: "Grant access to \(folder.displayName) so CopyFrost can watch it for the media types enabled in Capture settings."
-            ),
-            let bookmark = makeBookmark(url),
-            let idx = folders.firstIndex(where: { $0.id == folder.id })
-        else { return }
-        folders[idx].bookmarkData = bookmark
-        folders[idx].displayName = url.lastPathComponent
+        guard let url = await FolderAccess.presentPicker(suggested: suggested, message: media.accessMessage),
+              let bookmark = makeBookmark(url) else { return }
+        settings.grantFolderAccess(id: folder.id, bookmark: bookmark, displayName: url.lastPathComponent)
     }
 }
 #endif

@@ -11,6 +11,22 @@ import Combine
 import CopyNestCore
 import os
 
+extension HistoryRow {
+    // Outside preview there is no verified media source. Only offer the text route.
+    func allowsRowTextTransform(_ id: TransformID) -> Bool {
+        PreviewActionAccess(row: self, recording: false, revealed: false).allowsTextTransform(id)
+    }
+
+    fileprivate var withoutContent: HistoryRow {
+        HistoryRow(id: id, primaryType: primaryType, sourceBundleID: sourceBundleID, sourceAppName: sourceAppName,
+                   capturedAt: capturedAt, expiresAt: expiresAt, pinned: pinned, redacted: redacted,
+                   byteSize: byteSize, preview: "", labels: labels, unreadable: unreadable, fileName: fileName,
+                   lastSeenAt: lastSeenAt, hasPlainText: hasPlainText, quickNumber: quickNumber, revision: revision,
+                   fileAvailability: fileAvailability, secretOrigin: secretOrigin, hasFileURL: hasFileURL,
+                   requiresRecopy: requiresRecopy, referenceName: referenceName)
+    }
+}
+
 @MainActor
 public final class HistoryPanelViewModel: ObservableObject {
     /// Schedules one MainActor action at a wall-clock date and returns a cancellation
@@ -37,6 +53,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         set {
             deliveryEpoch.withLock { $0 = newValue }
             deliveryRowID = nil
+            invalidateOpenDestination()
         }
     }
 
@@ -44,6 +61,15 @@ public final class HistoryPanelViewModel: ObservableObject {
     public func deliveryContextTicket() -> @Sendable () -> Bool {
         let token = deliveryID
         return { [deliveryEpoch] in !Task.isCancelled && deliveryEpoch.withLock { $0 == token } }
+    }
+
+    // Closing and reopening the same preview must not revive an earlier review.
+    private let previewLifetime = ContentLifetime()
+
+    public func mediaReviewTicket() -> @Sendable () -> Bool {
+        let context = deliveryContextTicket()
+        let preview = previewLifetime.ticket()
+        return { context() && preview() }
     }
 
     public func menuSelectionDidChange() {
@@ -125,7 +151,11 @@ public final class HistoryPanelViewModel: ObservableObject {
     public var onManageTransforms: (@MainActor () -> Void)?
     @Published public var historyFull = false
     @Published public var showSetupReminder = false
+    @Published public var capturePaused = false
+    /// A new install before Finish or Skip. Nothing is saved yet.
+    @Published public var awaitingSetup = false
 
+    private var applyingLibraryFilter = false
     private var thumbnailQueryChanged = false
     @Published public var searchText: String = "" {
         didSet {
@@ -157,6 +187,12 @@ public final class HistoryPanelViewModel: ObservableObject {
     @Published public private(set) var revealedContent: [UUID: String] = [:]
     @Published public var rows: [HistoryRow] = [] {
         didSet {
+            // File and media reviews can start without a deliveryRowID.
+            if let selectedID, let prior = oldValue.first(where: { $0.id == selectedID }),
+               rows.first(where: { $0.id == selectedID }) != prior {
+                previewLifetime.invalidate()
+                cancelTransformMenuRequest()
+            }
             guard let id = deliveryRowID, let prior = oldValue.first(where: { $0.id == id }) else { return }
             let current = rows.first { $0.id == id }
             if current?.revision != prior.revision || current?.isAvailable != true || current?.isProtected != prior.isProtected {
@@ -171,6 +207,8 @@ public final class HistoryPanelViewModel: ObservableObject {
             // restart an in-flight detail load.
             guard oldValue != selectedID else { return }
             deliveryID = UUID()
+            savedEdit = nil
+            pendingConfirmation = nil
             conceal()
             correctionTask?.cancel()
             openURLTask?.cancel()
@@ -181,17 +219,44 @@ public final class HistoryPanelViewModel: ObservableObject {
             refreshDetailForSelection()
         }
     }
+    private struct SavedEdit {
+        let id: UUID
+        let replaced: UUID
+        let index: Int
+        let loaded: Int
+    }
+    private var savedEdit: SavedEdit?
+    var isRefreshingSave: Bool { savedEdit != nil }
+
+    /// Delete, Move to Secrets and Never capture wait here for an answer about the selected row.
+    @Published public private(set) var pendingConfirmation: RowConfirmation?
+    /// A yes given while a refresh was running. It waits for the rows and never outlives its question.
+    private var waitingAnswer: RowConfirmation?
+
     /// Only the selected row can own the inline preview.
-    @Published public var peekedID: UUID?
+    @Published public var peekedID: UUID? {
+        didSet {
+            if oldValue != peekedID {
+                if stripPlayback != nil { stripPlayback = nil }
+                previewLifetime.invalidate()
+                cancelTransformMenuRequest()
+            }
+        }
+    }
     /// The loaded detail for the pane (or the open peek). In-memory plaintext for a
     /// non-secret row; nil when nothing is selected, the pane is off with no peek, or the
     /// selected row went away. Every close/flip/expiry path nils it.
     @Published public var detail: ItemDetail?
+    /// The All filters popover is its own window and lists custom filter names, so masking, locking and
+    /// hiding the panel close it here instead of relying on the button behind it.
+    @Published var choosingFilter = false
     @Published public var isMaskedForRecording: Bool = false {
         didSet {
             guard isMaskedForRecording != oldValue else { return }
             invalidateContent()
             if isMaskedForRecording {
+                OpenMenus.shared.close()
+                choosingFilter = false
                 activeFilter = .all
                 if !searchText.isEmpty { searchText = "" }
             }
@@ -217,7 +282,19 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// changing its state. AppDelegate maps this to `noteOpened` + `openPopover(focusing:)`.
     public var onNoticeOpen: ((UserNotice) -> Void)?
     public var onRecordingSettings: (() -> Void)?
+    public var onTurnOffMasking: (() -> Void)?
     @Published public private(set) var availableTransforms: [Transform] = []
+    private var rowTransformOrder: (selections: ActivitySelections, transforms: [Transform])?
+
+    public func rowTextTransforms(for row: HistoryRow) -> [Transform] {
+        guard !isLocked, !isMaskedForRecording, row.canTransformText, row.revision != nil,
+              row.isAvailable, row.isLive(at: now()) else { return [] }
+        // Resolve activity pins once for the list, before filtering individual rows.
+        if rowTransformOrder?.selections != settings.activitySelections {
+            rowTransformOrder = (settings.activitySelections, settings.orderedTransforms(availableTransforms))
+        }
+        return rowTransformOrder?.transforms.filter { row.allowsRowTextTransform($0.id) } ?? []
+    }
 
     private static func eligibleTransforms(_ transforms: [Transform]) -> [Transform] {
         let groups = Dictionary(grouping: transforms, by: \.id)
@@ -235,6 +312,7 @@ public final class HistoryPanelViewModel: ObservableObject {
             lastTransformID = nil
         }
         deliveryID = UUID()
+        rowTransformOrder = nil
         availableTransforms = next
     }
 
@@ -257,6 +335,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         didSet {
             guard displayMode != oldValue else { return }
             deliveryID = UUID()
+            pendingConfirmation = nil
             closePeek()
             reconcileSelection()
             refreshDetailForSelection()
@@ -267,11 +346,15 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
     @Published public var settings: AppSettings {
         didSet {
+            if settings.requireTouchIDOnOpen != oldValue.requireTouchIDOnOpen {
+                invalidateOpenDestination()
+            }
             if settings.idleLockSeconds != oldValue.idleLockSeconds { updateIdleLock() }
             if settings.activitySelections.filters != oldValue.activitySelections.filters
                 || settings.activitySelections.customFilters != oldValue.activitySelections.customFilters
                 || settings.customHistoryFilters != oldValue.customHistoryFilters
                 || settings.allowMultipleFilterMatches != oldValue.allowMultipleFilterMatches {
+                unlockDestination?.libraryFilter?.revoked = true
                 refreshFilterSelection()
             }
             if settings.requireTouchIDForCredentials != oldValue.requireTouchIDForCredentials ||
@@ -287,7 +370,8 @@ public final class HistoryPanelViewModel: ObservableObject {
             // resizes the window. Only on a real change, so an expand-to-full this session
             // isn't undone by an unrelated settings edit (which leaves quickStripMode alone).
             if settings.quickStripMode != oldValue.quickStripMode {
-                displayMode = settings.quickStripMode ? .strip : .full
+                invalidateOpenDestination()
+                if !isLocked { displayMode = settings.quickStripMode ? .strip : .full }
             }
             // Live-apply the preview-pane toggle: the pane replaces (or removes) the peek
             // surface, and the detail follows. Guarded on a real change so the
@@ -295,8 +379,15 @@ public final class HistoryPanelViewModel: ObservableObject {
             // unless the flag actually flipped.
             if settings.previewPaneEnabled != oldValue.previewPaneEnabled ||
                 settings.peekOnClick != oldValue.peekOnClick || settings.pasteOnSelect != oldValue.pasteOnSelect {
+                previewLifetime.invalidate()
+                invalidateOpenDestination()
                 closePeek()
                 refreshDetailForSelection()
+            }
+            // Automatic Peek opened the card by itself, so turning it off takes the Peek and any reveal with it.
+            if oldValue.stripAutomaticPeek && !settings.stripAutomaticPeek && displayMode == .strip {
+                closePeek()
+                conceal()
             }
         }
     }
@@ -332,6 +423,18 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// Awaitable handles, internal for tests (the fix-03 rule: no sleeps).
     var unlockTask: Task<Void, Never>?
     private var unlockID: UUID?
+    private struct LibraryFilterRequest {
+        let id: String
+        let sessionPermission: @Sendable () -> Bool
+        let isCurrent: @MainActor () -> Bool
+        var revoked = false
+    }
+    private struct UnlockDestination {
+        let mode: PanelDisplayMode?
+        weak var preview: PreviewController?
+        var libraryFilter: LibraryFilterRequest?
+    }
+    private var unlockDestination: UnlockDestination?
     var revealTask: Task<Void, Never>?
     var pasteGateTask: Task<Void, Never>?
     /// The pending idle auto-lock, armed on hide, cancelled on open. Same
@@ -417,6 +520,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         onIdleLock: @escaping () -> Void = {},
         appLog: AppLogging? = nil
     ) {
+        _ = OpenMenus.shared
         self.appLog = appLog
         self.query = query
         self.settings = settings
@@ -445,7 +549,10 @@ public final class HistoryPanelViewModel: ObservableObject {
             .debounce(for: .milliseconds(120), scheduler: RunLoop.main)
             .prepend("")
         Publishers.CombineLatest(searches, $activeFilter)
-            .sink { [weak self] search, filter in self?.refilter(searchText: search, filter: filter) }
+            .sink { [weak self] search, filter in
+                guard let self, !self.applyingLibraryFilter else { return }
+                self.refilter(searchText: search, filter: filter)
+            }
             .store(in: &cancellables)
     }
 
@@ -485,12 +592,20 @@ public final class HistoryPanelViewModel: ObservableObject {
         requestPaste(id: id, asPlainText: asPlainText)
     }
 
+    private func deliveryReason(copyWithoutPasting: Bool = false) -> String {
+        settings.autoPasteEnabled && !copyWithoutPasting
+            ? String(localized: "paste a stored credential")
+            : String(localized: "copy a stored credential")
+    }
+
     /// Every History and strip paste goes through the same revision-bound approval.
     private func requestPaste(id: UUID, asPlainText: Bool, transform: TransformID? = nil, shortcut: Int? = nil) {
-        guard let row = deliveryTarget(id, shortcut: shortcut), (!asPlainText && transform == nil) || row.hasPlainText,
-              transform == nil || !row.isProxy
-        else { return }
-        deliverGated(id: id, reason: "paste a stored credential", shortcut: shortcut) { [weak self] in
+        guard let row = deliveryTarget(id, shortcut: shortcut), !asPlainText || row.hasPlainText else { return }
+        if let transform {
+            guard row.hasPlainText, !row.isProxy, row.allowsRowTextTransform(transform) else { return }
+            lastTransformID = transform
+        }
+        deliverGated(id: id, reason: deliveryReason(), shortcut: shortcut) { [weak self] in
             self?.onPaste(id, asPlainText, transform)
         }
     }
@@ -517,7 +632,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// secret-shaped + gate on -> auth first; revealed row -> no second prompt; nil gate
     /// fails closed. The app side stamps ConcealedType via the shared write path.
     public func copyRow(id: UUID) {
-        deliverGated(id: id, reason: "copy a stored credential") { [weak self] in
+        deliverGated(id: id, reason: deliveryReason(copyWithoutPasting: true)) { [weak self] in
             self?.onCopy(id)
         }
     }
@@ -527,16 +642,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// concealed row never reaches a transform app-side, and the menu also never offers this
     /// entry for a secret-shaped row, so a credential cannot be transformed.
     public func pasteWithTransform(rowID: UUID, transform: TransformID) {
-        guard !isMaskedForRecording else { return }
-        lastTransformID = transform
         requestPaste(id: rowID, asPlainText: false, transform: transform)
     }
 
     /// A menu may outlive its row. Bind to the displayed revision before starting a review.
     func reviewRowTransform(_ transform: TransformID, id: UUID, revision: UUID) {
         guard !isMaskedForRecording, canActOnRow(id), let current = row(for: id),
-              current.revision == revision, current.isAvailable, current.canTransformText,
-              availableTransforms.contains(where: { $0.id == transform }) else { return }
+              current.revision == revision,
+              rowTextTransforms(for: current).contains(where: { $0.id == transform }) else { return }
         select(id)
         pasteWithTransform(rowID: id, transform: transform)
     }
@@ -586,9 +699,11 @@ public final class HistoryPanelViewModel: ObservableObject {
     public func pasteFromPopover(
         id: UUID, intent selection: PasteCoordinator.Intent? = nil,
         asPlainText: Bool = false, transform: TransformID? = nil, expectedRevision: UUID? = nil,
+        copyWithoutPasting: Bool = false,
         ifCurrent original: @escaping @Sendable () -> Bool = { true }
     ) async {
         guard !Task.isCancelled, original(), !isLocked, !isMaskedForRecording else { return }
+        guard !copyWithoutPasting || (expectedRevision != nil && !asPlainText && transform == nil) else { return }
         let context = startDelivery(for: id)
         let permission: @Sendable () -> Bool = { original() && context() }
         let intent = selection ?? beginDelivery?()
@@ -600,16 +715,20 @@ public final class HistoryPanelViewModel: ObservableObject {
             guard live.hasPlainText, !live.isProxy else { return }
         }
         if let transform {
-            guard !live.isProtected, availableTransforms.contains(where: { $0.id == transform }) else { return }
+            guard live.canTransformText, live.allowsRowTextTransform(transform),
+                  availableTransforms.contains(where: { $0.id == transform }) else { return }
         }
         if live.isProtected && settings.requireTouchIDForCredentials && (!isRevealed(id) || live.revision != revealedRevision) {
-            guard await authenticate(reason: "paste a stored credential"),
+            guard await authenticate(reason: deliveryReason(copyWithoutPasting: copyWithoutPasting)),
                   permission(), current == generation,
                   let checked = try? await query.deliveryRow(for: id, now: now()), checked == live else { return }
         }
         guard permission(), current == generation, !isLocked, live.isLive(at: now()) else { return }
         if let transform { lastTransformID = transform }
-        authorize(live, intent: intent, isCurrent: permission) { onPaste(id, asPlainText, transform) }
+        authorize(live, intent: intent, isCurrent: permission) {
+            if copyWithoutPasting { onCopy(id) }
+            else { onPaste(id, asPlainText, transform) }
+        }
     }
 
     public func markNeverOpened() {
@@ -624,8 +743,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// Open-from-closed: a locked panel always presents the lock screen in the full
     /// layout (the strip never renders locked cells); otherwise pick the mode from
     /// settings. The app calls this before show, so the panel re-derives its mode on
-    /// every open rather than remembering a prior expand. Unlock restores the settings
-    /// mode via requestUnlock.
+    /// every open rather than remembering a prior expand.
     ///
     /// fix-11 review finding 1: also clears `isPanelHidden`. `openPanel` calls this BEFORE
     /// `onAppear()` (whose `reload()` is the re-derive finding 4 depends on), so clearing here
@@ -633,6 +751,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// too, so either reopen entry point alone is enough (a test, or a future caller, may drive
     /// only one of the two).
     public func requestOpen() {
+        cancelOpenDestination()
         idleLockHandle = nil
         displayMode = isLocked ? .full : openModeForCurrentSettings()
         isPanelHidden = false
@@ -646,6 +765,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         sessionIsLocked = locked && sessionLocked
         isLocked = locked
         guard locked else { return }
+        OpenMenus.shared.close()
         revealGrant = false
         idleLockHandle = nil          // already locked; nothing left for the timer to wipe
         wipeInMemoryPlaintext()
@@ -670,6 +790,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         cancelContentWork()
         expiryReloadHandle = nil
         peekedID = nil
+        savedEdit = nil
         firstPage = nil
         displayedSnapshot = nil
         matchedCounts = [:]
@@ -679,7 +800,35 @@ public final class HistoryPanelViewModel: ObservableObject {
         loadState = .loading
     }
 
+    /// Call after storage replaced `revision` of this item and before the reload that shows the result.
+    /// The old text goes at once. The list stays mounted, so selection, scroll position and Peek survive.
+    public func refreshAfterSave(_ id: UUID, replacing revision: UUID) {
+        guard !isLocked, !isPanelHidden, !isMaskedForRecording, selectedID == id,
+              let index = rows.firstIndex(where: { $0.id == id }) else {
+            invalidateContent()
+            return
+        }
+        deliveryID = UUID()
+        cancelContentWork()
+        firstPage = nil
+        displayedSnapshot = nil
+        savedEdit = SavedEdit(id: id, replaced: revision, index: index, loaded: rows.count)
+        rows[index] = rows[index].withoutContent
+    }
+
+    /// Only a new, readable and unprotected revision keeps its Peek. A missing item hands over to its neighbor.
+    private func settleSavedEdit() {
+        guard let saved = savedEdit else { return }
+        savedEdit = nil
+        guard let row = rows.first(where: { $0.id == saved.id }) else {
+            selectedID = rows.isEmpty ? nil : rows[min(saved.index, rows.count - 1)].id
+            return
+        }
+        if row.revision == saved.replaced || !row.isAvailable || row.isProtected { closePeek() }
+    }
+
     private func wipeInMemoryPlaintext() {
+        choosingFilter = false
         invalidateContent()
         searchText = ""
         cancelUnlock()
@@ -703,6 +852,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// nothing to keep open for.
     private func authenticate(reason: String) async -> Bool {
         guard let gate = authGate else { return false }
+        cancelTransformMenuRequest()
         authDepth += 1
         isAuthenticating = true
         defer {
@@ -712,34 +862,69 @@ public final class HistoryPanelViewModel: ObservableObject {
         return await gate.authenticate(reason: reason)
     }
 
-    /// Run the auth gate and unlock on success. One attempt in flight at a time (a
-    /// second ⌥⌘V while the system sheet is up must not stack prompts). Failure or
-    /// cancel keeps the lock screen; the Unlock button retries; nil gate fails closed.
+    // An explicit new open can supersede the previous destination on the same prompt.
+    public func cancelOpenDestination() {
+        unlockDestination = nil
+        cancelTransformMenuRequest()
+    }
+
+    private func invalidateOpenDestination() {
+        // Forgetting a revoked filter would turn its pending unlock into an ordinary open.
+        if unlockDestination?.libraryFilter != nil {
+            unlockDestination?.libraryFilter?.revoked = true
+        } else {
+            unlockDestination = nil
+        }
+        cancelTransformMenuRequest()
+    }
+
     private func cancelUnlock() {
+        unlockDestination = nil
         unlockID = nil
         unlockTask?.cancel()
         unlockTask = nil
     }
 
-    public func requestUnlock() {
+    public func requestUnlock(mode: PanelDisplayMode? = nil) {
         guard isLocked, !isPanelHidden, unlockTask == nil else { return }
         let attempt = UUID()
         unlockID = attempt
+        unlockDestination = UnlockDestination(mode: mode, preview: nil)
         unlockTask = Task { [weak self] in
-            guard let self, self.unlockID == attempt, !Task.isCancelled else { return }
+            guard let self, self.unlockID == attempt else { return }
             defer {
                 if self.unlockID == attempt {
+                    self.unlockDestination = nil
                     self.unlockTask = nil
                     self.unlockID = nil
                 }
             }
-            guard await self.authenticate(reason: "unlock your clipboard history"),
+            guard !Task.isCancelled, await self.authenticate(reason: "unlock your clipboard history"),
                   !Task.isCancelled, self.unlockID == attempt, self.isLocked, !self.isPanelHidden
             else { return }
+            let destination = self.unlockDestination
+            self.unlockDestination = nil
+            // onUnlock advances the session generation even for a valid opening.
+            if let request = destination?.libraryFilter,
+               request.revoked || !request.sessionPermission() || !request.isCurrent() {
+                self.close()
+                return
+            }
             self.sessionIsLocked = false
             self.isLocked = false
-            self.displayMode = self.openModeForCurrentSettings()
+            if let preview = destination?.preview, self.allowsTransformMenu(using: preview) {
+                self.displayMode = .full
+                self.transformMenuAfterLoad = preview
+            } else {
+                self.displayMode = destination?.mode ?? self.openModeForCurrentSettings()
+            }
             self.onUnlock()
+            if let request = destination?.libraryFilter,
+               !self.requestLibraryFilter(request.id, ifCurrent: request.isCurrent) {
+                // Recheck the live presentation and filter after the application callback.
+                self.close()
+                return
+            }
             await self.reload()
         }
     }
@@ -908,6 +1093,51 @@ public final class HistoryPanelViewModel: ObservableObject {
         if settings.peekOnClick && displayMode == .full && allowsPeek { togglePeek() }
     }
 
+    /// A click on a Quick strip card. The strip has its own click choice and never reads History's.
+    public func clickStripCard(id: UUID) {
+        guard displayMode == .strip, canActOnRow(id), let row = row(for: id), !row.unreadable else { return }
+        // A hidden secret has to be revealed before a click may use it.
+        // A missing original is only selected. Its badge is the button that locates it.
+        if isMaskedForRecording || row.originalUnavailable || (row.isProtected && !isRevealed(id)) {
+            select(id)
+        } else if settings.stripPasteOnClick {
+            pasteRow(id: id, asPlainText: false)
+        } else {
+            select(id)
+            openAutomaticPeek()
+        }
+    }
+
+    /// Only content a plain click may show opens by itself: never a protected, masked, locked or missing card.
+    private func openAutomaticPeek() {
+        guard displayMode == .strip, settings.stripAutomaticPeek, !isLocked, !isMaskedForRecording,
+              let id = selectedID, peekedID != id, canActOnRow(id), let row = row(for: id),
+              row.isAvailable, !row.isProtected else { return }
+        peekedID = id
+        loadDetail(for: id)
+    }
+
+    /// A card's play button. The Peek starts playing once it has loaded this exact card.
+    @Published private(set) var stripPlayback: RowActionTarget?
+
+    public func playInStripPeek(rowID: UUID) {
+        guard displayMode == .strip, !isLocked, !isMaskedForRecording, canActOnRow(rowID), let row = row(for: rowID),
+              row.isAvailable, !row.isProtected, [.video, .music].contains(row.primaryType) else { return }
+        select(rowID)
+        if peekedID != rowID {
+            peekedID = rowID
+            loadDetail(for: rowID)
+        }
+        stripPlayback = actionTarget(for: row)
+    }
+
+    /// One start per request, and only while the same card is still open and unchanged.
+    func takeStripPlayback(for row: HistoryRow) -> Bool {
+        guard let request = stripPlayback, request.id == row.id else { return false }
+        stripPlayback = nil
+        return displayMode == .strip && peekedID == row.id && permits(request)
+    }
+
     private func actionable(_ id: UUID) -> HistoryRow? {
         guard canActOnRow(id), let row = row(for: id), !row.unreadable,
               (!row.isProtected && !isMaskedForRecording) || isRevealed(id) else { return nil }
@@ -931,7 +1161,8 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     public func editItem(rowID: UUID) {
         guard let row = actionable(rowID), row.isAvailable, let revision = row.revision,
-              row.hasPlainText || row.primaryType == .file else { return }
+              row.hasPlainText || row.primaryType == .file,
+              displayMode == .full || !row.isProtected else { return }
         select(rowID)
         onEditItem?(rowID, revision)
     }
@@ -969,9 +1200,54 @@ public final class HistoryPanelViewModel: ObservableObject {
         onPin(rowID)
     }
 
-    /// Delete a row. Instant and irreversible (no undo); the app does the store delete
+    /// Asking selects the row, so Cancel returns to it.
+    public func ask(_ action: RowConfirmation.Action, rowID: UUID) {
+        guard !isAuthenticating, canActOnRow(rowID), let row = row(for: rowID), row.revision != nil,
+              allows(action, on: row) else { return }
+        select(rowID)
+        pendingConfirmation = RowConfirmation(action, row: row, target: actionTarget(for: row))
+    }
+
+    public func cancelConfirmation() {
+        if pendingConfirmation != nil { pendingConfirmation = nil }
+    }
+
+    /// The answer counts only for the question on screen and the exact revision it named.
+    func confirm(_ question: RowConfirmation) {
+        guard pendingConfirmation == question else { return }
+        guard hasCurrentResults else {
+            waitingAnswer = question
+            return
+        }
+        let current = isCurrent(question)
+        pendingConfirmation = nil
+        guard current else { return }
+        let id = question.target.id
+        switch question.action {
+        case .delete: delete(rowID: id)
+        case .moveToSecrets: moveToSecure(rowID: id)
+        case .neverCapture: neverCaptureFrom(rowID: id)
+        }
+    }
+
+    private func isCurrent(_ question: RowConfirmation) -> Bool {
+        let id = question.target.id
+        guard selectedID == id, canActOnRow(id), let row = row(for: id) else { return false }
+        return question.matches(actionTarget(for: row)) && allows(question.action, on: row)
+    }
+
+    private func allows(_ action: RowConfirmation.Action, on row: HistoryRow) -> Bool {
+        let readable = !isMaskedForRecording || isRevealed(row.id)
+        return switch action {
+        case .delete: true
+        case .moveToSecrets: readable && row.isAvailable && row.primaryType != .credential
+        case .neverCapture: readable && row.sourceBundleID != nil
+        }
+    }
+
+    /// Delete a row after its question was answered. There is no undo; the app does the store delete
     /// then reloads, which repoints the selection. Does NOT close the panel.
-    public func delete(rowID: UUID) {
+    func delete(rowID: UUID) {
         guard canActOnRow(rowID) else { return }
         onDelete(rowID)
     }
@@ -986,10 +1262,8 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     /// Hand off the displayed revision before changing filters. The old plaintext
     /// must not be available to a refilter while the manager performs the write.
-    public func moveToSecure(rowID: UUID) {
-        guard canActOnRow(rowID), !isMaskedForRecording || isRevealed(rowID),
-              let row = row(for: rowID), row.isAvailable, row.primaryType != .credential
-        else { return }
+    func moveToSecure(rowID: UUID) {
+        guard canActOnRow(rowID), let row = row(for: rowID), allows(.moveToSecrets, on: row) else { return }
         cancelContentWork()
         if let onProtectRow, let revision = row.revision {
             onProtectRow(rowID, revision)
@@ -1004,17 +1278,71 @@ public final class HistoryPanelViewModel: ObservableObject {
         }
     }
 
-    /// "Never capture from X": the menu click is the consent (user-initiated, reversible
-    /// in Settings -> Capture). Writes through setSettings so the change publishes,
+    /// "Never capture from X": the answered question is the consent (reversible in
+    /// Settings -> Capture). Writes through setSettings so the change publishes,
     /// persists, and reaches the live CaptureCoordinator via update(settings:), all
     /// existing plumbing. Blocks FUTURE captures only; rows already stored stay.
-    public func neverCaptureFrom(rowID: UUID) {
-        guard canActOnRow(rowID), !isMaskedForRecording || isRevealed(rowID),
-              let bundleID = row(for: rowID)?.sourceBundleID
-        else { return }
+    func neverCaptureFrom(rowID: UUID) {
+        guard canActOnRow(rowID), let row = row(for: rowID), allows(.neverCapture, on: row),
+              let bundleID = row.sourceBundleID else { return }
         var updated = settings
         updated.deniedBundleIDs.insert(bundleID)
         setSettings(updated)
+    }
+
+    // A cold open can wait for exactly the first page. Once selected, the request
+    // expires with the row, query or preview that owns the Transform button.
+    public var canPresentTransformMenu: @MainActor () -> Bool = { true }
+    private weak var transformMenuAfterLoad: PreviewController?
+    @Published private(set) var transformMenuRequest: UUID?
+    weak var presentedTransformMenu: NSMenu?
+
+    public func cancelTransformMenuRequest() {
+        transformMenuAfterLoad = nil
+        if transformMenuRequest != nil { transformMenuRequest = nil }
+        presentedTransformMenu?.cancelTracking()
+    }
+
+    private func allowsTransformMenu(using controller: PreviewController) -> Bool {
+        displayMode == .full && !isPanelHidden && !isMaskedForRecording &&
+            !isAuthenticating && !controller.isEditing && canPresentTransformMenu()
+    }
+
+    public func requestTransformMenu(using controller: PreviewController) {
+        cancelTransformMenuRequest()
+        guard allowsTransformMenu(using: controller) else { return }
+        if isLocked {
+            // Settings calls synchronously after opening History, before its
+            // prompt starts. Never queue a menu against a reveal or a later retry.
+            guard settings.requireTouchIDOnOpen, !sessionIsLocked,
+                  let unlockDestination, unlockDestination.mode != .strip,
+                  unlockDestination.libraryFilter == nil else { return }
+            self.unlockDestination = UnlockDestination(mode: nil, preview: controller)
+            return
+        }
+        if loadState == .loading, rows.isEmpty, selectedID == nil {
+            transformMenuAfterLoad = controller
+            return
+        }
+        guard loadState == .loaded, let id = selectedID, canActOnRow(id), let row = row(for: id),
+              row.revision != nil, row.isAvailable, !row.isProtected else { return }
+        let media = onActivityMedia != nil && !ActivityMediaAction.available(for: row).isEmpty
+        let file = row.primaryType == .file && (row.hasFileURL || row.isProxy) && controller.saveFile != nil
+        guard media || (!availableTransforms.isEmpty && (row.canTransformText || file)) else { return }
+        showDetails(rowID: id)
+        transformMenuRequest = UUID()
+    }
+
+    func takeTransformMenuRequest(_ request: UUID, for row: HistoryRow, using controller: PreviewController) async -> Bool {
+        func current() -> Bool {
+            transformMenuRequest == request && !Task.isCancelled && allowsTransformMenu(using: controller) &&
+                !row.isProtected && row.isSelectedInPreview(self) && permits(actionTarget(for: row))
+        }
+        defer { if transformMenuRequest == request { transformMenuRequest = nil } }
+        // Storage can change before the panel receives its replacement page.
+        guard current(), let live = try? await query.deliveryRow(for: row.id, now: now()),
+              current(), live.isLive(at: now()) else { return false }
+        return actionTarget(for: live) == actionTarget(for: row)
     }
 
     /// "Show details": pane on -> selecting IS showing (the pane follows selectedID);
@@ -1094,14 +1422,15 @@ public final class HistoryPanelViewModel: ObservableObject {
         case .setTTL(let choice): setTTL(rowID: rowID, choice: choice)
         case .pasteWithTransform(let id): pasteWithTransform(rowID: rowID, transform: id)
         case .openURL: openLinkRow(id: rowID)
-        case .neverCaptureFromApp: neverCaptureFrom(rowID: rowID)
+        case .neverCaptureFromApp: ask(.neverCapture, rowID: rowID)
         case .showDetails: showDetails(rowID: rowID)
-        case .moveToSecure: moveToSecure(rowID: rowID)
+        case .moveToSecure: ask(.moveToSecrets, rowID: rowID)
         case .moveOutOfSecrets: moveOutOfSecrets(rowID: rowID)
         case .showInFinder: showInFinder(rowID: rowID)
         case .relinkProxy: relinkProxy(rowID: rowID)
         case .editItem: editItem(rowID: rowID)
-        case .delete: delete(rowID: rowID)
+        case .reveal: toggleReveal(rowID: rowID)
+        case .delete: ask(.delete, rowID: rowID)
         }
     }
 
@@ -1122,7 +1451,8 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     public func tapAction() -> RowTapAction {
-        settings.pasteOnSelect ? .paste : .select
+        let pastes = displayMode == .strip ? settings.stripPasteOnClick : settings.pasteOnSelect
+        return pastes ? .paste : .select
     }
 
     /// Reflect the outcome of an auto-paste attempt in the one-key-paste hint. `.notPermitted`
@@ -1155,14 +1485,26 @@ public final class HistoryPanelViewModel: ObservableObject {
         displayMode == .strip || !settings.previewPaneEnabled
     }
 
+    /// An editor replaces the side pane or the open Peek. The strip never edits a protected item, even a revealed one.
+    func hostsEditor(for row: HistoryRow) -> Bool {
+        if peekedID == row.id { return displayMode == .full || !row.isProtected }
+        return displayMode == .full && settings.previewPaneEnabled
+    }
+
     public func togglePeek() {
-        guard allowsPeek, let id = selectedID, canActOnRow(id), row(for: id)?.isAvailable == true else { return }
+        guard allowsPeek, let id = selectedID, canActOnRow(id), let row = row(for: id),
+              row.isAvailable || peeksStatus(row) else { return }
         if peekedID == id {
             closePeek()
             return
         }
         peekedID = id
         loadDetail(for: id)
+    }
+
+    /// A missing original in the strip still peeks its status and Locate. `loadDetail` reads nothing for it.
+    func peeksStatus(_ row: HistoryRow) -> Bool {
+        displayMode == .strip && row.originalUnavailable && !isLocked && !isMaskedForRecording
     }
 
     /// Escape can also dismiss an explicit Show details or Edit preview.
@@ -1204,6 +1546,8 @@ public final class HistoryPanelViewModel: ObservableObject {
     func loadDetail(for id: UUID) {
         guard !isPanelHidden, !isLocked, !isMaskedForRecording || isRevealed(id) else { return }
         clearDetail()
+        // Missing originals use only the status and metadata already on the card.
+        if displayMode == .strip, row(for: id)?.originalUnavailable == true { return }
         let current = generation
         detailTask = Task { [weak self] in
             guard let self, !Task.isCancelled, current == self.generation,
@@ -1220,9 +1564,8 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// refresh can cancel or replace the display task without invalidating this selection.
     func editingText(for id: UUID, revision: UUID) async -> String? {
         func eligible() -> Bool {
-            guard !Task.isCancelled, !isPanelHidden, !isLocked, !isMaskedForRecording,
-                  displayMode == .full, settings.previewPaneEnabled || peekedID == id, selectedID == id,
-                  let row = row(for: id), row.revision == revision,
+            guard !Task.isCancelled, !isPanelHidden, !isLocked, !isMaskedForRecording, selectedID == id,
+                  let row = row(for: id), hostsEditor(for: row), row.revision == revision,
                   row.isLive(at: now()), row.isAvailable, !row.isProtected,
                   row.hasPlainText, !row.hasFileURL, !row.isProxy, row.primaryType != .image else { return false }
             return true
@@ -1303,6 +1646,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         guard !navigable.isEmpty else { return }
         guard let current = navigable.firstIndex(where: { $0.id == selectedID }) else {
             selectedID = navigable.first?.id
+            openAutomaticPeek()
             return
         }
         if current + offset >= rows.count, hasMoreRows {
@@ -1314,6 +1658,7 @@ public final class HistoryPanelViewModel: ObservableObject {
            peekedID != selectedID {
             togglePeek()
         }
+        openAutomaticPeek()
     }
 
     public func close() {
@@ -1362,6 +1707,9 @@ public final class HistoryPanelViewModel: ObservableObject {
         detail.flatMap { row(for: $0.id) }.flatMap { rowMaskFragments($0) }
     }
 
+    /// A saved item may sit beyond the first page. Read as far as the list already reached.
+    private var pageLimit: Int { max(500, savedEdit?.loaded ?? 0) }
+
     public func reload() async {
         guard !isLocked, !isPanelHidden, !Task.isCancelled else { return }
         let request = UUID()
@@ -1370,14 +1718,15 @@ public final class HistoryPanelViewModel: ObservableObject {
         displayedPage = nil
         if firstPage == nil { loadState = .loading }
         do {
-            let page = try await query.panelPage(order: .display, includePreviews: !isMaskedForRecording, now: now(),
-                                                 activity: activityContext(for: .all))
+            let page = try await query.panelPage(limit: pageLimit, order: .display, includePreviews: !isMaskedForRecording,
+                                                 now: now(), activity: activityContext(for: .all))
             guard request == reloadID, !Task.isCancelled else { return }
             cancelContentWork()
             firstPage = page
             scheduleExpiryReload(force: true)
             loadState = .loaded
-            if !searchText.isEmpty || (activeFilter != .all && page.total > page.rows.count) {
+            if savedEdit == nil,
+               !searchText.isEmpty || (activeFilter != .all && page.total > page.rows.count) {
                 matchedCounts = [:]
                 matchedProxyCount = 0
                 rows = []
@@ -1422,6 +1771,7 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     public func panelDidHide() {
         isPanelHidden = true
+        choosingFilter = false
         cancelUnlock()
         invalidateContent()
         searchText = ""
@@ -1505,6 +1855,44 @@ public final class HistoryPanelViewModel: ObservableObject {
         }
     }
 
+    public func libraryFilter(for id: String) -> CategoryFilter? {
+        let ids = PaperNestCatalog.filters.map(\.id) + settings.customHistoryFilters.map(\.id)
+        guard id != "all", ids.filter({ $0 == id }).count == 1,
+              let choice = filter(for: id), choice.activityID == id else { return nil }
+        return choice
+    }
+
+    @discardableResult
+    public func requestLibraryFilter(
+        _ id: String, sessionPermission: @escaping @Sendable () -> Bool = { true },
+        ifCurrent: @escaping @MainActor () -> Bool = { true }
+    ) -> Bool {
+        guard !isPanelHidden, displayMode == .full, !isMaskedForRecording, !isAuthenticating,
+              !sessionIsLocked, sessionPermission(), ifCurrent(),
+              let choice = libraryFilter(for: id) else { return false }
+        if isLocked {
+            guard settings.requireTouchIDOnOpen, unlockDestination?.mode == .full,
+                  unlockDestination?.libraryFilter == nil else { return false }
+            unlockDestination?.libraryFilter = LibraryFilterRequest(
+                id: id, sessionPermission: sessionPermission, isCurrent: ifCurrent)
+            return true
+        }
+
+        deliveryID = UUID()
+        conceal()
+        peekedID = nil
+        clearDetail()
+        displayedPage = nil
+        rows = []
+        // Publish the new query as one change. The debounced search may still hold the old text.
+        applyingLibraryFilter = true
+        if !searchText.isEmpty { searchText = "" }
+        activeFilter = choice
+        applyingLibraryFilter = false
+        refilter()
+        return true
+    }
+
     private func refreshFilterSelection() {
         guard !isMaskedForRecording else { return }
         let visible = Set(chosenFilters.map(\.activityID))
@@ -1543,7 +1931,7 @@ public final class HistoryPanelViewModel: ObservableObject {
             do {
                 let activity = self.activityContext(for: key.filter)
                 let page = try await self.query.panelPage(
-                    offset: offset, filter: activity == nil ? key.filter.primaryType : nil,
+                    limit: self.pageLimit, offset: offset, filter: activity == nil ? key.filter.primaryType : nil,
                     proxiesOnly: activity == nil && key.filter == .proxies, needle: key.needle, contentIDs: ids,
                     order: .display, includePreviews: !self.isMaskedForRecording, now: self.now(), activity: activity
                 )
@@ -1606,8 +1994,17 @@ public final class HistoryPanelViewModel: ObservableObject {
         let ids = Set(existing.map(\.id))
         let working = existing + visible.filter { !ids.contains($0.id) }
         rows = working
+        let preview = transformMenuAfterLoad
+        transformMenuAfterLoad = nil
+        settleSavedEdit()
         reconcileSelection()
+        if let pendingConfirmation, !isCurrent(pendingConfirmation) { self.pendingConfirmation = nil }
         reloadClearedOpenDetail()
+        if let preview { requestTransformMenu(using: preview) }
+        if let answer = waitingAnswer {
+            waitingAnswer = nil
+            confirm(answer)
+        }
     }
 
     private func reconcileSelection() {

@@ -156,6 +156,25 @@ final class CN85MediaCaptureTests: ClipStoreTestCase {
         XCTAssertEqual(rows.map(\.primaryType), [.music])
     }
 
+    func testEachFolderSwitchAndClipboardChoiceGatesWatchedVideoAloneForVideo() async throws {
+        for imageOn in [false, true] {
+            for videoOn in [false, true] {
+                var settings = AppSettings.default
+                settings.captureVideo = !videoOn
+                settings.screenshotAutoCaptureEnabled = imageOn
+                settings.watchFolderVideos = videoOn
+                let capture = coordinator(settings)
+                let epoch = try XCTUnwrap(capture.activeEpoch)
+                let movie = await capture.watchedMediaAdmission(source: nil, size: 12, isVideo: true, epoch: epoch)
+                switch movie {
+                case .reference: XCTAssertTrue(videoOn, "A watched video was admitted with its switch off")
+                case .skip: XCTAssertFalse(videoOn, "The image switch must not block watched video")
+                default: XCTFail("Unexpected admission")
+                }
+            }
+        }
+    }
+
     func testMasterOffCannotBeBypassedByFileURLsOrWatchedFolderAdmission() async throws {
         let json = #"{"captureMediaEnabled":false,"screenshotAutoCaptureEnabled":true,"watchFolderVideos":true}"#
         let settings = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))

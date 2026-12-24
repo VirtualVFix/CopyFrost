@@ -57,6 +57,61 @@ final class UpdateTourTests: XCTestCase {
         XCTAssertEqual(session.draft.current.textFormat, .markdown)
     }
 
+    func testChevronsStopAtTheFirstAndLastSlide() {
+        let tour = WhatsNewTour(catalog: GuideFixture.catalog, snapshot: { GuideFixture.snapshot },
+                                onApply: { _ in XCTFail("Paging must not apply"); return false }, onSetup: {})
+        let session = TourSession(tour: tour, dismiss: {})
+        XCTAssertEqual(session.pager, [.back] + TourSlide.allCases.map(TourAction.go) + [.next])
+        XCTAssertFalse(session.isEnabled(.back))
+        XCTAssertTrue(session.isEnabled(.next))
+        XCTAssertEqual(session.footer, [.setup, .next], "The footer has no Back button")
+        session.perform(.back)
+        XCTAssertEqual(session.draft.slide, .activities)
+        session.perform(.go(.appearance))
+        XCTAssertTrue(session.isEnabled(.back))
+        XCTAssertFalse(session.isEnabled(.next))
+        XCTAssertEqual(session.footer, [.setup, .done])
+        session.perform(.next)
+        XCTAssertEqual(session.draft.slide, .appearance)
+    }
+
+    func testSlideLinksOpenTheirPlaceAndChangeNothing() {
+        var opened: [String] = []
+        let tour = WhatsNewTour(catalog: GuideFixture.catalog, snapshot: { GuideFixture.snapshot },
+                                onApply: { _ in XCTFail("A link must not apply"); return false }, onSetup: {},
+                                onEditFilter: { opened.append("filters") }, onEditPins: { opened.append("pins") },
+                                onOpenHistory: { opened.append("history") })
+        let session = TourSession(tour: tour, dismiss: { XCTFail("A link must not dismiss the tour") })
+        var links: [TourAction?] = []
+        for slide in TourSlide.allCases {
+            session.perform(.go(slide))
+            links.append(session.link)
+            if let link = session.link { session.perform(link) }
+        }
+        XCTAssertEqual(links, [nil, .editFilter, .editPins, nil, .openHistory, nil])
+        XCTAssertEqual(opened, ["filters", "pins", "history"])
+
+        let bare = TourSession(tour: WhatsNewTour(catalog: GuideFixture.catalog, snapshot: { GuideFixture.snapshot },
+                                                  onApply: { _ in false }, onSetup: {}), dismiss: {})
+        bare.perform(.go(.transforms))
+        XCTAssertNil(bare.link, "A link without a target is not shown")
+    }
+
+    func testSlideTextsNameTheKeysFromSettings() {
+        var settings = AppSettings.default
+        XCTAssertEqual(TourSlide.save.title, "Save any record to a file")
+        XCTAssertEqual(TourSlide.save.detail(settings), "Choose Save to File from an item’s More menu or press ⇧⌘S. "
+                       + "Verified proxies save a complete copy of the original.")
+        XCTAssertEqual(TourSlide.layout.detail(settings),
+                       "Keep a preview beside the list, expand one item with Space, or use compact cards in Quick strip.")
+        settings.shortcuts.bindings[.peek] = LocalShortcut(key: "y", modifiers: .option)
+        XCTAssertTrue(TourSlide.layout.detail(settings).contains("expand one item with ⌥Y,"))
+        XCTAssertEqual(TourSlide.activities.detail(settings),
+                       "Choose an activity. Combining several updates your two Custom lists when you apply.")
+        XCTAssertEqual(TourSlide.appearance.detail(settings), "Match CopyFrost to macOS or keep it in Light or Dark. "
+                       + "The Ice Fold icon follows the app unless you choose a separate look in View.")
+    }
+
     func testCombinedActivitiesPreserveOrderAndDeduplicateBothCustomLists() async {
         var saved = GuideFixture.snapshot
         var received: TourChange?

@@ -277,7 +277,7 @@ public final class LogStore: Sendable {
         case .disableFolderWatching:
             return "Turned off folder watching"
         case .disableCapture:
-            return "Stopped clipboard images and videos"
+            return "Stopped saving copied images"
         case .raiseLimit:
             return "Opened settings to raise the image cap"
         case .suppressAdvisory:

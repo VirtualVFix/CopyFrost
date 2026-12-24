@@ -12,31 +12,33 @@ import SwiftUI
 /// collects credentials and renders no history content.
 struct LockView: View {
     @ObservedObject var viewModel: HistoryPanelViewModel
+    @Environment(\.paperNestPalette) private var palette
 
     static func status(sessionLocked: Bool) -> String {
         let prompt = "Use Touch ID or your Mac password to unlock history."
-        return sessionLocked ? prompt + "\nCapture is suspended." : prompt
+        return sessionLocked ? prompt + "\nNothing is saved while locked." : prompt
     }
 
     var body: some View {
         VStack(spacing: 14) {
             Spacer()
             Image(systemName: "lock")
-                .font(.system(size: 42, weight: .medium))
-                .foregroundStyle(.secondary)
+                .font(.system(size: 25))
+                .foregroundStyle(palette.dim)
+                .frame(width: 32, height: 32)
             Text(viewModel.sessionIsLocked ? "CopyFrost is locked" : "Unlock history")
-                .font(.system(size: 23, weight: .semibold))
+                .font(.system(size: 21, weight: .semibold))
             Text(verbatim: Self.status(sessionLocked: viewModel.sessionIsLocked))
                 .multilineTextAlignment(.center)
-                .font(.system(size: 16)).lineSpacing(5)
+                .font(.system(size: 12)).lineSpacing(3)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 22)
                 .accessibilityIdentifier("history.lock.status")
             Button { viewModel.requestUnlock() } label: {
                 Label("Unlock…", systemImage: "touchid")
-                    .font(.system(size: 15, weight: .medium)).padding(.horizontal, 5)
+                    .font(.system(size: 12, weight: .medium)).padding(.horizontal, 5)
             }
-                .buttonStyle(ReviewButtonStyle(primary: true, rowHeight: 36))
+                .buttonStyle(ReviewButtonStyle(primary: true))
                 .padding(.top, 6)
                 .accessibilityIdentifier("history.unlock")
                 .keyboardShortcut(.defaultAction)

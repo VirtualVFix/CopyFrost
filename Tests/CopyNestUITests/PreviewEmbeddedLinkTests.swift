@@ -46,7 +46,8 @@ final class PreviewEmbeddedLinkTests: XCTestCase {
             let style: Text.LineStyle? = run.underlineStyle
             return style != nil
         }.map { String(content.characters[$0.range]) }.joined()
-        XCTAssertEqual(underlined, first + second + first)
+        // The search mark has its own underline, so "See " is underlined too.
+        XCTAssertEqual(underlined, "See " + first + second + first)
         for index in [1, 0, 2, -1, 3] { links.activate(index) }
         XCTAssertEqual(requests, [second, first, first])
     }

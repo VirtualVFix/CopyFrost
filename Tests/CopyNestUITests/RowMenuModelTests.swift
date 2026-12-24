@@ -71,13 +71,12 @@ final class RowMenuModelTests: XCTestCase {
         let sections = RowMenuModel.sections(for: makeRow(), isLocked: false)
 
         XCTAssertEqual(ids(sections),
-                       ["paste", "paste-plain", "copy", "edit", "pin", "ttl", "move-to-secure", "never-capture", "details", "delete"])
+                       ["paste", "paste-plain", "copy", "pin", "edit", "ttl", "move-to-secure", "never-capture", "details", "delete"])
         // The grouped sections (separators render between them). ui-17 adds Move to Secure to the
         // pin/ttl state section for a non-secret row.
         XCTAssertEqual(sections.map { $0.map(\.id) }, [
             ["paste", "paste-plain", "copy"],
-            ["edit"],
-            ["pin", "ttl", "move-to-secure"],
+            ["pin", "edit", "ttl", "move-to-secure"],
             ["never-capture", "details"],
             ["delete"]
         ])
@@ -90,9 +89,9 @@ final class RowMenuModelTests: XCTestCase {
         let sections = RowMenuModel.sections(for: makeRow(primaryType: .link), isLocked: false)
 
         XCTAssertEqual(ids(sections),
-                       ["paste", "paste-plain", "copy", "edit", "pin", "ttl", "move-to-secure", "open-url", "never-capture", "details", "delete"])
+                       ["paste", "paste-plain", "copy", "pin", "edit", "ttl", "move-to-secure", "open-url", "never-capture", "details", "delete"])
         let openURL = entry(sections, id: "open-url")
-        XCTAssertEqual(openURL?.title, "Open URL")
+        XCTAssertEqual(openURL?.title, "Open link\u{2026}")
         XCTAssertEqual(openURL?.action, .openURL)
     }
 
@@ -145,8 +144,7 @@ final class RowMenuModelTests: XCTestCase {
         // Move to Secure in the pin/ttl section (ui-17).
         XCTAssertEqual(sections.map { $0.map(\.id) }, [
             ["paste", "paste-plain", "copy"],
-            ["edit"],
-            ["pin", "ttl", "move-to-secure"],
+            ["pin", "edit", "ttl", "move-to-secure"],
             ["details"],
             ["delete"]
         ])
@@ -186,8 +184,14 @@ final class RowMenuModelTests: XCTestCase {
 
         let submenu = ttl?.submenu ?? []
         XCTAssertEqual(submenu.map(\.id),
-                       ["ttl-oneHour", "ttl-oneDay", "ttl-sevenDays", "ttl-thirtyDays", "ttl-custom", "ttl-forever"])
-        XCTAssertEqual(submenu.map(\.title), ["1 hour", "1 day", "7 days", "30 days", "Custom…", "Never"])
+                       ["ttl-oneHour", "ttl-oneDay", "ttl-sevenDays", "ttl-thirtyDays", "ttl-forever", "ttl-custom"])
+        XCTAssertEqual(submenu.map(\.title), ["1 hour", "1 day", "7 days", "30 days", "Never", "Custom…"])
+        XCTAssertEqual(submenu.filter(\.separatorBefore).map(\.id), ["ttl-custom"])
+        // Only a pinned row explains that the pin wins, and the line does nothing.
+        let pinned = entry(RowMenuModel.sections(for: makeRow(pinned: true), isLocked: false), id: "ttl")?.submenu
+        XCTAssertEqual(pinned?.last?.title, "A pin keeps the record past its deadline.")
+        XCTAssertEqual(pinned?.last?.isNote, true)
+        XCTAssertNil(pinned?.last?.action)
         XCTAssertNil(submenu.first { $0.id == "ttl-custom" }?.action)
 
         // Intervals counted from now: 3600 / 86 400 / 604 800 / 2 592 000 / nil.
@@ -243,7 +247,7 @@ final class RowMenuModelTests: XCTestCase {
         XCTAssertNotNil(parent, "a non-secret row with transforms gains the submenu parent")
         XCTAssertEqual(parent?.title, "Paste with transform")
         XCTAssertNil(parent?.action, "the submenu parent carries no direct action")
-        XCTAssertEqual(parent?.keyHint, .optionCommandReturn, "the parent advertises the ⌥⌘↩ last-transform hint")
+        XCTAssertNil(parent?.keyHint, "the Repeat transform entry carries the hint, not the submenu")
 
         XCTAssertEqual(parent?.submenu.map(\.title), ["Trim & collapse whitespace", "JSON pretty-print"],
                        "the children list the handed-in transforms")
@@ -295,18 +299,69 @@ final class RowMenuModelTests: XCTestCase {
         }
     }
 
-    // 12. Key hints appear ONLY on the two entries whose keys really work in the panel
-    // today (↩ on Paste, ⌥↩ on Paste as plain text); every other entry has none, per
-    // the ui-02 no-dead-hints rule.
-    func testKeyHintsOnlyOnPasteEntries() {
-        let sections = RowMenuModel.sections(for: makeRow(primaryType: .link), isLocked: false)
+    // 12. Every advertised key has a working binding in the panel or the File menu.
+    func testKeyHintsFollowTheWorkingBindings() {
+        let sections = RowMenuModel.sections(for: makeRow(primaryType: .link, revision: UUID()), isLocked: false)
 
         XCTAssertEqual(entry(sections, id: "paste")?.keyHint, .returnKey)
         XCTAssertEqual(entry(sections, id: "paste-plain")?.keyHint, .optionReturn)
-
-        for other in ["copy", "pin", "ttl", "open-url", "never-capture", "details", "delete"] {
+        XCTAssertEqual(entry(sections, id: "save-to-file")?.keyHint, .save)
+        XCTAssertEqual(entry(sections, id: "pin")?.keyHint, .pin)
+        XCTAssertEqual(entry(sections, id: "delete")?.keyHint, .delete)
+        for other in ["copy", "edit", "ttl", "open-url", "never-capture", "details"] {
+            XCTAssertNotNil(entry(sections, id: other))
             XCTAssertNil(entry(sections, id: other)?.keyHint, "\(other) advertises no key hint")
         }
+    }
+
+    func testRowMenuUsesTheDesignWording() {
+        let sections = RowMenuModel.sections(for: makeRow(primaryType: .link, revision: UUID()), isLocked: false)
+        XCTAssertEqual(["paste-plain", "edit", "ttl", "move-to-secure", "open-url"].map { entry(sections, id: $0)?.title },
+                       ["Paste as text", "Edit item\u{2026}", "Set expiration", "Move to Secrets\u{2026}",
+                        "Open link\u{2026}"])
+        let manual = RowMenuModel.sections(for: makeRow(), isLocked: false, autoPasteEnabled: false)
+        XCTAssertEqual(entry(manual, id: "paste-plain")?.title, "Copy as text")
+    }
+
+    @MainActor func testRevealEntryFollowsTheCoverState() {
+        let secret = makeRow(primaryType: .credential, revision: UUID())
+        let plain = makeRow(revision: UUID())
+        for masked in [false, true] {
+            let covered = entry(RowMenuModel.sections(for: secret, isLocked: false, isMasked: masked), id: "reveal")
+            XCTAssertEqual(covered?.title, "Reveal\u{2026}")
+            XCTAssertEqual(covered?.action, .reveal)
+            XCTAssertEqual(covered?.keyHint, .reveal)
+        }
+        XCTAssertEqual(entry(RowMenuModel.sections(for: secret, isLocked: false, revealed: true), id: "reveal")?.title,
+                       "Hide again")
+        XCTAssertNil(entry(RowMenuModel.sections(for: plain, isLocked: false), id: "reveal"))
+        XCTAssertNotNil(entry(RowMenuModel.sections(for: plain, isLocked: false, isMasked: true), id: "reveal"))
+        XCTAssertEqual(entry(RowMenuModel.sections(for: plain, isLocked: false, revealed: true), id: "reveal")?.title,
+                       "Hide again")
+        XCTAssertNil(entry(RowMenuModel.sections(for: makeRow(primaryType: .credential, hasPlainText: false),
+                                                 isLocked: false), id: "reveal"))
+        let recording = RecordingRowMenu.sections(for: plain, locked: false, revealed: true).flatMap { $0 }
+        XCTAssertEqual(recording.first { $0.action == .reveal }?.title, "Hide again")
+    }
+
+    func testRepeatTransformAppearsOnlyForAnOfferedLastTransform() {
+        let trim = Transform.builtin(.trimWhitespace)
+        let row = makeRow(revision: UUID())
+        let sections = RowMenuModel.sections(for: row, isLocked: false, transforms: [trim], repeatTransform: trim.id)
+        let again = entry(sections, id: "repeat-transform")
+        XCTAssertEqual(again?.title, "Repeat transform")
+        XCTAssertEqual(again?.action, .pasteWithTransform(trim.id))
+        XCTAssertEqual(again?.keyHint, .optionCommandReturn)
+        XCTAssertNil(entry(sections, id: "transform")?.keyHint)
+
+        let absent = [
+            RowMenuModel.sections(for: row, isLocked: false, transforms: [trim]),
+            RowMenuModel.sections(for: row, isLocked: false, transforms: [.builtin(.jsonPretty)], repeatTransform: trim.id),
+            RowMenuModel.sections(for: row, isLocked: false, transforms: [trim], isMasked: true, repeatTransform: trim.id),
+            RowMenuModel.sections(for: makeRow(primaryType: .credential, revision: UUID()), isLocked: false,
+                                  transforms: [trim], repeatTransform: trim.id)
+        ]
+        for sections in absent { XCTAssertNil(entry(sections, id: "repeat-transform")) }
     }
 
     // MARK: - ui-17: the "Move to Secure" entry (the feature-14 reclassify surface)
@@ -317,11 +372,11 @@ final class RowMenuModelTests: XCTestCase {
     }
 
     // ui-17.1. A non-secret row offers a "Move to Secure" entry routing to .moveToSecure,
-    // glyphed lock.shield (matching the inline shield).
+    // glyphed checkmark.shield (matching the inline shield).
     func testNonSecretRowOffersMoveToSecure() {
         let move = entry(RowMenuModel.sections(for: makeRow(), isLocked: false), id: "move-to-secure")
-        XCTAssertEqual(move?.title, "Move to Secure")
-        XCTAssertEqual(move?.systemImage, "lock.shield")
+        XCTAssertEqual(move?.title, "Move to Secrets\u{2026}")
+        XCTAssertEqual(move?.systemImage, "checkmark.shield")
         XCTAssertEqual(move?.action, .moveToSecure)
     }
 
@@ -343,10 +398,10 @@ final class RowMenuModelTests: XCTestCase {
     // a protected row can request correction through its own flow.
     func testMoveToSecureSitsInStateSectionAfterTTL() {
         XCTAssertEqual(stateSectionIDs(RowMenuModel.sections(for: makeRow(), isLocked: false)),
-                       ["pin", "ttl", "move-to-secure"],
-                       "Move to Secure follows Set TTL in the item-state section")
+                       ["pin", "edit", "ttl", "move-to-secure"],
+                       "Edit follows Pin, and Move to Secure follows Set TTL in the item-state section")
         XCTAssertEqual(stateSectionIDs(RowMenuModel.sections(for: makeRow(primaryType: .credential, revision: UUID()), isLocked: false)),
-                       ["pin", "ttl", "move-out"],
+                       ["pin", "ttl", "move-out", "reveal"],
                        "a current protected row can request a destination and authentication")
         XCTAssertNil(entry(RowMenuModel.sections(for: makeRow(primaryType: .credential), isLocked: false), id: "move-out"))
     }

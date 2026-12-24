@@ -24,6 +24,15 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertEqual(store.load(), .default)
     }
 
+    func testADamagedSavedObjectStillCountsAsSavedSettings() {
+        let (store, defaults, key) = makeStore()
+        XCTAssertFalse(store.hasSavedSettings)
+        for saved: Any in [Data("not json".utf8), "wrong type"] {
+            defaults.set(saved, forKey: key)
+            XCTAssertTrue(store.hasSavedSettings)
+        }
+    }
+
     func testSaveThenLoadRoundTrips() {
         let (store, _, _) = makeStore()
         var settings = AppSettings.default
@@ -32,6 +41,8 @@ final class SettingsStoreTests: XCTestCase {
         settings.autoPasteEnabled = false
         settings.deniedBundleIDs = ["com.example.app"]
         settings.watchedFolders = [WatchedFolder(displayName: "Shots", bookmarkData: Data([1, 2, 3, 4]))]
+        settings.watchedVideoFolders = [WatchedFolder(displayName: "Clips", bookmarkData: Data([5, 6]))]
+        settings.watchFolderVideos = true
 
         store.save(settings)
 
@@ -183,6 +194,8 @@ final class SettingsStoreTests: XCTestCase {
         let d = AppSettings.default
         XCTAssertFalse(d.screenshotAutoCaptureEnabled, "folder-watch is opt-in; a fresh install watches nothing")
         XCTAssertTrue(d.watchedFolders.isEmpty, "no seeded folder, so launch probes nothing")
+        XCTAssertFalse(d.watchFolderVideos, "video folder-watch is opt-in too")
+        XCTAssertTrue(d.watchedVideoFolders.isEmpty)
         XCTAssertTrue(d.captureAnimationEnabled)
         XCTAssertTrue(d.captureClipboardImages, "clipboard image capture stays opt-out (no permission needed)")
     }
@@ -196,6 +209,8 @@ final class SettingsStoreTests: XCTestCase {
         let loaded = store.load()
         XCTAssertFalse(loaded.screenshotAutoCaptureEnabled, "upgrade must not silently enable folder-watch")
         XCTAssertTrue(loaded.watchedFolders.isEmpty)
+        XCTAssertFalse(loaded.watchFolderVideos, "upgrade must not silently enable video folder-watch")
+        XCTAssertTrue(loaded.watchedVideoFolders.isEmpty)
         XCTAssertTrue(loaded.captureAnimationEnabled, "a pre-feature blob defaults the animation on")
     }
 

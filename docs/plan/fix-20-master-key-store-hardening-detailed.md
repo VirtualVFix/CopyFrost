@@ -494,7 +494,7 @@ with UUID-suffixed services and guarded teardown (H, test 32).
    manual checklist with the DP cells (fresh install in DP; seeded legacy
    migrates with history intact; `make run` after migration fails loud on
    the tombstone); record the two ledger notes from Current state in
-   PROGRESS.md; run `graphify update .`.
+   PROGRESS.md.
 
 Each step is a separately reviewable commit; steps 3-7 follow the
 copynest-tdd red-green loop with their H tests written first.

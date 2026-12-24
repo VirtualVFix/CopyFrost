@@ -15,6 +15,7 @@ struct ViewRowButtonControls: View {
             HStack(spacing: 4) {
                 ForEach(RowButton.allCases, id: \.self) { button in
                     let enabled = settings.historyRowButtons[button]
+                    let title = button.title(in: settings)
                     Toggle(isOn: choice(button, in: $settings.historyRowButtons)) {
                         Group {
                             if button == .pin { RecordPinGlyph(filled: false) }
@@ -22,15 +23,13 @@ struct ViewRowButtonControls: View {
                         }
                         .font(.system(size: 13))
                         .frame(maxWidth: .infinity, minHeight: 26)
-                        .foregroundStyle(enabled ? Color.accentColor : Color.secondary)
-                        .background((enabled ? Color.accentColor : Color.secondary).opacity(0.13),
-                                    in: RoundedRectangle(cornerRadius: 6))
+                        .modifier(RowToolTint(on: enabled))
                         .contentShape(Rectangle())
                     }
                     .toggleStyle(.button)
                     .buttonStyle(.plain)
-                    .help(button.title)
-                    .accessibilityLabel(button.title)
+                    .help(title)
+                    .accessibilityLabel(title)
                     .accessibilityIdentifier("view.row-buttons.history.\(button.rawValue)")
                 }
             }
@@ -39,11 +38,11 @@ struct ViewRowButtonControls: View {
 
     var body: some View {
         SettingsGroup(String(localized: "Row buttons"), note: note, compact: true) {
-            Grid(horizontalSpacing: 8, verticalSpacing: 0) {
+            Grid(horizontalSpacing: 6, verticalSpacing: 0) {
                 GridRow {
                     Text("Action").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("History").frame(width: 50)
-                    Text("Menu").frame(width: 50)
+                    Text("History").frame(width: 68)
+                    Text("Menu").frame(width: 68)
                 }
                 .font(.system(size: 11, weight: .semibold))
                 .foregroundStyle(.secondary)
@@ -51,25 +50,37 @@ struct ViewRowButtonControls: View {
                 ForEach(RowButton.allCases, id: \.self) { button in
                     Divider().gridCellUnsizedAxes(.horizontal)
                     GridRow {
-                        Text(button.title).frame(maxWidth: .infinity, alignment: .leading)
+                        HStack(spacing: 8) {
+                            Image(systemName: button.symbol)
+                                .font(.system(size: 13))
+                                .frame(width: 14)
+                                .foregroundStyle(.secondary)
+                                .accessibilityHidden(true)
+                            Text(button.title(in: settings)).fixedSize(horizontal: false, vertical: true)
+                        }
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         checkbox(button, menu: false, choices: $settings.historyRowButtons)
                         checkbox(button, menu: true, choices: $settings.menuRowButtons)
                     }
-                    .frame(height: 26)
+                    .frame(minHeight: 22)
                 }
             }
-            HStack {
-                Spacer()
-                Button("Restore defaults") { settings.restoreRowButtons() }
-                    .buttonStyle(ReviewButtonStyle(compact: true))
-                    .accessibilityLabel("Restore row button defaults")
-                    .accessibilityIdentifier("view.row-buttons.restore")
-            }
+        }
+        // In the heading line, which leaves the window room for the note below the table.
+        .overlay(alignment: .topTrailing) {
+            Button("Restore defaults") { settings.restoreRowButtons() }
+                .buttonStyle(.link)
+                .font(.system(size: 12))
+                .frame(height: 16)
+                .accessibilityLabel("Restore row button defaults")
+                .accessibilityIdentifier("view.row-buttons.restore")
         }
     }
 
     private var note: String {
-        String(localized: "Choose buttons for eligible rows in each list. Turn on Inline actions for the full set in History. Paste on click hides Paste. Control-click a row for other actions.")
+        settings.autoPasteEnabled
+            ? String(localized: "Paste on click hides the Paste button. Arrow keys select without pasting. Masked items allow safe actions only. Control-click a row for other actions.")
+            : String(localized: "Copy on click hides the Copy button. Arrow keys select without copying. Masked items allow safe actions only. Control-click a row for other actions.")
     }
 
     private func choice(_ button: RowButton, in choices: Binding<RowButtonPreferences>) -> Binding<Bool> {
@@ -77,13 +88,24 @@ struct ViewRowButtonControls: View {
     }
 
     private func checkbox(_ button: RowButton, menu: Bool, choices: Binding<RowButtonPreferences>) -> some View {
-        let label = menu ? String(localized: "\(button.title) in Menu") : String(localized: "\(button.title) in History")
+        let title = button.title(in: settings)
+        let label = menu ? String(localized: "\(title) in Menu") : String(localized: "\(title) in History")
         return Toggle(label, isOn: choice(button, in: choices))
             .toggleStyle(.checkbox)
-            .controlSize(.small)
             .labelsHidden()
             .accessibilityLabel(label)
             .accessibilityIdentifier("view.row-buttons.\(menu ? "menu" : "history").\(button.rawValue)")
+    }
+}
+
+/// Reads the palette where the glyph is drawn: `historyTools` is built outside a view body.
+private struct RowToolTint: ViewModifier {
+    let on: Bool
+    @Environment(\.paperNestPalette) private var palette
+
+    func body(content: Content) -> some View {
+        let ink = on ? palette.link : Color.secondary
+        content.foregroundStyle(ink).background(ink.opacity(0.13), in: RoundedRectangle(cornerRadius: 6))
     }
 }
 
@@ -92,7 +114,7 @@ private extension RowButton {
         switch self {
         case .transform: "wand.and.stars"
         case .edit: "pencil"
-        case .moveToSecrets: "lock.shield"
+        case .moveToSecrets: "checkmark.shield"
         case .reveal: "eye"
         case .paste: "return"
         case .pin: "pin"
@@ -102,13 +124,13 @@ private extension RowButton {
         }
     }
 
-    var title: String {
+    func title(in settings: AppSettings) -> String {
         switch self {
         case .transform: String(localized: "Transform")
         case .edit: String(localized: "Edit")
         case .moveToSecrets: String(localized: "Move to Secrets")
         case .reveal: String(localized: "Reveal")
-        case .paste: String(localized: "Paste")
+        case .paste: settings.autoPasteEnabled ? String(localized: "Paste") : String(localized: "Copy")
         case .pin: String(localized: "Pin")
         case .delete: String(localized: "Delete")
         case .location: String(localized: "Go to Folder / Locate original")

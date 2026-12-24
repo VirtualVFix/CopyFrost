@@ -87,16 +87,19 @@ final class RowAppearanceTests: XCTestCase {
         }
     }
 
-    // #9: the specific colors didn't silently change.
+    // #9: the design's tile colors. The type bar reads the same table.
     func testKnownTypeColorsMatchSpec() {
-        XCTAssertEqual(PrimaryType.credential.indicatorColor, .red)
-        XCTAssertEqual(PrimaryType.link.indicatorColor, .blue)
-        XCTAssertEqual(PrimaryType.code.indicatorColor, .purple)
-        XCTAssertEqual(PrimaryType.image.indicatorColor, .pink)
-        XCTAssertEqual(PrimaryType.color.indicatorColor, .indigo)
-        XCTAssertEqual(PrimaryType.text.indicatorColor, .secondary)
-        XCTAssertEqual(PrimaryType.file.indicatorColor, .secondary)
-        XCTAssertEqual(PrimaryType.other.indicatorColor, .secondary)
+        let design: [PrimaryType: Int] = [
+            .text: 0x858993, .link: 0x178aff, .image: 0xf7457a, .code: 0xa541ef, .data: 0x049580,
+            .credential: 0xf64a3f, .personalInfo: 0x0ba2ae, .file: 0x79889c, .color: 0x7350ec,
+            .video: 0x525eda, .music: 0xe44a80, .other: 0x858993
+        ]
+        XCTAssertEqual(design.count, PrimaryType.allCases.count)
+        for (type, value) in design {
+            XCTAssertEqual(type.indicatorColor,
+                           Color(.sRGB, red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
+                                 blue: Double(value & 255) / 255), type.rawValue)
+        }
     }
 
     // #10: the chip symbol map is complete after the move out of the view.
@@ -104,7 +107,8 @@ final class RowAppearanceTests: XCTestCase {
         for type in PrimaryType.allCases {
             XCTAssertFalse(type.iconName.isEmpty)
         }
-        XCTAssertEqual(PrimaryType.credential.iconName, "lock.fill")
+        XCTAssertEqual(PrimaryType.credential.iconName, "lock")
+        XCTAssertEqual(PrimaryType.personalInfo.iconName, "person")
     }
 
     // #11: forDensity is total over the enum (regression guard if a 4th density is added).

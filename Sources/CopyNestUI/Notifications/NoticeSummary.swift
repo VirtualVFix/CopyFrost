@@ -11,54 +11,108 @@ struct RecordingWarning: View {
     let masked: Bool
     var compact = false
     var onSettings: (() -> Void)? = nil
+    var onMaskingOff: (() -> Void)? = nil
+    /// The Quick strip has margins of its own.
+    var strip = false
+    @Environment(\.colorScheme) private var scheme
+    @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
-        if detected || masked {
-            HStack(spacing: 9) {
-                Image(systemName: detected ? "record.circle" : "eye.slash")
-                    .foregroundStyle(detected ? Color.red : Color.accentColor)
-                    .accessibilityHidden(true)
-                if compact {
-                    VStack(alignment: .leading, spacing: 2) { title; detail }
-                } else {
-                    ViewThatFits(in: .horizontal) {
-                        HStack(spacing: 10) { title; detail }.fixedSize()
-                        VStack(alignment: .leading, spacing: 2) { title; detail }
-                    }
-                }
-                Spacer(minLength: 0)
-                if let onSettings {
-                    Button(action: onSettings) { Image(systemName: "gearshape") }
-                        .buttonStyle(ReviewIconStyle(size: 23))
-                        .help("Screen recording settings")
-                        .accessibilityLabel("Screen recording settings")
-                        .accessibilityIdentifier("recording.settings")
-                }
+        // The menu's switch and status line already say that records are masked.
+        if compact {
+            if detected { status }
+        } else if detected || masked {
+            VStack(spacing: 8) {
+                if detected { status }
+                if masked { maskedBanner }
             }
-            .padding(.horizontal, 12)
-            .padding(.vertical, 7)
-            .frame(minHeight: 39)
-            .background((detected ? Color.orange : Color.accentColor).opacity(0.10),
-                        in: RoundedRectangle(cornerRadius: compact ? 7 : 0))
+            .padding(.horizontal, strip ? 0 : 12)
+            .padding(.top, strip ? 0 : 8)
         }
     }
 
-    private var title: some View {
-        Text(detected ? "Screen recording detected" : "Records are masked")
-            .font(.system(size: 12, weight: .semibold))
-            .foregroundStyle(detected ? Color.orange : Color.accentColor)
-            .accessibilityIdentifier(detected ? "recording.warning" : "recording.masked")
+    private var status: some View {
+        HStack(spacing: 9) {
+            HStack(alignment: .top, spacing: 9) {
+                NoticeIcon(tone: .caution)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Screen recording detected")
+                        .font(.system(size: 12, weight: .semibold))
+                        .foregroundStyle(compact ? NoticeTone.warning(scheme) : Color.primary)
+                        .accessibilityIdentifier("recording.warning")
+                    detail
+                }
+            }
+            Spacer(minLength: 0)
+            if let onSettings { settings(onSettings) }
+        }
+        .padding(9)
+        .frame(minHeight: compact ? nil : HistoryNoticeLayout.height)
+        .modifier(NoticeCallout(tone: .caution))
+    }
+
+    /// The menu has room for an icon only. The panel names where the link leads.
+    @ViewBuilder private func settings(_ action: @escaping () -> Void) -> some View {
+        Group {
+            if compact {
+                Button(action: action) { Image(systemName: "gearshape") }
+                    .buttonStyle(ReviewIconStyle(size: 23))
+            } else {
+                Button("Privacy", action: action)
+                    .buttonStyle(.plain)
+                    .font(.system(size: 12, weight: .medium))
+                    .foregroundStyle(palette.link)
+                    .fixedSize()
+            }
+        }
+        .help("Screen recording settings")
+        .accessibilityLabel("Screen recording settings")
+        .accessibilityIdentifier("recording.settings")
+    }
+
+    private var maskedBanner: some View {
+        HStack(spacing: 9) {
+            HStack(alignment: .top, spacing: 9) {
+                NoticeIcon(tone: .info, symbol: "eye.slash")
+                VStack(alignment: .leading, spacing: 3) {
+                    Text("Records masked")
+                        .font(.system(size: 12, weight: .semibold))
+                        .accessibilityIdentifier("recording.masked")
+                    Text("Reveal one record to inspect it. Export stays off until masking is off.")
+                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            Spacer(minLength: 0)
+            if let onMaskingOff {
+                Button("Masking off", action: onMaskingOff)
+                    .buttonStyle(ReviewButtonStyle(compact: true))
+                    .fixedSize()
+                    .accessibilityIdentifier("recording.maskingOff")
+            }
+        }
+        .padding(9)
+        .frame(minHeight: HistoryNoticeLayout.height)
+        .modifier(NoticeCallout(tone: .info))
     }
 
     @ViewBuilder private var detail: some View {
-        if detected && masked {
-            Text("Records are masked. Reveal one at a time.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+        if compact && masked {
+            Text("Reveal one item at a time.")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
                 .accessibilityIdentifier("recording.masked")
         } else {
-            Text(masked ? "A camera can see what you reveal." : "Check the recorder’s preview.")
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+            Text("Check your recorder’s preview.")
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
+    }
+}
+
+extension HistoryPanelViewModel {
+    /// The panel only asks. The app owns the recording policy and applies it.
+    func turnOffMasking() {
+        guard isMaskedForRecording, !isLocked, !isPanelHidden, !isAuthenticating else { return }
+        onTurnOffMasking?()
     }
 }
 
@@ -83,9 +137,12 @@ struct NoticeSummary: View {
     let entries: [NoticeEntry]
     let concealed: Bool
     var focusedID: String? = nil
+    /// The menu's notices are boxes. History keeps a flat band.
+    var boxed = false
     var onOpen: ((UserNotice) -> Void)? = nil
     let onAction: (NoticeAction, UserNotice) -> Void
     @State private var reviewing = false
+    @Environment(\.paperNestPalette) private var palette
 
     nonisolated static func unresolved(_ entries: [NoticeEntry]) -> [NoticeEntry] {
         var seen = Set<String>()
@@ -109,13 +166,13 @@ struct NoticeSummary: View {
         if let leading = issues.first(where: { $0.notice.severity == .permission }) ?? issues.first {
             let item = concealed ? leading.notice.concealedPresentation : leading.notice
             HStack(spacing: 9) {
-                Image(systemName: item.iconName)
-                    .foregroundStyle(item.accent)
-                    .frame(width: 26, height: 26)
-                    .background(item.accent.opacity(0.10), in: RoundedRectangle(cornerRadius: 6))
+                Image(systemName: item.bannerIconName)
+                    .foregroundStyle(item.severity == .permission ? palette.danger : item.accent)
+                    .frame(width: 24, height: 24)
+                    .background(palette.subtle, in: RoundedRectangle(cornerRadius: 7))
                     .accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: item.title).font(.system(size: 12, weight: .medium)).lineLimit(2)
+                    Text(verbatim: item.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(2)
                         .accessibilityIdentifier("notices.title")
                     Text(verbatim: Self.summary(issues)).font(.system(size: 11)).foregroundStyle(.secondary)
                         .fixedSize(horizontal: false, vertical: true)
@@ -131,14 +188,23 @@ struct NoticeSummary: View {
                         Image(systemName: "chevron.right").font(.system(size: 10))
                     }
                     .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(Color.accentColor)
+                    .foregroundStyle(palette.link)
                     .frame(minHeight: 25).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .accessibilityIdentifier("notices.review")
             }
-            .padding(.horizontal, 12).padding(.vertical, 8)
-            .background(item.accent.opacity(0.08))
+            .padding(.horizontal, boxed ? 8 : 12).padding(.vertical, 8)
+            .background {
+                if boxed {
+                    let shape = RoundedRectangle(cornerRadius: 11)
+                    let tint = item.severity == .permission
+                        ? Color(.sRGB, red: 1, green: 103/255, blue: 82/255) : item.accent
+                    shape.fill(tint.opacity(0.08)).overlay { shape.strokeBorder(palette.edge) }
+                } else {
+                    item.accent.opacity(0.08)
+                }
+            }
             .onAppear { if focusedID != nil { reviewing = true } }
             .onChange(of: focusedID) { _, id in if id != nil { reviewing = true } }
             .sheet(isPresented: $reviewing) {

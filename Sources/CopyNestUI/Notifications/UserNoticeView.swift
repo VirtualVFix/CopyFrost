@@ -26,6 +26,9 @@ extension UserNotice {
         }
     }
 
+    /// The banner draws the symbol as an outline.
+    var bannerIconName: String { iconName.replacingOccurrences(of: ".fill", with: "") }
+
     var accent: Color {
         severity == .permission ? .red : .orange
     }
@@ -71,7 +74,7 @@ public func noticeActionPastTenseLabel(for action: NoticeAction) -> String {
     case .stopWatchingFolder:    return "You stopped watching"
     case .grantFolderAccess:     return "You granted access"
     case .disableFolderWatching: return "You turned off folder watching"
-    case .disableCapture:        return "Stopped clipboard images and videos"
+    case .disableCapture:        return "Stopped saving copied images"
     case .raiseLimit:            return "You raised the limit"
     case .suppressAdvisory:      return "Muted"
     case .later:                 return "Snoozed"

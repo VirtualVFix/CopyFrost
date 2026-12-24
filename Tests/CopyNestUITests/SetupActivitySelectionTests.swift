@@ -44,7 +44,6 @@ final class SetupActivitySelectionTests: XCTestCase {
         XCTAssertEqual(snapshot.filters.custom, before.filters.custom)
         XCTAssertEqual(snapshot.transforms, before.transforms)
         XCTAssertEqual(snapshot.settings, before.settings)
-        XCTAssertEqual(snapshot.captureEnabled, before.captureEnabled)
     }
 
     func testTransformsOnlyPreservesAnIntentionallyEmptyCustomListAndActiveFilters() {
@@ -65,15 +64,18 @@ final class SetupActivitySelectionTests: XCTestCase {
         var current = GuideFixture.snapshot
         let before = current
         var writes = [SetupSnapshot]()
-        let pane = ActivitySelectionPane(mode: .activities, snapshot: Binding(
+        let view = library(.activities, snapshot: Binding(
             get: { current }, set: { value in current = value; writes.append(value) }
-        ), catalog: GuideFixture.catalog)
+        ))
         let code = try XCTUnwrap(GuideFixture.catalog.activity("code"))
         XCTAssertEqual(selection.recommendedNames(.filters, for: code), ["Code", "Links"])
         XCTAssertEqual(selection.recommendedNames(.transforms, for: code), ["Pretty", "Trim"])
-        pane.send(.use("retired-set", only: nil))
+        XCTAssertEqual(view.card(code.id, previewID: nil).value, "Not applied")
+        XCTAssertEqual(view.card(code.id, previewID: code.id).value, "Previewing, not applied")
+        XCTAssertTrue(writes.isEmpty, "Looking at a set must not apply it")
+        view.send(.use("retired-set", only: nil))
         XCTAssertTrue(writes.isEmpty)
-        pane.send(.use(code.id, only: nil))
+        view.send(.use(code.id, only: nil))
         XCTAssertEqual(writes.count, 1)
         XCTAssertEqual(current.activities, ["code"])
         XCTAssertEqual(current.filters.ids, ["code", "link"])
@@ -81,10 +83,9 @@ final class SetupActivitySelectionTests: XCTestCase {
         XCTAssertEqual(current.filters.custom, before.filters.custom)
         XCTAssertEqual(current.transforms.custom, before.transforms.custom)
         XCTAssertEqual(current.settings, before.settings)
-        XCTAssertEqual(current.captureEnabled, before.captureEnabled)
-        pane.send(.use(code.id, only: nil))
+        view.send(.use(code.id, only: nil))
         XCTAssertEqual(writes.count, 1)
-        pane.send(.use(GuideFixture.catalog.basic.id, only: nil))
+        view.send(.use(GuideFixture.catalog.basic.id, only: nil))
         XCTAssertEqual(writes.count, 2)
         XCTAssertEqual(current.activities, [])
         XCTAssertEqual(current.filters.ids, ["text"])
@@ -115,18 +116,89 @@ final class SetupActivitySelectionTests: XCTestCase {
         XCTAssertEqual(current.settings, start.settings)
     }
 
-    func testEmptyCustomIsRestorableWhileMissingCustomDoesNothing() {
+    func testEmptyCustomStaysEmptyAfterAnotherSet() {
         var current = GuideFixture.snapshot
-        current.filters.custom = nil
-        XCTAssertEqual(selection.applying(.restore(.filters), to: current), current)
         current = selection.applying(.unpin("text", in: .filters), to: current)
         XCTAssertEqual(current.filters.custom, [])
         current = selection.applying(.use("writing", only: .filters), to: current)
         XCTAssertEqual(current.filters.ids, ["text", "link"])
         current = selection.applying(.restore(.filters), to: current)
         XCTAssertTrue(current.filters.ids.isEmpty)
+        XCTAssertEqual(current.filters.custom, [])
         XCTAssertTrue(current.filters.usesCustom)
         XCTAssertEqual(current.transforms, GuideFixture.snapshot.transforms)
+    }
+
+    func testFirstCustomChoiceCopiesTheCurrentPinsOfOneListOnly() {
+        for library in SetupLibrary.allCases {
+            let other: SetupLibrary = library == .filters ? .transforms : .filters
+            var start = GuideFixture.snapshot
+            start.filters.custom = nil
+            start.transforms.custom = nil
+            apply("code", to: library, in: &start)
+            let ids = start[library].ids
+            XCTAssertEqual(ids, library == .filters ? ["code", "link"] : [GuideFixture.pretty, GuideFixture.trim])
+
+            let custom = selection.applying(.restore(library), to: start)
+
+            XCTAssertEqual(custom[library].custom, ids, library.rawValue)
+            XCTAssertEqual(custom[library].ids, ids, "Nothing on screen moves")
+            XCTAssertTrue(custom[library].usesCustom)
+            XCTAssertEqual(custom[library].suggestedBy, ["code"])
+            XCTAssertEqual(custom[library].customOrigin, "code")
+            XCTAssertEqual(custom[other], start[other])
+            XCTAssertEqual(custom.settings, start.settings)
+        }
+    }
+
+    func testFirstCustomChoiceFromBasicOrNoPinsSavesExactlyThoseIDs() {
+        for ids in [["text"], []] {
+            var start = GuideFixture.snapshot
+            start.filters = SetupPins(ids: ids)
+            var current = selection.applying(.restore(.filters), to: start)
+            XCTAssertEqual(current.filters.custom, ids)
+            XCTAssertEqual(current.filters.ids, ids)
+            XCTAssertTrue(current.filters.usesCustom)
+            XCTAssertNil(current.filters.suggestedBy)
+            XCTAssertEqual(current.transforms, start.transforms)
+            current = selection.applying(.use("writing", only: .filters), to: current)
+            current = selection.applying(.restore(.filters), to: current)
+            XCTAssertEqual(current.filters.ids, ids, "A saved list, even an empty one, is not filled again")
+        }
+    }
+
+    func testPlacingAPinMovesItToTheFinalIndexAndSavesCustom() {
+        var start = GuideFixture.snapshot
+        start = selection.applying(.pinAll(.filters), to: start)
+        apply("code", to: .filters, in: &start)
+        start.filters.ids = ["code", "text", "link"]
+        for (id, index, expected) in [
+            ("code", 1, ["text", "code", "link"]),
+            ("code", 2, ["text", "link", "code"]),
+            ("link", 0, ["link", "code", "text"])
+        ] {
+            let placed = selection.applying(.place(id, at: index, in: .filters), to: start)
+            XCTAssertEqual(placed.filters.ids, expected)
+            XCTAssertEqual(placed.filters.custom, expected)
+            XCTAssertTrue(placed.filters.usesCustom)
+            XCTAssertEqual(placed.filters.customOrigin, "code")
+            XCTAssertEqual(placed.transforms, start.transforms)
+        }
+        var transforms = GuideFixture.snapshot
+        transforms.transforms.ids = [GuideFixture.trim, GuideFixture.pretty]
+        let placed = selection.applying(.place(GuideFixture.pretty, at: 0, in: .transforms), to: transforms)
+        XCTAssertEqual(placed.transforms.custom, [GuideFixture.pretty, GuideFixture.trim])
+        XCTAssertEqual(placed.filters, transforms.filters)
+    }
+
+    func testPlacingWithoutAChangeDoesNotReplaceCustom() {
+        var start = GuideFixture.snapshot
+        apply("code", to: .filters, in: &start)
+        XCTAssertEqual(start.filters.ids, ["code", "link"])
+        for (id, index) in [("missing", 0), ("text", 0), ("code", 0), ("link", 1), ("code", -1), ("code", 2)] {
+            XCTAssertEqual(selection.applying(.place(id, at: index, in: .filters), to: start), start,
+                           "\(id) at \(index)")
+        }
     }
 
     func testInvalidOrRedundantPinEditsDoNotReplaceCustom() {
@@ -163,66 +235,95 @@ final class SetupActivitySelectionTests: XCTestCase {
     }
 
     @MainActor
-    func testEditorCallbacksStayWithinTheirLibraryAndOnlyKnownCustomIDsCanBeEdited() {
+    private func library(_ mode: ActivitySelectionPane.Mode, snapshot: Binding<SetupSnapshot>,
+                         catalog: SetupCatalog = GuideFixture.catalog, editable: Set<String> = [],
+                         preview: (@MainActor (String) -> Void)? = nil,
+                         add: @escaping () -> Void = { XCTFail("Unexpected new entry") },
+                         edit: @escaping (String) -> Void = { XCTFail("Unexpected edit of \($0)") }
+    ) -> LibrarySelectionView {
+        LibrarySelectionView(
+            mode: mode, snapshot: snapshot, selection: SetupActivitySelection(catalog: catalog),
+            multipleMatches: Binding(get: { true }, set: { _ in XCTFail("Unexpected setting change") }),
+            editableIDs: editable, onPreview: nil, onPreviewFilter: preview, add: add, edit: edit)
+    }
+
+    @MainActor
+    func testEditorCallbacksStayWithinTheirLibraryAndOnlyKnownCustomIDsCanBeEdited() throws {
         var events: [String] = []
-        func pane(_ mode: ActivitySelectionPane.Mode) -> ActivitySelectionPane {
-            ActivitySelectionPane(
-                mode: mode, snapshot: .constant(GuideFixture.snapshot), catalog: GuideFixture.catalog,
-                customFilterIDs: ["link", "removed"], customTransformIDs: [GuideFixture.quotes],
-                onAddFilter: { events.append("add filter") },
-                onEditFilter: { events.append("filter " + $0) },
-                onAddTransform: { events.append("add transform") },
-                onEditTransform: { events.append("transform " + $0) }
-            )
+        let snapshot = Binding<SetupSnapshot>.constant(GuideFixture.snapshot)
+        let filters = library(.filters, snapshot: snapshot, editable: ["link", "removed"],
+                              add: { events.append("add filter") },
+                              edit: { events.append("filter " + $0) })
+        let transforms = library(.transforms, snapshot: snapshot, editable: [GuideFixture.quotes],
+                                 add: { events.append("add transform") },
+                                 edit: { events.append("transform " + $0) })
+        // A row carries an edit control only when the catalog lists it and its ID is editable.
+        func editable(_ view: LibrarySelectionView, _ id: String) -> Bool {
+            view.editableIDs.contains(id) && view.matches("", category: "All").contains { $0.id == id }
         }
-        let filters = pane(.filters)
-        let transforms = pane(.transforms)
-        XCTAssertNil(pane(.activities).onAdd)
-        XCTAssertNil(filters.editAction(for: "text"))
-        XCTAssertNil(filters.editAction(for: "removed"))
-        XCTAssertNil(transforms.editAction(for: "link"))
-        XCTAssertNil(transforms.editAction(for: GuideFixture.trim))
-        filters.onAdd?()
-        filters.editAction(for: "link")?()
-        transforms.onAdd?()
-        transforms.editAction(for: GuideFixture.quotes)?()
+        XCTAssertTrue(editable(filters, "link"))
+        XCTAssertFalse(editable(filters, "text"))
+        XCTAssertFalse(editable(filters, "removed"))
+        XCTAssertFalse(editable(transforms, "link"))
+        XCTAssertFalse(editable(transforms, GuideFixture.trim))
+        XCTAssertTrue(editable(transforms, GuideFixture.quotes))
+        func item(_ id: String) throws -> SetupChoice {
+            try XCTUnwrap(transforms.matches("", category: "All").first { $0.id == id })
+        }
+        XCTAssertNil(transforms.rowAction(for: try item(GuideFixture.trim)).perform)
+        filters.add()
+        filters.edit("link")
+        transforms.add()
+        try XCTUnwrap(transforms.rowAction(for: try item(GuideFixture.quotes)).perform)()
         XCTAssertEqual(events, ["add filter", "filter link", "add transform", "transform " + GuideFixture.quotes])
     }
 
     @MainActor
     func testExamplesUseCatalogSamplesWithoutPinningOrOpeningEditors() throws {
+        // The example route belongs to built-ins, which the pane knows by their catalog keys.
+        let catalog = SetupCatalog(
+            basic: GuideFixture.catalog.basic, activities: GuideFixture.catalog.activities,
+            filters: GuideFixture.catalog.filters,
+            transforms: [GuideFixture.sample("trim", "Trim"), GuideFixture.sample("quotes", "Quotes")])
+        var pins = GuideFixture.snapshot
+        pins.transforms = SetupPins(ids: ["trim"], custom: ["quotes"])
         let binding = Binding<SetupSnapshot>(
-            get: { GuideFixture.snapshot }, set: { _ in XCTFail("An example must not save changes") }
+            get: { pins }, set: { _ in XCTFail("An example must not save changes") }
         )
-        let filters = ActivitySelectionPane(mode: .filters, snapshot: binding, catalog: GuideFixture.catalog)
-        let transforms = ActivitySelectionPane(mode: .transforms, snapshot: binding, catalog: GuideFixture.catalog,
-                                              customTransformIDs: [GuideFixture.quotes],
-                                              onEditTransform: { _ in XCTFail("Preview must not edit a recipe") })
-        let filter = try XCTUnwrap(filters.sample(for: "code"))
-        XCTAssertEqual(filter.scene, .filters)
-        XCTAssertEqual(filter.example?.sample, "Example Code")
-        XCTAssertEqual(filter.snapshot.filters.ids, ["text"])
-        let transform = try XCTUnwrap(transforms.sample(for: GuideFixture.quotes))
-        XCTAssertEqual(transform.scene, .transforms)
-        XCTAssertEqual(transform.example?.sample, "Example Quotes")
-        XCTAssertEqual(transform.example?.result, "Result Quotes")
-        XCTAssertEqual(transform.snapshot.transforms.ids, [GuideFixture.trim])
-        XCTAssertNil(transforms.sample(for: "code"))
-        XCTAssertNil(filters.sample(for: "removed"))
+        var previewed: [String] = []
+        let filters = library(.filters, snapshot: binding, catalog: catalog, preview: { previewed.append($0) })
+        let transforms = library(.transforms, snapshot: binding, catalog: catalog, editable: ["quotes"])
+
+        let filter = try XCTUnwrap(filters.matches("", category: "All").first { $0.id == "code" })
+        try XCTUnwrap(filters.rowAction(for: filter).perform)()
+        XCTAssertEqual(previewed, ["code"])
+        XCTAssertEqual(filter.sample, "Example Code")
+        XCTAssertEqual(filters.snapshot.filters.ids, ["text"])
+        let transform = try XCTUnwrap(transforms.matches("", category: "All").first { $0.id == "quotes" })
+        let action = transforms.rowAction(for: transform)
+        XCTAssertEqual(action.label, "Test example for Quotes")
+        try XCTUnwrap(action.perform)()
+        XCTAssertEqual(transform.sample, "Example Quotes")
+        XCTAssertEqual(transform.result, "Result Quotes")
+        XCTAssertEqual(transforms.snapshot.transforms.ids, ["trim"])
+        XCTAssertFalse(transforms.matches("", category: "All").contains { $0.id == "code" })
+        XCTAssertFalse(filters.matches("", category: "All").contains { $0.id == "removed" })
     }
 
     @MainActor
     func testAllModesFitCompactSettingsDetailWithoutWriting() {
         let size = CGSize(width: 470, height: 360)
         for mode in [ActivitySelectionPane.Mode.activities, .filters, .transforms] {
-            let pane = ActivitySelectionPane(mode: mode, snapshot: Binding(
+            let view = library(mode, snapshot: Binding(
                 get: { GuideFixture.snapshot }, set: { _ in XCTFail("Layout must not change pins") }
-            ), catalog: GuideFixture.catalog)
-            let host = NSHostingController(rootView: pane)
+            ))
+            let host = NSHostingController(rootView: view)
             let measured = host.sizeThatFits(in: size)
             XCTAssertGreaterThan(measured.height, 0)
             XCTAssertLessThanOrEqual(measured.width, size.width)
             XCTAssertLessThanOrEqual(measured.height, size.height)
+            host.view.frame = NSRect(origin: .zero, size: size)
+            host.view.layoutSubtreeIfNeeded()
         }
     }
 }

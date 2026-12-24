@@ -1,0 +1,56 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* Scoped to the settings component, including its standalone examples. */
+#swift-review .cr-telemetry {
+ display:grid;grid-template-columns:minmax(0,1fr);gap:14px;text-align:left;
+ --usage-inset:12px;
+}
+#swift-review .cr-telemetry .cr-collection{margin:0}
+#swift-review .cr-telemetry .cr-line{padding:7px var(--usage-inset);min-height:42px}
+#swift-review .cr-telemetry .cr-line .cr-note{margin-top:2px}
+#swift-review .cr-telemetry :is([data-do=usage-clear],[data-do=usage-share]){
+ height:26px;min-width:118px;justify-content:center;padding:4px 11px;font-size:12px;white-space:nowrap
+}
+#swift-review .cr-telemetry .cr-stats-paper{padding:0;overflow:hidden;border-radius:9px}
+#swift-review .cr-telemetry .cr-stats-toolbar{
+ margin:0;padding:10px var(--usage-inset);border-bottom:1px solid var(--line);gap:8px
+}
+/* Keep usage tabs independent from Raw/Preview's 108px editor control. */
+#swift-review .cr-usage-segments{
+ display:inline-grid;grid-template-columns:repeat(2, minmax(0, 1fr));
+ width:222px;max-width:100%;flex:0 1 auto;box-sizing:border-box;
+ gap:2px;padding:2px;margin:0;background:var(--field);border:1px solid var(--line);border-radius:7px
+}
+#swift-review .cr-usage-filter .cr-usage-segments{
+ width:300px;grid-template-columns:repeat(3, minmax(0, 1fr))
+}
+#swift-review .cr-usage-segments button{
+ display:flex;align-items:center;justify-content:center;min-width:0;min-height:22px;
+ padding:3px 5px;border:0;border-radius:5px;background:transparent;color:var(--dim);
+ font:500 12px/1.3 var(--font-ui);font-variant-numeric:tabular-nums;white-space:nowrap
+}
+#swift-review .cr-usage-segments button:hover{color:var(--ink);background:var(--wash)}
+#swift-review .cr-usage-segments button[aria-pressed=true]{
+ color:var(--ink);background:var(--bevel);box-shadow:var(--key-shadow)
+}
+#swift-review .cr-usage-segments button:focus-visible{outline:2px solid var(--tint);outline-offset:-2px}
+#swift-review .cr-telemetry .cr-select{min-width:126px;height:26px;font-size:12px;padding-block:2px}
+#swift-review .cr-telemetry .cr-stat-hero{
+ padding:10px var(--usage-inset);border:0;margin:0;flex-wrap:wrap
+}
+#swift-review .cr-telemetry .cr-stat-hero strong{font-size:22px;letter-spacing:-.4px}
+#swift-review .cr-telemetry .cr-top-stat{gap:1px}
+#swift-review .cr-telemetry .cr-usage-bars{
+ padding:0 var(--usage-inset);gap:0;max-height:198px;overflow:auto;overscroll-behavior:contain;
+}
+#swift-review .cr-telemetry .cr-usage-bars:focus-visible{outline-offset:-2px}
+#swift-review .cr-telemetry .cr-stat-row{min-height:22px;grid-template-columns:94px minmax(30px,1fr) 44px 40px;gap:10px}
+#swift-review .cr-telemetry .is-features .cr-stat-row{grid-template-columns:124px minmax(30px,1fr) 56px}
+#swift-review .cr-telemetry .cr-stat-rail{height:6px;border-radius:4px}
+#swift-review .cr-telemetry .cr-stat-bottom{
+ margin-top:10px;padding:8px var(--usage-inset);font-size:11.5px;flex-wrap:wrap
+}
+#swift-review .cr-telemetry .cr-no-usage{padding:14px var(--usage-inset)}
+#swift-review .cr-telemetry .cr-usage-disclosure{margin:0 2px;gap:8px}
+#swift-review .cr-telemetry .cr-usage-disclosure p{line-height:1.4;margin-top:3px}
+#swift-review .cr-telemetry .cr-telemetry-empty{padding:24px var(--usage-inset);border:1px solid var(--line);border-radius:9px;background:var(--wash)}
+#swift-review .cr-telemetry .cr-usage-filter{padding:0 var(--usage-inset) 8px;display:flex}

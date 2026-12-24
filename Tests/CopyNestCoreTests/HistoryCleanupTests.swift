@@ -3,6 +3,7 @@
 
 import XCTest
 import GRDB
+import os
 @testable import CopyNestCore
 
 final class HistoryCleanupTests: ClipStoreTestCase {
@@ -14,6 +15,31 @@ final class HistoryCleanupTests: ClipStoreTestCase {
 
     private func allMatches(_ preview: HistoryCleanupPreview) throws -> HistoryCleanupReview {
         try store.reviewCleanup(preview: preview, selectedIDs: Set(preview.records.map(\.id)), ifCurrent: { true })
+    }
+
+    private func found(_ query: String, _ base: HistoryCleanupScope = .init()) async throws -> Set<UUID> {
+        var scope = base
+        scope.query = query
+        let result = try await preview(scope)
+        XCTAssertEqual(Set(result.records.map(\.id)).count, result.records.count, "a record appears once")
+        return Set(result.records.map(\.id))
+    }
+
+    @discardableResult
+    private func add(
+        _ text: String, type: PrimaryType = .text, app: String? = nil, file: String? = nil,
+        labels: Set<ClassifierLabel> = [], redacted: Bool = false, pinned: Bool = false,
+        capturedAt: Date? = nil, expiresAt: Date? = nil
+    ) async throws -> UUID {
+        let bytes = Data(text.utf8)
+        let item = ClipItem(
+            contentRefs: [.init(uti: PasteboardUTI.utf8PlainText, storage: .inline(bytes), byteSize: bytes.count)],
+            primaryType: type, sourceAppName: app, capturedAt: capturedAt ?? now, expiresAt: expiresAt,
+            pinned: pinned, redacted: redacted, byteSize: bytes.count, contentHash: Self.randomHash(),
+            classifierLabels: labels, encryption: .init(keyID: crypto.keyID), fileName: file
+        )
+        try await store.insert(item)
+        return item.id
     }
 
     func testCalendarDayAcrossDSTAndInclusiveRangeDoNotUseFixedSeconds() async throws {
@@ -68,73 +94,186 @@ final class HistoryCleanupTests: ClipStoreTestCase {
         }
     }
 
-    func testTypesAreAlternativesAndAppTextAndFileAreConjunctive() async throws {
-        let body = String(repeating: "x", count: 180) + " review sheet"
-        let bytes = Data(body.utf8)
-        let item = ClipItem(
-            contentRefs: [.init(uti: PasteboardUTI.utf8PlainText, storage: .inline(bytes), byteSize: bytes.count)],
-            primaryType: .data, sourceAppName: "Notebook", capturedAt: now, byteSize: bytes.count,
-            contentHash: Self.randomHash(), encryption: .init(keyID: crypto.keyID), fileName: "Report7.pdf"
-        )
-        try await store.insert(item)
-        let text = try await insertTextItem(body, sourceAppName: "Notes")
-        try await insertTextItem(body, primaryType: .code, sourceAppName: "Notes")
-        try await insertTextItem(body, sourceAppName: "Other")
-        try await insertTextItem("unrelated", sourceAppName: "Notes")
+    func testProtectedRecordsAreListedWithoutSourceAndNoQueryCanEverFindThem() async throws {
+        let text = "hunter fixture", app = "VaultApp", file = "Vault-7.pem"
+        let ordinary = try await add(text, app: app, file: file)
+        let credential = try await add(text, type: .credential, app: app, file: file)
+        let personal = try await add(text, type: .personalInfo, app: app, file: file)
+        let redacted = try await add(text, app: app, file: file, redacted: true)
+        let apiKey = try await add(text, app: app, file: file, labels: [.apiKey])
+        let email = try await add(text, app: app, file: file, labels: [.email])
+        let ssn = try await add(text, app: app, file: file, labels: [.ssn])
+        let iban = try await add(text, app: app, file: file, labels: [.iban])
+        let pinned = try await add(text, type: .credential, app: app, file: file, pinned: true)
+        let manual = try await add(text, app: app, file: file)
+        let reclassified = try await store.reclassifyAsCredential(id: manual, now: now)
+        XCTAssertTrue(reclassified)
+        let unpinnedProtected: Set<UUID> = [credential, personal, redacted, apiKey, email, ssn, iban, manual]
+
+        let initial = try await preview()
+        XCTAssertEqual(initial.total, 10)
+        XCTAssertEqual(Set(initial.records.map(\.id)), unpinnedProtected.union([ordinary]))
+        let all = try await preview(.allRecords)
+        let hidden = all.records.filter(\.isProtected)
+        XCTAssertEqual(Set(hidden.map(\.id)), unpinnedProtected.union([pinned]))
+        for record in hidden {
+            XCTAssertNil(record.app)
+            XCTAssertNil(record.file)
+            XCTAssertNil(record.excerpt)
+            XCTAssertFalse(record.unreadable)
+        }
+        let control = try XCTUnwrap(all.records.first { $0.id == ordinary })
+        XCTAssertEqual(control.app, app)
+        XCTAssertEqual(control.file, file)
+        XCTAssertEqual(control.excerpt, text)
+
+        for query in ["*", "?*", text, "hunter", "hunter*", app, "vault", file, "*.pem", "Vault-?.pem"] {
+            let ids = try await found(query, .allRecords)
+            XCTAssertEqual(ids, [ordinary], "only the ordinary record may answer \(query)")
+        }
+    }
+
+    func testDefaultScopeKeepsPinsOutAndUnpinnedTotalIgnoresEveryFilter() async throws {
+        let first = try await add("alpha", app: "Notes")
+        let second = try await add("beta", type: .code, app: "Notes")
+        let secret = try await add("gamma", type: .credential)
+        let pin = try await add("alpha", app: "Notes", pinned: true)
+        let lockedPin = try await add("delta", redacted: true, pinned: true)
+        try await add("alpha", expiresAt: now.addingTimeInterval(-1))
+
+        let initial = try await preview()
+        XCTAssertEqual(initial.total, 5)
+        XCTAssertEqual(initial.unpinnedTotal, 3)
+        XCTAssertEqual(Set(initial.records.map(\.id)), [first, second, secret])
+        XCTAssertThrowsError(try store.reviewCleanup(preview: initial, selectedIDs: [], ifCurrent: { true }))
+        XCTAssertThrowsError(try store.reviewCleanup(preview: initial, selectedIDs: [first, pin], ifCurrent: { true }))
+
         var scope = HistoryCleanupScope()
-        scope.types = [.data, .text]
-        scope.app = "Note*"
-        scope.text = "*review*"
-        XCTAssertTrue(scope.usesPatterns)
-        let both = try await preview(scope)
-        XCTAssertEqual(Set(both.records.map(\.id)), [text, item.id])
-        scope.file = "Report?.pdf"
-        let file = try await preview(scope)
-        XCTAssertEqual(file.records.map(\.id), [item.id])
-        scope.file = "report"
-        scope.app = "book"
-        scope.text = "review"
-        XCTAssertFalse(scope.usesPatterns)
-        let literal = try await preview(scope)
-        XCTAssertEqual(literal.records.map(\.id), [item.id])
-        scope.text = "unrelated"
+        scope.includePinned = true
+        let pins = try await preview(scope)
+        XCTAssertEqual(Set(pins.records.map(\.id)), [first, second, secret, pin, lockedPin])
+        XCTAssertEqual(pins.unpinnedTotal, 3)
+
+        scope = HistoryCleanupScope()
+        scope.types = [.code]
+        scope.query = "beta"
+        let narrowed = try await preview(scope)
+        XCTAssertEqual(narrowed.records.map(\.id), [second])
+        XCTAssertEqual(narrowed.total, 5)
+        XCTAssertEqual(narrowed.unpinnedTotal, 3)
+    }
+
+    func testAnyOneFieldMatchesARecordOnceAndTypesAndPeriodStillCombineWithAnd() async throws {
+        let long = String(repeating: "x", count: 180) + " needle"
+        let byText = try await add(long, app: "Notes")
+        let byApp = try await add("one", app: "Needle Studio")
+        let byFile = try await add("two", app: "Finder", file: "needle.txt")
+        let byAll = try await add("needle", type: .code, app: "needle", file: "needle.png")
+        let old = try await add("needle", capturedAt: now.addingTimeInterval(-40 * 86400))
+        try await add("haystack", app: "Notes", file: "other.txt")
+
+        for query in ["needle", "NEEDLE", "  needle \n", "*needle*"] {
+            let ids = try await found(query)
+            XCTAssertEqual(ids, [byText, byApp, byFile, byAll, old], query)
+        }
+        var scope = HistoryCleanupScope()
+        scope.types = [.code, .data]
+        let typed = try await found("needle", scope)
+        XCTAssertEqual(typed, [byAll])
+        scope = HistoryCleanupScope()
+        scope.period = .withinLast(1, .weeks)
+        let recent = try await found("needle", scope)
+        XCTAssertEqual(recent, [byText, byApp, byFile, byAll])
+        scope.period = .olderThan(1, .weeks)
+        let older = try await found("needle", scope)
+        XCTAssertEqual(older, [old])
+        scope.types = [.code]
+        scope.query = "needle"
         let none = try await preview(scope)
         XCTAssertTrue(none.records.isEmpty)
         XCTAssertThrowsError(try allMatches(none))
     }
 
-    func testPinsAndProtectedAreIndependentAndNoProtectedFieldCanBeQueried() async throws {
-        let ordinary = try await insertTextItem("sample", sourceAppName: "Notes")
-        let pin = try await insertTextItem("sample", sourceAppName: "Notes", pinned: true)
-        let secret = try await insertTextItem("sample", primaryType: .credential, sourceAppName: "Notes")
-        let personal = try await insertTextItem("sample", primaryType: .personalInfo, sourceAppName: "Notes")
-        let tagged = try await insertTextItem("sample", labels: [.email], sourceAppName: "Notes")
-        let masked = try await insertTextItem("sample", redacted: true, sourceAppName: "Notes", pinned: true)
-        let labeled = try await insertTextItem("sample", labels: [.apiKey], sourceAppName: "Notes")
-        let initial = try await preview()
-        XCTAssertEqual(initial.total, 7)
-        XCTAssertEqual(initial.records.map(\.id), [ordinary])
-        XCTAssertThrowsError(try store.reviewCleanup(preview: initial, selectedIDs: [], ifCurrent: { true }))
-        XCTAssertThrowsError(try store.reviewCleanup(preview: initial, selectedIDs: [ordinary, pin], ifCurrent: { true }))
+    func testWildcardsMatchAWholeFieldAndEscapedSymbolsAreLiteral() async throws {
+        let star = try await add("rate 5*")
+        let digits = try await add("rate 55")
+        let question = try await add("why?")
+        let letter = try await add("whyx")
+        let seven = try await add("one", file: "Report7.pdf")
+        let many = try await add("two", file: "Report77.pdf")
+
         var scope = HistoryCleanupScope()
-        scope.includePinned = true
-        let pins = try await preview(scope)
-        XCTAssertEqual(Set(pins.records.map(\.id)), [pin, ordinary])
-        scope.includePinned = false
-        scope.includeProtected = true
-        let protected = try await preview(scope)
-        XCTAssertEqual(Set(protected.records.map(\.id)), [ordinary, secret, personal, tagged, labeled])
-        let all = try await preview(.allRecords)
-        let hidden = all.records.filter(\.isProtected)
-        XCTAssertEqual(Set(hidden.map(\.id)), [secret, personal, tagged, masked, labeled])
-        XCTAssertTrue(hidden.allSatisfy { $0.app == nil && $0.file == nil && $0.excerpt == nil })
-        for field in [\HistoryCleanupScope.text, \HistoryCleanupScope.app, \HistoryCleanupScope.file] {
-            var query = HistoryCleanupScope.allRecords
-            query[keyPath: field] = "*"
-            let filtered = try await preview(query)
-            XCTAssertFalse(filtered.records.contains(where: \.isProtected))
-            XCTAssertEqual(filtered.records.count, field == \HistoryCleanupScope.file ? 0 : 2)
+        scope.query = "rate"
+        XCTAssertFalse(scope.usesPatterns)
+        scope.query = "rate*"
+        XCTAssertTrue(scope.usesPatterns)
+        let cases: [(String, Set<UUID>)] = [
+            ("rate", [star, digits]), ("rate*", [star, digits]), ("*rate", []), ("rate 5?", [star, digits]),
+            (#"*5\*"#, [star]), ("why?", [question, letter]), (#"why\?"#, [question]),
+            ("report?.pdf", [seven]), ("report*.pdf", [seven, many]), ("report?", [])
+        ]
+        for (query, expected) in cases {
+            let ids = try await found(query)
+            XCTAssertEqual(ids, expected, query)
         }
+    }
+
+    func testQueryIsClampedAndAWhitespaceQueryIsNoQuery() async throws {
+        XCTAssertEqual(HistoryCleanupScope.queryLimit, 150)
+        let limit = String(repeating: "a", count: 150)
+        let full = try await add(limit)
+        try await add(String(repeating: "a", count: 149))
+        let secret = try await add("sample", type: .credential)
+
+        var scope = HistoryCleanupScope()
+        scope.query = limit + "zzz"
+        XCTAssertEqual(scope.query, limit)
+        scope.query.append("tail")
+        XCTAssertEqual(scope.query, limit)
+        let clamped = try await preview(scope)
+        XCTAssertEqual(clamped.records.map(\.id), [full])
+
+        for blank in ["", "   ", " \n\t "] {
+            scope.query = blank
+            XCTAssertEqual(scope.searchText, "")
+            XCTAssertFalse(scope.usesPatterns)
+            let result = try await preview(scope)
+            XCTAssertEqual(result.records.count, 3)
+            XCTAssertTrue(result.records.contains { $0.id == secret })
+        }
+    }
+
+    func testFiveThousandRowsStayUsableAndARevokedPassStopsEarly() async throws {
+        for index in 0..<5000 {
+            try await add("synthetic row \(index)", type: index % 10 == 0 ? .credential : .text,
+                          app: "App \(index % 7)", capturedAt: now.addingTimeInterval(-Double(index)))
+        }
+        let clock = ContinuousClock()
+        var start = clock.now
+        let everything = try await preview()
+        let unfiltered = start.duration(to: clock.now)
+        var scope = HistoryCleanupScope()
+        scope.query = "*row 49??"
+        start = clock.now
+        let matched = try await preview(scope)
+        let queried = start.duration(to: clock.now)
+        print("Cleanup preview of 5,000 rows: unfiltered \(unfiltered), query \(queried)")
+        XCTAssertEqual(everything.records.count, 5000)
+        XCTAssertEqual(matched.records.count, 90)
+        XCTAssertLessThan(unfiltered, .seconds(15))
+        XCTAssertLessThan(queried, .seconds(15))
+
+        let checks = OSAllocatedUnfairLock(initialState: 0)
+        do {
+            _ = try await store.cleanupPreview(scope: scope, now: now) {
+                checks.withLock { count in
+                    count += 1
+                    return count <= 3
+                }
+            }
+            XCTFail("A revoked pass must not return records")
+        } catch is CancellationError {}
+        XCTAssertLessThanOrEqual(checks.withLock { $0 }, 5)
     }
 
     func testProtectedConfirmationAndExactReceiptPreserveUncheckedRecords() async throws {
@@ -227,10 +366,10 @@ final class HistoryCleanupTests: ClipStoreTestCase {
         }
         let result = try await preview()
         XCTAssertEqual(result.records.filter(\.unreadable).map(\.id), [broken])
-        var scope = HistoryCleanupScope()
-        scope.text = "*"
-        let filtered = try await preview(scope)
-        XCTAssertEqual(filtered.records.map(\.id), [intact])
+        let filtered = try await found("*")
+        XCTAssertEqual(filtered, [intact])
+        let text = try await found("fixture")
+        XCTAssertEqual(text, [intact])
     }
 
     func testExpiredSelectionAndRevokedAccessCannotCommit() async throws {
@@ -275,13 +414,13 @@ final class HistoryCleanupTests: ClipStoreTestCase {
         )
         try await store.insert(sensitive)
         var sensitiveQuery = HistoryCleanupScope.allRecords
-        sensitiveQuery.file = "*.txt"
+        sensitiveQuery.query = "*.txt"
         let named = try await preview(sensitiveQuery)
         XCTAssertEqual(named.records.map(\.id), [proxy.id])
         var scope = HistoryCleanupScope()
         scope.types = [reference.primaryType]
         scope.proxies = true
-        scope.file = "*.txt"
+        scope.query = "*.txt"
         let matches = try await preview(scope)
         let review = try allMatches(matches)
         XCTAssertEqual(review.proxyCount, 1)

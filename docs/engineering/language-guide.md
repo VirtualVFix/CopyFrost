@@ -12,6 +12,8 @@ Use this list for translation choices, assignments and coverage reports. The app
 | Also in the setup prototype | Russian (`ru`) |
 | Additional translation targets | Italian (`it`), Traditional Chinese (`zh-Hant`), Portuguese (`pt`), Dutch (`nl`) |
 
+Current decision (2026-12-24): the approved CopyFrost changes ship in English only for now. Their translations are deferred until the owner assigns them.
+
 “All project languages” covers English and the eleven translation targets above. Keep the two Chinese scripts distinct. Count Portuguese once in language inventories and record the requested regional variant for translation and testing. If a variant matters and the brief leaves it open, resolve it with the lead before translating those strings.
 
 ## Decide what the text must do

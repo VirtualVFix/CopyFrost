@@ -5,7 +5,7 @@
       "id": 0,
       "name": "mode-a-design-variants",
       "prompt": "I want a new compact 'recent secrets' shelf at the top of the CopyNest history panel that only shows pinned credentials. Show me a few design variants first before we build anything.",
-      "expected_output": "Triggers the skill in Mode A. Builds distinct variants in docs/ui/gallery.html reusing the existing visual language, then STOPS and waits for the user to approve a variant before promoting to ux-design.html, updating ui-design.md/design.md, and writing the UI + feature plans. Does not start implementing.",
+      "expected_output": "Triggers the skill in Mode A. Builds distinct variants in the design studio (docs/ui/studio.html) reusing the existing visual language, then STOPS and waits for the user to approve a variant before updating updates.md, docs/specs, ui-design.md/design.md, and writing the UI + feature plans. Does not start implementing.",
       "files": []
     },
     {

@@ -69,7 +69,7 @@ extension FixtureHistory {
         }
     }
 
-    func seedGallery() async throws {
+    func seedGallery(includeProxies: Bool = false) async throws {
         let media = try FixtureMedia.examples(for: .imagePreview)
         let note = """
         Hey team. Pushed the fix for the rate-limiter retry storm.
@@ -131,7 +131,7 @@ extension FixtureHistory {
             samples[1] = Example(.text, "text2", "Notes", 2)
             samples[2] = Example(.text, "2 text", "Notes", 7)
         }
-        if options.scene == .proxies || options.comparison?.usesReferences == true {
+        if includeProxies || options.scene == .proxies || options.comparison?.usesReferences == true {
             let references = try makeOriginals(media)
             for (index, original) in references.enumerated() {
                 samples[index + 1] = Example(original.type, original.name, "Finder", index + 2, media: original)
@@ -179,6 +179,9 @@ extension FixtureHistory {
                 }
             }
         }
+        if options.tallPhoto {
+            samples[3] = Example(.image, "Tall note.png", "Screenshot", 11, media: try .tall())
+        }
         if let count = options.stripCount { samples = Array(samples.prefix(count)) }
         let now = Date()
         for (index, sample) in samples.enumerated() {
@@ -186,8 +189,9 @@ extension FixtureHistory {
             let value = ContentRef(uti: sample.media?.uti ?? PasteboardUTI.utf8PlainText,
                                    storage: .inline(bytes), byteSize: bytes.count)
             var refs = [value]
-            if index == 8 {
-                let caption = Data("Morning light over the harbor".utf8)
+            if index == 8 || (index == 3 && options.comparison == .stripPeek) {
+                let text = index == 3 ? "Evening sail over the bay." : "Morning light over the harbor"
+                let caption = Data(text.utf8)
                 refs.append(ContentRef(uti: PasteboardUTI.utf8PlainText, storage: .inline(caption),
                                        byteSize: caption.count))
             }

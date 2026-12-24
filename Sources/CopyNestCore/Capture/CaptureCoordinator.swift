@@ -10,7 +10,7 @@ import CryptoKit
 import os
 
 extension AppSettings {
-    var allowsWatchedVideos: Bool { captureMediaEnabled && screenshotAutoCaptureEnabled && watchFolderVideos }
+    var allowsWatchedVideos: Bool { captureMediaEnabled && watchFolderVideos }
 }
 
 public enum InsertOutcome: Equatable, Sendable {
@@ -143,7 +143,7 @@ public actor CaptureCoordinator {
 
     private var settings: AppSettings
     private var transformConfig = TransformConfig.empty
-    #if DEBUG
+    #if DEBUG && COPYFROST_TELEMETRY
     private var debugUsage: DebugUsage?
 
     func setDebugUsage(_ usage: DebugUsage) {
@@ -276,8 +276,8 @@ public actor CaptureCoordinator {
 
     /// `gateClipboardImages` is the clipboard `captureClipboardImages` opt-out: true for the
     /// pasteboard path (a clipboard image obeys that toggle), false for the folder-watch path,
-    /// which has its own `screenshotAutoCaptureEnabled` gate upstream and must not be re-gated by
-    /// the clipboard toggle (the two are independent settings, CLAUDE.md §6 ui-12).
+    /// where the watcher takes only the kinds each folder's own switch and list allow, and which
+    /// must not be re-gated by the clipboard toggle (independent settings, CLAUDE.md §6 ui-12).
     public func handle(snapshot: PasteboardSnapshotting, sourceBundleID: String?, sourceAppName: String?, suggestedName: String? = nil, gateClipboardImages: Bool = true) async {
         _ = await process(
             snapshot: snapshot, sourceBundleID: sourceBundleID, sourceAppName: sourceAppName,
@@ -390,7 +390,7 @@ public actor CaptureCoordinator {
         // disabled feature now costs zero content reads instead of one, and a clip that is both
         // classifier-droppable and image-disabled skips as .clipboardImageDisabled, not
         // .classifierDrop. Skipped for the folder-watch path (gateClipboardImages == false),
-        // which obeys screenshotAutoCaptureEnabled instead.
+        // which obeys the folder switches instead.
         if gateClipboardImages, !settings.captureClipboardImages, hasImageType {
             noteSkip(.clipboardImageDisabled, types, app: sourceAppName)
             return .skipped
@@ -695,7 +695,7 @@ public actor CaptureCoordinator {
             retention: retention
         )
 
-        #if DEBUG
+        #if DEBUG && COPYFROST_TELEMETRY
         let ticket: DebugUsageTicket?
         if store is ClipStore, outcome.rule == .tag, item.classifierLabels.isEmpty,
            !item.redacted, committedType != .credential, committedType != .personalInfo {
@@ -720,7 +720,7 @@ public actor CaptureCoordinator {
                     guard let lease else { return true }
                     return (try? lease.verifiedURL()) != nil && valid()
                 }
-                #if DEBUG
+                #if DEBUG && COPYFROST_TELEMETRY
                 if let ticket, let history = store as? ClipStore {
                     let committed = try await history.insertOrBumpReporting(item, now: Date(), ifCurrent: canCommit)
                     if let type = committed.eligibleType {
