@@ -14,7 +14,9 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
     #if DEBUG && COPYFROST_TELEMETRY
     case telemetry
     #endif
+    #if COPYFROST_LOGS
     case logs
+    #endif
 
     // Keep decoding saved Sync selections without exposing an unavailable section.
     case sync
@@ -26,7 +28,10 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         #if DEBUG && COPYFROST_TELEMETRY
         sections.append(.telemetry)
         #endif
-        return sections + [.logs]
+        #if COPYFROST_LOGS
+        sections.append(.logs)
+        #endif
+        return sections
     }()
     var availableSection: Self { self == .sync ? .general : self }
     func sidebarFocus(previous: Self?) -> Self? {
@@ -64,7 +69,9 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .sync:        return "Sync"
         case .keyboard:    return "Keyboard"
         case .permissions: return "Permissions"
+        #if COPYFROST_LOGS
         case .logs:        return "Logs"
+        #endif
         }
     }
 
@@ -75,7 +82,10 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .security: Color(red: 241/255, green: 80/255, blue: 71/255)
         case .capture: Color(red: 36/255, green: 191/255, blue: 84/255)
         case .cleanup: Color(red: 134/255, green: 137/255, blue: 144/255)
-        case .keyboard, .sync, .logs: .gray
+        case .keyboard, .sync: .gray
+        #if COPYFROST_LOGS
+        case .logs: .gray
+        #endif
         case .activities: Color(red: 17/255, green: 123/255, blue: 214/255)
         case .filters: Color(red: 8/255, green: 167/255, blue: 144/255)
         case .permissions: Color(red: 161/255, green: 86/255, blue: 218/255)
@@ -88,12 +98,14 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
 
     var sidebarImage: String {
         switch self {
-        case .general: "sun.max"
+        case .general: "gearshape"
         case .capture: "clipboard"
         case .filters: "tag"
         case .security: "checkmark.shield"
         case .permissions: "hand.raised"
+        #if COPYFROST_LOGS
         case .logs: "list.bullet"
+        #endif
         default: systemImage
         }
     }
@@ -114,7 +126,9 @@ public enum SettingsSection: String, CaseIterable, Identifiable, Sendable {
         case .sync:        return "icloud"
         case .keyboard:    return "keyboard"
         case .permissions: return "checkmark.shield"
+        #if COPYFROST_LOGS
         case .logs:        return "list.bullet.rectangle"
+        #endif
         }
     }
 }
@@ -215,28 +229,36 @@ struct SettingsPartBar: View {
 }
 
 /// The segmented control of the pane tabs. One focus stop, where the arrows change the choice.
-/// The small form is as wide as its frame and keeps each name on one line.
+/// The small form is as wide as its frame and keeps each name on one line. The fitted form, for filters
+/// in a toolbar, makes each segment as wide as its name inside an edged box.
 struct SettingsSegments<Value: Hashable>: View {
     let values: [Value]
     let selection: Value
     let label: Text
     let focus: SettingsPartFocus
     var compact = false
+    var inset: CGFloat = 5
+    var fontSize: CGFloat = 12
+    var fitted = false
     let identifier: (Value) -> String
     let choose: (Value) -> Void
     let name: (Value) -> Text
     @State private var keyboardFocused = false
     @State private var hovered: Value?
+    @Environment(\.paperNestPalette) private var palette
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        HStack(spacing: 0) {
+        let box = RoundedRectangle(cornerRadius: 8)
+        HStack(spacing: fitted ? 1 : 0) {
             ForEach(values, id: \.self) { segment($0) }
         }
-        .fixedSize(horizontal: false, vertical: true)
-        .padding(2)
-        .background(.primary.opacity(contrast == .increased ? 0.16 : 0.065), in: RoundedRectangle(cornerRadius: 8))
+        .fixedSize(horizontal: fitted, vertical: true)
+        .padding(fitted ? 3 : 2)
+        .background(fitted && contrast != .increased ? palette.subtle
+                    : Color.primary.opacity(contrast == .increased ? 0.16 : 0.065), in: box)
+        .overlay { if fitted { box.strokeBorder(palette.edge).allowsHitTesting(false) } }
         .accessibilityElement(children: .contain)
         .accessibilityLabel(label)
         .background {
@@ -255,17 +277,17 @@ struct SettingsSegments<Value: Hashable>: View {
             focus.activate()
         } label: {
             name(value)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: fitted ? 11 : fontSize, weight: .medium))
                 .underline(keyboardFocused && selected)
                 .multilineTextAlignment(.center)
-                .fixedSize(horizontal: compact, vertical: true)
-                .padding(.horizontal, 5)
+                .fixedSize(horizontal: compact || fitted, vertical: true)
+                .padding(.horizontal, fitted ? 6 : inset)
                 .padding(.vertical, 4)
-                .frame(minWidth: compact ? nil : 0, maxWidth: .infinity, minHeight: compact ? 24 : 26,
-                       maxHeight: .infinity)
-                .foregroundStyle(selected || contrast == .increased ? Color.primary : .secondary)
+                .frame(minWidth: compact || fitted ? nil : 0, maxWidth: fitted ? nil : .infinity,
+                       minHeight: fitted ? 22 : compact ? 24 : 26, maxHeight: .infinity)
+                .foregroundStyle(selected || contrast == .increased ? Color.primary : palette.dim)
                 .background {
-                    RoundedRectangle(cornerRadius: 6)
+                    RoundedRectangle(cornerRadius: fitted ? 5 : 6)
                         .fill(selected ? active : Color.primary.opacity(hovered == value ? 0.06 : 0))
                         .shadow(color: .black.opacity(selected ? 0.14 : 0), radius: 1.5, y: 1)
                 }
@@ -284,7 +306,9 @@ public struct SettingsView: View {
     // The AppKit host has no SwiftUI scene. Deep links write the same defaults key.
     @AppStorage(SettingsSection.selectionDefaultsKey) private var selectedSection: SettingsSection = .general
 
-    private let makeLogsViewModel: @MainActor () -> LogsViewModel?
+    #if COPYFROST_LOGS
+    private var makeLogsViewModel: @MainActor () -> LogsViewModel? = { nil }
+    #endif
 
     private let makePermissionsViewModel: @MainActor () -> PermissionsViewModel?
 
@@ -322,7 +346,6 @@ public struct SettingsView: View {
     let contentBlocked: Bool
 
     public init(settings: Binding<AppSettings>,
-                makeLogsViewModel: @escaping @MainActor () -> LogsViewModel? = { nil },
                 makePermissionsViewModel: @escaping @MainActor () -> PermissionsViewModel? = { nil },
                 transforms: Binding<TransformConfig> = .constant(.empty),
                 onReviewTerminal: (() -> Void)? = nil,
@@ -363,7 +386,6 @@ public struct SettingsView: View {
         self.onRestoreSize = onRestoreSize
         self.onReviewTerminal = onReviewTerminal
         self._settings = settings
-        self.makeLogsViewModel = makeLogsViewModel
         self.makePermissionsViewModel = makePermissionsViewModel
         if let initialPart {
             _parts = State(initialValue: SettingsPartSelection(section: selectedSection.availableSection,
@@ -374,9 +396,13 @@ public struct SettingsView: View {
     @Environment(\.colorScheme) private var colorScheme
     @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var focusedSection: SettingsSection?
+    /// Asks the sidebar to take the keyboard focus once the section is open. The count lets the same section ask again.
+    @State private var focusRequest = (section: SettingsSection.general, count: 0)
     @State private var partFocus = SettingsPartFocus()
     /// Counts the clicks on the heading's New button, which the pane below answers.
     @State private var headingRequest = 0
+    /// The pane that opens its New editor as soon as it is in view.
+    @State private var newEditor: SettingsSection?
     /// Whether the sidebar's focus came from the keyboard. A click shows no ring.
     @State private var keyboardFocus = false
     @FocusState private var headingActionFocused: Bool
@@ -386,8 +412,25 @@ public struct SettingsView: View {
     @State private var destination: SettingsSearch.Item?
     @State private var matchedHeading: String?
 
+    #if COPYFROST_LOGS
+    /// Not a parameter of `init`, because a parameter can't depend on the build.
+    public func logs(_ make: @escaping @MainActor () -> LogsViewModel?) -> Self {
+        var view = self
+        view.makeLogsViewModel = make
+        return view
+    }
+
     func logsModel(in section: SettingsSection) -> LogsViewModel? {
         section == .logs && !contentBlocked ? makeLogsViewModel() : nil
+    }
+    #endif
+
+    /// Logs and Clean Up History have an action in their own heading.
+    private func hasOwnHeading(_ section: SettingsSection) -> Bool {
+        #if COPYFROST_LOGS
+        if logsModel(in: section) != nil { return true }
+        #endif
+        return section == .cleanup
     }
 
     /// Filter and transform names search may match. None while masked, locked or recording.
@@ -405,18 +448,16 @@ public struct SettingsView: View {
         let part = parts.current(in: selection)
         GeometryReader { geometry in
             let compact = geometry.size.height < 540 || geometry.size.width <= 820
-            let logs = logsModel(in: selection)
             HStack(spacing: 0) {
                 sidebar(compact: compact)
                     .frame(width: compact ? SettingsLayout.sidebarWidth : SettingsLayout.regularSidebarWidth)
                     .background(sidebarColor)
                     .overlay(alignment: .trailing) { Divider() }
                 VStack(alignment: .leading, spacing: 0) {
-                    // Logs and Clean Up History have an action in their own heading.
-                    if logs == nil && selection != .cleanup {
+                    if !hasOwnHeading(selection) {
                         heading(selection, part: part, compact: compact)
                     }
-                    page(selection, part: part, logs: logs)
+                    page(selection, part: part)
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
             }
@@ -445,6 +486,7 @@ public struct SettingsView: View {
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshRecordingAccess()
         }
+        .onChange(of: focusRequest.count) { focusedSection = focusRequest.section }
         .onChange(of: focusedSection) { _, section in keyboardFocus = section != nil && Self.pressingKey }
         .background { WindowPlate() }
         .plateTitleBar()
@@ -514,6 +556,9 @@ public struct SettingsView: View {
                             .accessibilityIdentifier("settings.debugBadge")
                     }
                     #endif
+                    #if DEBUG && COPYFROST_LOGS
+                    if section == .logs { DebugPreviewBadge() }
+                    #endif
                     Spacer()
                     #if COPYFROST_NEW_TRANSFORM
                     if available && part?.slug != "recipes" {
@@ -523,13 +568,13 @@ public struct SettingsView: View {
                 }
                 if let onAbout = aboutAction(in: section) {
                     Button(action: onAbout) { Text("About CopyFrost").underline(headingActionFocused) }
-                        .buttonStyle(ReviewButtonStyle(compact: true))
+                        .buttonStyle(ReviewButtonStyle(.settingsSmall))
                         .focused($headingActionFocused)
                         .focusEffectDisabled()
                         .accessibilityIdentifier("settings.about")
                 } else if section == .view, let onOpenHistory {
                     Button(action: onOpenHistory) { Text("Open History").underline(headingActionFocused) }
-                        .buttonStyle(ReviewButtonStyle())
+                        .buttonStyle(ReviewButtonStyle(.settingsRow))
                         .focused($headingActionFocused)
                         .focusEffectDisabled()
                         .accessibilityIdentifier("settings.openHistory")
@@ -556,9 +601,9 @@ public struct SettingsView: View {
         }
     }
 
-    private func page(_ section: SettingsSection, part: SettingsPart?, logs: LogsViewModel?) -> some View {
+    private func page(_ section: SettingsSection, part: SettingsPart?) -> some View {
         ScrollViewReader { reader in
-            detail(for: section, logs: logs)
+            detail(for: section)
                 .id(part?.id ?? section.id)
                 .font(.system(size: 12.5))
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -588,7 +633,7 @@ public struct SettingsView: View {
 
     private func cancelSearch() {
         updateSearch("")
-        focusedSection = selectedSection.availableSection
+        focus(selectedSection.availableSection)
     }
 
     private func showResult(_ item: SettingsSearch.Item) {
@@ -596,7 +641,8 @@ public struct SettingsView: View {
         if let part = item.part { parts.select(part) }
         destination = item
         selectedSection = item.section
-        focusedSection = item.section
+        focus(item.section)
+        if !contentBlocked, SettingsRoute.opensEditor(item.id) { newEditor = item.section }
     }
 
     private func showPart(_ part: SettingsPart) {
@@ -608,7 +654,15 @@ public struct SettingsView: View {
     private func chooseSection(_ section: SettingsSection) {
         updateSearch("")
         selectedSection = section
+        focus(section)
+    }
+
+    /// Outside a search only the open section takes focus. Moving within the sidebar has to happen together with the
+    /// selection, and coming from a tab only works once the section is open, so the focus is set at both times.
+    /// Missing either one leaves the keyboard in the search field.
+    private func focus(_ section: SettingsSection) {
         focusedSection = section
+        focusRequest = (section, focusRequest.count + 1)
     }
 
     private func submitSearch() {
@@ -635,10 +689,12 @@ public struct SettingsView: View {
             if search.isSearching {
                 ScrollViewReader { reader in
                     ScrollView {
-                        SettingsSearchResults(search: search, choose: showResult)
-                        if !search.sections.isEmpty {
-                            if !search.results.isEmpty { Divider().padding(.vertical, 5) }
-                            sectionButtons(compact: compact)
+                        VStack(alignment: .leading, spacing: 0) {
+                            SettingsSearchResults(search: search, choose: showResult)
+                            if !search.sections.isEmpty {
+                                if !search.results.isEmpty { Divider().padding(.top, 7).padding(.bottom, 8) }
+                                sectionButtons(compact: compact)
+                            }
                         }
                     }
                     .onChange(of: focusedSection?.id ?? search.selected?.id ?? search.selectedSection?.id) { _, id in
@@ -666,14 +722,14 @@ public struct SettingsView: View {
             ForEach(search.sections) { section in
                 let target = search.isSearching ? focusedSection ?? search.selectedSection : nil
                 let selected = section == (target ?? selectedSection.availableSection)
-                let focused = focusedSection == section
+                let focused = keyboardFocus && focusedSection == section
                 Button {
                     keyboardFocus = Self.pressingKey
                     chooseSection(section)
                 } label: {
                     HStack(spacing: 9) {
                         Image(systemName: section.sidebarImage)
-                            .font(.system(size: 13, weight: .medium))
+                            .font(.system(size: 12, weight: .medium))
                             .frame(width: 22, height: 22)
                             .foregroundStyle(.white)
                             .background(section.tint.gradient, in: RoundedRectangle(cornerRadius: 5.5))
@@ -692,7 +748,7 @@ public struct SettingsView: View {
                         RoundedRectangle(cornerRadius: 7)
                             .fill(selected ? tint : Color.primary.opacity(focused || hoveredSection == section ? 0.07 : 0))
                         // Inside the row, so the search results' scroll view cannot clip it.
-                        if focused && keyboardFocus {
+                        if focused {
                             RoundedRectangle(cornerRadius: 5)
                                 .strokeBorder(selected ? Color.white : Color.primary, lineWidth: 2)
                                 .padding(2)
@@ -701,11 +757,11 @@ public struct SettingsView: View {
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
-                .focusable(true, interactions: search.isSearching ? .edit : .activate)
+                .focusable(search.isSearching || section == selectedSection.availableSection, interactions: .edit)
                 .focused($focusedSection, equals: section)
                 .focusEffectDisabled()
                 .onKeyPress(keys: [.return, .space], phases: .down) { key in
-                    guard search.isSearching, focusedSection == section,
+                    guard focusedSection == section,
                           key.modifiers.intersection([.command, .option, .shift, .control]).isEmpty
                     else { return .ignored }
                     chooseSection(section)
@@ -735,7 +791,7 @@ public struct SettingsView: View {
             else { return }
             updateSearch("")
             selectedSection = next
-            focusedSection = next
+            focus(next)
         }
     }
 
@@ -751,11 +807,13 @@ public struct SettingsView: View {
         return LibrarySettingsPane(settings: $settings, transforms: $transforms, mode: mode,
                                    onReviewTerminal: onReviewTerminal, onOpenHistory: onOpenHistory,
                                    onPreviewTransforms: onPreviewTransforms, onPreviewFilter: onPreviewFilter,
-                                   headingRequest: headingRequest)
+                                   headingRequest: headingRequest,
+                                   opensEditor: Binding(get: { newEditor == section },
+                                                        set: { if !$0 { newEditor = nil } }))
     }
 
     @MainActor @ViewBuilder
-    func detail(for section: SettingsSection, logs: LogsViewModel?) -> some View {
+    func detail(for section: SettingsSection) -> some View {
         switch section {
         case .general, .sync:
             GeneralTab(settings: $settings, contentBlocked: contentBlocked, onReset: onReset,
@@ -793,15 +851,17 @@ public struct SettingsView: View {
             } else {
                 ContentUnavailableView("Permissions unavailable", systemImage: "checkmark.shield")
             }
+        #if COPYFROST_LOGS
         case .logs:
             if contentBlocked {
                 ContentUnavailableView("Logs are hidden", systemImage: "lock",
                                        description: Text("Unlock CopyFrost or turn off masking to review activity."))
-            } else if let logs {
+            } else if let logs = logsModel(in: section) {
                 LogsTab(viewModel: logs)
             } else {
                 ContentUnavailableView("Logs unavailable", systemImage: "list.bullet.rectangle")
             }
+        #endif
         }
     }
 }
@@ -829,14 +889,14 @@ struct GeneralTab: View {
             if let onSetup {
                 SettingsRow("Set up CopyFrost", note: "Review activities, layout and privacy choices.") {
                     Button(settings.setupState == .finished ? "Set Up CopyFrost…" : "Continue setup…", action: onSetup)
-                        .buttonStyle(ReviewButtonStyle(compact: true))
+                        .buttonStyle(ReviewButtonStyle(.settingsRow))
                         .accessibilityIdentifier("general.setup")
                 }
             }
             if let onUpdates {
                 SettingsRow("What’s New", note: "Watch the feature tour again at any time.") {
                     Button("View slides…", action: onUpdates)
-                        .buttonStyle(ReviewButtonStyle(compact: true))
+                        .buttonStyle(ReviewButtonStyle(.settingsRow))
                         .accessibilityIdentifier("general.updates")
                 }
             }
@@ -890,7 +950,7 @@ struct GeneralTab: View {
                     Image(systemName: "chevron.right").accessibilityHidden(true)
                 }
             }
-            .buttonStyle(ReviewButtonStyle(compact: true))
+            .buttonStyle(ReviewButtonStyle(.settingsRow))
             .accessibilityLabel(title)
             .accessibilityValue(Text(verbatim: activityValue(label)))
             .accessibilityIdentifier("general." + destination)
@@ -906,8 +966,9 @@ struct GeneralTab: View {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12, alignment: .leading), count: 2),
                           alignment: .leading, spacing: 4) {
                     ForEach(CaptureAnimationCategoryList.displayTypes, id: \.self) { type in
-                        Toggle(CaptureAnimationCategoryList.settingsLabel(for: type),
-                               isOn: categoryToggleBinding($settings.captureAnimationCategories, type))
+                        Toggle(isOn: categoryToggleBinding($settings.captureAnimationCategories, type)) {
+                            Text(CaptureAnimationCategoryList.settingsLabel(for: type)).padding(.leading, 2)
+                        }
                             .frame(minHeight: 17)
                             .accessibilityIdentifier("general.animation." + type.rawValue)
                     }
@@ -929,21 +990,19 @@ struct GeneralTab: View {
         }
         SettingsGroup("Menu bar") {
             SettingsRow("Recent items", note: "Pinned clips come first and count toward the 0–15 limit. Set 0 to hide previews. The default is 5.") {
-                Picker("Recent items", selection: $settings.menuRecentItemCount) {
-                    ForEach(AppSettings.menuRecentItemRange, id: \.self) { Text(String($0)).tag($0) }
-                }
-                .labelsHidden()
-                .accessibilityIdentifier("general.recent")
+                MenuField("Recent items", selection: $settings.menuRecentItemCount,
+                          choices: AppSettings.menuRecentItemRange.map { ($0, String($0)) })
+                    .accessibilityIdentifier("general.recent")
             }
         }
         SettingsGroup("When I pick an item") {
             SettingsRadioGroup(title: "When I pick an item", selection: $settings.autoPasteEnabled,
-                               choices: SettingsChoices.delivery)
+                               choices: SettingsChoices.delivery, titleWeight: .regular)
             SettingsRow("Clicking a row", note: settings.autoPasteEnabled
                         ? String(localized: "Choose Paste button or Paste on click separately for History and the menu.")
                         : String(localized: "Choose Copy button or Copy on click separately for History and the menu.")) {
                 Button("Row actions…") { SettingsView.reveal("view.actions") }
-                    .buttonStyle(ReviewButtonStyle(compact: true, width: 108))
+                    .buttonStyle(ReviewButtonStyle(.settingsSmall))
                     .accessibilityIdentifier("general.rowActions")
             }
         }
@@ -955,7 +1014,7 @@ struct GeneralTab: View {
                         ? "None. Permission and key warnings cannot be muted."
                         : "Show all previously dismissed advisories again.") {
                 Button("Show again") { settings.suppressedNotices.removeAll() }
-                    .buttonStyle(ReviewButtonStyle(compact: true))
+                    .buttonStyle(ReviewButtonStyle(.settingsSmall))
                     .disabled(settings.suppressedNotices.isEmpty)
                     .accessibilityIdentifier("general.unmute")
             }
@@ -966,7 +1025,7 @@ struct GeneralTab: View {
                     Button(role: .destructive, action: onReset) {
                         Text("Reset All Settings…").foregroundStyle(palette.danger)
                     }
-                    .buttonStyle(ReviewButtonStyle(compact: true, width: 130))
+                    .buttonStyle(ReviewButtonStyle(.settingsSmall))
                     .accessibilityIdentifier("general.reset")
                 }
             }
@@ -983,13 +1042,11 @@ private struct KeyboardTab: View {
             if part == nil || part == "keys" {
                 SettingsGroup("Global shortcuts", note: "Select a keycap and press your preferred combination.", compact: true) {
                     SettingsRow("Open history") {
-                        KeyboardShortcuts.Recorder(for: .showHistory)
-                            .accessibilityLabel("Open history")
+                        GlobalShortcutControl(name: .showHistory, title: String(localized: "Open history"))
                             .accessibilityIdentifier("keyboard.showHistory")
                     }
                     SettingsRow("Lock now") {
-                        KeyboardShortcuts.Recorder(for: .panicLock)
-                            .accessibilityLabel("Lock now")
+                        GlobalShortcutControl(name: .panicLock, title: String(localized: "Lock now"))
                             .accessibilityIdentifier("keyboard.panicLock")
                     }
                 }

@@ -17,6 +17,9 @@ public final class CopyFrostAppearance {
     private(set) var systemScheme: ColorScheme?
     private(set) var selected: CopyNestAppearance?
     private let windows = NSHashTable<NSWindow>.weakObjects()
+    @ObservationIgnored private var app = CopyNestAppearance.system
+    @ObservationIgnored private var icon = CopyNestAppearance.system
+    @ObservationIgnored private var desktop: NSKeyValueObservation?
 
     static func windowAppearance(for selection: CopyNestAppearance) -> NSAppearance? {
         switch selection {
@@ -32,6 +35,28 @@ public final class CopyFrostAppearance {
         guard preference != selected else { return }
         selected = preference
         for window in windows.allObjects { update(window) }
+    }
+
+    /// Styles the windows and the app icon, now and when macOS switches between Light and Dark.
+    /// The Dock and `NSAlert.question` show `NSApp.applicationIconImage`.
+    public func apply(_ settings: AppSettings) {
+        app = settings.appAppearance
+        icon = settings.iconAppearance
+        if desktop == nil {
+            desktop = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
+                Task { @MainActor in self?.refresh() }
+            }
+        }
+        refresh()
+    }
+
+    private func refresh() {
+        configure(app, desktop: NSApp.effectiveAppearance)
+        guard let systemScheme else { return }
+        let scheme = Self.resolve(icon == .system ? app : icon, system: systemScheme)
+        if let image = CopyFrostArtwork.image(named: CopyFrostMark().assetName(in: scheme)) {
+            NSApp.applicationIconImage = image
+        }
     }
 
     private func update(_ window: NSWindow) {

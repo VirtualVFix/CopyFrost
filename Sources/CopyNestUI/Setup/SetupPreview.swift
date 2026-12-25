@@ -27,12 +27,13 @@ struct SetupPreviewFrame<Sample: View>: View {
     static var size: CGSize { CGSize(width: 440, height: 318) }
 
     let title: String
+    var inset: CGFloat = 18
     let enlarge: () -> Void
     @ViewBuilder let sample: Sample
 
     var body: some View {
         Color.clear
-            .overlay { sample.padding(.horizontal, 18).padding(.vertical, 15) }
+            .overlay { sample.padding(.horizontal, inset).padding(.vertical, 15) }
             .samplePreviewGround(label: "Enlarge " + title, identifier: "setup.preview.enlarge", enlarge: enlarge)
             .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
             .frame(maxWidth: Self.size.width)
@@ -127,7 +128,7 @@ struct SetupSampleWindow: View {
     var body: some View {
         SampleWindowContent(snapshot: snapshot, status: status, privacy: privacy)
             .frame(width: Self.size.width, height: Self.size.height)
-            .sampleWindow()
+            .sampleWindow(artwork: false)
             .allowsHitTesting(false)
             .accessibilityElement(children: .contain)
             // The draft's appearance shows here first, so System needs the desktop's scheme, not the window's.
@@ -167,8 +168,8 @@ struct SetupSampleWindow: View {
 
 extension View {
     /// The plate, edge and shadow of a sample window.
-    func sampleWindow() -> some View {
-        background { WindowPlate() }
+    func sampleWindow(artwork: Bool = true) -> some View {
+        background { WindowPlate(artwork: artwork) }
             .clipShape(RoundedRectangle(cornerRadius: 12))
             .overlay { PaperNestOutline(radius: 12) }
             .shadow(color: Color(.sRGB, red: 6/255, green: 23/255, blue: 51/255).opacity(0.23), radius: 13, y: 8)
@@ -185,6 +186,8 @@ private struct PaperNestOutline: View {
 /// The title bar of a sample window, with its three window buttons.
 struct SampleTitleBar: View {
     let title: String
+    var height: CGFloat = 41
+    var inset: CGFloat = 14
     @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
@@ -196,11 +199,44 @@ struct SampleTitleBar: View {
             }
             Spacer()
         }
-        .padding(.horizontal, 14).accessibilityHidden(true)
+        .padding(.horizontal, inset).accessibilityHidden(true)
         .overlay { Text(title).font(.system(size: 13, weight: .semibold)) }
-        .frame(height: 41)
+        .frame(height: height)
         .background(palette.chrome)
         .overlay(alignment: .bottom) { palette.edge.frame(height: 1) }
+    }
+}
+
+private func sampleColor(_ value: UInt32) -> Color {
+    Color(.sRGB, red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
+          blue: Double(value & 255) / 255)
+}
+
+/// The colored note above the sample's rows. It keeps every line of its text when the window is full.
+struct SampleCallout: View {
+    let message: SetupPrivacySample.Message
+    @Environment(\.paperNestPalette) private var palette
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: 11)
+        let fill = message.warning ? sampleColor(0xe8a225).opacity(0.08)
+            : Color.accentColor.opacity(scheme == .dark ? 0.208 : 0.086)
+        let edge = message.warning ? sampleColor(0xdf961f).opacity(0.26) : Color.accentColor.opacity(0.2)
+        HStack(spacing: 9) {
+            Image(systemName: message.symbol).font(.system(size: 18))
+                .foregroundStyle(message.warning ? sampleColor(scheme == .dark ? 0xf0b34a : 0xb56f0c) : palette.link)
+                .frame(width: 21)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(message.title).font(.system(size: 17, weight: .semibold)).frame(minHeight: 23)
+                Text(message.detail).font(.system(size: 15)).lineSpacing(2.7).foregroundStyle(palette.dim)
+                    .frame(minHeight: 20.5)
+            }
+            .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
+        }
+        .padding(12).background(fill, in: shape).overlay { shape.strokeBorder(edge) }
+        .accessibilityElement(children: .contain)
     }
 }
 
@@ -212,11 +248,6 @@ private struct SampleWindowContent: View {
     @Environment(\.colorScheme) private var scheme
 
     private var settings: AppSettings { snapshot.settings }
-
-    private static func rgb(_ value: UInt32) -> Color {
-        Color(.sRGB, red: Double(value >> 16) / 255, green: Double((value >> 8) & 255) / 255,
-              blue: Double(value & 255) / 255)
-    }
 
     var body: some View {
         VStack(spacing: 0) {
@@ -251,25 +282,9 @@ private struct SampleWindowContent: View {
     }
 
     private var message: some View {
-        let message = privacy?.message ?? .init(title: status.captureTitle, detail: status.captureNote,
-                                                symbol: status.paused ? "pause.circle" : "clipboard")
-        let shape = RoundedRectangle(cornerRadius: 11)
-        let fill = message.warning ? Self.rgb(0xe8a225).opacity(0.08) : .accentColor.opacity(scheme == .dark ? 0.208 : 0.086)
-        let edge = message.warning ? Self.rgb(0xdf961f).opacity(0.26) : .accentColor.opacity(0.2)
-        return HStack(spacing: 9) {
-            Image(systemName: message.symbol).font(.system(size: 18))
-                .foregroundStyle(message.warning ? Self.rgb(scheme == .dark ? 0xf0b34a : 0xb56f0c) : palette.link)
-                .frame(width: 21)
-            VStack(alignment: .leading, spacing: 3) {
-                Text(message.title).font(.system(size: 17, weight: .semibold))
-                Text(message.detail).font(.system(size: 15)).foregroundStyle(palette.dim)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-        }
-        .padding(11).background(fill, in: shape).overlay { shape.strokeBorder(edge) }
-        .padding(.init(top: 3, leading: 18, bottom: 12, trailing: 18))
-        .accessibilityElement(children: .contain)
+        SampleCallout(message: privacy?.message ?? .init(title: status.captureTitle, detail: status.captureNote,
+                                                         symbol: status.paused ? "pause.circle" : "clipboard"))
+            .padding(.init(top: 3, leading: 18, bottom: 12, trailing: 18))
     }
 
     private func row(_ record: SetupSampleWindow.Record) -> some View {
@@ -278,7 +293,9 @@ private struct SampleWindowContent: View {
             tile(record, masked: masked)
             VStack(alignment: .leading, spacing: 2) {
                 Text(masked ? "••••••••••" : record.id).font(.system(size: 17, weight: .semibold))
+                    .frame(minHeight: 23)
                 Text(masked ? "Masked record" : record.detail).font(.system(size: 15)).foregroundStyle(palette.dim)
+                    .frame(minHeight: 20.5)
             }
             Spacer(minLength: 4)
             if privacy == nil {
@@ -310,7 +327,7 @@ private struct SampleWindowContent: View {
     private func symbolTile(_ symbol: String, _ color: UInt32, size: CGFloat = 36) -> some View {
         Image(systemName: symbol).font(.system(size: size * 0.49, weight: .medium)).foregroundStyle(.white)
             .frame(width: size, height: size)
-            .background(Self.rgb(color), in: RoundedRectangle(cornerRadius: size / 4))
+            .background(sampleColor(color), in: RoundedRectangle(cornerRadius: size / 4))
             .accessibilityHidden(true)
     }
 

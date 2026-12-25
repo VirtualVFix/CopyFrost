@@ -49,7 +49,7 @@ struct QuickNumberBadge: View {
     var body: some View {
         Text("\(number)")
             .font(.system(size: 11, weight: .medium, design: .monospaced))
-            .foregroundStyle(overMedia ? Color.white : selected ? palette.link : Color.secondary)
+            .foregroundStyle(overMedia ? Color.white : selected ? palette.link : palette.dim)
             .frame(width: boxed ? 18 : 15, height: boxed ? 20 : 15)
             .background(overMedia ? .black.opacity(0.54) : Color.secondary.opacity(boxed ? 0.1 : 0),
                         in: RoundedRectangle(cornerRadius: 4))
@@ -75,11 +75,21 @@ struct MaskedBlocks: View {
     var tail: String? = nil
     var fontSize: CGFloat = 13
     var lineLimit: Int? = nil
+    var dim = false
     @Environment(\.contentTypography) private var typography
+    @Environment(\.paperNestPalette) private var palette
+
+    /// The zero-width spaces let a narrow card break beside a visible fragment, never inside it.
+    nonisolated static func text(head: String?, count: Int, tail: String?) -> String {
+        [head, String(repeating: glyph, count: count), tail].compactMap { $0 }.filter { !$0.isEmpty }
+            .joined(separator: "\u{200B}")
+    }
+
     var body: some View {
-        Text((head ?? "") + String(repeating: String(Self.glyph), count: count) + (tail ?? ""))
-            .font(typography.font(at: fontSize))
-            .foregroundStyle(.primary)
+        Text(verbatim: Self.text(head: head, count: count, tail: tail))
+            .font(typography.font(at: dim ? fontSize - 1 : fontSize))
+            .tracking(dim ? 1.35 : 0)
+            .foregroundStyle(dim ? palette.dim : .primary)
             .lineLimit(lineLimit)
             .truncationMode(.tail)
             .accessibilityLabel("Hidden content")
@@ -115,7 +125,7 @@ extension PrimaryType {
         case .text: return "text.alignleft"
         case .link: return "link"
         case .image: return "photo"
-        case .file: return "doc"
+        case .file: return "doc.text"
         case .color: return "paintpalette"
         case .code: return "chevron.left.forwardslash.chevron.right"
         case .credential: return "lock"

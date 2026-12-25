@@ -51,6 +51,12 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         add(file, "Save to File…", "export", key: "s", modifiers: [.command, .shift])
         add(file, "Save Changes", "save", key: "s")
         file.addItem(.separator())
+        #if COPYFROST_NEW_FILTER
+        addCreation(file, "New Filter…", "new-filter")
+        #endif
+        #if COPYFROST_NEW_TRANSFORM
+        addCreation(file, "New Transform…", "new-transform")
+        #endif
         add(file, "Clean Up History…", "cleanup")
         add(file, "Close Window", "close", key: "w")
 
@@ -94,11 +100,13 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         for entry in HelpMenu.entries() {
             switch entry {
             case .page(let page): add(help, entry.title, "page-" + page.rawValue)
+            #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
             case .form(let form):
                 add(help, entry.title, "support-" + form.id)
                 #if DEBUG
-                if form.isFlagged { custom["support-" + form.id]?.badge = NSMenuItemBadge(string: "Debug") }
+                custom["support-" + form.id]?.badge = NSMenuItemBadge(string: "Debug")
                 #endif
+            #endif
             case .source: add(help, entry.title, "source")
             case .about: add(help, entry.title, "help-about")
             case .separator: help.addItem(.separator())
@@ -125,6 +133,15 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         item.identifier = .init(id)
         custom[id] = item
     }
+
+    #if COPYFROST_NEW_FILTER || COPYFROST_NEW_TRANSFORM
+    private func addCreation(_ menu: NSMenu, _ title: String, _ id: String) {
+        add(menu, title, id)
+        #if DEBUG
+        custom[id]?.badge = NSMenuItemBadge(string: "Debug")
+        #endif
+    }
+    #endif
 
     func updateBindings() {
         guard let owner else { return }
@@ -171,12 +188,18 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         return vm.rows.first { $0.id == id && !$0.unreadable && $0.isLive(at: Date()) }
     }
 
+    /// A text field keeps its own undo history, which the window's undo manager doesn't know about.
+    private var textUndo: UndoManager? {
+        guard let window = NSApp.keyWindow else { return nil }
+        return window.firstResponder?.undoManager ?? window.undoManager
+    }
+
     func validateMenuItem(_ item: NSMenuItem) -> Bool {
         guard let owner else { return false }
         let editing = owner.previewController.isEditing
         let vm = owner.panelVM, row = selected
         let history = owner.panel?.isVisible == true && !owner.session.isLocked && vm?.isLocked == false
-        if owner.activeSheet != nil || owner.modalDepth > 0 { return false }
+        if owner.activeSheet != nil || owner.modalDepth > 0 || NSApp.modalWindow != nil { return false }
         if item.action == #selector(transform(_:)) {
             guard !editing, !owner.recording.isMasked(owner.settings), let vm, vm.hasCurrentResults,
                   let row, let command = item.representedObject as? TransformCommand,
@@ -187,13 +210,17 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         case "setup": return !editing && !owner.session.isLocked
         case "cleanup":
             return !editing && !owner.presentationBlocked && !owner.session.isLocked && vm?.isLocked != true
+        case "new-filter", "new-transform":
+            // Settings hides its lists while the app is locked or masked.
+            return !editing && !owner.presentationBlocked && !owner.session.isLocked && vm?.isLocked != true
+                && !owner.recording.isMasked(owner.settings) && owner.settingsWindow?.attachedSheet == nil
         case "export":
             guard let row else { return false }
             return history && !editing && !owner.recording.isMasked(owner.settings) && !row.unreadable
                 && row.revision != nil && !row.requiresRecopy && (row.isAvailable || row.isProxy)
         case "save": return owner.previewController.canSave
-        case "undo": return editing ? owner.previewController.canUndo : NSApp.keyWindow?.undoManager?.canUndo == true
-        case "redo": return editing ? owner.previewController.canRedo : NSApp.keyWindow?.undoManager?.canRedo == true
+        case "undo": return editing ? owner.previewController.canUndo : textUndo?.canUndo == true
+        case "redo": return editing ? owner.previewController.canRedo : textUndo?.canRedo == true
         case "close": return owner.panel?.isKeyWindow == true || NSApp.keyWindow != nil
         case "quit", "hide": return !owner.previewController.isSaving
         case "folder":
@@ -248,10 +275,16 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
             guard let row = selected else { return }
             if row.isAvailable { owner.panelVM?.showInFinder(rowID: row.id) }
             else { owner.panelVM?.relinkProxy(rowID: row.id) }
-        case "details": if let row = selected { owner.panelVM?.showDetails(rowID: row.id) }
+        case "details": if let row = selected { owner.panelVM?.openDetails(rowID: row.id) }
         case "edit": if let row = selected { owner.panelVM?.editItem(rowID: row.id) }
         case "setup": owner.openSetup()
         case "cleanup": owner.openHistoryCleanup()
+        #if COPYFROST_NEW_FILTER
+        case "new-filter": owner.openSettings(to: .newFilter)
+        #endif
+        #if COPYFROST_NEW_TRANSFORM
+        case "new-transform": owner.openSettings(to: .newTransform)
+        #endif
         case "export": if let row = selected { owner.panelVM?.requestSaveToFile(row.id) }
         case "save": editor.save()
         case "close":
@@ -259,9 +292,9 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
                 if editor.requestClose() { owner.panel?.hide() }
             } else { NSApp.keyWindow?.performClose(nil) }
         case "undo":
-            if editor.isEditing { editor.undo() } else { NSApp.keyWindow?.undoManager?.undo() }
+            if editor.isEditing { editor.undo() } else { textUndo?.undo() }
         case "redo":
-            if editor.isEditing { editor.redo() } else { NSApp.keyWindow?.undoManager?.redo() }
+            if editor.isEditing { editor.redo() } else { textUndo?.redo() }
         case "copy": if let row = selected { owner.panelVM?.copyRow(id: row.id) }
         case "find":
             if let window = owner.settingsWindow, window.isKeyWindow {
@@ -288,8 +321,10 @@ final class CopyNestMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         case "source": NSWorkspace.shared.open(AboutLinks.sourceRepo)
         case let id? where id.hasPrefix("page-"):
             if let page = HelpPage(rawValue: String(id.dropFirst(5))) { owner.showHelp(page) }
+        #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
         case let id? where id.hasPrefix("support-"):
             if let form = SupportForm(rawValue: String(id.dropFirst(8))) { owner.showSupport(form) }
+        #endif
         default: break
         }
     }

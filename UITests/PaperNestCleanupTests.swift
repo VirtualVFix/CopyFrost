@@ -33,6 +33,9 @@ final class PaperNestCleanupTests: XCTestCase {
         try expect("25 items in History", in: window)
         try expect("23 items matched", in: window)
         try expect("21 selected", in: window)
+        // The card's header keeps one line at this window size.
+        XCTAssertEqual(try control("cleanup.matched", in: window).frame.midY,
+                       try control("cleanup.selectAll", in: window).frame.midY, accuracy: 2)
         XCTAssertTrue(record("Revision notes", in: window).waitForExistence(timeout: 5))
         XCTAssertFalse(record("Studio brief", in: window).exists)
         XCTAssertFalse(record("Personal item", in: window).exists)
@@ -119,9 +122,8 @@ final class PaperNestCleanupTests: XCTestCase {
         for theme in ["light", "dark"] {
             let app = try launch(theme)
             let window = app.windows["fixture.cleanup"]
-            // The period menu fills its row and names itself. It is always first, with its
-            // current choice as value.
-            let period = window.popUpButtons.firstMatch
+            // The period menu fills its row and names itself, with its current choice as value.
+            let period = window.menuButtons["cleanup.period"]
             XCTAssertTrue(period.waitForExistence(timeout: 4) && period.isHittable)
             XCTAssertEqual(period.label, "Time period")
             XCTAssertEqual(period.value as? String, "All time")
@@ -131,7 +133,7 @@ final class PaperNestCleanupTests: XCTestCase {
             XCTAssertTrue(app.menuItems["Within the last"].exists && app.menuItems["All time"].exists)
             older.click()
             try expect("16 items matched", in: window)
-            let age = window.popUpButtons.element(boundBy: 1)
+            let age = window.menuButtons["cleanup.age"]
             XCTAssertTrue(age.waitForExistence(timeout: 4) && age.isHittable)
             XCTAssertEqual(age.value as? String, "1 week")
             XCTAssertGreaterThan(age.frame.midY, period.frame.midY)
@@ -282,6 +284,8 @@ final class PaperNestCleanupTests: XCTestCase {
 
         try enter("Hidden*", field: "cleanup.search", in: window)
         try expect("No matching items", in: window)
+        // The card keeps its footer when nothing matches.
+        try expect("No items selected", in: window)
         XCTAssertFalse(try control("cleanup.review", in: window).isEnabled)
         try capture("empty", window: window, theme: theme)
         try control("cleanup.emptyReset", in: window).click()

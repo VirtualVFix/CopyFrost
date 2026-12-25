@@ -36,6 +36,8 @@ build/
 !.vscode/launch.json
 !.vscode/extensions.json
 .env
+.env.*
+!.env.example
 
 # Logs
 *.log
@@ -54,5 +56,7 @@ docs/ui/gallery-20*.html
 docs/ui/design-frames/
 docs/ui/native-frames/
 
+# Temporary page refresh.py keeps next to the artwork while it renders.
+docs/ui/.refresh-studio.html
 __pycache__/
 *.pyc

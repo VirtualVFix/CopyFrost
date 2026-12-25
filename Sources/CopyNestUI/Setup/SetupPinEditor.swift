@@ -12,6 +12,7 @@ struct SetupPinEditor: View {
     let catalog: SetupCatalog
     let library: SetupLibrary
     @State private var browsing = false
+    @State private var listFocus = SettingsPartFocus()
 
     private var pins: SetupPins { draft.value[library] }
     private var noun: String { library == .filters ? "filters" : "transforms" }
@@ -22,31 +23,33 @@ struct SetupPinEditor: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
-            Picker(library == .filters ? "History filter selection" : "Transform selection",
-                   selection: Binding(get: { pins.usesCustom }, set: { custom in
+        VStack(alignment: .leading, spacing: 10) {
+            SettingsSegments(values: [false, true], selection: pins.usesCustom,
+                             label: Text(library == .filters ? "History filter selection" : "Transform selection"),
+                             focus: listFocus, compact: true, inset: 10, fontSize: 11.5,
+                             identifier: { "setup.\(noun).list." + ($0 ? "custom" : "suggested") },
+                             choose: { custom in
                 draft.use(custom: custom, for: library, catalog: catalog)
                 example = nil
-            })) {
-                Text("Suggested").tag(false)
-                Text("Custom").tag(true)
-            }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                .accessibilityIdentifier("setup.\(noun).list")
+            }) { custom in
+                Text(custom ? "Custom" : "Suggested")
+            }
+            .fixedSize()
             if library == .filters {
                 SettingsSwitch("Allow multiple matches",
-                               note: Self.matchNote(draft.value.settings.allowMultipleFilterMatches),
+                               note: Self.matchNote(draft.value.settings.allowMultipleFilterMatches), titleWeight: .medium,
                                isOn: $draft.value.settings.allowMultipleFilterMatches)
                     .accessibilityIdentifier("setup.filters.multiple")
-                    .padding(.horizontal, 10).padding(.vertical, 8).modifier(SettingsSurface())
+                    .padding(.horizontal, 11).frame(minHeight: 51).modifier(SettingsSurface())
             }
             HStack {
-                Text("\(pins.ids.count) selected").fontWeight(.semibold)
+                Text("\(pins.ids.count) selected").font(.system(size: 13, weight: .semibold))
                     .accessibilityIdentifier("setup.\(noun).count")
                 Spacer()
                 Button("All \(noun)…") { browsing = true }.buttonStyle(.link)
                     .accessibilityIdentifier("setup.\(noun).browse")
-            }.font(.system(size: 13))
-            list
+            }.font(.system(size: 12, weight: .medium)).frame(minHeight: 17.5)
+            list.padding(.bottom, 2)
             HStack {
                 Button(pins.usesCustom ? "Restore Custom" : "Restore suggestions") {
                     draft.restorePins(library, catalog: catalog)
@@ -57,7 +60,7 @@ struct SetupPinEditor: View {
                     draft.clearPins(library, catalog: catalog)
                     example = nil
                 }.accessibilityIdentifier("setup.\(noun).clear")
-            }.buttonStyle(.link).font(.system(size: 13))
+            }.buttonStyle(.link).font(.system(size: 12, weight: .medium))
         }
         .sheet(isPresented: $browsing) {
             LibraryChooser(library: library, choices: catalog[library], pinned: pins.ids,
@@ -85,30 +88,34 @@ struct SetupPinEditor: View {
                         Button("Browse all \(noun)") { browsing = true }.buttonStyle(.link)
                     }.frame(maxWidth: .infinity).padding(28)
                 }
-                ForEach(base) { row($0) }
+                ForEach(base) { row($0, first: $0.id == base.first?.id) }
                 if !added.isEmpty {
                     Text("Added from the library").font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary).padding(.top, 9).padding(.bottom, 3)
+                        .foregroundStyle(.secondary).padding(.top, 9).padding(.bottom, 3).padding(.leading, 6)
                         .accessibilityAddTraits(.isHeader)
-                    ForEach(added) { row($0) }
+                    ForEach(added) { row($0, first: $0.id == added.first?.id) }
                 }
-            }.padding(.horizontal, 10)
+            }.padding(.horizontal, 5).padding(.top, 1)
         }
-        .frame(minHeight: 140, maxHeight: 308).libraryCard()
+        .frame(minHeight: 140, maxHeight: Self.listHeight(library)).libraryCard()
         .accessibilityIdentifier("setup.\(noun).choices")
     }
 
-    private func row(_ item: SetupChoice) -> some View {
+    /// The filters step gives some of its height to the switch above the list.
+    static func listHeight(_ library: SetupLibrary) -> CGFloat { library == .filters ? 228 : 314 }
+
+    private func row(_ item: SetupChoice, first: Bool) -> some View {
         VStack(spacing: 0) {
-            HStack(spacing: 5) {
-                ShortcutCheckRow(item: item, library: library, selected: pins.ids.contains(item.id), prefix: "setup.\(noun)") {
+            if !first { PaperNestFill(role: \.edge).frame(height: 1) }
+            HStack(spacing: 3) {
+                ShortcutCheckRow(item: item, library: library, selected: pins.ids.contains(item.id),
+                                 prefix: "setup.\(noun)", isTall: true) {
                     toggle(item.id)
                 }
-                Button { example = item.id } label: { Image(systemName: "info.circle") }
-                    .buttonStyle(ReviewIconStyle(size: 22))
+                Button { example = item.id } label: { GuideGlyph("info.circle") }
+                    .buttonStyle(ReviewIconStyle(size: 23))
                     .accessibilityLabel("Example for " + item.name)
-            }
-            Divider()
+            }.padding(.leading, 6).padding(.trailing, 4)
         }
     }
 }

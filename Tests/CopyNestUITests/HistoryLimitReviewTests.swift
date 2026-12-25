@@ -237,6 +237,19 @@ final class HistoryLimitReviewTests: XCTestCase {
         XCTAssertTrue(app.contains("limitReceipt = historyLimitReceipt(limitReceipt, from: previous, to: settings)"))
     }
 
+    func testADamagedLimitIsReplacedBeforeAnythingCanCapture() throws {
+        let app = try appSource("AppDelegate")
+        let restore = try XCTUnwrap(app.range(of: """
+                settings = try settingsStore.restoringLimit(settings, after: settingsLoad.report, unpinned: store.unpinnedCount())
+        """))
+        let fresh = try XCTUnwrap(app.range(of: "if firstLaunch { settings = .fresh }"))
+        XCTAssertLessThan(fresh.upperBound, restore.lowerBound)
+        for reader in ["let coordinator = CaptureCoordinator(", "PasteboardPoller(settings: settings)", "ScreenshotWatcher("] {
+            let use = try XCTUnwrap(app.range(of: reader), reader)
+            XCTAssertLessThan(restore.upperBound, use.lowerBound, reader)
+        }
+    }
+
     private func appSource(_ name: String) throws -> String {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
             .deletingLastPathComponent()

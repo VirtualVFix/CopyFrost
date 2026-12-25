@@ -99,6 +99,11 @@ final class CopyFrostPaneTests: XCTestCase {
                 return !frame.isEmpty && frame.minX > sidebarEdge && frame.minY >= contentTop
             }
             XCTAssertEqual(headings.count, 1)
+            guard let heading = headings.first?.frame else { return }
+            let marks = staticTexts(window, "Debug").allElementsBoundByIndex.filter {
+                $0.frame.minX > heading.maxX && abs($0.frame.midY - heading.midY) < 6
+            }
+            XCTAssertEqual(marks.count, 1)
         }
 
         func links(_ window: XCUIElement, filters: String, transforms: String, blocked: Bool) {

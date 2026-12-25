@@ -68,6 +68,8 @@ function supportFormField([key,title,hint,rows],values){
   `<input ${common} type="${key==='email'?'email':'text'}" maxlength="${key==='email'?254:140}" value="${value}">`;
  return `<label class="stack-label" for="${id}">${esc(title)}${field}</label>`
 }
+const supportDone={'Opened in Mail':'Check the draft and send it from your mail app.',
+ Copied:'The text is on the clipboard.',Saved:'The text is in the file you chose.'};
 // Fixed fixtures only. Do not query the host, read an app log or infer device identifiers.
 const bugLogSample=[
  '10:14:03  Info     Settings opened',
@@ -80,7 +82,7 @@ function bugDiagnostics(review,includeLogs){
   : `<div class="line"><label for="support-logs">Attach app logs</label>${grow}
      ${btn('<span></span>','support-logs','','switch','Attach app logs',' id="support-logs" role="switch"'+attrs('aria-checked',includeLogs))}</div>`;
  return `<section class="bug-diagnostics" aria-label="App and system information">
-   <div class="line"><strong>App and system</strong>${grow}${tag('Sample data')}</div>
+   <div class="line"><strong>App and system</strong></div>
    <div class="bug-environment">CopyFrost 0.1.0 (build 1) · macOS 15.6 · Apple silicon</div>
    ${logControl}
    ${includeLogs?`<details class="bug-logs"${review?' open':''}><summary>Preview app logs</summary><pre>${esc(bugLogSample)}</pre></details>`:''}
@@ -97,14 +99,16 @@ function supportWindow(){
  if(phase==='pending'){
   content=header('Link coming soon',topic.note)+footer(grow+done)
  }else if(phase==='done'){
-  content=header(S.modal.result,'This prototype only shows the step. Nothing was sent, copied or saved.')+footer(grow+done)
+  const note=S.modal.result==='Copied'&&key==='feature'?'Paste the text into the form on the website.':supportDone[S.modal.result];
+  content=header(S.modal.result,note)+footer(grow+done)
  }else if(phase==='discard'){
   content=header('Discard this draft?','Closing the window will remove everything you entered.')+
    footer(grow+btn('Keep editing','support-keep')+btn('Discard draft','support-done','','btn destructive'))
  }else if(phase==='review'){
   const rows=topic.fields.filter(([id])=>values[id]?.trim()).map(([id,label])=>
    `<dt>${esc(label)}</dt><dd data-draft-preview>${esc(values[id].trim())}</dd>`).join('');
-  content=header(key==='bug'?'Review your report':'Review your message',topic.destination+' · Preview only')+
+  content=header(key==='bug'?'Review your report':'Review your message',
+    key==='feature'?'This is the complete text. Paste it into the form on the website.':'This is the complete text of the draft.')+
    `<div class="support-review" data-scroll="support-review">
     ${key==='bug'?bugDiagnostics(true,S.modal.includeLogs):''}<dl>${rows}</dl></div>`+
    footer(btn('Edit','support-edit')+grow+cancel+btn('Copy','support-copy')+btn('Save…','support-save')+
@@ -114,9 +118,8 @@ function supportWindow(){
    `<div class="support-fields" data-scroll="support-fields">
     ${key==='bug'?bugDiagnostics(false,S.modal.includeLogs):''}
     ${topic.fields.map(field=>supportFormField(field,values)).join('')}
-    <small>${key==='bug'?'Use sample data only. Logs exclude clipboard contents, file paths and account details.':'Use sample data only. No clipboard contents, files or logs are attached.'}</small>
-    <div role="alert" id="support-error" hidden></div></div>`+
-   footer(tag('Preview only')+grow+cancel+primary('Review…','support-review'))
+    <small>${key==='bug'?'Logs exclude clipboard contents, file paths and account details.':'No clipboard contents, files or logs are attached.'}</small></div>`+
+   footer('<div role="alert" id="support-error" hidden></div>'+grow+cancel+primary('Review…','support-review'))
  }
  return `<section class="window support-window" data-topic="${key}" role="dialog" aria-modal="true" aria-label="${esc(title)}">
   ${windowTitle(title,'support-close',debugReview&&debugScene('help-'+key)?debugBadge():'')}${content}</section>`

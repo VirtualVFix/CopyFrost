@@ -16,6 +16,7 @@ struct HistoryLimitSection: View {
     var opensLocked = false
     let apply: (Int) -> Void
     @State private var draft = ""
+    @FocusState private var draftFocused: Bool
 
     private var hidesRecords: Bool { blocked || opensLocked }
     var shownCounts: ClipStore.CapacityCounts? { hidesRecords ? nil : counts }
@@ -42,16 +43,16 @@ struct HistoryLimitSection: View {
         let needsHistory = blocked && valid && (Int(draft) ?? saved) < saved
         SettingsGroup("History size") {
             VStack(alignment: .leading, spacing: 7) {
-                Text(verbatim: Self.savedLine(saved, counts: shownCounts)).settingsNote()
-                    .accessibilityIdentifier("capture.limit-saved")
-                SettingsRow("Unpinned records") {
-                    TextField("Items", text: $draft)
-                        .labelsHidden().textFieldStyle(.roundedBorder)
-                        .multilineTextAlignment(.trailing)
-                        .frame(width: 75)
-                        .onSubmit { commit() }
-                        .accessibilityLabel("Unpinned history size")
-                        .accessibilityIdentifier("capture.limit")
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(verbatim: Self.savedLine(saved, counts: shownCounts)).settingsNote()
+                        .accessibilityIdentifier("capture.limit-saved")
+                    SettingsRow("Unpinned records") {
+                        TextField("Items", text: $draft)
+                            .settingsNumberBox(width: 75, focus: $draftFocused)
+                            .onSubmit { commit() }
+                            .accessibilityLabel("Unpinned history size")
+                            .accessibilityIdentifier("capture.limit")
+                    }
                 }
                 HStack(spacing: 10) {
                     Text(String(bounds.lowerBound))
@@ -59,7 +60,7 @@ struct HistoryLimitSection: View {
                         Double(min(bounds.upperBound, max(bounds.lowerBound, Int(draft) ?? saved)))
                     }, set: { draft = String(Int($0.rounded())) }),
                            in: Double(bounds.lowerBound)...Double(bounds.upperBound))
-                        .labelsHidden()
+                        .labelsHidden().controlSize(.small)
                         .accessibilityLabel("History size slider")
                         .accessibilityIdentifier("capture.limit-slider")
                     Text(String(bounds.upperBound))
@@ -82,7 +83,7 @@ struct HistoryLimitSection: View {
                     }
                     Spacer()
                     Button("Apply limit") { commit() }
-                        .buttonStyle(ReviewButtonStyle(primary: true, compact: true))
+                        .buttonStyle(ReviewButtonStyle(.settingsSmall, primary: true))
                         .disabled(!valid || Int(draft) == saved || needsHistory)
                         .accessibilityIdentifier("capture.apply-limit")
                 }
@@ -168,11 +169,7 @@ struct SizeLimitField: View {
     var body: some View {
         SettingsRow(title, note: draft.note, noteIsError: !draft.isValid) {
             TextField("MB", text: $draft.text)
-                .labelsHidden().textFieldStyle(.roundedBorder)
-                .multilineTextAlignment(.trailing)
-                .monospacedDigit()
-                .frame(width: 75)
-                .focused($focused)
+                .settingsNumberBox(width: 75, focus: $focused)
                 .onSubmit { commit() }
                 .onKeyPress(.escape) {
                     draft.restore()
@@ -181,7 +178,7 @@ struct SizeLimitField: View {
                 .accessibilityLabel(title + ", MB")
                 .accessibilityHint(draft.note)
                 .accessibilityIdentifier(identifier)
-            Text("MB").foregroundStyle(.secondary).accessibilityHidden(true)
+            Text("MB").accessibilityHidden(true)
         }
         .onChange(of: focused) { _, focused in if !focused { commit() } }
         .onChange(of: bytes) { _, value in draft.refresh(saved: value) }
@@ -239,6 +236,7 @@ struct ProxyCaptureSection: View {
     @Binding var settings: AppSettings
     @State private var selectingTypes = false
     @State private var size = ""
+    @FocusState private var sizeFocused: Bool
 
     private enum Rule: String, CaseIterable {
         case off = "Off", all = "All media", specific = "Choose types"
@@ -279,26 +277,22 @@ struct ProxyCaptureSection: View {
                 .accessibilityIdentifier("capture.proxy.large")
             if settings.proxyPolicy.largeFilesEnabled {
                 SettingsRow("Size limit", note: threshold == nil ? "Enter a positive whole number of megabytes." : nil) {
-                    TextField("MB", text: $size).labelsHidden().textFieldStyle(.roundedBorder).frame(width: 75)
-                        .multilineTextAlignment(.trailing)
+                    TextField("MB", text: $size).settingsNumberBox(width: 70, focus: $sizeFocused)
                         .accessibilityLabel("Proxy size in MB")
                         .accessibilityIdentifier("capture.proxy.size")
                         .onSubmit { applySize() }
                     Text("MB").foregroundStyle(.secondary)
                     if threshold != settings.proxyPolicy.thresholdBytes {
                         Button("Apply") { applySize() }
-                            .buttonStyle(ReviewButtonStyle(compact: true))
+                            .buttonStyle(ReviewButtonStyle(.settingsSmall))
                             .disabled(threshold == nil)
                             .accessibilityIdentifier("capture.proxy.apply")
                     }
                 }
             }
             SettingsRow("Media of any size", note: "Use proxies for images, videos and audio with a verified original file, even below the size limit.") {
-                Picker("Media of any size", selection: rule) {
-                    ForEach(Rule.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .labelsHidden()
-                .accessibilityIdentifier("capture.proxy.media")
+                MenuField("Media of any size", selection: rule, choices: Rule.allCases.map { ($0, $0.rawValue) })
+                    .accessibilityIdentifier("capture.proxy.media")
             }
             if rule.wrappedValue == .specific {
                 HStack(spacing: 12) {

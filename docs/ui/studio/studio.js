@@ -16,7 +16,7 @@ const profiles={debug:{},release:{}};
 let profile='debug',draftProfile,edits;
 const build=()=>({profile,flags:{...profiles[profile]}});
 const options=()=>[...['#theme','#icon','#wall'].map(k=>$(k).value),symbol,build()];
-const available=scene=>!(scene.needsAddress&&profile==='release')&&(scene.requires||[]).every(key=>included(profile,key,profiles));
+const available=scene=>(scene.requires||[]).every(key=>included(profile,key,profiles));
 function included(mode,key,choices){
  const flag=snapshot.buildFlags[key];
  return mode==='debug'?choices.debug[key]!==false:flag.release&&choices.release[key]===true
@@ -27,7 +27,7 @@ function drawFlags(){
   const locked=draftProfile==='release'&&!flag.release;
   return `<label title="${flag.condition}"><input type="checkbox" data-flag="${key}" ${included(draftProfile,key,edits)?'checked':''} ${locked?'disabled':''}>${esc(flag.label)}${locked?'<small>Debug only</small>':''}</label>`
  }).join('');
- $('#build-note').textContent=draftProfile==='release'?'All four optional features are excluded by default. Suggest a Feature stays hidden until its address exists. Telemetry and code tools cannot ship.':'Debug includes all features by default. Telemetry collection still starts off.'
+ $('#build-note').textContent=draftProfile==='release'?'All six optional features are excluded by default. Telemetry and code tools cannot ship.':'Debug includes all features by default. Telemetry collection still starts off.'
 }
 const buildOptions=$('#build-options');
 buildOptions.ontoggle=()=>{
@@ -170,6 +170,7 @@ function action(el){
  const media=d.val||d.v;
  if(['wiz-toggle','toggle'].includes(d.do)&&['images','videos','watch','watchVideo'].includes(media))return 'media-'+media;
  if(d.val==='usage'&&d.do==='toggle')return 'usage-collect';
+ if(d.val==='login'&&d.do==='toggle')return 'login-item';
  if(d.set==='usagePeriod')return 'usage-period';
  if(d.set==='secrets')return 'mask-style';
  if(d.set==='indicator'||el.classList.contains('color-bar')||el.classList.contains('cr-type-bar'))return 'type-indicator';

@@ -6,12 +6,12 @@
 > [[notifications-arch]]: the notice engine the `settingsReset` advisory rides, and the `NoticeDecision` read-side suppression guard this doc's write-side sanitize closes
 > [[ui-settings-arch]]: the Settings UI shell and Permissions pane that read/write the fields this doc decodes
 > [[logging-arch]]: the one metadata-only `security` log line a fallback emits
-> [[move-to-secure-arch]]: why Move to Secure deliberately does NOT read `categoryTTLs[.credential]` (fix-09) -- the counterpart decision to the capture-time read this doc covers
+> [[move-to-secure-arch]]: how Move to Secrets applies `categoryTTLs[.credential]`, the counterpart of the capture-time read this doc covers
 
 **Big docs**:
 
 > [[design]]: §5.4 Capture Pipeline, §6.3 Sensitive-Content Detection, §0.5 Settings persistence
-> [[ui-design]]: §16 User notifications (the `settingsReset` advisory)
+> [Archived UI design](../archive/ui-design-before-2026-12.md): §16 User notifications (the `settingsReset` advisory)
 > [[feature-implementation]]: the settings-persistence and per-category-TTL build-sheet rows
 
 `AppSettings` is the one JSON blob (`SettingsStore`, UserDefaults key
@@ -40,7 +40,7 @@ capture-time credential TTL read the same fix unified is documented in [[capture
 - Tests/CopyNestCoreTests/SettingsStoreTests.swift
 - Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift (credential-TTL section)
 - docs/plan/fix-17-ttl-settings-resilience.md
-- docs/findings.md (2026-07-24 entries: the plan-premise correction on Move to Secure, and the odd-length `categoryTTLs` dangling-key reporting fix)
+- docs/findings.md (2026-07-24 entries: the plan-premise correction on Move to Secrets, and the odd-length `categoryTTLs` dangling-key reporting fix)
 
 ## The three defects fix-17 closed
 
@@ -251,16 +251,9 @@ for a test or future caller that builds `AppSettings` without going through
 (a re-copied credential's bump must refresh `expires_at` from the SAME number capture
 used): [[capture-arch]].
 
-**This is a different decision from Move to Secure.** `ClipStore.reclassifyAsCredential`
-(feature-14) deliberately does NOT read `categoryTTLs[.credential]` at all -- fix-09
-removed that recompute so manually securing an already-stored clip keeps its original
-expiry rather than being cut down to the credential TTL the moment it's protected. The
-fix-17 audit line that motivated step 3 described Move to Secure as already honoring
-`categoryTTLs[.credential]`; that was stale by the time of the 2026-07-04 audit (fix-09
-had already changed it). The real, live defect was capture's hardcoded 60 s, which this
-fix closes. Whether Move to Secure should ALSO adopt the credential TTL is an open owner
-decision, not something this fix changes. See `docs/findings.md` (2026-07-24) and
-[[move-to-secure-arch]].
+**Move to Secrets reads the same number.** The app passes
+`categoryTTLs[.credential]` to `ClipStore.reclassifyAsCredential`, which cuts the record's
+remaining lifetime to it. Detail: [[move-to-secure-arch]].
 
 ## Reset All Settings
 

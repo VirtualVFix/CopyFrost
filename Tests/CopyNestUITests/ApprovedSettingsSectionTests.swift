@@ -18,7 +18,12 @@ final class ApprovedSettingsSectionTests: XCTestCase {
         #else
         XCTAssertNil(SettingsSection(rawValue: "telemetry"))
         #endif
-        XCTAssertEqual(names, expected + ["Logs"])
+        #if COPYFROST_LOGS
+        expected.append("Logs")
+        #else
+        XCTAssertNil(SettingsSection(rawValue: "logs"))
+        #endif
+        XCTAssertEqual(names, expected)
     }
 }
 #endif

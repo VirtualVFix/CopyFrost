@@ -1,0 +1,494 @@
+#!/usr/bin/env python3
+# Copyright (C) 2026 CopyNest.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Refresh the design vs native page from scenes.csv.
+
+design  render each studio example in headless Chromium (local files, no network)
+shots   run guest_check.py shots for the native scenes, ten screens per VM job
+page    pack both sets and write compare.html
+gallery bring the counts and links in gallery.html up to date
+all     design, shots, page and gallery
+"""
+import argparse
+import base64
+import csv
+import datetime
+import fcntl
+import hashlib
+import html
+import json
+import os
+from pathlib import Path
+import re
+import runpy
+import shutil
+import signal
+import struct
+import subprocess
+import sys
+import tempfile
+import time
+
+UI = Path(__file__).resolve().parent.parent
+ROOT = UI.parents[1]
+LIST = UI / "frost/scenes.csv"
+WORK = ROOT / "reports/gallery"
+TONES = ("light", "dark")
+VIEWPORT = (1090, 800)
+PACK_BYTES = 3_000_000
+
+
+def scenes(only=None):
+    lines = [line for line in LIST.read_text(encoding="utf-8").splitlines() if not line.startswith("#")]
+    rows = list(csv.DictReader(lines))
+    ids = [row["id"] for row in rows]
+    shots = [row["native"] for row in rows if row["native"]]
+    if len(set(ids)) != len(ids) or len(set(shots)) != len(shots):
+        raise SystemExit("scenes.csv repeats an id or a native scene")
+    for row in rows:
+        if bool(row["reason"]) == bool(row["native"]) or not (row["design"] or row["native"]):
+            raise SystemExit(row["id"] + ": give a reason exactly when there is no native scene")
+    if only:
+        wanted = only.split(",")
+        if missing := set(wanted) - set(ids):
+            raise SystemExit("Unknown ids: " + ", ".join(sorted(missing)))
+        rows = [row for row in rows if row["id"] in wanted]
+    return rows
+
+
+def stamp(*paths):
+    """Short commit that last touched the paths, marked when they have uncommitted edits."""
+    git = ["git", "-C", str(ROOT)]
+    commit = subprocess.check_output(git + ["log", "-1", "--format=%h", "--", *paths], text=True).strip()
+    dirty = subprocess.check_output(git + ["status", "--porcelain", "--", *paths], text=True).strip()
+    return commit + ("+edits" if dirty else "")
+
+
+class Browser:
+    """Headless Chromium over its DevTools pipe. Nothing to install."""
+
+    def __init__(self):
+        found = sorted(Path.home().glob("Library/Caches/ms-playwright/chromium_headless_shell-*/*/chrome-headless-shell"))
+        if not found:
+            raise SystemExit("Playwright's headless Chromium is not installed")
+        read_in, write_in = os.pipe()
+        read_out, write_out = os.pipe()
+        child_in = fcntl.fcntl(read_in, fcntl.F_DUPFD, 20)
+        child_out = fcntl.fcntl(write_out, fcntl.F_DUPFD, 21)
+        self.profile = tempfile.mkdtemp()
+        args = [str(found[-1]), "--headless", "--remote-debugging-pipe", "--user-data-dir=" + self.profile,
+                "--disable-background-networking", "--host-resolver-rules=MAP * ~NOTFOUND",
+                "--proxy-server=127.0.0.1:9", "--hide-scrollbars", "--allow-file-access-from-files", "about:blank"]
+        self.pid = os.posix_spawn(args[0], args, os.environ, file_actions=[
+            (os.POSIX_SPAWN_DUP2, child_in, 3), (os.POSIX_SPAWN_DUP2, child_out, 4),
+            (os.POSIX_SPAWN_OPEN, 2, os.devnull, os.O_WRONLY, 0)])
+        for descriptor in (read_in, child_in, write_out, child_out):
+            os.close(descriptor)
+        self.input, self.output, self.buffer, self.number, self.session = write_in, read_out, b"", 0, None
+        target = self.call("Target.createTarget", url="about:blank")["targetId"]
+        self.session = self.call("Target.attachToTarget", targetId=target, flatten=True)["sessionId"]
+        width, height = VIEWPORT
+        self.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=2, mobile=False)
+
+    def call(self, method, **params):
+        self.number += 1
+        message = dict(id=self.number, method=method, params=params)
+        if self.session:
+            message["sessionId"] = self.session
+        data = json.dumps(message).encode() + b"\0"
+        while data:
+            data = data[os.write(self.input, data):]
+        while True:
+            while b"\0" not in self.buffer:
+                chunk = os.read(self.output, 1 << 20)
+                if not chunk:
+                    raise RuntimeError("The browser closed")
+                self.buffer += chunk
+            raw, self.buffer = self.buffer.split(b"\0", 1)
+            reply = json.loads(raw)
+            if reply.get("id") == self.number:
+                if "error" in reply:
+                    raise RuntimeError(reply["error"])
+                return reply["result"]
+
+    def run(self, script):
+        reply = self.call("Runtime.evaluate", expression=script, returnByValue=True, awaitPromise=True)
+        if "exceptionDetails" in reply:
+            raise RuntimeError(reply["exceptionDetails"]["exception"].get("description"))
+        return reply["result"].get("value")
+
+    def close(self):
+        os.kill(self.pid, signal.SIGTERM)
+        os.waitpid(self.pid, 0)
+        shutil.rmtree(self.profile, ignore_errors=True)
+
+
+FIND = """function find(selector, root=document){
+ const hit=root.querySelector(selector); if(hit) return hit;
+ for(const el of root.querySelectorAll('*')) if(el.shadowRoot){const inner=find(selector,el.shadowRoot); if(inner) return inner}
+ return null}"""
+
+SETTLE = """(async()=>{await document.fonts.ready;
+ for(const a of document.getAnimations()){try{a.finish()}catch{a.pause();a.currentTime=0}}
+ for(const v of document.querySelectorAll('video,audio')){v.pause()}
+ await new Promise(done=>setTimeout(done,250))})()"""
+
+# The app window area: a window laid over the desktop wins, otherwise every visible app surface.
+# The older feature examples draw their own small desktop inside a shadow root.
+AREA = """(()=>{
+ const shown=el=>{const r=el.getBoundingClientRect(),s=getComputedStyle(el);return r.width>1&&r.height>1&&s.visibility!=='hidden'&&+s.opacity>0};
+ const of=(sel,root=document)=>[...root.querySelectorAll(sel)].filter(shown);
+ // A surface embedded in a window is part of that window's picture.
+ const inner=of('.approved-surface').find(el=>!el.closest('.window')&&el.shadowRoot?.querySelector('.cr-stage'))?.shadowRoot;
+ const over=of('#overlay>.window');
+ const parts=inner?[...of('.cr-stage>*',inner),...of('.cr-overlay>*',inner)]:over.length?[over.at(-1)]:of('#stage>*,#popover>*,#overlay>*');
+ const boxes=parts.map(el=>el.getBoundingClientRect());
+ if(!boxes.length)return null;
+ const x=Math.max(0,Math.floor(Math.min(...boxes.map(r=>r.left)))),y=Math.max(0,Math.floor(Math.min(...boxes.map(r=>r.top))));
+ return [x,y,Math.min(innerWidth,Math.ceil(Math.max(...boxes.map(r=>r.right))))-x,
+  Math.min(innerHeight,Math.ceil(Math.max(...boxes.map(r=>r.bottom))))-y]
+})()"""
+
+# Cut the area out of a whole-window picture. Asking Chromium to clip instead mirrors the blur behind sheets.
+CROP = """(async(data,x,y,w,h)=>{
+ const source=new Blob([Uint8Array.from(atob(data),c=>c.charCodeAt(0))],{type:'image/png'});
+ const canvas=new OffscreenCanvas(w*2,h*2);
+ canvas.getContext('2d').drawImage(await createImageBitmap(source,x*2,y*2,w*2,h*2),0,0);
+ const bytes=new Uint8Array(await (await canvas.convertToBlob()).arrayBuffer());
+ let text='';for(let i=0;i<bytes.length;i+=32768)text+=String.fromCharCode(...bytes.subarray(i,i+32768));
+ return btoa(text)})"""
+
+
+def design_step(step):
+    """A step of the click column: a selector, or "selector := text" to fill a field."""
+    selector, mark, value = step.partition(" := ")
+    return selector, value if mark else None
+
+
+def render(rows, work):
+    if (UI / "activities.html").is_file():
+        subprocess.run([sys.executable, "-B", str(UI / "studio/build.py"), "--check"], check=True)
+    snapshot = (UI / "studio/snapshot.js").read_text(encoding="utf-8")
+    app = json.loads(snapshot[snapshot.index("window.snapshot = ") + 18:].rstrip().rstrip(";"))["app"]
+    out = work / "design"
+    out.mkdir(parents=True, exist_ok=True)
+    index_file = out / "index.json"
+    index = json.loads(index_file.read_text()) if index_file.is_file() else {}
+    commit = stamp("docs/ui/studio", "docs/ui/studio.html")
+    # The example page resolves artwork relative to docs/ui, so it has to sit there while it is open.
+    page = UI / ".refresh-studio.html"
+    page.write_text(app, encoding="utf-8")
+    browser = Browser()
+    failed = []
+    try:
+        browser.call("Page.navigate", url=page.as_uri())
+        for _ in range(100):
+            time.sleep(0.1)
+            if browser.run("!!window.studio"):
+                break
+        known = set(browser.run("window.studio.catalog.map(x=>x.id)"))
+        wanted = [row for row in rows if row["design"]]
+        if missing := sorted({row["design"] for row in wanted} - known):
+            raise SystemExit("The studio has no example named: " + ", ".join(missing))
+        for number, row in enumerate(wanted, 1):
+            for tone in TONES:
+                name = f"{tone}-{row['id']}"
+                try:
+                    browser.run(f"window.studio.show({json.dumps(row['design'])},'{tone}','ice-fold','folded-tail','fox')")
+                    browser.run(SETTLE)
+                    # A trailing " !" takes the frame straight after the last click, for states that pass by.
+                    passing = row["click"].endswith(" !")
+                    for step in filter(None, row["click"].removesuffix(" !").split(" >> ")):
+                        selector, value = design_step(step)
+                        act = "el.click()" if value is None else (
+                            f"el.value={json.dumps(value)};el.dispatchEvent(new Event('input',{{bubbles:true}}))")
+                        browser.run(f"(()=>{{{FIND};const el=find({json.dumps(selector)});"
+                                    f"if(!el)throw Error('Nothing to click: '+{json.dumps(selector)});{act}}})()")
+                        if not passing:
+                            browser.run(SETTLE)
+                    previous = None
+                    for _ in range(10):
+                        area = browser.run(AREA)
+                        if not area:
+                            raise RuntimeError("No app window on screen")
+                        shot = browser.call("Page.captureScreenshot")["data"]
+                        if passing or shot == previous:
+                            break
+                        previous = shot
+                        browser.run(SETTLE)
+                    else:
+                        print("Still moving, kept the last frame:", name)
+                    cut = browser.run(f"{CROP}({json.dumps(shot)},{','.join(map(str, area))})")
+                    (out / (name + ".png")).write_bytes(base64.b64decode(cut))
+                    index[name] = dict(example=row["design"], click=row["click"], commit=commit)
+                except RuntimeError as error:
+                    failed.append(f"{name}: {str(error).splitlines()[0]}")
+                    (out / (name + ".png")).unlink(missing_ok=True)
+                    index.pop(name, None)
+            if number % 20 == 0:
+                print(f"design {number}/{len(wanted)}", flush=True)
+    finally:
+        browser.close()
+        page.unlink(missing_ok=True)
+        index_file.write_text(json.dumps(index, indent=1, sort_keys=True) + "\n")
+    print(f"design: {len(index)} images in {out}, {len(failed)} failed")
+    for line in failed:
+        print("  " + line)
+
+
+def shot_command(arguments, out, tree):
+    return [sys.executable, str(tree / "scripts/guest_check.py"), "shots", "--tree", str(tree),
+            "--out", str(out), *arguments]
+
+
+def verified(folder):
+    """Names that shots.sh accepted. A scene that failed can still leave a picture behind."""
+    receipt = folder / "shots/receipt"
+    return {line.split()[0] for line in receipt.read_text().splitlines()} if receipt.is_file() else set()
+
+
+def shoot(rows, work, batch, tree, dry_run):
+    native = [row["native"] for row in rows if row["native"]]
+    started = datetime.datetime.now().strftime("%m%d-%H%M%S")
+    failed, run = [], 0
+    for first in range(0, len(native), batch):
+        pending = [f"{tone}:{scene}" for scene in native[first:first + batch] for tone in TONES]
+        while pending:
+            run += 1
+            out = work / "shots" / f"{started}-{run:02}"
+            command = shot_command(pending, out, tree)
+            if dry_run:
+                print(" ".join(command))
+                break
+            if subprocess.run(command).returncode == 0:
+                break
+            have = verified(out)
+            missing = [a for a in pending if "-".join(a.split(":")[:3]) not in have]
+            log = out / "log.txt"
+            text = log.read_text(errors="replace") if log.is_file() else ""
+            # shots.sh stops at the first scene it cannot verify. Skip that one and go on with the rest.
+            broken = [a for a in missing if "No verified window for " + "-".join(a.split(":")[:3]) in text]
+            if not broken:
+                raise SystemExit("The VM job failed before any scene could be blamed. See " + str(log))
+            failed += broken
+            pending = [a for a in missing if a not in broken]
+    if failed:
+        print("No verified window, fix these and rerun them with --ids:", " ".join(failed))
+
+
+# Scene variants that photograph a window of the test host, not of the app.
+HOST_WINDOWS = {"showsave"}
+
+
+def native_names(row):
+    scene, variant, _ = row["native"].split(":")
+    return {tone: f"{tone}-{scene}-{variant}" for tone in TONES}
+
+
+def screen_status(row, natives):
+    """What the page calls a screen. Without the app's picture in every appearance it is no pair."""
+    if not row["native"]:
+        return "unpaired"
+    if row["native"].split(":")[1] in HOST_WINDOWS or any(n not in natives for n in native_names(row).values()):
+        return "waiting"
+    return "pair" if row["design"] else "native"
+
+
+# Pictures of this commit and before it show screens that have changed a lot since.
+OLD_BUILD = "d90a7a0"
+
+
+def older_build(commit):
+    command = ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", commit.split("+")[0], OLD_BUILD]
+    return subprocess.run(command).returncode == 0
+
+
+def native_images(folders):
+    """PNG name to (path, app commit, run). A later run replaces an earlier one."""
+    images = {}
+    for folder in folders:
+        result = folder / "result.json"
+        if not result.is_file():
+            raise SystemExit("Not a guest_check result folder: " + str(folder))
+        data = json.loads(result.read_text())
+        commit = data["commit"] + ("+edits" if data["uncommitted"] else "")
+        for name in verified(folder):
+            images[name] = (folder / "shots" / (name + ".png"), commit, folder.name)
+    return images
+
+
+class Packs:
+    def __init__(self, work, cwebp):
+        self.cache = work / "webp"
+        self.cache.mkdir(parents=True, exist_ok=True)
+        self.cwebp = cwebp
+        self.open = {}
+        self.done = {}
+
+    def add(self, group, directory, path):
+        raw = path.read_bytes()
+        if raw[:8] != b"\x89PNG\r\n\x1a\n":
+            raise SystemExit("Not a PNG: " + str(path))
+        target = self.cache / (hashlib.sha256(raw).hexdigest() + ".webp")
+        if not target.is_file():
+            subprocess.run([self.cwebp, "-quiet", "-q", "93", "-m", "5", "-alpha_q", "100", "-sharp_yuv",
+                            "-metadata", "icc", str(path), "-o", str(target)], check=True)
+        body = target.read_bytes()
+        digest = hashlib.sha256(body).hexdigest()[:20]
+        number, records, size = self.open.get(group, (1, {}, 0))
+        if size > PACK_BYTES:
+            self.write(group, directory, number, records)
+            number, records, size = number + 1, {}, 0
+        records[digest] = base64.b64encode(body).decode("ascii")
+        self.open[group] = (number, records, size + len(body))
+        return [f"{group}-{number}", digest], struct.unpack(">II", raw[16:24]), hashlib.sha256(raw).hexdigest()
+
+    def write(self, group, directory, number, records):
+        name = f"{group}-{number}"
+        source = f"{directory}/frost/{name}.js"
+        data = ("window.copyNestFrames(" + json.dumps(name) + "," + json.dumps(records) + ");\n").encode("ascii")
+        (UI / source).parent.mkdir(parents=True, exist_ok=True)
+        (UI / source).write_bytes(data)
+        self.done[name] = dict(count=len(records), bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), src=source)
+
+    def finish(self):
+        for group, (number, records, _) in self.open.items():
+            self.write(group, "design-frames" if "-design-" in group else "native-frames", number, records)
+        return self.done
+
+
+def page(work, folders, cwebp):
+    rows = scenes()
+    design_index = work / "design/index.json"
+    designs = json.loads(design_index.read_text()) if design_index.is_file() else {}
+    natives = native_images(folders)
+    packs = Packs(work, cwebp)
+    frames, entries, trace = {}, [], {}
+    for row in rows:
+        status = screen_status(row, natives)
+        entry = dict(id=row["id"], title=row["title"], group=row["section"], note=row["note"], left=[], right=[],
+                     reason=row["reason"], status=status)
+        for side, kind, directory in (("left", "frost", "design-frames"), ("right", "native", "native-frames")):
+            if not (row["design"] if side == "left" else row["native"] and status != "waiting"):
+                continue
+            key = ("design-" if side == "left" else "native-") + row["id"]
+            frame = dict(title=row["title"], kind=kind, points={})
+            if side == "left":
+                frame["url"] = "studio.html#" + row["design"]
+                frame["example"] = row["design"]
+            else:
+                frame["scene"] = row["native"].rsplit(":", 1)[0]
+            for tone in TONES:
+                if side == "left":
+                    name = f"{tone}-{row['id']}"
+                    saved = designs.get(name)
+                    if not saved or (saved["example"], saved["click"]) != (row["design"], row["click"]):
+                        continue
+                    path, commit, run = work / "design" / (name + ".png"), saved["commit"], "studio"
+                else:
+                    name = native_names(row)[tone]
+                    path, commit, run = natives[name]
+                asset, (width, height), digest = packs.add(
+                    f"now-{'design' if side == 'left' else 'native'}-{tone}", directory, path)
+                frame[tone] = asset
+                frame[tone + "Commit"] = commit
+                frame["points"][tone] = [width / 2, height / 2]
+                trace[f"{side}/{tone}/{row['id']}"] = dict(commit=commit, run=run, png=digest)
+            frames[key] = frame
+            entry[side] = [key]
+            if side == "right" and any(older_build(frame[t + "Commit"]) for t in TONES):
+                entry["note"] = " ".join(filter(None, [entry["note"], "App picture from an older build."]))
+        entries.append(entry)
+    app = sorted({v["commit"] for k, v in trace.items() if k.startswith("right/")})
+    design = sorted({v["commit"] for k, v in trace.items() if k.startswith("left/")})
+    index = dict(schema=3, product="CopyFrost", date=datetime.date.today().isoformat(),
+                 appCommit=", ".join(app) or "none", designCommit=", ".join(design) or "none",
+                 platform="macOS test host in the VM, 2x", entries=entries, frames=frames, packs=packs.finish(),
+                 aliases=ALIASES)
+    stale = {p for d in ("design-frames", "native-frames") for p in (UI / d / "frost").glob("now-*.js")}
+    for path in stale - {UI / record["src"] for record in index["packs"].values()}:
+        path.unlink()
+    (UI / "native-frames/frost/now-index.json").write_text(json.dumps(trace, indent=1, sort_keys=True) + "\n")
+    with tempfile.TemporaryDirectory() as folder:
+        (Path(folder) / "compare.json").write_text(json.dumps(index), encoding="utf-8")
+        board = runpy.run_path(str(UI / "build-copyfrost.py"))["board"]
+        (UI / "compare.html").write_bytes(board("compare", Path(folder)))
+    print("compare.html:", summary(index))
+
+
+# Links in the gallery and in older notes that used the previous pair names.
+ALIASES = {old: [new, 1] for old, new in {
+    "history-after": "history-pinned", "history-layout": "history-view-options", "peek-keyboard": "peek-keyboard",
+    "media-menu-before": "menu", "strip-options": "strip-options", "strip-peek": "strip-peek",
+    "image-info": "history-details", "proxy-history-bin": "proxy-bin", "settings-general-before": "general-0",
+}.items()}
+
+
+def summary(index):
+    entries = index["entries"]
+    count = lambda status: sum(e["status"] == status for e in entries)
+    images = {side: sum(tone in f for f in index["frames"].values() if f["kind"] == side for tone in TONES)
+              for side in ("frost", "native")}
+    return (f"{len(entries)} screens, {count('pair')} paired, {count('unpaired')} design only, "
+            f"{count('native')} native only, {count('waiting')} without a native picture; images design {images['frost']}, native {images['native']}; "
+            f"app {index['appCommit']}, design {index['designCommit']}")
+
+
+def gallery():
+    """Point the gallery's comparison card and links at the current list."""
+    text = (UI / "compare.html").read_text(encoding="utf-8")
+    index = json.JSONDecoder().raw_decode(text.split('<script id="index" type="application/json">')[1])[0]
+    count = {s: sum(e["status"] == s for e in index["entries"]) for s in ("pair", "unpaired", "native", "waiting")}
+    path = UI / "gallery.html"
+    body = path.read_text(encoding="utf-8")
+
+    def swap(pattern, replacement, expected=1):
+        nonlocal body
+        body, found = re.subn(pattern, lambda m: replacement, body, flags=re.S)
+        if expected is not None and found != expected:
+            raise SystemExit(f"gallery.html: expected {expected} of {pattern[:50]!r}, found {found}")
+
+    start = body.index('id="cr-home-compare"')
+    card = body[start:body.index("</a>", start)]
+    fresh = re.sub(r"(<p[^>]*>).*?(</p>)", lambda m: m[1] + html.escape(
+        "Every screen of the app next to the current design, in Light and Dark.") + m[2], card, count=1, flags=re.S)
+    fresh, found = re.subn(r"(<span[^>]*>)[^<]*(screens|paired|matched)[^<]*(</span>)", lambda m: m[1] + (
+        f"{count['pair']} paired · {count['unpaired']} design only · {count['native']} native only · "
+        f"{count['waiting']} without a native picture") + m[3], fresh)
+    if found != 1:
+        raise SystemExit("gallery.html: the comparison card changed, check its caption")
+    body = body.replace(card, fresh)
+    swap(r'(?<=id="cr-compare-link" href="compare\.html">Compare <span>)\d+', str(count["pair"]), None)
+    # The dated pages and their packs are due to be removed.
+    swap(r'[ \t]*<nav class="frost-shortcuts" aria-label="Earlier Paper Nest evidence">.*?</nav>\n', "", None)
+    path.write_text(body, encoding="utf-8")
+    print(f"gallery.html: {count['pair']} paired, {count['unpaired']} design only, {count['native']} native only")
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    parser.add_argument("step", choices=("design", "shots", "page", "gallery", "all"))
+    parser.add_argument("--ids", help="comma-separated screen ids for design and shots")
+    parser.add_argument("--work", type=Path, default=WORK, help="local images and caches, kept out of git")
+    parser.add_argument("--shots", type=Path, action="append", help="guest_check result folder, repeatable; default: all under --work")
+    parser.add_argument("--batch", type=int, default=10, help="screens per VM job")
+    parser.add_argument("--tree", type=Path, default=ROOT, help="worktree whose app is photographed")
+    parser.add_argument("--cwebp", default=shutil.which("cwebp") or "/opt/homebrew/bin/cwebp")
+    parser.add_argument("--dry-run", action="store_true", help="print the VM commands only")
+    args = parser.parse_args()
+    work = args.work.resolve()
+    rows = scenes(args.ids)
+    if args.step in ("design", "all"):
+        render(rows, work)
+    if args.step in ("shots", "all"):
+        shoot(rows, work, args.batch, args.tree.resolve(), args.dry_run)
+    if args.step in ("page", "all") and not args.dry_run:
+        folders = [p.resolve() for p in args.shots] if args.shots else sorted(
+            (p.parent for p in (work / "shots").glob("*/result.json")), key=lambda p: (p / "result.json").stat().st_mtime)
+        page(work, folders, args.cwebp)
+    if args.step in ("gallery", "all") and not args.dry_run:
+        gallery()
+
+
+if __name__ == "__main__":
+    main()

@@ -41,40 +41,18 @@ struct CategoryTTLRow: View {
                                         .days(7), .days(30), .forever]
 
     var body: some View {
-        let style = ReviewButtonStyle(compact: true, rowHeight: 21, width: 125)
         SettingsRow(label) {
-            Menu {
+            MenuField(title: label + " expiration", value: binding.selectionTitle,
+                      short: binding.compactSelectionTitle, height: 21) {
                 ForEach(presets, id: \.self) { value in
-                    Button { binding = value } label: {
-                        if value == binding {
-                            Label(value.selectionTitle, systemImage: "checkmark")
-                        } else { Text(value.selectionTitle) }
-                    }
+                    Toggle(value.selectionTitle, isOn: Binding(get: { value == binding }, set: { _ in binding = value }))
                 }
                 Divider()
                 Button("Custom…") { custom = true }
                     .accessibilityIdentifier(identifier + ".custom")
-            } label: {
-                HStack(spacing: 3) {
-                    ViewThatFits(in: .horizontal) {
-                        Text(binding.selectionTitle).fixedSize()
-                        Text(binding.compactSelectionTitle).fixedSize()
-                    }
-                    .font(.system(size: 12))
-                    Spacer(minLength: 0)
-                    Image(systemName: "chevron.up.chevron.down")
-                        .font(.system(size: 9, weight: .semibold))
-                        .accessibilityHidden(true)
-                }
-                .padding(.horizontal, 7)
-                .frame(width: style.width, height: style.rowHeight)
-                .contentShape(Rectangle())
             }
-            .menuStyle(.button).menuIndicator(.hidden)
-            .buttonStyle(style)
+            .frame(width: 125)
             .accessibilityIdentifier(identifier)
-            .accessibilityLabel(label + " expiration")
-            .accessibilityValue(binding.selectionTitle)
             .popover(isPresented: $custom) {
                 CustomExpirationPicker(label: label, initial: binding, scope: .newItems) { binding = $0 }
             }
@@ -155,11 +133,9 @@ struct CustomExpirationPicker: View {
             HStack {
                 TextField("Amount", text: $amount).frame(width: 92).accessibilityLabel("Duration")
                     .accessibilityIdentifier("expiration.quantity")
-                Picker("Unit", selection: $unit) {
-                    ForEach(Unit.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-                }
-                .labelsHidden()
-                .accessibilityIdentifier("expiration.unit")
+                MenuField("Unit", selection: $unit, choices: Unit.allCases.map { ($0, $0.rawValue) })
+                    .fixedSize()
+                    .accessibilityIdentifier("expiration.unit")
             }
             if !duration.isValid {
                 Text("Choose a positive whole number up to one year.").font(.callout).foregroundStyle(.red)

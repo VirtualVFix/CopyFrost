@@ -73,18 +73,19 @@ struct SetupReview: View {
                 VStack(spacing: 0) {
                     let rows = Self.rows(snapshot, catalog: catalog, canPaste: canPaste)
                     ForEach(rows) { row in
-                        if row.id != rows.first?.id { Divider() }
+                        if row.id != rows.first?.id { PaperNestFill(role: \.edge).frame(height: 1) }
                         HStack(spacing: 8) {
                             Text(row.name)
                             Spacer(minLength: 8)
                             Text(row.value).font(.system(size: 12, weight: .semibold)).lineLimit(1)
                                 .accessibilityIdentifier("setup.review." + row.id)
                             Button("Edit") { edit(row.step) }.buttonStyle(.link)
+                                .font(.system(size: 12, weight: .medium))
                                 .accessibilityLabel("Edit " + row.name)
                                 .accessibilityIdentifier("setup.review.edit." + row.id)
-                        }.font(.system(size: 12.5)).frame(minHeight: 27)
+                        }.font(.system(size: 12.5)).frame(minHeight: 26)
                     }
-                }.padding(.horizontal, 11).modifier(SettingsSurface())
+                }.padding(.horizontal, 13).padding(.top, 2).padding(.bottom, 1).modifier(SettingsSurface())
             }
             if let note = Self.customNote(snapshot, saved: saved, catalog: catalog) {
                 Text(note).settingsNote().accessibilityIdentifier("setup.review.custom")

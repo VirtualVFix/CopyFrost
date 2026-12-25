@@ -268,7 +268,7 @@ public final class PermissionsViewModel: ObservableObject {
                           systemImage: "touchid", systemSettingsURL: nil, logName: "Touch ID reveal"),
             PermissionRow(id: .ignoredApps, group: .appManaged, title: "Ignored apps",
                           detail: "Never capture from these apps.",
-                          status: .info, control: .ignoreCount(settings.deniedBundleIDs.count),
+                          status: .info, control: .ignoreCount(IgnoredApp.count(settings.deniedBundleIDs)),
                           systemImage: "nosign", systemSettingsURL: nil, logName: "Ignored apps"),
         ]
     }
@@ -329,7 +329,7 @@ public final class PermissionsViewModel: ObservableObject {
             row(.sandbox, "App Sandbox", sandboxDetail(verified: hasSandboxEntitlement), "shield.lefthalf.filled",
                 badge: sandboxBadge(verified: hasSandboxEntitlement)),
             row(.encryption, "History encryption",
-                "Contents are encrypted on this Mac. Some metadata remains readable.", "lock.shield"),
+                "Contents are encrypted on this Mac. Some metadata remains readable.", "lock"),
         ]
     }
 

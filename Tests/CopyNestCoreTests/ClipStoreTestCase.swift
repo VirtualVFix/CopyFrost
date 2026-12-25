@@ -21,7 +21,7 @@ class ClipStoreTestCase: XCTestCase {
     override func setUpWithError() throws {
         crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
         store = try ClipStore(databasePath: ":memory:", crypto: crypto)
-        query = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
+        query = HistoryQuery(store: store)
     }
 
     override func tearDown() {

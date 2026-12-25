@@ -3,38 +3,36 @@
 // Licensed under the GNU GPL v3 or later; see the LICENSE file.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#if canImport(SwiftUI)
+#if canImport(AppKit) && canImport(SwiftUI)
+import AppKit
 import SwiftUI
 import CopyNestCore
 import CopyNestUI
 
+/// Plain AppKit launch. A SwiftUI `App` owns the menu bar and puts its own menus back over `CopyNestMenus`,
+/// and every window already belongs to `AppDelegate`.
 @main
-struct CopyNestApp: App {
-    @NSApplicationDelegateAdaptor(AppDelegate.self) var appDelegate
-
-    init() {
+enum CopyNestApp {
+    @MainActor
+    static func main() {
         #if SWIFT_PACKAGE
         CopyFrostArtwork.bundle = .module
         #endif
-    }
-
-    var body: some Scene {
-        Settings {
-            SettingsRoot(delegate: appDelegate)
-        }
+        let app = NSApplication.shared
+        let delegate = AppDelegate()
+        app.delegate = delegate
+        withExtendedLifetime(delegate) { app.run() }
     }
 }
 
 struct SettingsRoot: View {
     @ObservedObject var delegate: AppDelegate
-    @Environment(\.openSettings) private var openSettings
 
     var body: some View {
         SettingsView(settings: Binding(
             get: { delegate.settings },
             set: { delegate.update(settings: $0) }
-        ), makeLogsViewModel: { delegate.makeLogsViewModel() },
-           makePermissionsViewModel: { delegate.makePermissionsViewModel() },
+        ), makePermissionsViewModel: { delegate.makePermissionsViewModel() },
            transforms: Binding(get: { delegate.guideCapacity.editingValue(delegate.transformConfig) },
                                set: { delegate.updateTransforms($0) }),
            onReviewTerminal: { delegate.reviewTerminal() },
@@ -52,21 +50,9 @@ struct SettingsRoot: View {
             cleanup: delegate.cleanup, savesCopies: delegate.session.canCapture && !delegate.historyFull,
             historyFull: delegate.historyFull, limitReceipt: delegate.limitReceipt,
             historyCounts: delegate.historyCounts, hidesCustomNames: delegate.recording.isDetected)
-        // Capture SwiftUI's Settings-scene action so the AppKit status-bar menu can
-        // reopen Settings without the private `showSettingsWindow:` selector (which
-        // logs "Please use SettingsLink…" on macOS 14+). See AppDelegate.openSettings().
-        .onAppear { SettingsLauncher.shared.open = { openSettings() } }
+        #if COPYFROST_LOGS
+        .logs { delegate.makeLogsViewModel() }
+        #endif
     }
-}
-
-/// Bridges SwiftUI's `openSettings` environment action to AppKit code.
-/// The `NSStatusItem` menu lives in `AppDelegate` (not a SwiftUI scene), so it
-/// can't call `SettingsLink`/`openSettings` directly; `SettingsRoot` stashes the
-/// action here the first time the Settings window appears.
-@MainActor
-final class SettingsLauncher {
-    static let shared = SettingsLauncher()
-    var open: (() -> Void)?
-    private init() {}
 }
 #endif

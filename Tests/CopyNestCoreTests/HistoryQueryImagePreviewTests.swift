@@ -25,7 +25,9 @@ final class HistoryQueryImagePreviewTests: ClipStoreTestCase {
         redacted: Bool = false,
         labels: Set<ClassifierLabel> = [],
         expiresAt: Date? = nil,
-        pinned: Bool = false
+        pinned: Bool = false,
+        sourceAppName: String? = nil,
+        fileName: String? = nil
     ) async throws -> UUID {
         var refs: [ContentRef] = []
         if let png { refs.append(ContentRef(uti: PasteboardUTI.png, storage: .inline(png), byteSize: png.count)) }
@@ -34,13 +36,15 @@ final class HistoryQueryImagePreviewTests: ClipStoreTestCase {
         let item = ClipItem(
             contentRefs: refs,
             primaryType: primaryType,
+            sourceAppName: sourceAppName,
             expiresAt: expiresAt,
             pinned: pinned,
             redacted: redacted,
             byteSize: total,
             contentHash: Self.randomHash(),
             classifierLabels: labels,
-            encryption: EncryptionMetadata(keyID: crypto.keyID)
+            encryption: EncryptionMetadata(keyID: crypto.keyID),
+            fileName: fileName
         )
         try await store.insert(item)
         return item.id
@@ -119,16 +123,84 @@ final class HistoryQueryImagePreviewTests: ClipStoreTestCase {
     func testCorruptedImagePayloadDegrades() async throws {
         let png = Data("PNG-WILL-CORRUPT".utf8)
         let id = try await insertImageItem(png: png)
-        try await store.dbQueue.write { db in
-            try db.execute(
-                sql: "UPDATE payloads SET ciphertext = ? WHERE item_id = ? AND uti = ?",
-                arguments: [Data(repeating: 0xFF, count: 16), id.uuidString, PasteboardUTI.png]
-            )
-        }
+        try await damage(id, PasteboardUTI.png)
         let bytes = try await query.imagePayload(for: id, now: now)
         XCTAssertNil(bytes, "a failed decrypt yields nil, not a crash")
         let detail = try await loadDetail(for: id)
-        XCTAssertEqual(detail.body, .text(""), "no decodable image -> degrade to an empty body, never a partial .image")
+        XCTAssertEqual(detail.body, .unreadable, "never a partial .image, and never an empty text")
+    }
+
+    private func damage(_ id: UUID, _ uti: String) async throws {
+        try await store.dbQueue.write { db in
+            try db.execute(
+                sql: "UPDATE payloads SET ciphertext = ? WHERE item_id = ? AND uti = ?",
+                arguments: [Data(repeating: 0xFF, count: 16), id.uuidString, uti]
+            )
+        }
+    }
+
+    private func row(_ id: UUID) async throws -> HistoryRow {
+        let page = try await query.panelPage(now: now)
+        return try XCTUnwrap(page.rows.first { $0.id == id })
+    }
+
+    private func cleanupRecord(_ id: UUID) async throws -> HistoryCleanupRecord {
+        let preview = try await store.cleanupPreview(scope: .allRecords, now: now, ifCurrent: { true })
+        return try XCTUnwrap(preview.records.first { $0.id == id })
+    }
+
+    /// Every read that opens the image teaches the lists about it. The lists never open one themselves.
+    func testAnUnreadableImageIsShownLikeOtherUnreadableRecordsAfterTheFirstReadOfIt() async throws {
+        let reads: [(String, (UUID, UUID) async throws -> Void)] = [
+            ("thumbnail", { id, _ in _ = try await self.query.imagePayload(for: id, now: self.now) }),
+            ("preview", { id, _ in _ = try await self.query.fullPreview(for: id, now: self.now) }),
+            ("media", { id, revision in _ = try await self.query.mediaPreview(for: id, revision: revision, now: self.now) })
+        ]
+        for (name, read) in reads {
+            let id = try await insertImageItem(png: Data("PNG-\(name)".utf8), sourceAppName: "Camera", fileName: "\(name).png")
+            let intact = try await insertImageItem(png: Data("PNG-good".utf8), sourceAppName: "Camera", fileName: "good.png")
+            try await damage(id, PasteboardUTI.png)
+            let before = try await row(id)
+            XCTAssertFalse(before.unreadable, "\(name): a list does not decrypt images to find out")
+
+            try await read(id, try XCTUnwrap(before.revision))
+            let after = try await row(id)
+            XCTAssertTrue(after.unreadable, name)
+            XCTAssertNil(after.fileName, name)
+            XCTAssertNil(after.sourceAppName, name)
+            XCTAssertEqual(after.byteSize, 0, name)
+            XCTAssertFalse(after.isAvailable, name)
+            let detail = try await loadDetail(for: id)
+            XCTAssertNil(detail.fileName, name)
+            XCTAssertNil(detail.sourceAppName, name)
+            XCTAssertEqual(detail.byteSize, 0, name)
+
+            let byName = try await query.panelPage(needle: name, now: now)
+            XCTAssertTrue(byName.rows.isEmpty, "\(name): a search must not confirm the hidden name")
+            let byPattern = try await query.panelPage(needle: "*", now: now)
+            XCTAssertFalse(byPattern.rows.contains { $0.id == id }, name)
+
+            let record = try await cleanupRecord(id)
+            XCTAssertTrue(record.unreadable, name)
+            XCTAssertNil(record.file, name)
+
+            let good = try await row(intact)
+            XCTAssertFalse(good.unreadable, name)
+            XCTAssertEqual(good.fileName, "good.png")
+            let goodRecord = try await cleanupRecord(intact)
+            XCTAssertFalse(goodRecord.unreadable, name)
+        }
+    }
+
+    func testAnImageWithOneFormatThatOpensStaysReadable() async throws {
+        let tiff = Data("TIFF-good".utf8)
+        let id = try await insertImageItem(png: Data("PNG-bad".utf8), tiff: tiff, fileName: "shot.png")
+        try await damage(id, PasteboardUTI.png)
+        let detail = try await loadDetail(for: id)
+        XCTAssertEqual(detail.body, .image(tiff))
+        let row = try await row(id)
+        XCTAssertFalse(row.unreadable)
+        XCTAssertEqual(row.fileName, "shot.png")
     }
 
     // MARK: - 7. The OCR derivative is never chosen as the image payload

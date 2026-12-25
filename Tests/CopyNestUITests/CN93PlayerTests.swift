@@ -33,6 +33,72 @@ final class CN93PlayerTests: XCTestCase {
         try reader.permitPlayback()
     }
 
+    func testTheSliderMovesBeforeTheFirstPlayAndStaysPaused() async throws {
+        let model = MediaPreviewModel()
+        let movie = PendingMovie()
+        let load = movie.select(in: model)
+        defer { load.cancel(); model.reset(); movie.finish() }
+        let poster = try await movie.started(in: model)
+        movie.finish(try image())
+        await poster.value
+
+        model.seek(.infinity)
+        XCTAssertNil(model.player, "A value that isn't a time opens nothing")
+        model.seek(4)
+        XCTAssertEqual(model.position, 4)
+        XCTAssertEqual(model.player?.rate, 0)
+        XCTAssertFalse(model.playing)
+        XCTAssertNil(model.preview?.image, "The frame at the new time replaces the poster")
+        model.seek(60)
+        XCTAssertEqual(model.position, 6)
+        XCTAssertNil(model.error)
+    }
+
+    func testTheSliderReachesATimeBetweenFullFrames() async throws {
+        // The sample's only full frame is its first, where a loose seek would land.
+        let sample = URL(filePath: #filePath).deletingLastPathComponent()
+            .appending(path: "../../UITestHost/Samples/EveningSail.mp4").standardizedFileURL
+        let media = HistoryMedia.inline(uti: "public.mpeg-4", data: try Data(contentsOf: sample))
+        let model = MediaPreviewModel()
+        let load = Task { await model.load(media, type: .video) }
+        defer { load.cancel(); model.reset() }
+        let opened = await reachedTestGate { model.preview?.asset != nil }
+        XCTAssertTrue(opened)
+
+        model.scrub(true)
+        model.seek(3)
+        let player = try XCTUnwrap(model.player)
+        let ready = await reachedTestGate { player.currentItem?.status == .readyToPlay }
+        XCTAssertTrue(ready)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(model.position, 3, "A held slider keeps its place while the picture follows loosely")
+
+        model.scrub(false)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(player.currentTime().seconds, 3, accuracy: 0.1)
+        XCTAssertEqual(model.position, player.currentTime().seconds, accuracy: 0.1)
+        XCTAssertFalse(model.playing)
+
+        model.seek(1)
+        try await Task.sleep(for: .seconds(1))
+        XCTAssertEqual(player.currentTime().seconds, 1, accuracy: 0.1, "The arrow keys move without holding the slider")
+    }
+
+    func testTheSliderDoesNotOpenAFileThatIsGone() async throws {
+        let model = MediaPreviewModel()
+        let movie = PendingMovie()
+        let load = movie.select(in: model)
+        defer { load.cancel(); model.reset(); movie.finish() }
+        _ = try await movie.started(in: model)
+        model.preview?.source.close()
+
+        model.seek(2)
+        XCTAssertNil(model.player)
+        XCTAssertNil(model.preview)
+        XCTAssertEqual(model.position, 0)
+        XCTAssertEqual(model.error, .unavailable)
+    }
+
     func testPosterFailureLeavesNewSelectionPlayableWithoutPreviousFrame() async throws {
         let model = MediaPreviewModel()
         let first = PendingMovie()

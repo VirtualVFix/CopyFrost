@@ -20,13 +20,16 @@ struct MenuSymbolPicker: View {
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        SettingsGroup("Menu bar icon set", compact: scope == .setup) {
+        SettingsGroup("Menu bar icon set", compact: scope == .setup,
+                      rows: scope == .setup ? .init(padding: 5, titleWeight: .regular, wideSeparators: true,
+                                              border: 0, headingHeight: 16) : nil) {
             HStack(spacing: 6) {
                 ForEach(MenuIconPreset.allCases, id: \.self) { preset in
                     option(preset)
                 }
             }
             MenuAnimationHints(preset: selection, scope: scope, animationsEnabled: animationsEnabled)
+                .padding(.bottom, scope == .setup ? 1 : 0)
         }
     }
 
@@ -37,7 +40,7 @@ struct MenuSymbolPicker: View {
             HStack(spacing: 4) {
                 MenuAnimationGlyph(preset: preset, frame: .idle)
                 Text(preset.title).fixedSize()
-                Image(systemName: "checkmark").font(.caption.bold()).opacity(current ? 1 : 0)
+                Image(systemName: "checkmark").font(.system(size: 11, weight: .bold)).opacity(current ? 1 : 0)
             }
             .font(.system(size: 12, weight: .medium))
             .padding(.horizontal, 4)

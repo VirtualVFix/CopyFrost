@@ -33,7 +33,7 @@ Targeting: **macOS 15 (Sequoia)**, dark mode first. Gate any newer-than-15 API b
 
 ## How to read this
 
-Each surface section is: **Mockup** (the file) → **Owns it today** (Swift) → **Recommended** (variant pick) → **Build** (what changes) → **APIs / Symbols**. A status tag follows the §6 ([[ui-design]]) convention: SHIPPED, PARTIAL, PLANNED.
+Each surface section is: **Mockup** (the file) → **Owns it today** (Swift) → **Recommended** (variant pick) → **Build** (what changes) → **APIs / Symbols**. A status tag follows the [archived UI design](../archive/ui-design-before-2026-12.md) §1 convention: SHIPPED, PARTIAL, PLANNED.
 
 ## Design system: tokens to SwiftUI
 
@@ -49,7 +49,8 @@ The CSS tokens in `assets/styles.css` are stand-ins for native values. Do not ha
 | `--sep` | `Divider()` / `NSColor.separatorColor` | |
 | `--t-*` (per-type colors) | the `Color` switch already in `HistoryRowView.swift` | credential=red, link=blue, code=purple, image=pink, color=indigo, text/file=secondary. Keep this map. |
 | `--r-panel` 12 / `--r-card` 8 / `--r-control` 6 | `clipShape(RoundedRectangle(cornerRadius:))` | macOS control radius is ~6; window/panel ~10-12. |
-| `.switch` `.radio` `.check` `.popup` `.slider` | `Toggle` `.radioGroup` `Picker` / `Picker(.menu)` / `Slider` | Use stock controls; the mockup styling just mirrors them. |
+| `.switch` `.radio` `.check` `.slider` | `Toggle` `.radioGroup` `Picker` / `Slider` | Use stock controls; the mockup styling just mirrors them. |
+| `.popup` | `MenuField` (`Components/MenuField.swift`) | The design's flat field with a plain chevron, drawn by the app over the system menu. |
 | Mockup SVG icons | SF Symbols (table below) | The sprite approximates SF Symbols; ship the real font. |
 
 ### Icon map (mockup id → SF Symbol)

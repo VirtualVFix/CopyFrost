@@ -37,6 +37,30 @@ module.exports=({show,get,click,d,f,assert})=>{
  show('match-locked-menu');
  assert.match(text(),/Nothing is saved while locked\./);
 
+ // A pause stays announced at the top of the menu until Resume.
+ const pauseAlert=()=>get('.status-menu>.pause-alert');
+ show('match-paused');
+ assert.match(pauseAlert().textContent,/Capture paused.*New copies aren’t saved\..*Resume/);
+ assert.ok(pauseAlert().compareDocumentPosition(get('.menu-recents'))&4);
+ assert.match(get('.status-quick').textContent,/Resume/);
+ pauseAlert().querySelector('[data-do=pause-capture]').click();
+ assert.equal(pauseAlert(),null);
+ assert.match(get('.status-quick').textContent,/Pause/);
+ get('.status-quick [data-do=pause-capture]').click();
+ assert.ok(pauseAlert());
+ get('.status-quick [data-do=lock]').click();
+ if(!get('.status-menu'))menu();
+ assert.match(text(),/Nothing is saved while locked\./);
+ assert.equal(pauseAlert(),null);
+ show('match-menu');assert.equal(pauseAlert(),null);
+ // Other alerts stay first, and each keeps its own action.
+ for(const [id,other] of [['menu-full','.storage-alert'],['match-record-menu','.record-warning'],['pending-menu','.reminder']]){
+  show(id);get('.status-quick [data-do=pause-capture]').click();
+  const first=get('.status-menu>'+other);
+  assert.ok(first&&pauseAlert(),id);
+  assert.ok(first.compareDocumentPosition(pauseAlert())&4,id)
+ }
+
  // Custom names stay out of Setup and Settings search while content is hidden.
  for(const [kind,step,generic] of [['filters','1','Custom filter'],['transforms','2','Custom transform']]){
   const name='Zebra ledger '+kind;

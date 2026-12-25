@@ -26,8 +26,9 @@ public final class LogStore: Sendable {
     /// Newest-first: timestamp desc, then rowid (insertion order) desc as the deterministic
     /// same-timestamp tiebreak (fix-07). The random `id` UUID has no insertion ordering, but
     /// SQLite's implicit rowid does. Shared between `recent()`'s SELECT and `purge()`'s keep-set so
-    /// the two queries can't drift apart.
-    private static let newestFirstOrder = "timestamp DESC, rowid DESC"
+    /// the two queries can't drift apart. A damaged timestamp goes last, because SQLite sorts text and
+    /// blobs above every number and such a row would take a readable row's place under the cap.
+    private static let newestFirstOrder = "typeof(timestamp) IN ('real', 'integer') DESC, timestamp DESC, rowid DESC"
 
     /// Shares the ClipStore queue (same prepareDatabase, and the SQLCipher key once feature-10
     /// lands). The `app_log` table is created by ClipStore's v3 migration, so the queue already has it.
@@ -115,10 +116,7 @@ public final class LogStore: Sendable {
                     ORDER BY \(Self.newestFirstOrder)
                     LIMIT ?
                     """, arguments: StatementArguments(arguments))
-                return try rows.map { row in
-                    guard let entry = Self.entry(from: row) else { throw LogStoreError.read }
-                    return entry
-                }
+                return rows.compactMap { try? Self.entry(from: $0) }
             }
         } catch {
             throw LogStoreError.read
@@ -133,9 +131,10 @@ public final class LogStore: Sendable {
             try await dbQueue.write { db in
                 try db.execute(sql: "DELETE FROM app_log WHERE timestamp < ?",
                                arguments: [now.timeIntervalSince1970 - policy.maxAge])
+                // By rowid: one NULL `id` in a NOT IN list would keep every row.
                 try db.execute(sql: """
-                    DELETE FROM app_log WHERE id NOT IN
-                        (SELECT id FROM app_log ORDER BY \(Self.newestFirstOrder) LIMIT ?)
+                    DELETE FROM app_log WHERE rowid NOT IN
+                        (SELECT rowid FROM app_log ORDER BY \(Self.newestFirstOrder) LIMIT ?)
                     """, arguments: [policy.maxEntries])
             }
         } catch {
@@ -171,21 +170,23 @@ public final class LogStore: Sendable {
 
     // MARK: Row mapping
 
-    private static func entry(from row: Row) -> LogEntry? {
-        guard let idString: String = row["id"], let id = UUID(uuidString: idString),
-              let timestamp: Double = row["timestamp"],
-              let levelRaw: String = row["level"], let level = LogLevel(rawValue: levelRaw),
-              let category: String = row["category"],
-              let sourceRaw: String = row["source"], let source = LogSource(rawValue: sourceRaw),
-              let message: String = row["message"]
+    /// Throws or returns nil for a row that can't be read, which the caller leaves out.
+    private static func entry(from row: Row) throws -> LogEntry? {
+        let idString: String = try row.required("id")
+        let levelRaw: String = try row.required("level")
+        let sourceRaw: String = try row.required("source")
+        guard let id = UUID(uuidString: idString), let level = LogLevel(rawValue: levelRaw),
+              let source = LogSource(rawValue: sourceRaw)
         else { return nil }
-        let kind = (row["kind"] as String?).flatMap(NoticeKind.init(rawValue:))
-        let action = (row["action"] as String?).flatMap(NoticeAction.init(logToken:))
-        let noticeID = row["notice_id"] as String?
-        let rowid = row["rowid"] as Int64?
+        let timestamp: Double = try row.required("timestamp")
+        let kind: String? = try row.stored("kind")
+        let action: String? = try row.stored("action")
         return LogEntry(id: id, timestamp: Date(timeIntervalSince1970: timestamp), level: level,
-                        category: category, source: source, kind: kind, action: action,
-                        noticeID: noticeID, message: message, rowid: rowid)
+                        category: try row.required("category"), source: source,
+                        kind: kind.flatMap(NoticeKind.init(rawValue:)),
+                        action: action.flatMap(NoticeAction.init(logToken:)),
+                        noticeID: try row.stored("notice_id"), message: try row.required("message"),
+                        rowid: try row.stored("rowid"))
     }
 
     // MARK: Notice transition mapping (unit-tested through append(event:) + recent())

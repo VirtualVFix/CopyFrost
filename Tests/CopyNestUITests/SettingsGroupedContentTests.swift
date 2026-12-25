@@ -21,7 +21,7 @@ final class SettingsGroupedContentTests: XCTestCase {
         var settings = AppSettings.default
         settings.deniedBundleIDs = []
         let pane = SettingsView(settings: .constant(settings), recordingAccessGranted: { false })
-            .detail(for: .capture, logs: nil)
+            .detail(for: .capture)
             .environment(\.settingsPart, "limits")
         checkHeading("History size", in: pane)
         checkHeading("History storage", in: pane, visible: false)
@@ -48,7 +48,7 @@ final class SettingsGroupedContentTests: XCTestCase {
             settings.autoPasteEnabled = automatic
             settings.shortcuts.bindings[.numbered] = LocalShortcut(key: "1–9", modifiers: .control)
             let pane = SettingsView(settings: .constant(settings), recordingAccessGranted: { false })
-                .detail(for: .keyboard, logs: nil)
+                .detail(for: .keyboard)
                 .environment(\.settingsPart, "keys")
                 .environment(\.locale, Locale(identifier: "zz"))
             checkHeading("Global shortcuts", in: pane)
@@ -119,7 +119,7 @@ final class SettingsGroupedContentTests: XCTestCase {
                                 cleanup: cleanup)
         let initial = try XCTUnwrap(SettingsPartSelection().current(in: section))
         XCTAssertEqual(initial.slug, slug)
-        let detail = view.detail(for: section, logs: nil)
+        let detail = view.detail(for: section)
         let pane = detail.environment(\.settingsPart, initial.slug)
         for heading in showing { checkHeading(heading, in: pane) }
         for heading in hiding {

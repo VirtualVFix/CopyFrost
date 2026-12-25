@@ -2,7 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#if canImport(SwiftUI)
+#if canImport(SwiftUI) && COPYFROST_LOGS
 import CryptoKit
 import GRDB
 import XCTest

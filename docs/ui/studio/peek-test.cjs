@@ -60,7 +60,9 @@ module.exports=({show,get,click,d,f,assert})=>{
   assert.ok(!get('#overlay').hidden);
   choose('#overlay [data-do=cancel-modal]');
   assert.equal(input().value,'Discard this change');
-  click('edit-close');choose('#overlay [data-do=edit-discard]');
+  click('edit-close');
+  assert.ok(get('#overlay .alert-actions.keep-first>button').textContent==='Keep editing','macOS lists Keep editing first');
+  choose('#overlay [data-do=edit-discard]');
   assert.equal(input(),null);
   assert.match(get('.peek').textContent,/Updated inline draft/);
   assert.equal(get('.peek').dataset.peek,row)

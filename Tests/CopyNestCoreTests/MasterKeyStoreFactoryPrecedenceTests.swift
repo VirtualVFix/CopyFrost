@@ -41,7 +41,7 @@ final class MasterKeyStoreFactoryPrecedenceTests: XCTestCase {
     }
 
     private func make(probe: ProbeSpy, wrap: KeyWrapping = FakeKeyWrap()) -> MasterKeyStoring {
-        MasterKeyStoreFactory.make(client: client, probe: probe.probe, wrap: wrap)
+        MasterKeyStoreFactory.make(client: client, probe: probe.probe, wrap: wrap, requiresExistingKey: false)
     }
 
     private func addsOnRawCoords() -> Bool {

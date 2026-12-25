@@ -45,7 +45,7 @@ public struct WatchedFoldersList: View {
                         Button("Grant Access…") {
                             Task { await grantAccess(to: folder) }
                         }
-                        .buttonStyle(ReviewButtonStyle(compact: true))
+                        .buttonStyle(ReviewButtonStyle(.settingsSmall))
                         .fixedSize()
                         .disabled(isPickingFolder)
                     }
@@ -63,17 +63,17 @@ public struct WatchedFoldersList: View {
                 } label: {
                     Label("Add folder…", systemImage: "plus")
                 }
-                .buttonStyle(ReviewButtonStyle(compact: true))
+                .buttonStyle(ReviewButtonStyle(.settingsSmall))
                 .disabled(isPickingFolder)
                 .accessibilityLabel("Add folder for \(media.noun)")
                 .accessibilityIdentifier("capture.folders.\(media.rawValue).add")
             }
         }
-        .alert("Couldn’t save folder access", isPresented: $grantFailed) {
-            Button("OK", role: .cancel) {}
-        } message: {
-            Text("Choose the folder again and check that CopyFrost has permission to read it.")
-        }
+        .question(isPresented: $grantFailed, ask: {
+            .question("Couldn’t save folder access",
+                      "Choose the folder again and check that CopyFrost has permission to read it.",
+                      cancel: "OK", choices: [])
+        }, onConfirm: {})
     }
 
     private func makeBookmark(_ url: URL) -> Data? {

@@ -7,19 +7,55 @@ module.exports=({show,get,click,d,f,assert})=>{
   field.dispatchEvent(new f.Event('change',{bubbles:true}))
  };
  const key=value=>d.activeElement.dispatchEvent(new f.KeyboardEvent('keydown',{key:value,bubbles:true,cancelable:true}));
- for(const id of ['match-strip','match-strip-multi','setup-strip','review-strip','updates-strip']){
+ // Every playable card centers its button on the artwork, above the metadata row.
+ for(const [id,...kinds] of [
+  ['match-strip','video','audio'],['match-strip-multi','video','audio'],['match-strip-sparse','video'],
+  ['match-proxy-strip','video','audio'],['match-proxy-state-strip','audio'],
+  ['setup-strip','video','audio'],['review-strip','video','audio'],['updates-strip','video','audio']
+ ]){
   show(id);
-  const card=get('.strip-entry[data-kind=video].has-image');
-  assert.ok(card,id+' video thumbnail');
-  const poster=card.querySelector('[data-do=strip-pick]');
-  const play=card.querySelector('[data-do=strip-media]');
-  assert.ok(poster.querySelector('.strip-poster'));
-  assert.equal(f.getComputedStyle(card).display,'grid');
-  assert.equal(f.getComputedStyle(play).gridArea,'1/1');
-  assert.equal(f.getComputedStyle(poster).gridArea,'1/1');
-  assert.equal(f.getComputedStyle(play).placeSelf,'center');
-  assert.equal(f.getComputedStyle(play).inset,'auto')
+  const style=el=>f.getComputedStyle(el);
+  for(const kind of kinds){
+   const where=id+' '+kind;
+   const card=get('.strip-entry[data-kind='+kind+'].has-image');
+   assert.ok(card,where+' thumbnail');
+   const poster=card.querySelector('[data-do=strip-pick]');
+   const play=card.querySelector('[data-do=strip-media]');
+   assert.ok(poster.querySelector('.strip-poster'));
+   assert.equal(style(card).display,'grid',where);
+   assert.equal(style(play).gridArea,'1/1',where);
+   assert.equal(style(poster).gridArea,'1/1',where);
+   assert.equal(style(play).placeSelf,'center',where);
+   assert.equal(style(play).inset,'auto',where);
+   assert.equal(style(card.querySelector('.strip-item-actions')).alignSelf,'end',where)
+  }
+  const note=get('.strip-entry[data-kind=audio].has-image .album-art svg');
+  if(note)assert.equal(style(note).transform,'none',id+' note leaves the center to Play')
  }
+ // A protected card names the time left, and its dots share the text line of the other cards.
+ show('match-strip');
+ const covered=get('.strip-entry [aria-label="Protected item"]').closest('.strip-entry');
+ const left=covered.querySelector('.strip-item-actions small .deadline');
+ assert.match(left.textContent,/^left \d+ min$/);
+ assert.equal(left.dataset.urgency,'soon');
+ assert.equal(left.querySelector('svg'),null);
+ assert.equal(f.getComputedStyle(covered.querySelector('.strip-text')).marginTop,'29px');
+ assert.equal(f.getComputedStyle(get('.strip-entry .strip-poster svg.cr-art')).padding,'0px');
+ const code=get('.strip-entry[data-kind=data] .strip-text');
+ assert.equal(code.querySelector('.syn-key').textContent,'"region"');
+ assert.equal(code.querySelector('.syn-str').textContent,'"west"');
+ assert.ok(code.querySelector('.syn-num')&&code.querySelector('.syn-punct'));
+ click('strip-options');
+ assert.equal(d.querySelectorAll('[data-do=strip-rows] svg:first-child rect').length,8,'two stacked rows each');
+ // A card whose original is missing keeps no number.
+ show('match-proxy-state-strip');
+ const missing=[...d.querySelectorAll('.strip-entry')].filter(card=>card.querySelector('.proxy-badge.missing'));
+ assert.ok(missing.length);
+ for(const card of missing)assert.equal(card.querySelector('.digit').textContent,'');
+ // A scrolled card stands clear of the 38px fade at the sides and of the fade over rows.
+ const sheet=[...d.querySelectorAll('style')].map(node=>node.textContent).join('\n');
+ for(const rule of ['scroll-padding-inline:38px','scroll-padding:23px 0'])assert.ok(sheet.includes(rule),rule);
+ assert.ok(!sheet.includes('scroll-padding-inline:27px'));
  for(const id of ['match-strip','match-strip-multi']){
   show(id);
   click('strip-pick');
@@ -117,6 +153,10 @@ module.exports=({show,get,click,d,f,assert})=>{
   assert.deepEqual(rest(),expanded);
   assert.equal(expanded[0],f.getComputedStyle(get('.history-foot .status-action:not(.peek-shortcut)')).color);
  }
+ // The visible end of a mask stays whole, and a copied color is a disc at every size.
+ show('match-strip-multi');
+ assert.ok([...d.querySelectorAll('.strip .strip-entry')].some(el=>/•\u200b456/.test(el.textContent)));
+ assert.equal(f.getComputedStyle(get('.strip .color-tile')).borderRadius,'50%');
  show('match-history');click('views');set('layout-indicator','bar');
  assert.ok(get('.row-main>.color-bar+.digit'));
  assert.equal(get('.row-main>.digit+.color-bar'),null);

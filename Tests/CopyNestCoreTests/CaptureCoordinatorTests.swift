@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if canImport(AppKit)
+import AppKit
 import XCTest
 import CryptoKit
 import GRDB
@@ -68,6 +69,32 @@ final class CaptureCoordinatorTests: XCTestCase {
                                  sourceBundleID: "com.bitwarden.desktop",
                                  sourceAppName: "Bitwarden")
         XCTAssertEqual(skipped.last, .deniedSource)
+    }
+
+    // Keychain Access and LastPass may not mark what they copy, so the default list has to stop them.
+    func testDefaultListSkipsKeychainAccessAndLastPassBeforeAnyContentRead() async {
+        for bundle in ["com.apple.keychainaccess", "com.lastpass.lastpassmacdesktop", "com.lastpass.LastPass"] {
+            for declared in [false, true] {
+                let snapshot = ContentReadRecordingPasteboard(
+                    types: [PasteboardUTI.utf8PlainText],
+                    data: [PasteboardUTI.utf8PlainText: Data("sample".utf8)],
+                    declaredSource: declared ? bundle : nil
+                )
+                let store = FakeStore()
+                let skipped = SkipRecorder()
+                let coordinator = CaptureCoordinator(
+                    settings: .fresh, store: store, classifier: Classifier(),
+                    crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()),
+                    onSkip: { reason, _ in skipped.record(reason) }
+                )
+                await coordinator.handle(snapshot: snapshot, sourceBundleID: declared ? "com.example" : bundle,
+                                         sourceAppName: nil)
+                XCTAssertEqual(skipped.last, .deniedSource, "\(bundle), declared \(declared)")
+                XCTAssertEqual(snapshot.contentReads, [], "\(bundle), declared \(declared)")
+                let inserted = await store.insertedCount
+                XCTAssertEqual(inserted, 0, "\(bundle), declared \(declared)")
+            }
+        }
     }
 
     func testNormalTextIsStored() async {
@@ -367,7 +394,7 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(Set(removed.flatMap { $0 }), [purgedID, evictedID],
                        "the purge + capacity ids are forwarded to the index for removal")
         let order = await indexer.callOrder
-        XCTAssertEqual(order, ["add", "remove"], "the new row is added before the eviction removals are forwarded")
+        XCTAssertEqual(order, ["add", "remove", "remove"], "the new row is added before the removals are forwarded")
     }
 
     // feature-03: an index that throws internally must never fail or skip a capture. The
@@ -2031,6 +2058,22 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertEqual(newRowID, insertedID, "the fresh row is stored under the v2 fingerprint")
     }
 
+    // The purge has already deleted these rows, so a refused capacity step must not keep their text searchable.
+    func testPurgedIDsLeaveTheIndexWhenTheCapacityStepRefuses() async {
+        let purgedID = UUID()
+        let indexer = FakeSearchIndex()
+        let coordinator = CaptureCoordinator(
+            settings: .default, store: PurgeThenRefuseStore(purged: purgedID), classifier: Classifier(),
+            crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()), indexer: indexer
+        )
+        await coordinator.handle(
+            snapshot: InMemoryPasteboardSnapshot(changeCount: 1, payload: [PasteboardUTI.utf8PlainText: Data("plain text".utf8)]),
+            sourceBundleID: nil, sourceAppName: nil
+        )
+        let removed = await indexer.removed
+        XCTAssertEqual(removed, [[purgedID]])
+    }
+
     // E15. SECURITY PIN: a ghost is decrypted text lingering in the in-memory index for a dead id.
     // When insertOrBump reports an expired-twin purge, the coordinator removes that id from the
     // index BEFORE it adds the fresh row's entry.
@@ -2247,7 +2290,7 @@ final class CaptureCoordinatorTests: XCTestCase {
         await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: "VS Code")
         let stored = appLog.entries.first { $0.message.hasPrefix("Copied") }
         XCTAssertEqual(stored?.level, .info)
-        XCTAssertEqual(stored?.message, "Copied \(text.utf8.count) bytes from VS Code · text")
+        XCTAssertEqual(stored?.message, "Copied from VS Code · text")
 
         let file = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString + ".pdf")
         try Data([1]).write(to: file)
@@ -3091,6 +3134,45 @@ final class CaptureCoordinatorTests: XCTestCase {
         XCTAssertFalse(ImageBudget.fits(width: 0, height: 1))
     }
 
+    /// A white PNG with one large word: a small file at any size, and text to find if it is decoded.
+    private func wordPNG(width: Int, height: Int) throws -> Data {
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
+            space: CGColorSpaceCreateDeviceGray(), bitmapInfo: CGImageAlphaInfo.none.rawValue))
+        context.setFillColor(gray: 1, alpha: 1)
+        context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+        NSGraphicsContext.saveGraphicsState()
+        defer { NSGraphicsContext.restoreGraphicsState() }
+        NSGraphicsContext.current = NSGraphicsContext(cgContext: context, flipped: false)
+        ("HARBOR" as NSString).draw(at: NSPoint(x: width / 10, y: height / 3), withAttributes: [
+            .font: NSFont.boldSystemFont(ofSize: CGFloat(height) / 5), .foregroundColor: NSColor.black
+        ])
+        let image = try XCTUnwrap(context.makeImage())
+        return try XCTUnwrap(NSBitmapImageRep(cgImage: image).representation(using: .png, properties: [:]))
+    }
+
+    func testImageDeclaringTooManyPixelsIsNotCaptured() async throws {
+        // 6000 x 4200 is just over the 24 million pixel limit.
+        for (width, height, stored) in [(600, 420, 1), (6000, 4200, 0)] {
+            let data = try wordPNG(width: width, height: height)
+            XCTAssertLessThan(data.count, 1_000_000)
+            let store = FakeStore()
+            let coordinator = captureBoundary(store: store)
+            let snapshot = InMemoryPasteboardSnapshot(changeCount: 1, payload: [PasteboardUTI.png: data])
+            await coordinator.handle(snapshot: snapshot, sourceBundleID: nil, sourceAppName: nil)
+            let count = await store.insertedCount
+            XCTAssertEqual(count, stored, "a PNG declaring \(width) x \(height) pixels")
+        }
+    }
+
+    func testTextRecognitionRefusesAnImageDeclaringTooManyPixels() async throws {
+        let extractor = VisionOCRExtractor()
+        let read = try await extractor.recognizeText(in: wordPNG(width: 600, height: 420))
+        XCTAssertNotNil(read, "the control image must be readable, or the refusal proves nothing")
+        let refused = try await extractor.recognizeText(in: wordPNG(width: 6000, height: 4200))
+        XCTAssertNil(refused)
+    }
+
     func testDiscardedTextHasNoIndexEntryOrLength() async {
         var settings = AppSettings.default
         settings.maxInlineTextBytes = 16
@@ -3500,7 +3582,7 @@ final class CaptureCoordinatorTests: XCTestCase {
                                  sourceBundleID: "com.fake.frontmostapp",
                                  sourceAppName: "Frontmost App")
         let stored = appLog.entries.first { $0.message.hasPrefix("Copied") }
-        XCTAssertEqual(stored?.message, "Copied \(text.utf8.count) bytes from an app · text",
+        XCTAssertEqual(stored?.message, "Copied from an app · text",
                        "a misattributed row logs the nil-attributed placeholder, not the frontmost name")
         for message in appLog.messages {
             XCTAssertFalse(message.contains("Frontmost App"),
@@ -3958,6 +4040,17 @@ private actor InsertOKPurgeThrowsStore: ClipStoring {
     func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome { .inserted(purgedExpiredTwin: nil) }
     func enforceCapacity(maxItems: Int) async throws -> [UUID] { [] }
     func purgeExpired(now: Date) async throws -> [UUID] { throw FakeStoreError() }
+    func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool { true }
+}
+
+private actor PurgeThenRefuseStore: ClipStoring {
+    private let purged: UUID
+
+    init(purged: UUID) { self.purged = purged }
+
+    func insertOrBump(_ item: ClipItem, now: Date) async throws -> InsertOutcome { .inserted(purgedExpiredTwin: nil) }
+    func enforceCapacity(maxItems: Int) async throws -> [UUID] { throw FakeStoreError() }
+    func purgeExpired(now: Date) async throws -> [UUID] { [purged] }
     func attachOCRText(itemID: UUID, text: String, now: Date) async throws -> Bool { true }
 }
 

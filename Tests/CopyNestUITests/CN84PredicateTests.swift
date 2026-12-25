@@ -28,14 +28,14 @@ final class CN84PredicateTests: XCTestCase {
         let original = draft.rule
         draft.run()
         XCTAssertEqual(draft.result, true)
-        draft.source = "def matches(text):\n    return \"harbor\" in text"
+        draft.source = "def matches(text):\n    return \"lighthouse\" in text"
         XCTAssertNil(draft.result)
-        draft.sample.app = "harbor"
-        draft.sample.fileName = "harbor.txt"
+        draft.sample.app = "lighthouse"
+        draft.sample.fileName = "lighthouse.txt"
         draft.run()
         XCTAssertNil(draft.error)
         XCTAssertEqual(draft.result, false)
-        draft.sample.text = "Review harbor footage"
+        draft.sample.text = "Review lighthouse footage"
         XCTAssertNil(draft.result)
         draft.run()
         XCTAssertEqual(draft.result, true)

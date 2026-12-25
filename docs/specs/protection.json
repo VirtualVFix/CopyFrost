@@ -11,7 +11,7 @@
     "source": [
       ["Sources/CopyNestCore/Security/HistorySession.swift", "public func resolveLaunch(hasSavedSettings: Bool, historyExists: Bool) -> Launch"],
       ["Sources/CopyNestApp/AppDelegate.swift", "let firstLaunch = launch == .awaitingSetup && !settingsStore.hasSavedSettings"],
-      ["Sources/CopyNestApp/AppDelegate+Setup.swift", "scheduleCaptureTransition(rebaseline: true)"],
+      ["Sources/CopyNestCore/Capture/CaptureTransitions.swift", "public func completeSetup(saving save: () -> Void)"],
       ["docs/ui/studio/monitoring.py", "CopyFrost starts saving new copies when you finish or skip"]
     ],
     "tests": [
@@ -20,9 +20,10 @@
       ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testUnreadableChoiceBecomesPausedEvenWithNothingElseStored"],
       ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testFinishAndSkipNeverEndAPause"],
       ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testStartupRetryKeepsTheFirstAnswerAndAnUndecidedRetryLandsOnPaused"],
+      ["Tests/CopyNestCoreTests/CaptureTransitionsTests.swift", "testSetupWaitKeepsBothPathsStoppedUntilFinishSavesTheSettings"],
       ["Tests/CopyNestUITests/SetupCommitTests.swift", "testSkippedRelaunchWithoutDraftKeepsConsentAndIndependentListsEvenWithStaleFirstRunFlag"]
     ],
-    "testGap": "HistorySessionTests covers every row of the launch table. The bootstrap, Finish and Skip wiring in AppDelegate has no package test, and no native first-run or upgrade run exists yet. The studio models the pending first setup only."
+    "testGap": "HistorySessionTests covers every row of the launch table. CaptureTransitionsTests covers the end of the wait. The bootstrap wiring in AppDelegate has no package test, and no native first-run or upgrade run exists yet. The studio models the pending first setup only."
   },
   {
     "id": "app.capture.admission",
@@ -49,7 +50,7 @@
   {
     "id": "app.capture.exclusions",
     "title": "Ignored sources and attribution",
-    "current": "Core checks both the foreground bundle identifier and the declared source before reading payloads. A denied match on either source wins. Changing the deny list invalidates outstanding capture permissions.",
+    "current": "Core checks both the foreground bundle identifier and the declared source before reading payloads. A denied match on either source wins. Changing the deny list invalidates outstanding capture permissions. The default list holds 1Password, Bitwarden, Dashlane, KeePassXC, Passwords, Keychain Access and LastPass. A stored list is not changed.",
     "target": "Settings → Capture → Ignored apps and the record menu must update the same list. Keep additions and removals across navigation and an unchanged setup replay. A rejected or cancelled change leaves the list intact. Each row shows the symbol and the app name side by side.",
     "invariant": "Adding an exclusion applies to subsequent captures. Removing it never imports skipped copies. No source attribution can bypass a denied foreground application.",
     "example": "Ignore Notes, complete setup unchanged, then reopen Ignored apps. Confirm Notes remains listed and that a synthetic copy declared by Notes is skipped even with an allowed foreground app.",
@@ -142,7 +143,7 @@
   {
     "id": "ui.security.recording",
     "title": "Screen recording and temporary masking",
-    "current": "Swift distinguishes window exclusion, manual masking and exclusion with masking on detection. Combined mode uses a temporary override when present and otherwise follows detection. Some recorders can ignore the window-sharing request.",
+    "current": "Swift distinguishes window exclusion, manual masking and exclusion with masking on detection. Combined mode uses a temporary override when present and otherwise follows detection. Only combined mode asks for Screen Recording access. The request appears when that mode is chosen or in use without the permission, and goes away with a mode that does not look for recordings. Some recorders can ignore the window-sharing request.",
     "target": "Keep the same effective mask across History, Peek, the strip and the status menu. Reapplying unchanged setup preserves the current mask. Re-evaluate the live detection signal when changing protection modes. Offer access guidance if detection is unavailable. The mask covers times and item counts too, because they can reveal the contents of the history indirectly.",
     "invariant": "Masked previews conceal protected fragments. Revealing one item does not authorize masked delivery. Keep cleanup unavailable while masked. Never treat a screenshot fixture with a Debug bypass as evidence of real recording protection.",
     "example": "Start with recording detected, open Setup from the menu, review unchanged choices and finish. The banner remains and all rows stay masked. Repeat with Skip and with the menu and strip visible.",
@@ -151,10 +152,12 @@
     "source": [
       ["Sources/CopyNestCore/Models/PresentationPreferences.swift", "case .excludeAndMask: return override ?? isDetected"],
       ["Sources/CopyNestCore/Security/ScreenCapturePolicy.swift", "allowsCaptureOfProtectedWindows"],
+      ["Sources/CopyNestCore/Notifications/NoticeCenter.swift", "public func reviewRecordingAccess("],
       ["docs/ui/studio/continuity.py", "function initialMask(mode)"]
     ],
     "tests": [
       ["Tests/CopyNestCoreTests/ScreenRecordingDetectorTests.swift", "testPreflightDeniedDoesNotProbeWindowList"],
+      ["Tests/CopyNestCoreTests/NoticeCenterTests.swift", "testRecordingAccessIsRequestedOnlyWhileTheModeMasksOnDetection"],
       ["Tests/CopyNestUITests/CN91MaskedDeliveryTests.swift", "testMaskedPanelRejectsDirectShortcutAndMenuRequestsEvenAfterReveal"],
       ["Tests/CopyNestUITests/PopoverCaptureExclusionTests.swift", "testApplyExcludesWindowFromCapture"],
       ["docs/ui/studio/continuity-test.cjs", "assertMasked()"],
@@ -164,7 +167,7 @@
   {
     "id": "app.security.session",
     "title": "Lock, unlock and outstanding actions",
-    "current": "HistorySession stores explicit lock and pause independently. A lock invalidates outstanding commit and delivery permissions, including repeated lock events. Authentication clears the lock and advances the generation. A settings reset must not clear an explicit lock.",
+    "current": "HistorySession stores explicit lock and pause independently. A lock invalidates outstanding commit and delivery permissions, including repeated lock events. Authentication clears the lock and advances the generation. A settings reset must not clear an explicit lock. CaptureTransitions is the app's only way to lock, unlock, pause or finish setup, and stops or restarts both capture paths with it. A lock also cancels an open dialog that names a record, file or folder. While an alert or a file panel is open, Lock is the only command in the status menu that works.",
     "target": "Hide content when locked. Require successful authentication before unlocking. Preserve a deliberate pause and previously granted capture choices. Keep an unsuccessful or cancelled unlock locked. Manager default, owner can change: the locked card and the locked History window say \"Nothing is saved while locked.\" Locked History keeps the size of the History panel and has no title bar. It says \"Use Touch ID or your Mac password to unlock history.\" above that line, and the button reads \"Unlock…\".",
     "invariant": "A completion from a previous session must not publish, reveal, export or delete data after a lock, even if the user unlocks again before it returns.",
     "example": "Pause, lock, attempt a cancelled unlock, then authenticate. Confirm History returns but capture remains paused. Retry a pending action with the old session and verify refusal.",
@@ -173,12 +176,17 @@
     "source": [
       ["Sources/CopyNestCore/Security/HistorySession.swift", "public func commitPermission()"],
       ["Sources/CopyNestCore/Security/HistorySession.swift", "public func permitsDelivery"],
-      ["Sources/CopyNestCore/Security/HistorySession.swift", "public func didAuthenticate()"]
+      ["Sources/CopyNestCore/Capture/CaptureTransitions.swift", "public func lock()"],
+      ["Sources/CopyNestUI/Panel/ContentDialog.swift", "public func cancel()"],
+      ["Sources/CopyNestUI/MenuBar/MenuBarController.swift", "private var behindDialog: Bool"]
     ],
     "tests": [
       ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testEveryScreenLockRevokesOlderSessionsAndRepeatedEventsAreNotIgnored"],
       ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testUnlockRespectsPriorPauseAndFreshManualRestore"],
       ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testCorruptProtectionStateFailsClosed"],
+      ["Tests/CopyNestCoreTests/CaptureTransitionsTests.swift", "testLockWithdrawsAdmissionAtOnceAndStopsBothPaths"],
+      ["Tests/CopyNestUITests/ContentDialogTests.swift", "testCancelClosesAnAlertAndTheCallerGoesOn"],
+      ["Tests/CopyNestUITests/MenuBarConfirmTests.swift", "testOnlyLockWorksBehindAnOpenDialog"],
       ["docs/ui/studio/pending-test.cjs", "Nothing is saved while locked"],
       ["docs/ui/studio/examples-test.cjs", "show('match-locked')"]
     ]
@@ -269,7 +277,7 @@
     "id": "ui.notices.lifecycle",
     "title": "Notices, badges and permission recovery",
     "current": "Only active notices drive the badge. Permission issues outrank advisories. History and menu lists include active and snoozed notices. The inbox also retains entries closed for this session. A recurring issue can reactivate an entry. Suppression is limited to eligible advisories.",
-    "target": "Show the cause and the relevant action. Opening a destination does not prove a fix. Resolve a permission notice only after checking the new state. Keep unrelated problems visible and represent earlier transitions together in Logs.",
+    "target": "Show the cause and the relevant action. Opening a destination does not prove a fix. Resolve a permission notice only after checking the new state. Keep unrelated problems visible and represent earlier transitions together in Logs. A build without Logs shows the same notices without View in Logs and View log.",
     "invariant": "Permission notices cannot be muted. Snoozing or closing a notice must not create persistent suppression. Record operational metadata only.",
     "example": "Post a size advisory and a clipboard permission problem. Verify permission wins. Snooze it, reopen the list, reproduce it, then grant access and verify the unrelated advisory remains.",
     "scenes": ["feature-alerts-menu", "feature-alerts-history", "feature-alerts-review", "feature-alerts-recording", "feature-clipboard", "feature-folder", "feature-failure", "feature-load-failure"],
@@ -290,8 +298,8 @@
   {
     "id": "ui.diagnostics.logs",
     "title": "Local activity log and export",
-    "current": "LogStore enforces a write-time severity floor. Release retains up to 500 entries for 30 days at Info or higher. Debug allows Debug entries and uses limits of 2,000 entries and 90 days. The timeline groups related notice transitions. Activity export applies current filters and omits free text and identifiers.",
-    "target": "Filter by level, source or text. Keep the last known timeline visible on read or clear failure and offer retry. Treat bug-report attachments as a separate user decision. Show the proposed sanitized content before submission.",
+    "current": "LogStore enforces a write-time severity floor. Release retains up to 500 entries for 30 days at Info or higher. Debug allows Debug entries and uses limits of 2,000 entries and 90 days. The timeline groups related notice transitions. Activity export applies current filters and omits free text and identifiers. COPYFROST_LOGS builds the page, its sidebar entry and its search results, in Debug by default. The heading carries the Debug mark. Without the flag a saved Logs selection opens General. The log itself and the export a bug report attaches are in every build.",
+    "target": "Logs in Settings is a Debug feature with its own build flag and the Debug mark in the heading. Release leaves out the page, its sidebar entry, its search results and every link to it by default. The app keeps its local log in every build, with the same limits and rules, and a bug report can still attach a sample. Filter by level, source or text. Keep the last known timeline visible on read or clear failure and offer retry. Treat bug-report attachments as a separate user decision. Show the proposed sanitized content before submission.",
     "invariant": "Never log clipboard contents. A logging failure must not block capture or paste. Clearing logs leaves clipboard history alone. A permission to export does not authorize an attachment or transmission.",
     "example": "Filter the timeline, export a synthetic activity set and verify no free-text messages or identifiers occur in the export. Simulate a failed clear and read. Preserve the prior entries until retry succeeds.",
     "scenes": ["logs", "feature-settings-logs", "feature-alerts-review", "help-bug"],
@@ -300,13 +308,14 @@
       ["Sources/CopyNestCore/Logging/LogRetentionPolicy.swift", "maxEntries: 500, maxAge: 30 * 86_400"],
       ["Sources/CopyNestCore/Logging/LogRetentionPolicy.swift", "maxEntries: 2_000, maxAge: 90 * 86_400"],
       ["Sources/CopyNestCore/Logging/LogStore.swift", "guard policy.allows(entry.level) else { return }"],
-      ["Sources/CopyNestUI/Settings/LogsViewModel.swift", "static func activityExport"]
+      ["Sources/CopyNestUI/Settings/ActivityExport.swift", "static func data(from"]
     ],
     "tests": [
       ["Tests/CopyNestCoreTests/LogStoreTests.swift", "testDebugEntryDroppedUnderReleasePolicy"],
       ["Tests/CopyNestCoreTests/DeliveryPolicyTests.swift", "testProtectedCaptureLogOmitsExactSize"],
-      ["Tests/CopyNestUITests/LogsViewModelTests.swift", "testActivityExportRespectsFiltersAndDropsFreeTextAndIDs"],
-      ["Tests/CopyNestUITests/LogFailureTests.swift", "testFailedClearAndFailedReadPreserveLastTimeline"]
+      ["Tests/CopyNestUITests/ActivityExportTests.swift", "testActivityExportRespectsFiltersAndDropsFreeTextAndIDs"],
+      ["Tests/CopyNestUITests/LogFailureTests.swift", "testFailedClearAndFailedReadPreserveLastTimeline"],
+      ["docs/ui/studio/flags-test.cjs", "Logs is a Debug feature"]
     ]
   },
   {

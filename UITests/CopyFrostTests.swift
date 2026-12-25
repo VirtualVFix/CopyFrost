@@ -512,7 +512,7 @@ final class CopyFrostTests: XCTestCase {
         XCTAssertFalse(window.staticTexts.matching(NSPredicate(
             format: "label CONTAINS 'Copy Once' OR value CONTAINS 'Copy Once'"
         )).firstMatch.exists)
-        let news = window.buttons["What's New"]
+        let news = window.buttons["What’s New"]
         let thanks = window.buttons["Acknowledgements"]
         let resources = [window.buttons["Website"], window.buttons["Source"], window.buttons["License"]]
         for item in resources + [news, thanks, setup, settings] {

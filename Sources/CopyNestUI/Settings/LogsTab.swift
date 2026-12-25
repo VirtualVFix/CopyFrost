@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 or later; see the LICENSE file.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#if canImport(SwiftUI) && canImport(AppKit)
+#if COPYFROST_LOGS && canImport(SwiftUI) && canImport(AppKit)
 import SwiftUI
 import AppKit
 import UniformTypeIdentifiers
@@ -51,9 +51,9 @@ struct LogsTab: View {
         .onAppear { viewModel.onAppear() }
         .onDisappear { preview = nil }
         .sheet(item: $preview) { document in ActivityExportView(document: document) }
-        .alert("Couldn’t prepare the activity log.", isPresented: $exportFailed) {
-            Button("Done") { }
-        }
+        .question(isPresented: $exportFailed, ask: {
+            .question("Couldn’t prepare the activity log.", "", cancel: "Done", choices: [])
+        }, onConfirm: {})
     }
 
     // MARK: Toolbar (search + source + level)
@@ -61,8 +61,13 @@ struct LogsTab: View {
     private var toolbar: some View {
         VStack(alignment: .leading, spacing: 11) {
             VStack(alignment: .leading, spacing: 5) {
-                Text("Logs").font(.system(size: 18, weight: .semibold)).tracking(-0.36)
-                    .accessibilityAddTraits(.isHeader)
+                HStack(spacing: 8) {
+                    Text("Logs").font(.system(size: 18, weight: .semibold)).tracking(-0.36)
+                        .accessibilityAddTraits(.isHeader)
+                    #if DEBUG
+                    DebugPreviewBadge()
+                    #endif
+                }
                 Text("Notices, actions and app events. Clipboard contents stay out of the log.")
                     .font(.system(size: 12)).foregroundStyle(.secondary)
                     .fixedSize(horizontal: false, vertical: true)
@@ -154,7 +159,7 @@ struct LogsTab: View {
             Spacer(minLength: 0)
             Button("Export…", systemImage: "doc.text") {
                 do {
-                    let bytes = try LogsViewModel.activityExport(from: viewModel.entries,
+                    let bytes = try ActivityExport.data(from: viewModel.entries,
                         level: viewModel.levelFilter, source: viewModel.sourceFilter, search: viewModel.searchText)
                     preview = ActivityDocument(data: bytes)
                 } catch { exportFailed = true }
@@ -173,12 +178,10 @@ struct LogsTab: View {
         }
         .padding(.horizontal, 17).padding(.vertical, 11)
         .background { PaperNestFill(role: \.preview) }
-        .confirmationDialog("Clear all log entries?", isPresented: $confirmingClear) {
-            Button("Clear All", role: .destructive) { viewModel.clear() }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("This permanently deletes the activity log. It can't be undone.")
-        }
+        .question(isPresented: $confirmingClear, ask: {
+            .question("Clear the activity log?", "This removes activity messages. Clipboard history stays unchanged.",
+                      choices: ["Clear log"], removing: "Clear log")
+        }, onConfirm: { viewModel.clear() })
     }
 }
 
@@ -192,7 +195,7 @@ struct LogFilters: View {
     var body: some View {
         HStack(spacing: 7) {
             SettingsSegments(values: [nil, .notice, .app], selection: source, label: Text("Source"), focus: sourceFocus,
-                             compact: true, identifier: { "logs.source." + ($0?.rawValue ?? "all") },
+                             fitted: true, identifier: { "logs.source." + ($0?.rawValue ?? "all") },
                              choose: { source = $0 }) { value in
                 switch value {
                 case nil: Text("All")
@@ -200,10 +203,9 @@ struct LogFilters: View {
                 case .app?: Text("App")
                 }
             }
-            .frame(width: 162, height: 28)
             .accessibilityIdentifier("logs.source")
             SettingsSegments(values: levels, selection: level, label: Text("Minimum level"), focus: levelFocus,
-                             compact: true, identifier: { "logs.level." + ($0?.rawValue ?? "all") },
+                             fitted: true, identifier: { "logs.level." + ($0?.rawValue ?? "all") },
                              choose: { level = $0 }) { value in
                 switch value {
                 case nil: Text("All")
@@ -213,7 +215,6 @@ struct LogFilters: View {
                 case .error?: Text("Error")
                 }
             }
-            .frame(width: showsDebug ? 240 : 192, height: 28)
             .accessibilityIdentifier("logs.level")
         }
     }
@@ -386,18 +387,6 @@ struct LogActionButton: View {
     let state: NoticeActionState
     let onAction: (NoticeAction) -> Void
 
-    private var width: CGFloat {
-        switch descriptor.id {
-        case .later, .dismiss: 76
-        case .suppressAdvisory: 116
-        case .grantClipboardAccess, .openScreenRecordingSettings: 128
-        case .grantFolderAccess, .reviewPermissions: 136
-        case .raiseLimit: 156
-        case .disableCapture: 196
-        case .stopWatchingFolder, .disableFolderWatching: 196
-        }
-    }
-
     private var appearance: (role: ButtonRole?, tint: Color) {
         switch descriptor.role {
         case .cancel: (.cancel, .secondary)
@@ -408,6 +397,10 @@ struct LogActionButton: View {
     }
 
     var body: some View {
+        WidthLimit(maximum: 196) { button }
+    }
+
+    private var button: some View {
         Button(role: appearance.role) {
             guard state == .enabled else { return }
             onAction(descriptor.id)
@@ -419,7 +412,7 @@ struct LogActionButton: View {
             }
         }
         .buttonStyle(ReviewButtonStyle(primary: descriptor.role == .primary && state == .enabled,
-                                       compact: true, rowHeight: 22, width: width))
+                                       compact: true, rowHeight: 22))
         .disabled(state != .enabled)
         .help(descriptor.title)
         .accessibilityLabel(accessibleTitle)
@@ -429,6 +422,23 @@ struct LogActionButton: View {
     private var accessibleTitle: String {
         guard case .used(let label, let at) = state else { return descriptor.title }
         return "\(label) · \(at.formatted(date: .omitted, time: .shortened))"
+    }
+}
+
+/// As wide as its content up to a limit, where a long folder name is cut in the middle.
+private struct WidthLimit: Layout {
+    let maximum: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        subviews.first.map { $0.sizeThatFits(limited($0, height: proposal.height)) } ?? .zero
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
+    }
+
+    private func limited(_ view: LayoutSubview, height: CGFloat?) -> ProposedViewSize {
+        ProposedViewSize(width: min(view.sizeThatFits(.unspecified).width, maximum), height: height)
     }
 }
 

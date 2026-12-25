@@ -47,8 +47,8 @@
   {
     "id": "ui.history.filters",
     "title": "History filters and activity sets",
-    "current": "The active filter set controls the shortcuts shown in History. Core supports matching several eligible categories and selecting a single best match. Category counts reflect the search across eligible rows. The All filters popover closes when History is masked, locked or hidden. When the shortcuts overflow, both arrows keep their place and the one at its end is disabled. Open menus close when History is masked or locked, and hiding History closes only its own menus.",
-    "target": "Keep All first and allow one horizontal strip by default. Wrap chips only when requested. A selection from the full filter list is temporary unless pinned. Editing pins saves that library as Custom. Filter and transform sets remain independent. Counts in the bar follow the search. A filter without matches is hidden unless it is selected. Describe every built-in filter by what it matches.",
+    "current": "The active filter set controls the shortcuts shown in History. Core supports matching several eligible categories and selecting a single best match. Category counts reflect the search across eligible rows. The All filters popover closes when History is masked, locked or hidden. When the shortcuts overflow, the earlier arrow takes room only once the list is scrolled and stays while the pointer is on it. The later arrow keeps its place and is disabled at the end. Open menus close when History is masked or locked, and hiding History closes only its own menus.",
+    "target": "Keep All first and allow one horizontal strip by default. Wrap chips only when requested. A selection from the full filter list is temporary unless pinned. Editing pins saves that library as Custom. Filter and transform sets remain independent. Counts in the bar follow the search. A filter without matches is hidden unless it is selected. Describe every built-in filter by what it matches. The audio filter is named Music in History, settings and setup, and the Audio activity set keeps its name. Set samples open History at 720 by 560, the size of a new app window.",
     "invariant": "Category grouping cannot expose private text, duplicate a row within one category, or move its numbered shortcut. Unchecking the final filter must leave All available.",
     "example": "Choose a media set and find a video under several eligible categories. Switch to one best match and confirm the active order breaks ties. Turn on wrapping and narrow the window.",
     "scenes": ["history-custom", "filters", "all-filters", "multi-match", "only-best", "list-wrap", "record-options", "view-layout", "match-proxy-filter", "match-mac-view", "filter-wildcards", "setup-1", "set-basic", "set-code", "set-ai", "set-docs", "set-writing", "set-data", "set-design", "set-video", "set-audio", "set-media"],
@@ -64,14 +64,16 @@
       ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testSingleWinnerUsesActiveListThenCatalogAndNeverDuplicatesTemporarySelection"],
       ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testPrivateFieldsCannotParticipateInCustomRulesOrRecordingCounts"],
       ["Tests/CopyNestUITests/CN81HistoryControlsTests.swift", "testWrappingPreservesOrderAndFitsExactBoundariesWithoutAnEmptyFirstLine"],
-      ["docs/ui/studio/examples-test.cjs", "type(get('[data-bind=search]'),'harbor')"]
+      ["Tests/CopyNestUITests/HistoryControlsTests.swift", "testEarlierArrowTakesRoomOnlyOnceScrolledOrStillUnderThePointer"],
+      ["docs/ui/studio/examples-test.cjs", "type(get('[data-bind=search]'),'harbor')"],
+      ["docs/ui/studio/examples-test.cjs", "'No Audio filter'"]
     ]
   },
   {
     "id": "ui.history.cards",
     "title": "Record presentation and action controls",
-    "current": "RowAppearance supplies metrics and type colors. History and the status menu have independent inline action preferences. Eligibility depends on the active record, its source, visibility and supported formats.",
-    "target": "Show the selected state, assigned digit, type, title, source and age where allowed. Compact uses one line, comfortable keeps metadata aligned and rich adds room for text. Place the color bar before the number. Preserve pin and reveal positions on hover. Support secondary click and Command-period for eligible hidden actions. A Paste control is disabled while its item is hidden.",
+    "current": "RowAppearance supplies metrics and type colors. History and the status menu have independent inline action preferences. Eligibility depends on the active record, its source, visibility and supported formats. A preview masked for recording offers no Paste until Reveal.",
+    "target": "Show the selected state, assigned digit, type, title, source and age where allowed. Compact uses one line, comfortable keeps metadata aligned and rich adds room for text. Place the color bar before the number. Preserve pin and reveal positions on hover. Support secondary click and Command-period for eligible hidden actions. A Paste control is disabled while its item is hidden. A preview masked for recording offers no Paste until Reveal.",
     "invariant": "Masked and protected rows omit identifying filenames and sizes. An action hidden by preference can remain available in More, but an unavailable operation cannot become authorized there.",
     "example": "Compare the same row at all densities. Hide thumbnails and toggle the type indicator. Disable Transform on one surface only, then inspect the context menu and repeat with masking enabled.",
     "scenes": ["match-history", "record-menu", "view-rows", "view-font", "view-content", "match-history-buttons", "match-menu-buttons", "feature-row-buttons", "match-mask-buttons", "match-thumb-compact", "match-thumb-comfortable", "match-thumb-rich", "match-thumb-off", "history-color-bar", "feature-font-large", "match-font-history", "match-actions", "record-more", "match-reveal-one", "match-secret-visible", "match-strip-text"],
@@ -118,7 +120,7 @@
     "id": "app.history.reuse",
     "title": "Countdown and reuse after paste",
     "current": "Each record can have its own lifetime. Queries exclude expired unpinned records. Maintenance retries failed lookups and purges. When paste refresh is enabled a successful paste can renew an eligible record from its stored lifetime.",
-    "target": "Allow a preset or custom duration and show the computed deadline before applying it. Refresh the remaining time without changing the selected row. On eligible reuse, move the record after pins and renew only the saved rule.",
+    "target": "Allow a preset or custom duration and show the computed deadline before applying it. Refresh the remaining time without changing the selected row. A running deadline carries a timer icon in History rows, the preview header and details, and takes the color of the time left: gray from one hour, yellow under an hour, orange under five minutes and red under a minute. On eligible reuse, move the record after pins and renew only the saved rule.",
     "invariant": "Pinning prevents normal expiry removal. Pasting a pinned item must not renew its deadline. A stale, denied or cancelled delivery cannot refresh a record.",
     "example": "Change a record to a ten-minute lifetime and paste it just before expiry. Compare its new countdown to a pinned item. Change the rule to a calendar month and check the boundary at month end.",
     "scenes": ["match-ttl", "record-ttl", "match-custom-time", "feature-countdown", "feature-expiration", "feature-secret-custom", "preferences-security-expiration", "match-secret-info", "match-paste-refresh", "match-pasted", "preferences-settings-delivery"],
@@ -132,7 +134,9 @@
     "tests": [
       ["Tests/CopyNestCoreTests/HistoryExpiryMaintenanceTests.swift", "testFailedLookupAndPurgeBothRetryWithoutNewInput"],
       ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testCalendarMonthRenewalUsesTheSavedRuleAndPinnedRowsDoNotRenew"],
-      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testEditedLifetimeReplacesOriginalRenewalAndNeverExpiresWhenCleared"]
+      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testEditedLifetimeReplacesOriginalRenewalAndNeverExpiresWhenCleared"],
+      ["Tests/CopyNestUITests/NativeClipPresentationTests.swift", "testEachUrgencyHasTheStudiosInkAndWeight"],
+      ["Tests/CopyNestUITests/NativeClipPresentationTests.swift", "testARunningDeadlineCarriesTheTimerBesideItsText"]
     ]
   },
   {
@@ -184,7 +188,7 @@
     "id": "ui.preview.details",
     "title": "Item details and protected actions",
     "current": "Info uses the current item and authorized metadata. Eligible text offers Edit. Reveal uses separate access checks. More exposes commands that fit the formats and current protection state.",
-    "target": "Show type, size, source, formats, expiration and original availability only where eligible. Include Save to File for an authorized selection. Keep the compact Peek action menu accessible without duplicating header actions. Move out of Secrets requires confirmation for eligible records. The header of a protected item names its origin, Detected automatically or Marked by you, and the time left. Move out of Secrets sits beside Reveal and is available before a reveal. The confirmation says that authentication is required.",
+    "target": "Show type, size, source, formats, expiration and original availability only where eligible. Include Save to File for an authorized selection. Keep the compact Peek action menu accessible without duplicating header actions. Move out of Secrets requires confirmation for eligible records. The header of a protected item names its origin, Detected automatically or Marked by you, and the time left. Its Save to File button stays dimmed until Reveal. A missing original has one recovery button, Locate, and the line under it names the file, its size and expiry. Move out of Secrets sits beside Reveal and is available before a reveal. The confirmation says that authentication is required. Item details open as a popover at the info button. For a protected item Type reads Protected item and Protection names the origin. The preview's More starts with Show item details and Edit, keeps Never capture for a record with a known source app, and for a covered record offers details, Copy without pasting, Pin, Set expiration and Delete. A masked preview has no Save button and no second eye, every masked row keeps Reveal, and a protected row shortens its kind before its countdown.",
     "invariant": "Keep protected details limited even after reveal. During masking suppress protected metadata. Recheck the target before an action and discard transient reveal state when leaving it.",
     "example": "Compare Info for a PDF, proxy and protected item. Reveal one sample, return to its details and select another item. Open the previous menu and verify a replaced target is refused.",
     "scenes": ["match-details", "record-detail", "match-actions", "record-more", "match-pdf-detail", "match-image-detail", "match-video-detail", "match-music-detail", "match-proxy-details", "match-secret-info", "match-secret", "match-personal", "match-secret-visible", "feature-marked-secret", "feature-move-secret", "feature-detected-move", "feature-old-secret", "feature-reveal", "match-reveal-one", "match-mask-buttons"],
@@ -200,7 +204,11 @@
       ["Tests/CopyNestUITests/LayoutPreviewTests.swift", "testMoreKeepsEligibleEditAndInfoWithoutExpandingCoveredActions"],
       ["Tests/CopyNestUITests/LayoutHistoryTests.swift", "testRetainedPopoverCommandsRejectReplacementConcealAndMaskTransitions"],
       ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testExplicitCorrectionRejectsExpiryOrMutationDuringAuthentication"],
-      ["docs/ui/studio/examples-test.cjs", "/^Detected automatically"]
+      ["docs/ui/studio/examples-test.cjs", "/^Detected automatically"],
+      ["docs/ui/studio/panel-test.cjs", "show('match-proxy-tracking')"],
+      ["docs/ui/studio/panel-test.cjs", "show('match-secret')"],
+      ["docs/ui/studio/panel-test.cjs", "show('match-masked')"],
+      ["UITests/CopyFrostPreviewTests.swift", "testProtectedDetailsExcludeSaveUntilReveal"]
     ]
   },
   {
@@ -257,7 +265,7 @@
     "title": "Editing a saved clip or original text file",
     "current": "The preview controller holds a draft and undo history. Saving a clip replaces eligible stored text. An original file follows a separate verified document workflow with an explicit destination decision. Editable text files can supply transform input without giving the transform write access.",
     "target": "Keep the selected item visible while editing. Allow Raw and Preview, undo and redo. Save only a changed valid draft. Prompt before discarding. Retain the draft on a recoverable save error. A stored-item replacement requires a separate decision.",
-    "invariant": "Reject a locked, hidden, protected, expired or changed target. Do not overwrite another file at the same path. Preserve the supported original encoding and line endings. Saving cannot implicitly paste.",
+    "invariant": "Reject a masked, locked, unavailable, hidden, expired or changed target. History edits a protected record only after Reveal, the strip and a strip Peek never. Do not overwrite another file at the same path. Preserve the supported original encoding and line endings. Saving cannot implicitly paste.",
     "example": "Edit a Markdown note, undo a change and cancel. Edit a code clip and save. For an original text file, replace the file before confirmation and verify that the pending write fails.",
     "scenes": ["record-editor", "match-edit-item", "match-edit-code", "edit-from-peek", "strip-edit-peek", "feature-edit-file", "feature-markdown-file", "feature-save-file", "match-document", "match-replace-item", "match-terminal-replace", "match-mac-edit", "match-mac-file"],
     "related": ["ui.history.peek-edit", "app.files.reference", "ui.export.options"],
@@ -278,21 +286,27 @@
   {
     "id": "ui.export.options",
     "title": "Save to File and format selection",
-    "current": "History export is separate from clipboard delivery and editing. The export source offers representations supported by the selected record. The save panel allows a format choice, folder, base name and collision decision.",
-    "target": "Expose Save to File from File, details and eligible item menus. Default to the configured folder and allow a one-time destination. Preserve the chosen name across format changes. Show separate choices for an image and its caption. Offer specific recovery for unavailable or conflicting destinations. General shows the starting folder by icon and name beside Choose… and Reset. There is no list of preset folders, because the sandbox needs the folder picker for each one. Reset is off while the folder is Downloads.",
-    "invariant": "Do not offer internal payloads, OCR or exclusion markers as formats. Closing the panel cancels the request. Protected exports require the current reveal and a new authorization for each export.",
+    "current": "History export is separate from clipboard delivery and editing. The export source offers representations supported by the selected record. The save panel allows a format choice, folder, base name and collision decision. Save options under the note closes the panel without saving and opens General at Save to File.",
+    "target": "Expose Save to File from File, details and eligible item menus. Default to the configured folder and allow a one-time destination. Preserve the chosen name across format changes. Show separate choices for an image and its caption. Offer specific recovery for unavailable or conflicting destinations. General shows the starting folder by icon and name beside Choose… and Reset. There is no list of preset folders, because the sandbox needs the folder picker for each one. Reset is off while the folder is Downloads. Save options is offered for every kind of record, has no dialog of its own and leaves for that General group.",
+    "invariant": "Do not offer internal payloads, OCR or exclusion markers as formats. Closing the panel cancels the request. Protected exports require the current reveal and a new authorization for each export. Save options writes nothing and passes no record data to Settings. A lock or masking before the click keeps Settings closed.",
     "example": "Export only the text of a mixed record, then choose its image. Compare the output extension. Try a collision, choose Keep Both, then cancel a second export. Verify that only the requested output exists.",
     "scenes": ["save", "save-menu", "save-mixed", "save-secret", "save-confirm", "save-proxy", "save-verify", "save-success", "save-collision", "folder-default", "folder-unavailable", "proxy-missing", "settings", "record-more", "match-details", "match-mac-file", "preferences-keyboard-keys", "slide-3"],
     "related": ["app.export.commit", "ui.preview.details", "ui.preview.edit"],
     "source": [
       ["Sources/CopyNestUI/Panel/HistoryExportPanel.swift", "func present("],
+      ["Sources/CopyNestUI/Panel/HistoryExportOptions.swift", "func settingsLink("],
       ["Sources/CopyNestCore/Files/HistoryExportFormat.swift", "func choices("],
       ["Sources/CopyNestCore/Files/HistoryExportSource.swift", "func preferredFormat("],
       ["Sources/CopyNestApp/AppDelegate+Export.swift", "func chooseHistoryExportDestination("]
     ],
     "tests": [
       ["Tests/CopyNestUITests/HistoryExportPanelTests.swift", "testNativeSavePanelOffersAFormatAccessoryForTheChosenDestination"],
+      ["Tests/CopyNestUITests/HistoryExportPanelTests.swift", "testSaveOptionsClosesThePanelAndOpensSettingsOnlyWhileAccessHolds"],
+      ["UITests/PaperNestExportTests.swift", "testSaveOptionsClosesThePanelAndAsksForSettings"],
+      ["docs/ui/studio/surfaces-test.cjs", "[data-do=save-options]"],
       ["Tests/CopyNestUITests/HistoryExportPresentationTests.swift", "testKeepBothNumbersOnlyTheBaseAndFormatChangesPreserveDotsInTheName"],
+      ["Tests/CopyNestUITests/HistoryExportPresentationTests.swift", "testTheNoteUnderTheFormatMatchesTheStudiosBoxForEachKind"],
+      ["Tests/CopyNestUITests/FileSavedPanelTests.swift", "testThePanelHasTheStudiosSize"],
       ["Tests/CopyNestCoreTests/HistoryExportSourceTests.swift", "testMixedRecordHasSeparateImageAndCaptionUntilExpiry"],
       ["Tests/CopyNestCoreTests/HistoryExportFormatTests.swift", "testInternalPayloadsAndExclusionMarkersNeverBecomeFileFormats"],
       ["docs/ui/studio/examples-test.cjs", "assert.equal(text('.folder-name'),'Downloads')"]
@@ -324,7 +338,7 @@
   {
     "id": "ui.history.keyboard",
     "title": "Panel shortcuts and focus ownership",
-    "current": "The panel resolves commands against current bindings, focus, layout and modifiers. Default local controls include Return for paste, Option-Return for plain text, Space for Peek and Command-period for actions. Numbered paste uses Command with 1–9 by default.",
+    "current": "The panel resolves commands against current bindings, focus, layout and modifiers. Default local controls include Return for paste, Option-Return for plain text, Space for Peek and Command-period for actions. Numbered paste uses Command with 1–9 by default. Settings shows the two global shortcuts as key caps and records a new one in a sheet.",
     "target": "Show the active keys consistently in History, the menu and Quick strip. Let the user rebind a command or the numbered modifiers. Explain conflicts and keep the last valid choice on cancellation. Keep global opening shortcuts distinct from local commands. Show a hint only while its shortcut works on the selected item. As text needs text, so a picture without text has none.",
     "invariant": "Text editing and search own their typing keys. An absent, expired, concealed or unauthorized slot must not be replaced with a different record. Escape closes the active menu or Peek before dismissing its parent.",
     "example": "Rebind numbered paste and test a conflicting combination. Select a category containing only a subset of records and verify digits stay assigned. Type Space and Return in an editor and verify that nothing is delivered.",
@@ -334,11 +348,13 @@
       ["Sources/CopyNestCore/Models/ShortcutPreferences.swift", "enum LocalCommand"],
       ["Sources/CopyNestCore/Models/ShortcutPreferences.swift", "func issue("],
       ["Sources/CopyNestUI/Settings/LocalShortcutSettings.swift", "struct ShortcutEditor"],
+      ["Sources/CopyNestUI/Settings/LocalShortcutSettings.swift", "struct GlobalShortcutControl"],
       ["Sources/CopyNestUI/Panel/HistoryPanelView.swift", "func installKeyMonitor("],
       ["Sources/CopyNestApp/CopyNestMenus.swift", "func updateBindings("]
     ],
     "tests": [
       ["Tests/CopyNestUITests/NativeClipPresentationTests.swift", "testCustomBindingsReplaceDefaultsAndKeepNavigationAndSearchEditing"],
+      ["UITests/CopyFrostSettingsTests.swift", "testGlobalShortcutKeyCapRecordsClearsAndRestores"],
       ["Tests/CopyNestUITests/SettingsControlTests.swift", "testNumberedPasteRejectsConflictsAndRecoversAllNineSlots"],
       ["Tests/CopyNestUITests/PreviewControllerTests.swift", "testEditorShortcutsKeepReturnAndSpaceForTyping"],
       ["Tests/CopyNestUITests/HistoryPanelSearchTests.swift", "testNumberedPasteKeepsSlotsAcrossCategoryFiltering"],
@@ -358,9 +374,11 @@
       ["Sources/CopyNestCore/Security/PasteCoordinator.swift", "func rememberActiveApp("],
       ["Sources/CopyNestCore/Security/PasteCoordinator.swift", "func writeToPasteboard("],
       ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func pasteRequest("],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func deliverGated("]
+      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func deliverGated("],
+      ["Sources/CopyNestCore/Security/DeliveryCheck.swift", "public func allows("]
     ],
     "tests": [
+      ["Tests/CopyNestCoreTests/DeliveryCheckTests.swift", "testEveryBlockRefusesByItself"],
       ["Tests/CopyNestCoreTests/PasteCoordinatorTests.swift", "testPlainTextOnlyWritesStringAndDropsRichFormats"],
       ["Tests/CopyNestCoreTests/PasteCoordinatorTests.swift", "testConcealedRequestStampsConcealedMarker"],
       ["Tests/CopyNestCoreTests/PasteCoordinatorTests.swift", "testActivationFailureAndFocusLossPreventDispatch"],
@@ -371,8 +389,8 @@
   {
     "id": "ui.history.menu",
     "title": "Status menu and application commands",
-    "current": "The status popover projects recent rows with pins grouped before the configurable limit. The limit is independent of total History capacity. The app validates commands for the current surface. Menu selection and reveal are separate from History. The quick action reads Pause or Resume. The state line ranks Menu previews locked, Locked, Setup not finished, History full, Masked and Paused before the item count. The setup reminder offers Continue setup and Later, and Dismiss only after Skip.",
-    "target": "Show recent records, eligible row actions, capture status, Settings and Quit. Clicking an item keeps the current Swift behavior: it pastes when Paste on click is on for the menu, otherwise it selects the row in place. Keep that setting independent from History. Show at most 15 recent items, with 5 by default and 0 hiding previews. Keep alerts and access guidance visible without obscuring commands. Manager default, owner can change: before setup is finished the state reads \"Setup not finished\". It follows a lock and comes before full storage, masking and pause. The reminder button is \"Continue setup\". The setup reminder has a close button only after Skip, in the menu and in History. While masked, a row shows dots and its controls, without a time or source.",
+    "current": "The status popover projects recent rows with pins grouped before the configurable limit. The limit is independent of total History capacity. The app validates commands for the current surface. Menu selection and reveal are separate from History. The quick action reads Pause or Resume. The state line ranks Menu previews locked, Locked, Setup not finished, History full, Masked and Paused before the item count. The setup reminder offers Continue setup and Later, and Dismiss only after Skip. A pause shows an amber Capture paused alert with a Resume button above the recent items, next to the Resume quick action, the state line and the menu bar icon. The menu and History draw their alert cards with one view, and the menu’s cards are tighter. Several unresolved notices share one block: the most urgent title, Review all beside it and the count on one line. Menu thumbnails are 32 by 27 and a row hidden from a recording shows 12 dots.",
+    "target": "Show recent records, eligible row actions, capture status, Settings and Quit. Clicking an item keeps the current Swift behavior: it pastes when Paste on click is on for the menu, otherwise it selects the row in place. Keep that setting independent from History. Show at most 15 recent items, with 5 by default and 0 hiding previews. Keep alerts and access guidance visible without obscuring commands. While capture is paused, show an amber alert above the recent items: \"Capture paused\", \"New copies aren’t saved.\" and a Resume button. It has no close button and stays until Resume, from the alert or the quick action. It also shows with recent items set to 0. Setup, full storage and screen recording alerts come first. Several unresolved alerts share one block: the most urgent title, the count on one line and Review all beside the title. A locked menu or locked previews show only their own message and end under Quit at the menu’s width. Manager default, owner can change: before setup is finished the state reads \"Setup not finished\". It follows a lock and comes before full storage, masking and pause. The reminder button is \"Continue setup\". The setup reminder has a close button only after Skip, in the menu and in History. While masked, a row shows dots and its controls, without a time or source.",
     "invariant": "Lock or a failed access check cannot expose recent previews. Recording protection blocks delivery even after a temporary reveal. A media pause preserves the chosen sources. A full store pauses new saves without clearing History.",
     "example": "Compare a pinned item in the popover and panel. Change the menu click mode, reduce recent items and open a hidden shortcut. Compare deliberate pause, full storage, masking and authentication on open. Close History and reopen it from the status item.",
     "scenes": ["match-menu", "record-menu", "match-menu-pinned", "match-click-menu", "match-menu-buttons", "match-proxy-menu", "match-proxy-state-menu", "match-paused", "match-locked-menu", "match-mask-menu", "match-exclude-menu", "match-record-menu", "cf-menu-auth", "feature-classic", "feature-closed", "feature-first", "feature-gate", "feature-alerts-menu", "feature-status-about", "feature-mac-menu", "match-mac-file", "match-mac-edit", "match-mac-view", "feature-mac-window", "match-mac-help", "menu-full", "reminder-menu", "preferences-settings-delivery", "pending-menu"],
@@ -387,16 +405,18 @@
       ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testMenuAppliesFifteenItemCeilingAfterGroupingPins"],
       ["Tests/CopyNestUITests/CN85MenuCaptureTests.swift", "testMaskedMenuBlocksClickAndBothPasteShortcutsEvenAfterReveal"],
       ["Tests/CopyNestUITests/CN85MenuCaptureTests.swift", "testStatusAndApplicationCommandsRespectLockMaskAndFullHistory"],
-      ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testSetupReminderHidesWhileLockedAndOnlyASkippedOneCanBeDismissed"],
+      ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testSetupReminderHidesWhileLockedAndOnlyASkippedOneCanBeDismissed"], ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testThePauseAlertShowsUntilResumeAndNeverOverALock"],
       ["Tests/CopyNestUITests/HistoryPanelLockTests.swift", "testStaleMenuRevisionCannotPromptRevealOrDeliverReplacement"],
-      ["docs/ui/studio/pending-test.cjs", "/Setup not finished/"],
+      ["Tests/CopyNestUITests/MenuStudioMetricsTests.swift", "testEachAlertAddsItsStudioHeight"],
+      ["docs/ui/studio/menu-test.cjs", "show('feature-alerts-menu')"],
+      ["docs/ui/studio/pending-test.cjs", "/Setup not finished/"], ["docs/ui/studio/pending-test.cjs", "show('match-paused')"],
       ["docs/ui/studio/examples-test.cjs", "assert.equal(!!get('.reminder [data-do=dismiss-reminder]'),closable,id)"]
     ]
   },
   {
     "id": "app.history.availability",
     "title": "Empty, inaccessible and unreadable History",
-    "current": "Opening checks whether an existing store needs its current key. Row queries distinguish masked content from a payload that could not be opened. Search indexing and paste preparation reject unreadable material.",
+    "current": "Opening checks whether an existing store needs its current key. Row queries distinguish masked content from a payload that could not be opened. Search indexing and paste preparation reject unreadable material. A record that fails its signature check is listed last as unreadable with no metadata and Delete as its only action, while the valid records stay usable. A missing or mistyped field counts as such a failure. Copying the same content again replaces a payload that no longer opens and keeps the record, its pin and its protection.",
     "target": "Show separate guidance for empty History, a query with no results, a locked panel, an unreadable item and a failed reload. Offer a retry or access action suited to the failure. Keep previously saved data intact.",
     "invariant": "A failed database or key lookup cannot authorize starting over as an empty store. An unreadable row must not appear as blank valid text or be pasted. A response received after locking cannot repopulate History.",
     "example": "Compare first use with a no-match query, then open the unreadable and load-failure examples. Retry while the panel locks. Verify the user can distinguish each state and that no stale preview appears.",
@@ -413,6 +433,9 @@
       ["Tests/CopyNestCoreTests/HistoryOpeningTests.swift", "testNoCreationWhenHistoryExistsAndKeyIsAbsent"],
       ["Tests/CopyNestCoreTests/HistoryQueryDecryptFailureTests.swift", "testPasteRequestOnBrokenRowReturnsNilAndCounts"],
       ["Tests/CopyNestUITests/UnreadableRowDisplayTests.swift", "testUnreadableRowDisplaysCaptionNotMaskAndNotBlank"],
+      ["Tests/CopyNestCoreTests/DamagedRecordTests.swift", "testHistoryListsADamagedRecordLastAndShowsNothingOfIt"],
+      ["Tests/CopyNestCoreTests/DamagedRecordTypeTests.swift", "testEveryDamagedFieldIsListedAsUnreadableAndCanBeDeleted"],
+      ["Tests/CopyNestCoreTests/DamagedRecordRepairTests.swift", "testCopyingTheTextAgainMakesTheRecordReadableAndKeepsPinAndDeadline"],
       ["Tests/CopyNestUITests/HistoryPanelLockTests.swift", "testDelayedReloadCannotRepublishRowsAfterLock"]
     ]
   },
@@ -420,7 +443,7 @@
     "id": "app.history.delete",
     "title": "Remove one History record",
     "current": "Every path selects the record and asks first. The question names the record, or says Protected item, and Cancel is the default. It closes by itself when that revision changes, hides or expires. Deletion resolves the selected ID and expected revision. The store checks the current authorization at commit. A successful removal updates the search index and triggers proxy reconciliation.",
-    "target": "Offer the action on eligible rows and contextual menus. Every path asks first: the key, the row button, menus and Quick strip. Keep the affected record identifiable during the confirmation. Refresh selection, count and preview on success. Provide empty History guidance when the last item is removed.",
+    "target": "Offer the action on eligible rows and contextual menus. Every path asks first: the key, the row button, menus and Quick strip. Name the affected record in the confirmation, a standard macOS alert with the app icon that matches the theme and Cancel as the default. Refresh selection, count and preview on success. Provide empty History guidance when the last item is removed.",
     "invariant": "A previous menu cannot delete a new revision. Do not remove the original file, issue a paste or report a removal when the operation is rejected. Cancel keeps the record and the selection.",
     "example": "Open the menu for an eligible record. Change its revision and try the earlier delete request. Verify refusal. Delete a current record and check the new selection and search results.",
     "scenes": ["match-actions", "record-more", "match-history", "match-menu", "match-proxy-history", "match-empty", "match-mac-edit"],
@@ -462,8 +485,8 @@
   {
     "id": "ui.history.recording-status",
     "title": "Exclusion and mask status across History",
-    "current": "Presentation preferences distinguish exclusion alone from manual masking and exclusion with detection. The exclusion-only mode does not mask local rows. Combined mode evaluates the current override or detection state.",
-    "target": "Keep the detection warning visible while eligible local actions remain available in exclusion-only mode. Show covered rows and restrict actions when masking is active. The menu and Quick strip reflect the same current policy. While masked, no surface shows a record's time or an item count, and the preview uses the crossed-out eye instead of a lock. Paste, As text, 1–9 and ⌘F hints are absent because they do nothing. Quick strip cards keep the pin button.",
+    "current": "Presentation preferences distinguish exclusion alone from manual masking and exclusion with detection. The exclusion-only mode does not mask local rows. Combined mode evaluates the current override or detection state. While the filter bar is hidden, History keeps 8 points and a line between the last notice and the list.",
+    "target": "Keep the detection warning visible while eligible local actions remain available in exclusion-only mode. Show covered rows and restrict actions when masking is active. The menu and Quick strip reflect the same current policy. While masked, no surface shows a record's time or an item count, and the preview uses the crossed-out eye instead of a lock. Every masked row looks the same: same dots, same font, same height, whatever the record holds. While the filter bar is hidden, the last notice keeps 8 points to the list, and a line separates them. Paste, As text, 1–9 and ⌘F hints are absent because they do nothing. Quick strip cards keep the pin button.",
     "invariant": "An exclusion request cannot guarantee every recorder honors it. Turning a warning on or off must not grant access. End a stale reveal or pending detail when masking takes effect.",
     "example": "Compare Recording · Exclusion with the masked sample. Select the same row through History, the status menu and Quick strip. Confirm the masked state hides identifying details and blocks delivery.",
     "scenes": ["match-hide", "match-exclude-menu", "match-manual", "match-masked", "match-mask-menu", "match-record-menu", "match-record-strip", "feature-alerts-recording", "preferences-security-recording"],
@@ -471,10 +494,12 @@
     "source": [
       ["Sources/CopyNestCore/Models/PresentationPreferences.swift", "func isMasked("],
       ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func invalidateContent("],
-      ["Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift", "func permits("]
+      ["Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift", "func permits("],
+      ["Sources/CopyNestUI/Panel/HistoryPanelView.swift", "var aboveList: some View"]
     ],
     "tests": [
       ["Tests/CopyNestCoreTests/PresentationPreferencesTests.swift", "testOldRecordingSettingAndNewOverridesAreIndependent"],
+      ["Tests/CopyNestUITests/CoveredStateTests.swift", "testTheLastNoticeAboveTheMaskedListKeepsItsGapAndALine"],
       ["Tests/CopyNestUITests/HistoryPanelLockTests.swift", "testRecordingInvalidatesPendingDetailAndCachedThumbnail"],
       ["Tests/CopyNestUITests/CN85MenuCaptureTests.swift", "testMaskedMenuBlocksClickAndBothPasteShortcutsEvenAfterReveal"],
       ["docs/ui/studio/examples-test.cjs", "for(const id of ['match-manual','match-masked'])"]

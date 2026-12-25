@@ -94,6 +94,11 @@ store is invisible above this layer. `AppDelegate.bootstrap()` calls `loadOrCrea
 exactly once per launch; there is no in-process race, only the cross-process one (a
 login-item autostart racing a manual launch) that section B below closes.
 
+Before that, `HistoryOpening.requiresExistingKey(at:)` reads the database. The answer goes
+to `MasterKeyStoreFactory.make(requiresExistingKey:)`, and a populated History never gets a
+new key. If a crash interrupted a write, the read-only check cannot roll the journal back,
+so it rolls the write back first and reads again. It does not create a missing database.
+
 ## Key types
 
 | Type | File | Role |

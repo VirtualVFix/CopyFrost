@@ -142,13 +142,13 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             list = [
                 .init(id: .raiseLimit, title: "Raise limit", role: .primary),
                 .init(id: .disableFolderWatching, title: "Turn off folder watching", role: .standard),
-                .init(id: .suppressAdvisory, title: "Don't show again", role: .destructive),
+                .init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive),
             ]
         case .oversizedImage:
             list = [
                 .init(id: .raiseLimit, title: "Raise limit", role: .primary),
                 .init(id: .disableCapture, title: "Stop saving copied images", role: .standard),
-                .init(id: .suppressAdvisory, title: "Don't show again", role: .destructive),
+                .init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive),
             ]
         case .captureFailed(let reason, _):
             switch reason {
@@ -187,17 +187,17 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
                 ]
             }
         case .settingsReset:
-            list = [.init(id: .suppressAdvisory, title: "Don't show again", role: .destructive)]
+            list = [.init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive)]
         case .oversizedText:
             // No "Disable capture" remedy here: unlike images, there is no text-capture toggle to
             // turn off, so raising the cap or muting the advisory are the only moves.
             list = [
                 .init(id: .raiseLimit, title: "Raise limit", role: .primary),
-                .init(id: .suppressAdvisory, title: "Don't show again", role: .destructive),
+                .init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive),
             ]
         case .decryptFailure:
             // No affirmative remedy: repair/re-key flows are fenced out of this plan (fix-21 F).
-            list = [.init(id: .suppressAdvisory, title: "Don't show again", role: .destructive)]
+            list = [.init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive)]
         case .secureEnclaveFallback:
             // No affirmative remedy AND no suppress action (the `storeWrite` precedent): the kind's
             // `isSuppressible == false` makes this the only place the no-mute guarantee needs to hold,
@@ -255,7 +255,7 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
         case .oversizedText:
             return count > 1 ? "\(count) items not captured" : "Copy not saved"
         case .decryptFailure:
-            return count == 1 ? "1 item can't be read" : "\(count) items can't be read"
+            return count == 1 ? "1 record can’t be read" : "\(count) records can’t be read"
         case .secureEnclaveFallback:
             return "History encryption downgraded"
         }
@@ -268,16 +268,16 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
         case .oversizedImage(let limitBytes, let sourceApp):
             let limit = Self.formatBytes(limitBytes)
             let from = sourceApp.map { " from \($0)" } ?? ""
-            return "An image\(from) was over the \(limit) capture limit and wasn't saved."
+            return "An image\(from) was over the \(limit) capture limit and wasn’t saved."
         case .captureFailed(let reason, _):
             switch reason {
             case .originalFileNeeded: return "A proxy needs a file path. Copy the file in Finder. No full-size copy was saved."
             case .oversizedMedia: return "This media exceeds the capture limit. Copy the original in Finder and use proxy copy."
-            case .unreadable: return "CopyFrost couldn't read the image data, so it wasn't saved."
-            case .storeWrite: return "CopyFrost couldn't save it to history, so it wasn't captured."
+            case .unreadable: return "CopyFrost couldn’t read the image data, so it wasn’t saved."
+            case .storeWrite: return "CopyFrost couldn’t save it to history, so it wasn’t captured."
             }
         case .watchedFolderAccessLost(_, let folderDisplayName):
-            return "CopyFrost can't read \(folderDisplayName), so it can’t save new items from that folder."
+            return "CopyFrost can’t read \(folderDisplayName), so it can’t save new items from that folder."
         case .permissionNeeded(let capability):
             switch capability {
             case .clipboard:
@@ -286,15 +286,15 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
                 return "Screen Recording access helps CopyFrost warn you about some recorders. Manual masking works without detection."
             }
         case .settingsReset:
-            return "CopyFrost couldn't read part of your saved settings and reset those to safe defaults. Check Settings to confirm your preferences."
+            return "CopyFrost couldn’t read part of your saved settings and reset those to safe defaults. Check Settings to confirm your preferences."
         case .oversizedText(let limitBytes, let sourceApp):
             let limit = Self.formatBytes(limitBytes)
             let from = sourceApp.map { " from \($0)" } ?? ""
-            return "A copy\(from) was over the \(limit) capture limit and wasn't saved."
+            return "A copy\(from) was over the \(limit) capture limit and wasn’t saved."
         case .decryptFailure:
-            return "Some history items could not be decrypted. They may have been saved under a different encryption key."
+            return "Some history records could not be decrypted. They may be damaged or saved under a different encryption key. You can delete them from History."
         case .secureEnclaveFallback:
-            return "CopyFrost could not use this Mac's Secure Enclave to protect your clipboard history and fell back to software encryption. Verify the app is signed and installed normally to restore hardware protection."
+            return "CopyFrost could not use this Mac’s Secure Enclave to protect your clipboard history and fell back to software encryption. Verify the app is signed and installed normally to restore hardware protection."
         }
     }
 

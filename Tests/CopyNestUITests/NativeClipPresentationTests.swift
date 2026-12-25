@@ -199,16 +199,55 @@ final class NativeClipPresentationTests: XCTestCase {
     }
 
     func testWholeUnitCountdownAndStrictUrgencyBoundaries() {
-        let examples: [(TimeInterval, String, Color)] = [
-            (0, "Expired", .red), (0.25, "left 1 sec", .red), (59.9, "left 59 sec", .red),
-            (60, "left 1 min", .orange), (299, "left 4 min", .orange),
-            (300, "left 5 min", .yellow), (3599, "left 59 min", .yellow),
-            (3600, "left 1 hour", .gray), (7500, "left 2 hours", .gray),
-            (86400, "left 1 day", .gray), (172800, "left 2 days", .gray)
+        let examples: [(TimeInterval, String, ClipTimeLabel.Urgency)] = [
+            (0, "Expired", .urgent), (0.25, "left 1 sec", .urgent), (59.9, "left 59 sec", .urgent),
+            (60, "left 1 min", .near), (299, "left 4 min", .near),
+            (300, "left 5 min", .soon), (3599, "left 59 min", .soon),
+            (3600, "left 1 hour", .normal), (7500, "left 2 hours", .normal),
+            (86400, "left 1 day", .normal), (172800, "left 2 days", .normal)
         ]
-        for (duration, text, color) in examples {
-            XCTAssertEqual(ClipTimeLabel.remaining(duration), ClipTimeLabel(text: text, color: color))
+        for (duration, text, urgency) in examples {
+            XCTAssertEqual(ClipTimeLabel.remaining(duration), ClipTimeLabel(text: text, urgency: urgency))
         }
+    }
+
+    func testEachUrgencyHasTheStudiosInkAndWeight() throws {
+        let studio: [(ClipTimeLabel.Urgency, Font.Weight, [Int]?, [Int]?)] = [
+            (.normal, .regular, nil, nil),
+            (.soon, .medium, [235, 209, 99], [121, 96, 0]),
+            (.near, .semibold, [255, 163, 92], [163, 72, 0]),
+            (.urgent, .bold, [255, 127, 121], [181, 33, 40])
+        ]
+        func bytes(_ color: Color?) throws -> [Int]? {
+            guard let color else { return nil }
+            let value = try XCTUnwrap(NSColor(color).usingColorSpace(.sRGB))
+            return [value.redComponent, value.greenComponent, value.blueComponent].map { Int(($0 * 255).rounded()) }
+        }
+        for (urgency, weight, dark, light) in studio {
+            XCTAssertEqual(urgency.weight, weight)
+            XCTAssertEqual(try bytes(urgency.ink(.dark)), dark)
+            XCTAssertEqual(try bytes(urgency.ink(.light)), light)
+        }
+    }
+
+    func testARunningDeadlineCarriesTheTimerBesideItsText() {
+        let expiry = Date(timeIntervalSinceNow: 29 * 86_400 + 3_600)
+        func size(icon: Bool) -> CGSize {
+            let view = DeadlineText(expiresAt: expiry, icon: icon).font(.system(size: 11.5)).fixedSize()
+            return NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: 400, height: 100))
+        }
+        // A 12 pt timer and a 4 pt gap.
+        XCTAssertEqual(size(icon: true).width, size(icon: false).width + 16, accuracy: 0.6)
+    }
+
+    func testTheLineUnderThePreviewCarriesTheTimerToo() {
+        let item = row(expiry: Date(timeIntervalSinceNow: 29 * 86_400 + 3_600))
+        func width(_ view: some View) -> CGFloat {
+            NSHostingController(rootView: view.font(.system(size: 11.5)).fixedSize())
+                .sizeThatFits(in: CGSize(width: 400, height: 100)).width
+        }
+        XCTAssertEqual(width(PreviewRetention(row: item, header: false)),
+                       width(DeadlineText(expiresAt: item.expiresAt!)), accuracy: 0.6)
     }
 
     func testVisibleAgesShortenHoursOnly() {

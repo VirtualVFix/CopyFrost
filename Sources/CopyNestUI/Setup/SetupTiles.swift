@@ -9,13 +9,14 @@ import CopyNestCore
 /// The options on the left, the sample on the right. The sample never grows past its design width.
 struct SetupColumns<Options: View, Preview: View>: View {
     static var gap: CGFloat { 25 }
+    static var sampleWidth: CGFloat { 440 }
     @ViewBuilder let options: Options
     @ViewBuilder let preview: Preview
 
     var body: some View {
         GeometryReader { area in
             let width = max(0, area.size.width - Self.gap)
-            let sample = min(440, width * 0.54)
+            let sample = min(Self.sampleWidth, width * 0.54)
             HStack(alignment: .top, spacing: Self.gap) {
                 options.frame(width: width - sample, height: area.size.height, alignment: .top)
                 preview.frame(width: sample, height: area.size.height, alignment: .top)
@@ -38,6 +39,54 @@ private struct SetupTileSurface: ViewModifier {
     }
 }
 
+/// A symbol at the size it has in the design, where every icon is drawn in a square box.
+/// System symbols fill their font size in different ways, so each is fitted to the box instead.
+struct GuideGlyph: View {
+    private let icon: TransformIcon
+    private let side: CGFloat
+
+    /// The part of the box a symbol covers in the design, where it isn't the usual one.
+    nonisolated private static let coverage: [String: CGFloat] = [
+        "sparkle": 0.6, "return": 0.62, "list.bullet": 0.68, "pencil": 0.7, "play.fill": 0.72,
+        "slider.horizontal.3": 0.78, "info.circle": 0.78, "square.stack.3d.up": 0.93
+    ]
+
+    private init(icon: TransformIcon, side: CGFloat) {
+        self.icon = icon
+        self.side = side
+    }
+
+    init(_ symbol: String, side: CGFloat = 14) {
+        let icon: TransformIcon = switch symbol {
+        case "doc", "doc.text": .document
+        case "paintpalette": .palette
+        case "chevron.left.forwardslash.chevron.right": .code
+        case "link": .link
+        case "terminal": .terminal
+        default: TransformIcon(librarySymbol: symbol) ?? .symbol(symbol)
+        }
+        self.init(icon: icon, side: side)
+    }
+
+    init(_ item: SetupChoice, in library: SetupLibrary, side: CGFloat = 14) {
+        if let builtin = LibraryGlyph.builtin(item, in: library) {
+            self.init(icon: TransformIcon(builtin), side: side)
+        } else {
+            self.init(item.symbol, side: side)
+        }
+    }
+
+    var body: some View {
+        if case .symbol(let name) = icon {
+            let size = side * (Self.coverage[name] ?? 0.86)
+            Image(systemName: name).resizable().scaledToFit().frame(width: size, height: size)
+                .frame(width: side, height: side).accessibilityHidden(true)
+        } else {
+            icon.sized(side)
+        }
+    }
+}
+
 struct SetupTileIcon: View {
     let activity: String
     let symbol: String
@@ -57,8 +106,8 @@ struct SetupTileIcon: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: side * 2 / 7)
-        Image(systemName: symbol)
-            .foregroundStyle(.white).font(.system(size: side / 2, weight: .semibold))
+        GuideGlyph(symbol, side: side * 0.607)
+            .foregroundStyle(.white).fontWeight(.medium)
             .frame(width: side, height: side)
             .background(LinearGradient(colors: [.white.opacity(0.13), .black.opacity(0.03)], startPoint: .top, endPoint: .bottom),
                         in: shape)
@@ -72,8 +121,6 @@ struct SetupActivityTiles: View {
     let selected: [String]
     var columns = 3
     var height: CGFloat = 77
-    /// Many choices take smaller pictures.
-    var small = false
     var identifier = "setup.activity."
     var group = "Activities"
     /// Colors by choice ID. The others keep their activity color.
@@ -81,21 +128,20 @@ struct SetupActivityTiles: View {
     let choose: (String) -> Void
 
     var body: some View {
-        let gap: CGFloat = small ? 6 : 8
-        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: gap), count: columns), spacing: gap) {
+        LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 8), count: columns), spacing: 8) {
             ForEach(choices) { choice in
                 let active = selected.contains(choice.id)
                 Button { choose(choice.id) } label: {
-                    VStack(spacing: small ? 4 : 7) {
-                        SetupTileIcon(activity: choice.id, symbol: choice.symbol, color: colors[choice.id],
-                                      side: small ? 21 : 28)
+                    VStack(spacing: 7) {
+                        SetupTileIcon(activity: choice.id, symbol: choice.symbol, color: colors[choice.id])
                         Text(choice.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
                     }
                     .frame(maxWidth: .infinity, minHeight: height)
                     .overlay(alignment: .topTrailing) {
                         if active {
-                            Image(systemName: "checkmark.circle.fill").foregroundStyle(.white, Color.accentColor)
-                                .font(.system(size: 14)).padding(7)
+                            Image(systemName: "checkmark.circle.fill").resizable()
+                                .foregroundStyle(.white, Color.accentColor)
+                                .frame(width: 15, height: 15).padding(7)
                         }
                     }
                     .modifier(SetupTileSurface(active: active))
@@ -127,17 +173,16 @@ struct SetupLayoutTiles: View {
         let active = layout == selected
         return Button { choose(layout) } label: {
             HStack(spacing: 6) {
-                Image(systemName: choice.symbol).font(.system(size: 15)).foregroundStyle(palette.link).frame(width: 20)
-                VStack(alignment: .leading, spacing: 2) {
+                GuideGlyph(choice.symbol, side: 17).foregroundStyle(palette.link)
+                VStack(alignment: .leading, spacing: 4) {
                     Text(choice.name).font(.system(size: 13, weight: .semibold))
                     Text(choice.description).font(.system(size: 11.5)).foregroundStyle(palette.dim)
                         .fixedSize(horizontal: false, vertical: true)
-                }
-                Spacer(minLength: 0)
+                }.frame(maxWidth: .infinity, alignment: .leading)
                 radio(active)
             }
             .multilineTextAlignment(.leading)
-            .padding(8)
+            .padding(9)
             .frame(maxWidth: .infinity, minHeight: 58, maxHeight: .infinity, alignment: .leading)
             .modifier(SetupTileSurface(active: active))
         }

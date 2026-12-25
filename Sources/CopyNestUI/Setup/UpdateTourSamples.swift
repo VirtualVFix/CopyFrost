@@ -8,7 +8,7 @@ import CopyNestCore
 
 /// The Save to File window with a made-up record. It opens no panel and reads no folder.
 struct SampleSaveWindow: View {
-    static let canvas = CGSize(width: 410, height: 280)
+    static let canvas = CGSize(width: 490, height: 315)
 
     let format: SetupTextFormat
     let defaultFolder: Bool
@@ -32,30 +32,30 @@ struct SampleSaveWindow: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SampleTitleBar(title: "Save to File")
-            VStack(spacing: 7) {
-                SetupTileIcon(activity: "save", symbol: "doc", color: .accentColor, side: 37)
+            SampleTitleBar(title: "Save to File", height: 32, inset: 10)
+            VStack(spacing: 12) {
+                SetupTileIcon(activity: "save", symbol: "doc", color: .accentColor, side: 44)
                     .accessibilityHidden(true)
-                Text(Self.fileName(format)).font(.system(size: 15, weight: .semibold))
+                Text(Self.fileName(format)).font(.system(size: 17, weight: .semibold)).frame(height: 23)
                 Text(defaultFolder ? "Downloads" : "Your chosen folder")
-                    .font(.system(size: 11)).foregroundStyle(palette.dim)
-                let shape = RoundedRectangle(cornerRadius: 9)
+                    .font(.system(size: 13)).foregroundStyle(palette.dim).frame(height: 18, alignment: .top)
+                let shape = RoundedRectangle(cornerRadius: 11)
                 VStack(spacing: 0) {
                     row("Format", formatName, bold: true)
                     Divider()
                     row("Save As", Self.fileName(format))
                 }
-                .padding(.horizontal, 12)
+                .padding(.horizontal, 16)
                 .background(palette.panel, in: shape)
                 .overlay { shape.strokeBorder(palette.edge) }
                 Text("This copy leaves the History item unchanged.")
-                    .font(.system(size: 11)).foregroundStyle(palette.dim)
+                    .font(.system(size: 13)).foregroundStyle(palette.dim).frame(height: 18)
             }
-            .padding(14)
+            .padding(23)
             .frame(maxHeight: .infinity)
         }
         .frame(width: Self.canvas.width, height: Self.canvas.height)
-        .sampleWindow()
+        .sampleWindow(artwork: false)
     }
 
     private func row(_ title: String, _ value: String, bold: Bool = false) -> some View {
@@ -64,7 +64,7 @@ struct SampleSaveWindow: View {
             Spacer()
             Text(value).fontWeight(bold ? .semibold : .regular)
         }
-        .font(.system(size: 11.5)).frame(height: 32)
+        .font(.system(size: 13)).frame(height: 42)
     }
 }
 
@@ -90,7 +90,7 @@ struct SampleAppearancePair: View {
             ? [Color(.sRGB, red: 64/255, green: 67/255, blue: 76/255), Color(.sRGB, red: 31/255, green: 32/255, blue: 36/255)]
             : [Color.white, Color(.sRGB, red: 217/255, green: 231/255, blue: 252/255)]
         return Button(action: enlarge) {
-            VStack(spacing: 14) {
+            VStack(spacing: 10.5) {
                 CopyFrostMark(appearance: tone).aspectRatio(1, contentMode: .fit).frame(maxWidth: 172)
                     .accessibilityHidden(true)
                 Text(tone.title).font(.system(size: 13, weight: .semibold))

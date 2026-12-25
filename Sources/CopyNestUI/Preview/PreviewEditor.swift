@@ -56,7 +56,7 @@ struct PreviewEditor: View {
                     }
                 }
                 .padding(.horizontal, inset).padding(.vertical, strip ? 6 : 9)
-                Divider()
+                HistoryRule()
                 // The text runs from edge to edge between the toolbar and the buttons.
                 Group {
                     if preview {
@@ -71,8 +71,7 @@ struct PreviewEditor: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .frame(height: textHeight)
-                // The field is sunk below the window in Dark.
-                .background(!preview && scheme == .dark ? Color.black.opacity(0.24) : palette.subtle)
+                .background(!preview && scheme == .dark ? palette.field : palette.subtle)
                 .overlay {
                     if focused && !preview {
                         Rectangle().strokeBorder(palette.selection, lineWidth: 2).allowsHitTesting(false)
@@ -97,10 +96,10 @@ struct PreviewEditor: View {
             .fixedSize(horizontal: false, vertical: true)
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, inset).padding(.vertical, 6)
-            Divider()
+            HistoryRule()
             HStack(spacing: strip ? 8 : 7) {
                 Button("Cancel") { controller.requestClose() }
-                    .buttonStyle(ReviewButtonStyle(width: 72)).disabled(controller.isSaving)
+                    .buttonStyle(ReviewButtonStyle(width: 64)).disabled(controller.isSaving)
                     .accessibilityIdentifier("preview.editor.cancel")
                 Spacer(minLength: 0)
                 if controller.isSaving { ProgressView().controlSize(.small) }
@@ -132,7 +131,7 @@ struct PreviewEditor: View {
         !row.isProtected && (documentIsMarkdown ?? [.text, .personalInfo].contains(row.primaryType))
     }
 
-    /// Formatting tools sit on a fill. Undo and redo are bare.
+    /// Formatting tools sit on a fill. Undo and redo are bare and larger.
     private func tool(_ symbol: String, _ label: String, filled: Bool = true,
                       action: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: 5)
@@ -143,7 +142,7 @@ struct PreviewEditor: View {
                 Image(systemName: symbol)
             }
         }
-        .buttonStyle(ReviewIconStyle(size: 23))
+        .buttonStyle(ReviewIconStyle(size: filled ? 23 : 26))
         .background(filled ? palette.subtle : .clear, in: shape)
         .overlay {
             if filled && contrast == .increased { shape.strokeBorder(palette.edge).allowsHitTesting(false) }
@@ -166,20 +165,20 @@ struct PreviewEditor: View {
     }
 
     private var mode: some View {
-        PreviewModePicker(title: "Editor mode", preview: $preview)
+        PreviewModePicker(title: "Editor mode", preview: $preview, segmentWidth: 55)
             .accessibilityIdentifier("preview.editor.mode")
     }
 
     private var commands: some View {
         HStack(spacing: 7) {
-            HStack(spacing: 2) {
+            HStack(spacing: 6) {
                 tool("arrow.uturn.backward", "Undo", filled: false, action: controller.undo)
                     .disabled(!controller.canUndo).accessibilityIdentifier("preview.editor.undo")
                 tool("arrow.uturn.forward", "Redo", filled: false, action: controller.redo)
                     .disabled(!controller.canRedo).accessibilityIdentifier("preview.editor.redo")
             }
             if Self.allowsMarkdown(row, documentIsMarkdown: controller.document?.isMarkdown) {
-                Divider().frame(height: 18)
+                HistoryRule().frame(height: 18)
                 HStack(spacing: 3) {
                     tool("bold", "Bold") { formatting.wrap("**", "**") }
                         .accessibilityIdentifier("preview.editor.bold")
@@ -192,7 +191,7 @@ struct PreviewEditor: View {
             } else if !row.isProtected {
                 Text(PreviewText.language(controller.draft?.text ?? "")?.name ??
                      CaptureAnimationCategoryList.settingsLabel(for: row.primaryType))
-                    .font(.system(size: 12)).foregroundStyle(.secondary).lineLimit(1)
+                    .font(.system(size: 12)).foregroundStyle(DimInk()).lineLimit(1)
             }
         }
     }

@@ -2,6 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
 import CopyNestCore
 import Darwin
 import Foundation
@@ -39,7 +40,7 @@ public struct SupportLog: Equatable, Sendable {
     /// Uses the Logs export, which keeps fixed fields and drops messages, names and identifiers.
     @MainActor
     public init?(entries: [LogEntry]) {
-        guard let data = try? LogsViewModel.activityExport(from: entries, level: nil, source: nil, search: "")
+        guard let data = try? ActivityExport.data(from: entries, level: nil, source: nil, search: "")
         else { return nil }
         text = String(decoding: data, as: UTF8.self)
         count = entries.count
@@ -66,3 +67,4 @@ struct SupportReport: Equatable, Sendable {
         text = parts.joined(separator: "\n\n")
     }
 }
+#endif

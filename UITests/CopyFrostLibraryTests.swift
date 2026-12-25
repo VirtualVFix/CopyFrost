@@ -207,21 +207,7 @@ final class CopyFrostLibraryTests: XCTestCase {
         custom.click()
         waitUntil("Custom still has the saved order") { ranks(1, 3, 2) }
 
-        control(window, "activity.filters.add").click()
-        let editor = window.sheets.containing(.button, identifier: "filter.editor.cancel").element
-        XCTAssertTrue(editor.waitForExistence(timeout: 3))
-        replace(control(editor, "filter.editor.name"), with: "Review")
-        replace(control(editor, "filter.editor.value.0"), with: "synthetic-condition")
-        let save = control(editor, "filter.editor.save")
-        XCTAssertFalse(save.isEnabled)
-        control(editor, "filter.editor.run").click()
-        waitUntil("Testing enables Save & pin") { save.isEnabled }
-        save.click()
-        XCTAssertTrue(save.waitForNonExistence(timeout: 3))
-        replace(search, with: "Custom")
-        let edits = NSPredicate(format: "identifier BEGINSWITH 'activity.filters.edit.user-'")
-        let edit = window.buttons.matching(edits).firstMatch
-        XCTAssertTrue(edit.waitForExistence(timeout: 3))
+        let (editor, edit) = saveReviewFilter(in: window)
         let id = String(edit.identifier.dropFirst("activity.filters.edit.".count))
         let pin = control(window, "activity.filters.pin." + id)
         XCTAssertTrue(pin.isEnabled && hasTitle(pin, "Unpin Review"))
@@ -237,6 +223,91 @@ final class CopyFrostLibraryTests: XCTestCase {
         XCTAssertFalse(window.buttons["activity.filters.example." + id].exists)
         control(window, "activity.filters.preview").click()
         XCTAssertTrue(app.windows["fixture.history"].waitForExistence(timeout: 3))
+    }
+
+    func testRemovingAFilterAsksAfterTheEditorCloses() throws {
+        let app = try launch("settings-filters")
+        let window = app.windows.firstMatch
+        let (editor, edit) = saveReviewFilter(in: window)
+        let question = app.sheets.containing(.staticText, identifier: "Remove this filter?").firstMatch
+        func ask() {
+            edit.click()
+            XCTAssertTrue(editor.waitForExistence(timeout: 3))
+            control(editor, "filter.editor.remove").click()
+            XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+            XCTAssertTrue(question.waitForExistence(timeout: 5))
+        }
+
+        for key in [XCUIKeyboardKey.return, .escape] {
+            ask()
+            app.typeKey(key, modifierFlags: [])
+            XCTAssertTrue(question.waitForNonExistence(timeout: 3))
+            XCTAssertTrue(edit.waitForExistence(timeout: 3))
+        }
+        ask()
+        question.buttons["Remove"].click()
+        XCTAssertTrue(question.waitForNonExistence(timeout: 3))
+        XCTAssertTrue(edit.waitForNonExistence(timeout: 3))
+    }
+
+    /// Saves the filter "Review" and leaves the list searched to it.
+    private func saveReviewFilter(in window: XCUIElement) -> (editor: XCUIElement, edit: XCUIElement) {
+        control(window, "activity.filters.add").click()
+        let editor = window.sheets.containing(.button, identifier: "filter.editor.cancel").element
+        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        replace(control(editor, "filter.editor.name"), with: "Review")
+        replace(control(editor, "filter.editor.value.0"), with: "synthetic-condition")
+        let save = control(editor, "filter.editor.save")
+        XCTAssertFalse(save.isEnabled)
+        control(editor, "filter.editor.run").click()
+        waitUntil("Testing enables Save & pin") { save.isEnabled }
+        save.click()
+        XCTAssertTrue(save.waitForNonExistence(timeout: 3))
+        replace(control(window, "activity.filters.search"), with: "Custom")
+        let edits = NSPredicate(format: "identifier BEGINSWITH 'activity.filters.edit.user-'")
+        let edit = window.buttons.matching(edits).firstMatch
+        XCTAssertTrue(edit.waitForExistence(timeout: 3))
+        return (editor, edit)
+    }
+
+    func testStepRowsAreAddedChangedMovedAndRemoved() throws {
+        let app = try launch("settings-transforms")
+        let window = app.windows.firstMatch
+        control(window, "activity.transforms.add").click()
+        let editor = window.sheets.containing(.button, identifier: "transform.editor.cancel").element
+        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        func steps() -> [String] {
+            (0..<4).map { editor.descendants(matching: .any)["transform.editor.step.\($0)"] }
+                .filter(\.exists).compactMap { $0.value as? String }
+        }
+        XCTAssertEqual(control(editor, "transform.editor.name").value as? String, "Tidy heading")
+        XCTAssertEqual(steps(), ["Trim spaces", "Uppercase"])
+        XCTAssertFalse(control(editor, "transform.editor.up.0").isEnabled)
+        control(editor, "transform.editor.up.1").click()
+        waitUntil("The second step moves up") { steps() == ["Uppercase", "Trim spaces"] }
+        control(editor, "transform.editor.add").click()
+        waitUntil("A new step trims spaces") { steps() == ["Uppercase", "Trim spaces", "Trim spaces"] }
+        control(editor, "transform.editor.step.2").click()
+        let prefix = app.menuItems["Add prefix"]
+        XCTAssertTrue(prefix.waitForExistence(timeout: 3))
+        prefix.click()
+        let value = control(editor, "transform.editor.value.2")
+        replace(value, with: "> ")
+        XCTAssertEqual(value.value as? String, "> ")
+        control(editor, "transform.editor.remove.0").click()
+        waitUntil("The first step is removed") { steps() == ["Trim spaces", "Add prefix"] }
+        control(editor, "transform.editor.remove.0").click()
+        waitUntil("The last step stays") {
+            steps() == ["Add prefix"] && !self.control(editor, "transform.editor.remove.0").isEnabled
+        }
+        control(editor, "transform.editor.limits").click()
+        control(editor, "transform.editor.showText").click()
+        let source = control(editor, "transform.editor.source")
+        XCTAssertEqual(source.value as? String, "prefix(\"> \")")
+        control(editor, "transform.editor.showSteps").click()
+        waitUntil("The text shows as steps again") { steps() == ["Add prefix"] }
+        control(editor, "transform.editor.cancel").click()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 3))
     }
 
     func testAddRulePromptWaitsForAnAppAndCancels() throws {
@@ -297,7 +368,7 @@ final class CopyFrostLibraryTests: XCTestCase {
         XCTAssertTrue(done.waitForNonExistence(timeout: 3))
 
         for (name, id, method, source) in [
-            ("Review title", "551152D8-F7AD-435D-BCA0-65136D38EE79", "Steps", "lowercase()"),
+            ("Review title", "551152D8-F7AD-435D-BCA0-65136D38EE79", "Steps", "Lowercase"),
             ("Review code", "3259AA63-E4A9-45FC-AA0A-5E147CE9336F", "Code", "def transform(text): return text")
         ] {
             replace(search, with: name)
@@ -313,7 +384,8 @@ final class CopyFrostLibraryTests: XCTestCase {
                 XCTAssertEqual(control(editor, "transform.editor.name").value as? String, name)
                 let mode = control(editor, "transform.editor.method")
                 XCTAssertTrue(mode.value as? String == method || mode.buttons[method].isSelected)
-                let input = control(editor, "transform.editor.source")
+                // A Steps recipe opens as rows, code in the text box.
+                let input = control(editor, method == "Steps" ? "transform.editor.step.0" : "transform.editor.source")
                 waitUntil("The \(method) editor shows the saved source") {
                     input.isHittable && input.value as? String == source
                 }

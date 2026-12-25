@@ -1,0 +1,21 @@
+/* CopyNest: secure clipboard manager for macOS. */
+/* Copyright (C) 2026 CopyNest. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+/* The menu's cards share one padding, one thumbnail size and one divider inset. */
+.status-menu .reminder{padding:8px;gap:7px}
+.status-menu .menu-record>button:first-child{gap:7px}
+.status-menu .menu-record .tile.photo-tile{width:32px;min-width:32px;height:27px}
+.status-menu .menu hr{margin:5px 0}
+/* A locked menu ends under Quit and keeps the menu's width. */
+.status-menu .menu-status+.menu{min-height:0}
+#desktop[data-cf-view=cf-menu-auth] .status-menu{width:380px}
+#desktop[data-cf-view=cf-menu-auth] .menu-status+.menu{min-height:0}
+.status-menu .menu-alerts{display:flex;align-items:center;gap:8px;padding:5px 8px;margin-bottom:5px;border:1px solid var(--edge);border-radius:11px;background:#ff675214}
+.status-menu .menu-alerts>i{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--subtle);color:#ff6752}
+.status-menu .menu-alerts>i svg{width:16px;height:16px}
+.status-menu .menu-alerts>div{flex:1;min-width:0}
+.status-menu .menu-alerts span{display:flex;align-items:center;justify-content:space-between;gap:4px;height:25px}
+.status-menu .menu-alerts strong{font-size:12.5px;font-weight:600}
+.status-menu .menu-alerts small{display:block;font-size:10.5px;line-height:14px;white-space:nowrap;color:var(--dim)}
+.status-menu .menu-alerts .link{display:flex;align-items:center;gap:4px;padding:5px 6px;font-size:11.5px;font-weight:550}
+.status-menu .menu-alerts .link svg{width:12px;height:12px}

@@ -48,7 +48,37 @@ final class PolishTransformsTests: XCTestCase {
         XCTAssertGreaterThan(color.width, 0)
         XCTAssertLessThanOrEqual(terminal.height, 541)
         XCTAssertEqual(terminal, CGSize(width: 680, height: 541))
-        XCTAssertEqual(color, CGSize(width: 550, height: 382))
+        XCTAssertEqual(color, CGSize(width: 550, height: 385))
+    }
+
+    func testAFailedReviewIsAsTallAsItsContent() async throws {
+        NSApplication.shared.setActivationPolicy(.accessory)
+        let initial = Transform.builtin(.jsonPretty)
+        let window = NSPanel(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        let review = TransformReviewContainer(
+            original: "{synthetic", initial: initial, options: .init(),
+            transforms: TransformConfig.empty.availableTransforms(), canPaste: true,
+            onUse: { _, _, _ in XCTFail("A failed result must not be used") },
+            onReplace: { _, _ in XCTFail("A failed result must not replace text") },
+            onCancel: {},
+            onResize: { [weak window] size in
+                if let window { TransformReviewContainer.resize(window, to: size) }
+            }
+        )
+        TransformReviewContainer.install(review, in: window, initial: initial)
+        window.orderFront(nil)
+        defer {
+            window.orderOut(nil)
+            window.contentViewController = nil
+        }
+        // Header, footer and dividers 109, margins 29, caption and one line of text 63, gap 12, card 62.
+        let fitted: CGFloat = 275
+        for _ in 0..<100 where abs(window.frame.height - fitted) > 4 {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertEqual(window.frame.height, fitted, accuracy: 4)
+        XCTAssertEqual(window.frame.width, 550)
     }
 
     func testWarningsLeaveRoomForTwoUsableScrollAreas() {
@@ -65,34 +95,90 @@ final class PolishTransformsTests: XCTestCase {
         XCTAssertEqual(small.result, 40)
     }
 
-    func testTransformSheetFitsTheBodyAndReservesSpaceForAnError() {
-        let base = TransformEditor.sheetHeight(code: false, document: 350, issue: 0, available: 740)
-        let guide = TransformEditor.sheetHeight(code: false, document: 450, issue: 0, available: 740)
-        let error = TransformEditor.sheetHeight(code: false, document: 350, issue: 36, available: 740)
-        let short = TransformEditor.sheetHeight(code: true, document: 640, issue: 70, available: 630)
-        XCTAssertEqual(base, 490)
-        XCTAssertGreaterThanOrEqual(guide, 569)
-        XCTAssertGreaterThanOrEqual(error, 515)
-        XCTAssertLessThanOrEqual(short, 538)
+    func testAShortOriginalLeavesItsRoomToTheResult() {
+        func heights(_ needed: CGFloat) -> TransformReviewHeights {
+            TransformReviewHeights(viewport: 316, terminal: false, color: false, confirming: false, needed: needed)
+        }
+        XCTAssertEqual(heights(.infinity).original + heights(.infinity).result, 241)
+        XCTAssertEqual(heights(54).original, heights(.infinity).original)
+        XCTAssertEqual(heights(54).result, 187)
+        XCTAssertEqual(heights(10).result, 201, "An empty field is 40 points high")
+        XCTAssertEqual(heights(400).result, heights(.infinity).result)
     }
 
-    func testTransformSheetNeverOutgrowsItsWindow() {
-        for code in [false, true] {
-            for document: CGFloat in [350, 640, 900] {
-                for issue: CGFloat in [0, 70] {
-                    let free = TransformEditor.sheetHeight(code: code, document: document, issue: issue,
-                                                           available: 900)
-                    let roomy = TransformEditor.sheetHeight(code: code, document: document, issue: issue,
-                                                            available: 900, window: 1_200)
-                    XCTAssertEqual(roomy, free, "A tall window keeps the present height")
-                    let capped = TransformEditor.sheetHeight(code: code, document: document, issue: issue,
-                                                             available: 900, window: 460)
-                    XCTAssertLessThanOrEqual(capped, 460, "code \(code), document \(document), issue \(issue)")
-                    XCTAssertGreaterThanOrEqual(capped, 320)
-                    XCTAssertEqual(TransformEditor.sheetHeight(code: code, document: document, issue: issue,
-                                                               available: 900, window: 200), 320)
-                }
+    func testColorAndJSONReviewsShowTheirWholeResult() throws {
+        let json = #"{"region":"west","timeout":30,"retry":{"limit":5,"delay":2},"enabled":true}"#
+        var options = TransformOptions()
+        options.colorFormat = .cmyk
+        for (transform, text) in [(BuiltinTransform.colorFormat, "#0A84FF"), (.jsonPretty, json)] {
+            let size = TransformPreviewPane.preferredSize(for: .builtin(transform))
+            let view = LaidOutView(TransformPreviewPane(original: text, transform: .builtin(transform), options: options,
+                                                        onUse: { _, _ in }, onReplace: { _ in }, onCancel: {},
+                                                        onOpenSettings: { _ in }), size: size)
+            defer { view.close() }
+            let end = Date().addingTimeInterval(4)
+            func scrolls(in view: NSView) -> [NSScrollView] {
+                ((view as? NSScrollView).map { [$0] } ?? []) + view.subviews.flatMap { scrolls(in: $0) }
             }
+            // The article, the original and the result.
+            while scrolls(in: view.host).count < 3, Date() < end {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+            }
+            RunLoop.main.run(until: Date().addingTimeInterval(0.3))
+            let all = scrolls(in: view.host)
+            XCTAssertEqual(all.count, 3, transform.title)
+            for (index, scroll) in all.enumerated() {
+                let content = try XCTUnwrap(scroll.documentView).frame.height
+                XCTAssertLessThanOrEqual(content, scroll.contentView.bounds.height + 0.5,
+                                         "\(transform.title), scroll view \(index)")
+            }
+        }
+    }
+
+    func testEditorSheetShowsItsWholeBodyUntilTheScreenIsTooSmall() {
+        typealias Sheet = EditorSheet<EmptyView, EmptyView, EmptyView>
+        XCTAssertEqual(Sheet.height(document: 545.2, available: 900), 653)
+        XCTAssertEqual(Sheet.height(document: 900, available: 900), 808)
+        XCTAssertEqual(Sheet.height(document: 545, available: 630), 538)
+        XCTAssertEqual(Sheet.height(document: 545, available: 300), 320)
+    }
+
+    func testRowCardGrowsToThreeRowsAndThenScrolls() {
+        XCTAssertEqual([1, 2, 3, 16].map { EditorRows<EmptyView>.height($0) }, [73, 85, 122, 122])
+    }
+
+    /// The design's sheets are 665 points high with two steps and 696 with code.
+    func testTransformEditorsHaveTheHeightsOfTheDesign() throws {
+        var heights: [(RecipeMode, CGFloat)] = [(.steps, 665)]
+        #if DEBUG && COPYFROST_CODE_TOOLS
+        heights.append((.code, 696))
+        #endif
+        for (mode, height) in heights {
+            var draft = TransformDraft()
+            draft.mode = mode
+            draft.source = TransformExample.examples(for: mode)[0].source
+            let view = LaidOutView(TransformEditor(config: .constant(.empty), initial: draft),
+                                   size: CGSize(width: 586, height: 900))
+            defer { view.close() }
+            let body = try XCTUnwrap(view.outerScroll().documentView).frame.height
+            XCTAssertEqual(body + 55 + 52, height, accuracy: 3, "\(mode)")
+        }
+    }
+
+    func testTheEditorShowsItsWholeBodyWhereTheScreenHasRoom() throws {
+        for mode in RecipeMode.allCases {
+            #if !(DEBUG && COPYFROST_CODE_TOOLS)
+            if mode == .code { continue }
+            #endif
+            var draft = TransformDraft()
+            draft.mode = mode
+            draft.source = mode == .steps ? "trim()" : "def transform(text):\n    return text.strip()"
+            draft.sample = "synthetic sample"
+            let view = LaidOutView(TransformEditor(config: .constant(.empty), initial: draft))
+            defer { view.close() }
+            let document = try XCTUnwrap(view.outerScroll().documentView).frame.height
+            let screen = NSScreen.main?.visibleFrame.height ?? 800
+            XCTAssertEqual(view.host.bounds.height, min(ceil(document) + 107, screen - 92), accuracy: 1, "\(mode)")
         }
     }
 
@@ -111,18 +197,17 @@ final class PolishTransformsTests: XCTestCase {
         }
         let sample = try XCTUnwrap(fields(in: host).first { $0.string == draft.sample })
         let width = try XCTUnwrap(sample.enclosingScrollView).frame.width
-        XCTAssertGreaterThanOrEqual(width, 480)
-        XCTAssertLessThanOrEqual(width, 540)
+        XCTAssertEqual(width, 548)
     }
 
-    func testStepsEditorIsNarrowerThanCodeEditor() {
+    func testBothMethodsShareOneWidth() {
         func width(_ mode: RecipeMode) -> CGFloat {
             var draft = TransformDraft()
             draft.mode = mode
             let editor = TransformEditor(config: .constant(.empty), initial: draft)
             return NSHostingView(rootView: editor.fixedSize()).fittingSize.width
         }
-        XCTAssertEqual(width(.code), 620)
-        XCTAssertEqual(width(.steps), 540)
+        XCTAssertEqual(width(.code), 586)
+        XCTAssertEqual(width(.steps), 586)
     }
 }

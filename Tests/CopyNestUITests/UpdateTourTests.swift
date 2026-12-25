@@ -136,37 +136,91 @@ final class UpdateTourTests: XCTestCase {
         XCTAssertEqual(session.draft.current, proposed)
     }
 
-    func testFilterPinsOnlyOnceAndTransformChangesDoNotReplaceFilters() async {
-        let config = WhatsNewTour(catalog: GuideFixture.catalog, snapshot: { GuideFixture.snapshot },
-                                  onApply: { _ in XCTFail("Already pinned"); return false }, onSetup: {})
-        let session = TourSession(tour: config, dismiss: {})
+    func testFiltersAndTransformsOfferTheSameSetsAndNeverSingleItems() {
+        let start = GuideFixture.snapshot
+        let filters = TourDraft(snapshot: start, catalog: GuideFixture.catalog, slide: .filters)
+        XCTAssertEqual(filters.choices.map(\.id), ["basic", "code", "writing"])
+        XCTAssertEqual(filters.choices, TourDraft(snapshot: start, catalog: GuideFixture.catalog, slide: .transforms).choices)
+        XCTAssertEqual(filters.selected, ["basic"])
+        XCTAssertEqual(TourSlide.filters.title, "Favorite filters")
+        XCTAssertEqual(TourSlide.filters.detail(.default),
+                       "Choose which filters appear above History. Each set pins the filters that suit one kind of work.")
+        XCTAssertEqual(TourSlide.filters.label, "Pinned filters")
+        XCTAssertEqual(TourSlide.filters.action, "Use these pins")
+
+        var custom = start
+        custom.filters.usesCustom = true
+        XCTAssertEqual(TourDraft(snapshot: custom, catalog: GuideFixture.catalog, slide: .filters).selected, [],
+                       "The saved Custom list is the current choice")
+    }
+
+    func testAFilterSetChangesTheFiltersOnlyWhenApplied() async {
+        var saved = GuideFixture.snapshot
+        var changes: [TourChange] = []
+        let session = TourSession(tour: WhatsNewTour(catalog: GuideFixture.catalog, snapshot: { saved }, onApply: { change in
+            changes.append(change)
+            change.apply(to: &saved)
+            return true
+        }, onSetup: {}), dismiss: {})
         session.perform(.go(.filters))
-        session.draft.choose("text")
+        session.draft.choose("code")
+        XCTAssertEqual(session.draft.preview.filters.ids, ["code", "link"])
+        session.perform(.next)
+        session.perform(.back)
+        XCTAssertEqual(session.draft.selected, ["basic"], "A set that was only looked at is dropped")
+        XCTAssertTrue(changes.isEmpty)
+
+        session.draft.choose("code")
+        let start = saved
         session.perform(.apply)
         await session.commit.task?.value
-        XCTAssertFalse(session.draft.applied)
-        var draft = session.draft
-        draft.choose("link")
-        XCTAssertEqual(draft.change, .pinFilter("link"))
-        var pinned = draft.preview
-        XCTAssertEqual(pinned.filters.ids, ["text", "link"])
-        XCTAssertEqual(pinned.filters.custom, pinned.filters.ids)
-        XCTAssertEqual(pinned.transforms, GuideFixture.snapshot.transforms)
-        TourChange.pinFilter("link").apply(to: &pinned)
-        XCTAssertEqual(pinned.filters.ids, ["text", "link"])
-        draft.visit(.transforms, snapshot: pinned)
+        XCTAssertTrue(session.draft.applied)
+        var expected = start
+        expected.filters.ids = ["code", "link"]
+        expected.filters.suggestedBy = ["code"]
+        expected.filters.usesCustom = false
+        XCTAssertEqual(saved, expected)
+        XCTAssertEqual(saved.filters.custom, ["link", "code"], "The saved Custom list stays")
+        XCTAssertEqual(changes, [.filters(expected.filters)])
+    }
+
+    func testCustomRestoresTheLiveListAndStartsFromThePinsOnScreen() {
+        for (slide, library) in [(TourSlide.filters, SetupLibrary.filters), (.transforms, .transforms)] {
+            let start = GuideFixture.snapshot
+            var draft = TourDraft(snapshot: start, catalog: GuideFixture.catalog, slide: slide)
+            draft.chooseCustom()
+            XCTAssertEqual(draft.selected, [])
+            XCTAssertEqual(draft.preview[library].ids, start[library].custom)
+            var live = start
+            live[library].custom = library == .filters ? ["code"] : [GuideFixture.pretty]
+            draft.change?.apply(to: &live)
+            XCTAssertEqual(live[library].ids, live[library].custom, "A list edited meanwhile wins")
+            XCTAssertTrue(live[library].usesCustom)
+
+            var first = start
+            first[library].custom = nil
+            draft = TourDraft(snapshot: first, catalog: GuideFixture.catalog, slide: slide)
+            draft.chooseCustom()
+            XCTAssertEqual(draft.preview[library].ids, first[library].ids)
+            XCTAssertEqual(draft.preview[library].custom, first[library].ids)
+            XCTAssertEqual(first[library].custom, nil)
+        }
+        var layout = TourDraft(snapshot: GuideFixture.snapshot, catalog: GuideFixture.catalog, slide: .layout)
+        layout.chooseCustom()
+        XCTAssertEqual(layout.selected, [SetupLayout.side.rawValue])
+    }
+
+    func testTransformSetsDoNotReplaceFilters() {
+        let start = GuideFixture.snapshot
+        var draft = TourDraft(snapshot: start, catalog: GuideFixture.catalog, slide: .transforms)
         draft.choose("writing")
         XCTAssertEqual(draft.preview.transforms.ids, [GuideFixture.trim, GuideFixture.quotes])
-        XCTAssertEqual(draft.preview.filters, pinned.filters)
-        var intervening = pinned
+        XCTAssertEqual(draft.preview.filters, start.filters)
+        var intervening = start
         intervening.transforms.custom = [GuideFixture.pretty]
         draft.change?.apply(to: &intervening)
         XCTAssertEqual(intervening.transforms.custom, [GuideFixture.pretty])
-        draft.chooseCustomTransforms()
-        XCTAssertEqual(draft.preview.transforms.ids, [GuideFixture.quotes])
-        XCTAssertEqual(draft.preview.filters, pinned.filters)
-        draft.change?.apply(to: &intervening)
-        XCTAssertEqual(intervening.transforms.ids, [GuideFixture.pretty])
+        XCTAssertEqual(intervening.filters, start.filters)
     }
 
     func testAppearanceAndLayoutDoNotChangeConsentOrOtherPreferences() {

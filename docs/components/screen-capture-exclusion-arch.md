@@ -110,10 +110,11 @@ criteria.
   only sanctioned way to set `sharingType` on a capture-protected window; a literal
   `.none` at a call site would silently disable the debug automation opt-in for
   that one window. SECURITY PIN: `testSharingTypeRoutesThroughScreenCapturePolicy`.
-- **Release is hard-wired, no escape hatch.** `ScreenCapturePolicy
+- **Release has no debug escape hatch.** `ScreenCapturePolicy
   .allowsCaptureOfProtectedWindows` compiles to `false` outside `#if DEBUG`; a
-  release build's `sharingType` is always `.none` regardless of any launch flag,
-  env var, or `UserDefaults` key. SECURITY PIN:
+  release build ignores any launch flag, env var or `UserDefaults` key that would
+  turn the debug opt-in on. The user's **Manual mask** recording mode is the one way to
+  turn exclusion off: `ScreenCaptureExclusion` then sets `.readOnly`, in Release too. SECURITY PIN:
   `testDebugOptInFlipsSharingTypeElseReleaseStaysProtected` (`#else` arm).
   Ties back to [[design]] §6.5, which documents the flags themselves.
 - **A new capture-protected window path must route through `ScreenCaptureExclusion`**

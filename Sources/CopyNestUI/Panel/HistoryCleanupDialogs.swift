@@ -21,43 +21,100 @@ struct ReviewSheet<Content: View, Actions: View>: View {
         VStack(spacing: 0) {
             summary
             if Actions.self != EmptyView.self {
-                PaperNestFill(role: \.edge).frame(height: 1)
-                HStack(spacing: 10) { actions }
-                    .padding(.horizontal, 22)
-                    .padding(.vertical, 12)
+                ReviewFooter { actions }
             }
         }
         .frame(width: Self.width)
         .fixedSize(horizontal: false, vertical: true)
+        .background { PaperNestFill(role: \.plate) }
         // Without this, an identifier on the dialog replaces the ones of its buttons.
         .accessibilityElement(children: .contain)
     }
 
     private var summary: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 11) {
+            VStack(spacing: 8) {
                 if let symbol {
-                    Image(systemName: symbol)
-                        .font(.system(size: 22, weight: .medium))
-                        .foregroundStyle(.white)
-                        .frame(width: 44, height: 44)
-                        .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
-                        .accessibilityHidden(true)
+                    ReviewTile(symbol: symbol, tint: tint)
                 }
                 Text(title)
                     .font(.system(size: 18, weight: .semibold))
+                    .tracking(-0.35)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityAddTraits(.isHeader)
             }
             .padding(.top, 20)
-            .padding(.bottom, 14)
+            .padding(.bottom, 9)
             VStack(alignment: .leading, spacing: 12) { content }
                 .font(.system(size: 13))
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(.horizontal, 22)
-        .padding(.bottom, 18)
+        .padding(.horizontal, 21)
+        .padding(.bottom, 19)
+    }
+}
+
+/// The icon over a dialog headline.
+struct ReviewTile: View {
+    let symbol: String
+    let tint: Color
+    var font = Font.system(size: 22, weight: .medium)
+
+    /// The receipt's mark in the design: a white disc with a dark tick.
+    private var disc: Bool { symbol == "checkmark.circle.fill" }
+
+    var body: some View {
+        Image(systemName: symbol)
+            .font(disc ? .system(size: 15.5, weight: .semibold) : font)
+            .symbolRenderingMode(disc ? .palette : .monochrome)
+            .foregroundStyle(disc ? Color(red: 30/255, green: 30/255, blue: 34/255) : .white, .white)
+            .frame(width: 44, height: 44)
+            .background(tint.gradient, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
+            .accessibilityHidden(true)
+    }
+}
+
+/// The button bar under a line, shared by the removal dialogs and the File saved panel.
+struct ReviewFooter<Actions: View>: View {
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        VStack(spacing: 0) {
+            PaperNestFill(role: \.edge).frame(height: 1)
+            HStack(spacing: 10) { actions }
+                .padding(.horizontal, 19)
+                .padding(.vertical, 11)
+                .frame(maxWidth: .infinity)
+                .background { PaperNestFill(role: \.chrome).opacity(0.66) }
+        }
+    }
+}
+
+extension View {
+    /// The design rings the button that Escape answers. The ring is drawn, so it also shows without keyboard
+    /// navigation, and it goes away when another button of the dialog takes the focus.
+    func safeChoiceRing(_ shown: Bool = true) -> some View {
+        overlay {
+            if shown {
+                RoundedRectangle(cornerRadius: 11)
+                    .strokeBorder(Color(nsColor: .keyboardFocusIndicatorColor), lineWidth: 2.5)
+                    .padding(-4.5)
+                    .allowsHitTesting(false)
+                    .accessibilityHidden(true)
+            }
+        }
+    }
+
+    /// A sentence of a removal dialog: the text under the title, or the red last line.
+    func reviewNote(_ role: KeyPath<PaperNestPalette, Color> = \.dim) -> some View {
+        font(.system(size: 12.5))
+            .lineSpacing(3.5)
+            .padding(.vertical, 2)
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(maxWidth: .infinity)
+            .modifier(PaperNestForeground(role: role))
     }
 }
 
@@ -83,14 +140,14 @@ struct ReviewImpact: View {
             .frame(height: 6)
             .accessibilityHidden(true)
         }
-        .padding(.horizontal, 14).padding(.vertical, 12)
+        .padding(.horizontal, 14).padding(.vertical, 13.5)
         .background(Color.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 10))
     }
 
     private func figure(_ count: Int, _ label: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 4) {
             Text(count.formatted()).font(.system(size: 20, weight: .semibold)).monospacedDigit()
-            Text(label).font(.system(size: 12)).foregroundStyle(.secondary)
+            Text(label).font(.system(size: 12))
         }
         .accessibilityElement(children: .combine)
     }
@@ -100,7 +157,7 @@ struct ReviewFacts: View {
     let facts: [ReviewFact]
 
     var body: some View {
-        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 16, verticalSpacing: 6) {
+        Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 11) {
             ForEach(facts) { fact in
                 GridRow {
                     Text(fact.label).foregroundStyle(.secondary)
@@ -109,10 +166,11 @@ struct ReviewFacts: View {
                 }
             }
         }
-        .font(.system(size: 12))
-        .padding(.horizontal, 12).padding(.vertical, 11)
+        .font(.system(size: 12.5))
+        .lineSpacing(3)
+        .padding(.horizontal, 13).padding(.vertical, 14.5)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .modifier(SettingsSurface())
+        .modifier(SettingsSurface(radius: 8))
     }
 }
 
@@ -174,41 +232,55 @@ struct ReviewRecordList: View {
 
     var body: some View {
         let page = RecordPage(requested, count: count)
-        DisclosureGroup(isExpanded: $expanded) {
-            VStack(alignment: .leading, spacing: 6) {
-                ViewThatFits(in: .vertical) {
-                    rows(page)
-                    ScrollView { rows(page) }
+        VStack(alignment: .leading, spacing: 0) {
+            Button { expanded.toggle() } label: {
+                HStack(spacing: 4) {
+                    Image(systemName: expanded ? "arrowtriangle.down.fill" : "arrowtriangle.right.fill")
+                        .font(.system(size: 8))
+                        .frame(width: 9)
+                        .accessibilityHidden(true)
+                    Text("\(title) (\(count.formatted()))").fontWeight(.medium)
                 }
-                .frame(maxHeight: 141)
-                .id(page.index)
-                .overlay(alignment: .top) { Divider() }
-                .overlay(alignment: .bottom) { Divider() }
-                .focusable()
-                .focused($listFocused)
-                .accessibilityElement(children: .contain)
-                .accessibilityLabel(title)
-                RecordPager(page: page) { requested = $0 }
-            }
-            .padding(.top, 5)
-        } label: {
-            Text("\(title) (\(count.formatted()))")
-                .fontWeight(.medium)
-                .foregroundStyle(Color.accentColor)
+                .padding(.vertical, 3)
                 .contentShape(Rectangle())
-                .onTapGesture { expanded.toggle() }
-                .accessibilityIdentifier("review.records")
+            }
+            .buttonStyle(.plain)
+            .modifier(PaperNestForeground(role: \.link))
+            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            .accessibilityIdentifier("review.records")
+            if expanded {
+                VStack(alignment: .leading, spacing: 6) {
+                    ViewThatFits(in: .vertical) {
+                        rows(page)
+                        ScrollView { rows(page) }
+                    }
+                    .frame(maxHeight: 141)
+                    .id(page.index)
+                    .overlay(alignment: .top) { Divider() }
+                    .overlay(alignment: .bottom) { Divider() }
+                    .focusable()
+                    .focused($listFocused)
+                    .accessibilityElement(children: .contain)
+                    .accessibilityLabel(title)
+                    RecordPager(page: page) { requested = $0 }
+                }
+                .padding(.top, 3)
+            }
         }
         .font(.system(size: 12))
     }
 
     private func rows(_ page: RecordPage) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
-            ForEach(page.range.map(line)) { line in
-                VStack(alignment: .leading, spacing: 1) {
+        let lines = page.range.map(line)
+        return VStack(alignment: .leading, spacing: 0) {
+            ForEach(lines) { line in
+                if line.id != lines.first?.id { Divider() }
+                VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: line.title).fontWeight(.medium).lineLimit(2)
-                    Text(verbatim: line.detail).font(.system(size: 11)).foregroundStyle(.secondary)
-                        .accessibilityLabel(Text(verbatim: line.exact ?? line.detail))
+                    if !line.detail.isEmpty {
+                        Text(verbatim: line.detail).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                            .accessibilityLabel(Text(verbatim: line.exact ?? line.detail))
+                    }
                 }
                 .padding(.vertical, 6)
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -220,7 +292,7 @@ struct ReviewRecordList: View {
 }
 
 struct CleanupDialogView: View {
-    private enum Focus: Hashable { case cancel, done }
+    private enum Focus: Hashable { case cancel, delete, done }
 
     @ObservedObject var model: HistoryCleanupModel
     let historyFull: Bool
@@ -248,9 +320,10 @@ struct CleanupDialogView: View {
 
     private var cancel: some View {
         Button("Cancel") { model.cancelReview() }
-            .buttonStyle(ReviewButtonStyle())
+            .buttonStyle(ReviewButtonStyle(minWidth: 76))
             .keyboardShortcut(.cancelAction)
             .focused($focus, equals: .cancel)
+            .safeChoiceRing(focus != .delete)
             .disabled(model.busy)
             .accessibilityIdentifier("cleanup.cancelReview")
     }
@@ -259,7 +332,8 @@ struct CleanupDialogView: View {
         Button("Delete \(CleanupText.items(count))", role: .destructive) {
             Task { await model.commit() }
         }
-        .buttonStyle(ReviewButtonStyle(primary: true))
+        .buttonStyle(ReviewButtonStyle(primary: true, minWidth: 76))
+        .focused($focus, equals: .delete)
         .disabled(!model.canCommit)
         .accessibilityIdentifier("cleanup.delete")
     }
@@ -275,26 +349,26 @@ struct CleanupDialogView: View {
         let count = review.records.count
         return ReviewSheet(title: CleanupText.reviewTitle(review, unpinned: model.reviewsUnpinned), symbol: "trash",
                            tint: Color(red: 219/255, green: 65/255, blue: 64/255)) {
-            Text(CleanupText.reviewNote(unpinned: model.reviewsUnpinned))
-                .fixedSize(horizontal: false, vertical: true)
+            Text(CleanupText.reviewNote(unpinned: model.reviewsUnpinned)).reviewNote()
             if count >= HistoryCleanupModel.progressThreshold {
                 ReviewImpact(removed: count, kept: review.total - count)
             }
-            ReviewFacts(facts: CleanupText.facts(review))
+            ReviewFacts(facts: CleanupText.facts(review)).padding(.top, 2)
             ReviewRecordList(title: "Selected records", count: count) { index in
                 let record = review.records[index]
                 return ReviewLine(id: record.id, title: CleanupText.title(record), detail: CleanupText.detail(record),
                                   exact: CleanupText.detail(record, exact: true))
             }
-            Text(CleanupText.warning(review)).fontWeight(.medium).modifier(PaperNestForeground(role: \.danger))
-                .fixedSize(horizontal: false, vertical: true)
+            .padding(.top, 2)
+            Text(CleanupText.warning(review)).reviewNote(\.danger).fontWeight(.medium)
             message
         } actions: {
             cancel
             Spacer()
             if review.protectedCount > 0 {
                 Button("Review protected items…") { model.reviewProtected() }
-                    .buttonStyle(ReviewButtonStyle(primary: true))
+                    .buttonStyle(ReviewButtonStyle(primary: true, minWidth: 76))
+                    .focused($focus, equals: .delete)
                     .disabled(model.busy)
                     .accessibilityIdentifier("cleanup.reviewProtected")
             } else {
@@ -306,7 +380,7 @@ struct CleanupDialogView: View {
 
     private func protectedConfirmation(_ review: HistoryCleanupReview) -> some View {
         ReviewSheet(title: "Delete protected records?", symbol: nil, tint: .red) {
-            Text(CleanupText.protectedNote(review.protectedCount)).fixedSize(horizontal: false, vertical: true)
+            Text(CleanupText.protectedNote(review.protectedCount)).reviewNote()
             message
         } actions: {
             cancel
@@ -320,8 +394,7 @@ struct CleanupDialogView: View {
         ReviewSheet(title: "Removing \(CleanupText.items(count))…", symbol: nil, tint: .red) {
             ProgressView().progressViewStyle(.linear)
                 .accessibilityLabel("Removing History records")
-            Text("Original files and your current clipboard stay unchanged.")
-                .fixedSize(horizontal: false, vertical: true)
+            Text("Original files and your current clipboard stay unchanged.").reviewNote()
         } actions: {}
         .accessibilityIdentifier("cleanup.dialog.removing")
     }
@@ -332,18 +405,20 @@ struct CleanupDialogView: View {
     }
 
     private func finished(_ receipt: HistoryCleanupReceipt) -> some View {
-        ReviewSheet(title: "\(CleanupText.items(receipt.removedIDs.count)) removed", symbol: "checkmark",
+        ReviewSheet(title: "\(CleanupText.items(receipt.removedIDs.count)) removed", symbol: "checkmark.circle.fill",
                     tint: Color(red: 39/255, green: 151/255, blue: 80/255)) {
-            Text("\(CleanupText.items(receipt.remainingCount)) left in History. No original files were deleted.")
-                .fixedSize(horizontal: false, vertical: true)
-            Text(savingNote)
-                .fixedSize(horizontal: false, vertical: true)
+            VStack(spacing: 0) {
+                Text("\(CleanupText.items(receipt.remainingCount)) left in History. No original files were deleted.")
+                    .reviewNote()
+                Text(savingNote).reviewNote()
+            }
         } actions: {
             Spacer()
             Button("Done") { model.finish() }
-                .buttonStyle(ReviewButtonStyle(primary: true))
+                .buttonStyle(ReviewButtonStyle(primary: true, minWidth: 76))
                 .keyboardShortcut(.cancelAction)
                 .focused($focus, equals: .done)
+                .safeChoiceRing()
                 .accessibilityIdentifier("cleanup.done")
         }
         .accessibilityIdentifier("cleanup.dialog.done")

@@ -70,78 +70,36 @@ public struct RowConfirmation: Equatable, Sendable {
         return line.count > 80 ? line.prefix(80) + "…" : line
     }
 
-    /// Cancel is the default button, so Return keeps the item.
     @MainActor func alert(over parent: NSWindow) -> NSAlert {
-        let alert = NSAlert()
-        alert.alertStyle = action == .delete ? .warning : .informational
-        alert.messageText = title
-        alert.informativeText = message
-        let cancel = alert.addButton(withTitle: String(localized: "Cancel"))
-        cancel.keyEquivalent = "\r"
-        alert.addButton(withTitle: confirmTitle).hasDestructiveAction = action == .delete
-        // The panel usually opens while another app is active. Without this the sheet gets no keys.
+        let alert = NSAlert.question(title, message, choices: [confirmTitle],
+                                     removing: action == .delete ? confirmTitle : nil)
+        // The menu shows this alert without a QuestionSheet.
         if parent.styleMask.contains(.nonactivatingPanel) { alert.window.styleMask.insert(.nonactivatingPanel) }
-        alert.window.contentView?.addSubview(EscapeKey(cancel))
-        CopyFrostAppearance.prepare(alert.window)
         return alert
     }
 }
 
-/// A button has one key. AppKit gives Cancel only Escape, so with Return on the button this view takes Escape.
-private final class EscapeKey: NSView {
-    private weak var button: NSButton?
-
-    init(_ button: NSButton) {
-        self.button = button
-        super.init(frame: .zero)
-    }
-
-    required init?(coder: NSCoder) { nil }
-
-    override func performKeyEquivalent(with event: NSEvent) -> Bool {
-        guard event.charactersIgnoringModifiers == "\u{1b}", let button else { return super.performKeyEquivalent(with: event) }
-        button.performClick(nil)
-        return true
-    }
-}
-
-/// Shows the pending question over History. A SwiftUI alert cannot exclude its window from capture.
+/// Shows the pending question over History.
 @MainActor
 final class RowConfirmationSheet {
-    private var alert: NSAlert?
-    private var watch: AnyCancellable?
+    private let sheet = QuestionSheet()
 
     func show(_ question: RowConfirmation?, over window: NSWindow?, in model: HistoryPanelViewModel,
               onClose: @escaping @MainActor () -> Void) {
-        close()
+        sheet.close()
         guard let question, model.pendingConfirmation == question else { return }
         guard let window, window.isVisible, window.attachedSheet == nil else {
             model.cancelConfirmation()
             return
         }
-        let alert = question.alert(over: window)
-        self.alert = alert
         // Lock, hide and masking drop the question. SwiftUI may report that only when a hidden panel
         // is shown again, and the sheet would still name the item over the locked panel.
-        watch = model.$pendingConfirmation.sink { [weak self] pending in
-            if pending != question { self?.close() }
-        }
-        alert.beginSheetModal(for: window) { [weak self, weak model] response in
-            guard let self, self.alert === alert else { return }
-            self.alert = nil
-            self.watch = nil
+        let open = model.$pendingConfirmation.map { $0 == question }.eraseToAnyPublisher()
+        sheet.show(question.alert(over: window), over: window, while: open) { [weak model] confirmed in
             guard let model, model.pendingConfirmation == question else { return }
-            if response == .alertSecondButtonReturn { model.confirm(question) } else { model.cancelConfirmation() }
+            if confirmed { model.confirm(question) } else { model.cancelConfirmation() }
             onClose()
         }
-    }
-
-    private func close() {
-        watch = nil
-        guard let alert else { return }
-        self.alert = nil
-        alert.window.sheetParent?.endSheet(alert.window, returnCode: .cancel)
-        alert.window.orderOut(nil)
     }
 }
 #endif

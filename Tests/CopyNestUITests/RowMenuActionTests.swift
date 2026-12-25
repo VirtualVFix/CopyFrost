@@ -547,6 +547,7 @@ final class RowMenuActionTests: XCTestCase {
         vm.performMenuAction(.showDetails, rowID: id)
         await vm.detailTask?.value
 
+        XCTAssertEqual(vm.detailsRequest, id, "the pane of that row is asked to open its details")
         XCTAssertEqual(vm.selectedID, id, "Show details moves the selection to the row")
         XCTAssertNil(vm.peekedID, "pane on: no peek is opened")
         XCTAssertEqual(vm.detail?.id, id, "the pane loaded the detail for the row")
@@ -565,10 +566,26 @@ final class RowMenuActionTests: XCTestCase {
         XCTAssertEqual(vm.peekedID, id, "pane off: the peek opens for the row")
         XCTAssertEqual(vm.detail?.id, id)
         XCTAssertEqual(vm.detail?.body, .text("peek body"))
+        XCTAssertEqual(vm.detailsRequest, id)
 
         vm.performMenuAction(.showDetails, rowID: id)   // again: must NOT toggle it closed
         await vm.detailTask?.value
         XCTAssertEqual(vm.peekedID, id, "a second Show details keeps the peek open (idempotent)")
+    }
+
+    func testAWaitingShowDetailsDoesNotFollowTheSelection() async throws {
+        let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true))
+        let other = try await insertTextItem("first", into: store, crypto: crypto)
+        let id = try await insertTextItem("second", into: store, crypto: crypto)
+        await vm.reload()
+
+        vm.performMenuAction(.showDetails, rowID: id)
+        vm.select(other)
+        XCTAssertNil(vm.detailsRequest)
+
+        vm.performMenuAction(.showDetails, rowID: id)
+        vm.setLocked(true)
+        XCTAssertNil(vm.detailsRequest)
     }
 
     // MARK: - Open URL

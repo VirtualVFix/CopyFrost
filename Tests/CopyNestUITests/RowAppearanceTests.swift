@@ -128,5 +128,24 @@ final class RowAppearanceTests: XCTestCase {
         XCTAssertEqual(MaskedBlocks.glyph, "•", "the mask renders a bullet, like macOS's native secure field")
         XCTAssertNotEqual(MaskedBlocks.glyph, "▓", "the old heavy block glyph must be gone")
     }
+
+    func testANarrowMaskBreaksBesideItsVisibleEndsNotInsideThem() {
+        let dots = String(repeating: "•", count: 13)
+        XCTAssertEqual(MaskedBlocks.text(head: nil, count: 13, tail: "456"), dots + "\u{200B}456")
+        XCTAssertEqual(MaskedBlocks.text(head: "1234", count: 13, tail: "456"), "1234\u{200B}" + dots + "\u{200B}456")
+        XCTAssertEqual(MaskedBlocks.text(head: nil, count: 13, tail: nil), dots)
+
+        // On a strip card, dots and tail need the same width as dots alone, with the tail below them.
+        func size(_ tail: String?) -> CGSize {
+            NSHostingController(rootView: MaskedBlocks(count: 13, tail: tail, fontSize: 11.5, lineLimit: 2))
+                .sizeThatFits(in: CGSize(width: 82, height: 100))
+        }
+        XCTAssertEqual(size("456").width, size(nil).width, accuracy: 0.5)
+        XCTAssertGreaterThan(size("456").height, size(nil).height + 8)
+    }
+
+    func testAFileTileShowsThePageWithLinesOfTheDesign() {
+        XCTAssertEqual(PrimaryType.file.iconName, "doc.text")
+    }
 }
 #endif

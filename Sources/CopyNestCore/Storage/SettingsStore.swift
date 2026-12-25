@@ -62,6 +62,18 @@ public struct SettingsStore {
         guard let data = try? JSONEncoder().encode(settings) else { return }
         defaults.set(data, forKey: key)
     }
+
+    /// The default limit in place of a damaged one would remove records at the next copy, without asking.
+    /// Keep what History holds instead, like Reset All Settings, and save it for the next launch.
+    public func restoringLimit(
+        _ settings: AppSettings, after report: SettingsFallbackReport, unpinned: @autoclosure () throws -> Int
+    ) rethrows -> AppSettings {
+        guard report.resetsLimit else { return settings }
+        var kept = settings
+        kept.maxItems = min(max(settings.maxItems, try unpinned()), AppSettings.maxItemsRange.upperBound)
+        save(kept)
+        return kept
+    }
 }
 
 /// The result of `SettingsStore.loadReporting()`: the decoded (or degraded) settings, plus a

@@ -33,12 +33,13 @@ final class MasterKeyCorruptItemTests: XCTestCase {
     }
 
     private func softwareStore() -> KeychainMasterKeyStore {
-        KeychainMasterKeyStore(client: client, coordinates: rawCoords)
+        KeychainMasterKeyStore(client: client, coordinates: rawCoords, requiresExistingKey: false)
     }
 
     private func seStore() -> SecureEnclaveMasterKeyStore {
         SecureEnclaveMasterKeyStore(client: client, wrap: FakeKeyWrap(),
-                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords)
+                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords,
+                                    requiresExistingKey: false)
     }
 
     /// Assert `store.loadOrCreate()` throws the expected `KeyItemCorruption`, whichever store enum it
@@ -111,7 +112,7 @@ final class MasterKeyCorruptItemTests: XCTestCase {
         let wrapped = MasterKeyStoreFactory.wrappedCoordinates
         client.seed(KeyItemRecord(value: Data(), generic: MasterKeyFixture.keyIDGeneric), wrapped, domain: .legacyFile)
 
-        let store = MasterKeyStoreFactory.make(client: client, probe: { false }, wrap: FakeKeyWrap())
+        let store = MasterKeyStoreFactory.make(client: client, probe: { false }, wrap: FakeKeyWrap(), requiresExistingKey: false)
         XCTAssertTrue(store is SecureEnclaveMasterKeyStore, "presence counts a corrupt item as committed, not a fresh install")
         assertCorrupt(.missingValueData) { try store.loadOrCreate() }
         XCTAssertTrue(client.addedServices.isEmpty, "no fresh key minted over the corrupt committed item")

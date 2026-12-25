@@ -16,7 +16,7 @@ final class BuildFlagsTests: XCTestCase {
     func testEveryFlagChoiceReachesTheRightTargets() throws {
         let result = try check(["manifest"])
         XCTAssertEqual(result.code, 0, result.output)
-        XCTAssertEqual(result.output.components(separatedBy: "\n").filter { $0.hasPrefix("manifest ") }.count, 14)
+        XCTAssertEqual(result.output.components(separatedBy: "\n").filter { $0.hasPrefix("manifest ") }.count, 20)
     }
 
     func testThisBuildContainsOnlyItsFeatures() throws {

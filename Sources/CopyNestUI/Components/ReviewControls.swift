@@ -7,14 +7,22 @@ import SwiftUI
 
 /// The gallery's action and small-control metrics are shared by History, Settings and review sheets.
 struct ReviewButtonStyle: ButtonStyle {
+    struct Metrics {
+        let height: CGFloat
+        let fontSize: CGFloat
+        let padding: CGFloat
+        let radius: CGFloat
+    }
+
     let primary: Bool
-    let compact: Bool
+    let metrics: Metrics
     let rowHeight: CGFloat?
     let width: CGFloat?
     let minWidth: CGFloat?
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.paperNestPalette) private var palette
 
     init(primary: Bool = false, compact: Bool = false, rowHeight: CGFloat? = nil, width: CGFloat? = nil,
          minWidth: CGFloat? = nil) {
@@ -22,7 +30,21 @@ struct ReviewButtonStyle: ButtonStyle {
         self.width = width
         self.minWidth = minWidth
         self.primary = primary
-        self.compact = compact
+        metrics = compact ? Metrics(height: 23, fontSize: 11.5, padding: 8, radius: 5)
+            : Metrics(height: 28, fontSize: 12.5, padding: 11, radius: 6)
+    }
+
+    init(_ metrics: Metrics, primary: Bool = false) {
+        self.metrics = metrics
+        self.primary = primary
+        rowHeight = nil
+        width = nil
+        minWidth = nil
+    }
+
+    /// The small button of an alert card.
+    static func notice(primary: Bool = false) -> ReviewButtonStyle {
+        ReviewButtonStyle(Metrics(height: 25, fontSize: 11.5, padding: 10, radius: 5), primary: primary)
     }
 
     static func primaryColors(_ scheme: ColorScheme) -> [Color] {
@@ -42,13 +64,13 @@ struct ReviewButtonStyle: ButtonStyle {
     }
 
     func makeBody(configuration: Configuration) -> some View {
-        let shape = RoundedRectangle(cornerRadius: compact ? 5 : 6, style: .continuous)
-        let height = rowHeight ?? (compact ? 23 : 28)
+        let shape = RoundedRectangle(cornerRadius: metrics.radius, style: .continuous)
+        let height = rowHeight ?? metrics.height
         return configuration.label
-            .font(.system(size: compact ? 11.5 : 12.5, weight: .medium))
-            .foregroundStyle(primary ? Color.white : Color.primary)
+            .font(.system(size: metrics.fontSize, weight: .medium))
+            .foregroundStyle(primary ? Color.white : palette.text)
             .lineLimit(1)
-            .padding(.horizontal, width == nil ? (compact ? 8 : 11) : 0)
+            .padding(.horizontal, width == nil ? metrics.padding : 0)
             .frame(width: width, height: width == nil ? nil : height)
             .frame(minWidth: minWidth, minHeight: height)
             .background {
@@ -70,11 +92,14 @@ struct ReviewButtonStyle: ButtonStyle {
 struct ReviewIconStyle: ButtonStyle {
     let size: CGFloat
     let height: CGFloat
+    /// False for a button that is only held back while its own popover is open.
+    let dims: Bool
     @Environment(\.isEnabled) private var enabled
 
-    init(size: CGFloat = 26, height: CGFloat? = nil) {
+    init(size: CGFloat = 26, height: CGFloat? = nil, dims: Bool = true) {
         self.size = size
         self.height = height ?? size
+        self.dims = dims
     }
 
     func makeBody(configuration: Configuration) -> some View {
@@ -83,7 +108,7 @@ struct ReviewIconStyle: ButtonStyle {
             .frame(width: size, height: height)
             .contentShape(Rectangle())
             .modifier(ReviewFeedback(pressed: configuration.isPressed, icon: true))
-            .opacity(enabled ? 1 : 0.33)
+            .opacity(enabled || !dims ? 1 : 0.33)
     }
 }
 
@@ -92,11 +117,12 @@ private struct ReviewFeedback: ViewModifier {
     let icon: Bool
     @State private var hovering = false
     @Environment(\.isEnabled) private var enabled
+    @Environment(\.paperNestPalette) private var palette
 
     func body(content: Content) -> some View {
         let active = enabled && hovering
         return content
-            .foregroundStyle(active || pressed ? Color.primary : Color.secondary)
+            .foregroundStyle(active || pressed ? palette.text : palette.dim)
             .background {
                 if icon && (active || pressed) {
                     RoundedRectangle(cornerRadius: 5)

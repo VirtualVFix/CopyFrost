@@ -2,7 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#if canImport(SwiftUI)
+#if canImport(SwiftUI) && (COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST)
 import XCTest
 @testable import CopyNestCore
 @testable import CopyNestUI
@@ -104,15 +104,23 @@ final class SupportFormTests: XCTestCase {
         #if COPYFROST_BUG_REPORT
         forms.append(.bug)
         #endif
+        #if COPYFROST_FEATURE_REQUEST
         forms.append(.feature)
+        #endif
         return forms
     }
 
-    private func makeModel(_ form: SupportForm = .feature,
+    private func makeModel(_ form: SupportForm,
                            destination: SupportForm.Destination? = nil,
                            handoff: Handoff) -> SupportFormModel {
         SupportFormModel(form: form, destination: destination,
                          environment: environment, actions: handoff.actions)
+    }
+
+    #if COPYFROST_FEATURE_REQUEST
+    private func makeModel(destination: SupportForm.Destination? = nil,
+                           handoff: Handoff) -> SupportFormModel {
+        makeModel(.feature, destination: destination, handoff: handoff)
     }
 
     private func fillFeature(_ model: SupportFormModel) {
@@ -129,6 +137,7 @@ final class SupportFormTests: XCTestCase {
         XCTAssertEqual(model.phase, .review)
         return model
     }
+    #endif
 
     private func assertEmpty(_ model: SupportFormModel, file: StaticString = #filePath, line: UInt = #line) {
         let keys: [SupportField.Key] = [.subject, .message, .steps, .expected, .actual, .email, .need, .idea]
@@ -167,22 +176,32 @@ final class SupportFormTests: XCTestCase {
     }
 
     func testReleaseEmailAddressOffersOnlyTheMailForms() {
-        XCTAssertEqual(SupportForm.offered(email: address, page: nil, debug: false),
-                       compiledForms.filter { $0 != .feature })
+        var mailForms = compiledForms
+        #if COPYFROST_FEATURE_REQUEST
+        mailForms.removeAll { $0 == .feature }
+        #endif
+        XCTAssertEqual(SupportForm.offered(email: address, page: nil, debug: false), mailForms)
     }
 
     func testReleasePageAddressOffersOnlyTheSuggestion() {
-        XCTAssertEqual(SupportForm.offered(email: nil, page: page, debug: false), [.feature])
+        #if COPYFROST_FEATURE_REQUEST
+        let pageForms: [SupportForm] = [.feature]
+        #else
+        let pageForms: [SupportForm] = []
+        #endif
+        XCTAssertEqual(SupportForm.offered(email: nil, page: page, debug: false), pageForms)
     }
 
     func testReleaseWithBothAddressesOffersEveryCompiledForm() {
         XCTAssertEqual(SupportForm.offered(email: address, page: page, debug: false), compiledForms)
     }
 
+    #if COPYFROST_FEATURE_REQUEST
     func testSuggestionGoesToThePage() {
         XCTAssertEqual(SupportForm.feature.destination(email: address, page: page), .page(page))
         XCTAssertNil(SupportForm.feature.destination(email: address, page: nil))
     }
+    #endif
 
     #if COPYFROST_FEEDBACK
     func testFeedbackGoesToMail() {
@@ -200,6 +219,7 @@ final class SupportFormTests: XCTestCase {
 
     // MARK: - Validation
 
+    #if COPYFROST_FEATURE_REQUEST
     func testNewFormStartsEmptyInEdit() {
         let model = makeModel(handoff: Handoff())
 
@@ -291,6 +311,7 @@ final class SupportFormTests: XCTestCase {
             .idea: "Add a quillfeather row."
         ], environment: environment, log: nil))
     }
+    #endif
 
     #if COPYFROST_BUG_REPORT
     private func fillBug(_ model: SupportFormModel) {
@@ -363,6 +384,7 @@ final class SupportFormTests: XCTestCase {
 
     // MARK: - Limits
 
+    #if COPYFROST_FEATURE_REQUEST
     func testOneLineFieldIsCutAt140Characters() {
         let model = makeModel(handoff: Handoff())
 
@@ -506,6 +528,7 @@ final class SupportFormTests: XCTestCase {
         XCTAssertFalse(model.logsRequested)
         XCTAssertFalse(model.logsFailed)
     }
+    #endif
 
     #if COPYFROST_BUG_REPORT
     func testLogsAreOffAndUnreadUntilSwitchedOn() throws {
@@ -790,6 +813,7 @@ final class SupportFormTests: XCTestCase {
 
     // MARK: - Nothing leaves before review
 
+    #if COPYFROST_FEATURE_REQUEST
     private func callEveryHandOver(_ model: SupportFormModel) async {
         model.openInMail()
         model.copy()
@@ -1001,6 +1025,8 @@ final class SupportFormTests: XCTestCase {
         }
     }
 
+    #endif
+
     // MARK: - Mail
 
     #if COPYFROST_FEEDBACK
@@ -1043,6 +1069,7 @@ final class SupportFormTests: XCTestCase {
 
     // MARK: - After Done
 
+    #if COPYFROST_FEATURE_REQUEST
     func testDoneKeepsNoDraft() {
         let model = reviewedFeature(handoff: Handoff())
 
@@ -1070,5 +1097,6 @@ final class SupportFormTests: XCTestCase {
 
         XCTAssertEqual(handoff.events, events)
     }
+    #endif
 }
 #endif

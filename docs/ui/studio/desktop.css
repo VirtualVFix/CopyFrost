@@ -24,6 +24,7 @@ body>.review-head, .review-nav, .review-foot, main>:not(#desktop) { display:none
 .cleanup-preview .clean-bar .link { white-space:nowrap }
 .cleanup-preview .clean-bar .link:hover:not(:disabled) { text-decoration:underline }
 .cleanup-preview .clean-record { padding-inline:0 }
+.cleanup-preview .clean-record>.tile { width:22px; height:22px; min-width:22px }
 .cleanup-preview .cleanup-summary { padding:10px 12px }
 .cleanup-preview .cleanup-pages { padding-inline:12px }
 #desktop .settings-grid { grid-template-rows:minmax(0,1fr) }
@@ -43,8 +44,104 @@ body>.review-head, .review-nav, .review-foot, main>:not(#desktop) { display:none
 .pin-entry.pin-insert-before{box-shadow:inset 0 2px var(--blue)}
 .pin-entry.pin-insert-after{box-shadow:inset 0 -2px var(--blue)}
 .pin-entry .rank{font-variant-numeric:tabular-nums}
-.pin-entry .pin-grip{width:7px;height:12px;background:radial-gradient(circle,var(--dim) 1px,transparent 1.3px) center/4px 4px;opacity:.7;flex:none}
+.pin-entry .pin-grip{width:8px;height:12px;background:radial-gradient(circle,var(--dim) 1px,transparent 1.3px) 0 0/4px 4px;opacity:.7;flex:none}
 .settings-body.tab-telemetry{padding-block:15px 12px}
 .tab-telemetry>.page-heading{margin-bottom:11px;justify-content:flex-start;gap:8px}
 .step.done .step-dot{color:#fff;background:#279750}
 .step.done:not(:hover,:focus-visible) .step-dot{box-shadow:0 0 0 4px var(--paper)}
+.status-menu .pause-alert{padding:8px;gap:7px;align-items:center}
+/* The artwork files are plain squares. The app's icon file has this corner: a radius of 280 on 1254 px. */
+.brand-art,#brand-art,#zoom img[data-img$=-app-icon]{border-radius:22.3%}
+.mac-alert{width:260px;padding:20px 16px 16px;border-radius:11px;background:#e9e9ea;text-align:center;display:flex;flex-direction:column;align-items:center;overflow:auto}
+.app-surface[data-appearance=dark] .mac-alert{background:#282829}
+.mac-alert>img{width:64px;height:64px;flex:none}
+.mac-alert h2{margin:18px 0 7px;font-size:13px;line-height:16px;font-weight:700;letter-spacing:0}
+.mac-alert p{margin:0;font-size:11px;line-height:14px;color:var(--ink);overflow-wrap:anywhere}
+.mac-alert .alert-item{margin-bottom:14px}
+.mac-alert>.note,.mac-alert>.alert-choice{margin-top:12px}
+/* Labels that don't fit side by side stack with Cancel at the bottom, like macOS does. */
+.alert-actions{display:flex;flex-wrap:wrap-reverse;gap:6px 8px;width:100%;margin-top:16px}
+/* macOS keeps only a button named Cancel at the bottom. */
+.alert-actions.keep-first{flex-wrap:wrap}
+.alert-actions .btn{flex:1 1 106px;min-width:max-content;padding:0 6px;height:28px;font-size:13px;font-weight:400;justify-content:center}
+.alert-actions .alert-danger{color:#e0281f}
+.app-surface[data-appearance=dark] .alert-actions .btn:not(.primary){background:#5f5f61;border-color:#6d6d70}
+.app-surface[data-appearance=dark] .alert-actions .alert-danger{color:#ff8078}
+.overlay:has(>.mac-alert){backdrop-filter:none;-webkit-backdrop-filter:none}
+.overlay>.mac-alert{align-self:center}
+.sidebar .search-clear{flex:none;display:grid;place-items:center;width:14px;height:14px;min-width:0;padding:0;margin:0 1px 0 0;border-radius:50%;background:var(--muted);color:var(--paper)}
+.sidebar .search-clear svg{width:8px;height:8px;stroke-width:3}
+.sidebar .search-clear:is(:hover,:focus-visible){background:var(--link)}
+.sidebar .setting-hit b{font-weight:600}
+.sidebar .setting-hit small{padding:0;color:var(--muted)}
+/* While the filter bar is hidden, the last notice keeps its distance from the list. */
+.history>:is(.callout,.reminder):has(+.history-body){margin-bottom:8px}
+.history>:is(.callout,.reminder)+.history-body{border-top:var(--h-border)}
+/* Setup keeps one size in every scene. */
+@media(min-width:1060px){
+#desktop[data-cf-view^=cf-setup] #stage>.wizard{width:min(894px,100%);height:691px;min-height:691px}
+#desktop[data-cf-view^=cf-setup] #stage>.wizard .wizard-body{padding-block:14px}
+#desktop[data-cf-view^=cf-setup] #stage>.wizard .wiz-heading{min-height:77px;margin-bottom:13px}
+#desktop[data-cf-view^=cf-setup] #stage>.wizard .scaled{max-height:none}
+}
+/* The three rows for Quick strip fit above the footer. */
+#desktop .wizard:has(.strip-choices) .cf-setup-symbol{margin-top:8px}
+#desktop .wizard .strip-choices{display:grid;grid-template-columns:1fr 1fr;column-gap:18px;margin-top:5px}
+#desktop .wizard .strip-choices .options-row{margin-top:0;min-height:24px}
+#desktop .wizard .strip-choices .options-row:first-child{grid-column:1/-1}
+#desktop .wizard .strip-choices+.appearance-choice{margin-top:3px;padding-block:5px 0}
+.wizard .privacy-grid .delivery-choice select{min-width:160px}
+.news-notes{position:relative}
+.window .news-notes>summary{list-style:none;cursor:default;font-size:12px}
+.news-notes>.popover{bottom:26px;left:0;width:300px;padding:12px 14px;border-radius:10px;background:var(--paper);border:1px solid var(--edge);box-shadow:0 8px 26px #0000003a;font-size:12px}
+.news-notes p{margin:3px 0 9px;color:var(--dim)}
+.news .window-foot small{font-size:11.5px;color:var(--dim)}
+/* The transform window has the app's three sizes: text, color and terminal layout. */
+.sheet.transform-review{width:min(550px,100%);min-height:min(460px,100%)}
+.sheet.transform-review.for-color{min-height:min(382px,100%)}
+.sheet.transform-review.for-terminal{width:min(680px,100%);min-height:min(541px,100%)}
+.transform-review .sheet-title{min-height:53px;padding:0 15px;gap:8px;justify-content:flex-start;background:var(--chrome);border-bottom:1px solid var(--edge)}
+.transform-review .sheet-title h2{font-size:13px;font-weight:700;letter-spacing:0}
+.transform-review .sheet-title>.ib{background:none}
+.transform-review .sheet-title>.ib svg{width:15px;height:15px}
+.transform-review .sheet-body{flex:1;padding:17px 18px 0}
+.transform-review h3{display:flex;align-items:center;gap:6px;margin:12px 0 5px;font-size:12px;line-height:18px;font-weight:400;color:var(--dim)}
+.transform-review .sheet-body>h3:first-child{margin-top:0}
+.transform-review pre.source{margin:0;min-height:40px;max-height:143px;padding:11px 12px;overflow:auto;font-size:12px;line-height:1.5;white-space:pre-wrap;overflow-wrap:anywhere;border:1px solid var(--edge);border-radius:7px;background:var(--field)}
+.transform-review.for-terminal pre.source{max-height:102px;font-size:11.5px}
+.transform-review pre.source~pre.source{max-height:210px}
+.transform-review.for-terminal pre.source~pre.source{max-height:260px}
+.transform-review pre.source u{color:var(--link)}
+.transform-review .poster{height:115px;max-width:210px}
+.transform-review .poster+.source{margin-top:7px}
+.transform-review .transform-controls{margin:0 0 12px;padding:0 12px;border:1px solid var(--edge);border-radius:7px;background:var(--subtle)}
+.transform-review .transform-controls .link{margin-right:10px}
+.review-swatch{width:14px;height:14px;border-radius:4px;box-shadow:inset 0 0 0 1px #80808059}
+.review-failure{margin:12px 0;padding:13px;border:1px solid var(--edge);border-radius:9px;background:var(--subtle);font-size:12px;line-height:18px}
+.review-failure b{display:block;font-size:13px;color:var(--bad)}
+.review-failure p{margin:0;color:var(--dim)}
+.review-note{margin:0;padding:12px 18px 15px;font-size:12px;line-height:1.4;color:var(--dim)}
+.review-warning{display:flex;gap:8px;margin:12px 18px 15px;padding:10px;border-radius:7px;color:var(--ink);background:#ff950021}
+.review-warning svg{width:15px;height:15px;flex:none;color:#ee8a1d}
+.transform-review .sheet-foot{background:var(--chrome)}
+.review-replace:not(:disabled){box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--blue),transparent 55%);background:color-mix(in srgb,var(--blue),transparent 78%)}
+/* The layout card separates its click switch like any other row, and no sidebar section wraps. */
+.settings .form-box>.layout-options+.options-row{margin-top:7px;padding-top:6px;border-top:1px solid var(--edge)}
+#desktop .window.settings .side-tab{white-space:nowrap;gap:8px;padding-inline:7px}
+
+#swift-review .cr-cover-title{font-size:13px;font-weight:600}
+.save-options{display:flex;justify-content:flex-start;margin-top:10px}
+.deadline{display:inline-flex;align-items:baseline;gap:4px;margin-left:6px;color:var(--dim);font-variant-numeric:tabular-nums}
+.dot+.deadline,.item-dl .deadline{margin-left:0}
+.deadline svg{width:12px;height:12px;align-self:center}
+.deadline[data-urgency=soon]{color:#ebd163;font-weight:500}
+.deadline[data-urgency=near]{color:#ffa35c;font-weight:550}
+.deadline[data-urgency=urgent]{color:#ff7f79;font-weight:650}
+.app-surface[data-tone=light] .deadline[data-urgency=soon]{color:#796000}
+.app-surface[data-tone=light] .deadline[data-urgency=near]{color:#a34800}
+.app-surface[data-tone=light] .deadline[data-urgency=urgent]{color:#b52128}
+.overlay:has(>.item-dialog.anchored){background:none;backdrop-filter:none;-webkit-backdrop-filter:none}
+.sheet.item-dialog.anchored{position:absolute;overflow:visible;background:linear-gradient(var(--glass2),var(--glass2)),var(--paper)}
+.sheet.item-dialog.anchored::before{content:'';position:absolute;top:-6px;left:var(--arrow);width:11px;height:11px;margin-left:-6px;background:inherit;border-top:1px solid var(--edge);border-left:1px solid var(--edge);transform:rotate(45deg)}
+/* A copied color is a disc at every tile size. */
+.tile.color-tile { border-radius:50% }

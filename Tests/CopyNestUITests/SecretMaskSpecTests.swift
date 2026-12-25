@@ -85,18 +85,18 @@ final class SecretMaskSpecTests: XCTestCase {
         }
     }
 
-    // MARK: - R6.6: the recording branch renders the CONSTANT 16, dropping the old preview-length clamp
+    // MARK: - R6.6: the recording branch renders the CONSTANT 12, dropping the old preview-length clamp
 
-    func testRecordingBranchRendersConstantSixteenRegardlessOfPreviewLength() {
+    func testRecordingBranchRendersConstantTwelveRegardlessOfPreviewLength() {
         func row(preview: String) -> HistoryRow {
             HistoryRow(id: UUID(), primaryType: .text, sourceBundleID: nil, sourceAppName: nil,
                        capturedAt: Date(), expiresAt: nil, pinned: false, redacted: false,
                        byteSize: 0, preview: preview, labels: [])
         }
         XCTAssertEqual(maskedDisplay(for: row(preview: String(repeating: "a", count: 100)), isMasked: true),
-                       .masked(count: 16), "a long preview must not raise the recording bullet count")
-        XCTAssertEqual(maskedDisplay(for: row(preview: "ab"), isMasked: true), .masked(count: 16))
-        XCTAssertEqual(maskedDisplay(for: row(preview: ""), isMasked: true), .masked(count: 16))
+                       .masked(count: 12), "a long preview must not raise the recording bullet count")
+        XCTAssertEqual(maskedDisplay(for: row(preview: "ab"), isMasked: true), .masked(count: 12))
+        XCTAssertEqual(maskedDisplay(for: row(preview: ""), isMasked: true), .masked(count: 12))
     }
 
     // MARK: - fix-25: a masked row's rendered length is ALWAYS the constant total, never the count

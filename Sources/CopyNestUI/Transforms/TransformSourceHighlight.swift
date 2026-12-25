@@ -8,15 +8,13 @@ import CopyNestCore
 
 @MainActor
 enum TransformSourceHighlight {
-    // Both methods use the same lexical forms. Consume unfinished quotes through
+    // All the editors use the same lexical forms. Consume unfinished quotes through
     // end of line so a # inside a string never starts a comment while typing.
     private static let tokens: [(pattern: String, color: NSColor)] = [
         (#"#[^\r\n]*"#, NSColor(PreviewText.Ink.comment)),
         (#"r?"(?:\\[^\r\n]|[^"\\\r\n])*+"?|r?'(?:\\[^\r\n]|[^'\\\r\n])*+'?"#, NSColor(PreviewText.Ink.string)),
-        (#"\b(?:def|if|elif|else|for|in|return)\b"#, NSColor(PreviewText.Ink.keyword)),
-        (#"\b[A-Za-z][A-Za-z0-9_]*+(?=[ \t]*\()"#, NSColor(PreviewText.Ink.call)),
-        (#"\b[0-9]+\b"#, NSColor(PreviewText.Ink.number)),
-        (#"[\[\]().,:=+!<>]+"#, NSColor(PreviewText.Ink.dim))
+        (#"\b(?:def|if|elif|else|for|in|return|and|or|not|True|False)\b"#, NSColor(PreviewText.Ink.keyword)),
+        (#"\b[0-9]+\b"#, NSColor(PreviewText.Ink.number))
     ]
     private static let lexer = try? NSRegularExpression(
         pattern: tokens.map { "(\($0.pattern))" }.joined(separator: "|")

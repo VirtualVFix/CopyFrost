@@ -44,7 +44,8 @@ final class MasterKeyReportingTests: XCTestCase {
 
     private func seStore(wrap: KeyWrapping = FakeKeyWrap()) -> SecureEnclaveMasterKeyStore {
         SecureEnclaveMasterKeyStore(client: client, wrap: wrap,
-                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords)
+                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords,
+                                    requiresExistingKey: false)
     }
 
     private func tombstone(for coords: ItemCoordinates) -> ItemCoordinates { tombstoneCoordinates(for: coords) }
@@ -99,7 +100,7 @@ final class MasterKeyReportingTests: XCTestCase {
     }
 
     func testSoftwareStoreReportsSoftwareProvenance() throws {
-        let report = try KeychainMasterKeyStore(client: client, coordinates: rawCoords).loadOrCreateReporting()
+        let report = try KeychainMasterKeyStore(client: client, coordinates: rawCoords, requiresExistingKey: false).loadOrCreateReporting()
         XCTAssertEqual(report.provenance, .software, "the software store reports software, never Secure Enclave")
         XCTAssertEqual(report.key.bitCount, 256)
     }
@@ -112,7 +113,7 @@ final class MasterKeyReportingTests: XCTestCase {
                     rawCoords, domain: .legacyFile)
         client.scriptAddStatus(errSecMissingEntitlement, rawCoords, domain: .dataProtection)
 
-        let report = try KeychainMasterKeyStore(client: client, coordinates: rawCoords).loadOrCreateReporting()
+        let report = try KeychainMasterKeyStore(client: client, coordinates: rawCoords, requiresExistingKey: false).loadOrCreateReporting()
 
         XCTAssertEqual(report.events.count, 1, "one deferred-migration event on the failed DP add")
         guard case .dpMigrationDeferred(_, let status)? = report.events.first else {
@@ -147,7 +148,7 @@ final class MasterKeyReportingTests: XCTestCase {
         client.seed(KeyItemRecord(value: MasterKeyFixture.keyIDGeneric, generic: MasterKeyFixture.keyIDGeneric),
                     tombstone(for: rawCoords), domain: .legacyFile)
 
-        XCTAssertThrowsError(try KeychainMasterKeyStore(client: client, coordinates: rawCoords).loadOrCreate(),
+        XCTAssertThrowsError(try KeychainMasterKeyStore(client: client, coordinates: rawCoords, requiresExistingKey: false).loadOrCreate(),
                              "committed-elsewhere state must fail loud, never mint") { error in
             if case KeychainMasterKeyStore.KeyError.keychainFailure(errSecMissingEntitlement) = error {
                 XCTFail("tombstone block surfaced synthesized keychainFailure(errSecMissingEntitlement); a tombstone is not an OS status")
@@ -187,7 +188,7 @@ final class MasterKeyReportingTests: XCTestCase {
         client.seed(KeyItemRecord(value: MasterKeyFixture.keyBytes, generic: MasterKeyFixture.keyIDGeneric),
                     rawCoords, domain: .legacyFile)
         client.scriptAddStatus(errSecMissingEntitlement, rawCoords, domain: .dataProtection)
-        let report = try KeychainMasterKeyStore(client: client, coordinates: rawCoords).loadOrCreateReporting()
+        let report = try KeychainMasterKeyStore(client: client, coordinates: rawCoords, requiresExistingKey: false).loadOrCreateReporting()
 
         // Thin-spot pin (role + status only): the deferred event names the raw coordinate, never bytes.
         guard case .dpMigrationDeferred(let role, let status)? = report.events.first else {

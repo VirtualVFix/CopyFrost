@@ -65,6 +65,13 @@ final class DecryptFailureNoticeTests: XCTestCase {
                        "the fallback notice offers no suppress action")
     }
 
+    func testTheNoticeSaysTheRecordsCanBeDeletedAndKeepsItsCount() {
+        let notice = UserNotice.decryptFailure(count: 3)
+        XCTAssertEqual(notice.title, "3 records can’t be read")
+        XCTAssertEqual(notice.message, "Some history records could not be decrypted. " +
+            "They may be damaged or saved under a different encryption key. You can delete them from History.")
+    }
+
     // MARK: - 13. decryptFailure advisory coalesces its count, suppresses, and never outranks a permission.
 
     func testDecryptFailureAdvisoryCoalescesCountAndSuppresses() {

@@ -131,6 +131,35 @@ final class CopyFrostPreviewTests: XCTestCase {
         XCTAssertTrue(more.waitForExistence(timeout: 4))
     }
 
+    func testDiscardQuestionKeepsTheDraftOnReturnAndEscape() throws {
+        let app = try launch("text-editor")
+        let editor = app.textViews["Edit stored text"]
+        XCTAssertTrue(editor.waitForExistence(timeout: 10))
+        let draft = "Synthetic kept draft"
+        editor.click()
+        app.typeKey("a", modifierFlags: .command)
+        editor.typeText(draft)
+        XCTAssertTrue(control(app, "preview.editor.save").wait(for: \.isEnabled, toEqual: true, timeout: 4))
+        XCTAssertEqual(editor.value as? String, draft)
+
+        let cancel = control(app, "preview.editor.cancel")
+        let sheet = app.sheets.firstMatch
+        let question = sheet.staticTexts["Discard your changes?"]
+        for key in [XCUIKeyboardKey.return, .escape] {
+            cancel.click()
+            XCTAssertTrue(question.waitForExistence(timeout: 4))
+            XCTAssertTrue(sheet.buttons["Keep editing"].exists && sheet.buttons["Discard changes"].exists)
+            app.typeKey(key, modifierFlags: [])
+            XCTAssertTrue(sheet.waitForNonExistence(timeout: 4))
+            XCTAssertEqual(editor.value as? String, draft)
+        }
+        cancel.click()
+        XCTAssertTrue(question.waitForExistence(timeout: 4))
+        sheet.buttons["Discard changes"].click()
+        XCTAssertTrue(editor.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(cancel.waitForNonExistence(timeout: 4))
+    }
+
     private func checkNotePeek(_ app: XCUIApplication, in peek: XCUIElement) {
         // The linked note uses a selectable text field with a link overlay.
         let phrase = "Reviews welcome before EOD."
@@ -209,6 +238,22 @@ final class CopyFrostPreviewTests: XCTestCase {
         XCTAssertTrue(peek.exists && more.isHittable)
     }
 
+    func testRowMenuShowDetailsOpensTheDetailsPopover() throws {
+        for (scene, arguments) in [("history", [String]()), ("peek", ["--fixture-list-only"])] {
+            let app = try launch(scene, arguments)
+            control(app, "history.row.2").rightClick()
+            let item = app.menuItems["Show details"].firstMatch
+            XCTAssertTrue(item.waitForExistence(timeout: 4), scene)
+            item.click()
+            let done = control(app, "preview.info.done")
+            XCTAssertTrue(done.isHittable && app.staticTexts["Item details"].exists, scene)
+            done.click()
+            XCTAssertTrue(done.waitForNonExistence(timeout: 4), scene)
+            app.terminate()
+            XCTAssertTrue(app.wait(for: .notRunning, timeout: 5))
+        }
+    }
+
     func testHistorySpacePeekActions() throws {
         let app = try launch("peek", ["--fixture-space-peek"])
         XCTAssertTrue(control(app, "history.row.1").isSelected)
@@ -277,7 +322,7 @@ final class CopyFrostPreviewTests: XCTestCase {
         for (index, useReturn) in [strip, !strip].enumerated() {
             try tabToButton(app, in: peek, button: transform, id: "preview.transform", entering: index == 0)
             XCTAssertTrue(row.isSelected && peek.exists && !delivery.exists)
-            let menu = app.menuItems["All transforms"]
+            let menu = app.menuItems["All transforms…"]
             XCTAssertFalse(menu.exists)
             if useReturn { app.typeKey(.return, modifierFlags: []) }
             else { app.typeKey(" ", modifierFlags: []) }
@@ -484,9 +529,9 @@ final class CopyFrostPreviewTests: XCTestCase {
         let transform = control(app, "preview.transform")
         XCTAssertTrue(transform.isEnabled && transform.isHittable)
         transform.click()
-        let menu = app.menus.containing(.menuItem, identifier: "Switch set").children(matching: .menuItem)
-        XCTAssertTrue(menu["Switch set"].waitForExistence(timeout: 4))
-        let all = menu["All transforms"]
+        let menu = app.menus.containing(.menuItem, identifier: "Switch set…").children(matching: .menuItem)
+        XCTAssertTrue(menu["Switch set…"].waitForExistence(timeout: 4))
+        let all = menu["All transforms…"]
         if all.exists {
             all.hover()
             XCTAssertTrue(app.menuItems[title].firstMatch.waitForExistence(timeout: 4))
@@ -545,8 +590,8 @@ final class CopyFrostPreviewTests: XCTestCase {
         _ = app.loadedPreview("preview.playback")
         XCTAssertTrue(displayed(app.loadedPreview("preview.media.summary")).contains("FPS"))
         control(app, "preview.transform").click()
-        let menu = app.menus.containing(.menuItem, identifier: "Switch set").children(matching: .menuItem)
-        XCTAssertTrue(menu["Switch set"].waitForExistence(timeout: 4))
+        let menu = app.menus.containing(.menuItem, identifier: "Switch set…").children(matching: .menuItem)
+        XCTAssertTrue(menu["Switch set…"].waitForExistence(timeout: 4))
         var previous = -CGFloat.infinity
         for name in ["Media summary", "Duration as timecode", "File name only", "Save frame as PNG…"] {
             let pin = menu[name]
@@ -555,7 +600,7 @@ final class CopyFrostPreviewTests: XCTestCase {
             previous = pin.frame.midY
         }
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(menu["Switch set"].waitForNonExistence(timeout: 4))
+        XCTAssertTrue(menu["Switch set…"].waitForNonExistence(timeout: 4))
     }
 
     func testBasicAudioReviewsDuration() throws {
@@ -616,6 +661,51 @@ final class CopyFrostPreviewTests: XCTestCase {
         XCTAssertLessThanOrEqual(bottom, poster.frame.maxY + 1)
     }
 
+    /// Rendered Markdown draws its own lines for the inline code boxes. Search marks must survive that.
+    func testRenderedMarkdownKeepsSearchMarksInProseAndInlineCode() throws {
+        // Without the override the screenshot shows the desktop behind the window.
+        let app = try launch("markdown-preview", ["--debug-allow-screen-capture"])
+        let window = control(app, "history.window")
+        let search = control(app, "history.search")
+        search.click()
+        // "edition" is bold prose. "proof" is only in the inline code of the same note.
+        for (name, word) in [("prose", "edition"), ("code", "proof")] {
+            search.typeKey("a", modifierFlags: .command)
+            search.typeText(word)
+            _ = control(app, "preview.markdown.mode")
+            var marked = 0
+            var shot = window.screenshot()
+            for _ in 0..<25 where marked < 100 {
+                Thread.sleep(forTimeInterval: 0.2)
+                shot = window.screenshot()
+                marked = try markPixels(shot)
+            }
+            let attachment = XCTAttachment(screenshot: shot)
+            attachment.name = "CopyNestReview-light-markdown-search-\(name)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            XCTAssertGreaterThanOrEqual(marked, 100, "no search mark behind \(word)")
+        }
+        search.typeKey("a", modifierFlags: .command)
+        search.typeKey(.delete, modifierFlags: [])
+        Thread.sleep(forTimeInterval: 1)
+        XCTAssertLessThan(try markPixels(window.screenshot()), 20, "the count must come from search marks")
+    }
+
+    /// Pixels of the pale mark behind a match, counted in the preview's text area of a light window.
+    private func markPixels(_ shot: XCUIScreenshot) throws -> Int {
+        let image = try XCTUnwrap(NSBitmapImageRep(data: shot.pngRepresentation))
+        var count = 0
+        for y in (image.pixelsHigh / 4)..<(image.pixelsHigh * 3 / 4) {
+            for x in (image.pixelsWide / 2)..<image.pixelsWide {
+                guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
+                if color.redComponent > 0.9, color.greenComponent > 0.8, color.greenComponent < 0.95,
+                   color.redComponent - color.blueComponent > 0.1 { count += 1 }
+            }
+        }
+        return count
+    }
+
     /// The fixture's recorder appears three seconds after a menu opens, and the app's own detector has to notice it.
     func testOpenMenusCloseWhenARecordingStarts() throws {
         func check(_ app: XCUIApplication, _ name: String, _ title: String, returning anchor: String,
@@ -639,7 +729,7 @@ final class CopyFrostPreviewTests: XCTestCase {
             row.click()
             app.typeKey(".", modifierFlags: .command)
         }
-        check(app, "The Transform menu", "All transforms", returning: filters) {
+        check(app, "The Transform menu", "All transforms…", returning: filters) {
             row.click()
             control(app, "preview.transform").click()
         }
@@ -666,6 +756,11 @@ final class CopyFrostPreviewTests: XCTestCase {
         let app = try launch("peek", ["--fixture-list-only"])
         let panel = control(app, "history.window")
         XCTAssertEqual(selectedFilter(app), "history.filter.all")
+        // Nothing is scrolled, so no room is kept for the earlier arrow.
+        XCTAssertFalse(app.descendants(matching: .any)["history.filters.previous"].exists)
+        XCTAssertEqual(control(app, "history.filter.all").frame.minX - control(app, "history.filterSet").frame.maxX,
+                       7, accuracy: 1.5)
+        var chosen = "history.filter.all"
         func page(_ id: String) {
             let arrow = control(app, id)
             let point = panel.coordinate(withNormalizedOffset: .zero)
@@ -681,9 +776,18 @@ final class CopyFrostPreviewTests: XCTestCase {
                 point.click()
                 RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.3))
             }
-            XCTAssertEqual(selectedFilter(app), "history.filter.all", "\(id): a click past the end must not choose a filter")
+            XCTAssertEqual(selectedFilter(app), chosen, "\(id): a click past the end must not choose a filter")
         }
         page("history.filters.next")
+        // Another filter is chosen at the far end, so a click that fell through to All would show.
+        let chips = app.descendants(matching: .any)
+            .matching(NSPredicate(format: "identifier BEGINSWITH 'history.filter.'"))
+            .allElementsBoundByIndex.filter(\.isHittable)
+        guard let far = chips.max(by: { $0.frame.midX < $1.frame.midX }) else { return XCTFail("No filter chip") }
+        chosen = far.identifier
+        far.click()
+        XCTAssertEqual(selectedFilter(app), chosen)
+        XCTAssertNotEqual(chosen, "history.filter.all")
         page("history.filters.previous")
         XCTAssertTrue(control(app, "history.filter.all").isHittable)
     }
@@ -862,11 +966,7 @@ final class CopyFrostPreviewTests: XCTestCase {
         XCTAssertTrue(displayed(summary).uppercased().contains(format), status)
         XCTAssertGreaterThan(summary.frame.minY, locate.frame.maxY)
         XCTAssertFalse(displayed(summary).contains(" px") || displayed(summary).contains(" pages"))
-        // Recovery can keep its own button beside Locate. The metadata line has none.
-        for proxy in app.buttons.matching(identifier: "preview.proxy").allElementsBoundByIndex {
-            XCTAssertEqual(proxy.frame.midY, locate.frame.midY, accuracy: 1)
-            XCTAssertLessThan(proxy.frame.maxY, summary.frame.minY)
-        }
+        XCTAssertFalse(app.buttons["preview.proxy"].exists, "Locate is the one recovery button")
         locate.click()
         XCTAssertTrue(app.descendants(matching: .any)["fixture.locate"].waitForExistence(timeout: 4))
     }
@@ -912,6 +1012,7 @@ final class CopyFrostPreviewTests: XCTestCase {
             XCTAssertFalse(popup.staticTexts[field].exists, field)
         }
         control(app, "preview.info.done").click()
+        XCTAssertFalse(control(app, "preview.save").isEnabled, "Save waits for Reveal")
         reveal.click()
         _ = control(app, "preview.reveal.selection")
         XCTAssertTrue(control(app, "preview.save").isEnabled)

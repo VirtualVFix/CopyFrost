@@ -47,7 +47,7 @@ struct CaptureTab: View {
                             note: historyFull ? "Free up space to resume saving clipboard history."
                                 : "Review records by age, type, app, text or file name.") {
                     Button("Clean Up History…", action: onCleanup)
-                        .buttonStyle(ReviewButtonStyle(compact: true))
+                        .buttonStyle(ReviewButtonStyle(.settingsSmall))
                         .disabled(blocked)
                         .accessibilityIdentifier("capture.cleanup")
                 }
@@ -105,20 +105,30 @@ struct CaptureTab: View {
 
     private var excluded: some View {
         SettingsGroup("Never capture from these apps", note: "A background app may not identify itself. Exclude sensitive apps and pause when needed.") {
-            ForEach(settings.deniedBundleIDs.sorted(), id: \.self) { bundle in
-                let name = Self.appDisplayName(forBundleID: bundle)
+            let apps = IgnoredApp.rows(settings.deniedBundleIDs)
+            ForEach(apps) { app in
+                let identifiers = app.identifiers.joined(separator: ", ")
                 HStack {
-                    Image(systemName: "nosign").foregroundStyle(.orange).accessibilityHidden(true)
-                    Text(name).fixedSize(horizontal: false, vertical: true)
+                    Image(systemName: "nosign").font(.system(size: 13)).accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(app.name).fixedSize(horizontal: false, vertical: true)
+                        if let note = app.note { Text(note).settingsNote() }
+                    }
+                    .help(identifiers)
+                    .accessibilityElement(children: .combine)
+                    .accessibilityValue(identifiers)
                     Spacer()
-                    Button { settings.deniedBundleIDs.remove(bundle) } label: { Image(systemName: "minus.circle") }
-                        .buttonStyle(ReviewIconStyle())
-                        .accessibilityLabel("Stop ignoring " + name)
+                    Button { settings.deniedBundleIDs.subtract(app.identifiers) } label: {
+                        Image(systemName: "minus.circle")
+                    }
+                    .buttonStyle(ReviewIconStyle())
+                    .accessibilityLabel("Stop ignoring " + app.name)
                 }
             }
-            SettingsRow("Ignored apps · \(settings.deniedBundleIDs.count)") {
-                Button(action: addDeniedApp) { Label("Add app…", systemImage: "plus") }
-                    .buttonStyle(ReviewButtonStyle(compact: true))
+            SettingsRow("Ignored apps · \(apps.count)") {
+                Button("+ Add app…", action: addDeniedApp)
+                    .buttonStyle(ReviewButtonStyle(.settingsSmall))
+                    .accessibilityLabel("Add app…")
                     .accessibilityIdentifier("capture.add-app")
             }
         }
@@ -130,7 +140,7 @@ struct CaptureTab: View {
     private func addDeniedApp() {
         guard let app = SourceApp.choose(
             prompt: "Add", message: "Choose an app CopyFrost should never capture from.") else { return }
-        settings.deniedBundleIDs.insert(app.bundleID)
+        settings.deniedBundleIDs.formUnion(IgnoredApp.identifiers(for: app.bundleID))
     }
 
     /// A friendly name for a denied bundle id when the app is installed, else the bundle id itself

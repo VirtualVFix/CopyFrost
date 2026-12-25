@@ -86,12 +86,12 @@ extension AppDelegate {
             } catch {
                 guard valid() else { return }
                 reconcileProxies()
-                reportFailure("The original is unavailable. Reconnect its volume or locate it again.")
+                await reportFailure("The original is unavailable. Reconnect its volume or locate it again.")
             }
         }
     }
 
-    private func selectOriginal(title: String, prompt: String, message: String) -> URL? {
+    private func selectOriginal(title: String, prompt: String, message: String) async -> URL? {
         let picker = NSOpenPanel()
         picker.canChooseFiles = true
         picker.canChooseDirectories = false
@@ -104,7 +104,7 @@ extension AppDelegate {
         CopyFrostAppearance.prepare(picker)
         modalDepth += 1
         defer { modalDepth -= 1 }
-        return picker.runModal() == .OK ? picker.url : nil
+        return await contentDialog.run(picker) == .OK ? picker.url : nil
     }
 
     func relinkOriginal(_ id: UUID, revision: UUID, valid: @escaping @Sendable () -> Bool) async {
@@ -113,8 +113,8 @@ extension AppDelegate {
               valid() else { return }
         // Once the picker owns this selection, closing the transient menu is expected.
         let authorized = accessTicket()
-        guard let url = selectOriginal(title: "Locate Original", prompt: "Use Original",
-                                               message: "Select the original file. CopyFrost checks its identity before restoring the reference."),
+        guard let url = await selectOriginal(title: "Locate Original", prompt: "Use Original",
+                                             message: "Select the original file. CopyFrost checks its identity before restoring the reference."),
               authorized() else { return }
         do {
             let checked = try FileResolver().relink(reference, to: url)
@@ -124,7 +124,7 @@ extension AppDelegate {
             await refreshPanelIfNeeded()
             refreshMenuBarCount()
         } catch {
-            if authorized() { reportFailure("This is not the same accessible file and revision. The reference was kept.") }
+            if authorized() { await reportFailure("This is not the same accessible file and revision. The reference was kept.") }
         }
     }
 
@@ -133,8 +133,8 @@ extension AppDelegate {
               !row.isProtected, !recording.isMasked(settings), previewController.isEditing,
               canAccess(row.id, revision: revision, menu: false, selected: true) else { return false }
         let valid = accessTicket()
-        guard let url = selectOriginal(title: "Save Changes to Original", prompt: "Save Changes",
-                                       message: "Select \(document.fileName) to replace its contents. No other file will be changed."),
+        guard let url = await selectOriginal(title: "Save Changes to Original", prompt: "Save Changes",
+                                             message: "Select \(document.fileName) to replace its contents. No other file will be changed."),
               valid(), let live = try? await query.deliveryRow(for: row.id), live.revision == revision,
               !live.isProtected, live.isAvailable, valid(), previewController.isEditing else { return false }
         let scope = url.startAccessingSecurityScopedResource()
@@ -174,10 +174,10 @@ extension AppDelegate {
         } catch MediaPreviewError.savedNeedsRefresh {
             written = true
         } catch {
-            if !written, valid() { reportFailure("The original changed or cannot be written. Review the file and try again.") }
+            if !written, valid() { await reportFailure("The original changed or cannot be written. Review the file and try again.") }
         }
         if written && valid() {
-            reportFailure("The file was saved. Its reference needs to be refreshed. Copy the file again in Finder.")
+            await reportFailure("The file was saved. Its reference needs to be refreshed. Copy the file again in Finder.")
             await refreshPanelIfNeeded()
         }
         return written

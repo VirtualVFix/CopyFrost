@@ -37,6 +37,26 @@ extension HistoryRow {
 
     var originalUnavailable: Bool { isProxy && fileAvailability != .available }
 
+    /// What one record is, as opposed to the plural name of its filter.
+    var displayKind: String {
+        let kind = ((referenceName ?? fileName ?? "") as NSString).pathExtension.lowercased()
+        if kind == "pdf" { return "PDF document" }
+        return switch primaryType {
+        case .text: kind == "md" ? "Markdown" : "Text snippet"
+        case .link: "Web link"
+        case .image: "Image"
+        case .video: "Video"
+        case .music: "Audio"
+        case .file: "File"
+        case .color: "Color"
+        case .code: "Source code"
+        case .data: kind.isEmpty ? "Data" : kind.uppercased()
+        case .personalInfo: "Personal info"
+        case .credential: "Protected item"
+        case .other: "Other"
+        }
+    }
+
     var shortcutDigit: Int? {
         guard isAvailable, let quickNumber, (1...9).contains(quickNumber) else { return nil }
         return quickNumber
@@ -79,6 +99,7 @@ struct ProxyBadge: View {
     var deleted = false
     /// Quick strip cards use smaller text, and only the icon where the whole badge has no room.
     var strip = false
+    var menu = false
     @Environment(\.paperNestPalette) private var palette
     @Environment(\.colorScheme) private var scheme
 
@@ -106,20 +127,19 @@ struct ProxyBadge: View {
     }
 
     private func badge(icon: Bool, text: Bool) -> some View {
-        HStack(spacing: strip ? 2 : 3) {
+        HStack(spacing: strip ? 2 : 4) {
             if icon {
-                let symbol = Image(systemName: "folder")
-                Group {
-                    if strip { symbol.resizable().scaledToFit().frame(width: 10, height: 10) } else { symbol }
-                }
-                .accessibilityHidden(true)
+                let side: CGFloat = strip ? 10 : 11
+                Image(systemName: missing ? "exclamationmark.triangle" : "folder")
+                    .resizable().scaledToFit().frame(width: side, height: side)
+                    .accessibilityHidden(true)
             }
             if text { Text(label) }
         }
-        .font(.system(size: missing ? 9 : strip ? 9.5 : 10, weight: .medium))
+        .font(.system(size: strip ? (missing ? 9 : 9.5) : menu ? 9.5 : 10, weight: .medium))
         .foregroundStyle(tint)
         .padding(.horizontal, icon ? 4 : 3)
-        .padding(.vertical, 1)
+        .padding(.vertical, strip ? 1 : 2)
         .background(fill, in: RoundedRectangle(cornerRadius: 4))
     }
 }
@@ -169,6 +189,10 @@ struct ClipActionButton: View {
     @State private var hovered = false
     @Environment(\.isEnabled) private var enabled
     @Environment(\.colorScheme) private var scheme
+    @Environment(\.paperNestPalette) private var palette
+
+    /// SF draws these heavier than the icons beside them.
+    private static let lightSymbols: Set<String> = ["return", "trash", "eye", "eye.slash"]
 
     static func pin(_ pinned: Bool, action: @escaping () -> Void) -> Self {
         Self(symbol: pinned ? "pin.fill" : "pin", title: pinned ? "Unpin" : "Pin", emphasized: pinned, action: action)
@@ -182,7 +206,7 @@ struct ClipActionButton: View {
 
     private var tint: Color {
         if emphasized { return Self.amber(scheme) }
-        if accented { return .accentColor }
+        if accented { return palette.link }
         if hovered && enabled { return symbol == "trash" ? .red : .primary }
         return .secondary
     }
@@ -202,7 +226,8 @@ struct ClipActionButton: View {
         if symbol == "pin" || symbol == "pin.fill" {
             RecordPinGlyph(filled: emphasized)
         } else {
-            Image(systemName: symbol).font(.system(size: 11, weight: .medium))
+            let light = Self.lightSymbols.contains(symbol)
+            Image(systemName: symbol).font(.system(size: light ? 9 : 11, weight: light ? .regular : .medium))
         }
     }
 
@@ -358,6 +383,10 @@ struct ClipCaption: View {
     var lines = 2
     /// Lines for a file name before it is cut in the middle, which keeps its extension.
     var nameLines: Int?
+    /// The menu draws its mask dots in the secondary ink.
+    var dimMask = false
+    /// A narrow card fills its lines with an address instead of breaking after the scheme.
+    var breaksLinks = false
 
     static func showsLink(_ row: HistoryRow, masked: Bool) -> Bool {
         !masked && !row.isProtected && row.primaryType == .link
@@ -387,7 +416,8 @@ struct ClipCaption: View {
     @ViewBuilder private var caption: some View {
         switch maskedDisplay(for: row, isMasked: masked, revealedText: revealedText, fragments: fragments) {
         case .masked(let spec):
-            MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail, fontSize: fontSize, lineLimit: lines)
+            MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail, fontSize: fontSize, lineLimit: lines,
+                         dim: dimMask)
         case .text(let preview):
             if !row.isProtected && (row.isProxy || [.file, .video, .music].contains(row.primaryType)) {
                 Text(HistoryMatch.styled(row.fileName ?? CaptureAnimationCategoryList.settingsLabel(for: row.primaryType),
@@ -399,14 +429,18 @@ struct ClipCaption: View {
                 Text(HistoryMatch.styled(preview, needle: needle, syntax: PreviewText.language(preview)))
                     .font(typography.font(at: fontSize, monospaced: true))
             } else {
-                Text(HistoryMatch.styled(preview, needle: row.isProtected ? "" : needle,
-                                         link: Self.showsLink(row, masked: masked) ? palette.link : nil))
+                let link = Self.showsLink(row, masked: masked)
+                // Zero-width spaces allow a break between any two characters. They would hide every search
+                // match, so a searched address keeps its usual breaks.
+                Text(HistoryMatch.styled(
+                    link && breaksLinks && needle.isEmpty ? preview.map(String.init).joined(separator: "\u{200B}") : preview,
+                    needle: row.isProtected ? "" : needle, link: link ? palette.link : nil))
                     .font(typography.font(at: fontSize))
             }
         case .image:
             Text(HistoryMatch.styled(imageDisplayName(for: row), needle: needle))
                 .font(typography.font(at: fontSize))
-        case .unreadable: Text("Can't read this item").foregroundStyle(.secondary)
+        case .unreadable: Text("Can’t read this item").foregroundStyle(DimInk())
         }
     }
 }

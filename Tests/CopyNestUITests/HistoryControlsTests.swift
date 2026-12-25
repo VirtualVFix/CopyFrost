@@ -127,6 +127,13 @@ final class HistoryControlsTests: XCTestCase {
         XCTAssertEqual(wide.page(forward: true), 0)
     }
 
+    func testEarlierArrowTakesRoomOnlyOnceScrolledOrStillUnderThePointer() {
+        let start = FilterViewport(offset: 0, width: 220, contentWidth: 650)
+        XCTAssertFalse(start.showsEarlierArrow(pointerOnIt: false))
+        XCTAssertTrue(start.showsEarlierArrow(pointerOnIt: true))
+        XCTAssertTrue(FilterViewport(offset: 100, width: 220, contentWidth: 650).showsEarlierArrow(pointerOnIt: false))
+    }
+
     func testMenuCommandsRespectVisibilityProtectionAndDrafts() {
         for request in [HistoryPanelRequest.focusSearch, .showViewOptions] {
             XCTAssertTrue(request.allowed(visible: true, locked: false, editing: false, masked: false))

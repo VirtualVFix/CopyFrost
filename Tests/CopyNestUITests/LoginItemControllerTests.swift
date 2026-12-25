@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if canImport(SwiftUI)
+import CopyNestCore
 import XCTest
 @testable import CopyNestUI
 
@@ -102,6 +103,26 @@ final class LoginItemControllerTests: XCTestCase {
         XCTAssertFalse(result)
         XCTAssertEqual(manager.registerCalls, 1)
         XCTAssertFalse(manager.isEnabled)
+    }
+
+    func testARefusedItemAfterFinishLeavesTheChoiceOnAndAsksForAttention() {
+        let suite = "CopyNestTests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suite)!
+        defer { defaults.removePersistentDomain(forName: suite) }
+        let offer = LoginItemOffer(defaults: defaults)
+        offer.resolve(newInstall: true, awaitingSetup: true, hasSavedSettings: false)
+        let manager = FakeLoginItemManager()
+        manager.throwOnRegister = true
+        let controller = LoginItemController(manager: manager)
+        let settings = AppSettings.fresh
+
+        XCTAssertEqual(offer.end(.finished, choice: settings.launchAtLogin), true)
+        XCTAssertFalse(controller.reconcile(enabled: true))
+
+        XCTAssertEqual(manager.registerCalls, 1)
+        XCTAssertEqual(PermissionsViewModel.launchAtLoginStatus(
+            loginItemOn: offer.shows(choice: settings.launchAtLogin, system: controller.isEnabled),
+            wantsLaunch: settings.launchAtLogin), .attention)
     }
 
     // The launch path hydrates the settings toggle from this value instead of

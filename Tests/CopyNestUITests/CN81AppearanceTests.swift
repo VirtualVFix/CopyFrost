@@ -117,6 +117,25 @@ final class CN81AppearanceTests: XCTestCase {
         var body: some View { scheme == .dark ? Color.black : Color.white }
     }
 
+    func testFieldsAreSunkInBothDarkPalettes() {
+        let sunk = Color(.sRGB, red: 0, green: 0, blue: 0, opacity: 0.24)
+        XCTAssertEqual(PaperNestPalette(.dark, system: .light).field, sunk)
+        XCTAssertEqual(PaperNestPalette(.system, system: .dark).field, sunk)
+        XCTAssertEqual(PaperNestPalette(.light, system: .dark).field, Color(.sRGB, red: 1, green: 1, blue: 1))
+    }
+
+    func testLibraryPinsHaveTheirOwnAmber() {
+        let light = Color(.sRGB, red: 220/255, green: 129/255, blue: 3/255)
+        let dark = Color(.sRGB, red: 1, green: 177/255, blue: 58/255)
+        XCTAssertEqual(PaperNestPalette(.light, system: .dark).pin, light)
+        XCTAssertEqual(PaperNestPalette(.system, system: .light).pin, light)
+        XCTAssertEqual(PaperNestPalette(.dark, system: .light).pin, dark)
+        XCTAssertEqual(PaperNestPalette(.system, system: .dark).pin, dark)
+        // Increase Contrast keeps the darker amber of the rows.
+        XCTAssertEqual(PaperNestPalette(.system, system: .light, contrast: .increased).pin,
+                       ClipActionButton.amber(.light))
+    }
+
     func testSharedRootModifierSuppliesNativeSchemeAndPaletteToDescendants() throws {
         XCTAssertEqual(try sample(SchemeProbe().paperNestAppearance(.dark), desktop: .light), [0, 0, 0])
         XCTAssertEqual(try sample(SchemeProbe().paperNestAppearance(.light), desktop: .dark), [255, 255, 255])
@@ -266,10 +285,10 @@ final class CN81AppearanceTests: XCTestCase {
         model.requestOpen()
         model.historyFull = true
         model.showSetupReminder = true
-        let notices = HistoryPanelNotices(viewModel: model)
-        XCTAssertEqual(notices.layout.stripHeight, 134)
+        let notices = HistoryPanelNotices(viewModel: model, spacing: StripLayout.sectionGap)
+        XCTAssertEqual(notices.layout.stripHeight, 136)
         let noticeHost = NSHostingController(rootView: notices.fixedSize(horizontal: false, vertical: true))
-        XCTAssertEqual(noticeHost.sizeThatFits(in: CGSize(width: 320, height: 300)).height, 126)
+        XCTAssertEqual(noticeHost.sizeThatFits(in: CGSize(width: 320, height: 300)).height, 127)
         func height(_ count: Int) -> CGFloat {
             model.rows = (0..<count).map { _ in
                 HistoryRow(id: UUID(), primaryType: .text, sourceBundleID: nil, sourceAppName: nil,
@@ -279,16 +298,26 @@ final class CN81AppearanceTests: XCTestCase {
             let host = NSHostingController(rootView: QuickStripView(viewModel: model))
             return host.sizeThatFits(in: CGSize(width: 348, height: 700)).height
         }
-        XCTAssertEqual(height(3), 174 + 134)
-        XCTAssertEqual(height(6), 295 + 134)
-        XCTAssertEqual(height(7), 322 + 134)
+        XCTAssertEqual(height(3), 174 + 136)
+        XCTAssertEqual(height(6), 295 + 136)
+        XCTAssertEqual(height(7), 322 + 136)
         model.showSetupReminder = false
-        XCTAssertEqual(height(7), 322 + 67)
+        XCTAssertEqual(height(7), 322 + 68)
         model.historyFull = false
         XCTAssertEqual(height(7), 322)
         // Too narrow for the recording notice: the header icon stands for it.
         model.isRecordingDetected = true
         XCTAssertEqual(height(7), 322)
+    }
+
+    func testRemovalDialogBlocksKeepTheStudiosHeights() {
+        func height(_ view: some View) -> CGFloat {
+            NSHostingController(rootView: view).sizeThatFits(in: CGSize(width: 408, height: 700)).height
+        }
+        XCTAssertEqual(height(Text(verbatim: "One line.").reviewNote()), 19, accuracy: 1)
+        XCTAssertEqual(height(Text(verbatim: "Two lines.\nTwo lines.").reviewNote()), 37.5, accuracy: 1)
+        let facts = (1...7).map { ReviewFact("Fact \($0)", "Value") }
+        XCTAssertEqual(height(ReviewFacts(facts: facts)), 200, accuracy: 1)
     }
 
     func testStripWindowTracksNoticeChangesWithoutWaitingForRowChanges() async throws {
@@ -310,19 +339,19 @@ final class CN81AppearanceTests: XCTestCase {
         XCTAssertEqual(panel.frame.height, 174)
         model.showSetupReminder = true
         await settle()
-        XCTAssertEqual(panel.frame.height, 241)
+        XCTAssertEqual(panel.frame.height, 242)
         model.historyFull = true
         await settle()
-        XCTAssertEqual(panel.frame.height, 308)
+        XCTAssertEqual(panel.frame.height, 310)
         model.showSetupReminder = false
         await settle()
-        XCTAssertEqual(panel.frame.height, 241)
+        XCTAssertEqual(panel.frame.height, 242)
         model.historyFull = false
         await settle()
         XCTAssertEqual(panel.frame.height, 174)
         model.isRecordingDetected = true
         await settle()
-        XCTAssertEqual(panel.frame.height, 241)
+        XCTAssertEqual(panel.frame.height, 242)
         model.isRecordingDetected = false
         await settle()
         XCTAssertEqual(panel.frame.height, 174)

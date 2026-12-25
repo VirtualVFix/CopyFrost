@@ -37,7 +37,7 @@ public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sen
     /// `SystemKeychainItemClient` meets a production coordinate under XCTest.
     init(client: KeychainItemClient, wrap: KeyWrapping,
          wrappedCoordinates: ItemCoordinates, rawCoordinates: ItemCoordinates,
-         requiresExistingKey: Bool = false) {
+         requiresExistingKey: Bool) {
         self.requiresExistingKey = requiresExistingKey
         #if DEBUG
         KeychainGuard.assertNotForbidden(client: client, coordinates: wrappedCoordinates)
@@ -52,10 +52,10 @@ public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sen
 
     /// Production-shape convenience init (no defaulted service/account/legacy, fix-20 section E).
     public convenience init(wrap: KeyWrapping = SecureEnclaveKeyWrap(), wrappedService: String,
-                            account: String, legacy: KeychainMasterKeyStore) {
+                            account: String, legacy: KeychainMasterKeyStore, requiresExistingKey: Bool) {
         self.init(client: SystemKeychainItemClient(), wrap: wrap,
                   wrappedCoordinates: ItemCoordinates(service: wrappedService, account: account),
-                  rawCoordinates: legacy.coordinates)
+                  rawCoordinates: legacy.coordinates, requiresExistingKey: requiresExistingKey)
     }
 
     public static func isAvailable() -> Bool { SecureEnclaveProbe.isAvailable() }

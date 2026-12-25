@@ -7,8 +7,8 @@ import XCTest
 @testable import CopyNestCore
 @testable import CopyNestUI
 
-/// What the support forms show and what leaves them: form texts, the report, the attached log
-/// and the Help pages that still wait for an address.
+#if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
+/// What the support forms show and what leaves them: form texts, the report and the attached log.
 @MainActor
 final class SupportReportTests: XCTestCase {
 
@@ -36,6 +36,7 @@ final class SupportReportTests: XCTestCase {
 
     // MARK: - Feature form
 
+    #if COPYFROST_FEATURE_REQUEST
     func testFeatureFormTitles() {
         let form = SupportForm.feature
 
@@ -144,6 +145,7 @@ final class SupportReportTests: XCTestCase {
         XCTAssertFalse(with.text.contains("App logs"))
         XCTAssertFalse(with.text.contains(log.text))
     }
+    #endif
 
     // MARK: - Feedback form
 
@@ -356,7 +358,7 @@ final class SupportReportTests: XCTestCase {
 
     func testLogTextIsTheActivityExport() throws {
         let entries = logEntries
-        let export = try LogsViewModel.activityExport(from: entries, level: nil, source: nil, search: "")
+        let export = try ActivityExport.data(from: entries, level: nil, source: nil, search: "")
 
         let log = try XCTUnwrap(SupportLog(entries: entries))
 
@@ -392,6 +394,12 @@ final class SupportReportTests: XCTestCase {
     func testAnEmptyLogSaysSoInsteadOfLookingUnavailable() throws {
         XCTAssertEqual(try XCTUnwrap(SupportLog(entries: [])).summary, "App logs attached · 0 events")
     }
+}
+#endif
+
+/// The Help pages and links, in builds with and without a contact form.
+@MainActor
+final class HelpPageTests: XCTestCase {
 
     // MARK: - Help pages and links
 
@@ -439,13 +447,14 @@ final class SupportReportTests: XCTestCase {
     // MARK: - Words that never ship
 
     func testNoFormOrHelpTextUsesStudioWordsOrClaimsDelivery() {
-        var texts: [String] = []
+        var texts = HelpPage.allCases.flatMap { [$0.menuTitle, $0.title, $0.detail] }
+        #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
         for form in SupportForm.allCases {
             texts += [form.menuTitle, form.title, form.heading, form.note,
                       form.reviewHeading, form.footnote, form.fileName]
             texts += form.fields.flatMap { [$0.title, $0.placeholder] }
         }
-        texts += HelpPage.allCases.flatMap { [$0.menuTitle, $0.title, $0.detail] }
+        #endif
 
         for text in texts {
             for word in ["Use sample data", "Simulate", "Preview only", "Preview complete"] {

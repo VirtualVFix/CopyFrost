@@ -48,8 +48,8 @@
   {
     "id": "ui.filters.editor",
     "title": "Test and save a custom filter",
-    "current": "A declarative rule combines 1–16 conditions using All or Any. Each condition value must be nonblank and fit 4,096 UTF-8 bytes. The trimmed name must fit 44 characters and 256 UTF-8 bytes and avoid reserved or duplicate names. A passing test may report either a match or a nonmatch. Debug code examples are sample-only.",
-    "target": "Choose a template, edit fields, test a synthetic sample and inspect the result below the input. Accept wildcard patterns in eligible fields. Require a current test after changing a draft. Keep the editor open with an actionable error for invalid rules.",
+    "current": "A declarative rule combines 1–16 conditions using All or Any. Each condition value must be nonblank and fit 4,096 UTF-8 bytes. The trimmed name must fit 44 characters and 256 UTF-8 bytes and avoid reserved or duplicate names. A passing test may report either a match or a nonmatch. New filters start with the Action items example and a free name. The editor is a 586-point sheet that Settings, What’s New, the File menu and a search result open. Debug code examples are sample-only: Save stays off and the footer says so.",
+    "target": "Choose a template, edit fields, test a synthetic sample and inspect the result below the input. Accept wildcard patterns in eligible fields. Require a current test after changing a draft. Keep the editor open with an actionable error for invalid rules. Show the numbered conditions in one card, the test sample, its result and the limits in one sheet over Settings. Show the file name of the sample only while a condition uses it.",
     "invariant": "One invalid condition invalidates the entire rule, even with Any. Only validated declarative rules enter settings. Neither the sample nor Debug code becomes a saved filter.",
     "example": "Use the app pattern Note* with a text condition. Test a matching sample and a nonmatching sample. Save with a unique name. In Debug preview, open the code example and verify that it cannot be saved as a rule.",
     "scenes": ["filter-builder", "filter-code", "filter-limit", "filter-wildcards", "guide-1", "filters", "all-filters", "slide-1"],
@@ -58,19 +58,22 @@
       ["Sources/CopyNestCore/Models/ActivityFilterRule.swift", "(1...16).contains(rule.conditions.count)"],
       ["Sources/CopyNestUI/Settings/ActivityFilterDraft.swift", "func validatedRule(excluding names:"],
       ["Sources/CopyNestUI/Settings/ActivityFilterPredicate.swift", "struct ActivityFilterPredicate"],
-      ["Sources/CopyNestUI/Settings/ActivityFilterEditor.swift", "struct ActivityFilterEditor"]
+      ["Sources/CopyNestUI/Settings/ActivityFilterEditor.swift", "struct ActivityFilterEditor"],
+      ["Sources/CopyNestUI/Components/EditorSheet.swift", "struct EditorSheet<"],
+      ["Sources/CopyNestUI/Settings/SettingsPart.swift", "static func opensEditor("]
     ],
     "tests": [
       ["Tests/CopyNestCoreTests/CN84ActivityFilterRuleTests.swift", "testMalformedOrOversizedConditionsCannotBroadenAnyGroup"],
       ["Tests/CopyNestUITests/CN84ActivityFilterEditorTests.swift", "testMatchAndNoMatchBothRequireCurrentTestAndUniqueName"],
-      ["Tests/CopyNestUITests/CN84ActivityFilterEditorTests.swift", "testCodeAcceptsOnlyFixedSampleExamplesAndNeverProducesASavableRule"]
+      ["Tests/CopyNestUITests/CN84ActivityFilterEditorTests.swift", "testCodeAcceptsOnlyFixedSampleExamplesAndNeverProducesASavableRule"],
+      ["Tests/CopyNestUITests/SettingsRouteTests.swift", "testCreationRoutesOpenTheEditorOnceAndNeverWhileSettingsAreHidden"]
     ]
   },
   {
     "id": "ui.transforms.actions",
     "title": "Available actions and pinned transforms",
     "current": "The catalog identifies built-ins by stable IDs and supplies Basic and specialized actions. The review container orders unique eligible pins ahead of unpinned choices. Disabled built-ins, disabled recipes and ambiguous recipe IDs are excluded from the available configuration.",
-    "target": "Expose compatible actions for the selected item. Keep the full eligible list accessible when an action is unpinned. Let users switch sets or pin a shortcut independently of previewing or performing it. Show Original above Result in examples.",
+    "target": "Expose compatible actions for the selected item. Keep the full eligible list accessible when an action is unpinned. Let users switch sets or pin a shortcut independently of previewing or performing it. Show Original above Result in examples. JSON actions carry the code mark of the other code actions wherever transforms are listed.",
     "invariant": "Pinning never executes a transform or grants access to hidden data. Typed media actions require separate eligibility checks and cannot be treated as plain-text transforms.",
     "example": "Choose the Data transform set and open a JSON record. Compare the pinned actions with All transforms. Remove a pin and verify the underlying action remains available. Reopen an incompatible item and verify eligibility is recalculated.",
     "scenes": ["tools-basic", "tools-code", "tools-ai", "tools-docs", "tools-writing", "tools-data", "tools-design", "tools-video", "tools-audio", "tools-media", "transforms", "all-transforms", "match-transform", "preferences-transforms-builtins", "preferences-transforms-recipes", "feature-settings-transforms", "guide-2", "slide-2"],
@@ -84,7 +87,8 @@
     "tests": [
       ["Tests/CopyNestUITests/CN83TransformTests.swift", "testPinsOrderOnlyUniqueEligibleChoicesAndPreserveUnpinnedOrder"],
       ["Tests/CopyNestCoreTests/CN83ActivityConfigTests.swift", "testTextCatalogResolvesByStableIDAndExcludesMediaOnlyActions"],
-      ["Tests/CopyNestUITests/TransformControlTests.swift", "testEverySettingsExampleProducesAResult"]
+      ["Tests/CopyNestUITests/TransformControlTests.swift", "testEverySettingsExampleProducesAResult"],
+      ["docs/ui/studio/settings-layout-test.cjs", "mark('pretty'),mark('minify')"]
     ]
   },
   {
@@ -113,8 +117,8 @@
   {
     "id": "ui.transforms.review",
     "title": "Review, deliver or replace a stored item",
-    "current": "The app binds transform work to the selected record and revision. The preview tracks the source, result, choice and options. A changed selection or newer revision invalidates pending work. A separate confirmation protects replacement of an eligible stored item.",
-    "target": "Stack Original above Result. Leave room for formatting controls and the replacement warning. Distinguish using the output from changing History. Cancel closes review without publication. Do not offer replacement for a source file.",
+    "current": "The app binds transform work to the selected record and revision. The preview tracks the source, result, choice and options. A changed selection or newer revision invalidates pending work. The title bar shows the transform's symbol and name. Gray captions name both texts, such as Original · Text and Result · Plain text. Other transforms… is a link that opens a menu with the other built-in transforms and enabled recipes. Replacement of an eligible stored item is confirmed in the same window with Back and a red Replace stored item. The window has three sizes: 550 by 460 points for text, 550 by 382 for color and 680 by 541 for terminal layout. Color settings… and Terminal settings… sit left of the format and width menus. Following one ends the review without pasting or saving and opens Settings at Terminal & color. A failure names the problem in a card and the window shrinks to its content.",
+    "target": "Match the app's window. Stack Original above Result and keep the note just above the buttons. Show Other transforms… as a link on the left of the button row for every transform, also after a failure. The buttons are Cancel, Replace item… and Paste result, or Copy result when CopyFrost only copies. Put Color settings… and Terminal settings… as links beside the format and width popups. They open the saved defaults. Terminal layout says Replace stored item… and keeps the button disabled when nothing changed. A failure names the reason, says that nothing was pasted or saved, and leaves only the link and Cancel. Ask before a replacement in the same window: keep both texts visible, hide the format controls, show the orange warning, and let Return and Esc go back. Distinguish using the output from changing History. Cancel closes review without publication. Do not offer replacement for a source file.",
     "invariant": "Never reuse confirmation for changed result bytes or options, even after reselecting a record. Empty or unchanged output cannot replace the original. Check the selection and current authorization before the final write.",
     "example": "Review a conversion, start replacement, change the selection and return to the original row. Require fresh review. Repeat with an unchanged row and cancel at confirmation, then verify the source is unchanged.",
     "scenes": ["match-transform", "match-replace-item", "match-terminal-replace", "match-terminal", "match-pretty", "match-quotes", "match-color-format", "feature-invalid", "match-document", "record-more"],
@@ -129,20 +133,26 @@
       ["Tests/CopyNestUITests/TransformReviewTests.swift", "testReplacementReviewBindsExactBytesChoiceAndOptions"],
       ["Tests/CopyNestUITests/TransformReviewTests.swift", "testUnchangedAndEmptyResultsCannotBeConfirmed"],
       ["Tests/CopyNestUITests/CN91TransformSelectionTests.swift", "testReplacementCannotReuseApprovalAfterSelectionChangesAndReturns"],
-      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testStackedReviewBudgetReservesBothFieldsWithOptionsOrConfirmation"]
+      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testStackedReviewBudgetReservesBothFieldsWithOptionsOrConfirmation"],
+      ["docs/ui/studio/transforms-test.cjs", "Every transform window links to the other transforms"],
+      ["Tests/CopyNestUITests/PolishTransformsTests.swift", "testAFailedReviewIsAsTallAsItsContent"],
+      ["Tests/CopyNestUITests/FilesPreviewTests.swift", "testEveryFailureNamesTheProblemAndNeverQuotesTheText"],
+      ["UITests/HistoryPanelSmokeTests.swift", "testTransformReviewsLinkToTheirSettings"]
     ]
   },
   {
     "id": "ui.transforms.recipes",
     "title": "Edit and test a transform recipe",
-    "current": "The editor supports Steps. Debug builds also allow editing and testing Code. A test has a run identifier. Changing the mode, source or sample invalidates the result. Saving requires a successful test and a unique one-line name of 1–120 UTF-8 bytes.",
-    "target": "Keep editable source and sample visible with the test result below. Show line-specific failures inline. Keep Save unavailable until the current draft passes. Offer to pin a newly saved enabled recipe. Keep the existing recipe intact when editing is cancelled.",
-    "invariant": "Ignore late results from an earlier test. Restoring the previous sample text does not restore its pass. Imported legacy scripts must never run. A studio example cannot establish that the signed helper ran.",
+    "current": "The editor supports Steps. Each step is a row, and its line of the recipe stays as written until someone edits that row. A recipe that rows cannot show in full (comments, line breaks or tabs in a value, unknown steps) opens as text with a note. Edit as text and Show as steps switch between both. Debug builds also allow editing and testing Code. A test has a run identifier. Changing the mode, source or sample invalidates the result. Saving requires a successful test and a unique one-line name of 1–120 UTF-8 bytes.",
+    "target": "Keep editable source and sample visible with the test result below. Show failures in the result with the number of the step, or of the line for text and code. Keep Save unavailable until the current draft passes. Offer to pin a newly saved enabled recipe. Keep the existing recipe intact when editing is cancelled.",
+    "invariant": "Ignore late results from an earlier test. Restoring the previous sample text does not restore its pass. Opening, testing or cancelling never rewrites a saved recipe. Imported legacy scripts must never run. A studio example cannot establish that the signed helper ran.",
     "example": "Run a valid Steps example. Change the sample, then restore it. Verify Save still requires another test. In Debug preview, use a denied operation or excessive loop count and verify the draft remains editable.",
     "scenes": ["transform-builder", "transform-code", "feature-new-transform", "feature-program", "feature-program-denied", "feature-program-budget", "feature-recipe-limits", "feature-recipe-error", "feature-recipe-limit", "feature-service-error", "feature-color-recipe", "preferences-transforms-recipes", "guide-2"],
     "related": ["app.transforms.worker", "app.transforms.rules", "ui.transforms.actions"],
     "source": [
       ["Sources/CopyNestUI/Transforms/TransformEditor.swift", "struct TransformEditor: View"],
+      ["Sources/CopyNestUI/Transforms/TransformSteps.swift", "static func rows(from source:"],
+      ["Sources/CopyNestUI/Components/EditorSheet.swift", "struct EditorSheet<"],
       ["Sources/CopyNestUI/Transforms/TransformEditorSession.swift", "static func allows(_ mode: RecipeMode)"],
       ["Sources/CopyNestUI/Transforms/TransformEditorSession.swift", "mutating func finishTest("],
       ["Sources/CopyNestUI/Transforms/TransformSourceHighlight.swift", "static func apply(to editor:"],
@@ -151,6 +161,8 @@
     "tests": [
       ["Tests/CopyNestCoreTests/TransformRecipeTests.swift", "testEditingInvalidatesPassEvenIfSampleIsRestored"],
       ["Tests/CopyNestUITests/CN83TransformTests.swift", "testChangingExamplesDropsLateDiagnosticsAndKeepsTheDraftEditable"],
+      ["Tests/CopyNestUITests/TransformStepTests.swift", "testRowsShowEverySavedStepAndKeepItsTextUntilOneIsEdited"],
+      ["Tests/CopyNestUITests/TransformStepTests.swift", "testRecipesThatRowsCannotShowStayAsText"],
       ["Tests/CopyNestUITests/CN83TransformTests.swift", "testReopeningSavedCodeOnlyOffersEditableSourceAndSampleInDebug"],
       ["Tests/CopyNestUITests/CN83TransformTests.swift", "testOnlyNewEnabledRecipesOfferToPinOnSuccessfulSave"],
       ["Tests/CopyNestCoreTests/TransformEngineSandboxTests.swift", "testLegacyProgramsNeverExecuteEvenInDebug"]
@@ -233,7 +245,7 @@
     "current": "The color parser validates channels and converts supported HEX, RGB, HSL, HSV and CMYK input. The output format belongs to transform options. Changing it invalidates a reviewed replacement.",
     "target": "Keep the color swatch, source and selected output together. Stack Original above Result. Label approximate CMYK where applicable. Keep invalid input editable with no usable output. The recipe and built-in format picker should agree on supported formats.",
     "invariant": "Do not silently clamp invalid channels or discard alpha. Do not apply a confirmation obtained for another format.",
-    "example": "Convert a translucent HEX sample to RGB, then switch to HSL while reviewing a replacement. Verify the alpha is retained and a fresh confirmation is required. Try an out-of-range channel.",
+    "example": "Convert a translucent HEX sample to RGB, open the replacement question, go back and switch to HSL. Verify the alpha is retained and the question must be opened again. Try an out-of-range channel.",
     "scenes": ["record-color", "match-color", "match-color-format", "feature-color-recipe", "preferences-transforms-format", "tools-design"],
     "related": ["app.transforms.builtins", "ui.transforms.review", "ui.transforms.recipes"],
     "source": [

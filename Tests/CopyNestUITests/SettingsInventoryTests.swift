@@ -18,11 +18,13 @@ final class SettingsInventoryTests: XCTestCase {
         func authenticate(reason: String) async -> Bool { false }
     }
 
+    #if COPYFROST_LOGS
     private struct EmptyLog: LogReading {
         func recent(limit: Int, source: LogSource?, minLevel: LogLevel?) async -> [LogEntry] { [] }
         func clear() async {}
         func export() async -> Data { Data("[]".utf8) }
     }
+    #endif
 
     private struct Pane {
         let id: String
@@ -81,13 +83,16 @@ final class SettingsInventoryTests: XCTestCase {
         ))
         defer { cleanup.disappear() }
         let permissions = PermissionsViewModel(accessibilityGranted: { false }, clipboardAccess: { .unknown })
-        let logs = section == .logs ? LogsViewModel(store: EmptyLog()) : nil
-        let detail = SettingsView(
+        var view = SettingsView(
             settings: .constant(settings), makePermissionsViewModel: { permissions },
             onReset: {}, onRestoreSize: {}, onOpenHistory: {}, onPreviewTransforms: {},
             onPreviewFilter: { _ in }, onOpenQuickStrip: {}, recordingAccessGranted: { false },
             onRequestRecordingAccess: {}, onSetup: {}, onUpdates: {}, cleanup: cleanup
-        ).detail(for: section, logs: logs)
+        )
+        #if COPYFROST_LOGS
+        view = view.logs { LogsViewModel(store: EmptyLog()) }
+        #endif
+        let detail = view.detail(for: section)
         let found = OSAllocatedUnfairLock(initialState: [SettingsDeclaration]())
         let host = NSHostingView(rootView: detail
             .environment(\.settingsPart, part)

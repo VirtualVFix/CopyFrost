@@ -13,7 +13,7 @@ module.exports=({show,get,click,d,f,assert})=>{
   const rows=stage.querySelectorAll('.record,.menu-record');
   assert.ok(rows.length>0);
   assert.ok([...rows].every(row=>row.dataset.kind==='hidden'));
-  assert.doesNotMatch(stage.textContent,/•+456/);
+  assert.doesNotMatch(stage.textContent,/•+\u200b?456/);
   assert.equal(get('#stage [data-do=edit-example]'),null)
  };
  show('match-masked');

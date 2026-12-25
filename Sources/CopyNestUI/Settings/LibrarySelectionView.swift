@@ -9,7 +9,6 @@ import SwiftUI
 
 struct LibrarySelectionView: View {
     @Environment(\.paperNestPalette) private var palette
-    @Environment(\.colorScheme) private var scheme
     let mode: ActivitySelectionPane.Mode
     @Binding var snapshot: SetupSnapshot
     let selection: SetupActivitySelection
@@ -35,6 +34,8 @@ struct LibrarySelectionView: View {
     private var prefix: String { "activity." + library.rawValue }
     private var heading: String { mode == .activities ? "Activity sets" : library.title }
 
+    private static let cardHeight: CGFloat = 365
+
     struct Layout {
         let width: CGFloat
         var compact: Bool { width <= 820 }
@@ -46,7 +47,7 @@ struct LibrarySelectionView: View {
             // The detail pane reaches the window's trailing edge. The sidebar changes width at 820.
             let layout = Layout(width: geometry.frame(in: .global).maxX)
             SettingsPage {
-                VStack(alignment: .leading, spacing: 11) {
+                VStack(alignment: .leading, spacing: mode == .activities ? 14 : 11) {
                     if mode == .activities {
                         overview(layout: layout)
                     } else {
@@ -81,15 +82,15 @@ struct LibrarySelectionView: View {
                 } label: {
                     HStack(spacing: 10) {
                         Image(systemName: list == .filters ? "slider.horizontal.3" : "wand.and.stars")
-                            .font(.system(size: 16)).foregroundStyle(Color.accentColor)
+                            .font(.system(size: 17)).foregroundStyle(palette.link)
                         VStack(alignment: .leading, spacing: 1) {
                             Text(list == .filters ? "Filters" : "Transforms").settingsNote()
-                            Text(selection.activeName(list, in: snapshot)).fontWeight(.semibold)
+                            Text(selection.activeName(list, in: snapshot)).font(.system(size: 13, weight: .semibold))
                         }
                         Spacer(minLength: 0)
                         Image(systemName: "chevron.right").foregroundStyle(.secondary)
                     }
-                    .padding(.horizontal, 12).padding(.vertical, 9).libraryCard()
+                    .padding(.horizontal, 13).padding(.vertical, 10.5).libraryCard()
                     .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
@@ -101,10 +102,10 @@ struct LibrarySelectionView: View {
             detail.libraryCard()
         } else {
             HStack(alignment: .top, spacing: 12) {
-                setList(columns: layout.activityColumns).frame(width: 166)
-                ScrollView { detail }.id(preview.id).libraryCard()
+                setList(columns: layout.activityColumns).frame(width: 186)
+                ScrollView { detail.frame(minHeight: Self.cardHeight, alignment: .top) }.id(preview.id).libraryCard()
             }
-            .frame(height: 365)
+            .frame(height: Self.cardHeight)
         }
         Text("Only shortcuts change. Your records, app exclusions, capture choices and transform rules stay in place.")
             .settingsNote()
@@ -117,16 +118,16 @@ struct LibrarySelectionView: View {
                     let state = card(activity.id, previewID: selectedID)
                     Button { selectedID = activity.id } label: {
                         HStack(spacing: 8) {
-                            tile(activity, size: 21)
+                            tile(activity, size: 22)
                             Text(activity.choice.name).fontWeight(.medium)
                                 .foregroundStyle(state.selected ? palette.link : Color.primary)
                             Spacer(minLength: 0)
                             if state.appliedToBoth {
-                                Image(systemName: "checkmark").foregroundStyle(Color.accentColor)
+                                Image(systemName: "checkmark").fontWeight(.bold).foregroundStyle(palette.link)
                             }
                         }
                         .padding(.horizontal, 8).frame(minHeight: 35)
-                        .background(state.selected ? Color.accentColor.opacity(0.14) : Color.clear,
+                        .background(state.selected ? palette.selection : Color.clear,
                                     in: RoundedRectangle(cornerRadius: 7))
                         .contentShape(Rectangle())
                     }
@@ -174,7 +175,7 @@ struct LibrarySelectionView: View {
         let activity = preview
         return VStack(alignment: .leading, spacing: 12) {
             HStack {
-                tile(activity, size: 30)
+                tile(activity, size: 28)
                 Text(activity.choice.name).font(.system(size: 16, weight: .semibold))
                     .accessibilityIdentifier("activity.preview")
                 Spacer()
@@ -183,6 +184,7 @@ struct LibrarySelectionView: View {
             Text(activity.choice.description).foregroundStyle(.secondary)
             recommendations(.filters, activity)
             recommendations(.transforms, activity)
+            Spacer(minLength: 0)
             Divider()
             HStack {
                 Button("Preview in History") { previewing = true }
@@ -218,9 +220,9 @@ struct LibrarySelectionView: View {
                 .accessibilityIdentifier("activity.apply.\(list.rawValue)")
             }
             if names.isEmpty { Text("No pinned shortcuts").settingsNote() }
-            FilterFlowLayout {
+            FilterFlowLayout(spacing: 5) {
                 ForEach(names, id: \.self) { name in
-                    Text(name).font(.system(size: 11.5))
+                    Text(name).font(.system(size: 11.5, weight: .medium))
                         .padding(.horizontal, 6).padding(.vertical, 3)
                         .background(.primary.opacity(0.06), in: RoundedRectangle(cornerRadius: 5))
                 }
@@ -258,23 +260,22 @@ struct LibrarySelectionView: View {
             }
         }
         HStack(spacing: 12) {
-            Menu {
+            MenuField(title: filters ? "Active filter set" : "Active transform set",
+                      value: selection.activeName(library, in: snapshot)) {
                 setButton(catalog.basic)
                 Button("Custom") { send(.restore(library)) }
                     .accessibilityHint(snapshot[library].custom == nil
                         ? "Start with the current pins." : "Your last ordered selection.")
                     .accessibilityIdentifier("\(prefix).restore")
                 ForEach(catalog.activities) { setButton($0) }
-            } label: { Text(selection.activeName(library, in: snapshot)) }
-            .frame(maxWidth: 153)
-            .accessibilityLabel(filters ? "Active filter set" : "Active transform set")
-            .accessibilityValue(selection.activeName(library, in: snapshot))
+            }
+            .frame(width: 153)
             .accessibilityIdentifier("\(prefix).set")
             Button("Activity sets") { SettingsView.reveal("activities.sets") }.buttonStyle(.link)
             Spacer(minLength: 0)
             if let onPreview {
                 Button("Preview in History", action: onPreview)
-                    .buttonStyle(ReviewButtonStyle(compact: true)).fixedSize()
+                    .buttonStyle(ReviewButtonStyle(.settingsSmall)).fixedSize()
                     .accessibilityIdentifier("\(prefix).preview")
             }
         }
@@ -282,7 +283,7 @@ struct LibrarySelectionView: View {
             SettingsSwitch("Allow multiple matches", note: multipleMatches
                 ? "Show a copy in every matching filter and once in All."
                 : "Show the best match and All. Filter order breaks ties.", isOn: $multipleMatches)
-                .padding(.horizontal, 11).padding(.vertical, 8).modifier(SettingsSurface())
+                .padding(.horizontal, 12).padding(.vertical, 12).modifier(SettingsSurface())
                 .accessibilityIdentifier("filters.multiple")
         }
         lists(compact: compact)
@@ -334,11 +335,10 @@ struct LibrarySelectionView: View {
                 HStack(spacing: 6) {
                     SettingsSearchField(prompt: filters ? "Search filters…" : "Search transforms…", text: $query)
                         .accessibilityIdentifier("\(prefix).search")
-                    Picker("Category", selection: $selectedCategory) {
-                        ForEach(["All"] + categories, id: \.self) { name in Text(name).tag(name) }
-                    }
-                    .labelsHidden().frame(width: 107)
-                    .accessibilityIdentifier("\(prefix).category")
+                    MenuField("Category", selection: $selectedCategory,
+                              choices: (["All"] + categories).map { ($0, $0) }, fontSize: 11.5, fill: \.plate)
+                        .frame(width: 107)
+                        .accessibilityIdentifier("\(prefix).category")
                 }
             }
             .padding(.horizontal, 11).frame(minHeight: 75)
@@ -471,7 +471,7 @@ struct LibrarySelectionView: View {
                 send(active ? .unpin(item.id, in: library) : .pin(item.id, in: library))
             }
         }
-        .padding(.horizontal, 9).padding(.vertical, 7)
+        .padding(.horizontal, 9).padding(.vertical, 8.5)
     }
 
     private var pinned: some View {
@@ -516,21 +516,15 @@ struct LibrarySelectionView: View {
         return Button(reset.label) { pendingReset = reset }
             .disabled(!reset.isEnabled)
             .accessibilityIdentifier("\(prefix).basic")
-            .alert(pendingReset?.title ?? reset.title, isPresented: Binding(
-                get: { pendingReset != nil }, set: { if !$0 { pendingReset = nil } }
-            ), presenting: pendingReset) { request in
-                Button("Cancel", role: .cancel) {}
-                Button("Restore") { confirmReset(request) }
-            } message: { request in
-                Text(verbatim: request.message)
-            }
+            .question($pendingReset, ask: { .question($0.title, $0.message, choices: ["Restore"]) },
+                      onConfirm: confirmReset)
     }
 
     private func tool(_ symbol: String, _ label: String, _ id: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             if symbol == "pin" || symbol == "pin.fill" {
                 RecordPinGlyph(filled: symbol == "pin.fill")
-                    .foregroundStyle(symbol == "pin.fill" ? ClipActionButton.amber(scheme) : .secondary)
+                    .foregroundStyle(symbol == "pin.fill" ? palette.pin : .secondary)
             } else {
                 Image(systemName: symbol).foregroundStyle(.secondary)
             }

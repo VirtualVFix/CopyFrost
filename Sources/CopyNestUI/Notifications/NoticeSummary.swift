@@ -32,23 +32,17 @@ struct RecordingWarning: View {
     }
 
     private var status: some View {
-        HStack(spacing: 9) {
-            HStack(alignment: .top, spacing: 9) {
-                NoticeIcon(tone: .caution)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Screen recording detected")
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(compact ? NoticeTone.warning(scheme) : Color.primary)
-                        .accessibilityIdentifier("recording.warning")
-                    detail
-                }
+        NoticeCard(tone: .caution, compact: compact, quiet: compact, topIcon: !compact) {
+            NoticeText(quiet: compact) {
+                Text("Screen recording detected")
+                    .foregroundStyle(compact ? NoticeTone.warning(scheme) : Color.primary)
+                    .accessibilityIdentifier("recording.warning")
+            } detail: {
+                detail
             }
-            Spacer(minLength: 0)
+        } actions: {
             if let onSettings { settings(onSettings) }
         }
-        .padding(9)
-        .frame(minHeight: compact ? nil : HistoryNoticeLayout.height)
-        .modifier(NoticeCallout(tone: .caution))
     }
 
     /// The menu has room for an icon only. The panel names where the link leads.
@@ -71,39 +65,27 @@ struct RecordingWarning: View {
     }
 
     private var maskedBanner: some View {
-        HStack(spacing: 9) {
-            HStack(alignment: .top, spacing: 9) {
-                NoticeIcon(tone: .info, symbol: "eye.slash")
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Records masked")
-                        .font(.system(size: 12, weight: .semibold))
-                        .accessibilityIdentifier("recording.masked")
-                    Text("Reveal one record to inspect it. Export stays off until masking is off.")
-                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        NoticeCard(tone: .info, symbol: "eye.slash", topIcon: true) {
+            NoticeText {
+                Text("Records masked").accessibilityIdentifier("recording.masked")
+            } detail: {
+                Text("Reveal one record to inspect it. Export stays off until masking is off.")
             }
-            Spacer(minLength: 0)
+        } actions: {
             if let onMaskingOff {
                 Button("Masking off", action: onMaskingOff)
-                    .buttonStyle(ReviewButtonStyle(compact: true))
+                    .buttonStyle(ReviewButtonStyle.notice())
                     .fixedSize()
                     .accessibilityIdentifier("recording.maskingOff")
             }
         }
-        .padding(9)
-        .frame(minHeight: HistoryNoticeLayout.height)
-        .modifier(NoticeCallout(tone: .info))
     }
 
     @ViewBuilder private var detail: some View {
         if compact && masked {
-            Text("Reveal one item at a time.")
-                .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                .accessibilityIdentifier("recording.masked")
+            Text("Reveal one item at a time.").accessibilityIdentifier("recording.masked")
         } else {
             Text("Check your recorder’s preview.")
-                .font(.system(size: 11.5)).foregroundStyle(.secondary)
         }
     }
 }
@@ -165,36 +147,31 @@ struct NoticeSummary: View {
     var body: some View {
         if let leading = issues.first(where: { $0.notice.severity == .permission }) ?? issues.first {
             let item = concealed ? leading.notice.concealedPresentation : leading.notice
-            HStack(spacing: 9) {
+            HStack(spacing: boxed ? 8 : 9) {
                 Image(systemName: item.bannerIconName)
                     .foregroundStyle(item.severity == .permission ? palette.danger : item.accent)
                     .frame(width: 24, height: 24)
                     .background(palette.subtle, in: RoundedRectangle(cornerRadius: 7))
                     .accessibilityHidden(true)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(verbatim: item.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(2)
-                        .accessibilityIdentifier("notices.title")
-                    Text(verbatim: Self.summary(issues)).font(.system(size: 11)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .accessibilityIdentifier("notices.summary")
-                }
-                Spacer(minLength: 0)
-                Button {
-                    onOpen?(leading.notice)
-                    reviewing = true
-                } label: {
-                    HStack(spacing: 4) {
-                        Text(issues.count == 1 ? "Review" : "Review all")
-                        Image(systemName: "chevron.right").font(.system(size: 10))
+                if boxed {
+                    // The link shares the title's line, so the summary gets the full width.
+                    VStack(alignment: .leading, spacing: 0) {
+                        HStack(spacing: 4) {
+                            title(item).frame(maxWidth: .infinity, alignment: .leading)
+                            review(leading.notice)
+                        }
+                        summaryLine
                     }
-                    .font(.system(size: 12, weight: .medium))
-                    .foregroundStyle(palette.link)
-                    .frame(minHeight: 25).contentShape(Rectangle())
+                } else {
+                    VStack(alignment: .leading, spacing: 3) {
+                        title(item)
+                        summaryLine
+                    }
+                    Spacer(minLength: 0)
+                    review(leading.notice)
                 }
-                .buttonStyle(.plain)
-                .accessibilityIdentifier("notices.review")
             }
-            .padding(.horizontal, boxed ? 8 : 12).padding(.vertical, 8)
+            .padding(.horizontal, boxed ? 9 : 12).padding(.vertical, boxed ? 6 : 8)
             .background {
                 if boxed {
                     let shape = RoundedRectangle(cornerRadius: 11)
@@ -224,7 +201,7 @@ struct NoticeSummary: View {
                                         onAction(action, entry.notice)
                                     }
                                     .id(entry.id)
-                                    Divider()
+                                    HistoryRule()
                                 }
                             }
                         }
@@ -236,6 +213,36 @@ struct NoticeSummary: View {
                 .background(ProtectedWindowAttachment())
             }
         }
+    }
+
+    private func title(_ item: UserNotice) -> some View {
+        Text(verbatim: item.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(2)
+            .accessibilityIdentifier("notices.title")
+    }
+
+    private var summaryLine: some View {
+        Text(verbatim: Self.summary(issues)).font(.system(size: boxed ? 10.5 : 11)).foregroundStyle(palette.dim)
+            .fixedSize(horizontal: false, vertical: true)
+            .frame(minHeight: boxed ? 14 : nil)
+            .accessibilityIdentifier("notices.summary")
+    }
+
+    private func review(_ leading: UserNotice) -> some View {
+        Button {
+            onOpen?(leading)
+            reviewing = true
+        } label: {
+            HStack(spacing: 4) {
+                Text(issues.count == 1 ? "Review" : "Review all")
+                Image(systemName: "chevron.right").font(.system(size: 10))
+            }
+            .font(.system(size: boxed ? 11.5 : 12, weight: .medium))
+            .foregroundStyle(palette.link)
+            .padding(.horizontal, boxed ? 6 : 0)
+            .frame(minHeight: 25).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityIdentifier("notices.review")
     }
 }
 

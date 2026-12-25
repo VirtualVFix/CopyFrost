@@ -50,13 +50,14 @@ function cleanupReceipt(){
 function protectedReview(snap){
  return `<section class="sheet cleanup-review" role="alertdialog" aria-modal="true" aria-labelledby="protected-title">
  <header><h2 id="protected-title">Delete protected records?</h2></header>
- <div class="sheet-body">Your selection includes ${snap.protectedCount} protected ${snap.protectedCount===1?'record':'records'}. Deleting the selection cannot be undone. Original files and the current clipboard stay unchanged.</div>
+ <div class="sheet-body"><p>Your selection includes ${snap.protectedCount} protected ${snap.protectedCount===1?'record':'records'}. Deleting the selection cannot be undone. Original files and the current clipboard stay unchanged.</p></div>
  <footer class="sheet-foot">${btn('Cancel','cancel-modal')}${grow}${btn('Delete '+cleanCount(snap.n),'clean-confirm','','btn destructive')}</footer></section>`
 }
 let studioBuild={profile:'debug',flags:{}};
 function featuresForScene(id){
  if(/^(telemetry(?:-off)?|feature-(settings-telemetry|telemetry-.+))$/.test(id))return ['telemetry'];
- if(id==='help-feedback'||id==='help-bug')return [id.slice(5)];
+ if(/^(logs|feature-settings-logs|context-logs-older)$/.test(id))return ['logs'];
+ if(['help-feedback','help-bug','help-feature'].includes(id))return [id.slice(5)];
  if(id==='filter-builder')return ['filters'];
  if(/^filter-(code|limit)$/.test(id))return ['filters','code'];
  if(/^(transform-code|feature-(program|program-denied|program-budget|editor-code))$/.test(id))return ['transforms','code'];
@@ -68,15 +69,13 @@ function studioEnabled(key,build=studioBuild){
  if(!entry)return false;
  return build.profile==='debug'?build.flags?.[key]!==false:entry.release&&build.flags?.[key]===true
 }
-// Suggest a Feature has no build condition. Release hides it until its address exists.
-const needsAddress=id=>id==='help-feature';
 function sceneAvailable(id,build=studioBuild){
- return !(needsAddress(id)&&build.profile==='release')&&featuresForScene(id).every(key=>studioEnabled(key,build))
+ return featuresForScene(id).every(key=>studioEnabled(key,build))
 }
 function debugScene(id){return featuresForScene(id).length>0}
 const catalog=[];
 function addScene(id,title,group,note=''){
- if(id&&!catalog.some(x=>x.id===id))catalog.push({id,title,group,note,requires:featuresForScene(id),needsAddress:needsAddress(id)})
+ if(id&&!catalog.some(x=>x.id===id))catalog.push({id,title,group,note,requires:featuresForScene(id)})
 }
 for(const [id,title,note] of [
  ['match-history','History','Select a record to read its preview. Try Space to peek, drag the divider or open More.'],

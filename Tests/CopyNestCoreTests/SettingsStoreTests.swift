@@ -33,6 +33,36 @@ final class SettingsStoreTests: XCTestCase {
         }
     }
 
+    func testADamagedLimitKeepsWhatHistoryHoldsAndIsSaved() {
+        let (store, defaults, key) = makeStore()
+        for blob in ["not json", #"{"maxItems":"lots"}"#, #"{"maxItems":999999}"#] {
+            for (unpinned, expected) in [(400, 400), (3, 25), (9_000, 5_000)] {
+                defaults.set(Data(blob.utf8), forKey: key)
+                let load = store.loadReporting()
+                XCTAssertEqual(load.settings.maxItems, 25, "positive control: \(blob) falls back")
+                XCTAssertEqual(store.restoringLimit(load.settings, after: load.report, unpinned: unpinned).maxItems, expected)
+                let next = store.loadReporting()
+                XCTAssertEqual(next.settings.maxItems, expected, "the next launch keeps it")
+                XCTAssertTrue(next.report.isEmpty)
+            }
+        }
+    }
+
+    func testAReadableOrMissingLimitIsLeftAlone() {
+        let (store, defaults, key) = makeStore()
+        func count() -> Int { XCTFail("History is not counted without a damaged limit"); return 400 }
+        let first = store.loadReporting()
+        XCTAssertEqual(store.restoringLimit(.fresh, after: first.report, unpinned: count()), .fresh)
+        XCTAssertFalse(store.hasSavedSettings)
+
+        let saved = Data(#"{"maxItems":10,"rowDensity":"broken"}"#.utf8)
+        defaults.set(saved, forKey: key)
+        let load = store.loadReporting()
+        XCTAssertEqual(load.report.fields, ["rowDensity"])
+        XCTAssertEqual(store.restoringLimit(load.settings, after: load.report, unpinned: count()).maxItems, 10)
+        XCTAssertEqual(defaults.data(forKey: key), saved)
+    }
+
     func testSaveThenLoadRoundTrips() {
         let (store, _, _) = makeStore()
         var settings = AppSettings.default

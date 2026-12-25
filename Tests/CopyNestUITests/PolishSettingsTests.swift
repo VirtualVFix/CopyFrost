@@ -126,8 +126,11 @@ final class PolishSettingsTests: XCTestCase {
     func testDeepLinkMovesExistingSidebarFocusWithoutTakingDetailFocus() {
         XCTAssertEqual(SettingsSection.security.sidebarFocus(previous: .general), .security)
         XCTAssertEqual(SettingsSection.keyboard.sidebarFocus(previous: .security), .keyboard)
+        #if COPYFROST_LOGS
         XCTAssertEqual(SettingsSection.logs.sidebarFocus(previous: .keyboard), .logs)
         XCTAssertNil(SettingsSection.logs.sidebarFocus(previous: nil))
+        #endif
+        XCTAssertNil(SettingsSection.keyboard.sidebarFocus(previous: nil))
         XCTAssertEqual(SettingsSection.sync.sidebarFocus(previous: .view), .general)
         var order: [SettingsSection] = [
             .general, .view, .activities, .filters, .transforms, .capture, .cleanup, .security, .keyboard, .permissions
@@ -135,13 +138,15 @@ final class PolishSettingsTests: XCTestCase {
         #if DEBUG && COPYFROST_TELEMETRY
         order.append(.telemetry)
         #endif
+        #if COPYFROST_LOGS
         order.append(.logs)
+        #endif
         XCTAssertNil(SettingsSection.general.adjacent(offset: -1))
         for (previous, next) in zip(order, order.dropFirst()) {
             XCTAssertEqual(previous.adjacent(offset: 1), next)
             XCTAssertEqual(next.adjacent(offset: -1), previous)
         }
-        XCTAssertNil(SettingsSection.logs.adjacent(offset: 1))
+        XCTAssertNil(order.last?.adjacent(offset: 1))
     }
 
     @MainActor

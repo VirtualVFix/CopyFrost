@@ -193,9 +193,11 @@ struct SettingsSearch {
         items.append(.init(.telemetry, "usage", "Usage on this Mac", "Usage on this Mac", "debug totals collect review report",
                            synonyms: ["Collect usage statistics", "Help improve CopyFrost"]))
         #endif
+        #if COPYFROST_LOGS
         items.append(.init(.logs, "filters", "Search and filter logs", "Logs", "activity events notices source level timeline"))
         items.append(.init(.logs, "export", "Export logs", "Logs", "activity json"))
-        items.append(.init(.logs, "clear", "Clear all log entries", "Logs", "activity delete"))
+        items.append(.init(.logs, "clear", "Clear the activity log", "Logs", "activity delete"))
+        #endif
         return items
     }()
 
@@ -307,9 +309,15 @@ struct SettingsSearch {
         .cleanup: "delete records storage database pins filters wildcard",
         .security: "privacy retention expiry secrets recording mask",
         .keyboard: "shortcut save file",
-        .permissions: "accessibility folders file",
-        .logs: "events"
+        .permissions: "accessibility folders file"
     ]
+
+    private static func keywords(_ section: SettingsSection) -> String {
+        #if COPYFROST_LOGS
+        if section == .logs { return "events" }
+        #endif
+        return sectionKeywords[section] ?? ""
+    }
 
     private static func sidebarSections(_ text: String, results: [Item],
                                         excluding unavailable: Set<String>) -> [SettingsSection] {
@@ -324,7 +332,7 @@ struct SettingsSearch {
         return SettingsSection.allCases.filter { section in
             if represented.contains(section) { return true }
             guard available.contains(section) else { return false }
-            let keywords = sectionKeywords[section] ?? ""
+            let keywords = Self.keywords(section)
             if let matcher {
                 return matcher.matches(section.title)
                     || keywords.split(separator: " ").contains { matcher.matches(String($0)) }
@@ -564,12 +572,12 @@ struct SettingsSearchResults: View {
             VStack(alignment: .leading, spacing: 3) {
                 Text(item.title).font(.system(size: 11.5, weight: .semibold))
                     .underline(focused == item.id)
-                Text(item.path).font(.system(size: 10)).foregroundStyle(.secondary)
+                Text(item.path).font(.system(size: 10)).foregroundStyle(palette.dim)
             }
             .fixedSize(horizontal: false, vertical: true)
             .padding(7)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .foregroundStyle(highlighted ? Color(nsColor: .linkColor) : Color.primary)
+            .foregroundStyle(highlighted ? palette.link : Color.primary)
             .background(highlighted ? palette.selection : .clear, in: RoundedRectangle(cornerRadius: 7))
             .contentShape(Rectangle())
         }

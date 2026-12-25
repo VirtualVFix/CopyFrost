@@ -283,6 +283,68 @@ final class PaperNestGuideTests: XCTestCase {
         XCTAssertTrue(shown.contains(value), "\(row) shows \(shown)", file: file, line: line)
     }
 
+    private func check(_ item: XCUIElement, _ size: CGSize, file: StaticString = #filePath, line: UInt = #line) throws {
+        try require(item, file: file, line: line)
+        XCTAssertEqual(item.frame.width, size.width, accuracy: 1, file: file, line: line)
+        XCTAssertEqual(item.frame.height, size.height, accuracy: 1, file: file, line: line)
+    }
+
+    /// Sizes and gaps of the design, measured in the studio.
+    func testSetupHasTheSizesOfTheDesign() throws {
+        let app = try launch("setup", "dark")
+        let guide = try require(app.windows.matching(identifier: "fixture.guide.setup.first").firstMatch)
+        let window = guide.frame
+        XCTAssertEqual(window.width, 894, accuracy: 1)
+        XCTAssertEqual(window.height - 652, 28, accuracy: 6, "Only the title bar of macOS comes on top")
+        try check(element(guide, "setup.activity.code"), CGSize(width: 119.7, height: 77))
+        try check(element(guide, "setup.preview.enlarge"), CGSize(width: 440, height: 318))
+        try check(element(guide, "setup.skip"), CGSize(width: 100, height: 28))
+        let next = element(guide, "setup.continue")
+        try check(next, CGSize(width: 94, height: 28))
+        XCTAssertEqual(window.maxX - next.frame.maxX, 27, accuracy: 1)
+        XCTAssertEqual(element(guide, "setup.skip").frame.minX - window.minX, 27, accuracy: 1)
+
+        for (step, list, height) in [(2, "setup.filters.choices", 228.0), (3, "setup.transforms.choices", 314)] {
+            try click(element(guide, "setup.step.\(step)"))
+            try check(element(guide, list), CGSize(width: 375, height: height))
+            let info = guide.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Example for'"))
+            try require(info.firstMatch)
+            let rows = info.allElementsBoundByIndex.prefix(3).map(\.frame.midY)
+            XCTAssertEqual(rows.count, 3)
+            for (upper, lower) in zip(rows, rows.dropFirst()) { XCTAssertEqual(lower - upper, 46, accuracy: 1) }
+        }
+        XCTAssertEqual(element(guide, "setup.transforms.choices").frame.minX - window.minX, 27, accuracy: 1)
+
+        try click(element(guide, "setup.step.4"))
+        try check(element(guide, "setup.layout.side"), CGSize(width: 184, height: 80))
+        try check(element(guide, "setup.symbol.paws"), CGSize(width: 113, height: 32))
+        try check(element(guide, "setup.animation.preview"), CGSize(width: 152, height: 28))
+        try click(element(guide, "setup.step.6"))
+        try check(element(guide, "setup.privacy.recording"), CGSize(width: 348.9, height: 28))
+    }
+
+    func testWhatsNewHasTheSizesOfTheDesignAndOffersFilterSets() throws {
+        let app = try launch("tour", "dark")
+        let window = try require(app.windows.matching(identifier: "fixture.guide.tour.0.match.side.auto").firstMatch).frame
+        XCTAssertEqual(window.width, 894, accuracy: 1)
+        XCTAssertEqual(window.height - 570, 28, accuracy: 6)
+        try check(element(app, "updates.choice.code"), CGSize(width: 118.3, height: 70.5))
+        for slide in [2, 3] {
+            try click(element(app, "updates.slide.\(slide)"))
+            try check(element(app, "updates.choice.code"), CGSize(width: 118.3, height: 64.5))
+            try check(element(app, "setup.preview.enlarge"), CGSize(width: 440, height: 318))
+            let custom = try require(app.buttons[slide == 2 ? "Custom filters" : "Custom transforms"])
+            XCTAssertLessThan(custom.frame.maxY, element(app, "updates.apply").frame.minY)
+            XCTAssertFalse(element(app, "updates.choice.todo").exists, "Never a single filter")
+        }
+        try click(element(app, "updates.slide.2"))
+        try click(element(app, "updates.choice.code"))
+        try click(element(app, "updates.apply"))
+        try require(app.buttons["Applied"])
+        try click(element(app, "updates.slide.3"))
+        XCTAssertTrue(app.buttons["Use Basic"].isSelected, "Applying filters leaves the transforms alone")
+    }
+
     func testTheChooserAddsAFilterToTheCustomListAndTheReview() throws {
         let app = try launch("setup", "light")
         try click(element(app, "setup.step.2"))
@@ -459,7 +521,7 @@ final class PaperNestGuideTests: XCTestCase {
         let applied = "fixture.guide.tour.1.markdown.side.auto"
         let manual = "fixture.guide.tour.1.markdown.side.manual"
         let apply = element(app, "updates.apply")
-        let headings = ["Activity sets", "Your own filters", "Favorite transforms",
+        let headings = ["Activity sets", "Favorite filters", "Favorite transforms",
                         "Save any record to a file", "Choose your view", "CopyFrost in Light and Dark"]
         try require(element(app, "updates.version"))
         XCTAssertFalse(try require(element(app, "updates.back")).isEnabled)

@@ -78,8 +78,18 @@ struct TransformSwatch: View {
 
 /// The gallery glyphs share a 24-unit view box, including their optical margins.
 enum TransformIcon: View, Equatable {
-    case terminal, text, document, code, keyboard, link, palette
+    case terminal, text, document, code, keyboard, link, palette, picture, external
     case symbol(String)
+
+    /// Library entries whose system symbol differs from the gallery's outline glyph.
+    init?(librarySymbol: String) {
+        switch librarySymbol {
+        case "textformat": self = .text
+        case "photo": self = .picture
+        case "arrow.up.forward.square": self = .external
+        default: return nil
+        }
+    }
 
     init(_ builtin: BuiltinTransform) {
         switch builtin {
@@ -90,7 +100,7 @@ enum TransformIcon: View, Equatable {
         case .base64Encode, .base64Decode: self = .keyboard
         case .urlDecode, .linkmd: self = .link
         case .colorFormat, .cssToken: self = .palette
-        case .prompt: self = .symbol("sparkles")
+        case .prompt: self = .symbol("sparkle")
         case .unwrap, .bullets, .dedupe, .sort: self = .symbol("list.bullet")
         case .csv, .tablemd: self = .symbol("tablecells")
         case .imageMd: self = .symbol("photo")
@@ -101,15 +111,17 @@ enum TransformIcon: View, Equatable {
         }
     }
 
-    var body: some View {
+    var body: some View { sized(16) }
+
+    func sized(_ side: CGFloat) -> some View {
         Group {
             if case .symbol(let name) = self {
-                Image(systemName: name).font(.system(size: 12))
+                Image(systemName: name).font(.system(size: side * 0.75))
             } else {
-                glyph.applying(CGAffineTransform(scaleX: 2 / 3, y: 2 / 3)).fill()
+                glyph.applying(CGAffineTransform(scaleX: side / 24, y: side / 24)).fill()
             }
         }
-        .frame(width: 16, height: 16)
+        .frame(width: side, height: side)
         .accessibilityHidden(true)
     }
 
@@ -123,6 +135,17 @@ enum TransformIcon: View, Equatable {
         }
         switch self {
         case .symbol: return path
+        case .external:
+            line((12, 5), (5, 5))
+            path.addQuadCurve(to: CGPoint(x: 3, y: 7), control: CGPoint(x: 3, y: 5))
+            path.addLine(to: CGPoint(x: 3, y: 19))
+            path.addQuadCurve(to: CGPoint(x: 5, y: 21), control: CGPoint(x: 3, y: 21))
+            path.addLine(to: CGPoint(x: 17, y: 21))
+            path.addQuadCurve(to: CGPoint(x: 19, y: 19), control: CGPoint(x: 19, y: 21))
+            path.addLine(to: CGPoint(x: 19, y: 12))
+            line((14, 3), (21, 3), (21, 10))
+            line((21, 3), (10, 14))
+            return stroke(1.7)
         case .terminal:
             path.addRoundedRect(in: CGRect(x: 2.5, y: 4, width: 19, height: 16),
                                 cornerSize: CGSize(width: 3, height: 3))
@@ -168,6 +191,12 @@ enum TransformIcon: View, Equatable {
                           control2: CGPoint(x: 2.5, y: 16.5))
             path.addLine(to: CGPoint(x: 7.6, y: 11.5))
             return stroke(1.8)
+        case .picture:
+            path.addRoundedRect(in: CGRect(x: 3, y: 4.5, width: 18, height: 15),
+                                cornerSize: CGSize(width: 3, height: 3))
+            path.addEllipse(in: CGRect(x: 7, y: 8, width: 3, height: 3))
+            line((4, 17.5), (9, 13), (12.5, 16), (16, 12.5), (20.5, 16.5))
+            return stroke(1.6)
         case .palette:
             path.move(to: CGPoint(x: 12, y: 3))
             path.addArc(center: CGPoint(x: 12, y: 12), radius: 9, startAngle: .degrees(-90),
@@ -239,22 +268,26 @@ struct TerminalWidthPicker: View {
         count == 1 ? "1 column" : "\(count) columns"
     }
 
-    var body: some View {
-        Menu {
-            Button("Keep paragraphs") { width = .keepParagraphs }
-            ForEach([72, 80, 100, 120], id: \.self) { n in
-                Button(columns(n)) { width = .columns(n) }
-            }
-            Button("Custom…") {
-                custom = String(width.columnCount ?? 80)
-                editing = true
-            }
-        } label: {
-            Text(width.columnCount.map(columns) ?? "Keep paragraphs").lineLimit(1)
+    private var current: String { width.columnCount.map(columns) ?? "Keep paragraphs" }
+
+    @ViewBuilder private var choices: some View {
+        Button("Keep paragraphs") { width = .keepParagraphs }
+        ForEach([72, 80, 100, 120], id: \.self) { n in
+            Button(columns(n)) { width = .columns(n) }
         }
-        .frame(width: 129)
+        Button("Custom…") {
+            custom = String(width.columnCount ?? 80)
+            editing = true
+        }
+    }
+
+    var body: some View {
+        // Settings rows draw their popups lower than the review window does.
+        MenuField(title: "Line width", value: current, height: forReview ? 28 : 25,
+                  fill: forReview ? \.panel : \.chrome) { choices }
+        .frame(width: forReview ? 129 : 131)
         .accessibilityLabel("Line width")
-        .accessibilityValue(width.columnCount.map(columns) ?? "Keep paragraphs")
+        .accessibilityValue(current)
         .accessibilityIdentifier("transform.width")
         .sheet(isPresented: $editing) { customWidth }
     }
@@ -327,14 +360,13 @@ func lineCountLabel(_ text: String) -> String {
 struct ColorFormatPicker: View {
     @Binding var format: TransformColorFormat
     var title = "Output format"
+    var height: CGFloat = 28
+    var fill: KeyPath<PaperNestPalette, Color> = \.panel
 
     var body: some View {
-        Picker(title, selection: $format) {
-            ForEach(TransformColorFormat.allCases, id: \.self) { value in
-                Text(value.rawValue).tag(value)
-            }
-        }
-        .labelsHidden().fixedSize()
+        MenuField(title, selection: $format, choices: TransformColorFormat.allCases.map { ($0, $0.rawValue) },
+                  height: height, fill: fill)
+        .fixedSize()
         .accessibilityLabel(Text(title))
         .accessibilityIdentifier("transform.format")
     }

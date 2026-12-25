@@ -22,7 +22,8 @@ import sys
 import tempfile
 
 ROOT = Path(__file__).resolve().parents[1]
-OPTIONAL = ("COPYFROST_NEW_FILTER", "COPYFROST_NEW_TRANSFORM", "COPYFROST_FEEDBACK", "COPYFROST_BUG_REPORT")
+FORMS = ("COPYFROST_FEEDBACK", "COPYFROST_BUG_REPORT", "COPYFROST_FEATURE_REQUEST")
+OPTIONAL = ("COPYFROST_NEW_FILTER", "COPYFROST_NEW_TRANSFORM") + FORMS + ("COPYFROST_LOGS",)
 DEBUG_ONLY = ("COPYFROST_TELEMETRY", "COPYFROST_CODE_TOOLS")
 FEATURES = OPTIONAL + DEBUG_ONLY
 MODULES = ("CopyNestCore", "CopyNestUI", "CopyNestApp")
@@ -34,11 +35,17 @@ MARKERS = {
     "COPYFROST_NEW_TRANSFORM": ((b"Enter sample text and run a test before saving.",), ("NewTransformButton",)),
     "COPYFROST_FEEDBACK": ((b"Describe your experience with CopyFrost.", b"Share what works well or what could be better."), ()),
     "COPYFROST_BUG_REPORT": ((b"List the actions that led to the problem.", b"Logs exclude clipboard contents, file paths"), ()),
+    "COPYFROST_FEATURE_REQUEST": ((b"Tell us what you want to do and how the change would help.",
+                                   b"Describe the change you would like to see."), ()),
+    "COPYFROST_LOGS": ((b"Notices, actions and app events. Clipboard contents stay out of the log.",
+                        b"activity events notices source level timeline"), ("LogsTab", "LogsViewModel")),
     "COPYFROST_TELEMETRY": ((b"Collect usage statistics", b"ai.copynest.debug.usage."),
                             ("DebugUsage", "UsageReportSheet")),
     "COPYFROST_CODE_TOOLS": ((b"Write one `def transform(text):` function", b"Code is available in Debug builds only"),
                              ("TransformMethodPicker", "ActivityFilterPredicate")),
 }
+# The window every contact form uses. It goes with the last form.
+FORM_WINDOW = ((), ("SupportFormModel", "SupportFormView"))
 # Present in every build. Without them the scan looked at the wrong file.
 ALWAYS = ((b"Allow multiple matches",), ("TransformEditorSession", "ActivityFilterEditor"))
 
@@ -50,13 +57,20 @@ def cases():
         yield "release+" + short(name), "release", {name: "1"}, {name}
     yield "release+all", "release", {name: "1" for name in OPTIONAL}, set(OPTIONAL)
     yield "release+debug-only", "release", {name: "1" for name in DEBUG_ONLY}, set()
+    yield "release+debug-value", "release", {name: "debug" for name in FEATURES}, set()
     yield "debug", "debug", {}, set(FEATURES)
+    yield "debug+debug-value", "debug", {name: "debug" for name in FEATURES}, set(FEATURES)
     for name in FEATURES:
         yield "debug-" + short(name), "debug", {name: "0"}, set(FEATURES) - {name}
 
 
 def short(name):
     return name.removeprefix("COPYFROST_").lower().replace("_", "-")
+
+
+def forced(flags):
+    """Debug-only features that a case asks for in every build."""
+    return {name for name in DEBUG_ONLY if flags.get(name) == "1"}
 
 
 def require(condition, message):
@@ -94,8 +108,9 @@ def manifest():
                 require(found & set(FEATURES) == expected,
                         f"{case}, {module}: expected {names(expected)}, found {names(found & set(FEATURES))}")
             print("manifest", case, names(expected), flush=True)
-        bad = dump_package({OPTIONAL[0]: "yes"}, scratch)
-        require(bad.returncode != 0 and OPTIONAL[0] in bad.stderr, "a value other than 1 or 0 must stop the build")
+        for name in (OPTIONAL[0], DEBUG_ONLY[0]):
+            bad = dump_package({name: "yes"}, scratch)
+            require(bad.returncode != 0 and name in bad.stderr, "a value other than debug, 1 or 0 must stop the build")
 
 
 def conditions(arguments):
@@ -138,10 +153,14 @@ def check_product(path, configuration, expected):
     symbols = "".join(subprocess.run(["/usr/bin/nm", "-a", str(item)], capture_output=True, text=True, check=True).stdout
                       for item in binaries)
 
+    def has_type(name):
+        # The linker lists object files by name, also when a file holds more than the feature.
+        pattern = re.escape(name) + r"(?!\.(?:swift|o)\b)"
+        return bool(re.search(pattern, symbols) or re.search(pattern.encode(), data))
+
     def found(markers):
         strings, types = markers
-        return [text.decode() for text in strings if text in data] + \
-               [name for name in types if name in symbols or name.encode() in data]
+        return [text.decode() for text in strings if text in data] + [name for name in types if has_type(name)]
 
     require(len(found(ALWAYS)) == len(ALWAYS[0]) + len(ALWAYS[1]), "this does not look like a CopyFrost product")
     for feature, markers in MARKERS.items():
@@ -151,6 +170,9 @@ def check_product(path, configuration, expected):
             require(present == wanted, feature + " is missing " + names(set(wanted) - set(present)))
         else:
             require(not present, feature + " is still in the product: " + names(present))
+    window = found(FORM_WINDOW)
+    require(len(window) == (len(FORM_WINDOW[1]) if expected & set(FORMS) else 0),
+            "the contact form window does not match the included forms: " + names(window))
     if configuration == "release":
         for token in ("telemetry", "debugusage", "usagereport"):
             require(not [name for name in resources if token in name], "Debug resource in Release: " + token)
@@ -166,7 +188,7 @@ def build(system, folder, configuration, flags):
                    "--disable-automatic-resolution", "--jobs", "2", "-c", configuration, "--product", "CopyNestApp"]
         # The source guards must hold even if someone passes the condition to the compiler directly.
         if configuration == "release":
-            for name in set(flags) & set(DEBUG_ONLY):
+            for name in forced(flags):
                 command += ["-Xswiftc", "-D" + name]
     else:
         project = ROOT / "CopyNest.xcodeproj"
@@ -204,7 +226,7 @@ def matrix(folder, systems, only):
             target.mkdir(parents=True)
             print("==", system, case, flush=True)
             product, plan = build(system, target, configuration, flags)
-            passed = expected | (set(flags) & set(DEBUG_ONLY) if system == "swiftpm" and configuration == "release" else set())
+            passed = expected | (forced(flags) if system == "swiftpm" and configuration == "release" else set())
             check_plan(plan, configuration, passed)
             check_product(product, configuration, expected)
             shutil.rmtree(target)

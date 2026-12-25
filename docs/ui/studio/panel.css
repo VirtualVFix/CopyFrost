@@ -1,0 +1,50 @@
+/* CopyNest: secure clipboard manager for macOS. */
+/* SPDX-License-Identifier: GPL-3.0-or-later */
+
+/* The window opens at 720 x 560, and at 520 x 560 without the preview. */
+@media(min-width:691px){
+ #stage>.history.with-side{width:var(--history-width,720px);height:var(--history-height,560px)}
+ #stage>.history.no-side{width:520px;height:560px}
+}
+.window.history.compact{padding:0;font-size:inherit}
+.filter-strip.wrap-filters .chips{gap:4px}
+
+/* One picture frame, one text column and code that fills its line. */
+.window .photo-tile svg.cr-art,.window .strip-poster svg.cr-art{padding:0;background:none}
+.window .record .pdf-mini{margin-inline:2.5px}
+.row-title.mono{word-break:break-all}
+.row-meta mark{color:inherit;background:#f6bf4648;border-radius:2px;box-shadow:inset 0 -1px #e9aa1c}
+.row-tools .more-slot{width:22px;height:22px;flex:none}
+
+/* Compact is one line, 40 high as in the app. Only a proxy keeps its badge beside the title. */
+.history.compact .record{min-height:40px}
+.history.compact .record .row-lines{flex-direction:row;align-items:center;gap:5px}
+.history.compact .record .row-title{flex:1;min-width:0}
+.history.compact .record .row-meta{display:none}
+.history.compact .record .row-meta:has(.proxy-badge){display:block;flex-shrink:0}
+
+/* A captioned picture is shown whole. */
+.window .preview-pane:has(>.poster+p:not(.note))>.poster{max-height:204px;aspect-ratio:16/9}
+
+/* Editing holds the filters, the layout button and the row buttons. */
+.history:has(.editor-open) :is(.filter-strip,.history-tools>.ib[data-do=views],.row-tools){opacity:.35}
+.history:has(.editor-open) .history-tools kbd{visibility:hidden}
+.edit-note{margin:0;padding:0 16px 10px;font-size:11px;color:var(--dim)}
+
+.preview.cf-empty p{max-width:225px;text-wrap:pretty}
+
+.history-alerts{display:flex;flex:none;align-items:center;gap:9px;padding:8px 12px;background:#f13d3914}
+.history-alerts>i{display:grid;place-items:center;width:24px;height:24px;border-radius:7px;background:var(--subtle);color:var(--bad)}
+.history-alerts>i svg{width:15px;height:15px}
+.history-alerts>div{display:flex;flex:1;flex-direction:column;gap:3px;min-width:0}
+.history-alerts strong{font-size:12.5px}
+.history-alerts small{font-size:11px;color:var(--dim)}
+.history-alerts>.link{display:flex;align-items:center}
+.history-alerts>.link svg{width:10px;height:10px}
+/* A masked record keeps Reveal on every row, as the app does. */
+.history .record[data-kind=hidden] .row-tools{opacity:1}
+.history .record[data-kind=hidden]:not(:hover,:focus-within,.selected) .row-tools .ib[data-do=reveal]{visibility:visible}
+/* A protected row shortens its kind, never its countdown. */
+.record .row-meta:has(>.meta-kind){display:flex;align-items:baseline}
+.row-meta>.meta-kind{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.row-meta>.meta-kind~*{flex:none}

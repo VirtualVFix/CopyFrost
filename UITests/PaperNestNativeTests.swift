@@ -64,8 +64,8 @@ extension XCUIApplication {
 
     /// The submenu duplicates the pin titles. Only direct children above its disclosure are pins.
     func previewTransformPin(_ title: String, file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
-        let items = menus.containing(.menuItem, identifier: "All transforms").children(matching: .menuItem)
-        let all = items["All transforms"]
+        let items = menus.containing(.menuItem, identifier: "All transforms…").children(matching: .menuItem)
+        let all = items["All transforms…"]
         let pin = items[title]
         XCTAssertTrue(all.waitForExistence(timeout: 4) && all.isHittable, file: file, line: line)
         XCTAssertTrue(pin.waitForExistence(timeout: 4) && pin.isHittable && pin.isEnabled, file: file, line: line)
@@ -103,11 +103,15 @@ final class PaperNestNativeTests: XCTestCase {
     private func capture(_ name: String, _ app: XCUIApplication, containing item: XCUIElement) throws {
         guard captureRequested else { return }
         XCTAssertTrue(item.isHittable)
+        // A popover's window has an empty margin of 13 points for its shadow. It may reach past the screen edge.
+        let screen = CGDisplayBounds(CGMainDisplayID()).insetBy(dx: -13, dy: -13)
+        var frames: [CGRect] = []
         for kind in [XCUIElement.ElementType.sheet, .dialog, .popover, .window] {
             for surface in app.descendants(matching: kind).allElementsBoundByIndex {
                 let frame = surface.frame
+                frames.append(frame)
                 guard frame.width > 175, frame.height > 100, frame.contains(item.frame),
-                      CGDisplayBounds(CGMainDisplayID()).contains(frame) else { continue }
+                      screen.contains(frame) else { continue }
                 let shot = surface.screenshot()
                 XCTAssertEqual(surface.frame, frame)
                 XCTAssertTrue(item.exists && item.isHittable)
@@ -118,7 +122,7 @@ final class PaperNestNativeTests: XCTestCase {
                 return
             }
         }
-        XCTFail("No fixture surface encloses the requested control")
+        XCTFail("No fixture surface encloses the requested control \(item.frame): \(frames)")
         throw Failure.missingControl
     }
 
@@ -301,9 +305,9 @@ final class PaperNestNativeTests: XCTestCase {
             let preview = try control(app, "activity.transforms.preview")
             try waitFor("The pinned list should expose its History preview") { preview.isHittable }
             preview.click()
-            let all = app.menuItems["All transforms"].firstMatch
+            let all = app.menuItems["All transforms…"].firstMatch
             XCTAssertTrue(all.waitForExistence(timeout: 8) && all.isEnabled)
-            XCTAssertTrue(app.menuItems["Switch set"].firstMatch.isEnabled)
+            XCTAssertTrue(app.menuItems["Switch set…"].firstMatch.isEnabled)
             app.typeKey(.escape, modifierFlags: [])
             XCTAssertTrue(all.waitForNonExistence(timeout: 4))
             XCTAssertTrue(try control(app, "preview.transform").isHittable)
@@ -390,11 +394,11 @@ final class PaperNestNativeTests: XCTestCase {
         let app = try launch("history", theme, extra: ["--fixture-gallery", "--fixture-mask"])
         let first = try firstGalleryRow(app)
         first.click()
-        let delivery = try control(app, "preview.paste")
-        XCTAssertFalse(delivery.isEnabled)
-        XCTAssertFalse(app.buttons["preview.plain"].exists)
         let eye = try control(app, "preview.reveal")
+        XCTAssertFalse(app.buttons["preview.paste"].exists)
+        XCTAssertFalse(app.buttons["preview.plain"].exists)
         eye.click()
+        let delivery = try control(app, "preview.paste")
         try waitFor("The current example may be read but cannot be sent during masking") {
             eye.label.contains("Hide item") && !delivery.isEnabled && !app.buttons["preview.plain"].exists
         }
@@ -449,6 +453,7 @@ final class PaperNestNativeTests: XCTestCase {
                 }
                 XCTAssertLessThanOrEqual(original.frame.maxY, output.frame.minY)
                 XCTAssertEqual(original.frame.minX, output.frame.minX, accuracy: 3)
+                XCTAssertTrue(text(try control(app, "transform.original.label")).contains("Original · Text"))
                 if scene == "text-review" {
                     replace.click()
                     let confirm = try control(app, "transform.confirm")
@@ -632,11 +637,13 @@ final class PaperNestNativeTests: XCTestCase {
         }
         // The keycap is drawn separately from the combined AX label. Check its footprint
         // as well as dispatching the assigned key in each scene.
+        let strip = button.identifier == "strip.togglePeek"
         let key = (shortcut as NSString).size(withAttributes: [
-            .font: NSFont.monospacedDigitSystemFont(ofSize: 10, weight: .medium)
+            .font: NSFont.monospacedDigitSystemFont(ofSize: strip ? 11.5 : 11, weight: .medium)
         ])
-        let caption = ("Peek" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: 11)])
-        XCTAssertEqual(button.frame.width, key.width + 8 + 5 + caption.width, accuracy: 3, file: file, line: line)
+        let caption = ("Peek" as NSString).size(withAttributes: [.font: NSFont.systemFont(ofSize: strip ? 11.5 : 11)])
+        XCTAssertEqual(button.frame.width, key.width + (strip ? 8 + 4 : 6 + 3) + caption.width, accuracy: 3,
+                       file: file, line: line)
     }
 
     func testListOnlySpaceAndClickablePeekShareExpansionWithoutSendingTheRow() throws {
@@ -1127,7 +1134,9 @@ final class PaperNestNativeTests: XCTestCase {
         let mode = try control(app, "preview.markdown.mode")
         let raw = mode.buttons["Raw"]
         let preview = mode.buttons["Preview"]
-        XCTAssertTrue(preview.isSelected || mode.value as? String == "Preview")
+        XCTAssertTrue(preview.isSelected || mode.value as? String == "Preview",
+                      "Preview selected \(preview.isSelected), Raw selected \(raw.isSelected), "
+                          + "switch value \(String(describing: mode.value))")
         XCTAssertTrue(app.staticTexts["Studio notes"].waitForExistence(timeout: 4))
         try checkTransformMenu(app)
         raw.click()
@@ -1373,14 +1382,12 @@ final class PaperNestNativeTests: XCTestCase {
         } else {
             // These are built-in sample drafts. An unsigned guest can inspect and edit
             // them without making claims about the signed service's execution.
-            for (choice, title) in [("Blocked operation", "Read a document"), ("Loop limit", "Repeat lines")] {
-                try control(app, "transform.editor.templates").click()
-                let example = app.menuItems[choice]
-                XCTAssertTrue(example.waitForExistence(timeout: 4) && example.isEnabled)
-                example.click()
-                let name = try control(app, "transform.editor.name")
-                try waitFor("Selecting the sample should populate the title") { name.value as? String == title }
-                XCTAssertTrue(source.isHittable && run.isEnabled && !save.isEnabled)
+            for (link, line) in [("typeError", "return 42"), ("limitError", "range(1001)"), ("restore", "title.upper()")] {
+                try control(app, "transform.editor." + link).click()
+                try waitFor("Each example should show its own code") {
+                    (source.value as? String)?.contains(line) == true && run.isEnabled
+                }
+                XCTAssertTrue(source.isHittable && !save.isEnabled)
                 XCTAssertTrue(badge.isHittable)
                 XCTAssertTrue(code.isSelected || method.value as? String == "Code")
             }

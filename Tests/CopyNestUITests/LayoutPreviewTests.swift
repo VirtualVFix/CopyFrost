@@ -23,14 +23,14 @@ final class LayoutPreviewTests: XCTestCase {
                    secretOrigin: protected ? .manual : nil)
     }
 
-    func testModePickerHasOneSizeInReaderAndEditor() {
+    func testModePickerHasTheDesignSizeInReaderAndEditor() {
         let info = Button(action: {}) { Image(systemName: "info.circle") }.buttonStyle(ReviewIconStyle())
         XCTAssertEqual(size(info), CGSize(width: 26, height: 26))
-        for title in ["Markdown", "Editor mode"] {
-            for selected in [true, false] {
-                let mode = PreviewModePicker(title: title, preview: .constant(selected))
-                XCTAssertEqual(size(mode), CGSize(width: 108, height: 26))
-            }
+        for selected in [true, false] {
+            XCTAssertEqual(size(PreviewModePicker(title: "Markdown", preview: .constant(selected))),
+                           CGSize(width: 120, height: 27))
+            XCTAssertEqual(size(PreviewModePicker(title: "Editor mode", preview: .constant(selected), segmentWidth: 55)),
+                           CGSize(width: 114, height: 27))
         }
     }
 
@@ -124,10 +124,8 @@ extension LayoutPreviewTests {
         }
     }
 
-    func testProxyButtonSizeForBothActions() {
-        for missing in [true, false] {
-            XCTAssertEqual(size(PreviewProxyButton(unavailable: missing, action: {})), CGSize(width: 74, height: 26))
-        }
+    func testProxyButtonSize() {
+        XCTAssertEqual(size(PreviewProxyButton(action: {})), CGSize(width: 77, height: 26))
     }
 
     func testProtectedInfoIsLimitedToOriginAndRetentionAndNeverShownDuringMasking() {

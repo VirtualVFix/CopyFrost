@@ -32,6 +32,21 @@ QUEUE = LOCK.parent / "queue"
 CHECKS = Path.home() / "projects/CopyNest-archive/work/checks"
 SLICE = 4 * 1024 * 1024
 BUNDLE = "CopyNestNativeUITests"
+# Megabytes of messages from the app after which a UI run is stopped. A normal run prints well under one.
+FLOOD = 100
+
+# The only package tests a unit run may skip. Any other skip fails it, a filtered run too.
+NEEDS_ENCLAVE = "needs Secure Enclave hardware"
+NEEDS_APP = "needs another running app as the paste target"
+ALLOWED_SKIPS = {
+    "SecureEnclaveKeyWrapTests testECIESAlgorithmSupportedOnThisSE": NEEDS_ENCLAVE,
+    "SecureEnclaveKeyWrapTests testTransientSEWrapUnwrapRoundTrips": NEEDS_ENCLAVE,
+    "SecureEnclaveKeyWrapTests testWrappedBlobIsExpectedSize": NEEDS_ENCLAVE,
+    "PasteCoordinatorTests testRemembersFrontmostApp": NEEDS_APP,
+    "PasteCoordinatorTests testOwnProcessFrontmostDoesNotClobberPreviousTarget":
+        "needs a session where this process is the running app, and another app",
+    "PasteCoordinatorTests testNilFrontmostKeepsPreviousTarget": NEEDS_APP,
+}
 
 ISOLATED = r"""
 test "$(/usr/sbin/sysctl -n hw.model | cut -c1-10)" = VirtualMac
@@ -153,12 +168,28 @@ def send(name, body):
     must(guest(f'test "$(shasum -a 256 {name}.part | cut -d" " -f1)" = {digest}; mv {name}.part {name}'), "Upload check")
 
 
+# Swift's incremental build trusts what a failed one left behind, and then links or runs old code. Our own modules are
+# rebuilt from nothing when the last build in the folder did not finish, and always for the full check.
+# SwiftPM's saved plan goes too, because it writes each module's Info.plist only while planning.
+FRESH = ('rm -rf "$G"/work/.build/arm64-apple-macosx/*/CopyNest*.build "$G"/dd/Build/Intermediates.noindex/CopyNest.build'
+         ' "$G"/work/.build/*.yaml "$G"/work/.build/arm64-apple-macosx/*/*description.json')
+BUILT = r"""if grep -qE "Build complete!|Testing started|TEST BUILD SUCCEEDED" "$R/log"; then rm -f "$G/unfinished"; fi"""
+
 # Each worktree keeps its own sources and build output, so switching between packages doesn't rebuild everything.
 # They are swapped into the same path because SwiftPM and Xcode start over when the path changes. A new worktree
 # starts from an APFS clone of the last one, which takes no space until files differ.
 SWAP = r"""
 for n in $(seq 1 100); do if [ -e busy ] && kill -0 "$(cat busy)" 2>/dev/null; then sleep 5; else break; fi; done
 if [ -e busy ] && kill -0 "$(cat busy)" 2>/dev/null; then echo "An earlier run is still active in the VM"; exit 75; fi
+# On a nearly full disk macOS keeps purging caches, which takes the VM's two CPUs away from the tests.
+room() {
+  while [ "$(df -m /System/Volumes/Data | awk 'END{print $4}')" -lt 6000 ]; do
+    old=$(ls -1tr trees 2>/dev/null | head -1); [ -n "$old" ] || break; rm -rf "trees/$old"
+  done
+}
+# A run that was cut off leaves its recording behind. Make room before the switch, which fails on a full disk.
+rm -rf results/*/run.xcresult
+room
 last=$(cat current 2>/dev/null || echo unnamed)
 if [ "$last" != "$tree" ]; then
   mkdir -p trees
@@ -170,11 +201,9 @@ if [ "$last" != "$tree" ]; then
   rm -rf "trees/$tree"; touch "trees/$last"
   mkdir -p work
   echo "$tree" > current
+  if [ -e unfinished ]; then """ + FRESH + r"""; fi
 fi
-# On a nearly full disk macOS keeps purging caches, which takes the VM's two CPUs away from the tests.
-while [ "$(df -m /System/Volumes/Data | awk 'END{print $4}')" -lt 6000 ]; do
-  old=$(ls -1tr trees 2>/dev/null | head -1); [ -n "$old" ] || break; rm -rf "trees/$old"
-done
+room
 """
 
 
@@ -215,6 +244,7 @@ cd "$G/work"
 test "$(shasum -a 256 inputs.sha256 | cut -d' ' -f1)" = {manifest}
 R="$G/results/{name}"; mkdir -p "$R"
 ls -1dt "$G"/results/*/ | tail -n +7 | while read -r old; do rm -rf "$old"; done
+touch "$G/unfinished"
 if [ ! -d .build/checkouts/GRDB.swift ]; then swift package resolve --force-resolved-versions > "$R/resolve.log" 2>&1 || {{ tail -20 "$R/resolve.log"; exit 1; }}; fi
 """
 
@@ -237,12 +267,13 @@ def report(out, name, manifest, state, ok, lines, started):
 def bounded(command, limit):
     """Run the command in its own process group and end it at the limit, so one hanging test cannot hold the VM."""
     return f"""
-code=0; set -m
-{command} > "$R/log" 2>&1 & job=$!
+code=0; set -m; : > "$R/log"
+{command} >> "$R/log" 2>&1 & job=$!
 ( sleep {limit}; echo "error: stopped after {limit} s" >> "$R/log"; kill -TERM -$job; sleep 5; kill -KILL -$job ) 2>/dev/null & dog=$!
 wait $job || code=$?
 kill -TERM -$dog 2>/dev/null || true; wait $dog 2>/dev/null || true
 if grep -q "^error: stopped after" "$R/log"; then pkill -KILL -x xctest || true; fi
+{BUILT}
 cat "$R/log"; exit $code"""
 
 
@@ -254,9 +285,21 @@ def unfinished(text):
     return last
 
 
+def unexpected_skips(text):
+    """Skipped tests that aren't on the list, from XCTest and Swift Testing output."""
+    names = [found[1] for found in re.findall(r"Test Case '-\[(?:(\w+)\.)?(.+?)\]' skipped", text)]
+    names += re.findall(r"^\W*Test (?!Case )(.+?) skipped\b", text, re.MULTILINE)
+    return list(dict.fromkeys(name for name in names if name not in ALLOWED_SKIPS))
+
+
+def test_filter(value):
+    """Refused before the job joins the queue, not when its turn comes."""
+    if value and not re.fullmatch(r"[A-Za-z0-9_.|/()+-]+", value):
+        raise argparse.ArgumentTypeError("only letters, digits and _ . | / ( ) + - work here")
+    return value
+
+
 def unit(args, out, name):
-    if args.filter and not re.fullmatch(r"[A-Za-z0-9_.|/()+-]+", args.filter):
-        fail("Unsupported characters in --filter")
     started = time.time()
     manifest, state = stage(args.tree)
     command = "swift build" if args.command == "build" else "swift test"
@@ -282,6 +325,9 @@ def unit(args, out, name):
         lines.append(f"Tests run {ran}, failures {failures}, skipped {skipped}")
         if ran == 0:
             lines.append("No tests ran. Check the filter or the build errors above.")
+            ok = False
+        if unexpected := unexpected_skips(text):
+            lines += [f"Skipped and not on the list: {test}" for test in unexpected]
             ok = False
     if not ok and len(lines) < 3:
         lines.append(text[-1500:])
@@ -311,13 +357,29 @@ def run_ui(out, name, manifest, only, system, timeout=21600):
     selection = " ".join(f"-only-testing:{BUNDLE}/{item}" for item in only)
     r = guest(start_script(name, manifest) + ("export TEST_RUNNER_COPYNEST_UI_SYSTEM=1\n" if system else "") + XCODE + f"""
 rm -rf "$R/run.xcresult"
-code=0; xc test -parallel-testing-enabled NO -resultBundlePath "$R/run.xcresult" {selection} > "$R/log" 2>&1 || code=$?
+: > "$R/log"  # both writers append, or xcodebuild overwrites the note below
+code=0; xc test -parallel-testing-enabled NO -resultBundlePath "$R/run.xcresult" {selection} >> "$R/log" 2>&1 & job=$!
+while kill -0 $job 2>/dev/null; do
+  sleep 3
+  if [ -n "$(find "$R/run.xcresult" -name 'StandardOutputAndStandardError*' -size +{FLOOD}M 2>/dev/null | head -1)" ]; then
+    echo "error: stopped, the app printed more than {FLOOD} MB, most of it:" \
+      "$(find "$R/run.xcresult" -name 'StandardOutputAndStandardError*' -exec tail -c 2000 {{}} + | tail -2 | head -1 | cut -c1-120)" >> "$R/log"
+    pkill -x CopyNestUITestHost || true; pkill -TERM -x xcodebuild || true; break
+  fi
+done
+wait $job || code=$?
+{BUILT}
 cat "$R/log"
 if [ -d "$R/run.xcresult" ]; then
   xcrun xcresulttool get test-results summary --path "$R/run.xcresult" > "$R/summary.json" || true
   xcrun xcresulttool get test-results tests --path "$R/run.xcresult" > "$R/tests.json" || true
   rm -rf "$R/shots"; mkdir "$R/shots"
   xcrun xcresulttool export attachments --path "$R/run.xcresult" --output-path "$R/shots" >/dev/null 2>&1 || true
+  xcrun xcresulttool export diagnostics --path "$R/run.xcresult" --output-path "$R/console" >/dev/null 2>&1 || true
+  find "$R/console" -name 'StandardOutputAndStandardError*' -exec cat {{}} + > "$R/console.txt" 2>/dev/null || true
+  if [ -s "$R/console.txt" ]; then echo "Layout cycles reported by the app: $(grep -c "AttributeGraph: cycle detected" "$R/console.txt" || true)"
+  else echo "Layout cycles not counted, the app's messages could not be read"; fi
+  rm -rf "$R/console" "$R/console.txt"
   rm -rf "$R/run.xcresult"
 fi
 exit $code""", timeout=timeout)
@@ -326,6 +388,7 @@ exit $code""", timeout=timeout)
     fetch(f"results/{name}", out, ["summary.json", "tests.json", "shots"])
     rename_shots(out / "shots")
     lines = [line for line in problems(text) if "warning:" not in line]
+    lines += [line for line in re.findall(r"^Layout cycles (?:reported by the app: [1-9]\d*|not counted.*)$", text, re.MULTILINE)]
     summary = out / "summary.json"
     if not (summary.is_file() and summary.stat().st_size):
         return False, dict(total=0, passed=0, failed=0, skipped=0), lines + ["No result bundle. " + text[-1200:]]
@@ -394,6 +457,7 @@ def shots(args, out, name):
     r = guest(start_script(name, manifest) + XCODE + f"""
 code=0; xc build-for-testing > "$R/log" 2>&1 || code=$?
 if [ $code -ne 0 ]; then cat "$R/log"; exit $code; fi
+{BUILT}
 if [ ! -x "$G/window" ] || [ "$G/window.swift" -nt "$G/window" ]; then swiftc "$G/window.swift" -o "$G/window"; fi
 rm -rf "$R/shots"; mkdir "$R/shots"
 bash "$G/shots.sh" "$R/shots" {' '.join(args.scene)}""", timeout=7200)
@@ -411,15 +475,25 @@ bash "$G/shots.sh" "$R/shots" {' '.join(args.scene)}""", timeout=7200)
 
 
 def full(args, out, name):
+    """The full check, or with the products command only its two apps, which are saved as archives."""
+    products = args.command == "products"
     started = time.time()
     manifest, state = stage(args.tree)
     r = guest(start_script(name, manifest) + r"""
 for c in "$G"/checks.*; do [ -d "$c" ] && rm -rf "$c"; done
-code=0; python3 -I -B scripts/verify-guest.py "$G" --full > "$R/log" 2>&1 || code=$?
+""" + FRESH + r"""
+code=0; python3 -I -B scripts/verify-guest.py "$G" --""" + args.command + r""" > "$R/log" 2>&1 || code=$?
 cat "$R/log"; if [ $code -ne 0 ]; then for f in "$G"/checks.*/*.log; do echo "== $f"; grep -E ': error: |failed \(|^error:' "$f" | head -30; done; fi
+[ $code -ne 0 ] || rm -f "$G/unfinished"
 exit $code""", timeout=14400)
     text = (r.stdout + r.stderr).decode(errors="replace")
     (out / "log.txt").write_text(text)
+    if products and r.returncode == 0:
+        for configuration in ("Debug", "Release"):
+            archive = must(guest('/usr/bin/ditto -c -k --keepParent "$G/dd/Build/Products/' + configuration +
+                                 '/CopyFrost.app" -'), "Saving the app")
+            (out / f"CopyFrost-{configuration}.zip").write_bytes(archive)
+            text += f"\n{configuration}.zip {hashlib.sha256(archive).hexdigest()}"
     report(out, name, manifest, state, r.returncode == 0, text.splitlines()[-args.lines:], started)
 
 
@@ -434,6 +508,7 @@ while [ "$(df -m /System/Volumes/Data | awk 'END{{print $4}}')" -lt 4500 ]; do
   old=$(ls -1tr "$G/trees" 2>/dev/null | head -1); [ -n "$old" ] || break; rm -rf "$G/trees/$old"
 done
 rm -rf "$G/flags"; mkdir "$G/flags"
+rm -f "$G/unfinished"
 code=0; python3 -I -B scripts/check-build-flags.py matrix "$G/flags" --system {args.system} --case {args.case} > "$R/log" 2>&1 || code=$?
 cat "$R/log"; rm -rf "$G/flags"
 exit $code""", timeout=7200)
@@ -456,6 +531,7 @@ def main():
     commands = parser.add_subparsers(dest="command", required=True)
     texts = dict(unit="package tests", build="build the package and its tests", ui="native UI tests",
                  shots="fixture screenshots", full="all package tests in Debug and Release, universal builds and the smoke test",
+                 products="build and check the Debug and Release apps, no tests, and save them",
                  flags="one feature flag combination, built from an empty folder", status="who is using the VM")
     for key, text in texts.items():
         p = commands.add_parser(key, help=text, description=text)
@@ -467,7 +543,7 @@ def main():
         p.add_argument("--next", action="store_true", help="run before the waiting jobs, for a merged tree that covers them")
         if key in ("unit", "build"):
             p.add_argument("--release", action="store_true")
-            p.add_argument("--filter", default="", help="swift test regex, for example 'SettingsTests|LuhnTests'")
+            p.add_argument("--filter", type=test_filter, default="", help="swift test regex, for example 'SettingsTests|LuhnTests'")
         if key == "ui":
             which = p.add_mutually_exclusive_group(required=True)
             which.add_argument("--only", action="append", help="Class or Class/testName, repeatable")
@@ -486,9 +562,15 @@ def main():
         fail("Not a CopyNest worktree: " + str(args.tree))
     name = f"{time.strftime('%m%d-%H%M%S')}-{re.sub(r'[^A-Za-z0-9-]', '-', args.tree.name)}-{args.command}"
     out = args.out or CHECKS / name
-    out.mkdir(parents=True, exist_ok=True)
+    try:
+        out.mkdir(parents=True, exist_ok=args.out is not None)
+    except FileExistsError:
+        # Two runs of one tree can start in the same second.
+        name += f"-{os.getpid()}"
+        out = CHECKS / name
+        out.mkdir()
     with turn(name, args.next):
-        dict(unit=unit, build=unit, ui=desktop, shots=shots, full=full, flags=flags)[args.command](args, out, name)
+        dict(unit=unit, build=unit, ui=desktop, shots=shots, full=full, products=full, flags=flags)[args.command](args, out, name)
 
 
 if __name__ == "__main__":

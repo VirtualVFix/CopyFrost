@@ -5,10 +5,10 @@
 # instead of re-spelling the underlying swift / xcodebuild commands. Run `make`
 # (or `make help`) to list them.
 #
-# Local, developer-only configuration lives in `.env` (gitignored; copy it from
-# `env.example`). The variables are loaded below and exported into the recipe
-# environment, so they affect these build/run steps only -- never a shipped
-# build. Use plain `KEY=value` lines (Make syntax: no quotes, no spaces around =).
+# Local configuration lives in `.env` (gitignored; copy it from `.env.example`). The
+# variables are loaded below and exported into the recipe environment. The feature
+# flags decide what a Release build contains, the other variables only affect local
+# steps. Use plain `KEY=value` lines (Make syntax: no quotes, no spaces around =).
 -include .env
 export
 
@@ -16,17 +16,34 @@ export
 # signed with it; otherwise compile-check unsigned so no Apple team is required.
 SIGN := $(if $(strip $(DEVELOPMENT_TEAM)),CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM=$(strip $(DEVELOPMENT_TEAM)),CODE_SIGNING_ALLOWED=NO)
 
-# Optional features: `make app-release COPYFROST_FEEDBACK=1` adds one to a build and =0 takes it
-# out. Package.swift reads the exported variable, the app target gets a build setting.
-FEATURES := COPYFROST_NEW_FILTER COPYFROST_NEW_TRANSFORM COPYFROST_FEEDBACK COPYFROST_BUG_REPORT \
-	COPYFROST_TELEMETRY COPYFROST_CODE_TOOLS
+# Optional features: `debug` puts one in Debug builds, 1 also in Release and 0 in neither.
+# `make app-release COPYFROST_FEEDBACK=1` outranks .env for one build. Package.swift reads the
+# exported variable, the app target gets a build setting. Release never gets DEBUG_FEATURES.
+RELEASE_FEATURES := COPYFROST_NEW_FILTER COPYFROST_NEW_TRANSFORM COPYFROST_FEEDBACK COPYFROST_BUG_REPORT \
+	COPYFROST_FEATURE_REQUEST COPYFROST_LOGS
+DEBUG_FEATURES := COPYFROST_TELEMETRY COPYFROST_CODE_TOOLS
+FEATURES := $(RELEASE_FEATURES) $(DEBUG_FEATURES)
+
+# A comment after a value leaves a space behind, so strip first. xcodebuild would ignore a wrong
+# value or name without a word, so every target stops here instead.
+$(foreach name,$(FEATURES),$(eval override $(name) := $(strip $($(name)))))
+$(foreach name,$(FEATURES),$(if $(filter-out debug 1 0,$($(name)))$(word 2,$($(name))),\
+	$(error Set $(name) to debug, 1 or 0)))
+$(foreach name,$(filter-out $(FEATURES),$(filter COPYFROST_%,$(.VARIABLES))),\
+	$(if $(filter file command,$(origin $(name))),$(error $(name) is not a feature flag)))
+
+IN_DEBUG := $(strip $(foreach name,$(FEATURES),$(if $(filter 0,$($(name))),,$(name))))
+IN_RELEASE := $(strip $(foreach name,$(RELEASE_FEATURES),$(if $(filter 1,$($(name))),$(name))))
+SHOW_DEBUG := @echo 'Optional features in this Debug build: $(or $(IN_DEBUG),none)'
+SHOW_RELEASE := @echo '$(if $(IN_RELEASE),WARNING: this Release build adds features that are left out by default: $(IN_RELEASE),Optional features in this Release build: none)'
+
 XCODEBUILD := xcodebuild -project CopyNest.xcodeproj -scheme CopyNest \
 	$(foreach name,$(FEATURES),$(if $($(name)),$(name)=$($(name))))
 
-.PHONY: help build build-release build-tests test run run-capture build-signed run-signed dev-cert dev-cert-remove project open app app-release app-signed run-app-signed xcbuild clean
+.PHONY: help build build-release build-tests test run run-capture build-signed run-signed dev-cert dev-cert-remove project open app app-release app-signed run-app-signed archive xcbuild clean
 
 help: ## List the available targets
-	@echo "CopyFrost build targets (see env.example for the .env variables):"
+	@echo "CopyFrost build targets (see .env.example for the .env variables):"
 	@grep -E '^[a-zA-Z0-9_-]+:.*## ' $(firstword $(MAKEFILE_LIST)) | awk 'BEGIN{FS=":.*## "}{printf "  make %-14s %s\n", $$1, $$2}'
 
 # --- SwiftPM: libraries + executable -----------------------------------------
@@ -130,27 +147,44 @@ open: project ## Generate the project and open it in Xcode
 
 app: project ## Build the .app (Debug). Signed if DEVELOPMENT_TEAM is set in .env, else unsigned
 	$(XCODEBUILD) -configuration Debug $(SIGN) build
+	$(SHOW_DEBUG)
 
 app-release: project ## Build the .app (Release). Signed if DEVELOPMENT_TEAM is set, else unsigned
 	$(XCODEBUILD) -configuration Release $(SIGN) build
+	$(SHOW_RELEASE)
 
 # A fixed path keeps the signed Release product separate from the SwiftPM
 # executable, unsigned compile checks and older copies in DerivedData.
 SIGNED_BUILD_ROOT := $(CURDIR)/.build/CopyNestSigned
 SIGNED_APP := $(SIGNED_BUILD_ROOT)/Build/Products/Release/CopyFrost.app
 
+REQUIRE_TEAM = @printf '%s\n' "$$DEVELOPMENT_TEAM" | /usr/bin/grep -Eq '^[A-Z0-9]{10}$$' || { \
+	echo 'Set DEVELOPMENT_TEAM to your ten-character Apple Developer Team ID. See docs/engineering/signed-build.md.' >&2; \
+	exit 1; }
+
 app-signed: ## Build the sandboxed Release app with its signed custom-transform helper
-	@printf '%s\n' "$$DEVELOPMENT_TEAM" | /usr/bin/grep -Eq '^[A-Z0-9]{10}$$' || { \
-		echo 'Set DEVELOPMENT_TEAM to your ten-character Apple Developer Team ID. See docs/engineering/signed-build.md.' >&2; \
-		exit 1; }
+	$(REQUIRE_TEAM)
 	./scripts/generate-project.sh
 	$(XCODEBUILD) -configuration Release -derivedDataPath "$(SIGNED_BUILD_ROOT)" \
 		CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES DEVELOPMENT_TEAM="$$DEVELOPMENT_TEAM" build
 	/usr/bin/python3 -I -B scripts/check-transform-app.py "$(SIGNED_APP)" "$$DEVELOPMENT_TEAM"
 	@echo "Verified app bundle at $(SIGNED_APP)"
+	$(SHOW_RELEASE)
 
 run-app-signed: app-signed ## Launch the verified app bundle with custom transform support
 	/usr/bin/open "$(SIGNED_APP)"
+
+ARCHIVE := $(CURDIR)/.build/CopyNestArchive/CopyFrost.xcarchive
+
+# Archive here and not in Xcode: Xcode does not read .env and would use the default features.
+archive: ## Archive the signed Release app for App Store Connect
+	$(REQUIRE_TEAM)
+	./scripts/generate-project.sh
+	$(XCODEBUILD) -configuration Release -derivedDataPath "$(SIGNED_BUILD_ROOT)" -archivePath "$(ARCHIVE)" \
+		CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES DEVELOPMENT_TEAM="$$DEVELOPMENT_TEAM" archive
+	/usr/bin/python3 -I -B scripts/check-transform-app.py "$(ARCHIVE)/Products/Applications/CopyFrost.app" "$$DEVELOPMENT_TEAM"
+	@echo "Verified archive at $(ARCHIVE)"
+	$(SHOW_RELEASE)
 
 xcbuild: app ## Alias for `app` (kept for the copynest-ui-automation skill)
 

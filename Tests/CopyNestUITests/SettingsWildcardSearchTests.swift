@@ -22,13 +22,17 @@ final class SettingsWildcardSearchTests: XCTestCase {
         search.update("workflow", excluding: ["activities.sets"])
         XCTAssertTrue(search.sections.isEmpty)
 
-        for (query, section) in [
+        var keywords: [(String, SettingsSection)] = [
             ("guide assistant", SettingsSection.general), ("window icons", .view),
             ("workflow", .activities), ("rules library", .filters), ("steps library", .transforms),
             ("clipboard proxies", .capture), ("expiry secrets", .security),
-            ("shortcut save", .keyboard), ("folders file", .permissions), ("events", .logs),
+            ("shortcut save", .keyboard), ("folders file", .permissions),
             ("Last*h?ur", .filters), ("Remove*colors", .transforms)
-        ] {
+        ]
+        #if COPYFROST_LOGS
+        keywords.append(("events", .logs))
+        #endif
+        for (query, section) in keywords {
             search.update(query)
             XCTAssertEqual(search.sections.filter { $0 == section }, [section], query)
         }

@@ -230,6 +230,16 @@ final class CN81HistoryControlsTests: XCTestCase {
         XCTAssertEqual(model.activeFilter, .personalInfo)
     }
 
+    func testWrappedFiltersTakeTheirOwnHeightUntilTheyHaveToScroll() {
+        func height(_ content: CGFloat) -> CGFloat {
+            let view = WrappedFilterHeight { ScrollView { Color.clear.frame(height: content) } }
+            return NSHostingView(rootView: view.frame(width: 120)).fittingSize.height
+        }
+        XCTAssertEqual(height(90), 90)
+        XCTAssertEqual(height(146), 146)
+        XCTAssertEqual(height(300), 140)
+    }
+
     func testLayoutSelectionCommitsOnceAndPreservesWrappingDensityAndStripLimit() {
         var settings = AppSettings.default
         settings.quickStripRows = 3

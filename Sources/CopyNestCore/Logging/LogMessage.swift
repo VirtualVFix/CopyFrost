@@ -7,8 +7,10 @@ import Foundation
 
 /// Pure, content-free builders for the app-action log lines. Centralized so the no-content
 /// invariant is unit-testable without a live store or app: a capture/paste/copy line is built ONLY
-/// from shape metadata (source/target app name, PrimaryType, ordinary byte size), never from the
-/// payload, preview, plaintext, or image bytes. The capture/paste/security call sites call these;
+/// from shape metadata (source/target app name, PrimaryType, image size), never from the
+/// payload, preview, plaintext, or image bytes. Text lines carry no byte count: the classifier can
+/// miss a password, and its length would stay in the log.
+/// The capture/paste/security call sites call these;
 /// LogStore reuses `formatBytes` for the notice mapping.
 public enum LogMessage {
     /// Shared byte formatter, matching the `.memory` style `UserNotice.message` already uses.
@@ -30,7 +32,7 @@ public enum LogMessage {
         case .file:
             return "Copied file from \(app)"
         default:
-            return "Copied \(item.byteSize) bytes from \(app) · \(item.primaryType.rawValue)"
+            return "Copied from \(app) · \(item.primaryType.rawValue)"
         }
     }
 
@@ -41,23 +43,15 @@ public enum LogMessage {
 
     // MARK: Paste / copy
 
-    /// The paste line. A concealed (credential) paste names only the target app, with NO byte count:
-    /// a paste does not need to disclose a secret's length (capture carries it for the cap decision,
-    /// a paste has no such need). Built from the target app + shape only, never `request.plainText`.
+    /// The paste line, built from the target app and the concealed flag, never `request.plainText`.
     public static func paste(request: PasteRequest, targetApp: String) -> String {
         if request.concealed { return "Paste command sent to \(targetApp) · credential" }
-        return "Paste command sent to \(targetApp) · \(byteCount(of: request)) bytes"
+        return "Paste command sent to \(targetApp)"
     }
 
-    /// The copy-without-paste line (ui-07). Same concealed/no-size discipline as `paste`.
+    /// The copy-without-paste line (ui-07).
     public static func copyToClipboard(request: PasteRequest) -> String {
-        if request.concealed { return "Copied a credential to clipboard" }
-        return "Copied to clipboard · \(byteCount(of: request)) bytes"
-    }
-
-    /// The written byte length: a size, never the bytes. Only computed for a non-concealed request.
-    private static func byteCount(of request: PasteRequest) -> Int {
-        request.plainText?.utf8.count ?? request.formats.reduce(0) { $0 + $1.data.count }
+        request.concealed ? "Copied a credential to clipboard" : "Copied to clipboard"
     }
 }
 

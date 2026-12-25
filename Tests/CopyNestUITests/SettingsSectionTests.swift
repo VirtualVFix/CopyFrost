@@ -17,7 +17,10 @@ final class SettingsSectionTests: XCTestCase {
         #if DEBUG && COPYFROST_TELEMETRY
         expected.append(.telemetry)
         #endif
-        XCTAssertEqual(SettingsSection.allCases, expected + [.logs])
+        #if COPYFROST_LOGS
+        expected.append(.logs)
+        #endif
+        XCTAssertEqual(SettingsSection.allCases, expected)
     }
 
     // #2: every section has a non-empty title, and the titles are the exact pre-refactor
@@ -34,7 +37,9 @@ final class SettingsSectionTests: XCTestCase {
         XCTAssertEqual(SettingsSection.sync.title, "Sync")
         XCTAssertEqual(SettingsSection.keyboard.title, "Keyboard")
         XCTAssertEqual(SettingsSection.permissions.title, "Permissions")
+        #if COPYFROST_LOGS
         XCTAssertEqual(SettingsSection.logs.title, "Logs")
+        #endif
     }
 
     // #3: every section has a non-empty SF Symbol, matching the pre-refactor .tabItem symbols
@@ -48,11 +53,14 @@ final class SettingsSectionTests: XCTestCase {
         XCTAssertEqual(SettingsSection.capture.systemImage, "doc.on.clipboard")
         XCTAssertEqual(SettingsSection.cleanup.systemImage, "trash")
         XCTAssertEqual(SettingsSection.cleanup.sidebarImage, "trash")
+        XCTAssertEqual(SettingsSection.general.sidebarImage, "gearshape")
         XCTAssertEqual(SettingsSection.security.systemImage, "lock")
         XCTAssertEqual(SettingsSection.sync.systemImage, "icloud")
         XCTAssertEqual(SettingsSection.keyboard.systemImage, "keyboard")
         XCTAssertEqual(SettingsSection.permissions.systemImage, "checkmark.shield")
+        #if COPYFROST_LOGS
         XCTAssertEqual(SettingsSection.logs.systemImage, "list.bullet.rectangle")
+        #endif
     }
 
     // #4: rawValues are stable identifiers and round-trip. The @AppStorage selection key
@@ -72,8 +80,10 @@ final class SettingsSectionTests: XCTestCase {
             .transforms: "transforms",
             .keyboard: "keyboard",
             .permissions: "permissions",
-            .logs: "logs",
         ]
+        #if COPYFROST_LOGS
+        expected[.logs] = "logs"
+        #endif
         #if DEBUG && COPYFROST_TELEMETRY
         expected[.telemetry] = "telemetry"
         #endif
@@ -93,8 +103,24 @@ final class SettingsSectionTests: XCTestCase {
         }
     }
 
+    #if COPYFROST_LOGS
     func testLogsIsLastCase() {
         XCTAssertEqual(SettingsSection.allCases.last, .logs, "the Logs section must be appended LAST")
+    }
+    #else
+    func testBuildWithoutLogsHasNoLogsSection() {
+        XCTAssertNil(SettingsSection(rawValue: "logs"), "a stored Logs selection must fall back to General")
+        XCTAssertFalse(SettingsSection.allCases.map(\.title).contains("Logs"))
+        XCTAssertEqual(SettingsSection.allCases.last, lastWithoutLogs)
+    }
+    #endif
+
+    private var lastWithoutLogs: SettingsSection {
+        #if DEBUG && COPYFROST_TELEMETRY
+        .telemetry
+        #else
+        .permissions
+        #endif
     }
 
     func testLegacySyncSelectionStillDecodes() {
@@ -115,7 +141,11 @@ final class SettingsSectionTests: XCTestCase {
     func testPermissionsRawValueStableAndLogsStillLast() {
         XCTAssertEqual(SettingsSection.permissions.rawValue, "permissions")
         XCTAssertEqual(SettingsSection(rawValue: "permissions"), .permissions)
+        #if COPYFROST_LOGS
         XCTAssertEqual(SettingsSection.allCases.last, .logs, "the Logs section must stay LAST")
+        #else
+        XCTAssertEqual(SettingsSection.allCases.last, lastWithoutLogs)
+        #endif
     }
 
     // P4 (ui-13): the @AppStorage selection key is exposed as one constant so the deep-link helper

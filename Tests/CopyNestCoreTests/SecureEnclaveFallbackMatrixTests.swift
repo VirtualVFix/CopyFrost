@@ -38,7 +38,8 @@ final class SecureEnclaveFallbackMatrixTests: XCTestCase {
 
     private func seStore(wrap: KeyWrapping) -> SecureEnclaveMasterKeyStore {
         SecureEnclaveMasterKeyStore(client: client, wrap: wrap,
-                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords)
+                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords,
+                                    requiresExistingKey: false)
     }
 
     /// A wrap that throws a chosen `SecureEnclaveWrapError` shape (carrying an OSStatus through a CFError,

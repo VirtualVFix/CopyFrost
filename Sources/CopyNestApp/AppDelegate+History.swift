@@ -12,9 +12,11 @@ import CopyNestUI
 extension AppDelegate {
     func endContentPresentation(preservingEditor: Bool = false) {
         cancelHistoryExport()
+        fileSaved.close()
         selectionValidity.invalidate()
         activePresentation?.cancel()
         activePresentation = nil
+        contentDialog.cancel()
         if !preservingEditor { previewController.dismiss() }
         transformReview?.finish(.cancel)
         transformReview = nil
@@ -94,6 +96,7 @@ extension AppDelegate {
         selectionObserver = vm.$selectedID.removeDuplicates().dropFirst().sink { [weak self] _ in
             self?.selectionValidity.invalidate()
             self?.cancelHistoryExport()
+            self?.contentDialog.cancel()
             if self?.activeSheet != nil { self?.endContentPresentation() }
         }
         #if DEBUG && COPYFROST_TELEMETRY
@@ -146,7 +149,12 @@ extension AppDelegate {
         menuBar?.thumbnailProvider = { [weak self] id in
             guard let self, isVisibleInMenu(id), let row = try? await historyQuery?.deliveryRow(for: id),
                   row.revision == menuFeed[id] else { return nil }
-            return await thumbnail(row, menu: true)
+            let image = await thumbnail(row, menu: true)
+            // That read can be the first to find the image damaged.
+            if image == nil, let live = try? await historyQuery?.deliveryRow(for: id), live.unreadable {
+                refreshMenuBarCount()
+            }
+            return image
         }
     }
 

@@ -99,8 +99,8 @@ public final class KeychainMasterKeyStore: MasterKeyStoring, @unchecked Sendable
     /// Production-identifier convenience init: builds a real `SystemKeychainItemClient()`. Guarded
     /// (DEBUG-only) against being pointed at the production Keychain item from under XCTest (fix-20
     /// section E; finding 3), the identifiers have no default, so this can never be reached silently.
-    public init(service: String, account: String) {
-        self.requiresExistingKey = false
+    public init(service: String, account: String, requiresExistingKey: Bool) {
+        self.requiresExistingKey = requiresExistingKey
         #if DEBUG
         precondition(!KeychainGuard.isForbiddenTestConstruction(
             service: service, account: account, environment: ProcessInfo.processInfo.environment),
@@ -115,7 +115,7 @@ public final class KeychainMasterKeyStore: MasterKeyStoring, @unchecked Sendable
     /// (fix-20 audit MEDIUM 3) fires only when the caller hands in a REAL `SystemKeychainItemClient` at
     /// production coordinates under XCTest: the bypass the production-convenience init's own guard
     /// above cannot see, since the factory reaches this init directly.
-    init(client: KeychainItemClient, coordinates: ItemCoordinates, requiresExistingKey: Bool = false) {
+    init(client: KeychainItemClient, coordinates: ItemCoordinates, requiresExistingKey: Bool) {
         self.requiresExistingKey = requiresExistingKey
         #if DEBUG
         KeychainGuard.assertNotForbidden(client: client, coordinates: coordinates)

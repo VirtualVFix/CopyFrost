@@ -125,7 +125,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
         "com.bitwarden.desktop",
         "com.dashlane.dashlanephonefinal",
         "org.keepassxc.keepassxc",
-        "com.apple.Passwords"
+        "com.apple.Passwords",
+        "com.apple.keychainaccess",
+        "com.lastpass.lastpassmacdesktop",
+        "com.lastpass.LastPass"
     ]
 
     /// Allowed ranges/steps for the numeric settings, defined once and shared by the decode clamps
@@ -533,8 +536,7 @@ public struct AppSettings: Codable, Hashable, Sendable {
         // Opt-out, not opt-in: clipboard screenshots are a core use case, so capture is on by
         // default. The user can disable it here or straight from an oversize/failure notice.
         captureClipboardImages: true,
-        // Consent-first: never install a login item the user didn't ask for (CLAUDE.md §1/§6).
-        // It's a one-toggle opt-in in General settings instead.
+        // Damaged or missing settings land here, so they never add a login item. `fresh` turns it on.
         launchAtLogin: false,
         previewPaneEnabled: true,
         rowDensity: .comfortable,
@@ -565,6 +567,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
     public static let fresh: AppSettings = {
         var settings = AppSettings.default
         settings.secretMaskStyle = .showTail
+        // `LoginItemOffer` decides when macOS gets the item.
+        settings.launchAtLogin = true
         return settings
     }()
 

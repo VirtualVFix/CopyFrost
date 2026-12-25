@@ -12,15 +12,25 @@ struct SetupPreferences: View {
     var status = SetupStatus()
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.paperNestPalette) private var palette
+    @State private var appearanceFocus = SettingsPartFocus()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: step == .capture ? 8 : 12) {
+        VStack(alignment: .leading, spacing: spacing) {
             switch step {
             case .layout: layout
             case .capture: capture
             case .privacy: privacy
             default: EmptyView()
             }
+        }
+    }
+
+    private var spacing: CGFloat {
+        switch step {
+        case .layout: 0
+        case .capture: 8
+        default: 11
         }
     }
 
@@ -36,44 +46,47 @@ struct SetupPreferences: View {
 
     @ViewBuilder private var layout: some View {
         SetupLayoutTiles(selected: value.layout) { value.layout = $0 }
-        symbolPicker
-        VStack(spacing: 8) {
-            if value.layout == .strip {
-                HStack {
-                    Picker("Quick strip rows", selection: $value.settings.quickStripRows) {
-                        Text("One row").tag(1)
-                        ForEach(2...4, id: \.self) { Text("Up to \($0) rows").tag($0) }
-                    }.labelsHidden().fixedSize().accessibilityLabel("Quick strip rows")
+        // Quick strip has more choices, and the step must not scroll.
+        let strip = value.layout == .strip
+        symbolPicker.padding(.top, strip ? 8 : 10).padding(.bottom, strip ? 5 : 7)
+        VStack(spacing: 0) {
+            if strip {
+                HStack(spacing: 8) {
+                    MenuField("Quick strip rows", selection: $value.settings.quickStripRows,
+                              choices: (1...4).map { ($0, $0 == 1 ? "One row" : "Up to \($0) rows") })
+                        .frame(width: 112)
                         .accessibilityIdentifier("setup.layout.rows")
                     Spacer()
                     Text("Show icons").accessibilityHidden(true)
                     Toggle("Show icons", isOn: $value.settings.quickStripShowsIcons)
-                        .labelsHidden().toggleStyle(.switch).controlSize(.small).tint(tint)
+                        .labelsHidden().toggleStyle(.switch).controlSize(.large).tint(tint)
                         .accessibilityIdentifier("setup.layout.icons")
                 }
             }
-            if value.layout == .strip {
+            if strip {
                 // One line leaves room for Appearance. A small window falls back to two.
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 18) { pasteOnClick; automaticPeek }
-                    VStack(spacing: 8) { pasteOnClick; automaticPeek }
+                    VStack(spacing: 0) { pasteOnClick; automaticPeek }
                 }
             } else {
                 pasteOnClick
             }
-            Divider()
-            VStack(alignment: .leading, spacing: 5) {
+            PaperNestFill(role: \.edge).frame(height: 1).padding(.top, strip ? 3 : 8).padding(.bottom, strip ? 5 : 10)
+            VStack(alignment: .leading, spacing: 6) {
                 HStack {
-                    Text("Appearance").fontWeight(.semibold)
+                    Text("Appearance").font(.system(size: 12.5, weight: .semibold))
                     Spacer()
-                    Picker("App appearance", selection: $value.settings.appAppearance) {
-                        ForEach(TourDraft.appearances, id: \.self) { Text($0.setupChoice.name).tag($0) }
-                    }.labelsHidden().pickerStyle(.segmented).fixedSize()
-                        .accessibilityHint(appearanceNote).accessibilityIdentifier("setup.layout.appearance")
+                    SettingsSegments(values: TourDraft.appearances, selection: value.settings.appAppearance,
+                                     label: Text("App appearance"), focus: appearanceFocus, compact: true, inset: 12.6,
+                                     identifier: { "setup.layout.appearance." + $0.rawValue },
+                                     choose: { value.settings.appAppearance = $0 }) { Text($0.setupChoice.name) }
+                        .fixedSize()
+                        .accessibilityHint(appearanceNote)
                 }
                 Text(appearanceNote).settingsNote()
             }
-        }.font(.system(size: 12.5))
+        }.font(.system(size: 12))
     }
 
     private var appearanceNote: String {
@@ -94,12 +107,12 @@ struct SetupPreferences: View {
 
     private func option(_ title: String, _ symbol: String, _ isOn: Binding<Bool>, id: String) -> some View {
         Toggle(isOn: isOn) {
-            HStack(spacing: 7) {
-                Image(systemName: symbol).foregroundStyle(.secondary).frame(width: 16)
+            HStack(spacing: 8) {
+                GuideGlyph(symbol, side: 16).foregroundStyle(palette.dim)
                 Text(title).fixedSize()
                 Spacer()
             }
-        }.toggleStyle(.switch).controlSize(.small).tint(tint)
+        }.toggleStyle(.switch).controlSize(.large).tint(tint).frame(minHeight: value.layout == .strip ? 24 : 28)
             .accessibilityLabel(title).accessibilityIdentifier("setup.layout." + id)
     }
 
@@ -125,7 +138,8 @@ struct SetupPreferences: View {
     }
 
     @ViewBuilder private var capture: some View {
-        SettingsGroup("Clipboard", compact: true) {
+        let rows = SettingsRowMetrics(padding: 5.8)
+        SettingsGroup("Clipboard", compact: true, rows: rows) {
             SettingsSwitch("Include images", note: "Save images you copy, including screenshots.",
                            isOn: media(\.captureClipboardImages))
                 .accessibilityIdentifier("setup.capture.images")
@@ -137,14 +151,12 @@ struct SetupPreferences: View {
                            isOn: media(\.captureAudio))
                 .accessibilityIdentifier("setup.capture.audio")
         }
-        SettingsGroup("Storage", compact: true) {
+        SettingsGroup("Storage", compact: true, rows: rows) {
             let limitNote = "At the limit, the oldest unpinned copy is removed."
             SettingsRow("Unpinned items to keep", note: limitNote) {
-                Picker("History size", selection: $value.settings.maxItems) {
-                    ForEach(Self.sizes(including: value.settings.maxItems), id: \.self) {
-                        Text(String($0)).tag($0)
-                    }
-                }.labelsHidden().frame(width: 90)
+                MenuField("History size", selection: $value.settings.maxItems,
+                          choices: Self.sizes(including: value.settings.maxItems).map { ($0, String($0)) })
+                    .frame(width: value.settings.maxItems < 100 ? 60 : 72)
                     .accessibilityHint(limitNote)
                     .accessibilityIdentifier("setup.capture.limit")
             }
@@ -152,15 +164,19 @@ struct SetupPreferences: View {
                            isOn: $value.settings.proxyPolicy.largeFilesEnabled)
                 .accessibilityIdentifier("setup.capture.proxy")
         }
-        SettingsGroup("Using saved items", compact: true) {
+        SettingsGroup("Using saved items", compact: true, rows: rows) {
             let note = Self.deliveryNote(pastes: value.settings.autoPasteEnabled, canPaste: status.canPaste)
-            SettingsRow("Use a saved item", note: note) {
-                Picker("How to use a saved item", selection: $value.settings.autoPasteEnabled) {
-                    Text("Paste into last app").tag(true)
-                    Text("Copy to clipboard").tag(false)
-                }.labelsHidden().frame(width: 160)
-                    .accessibilityHint(note)
-                    .accessibilityIdentifier("setup.capture.delivery")
+            VStack(alignment: .leading, spacing: 5) {
+                HStack(spacing: 10) {
+                    Text("Use a saved item").fontWeight(.medium)
+                    Spacer(minLength: 0)
+                    MenuField("How to use a saved item", selection: $value.settings.autoPasteEnabled,
+                              choices: [(true, "Paste into last app"), (false, "Copy to clipboard")])
+                        .frame(width: 160)
+                        .accessibilityHint(note)
+                        .accessibilityIdentifier("setup.capture.delivery")
+                }
+                Text(note).settingsNote()
             }
         }
     }
@@ -190,7 +206,8 @@ struct SetupPreferences: View {
     }
 
     @ViewBuilder private var privacy: some View {
-        SettingsGroup("History access", compact: true) {
+        let rows = SettingsRowMetrics(padding: 7)
+        SettingsGroup("History access", compact: true, rows: rows) {
             SettingsSwitch("Lock CopyFrost when macOS locks",
                            note: value.settings.lockOnScreenLock ?
                            "Unlock CopyFrost separately when you return, even if auto-lock is set to Never." :
@@ -198,16 +215,15 @@ struct SetupPreferences: View {
                            isOn: $value.settings.lockOnScreenLock)
                 .accessibilityIdentifier("setup.privacy.lock")
         }
-        SettingsGroup("Secrets", compact: true) {
+        SettingsGroup("Secrets", compact: true, rows: rows) {
             let time = value.settings.categoryTTLs[.credential] ?? .minutes(10)
             let note = time == .forever ? "New secrets have no expiration timer."
                 : "This timer applies to newly saved secrets."
             SettingsRow("Remove secrets after", note: note) {
-                Picker("Secret expiration", selection: Binding(
+                MenuField("Secret expiration", selection: Binding(
                     get: { time }, set: { value.settings.categoryTTLs[.credential] = $0 }
-                )) {
-                    ForEach(Self.secretTimes(including: time), id: \.self) { Text($0.selectionTitle).tag($0) }
-                }.labelsHidden().fixedSize().accessibilityHint(note).accessibilityIdentifier("setup.secretTTL")
+                ), choices: Self.secretTimes(including: time).map { ($0, $0.selectionTitle) })
+                    .fixedSize().accessibilityHint(note).accessibilityIdentifier("setup.secretTTL")
             }
             SettingsSwitch("Verify every reveal", note: Self.revealNote(value.settings),
                            isOn: Binding(get: { value.settings.credentialRevealPolicy == .everyTime },
@@ -215,16 +231,15 @@ struct SetupPreferences: View {
                 .disabled(!value.settings.requireTouchIDForCredentials)
                 .accessibilityIdentifier("setup.privacy.verify")
         }
-        SettingsGroup("Screen recording", compact: true) {
-            VStack(alignment: .leading, spacing: 6) {
-                Picker("Recording policy", selection: $value.settings.recordingMode) {
-                    Text("Exclude from recordings").tag(RecordingMode.exclude)
-                    Text("Mask all records").tag(RecordingMode.manualMask)
-                    Text("Exclude and mask on detection").tag(RecordingMode.excludeAndMask)
-                }.labelsHidden().accessibilityHint(Self.recordingNote(value.settings))
+        SettingsGroup("Screen recording", compact: true, rows: .init(padding: 9)) {
+            VStack(alignment: .leading, spacing: 10) {
+                MenuField("Recording policy", selection: $value.settings.recordingMode, choices: [
+                    (.exclude, "Exclude from recordings"), (.manualMask, "Mask all records"),
+                    (.excludeAndMask, "Exclude and mask on detection")
+                ]).accessibilityHint(Self.recordingNote(value.settings))
                     .accessibilityIdentifier("setup.privacy.recording")
                 Text(Self.recordingNote(value.settings)).settingsNote()
-            }.frame(maxWidth: .infinity, alignment: .leading).padding(.vertical, 4)
+            }.frame(maxWidth: .infinity, alignment: .leading).padding(.top, 3).padding(.bottom, 1)
         }
     }
 }

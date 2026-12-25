@@ -115,7 +115,7 @@ This historical inventory uses the earlier design. Refer to the [acceptance map]
 | Credential masking render (`•••`) | Shipped | `Panel/HistoryRowView.swift`; default length 16, no fixed cap (feature-17, row below; fix-25 removed the real-size disclosure that used to bound the total at `HistoryQuery.previewCharBudget`) |
 | Mask style | Implemented | Hide all by default. Schema v7 seals optional mask fragments independently and verifies protection metadata. Version 8 reassesses archived representations before indexing or restore. |
 | Credential inline reveal + Touch ID | Shipped | `Security/AuthGate.swift` + the eye / ⌘R reveal, gated (feature-05) |
-| Move to Secure (reclassify a stored clip to `.credential`) | Shipped (feature-14 engine + ui-17 surfaces) | `ClipStore.reclassifyAsCredential` (one atomic metadata UPDATE, no re-encryption, one-way) + `HistoryPanelViewModel.moveToSecure` + `AppDelegate.moveToSecure` (keeps the record's original `expires_at`, fix-09 dropped the old TTL-from-now recompute; search-index drop, one `security` log line). feature-17 backfills `char_count` and, when the active mask style is partial, `mask_head`/`mask_tail` in the same write transaction (one shared transient decrypt), each column filled only when still NULL. ui-17 adds the two surfaces (the inline `lock.shield` button + the ⌘./context-menu entry, both non-secret rows only) and the Secrets-filter follow, all routed through the one VM intent. No new permission. Detail: `docs/components/move-to-secure-arch.md` |
+| Move to Secrets (reclassify a stored clip to `.credential`) | Shipped (feature-14 engine + ui-17 surfaces) | `ClipStore.reclassifyAsCredential` (one atomic metadata UPDATE, no re-encryption, one-way) + `HistoryPanelViewModel.moveToSecure` + `AppDelegate.moveToSecure` (keeps the record's original `expires_at`, fix-09 dropped the old TTL-from-now recompute; search-index drop, one `security` log line). feature-17 backfills `char_count` and, when the active mask style is partial, `mask_head`/`mask_tail` in the same write transaction (one shared transient decrypt), each column filled only when still NULL. ui-17 adds the two surfaces (the inline `lock.shield` button + the ⌘./context-menu entry, both non-secret rows only) and the Secrets-filter follow, all routed through the one VM intent. No new permission. Detail: `docs/components/move-to-secure-arch.md` |
 | Idle auto-lock + panic wipe | Shipped | `lockNow` wipes the VM plaintext + search index; ⌃⌥⌘L panic + idle timer (feature-05) |
 | Touch-ID-to-open lock screen | Shipped | `Panel/LockView.swift` + `requireTouchIDOnOpen` (feature-05) |
 
@@ -137,7 +137,7 @@ This historical inventory uses the earlier design. Refer to the [acceptance map]
 | Inline row actions (Secure · Paste · Pin · Delete) | Shipped | `HistoryRowView` cluster on the active row (ui-03); the `lock.shield` Secure button is ui-17, shown on non-secret rows only, sharing the fixed leading slot with the reveal eye on secret rows (fix-09) so the control never jumps position |
 | Quick-strip mode | Shipped | `Panel/QuickStripView.swift`, `PanelDisplayMode` (ui-06) |
 | Quick numbers 1–9 | Shipped | row badges + panel key monitor, ⌘1-9 / bare 1-9 (ui-02) |
-| Row action context menu (⌃click / ⌘.) | Shipped (partial, ui-07; Move to Secure entry ui-17) | `RowMenuModel` + `.contextMenu` + `RowMenuPresenter` (⌘. NSMenu); 11 entries wired (Move to Secure un-hidden in ui-17), 3 still hidden (add tag, edit before paste, save to file) |
+| Row action context menu (⌃click / ⌘.) | Shipped (partial, ui-07; Move to Secrets entry ui-17) | `RowMenuModel` + `.contextMenu` + `RowMenuPresenter` (⌘. NSMenu); 11 entries wired (Move to Secrets un-hidden in ui-17), 3 still hidden (add tag, edit before paste, save to file) |
 
 ### D. Paste pipeline
 
@@ -238,7 +238,7 @@ flowchart TD
 
 ## 4. App Store risk register
 
-CopyNest ships through the **Mac App Store only** (design §7.5). The risks below
+CopyNest ships through the **Mac App Store only** ([archived design](archive/design-before-2026-12.md) §9). The risks below
 are ordered by how likely they are to draw a reviewer question.
 
 | Feature | Risk | Why | Mitigation |
@@ -332,7 +332,7 @@ permission. Once it lands, §6 search and surface #5 preview can read real conte
 
 **FTS5 search**: Planned. Build an in-memory FTS5 virtual table over decrypted
 text + OCR text + source app name + tags, rebuilt on unlock, never written to disk
-in cleartext (design §5.3). Replaces the current `LIKE` over metadata. No
+in cleartext ([archived design](archive/design-before-2026-12.md) §5.3). Replaces the current `LIKE` over metadata. No
 permission. Location: `Storage/` + `HistoryPanelViewModel`.
 
 **SQLCipher whole-DB encryption**: Planned. Wire `SQLITE_HAS_CODEC` and set
@@ -459,7 +459,7 @@ The panel features that hang off those fields:
 rows; a local key monitor (while the panel is key) binds ⌘1–9, and bare 1–9 when
 search is empty, to paste that row. Highest value-to-cost change in the panel.
 
-**Row action menu** (#6): Shipped (partial, ui-07; Move to Secure entry ui-17). A
+**Row action menu** (#6): Shipped (partial, ui-07; Move to Secrets entry ui-17). A
 `.contextMenu` (right-click / ⌃click) and the `⌘.` binding render one shared
 `RowMenuModel`. Wired: paste, paste-as-plain, copy-without-pasting (all through the
 feature-05 gated funnel, so a credential still needs Touch ID), pin/unpin, set TTL
@@ -467,7 +467,7 @@ feature-05 gated funnel, so a credential still needs Touch ID), pin/unpin, set T
 http/https only), never-capture-from-app, show details, delete. Paste-with-transform
 is also wired (feature-06); its submenu shows only when at least one transform is
 enabled and the row is not a secret. Hidden until their owning plans land (not
-disabled): add tag, edit before paste, save to file. Move to Secure couples the
+disabled): add tag, edit before paste, save to file. Move to Secrets couples the
 feature-14 engine (`ClipStore.reclassifyAsCredential` + `HistoryPanelViewModel.moveToSecure`,
 wired and tested) with the ui-17 surfaces: the menu entry sits after Set TTL in the
 pin/ttl section, ui-17 also adds the inline `lock.shield` button to the row cluster
@@ -661,7 +661,7 @@ and missing permissions without ever showing clipboard content. **Advisory** (th
 image skip): `CaptureCoordinator` already returns `.oversizedImage` through its nil-today
 `onSkip` hook when an image exceeds `maxImageBytes` (10 MB), and `ScreenshotWatcher` has a
 matching size check; wiring those to a `NoticeCenter` fulfils the "skipped with a brief
-notification" promise in design.md §4. **Permission** (watched-folder access lost): when
+notification" promise in design.md §5.2. **Permission** (watched-folder access lost): when
 `ScreenshotWatcher` can't resolve/start a folder's security-scoped bookmark (stale/denied)
 it swallows the failure in an empty `catch` today; this posts a notice instead. A pure
 `NoticeDecision` decides "present this kind given `suppressedNotices`?" and the badge

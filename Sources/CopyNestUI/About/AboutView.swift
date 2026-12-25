@@ -73,7 +73,7 @@ public struct AboutView: View {
             .buttonStyle(ReviewButtonStyle(width: 94))
             HStack(spacing: 9) {
                 Button("What’s New", action: onWhatsNew)
-                    .accessibilityLabel("What's New")
+                    .accessibilityLabel("What’s New")
                 Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
                 Button("Acknowledgements", action: onAcknowledgements)
             }

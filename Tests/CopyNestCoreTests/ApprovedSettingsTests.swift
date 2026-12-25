@@ -33,14 +33,17 @@ final class ApprovedSettingsTests: XCTestCase {
         }
     }
 
-    func testFreshInstallDiffersFromDefaultOnlyByTheTailMask() throws {
+    func testFreshInstallDiffersFromDefaultOnlyByTheTailMaskAndTheLoginItem() throws {
         var expected = AppSettings.default
         expected.secretMaskStyle = .showTail
+        expected.launchAtLogin = true
         XCTAssertEqual(AppSettings.fresh, expected)
         XCTAssertEqual(AppSettings.default.secretMaskStyle, .hideAll)
-        for json in ["{}", #"{"secretMaskStyle":"unknown"}"#] {
+        XCTAssertFalse(AppSettings.default.launchAtLogin)
+        for json in ["{}", #"{"secretMaskStyle":"unknown","launchAtLogin":"unknown"}"#] {
             let decoded = try JSONDecoder().decode(AppSettings.self, from: Data(json.utf8))
             XCTAssertEqual(decoded.secretMaskStyle, .hideAll, json)
+            XCTAssertFalse(decoded.launchAtLogin, json)
         }
     }
 
@@ -70,6 +73,21 @@ final class ApprovedSettingsTests: XCTestCase {
             let result = AppSettings.reset(from: previous, awaitingSetup: false, limitRemovesRecords: false)
             XCTAssertEqual(result.setupState, .finished, state.rawValue)
         }
+    }
+
+    func testAStoredIgnoreListStaysAsItIsWhenTheDefaultGrows() throws {
+        var stored = AppSettings.fresh
+        stored.deniedBundleIDs = [
+            "com.1password.1password", "com.agilebits.onepassword7", "com.agilebits.onepassword-osx-helper",
+            "com.bitwarden.desktop", "com.dashlane.dashlanephonefinal", "org.keepassxc.keepassxc",
+            "com.apple.Passwords"
+        ]
+        let decoded = try JSONDecoder().decode(AppSettings.self, from: JSONEncoder().encode(stored))
+        XCTAssertEqual(decoded.deniedBundleIDs, stored.deniedBundleIDs)
+
+        let added: Set = ["com.apple.keychainaccess", "com.lastpass.lastpassmacdesktop", "com.lastpass.LastPass"]
+        let reset = AppSettings.reset(from: decoded, awaitingSetup: false, limitRemovesRecords: false)
+        XCTAssertEqual(reset.deniedBundleIDs, stored.deniedBundleIDs.union(added))
     }
 
     func testResetKeepsOnlyTheLoginItemAndRestoresEveryOtherSetting() {

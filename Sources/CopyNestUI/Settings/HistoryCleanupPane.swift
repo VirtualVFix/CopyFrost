@@ -63,15 +63,16 @@ private struct CleanupTitle: View {
     }
 }
 
-private struct CleanupWorkspace: View {
-    private enum Focus: Hashable { case reset, selectAll, deselectAll, unpinned }
+/// Where the keyboard focus can go in Clean Up History.
+enum CleanupFocus: Hashable { case reset, selectAll, deselectAll, unpinned }
 
+private struct CleanupWorkspace: View {
     @ObservedObject var model: HistoryCleanupModel
     let historyFull: Bool
     let savesCopies: Bool
     @Environment(\.settingsSearchTarget) private var searchTarget
     @Environment(\.paperNestPalette) private var palette
-    @FocusState private var focus: Focus?
+    @FocusState private var focus: CleanupFocus?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
@@ -80,7 +81,7 @@ private struct CleanupWorkspace: View {
                 let left = (area.size.width - 16) * 0.43
                 HStack(alignment: .top, spacing: 16) {
                     filters.frame(width: max(0, left))
-                    matches(height: area.size.height, width: area.size.width - 16 - left)
+                    matches(height: area.size.height)
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
@@ -118,20 +119,22 @@ private struct CleanupWorkspace: View {
     }
 
     private var heading: some View {
-        HStack(alignment: .top, spacing: 12) {
-            VStack(alignment: .leading, spacing: 3) {
+        HStack(alignment: .center, spacing: 14) {
+            VStack(alignment: .leading, spacing: 5) {
                 CleanupTitle()
                 // A blank line keeps the columns in place until the first count.
                 Text(model.totals.map {
                     CleanupText.items($0.all) + " in History"
                         + (historyFull ? " · Not enough storage. Saving is paused." : "")
                 } ?? " ")
-                .settingsNote()
+                .font(.system(size: 12.5))
+                .modifier(PaperNestForeground(role: \.dim))
+                .frame(minHeight: 18)
                 .accessibilityIdentifier("cleanup.total")
             }
             Spacer(minLength: 0)
             Button("Review selection…") { model.beginReview() }
-                .buttonStyle(ReviewButtonStyle(primary: true))
+                .buttonStyle(ReviewButtonStyle(.settingsRow, primary: true))
                 .disabled(model.selected.isEmpty || model.busy)
                 .accessibilityIdentifier("cleanup.review")
         }
@@ -156,14 +159,14 @@ private struct CleanupWorkspace: View {
                 .overlay(alignment: .topTrailing) {
                     Button { model.reset() } label: { Text("Reset").underline(focus == .reset) }
                         .buttonStyle(.link)
-                        .font(.system(size: 12))
+                        .font(.system(size: 12, weight: .medium))
                         .focused($focus, equals: .reset)
                         .accessibilityLabel("Reset filters")
                         .accessibilityIdentifier("cleanup.reset")
                 }
                 SettingsGroup("Record types") {
                     CleanupTypeChips(scope: $model.filters.scope, offersOther: model.offersOther)
-                        .padding(.vertical, 3)
+                        .padding(.vertical, 4)
                 }
                 SettingsGroup("Search records",
                               note: #"* matches any number of characters. ? matches one. Use \* or \? for a literal symbol. Example: *review*."#) {
@@ -174,6 +177,7 @@ private struct CleanupWorkspace: View {
                         .accessibilityLabel("Search app names, text or file names")
                         .accessibilityIdentifier("cleanup.search")
                         .modifier(SettingsSearchChrome())
+                        .padding(.vertical, 5)
                 }
             }
             // Leave room for the focus rings and the search highlight that the scroll view would clip.
@@ -185,16 +189,16 @@ private struct CleanupWorkspace: View {
     }
 
     private var period: some View {
-        PeriodMenu(selection: $model.filters.period)
+        MenuField("Time period", selection: $model.filters.period,
+                  choices: CleanupFilters.Period.allCases.map { ($0, $0.rawValue) })
+            .accessibilityIdentifier("cleanup.period")
     }
 
     @ViewBuilder private var age: some View {
         SettingsRow("Age") {
-            Picker("Age", selection: $model.filters.age) {
-                ForEach(CleanupFilters.Age.allCases, id: \.self) { Text($0.rawValue).tag($0) }
-            }
-            .labelsHidden()
-            .accessibilityIdentifier("cleanup.age")
+            MenuField("Age", selection: $model.filters.age,
+                      choices: CleanupFilters.Age.allCases.map { ($0, $0.rawValue) })
+                .accessibilityIdentifier("cleanup.age")
         }
         if model.filters.age == .custom {
             HStack(spacing: 8) {
@@ -203,11 +207,10 @@ private struct CleanupWorkspace: View {
                     .multilineTextAlignment(.trailing).monospacedDigit()
                     .accessibilityLabel("Custom age")
                     .accessibilityIdentifier("cleanup.amount")
-                Picker("Age unit", selection: $model.filters.unit) {
-                    ForEach(HistoryCleanupScope.Unit.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
-                }
-                .labelsHidden()
-                .accessibilityIdentifier("cleanup.unit")
+                MenuField("Age unit", selection: $model.filters.unit,
+                          choices: HistoryCleanupScope.Unit.allCases.map { ($0, $0.rawValue.capitalized) })
+                    .fixedSize()
+                    .accessibilityIdentifier("cleanup.unit")
             }
         }
     }
@@ -220,14 +223,14 @@ private struct CleanupWorkspace: View {
 
     // MARK: Matching records
 
-    private func matches(height: CGFloat, width: CGFloat) -> some View {
+    private func matches(height: CGFloat) -> some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("Matching records").font(.system(size: 12.5, weight: .semibold)).frame(minHeight: 16)
                 .accessibilityAddTraits(.isHeader)
             // The list stands out from the filter boxes.
             let shape = RoundedRectangle(cornerRadius: 11, style: .continuous)
             VStack(alignment: .leading, spacing: 0) {
-                bar(wide: width >= 420)
+                bar
                 Divider()
                 if model.preview != nil, model.message != nil {
                     message.padding(.horizontal, 12).padding(.vertical, 8)
@@ -248,41 +251,10 @@ private struct CleanupWorkspace: View {
             .accessibilityIdentifier("cleanup.message")
     }
 
-    private func bar(wide: Bool) -> some View {
-        let matched = model.preview?.records.count ?? 0, selected = model.selected.count
-        let layout = wide ? AnyLayout(HStackLayout(spacing: 12)) : AnyLayout(VStackLayout(alignment: .leading, spacing: 5))
-        return layout {
-            HStack(spacing: 10) {
-                Text("\(CleanupText.items(matched)) matched").fontWeight(.semibold)
-                    .accessibilityIdentifier("cleanup.matched")
-                Text("\(selected.formatted()) selected").foregroundStyle(.secondary)
-                    .accessibilityIdentifier("cleanup.selected")
-            }
-            if wide { Spacer(minLength: 0) }
-            HStack(spacing: 12) {
-                selectLink("Select all", .selectAll, disabled: selected == matched) {
-                    model.selectMatches(true)
-                    focus = .deselectAll
-                }
-                selectLink("Deselect all", .deselectAll, disabled: selected == 0) {
-                    model.selectMatches(false)
-                    focus = .selectAll
-                }
-            }
-        }
-        .font(.system(size: 12))
-        .monospacedDigit()
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .frame(maxWidth: .infinity, alignment: .leading)
-    }
-
-    private func selectLink(_ title: String, _ target: Focus, disabled: Bool, action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).underline(focus == target) }
-            .buttonStyle(.link)
-            .focused($focus, equals: target)
-            .disabled(disabled || model.busy)
-            .accessibilityLabel(title + " matching records")
-            .accessibilityIdentifier(target == .selectAll ? "cleanup.selectAll" : "cleanup.deselectAll")
+    private var bar: some View {
+        CleanupSelectionBar(matched: model.preview?.records.count ?? 0, selected: model.selected.count,
+                            busy: model.busy, focus: $focus, selectMatches: { model.selectMatches($0) },
+                            moveFocus: { focus = $0 })
     }
 
     @ViewBuilder private func results(short: Bool) -> some View {
@@ -290,14 +262,14 @@ private struct CleanupWorkspace: View {
             let page = RecordPage(model.page, count: preview.records.count)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    ForEach(preview.records[page.range]) { record in
-                        Toggle(isOn: Binding(
+                    let shown = preview.records[page.range]
+                    ForEach(shown) { record in
+                        CleanupCheckRow(record: record, isOn: Binding(
                             get: { model.selected.contains(record.id) },
                             set: { model.select(record.id, checked: $0) }
-                        )) { CleanupRow(record: record) }
-                        .toggleStyle(.checkbox)
+                        ))
                         .padding(.horizontal, 12)
-                        Divider()
+                        if record.id != shown.last?.id || short { Divider().padding(.horizontal, 12) }
                     }
                     // The summary gives up its fixed place when it would leave room for only a row or two.
                     if short { summary }
@@ -315,46 +287,82 @@ private struct CleanupWorkspace: View {
                 Divider()
                 summary
             }
-        } else if let preview = model.preview {
+        } else if short {
+            ScrollView {
+                VStack(spacing: 0) {
+                    noRecords
+                    Divider()
+                    summary
+                }
+            }
+        } else {
+            noRecords.frame(maxHeight: .infinity)
+            Divider()
+            summary
+        }
+    }
+
+    @ViewBuilder private var noRecords: some View {
+        if let preview = model.preview {
             empty(preview.total == 0 ? "There are no saved items." : "No matching items",
                   preview.total == 0 ? nil : "Try a different time, remove a filter or review the exceptions.")
         } else if model.invalidPeriod {
             empty("Check the dates", model.message)
         } else if model.message != nil {
-            message.padding(12)
+            message.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
             ProgressView("Loading History…").controlSize(.small)
+                .padding(24)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     private func empty(_ title: String, _ detail: String?) -> some View {
-        ContentUnavailableView {
-            Text(title).font(.system(size: 14, weight: .semibold))
-        } description: {
-            if let detail { Text(detail).font(.system(size: 12)) }
-        } actions: {
-            if detail != nil {
+        VStack(spacing: 10) {
+            Image(systemName: "magnifyingglass")
+                .resizable()
+                .scaledToFit()
+                .fontWeight(.light)
+                .frame(width: 33, height: 33)
+                .frame(width: 42, height: 42)
+                .modifier(PaperNestForeground(role: \.dim))
+                .accessibilityHidden(true)
+            Text(title)
+                .font(.system(size: 17, weight: .semibold))
+                .tracking(-0.3)
+            if let detail {
+                Text(detail)
+                    .font(.system(size: 12))
+                    .modifier(PaperNestForeground(role: \.dim))
+                    .padding(.top, 6)
                 Button("Reset filters") { model.reset() }
-                    .buttonStyle(ReviewButtonStyle(compact: true))
+                    .buttonStyle(ReviewButtonStyle(.settingsRow))
                     .accessibilityIdentifier("cleanup.emptyReset")
             }
         }
+        .multilineTextAlignment(.center)
+        .fixedSize(horizontal: false, vertical: true)
+        .padding(24)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 3) {
             Text(verbatim: model.selected.isEmpty ? "No items selected" : model.selection.label)
-                .font(.system(size: 12, weight: .medium))
+                .font(.system(size: 12, weight: .semibold))
+                .frame(minHeight: 18)
                 .accessibilityIdentifier("cleanup.summary")
             Text((model.selection.protectedCount > 0
                   ? "Protected records are selected. Removing them requires another confirmation."
                   : "Protected items start unchecked. Their content and sources stay hidden.")
                  + " Original files stay in place.")
-                .settingsNote()
+                .font(.system(size: 11.5))
+                .lineSpacing(3)
+                .padding(.vertical, 1.5)
+                .modifier(PaperNestForeground(role: \.dim))
         }
         .fixedSize(horizontal: false, vertical: true)
-        .padding(.horizontal, 12).padding(.vertical, 9)
+        .padding(.horizontal, 12).padding(.vertical, 10)
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(palette.subtle)
     }
@@ -371,7 +379,7 @@ private struct CleanupWorkspace: View {
                         .modifier(PaperNestForeground(role: \.danger))
                         .underline(focus == .unpinned)
                 }
-                .buttonStyle(ReviewButtonStyle())
+                .buttonStyle(ReviewButtonStyle(.init(height: 25, fontSize: 11.5, padding: 9, radius: 7)))
                 .focused($focus, equals: .unpinned)
                 .disabled(count == 0 || model.busy)
                 .accessibilityLabel("Remove unpinned records across all filters")
@@ -381,39 +389,91 @@ private struct CleanupWorkspace: View {
     }
 }
 
-/// SwiftUI's menu picker keeps the width of its title, and the design's period menu fills the row.
-private struct PeriodMenu: NSViewRepresentable {
-    @Binding var selection: CleanupFilters.Period
+/// How many records match and how many are selected, with the links that change the selection.
+struct CleanupSelectionBar: View {
+    let matched: Int
+    let selected: Int
+    let busy: Bool
+    let focus: FocusState<CleanupFocus?>.Binding
+    /// Checks or clears every match.
+    let selectMatches: (Bool) -> Void
+    /// The pressed link turns off, so the focus goes to the other one.
+    let moveFocus: (CleanupFocus) -> Void
 
-    @MainActor final class Coordinator: NSObject {
-        var choose: (CleanupFilters.Period) -> Void = { _ in }
-
-        @objc func changed(_ button: NSPopUpButton) {
-            if let period = button.titleOfSelectedItem.flatMap(CleanupFilters.Period.init(rawValue:)) { choose(period) }
+    var body: some View {
+        // Each link stands once. A second copy bound to the same focus value keeps SwiftUI updating for ever.
+        CleanupBarLayout {
+            counts
+            links
         }
+        .monospacedDigit()
+        .padding(.horizontal, 12).padding(.vertical, 10)
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 
-    func makeCoordinator() -> Coordinator { Coordinator() }
-
-    func makeNSView(context: Context) -> NSPopUpButton {
-        let button = NSPopUpButton(frame: .zero, pullsDown: false)
-        button.addItems(withTitles: CleanupFilters.Period.allCases.map(\.rawValue))
-        button.setAccessibilityLabel("Time period")
-        button.setAccessibilityIdentifier("cleanup.period")
-        button.target = context.coordinator
-        button.action = #selector(Coordinator.changed)
-        return button
+    private var counts: some View {
+        HStack(spacing: 9) {
+            Text("\(CleanupText.items(matched)) matched")
+                .font(.system(size: 12.5, weight: .semibold))
+                .accessibilityIdentifier("cleanup.matched")
+            Text("\(selected.formatted()) selected")
+                .font(.system(size: 11.5))
+                .modifier(PaperNestForeground(role: \.dim))
+                .accessibilityIdentifier("cleanup.selected")
+        }
+        .fixedSize()
     }
 
-    func updateNSView(_ button: NSPopUpButton, context: Context) {
-        context.coordinator.choose = { selection = $0 }
-        button.selectItem(withTitle: selection.rawValue)
-        button.isEnabled = context.environment.isEnabled
+    private var links: some View {
+        HStack(spacing: 9) {
+            link("Select all", .selectAll, disabled: selected == matched) {
+                selectMatches(true)
+                moveFocus(.deselectAll)
+            }
+            link("Deselect all", .deselectAll, disabled: selected == 0) {
+                selectMatches(false)
+                moveFocus(.selectAll)
+            }
+        }
+        .font(.system(size: 12, weight: .medium))
+        .fixedSize()
     }
 
-    func sizeThatFits(_ proposal: ProposedViewSize, nsView: NSPopUpButton, context: Context) -> CGSize? {
-        let ideal = nsView.intrinsicContentSize
-        return CGSize(width: proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? ideal.width, height: ideal.height)
+    private func link(_ title: String, _ target: CleanupFocus, disabled: Bool,
+                      action: @escaping () -> Void) -> some View {
+        Button(action: action) { Text(title).underline(focus.wrappedValue == target) }
+            .buttonStyle(.link)
+            .focused(focus, equals: target)
+            .disabled(disabled || busy)
+            .accessibilityLabel(title + " matching records")
+            .accessibilityIdentifier(target == .selectAll ? "cleanup.selectAll" : "cleanup.deselectAll")
+    }
+}
+
+/// Puts the second view at the end of the first one's line, or under it when the line is too narrow.
+private struct CleanupBarLayout: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        arrange(subviews, width: proposal.width, origin: nil)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        _ = arrange(subviews, width: bounds.width, origin: bounds.origin)
+    }
+
+    private func arrange(_ items: Subviews, width proposed: CGFloat?, origin: CGPoint?) -> CGSize {
+        let first = items[0].sizeThatFits(.unspecified), second = items[1].sizeThatFits(.unspecified)
+        let line = first.width + 18 + second.width
+        let width = proposed.flatMap { $0.isFinite ? $0 : nil } ?? line
+        let stacked = line > width
+        let height = stacked ? first.height + 5 + second.height : max(first.height, second.height)
+        if let origin {
+            items[0].place(at: CGPoint(x: origin.x, y: origin.y + (stacked ? 0 : (height - first.height) / 2)),
+                           proposal: .unspecified)
+            items[1].place(at: CGPoint(x: origin.x + (stacked ? 0 : width - second.width),
+                                       y: origin.y + (stacked ? first.height + 5 : (height - second.height) / 2)),
+                           proposal: .unspecified)
+        }
+        return CGSize(width: width, height: height)
     }
 }
 
@@ -423,7 +483,7 @@ private struct CleanupTypeChips: View {
     @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
-        FilterFlowLayout {
+        FilterFlowLayout(spacing: 5) {
             chip("All types", scope.types.isEmpty && !scope.proxies) {
                 scope.types.removeAll()
                 scope.proxies = false
@@ -448,8 +508,8 @@ private struct CleanupTypeChips: View {
                 .font(.system(size: 11.5))
                 .padding(.horizontal, 9)
                 .frame(height: 24)
-                .foregroundStyle(selected ? Color.accentColor : Color.primary)
-                .background(selected ? Color.accentColor.opacity(0.14) : Color.primary.opacity(0.06), in: Capsule())
+                .foregroundStyle(selected ? palette.link : Color.primary)
+                .background(selected ? palette.selection : Color.primary.opacity(0.06), in: Capsule())
                 .overlay { Capsule().strokeBorder(selected ? Color.accentColor : palette.edge) }
                 .contentShape(Capsule())
         }
@@ -459,33 +519,56 @@ private struct CleanupTypeChips: View {
     }
 }
 
-private struct CleanupRow: View {
+/// `.checkbox` puts its box on the label's first line, so the row stands beside a box without a label.
+private struct CleanupCheckRow: View {
     let record: HistoryCleanupRecord
+    @Binding var isOn: Bool
 
     var body: some View {
-        HStack(spacing: 9) {
+        HStack(spacing: 10) {
+            Toggle("", isOn: $isOn)
+                .toggleStyle(.checkbox)
+                .labelsHidden()
+                .accessibilityLabel(Text(verbatim: CleanupText.spoken(record)))
+                .help(Text(verbatim: CleanupText.help(record)))
+            CleanupRow(record: record)
+                .onTapGesture { isOn.toggle() }
+                .accessibilityHidden(true)
+        }
+    }
+}
+
+private struct CleanupRow: View {
+    let record: HistoryCleanupRecord
+    @Environment(\.paperNestPalette) private var palette
+
+    var body: some View {
+        HStack(spacing: 10) {
             // Every protected record gets the same tile, and an unreadable one none, as in History.
             Group {
                 if !record.showsNoType {
-                    ClipCategoryChip(type: record.isProtected ? .credential : record.type, size: 24)
+                    ClipCategoryChip(type: record.isProtected ? .credential : record.type, size: 22,
+                                     hidden: record.isProtected)
                 }
             }
-            .frame(width: 24)
+            .frame(width: 22)
             VStack(alignment: .leading, spacing: 2) {
-                Text(verbatim: CleanupText.title(record)).font(.system(size: 13)).lineLimit(1).truncationMode(.middle)
-                Text(verbatim: CleanupText.detail(record)).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(2)
-                    .accessibilityLabel(Text(verbatim: CleanupText.detail(record, exact: true)))
+                Text(verbatim: CleanupText.title(record)).font(.system(size: 13, weight: .medium))
+                    .lineLimit(1).truncationMode(.middle)
+                if !record.isDamaged {
+                    Text(verbatim: CleanupText.detail(record)).font(.system(size: 11.5))
+                        .modifier(PaperNestForeground(role: \.dim)).lineLimit(2)
+                }
             }
             Spacer(minLength: 0)
             if record.pinned {
-                Image(systemName: "pin.fill").font(.system(size: 11)).foregroundStyle(.secondary)
-                    .accessibilityHidden(true)
+                RecordPinGlyph(filled: true).foregroundStyle(palette.pin)
             }
         }
-        .frame(maxWidth: .infinity, minHeight: 54)
+        // The divider under the row is the last point of the design's 54.
+        .frame(maxWidth: .infinity, minHeight: 53)
         .contentShape(Rectangle())
-        .help(Text(verbatim: CleanupText.moment(record.capturedAt)))
-        .accessibilityElement(children: .combine)
+        .help(Text(verbatim: CleanupText.help(record)))
     }
 }
 #endif

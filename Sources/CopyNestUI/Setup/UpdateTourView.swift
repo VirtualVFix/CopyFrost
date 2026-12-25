@@ -123,39 +123,44 @@ struct UpdateTourView<Footnote: View>: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.paperNestPalette) private var palette
 
+    /// A full column may use the gaps above and below it.
+    private let overhang: CGFloat = 13
     private var draft: TourDraft { session.draft }
     private var slide: TourSlide { draft.slide }
 
     var body: some View {
         VStack(spacing: 0) {
-            VStack(spacing: 14) {
+            VStack(spacing: 0) {
                 heading
                 SetupColumns {
-                    VStack(spacing: 10) {
+                    VStack(spacing: 12) {
                         ViewThatFits(in: .vertical) {
                             choices
                             ScrollView { choices }
                         }
                         .frame(maxHeight: .infinity)
+                        .padding(.vertical, -overhang)
                         .id(slide)
-                        applyRow.frame(height: 30)
+                        applyRow.padding(.horizontal, 1).frame(height: 32)
                     }
                 } preview: {
-                    VStack(spacing: 8) {
-                        VStack(spacing: 8) {
-                            sample
-                            Text(caption).font(.system(size: 12)).foregroundStyle(palette.dim)
+                    VStack(spacing: 12) {
+                        VStack(spacing: slide == .appearance ? 4 : 7) {
+                            sample.padding(.top, slide == .appearance ? 4 : 0)
+                            Text(caption).font(.system(size: 12)).foregroundStyle(palette.dim).frame(height: 25)
                                 .accessibilityIdentifier("updates.preview.caption")
                         }
                         .frame(maxHeight: .infinity)
+                        .padding(.vertical, -overhang)
                         Text("Only changes you apply take effect.")
-                            .font(.system(size: 12)).foregroundStyle(palette.dim).frame(height: 30)
+                            .font(.system(size: 11.5)).foregroundStyle(palette.dim).frame(height: 32)
                     }
                 }
-                pager
+                .padding(.top, 12)
+                pager.padding(.top, 13)
             }
-            .padding(.horizontal, 26).padding(.top, 19).padding(.bottom, 10)
-            footer.guideFooter()
+            .padding(.horizontal, GuideWindow.inset).padding(.top, 19).padding(.bottom, 14)
+            footer.guideFooter(inset: 19)
         }
         .disabled(session.commit.pending)
         .onDisappear { session.commit.cancel() }
@@ -174,7 +179,7 @@ struct UpdateTourView<Footnote: View>: View {
     private var heading: some View {
         HStack(spacing: 12) {
             GuideHeading(title: slide.title, detail: slide.detail(draft.current.settings),
-                         titleSize: 22, detailSize: 12.5) {
+                         titleSize: 22, tracking: -0.66, detailSize: 12.5) {
                 SetupTileIcon(activity: "tour", symbol: slide.symbol, color: .accentColor, side: 42)
                     .accessibilityHidden(true)
             } accessory: {
@@ -188,34 +193,35 @@ struct UpdateTourView<Footnote: View>: View {
         .frame(minHeight: 62)
     }
 
-    private var choices: some View {
+    var choices: some View {
         VStack(alignment: .leading, spacing: 0) {
             HStack {
-                Text(slide.label).font(.system(size: 13, weight: .semibold)).accessibilityAddTraits(.isHeader)
+                Text(slide.label).font(.system(size: 12.5, weight: .semibold)).padding(.bottom, 2)
+                    .accessibilityAddTraits(.isHeader)
                 Spacer()
-                if slide == .activities || slide == .transforms {
+                if slide == .activities || slide.library != nil {
                     chip("Basic", label: "Use Basic", selected: draft.selected == [draft.catalog.basic.id]) {
                         session.draft.choose(draft.catalog.basic.id)
                     }
                 }
             }
             .frame(minHeight: 24).padding(.bottom, 8)
-            tiles.padding(1)
-            if slide == .transforms && draft.current.transforms.custom != nil {
-                chip("Custom", label: "Custom transforms", symbol: "wand.and.stars", selected: draft.selected.isEmpty) {
-                    session.draft.chooseCustomTransforms()
-                }.padding(.top, 8)
+            tiles.padding(2)
+            if let library = slide.library {
+                chip("Custom", label: "Custom \(library.rawValue)", symbol: slide.symbol, selected: draft.selected.isEmpty) {
+                    session.draft.chooseCustom()
+                }.padding(.top, 6).padding(.leading, 1)
             }
-            summary.padding(.top, 11).padding(.horizontal, 2)
+            summary.padding(.top, slide.library == nil ? 10 : 8).padding(.horizontal, 2)
         }
+        .padding(.bottom, slide.library == nil ? 1 : 0)
         .frame(maxWidth: .infinity, alignment: .leading)
     }
 
     private var tiles: some View {
-        let shown = draft.choices.filter { slide == .filters || $0.id != draft.catalog.basic.id }
+        let shown = draft.choices.filter { $0.id != draft.catalog.basic.id }
         let tones: [UInt32] = switch slide {
-        case .activities, .transforms: []
-        case .filters: [0x087ceb, 0x6e58d6, 0xcc4b57, 0x158e79]
+        case .activities, .filters, .transforms: []
         case .save: [0x087ceb, 0x728096, 0x178778]
         case .layout: [0x087ceb]
         case .appearance: [0x087ceb, 0xd18a08, 0x5f5ec7]
@@ -228,13 +234,13 @@ struct UpdateTourView<Footnote: View>: View {
         }
         let columns = slide == .layout ? 2 : 3
         let height: CGFloat = switch slide {
-        case .activities, .transforms: 70
-        case .filters: 55
+        case .activities: 70.5
+        case .filters, .transforms: 64.5
         case .layout: 91
         case .save, .appearance: 97
         }
         return SetupActivityTiles(choices: shown, selected: draft.selected, columns: columns, height: height,
-                                  small: slide == .filters, identifier: "updates.choice.", group: slide.label,
+                                  identifier: "updates.choice.", group: slide.label,
                                   colors: colors) { id in
             session.draft.choose(id)
         }
@@ -244,13 +250,13 @@ struct UpdateTourView<Footnote: View>: View {
                       action: @escaping () -> Void) -> some View {
         let shape = RoundedRectangle(cornerRadius: 7)
         return Button(action: action) {
-            HStack(spacing: 5) {
-                if let symbol { Image(systemName: symbol) }
+            HStack(spacing: 6) {
+                if let symbol { GuideGlyph(symbol, side: 13) }
                 Text(title)
             }
             .font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(selected ? palette.link : Color.primary)
-            .padding(.horizontal, 9).padding(.vertical, 4)
+            .padding(.horizontal, 10).frame(height: 24)
             .background(selected ? palette.selection : palette.panel, in: shape)
             .overlay { shape.strokeBorder(selected ? Color.accentColor : palette.edge) }
             .contentShape(shape)
@@ -261,20 +267,20 @@ struct UpdateTourView<Footnote: View>: View {
     }
 
     private var summary: some View {
-        VStack(alignment: .leading, spacing: 4) {
+        VStack(alignment: .leading, spacing: 5) {
             HStack {
                 Text(draft.choice?.name ?? "Custom").font(.system(size: 13, weight: .semibold))
                 Spacer()
                 if slide == .activities {
                     SettingsBadge(text: "\(draft.preview.filters.ids.count) filters · "
                                   + "\(draft.preview.transforms.ids.count) transforms", color: .accentColor)
-                } else if slide == .transforms {
-                    SettingsBadge(text: "\(draft.preview.transforms.ids.count) pinned", color: .accentColor)
+                } else if let library = slide.library {
+                    SettingsBadge(text: "\(draft.preview[library].ids.count) pinned", color: .accentColor)
                 }
             }
             .frame(minHeight: 22)
-            Text(draft.choice?.description ?? "Your saved Custom transforms")
-                .font(.system(size: 12)).foregroundStyle(palette.dim).fixedSize(horizontal: false, vertical: true)
+            Text(draft.choice?.description ?? customNote)
+                .font(.system(size: 12)).lineSpacing(1).foregroundStyle(palette.dim).fixedSize(horizontal: false, vertical: true)
             if session.commit.rejected {
                 Text("Couldn’t apply this change. Review your choice and try again.")
                     .font(.system(size: 12)).foregroundStyle(palette.dim)
@@ -283,14 +289,18 @@ struct UpdateTourView<Footnote: View>: View {
         }
     }
 
+    private var customNote: String {
+        slide.library.flatMap { draft.current[$0].custom } == nil ? "Start with the current pins."
+            : "Your last ordered selection."
+    }
+
     private var applyRow: some View {
         HStack {
             if let link = session.link {
-                action(link, title: title(of: link)).buttonStyle(.link)
+                action(link, title: title(of: link)).buttonStyle(.link).font(.system(size: 12, weight: .medium))
             }
             Spacer()
-            action(session.applyAction, title: session.commit.pending ? "Applying…" : draft.applied ? "Applied" :
-                   draft.change == nil && slide == .filters ? "Pinned" : slide.action)
+            action(session.applyAction, title: session.commit.pending ? "Applying…" : draft.applied ? "Applied" : slide.action)
                 .buttonStyle(ReviewButtonStyle(primary: true))
                 .disabled(draft.applied || draft.change == nil)
         }
@@ -317,7 +327,7 @@ struct UpdateTourView<Footnote: View>: View {
                 if case .go(let page) = command {
                     Button { session.perform(command) } label: {
                         Circle().fill(page == slide ? Color.accentColor : palette.edge)
-                            .frame(width: 7, height: 7).frame(width: 18, height: 24).contentShape(Rectangle())
+                            .frame(width: 7, height: 7).frame(width: 16, height: 18).contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(page.title)
@@ -331,25 +341,29 @@ struct UpdateTourView<Footnote: View>: View {
     }
 
     private func chevron(_ command: TourAction, symbol: String, label: String, identifier: String) -> some View {
-        Button { session.perform(command) } label: { Image(systemName: symbol) }
-            .buttonStyle(ReviewIconStyle(size: 24))
+        Button { session.perform(command) } label: { Image(systemName: symbol).font(.system(size: 11)) }
+            .buttonStyle(ReviewIconStyle())
             .disabled(!session.isEnabled(command))
             .accessibilityLabel(label)
             .accessibilityIdentifier(identifier)
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
-            Toggle("Show after updates", isOn: $showAfterUpdates).toggleStyle(.checkbox)
+        HStack(spacing: 8) {
+            Toggle("Show after updates", isOn: $showAfterUpdates).toggleStyle(.checkbox).font(.system(size: 12))
                 .accessibilityIdentifier(preferenceIdentifier)
-            footnote().padding(.leading, 6)
+            footnote()
             Spacer()
             ForEach(session.footer, id: \.self) { command in
                 switch command {
                 case .setup:
                     Button { session.perform(command) } label: {
-                        Label("Set Up CopyFrost…", systemImage: "sparkle").labelStyle(.titleAndIcon)
+                        HStack(spacing: 6) {
+                            GuideGlyph("sparkle")
+                            Text("Set Up CopyFrost…")
+                        }
                     }
+                    .buttonStyle(ReviewButtonStyle(minWidth: 156))
                     .accessibilityIdentifier(command.identifier)
                 case .next, .done:
                     action(command, title: command == .done ? "Done" : "Next")
@@ -379,7 +393,7 @@ struct UpdateTourView<Footnote: View>: View {
         let subject: SampleHistoryScene.Subject
         let activity: String
         switch slide {
-        case .filters: (subject, activity) = (.filters(draft.choice?.id), current)
+        case .filters: (subject, activity) = (.filters(nil), draft.choice?.id ?? current)
         case .transforms:
             (subject, activity) = (.transforms(nil), draft.choice?.id ?? current)
             // Only the pins are applied. The sample shows the matching filters so they have something to work on.
@@ -406,7 +420,8 @@ struct UpdateTourView<Footnote: View>: View {
         if slide == .appearance {
             SampleAppearancePair(chosen: dark ? .dark : .light) { enlarged = true }
         } else {
-            SetupPreviewFrame(title: caption, enlarge: { enlarged = true }) { largeSample }
+            let wide = slide == .save || history.scene.layout == .strip
+            SetupPreviewFrame(title: caption, inset: wide ? 15 : 18, enlarge: { enlarged = true }) { largeSample }
         }
     }
 

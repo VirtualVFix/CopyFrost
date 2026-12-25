@@ -62,7 +62,7 @@ final class HistoryCleanupTextTests: XCTestCase {
             XCTAssertEqual(CleanupText.detail(record, exact: true),
                            "Protected · \(CleanupText.moment(base)) · Pinned")
             let breakdown = CleanupBreakdown([record, record])
-            XCTAssertEqual(breakdown.label, "Protected item 2")
+            XCTAssertEqual(breakdown.label, "Protected item\u{00A0}2")
             XCTAssertEqual(breakdown.protectedCount, 2)
             XCTAssertTrue(breakdown.counts.isEmpty)
             assertNothingRevealed([CleanupText.title(record), CleanupText.detail(record),
@@ -98,7 +98,7 @@ final class HistoryCleanupTextTests: XCTestCase {
             XCTAssertEqual(CleanupText.detail(record(pinned: true)), CleanupText.day(base) + " · Pinned")
             XCTAssertEqual(CleanupText.detail(record(pinned: true), exact: true), CleanupText.moment(base) + " · Pinned")
             let breakdown = CleanupBreakdown([record(pinned: false), record(pinned: true)])
-            XCTAssertEqual(breakdown.label, "Unreadable item 2", type.rawValue)
+            XCTAssertEqual(breakdown.label, "Unreadable item\u{00A0}2", type.rawValue)
             XCTAssertTrue(breakdown.counts.isEmpty)
             XCTAssertEqual(CleanupText.proxies([record(pinned: false)]), "0 proxies")
         }
@@ -128,10 +128,10 @@ final class HistoryCleanupTextTests: XCTestCase {
         // "Included" counts protected records by that generic word only.
         shown += facts.map(\.value)
         assertNothingRevealed(shown)
-        XCTAssertEqual(CleanupBreakdown(stored.records).label, "Text 1 · Protected item 2")
+        XCTAssertEqual(CleanupBreakdown(stored.records).label, "Text\u{00A0}1\u{00A0}· Protected item\u{00A0}2")
         XCTAssertEqual(facts.map(\.label), ["Selected", "Time", "Captured", "Types", "Included"])
         XCTAssertEqual(facts.map(\.value), [
-            "3 items of 3", "All time", CleanupText.day(base), "Text 1 · Protected item 2",
+            "3 items of 3", "All time", CleanupText.day(base), "Text\u{00A0}1\u{00A0}· Protected item\u{00A0}2",
             "1 pinned · 2 protected · 0 proxies"
         ])
         XCTAssertEqual(CleanupText.warning(stored),
@@ -151,7 +151,7 @@ final class HistoryCleanupTextTests: XCTestCase {
         XCTAssertEqual(facts.map(\.value), [
             "2 items of 3", "All time",
             CleanupText.days(from: base.addingTimeInterval(-3 * 86400), through: base.addingTimeInterval(-86400 / 2)),
-            "Text 2", "needle", "Contains in any field", "0 pinned · 0 protected · 0 proxies"
+            "Text\u{00A0}2", "needle", "Contains in any field", "0 pinned · 0 protected · 0 proxies"
         ])
         XCTAssertEqual(CleanupText.warning(contains), "This cannot be undone.")
 
@@ -240,7 +240,7 @@ final class HistoryCleanupTextTests: XCTestCase {
         XCTAssertEqual(summary.facts.map(\.label), ["History limit", "Captured", "Types", "Protected"])
         XCTAssertEqual(summary.facts.map(\.value), [
             "2,000 → 5", CleanupText.days(from: old, through: newer.addingTimeInterval(1)),
-            "Code 1 · Protected item 2", "2 · Verification required"
+            "Code\u{00A0}1\u{00A0}· Protected item\u{00A0}2", "2 · Verification required"
         ])
         XCTAssertEqual(summary.lines.map(\.id), [secret, code, personal])
         XCTAssertEqual(summary.lines.map(\.title), ["Protected item", "Code", "Protected item"])

@@ -54,7 +54,6 @@ func clipAccessibilityLabel(_ row: HistoryRow, masked: Bool, number: Int? = nil)
         if row.requiresRecopy { parts.append("Copy the original again") }
         if let fileName = row.referenceName { parts.append(fileName) }
         if let label = row.proxyLabel(masked: masked) { parts.append(label) }
-        if row.originalUnavailable { return parts.joined(separator: ", ") }
         if !row.preview.isEmpty, !row.isProxy, ![.image, .file, .video, .music].contains(row.primaryType) {
             parts.append(String(row.preview.prefix(120)))
         }
@@ -132,19 +131,23 @@ struct HistoryRowView: View {
     @State private var isHovered = false
     @State private var narrow = false
     @Environment(\.paperNestPalette) private var palette
-    @Environment(\.colorScheme) private var scheme
 
     private var metrics: RowDensityMetrics { RowDensityMetrics.forDensity(density) }
     private var active: Bool { isMenu || isSelected || isHovered }
     private var proxy: String? { row.proxyLabel(masked: isMasked) }
     private var showEye: Bool { recordingMaskEnabled || isMasked || row.isProtected }
     private var canShowMetadata: Bool { !isMasked && !row.isProtected && row.isAvailable }
+    /// A missing original still says where it came from and when.
+    private var showsOrigin: Bool {
+        !isMasked && !row.isProtected && !row.unreadable && !row.requiresRecopy
+    }
     private var surface: String { isMenu ? "menu" : "history" }
     private var canReveal: Bool { row.canRevealInRow(recording: recordingMaskEnabled) }
     private var usesFullCluster: Bool { inlineActions || showEye || isMenu }
     var pasteEnabled: Bool { row.isAvailable && !isMasked && !recordingMaskEnabled }
     var delivery: RowDeliveryLabels { RowDeliveryLabels(autoPasteEnabled: autoPasteEnabled) }
     private var usesProxyButton: Bool { proxy != nil && (isMenu || !row.isAvailable) }
+    private var deliverySymbol: String { autoPasteEnabled ? "return" : "doc.on.doc" }
     var deliveryIdentifier: String { "\(surface).\(usesProxyButton ? "proxy" : "row").paste" }
 
     var deliveryHint: String {
@@ -210,14 +213,14 @@ struct HistoryRowView: View {
             .contentShape(Rectangle())
             .onTapGesture(perform: selectRow)
             .accessibilityElement(children: .ignore)
-            .accessibilityLabel(clipAccessibilityLabel(row, masked: isMasked, number: quickNumber))
+            .accessibilityLabel(spokenLabel)
             .accessibilityIdentifier("\(surface).row.\(row.shortcutDigit.map(String.init) ?? "unnumbered")")
             .accessibilityAddTraits(isSelected ? [.isSelected, .isButton] : .isButton)
             .accessibilityHint(pasteOnClick && pasteEnabled ? delivery.title : "")
             .accessibilityAction { selectRow() }
             .accessibilityActions {
                 if pasteEnabled && !pasteOnClick { Button(delivery.title, action: onPasteRow) }
-                Button(row.pinned ? "Unpin" : "Pin", action: onPinRow)
+                if !row.isDamaged { Button(row.pinned ? "Unpin" : "Pin", action: onPinRow) }
                 revealCommand
                 if !showEye && canShowMetadata {
                     Button("Move to Secrets", action: onMoveToSecureRow)
@@ -227,6 +230,8 @@ struct HistoryRowView: View {
             if !active && !row.pinned && inlineActions, let size = byteSizePretty {
                 Text(size).font(.system(size: 10.5)).monospacedDigit()
                     .foregroundStyle(palette.dim).fixedSize()
+                    // Its smaller line sits on the title's line, not above it.
+                    .padding(.top, alignment == .top ? 1.5 : 0)
             }
             if !isMenu && narrow && actions.count > 4 {
                 // Keep the existing Pin under the pointer when the other buttons wrap.
@@ -239,11 +244,11 @@ struct HistoryRowView: View {
                 actionLine(actions[...])
             }
         }
-        .padding(.horizontal, isMenu ? 6 : 13)
+        .padding(.horizontal, isMenu ? 5 : 13)
         .padding(.vertical, isMenu ? 2 : metrics.verticalPadding)
-        .padding(.top, !isMenu && density == .comfortable ? 1 : 0)
+        .padding(.vertical, !isMenu && density == .comfortable ? 1 : 0)
         .contentShape(Rectangle())
-        .frame(minHeight: isMenu ? 44 : metrics.isSingleLine ? 38 : density == .rich ? 74 : 57)
+        .frame(minHeight: isMenu ? 44 : metrics.isSingleLine ? 38 : density == .rich ? 74 : 58)
         .onGeometryChange(for: Bool.self) { $0.size.width < 320 } action: { narrow = $0 }
         .onHover { isHovered = $0 }
         .background {
@@ -259,7 +264,7 @@ struct HistoryRowView: View {
     }
 
     private func actionLine(_ actions: ArraySlice<InlineRowAction>) -> some View {
-        HStack(spacing: 4) {
+        HStack(spacing: 3) {
             ForEach(actions, id: \.button) { action in
                 if recordingMaskEnabled && !active && !visibleActions.contains(action) {
                     Color.clear.frame(width: 22, height: 23).allowsHitTesting(false)
@@ -293,6 +298,10 @@ struct HistoryRowView: View {
     private func actions(active: Bool) -> [InlineRowAction] {
         let full = active && usesFullCluster
         var actions: [InlineRowAction] = []
+        if row.isDamaged {
+            if active && rowButtons[.delete] { actions.append(.delete) }
+            return active && offersListMore ? actions + [.more] : actions
+        }
         if active && proxy != nil && !recordingMaskEnabled && (full || row.originalUnavailable) {
             actions.append(.location)
         }
@@ -328,7 +337,7 @@ struct HistoryRowView: View {
         if usesProxyButton {
             // Keep the help target enabled even when the button cannot be pressed.
             HStack(spacing: 0) {
-                ClipActionButton(symbol: "return", title: delivery.title, action: onPasteRow)
+                ClipActionButton(symbol: deliverySymbol, title: delivery.title, action: onPasteRow)
                     .disabled(!pasteEnabled)
                     .accessibilityIdentifier(deliveryIdentifier)
                     .accessibilityHint(pasteEnabled ? "" : deliveryHint)
@@ -336,7 +345,7 @@ struct HistoryRowView: View {
             .contentShape(Rectangle())
             .help(deliveryHint)
         } else if row.isAvailable {
-            ClipActionButton(symbol: "return", title: delivery.title, action: onPasteRow)
+            ClipActionButton(symbol: deliverySymbol, title: delivery.title, action: onPasteRow)
                 .disabled(!pasteEnabled)
                 .help(deliveryHint)
                 .accessibilityHint(pasteEnabled ? "" : deliveryHint)
@@ -411,7 +420,7 @@ struct HistoryRowView: View {
             else { Button("Go to Folder", action: onShowInFinder) }
         }
         if !showEye && canShowMetadata { Button("Move to Secrets…", action: onMoveToSecureRow) }
-        Button(row.pinned ? "Unpin" : "Pin", action: onPinRow)
+        if !row.isDamaged { Button(row.pinned ? "Unpin" : "Pin", action: onPinRow) }
         Divider()
         Button("Delete", role: .destructive, action: onDeleteRow)
     }
@@ -433,13 +442,13 @@ struct HistoryRowView: View {
     @ViewBuilder private var indicator: some View {
         switch typeTile {
         case .thumbnail:
-            let side: CGFloat = isMenu ? 27 : metrics.isSingleLine ? 22 : density == .rich ? 34 : 28
-            ClipThumbnail(row: row, height: side, provider: thumbnailProvider, generation: thumbnailGeneration,
-                          publishes: isSelected && !isMenu)
+            ClipThumbnail(row: row, height: thumbnailSize.height, provider: thumbnailProvider,
+                          generation: thumbnailGeneration, publishes: isSelected && !isMenu)
                 .id(row.revision)
-                .frame(width: side * 1.16)
+                .frame(width: thumbnailSlot)
         case .chip(let type):
-            ClipCategoryChip(type: type, size: isMenu ? 22 : metrics.typeSlotSize, swatch: swatch)
+            ClipCategoryChip(type: type, size: isMenu ? 22 : metrics.typeSlotSize, swatch: swatch,
+                             hidden: !revealed && (isMasked || row.isProtected))
         case .none: EmptyView()
         }
     }
@@ -447,17 +456,21 @@ struct HistoryRowView: View {
     private var primaryColumn: some View {
         let layout = metrics.isSingleLine
             ? AnyLayout(HStackLayout(spacing: 5))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: isMenu ? 2 : 5))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: isMenu ? 1 : 5))
         return layout {
             ClipCaption(row: row, masked: isMasked, revealedText: revealedText,
                         fragments: fragments, needle: searchNeedle,
-                        fontSize: isMenu ? 12 : metrics.previewFontSize, lines: captionLines)
+                        fontSize: isMenu ? 12 : metrics.previewFontSize, lines: captionLines, dimMask: isMenu)
                 .environment(\.contentTypography, typography)
+                .frame(minHeight: isMenu ? 17 : nil)
                 .layoutPriority(1)
             if let maskedNote {
                 Text(verbatim: maskedNote).font(.system(size: 11.5)).foregroundStyle(palette.dim)
             } else if !isMasked && !row.unreadable && (!metrics.isSingleLine || proxy != nil) {
-                metadata
+                metadata.frame(minHeight: isMenu ? 15 : nil)
+            }
+            if let detailLine {
+                Text(verbatim: detailLine).font(.system(size: 11)).foregroundStyle(palette.dim).lineLimit(1)
             }
         }
     }
@@ -465,29 +478,25 @@ struct HistoryRowView: View {
     private var metadata: some View {
         HStack(spacing: 5) {
             if let proxy {
-                proxyStatus(proxy)
+                ProxyBadge(label: proxy, unavailable: row.originalUnavailable,
+                           deleted: row.fileAvailability == .deleted, menu: isMenu)
             }
             if row.isProtected {
                 Text(row.secretOrigin == .manual ? "Marked by you" : "Protected")
                     .layoutPriority(-1)
             }
-            if canShowMetadata {
+            if showsOrigin {
+                // A narrow line drops the age before it cuts the app name.
                 ViewThatFits(in: .horizontal) {
-                    if let name = visibleSource {
-                        HStack(spacing: 4) {
-                            Text(HistoryMatch.styled(name, needle: searchNeedle))
-                            Text("·")
-                            RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt)
-                        }.fixedSize()
-                    }
-                    RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt)
+                    origin(withAge: true)
+                    origin(withAge: visibleSource == nil)
                 }.layoutPriority(-1)
             }
             if !row.pinned, !row.originalUnavailable, let expiry = row.expiresAt,
                row.isProtected || expiry.timeIntervalSinceNow <= 600 {
                 HStack(spacing: 5) {
                     Text("·").accessibilityHidden(true)
-                    DeadlineText(expiresAt: expiry)
+                    DeadlineText(expiresAt: expiry, neutral: palette.dim)
                 }.layoutPriority(1)
             }
         }
@@ -496,16 +505,13 @@ struct HistoryRowView: View {
         .foregroundStyle(palette.dim)
     }
 
-    @ViewBuilder private func proxyStatus(_ label: String) -> some View {
-        let deleted = row.fileAvailability == .deleted
-        ViewThatFits(in: .horizontal) {
-            if row.originalUnavailable {
-                HStack(spacing: 5) {
-                    ProxyBadge(label: "Proxy", unavailable: true, deleted: deleted)
-                    Text(label).foregroundStyle(NoticeTone.warning(scheme))
-                }.fixedSize()
+    private func origin(withAge: Bool) -> some View {
+        HStack(spacing: 4) {
+            if let name = visibleSource {
+                Text(HistoryMatch.styled(name, needle: searchNeedle))
+                if withAge { Text("·").fixedSize() }
             }
-            ProxyBadge(label: label, unavailable: row.originalUnavailable, deleted: deleted)
+            if withAge { RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt) }
         }
     }
 
@@ -527,7 +533,32 @@ struct HistoryRowView: View {
         return .chip(row.isProtected ? .credential : row.primaryType)
     }
 
-    var visibleSource: String? { canShowMetadata ? row.sourceAppName : nil }
+    var visibleSource: String? { showsOrigin ? row.sourceAppName : nil }
+
+    /// The third line of a Rich History row. A covered or unreadable record names neither its type nor its size.
+    var detailLine: String? {
+        guard density == .rich, !isMenu, !isMasked, !recordingMaskEnabled, !row.isProtected, !row.unreadable,
+              !row.requiresRecopy else { return nil }
+        return [row.displayKind, byteSizePretty].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    var spokenLabel: String {
+        [clipAccessibilityLabel(row, masked: isMasked, number: quickNumber), detailLine]
+            .compactMap { $0 }.joined(separator: ", ")
+    }
+
+    var thumbnailSize: CGSize {
+        if isMenu { return CGSize(width: 32, height: 27) }
+        if density == .rich { return CGSize(width: 50, height: 44) }
+        let side: CGFloat = metrics.isSingleLine ? 22 : 28
+        return CGSize(width: side * 1.16, height: side)
+    }
+
+    /// A note or a page stands in the width of a type tile, so its text starts where other rows' text does.
+    var thumbnailSlot: CGFloat {
+        let tile = !isMenu && density != .rich && [.music, .file].contains(row.primaryType)
+        return tile ? thumbnailSize.height : thumbnailSize.width
+    }
 
     var byteSizePretty: String? {
         guard canShowMetadata, row.byteSize > 0 else { return nil }

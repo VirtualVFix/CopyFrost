@@ -8,8 +8,35 @@ import SwiftUI
 import CopyNestCore
 
 struct ClipTimeLabel: Equatable {
+    /// How close a deadline is. Each step has its own ink and weight.
+    enum Urgency: Equatable {
+        case normal, soon, near, urgent
+
+        var weight: Font.Weight {
+            switch self {
+            case .normal: .regular
+            case .soon: .medium
+            case .near: .semibold
+            case .urgent: .bold
+            }
+        }
+
+        /// nil leaves the ink of the text around it. Light mode needs darker shades on a pale selection.
+        func ink(_ scheme: ColorScheme) -> Color? {
+            let dark = scheme == .dark
+            let rgb: (Double, Double, Double)
+            switch self {
+            case .normal: return nil
+            case .soon: rgb = dark ? (235, 209, 99) : (121, 96, 0)
+            case .near: rgb = dark ? (255, 163, 92) : (163, 72, 0)
+            case .urgent: rgb = dark ? (255, 127, 121) : (181, 33, 40)
+            }
+            return Color(.sRGB, red: rgb.0 / 255, green: rgb.1 / 255, blue: rgb.2 / 255)
+        }
+    }
+
     let text: String
-    let color: Color
+    let urgency: Urgency
 
     /// `compact` is the visible age. Deadlines and accessibility labels keep whole words.
     static func duration(_ seconds: TimeInterval, compact: Bool = false) -> String {
@@ -25,8 +52,8 @@ struct ClipTimeLabel: Equatable {
     }
 
     static func remaining(_ seconds: TimeInterval) -> Self {
-        let color: Color = seconds < 60 ? .red : seconds < 300 ? .orange : seconds < 3600 ? .yellow : .gray
-        return Self(text: seconds > 0 ? "left \(duration(seconds))" : "Expired", color: color)
+        let urgency: Urgency = seconds < 60 ? .urgent : seconds < 300 ? .near : seconds < 3600 ? .soon : .normal
+        return Self(text: seconds > 0 ? "left \(duration(seconds))" : "Expired", urgency: urgency)
     }
 }
 
@@ -73,25 +100,36 @@ struct DeadlineText: View {
     let expiresAt: Date
     /// The ink while the deadline is not urgent.
     var neutral = Color.secondary
-
-    private func ink(for color: Color) -> Color {
-        guard scheme == .light else {
-            // The system yellow is too pure on the dark window.
-            if color == .yellow { return ClipActionButton.amber(scheme) }
-            return color == .gray ? neutral : color
-        }
-        // Light-mode urgency colors need darker shades on a pale selection background.
-        if color == .yellow { return Color(red: 0.51, green: 0.36, blue: 0.0) }
-        if color == .orange { return Color(red: 0.67, green: 0.26, blue: 0.02) }
-        if color == .red { return Color(red: 0.75, green: 0.09, blue: 0.12) }
-        return neutral
-    }
+    var icon = true
 
     var body: some View {
         TimelineView(AgeTimelineSchedule(capturedAt: expiresAt, countdown: true)) { context in
             let label = ClipTimeLabel.remaining(expiresAt.timeIntervalSince(context.date))
-            Text(label.text).foregroundStyle(ink(for: label.color)).monospacedDigit()
+            HStack(spacing: 4) {
+                if icon {
+                    TimerGlyph()
+                        .stroke(style: StrokeStyle(lineWidth: 0.8, lineCap: .round, lineJoin: .round))
+                        .frame(width: 12, height: 12)
+                        .accessibilityHidden(true)
+                }
+                Text(label.text).fontWeight(label.urgency.weight).monospacedDigit()
+            }
+            .foregroundStyle(label.urgency.ink(scheme) ?? neutral)
         }
+    }
+}
+
+/// The studio's timer, drawn on its 24 point grid. No SF Symbol has this crown and single hand.
+private struct TimerGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.addEllipse(in: CGRect(x: 4.5, y: 5.5, width: 15, height: 15))
+        path.move(to: CGPoint(x: 12, y: 9))
+        path.addLine(to: CGPoint(x: 12, y: 13))
+        path.addLine(to: CGPoint(x: 14.5, y: 14.6))
+        path.move(to: CGPoint(x: 9, y: 3))
+        path.addLine(to: CGPoint(x: 15, y: 3))
+        return path.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
     }
 }
 #endif

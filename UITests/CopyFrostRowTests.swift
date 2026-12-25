@@ -159,6 +159,8 @@ final class CopyFrostRowTests: XCTestCase {
 
                 control(app, "history.viewOptions").click()
                 control(app, "view.quick-strip").click()
+                // macOS drops a click that lands just as the fading popover closes.
+                XCTAssertTrue(options.waitForNonExistence(timeout: 4))
                 let hint = control(app, "strip.useSelection")
                 @MainActor func checkHint() {
                     XCTAssertEqual(hint.elementType, .button)

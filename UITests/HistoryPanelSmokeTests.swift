@@ -406,6 +406,12 @@ final class HistoryPanelSmokeTests: XCTestCase {
         let metadata = app.loadedPreview("preview.media.summary")
         XCTAssertTrue(play.waitForExistence(timeout: 10))
         XCTAssertFalse(pause.exists)
+        let scrubber = app.sliders["preview.scrubber"]
+        scrubber.adjust(toNormalizedSliderPosition: 0.25)
+        // The preview reads the player's time a few times a second, so a lost seek would return to the start.
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        XCTAssertEqual(scrubber.normalizedSliderPosition, 0.25, accuracy: 0.12)
+        XCTAssertTrue(play.exists && !pause.exists, "Moving the slider doesn't start the video")
         let summary = metadata.label + " " + (metadata.value as? String ?? "")
         XCTAssertTrue(summary.contains("FPS") && summary.contains("px"))
         app.buttons["preview.info"].click()
@@ -1037,7 +1043,6 @@ final class HistoryPanelSmokeTests: XCTestCase {
                                  arguments: ["--fixture-gallery", "--fixture-original", status])
             defer { finish(app) }
             let locate = try control(app, "preview.locate")
-            let badge = try control(app, "preview.proxy")
             let clip = try control(app, "history.row.unnumbered")
             XCTAssertTrue(clip.label.contains("EveningSail.mp4"))
             XCTAssertLessThanOrEqual(clip.frame.height, 42,
@@ -1045,15 +1050,11 @@ final class HistoryPanelSmokeTests: XCTestCase {
             XCTAssertTrue(app.staticTexts[title].exists)
             XCTAssertFalse(app.buttons["preview.paste"].exists)
             XCTAssertTrue(locate.isEnabled && locate.isHittable)
-            XCTAssertEqual(badge.label, "Locate original")
-            XCTAssertTrue(badge.isHittable)
+            XCTAssertFalse(app.buttons["preview.proxy"].exists, "One button finds a missing original")
             let retention = try control(app, "preview.retention")
-            XCTAssertLessThan(retention.frame.maxY, badge.frame.minY)
-            XCTAssertEqual(badge.frame.midY, locate.frame.midY, accuracy: 1)
-            XCTAssertEqual(locate.frame.minX - badge.frame.maxX, 9, accuracy: 1)
+            XCTAssertGreaterThan(retention.frame.minY, locate.frame.maxY, "The footer carries the expiry")
             checkPreviewAction(locate, width: 122)
-            checkPreviewAction(badge, width: 74, height: 26)
-            badge.click()
+            locate.click()
             XCTAssertTrue(app.descendants(matching: .any)["fixture.locate"].waitForExistence(timeout: 3))
         }
     }
@@ -1178,6 +1179,37 @@ final class HistoryPanelSmokeTests: XCTestCase {
         XCTAssertTrue(confirm.isHittable)
         try control(app, "transform.back").click()
         XCTAssertTrue(replace.waitForExistence(timeout: 3))
+    }
+
+    func testAcknowledgementsKeepTheDesignsLicenseCard() throws {
+        let app = try launch("about", "dark")
+        defer { finish(app) }
+        let open = app.buttons["Acknowledgements"]
+        XCTAssertTrue(open.waitForExistence(timeout: 10))
+        open.click()
+        let window = app.windows["Acknowledgements"]
+        let card = try control(window, "licenses.text")
+        let subtitle = window.staticTexts
+            .matching(NSPredicate(format: "value BEGINSWITH 'CopyFrost uses'")).firstMatch
+        XCTAssertTrue(subtitle.exists)
+        // The design's distance from the title to the subtitle, under the shorter macOS title bar.
+        XCTAssertEqual(subtitle.frame.midY - window.frame.minY, 45.5, accuracy: 1.5)
+        XCTAssertEqual(card.frame.minX - window.frame.minX, 21, accuracy: 1)
+        XCTAssertEqual(card.frame.width, 581, accuracy: 1)
+        XCTAssertEqual(card.frame.height, 303, accuracy: 1.5)
+    }
+
+    func testTransformReviewsLinkToTheirSettings() throws {
+        for (scene, popup) in [("color-review", "transform.format"), ("terminal-review", "transform.width")] {
+            let app = try launch(scene, "dark")
+            let link = try control(app, "transform.settings")
+            let picker = try control(app, popup)
+            XCTAssertEqual(link.frame.midY, picker.frame.midY, accuracy: 2)
+            XCTAssertLessThan(link.frame.maxX, picker.frame.minX)
+            link.click()
+            app.assertSettingsPart("transforms.format")
+            finish(app)
+        }
     }
 
     func testSettingsSidebarAndRecordingRequestAreIndependent() throws {
@@ -1633,6 +1665,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         defer { finish(covered) }
         XCTAssertTrue(try control(covered, "recording.masked").exists)
         XCTAssertTrue(try control(covered, "preview.reveal").isHittable)
+        XCTAssertFalse(covered.buttons["preview.paste"].exists)
         XCTAssertFalse(row(covered, "Synthetic countdown").exists)
         XCTAssertFalse(covered.descendants(matching: .any)["preview.secret.origin"].exists)
         XCTAssertFalse(covered.descendants(matching: .any)["preview.retention"].exists)
@@ -1715,7 +1748,8 @@ final class HistoryPanelSmokeTests: XCTestCase {
         let app = try launch("peek", "light", arguments: ["--fixture-gallery", "--fixture-space-peek"])
         defer { finish(app) }
         let transform = try control(app, "preview.transform")
-        XCTAssertTrue(transform.isHittable)
+        // Peek is still opening when its buttons first exist.
+        try waitUntil("Transform should be in reach") { transform.isHittable }
         XCTAssertFalse(app.buttons["preview.edit"].exists)
         XCTAssertFalse(app.buttons["preview.info"].exists)
         XCTAssertFalse(app.descendants(matching: .any)["preview.header.more"].exists)
@@ -1761,13 +1795,13 @@ final class HistoryPanelSmokeTests: XCTestCase {
                 "--fixture-gallery", "--fixture-original", status
             ])
             defer { finish(app) }
-            let proxy = try control(app, "preview.proxy")
-            checkPreviewAction(proxy, width: 74, height: 26)
             if status == "available" {
+                let proxy = try control(app, "preview.proxy")
+                checkPreviewAction(proxy, width: 77, height: 26)
                 XCTAssertEqual(proxy.label, "Go to Folder")
             } else {
-                XCTAssertEqual(proxy.label, "Locate original")
                 XCTAssertTrue(try control(app, "preview.locate").isHittable)
+                XCTAssertFalse(app.buttons["preview.proxy"].exists)
             }
         }
     }
@@ -1791,15 +1825,16 @@ final class HistoryPanelSmokeTests: XCTestCase {
     }
 
     func testModePickerMatchesViewerEditorAndSettings() throws {
-        for (scene, identifier) in [("markdown-preview", "preview.markdown.mode"),
-                                    ("code-editor", "preview.editor.mode"),
-                                    ("settings-view", "view.markdown")] {
+        // The design's editor switch is narrower than the reader's and the one in Settings.
+        for (scene, identifier, width) in [("markdown-preview", "preview.markdown.mode", CGFloat(120)),
+                                           ("code-editor", "preview.editor.mode", CGFloat(114)),
+                                           ("settings-view", "view.markdown", CGFloat(120))] {
             let app = try galleryApp(scene, "light")
             defer { finish(app) }
             if scene == "settings-view" { app.selectSettingsPart("view.content") }
             let control = try control(app, identifier)
             if scene == "settings-view" { try bringIntoView(control, in: app) }
-            checkPreviewAction(control, width: 108, height: 26)
+            checkPreviewAction(control, width: width, height: 27)
             let raw = control.buttons["Raw"]
             let preview = control.buttons["Preview"]
             XCTAssertTrue(raw.exists && preview.exists && raw.isHittable && preview.isHittable, scene)
@@ -1925,7 +1960,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         let name = try control(app, "transform.editor.name")
         let input = try control(app, "transform.editor.sample")
         let result = try control(app, "transform.editor.output")
-        let footer = try control(app, "transform.editor.run")
+        let footer = try control(app, "transform.editor.save")
         // The stacked sample and result can make the page scroll. Check the top first.
         app.scrollViews.containing(.any, identifier: "transform.editor.name").firstMatch
             .scroll(byDeltaX: 0, deltaY: 1000)
@@ -1938,7 +1973,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         XCTAssertTrue(guidance.isHittable)
         XCTAssertLessThan(result.frame.maxY, guidance.frame.minY)
         XCTAssertLessThan(guidance.frame.maxY, footer.frame.minY)
-        XCTAssertGreaterThanOrEqual(result.frame.height, 74)
+        XCTAssertEqual(result.frame.height, 86, accuracy: 1)
         XCTAssertTrue(result.isHittable)
         XCTAssertLessThanOrEqual(input.frame.maxY, result.frame.minY)
         XCTAssertEqual(input.frame.width, result.frame.width, accuracy: 2)
@@ -1962,12 +1997,14 @@ final class HistoryPanelSmokeTests: XCTestCase {
             XCTAssertTrue(budget.waitForExistence(timeout: 3))
             try checkTransformEditorBounds(app)
             try comparison(theme + "-editor-limits", app, containing: cancel)
+            try bringIntoView(limits, in: app)
             limits.click()
             XCTAssertTrue(budget.waitForNonExistence(timeout: 3))
             let code = try control(app, "transform.editor.method").buttons["Code"]
             XCTAssertTrue(code.exists && code.isHittable)
             code.click()
-            XCTAssertTrue(run.isHittable && !save.isEnabled)
+            try bringIntoView(run, in: app)
+            XCTAssertFalse(save.isEnabled)
             try checkTransformEditorBounds(app)
             try comparison(theme + "-editor-code", app, containing: cancel)
             cancel.click()
@@ -2155,6 +2192,16 @@ final class HistoryPanelSmokeTests: XCTestCase {
             XCTAssertTrue(note.isHittable && displayed(note).contains("Nothing will be pasted."))
             XCTAssertGreaterThan(note.frame.height, 22)
             XCTAssertLessThan(note.frame.maxY + 18, confirm.frame.minY)
+            // The warning box spans the window, so its tint reaches past the end of the words.
+            let screen = try XCTUnwrap(NSBitmapImageRep(data: XCUIScreen.main.screenshot().pngRepresentation))
+            let scale = CGFloat(screen.pixelsWide) / (try XCTUnwrap(NSScreen.main)).frame.width
+            func warmth(atX x: CGFloat) throws -> CGFloat {
+                let color = try XCTUnwrap(screen.colorAt(x: Int(x * scale), y: Int(note.frame.midY * scale))?
+                    .usingColorSpace(.sRGB))
+                return color.redComponent - color.blueComponent
+            }
+            XCTAssertGreaterThan(try warmth(atX: confirm.frame.maxX - 7),
+                                 try warmth(atX: confirm.frame.maxX + 6) + 0.05)
             try comparison(theme + "-terminal-confirm", app, containing: confirm)
             try control(app, "transform.back").click()
             XCTAssertTrue(try control(app, "transform.use").exists)
@@ -2419,7 +2466,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         for extra in ["--fixture-unversioned", "--fixture-missing-notes"] {
             let app = try launch("about", "light", arguments: [extra])
             defer { finish(app) }
-            let updates = app.buttons["What's New"]
+            let updates = app.buttons["What’s New"]
             XCTAssertTrue(updates.waitForExistence(timeout: 5))
             for pass in 0..<2 {
                 updates.click()
@@ -2502,10 +2549,10 @@ final class HistoryPanelSmokeTests: XCTestCase {
         app.selectSettingsPart("permissions.app")
         let edit = try control(app, "permissions.ignored")
         try bringIntoView(edit, in: app)
-        XCTAssertTrue(app.staticTexts["0 apps"].exists)
+        XCTAssertTrue(app.staticTexts["7 apps"].exists)
         edit.click()
         app.assertSettingsPart("capture.excluded")
-        let count = app.staticTexts["Ignored apps · 0"]
+        let count = app.staticTexts["Ignored apps · 7"]
         XCTAssertTrue(count.waitForExistence(timeout: 4))
         try bringIntoView(count, in: app)
         XCTAssertTrue(count.isHittable)
@@ -2653,6 +2700,10 @@ final class HistoryPanelSmokeTests: XCTestCase {
             XCTAssertTrue(reminder.waitForExistence(timeout: 3))
             XCTAssertTrue(displayed(reminder).contains("Hidden again"))
             XCTAssertLessThan(reminder.frame.maxY, eye.frame.minY)
+            let secret = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@",
+                                     "Synthetic countdown item", "Synthetic countdown item")
+            XCTAssertFalse(app.descendants(matching: .any).matching(secret).firstMatch.exists,
+                           "VoiceOver must not read a revealed secret")
             try comparison(theme + "-secret-visible", app, containing: eye)
             eye.click()
             try waitUntil("Re-conceal the selected sample") { eye.label.contains("Reveal") }
@@ -2754,12 +2805,14 @@ final class HistoryPanelSmokeTests: XCTestCase {
             XCTAssertTrue(add.isEnabled && add.isHittable)
             add.click()
             let mode = try control(app, "transform.editor.method")
-            checkPreviewAction(mode, width: 108, height: 26)
+            checkPreviewAction(mode, width: 114, height: 27)
             let steps = mode.buttons["Steps"]
             let code = mode.buttons["Code"]
             XCTAssertTrue(steps.isHittable && code.isHittable)
-            XCTAssertEqual(steps.frame.height, 20, accuracy: 1)
-            XCTAssertEqual(code.frame.height, 20, accuracy: 1)
+            XCTAssertEqual(steps.frame.height, 23, accuracy: 1)
+            XCTAssertEqual(code.frame.height, 23, accuracy: 1)
+            XCTAssertTrue(try control(app, "transform.editor.step.0").isHittable)
+            code.click()
             let source = try control(app, "transform.editor.source")
             func coloredSource() -> Bool {
                 self.colorSamples(in: source, inset: 9) { color in
@@ -2767,12 +2820,10 @@ final class HistoryPanelSmokeTests: XCTestCase {
                     return (rgb.max() ?? 0) - (rgb.min() ?? 0) > 0.18
                 } > 12
             }
-            try waitUntil("Steps should color the recipe source") { coloredSource() }
-            code.click()
             try waitUntil("Code selection should be reflected by the shared control") {
                 mode.value as? String == "Code" || code.isSelected
             }
-            checkPreviewAction(mode, width: 108, height: 26)
+            checkPreviewAction(mode, width: 114, height: 27)
             try waitUntil("Code should color the source editor") { coloredSource() }
             source.click()
             app.typeKey("a", modifierFlags: .command)

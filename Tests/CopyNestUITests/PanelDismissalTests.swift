@@ -70,6 +70,21 @@ final class PanelDismissalTests: XCTestCase {
         XCTAssertTrue(panel.styleMask.contains(.resizable), "Full History must resize from its edges and corners")
     }
 
+    func testHistoryKeepsItsWindowButtonsHiddenAfterEveryLayout() {
+        let panel = PanelWindow(rootView: EmptyTestView())
+        defer { panel.close() }
+        func shown() -> [NSWindow.ButtonType] {
+            [.closeButton, .miniaturizeButton, .zoomButton].filter { panel.standardWindowButton($0)?.isHidden == false }
+        }
+        XCTAssertEqual(shown(), [], "A new window")
+        for round in 1...2 {
+            panel.configure(mode: .strip, previewPaneEnabled: false, quickStripRows: 1)
+            XCTAssertEqual(shown(), [], "Quick strip, round \(round)")
+            panel.configure(mode: .full, previewPaneEnabled: false, quickStripRows: 1)
+            XCTAssertEqual(shown(), [], "History after Quick strip, round \(round)")
+        }
+    }
+
     func testPanelWindowFlagsLockTheGhostingFix() {
         let panel = PanelWindow(rootView: EmptyTestView())
         addTeardownBlock { panel.close() }

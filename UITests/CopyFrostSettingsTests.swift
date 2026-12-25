@@ -116,7 +116,7 @@ final class CopyFrostSettingsTests: XCTestCase {
         XCTAssertEqual(copies.frame.width, features.frame.width, accuracy: 1)
         // 222 pt with a 2 pt inset on each side.
         XCTAssertEqual(features.frame.maxX - copies.frame.minX, 218, accuracy: 2)
-        let period = window.popUpButtons["telemetry.period"]
+        let period = window.menuButtons["telemetry.period"]
         XCTAssertEqual(period.frame.midY, copies.frame.midY, accuracy: 4, "The period shares the card toolbar")
 
         let rows = window.scrollViews["telemetry.rows"]
@@ -316,6 +316,40 @@ final class CopyFrostSettingsTests: XCTestCase {
         XCTAssertTrue(editor.waitForNonExistence(timeout: 4))
     }
 
+    /// The key cap opens the package's recorder, which records and clears there.
+    func testGlobalShortcutKeyCapRecordsClearsAndRestores() throws {
+        let app = try launch("settings-keyboard", "dark")
+        let window = app.windows.firstMatch
+        let cap = control(window, "keyboard.showHistory")
+        func record(_ key: () -> Void, showing keys: String) {
+            cap.click()
+            _ = control(app, "keyboard.global.recorder")
+            key()
+            waitUntil("the key cap shows " + keys) { cap.value as? String == keys }
+            control(app, "keyboard.global.done").click()
+        }
+        // The guest keeps preferences between runs, so a failure must not leave the shortcut cleared.
+        addTeardownBlock { @MainActor in
+            guard app.state != .notRunning, !(cap.exists && cap.value as? String == "⌥⌘V") else { return }
+            let done = app.buttons["keyboard.global.done"]
+            if done.exists { done.click() }
+            self.restoreShortcuts(window)
+        }
+        record({ app.typeKey("k", modifierFlags: [.control, .option, .command]) }, showing: "⌃⌥⌘K")
+        record({ app.typeKey(.delete, modifierFlags: []) }, showing: "None")
+        restoreShortcuts(window)
+        waitUntil("Restore brings the default back") { cap.value as? String == "⌥⌘V" }
+    }
+
+    private func restoreShortcuts(_ window: XCUIElement) {
+        // The Touch Bar of the guest repeats the sheet's buttons.
+        let confirm = window.sheets.buttons["Restore Defaults"]
+        // A test can fail with the question already open.
+        if !confirm.exists { control(window, "keyboard.reset").click() }
+        XCTAssertTrue(confirm.waitForExistence(timeout: 4))
+        confirm.click()
+    }
+
     private func staticText(_ window: XCUIElement, _ text: String) -> XCUIElement {
         window.staticTexts.matching(NSPredicate(format: "label == %@ OR value == %@ OR title == %@",
                                                 text, text, text)).firstMatch
@@ -461,7 +495,7 @@ final class CopyFrostSettingsTests: XCTestCase {
         if part.slug == "strip" {
             let label = window.staticTexts["Row limit"]
             XCTAssertTrue(label.waitForExistence(timeout: 3))
-            XCTAssertEqual(item.elementType, .popUpButton)
+            XCTAssertEqual(item.elementType, .menuButton)
             XCTAssertTrue(window.frame.contains(label.frame) && !label.frame.isEmpty)
             XCTAssertLessThan(label.frame.maxX, item.frame.minX)
             XCTAssertEqual(label.frame.midY, item.frame.midY, accuracy: 3)
@@ -474,6 +508,21 @@ final class CopyFrostSettingsTests: XCTestCase {
         let hidden = NSPredicate(format: "identifier IN %@", siblings.map(\.anchor) as NSArray)
         XCTAssertFalse(window.descendants(matching: .any).matching(hidden).firstMatch.exists,
                        "Another \(section.title) pane is still exposed alongside \(part.label)")
+    }
+
+    /// A clicked tab holds the keyboard. A section clicked next has to take it over, or the search field gets it.
+    func testArrowKeysFollowASectionClickedAfterATab() throws {
+        let app = try launch("settings-general", "light")
+        let window = app.windows.firstMatch
+        for (section, tab, next) in [("view", "view.content", "activities"), ("capture", "capture.media", "cleanup")] {
+            control(window, "settings.section." + section).click()
+            control(window, "settings.part." + tab).click()
+            control(window, "settings.section.permissions").click()
+            control(window, "settings.section." + section).click()
+            waitUntil("\(section) opens") { window.buttons["settings.part." + tab].isSelected }
+            app.typeKey(.downArrow, modifierFlags: [])
+            waitUntil("Down moves on from \(section)") { window.buttons["settings.section." + next].isSelected }
+        }
     }
 
     func testMinimumKeyboardNavigationRemembersEachSection() throws {

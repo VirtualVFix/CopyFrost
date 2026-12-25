@@ -20,6 +20,7 @@ public struct TransformReviewContainer: View {
     private let onReplace: (Transform, String) -> Void
     private let onCancel: () -> Void
     private let onResize: (CGSize) -> Void
+    private let onOpenSettings: ((SettingsRoute) -> Void)?
     @State private var selected: Transform
     @State private var proposal = UUID()
 
@@ -28,7 +29,8 @@ public struct TransformReviewContainer: View {
                 pinnedIDs: [TransformID] = [],
                 onUse: @escaping (Transform, String, TransformOptions) -> Void,
                 onReplace: @escaping (Transform, String) -> Void,
-                onCancel: @escaping () -> Void, onResize: @escaping (CGSize) -> Void) {
+                onCancel: @escaping () -> Void, onResize: @escaping (CGSize) -> Void,
+                onOpenSettings: ((SettingsRoute) -> Void)? = nil) {
         self.original = original
         self.options = options
         self.transforms = Self.orderedTransforms(transforms, pinnedIDs: pinnedIDs)
@@ -38,6 +40,7 @@ public struct TransformReviewContainer: View {
         self.onReplace = onReplace
         self.onCancel = onCancel
         self.onResize = onResize
+        self.onOpenSettings = onOpenSettings
         _selected = State(initialValue: initial)
     }
 
@@ -81,6 +84,17 @@ public struct TransformReviewContainer: View {
                 proposal = UUID()
                 selected = next
                 onResize(TransformPreviewPane.preferredSize(for: next))
+            },
+            onOpenSettings: onOpenSettings.map { open in
+                { route in
+                    guard token == proposal, candidate == selected else { return }
+                    open(route)
+                }
+            },
+            onFit: { height in
+                guard token == proposal, candidate == selected else { return }
+                let preferred = TransformPreviewPane.preferredSize(for: candidate)
+                onResize(CGSize(width: preferred.width, height: height ?? preferred.height))
             }
         )
         .id(token)

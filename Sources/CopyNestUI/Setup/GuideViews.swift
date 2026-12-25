@@ -3,14 +3,32 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if canImport(SwiftUI) && canImport(AppKit)
+import AppKit
 import SwiftUI
 import CopyNestCore
+
+/// The sizes Setup and What's New share, taken from the design without its title bar.
+enum GuideWindow {
+    static let setup = NSSize(width: 894, height: 652)
+    static let news = NSSize(width: 894, height: 570)
+    static let footer: CGFloat = 55
+    /// Both columns start and end this far from the window edge.
+    static let inset: CGFloat = 27
+
+    /// A small screen takes the height from the scrolling choices and the sample.
+    @MainActor static func fitted(_ size: NSSize, screen: NSSize? = NSScreen.main?.visibleFrame.size) -> NSSize {
+        guard let screen else { return size }
+        let titleBar = NSWindow.frameRect(forContentRect: .zero, styleMask: [.titled, .closable]).height
+        return NSSize(width: min(size.width, screen.width - 40), height: min(size.height, screen.height - titleBar))
+    }
+}
 
 /// The heading of Setup and of What's New: a picture, the title and a line about the page.
 struct GuideHeading<Icon: View, Accessory: View, Extra: View>: View {
     let title: String
     let detail: String
     var titleSize: CGFloat = 23
+    var tracking: CGFloat = -0.85
     var detailSize: CGFloat = 13
     @ViewBuilder let icon: Icon
     /// At the right end of the title line.
@@ -23,14 +41,15 @@ struct GuideHeading<Icon: View, Accessory: View, Extra: View>: View {
             icon
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(title).font(.system(size: titleSize, weight: .bold)).accessibilityAddTraits(.isHeader)
+                    Text(title).font(.system(size: titleSize, weight: .bold)).tracking(tracking)
+                        .accessibilityAddTraits(.isHeader)
                     Spacer()
                     accessory
                 }
                 Text(detail).font(.system(size: detailSize))
                     .foregroundStyle(palette.dim).fixedSize(horizontal: false, vertical: true)
                 extra
-            }
+            }.padding(.bottom, 2)
         }
     }
 }
@@ -66,8 +85,7 @@ private struct SamplePreviewGround: ViewModifier {
             .overlay {
                 Button(action: enlarge) {
                     Color.clear.overlay(alignment: .bottomTrailing) {
-                        Image(systemName: "arrow.up.left.and.arrow.down.right")
-                            .font(.system(size: 12, weight: .medium)).foregroundStyle(palette.dim)
+                        GuideGlyph("viewfinder").foregroundStyle(palette.dim)
                             .frame(width: 24, height: 24)
                             .background(scheme == .dark ? rgb(0x202026).opacity(0.87) : .white.opacity(0.82),
                                         in: RoundedRectangle(cornerRadius: 6))
@@ -88,8 +106,8 @@ extension View {
     }
 
     /// The strip with the buttons at the bottom of Setup and of What's New.
-    func guideFooter() -> some View {
-        padding(.horizontal, 24).padding(.vertical, 15)
+    func guideFooter(inset: CGFloat) -> some View {
+        padding(.horizontal, inset).frame(height: GuideWindow.footer)
             .background { PaperNestFill(role: \.chrome).opacity(0.66) }
             .overlay(alignment: .top) { PaperNestFill(role: \.edge).frame(height: 1) }
     }

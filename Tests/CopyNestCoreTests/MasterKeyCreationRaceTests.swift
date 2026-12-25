@@ -31,12 +31,13 @@ final class MasterKeyCreationRaceTests: XCTestCase {
     }
 
     private func softwareStore() -> KeychainMasterKeyStore {
-        KeychainMasterKeyStore(client: client, coordinates: rawCoords)
+        KeychainMasterKeyStore(client: client, coordinates: rawCoords, requiresExistingKey: false)
     }
 
     private func seStore(wrap: KeyWrapping = FakeKeyWrap()) -> SecureEnclaveMasterKeyStore {
         SecureEnclaveMasterKeyStore(client: client, wrap: wrap,
-                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords)
+                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords,
+                                    requiresExistingKey: false)
     }
 
     // MARK: - 10. creation is add-only: no delete precedes the add, in either store.

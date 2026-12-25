@@ -11,6 +11,7 @@ def apply(source):
 
     # Click delivery belongs to the surface. Switching layouts never rewrites another preference.
     change("pasteOnClick:false,verifyAlways:", "pasteOnClick:false,stripPaste:true,stripPeek:false,verifyAlways:")
+    # In Setup both click choices share one line, so the step fits its window.
     change("function layoutControls(c,prefix){", """function setStripAction(c,action){
  c.stripPaste=action==='click';
  c.stripPeek=action==='peek'
@@ -21,6 +22,7 @@ function toggleStripAction(c,key){
 function layoutControls(c,prefix){""")
     change("toggle('Paste on click','pasteOnClick',c.pasteOnClick,prefix+'-toggle')}</div>", """toggle('Paste on click',strip?'stripPaste':'pasteOnClick',strip?c.stripPaste:c.pasteOnClick,prefix+'-toggle')}</div>
  ${strip?`<div class="inline options-row">${icon('eye')}<span>Automatic Peek</span>${grow}${toggle('Automatic Peek','stripPeek',c.stripPeek,prefix+'-toggle')}</div>`:''}""")
+    change("${layoutControls(c,'wiz')}", "${c.layout==='strip'?`<div class=\"strip-choices\">${layoutControls(c,'wiz')}</div>`:layoutControls(c,'wiz')}")
     change("function clickHint(c){\n if(!c.pasteOnClick)", """function clickHint(c,strip=c.layout==='strip'){
  if(strip&&c.stripPeek)return 'Click or use arrow keys to preview. Return '+(automaticDelivery(c)?'pastes into the last app.':'copies for ⌘V.');
  if(!(strip?c.stripPaste:c.pasteOnClick))""")
@@ -74,7 +76,7 @@ function rowType(r){""")
            """<strong>Recent clips</strong>${btn((c.bindings?.quick||'⌘')+'1–9','route','keyboard','strip-numbers','Numbered paste shortcuts')}${use}""")
     # Keep actions in title order in the DOM, before the lower metadata/pin controls.
     change("""  ${labelDigit(r)}${reveal}""",
-           """  <div class="strip-title">${reveal}${ib('dots','more',r.id,'More actions','strip-more tiny')}${labelDigit(r)}</div>""")
+           """  <div class="strip-title">${reveal}${ib('dots','more',r.id,'More actions','strip-more tiny')}${unavailable(r)?'<span class="digit"></span>':labelDigit(r)}</div>""")
     change("""  ${ib('dots','more',r.id,'More actions','strip-more tiny')}</div>`""",""" </div>`""")
     change("if(a==='strip-rows')p.rows=Number(v);", """if(a==='strip-rows'){delete S.geometry.frames.strip;p.rows=Number(v)}""")
     change("case 'rows':c.rows=+val;break;", "case 'rows':if(c===prefs())delete S.geometry.frames.strip;c.rows=+val;break;")
@@ -115,8 +117,8 @@ function rowType(r){""")
    const vertical=bank.classList.contains('wrapped');
    const start=vertical?'top':'left',end=vertical?'bottom':'right',scroll=vertical?'scrollTop':'scrollLeft';
    const a=cell.getBoundingClientRect(),b=bank.getBoundingClientRect();
-   // Keep the focus border clear of the fading edges and arrow buttons.
-   const margin=vertical&&bank.clientHeight<cardHeight+50?0:30;
+   // Keep the selected card clear of the arrow buttons and of the fade: 38px at the sides, 23px over rows.
+   const margin=!vertical?38:bank.clientHeight<cardHeight+50?0:23;
    if(a[start]<b[start]+margin)bank[scroll]+=a[start]-b[start]-margin;
    else if(a[end]>b[end]-margin)bank[scroll]+=a[end]-b[end]+margin;
   }
@@ -128,6 +130,21 @@ function rowType(r){""")
     change("Preview of the current selection. Changes are applied only after review.');revealSelection", "Preview of the current selection. Changes are applied only after review.');stripEdges();revealSelection")
     change("if(mode==='strip')return 'Drag either side to adjust the width. Empty rows take no space.';", """if(mode==='strip')return 'Use the arrow keys to select. '+esc(key)+' opens or closes the preview.';""")
     change("return automaticDelivery(c)?'Click to paste into the last app. Arrows only select.':'Click to copy for ⌘V. Arrows only select.'", """return automaticDelivery(c)?'Click or press Return to paste into the last app. Arrows only select.':'Click or press Return to copy for ⌘V. Arrows only select.'""")
+    change("scroll-padding-inline:27px;", "scroll-padding-inline:38px;")
+    change("scroll-padding:22px 0;", "scroll-padding:23px 0;")
+    # Rows stay at the top until the selection is out of view, as in the app.
+    change("if(c.rows===1)b.scrollLeft=el.offsetLeft;else b.scrollTop=el.offsetTop;",
+           "if(c.rows===1)b.scrollLeft=el.offsetLeft;else b.scrollTop=0;")
+    # The row limits are stacked rows, not columns.
+    change("command('strip',stripLabel(n),'strip-rows'", "command('rows',stripLabel(n),'strip-rows'")
+    change("""strip:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M9 5v14M15 5v14"/>',""",
+           """strip:'<rect x="2" y="5" width="20" height="14" rx="3"/><path d="M9 5v14M15 5v14"/>',
+    rows:'<rect x="3" y="4" width="18" height="7" rx="2"/><rect x="3" y="13" width="18" height="7" rx="2"/>',""", 2)
+    # Code takes the app's colors: blue keys, green strings, orange numbers and dim braces.
+    change(r"""return esc(code).replace(/(&quot;[^&]*?&quot;|\b(?:struct|let|var|true|false|True|False|return|def|if|else|for|in|import|Bool|String)\b|\b\d+(?:\.\d+)?\b)/g,(m)=>`<span class="syn-${m[0]==='&'?'str':/^\d/.test(m)?'num':'key'}">${m}</span>`)""",
+           r"""const text=esc(code);
+ return text.replace(/(&quot;[^&]*?&quot;)|\b(?:true|false|null|nil|True|False|None)\b|\b(?:struct|let|var|return|def|if|else|for|in|import|Bool|String)\b|\b\d+(?:\.\d+)?\b|[{}\[\],:]/g,(m,quoted,at)=>`<span class="syn-${
+  quoted?/^\s*:/.test(text.slice(at+m.length))?'key':'str':/^\d/.test(m)?'num':/^(true|false|null|nil|True|False|None)$/.test(m)?'lit':/^\w/.test(m)?'kw':'punct'}">${m}</span>`)""")
     # The embedded Swift reference examples use a shadow tree and their own bindings.
     change("if(k==='stripLayout'||k==='stripRows'){cfg()[k]=t.value;", """if(k==='stripLayout'||k==='stripRows'){delete cfg().geometry.stripWidth;delete cfg().geometry.stripShift;cfg()[k]=t.value;""")
     change("shape.stripWidth||1010", "shape.stripWidth||986")
@@ -157,12 +174,12 @@ function rowType(r){""")
 """)
     change("#swift-review .cr-strip>.cr-peek{max-height:270px;overflow:auto;text-align:left}", "#swift-review .cr-strip>.cr-peek{text-align:left}")
     change("#swift-review .cr-strip-play svg {width:13px;height:13px}", """#swift-review .cr-strip-play svg {width:13px;height:13px}
-#swift-review .cr-strip-cell:has(>[data-do=preview-video]) {
+#swift-review .cr-strip-cell:has(>:is([data-do=preview-video],[data-do=preview-track])) {
  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)
 }
-#swift-review .cr-strip-cell:has(>[data-do=preview-video])>.cr-strip-pick {grid-area:1/1;align-self:start}
-#swift-review .cr-strip-cell>[data-do=preview-video].cr-strip-play {
+#swift-review .cr-strip-cell:has(>:is([data-do=preview-video],[data-do=preview-track]))>.cr-strip-pick {grid-area:1/1;align-self:start}
+#swift-review .cr-strip-cell>:is([data-do=preview-video],[data-do=preview-track]).cr-strip-play {
  grid-area:1/1;place-self:center;position:relative;inset:auto;transform:none;z-index:1
 }
-#swift-review .cr-strip-cell:has(>[data-do=preview-video])>.cr-note {grid-area:2/1}""")
+#swift-review .cr-strip-cell:has(>:is([data-do=preview-video],[data-do=preview-track]))>.cr-note {grid-area:2/1;align-self:end}""")
     return source

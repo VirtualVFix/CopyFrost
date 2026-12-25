@@ -2,8 +2,8 @@
   // CopyNest tasks. The Makefile is the single build entry point; every task just
   // calls `make <target>` so VS Code, CI, and the CLI stay in sync. The $swiftc
   // problem matcher still parses compiler output into the Problems panel.
-  // Developer-only env vars (e.g. COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE) live in
-  // `.env` -- see env.example.
+  // The feature flags and developer-only variables live in `.env`, which make reads.
+  // See .env.example.
   "version": "2.0.0",
   "options": { "cwd": "${workspaceFolder}" },
   "tasks": [
@@ -59,6 +59,14 @@
       "args": ["run-app-signed"],
       "problemMatcher": ["$swiftc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    {
+      "type": "shell",
+      "label": "make: archive",
+      "detail": "Archive the signed Release app with the feature flags from .env. Requires DEVELOPMENT_TEAM and local Apple signing profiles.",
+      "command": "make",
+      "args": ["archive"],
+      "problemMatcher": ["$swiftc"]
     },
     {
       "type": "shell",

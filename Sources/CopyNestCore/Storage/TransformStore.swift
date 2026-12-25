@@ -52,6 +52,17 @@ extension TransformEngine {
     }
 }
 
+#if DEBUG
+extension TransformDraft {
+    /// For the native fixtures, which have no transform service to ask.
+    public func answered(_ output: String) -> TransformDraft {
+        var tested = self
+        tested.output = output
+        return tested
+    }
+}
+#endif
+
 public struct TransformConfig: Codable, Hashable, Sendable {
     public var userScripts: [UserScript]
     public var rulesByBundleID: [String: TransformID]

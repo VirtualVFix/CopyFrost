@@ -4,7 +4,7 @@
 **Spec**:
 
 > [[design]]: architecture, security, storage, and platform targeting (§2.3 pasteboard privacy, §5.4 capture pipeline, §6.5 screen-capture protection)
-> [[ui-design]]: UI spec (§7 onboarding, now superseded by this model)
+> [Archived UI design](../archive/ui-design-before-2026-12.md): §7 onboarding, superseded by this model
 > [[ui-15-defer-launch-permission-prompts]]: the light plan (scope + done-criteria)
 > [[ui-15-defer-launch-permission-prompts-detailed]]: the build-ready plan this doc tracks
 > [[fix-12-pasteboard-access-default-mapping]]: the `.default` to `systemDefault` remap (proceed, not defer)
@@ -76,7 +76,7 @@ TCC-triggering action, so a regression shows up as a launch the user never conse
 
 ## Architecture
 Four pieces, each with a single job. Core declares the seams; `AppDelegate` performs the
-side effects (open Settings, open System Settings, the one consent read) so Core stays UI-free.
+side effects (open Settings, open System Settings) so Core stays UI-free.
 
 | Type | File | Role in ui-15 |
 |------|------|---------------|
@@ -225,17 +225,22 @@ flowchart TD
     Start --> Pre{"preflight() granted? (CGPreflight, no prompt)"}
     Pre -->|yes| Run["start timer; update() reads windowListProvider()"]
     Run --> ResolveSR["resolvePermissionNotice .screenRecordingNeeded"]
-    Pre -->|no| Mask{"settings.maskWhileRecording on?"}
+    Pre -->|no| Mask{"recording mode masks on detection?"}
     Mask -->|yes| Dedupe{"contains(kind: .screenRecordingNeeded)?"}
     Dedupe -->|no| PostSR["post screenRecordingNeeded"]
     Dedupe -->|yes| Skip["already shown · no re-post"]
-    Mask -->|no| Noop["mask not wanted · no notice"]
+    Mask -->|no| Noop["no detection · resolve the notice"]
+    Mode["recording mode changed"] --> Pre
     Hide["panel onHide -> detector.stop()"]
 ```
 
+`NoticeCenter.reviewRecordingAccess(mode:granted:)` decides about the notice, both when the detector starts and when the
+recording mode changes. Only **Exclude and mask on detection** needs the permission. The Permissions pane lists it in
+every mode.
+
 **The window exclusion is independent and stays on.** Deferring the detector does NOT expose
 panel content to a recording: `PanelWindow` keeps `sharingType = .none` via `ScreenCapturePolicy`
-(design.md §6.5, layer 1), which is unconditional in release and untouched here. The detector
+(design.md §6.5, layer 1), which only the **Manual mask** recording mode turns off. The detector
 only drives the EXTRA in-content mask (layer 2). The tradeoff is explicit and safe: a user who
 never grants Screen Recording loses only the secondary in-content mask, never the primary
 "panel hidden from capture" guarantee. The `screenRecordingNeeded` notice copy states this so
@@ -254,21 +259,11 @@ The actions are data (see [[notifications-arch]] for the actions-as-data model).
 
 | Notice (capability) | Actions (in order) | App-side effect |
 |---|---|---|
-| `clipboardAccessNeeded` (`.clipboard`) | Grant access… · Review permissions… · Later | `grantClipboardAccess` -> `requestClipboardAccessOnce()`; `reviewPermissions` -> `openSettings(to: .permissions)` |
+| `clipboardAccessNeeded` (`.clipboard`) | Grant access… · Review permissions… · Later | `grantClipboardAccess` -> `requestClipboardAccessOnce()` (opens System Settings); `reviewPermissions` -> `openSettings(to: .permissions)` |
 | `screenRecordingNeeded` (`.screenRecording`) | Grant access… · Review permissions… · Later | `openScreenRecordingSettings` -> `requestOrOpenScreenRecording()`: try the in-process grant (`CGRequestScreenCaptureAccess`, which prompts AND registers the app), resolve the notice on success, else fall back to the `Privacy_ScreenCapture` deep-link; `reviewPermissions` -> `openSettings(to: .permissions)` |
 
-The clipboard notice's primary action performs ONE user-initiated pasteboard read so the OS
-prompt appears at a moment the user expects it (they clicked "Grant access…"). This is the
-ONLY place CopyNest reads pasteboard content before `accessBehavior` is `.alwaysAllow`, it is
-strictly in response to the click, and it reads-and-discards (stores nothing):
-
-```swift
-private func requestClipboardAccessOnce() {
-    if #available(macOS 15.4, *) {
-        _ = NSPasteboard.general.string(forType: .string)
-    }
-}
-```
+The clipboard notice's primary action only opens System Settings. It reads no pasteboard
+content. The notice resolves when a later tick sees that access is allowed.
 
 The screen-recording grant IS triggered in process (bug D): the "Grant access…" action calls
 `ScreenRecordingDetector.requestAccess()` -> `CGRequestScreenCaptureAccess()`, which shows the
@@ -297,16 +292,15 @@ sequenceDiagram
     Co->>NC: onSkip(.accessUndecided) -> post(clipboardAccessNeeded)
     NC-->>U: badge + popover + panel banner
     U->>AD: click "Grant access…" (grantClipboardAccess)
-    AD->>OS: requestClipboardAccessOnce() (one consent read)
-    OS-->>U: pasteboard-privacy prompt
-    U->>OS: Always Allow
+    AD->>OS: requestClipboardAccessOnce() opens System Settings
+    U->>OS: Allow
     Co->>Co: next tick sees .allow -> clearClipboardBlockIfNeeded()
     Co->>AD: onClipboardAccessResolved
     AD->>NC: resolvePermission(id: clipboardAccessNeeded)
     AD->>AD: appLog.info("Clipboard access granted, capture started")
 ```
 
-The screen-recording loop mirrors this without the consent read: the notice posts on panel
+The screen-recording loop is similar: the notice posts on panel
 open when the mask is wanted but the preflight is denied, and resolves on the next panel open
 once the preflight passes (`attemptStartRecordingDetector` calls `resolvePermissionNotice`).
 `NoticeCenter.contains(kind:)` is the new helper both paths use, to gate a re-post and to know
@@ -335,8 +329,7 @@ channel ui-13 logs on.
 - **No content is read before consent.** Under `.ask` the coordinator reads `types()` only (no
   bytes, no alert) and returns; the first content read (`data(forType: utf8PlainText)`, gated on
   the type list, since fix-13 removed the only `string(forType:)` call from the capture path) is
-  unreachable on the `.ask` path. The single exception is `requestClipboardAccessOnce()`, which
-  reads ONCE strictly because the user clicked "Grant access…" and stores nothing. `.deny` remains
+  unreachable on the `.ask` path. "Grant access…" opens System Settings and reads nothing. `.deny` remains
   the hardest stop, before any read (feature-07, unchanged). Pinned by
   `testAskDefersWithoutContentRead`, `testDenyStillHardStopsBeforeAnyRead`, and
   `testConcealedUnderAskSkipsForMarkerNotPermission`.
@@ -353,7 +346,7 @@ channel ui-13 logs on.
   `CGWindowList` until the preflight passes. Pinned by `testPreflightDeniedDoesNotProbeWindowList`
   and the inline bootstrap invariant comment.
 - **The deferred detector never exposes panel content.** The layer-1 capture exclusion
-  (`sharingType = .none` via `ScreenCapturePolicy`) is independent and unconditional in release;
+  (`sharingType = .none` via `ScreenCapturePolicy`) is independent of the detector; only the **Manual mask** recording mode turns it off;
   deferring the detector removes only the secondary in-content mask, never the primary exclusion.
 - **A permission notice can never be muted.** Both new kinds are `.permission`, so
   `isSuppressible == false`; `NoticeCenter.suppress` rejects them and `NoticeDecision.shouldPresent`
@@ -367,8 +360,7 @@ channel ui-13 logs on.
 - **The app states OS truth, never optimism.** Status is read live (`CGPreflightScreenCaptureAccess`,
   `pasteboardAccess`) and a notice resolves only when the next read shows the grant landed.
 - **No new entitlement, no new TCC permission, no debug-only weakening.** The preflight and
-  `accessBehavior` are read-only status checks; the one user-initiated read uses the existing
-  pasteboard access; the deep-links open System Settings. `CopyNest.entitlements` is unchanged,
+  `accessBehavior` are read-only status checks; the deep-links open System Settings. `CopyNest.entitlements` is unchanged,
   and the only capture-protection override stays the `#if DEBUG` `ScreenCapturePolicy`.
 
 ## Tests

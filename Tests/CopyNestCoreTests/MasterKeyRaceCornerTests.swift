@@ -29,12 +29,13 @@ final class MasterKeyRaceCornerTests: XCTestCase {
     }
 
     private func softwareStore() -> KeychainMasterKeyStore {
-        KeychainMasterKeyStore(client: client, coordinates: rawCoords)
+        KeychainMasterKeyStore(client: client, coordinates: rawCoords, requiresExistingKey: false)
     }
 
     private func seStore(wrap: KeyWrapping = FakeKeyWrap()) -> SecureEnclaveMasterKeyStore {
         SecureEnclaveMasterKeyStore(client: client, wrap: wrap,
-                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords)
+                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords,
+                                    requiresExistingKey: false)
     }
 
     // MARK: - the SE store's FRESH wrapped-add collision converges on the committed winner.

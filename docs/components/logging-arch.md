@@ -5,7 +5,7 @@
 
 > [[notifications-arch]]: the notice engine that fires the `onLog` events this store persists
 > [[design]]: §7.7 Observability, the product-level statement of the activity log
-> [[ui-design]]: §16, the Settings ▸ Logs Timeline surface (ui-19, shipped) that reads this store
+> [Archived UI design](../archive/ui-design-before-2026-12.md): §16, the Settings ▸ Logs Timeline surface (ui-19) that reads this store
 > [[findings]]: the random-UUID tiebreak finding (2026-06-28) that fix-07 resolves
 
 The logging subsystem (feature-16) is a metadata-only activity log. It records the important
@@ -16,7 +16,7 @@ builders, and the wiring. ui-19 (shipped) is the Settings ▸ Logs view that ren
 newest-first Timeline; see "Settings ▸ Logs view (ui-19)" below.
 
 No clipboard content ever reaches this store, by construction. A capture line names the SHAPE
-of a copy (source app, type, byte size, filenames), never the payload. That invariant is the
+of a copy (source app, type, image size), never the payload. That invariant is the
 release-blocker for the whole subsystem; see the Security section.
 
 ## Links
@@ -34,6 +34,7 @@ release-blocker for the whole subsystem; see the Security section.
 - Sources/CopyNestCore/Logging/LogReading.swift (the read seam ui-19 injects)
 - Sources/CopyNestUI/Settings/LogsViewModel.swift (ui-19 headless view model)
 - Sources/CopyNestUI/Settings/LogsTab.swift (ui-19 Timeline view)
+- Sources/CopyNestUI/Settings/ActivityExport.swift (the JSON export and its filters)
 - Sources/CopyNestUI/Settings/SettingsView.swift (the `SettingsSection.logs` case + factory)
 - Sources/CopyNestUI/Notifications/UserNoticeView.swift (`NoticeActionState` overlay + `noticeActionPastTenseLabel`)
 - Sources/CopyNestApp/AppDelegate.swift (`makeLogsViewModel` factory)
@@ -102,14 +103,17 @@ feature-10 lands.
 Writes are append-only `INSERT`; reads are newest-first (`ORDER BY timestamp DESC, rowid DESC`,
 SQLite's implicit `rowid` - insertion order - as the deterministic same-timestamp tiebreak). The
 `recent()` fetch and the `purge()` keep-set share this order through one `LogStore.newestFirstOrder`
-constant, so the two queries can't drift apart. The tiebreak used to be the `id` column, but that is
+constant, so the two queries can't drift apart. A row with a column of the wrong type is left out of
+reads and the export (`Row.stored`, as in History). A damaged timestamp sorts last, so it can't take a
+readable row's place under the entry cap; the age purge never matches it, and only the cap or Clear
+removes it. The tiebreak used to be the `id` column, but that is
 a random `UUID()` with no insertion order: two events stamped in the same synchronous call (an
 `.action` then a `.resolved`, back to back) could round to the same stored timestamp and then order
 randomly, which is what let a resolved notice occasionally show as Active (fix-07; see
 [[findings]]). `LogsViewModel.buildTimeline`/`newestEntry` mirror the same rule client-side (a shared
 `isOlder` comparator: timestamp, then `rowid` when both entries carry one, then `id.uuidString` as
-the fallback for in-memory-only entries). The `app_log_timestamp_idx` index serves both the
-newest-first read and the age-purge `WHERE timestamp < ?`. No payload, no ciphertext, no decrypt:
+the fallback for in-memory-only entries). The `app_log_timestamp_idx` index serves the age-purge
+`WHERE timestamp < ?`; the newest-first read sorts its rows, which the entry cap keeps few. No payload, no ciphertext, no decrypt:
 this table never touches `CryptoBox`.
 
 Plaintext at rest is correct here because every column is metadata (the same posture as
@@ -201,7 +205,7 @@ transition is `.info`.
 
 | Transition | kind | level | message (metadata only) |
 |---|---|---|---|
-| `.posted` (folder loss) | `watchedFolderAccessLost` | `.warning` | `Watched folder \(name) access lost` |
+| `.posted` (folder loss) | `watchedFolderAccessLost` | `.warning` | `Watched folder access lost` |
 | `.posted` (oversize) | `oversizedImageSkipped` | `.info` | `Image skipped: over \(formatBytes(limit)) cap` (+ ` from \(app)` when known) |
 | `.posted` (capture fail) | `clipboardCaptureFailed` | `.error` | `Capture failed: \(reason.rawValue)` (`storeWrite` / `unreadable`) |
 | `.reTriggered` | any | as `.posted` | `Re-triggered: ` + the posted message |
@@ -210,22 +214,22 @@ transition is `.info`.
 | `.closed` | any | `.info` | `Closed notice: \(kind.rawValue)` |
 | `.suppressed` | advisory | `.info` | `Muted notice (don't show again): \(kind.rawValue)` |
 | `.resolved` | any | `.info` | `Resolved notice: \(kind.rawValue)` |
-| `.action(.stopWatchingFolder)` | folder | `.info` | `Stopped watching \(name)` |
-| `.action(.grantFolderAccess)` | folder | `.info` | `Granted access to \(name)` |
+| `.action(.stopWatchingFolder)` | folder | `.info` | `Stopped watching folder` |
+| `.action(.grantFolderAccess)` | folder | `.info` | `Granted folder access` |
 | `.action(.disableFolderWatching)` | folder | `.info` | `Turned off folder watching` |
-| `.action(.disableCapture)` | image | `.info` | `Disabled clipboard image capture` |
+| `.action(.disableCapture)` | image | `.info` | `Stopped saving copied images` |
 | `.action(.raiseLimit)` | image | `.info` | `Opened settings to raise the image cap` |
 | `.action(.suppressAdvisory)` | image | `.info` | `Muted notice (don't show again): \(kind.rawValue)` |
 | `.action(.later)` | any | `.info` | `Snoozed notice: \(kind.rawValue)` |
 | `.action(.dismiss)` | any | `.info` | `Closed notice: \(kind.rawValue)` |
 
-The folder name, the cap bytes, and the reason token are read from the notice's `detail`
-(`watchedFolderAccessLost`, `oversizedImage`, `captureFailed`). A consequence of the RELEASE
+The cap bytes and the reason token are read from the notice's `detail` (`oversizedImage`,
+`captureFailed`). No line names a file or a folder. A consequence of the RELEASE
 floor: the `.opened` click-trail (`.debug`) is dropped in RELEASE, so the persisted notice trail
 is post / re-trigger → snooze / close / suppress / resolve / action. The open events survive
 only in DEBUG, which is intentional (a developer nicety, not a security event).
 
-Every interpolated value is an enum case name, a folder display name, a cap-byte integer, or a
+Every interpolated value is an enum case name, a source app name, a cap or a count, or a
 fixed reason token. There is no path from `NoticeLogEvent` to clipboard bytes: the event carries
 a `UserNotice`, which has no content field by construction.
 
@@ -237,12 +241,12 @@ add `paste`, `security`, `settings`, `lifecycle`.
 
 | Category | Site | Level | Message format |
 |---|---|---|---|
-| `capture` | `CaptureCoordinator` commit (`LogMessage.stored`) | `.info` | text/code/link/other: `Copied \(byteSize) bytes from \(app) · \(primaryType.rawValue)`; file: `Copied file from \(app) · \(fileName)`; image: `Captured image from \(app) · \(formatBytes(byteSize)) · \(ext)` |
+| `capture` | `CaptureCoordinator` commit (`LogMessage.stored`) | `.info` | text/code/link/other: `Copied from \(app) · \(primaryType.rawValue)` (no byte count); file: `Copied file from \(app)`; protected: `Captured a protected item`; image: `Captured image from \(app) · \(formatBytes(byteSize)) · \(ext)` |
 | `capture` | `CaptureCoordinator.noteSkip` (`LogMessage.skip`) | `.info` | `Skipped copy from \(app) · concealed marker` / `· source on deny list` / `· pasteboard access denied`; `Skipped image from \(app) · clipboard image capture off`; `Skipped image · over \(cap) cap`; `Skipped text · over \(cap) cap` |
 | `capture` | routine skips (dedupe, empty, transient/auto-generated marker, classifier drop) | `.debug` | `Ignored copy from \(app) · \(reason.rawValue)` (dropped under the RELEASE floor) |
-| `folder-access` | `ScreenshotWatcher.ingest` of a new file | `.info` | `Detected new screenshot \(fileName) in \(folder.displayName)` |
-| `paste` | `AppDelegate.paste` (`LogMessage.paste`) | `.info` | non-concealed: `Pasted to \(targetApp) · \(byteCount) bytes`; concealed: `Pasted a credential to \(targetApp)` (NO byte count) |
-| `paste` | `AppDelegate.copy` (`LogMessage.copyToClipboard`) | `.info` | non-concealed: `Copied to clipboard · \(byteCount) bytes`; concealed: `Copied a credential to clipboard` |
+| `folder-access` | `ScreenshotWatcher.ingest` of a new file | `.info` | `Detected new media in a watched folder` |
+| `paste` | `AppDelegate.paste` (`LogMessage.paste`) | `.info` | non-concealed: `Paste command sent to \(targetApp)`; concealed: `Paste command sent to \(targetApp) · credential` |
+| `paste` | `AppDelegate.copy` (`LogMessage.copyToClipboard`) | `.info` | non-concealed: `Copied to clipboard`; concealed: `Copied a credential to clipboard` |
 | `security` | `HistoryPanelViewModel` reveal success | `.info` | `Revealed a credential` |
 | `security` | `AppDelegate` lock | `.warning` / `.info` | `Locked (panic ⌃⌥⌘L)` (warning) / `Locked (Lock Now)` / `Locked (idle Nm)` |
 | `security` | `AppDelegate` unlock success | `.info` | `Unlocked` (the gate is `deviceOwnerAuthentication`; `LAContext` does not reliably report Touch ID vs password, so the line stays honest) |
@@ -259,7 +263,7 @@ choke point (the only caller of `settingsStore.save`, and the Settings window / 
 plus `NoticeCenter.mutate` all funnel through it). It calls
 `AppSettings.changeMessages(since:)`, a pure Core function that walks every field and returns one
 metadata-only `Setting changed: …` line per field that differs (a history-limit change, a cap
-change, a TTL change per category, deny-list / synced-category counts, watched-folder names, the
+change, a TTL change per category, deny-list / synced-category counts, watched-folder counts, the
 polling rates, and every Bool / enum toggle). Adding a field without adding it here is caught by
 the "every field" diff test. The launch hydration sets `self.settings` directly, not through
 `update(settings:)`, so it emits nothing; only real user changes log. `suppressedNotices` is
@@ -283,13 +287,13 @@ This is the release-blocker for the subsystem. Stated exactly:
   snippet, the image bytes, the OCR text, the pasted plaintext. The capture line is built from
   the `ClipItem`'s metadata fields and `sourceAppName`, never from the `text` local or a
   `ContentRef` payload. The paste line is built from the target app name and the `PasteRequest`'s
-  byte counts / `concealed` flag, never from `request.plainText` or the format data.
-- **The capture line names the SHAPE of a copy, never the payload.** `Copied 4 bytes from VS Code
+  `concealed` flag, never from `request.plainText` or the format data.
+- **The capture line names the SHAPE of a copy, never the payload.** `Copied from VS Code
   · text` discloses the same metadata the history list already shows; the payload stays encrypted
   in `payloads`.
-- **A credential paste carries no length.** A concealed paste names only the target app, with no
-  byte count: capture carries the size because it needs it for the cap decision, a paste has no
-  such need.
+- **Text lines carry no length.** A password the classifier missed would leave its length in
+  Settings > Logs, so text copy, paste and copy-to-clipboard lines name no byte count. Image lines
+  keep their size. Entries already stored are not rewritten.
 - **The notice path inherits the invariant for free.** `NoticeLogEvent` carries a `UserNotice`,
   which has no content field by construction; the mapping interpolates only enum cases and detail
   metadata.
@@ -322,10 +326,14 @@ The seam is also formalized as the `LogReading` protocol (`recent` / `clear` / `
 tests. ui-19 (shipped) consumes it: a newest-first Timeline with the level/source filter and
 search, a per-notice lifecycle pill, and the Clear/Export controls. It builds no store; it reads
 `recent`, calls `clear`/`export`. The full view is documented in "Settings ▸ Logs view (ui-19)"
-below. feature-14 (move-to-secure) will emit one `AppLog` line (`Reclassified a clip to Secret`)
-through the same shim when it lands.
+below. Move to Secrets (feature-14) emits one `AppLog` line (`Reclassified a clip to Secret`)
+through the same shim.
 
 ## Settings ▸ Logs view (ui-19)
+
+The page is a Debug feature: `COPYFROST_LOGS` compiles the section, `LogsTab`, `LogsViewModel` and the search
+results, and Release leaves them out by default ([build features](../engineering/build-features.md)). The store
+and `ActivityExport` are in every build, because a bug report attaches the same export.
 
 ui-19 is the read surface for this store: a `Logs` section in Settings (the seventh sidebar item,
 appended LAST) that renders the `app_log` table newest-first as a Timeline. It builds no store and
@@ -406,7 +414,7 @@ Logs (it acts on the real notice's detail/UUID, then `dispatch` reloads so the b
 used state and the pill updates), while a reconstructed historical notice can never be acted on (its
 synthesized folder UUID never reaches `handleNoticeAction`, the CLAUDE.md §6 dispatch invariant).
 
-**Clear, Export, and the footer.** Clear all is a confirmation dialog, then `LogStore.clear()` and a
+**Clear, Export, and the footer.** Clear all asks in the standard alert (Cancel is the default), then `LogStore.clear()` and a
 reload to the now-empty feed (the store adds no "cleared" marker). Export… is an `NSSavePanel` (it is
 main-actor AppKit, so it lives in the view); the view model only supplies `LogStore.export()` bytes,
 which are pretty-printed, sorted-keys, ISO-8601 JSON of the metadata-only rows, so there is nothing

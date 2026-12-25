@@ -41,6 +41,13 @@ final class StripSurfaceTests: XCTestCase {
         XCTAssertEqual(9 * StripLayout.card.width + 8 * StripLayout.spacing + 2 * StripLayout.margin, 984)
     }
 
+    func testHeaderNoticeAndCardsKeepTheSameGapInTheStudiosFrame() {
+        XCTAssertEqual(StripLayout.sectionGap, 9)
+        // The window edge, the header, one gap, the cards and the window edge again.
+        XCTAssertEqual(StripLayout.inset * 2 + StripLayout.headerHeight + StripLayout.sectionGap
+                       + StripLayout.card.height, StripLayout.singleRow.height)
+    }
+
     func testCardRowsGiveWayBeforeThePeekStopsGrowing() {
         var layout = StripLayout(limit: 3, itemCount: 40, expanded: true)
         layout.peekHeight = 340
@@ -64,7 +71,7 @@ final class StripSurfaceTests: XCTestCase {
         let narrow = CGSize(width: StripLayout.hintWidth - 1, height: 800)
         XCTAssertEqual(layout.size(fitting: available).height, 174)
         layout.recording = true
-        XCTAssertEqual(layout.size(fitting: available).height, 174 + 67)
+        XCTAssertEqual(layout.size(fitting: available).height, 174 + 68)
         XCTAssertEqual(layout.size(fitting: narrow, preferredWidth: narrow.width).height, 174)
         layout.recording = false
         XCTAssertEqual(layout.size(fitting: available).height, 174)
@@ -118,29 +125,88 @@ final class StripSurfaceTests: XCTestCase {
 
     func testSelectionScrollsWithAMarginThatClearsTheFadedEdge() {
         let pitch = StripLayout.card.width + StripLayout.spacing
-        let margin = StripLayout.selectionMargin
-        XCTAssertEqual(margin, 30)
+        let margin = StripLayout.selectionMargin(horizontal: true)
+        XCTAssertEqual(margin, StripLayout.fade)
+        XCTAssertEqual(StripLayout.selectionMargin(horizontal: false), StripLayout.rowFade)
         XCTAssertEqual(StripLayout.fade, 38)
         let start = StripEdges(visible: CGRect(x: 0, y: 0, width: 956, height: 122),
                                content: CGSize(width: 2133, height: 122), horizontal: true)
         XCTAssertEqual(start.offset(revealing: 3 * pitch, length: 100, margin: margin), 0, "A visible card stays put")
-        XCTAssertEqual(start.offset(revealing: 9 * pitch, length: 100, margin: margin), 9 * pitch + 130 - 956)
+        XCTAssertEqual(start.offset(revealing: 9 * pitch, length: 100, margin: margin), 9 * pitch + 138 - 956)
         XCTAssertEqual(start.offset(revealing: 19 * pitch, length: 100, margin: margin), 1177,
                        "The last card stops at the end, not past it")
 
         let middle = StripEdges(visible: CGRect(x: 500, y: 0, width: 956, height: 122),
                                 content: CGSize(width: 2133, height: 122), horizontal: true)
-        XCTAssertEqual(middle.offset(revealing: 4 * pitch, length: 100, margin: margin), 4 * pitch - 30)
+        XCTAssertEqual(middle.offset(revealing: 4 * pitch, length: 100, margin: margin), 4 * pitch - 38)
         XCTAssertEqual(middle.offset(revealing: 0, length: 100, margin: margin), 0)
 
         let rows = StripEdges(visible: CGRect(x: 0, y: 0, width: 956, height: 270),
                               content: CGSize(width: 956, height: 600), horizontal: false)
-        XCTAssertEqual(rows.offset(revealing: 246, length: 114, margin: margin), 246 + 114 + 30 - 270)
+        XCTAssertEqual(rows.offset(revealing: 246, length: 114, margin: StripLayout.rowFade),
+                       246 + 114 + StripLayout.rowFade - 270)
         XCTAssertEqual(rows.offset(revealing: 246, length: 114, margin: 0), 90)
 
         let fits = StripEdges(visible: CGRect(x: 0, y: 0, width: 956, height: 122),
                               content: CGSize(width: 956, height: 122), horizontal: true)
         XCTAssertNil(fits.offset(revealing: 0, length: 100, margin: margin))
+    }
+
+    func testEveryCardScrollsClearOfTheFadedEdges() throws {
+        let pitch = StripLayout.card.width + StripLayout.spacing
+        var offset: CGFloat = 0
+        for index in Array(0..<30) + Array((0..<30).reversed()) {
+            offset = try XCTUnwrap(StripLayout.scrollOffset(
+                revealing: index, of: 30, columns: 1, horizontal: true,
+                viewport: CGSize(width: 956, height: 122), from: offset))
+            let left = CGFloat(index) * pitch - offset
+            // The first and last cards rest against an edge that does not fade.
+            if offset > 0 { XCTAssertGreaterThanOrEqual(left, StripLayout.fade, "card \(index)") }
+            if offset < 30 * pitch - StripLayout.spacing - 956 {
+                XCTAssertLessThanOrEqual(left + StripLayout.card.width, 956 - StripLayout.fade, "card \(index)")
+            }
+        }
+        let bank = CGSize(width: 956, height: 270)
+        func rows(_ index: Int, from offset: CGFloat, viewport: CGSize) -> CGFloat? {
+            StripLayout.scrollOffset(revealing: index, of: 30, columns: 9, horizontal: false,
+                                     viewport: viewport, from: offset)
+        }
+        XCTAssertEqual(rows(20, from: 0, viewport: bank), 121)
+        XCTAssertEqual(rows(11, from: 121, viewport: bank), 94)
+        XCTAssertEqual(rows(11, from: 0, viewport: CGSize(width: 956, height: 122)), 117,
+                       "A bank one card high has no room for a margin")
+        XCTAssertNil(StripLayout.scrollOffset(revealing: 3, of: 8, columns: 1, horizontal: true,
+                                              viewport: CGSize(width: 956, height: 122), from: 0))
+    }
+
+    func testALinkOnACardFillsItsFirstLine() throws {
+        let link = HistoryRow(id: UUID(), primaryType: .link, sourceBundleID: nil, sourceAppName: nil,
+                              capturedAt: Date(), expiresAt: nil, pinned: false, redacted: false,
+                              byteSize: 29, preview: "https://example.org/review/42", labels: [])
+        // How far the ink of the first line reaches, on a card 82 points wide.
+        func reach(breaksLinks: Bool, needle: String = "") throws -> CGFloat {
+            let renderer = ImageRenderer(content: ClipCaption(
+                row: link, masked: false, revealedText: nil, fragments: nil, needle: needle, fontSize: 11.5,
+                breaksLinks: breaksLinks)
+                .frame(width: 82, alignment: .leading))
+            renderer.scale = 2
+            let bitmap = NSBitmapImageRep(cgImage: try XCTUnwrap(renderer.cgImage))
+            let last = (0..<bitmap.pixelsWide).last { x in
+                (0..<24).contains { (bitmap.colorAt(x: x, y: $0)?.alphaComponent ?? 0) > 0.3 }
+            }
+            return CGFloat(try XCTUnwrap(last)) / 2
+        }
+        XCTAssertGreaterThan(try reach(breaksLinks: true), 72, "The address breaks inside a word")
+        XCTAssertGreaterThan(try reach(breaksLinks: true), try reach(breaksLinks: false) + 15)
+        XCTAssertEqual(try reach(breaksLinks: true, needle: "example"), try reach(breaksLinks: false, needle: "example"),
+                       accuracy: 0.5, "A searched address is not broken up, so its matches still show")
+    }
+
+    func testTheOptionsButtonTakesTheStudiosSize() throws {
+        let button = StripOptionsButton(viewModel: try model(), options: .constant(StripOptionsPresentation()))
+        let size = NSHostingController(rootView: button).sizeThatFits(in: CGSize(width: 400, height: 100))
+        XCTAssertEqual(size.width, 86, accuracy: 1.5)
+        XCTAssertEqual(size.height, 25, accuracy: 0.5)
     }
 
     func testManualWidthIsDroppedWhenTheRowLimitChanges() throws {
@@ -307,9 +373,19 @@ final class StripSurfaceTests: XCTestCase {
         return NSHostingController(rootView: badge).sizeThatFits(in: CGSize(width: room, height: 20)).width
     }
 
+    func testTheRecordingNoticeKeepsTheHeightTheStripReserves() {
+        for width in [StripLayout.hintWidth, StripLayout.singleRow.width] {
+            let notice = RecordingWarning(detected: true, masked: false, onSettings: {}, strip: true)
+            let height = NSHostingController(rootView: notice)
+                .sizeThatFits(in: CGSize(width: width - 2 * StripLayout.margin, height: 400)).height
+            XCTAssertEqual(height, HistoryNoticeLayout.height, accuracy: 0.5, "\(width)")
+        }
+    }
+
     func testAProxyBadgeKeepsItsWholeTextOrShowsOnlyTheIcon() {
-        // A card keeps 84 points inside its padding. The pin and Play take 20 each, with gaps of 3.
-        let besidePin: CGFloat = 84 - 20 - 2 * 3
+        // The pin and Play take 20 each inside the card, with gaps of 3.
+        let besidePin = StripLayout.card.width - 2 * StripLayout.cardPadding - 20 - 2 * 3
+        XCTAssertEqual(besidePin, 56)
         let besidePlay = besidePin - 20 - 3
         let full = badgeWidth("Proxy", in: 200)
         XCTAssertGreaterThan(full, besidePlay)

@@ -49,6 +49,8 @@ struct MenuBarPopoverModel: Equatable {
     var transformOptions: [ClipTransformOption]
     private(set) var revealedClipID: UUID?
     var revealedText: String?
+    /// An alert or a file panel is waiting for an answer. Only Lock works until then.
+    var dialogOpen = false
 
     init(
         recentClips: [HistoryRow] = [], isMaskedForRecording: Bool = false,
@@ -148,6 +150,8 @@ struct MenuBarPopoverModel: Equatable {
         }
     }
 
+    func permits(_ action: MenuBarController.Action) -> Bool { !dialogOpen || action == .lockNow }
+
     var nextExpiry: Date? {
         visibleRows.compactMap { $0.pinned ? nil : $0.expiresAt }.min()
     }
@@ -240,6 +244,8 @@ struct MenuBarPopoverModel: Equatable {
 
     var canCleanUp: Bool { historyFull && !isLocked && !isMaskedForRecording }
     var showsSetupReminder: Bool { setupReminder != nil && !isLocked }
+    /// A lock already says that nothing is saved.
+    var showsPauseAlert: Bool { paused && !isLocked }
     var setupDetail: String { HistoryNoticeLayout.setupDetail(for: setupReminder ?? .unfinished) }
     /// Dismiss finishes setup, and finishing starts saving. Only a skipped setup offers it.
     var canDismissSetup: Bool { showsSetupReminder && setupReminder == .skipped }
@@ -251,7 +257,7 @@ struct MenuBarPopoverModel: Equatable {
     }
 
     static let allApplicationCommands = [
-        Command(title: "What’s New", symbol: "sparkles", action: .whatsNew),
+        Command(title: "What’s New", symbol: "sparkle", action: .whatsNew),
         Command(title: "Set Up CopyFrost…", symbol: "slider.horizontal.3", action: .openSetup),
         Command(title: "About CopyFrost", symbol: "info.circle", action: .about),
         Command(title: "Quit CopyFrost", symbol: "power", action: .quit)
@@ -357,64 +363,22 @@ struct MenuBarPopoverContent: View {
     @ObservedObject var drag = ClipReorder()
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            if model.showsSetupReminder { setupReminder }
-            if model.historyFull { storageNotice }
-            RecordingWarning(detected: model.isRecordingDetected, masked: model.isMaskedForRecording,
-                             compact: true, onSettings: model.isLocked ? nil : { onAction(.openRecordingSettings) })
-            NoticeSummary(entries: model.inbox, concealed: model.isLocked || model.isMaskedForRecording,
-                          focusedID: model.focusedNoticeID, boxed: true, onAction: onNoticeAction)
-            switch Self.recentBlockState(for: model) {
-            case .hidden: EmptyView()
-            case .locked: lockedPlaceholderRow
-            case .clips(let rows): list(rows)
-            }
-            Divider()
-            quickRow.padding(.horizontal, 5).padding(.vertical, 2)
-            if !model.isLocked {
-                Divider()
-                screenshotCaptureRow.padding(.horizontal, 6)
-            }
-            if !model.isLocked, let mask = model.maskRecords {
-                Divider()
-                HStack(spacing: 7) {
-                    Image(systemName: "eye.slash").frame(width: 18).foregroundStyle(.secondary)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Mask records")
-                        Text(model.maskNote ?? "")
-                            .font(.system(size: 11)).foregroundStyle(.secondary)
+        VStack(alignment: .leading, spacing: 0) {
+            Group {
+                alerts
+                Group {
+                    switch Self.recentBlockState(for: model) {
+                    case .hidden: Color.clear.frame(height: 0)
+                    case .locked: lockedPlaceholderRow
+                    case .clips(let rows): list(rows)
                     }
-                    Spacer(minLength: 4)
-                    Toggle("Mask records", isOn: Binding(get: { mask }, set: { enabled in
-                        if enabled != mask { onToggleMaskRecords() }
-                    }))
-                    .labelsHidden().toggleStyle(.switch).accessibilityLabel("Mask records")
-                    .controlSize(.small).tint(.green)
-                    .accessibilityIdentifier("menu.maskRecords")
                 }
-                .font(.system(size: 12.5))
-                .padding(.horizontal, 6)
-            }
+                .padding(.bottom, 5)
+            }.disabled(model.dialogOpen)
             Divider()
-            HStack {
-                Text("CopyFrost · \(model.status)").font(.system(size: 11.5))
-                    .accessibilityIdentifier("menu.status")
-                Spacer()
-                Text("On this Mac").font(.system(size: 10, weight: .medium))
-                    .padding(.horizontal, 6).padding(.vertical, 2)
-                    .background(.secondary.opacity(0.1), in: RoundedRectangle(cornerRadius: 4))
-            }.foregroundStyle(.secondary).padding(.horizontal, 6)
-            VStack(spacing: 0) {
-                if !model.isLocked {
-                    commandRow("Open history…", systemImage: "clock", action: .openHistory,
-                               shortcut: GlobalHotkey.historyLabel)
-                }
-                Divider().padding(.vertical, 4)
-                ForEach(model.applicationCommands, id: \.symbol) { command in
-                    commandRow(command.title, systemImage: command.symbol, action: command.action,
-                               shortcut: command.action == .quit ? "⌘Q" : nil)
-                }
-            }
+            quickRow.padding(.horizontal, 5).padding(.top, 9).padding(.bottom, 10)
+            Divider()
+            commands.disabled(model.dialogOpen)
         }
         .padding(8)
         .frame(width: 380)
@@ -425,55 +389,117 @@ struct MenuBarPopoverContent: View {
         }
     }
 
-    private var setupReminder: some View {
-        HStack(spacing: 7) {
-            NoticeIcon(tone: .info)
-            VStack(alignment: .leading, spacing: 3) {
-                Text("Finish setting up CopyFrost").font(.system(size: 12, weight: .semibold))
-                    .fixedSize(horizontal: false, vertical: true)
-                Text(model.setupDetail).font(.system(size: 11.5)).foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            Spacer(minLength: 0)
-            Button("Continue setup") { onAction(.openSetup) }
-                .buttonStyle(ReviewButtonStyle(primary: true, compact: true)).fixedSize()
-                .accessibilityIdentifier("menu.setup")
-            Button("Later") { onAction(.deferSetup) }
-                .buttonStyle(.link).fixedSize()
-                .accessibilityIdentifier("menu.setupLater")
-            if model.canDismissSetup {
-                Button { onAction(.dismissSetup) } label: {
-                    Image(systemName: "xmark").frame(width: 16, height: 16).contentShape(Rectangle())
+    @ViewBuilder
+    private var alerts: some View {
+        if model.showsSetupReminder { setupReminder.padding(.bottom, 5) }
+        if model.historyFull { storageNotice.padding(.bottom, 5) }
+        if model.isRecordingDetected {
+            RecordingWarning(detected: true, masked: model.isMaskedForRecording, compact: true,
+                             onSettings: model.isLocked ? nil : { onAction(.openRecordingSettings) })
+                .padding(.bottom, 4)
+        }
+        if model.showsPauseAlert { pauseAlert.padding(.bottom, 5) }
+        if !model.inbox.isEmpty {
+            NoticeSummary(entries: model.inbox, concealed: model.isLocked || model.isMaskedForRecording,
+                          focusedID: model.focusedNoticeID, boxed: true, onAction: onNoticeAction)
+                .padding(.bottom, 5)
+        }
+    }
+
+    @ViewBuilder
+    private var commands: some View {
+        if !model.isLocked {
+            toggleRow { screenshotCaptureRow }
+        }
+        if !model.isLocked, let mask = model.maskRecords {
+            toggleRow {
+                HStack(spacing: 7) {
+                    MenuGlyph("eye.slash")
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text("Mask records").font(.system(size: 12.5)).frame(height: 17)
+                        Text(model.maskNote ?? "")
+                            .font(.system(size: 11)).modifier(MenuDim()).frame(minHeight: 15)
+                    }
+                    Spacer(minLength: 4)
+                    Toggle("Mask records", isOn: Binding(get: { mask }, set: { enabled in
+                        if enabled != mask { onToggleMaskRecords() }
+                    }))
+                    .labelsHidden().toggleStyle(.switch).accessibilityLabel("Mask records")
+                    .controlSize(.small).tint(.green)
+                    .accessibilityIdentifier("menu.maskRecords")
                 }
-                .buttonStyle(.plain)
-                .help("Dismiss setup reminder")
-                .accessibilityLabel("Dismiss setup reminder")
-                .accessibilityIdentifier("menu.setupDismiss")
             }
         }
-        .padding(9)
-        .modifier(NoticeCallout(tone: .info))
+        MenuStatusLine(status: model.status)
+        VStack(spacing: 0) {
+            if !model.isLocked {
+                commandRow("Open history…", systemImage: "clock", action: .openHistory,
+                           shortcut: GlobalHotkey.historyLabel)
+            }
+            Divider().padding(.vertical, 5)
+            ForEach(model.applicationCommands, id: \.symbol) { command in
+                commandRow(command.title, systemImage: command.symbol, action: command.action,
+                           shortcut: command.action == .quit ? "⌘Q" : nil)
+            }
+        }
+    }
+
+    /// A switch row and the rule under it.
+    @ViewBuilder private func toggleRow<Row: View>(@ViewBuilder _ content: () -> Row) -> some View {
+        content().padding(.horizontal, 6).padding(.vertical, 8.5)
+        Divider()
+    }
+
+    private var setupReminder: some View {
+        NoticeCard(tone: .info, compact: true) {
+            NoticeText {
+                Text("Finish setting up CopyFrost")
+            } detail: {
+                Text(model.setupDetail)
+            }
+        } actions: {
+            Button("Continue setup") { onAction(.openSetup) }
+                .buttonStyle(ReviewButtonStyle.notice(primary: true)).fixedSize()
+                .accessibilityIdentifier("menu.setup")
+            Button("Later") { onAction(.deferSetup) }
+                .buttonStyle(NoticeLinkStyle()).fixedSize()
+                .accessibilityIdentifier("menu.setupLater")
+            if model.canDismissSetup {
+                NoticeCloseButton(side: 16) { onAction(.dismissSetup) }
+                    .accessibilityIdentifier("menu.setupDismiss")
+            }
+        }
     }
 
     private var storageNotice: some View {
-        HStack(spacing: 9) {
-            HStack(alignment: .top, spacing: 9) {
-                NoticeIcon(tone: .caution)
-                VStack(alignment: .leading, spacing: 3) {
-                    Text("Not enough storage").font(.system(size: 12, weight: .semibold))
-                    Text(model.canCleanUp ? "Free up space to resume saving clipboard history."
-                         : "Unlock and show History before cleanup.")
-                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        NoticeCard(tone: .caution, compact: true, topIcon: true) {
+            NoticeText {
+                Text("Not enough storage")
+            } detail: {
+                Text(model.canCleanUp ? "Free up space to resume saving clipboard history."
+                     : "Unlock and show History before cleanup.")
             }
-            Spacer(minLength: 0)
+        } actions: {
             Button("Clean Up…") { onAction(.cleanUpHistory) }
-                .buttonStyle(ReviewButtonStyle(compact: true)).disabled(!model.canCleanUp)
+                .buttonStyle(ReviewButtonStyle.notice()).disabled(!model.canCleanUp)
                 .accessibilityLabel("Clean Up History…")
         }
-        .padding(9)
-        .modifier(NoticeCallout(tone: .caution))
+    }
+
+    /// It has no close button: it stays until capture resumes, here or from the quick action.
+    private var pauseAlert: some View {
+        NoticeCard(tone: .caution, symbol: "pause", compact: true) {
+            NoticeText {
+                Text("Capture paused")
+            } detail: {
+                Text("New copies aren’t saved.")
+            }
+        } actions: {
+            Button("Resume") { onAction(.togglePause) }
+                .buttonStyle(ReviewButtonStyle.notice())
+                .accessibilityLabel("Resume capture")
+                .accessibilityIdentifier("menu.pauseAlert.resume")
+        }
     }
 
     private func list(_ rows: [HistoryRow]) -> some View {
@@ -510,23 +536,16 @@ struct MenuBarPopoverContent: View {
     /// A closed lock states what is so. The button says what happens next.
     private var lockedPlaceholderRow: some View {
         let unlock = Self.lockControlSpec(for: model)
-        return HStack(spacing: 9) {
-            HStack(alignment: .top, spacing: 9) {
-                NoticeIcon(tone: .info, symbol: "lock")
-                VStack(alignment: .leading, spacing: 3) {
-                    Text(model.menuOnlyLock ? "Menu previews locked" : "History is locked")
-                        .font(.system(size: 12, weight: .semibold))
-                    Text(model.lockExplanation)
-                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        return NoticeCard(tone: .info, symbol: "lock", topIcon: true) {
+            NoticeText {
+                Text(model.menuOnlyLock ? "Menu previews locked" : "History is locked")
+            } detail: {
+                Text(model.lockExplanation)
             }
-            Spacer(minLength: 0)
+        } actions: {
             Button(unlock.title + "…") { onAction(unlock.action) }
-                .buttonStyle(ReviewButtonStyle(compact: true))
+                .buttonStyle(ReviewButtonStyle())
         }
-        .padding(9)
-        .modifier(NoticeCallout(tone: .info))
     }
 
     private func selected(_ row: HistoryRow) -> Bool {
@@ -627,25 +646,28 @@ struct MenuBarPopoverContent: View {
                              identifier: String? = nil) -> some View {
         Button { onAction(action) } label: {
             VStack(spacing: 4) {
-                Image(systemName: systemImage).font(.system(size: 16))
+                Image(systemName: systemImage).font(.system(size: 15)).frame(height: 18)
                 Text(title).font(.system(size: 12, weight: .medium)).fixedSize(horizontal: false, vertical: true)
+                    .frame(height: 15)
             }
             .frame(maxWidth: .infinity)
         }
         .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 53))
+        .disabled(!model.permits(action))
         .accessibilityIdentifier("menu.action." + (identifier ?? systemImage))
     }
 
     private var screenshotCaptureRow: some View {
         let hint = model.mediaSwitchHint
         return HStack(spacing: 7) {
-            Image(systemName: "photo").foregroundStyle(.secondary).frame(width: 18)
-            VStack(alignment: .leading, spacing: 2) {
-                Text(model.mediaCaptureLabel).font(.system(size: 12.5))
+            MenuGlyph("photo")
+            VStack(alignment: .leading, spacing: 3) {
+                Text(model.mediaCaptureLabel).font(.system(size: 12.5)).frame(height: 17)
                 MenuMediaSummaryLink(summary: model.imageSettingsSummary) { onAction(.openCaptureMediaSettings) }
                 .accessibilityIdentifier("menu.mediaSettings")
                 .accessibilityHint("Configure media in Capture settings")
                 .help("Configure media in Capture settings")
+                .frame(minHeight: 15)
             }
             Spacer(minLength: 4)
             Toggle(model.mediaCaptureLabel, isOn: screenshotCaptureBinding)
@@ -670,7 +692,7 @@ struct MenuBarPopoverContent: View {
                             shortcut: String? = nil) -> some View {
         Button { onAction(action) } label: {
             HStack(spacing: 7) {
-                Image(systemName: systemImage).foregroundStyle(.secondary).frame(width: 18)
+                MenuGlyph(systemImage)
                 Text(title)
                 Spacer(minLength: 0)
                 if let shortcut { MenuShortcut(binding: shortcut) }
@@ -682,6 +704,43 @@ struct MenuBarPopoverContent: View {
         .accessibilityLabel(title)
         .buttonStyle(.plain)
         .padding(.horizontal, 6)
+    }
+}
+
+private struct MenuDim: ViewModifier {
+    @Environment(\.paperNestPalette) private var palette
+
+    func body(content: Content) -> some View { content.foregroundStyle(palette.dim) }
+}
+
+private struct MenuStatusLine: View {
+    let status: String
+    @Environment(\.paperNestPalette) private var palette
+
+    var body: some View {
+        HStack {
+            Text("CopyFrost · \(status)").font(.system(size: 11.5))
+                .accessibilityIdentifier("menu.status")
+            Spacer()
+            Text("On this Mac").font(.system(size: 10, weight: .medium))
+                .padding(.horizontal, 6).frame(height: 17)
+                .background(palette.subtle, in: RoundedRectangle(cornerRadius: 5))
+        }
+        .frame(height: 17)
+        .foregroundStyle(palette.dim)
+        .padding(EdgeInsets(top: 9, leading: 6, bottom: 3, trailing: 6))
+    }
+}
+
+/// The leading icon of a command or switch row.
+private struct MenuGlyph: View {
+    let symbol: String
+    @Environment(\.paperNestPalette) private var palette
+
+    init(_ symbol: String) { self.symbol = symbol }
+
+    var body: some View {
+        Image(systemName: symbol).font(.system(size: 12)).foregroundStyle(palette.dim).frame(width: 18)
     }
 }
 

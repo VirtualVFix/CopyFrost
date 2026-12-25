@@ -23,12 +23,13 @@ struct CleanupBreakdown: Equatable {
     }
 
     var label: String {
+        let gap = "\u{00A0}" // a line breaks only after a dot
         var parts = PrimaryType.allCases.compactMap { type in
-            counts[type].map { CleanupText.typeName(type) + " " + $0.formatted() }
+            counts[type].map { CleanupText.typeName(type) + gap + $0.formatted() }
         }
-        if protectedCount > 0 { parts.append(CleanupText.protectedItem + " " + protectedCount.formatted()) }
-        if unreadableCount > 0 { parts.append(CleanupText.unreadableItem + " " + unreadableCount.formatted()) }
-        return parts.joined(separator: " · ")
+        if protectedCount > 0 { parts.append(CleanupText.protectedItem + gap + protectedCount.formatted()) }
+        if unreadableCount > 0 { parts.append(CleanupText.unreadableItem + gap + unreadableCount.formatted()) }
+        return parts.joined(separator: gap + "· ")
     }
 }
 
@@ -81,10 +82,18 @@ enum CleanupText {
         if record.isProtected { fields.append(protectedRowNote) }
         if known { fields.append(typeName(record.type)) }
         if known, let app = record.app { fields.append(app) }
-        fields.append(exact ? moment(record.capturedAt) : day(record.capturedAt))
+        if let date = record.capturedAt { fields.append(exact ? moment(date) : day(date)) }
         if known && record.isProxy { fields.append("Proxy") }
         if record.pinned { fields.append("Pinned") }
         return fields.joined(separator: " · ")
+    }
+
+    static func help(_ record: HistoryCleanupRecord) -> String {
+        record.capturedAt.map(moment) ?? title(record)
+    }
+
+    static func spoken(_ record: HistoryCleanupRecord) -> String {
+        [title(record), detail(record, exact: true)].filter { !$0.isEmpty }.joined(separator: ", ")
     }
 
     static func reviewTitle(_ review: HistoryCleanupReview, unpinned: Bool) -> String {
@@ -110,13 +119,15 @@ enum CleanupText {
     }
 
     static func facts(_ review: HistoryCleanupReview) -> [ReviewFact] {
-        let dates = review.records.map(\.capturedAt)
+        let dates = review.records.compactMap(\.capturedAt)
         var facts = [
             ReviewFact("Selected", items(review.records.count) + " of " + review.total.formatted()),
-            ReviewFact("Time", period(review)),
-            ReviewFact("Captured", days(from: dates.min() ?? review.referenceDate, through: dates.max() ?? review.referenceDate)),
-            ReviewFact("Types", CleanupBreakdown(review.records).label)
+            ReviewFact("Time", period(review))
         ]
+        if let first = dates.min(), let last = dates.max() {
+            facts.append(ReviewFact("Captured", days(from: first, through: last)))
+        }
+        facts.append(ReviewFact("Types", CleanupBreakdown(review.records).label))
         if !review.scope.searchText.isEmpty {
             facts.append(ReviewFact("Search", review.scope.searchText))
             facts.append(ReviewFact("Match", review.scope.usesPatterns ? "Wildcard in any field" : "Contains in any field"))

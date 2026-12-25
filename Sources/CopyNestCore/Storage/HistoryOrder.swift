@@ -19,6 +19,8 @@ struct HistoryOrder {
     }
 
     let entries: [Entry]
+    /// Records that fail their signature check. They hold no place in the order and are never written.
+    let damaged: [DecryptFailureEvent]
 
     static func migrate(_ db: Database, crypto: CryptoBox) throws {
         let rows = try Row.fetchAll(db, sql: "SELECT * FROM items ORDER BY pinned DESC, last_seen_at DESC, id")
@@ -57,7 +59,7 @@ struct HistoryOrder {
     }
 
     init(_ db: Database, now: Date, crypto: CryptoBox, deliveryID: UUID? = nil, recentLimit: Int? = nil) throws {
-        var sql = """
+        let sql = """
             SELECT items.*, EXISTS(
                 SELECT 1 FROM payloads WHERE item_id = items.id AND uti = ?
                 AND ciphertext IS NOT NULL AND length(ciphertext) > 0
@@ -65,33 +67,41 @@ struct HistoryOrder {
                 SELECT 1 FROM payloads WHERE item_id = items.id AND uti = ?
             ) AS has_file_url, EXISTS(
                 SELECT 1 FROM payloads WHERE item_id = items.id AND uti = ?
-            ) AS legacy_url FROM items WHERE \(HistoryQuery.notExpiredCondition)
+            ) AS legacy_url FROM items
             """
-        var args: [DatabaseValueConvertible] = [
-            PasteboardUTI.utf8PlainText, PasteboardUTI.originalFile, PasteboardUTI.fileURL, now.timeIntervalSince1970
-        ]
         let ordinaryOrder = "manual_rank IS NOT NULL, manual_rank, last_seen_at DESC, id"
+        var damaged: [DecryptFailureEvent] = []
+        // SQL cannot tell a forged deadline, pin or rank, so a limit and the expiry count verified rows only.
+        func live(_ condition: String, order: String, limit: Int = .max, id: UUID? = nil) throws -> [Row] {
+            var args: [DatabaseValueConvertible] = [
+                PasteboardUTI.utf8PlainText, PasteboardUTI.originalFile, PasteboardUTI.fileURL
+            ]
+            if let id { args.append(id.uuidString) }
+            let cursor = try Row.fetchCursor(db, sql: sql + " WHERE " + condition + " ORDER BY " + order,
+                                             arguments: StatementArguments(args))
+            var rows: [Row] = []
+            while rows.count < limit, let row = try cursor.next() {
+                try Task.checkCancellation()
+                guard try StoredPolicy.verified(row, crypto: crypto, damaged: &damaged) else { continue }
+                let deadline: Double? = row["expires_at"]
+                if (row["pinned"] as Bool) || deadline.map({ $0 >= now.timeIntervalSince1970 }) != false { rows.append(row.copy()) }
+            }
+            return rows
+        }
+        let rows: [Row]
         if let deliveryID {
-            sql += " AND id = ?"
-            args.append(deliveryID.uuidString)
+            rows = try live("id = ?", order: "id", id: deliveryID)
         } else if let recentLimit {
             // The first K slots or grouped menu entries require at most K of each kind.
             // Avoid loading thousands of unrelated policy records for a small menu.
-            sql += """
-                 AND (id IN (SELECT id FROM items WHERE pinned = 1 ORDER BY pin_slot LIMIT ?)
-                  OR id IN (SELECT id FROM items WHERE pinned = 0 AND \(HistoryQuery.notExpiredCondition)
-                            ORDER BY \(ordinaryOrder) LIMIT ?))
-                """
-            args.append(recentLimit)
-            args.append(now.timeIntervalSince1970)
-            args.append(recentLimit)
+            rows = try live("pinned = 1", order: "pin_slot", limit: recentLimit)
+                + live("pinned = 0", order: ordinaryOrder, limit: recentLimit)
+        } else {
+            rows = try live("1", order: ordinaryOrder)
         }
-        sql += " ORDER BY " + ordinaryOrder
-        let rows = try Row.fetchAll(db, sql: sql, arguments: StatementArguments(args))
+        self.damaged = damaged
         var reserved = Set<Int>()
         for row in rows {
-            try Task.checkCancellation()
-            try StoredPolicy.verify(row, crypto: crypto)
             if row["pinned"] as Bool {
                 guard let slot: Int = row["pin_slot"], slot >= 0, reserved.insert(slot).inserted else {
                     throw StoredPolicy.Failure.invalidMetadata
@@ -224,17 +234,20 @@ extension ClipStore {
 
     private func unpinPlan(_ db: Database, id: UUID, maxItems: Int, now: Date) throws -> UnpinPlan? {
         guard maxItems > 0 else { return nil }
-        let rows = try Row.fetchAll(db, sql: """
-            SELECT * FROM items WHERE id = ? OR (pinned = 0 AND \(HistoryQuery.notExpiredCondition))
-            ORDER BY last_seen_at, id
-            """, arguments: [id.uuidString, now.timeIntervalSince1970])
-        for row in rows { try StoredPolicy.verify(row, crypto: crypto) }
+        var damaged: [DecryptFailureEvent] = []
+        // Every record is checked: a forged pin must not hide a damaged one from this query.
+        let rows = try Row.fetchAll(db, sql: "SELECT * FROM items ORDER BY last_seen_at, id").filter { row in
+            guard try StoredPolicy.verified(row, crypto: self.crypto, damaged: &damaged) else { return false }
+            let live = (row["expires_at"] as Double?).map { $0 >= now.timeIntervalSince1970 } ?? true
+            return (row["id"] as String) == id.uuidString || (!(row["pinned"] as Bool) && live)
+        }
         guard let pin = rows.first(where: { ($0["id"] as String) == id.uuidString }),
               pin["pinned"] as Bool else { return nil }
         let deadline: Double? = pin["expires_at"]
         let expired = deadline.map { $0 < now.timeIntervalSince1970 } ?? false
         // Honor an earlier choice to keep an oversized history. One unpin costs at most one row.
-        let victims = expired ? [pin] : Array(rows.prefix(rows.count > maxItems ? 1 : 0))
+        // The limit waits while a damaged record exists, as in enforceCapacity.
+        let victims = expired ? [pin] : Array(rows.prefix(damaged.isEmpty && rows.count > maxItems ? 1 : 0))
         return UnpinPlan(id: id, revision: pin["revision"], limit: maxItems, victims: victims.map { $0["id"] },
                          versions: victims.map { $0["revision"] }, includesProtected: victims.contains(where: HistoryOrder.protected))
     }
@@ -294,6 +307,11 @@ extension ClipStore {
         }
     }
 
+    /// For launch, before anything can capture or evict.
+    public func unpinnedCount() throws -> Int {
+        try dbQueue.read { try Int.fetchOne($0, sql: "SELECT COUNT(*) FROM items WHERE pinned = 0") ?? 0 }
+    }
+
     public func capacityCounts() async throws -> CapacityCounts {
         try await dbQueue.read { db in
             let all = try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM items") ?? 0
@@ -326,6 +344,23 @@ extension ClipStore {
             revisions.append(row["revision"])
         }
         return CapacityPlan(limit: maxItems, pinnedCount: pinned, victims: victims, ids: ids, revisions: revisions)
+    }
+
+    /// The way out when damaged records made a limit fail with `error`, or nil when they are not the reason.
+    public func damagedRecordRemedy(for error: Error) async -> String? {
+        guard error as? StoredPolicy.Failure == .invalidMetadata else { return nil }
+        let count = (try? await dbQueue.read { db -> Int in
+            var damaged: [DecryptFailureEvent] = []
+            let rows = try Row.fetchCursor(db, sql: "SELECT * FROM items")
+            while let row = try rows.next() {
+                _ = try StoredPolicy.verified(row, crypto: self.crypto, damaged: &damaged)
+            }
+            return damaged.count
+        }) ?? 0
+        guard count > 0 else { return nil }
+        return count == 1
+            ? "One record can’t be read. Delete it from History or Clean Up History, then try again."
+            : "\(count.formatted()) records can’t be read. Delete them from History or Clean Up History, then try again."
     }
 
     public func planCapacity(maxItems: Int) async throws -> CapacityPlan {

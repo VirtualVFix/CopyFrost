@@ -111,9 +111,10 @@ extension AppDelegate {
             (selected.isAvailable || selected.isProxy) && attempt.content.permits(selected)
     }
 
-    private func startHistoryExport(_ attempt: HistoryExportAttempt) {
+    @discardableResult
+    private func startHistoryExport(_ attempt: HistoryExportAttempt) -> Bool {
         guard modalDepth == 0, !exportPanel.isPresenting, let query = historyQuery, let historyRevision,
-              exportSelectionIsCurrent(attempt) else { return }
+              exportSelectionIsCurrent(attempt) else { return false }
         cancelHistoryExport()
         cancelDelivery()
         let attemptValid = exportValidity.ticket()
@@ -123,7 +124,8 @@ extension AppDelegate {
         let valid: @Sendable () -> Bool = {
             attemptValid() && selection() && preview?() != false && historyRevision.current == version
         }
-        if let visible = attempt.menuTicket {
+        // A second copy from the menu runs on the ticket its dismissal already renewed.
+        if let visible = attempt.menuTicket, attempt.menuAuthorization?.permitsDismissedExport != true {
             let approval = MenuExportAuthorization(id: attempt.id, revision: attempt.revision) {
                 valid() && visible()
             }
@@ -184,7 +186,8 @@ extension AppDelegate {
                 locateOriginal: { id, revision in
                     attempt.locateRequested = id == attempt.id && revision == attempt.revision && selected()
                 },
-                completion: { [weak self] _ in
+                openSettings: { [weak self] in self?.openSettings(to: .saveToFile) },
+                completion: { [weak self] destination in
                     guard let self else { return }
                     modalDepth -= 1
                     let current = selected() && live.isLive(at: Date())
@@ -195,7 +198,9 @@ extension AppDelegate {
                         exportTask = nil
                     }
                     recordingDetectorDidClose()
-                    if current { finishHistoryExport(attempt, row: live) }
+                    guard current else { return }
+                    if let destination { showFileSaved(destination, attempt: attempt, row: live) }
+                    else { finishHistoryExport(attempt, row: live) }
                 }
             )
             while !Task.isCancelled, attemptValid(), exportPanel.isPresenting {
@@ -205,6 +210,37 @@ extension AppDelegate {
                 do { try await Task.sleep(for: .seconds(max(0.001, min(0.1, remaining)))) }
                 catch { return }
             }
+        }
+        return true
+    }
+
+    /// Only a completed write gets here. The file name and folder never reach the log.
+    private func showFileSaved(_ destination: URL, attempt: HistoryExportAttempt, row: HistoryRow) {
+        attemptStartRecordingDetector()
+        guard exportSelectionIsCurrent(attempt) else { return }
+        let parent = attempt.menuTicket == nil && panel?.isVisible == true ? panel : nil
+        let window = fileSaved.show(
+            FileSavedSummary(destination: destination, protected: row.isProtected), on: parent,
+            again: { [weak self] in self?.repeatHistoryExport(attempt) },
+            closed: { [weak self] window in
+                guard let self else { return }
+                if activeSheet === window { activeSheet = nil }
+                recordingDetectorDidClose()
+            }
+        )
+        // A sheet holds History like the other review dialogs. A window of its own must not.
+        if parent != nil { activeSheet = window }
+    }
+
+    /// Every check of the first save runs again, a new authentication for a protected record included.
+    private func repeatHistoryExport(_ attempt: HistoryExportAttempt) {
+        attempt.destination = .allowed
+        attempt.locateRequested = false
+        guard !startHistoryExport(attempt) else { return }
+        modalDepth += 1
+        Task {
+            defer { modalDepth -= 1 }
+            await reportFailure(HistoryExportPanel.message(for: .unavailable))
         }
     }
 
@@ -217,31 +253,25 @@ extension AppDelegate {
                 await relinkOriginal(attempt.id, revision: attempt.revision, valid: ticket)
             }
         } else if attempt.destination != .allowed {
-            modalDepth += 1
-            defer { modalDepth -= 1 }
-            reportFailure(attempt.destination == .watched
+            let message = attempt.destination == .watched
                 ? "Choose a folder CopyFrost doesn’t watch. Saving here could add the copy to History again."
-                : "CopyFrost couldn’t verify the destination against watched folders. Check folder access and try again.")
+                : "CopyFrost couldn’t verify the destination against watched folders. Check folder access and try again."
+            modalDepth += 1
+            Task {
+                defer { modalDepth -= 1 }
+                await reportFailure(message)
+            }
         }
     }
 
     private func chooseHistoryExportDestination() async -> Bool {
         modalDepth += 1
         defer { modalDepth -= 1 }
-        let alert = NSAlert()
-        alert.messageText = "Default folder unavailable"
-        alert.informativeText = "Choose a destination for this copy. Your default folder will stay the same."
-        alert.addButton(withTitle: "Cancel")
-        alert.addButton(withTitle: "Choose destination…")
-        CopyFrostAppearance.prepare(alert.window)
-        return await withTaskCancellationHandler {
-            !Task.isCancelled && alert.runModal() == .alertSecondButtonReturn
-        } onCancel: {
-            Task { @MainActor [weak alert] in
-                guard let alert, NSApp.modalWindow === alert.window else { return }
-                NSApp.abortModal()
-            }
-        }
+        let alert = NSAlert.question(
+            "Default folder unavailable",
+            "Choose a destination for this copy. Your default folder will stay the same.",
+            choices: ["Choose destination…"])
+        return await contentDialog.run(alert) == .alertSecondButtonReturn
     }
 
     private func exportDefaultFolder() throws -> URL? {

@@ -32,5 +32,22 @@ final class WhatsNewWindowTests: XCTestCase {
             window.close()
         }
     }
+
+    /// About and Acknowledgements get their size from a hosting controller, only after the first layout.
+    func testWindowsSizedByTheirContentOpenCenteredAndWhole() throws {
+        let window = NSWindow(contentViewController: NSHostingController(rootView: Color.clear.frame(width: 640, height: 420)))
+        window.isReleasedWhenClosed = false
+        defer { window.close() }
+        WindowPlacement.center(window, fittingContent: true)
+        let before = window.frame
+        window.orderFrontRegardless()
+        window.layoutIfNeeded()
+
+        let visible = try XCTUnwrap(window.screen).visibleFrame
+        XCTAssertEqual(window.contentLayoutRect.width, 640)
+        XCTAssertEqual(window.frame, before, "Opening moved or resized the window")
+        XCTAssertEqual(window.frame.midX, visible.midX, accuracy: 1)
+        XCTAssertTrue(visible.contains(window.frame), "\(window.frame) leaves \(visible)")
+    }
 }
 #endif

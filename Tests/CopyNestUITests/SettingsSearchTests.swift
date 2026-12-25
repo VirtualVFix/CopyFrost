@@ -45,7 +45,7 @@ final class SettingsSearchTests: XCTestCase {
     }
 
     func testSynonymsOpenSpecificGroups() {
-        let cases: [(String, String, String)] = [
+        var cases: [(String, String, String)] = [
             (" TTL ", "security.expiration", "Expiration by type"),
             ("expiry", "security.expiration", "Expiration by type"),
             ("secret expiration", "security.expiration", "Expiration by type"),
@@ -60,15 +60,29 @@ final class SettingsSearchTests: XCTestCase {
             ("terminal width", "transforms.terminal", "Terminal copies"),
             ("keyboard numbered", "keyboard.numbered", "Numbered paste"),
             ("ocr", "capture.ocr", "Images"),
-            ("encryption", "permissions.protections", "App protections"),
-            ("export logs", "logs.export", "Logs")
+            ("encryption", "permissions.protections", "App protections")
         ]
+        #if COPYFROST_LOGS
+        cases.append(("export logs", "logs.export", "Logs"))
+        #endif
         for (query, key, group) in cases {
             let first = SettingsSearch.matches(query).first
             XCTAssertEqual(first?.id, key, query)
             XCTAssertEqual(first?.group, group, query)
         }
     }
+
+    #if !COPYFROST_LOGS
+    func testBuildWithoutLogsFindsNoLogsSetting() {
+        var search = SettingsSearch()
+        for query in ["export logs", "clear the activity log", "events"] {
+            search.update(query)
+            XCTAssertTrue(search.results.isEmpty, query)
+            XCTAssertTrue(search.sections.isEmpty, query)
+        }
+        XCTAssertFalse(SettingsSearch.catalog.contains { $0.group == "Logs" })
+    }
+    #endif
 
     func testCopyAndPasteShortcutNamesShareExistingSearchDestinations() {
         for (query, id) in [
@@ -139,7 +153,7 @@ final class SettingsSearchTests: XCTestCase {
                 XCTAssertEqual(results.first?.part?.id, "part.transforms.pinned", query)
             }
         }
-        for query in ["Synthetic Private Activity", "Synthetic*Recipe", "Captured within the previous 60 minutes",
+        for query in ["Synthetic Private Activity", "Synthetic*Recipe", "Captured in the last 60 minutes",
                       "Remove ANSI styling from console text.", "Write*Last hour"] {
             XCTAssertTrue(SettingsSearch.matches(query).isEmpty, query)
         }

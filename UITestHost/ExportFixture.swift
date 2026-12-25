@@ -70,6 +70,16 @@ final class ExportFixture: NSViewController {
         return window
     }
 
+    private static let savedPanel = FileSavedPanel()
+
+    /// The panel after a save, for pictures. The destination is made up and nothing is written.
+    static func savedWindow(protected: Bool) -> NSWindow {
+        let folder = FileManager.default.urls(for: .downloadsDirectory, in: .userDomainMask)[0]
+        let summary = FileSavedSummary(destination: folder.appendingPathComponent("Studio notes.txt"),
+                                       protected: protected)
+        return savedPanel.show(summary, on: nil, again: {})
+    }
+
     private init(query: HistoryQuery, text: HistoryRow, secret: HistoryRow) {
         self.query = query
         textRow = text
@@ -161,6 +171,7 @@ final class ExportFixture: NSViewController {
         presenter.present(
             row: row, query: query, defaultFolder: folder, textFormat: .matchContent, access: access,
             locateOriginal: { _, _ in ticket.withLock { $0 = false } },
+            openSettings: { [weak self] in self?.report("settings", "Save options opens Settings") },
             completion: { [weak self] saved in
                 let current = ticket.withLock { valid in
                     defer { valid = false }
@@ -170,7 +181,7 @@ final class ExportFixture: NSViewController {
                 let empty = rmdir(folder.path) == 0
                 guard let self else { return }
                 selection = nil
-                guard current, empty, !saved, !commitAttempted,
+                guard current, empty, saved == nil, !commitAttempted,
                       gate.calls.withLock({ $0 }) == (row.isProtected ? 1 : 0) else {
                     report("failed", "Unexpected export result")
                     return

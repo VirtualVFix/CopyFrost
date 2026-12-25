@@ -2,6 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
 import Foundation
 
 struct SupportField: Identifiable, Equatable, Sendable {
@@ -26,7 +27,7 @@ struct SupportField: Identifiable, Equatable, Sendable {
     }
 }
 
-/// The three contact forms. Feedback and bug reports exist only in builds with their flag.
+/// The contact forms. Each one exists only in builds with its flag, and without any the whole type is gone.
 public enum SupportForm: String, CaseIterable, Identifiable, Sendable {
     #if COPYFROST_FEEDBACK
     case feedback
@@ -34,7 +35,9 @@ public enum SupportForm: String, CaseIterable, Identifiable, Sendable {
     #if COPYFROST_BUG_REPORT
     case bug
     #endif
+    #if COPYFROST_FEATURE_REQUEST
     case feature
+    #endif
 
     public static let allCases: [SupportForm] = {
         var forms: [SupportForm] = []
@@ -44,7 +47,10 @@ public enum SupportForm: String, CaseIterable, Identifiable, Sendable {
         #if COPYFROST_BUG_REPORT
         forms.append(.bug)
         #endif
-        return forms + [.feature]
+        #if COPYFROST_FEATURE_REQUEST
+        forms.append(.feature)
+        #endif
+        return forms
     }()
 
     enum Destination: Equatable, Sendable {
@@ -65,9 +71,6 @@ public enum SupportForm: String, CaseIterable, Identifiable, Sendable {
     var reportName: String { content.reportName }
     var symbol: String { content.symbol }
     var tint: UInt32 { content.tint }
-
-    /// The menu shows the Debug badge for forms that need a build flag.
-    public var isFlagged: Bool { self != .feature }
 
     func destination(email: String? = AboutLinks.supportEmail, page: URL? = AboutLinks.suggestionsPage) -> Destination? {
         content.usesMail ? email.map(Destination.mail) : page.map(Destination.page)
@@ -95,7 +98,9 @@ public enum SupportForm: String, CaseIterable, Identifiable, Sendable {
         #if COPYFROST_BUG_REPORT
         case .bug: .bug
         #endif
+        #if COPYFROST_FEATURE_REQUEST
         case .feature: .feature
+        #endif
         }
     }
 
@@ -119,7 +124,7 @@ public enum SupportForm: String, CaseIterable, Identifiable, Sendable {
             title: "Send Feedback", reportName: "feedback", heading: "Private email",
             note: "Share what works well or what could be better. Your message is intended for the CopyFrost team.",
             reviewHeading: "Review your message", footnote: nothingAttached,
-            symbol: "square.and.pencil", tint: 0x3978CE, usesMail: true, takesLogs: false,
+            symbol: "pencil", tint: 0x3978CE, usesMail: true, takesLogs: false,
             fields: [
                 .init(.subject, "Subject", "What is your feedback about?"),
                 .init(.message, "Feedback", "Describe your experience with CopyFrost.", lines: 6)
@@ -142,15 +147,18 @@ public enum SupportForm: String, CaseIterable, Identifiable, Sendable {
             ])
         #endif
 
+        #if COPYFROST_FEATURE_REQUEST
         static let feature = Self(
             title: "Suggest a Feature", reportName: "suggestion", heading: "Website suggestions",
             note: "Tell us what you want to do and how the change would help.",
             reviewHeading: "Review your message", footnote: nothingAttached,
-            symbol: "sparkles", tint: 0x8360C9, usesMail: false, takesLogs: false,
+            symbol: "sparkle", tint: 0x8360C9, usesMail: false, takesLogs: false,
             fields: [
                 .init(.subject, "Feature name", "Give your idea a short title"),
                 .init(.need, "What problem would this solve?", "Describe what you are trying to do.", lines: 3),
                 .init(.idea, "How should it work?", "Describe the change you would like to see.", lines: 4)
             ])
+        #endif
     }
 }
+#endif

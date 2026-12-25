@@ -145,6 +145,39 @@ final class ClipStoreExpiryTests: ClipStoreTestCase {
         XCTAssertEqual(request?.plainText, "ordinary")
     }
 
+    func testADamagedRecordIsReportedAndDoesNotKeepOtherExpiredRecordsOnDisk() async throws {
+        let recorder = DecryptFailureSummaryRecorder()
+        store.setFailureSink { recorder.record($0) }
+        let past = now.addingTimeInterval(-60)
+        let expired = [try await insertTextItem("Synthetic-Vault-Value", primaryType: .credential, expiresAt: past),
+                       try await insertTextItem("old note", expiresAt: past)]
+        let damaged = try await insertTextItem("damaged", expiresAt: past.addingTimeInterval(-60))
+        let forged = try await insertTextItem("keep me", expiresAt: now.addingTimeInterval(3_600))
+        let later = now.addingTimeInterval(60)
+        let live = try await insertTextItem("still wanted", expiresAt: later)
+        try await store.dbQueue.write { db in
+            try db.execute(sql: "UPDATE items SET source_bundle_id = 'changed' WHERE id = ?", arguments: [damaged.uuidString])
+            try db.execute(sql: "UPDATE items SET expires_at = 1 WHERE id = ?", arguments: [forged.uuidString])
+        }
+
+        let purged = try await store.purgeExpired(now: now)
+        XCTAssertEqual(Set(purged), Set(expired))
+        let left = try await store.dbQueue.read { db in
+            try Set(String.fetchAll(db, sql: "SELECT item_id FROM payloads"))
+        }
+        XCTAssertEqual(left, Set([damaged, forged, live].map(\.uuidString)), "a forged deadline deletes nothing")
+        XCTAssertEqual(recorder.summaries.count, 1)
+        XCTAssertEqual(recorder.last?.newRowCount, 2)
+        XCTAssertEqual(recorder.last?.perClass, [.authFailure: 2])
+        XCTAssertEqual(Set(recorder.last?.itemIDs ?? []), [damaged, forged])
+
+        let again = try await store.purgeExpired(now: now)
+        XCTAssertEqual(again, [])
+        XCTAssertEqual(recorder.summaries.count, 1, "reported once per session")
+        let next = try await query.nextExpiry()
+        XCTAssertEqual(next, later, "the timer still waits for the next valid deadline")
+    }
+
     func testTamperedPolicyBlocksRestoreIndexAndDestructiveMaintenance() async throws {
         let id = try await insertTextItem("private fixture", primaryType: .credential, expiresAt: now, pinned: true)
         try await store.dbQueue.write { db in
@@ -154,14 +187,10 @@ final class ClipStoreExpiryTests: ClipStoreTestCase {
             _ = try await query.pasteRequest(for: id, now: now)
             XCTFail("Policy mismatch must block restore")
         } catch StoredPolicy.Failure.invalidMetadata {}
-        do {
-            _ = try await query.indexableEntries(now: now)
-            XCTFail("Policy mismatch must block indexing")
-        } catch StoredPolicy.Failure.invalidMetadata {}
-        do {
-            _ = try await store.purgeExpired(now: now.addingTimeInterval(1))
-            XCTFail("A forged unpin cannot trigger deletion")
-        } catch StoredPolicy.Failure.invalidMetadata {}
+        let indexed = try await query.indexableEntries(now: now)
+        XCTAssertTrue(indexed.isEmpty, "Policy mismatch must block indexing")
+        let purged = try await store.purgeExpired(now: now.addingTimeInterval(1))
+        XCTAssertEqual(purged, [], "A forged unpin cannot trigger deletion")
         let payloads = try await store.dbQueue.read { db in try Int.fetchOne(db, sql: "SELECT COUNT(*) FROM payloads") }
         XCTAssertEqual(payloads, 1)
     }

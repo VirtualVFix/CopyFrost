@@ -241,7 +241,7 @@ format-layer hit) hardcoded `ttl = 60`, ignoring whatever credential TTL the use
 in Settings ▸ Security. Now it reads the live `settings.categoryTTLs[.credential]` at
 capture time -- the same field Settings ▸ Security shows -- so raising the credential
 retention (or setting it to `.forever`) takes effect on the very next credential capture,
-not just on a later Move to Secure. The `else` arm (a literal 60 s) survives only for a
+not just on a later Move to Secrets. The `else` arm (a literal 60 s) survives only for a
 directly-constructed `AppSettings` that omits the `.credential` key entirely; [[settings-arch]]'s
 decode-time backfill makes that key always present for anything that went through
 `SettingsStore`, so the arm is unreachable in production. `.storeMasked`/`.tag` already
@@ -254,7 +254,7 @@ existing row rather than inserting, and the bump refreshes `expires_at` from the
 agree on one retention number; pinned end-to-end by
 `testCredentialCaptureAndDedupeBumpAgreeOnCredentialTTL`. See [[settings-arch]] for the
 decode-side half of this fix (the backfill, the fallback report, and why capture's fix is
-a different decision from Move to Secure's fix-09 non-read of this same field).
+a different decision from Move to Secrets's fix-09 non-read of this same field).
 
 ## Fingerprint v2 framing (fix-16 A)
 
@@ -304,12 +304,15 @@ SQL and bound payload bytes), only the error's TYPE. See [[storage-arch]] for wh
 `insertOrBump` does inside its own transaction (the live-twin bump / expired-twin
 purge-and-insert / no-twin insert branch).
 
-The two outcomes fork the rest of `handle()`:
+The outcomes fork the rest of `handle()`:
 
 - **`.bumped`.** Fires `onCapture?(committedType)` (so the icon pulses and an open
   panel refreshes) and `noteSkip(.duplicate, ...)`, then returns immediately. No index
   add (the row's entry already exists), no purge/capacity maintenance, no OCR --
   the existing row was already fully processed on its own original capture.
+- **`.repaired(id)`.** A bump that also replaced a payload that no longer opened. It continues like
+  `.bumped`, after adding the text to the index, because a broken record had no entry. A protected
+  record reports `.bumped` instead, so its text never gets there.
 - **`.inserted(purgedExpiredTwin:)`.** When the twin id is non-nil, the coordinator
   calls `await indexer?.remove(ids: [twinID])` BEFORE the fresh row's own index add
   below (fix-16 D: closes the ghost window as soon as possible rather than waiting for
@@ -358,6 +361,17 @@ between reading `settings` and the single `insertOrBump` write: a strict tighten
 the window. `updateSettings` can still land DURING `insertOrBump`'s own `await`, but
 that in-flight-write-vs-style-switch race is unchanged from before fix-16 and stays
 covered by fix-26's launch reconcile (`SecretMaskPolicy.reconcileStoredFragmentsAtLaunch`).
+
+## `CaptureTransitions`: who may capture
+
+`CaptureTransitions` is the only owner of lock, unlock, pause and the end of setup. The
+`HistorySession` methods behind them are internal to `CopyNestCore`, so the app cannot
+change the session and leave a capture path running. Each transition invalidates captures
+in flight, suspends the coordinator, pauses the pasteboard poller and the folder watcher,
+updates their settings and resumes them only if the session and the History limit allow
+capture. Transitions run one after another, so a fast resume cannot overtake the pause
+before it. The end of setup is written to the session before the settings are saved, and
+capture starts after both.
 
 ## `ScreenshotWatcher`: folder-watch ingest gates
 

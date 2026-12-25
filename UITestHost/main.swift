@@ -18,6 +18,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     private var layout: AnyCancellable?
     private var initialEdit: AnyCancellable?
     private var quitSource: DispatchSourceSignal?
+    private var desktop: NSWindow?
     private var menuRecording: MenuRecordingFixture?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -25,6 +26,18 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             do {
                 let options = try FixtureConfiguration()
                 try options.configureSession()
+                if options.design {
+                    // Park the pointer in a corner so no control is drawn as hovered.
+                    let screen = CGDisplayBounds(CGMainDisplayID())
+                    CGWarpMouseCursorPosition(CGPoint(x: screen.maxX - 1, y: screen.maxY - 1))
+                    desktop = FixtureDesktop.window(dark: NSApp.effectiveAppearance.name == .darkAqua)
+                }
+                if let steps = options.steps {
+                    // A sample row is selected first: a later selection closes what a step opened.
+                    if options.comparison == nil { Task { await FixtureSteps.run(steps) } }
+                } else if options.design && !options.scene.opensEditor {
+                    Task { await FixtureSteps.clearFocus(after: .milliseconds(1_500)) }
+                }
                 if let index = CommandLine.arguments.firstIndex(of: "--paper-flow") {
                     guard Guest.isEnabled, CommandLine.arguments.indices.contains(index + 1) else {
                         throw FixtureConfiguration.Failure.invalidLaunch
@@ -38,6 +51,8 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                     case "motion-clipboard": window = MenuMotionFixture.window(.clipboard)
                     case "cleanup": window = try await CleanupFixture.window()
                     case "export": window = try await ExportFixture.window()
+                    case "saved", "saved-protected":
+                        window = ExportFixture.savedWindow(protected: flow == "saved-protected")
                     case "support": window = SupportFixture.window()
                     default: throw FixtureConfiguration.Failure.invalidLaunch
                     }
@@ -54,6 +69,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                 }
                 let history = try FixtureHistory(options: options)
                 try await history.seed()
+                if options.damaged { try await history.seedDamage() }
                 if let files = history.originals { cleanUpOnQuit(files) }
                 if options.scene.panel {
                     try await showHistory(history)
@@ -76,8 +92,12 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                         }
                     }
                     try await fixture.show()
+                    if let files = history.originals { cleanUpOnQuit(files) }
                 }
             } catch {
+                // The data is synthetic; without the reason an empty launch log explains nothing.
+                print("CN_FIXTURE_MISMATCH launch \(String(reflecting: error))")
+                fflush(stdout)
                 NSApp.terminate(nil)
             }
         }
@@ -148,6 +168,9 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             availableTransforms: (libraryPreview?.1 ?? TransformConfig.empty).availableTransforms()
         )
         self.model = model
+        FixtureSteps.showDetails = { [weak model] in
+            if let id = model?.selectedID { model?.openDetails(rowID: id) }
+        }
         if options.revealCycle {
             model.onRequestSecretCorrection = { [weak self, weak model] id, revision in
                 guard let panel = self?.panel, let model else { return }
@@ -317,6 +340,10 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             await model.reload()
             if options.comparison == nil { model.select(target) }
         }
+        if options.damaged {
+            await model.reload()
+            model.select(history.ids[1])
+        }
         if options.gallery, options.comparison == nil, options.settings.quickStripMode, options.rows == 4,
            !options.locked, !options.masked, let last = history.ids.last {
             await model.reload()
@@ -324,10 +351,11 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
         }
         if options.scene == .peek && options.after && !options.locked && !options.masked {
             await model.reload()
-            guard let fourth = model.rows.first(where: { $0.quickNumber == 4 }) else {
-                throw FixtureConfiguration.Failure.inconsistentSeed
-            }
-            model.clickRow(id: fourth.id)
+            // The design opens a picture; in its records the fourth row is text.
+            guard let row = model.rows.first(where: {
+                options.design ? $0.primaryType == .image : $0.quickNumber == 4
+            }) else { throw FixtureConfiguration.Failure.inconsistentSeed }
+            model.clickRow(id: row.id)
         } else if options.scene == .peek && options.gallery && options.spacePeek && !options.locked && !options.masked {
             await model.reload()
             guard let target = history.ids.first else { throw FixtureConfiguration.Failure.inconsistentSeed }
@@ -398,7 +426,8 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             case .manualCopy: row.primaryType == .text && !model.settings.autoPasteEnabled
             case .json, .yaml, .xml: row.primaryType == .data
             case .swift, .python, .html, .third: row.primaryType == .code
-            case .stripPeek: model.peekedID == target && row.primaryType == .image && row.hasPlainText
+            case .stripPeek: model.peekedID == target && row.primaryType == .image &&
+                row.hasPlainText != options.design
             case .later: row.primaryType == .link
             case .fourth: row.primaryType == .data
             case .oneRow: row.primaryType == .text
@@ -415,8 +444,17 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
                 fflush(stdout)
                 throw FixtureConfiguration.Failure.inconsistentSeed
             }
+            // The design shows the later items from the tenth card on. The strip scrolls there itself: coming
+            // back from the last card leaves the selected one at the leading edge.
+            if options.design && comparison == .later, let last = model.rows.last?.id {
+                model.select(last)
+                try await Task.sleep(for: .milliseconds(500))
+                model.select(target)
+                try await Task.sleep(for: .milliseconds(500))
+            }
             print("CN_SAMPLE " + comparison.rawValue + " verified")
             fflush(stdout)
+            if let steps = options.steps { Task { await FixtureSteps.run(steps) } }
         }
         if options.scene == .linkPreview, options.after, !options.masked, !options.locked,
            let target, model.selectedID == target {

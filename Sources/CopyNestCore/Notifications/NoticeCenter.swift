@@ -125,6 +125,15 @@ public final class NoticeCenter: ObservableObject {
         emit(entry.notice, .resolved)
     }
 
+    /// Asks for Screen Recording access only while the chosen mode needs it. An open request keeps its state.
+    public func reviewRecordingAccess(mode: RecordingMode, granted: Bool) {
+        if granted || !mode.masksOnDetection {
+            resolvePermission(id: NoticeKind.screenRecordingNeeded.rawValue)
+        } else if !contains(kind: .screenRecordingNeeded) {
+            post(.screenRecordingNeeded())
+        }
+    }
+
     private func transition(_ id: String, to state: NoticeLifecycleState, log: NoticeTransition) {
         guard let idx = entries.firstIndex(where: { $0.id == id }) else { return }
         entries[idx].state = state

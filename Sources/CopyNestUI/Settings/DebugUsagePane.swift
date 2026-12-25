@@ -83,7 +83,7 @@ struct DebugUsagePane: View {
                 emptyState
             }
             HStack(alignment: .top, spacing: 8) {
-                Image(systemName: "checkmark.shield").foregroundStyle(Color.accentColor).accessibilityHidden(true)
+                Image(systemName: "checkmark.shield").foregroundStyle(palette.link).accessibilityHidden(true)
                 VStack(alignment: .leading, spacing: 5) {
                     Text("What gets counted?").fontWeight(.semibold).accessibilityAddTraits(.isHeader)
                     Text("Daily totals by type and feature only. No clipboard contents, filenames, URLs, source apps, searches, transform code or identifiers. Secrets and Personal clips are excluded.").settingsNote()
@@ -94,10 +94,10 @@ struct DebugUsagePane: View {
         }
         .onChange(of: usage.enabled) { _, enabled in if !enabled { reviewing = false } }
         .onChange(of: usage.locked) { _, locked in if locked { reviewing = false } }
-        .alert("Clear usage totals?", isPresented: $clearing) {
-            Button("Cancel", role: .cancel) {}
-            Button("Clear Data", role: .destructive) { usage.clear() }
-        } message: { Text("Collection stays on. Your clips and preferences stay unchanged.") }
+        .question(isPresented: $clearing, ask: {
+            .question("Clear usage totals?", "Collection stays on. Your clips and preferences stay unchanged.",
+                      choices: ["Clear Data"], removing: "Clear Data")
+        }, onConfirm: { usage.clear() })
         .onChange(of: usage.permissionRevision) { _, _ in
             approvedTotals = nil
             reviewing = false
@@ -160,12 +160,11 @@ struct DebugUsagePane: View {
                 UsageSegments(label: "Statistics", identifier: "telemetry.view", values: Chart.allCases,
                               width: 222, title: \.rawValue, selection: $chart)
                 Spacer(minLength: 0)
-                Picker("Period", selection: $days) {
-                    Text("Today").tag(1)
-                    ForEach([7, 30, 90], id: \.self) { Text("Last \($0) days").tag($0) }
-                }
-                .labelsHidden().fixedSize()
-                .accessibilityIdentifier("telemetry.period")
+                MenuField("Period", selection: $days,
+                          choices: [1, 7, 30, 90].map { (value: $0, name: $0 == 1 ? "Today" : "Last \($0) days") },
+                          fill: \.plate)
+                    .fixedSize()
+                    .accessibilityIdentifier("telemetry.period")
             }
             .padding(.horizontal, 12).padding(.vertical, 10)
             Divider()
@@ -180,7 +179,7 @@ struct DebugUsagePane: View {
                 VStack(alignment: .trailing, spacing: 1) {
                     Text(copies ? "Most copied" : "Most used").settingsNote()
                     Text(summary.top.map(title) ?? "—")
-                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.accentColor)
+                        .font(.system(size: 13, weight: .semibold)).foregroundStyle(palette.link)
                 }
                 .accessibilityElement(children: .combine)
             }

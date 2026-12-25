@@ -142,6 +142,7 @@ enum RowMenuModel {
                          previewTransforms: [(id: TransformID, title: String, isMedia: Bool)]? = nil,
                          strip: Bool = false) -> [[RowMenuEntry]] {
         guard !isLocked else { return [] }
+        if row.isDamaged { return damaged }
         let labels = RowDeliveryLabels(autoPasteEnabled: autoPasteEnabled)
         var sections: [[RowMenuEntry]] = []
 
@@ -249,11 +250,13 @@ enum RowMenuModel {
                                  systemImage: "info.circle", action: .showDetails))
         sections.append(info)
 
-        sections.append([
-            RowMenuEntry(id: "delete", title: "Delete", systemImage: "trash",
-                         isDestructive: true, keyHint: .delete, action: .delete)
-        ])
-        return sections
+        return sections + damaged
+    }
+
+    /// Delete alone. A damaged record offers nothing else, because only its id is known.
+    static var damaged: [[RowMenuEntry]] {
+        [[RowMenuEntry(id: "delete", title: "Delete", systemImage: "trash",
+                       isDestructive: true, keyHint: .delete, action: .delete)]]
     }
 }
 #endif

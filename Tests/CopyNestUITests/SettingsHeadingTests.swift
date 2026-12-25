@@ -63,6 +63,7 @@ final class SettingsHeadingTests: XCTestCase {
         }
     }
 
+    #if COPYFROST_LOGS
     private struct EmptyLog: LogReading {
         func recent(limit: Int, source: LogSource?, minLevel: LogLevel?) async -> [LogEntry] { [] }
         func clear() async {}
@@ -72,10 +73,10 @@ final class SettingsHeadingTests: XCTestCase {
     func testLogsHasOneHeadingAndOnlyLoadsTheToolbarWhenAllowed() throws {
         for (blocked, available) in [(false, true), (true, true), (false, false)] {
             var loads = 0
-            let view = SettingsView(settings: .constant(.default), makeLogsViewModel: {
+            let view = SettingsView(settings: .constant(.default), contentBlocked: blocked).logs {
                 loads += 1
                 return available ? LogsViewModel(store: EmptyLog()) : nil
-            }, contentBlocked: blocked)
+            }
             XCTAssertNil(view.logsModel(in: .general))
             XCTAssertEqual(loads, 0)
             let model = view.logsModel(in: .logs)
@@ -83,6 +84,7 @@ final class SettingsHeadingTests: XCTestCase {
             XCTAssertEqual(loads, blocked ? 0 : 1)
         }
     }
+    #endif
 
     func testSettingsCardPressCommitsOneLayoutChange() throws {
         var settings = HistoryLayoutChoice.peek.applying(to: .default)

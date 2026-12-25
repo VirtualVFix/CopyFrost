@@ -42,10 +42,10 @@ struct SampleHistory: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        StillPicture(content: ScaledSample(canvas: SetupSampleWindow.size) {
+        StillPicture(content: ScaledSample(canvas: scene.layout == .strip ? Self.stripCanvas : SetupSampleWindow.size) {
             Group {
                 if scene.layout == .strip {
-                    let fit = SampleStripWindow.fitting(rows: snapshot.settings.quickStripRows, in: Self.stripArea)
+                    let fit = SampleStripWindow.fitting(rows: snapshot.settings.quickStripRows, in: Self.stripCanvas)
                     SampleStripWindow(settings: snapshot.settings, columns: fit.columns, rows: fit.rows,
                                       scale: fit.scale, masked: scene.masked, canPaste: canPaste)
                         .frame(maxHeight: .infinity)
@@ -67,9 +67,8 @@ struct SampleHistory: View {
         .accessibilityIdentifier("setup.preview.sample")
     }
 
-    static var stripArea: CGSize {
-        CGSize(width: SetupSampleWindow.size.width - 28, height: SetupSampleWindow.size.height - 28)
-    }
+    /// The strip has no window to match, so its canvas takes the shape of the whole ground.
+    nonisolated static let stripCanvas = CGSize(width: 792, height: 557)
 }
 
 extension SampleRecord {
@@ -257,7 +256,7 @@ private struct SampleHistoryWindow: View {
     private func header(_ record: SampleRecord) -> some View {
         let item = row(record)
         return PreviewHeader(title: scene.masked ? "Masked record" : record.heading) {
-            ClipCategoryChip(type: scene.masked ? .credential : record.type, size: 28)
+            ClipCategoryChip(type: scene.masked ? .credential : record.type, size: 28, hidden: scene.masked)
         } detail: {
             if scene.masked {
                 Text("Reveal to view this item").font(.system(size: 11.5)).foregroundStyle(.secondary)
@@ -443,9 +442,9 @@ private struct TransformMenuCard: View {
                     .background(item.highlighted ? palette.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
             }
             Divider().padding(.vertical, 4)
-            line("All transforms", "list.bullet")
-            line("Switch set", "square.stack.3d.up")
-            line("Edit pins…", "pin")
+            line("All transforms…", "list.bullet")
+            line("Edit pinned transforms…", "pin")
+            line("Switch set…", "square.stack.3d.up")
         }
         .padding(6)
         .frame(width: 262)

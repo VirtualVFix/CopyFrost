@@ -239,7 +239,7 @@ private struct StatePill: View {
             .foregroundStyle(.secondary)
             .padding(.horizontal, 6)
             .padding(.vertical, 1)
-            .background(Capsule().fill(.quaternary))
+            .background(Capsule().fill(Color.primary.opacity(0.1)))
     }
 }
 

@@ -48,5 +48,10 @@ module.exports=({show,get,click,d,f,assert})=>{
  shadow().querySelector('[data-do=new-color]').click();
  assert.ok(shadow().querySelector('.cr-script-editor .debug-flag'));
  assert.equal(shadow().querySelector('[data-do=editor-mode][data-val=code]'),null);
+ show('preferences-transforms-recipes');
+ assert.equal(get('.page-heading [data-do=new-custom]'),null);
+ assert.equal(shadow().querySelectorAll('[data-do=new-custom]').length,1);
+ show('preferences-transforms-format');
+ assert.ok(get('.page-heading [data-do=new-custom]'));
  show('match-history')
 };

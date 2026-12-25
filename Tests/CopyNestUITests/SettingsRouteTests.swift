@@ -141,7 +141,8 @@ final class SettingsRouteTests: XCTestCase {
             (.recording, "security.recording", "security.lock", "Lock and authentication", "Screen recording"),
             (.viewOptions, "part.view.layout", "view.actions", "On row click", nil),
             (.stripOptions, "view.rows", "part.view.rows", nil, "Quick strip"),
-            (.editPins, "part.transforms.pinned", "transforms.terminal", "Terminal copies", nil)
+            (.editPins, "part.transforms.pinned", "transforms.terminal", "Terminal copies", nil),
+            (.saveToFile, "general.save", "part.general.reset", nil, "Save to File")
         ]
         for (route, destination, sibling, before, after) in cases {
             if destination == "part.keyboard.keys" {
@@ -162,5 +163,49 @@ final class SettingsRouteTests: XCTestCase {
         SettingsRoute.reviewPermissions.reveal()
         try await expect(.permissions, nil)
     }
+
+    #if COPYFROST_NEW_FILTER && COPYFROST_NEW_TRANSFORM
+    /// What's New, the File menu and a search result open the editor itself, not only its pane.
+    func testCreationRoutesOpenTheEditorOnceAndNeverWhileSettingsAreHidden() async throws {
+        XCTAssertEqual(SettingsSearch.catalog.map(\.id).filter(SettingsRoute.opensEditor), ["filters.new", "transforms.new"])
+
+        _ = NSApplication.shared
+        for blocked in [false, true] {
+            for (route, section) in [(SettingsRoute.newFilter, "filters"), (.newTransform, "transforms")] {
+                let suite = UUID().uuidString
+                let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+                defer { defaults.removePersistentDomain(forName: suite) }
+                defaults.set("general", forKey: SettingsSection.selectionDefaultsKey)
+                let root = SettingsView(settings: .constant(.default), recordingAccessGranted: { false },
+                                        contentBlocked: blocked).defaultAppStorage(defaults)
+                let host = NSHostingView(rootView: root)
+                let window = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 908, height: 616),
+                                      styleMask: [.titled], backing: .buffered, defer: false)
+                window.isReleasedWhenClosed = false
+                defer { window.close() }
+                window.contentView = host
+                window.orderFront(nil)
+                host.layoutSubtreeIfNeeded()
+                try await Task.sleep(for: .milliseconds(100))
+                route.reveal()
+                for _ in 0..<(blocked ? 30 : 300) where window.attachedSheet == nil {
+                    try await Task.sleep(for: .milliseconds(10))
+                }
+                XCTAssertEqual(defaults.string(forKey: SettingsSection.selectionDefaultsKey), section)
+                XCTAssertEqual(window.attachedSheet == nil, blocked, section)
+                if let sheet = window.attachedSheet {
+                    XCTAssertEqual(sheet.frame.width, 586, section)
+                    let escape = try XCTUnwrap(NSEvent.keyEvent(
+                        with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0,
+                        windowNumber: sheet.windowNumber, context: nil, characters: "\u{1b}",
+                        charactersIgnoringModifiers: "\u{1b}", isARepeat: false, keyCode: 53))
+                    XCTAssertTrue(sheet.performKeyEquivalent(with: escape), "Escape is Cancel")
+                    try await Task.sleep(for: .milliseconds(600))
+                    XCTAssertNil(window.attachedSheet, "One request opens one editor")
+                }
+            }
+        }
+    }
+    #endif
 }
 #endif

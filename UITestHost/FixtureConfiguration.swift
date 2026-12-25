@@ -183,7 +183,7 @@ struct FixtureConfiguration {
             case .setCode: 12
             case .setAI: 4
             case .setDocs: 9
-            case .setData: 2
+            case .setData: 16
             case .setDesign, .photo, .stripPeek: 3
             case .setVideo, .setMedia: 5
             case .setAudio: 14
@@ -211,6 +211,11 @@ struct FixtureConfiguration {
     let gateOnly: Bool
     let spacePeek: Bool
     let gallery: Bool
+    /// Screenshots only: the records, stored choices and desktop of the design. UI tests keep the plain fixture.
+    let design: Bool
+    let steps: String?
+    let paused: Bool
+    let largeHistory: Bool
     let fallbackPanes: Bool
     let libraryExamples: Bool
     let manualDelivery: Bool
@@ -225,6 +230,7 @@ struct FixtureConfiguration {
     let missingNotes: Bool
     let revealCycle: Bool
     let tallPhoto: Bool
+    let damaged: Bool
     let recordsOpenMenus: Bool
     let settingsOffset: Int?
     let settingsPart: String?
@@ -239,7 +245,7 @@ struct FixtureConfiguration {
             guard flags.insert(key).inserted else { throw Failure.invalidLaunch }
             switch key {
             case "--fixture-appearance", "--fixture-scene", "--fixture-state", "--fixture-strip-rows", "--fixture-original",
-                 "--fixture-strip-count", "--fixture-scroll", "--fixture-match", "--fixture-part":
+                 "--fixture-strip-count", "--fixture-scroll", "--fixture-match", "--fixture-part", "--fixture-steps":
                 guard arguments.indices.contains(index + 1) else { throw Failure.invalidLaunch }
                 values[key] = arguments[index + 1]
             case "--fixture-filtered", "--fixture-no-icons", "--fixture-recording", "--fixture-mask",
@@ -252,8 +258,8 @@ struct FixtureConfiguration {
                  "--fixture-library", "--fixture-pane-fallback",
                  "--fixture-history-full", "--fixture-setup-skipped", "--fixture-system-theme",
                  "--fixture-list-only", "--fixture-wrap-filters", "--fixture-no-match", "--fixture-menu-alerts",
-                 "--fixture-wildcard", "--fixture-recipe-options",
-                 "--fixture-tall-photo", "--fixture-record-menus": break
+                 "--fixture-wildcard", "--fixture-recipe-options", "--fixture-design", "--fixture-paused",
+                 "--fixture-large-history", "--fixture-tall-photo", "--fixture-record-menus", "--fixture-damaged": break
             default: throw Failure.invalidLaunch
             }
         }
@@ -280,6 +286,12 @@ struct FixtureConfiguration {
             if selected.activity != nil && scene != .history { throw Failure.invalidLaunch }
             comparison = selected
         } else { comparison = nil }
+        design = flags.contains("--fixture-design")
+        steps = values["--fixture-steps"]
+        paused = flags.contains("--fixture-paused")
+        largeHistory = flags.contains("--fixture-large-history")
+        if steps != nil && !design || paused && (!design || scene != .menu) ||
+            largeHistory && (!design || scene != .cleanup) { throw Failure.invalidLaunch }
         libraryExamples = flags.contains("--fixture-library")
         fallbackPanes = flags.contains("--fixture-pane-fallback")
         if libraryExamples && scene != .transforms || fallbackPanes && scene != .general { throw Failure.invalidLaunch }
@@ -308,12 +320,14 @@ struct FixtureConfiguration {
         emptySearch = flags.contains("--fixture-no-match")
         wildcardSearch = flags.contains("--fixture-wildcard")
         recipeOptions = flags.contains("--fixture-recipe-options")
-        if (historyFull || setupSkipped) && ![.menu, .history, .capture].contains(scene) { throw Failure.invalidLaunch }
+        if (historyFull || setupSkipped) && ![.menu, .history, .capture, .cleanup].contains(scene) { throw Failure.invalidLaunch }
         if (listOnly || wrapFilters) && scene != .peek { throw Failure.invalidLaunch }
         if (emptySearch || wildcardSearch) && (scene != .history || !gallery) { throw Failure.invalidLaunch }
         if recipeOptions && scene != .transforms { throw Failure.invalidLaunch }
         tallPhoto = flags.contains("--fixture-tall-photo")
         if tallPhoto && (!gallery || scene != .peek) { throw Failure.invalidLaunch }
+        damaged = flags.contains("--fixture-damaged")
+        if damaged && (!gallery || scene != .history) { throw Failure.invalidLaunch }
         recordsOpenMenus = flags.contains("--fixture-record-menus")
         if recordsOpenMenus && (!gallery || !scene.panel) { throw Failure.invalidLaunch }
         if let part = values["--fixture-part"] {
@@ -378,7 +392,7 @@ struct FixtureConfiguration {
         }
         // Only this test process simulates the desktop. The production per-window policy
         // still handles the app's own System, Light and Dark choice.
-        CopyFrostAppearance.shared.configure(settings.appAppearance, desktop: NSApp.effectiveAppearance)
+        CopyFrostAppearance.shared.apply(settings)
     }
 
     private var sampleUsage: Bool { scene == .telemetry && after }
@@ -442,9 +456,9 @@ struct FixtureConfiguration {
     }
 
     var settings: AppSettings {
-        var settings = AppSettings.default
+        var settings = design ? AppSettings.fresh : .default
         if !followsSystem, let choice = CopyNestAppearance(rawValue: appearance) { settings.appAppearance = choice }
-        settings.deniedBundleIDs = []
+        if ![.capture, .permissions].contains(scene.section) { settings.deniedBundleIDs = [] }
         if setupSkipped { settings.setupState = .skipped }
         if scene == .captureMenu { settings.captureMediaEnabled = !after }
         if largeContent { settings.contentFont = .serif; settings.contentFontSize = 20 }
@@ -456,7 +470,8 @@ struct FixtureConfiguration {
             settings.watchedFolders = [WatchedFolder(displayName: "Desktop", bookmarkData: Data())]
         }
         settings.previewPaneEnabled = scene == .history || scene == .resize || scene == .expiration ||
-            scene.detailedPanel || (scene == .view && !after) || (gallery && scene == .empty)
+            scene.detailedPanel || (scene == .view && !after) || (gallery && scene == .empty) ||
+            (design && scene == .notices)
         if scene == .markdownPreview { settings.renderMarkdown = !after }
         settings.peekOnClick = !listOnly && (scene == .peek || (scene == .view && after) || spacePeek)
         settings.wrapFilters = wrapFilters
@@ -475,6 +490,8 @@ struct FixtureConfiguration {
         // Fixtures keep clicks selecting unless a scene asks for delivery. The product default is Paste on click.
         settings.stripPasteOnClick = pasteOnClick
         settings.menuPasteOnSelect = pasteOnClick
+        // The View pane shows the choice itself, so its pictures keep the product default.
+        if design && (scene == .view || scene == .mediaStrip || scene == .strip) { settings.stripPasteOnClick = AppSettings.default.stripPasteOnClick }
         if shiftPeek { settings.shortcuts.bindings[.peek] = LocalShortcut(key: "space", modifiers: .shift) }
         settings.quickStripMode = scene == .strip || scene == .mediaStrip
         if scene == .imageCompact { settings.rowDensity = .compact }
@@ -490,6 +507,8 @@ struct FixtureConfiguration {
         // Only the in-memory countdown scene can opt into this local interaction.
         // No production authentication preference is read or changed.
         if revealCycle { settings.requireTouchIDForCredentials = false }
+        // The revealed-Secret picture has nobody to answer a macOS prompt; the record is synthetic.
+        if design && steps == "press:Reveal…" { settings.requireTouchIDForCredentials = false }
         if rowChoices {
             settings.historyRowButtons[.moveToSecrets] = false
             settings.historyRowButtons[.delete] = false
@@ -507,8 +526,12 @@ struct FixtureConfiguration {
         if gallery && scene == .empty { return [] }
         if gallery && (scene == .notices || menuAlerts) {
             let folder = UserNotice.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "Example screenshots")
-            return after ? [folder] : [folder, .oversizedImage(limitBytes: 10_000_000)]
+            // The design lists one error and two warnings.
+            let failed = design ? [UserNotice.captureFailed(reason: .storeWrite)] : []
+            return after ? [folder] : failed + [folder, .oversizedImage(limitBytes: 10_000_000)]
         }
+        // The design's setup reminder has the permission already.
+        if design && scene == .firstUse { return [] }
         return switch scene {
         case .empty, .firstUse: [.screenRecordingNeeded()]
         case .notices: after ? [.clipboardAccessNeeded()] : [.screenRecordingNeeded(), .clipboardAccessNeeded()]
@@ -532,6 +555,12 @@ final class FixtureHistory {
         let sources = try FixtureOriginals()
         originals = sources
         return try sources.references(media)
+    }
+
+    func makeOriginal(_ media: FixtureMedia, named name: String) throws -> FixtureMedia {
+        let sources = try FixtureOriginals()
+        originals = sources
+        return try sources.reference(media, named: name)
     }
 
     init(options: FixtureConfiguration) throws {
@@ -647,6 +676,17 @@ final class FixtureHistory {
             guard try await store.setPinned(true, id: ids[slot - 1]) else {
                 throw FixtureConfiguration.Failure.inconsistentSeed
             }
+        }
+    }
+
+    /// Four valid records and one whose signature no longer matches.
+    func seedDamage() async throws {
+        for id in ids.dropFirst(5) {
+            guard try await store.delete(id: id) else { throw FixtureConfiguration.Failure.inconsistentSeed }
+        }
+        let id = ids[1].uuidString
+        try await store.dbQueue.write { db in
+            try db.execute(sql: "UPDATE items SET source_bundle_id = 'changed' WHERE id = ?", arguments: [id])
         }
     }
 

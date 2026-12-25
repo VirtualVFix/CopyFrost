@@ -15,7 +15,7 @@ final class TransformControlTests: XCTestCase {
             .terminalLayout: .terminal, .trimWhitespace: .text, .stripRichText: .document,
             .straightQuotes: .text, .jsonPretty: .code, .jsonMinify: .code,
             .base64Encode: .keyboard, .base64Decode: .keyboard, .urlDecode: .link, .colorFormat: .palette,
-            .fence: .code, .ansi: .terminal, .prompt: .symbol("sparkles"), .context: .document,
+            .fence: .code, .ansi: .terminal, .prompt: .symbol("sparkle"), .context: .document,
             .extract: .code, .cleanmd: .text, .unwrap: .symbol("list.bullet"), .hyphens: .text,
             .bullets: .symbol("list.bullet"), .quote: .text, .linkmd: .link, .cite: .document,
             .dedupe: .symbol("list.bullet"), .sort: .symbol("list.bullet"),
@@ -50,19 +50,19 @@ final class TransformControlTests: XCTestCase {
         }
     }
 
-    func testTransformMethodMatchesReaderAndEditorSize() {
+    func testMethodAndReaderSwitchesHaveTheirDesignSizes() {
         for selected in [true, false] {
-            let size = CGSize(width: 108, height: 26)
+            let size = CGSize(width: 120, height: 27)
             #if DEBUG && COPYFROST_CODE_TOOLS
             let method = TransformMethodPicker(code: .constant(selected))
-            XCTAssertEqual(NSHostingView(rootView: method.fixedSize()).fittingSize, size)
+            XCTAssertEqual(NSHostingView(rootView: method.fixedSize()).fittingSize, CGSize(width: 114, height: 27))
             #else
             XCTAssertFalse(TransformEditorSession.allows(.code))
             #endif
-            for title in ["Markdown", "Editor mode"] {
-                let picker = PreviewModePicker(title: title, preview: .constant(selected))
-                XCTAssertEqual(NSHostingView(rootView: picker.fixedSize()).fittingSize, size)
-            }
+            let reader = PreviewModePicker(title: "Markdown", preview: .constant(selected))
+            XCTAssertEqual(NSHostingView(rootView: reader.fixedSize()).fittingSize, size)
+            let editor = PreviewModePicker(title: "Editor mode", preview: .constant(selected), segmentWidth: 55)
+            XCTAssertEqual(NSHostingView(rootView: editor.fixedSize()).fittingSize, CGSize(width: 114, height: 27))
         }
     }
 
@@ -76,11 +76,20 @@ final class TransformControlTests: XCTestCase {
                                                 effectiveRange: nil) as? NSColor
     }
 
+    func testTextAndImageEntriesUseOutlineGlyphs() throws {
+        for (id, glyph) in [("text", TransformIcon.text), ("image", .picture), ("proxies", .external)] {
+            let choice = try XCTUnwrap(PaperNestCatalog.filters.first { $0.id == id })
+            XCTAssertEqual(TransformIcon(librarySymbol: choice.symbol), glyph, id)
+        }
+        XCTAssertNil(TransformIcon(librarySymbol: "link"))
+    }
+
     func testOnlyEditableSourceIsHighlightedInBothModes() throws {
         for mode in RecipeMode.allCases {
             var draft = TransformDraft()
             draft.mode = mode
-            draft.source = mode == .steps ? #"color("RGB")"# : "def transform(text):\n    return text"
+            // The comment keeps the Steps recipe in the text box.
+            draft.source = mode == .steps ? #""RGB" # color"# : "def transform(text):\n    return text"
             draft.sample = "trim()"
             let host = NSHostingView(rootView: TransformEditor(config: .constant(.empty), initial: draft))
             let window = NSWindow(contentRect: NSRect(origin: .zero, size: host.fittingSize),
@@ -133,22 +142,23 @@ final class TransformControlTests: XCTestCase {
             let range = (source as NSString).range(of: token)
             return try XCTUnwrap(color(in: editor, at: range.location))
         }
-        let call = try ink("replaceAll")
+        func plain(_ token: String) -> Bool {
+            color(in: editor, at: (source as NSString).range(of: token).location) == nil
+        }
         let string = try ink("final")
-        XCTAssertNotEqual(call, string)
+        XCTAssertTrue(plain("replaceAll") && plain("strip") && plain("(r"), "The design colors no names or signs")
         XCTAssertEqual(try ink("#1"), string)
         XCTAssertEqual(try ink("[0-9]"), string)
-        XCTAssertEqual(try ink("strip"), call)
         XCTAssertEqual(try ink("if"), try ink("return"))
-        XCTAssertNotEqual(try ink("if"), call)
+        XCTAssertNotEqual(try ink("if"), string)
         XCTAssertNotEqual(try ink("42"), string)
         XCTAssertEqual(try ink("comment"), try ink("trim"))
-        XCTAssertNotEqual(try ink("comment"), call)
+        XCTAssertNotEqual(try ink("comment"), string)
     }
 
     func testOversizedSourceDropsStaleColorWithoutTruncating() {
         let editor = NSTextView(usingTextLayoutManager: false)
-        let source = "trim()" + String(repeating: "é", count: (TransformLimits.sourceBytes - 6) / 2)
+        let source = "# note" + String(repeating: "é", count: (TransformLimits.sourceBytes - 6) / 2)
         editor.string = source
         TransformSourceHighlight.apply(to: editor)
         XCTAssertNotNil(color(in: editor, at: 0))

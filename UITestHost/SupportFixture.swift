@@ -11,8 +11,9 @@ import SwiftUI
 /// Opens the production Help windows with a synthetic activity log.
 @MainActor
 enum SupportFixture {
-    private static let windows = SupportWindows(
-        loadLog: {
+    private static let windows: SupportWindows = {
+        let windows = SupportWindows { _ in }
+        windows.loadLog = {
             let start = Date(timeIntervalSince1970: 1_766_570_400)
             return SupportLog(entries: [
                 LogEntry(timestamp: start, level: .info, category: "settings", source: .app,
@@ -22,9 +23,9 @@ enum SupportFixture {
                 LogEntry(timestamp: start.addingTimeInterval(10), level: .warning, category: "capture", source: .app,
                          message: "Hidden fixture preview")
             ])
-        },
-        didClose: { _ in }
-    )
+        }
+        return windows
+    }()
 
     static func window() -> NSWindow {
         let window = NSWindow(contentViewController: NSHostingController(rootView: List()))

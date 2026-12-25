@@ -100,6 +100,30 @@ final class TransformRecipeTests: XCTestCase {
         XCTAssertThrowsError(try RecipeProgram.run("trim()", mode: .steps, input: "  "))
     }
 
+    func testStepsAddTextAndRemoveBlankLines() throws {
+        func steps(_ source: String, _ input: String) throws -> String {
+            try RecipeProgram.run(source, mode: .steps, input: input)
+        }
+        XCTAssertEqual(try steps(#"prefix("> ")"#, "a\nb"), "> a\nb")
+        XCTAssertEqual(try steps(#"suffix("!")"#, "a"), "a!")
+        for (input, expected) in [("a\n\nb", "a\nb"), ("\n \t\n a\r\n\r\nb \n\n", " a\r\nb "), ("a", "a"), ("a\n", "a")] {
+            XCTAssertEqual(try steps("removeBlankLines()", input), expected)
+        }
+        XCTAssertThrowsError(try steps("removeBlankLines()", " \n\n"))
+        for source in [#"prefix("")"#, #"suffix("")"#] {
+            XCTAssertThrowsError(try steps(source, "a")) {
+                XCTAssertEqual($0 as? TransformFailure, TransformFailure("Enter the text to add.", line: 1))
+            }
+        }
+        for source in ["prefix()", #"suffix("a", "b")"#, #"removeBlankLines("a")"#] {
+            XCTAssertThrowsError(try steps(source, "a"))
+        }
+        let large = String(repeating: "a", count: TransformLimits.bytes)
+        XCTAssertThrowsError(try steps(#"suffix("a")"#, large))
+        let lines = String(repeating: "\n", count: 20_000)
+        XCTAssertEqual(try steps("removeBlankLines()", "a" + lines + "b"), "a\nb")
+    }
+
     func testCodeListTemplateAndPatternSubstitution() throws {
         let source = #"""
         def transform(text):

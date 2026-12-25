@@ -34,7 +34,7 @@ struct MenuMotionFixture: View {
             HStack(alignment: .firstTextBaseline) {
                 Text(preset.title).font(.system(size: 23, weight: .bold))
                 Spacer()
-                Text("Menu bar symbols").foregroundStyle(.secondary)
+                Text("Menu bar icon sets").foregroundStyle(.secondary)
             }
             .frame(height: 40)
             Text("Each pair shows the menu bar and the enlarged preview.")

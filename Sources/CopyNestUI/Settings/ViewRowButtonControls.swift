@@ -8,11 +8,13 @@ import CopyNestCore
 
 struct ViewRowButtonControls: View {
     @Binding var settings: AppSettings
+    @Environment(\.paperNestPalette) private var palette
+    @Environment(\.colorScheme) private var scheme
 
     var historyTools: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text("History row buttons").font(.system(size: 11.5, weight: .semibold)).foregroundStyle(.secondary)
-            HStack(spacing: 4) {
+            HStack(spacing: 8.6) {
                 ForEach(RowButton.allCases, id: \.self) { button in
                     let enabled = settings.historyRowButtons[button]
                     let title = button.title(in: settings)
@@ -22,7 +24,7 @@ struct ViewRowButtonControls: View {
                             else { Image(systemName: button.symbol) }
                         }
                         .font(.system(size: 13))
-                        .frame(maxWidth: .infinity, minHeight: 26)
+                        .frame(width: 29, height: 26)
                         .modifier(RowToolTint(on: enabled))
                         .contentShape(Rectangle())
                     }
@@ -38,43 +40,52 @@ struct ViewRowButtonControls: View {
 
     var body: some View {
         SettingsGroup(String(localized: "Row buttons"), note: note, compact: true) {
-            Grid(horizontalSpacing: 6, verticalSpacing: 0) {
+            VStack(spacing: 0) {
+                table
+                Divider()
+                HStack {
+                    Spacer()
+                    Button("Restore defaults") { settings.restoreRowButtons() }
+                        .buttonStyle(.link)
+                        .font(.system(size: 11.5, weight: .medium))
+                        .accessibilityLabel("Restore row button defaults")
+                        .accessibilityIdentifier("view.row-buttons.restore")
+                }
+                .padding(.vertical, 7)
+            }
+            .modifier(SettingsFlushRows())
+        }
+    }
+
+    private var table: some View {
+        Grid(horizontalSpacing: 6, verticalSpacing: 0) {
+            GridRow {
+                Text("Action").fontWeight(.regular).frame(maxWidth: .infinity, alignment: .leading)
+                Text("History").frame(width: 68)
+                Text("Menu").frame(width: 68)
+            }
+            .font(.system(size: 11, weight: .semibold))
+            .foregroundStyle(.secondary)
+            .frame(height: 24)
+            ForEach(RowButton.allCases, id: \.self) { button in
+                Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow {
-                    Text("Action").frame(maxWidth: .infinity, alignment: .leading)
-                    Text("History").frame(width: 68)
-                    Text("Menu").frame(width: 68)
-                }
-                .font(.system(size: 11, weight: .semibold))
-                .foregroundStyle(.secondary)
-                .frame(height: 24)
-                ForEach(RowButton.allCases, id: \.self) { button in
-                    Divider().gridCellUnsizedAxes(.horizontal)
-                    GridRow {
-                        HStack(spacing: 8) {
-                            Image(systemName: button.symbol)
-                                .font(.system(size: 13))
-                                .frame(width: 14)
-                                .foregroundStyle(.secondary)
-                                .accessibilityHidden(true)
-                            Text(button.title(in: settings)).fixedSize(horizontal: false, vertical: true)
-                        }
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        checkbox(button, menu: false, choices: $settings.historyRowButtons)
-                        checkbox(button, menu: true, choices: $settings.menuRowButtons)
+                    HStack(spacing: 8) {
+                        Image(systemName: button.symbol)
+                            .font(.system(size: 11))
+                            .frame(width: 14)
+                            .foregroundStyle(.secondary)
+                            .accessibilityHidden(true)
+                        Text(button.title(in: settings)).fixedSize(horizontal: false, vertical: true)
                     }
-                    .frame(minHeight: 22)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    checkbox(button, menu: false, choices: $settings.historyRowButtons)
+                    checkbox(button, menu: true, choices: $settings.menuRowButtons)
                 }
+                .frame(minHeight: 24)
             }
         }
-        // In the heading line, which leaves the window room for the note below the table.
-        .overlay(alignment: .topTrailing) {
-            Button("Restore defaults") { settings.restoreRowButtons() }
-                .buttonStyle(.link)
-                .font(.system(size: 12))
-                .frame(height: 16)
-                .accessibilityLabel("Restore row button defaults")
-                .accessibilityIdentifier("view.row-buttons.restore")
-        }
+        .font(.system(size: 12))
     }
 
     private var note: String {
@@ -93,6 +104,13 @@ struct ViewRowButtonControls: View {
         return Toggle(label, isOn: choice(button, in: choices))
             .toggleStyle(.checkbox)
             .labelsHidden()
+            .overlay {
+                // The native empty box has almost no outline on the grey group in light.
+                if scheme == .light && !choice(button, in: choices).wrappedValue {
+                    RoundedRectangle(cornerRadius: 3.5).strokeBorder(palette.dim)
+                        .frame(width: 14, height: 14).allowsHitTesting(false).accessibilityHidden(true)
+                }
+            }
             .accessibilityLabel(label)
             .accessibilityIdentifier("view.row-buttons.\(menu ? "menu" : "history").\(button.rawValue)")
     }
@@ -104,8 +122,8 @@ private struct RowToolTint: ViewModifier {
     @Environment(\.paperNestPalette) private var palette
 
     func body(content: Content) -> some View {
-        let ink = on ? palette.link : Color.secondary
-        content.foregroundStyle(ink).background(ink.opacity(0.13), in: RoundedRectangle(cornerRadius: 6))
+        content.foregroundStyle(on ? palette.link : palette.dim)
+            .background(on ? palette.selection : palette.subtle, in: RoundedRectangle(cornerRadius: 6))
     }
 }
 

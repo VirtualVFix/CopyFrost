@@ -45,7 +45,7 @@ final class MasterKeyLyingErrorTests: XCTestCase {
     func testKeychainStoreMissingKeyIDIsNeverLabeledErrSecSuccess() {
         // Present raw item, valid value bytes, but the keyID attribute is absent entirely.
         writeCorruptGenericPassword(service: rawService, account: account, value: Data(count: 32), generic: nil)
-        let store = KeychainMasterKeyStore(service: rawService, account: account)
+        let store = KeychainMasterKeyStore(service: rawService, account: account, requiresExistingKey: false)
 
         do {
             _ = try store.loadOrCreate()
@@ -64,7 +64,7 @@ final class MasterKeyLyingErrorTests: XCTestCase {
         // Present raw item whose keyID bytes are not a UUID string.
         writeCorruptGenericPassword(service: rawService, account: account,
                                     value: Data(count: 32), generic: Data([0x00, 0x01, 0x02, 0x03]))
-        let store = KeychainMasterKeyStore(service: rawService, account: account)
+        let store = KeychainMasterKeyStore(service: rawService, account: account, requiresExistingKey: false)
 
         do {
             _ = try store.loadOrCreate()
@@ -87,7 +87,8 @@ final class MasterKeyLyingErrorTests: XCTestCase {
             wrap: FakeKeyWrap(),
             wrappedService: wrappedService,
             account: account,
-            legacy: KeychainMasterKeyStore(service: rawService, account: account)
+            legacy: KeychainMasterKeyStore(service: rawService, account: account, requiresExistingKey: false),
+            requiresExistingKey: false
         )
 
         do {

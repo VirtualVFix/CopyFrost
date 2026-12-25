@@ -90,7 +90,8 @@ public struct HistoryCleanupScope: Equatable, Sendable {
 public struct HistoryCleanupRecord: Identifiable, Equatable, Sendable {
     public let id: UUID
     public let revision: UUID
-    public let capturedAt: Date
+    /// Nil for a damaged record: its stored date is not signed.
+    public let capturedAt: Date?
     public let type: PrimaryType
     public let pinned: Bool
     public let isProxy: Bool
@@ -99,6 +100,7 @@ public struct HistoryCleanupRecord: Identifiable, Equatable, Sendable {
     public let excerpt: String?
     public let unreadable: Bool
     public var isProtected: Bool { type == .credential || type == .personalInfo }
+    public var isDamaged: Bool { capturedAt == nil }
 }
 
 public struct HistoryCleanupPreview: Sendable {
@@ -176,7 +178,11 @@ extension ClipStore {
             )
             guard current.membership == review.membership, current.records == review.records,
                   current.total == review.total else { throw ClearFailure.historyChanged }
-            let removed = try self.deleteItems(ids: review.records.map { $0.id.uuidString }, in: db)
+            var removed = try self.deleteItems(ids: review.records.filter { !$0.isDamaged }.map { $0.id.uuidString }, in: db)
+            for record in review.records where record.isDamaged {
+                guard try self.removeDamaged(record.id, in: db) else { throw ClearFailure.historyChanged }
+                removed.append(record.id)
+            }
             if let expiry = current.nextExpiry, expiry < (now ?? Date()) {
                 throw ClearFailure.historyChanged
             }
@@ -196,12 +202,14 @@ extension ClipStore {
         var unpinnedTotal = 0
         let query = HistoryCleanupQuery(scope.searchText)
         var nextExpiry: Date?
-        let cursor = try Row.fetchCursor(db, sql: """
-            SELECT * FROM items WHERE \(HistoryQuery.notExpiredCondition) ORDER BY captured_at DESC, id
-            """, arguments: [now.timeIntervalSince1970])
+        var damaged: [DecryptFailureEvent] = []
+        let damagedImages = unreadableImages.ids
+        let cursor = try Row.fetchCursor(db, sql: "SELECT * FROM items ORDER BY captured_at DESC, id")
         while let row = try cursor.next() {
             guard ifCurrent(), !Task.isCancelled else { throw CancellationError() }
-            try StoredPolicy.verify(row, crypto: crypto)
+            guard try StoredPolicy.verified(row, crypto: crypto, damaged: &damaged) else { continue }
+            let deadline: Double? = row["expires_at"]
+            guard (row["pinned"] as Bool) || deadline.map({ $0 >= now.timeIntervalSince1970 }) != false else { continue }
             guard let id = UUID(uuidString: row["id"]), id.uuidString == (row["id"] as String),
                   let version: String = row["revision"], let revision = UUID(uuidString: version) else {
                 throw StoredPolicy.Failure.invalidMetadata
@@ -210,8 +218,8 @@ extension ClipStore {
             membership.append(row["policy_mac"] as Data)
             let pinned: Bool = row["pinned"]
             if !pinned { unpinnedTotal += 1 }
-            if !pinned, let seconds: Double = row["expires_at"] {
-                let expiry = Date(timeIntervalSince1970: seconds)
+            if !pinned, let deadline {
+                let expiry = Date(timeIntervalSince1970: deadline)
                 nextExpiry = min(nextExpiry ?? expiry, expiry)
             }
             if let selected {
@@ -234,15 +242,18 @@ extension ClipStore {
             } else {
                 app = row["source_app_name"]
                 let kind = try StoredFile.kind(db, row: row)
+                let damagedImage = type == .image && kind == nil && damagedImages.contains(id)
                 if let kind {
                     file = try HistoryQuery.reference(db, row: row, crypto: crypto, kind: kind)?.capturedName
                     unreadable = file == nil
-                } else {
+                } else if !damagedImage {
                     file = row["file_name"]
                 }
                 let text = kind == nil ? HistoryQuery.decryptPreviewText(db: db, itemID: id, crypto: crypto) : nil
                 if let query, ![app, file, text].contains(where: query.matches) { continue }
-                if let text {
+                if damagedImage {
+                    unreadable = true
+                } else if let text {
                     excerpt = HistoryQuery.collapseToSingleLine(String(text.prefix(140)))
                 } else if kind == nil {
                     unreadable = try Bool.fetchOne(db, sql: """
@@ -253,6 +264,17 @@ extension ClipStore {
             records.append(HistoryCleanupRecord(
                 id: id, revision: revision, capturedAt: capturedAt, type: type, pinned: pinned,
                 isProxy: proxy, app: app, file: file, excerpt: excerpt, unreadable: unreadable
+            ))
+        }
+        for id in damaged.map(\.itemID).sorted(by: { $0.uuidString < $1.uuidString }) {
+            total += 1
+            membership.append(Data("damaged".utf8) + Data(id.uuidString.utf8))
+            // Nothing is known that a filter could match.
+            guard selected == nil || selected?[id] == id, scope.period == .all, scope.types.isEmpty,
+                  !scope.proxies, query == nil else { continue }
+            records.append(HistoryCleanupRecord(
+                id: id, revision: id, capturedAt: nil, type: .other, pinned: false,
+                isProxy: false, app: nil, file: nil, excerpt: nil, unreadable: true
             ))
         }
         guard ifCurrent(), !Task.isCancelled else { throw CancellationError() }

@@ -20,7 +20,8 @@ const categoryName=type=>""")
 #stage>.strip{container-type:inline-size}""")
     edit("btn(icon('plus')+' New '+label.toLowerCase()+'…','new-custom',type,'btn primary')", "createButton(type)")
     edit("btn('New '+label.toLowerCase()+'…','new-custom',type,'btn')", "createButton(type,'btn')")
-    edit("primary('New transform…','new-custom','transforms')", "createButton('transforms')")
+    # Recipes has the button in its own list.
+    edit("primary('New transform…','new-custom','transforms')", "part==='recipes'?'':createButton('transforms')")
     edit("'<hr>'+send('sliders','New Filter…','new-custom','filters')+send('wand','New Transform…','new-custom','transforms')+",
          """(studioEnabled('filters')||studioEnabled('transforms')?'<hr>':'')+
  (studioEnabled('filters')?send('sliders','New Filter…','new-custom','filters'):'')+

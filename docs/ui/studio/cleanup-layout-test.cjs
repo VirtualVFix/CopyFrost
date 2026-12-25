@@ -32,5 +32,13 @@ module.exports=function cleanupLayout({get,f,assert}){
    assert.ok(get('.cleanup-filters .form-box .form-row [data-do=clean-toggle]'));
    assert.ok(get('.cleanup-filters .form-box [data-bind=clean-query]'))
   }
+  // Every record keeps its title in the same column, pictures and protected records included.
+  open('cleanup-all');
+  const tiles=[...f.document.querySelectorAll('.cleanup-preview .clean-record>.tile')];
+  assert.ok(tiles.some(t=>t.classList.contains('photo-tile')));
+  for(const tile of tiles){
+   const {width,height}=f.getComputedStyle(tile);
+   assert.deepEqual([width,height],['22px','22px'],tile.className)
+  }
  }
 };

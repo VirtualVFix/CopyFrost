@@ -17,6 +17,8 @@ public enum InsertOutcome: Equatable, Sendable {
     /// A live twin (unexpired or pinned) with the same fingerprint was bumped in place.
     case bumped
     case protectionChanged(UUID)
+    /// A bump that also replaced a payload that no longer opened. Only for a record that may be searched.
+    case repaired(UUID)
     /// A fresh row was inserted. `purgedExpiredTwin` is the id of the expired-unpinned
     /// same-fingerprint row deleted in the same transaction (forward to
     /// SearchIndexing.remove), or nil when there was no twin.
@@ -34,6 +36,8 @@ public protocol ClipStoring: Sendable {
     /// Returns the evicted ids so the caller can prune the search index.
     @discardableResult
     func enforceCapacity(maxItems: Int) async throws -> [UUID]
+    /// Never evicts `keeping`, the record a capture just inserted.
+    func enforceCapacity(maxItems: Int, keeping: UUID) async throws -> [UUID]
     /// Returns the purged ids so the caller can prune the search index.
     @discardableResult
     func purgeExpired(now: Date) async throws -> [UUID]
@@ -50,6 +54,10 @@ public extension ClipStoring {
     func insertOrBump(_ item: ClipItem, now: Date, ifCurrent: @escaping @Sendable () -> Bool) async throws -> InsertOutcome {
         guard !Task.isCancelled, ifCurrent() else { throw CancellationError() }
         return try await insertOrBump(item, now: now)
+    }
+
+    func enforceCapacity(maxItems: Int, keeping: UUID) async throws -> [UUID] {
+        try await enforceCapacity(maxItems: maxItems)
     }
 
     func attachOCRText(itemID: UUID, text: String, now: Date, ifCurrent: @escaping @Sendable () -> Bool) async throws -> Bool {
@@ -763,9 +771,14 @@ public actor CaptureCoordinator {
         if case .protectionChanged(let id) = commitOutcome {
             await indexer?.remove(ids: [id])
         }
+        // The broken record had no text to index.
+        if case .repaired(let id) = commitOutcome, hasPlainText, let indexer, let text,
+           let normalized = SearchIndex.normalizedEntryText(text) {
+            await addToIndex(indexer, id: id, text: normalized, epoch: epoch)
+        }
         guard isCurrent(epoch) else { return .committed }
         switch commitOutcome {
-        case .bumped, .protectionChanged:
+        case .bumped, .protectionChanged, .repaired:
             onCapture?(committedType)
             noteSkip(.duplicate, types, app: attributedAppName)
             return .committed
@@ -786,9 +799,9 @@ public actor CaptureCoordinator {
         // NOT skip the onCapture refresh, or a capture the user really made would look failed/lost.
 
         // Index AFTER the insert succeeds (a failed insert must not leave a ghost entry) and BEFORE
-        // the eviction forwarding (so a maxItems edge that evicts the brand-new row also removes its
-        // entry). The gate is the SAME predicate the preview/paste/detail reads use; a secret never
-        // reaches the index, and the raw `text` captured above is reused, so indexing adds no decrypt.
+        // the eviction forwarding, which never names this row. The gate is the SAME predicate the
+        // preview/paste/detail reads use; a secret never reaches the index, and the raw `text`
+        // captured above is reused, so indexing adds no decrypt.
         guard isCurrent(epoch) else { return .committed }
         if hasPlainText, let indexer, let text,
            !HistoryQuery.shouldMaskPreview(
@@ -805,12 +818,11 @@ public actor CaptureCoordinator {
         // maintenance throw leaves expired ciphertext for the next purge, never a false failure.
         do {
             let purged = try await store.purgeExpired(now: Date())
-            guard isCurrent(epoch) else {
-                await indexer?.remove(ids: purged)
-                return .committed
-            }
-            let evicted = try await store.enforceCapacity(maxItems: settings.maxItems)
-            await indexer?.remove(ids: purged + evicted)
+            // Before the capacity step, which can still refuse.
+            await indexer?.remove(ids: purged)
+            guard isCurrent(epoch) else { return .committed }
+            let evicted = try await store.enforceCapacity(maxItems: settings.maxItems, keeping: item.id)
+            await indexer?.remove(ids: evicted)
         } catch {
             Self.log.error("post-insert maintenance failed: \(String(describing: type(of: error)), privacy: .public)")
         }

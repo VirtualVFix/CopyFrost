@@ -275,7 +275,7 @@ final class HistoryCleanupModel: ObservableObject {
             preview = result
             totals = Totals(all: result.total, unpinned: result.unpinnedTotal)
             let narrowed = !result.scope.types.isEmpty || result.scope.proxies
-            hasOtherRecords = result.records.contains { $0.type == .other } || (narrowed && hasOtherRecords)
+            hasOtherRecords = result.records.contains { $0.type == .other && !$0.isDamaged } || (narrowed && hasOtherRecords)
             page = RecordPage(page, count: result.records.count).index
             updateSelection()
         } catch {
@@ -337,8 +337,10 @@ final class HistoryCleanupModel: ObservableObject {
             let everything = try await store.cleanupPreview(scope: HistoryCleanupScope(), ifCurrent: access)
             guard ticket == generation, !Task.isCancelled else { return }
             guard access() else { return revoke() }
-            guard expected == changes.current, !everything.records.isEmpty else { return refresh() }
-            present(everything, selecting: Set(everything.records.map(\.id)), revision: expected, unpinned: true)
+            // Whether a damaged record is pinned is unknown, so this review leaves it out.
+            let unpinned = Set(everything.records.filter { !$0.isDamaged }.map(\.id))
+            guard expected == changes.current, !unpinned.isEmpty else { return refresh() }
+            present(everything, selecting: unpinned, revision: expected, unpinned: true)
         } catch {
             guard ticket == generation, !Task.isCancelled else { return }
             if access() { message = "Could not load History. Try again." } else { revoke() }

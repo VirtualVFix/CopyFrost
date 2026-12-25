@@ -17,6 +17,21 @@ The [original HTML](accepted/copyfrost.html.txt), [stylesheet](accepted/brand-pr
 | `gallery.py` | Gallery entry, links, history and live coverage counts |
 | `repack.py` and `verify.py` | Reconstruct the display files from the original screenshots and check the coverage |
 
+## Refresh design vs native
+
+[scenes.csv](scenes.csv) lists every screen of the comparison page: its studio example, any clicks needed to reach the state, the `shots.sh` scene, and the reason when there is no native scene. [refresh.py](refresh.py) renders the design with the installed headless Chromium, takes the native pictures in the VM, and writes `compare.html` with its picture packs.
+
+```sh
+python3 -B docs/ui/frost/refresh.py design
+python3 -B docs/ui/frost/refresh.py shots
+python3 -B docs/ui/frost/refresh.py page
+python3 -B docs/ui/frost/refresh.py gallery
+```
+
+`all` runs the four steps. `--ids a,b` limits `design` and `shots`, and `--dry-run` prints the VM jobs. Images and caches go to `reports/gallery/`, which git ignores. `page` uses every result folder there, newer images first, so a failed scene can be rerun alone. The page names the app commit, the design commit and the date, and `native-frames/frost/now-index.json` records the run behind each picture. Run `gallery` after a full run only.
+
+`compare.html` no longer holds the index that `build-copyfrost.py` reads to put thumbnails into `activities.html`. Rebuild that file with `--capture-source`, which the studio accepts. The `--check` commands and `verify-comparison.py` below describe the archived comparison.
+
 ## Rebuild or verify
 
 Use the repository root for these commands. The first one checks both archived and current links and images. Supplying the local report also checks the tested source files, test method lists and original PNGs.

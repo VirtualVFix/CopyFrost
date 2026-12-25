@@ -350,6 +350,17 @@ fixture. Follow [the test procedure](docs/engineering/copynest-tests.md) and
 verify the named test passed without skips. The unsigned app cannot verify signed
 behavior.
 
+**Feature flags:** `.env` holds one `COPYFROST_` line per optional feature. `debug`
+puts it in Debug builds only, `1` also in Release, `0` in neither. make reads the file
+for every build and names the features inside the app. Xcode and plain `swift build` do
+not read it, so release with `make archive`. A new optional feature gets a flag in the
+same change in `Package.swift`, `project.yml`, `Makefile`, `.env.example`,
+`scripts/check-build-flags.py`, `docs/ui/studio/build-flags.json` and
+[build features](docs/engineering/build-features.md); `scripts/test_build_flags.py`
+checks that the lists agree. Never commit, print or send `.env`. Debug-only features
+also stay behind `#if DEBUG`. Before a release, compare the feature line that make
+prints with what the owner wants to ship. (Owner, 2026-12-25.)
+
 **Code style:**
 - Follow standard Swift API Design Guidelines and idiomatic SwiftUI/AppKit.
 - If `swiftformat`/`swiftlint` configs are added, run them before committing and
@@ -416,6 +427,10 @@ for GRDB.swift and KeyboardShortcuts. Review new dependencies separately.
   (screen inventory, interaction / smart-paste model, ASCII mockups, and a
   per-surface shipped/planned status). Read the relevant one before changing
   behaviour or UI, and update it when the code diverges.
+- **Fix design faults too.** When you see a missing gap, an overlap, a wrong icon or
+  another fault in the design itself, correct the studio, its spec record and
+  `updates.md` in the same change, then make the app match. `AGENTS.md` has the rule,
+  `docs/engineering/native-design-review.md` says how to measure.
 - **Security is the spec.** When in doubt on a clipboard/storage decision,
   choose the option that better protects the user's data, and call out the
   trade-off.

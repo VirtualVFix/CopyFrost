@@ -180,7 +180,7 @@ final class StripClickTests: XCTestCase {
     func testSettingsOfferThreeStripChoicesWithALiveHint() {
         var settings = AppSettings.default
         let controls = { ViewSettingsControls(settings: Binding(get: { settings }, set: { settings = $0 })) }
-        let key = settings.shortcuts[.paste].label
+        let key = "Return"
         XCTAssertEqual(StripClickChoice(settings), .paste)
         XCTAssertEqual(controls().stripClickHint, "Click or press \(key) to paste into the last app. Arrows only select.")
 

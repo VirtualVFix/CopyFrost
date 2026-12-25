@@ -19,7 +19,15 @@
 .strip .strip-entry.selected { box-shadow:inset 0 0 0 1px var(--link); border-color:var(--link) }
 .strip .strip-entry:has(>[data-do=strip-pick]:focus-visible) { outline:2px solid var(--link); outline-offset:-2px }
 .strip .strip-entry>[data-do=strip-pick]:focus-visible { outline:none }
-.strip .strip-entry:not(.has-image) .strip-text:first-child { margin-top:18px }
+/* A protected card has no type icon. Its dots stay on the text line of the other cards. */
+.strip .strip-entry:not(.has-image) .strip-text:first-child { margin-top:29px }
+/* The base frames the play and file marks on a picture; the picture itself has no frame. */
+.strip-entry .strip-poster svg.cr-art { padding:0; background:none }
+.strip-item-actions small .deadline { margin-left:0 }
+/* The app's syntax colors, in rows, cards and editors alike. */
+:root { --key:#1257ae; --str:#17603e; --num:#994105; --kw:#9b1d65; --lit:#6934ad }
+:root[data-tone=dark],.app-surface[data-tone=dark] { --key:#82c3ff; --str:#a4deb7; --num:#ffbc7b; --kw:#f79dcf; --lit:#d3afff }
+.syn-kw { color:var(--kw) } .syn-lit { color:var(--lit) } .syn-punct { color:var(--dim) }
 .record .row-main>.color-bar { margin-inline:-5px -4px }
 .window .peek { background:color-mix(in srgb,var(--panel),transparent 70%); border-left:3px solid var(--blue); min-width:0 }
 .app-surface[data-appearance=dark] .window .peek { background:var(--underlay) }
@@ -36,14 +44,18 @@
 #stage .mini-window>.strip>header { flex-wrap:wrap; gap:5px 9px }
 #stage .mini-window>.strip>header .grow { display:none }
 #stage .mini-window>.strip>header [data-do=full] { margin-left:auto }
-/* The play button shares the poster track, separate from metadata and card actions. */
-.strip .strip-entry.has-image[data-kind=video] {
+/* Play shares the artwork track on video and audio cards, separate from metadata and card actions. */
+.strip .strip-entry.has-image:is([data-kind=video],[data-kind=audio]) {
  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto minmax(0,1fr)
 }
-.strip .strip-entry[data-kind=video].has-image>[data-do=strip-pick] {
+.strip .strip-entry.has-image:is([data-kind=video],[data-kind=audio])>[data-do=strip-pick] {
  grid-area:1/1;align-self:start;padding:0;justify-content:start
 }
-.strip .strip-entry[data-kind=video]>.strip-play {
+.strip .strip-entry:is([data-kind=video],[data-kind=audio])>.strip-play {
  grid-area:1/1;place-self:center;position:relative;inset:auto;transform:none;z-index:1
 }
-.strip .strip-entry[data-kind=video]>.strip-item-actions{grid-area:2/1}
+.strip .strip-entry:is([data-kind=video],[data-kind=audio])>.strip-item-actions { grid-area:2/1;align-self:end }
+/* The note marks the card as audio from the corner, where pictures with text carry their T. */
+.strip .strip-entry[data-kind=audio] .album-art svg {
+ inset:auto auto 4px 4px;transform:none;background:#111626c9;border-radius:4px
+}

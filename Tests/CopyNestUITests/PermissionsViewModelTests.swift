@@ -119,6 +119,7 @@ final class PermissionsViewModelTests: XCTestCase {
         let vm = makeVM()
         vm.onAppear()
         XCTAssertEqual(row(vm, .encryption)?.title, "History encryption")
+        XCTAssertEqual(row(vm, .encryption)?.systemImage, "lock")
         XCTAssertEqual(row(vm, .encryption)?.detail,
                        "Contents are encrypted on this Mac. Some metadata remains readable.")
     }
@@ -426,6 +427,12 @@ final class PermissionsViewModelTests: XCTestCase {
         let vm = makeVM(settings: { settings })
         vm.onAppear()
         XCTAssertEqual(row(vm, .ignoredApps)?.control, .ignoreCount(3))
+    }
+
+    func testIgnoredAppsAreCountedByNameNotByIdentifier() {
+        let vm = makeVM(settings: { .default })
+        vm.onAppear()
+        XCTAssertEqual(row(vm, .ignoredApps)?.control, .ignoreCount(7))
     }
 
     // MARK: - 19. No row carries clipboard content; no new persisted setting (security guard)

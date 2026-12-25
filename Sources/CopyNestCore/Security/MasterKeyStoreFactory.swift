@@ -23,13 +23,13 @@ public enum MasterKeyStoreFactory {
     static var wrappedCoordinates: ItemCoordinates { productionWrappedCoordinates }
     static var rawCoordinates: ItemCoordinates { productionRawCoordinates }
 
-    public static func make(requiresExistingKey: Bool = false) -> MasterKeyStoring {
+    public static func make(requiresExistingKey: Bool) -> MasterKeyStoring {
         make(client: SystemKeychainItemClient(), probe: SecureEnclaveProbe.isAvailable,
              wrap: SecureEnclaveKeyWrap(), requiresExistingKey: requiresExistingKey)
     }
 
     static func make(client: KeychainItemClient, probe: () -> Bool, wrap: KeyWrapping,
-                     requiresExistingKey: Bool = false) -> MasterKeyStoring {
+                     requiresExistingKey: Bool) -> MasterKeyStoring {
         // An indeterminate read must resolve via the store before considering a new key.
         if combinedPresence(client, productionWrappedCoordinates) == .absent,
            combinedPresence(client, productionRawCoordinates) == .absent,

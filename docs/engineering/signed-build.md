@@ -10,6 +10,7 @@ The Release editor offers **Steps**. The **Code** editor and its tests are avail
 | `make app` or `make app-release` with no team | A compilation check with signing disabled. | Unavailable. |
 | `make app-signed` | The Xcode Release app, checked against the selected Apple team. | Requires valid signing, the expected entitlements and a successful service connection. |
 | `make run-app-signed` | The same build, followed by opening the checked bundle. | Verify with a sample below. |
+| `make archive` | The signed Release archive for App Store Connect, with the same checks. | Same as `make app-signed`. |
 | CopyNestUITestHost | Synthetic interface fixtures with a separate bundle identifier. | The missing-service example is intentional. |
 
 Built-in transforms such as Trim whitespace and URL decode run locally in the app. A service failure keeps a custom draft open, clears the current test result and prevents saving untested changes. The interpreter is never loaded into the main app as a fallback.
@@ -39,9 +40,20 @@ The target regenerates the Xcode project, builds and checks this product.
 
 In VS Code, choose **Tasks → Run Task → make: run-app-signed** after setting the local team. For the manual Xcode route, run `make project`, open `CopyNest.xcodeproj`, and choose the same Team under **Signing & Capabilities** on **CopyNest** and **CopyNestTransformService**. Select the **CopyNest** scheme and **My Mac**, then use **Product → Run**. Regenerating the project replaces manual project edits. The make targets pass the team as a build setting.
 
+## Archive for the App Store
+
+Archive with `make archive`, not with **Product → Archive**. Xcode does not read `.env`, so its archive would contain the default features and not the ones you chose.
+
+1. Set `DEVELOPMENT_TEAM` and the feature flags in `.env`. See [build features](build-features.md).
+2. Run `make archive`. It writes `.build/CopyNestArchive/CopyFrost.xcarchive`.
+3. Read the last line. It names the optional features inside the archive.
+4. Open the archive in Xcode's Organizer and choose **Distribute App**.
+
 ## Verify the result
 
-Use **Settings → Transforms → Pinned → New transform**. Use **Steps**, give the draft a unique name and put `trim()` in the source field. Enter a sample with spaces on both sides of `hello`. Choose **Run test**. The result should be `hello`. Cancel to discard the example. Opening Settings by itself does not need to start the service.
+The check needs a custom transform, because built-in transforms never start the service. A default Release build has no **New transform**. Add it to the check build with `make run-app-signed COPYFROST_NEW_TRANSFORM=1 DEVELOPMENT_TEAM=YOUR_TEAM_ID`, or edit a custom transform that the Mac already holds.
+
+Use **Settings → Transforms → Pinned → New transform**. Use **Steps**, give the draft a unique name and keep **Trim spaces** as the only step. Enter a sample with spaces on both sides of `hello`. Choose **Run test**. The result should be `hello`. Cancel to discard the example. Opening Settings by itself does not need to start the service.
 
 For the Code editor, use the same signed Xcode targets with the Debug configuration. Code is labeled **Debug**. The filter editor’s code example evaluates a sample separately and cannot install a live filter program.
 

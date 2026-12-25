@@ -29,7 +29,8 @@ final class MasterKeyMigrationFailureTests: XCTestCase {
 
     private func seStore(wrap: KeyWrapping = FakeKeyWrap()) -> SecureEnclaveMasterKeyStore {
         SecureEnclaveMasterKeyStore(client: client, wrap: wrap,
-                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords)
+                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords,
+                                    requiresExistingKey: false)
     }
 
     /// The same production helper `KeychainItemEngine` uses, reached here via `@testable import`.

@@ -5,6 +5,7 @@
 
 import Foundation
 import CryptoKit
+import os
 
 /// The taxonomy a decrypt read is classified into (fix-21 section A), driven by the thrown
 /// CryptoKit error plus the row's stored `key_id` vs the active `crypto.keyID`. Pure and UI-free,
@@ -46,6 +47,16 @@ public struct DecryptFailureEvent: Equatable, Sendable, Error {
         self.uti = uti
         self.rowKeyID = rowKeyID
     }
+}
+
+/// Image records whose stored bytes failed to open in this session. A list never decrypts an image just
+/// to find out, so History and Clean Up learn it from the first thumbnail or preview that tried.
+final class UnreadableImages: Sendable {
+    private let known = OSAllocatedUnfairLock<Set<UUID>>(initialState: [])
+
+    var ids: Set<UUID> { known.withLock { $0 } }
+    func insert(_ id: UUID) { known.withLock { _ = $0.insert(id) } }
+    func remove(_ id: UUID) { known.withLock { _ = $0.remove(id) } }
 }
 
 /// Per-session, in-memory debounce (fix-21 B1): reports a given `(itemID, failureClass)` pair, or a

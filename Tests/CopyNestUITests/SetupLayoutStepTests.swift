@@ -28,6 +28,18 @@ final class SetupLayoutStepTests: XCTestCase {
                              SampleStrip.Fit(rows: 2, in: CGSize(width: 440, height: SetupIllustration.stripHeight(rows: 2))).scale)
     }
 
+    @MainActor func testTheHistorySampleShowsFewLargeCards() {
+        let area = SampleHistory.stripCanvas
+        for (rows, columns) in [(1, 4), (2, 5), (3, 5), (4, 4)] {
+            let fit = SampleStripWindow.fitting(rows: rows, in: area)
+            let size = SampleStripWindow.size(columns: columns, rows: rows)
+            XCTAssertEqual(fit.columns, columns)
+            XCTAssertEqual(fit.rows, rows)
+            XCTAssertLessThanOrEqual(columns * rows, SampleStrip.examples.count, "Every card needs its own sample")
+            XCTAssertEqual(max(size.width * fit.scale / area.width, size.height * fit.scale / area.height), 1, accuracy: 0.001)
+        }
+    }
+
     func testStripClickChoicesExcludeEachOtherAndMoveTogether() {
         let start = GuideFixture.snapshot
         XCTAssertTrue(start.settings.stripPasteOnClick)

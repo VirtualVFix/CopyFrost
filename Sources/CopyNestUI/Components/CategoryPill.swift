@@ -41,7 +41,7 @@ struct CategoryPill: View {
             .fixedSize()
             .padding(.horizontal, 8)
             .frame(minHeight: 25)
-            .foregroundStyle(isSelected ? palette.link : Color.primary)
+            .foregroundStyle(isSelected ? palette.link : palette.text)
             .background(fill, in: Capsule())
             .overlay { Capsule().strokeBorder(outline) }
             .contentShape(Capsule())
@@ -63,6 +63,10 @@ struct FilterViewport: Equatable {
     var before: Bool { offset > 0.5 }
     var after: Bool { offset + width < contentWidth - 0.5 }
 
+    /// The earlier arrow takes room only once the list is scrolled. After paging back to the start it keeps
+    /// the room while the pointer is on it, so the next click there does not reach a filter.
+    func showsEarlierArrow(pointerOnIt: Bool) -> Bool { before || pointerOnIt }
+
     func page(forward: Bool) -> CGFloat {
         let step = width * 0.75
         return min(max(0, contentWidth - width), max(0, offset + (forward ? step : -step)))
@@ -74,6 +78,8 @@ enum HistoryFilterFocus: Hashable {
 }
 
 struct FilterFlowLayout: Layout {
+    var spacing: CGFloat = 4
+
     static func frames(sizes: [CGSize], width: CGFloat, spacing: CGFloat = 4) -> [CGRect] {
         var x: CGFloat = 0
         var y: CGFloat = 0
@@ -92,18 +98,31 @@ struct FilterFlowLayout: Layout {
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
         let frames = Self.frames(sizes: subviews.map { $0.sizeThatFits(.unspecified) },
-                                 width: proposal.width ?? .infinity)
+                                 width: proposal.width ?? .infinity, spacing: spacing)
         let ideal = frames.map(\.maxX).max() ?? 0
         let width = proposal.width.flatMap { $0.isFinite ? $0 : nil } ?? ideal
         return CGSize(width: width, height: frames.map(\.maxY).max() ?? 0)
     }
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        let frames = Self.frames(sizes: subviews.map { $0.sizeThatFits(.unspecified) }, width: bounds.width)
+        let frames = Self.frames(sizes: subviews.map { $0.sizeThatFits(.unspecified) }, width: bounds.width,
+                                 spacing: spacing)
         for (view, frame) in zip(subviews, frames) {
             view.place(at: CGPoint(x: bounds.minX + frame.minX, y: bounds.minY + frame.minY),
                        anchor: .topLeading, proposal: ProposedViewSize(frame.size))
         }
+    }
+}
+
+/// Gives the scroll view of the wrapped filters their own height, or 140 points once they pass 146.
+struct WrappedFilterHeight: Layout {
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let natural = subviews[0].sizeThatFits(ProposedViewSize(width: proposal.width, height: nil))
+        return CGSize(width: natural.width, height: natural.height > 146 ? 140 : natural.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 
@@ -131,6 +150,7 @@ struct HistoryFilters: View {
     @State private var availableWidth: CGFloat = 0
     /// Set while an arrow hands its focus on, so the list stays at the end the user paged to.
     @State private var keepsPosition = false
+    @State private var pointerOnEarlier = false
 
     static func visible(active: CategoryFilter, masked: Bool, count: (CategoryFilter) -> Int) -> [CategoryFilter] {
         guard !masked else { return [] }
@@ -179,8 +199,12 @@ struct HistoryFilters: View {
     }
 
     private var scrolling: some View {
-        HStack(spacing: 4) {
-            if overflow { scrollButton(forward: false, available: viewport.before) }
+        HStack(spacing: 7) {
+            if overflow && viewport.showsEarlierArrow(pointerOnIt: pointerOnEarlier) {
+                scrollButton(forward: false, available: viewport.before)
+                    .background { Color.clear.contentShape(Rectangle()) }
+                    .onHover { pointerOnEarlier = $0 }
+            }
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: 4) { pills }
                     .scrollTargetLayout()
@@ -196,7 +220,7 @@ struct HistoryFilters: View {
         }
         .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { measure(viewport, in: $0) }
         .onChange(of: overflow, initial: true) { _, needed in
-            if needed { show(viewModel.activeFilter) }
+            if needed { show(viewModel.activeFilter) } else { pointerOnEarlier = false }
         }
     }
 
@@ -207,12 +231,13 @@ struct HistoryFilters: View {
                     .padding(.vertical, 3)
             }
             if viewModel.settings.wrapFilters {
-                ViewThatFits(in: .vertical) {
-                    FilterFlowLayout { pills }.fixedSize(horizontal: false, vertical: true)
-                    ScrollView { FilterFlowLayout { pills } }.frame(maxHeight: 140)
+                // One copy of the pills. A second one bound to the same focus values can loop the focus.
+                WrappedFilterHeight {
+                    // The inset keeps the focus ring of an edge pill inside the scroll view.
+                    ScrollView { FilterFlowLayout { pills }.padding(2) }
+                        .scrollBounceBehavior(.basedOnSize)
+                        .padding(-2)
                 }
-                .frame(maxHeight: 146)
-                .fixedSize(horizontal: false, vertical: true)
                 .padding(.vertical, 3)
             } else {
                 scrolling
@@ -224,6 +249,7 @@ struct HistoryFilters: View {
         }
         .onChange(of: viewModel.settings.wrapFilters) { _, wrapped in
             if wrapped { viewport = FilterViewport() }
+            pointerOnEarlier = false
             if focus.wrappedValue == .earlier || focus.wrappedValue == .later {
                 focus.wrappedValue = .category(viewModel.activeFilter)
             }
@@ -258,7 +284,7 @@ struct HistoryFilters: View {
         position.scrollTo(id: filter, anchor: .center)
     }
 
-    /// The arrow keeps its place at either end, so the pills never move under the pointer.
+    /// A shown arrow with nowhere to go stays as empty room, so the pills don't move under the pointer.
     private func scrollButton(forward: Bool, available: Bool) -> some View {
         let label = forward ? "Show later categories" : "Show earlier categories"
         return Button {

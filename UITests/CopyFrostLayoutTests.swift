@@ -428,6 +428,42 @@ final class CopyFrostLayoutTests: XCTestCase {
         }
     }
 
+    func testStripScrollsASelectedCardClearOfTheArrowsAndTheFade() throws {
+        let app = try launch("media-strip", ["--fixture-gallery", "--fixture-strip-count", "30"])
+        continueAfterFailure = true
+        let window = control(app, "history.window")
+        XCTAssertTrue(control(app, "strip.row.1").isSelected)
+        let selected = app.buttons.matching(
+            NSPredicate(format: "identifier BEGINSWITH 'strip.row.' AND selected == true")).firstMatch
+        // The element covers a card's content, 9 points inside its border.
+        func card() -> CGRect { selected.frame.insetBy(dx: -9, dy: -9) }
+        func press(_ key: XCUIKeyboardKey, times: Int) {
+            for _ in 0..<times { app.typeKey(key, modifierFlags: []) }
+        }
+        func expectClear(_ message: String, _ clear: (CGRect, CGRect) -> Bool) {
+            waitUntil(message) { clear(card(), window.frame) }
+            for arrow in [app.buttons["strip.previous"], app.buttons["strip.next"]] where arrow.exists {
+                XCTAssertFalse(card().intersects(arrow.frame), message + ": " + arrow.identifier)
+            }
+        }
+        // The fade ends 48 points inside the window at each side.
+        press(.rightArrow, times: 14)
+        expectClear("Scrolling right keeps the card clear") { $0.midX > $1.midX && $0.maxX <= $1.maxX - 47.5 }
+        press(.leftArrow, times: 9)
+        expectClear("Scrolling left keeps the card clear") { $0.midX < $1.midX && $0.minX >= $1.minX + 47.5 }
+        // A new row limit moves the selection into view without a change of selection.
+        press(.rightArrow, times: 15)
+        selectOption(app, "strip.rows.2")
+        // The rows fade from 43 to 74 points under the top of the window and over the last 31 points of the bank.
+        expectClear("The new rows keep the card clear") {
+            abs($1.height - 322) <= 1 && $0.minY >= $1.minY + 73.5 && $0.maxY <= $1.maxY - 39.5
+        }
+        press(.upArrow, times: 1)
+        expectClear("Scrolling up keeps the card clear") {
+            $0.minY >= $1.minY + 73.5 && $0.maxY <= $1.maxY - 39.5
+        }
+    }
+
     func testStripIconAndPasteOptionsWorkAcrossRowLimits() throws {
         let app = try launch("paste-slots")
         openStrip(app)
@@ -720,6 +756,24 @@ final class CopyFrostLayoutTests: XCTestCase {
         XCTAssertTrue(photo.isSelected)
     }
 
+    func testPlaySitsInTheCenterOfVideoAndAudioPictures() throws {
+        // This strip has both kinds of card in view.
+        let app = try launch("media-strip", ["--fixture-gallery", "--fixture-match", "stripProxies"])
+        let cards = app.buttons.matching(NSPredicate(format: "identifier MATCHES 'strip[.]row[.]([0-9]|unnumbered)'"))
+        for title in ["Play video preview", "Open music player"] {
+            let play = app.buttons[title].firstMatch
+            XCTAssertTrue(play.waitForExistence(timeout: 8), title)
+            let button = play.frame
+            let card = cards.allElementsBoundByIndex.map(\.frame).first {
+                $0.contains(CGPoint(x: button.midX, y: button.minY))
+            }
+            guard let card else { XCTFail("\(title) belongs to no card"); continue }
+            // The picture fills the top 69 points of a card. The metadata row stays below it.
+            XCTAssertEqual(button.midX, card.midX, accuracy: 1, title)
+            XCTAssertEqual(button.midY, card.minY + 34.5, accuracy: 1, title)
+        }
+    }
+
     func testStripSpacePeekShowsActionsBelowCardsAndCollapses() throws {
         let app = try launch("media-strip", ["--fixture-gallery"])
         let window = control(app, "history.window")
@@ -751,9 +805,9 @@ final class CopyFrostLayoutTests: XCTestCase {
         XCTAssertEqual(actions[0].frame.minX - peek.frame.minX, 19, accuracy: 2)
         XCTAssertEqual(actions[3].label, "More")
         actions[2].click()
-        XCTAssertTrue(app.menuItems["All transforms"].waitForExistence(timeout: 4))
+        XCTAssertTrue(app.menuItems["All transforms…"].waitForExistence(timeout: 4))
         app.typeKey(.escape, modifierFlags: [])
-        XCTAssertTrue(app.menuItems["All transforms"].waitForNonExistence(timeout: 4))
+        XCTAssertTrue(app.menuItems["All transforms…"].waitForNonExistence(timeout: 4))
         XCTAssertTrue(peek.exists && first.isSelected)
         app.typeKey(" ", modifierFlags: [])
         XCTAssertTrue(peek.waitForNonExistence(timeout: 4))

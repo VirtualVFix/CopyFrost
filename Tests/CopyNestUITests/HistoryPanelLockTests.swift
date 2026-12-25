@@ -1561,11 +1561,11 @@ final class HistoryPanelLockTests: XCTestCase {
         let row = makeRow(primaryType: .credential, preview: "")
         let fragments = MaskFragments(head: "1234", tail: "6789")
         let rowSpec = maskedDisplay(for: row, isMasked: true, fragments: fragments)
-        XCTAssertEqual(rowSpec, .masked(count: 16), "recording ignores fragments entirely")
+        XCTAssertEqual(rowSpec, .masked(count: 12), "recording ignores fragments entirely")
 
         let d = detail(body: .masked)
         let detailSpec = detailDisplay(for: d, isMasked: true, fragments: fragments)
-        XCTAssertEqual(detailSpec, .masked(count: 16), "recording ignores fragments on the detail shim too")
+        XCTAssertEqual(detailSpec, .masked(count: 12), "recording ignores fragments on the detail shim too")
     }
 
     // MARK: - fix-25: the detail pane's masked body renders a count-free constant, never "N characters"

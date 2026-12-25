@@ -4,6 +4,7 @@
 
 import AppKit
 import CopyNestCore
+import SwiftUI
 import UniformTypeIdentifiers
 
 extension HistoryExportFormat {
@@ -26,14 +27,74 @@ extension HistoryExportFormat {
     }
 }
 
+/// The box under the format, with what the chosen copy means.
+struct ExportNote: Equatable {
+    let title: String
+    var detail: String
+    var symbol = "info.circle"
+    var caution = false
+
+    private init(_ title: String, _ detail: String, symbol: String = "info.circle", caution: Bool = false) {
+        self.title = title
+        self.detail = detail
+        self.symbol = symbol
+        self.caution = caution
+    }
+
+    init(isVideoFrame: Bool, isProtected: Bool, isPersonal: Bool, isFile: Bool, hasCaption: Bool) {
+        let readable = "Anyone with access to the saved file can read it. Expiration in CopyFrost will leave the file in place."
+        if isVideoFrame {
+            self.init("Video frame", "Save the selected frame as a separate PNG. The original video stays in place.")
+        } else if isProtected {
+            self.init("Protected item", readable, symbol: "shield", caution: true)
+        } else if isPersonal {
+            self.init("Contains personal details", readable, symbol: "shield", caution: true)
+        } else if isFile {
+            self.init("Save a copy of the file",
+                      "Copy the verified original. The original file and its History entry stay in place.",
+                      symbol: "folder")
+        } else if hasCaption {
+            self.init("Two representations",
+                      "Choose the image or its caption. Each saved file contains only the format you select.",
+                      symbol: "square.stack")
+        } else {
+            self.init("Independent copy", "The History item, its position and its expiration stay unchanged.")
+        }
+    }
+}
+
+private struct ExportNoteView: View {
+    static let width: CGFloat = 454
+    let note: ExportNote
+
+    var body: some View {
+        let tone: NoticeTone = note.caution ? .caution : .info
+        HStack(alignment: .top, spacing: 9) {
+            NoticeIcon(tone: tone, symbol: note.symbol).font(.system(size: 14)).frame(width: 16)
+            VStack(alignment: .leading, spacing: 3) {
+                Text(note.title).font(.system(size: 12, weight: .semibold))
+                Text(note.detail).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(11)
+        .frame(width: Self.width)
+        .modifier(NoticeCallout(tone: tone))
+        .accessibilityElement(children: .combine)
+        .accessibilityIdentifier("export.note")
+    }
+}
+
 @MainActor
 final class HistoryExportOptions: NSObject {
     private weak var panel: NSSavePanel?
     private let formats: [HistoryExportFormat]
     private let defaultFolder: URL?
+    private let onOpenSettings: () -> Void
     private let picker = NSPopUpButton(frame: .zero, pullsDown: false)
-    private let note = NSTextField(wrappingLabelWithString: "")
-    private let guidance: String
+    private let baseNote: ExportNote
+    private let noteBox: NSHostingView<ExportNoteView>
     private let isVideoFrame: Bool
     private(set) var format: HistoryExportFormat
 
@@ -48,23 +109,18 @@ final class HistoryExportOptions: NSObject {
         return panel
     }
 
-    init(panel: NSSavePanel, source: HistoryExportSource, selected: HistoryExportFormat, defaultFolder: URL?) {
+    init(panel: NSSavePanel, source: HistoryExportSource, selected: HistoryExportFormat, defaultFolder: URL?,
+         onOpenSettings: @escaping () -> Void) {
         self.panel = panel
         self.defaultFolder = defaultFolder
+        self.onOpenSettings = onOpenSettings
         formats = source.formats
         isVideoFrame = source.isVideoFrame
         format = selected
-        if source.isVideoFrame {
-            guidance = "Save the selected frame as a separate PNG. The original video stays in place."
-        } else if source.isProtected || source.isPersonal {
-            guidance = "Anyone with access to the file can read it. Expiration in CopyFrost will leave the file in place."
-        } else if source.isFile {
-            guidance = "Copy the verified original. The original file and its History entry stay in place."
-        } else if source.formats.contains(where: { $0.kind == .caption }) {
-            guidance = "Choose the image or its caption. Only the selected format will be saved."
-        } else {
-            guidance = "Saving a copy leaves the History item and its expiration unchanged."
-        }
+        baseNote = ExportNote(isVideoFrame: source.isVideoFrame, isProtected: source.isProtected,
+                              isPersonal: source.isPersonal, isFile: source.isFile,
+                              hasCaption: source.formats.contains { $0.kind == .caption })
+        noteBox = NSHostingView(rootView: ExportNoteView(note: baseNote))
         super.init()
         picker.autoenablesItems = false
         for choice in formats {
@@ -75,25 +131,42 @@ final class HistoryExportOptions: NSObject {
         picker.setAccessibilityLabel("File format")
         picker.target = self
         picker.action = #selector(changeFormat)
-        let row = NSStackView(views: [NSTextField(labelWithString: "Format"), picker])
-        row.spacing = 8
+        let label = NSTextField(labelWithString: "Format")
+        label.alignment = .right
+        label.widthAnchor.constraint(equalToConstant: 74).isActive = true
+        picker.setContentHuggingPriority(.defaultLow, for: .horizontal)
+        let row = NSStackView(views: [label, picker])
+        row.spacing = 12
         if defaultFolder != nil {
             row.addArrangedSubview(NSButton(title: "Use default folder", target: self, action: #selector(useDefault)))
         }
-        note.maximumNumberOfLines = 0
-        note.font = .systemFont(ofSize: NSFont.smallSystemFontSize)
-        note.textColor = .secondaryLabelColor
-        note.preferredMaxLayoutWidth = 380
-        let accessory = NSStackView(views: [row, note])
+        let accessory = NSStackView(views: [row, noteBox, settingsLink()])
         accessory.orientation = .vertical
         accessory.alignment = .leading
-        accessory.spacing = 8
-        accessory.edgeInsets = NSEdgeInsets(top: 8, left: 12, bottom: 8, right: 12)
-        note.widthAnchor.constraint(equalToConstant: 380).isActive = true
+        accessory.spacing = 17
+        accessory.setCustomSpacing(10, after: noteBox)
+        accessory.edgeInsets = NSEdgeInsets(top: 12, left: 20, bottom: 18, right: 20)
+        row.widthAnchor.constraint(equalToConstant: ExportNoteView.width).isActive = true
         apply()
         accessory.setFrameSize(accessory.fittingSize)
         panel.accessoryView = accessory
     }
+
+    private func settingsLink() -> NSButton {
+        let link = NSButton(title: "Save options…", target: self, action: #selector(openSettings))
+        link.isBordered = false
+        link.attributedTitle = NSAttributedString(string: link.title, attributes: [
+            .font: NSFont.systemFont(ofSize: 12, weight: .medium),
+            .foregroundColor: NSColor(name: nil) { appearance in
+                let dark = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua
+                return NSColor(PaperNestPalette(.system, system: dark ? .dark : .light).link)
+            }
+        ])
+        link.setAccessibilityIdentifier("export.options")
+        return link
+    }
+
+    @objc private func openSettings() { onOpenSettings() }
 
     @objc private func useDefault() {
         panel?.directoryURL = defaultFolder
@@ -121,6 +194,9 @@ final class HistoryExportOptions: NSObject {
         case .data: warning = " Opening this file may require the app that created it."
         default: warning = ""
         }
-        note.stringValue = guidance + warning
+        var note = baseNote
+        note.detail += warning
+        noteBox.rootView = ExportNoteView(note: note)
+        noteBox.setFrameSize(noteBox.fittingSize)
     }
 }

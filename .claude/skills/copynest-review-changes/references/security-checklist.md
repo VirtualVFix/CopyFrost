@@ -116,11 +116,11 @@ into an *unencrypted metadata column* is a regression - flag it.
 **No content in telemetry/logs.** No analytics event, crash report field, or log
 line may carry clipboard content, the preview, or a derived plaintext. Redact.
 
-**Off-device bytes are E2EE only.** The only data permitted to leave is
+**Off-device bytes are E2EE only.** There is no sync service today, so no history
+leaves the device (`docs/design.md` §6). The only data a future sync may send is
 zero-knowledge end-to-end-encrypted ciphertext that neither Apple nor the
-project can decrypt, and only after explicit user opt-in (the planned CloudKit
-sync; `docs/design.md` §6-§8). The encryption key never leaves the device
-unwrapped.
+project can decrypt, and only after explicit user opt-in. The encryption key
+never leaves the device unwrapped.
 
 Violation: any network call carrying readable content; sync that uploads before
 sealing; a key uploaded for "backup".

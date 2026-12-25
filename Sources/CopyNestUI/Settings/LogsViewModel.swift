@@ -3,7 +3,7 @@
 // Licensed under the GNU GPL v3 or later; see the LICENSE file.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-#if canImport(SwiftUI)
+#if COPYFROST_LOGS && canImport(SwiftUI)
 import Foundation
 import Combine
 import CopyNestCore
@@ -117,7 +117,7 @@ public final class LogsViewModel: ObservableObject {
     /// The filtered + grouped feed the view renders, newest-first.
     public var timeline: [LogTimelineItem] {
         Self.buildTimeline(
-            from: Self.filter(entries, level: levelFilter, source: sourceFilter, search: searchText),
+            from: ActivityExport.filter(entries, level: levelFilter, source: sourceFilter, search: searchText),
             live: live()
         )
     }
@@ -134,30 +134,8 @@ public final class LogsViewModel: ObservableObject {
         scheduleReload(clearing: true)
     }
 
-    /// Only fixed metadata fields leave this view. Historical log messages may contain source
-    /// or folder names, so they are excluded even when the user filters for one of them.
-    static func activityExport(from entries: [LogEntry], level: LogLevel?,
-                               source: LogSource?, search: String) throws -> Data {
-        let visible = filter(entries, level: level, source: source, search: search)
-        let categories: Set<String> = ["capture", "paste", "security", "settings", "lifecycle",
-                                       "maintenance", "folder-access", "notice", "history", "permissions"]
-        let timestamp = ISO8601DateFormatter()
-        let rows: [[String: String]] = visible.map { entry in
-            var fields = [
-                "time": timestamp.string(from: entry.timestamp),
-                "level": entry.level.rawValue,
-                "source": entry.source.rawValue,
-                "category": categories.contains(entry.category) ? entry.category : "other"
-            ]
-            if let kind = entry.kind { fields["notice"] = kind.rawValue }
-            if let action = entry.action { fields["action"] = action.logToken }
-            return fields
-        }
-        return try JSONSerialization.data(withJSONObject: rows, options: [.prettyPrinted, .sortedKeys])
-    }
-
     public func exportData() async -> Data {
-        (try? Self.activityExport(from: entries, level: levelFilter, source: sourceFilter, search: searchText)) ?? Data()
+        (try? ActivityExport.data(from: entries, level: levelFilter, source: sourceFilter, search: searchText)) ?? Data()
     }
 
     /// Dispatch a still-live notice's action from the Logs, then reload so the thread reflects the
@@ -184,20 +162,6 @@ public final class LogsViewModel: ObservableObject {
     }
 
     // MARK: - Pure helpers (unit-tested without a store or a view)
-
-    /// Client-side over one load: the dataset is bounded (<= policy.maxEntries metadata rows), so
-    /// three composable filters with zero async latency per keystroke beat a re-query storm and keep
-    /// grouping stable. The level test only narrows UP; nothing below the build floor was ever
-    /// written, so it can't surface a sub-floor row.
-    static func filter(_ entries: [LogEntry], level: LogLevel?, source: LogSource?, search: String) -> [LogEntry] {
-        entries.filter { e in
-            (level == nil || e.level >= level!) &&
-            (source == nil || e.source == source) &&
-            (search.isEmpty
-                || e.message.localizedCaseInsensitiveContains(search)
-                || e.category.localizedCaseInsensitiveContains(search))
-        }
-    }
 
     /// Build the newest-first Timeline: app rows pass through one-for-one; `.notice` rows for one
     /// notice identity collapse into a single thread positioned at the notice's newest row. Threads

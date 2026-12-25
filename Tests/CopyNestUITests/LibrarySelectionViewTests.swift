@@ -55,6 +55,22 @@ final class LibrarySelectionViewTests: XCTestCase {
         XCTAssertTrue(view.matches("Code & d?ta", category: "Text").isEmpty)
     }
 
+    func testBuiltInFiltersAreDescribedByWhatTheyMatch() throws {
+        let rules = Dictionary(uniqueKeysWithValues: ActivityFilterCatalog.builtIns.map { ($0.id, $0) })
+        for filter in PaperNestCatalog.filters {
+            let rule = try XCTUnwrap(rules[filter.id], filter.id)
+            XCTAssertEqual(filter.description, rule.description, filter.id)
+            XCTAssertFalse(filter.description.isEmpty, filter.id)
+            XCTAssertEqual(filter.name, rule.name, filter.id)
+        }
+    }
+
+    func testEveryActivitySymbolExists() {
+        for activity in PaperNestCatalog.make(available: []).activities {
+            XCTAssertNotNil(NSImage(systemSymbolName: activity.choice.symbol, accessibilityDescription: nil), activity.id)
+        }
+    }
+
     func testActivitySelectorUsesTwoColumnsThrough820Points() throws {
         for width: CGFloat in [800, 820, 821, 908] {
             let layout = LibrarySelectionView.Layout(width: width)
@@ -97,6 +113,25 @@ final class LibrarySelectionViewTests: XCTestCase {
         XCTAssertEqual(view.card("code", previewID: nil).value, "Applied to transforms only")
         XCTAssertEqual(view.card("basic", previewID: "code").value, "Applied to filters only")
         XCTAssertEqual(view.card("code", previewID: "code").value, "Previewing, applied to transforms only")
+    }
+
+    func testActivityCardKeepsItsActionsAtTheBottom() throws {
+        let size = CGSize(width: 908, height: 700)
+        let bottoms = try ["basic", "audio", "code"].map { id -> Int in
+            var settings = AppSettings.default
+            settings.activitySelections.filters = id
+            let view = LaidOutView(library(.activities, settings: settings), size: size)
+            defer { view.close() }
+            let bitmap = try view.bitmap()
+            // The lowest blue of the right column is the card's main button.
+            return try XCTUnwrap(stride(from: Int(size.height) - 1, to: 0, by: -1).first { y in
+                try stride(from: Int(size.width * 0.6), to: Int(size.width), by: 4).contains { x in
+                    let color = try bitmap.rgb(CGFloat(x), CGFloat(y), width: size.width)
+                    return color[0] < 60 && color[2] > 200
+                }
+            })
+        }
+        XCTAssertEqual(Set(bottoms).count, 1, "\(bottoms)")
     }
 
     private func library(_ mode: ActivitySelectionPane.Mode, settings: AppSettings = .default) -> LibrarySelectionView {

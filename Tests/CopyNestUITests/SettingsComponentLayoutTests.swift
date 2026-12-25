@@ -43,13 +43,21 @@ final class SettingsComponentLayoutTests: XCTestCase {
         XCTAssertGreaterThan(height(group(320), width: 468), normal + 16)
     }
 
-    func testStandaloneRowKeepsHistoryPickerHeightAndAllowsLongNotesToWrap() {
-        let picker = Picker("Density", selection: Binding.constant(0)) {
-            Text("Comfortable").tag(0)
+    func testRowButtonsComeInTheTwoDesignSizes() {
+        let text = NSHostingView(rootView: Text("Show again").font(.system(size: 12, weight: .medium))).fittingSize.width
+        for (metrics, tall, inset): (ReviewButtonStyle.Metrics, CGFloat, CGFloat) in [
+            (.settingsRow, 28, 12), (.settingsSmall, 24, 10)
+        ] {
+            let size = NSHostingView(rootView: Button("Show again") {}.buttonStyle(ReviewButtonStyle(metrics))).fittingSize
+            XCTAssertEqual(size.height, tall)
+            XCTAssertEqual(size.width, text + 2 * inset, accuracy: 1)
         }
-        .historyLayoutPicker(width: 141)
+    }
+
+    func testStandaloneRowKeepsThePopupHeightAndAllowsLongNotesToWrap() {
+        let picker = MenuField("Density", selection: .constant(0), choices: [(0, "Comfortable")]).frame(width: 141)
         let row = SettingsRow("Row density") { picker }
-        XCTAssertEqual(height(row, width: 300), 26)
+        XCTAssertEqual(height(row, width: 300), 28)
         let long = SettingsRow("Row density", note: String(repeating: "A longer description. ", count: 6)) {
             picker
         }
@@ -67,7 +75,8 @@ final class SettingsComponentLayoutTests: XCTestCase {
         let standalone = height(radio, width: 468)
         XCTAssertGreaterThan(standalone, 90)
         let grouped = height(group, width: 468) - height(reference, width: 468) + 60 + 12
-        XCTAssertEqual(grouped, standalone, accuracy: 1)
+        // In a group, each of the two notes takes the design's line, 1.5 points more than standalone.
+        XCTAssertEqual(grouped, standalone + 3, accuracy: 1)
     }
 }
 #endif

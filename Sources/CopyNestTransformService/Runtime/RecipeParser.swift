@@ -105,7 +105,8 @@ private struct RecipeLine {
 
     mutating func step() throws -> RecipeStatement.Action {
         let operation = try name()
-        let counts = ["trim": 0, "uppercase": 0, "lowercase": 0, "replace": 2, "replaceAll": 2, "color": 1]
+        let counts = ["trim": 0, "uppercase": 0, "lowercase": 0, "replace": 2, "replaceAll": 2, "color": 1,
+                      "prefix": 1, "suffix": 1, "removeBlankLines": 0]
         guard let count = counts[operation] else { throw issue("Choose a supported step.") }
         try require("(")
         var args: [RecipeExpression] = [.variable("text")]

@@ -6,7 +6,7 @@
 > [[logging-arch]]: the Settings ▸ Logs view (ui-19) that shares this sidebar shell; the activity log the Permissions pane writes its two metadata-only lines into
 > [[notifications-arch]]: ui-12's NoticeCenter, the source of the permission notice that ui-15 will deep-link onto this pane
 > [[design]]: §6 security architecture and §7.5 the entitlement status table this pane surfaces read-only
-> [[ui-design]]: §8 the Settings window spec (the per-section inventory and the Permissions grouping)
+> [[ui-design]]: §8.5 the Permissions grouping
 > [[permission-deferral-arch]]: the ui-15 defer gate `PasteboardAccess` feeds, and fix-12's `.default` to `systemDefault` remap
 > [[settings-arch]]: the fix-17 per-field decode resilience behind every field this window reads/writes, and the `settingsReset` advisory a corrupt saved blob can surface
 > [[screen-capture-exclusion-arch]]: the `ScreenCaptureExclusion` choke point behind the always-on "screen-capture exclusion" row this pane surfaces read-only
@@ -131,6 +131,12 @@ reads the OS login-item state (`loginItemEnabled`), not `settings.launchAtLogin`
 claim a registration the OS doesn't have. The toggle bindings route through the existing U1
 `AppDelegate.update(settings:)` path, so a flip is logged by the `changeMessages` observer and the
 login item reconciles, with no new persisted field and no second log line from the pane.
+
+**A new install starts with the switch on, and macOS gets the item only when setup ends.** `LoginItemOffer`
+(CopyNestCore) opens on the very first launch and keeps the choice in the settings. Until it closes, the switch
+shows that choice and `AppDelegate` leaves the login item alone. Ending setup closes it for good. An update, a
+reset, missing or damaged settings and an item removed in System Settings never open it again.
+Only Finish adds the item. After Skip the switch shows the real state, which is off (`SetupEnding.addsLoginItem`).
 
 **System-managed rows never fake a grant.** Accessibility maps to `.on` (granted) or `.attention`
 (needed for auto-paste); its control is `.requestAndSystemSettings`, so the user can fire the

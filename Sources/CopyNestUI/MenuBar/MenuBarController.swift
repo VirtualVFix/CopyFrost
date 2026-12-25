@@ -23,7 +23,6 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         case openSetup
         case cleanUpHistory
         case openRecordingSettings
-        case openLogs
         case quit
         case about
         case pasteClip(UUID)           // paste a specific recent clip by id (re-gated app-side)
@@ -83,6 +82,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private var keyMonitor: Any?
+    private var dialogObservation: AnyCancellable?
     private var expiryTask: Task<Void, Never>?
     private let menuDrag = ClipReorder()
     public var onPlainPaste: (@MainActor (UUID) -> Void)?
@@ -349,6 +349,11 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         NSApp.activate(ignoringOtherApps: true)
         popover.appearance = CopyFrostAppearance.windowAppearance(for: popoverModel.appearance)
         popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
+        // AppKit drops the mouse for every other window while an alert or a file panel is open, unless the window is
+        // a panel that asks for it. The popover window is one.
+        (popover.contentViewController?.view.window as? NSPanel)?.worksWhenModal = true
+        dialogObservation = NotificationCenter.default.publisher(for: NSApplication.didUpdateNotification)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.dialogDidChange() } }
     }
 
     /// ui-18 click->popover: open (or refresh, if already open) the popover scrolled/highlighted to
@@ -416,6 +421,21 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         answer(false)
     }
 
+    /// An alert or a file panel runs its own event loop. The menu stays reachable then, so that Lock works, but
+    /// nothing in it may reach a record or change what the open question is about.
+    private var behindDialog: Bool { NSApp.modalWindow != nil }
+
+    // Tests read what the open menu shows.
+    var shownContent: MenuBarPopoverContent? {
+        (popover.contentViewController as? NSHostingController<MenuBarPopoverContent>)?.rootView
+    }
+    var shownWindow: NSWindow? { popover.contentViewController?.view.window }
+
+    private func dialogDidChange() {
+        guard isPopoverShown, popoverModel.dialogOpen != behindDialog else { return }
+        refreshContent()
+    }
+
     private func refreshContent() {
         if let existing = popover.contentViewController as? ScreenCaptureExcludedHostingController<MenuBarPopoverContent> {
             existing.rootView = content()
@@ -432,6 +452,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func content() -> MenuBarPopoverContent {
+        popoverModel.dialogOpen = behindDialog
         let mediaWasOn = popoverModel.screenshotCaptureEnabled
         let presented = popoverModel.visibleRows.reduce(into: [UUID: RowActionTarget]()) { result, row in
             result[row.id] = popoverModel.actionTarget(for: row)
@@ -439,7 +460,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         return MenuBarPopoverContent(
             model: popoverModel,
             onAction: { [weak self] action in
-                guard let self else { return }
+                guard let self, !self.behindDialog || action == .lockNow else { return }
                 if action == .cleanUpHistory && !self.popoverModel.canCleanUp { return }
                 // The capture switch flips in place: the popover stays open and AppDelegate
                 // re-feeds it live, so the switch shows the new state without drift. Every other
@@ -466,10 +487,11 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             // re-feed rebuilds the content while shown). Actions that open another window
             // (Settings, the folder picker) dismiss the transient popover on their own.
             onNoticeAction: { [weak self] action, notice in
-                self?.onNoticeAction?(action, notice)
+                guard let self, !self.behindDialog else { return }
+                self.onNoticeAction?(action, notice)
             },
             onClipAction: { [weak self] action in
-                guard let self, self.isPopoverShown, !self.locked,
+                guard let self, self.isPopoverShown, !self.locked, !self.behindDialog,
                       self.popoverModel.permits(action, target: presented[action.clipID], at: Date()) else { return }
                 if case .move(_, let destination) = action {
                     guard !self.popoverModel.isMaskedForRecording,
@@ -482,7 +504,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 self.onClipAction?(action)
             },
             onToggleMaskRecords: { [weak self] in
-                guard let self, self.isPopoverShown, !self.locked, self.popoverModel.maskRecords != nil else { return }
+                guard let self, self.isPopoverShown, !self.locked, !self.behindDialog,
+                      self.popoverModel.maskRecords != nil else { return }
                 self.onToggleMaskRecords?()
             },
             thumbnailProvider: { [weak self] id in
@@ -506,6 +529,8 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         // Make the popover key now that its window exists: gives keyboard focus on open and lets
         // the transient behavior dismiss it on an outside click (see showPopover's activate call).
         window?.makeKey()
+        // No button starts out focused. Space right after opening would press the first one.
+        window?.makeFirstResponder(nil)
         scheduleExpiry()
         if keyMonitor == nil {
             keyMonitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
@@ -522,6 +547,10 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 key: event.keyCode, characters: event.charactersIgnoringModifiers, flags: event.modifierFlags,
                 mode: .full, editing: false, locked: locked, preferences: popoverModel.shortcuts
               ) else { return false }
+        if behindDialog {
+            if command == .close { popover.performClose(nil) }
+            return true
+        }
         if menuDrag.dragging {
             if command == .close { menuDrag.cancel() }
             return true
@@ -580,7 +609,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     }
 
     private func chooseTransform(_ choice: TransformID, id: UUID, revision: UUID) {
-        guard isPopoverShown, !locked, !menuDrag.blocksActivation,
+        guard isPopoverShown, !locked, !behindDialog, !menuDrag.blocksActivation,
               popoverModel.permitsTransform(choice, id: id, revision: revision, now: Date()) else { return }
         onClipAction?(.transform(id, revision, choice))
         popover.performClose(nil)
@@ -589,7 +618,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     private func deliver(_ action: Action, target: RowActionTarget?) {
         let now = Date()
         popoverModel.removeExpired(at: now)
-        guard isPopoverShown, !locked,
+        guard isPopoverShown, !locked, !behindDialog,
               popoverModel.permitsDelivery(target, blocked: menuDrag.blocksActivation, at: now) else { return }
         // The owner binds the approved revision while the visible feed still exists.
         onAction(action)
@@ -613,7 +642,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         let menu = NSMenu()
         func add(_ title: String, _ action: ClipAction) {
             addItem(menu, title: title, keyEquivalent: "") { [weak self] in
-                guard let self, self.isPopoverShown, !self.menuDrag.blocksActivation,
+                guard let self, self.isPopoverShown, !self.behindDialog, !self.menuDrag.blocksActivation,
                       self.popoverModel.permits(action, target: presented, at: Date()) else { return }
                 self.onClipAction?(action)
             }
@@ -671,6 +700,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         expiryTask = nil
         if let keyMonitor { NSEvent.removeMonitor(keyMonitor) }
         keyMonitor = nil
+        dialogObservation = nil
         menuDrag.reset()
         focusedNoticeID = nil
         popoverModel.focusedNoticeID = nil

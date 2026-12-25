@@ -5,6 +5,7 @@ import Foundation
 import os
 
 /// The setup wait, pause and explicit lock have separate lifetimes. A settings reset must not clear a lock.
+/// Only `CaptureTransitions` changes them, because both capture paths have to follow.
 @MainActor
 public final class HistorySession {
     /// What `resolveLaunch` found. Only `saving` lets the first copy in.
@@ -20,6 +21,8 @@ public final class HistorySession {
     public private(set) var paused: Bool
     /// A new install saves nothing until setup is finished or skipped.
     public private(set) var awaitingSetup = false
+    /// This launch is the first one on this Mac. Later launches that still wait for setup are not.
+    public private(set) var isNewInstall = false
     private var resolved = false
     private let revision = OSAllocatedUnfairLock<UInt64>(initialState: 0)
     public var generation: UInt64 { revision.withLock { $0 } }
@@ -53,10 +56,12 @@ public final class HistorySession {
         let choice = defaults.object(forKey: Self.consentKey)
         let marker = defaults.object(forKey: Self.setupKey)
         paused = Self.flag(defaults, Self.pauseKey)
+        isNewInstall = false
         if choice as? Bool == true {
             awaitingSetup = false
         } else if choice == nil, (marker as? Bool) == true || (marker == nil && !hasSavedSettings && !historyExists) {
             awaitingSetup = true
+            isNewInstall = marker == nil
             defaults.set(true, forKey: Self.setupKey)
         } else {
             awaitingSetup = false
@@ -73,7 +78,7 @@ public final class HistorySession {
     }
 
     /// Finish and Skip end the wait of a new install. A pause or a lock stays as it is.
-    public func completeSetup() {
+    func completeSetup() {
         guard awaitingSetup else { return }
         awaitingSetup = false
         defaults.set(true, forKey: Self.consentKey)
@@ -81,19 +86,19 @@ public final class HistorySession {
         invalidate()
     }
 
-    public func togglePause() {
+    func togglePause() {
         paused.toggle()
         defaults.set(paused, forKey: Self.pauseKey)
         invalidate()
     }
 
-    public func lock() {
+    func lock() {
         isLocked = true
         defaults.set(true, forKey: Self.lockKey)
         invalidate()
     }
 
-    public func didAuthenticate() {
+    func didAuthenticate() {
         isLocked = false
         defaults.set(false, forKey: Self.lockKey)
         invalidate()

@@ -128,8 +128,10 @@ final class CFRevisionTests: XCTestCase {
         let update = try source("CopyNestUI/Setup/UpdateTourView")
         XCTAssertTrue(delegate.contains("SetupView.refreshFromSettings(in: setupWindow)"))
         XCTAssertTrue(delegate.contains("WhatsNewView.refreshAppearance(in: whatsNewWindow)"))
-        XCTAssertFalse(lifecycle.contains("NSApp.appearance = switch"))
-        XCTAssertTrue(lifecycle.contains("NSApp.effectiveAppearance"))
+        XCTAssertFalse(lifecycle.contains("NSApp.appearance = "))
+        XCTAssertFalse(delegate.contains("NSApp.appearance = "))
+        XCTAssertTrue(delegate.contains("CopyFrostAppearance.shared.apply(settings)"))
+        XCTAssertTrue(try source("CopyNestUI/Brand/CopyFrostAppearance").contains("NSApp.effectiveAppearance"))
         XCTAssertTrue(illustration.contains("systemScheme"))
         XCTAssertTrue(try source("CopyNestUI/Setup/SetupPreview").contains("CopyFrostAppearance.shared.systemScheme"))
         XCTAssertTrue(update.contains("var shown = draft.preview"))
@@ -225,7 +227,7 @@ final class CFRevisionTests: XCTestCase {
 
     func testReviewAndEnlargedIllustrationsUseTheSameSnapshotAsTheSummary() throws {
         let view = try source("CopyNestUI/Setup/SetupView")
-        XCTAssertTrue(view.contains("SetupPreviewFrame(title: previewTitle, enlarge: { enlarged = true }) { sample }"))
+        XCTAssertTrue(view.contains("SetupPreviewFrame(title: previewTitle, inset: previewInset, enlarge: { enlarged = true }) { sample }"))
         XCTAssertTrue(view.contains("SetupEnlargedPreview(close: { enlarged = false }) { sample }"))
         XCTAssertTrue(view.contains("SampleHistory(snapshot: session.displayedSnapshot"))
         XCTAssertTrue(view.contains("SetupSampleWindow(snapshot: session.displayedSnapshot"))

@@ -26,7 +26,11 @@ module.exports=({show,get,click,d,f,assert})=>{
   assert.doesNotMatch(text('.history-foot'),/items?\b|Paste|Copy|As text|1–9/,id);
   assert.match(text('.history-foot'),/Select/,id);
   assert.doesNotMatch(text('.history-tools'),/⌘F/,id);
+  // Every masked row looks the same, whatever it holds. The notice above keeps its distance.
+  assert.equal(new Set(all('.row-title').map(el=>el.className.trim()+el.textContent)).size,1,id);
+  assert.equal(get('.history-body').previousElementSibling,get('.callout [data-do=mask]').closest('.callout'),id);
  }
+ assert.ok(all('style').some(el=>el.textContent.includes('.history>:is(.callout,.reminder):has(+.history-body){margin-bottom:8px}')));
  show('match-record-strip');
  const cards=all('.strip-entry');
  assert.ok(cards.length);
@@ -85,6 +89,14 @@ module.exports=({show,get,click,d,f,assert})=>{
  const ignored=get('.approved-surface').shadowRoot.querySelector('[data-do=remove-app]').closest('.cr-line').querySelector('.cr-inline');
  assert.ok(ignored.querySelector('svg'));assert.equal(ignored.textContent,'1Password');
 
+ // CopyFrost starts at login by default. Reset All Settings keeps the choice.
+ const surface=()=>get('.approved-surface').shadowRoot;
+ const login=scene=>{show(scene);return surface().querySelector('[role=switch][data-val=login]')};
+ for(const scene of ['preferences-settings-startup','preferences-permissions-app'])
+  assert.equal(login(scene).getAttribute('aria-checked'),'true',scene);
+ // Only Finish agrees to the login item.
+ assert.match(require('fs').readFileSync(__dirname+'/spec.js','utf8'),/'login-item':'[^']*when setup is finished, never before\. Skipping setup leaves it off\./);
+
  // The folder picker is the only way to change the starting folder.
  show('settings');
  const folder=()=>get('.folder-choices');
@@ -99,4 +111,15 @@ module.exports=({show,get,click,d,f,assert})=>{
  show('filters');
  assert.match(d.body.textContent,/All shows each record once\. Only filters with matches appear in History\./);
  assert.doesNotMatch(d.body.textContent,/The current \w+ category/);
+
+ // The set samples open at the app's window size, and the audio filter keeps one name.
+ const stage=get('#stage');
+ Object.defineProperty(stage,'clientWidth',{configurable:true,get:()=>1200});
+ show('set-audio');
+ assert.ok(get('[data-do=restart-music] path[fill=currentColor]'));
+ assert.deepEqual([get('.history').style.width,get('.history').style.height],['720px','560px']);
+ delete stage.clientWidth;
+ const chips=all('.history button').map(b=>b.textContent.trim());
+ assert.ok(chips.some(name=>/^Music\s*\d+$/.test(name)),'Music filter');
+ assert.ok(!chips.some(name=>/^Audio\s*\d+$/.test(name)),'No Audio filter');
 }

@@ -90,14 +90,14 @@ struct PermissionsTab: View {
         case .folderHealth:
             permissionLine(row.title, status: Self.folderBadge(row.status), detail: row.detail) {
                 Button("Manage…") { SettingsView.reveal("capture.folders") }
-                    .buttonStyle(.link)
+                    .buttonStyle(.link).fontWeight(.medium)
                     .accessibilityLabel("Manage in Capture")
                     .accessibilityIdentifier("permissions.folders")
             }
         case .ignoreCount(let count):
             SettingsRow(row.title, note: count == 1 ? "1 app" : "\(count) apps") {
                 Button("Edit…") { SettingsView.reveal("capture.ignored") }
-                    .buttonStyle(.link)
+                    .buttonStyle(.link).fontWeight(.medium)
                     .accessibilityLabel("Edit ignored apps")
                     .accessibilityIdentifier("permissions.ignored")
             }
@@ -106,7 +106,7 @@ struct PermissionsTab: View {
                 if let badge = row.badge {
                     SettingsBadge(text: badge, color: .secondary)
                 } else {
-                    Image(systemName: row.systemImage).foregroundStyle(.secondary).accessibilityHidden(true)
+                    Image(systemName: row.systemImage).font(.system(size: 15)).accessibilityHidden(true)
                 }
             }
         }
@@ -151,7 +151,7 @@ struct PermissionsTab: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             HStack(spacing: 6) { controls() }
-                .buttonStyle(ReviewButtonStyle(compact: true)).fixedSize()
+                .buttonStyle(ReviewButtonStyle(.settingsSmall)).fixedSize()
         }
         .settingsControl(title)
     }

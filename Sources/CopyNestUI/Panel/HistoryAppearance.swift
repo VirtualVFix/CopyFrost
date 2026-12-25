@@ -26,14 +26,19 @@ enum NoticeTone {
 /// The outlined box of every notice in the menu, History and the Quick strip.
 struct NoticeCallout: ViewModifier {
     let tone: NoticeTone
+    /// The menu's recording notice is fainter and has a smaller radius.
+    var quiet = false
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 11)
+        let shape = RoundedRectangle(cornerRadius: quiet ? 7 : 11)
         content.background {
-            shape.fill(fill)
-                .overlay { shape.strokeBorder(contrast == .increased ? Color.primary : edge) }
+            shape.fill(quiet ? Color(.sRGB, red: 235/255, green: 158/255, blue: 21/255, opacity: 0.063) : fill)
+                .overlay {
+                    shape.strokeBorder(contrast == .increased ? Color.primary : quiet
+                                       ? Color(.sRGB, red: 230/255, green: 163/255, blue: 43/255, opacity: 0.15) : edge)
+                }
                 .allowsHitTesting(false)
         }
     }
@@ -63,8 +68,85 @@ struct NoticeIcon: View {
 
     var body: some View {
         Image(systemName: symbol ?? (tone == .info ? "sparkle" : "exclamationmark.triangle"))
+            .font(.system(size: symbol == nil && tone == .info ? 9.5 : 12))
             .foregroundStyle(tone == .info ? palette.link : NoticeTone.warning(scheme))
+            .frame(width: 16, height: 16)
             .accessibilityHidden(true)
+    }
+}
+
+/// The alert card of the status menu and History: icon, text, then its actions.
+struct NoticeCard<Message: View, Actions: View>: View {
+    let tone: NoticeTone
+    var symbol: String? = nil
+    /// The menu's cards are tighter than History's.
+    var compact = false
+    var quiet = false
+    var topIcon = false
+    var height: CGFloat? = nil
+    @ViewBuilder let message: Message
+    @ViewBuilder let actions: Actions
+
+    var body: some View {
+        let gap: CGFloat = quiet ? 8 : compact ? 7 : 9
+        let inset: CGFloat = compact ? 9 : 12
+        HStack(spacing: gap) {
+            HStack(alignment: topIcon ? .top : .center, spacing: gap) {
+                NoticeIcon(tone: tone, symbol: symbol)
+                message.frame(maxWidth: .infinity, alignment: .leading)
+            }
+            actions
+        }
+        .padding(.horizontal, inset)
+        .padding(.vertical, height == nil ? inset : 0)
+        .frame(height: height)
+        .frame(minHeight: compact ? nil : HistoryNoticeLayout.height)
+        .modifier(NoticeCallout(tone: tone, quiet: quiet))
+    }
+}
+
+struct NoticeLinkStyle: ButtonStyle {
+    @Environment(\.paperNestPalette) private var palette
+    @Environment(\.isEnabled) private var enabled
+
+    func makeBody(configuration: Configuration) -> some View {
+        configuration.label
+            .font(.system(size: 12, weight: .medium))
+            .foregroundStyle(palette.link)
+            .contentShape(Rectangle())
+            .opacity(enabled ? configuration.isPressed ? 0.7 : 1 : 0.49)
+    }
+}
+
+struct NoticeCloseButton: View {
+    let side: CGFloat
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            Image(systemName: "xmark").font(.system(size: 10, weight: .medium))
+                .frame(width: side, height: side).contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .help("Dismiss setup reminder")
+        .accessibilityLabel("Dismiss setup reminder")
+    }
+}
+
+/// The title over the detail of an alert card.
+struct NoticeText<Title: View, Detail: View>: View {
+    var quiet = false
+    @ViewBuilder let title: Title
+    @ViewBuilder let detail: Detail
+    @Environment(\.paperNestPalette) private var palette
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: quiet ? 1 : 3) {
+            title.font(.system(size: 12, weight: .semibold)).lineSpacing(1).padding(.vertical, 0.5)
+            detail.font(.system(size: quiet ? 11 : 11.5)).lineSpacing(2).padding(.vertical, 1)
+                .foregroundStyle(palette.dim)
+        }
+        .fixedSize(horizontal: false, vertical: true)
     }
 }
 
@@ -87,7 +169,8 @@ struct HistoryNoticeLayout {
 
     /// Includes the gap between each notice and the next strip element.
     var stripHeight: CGFloat {
-        (full ? Self.height + Self.spacing : 0) + (setup ? Self.height + Self.spacing : 0)
+        let notice = Self.height + StripLayout.sectionGap
+        return (full ? notice : 0) + (setup ? notice : 0)
     }
 }
 
@@ -95,6 +178,7 @@ struct HistoryPanelNotices: View {
     enum Action { case cleanup, setup, later, dismiss }
 
     @ObservedObject var viewModel: HistoryPanelViewModel
+    var spacing = HistoryNoticeLayout.spacing
 
     var layout: HistoryNoticeLayout { HistoryNoticeLayout(viewModel) }
 
@@ -135,64 +219,45 @@ struct HistoryPanelNotices: View {
 
     var body: some View {
         if layout.full || layout.setup {
-            VStack(spacing: HistoryNoticeLayout.spacing) {
+            VStack(spacing: spacing) {
                 if layout.setup {
-                    HStack(spacing: 9) {
-                        NoticeIcon(tone: .info)
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text("Finish setting up CopyFrost")
-                                .font(.system(size: 12, weight: .semibold))
-                                .lineLimit(1).minimumScaleFactor(0.8)
-                            Text(setupDetail)
-                                .font(.system(size: 11.5)).lineLimit(2).minimumScaleFactor(0.9)
-                                .foregroundStyle(.secondary)
+                    NoticeCard(tone: .info, height: HistoryNoticeLayout.height) {
+                        NoticeText {
+                            Text("Finish setting up CopyFrost").lineLimit(1).minimumScaleFactor(0.8)
+                        } detail: {
+                            Text(setupDetail).lineLimit(2).minimumScaleFactor(0.9)
                         }
-                        Spacer(minLength: 0)
+                    } actions: {
                         Button("Continue setup") { perform(.setup) }
-                            .buttonStyle(ReviewButtonStyle(primary: true, compact: true))
+                            .buttonStyle(ReviewButtonStyle.notice(primary: true))
                             .fixedSize()
                             .disabled(!enabled(.setup))
                             .accessibilityIdentifier("history.setup")
                         Button("Later") { perform(.later) }
-                            .buttonStyle(.link)
-                            .fixedSize()
+                            .buttonStyle(NoticeLinkStyle())
                             .disabled(!enabled(.later))
                             .accessibilityIdentifier("history.setupLater")
                         if canDismiss {
-                            Button { perform(.dismiss) } label: {
-                                Image(systemName: "xmark").frame(width: 16, height: 16).contentShape(Rectangle())
-                            }
-                            .buttonStyle(.plain)
-                            .disabled(!enabled(.dismiss))
-                            .help("Dismiss setup reminder")
-                            .accessibilityLabel("Dismiss setup reminder")
-                            .accessibilityIdentifier("history.setupDismiss")
+                            NoticeCloseButton(side: 26) { perform(.dismiss) }
+                                .disabled(!enabled(.dismiss))
+                                .accessibilityIdentifier("history.setupDismiss")
                         }
                     }
-                    .padding(.horizontal, 9)
-                    .frame(height: HistoryNoticeLayout.height)
-                    .modifier(NoticeCallout(tone: .info))
                 }
                 if layout.full {
-                    HStack(spacing: 9) {
-                        HStack(alignment: .top, spacing: 9) {
-                            NoticeIcon(tone: .caution)
-                            VStack(alignment: .leading, spacing: 3) {
-                                Text("Not enough storage").font(.system(size: 12, weight: .semibold))
-                                Text("Free up space to resume saving clipboard history.")
-                                    .font(.system(size: 11.5)).lineLimit(2).foregroundStyle(.secondary)
-                            }
+                    NoticeCard(tone: .caution, topIcon: true, height: HistoryNoticeLayout.height) {
+                        NoticeText {
+                            Text("Not enough storage")
+                        } detail: {
+                            Text("Free up space to resume saving clipboard history.").lineLimit(2)
                         }
-                        Spacer(minLength: 0)
+                    } actions: {
                         Button("Clean Up History…") { perform(.cleanup) }
-                            .buttonStyle(ReviewButtonStyle(compact: true))
+                            .buttonStyle(ReviewButtonStyle.notice())
                             .fixedSize()
                             .disabled(!enabled(.cleanup))
                             .accessibilityIdentifier("history.cleanup")
                     }
-                    .padding(.horizontal, 9)
-                    .frame(height: HistoryNoticeLayout.height)
-                    .modifier(NoticeCallout(tone: .caution))
                 }
             }
         }
@@ -204,6 +269,8 @@ struct ClipCategoryChip: View {
     let size: CGFloat
     /// The copied color. Only an open color record passes it.
     var swatch: Color? = nil
+    /// The record's content is still hidden, so its lock tile stays the duller red until Reveal.
+    var hidden = false
     @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
@@ -222,7 +289,10 @@ struct ClipCategoryChip: View {
         let shape = RoundedRectangle(cornerRadius: max(4, size * 0.22), style: .continuous)
         Group {
             if type == .text {
-                Text("T").font(.system(size: max(11, size * 0.53), design: .serif))
+                Text("T").font(.system(size: max(11, size * 0.53), weight: .light, design: .serif))
+            } else if type == .code {
+                // The chevrons are far wider than the other symbols at one size.
+                Image(systemName: type.iconName).font(.system(size: max(7, size * 0.33), weight: .medium))
             } else {
                 Image(systemName: type.iconName)
             }
@@ -231,7 +301,8 @@ struct ClipCategoryChip: View {
             .foregroundStyle(.white)
             .frame(width: size, height: size)
             .background {
-                shape.fill(type.indicatorColor)
+                shape.fill(hidden && type == .credential
+                           ? Color(.sRGB, red: 210 / 255, green: 68 / 255, blue: 80 / 255) : type.indicatorColor)
                 shape.fill(LinearGradient(colors: [.white.opacity(0.13), .black.opacity(0.03)],
                                           startPoint: .top, endPoint: .bottom))
             }
@@ -250,25 +321,24 @@ struct ShortcutHint: View {
     var action: String? = nil
     var actionHighlighted = false
     @Environment(\.tightShortcutHints) private var tight
+    @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
-        HStack(spacing: tight ? 3 : 5) {
+        HStack(spacing: tight ? 3 : 4) {
             Text(verbatim: binding)
-                .font(.system(size: tight ? 10.5 : 10, weight: .medium))
+                .font(.system(size: tight ? 11 : 11.5, weight: .medium))
                 .monospacedDigit()
                 .padding(.horizontal, tight ? 3 : 4)
                 .frame(minHeight: 17)
-                .background(Color.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 4))
-                .foregroundStyle(Color.secondary)
-                .overlay { RoundedRectangle(cornerRadius: 4).strokeBorder(.secondary.opacity(0.28)) }
+                .background(palette.subtle, in: RoundedRectangle(cornerRadius: 4))
             if let action {
                 Text(verbatim: action).font(.system(size: 11))
-                    .foregroundStyle(actionHighlighted ? Color.accentColor : Color.secondary)
+                    .foregroundStyle(actionHighlighted ? Color.accentColor : palette.dim)
             }
         }
         .lineLimit(1)
         .fixedSize()
-        .foregroundStyle(.secondary)
+        .foregroundStyle(palette.dim)
     }
 }
 
@@ -279,6 +349,7 @@ struct HistoryFooterLink: View {
     var helpTitle: String?
     let action: () -> Void
     @State private var hovered = false
+    @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
         Button(action: action) {
@@ -292,12 +363,12 @@ struct HistoryFooterLink: View {
                                 }
                             }
                         if showsTitle {
-                            Text(verbatim: title).foregroundStyle(hovered ? Color.accentColor : Color.secondary)
+                            Text(verbatim: title).foregroundStyle(hovered ? Color.accentColor : palette.dim)
                         }
                     }
                     .fixedSize()
                 } else {
-                    Text(verbatim: title).foregroundStyle(hovered ? Color.accentColor : Color.secondary)
+                    Text(verbatim: title).foregroundStyle(hovered ? Color.accentColor : palette.dim)
                 }
             }
             .padding(.vertical, 2)

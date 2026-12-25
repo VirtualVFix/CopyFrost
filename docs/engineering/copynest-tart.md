@@ -12,6 +12,7 @@ Use `scripts/guest_check.py` for builds and tests. It queues for the single VM b
 | `build --tree DIR` | Build only |
 | `ui --tree DIR --only Class[/test]` | Selected native tests |
 | `full --tree DIR` | Full check, once per batch |
+| `products --tree DIR` | Build and check the unsigned Debug and Release apps without tests, and save both as archives |
 | `flags --tree DIR --system swiftpm\|xcode --case NAME` | One feature flag combination built from an empty folder. `scripts/check-build-flags.py` lists the cases and checks what the product contains |
 | `status` | Current state |
 

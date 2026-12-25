@@ -13,55 +13,130 @@ extension EnvironmentValues {
     @Entry var settingsFormSpacing: SettingsFormSpacing? = nil
 }
 
+/// The buttons inside a settings row, at the two sizes of the design.
+extension ReviewButtonStyle.Metrics {
+    static let settingsRow = Self(height: 28, fontSize: 12, padding: 12, radius: 7)
+    static let settingsSmall = Self(height: 24, fontSize: 12, padding: 10, radius: 6)
+}
+
+/// Row heights and text sizes of the design, chosen by the settings part.
 enum SettingsFormSpacing {
-    case controls, captioned, shortcuts
+    case controls, actions, captioned, list, shortcuts, transforms
 
     init?(part: String?) {
         switch part {
-        case "layout", "content", "strip", "font": self = .controls
-        case "delivery", "reset", "limits", "media", "proxies", "lock", "history", "macos", "app":
+        case "setup", "layout", "content", "strip", "font": self = .controls
+        case "rows": self = .actions
+        case "startup", "delivery", "reset", "limits", "media", "proxies", "excluded", "recording", "lock",
+             "history", "macos", "app", "protection":
             self = .captioned
-        case "panel": self = .shortcuts
+        case "expiration": self = .list
+        case "recipes", "format", "rules": self = .transforms
+        case "keys", "panel": self = .shortcuts
         default: return nil
         }
     }
 
-    var isForm: Bool { self != .shortcuts }
-
     var padding: CGFloat {
         switch self {
-        case .controls: 6
+        case .controls, .transforms: 6
+        case .actions: 5
         case .captioned: 10
+        case .list: 6.5
         case .shortcuts: 2
         }
     }
 
     var minHeight: CGFloat {
         switch self {
-        case .controls: 40
+        case .controls, .actions: 36
         case .captioned: 38
+        case .list: 34
+        case .transforms: 32
         case .shortcuts: 28
         }
     }
+
+    var labelSize: CGFloat { self == .controls || self == .actions ? 13 : 12.5 }
+    var noteWidth: CGFloat? { labelSize == 13 ? 400 : nil }
+
+    var titleHeight: CGFloat {
+        switch self {
+        case .controls, .actions, .list: 16
+        case .captioned, .shortcuts, .transforms: 17
+        }
+    }
+}
+
+/// The rows of a group outside the Settings window. The text inside decides their height.
+struct SettingsRowMetrics {
+    let padding: CGFloat
+    var titleWeight = Font.Weight.medium
+    /// The separators touch both edges of the box.
+    var wideSeparators = false
+    /// The room of the box's own outline.
+    var border: CGFloat = 1
+    var headingHeight: CGFloat = 15
 }
 
 private struct SettingsGroupStyle {
     let compact: Bool
     let spacing: SettingsFormSpacing?
+    var rows: SettingsRowMetrics?
     static let inset: CGFloat = 12
-    var padding: CGFloat { spacing?.padding ?? (compact ? 5 : 6) }
-    var minHeight: CGFloat { spacing?.minHeight ?? (compact ? 34 : 40) }
-    var labelSize: CGFloat { compact ? 12.5 : 13 }
+    var padding: CGFloat { rows?.padding ?? spacing?.padding ?? (compact ? 5 : 6) }
+    var minHeight: CGFloat { rows == nil ? spacing?.minHeight ?? (compact ? 34 : 40) : 0 }
+    var labelSize: CGFloat { spacing?.labelSize ?? (compact ? 12.5 : 13) }
+}
+
+/// For group content that draws its own rows, down to the edges of the box.
+struct SettingsFlushRows: ViewModifier {
+    @Environment(\.settingsGroupStyle) private var style
+
+    func body(content: Content) -> some View {
+        content.padding(.vertical, -(style?.padding ?? 0))
+    }
+}
+
+extension View {
+    /// The design's number box. Its ring stands in for the one the plain field style drops.
+    func settingsNumberBox(width: CGFloat, focus: FocusState<Bool>.Binding) -> some View {
+        modifier(SettingsNumberBox(width: width, focus: focus))
+    }
+}
+
+private struct SettingsNumberBox: ViewModifier {
+    let width: CGFloat
+    let focus: FocusState<Bool>.Binding
+    @Environment(\.paperNestPalette) private var palette
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 6)
+        content.labelsHidden().textFieldStyle(.plain).multilineTextAlignment(.trailing)
+            .font(.system(size: 13)).monospacedDigit()
+            .focused(focus)
+            .padding(.horizontal, 8)
+            .frame(width: width, height: 25)
+            .background(palette.field, in: shape)
+            .overlay {
+                shape.strokeBorder(focus.wrappedValue ? Color(nsColor: .keyboardFocusIndicatorColor) : palette.edge,
+                                   lineWidth: focus.wrappedValue ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
+            .contentShape(shape)
+            .onTapGesture { focus.wrappedValue = true }
+    }
 }
 
 private struct SettingsSeparator: View {
+    var wide = false
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
         Rectangle()
             .fill(Color.primary.opacity(contrast == .increased ? 0.55 : 0.13))
             .frame(height: 1)
-            .padding(.horizontal, SettingsGroupStyle.inset)
+            .padding(.horizontal, wide ? 0 : SettingsGroupStyle.inset)
             .accessibilityHidden(true)
     }
 }
@@ -155,7 +230,7 @@ struct SettingsPage<Content: View>: View {
         GeometryReader { viewport in
             let compact = viewport.size.width + SettingsLayout.sidebarWidth <= 820
             let spacing = compact ? nil : SettingsFormSpacing(part: part)
-            let topInset: CGFloat = spacing?.isForm == true ? 19 : 15
+            let topInset: CGFloat = ["setup", "startup", "delivery", "reset"].contains(part) ? 11 : 15
             ScrollView {
                 VStack(alignment: .leading, spacing: 13) { content }
                     .environment(\.settingsFormSpacing, spacing)
@@ -171,6 +246,7 @@ struct SettingsPage<Content: View>: View {
 
 /// The box behind a settings group. In Dark it is translucent and needs `WindowPlate` below it.
 struct SettingsSurface: ViewModifier {
+    var radius: CGFloat = 10
     @Environment(\.paperNestPalette) private var palette
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -182,7 +258,7 @@ struct SettingsSurface: ViewModifier {
     }
 
     func body(content: Content) -> some View {
-        let shape = RoundedRectangle(cornerRadius: 10, style: .continuous)
+        let shape = RoundedRectangle(cornerRadius: radius, style: .continuous)
         content
             .background(fill)
             .clipShape(shape)
@@ -196,22 +272,24 @@ struct SettingsGroup<Content: View>: View {
     let badge: String?
     let compact: Bool
     let textIdentifier: String?
+    let rows: SettingsRowMetrics?
     let content: Content
     @Environment(\.settingsFormSpacing) private var spacing
 
     init(_ title: String, note: String? = nil, badge: String? = nil, compact: Bool = false,
-         textIdentifier: String? = nil,
+         textIdentifier: String? = nil, rows: SettingsRowMetrics? = nil,
          @ViewBuilder content: () -> Content) {
         self.title = title
         self.note = note
         self.badge = badge
         self.compact = compact
         self.textIdentifier = textIdentifier
+        self.rows = rows
         self.content = content()
     }
 
     var body: some View {
-        let style = SettingsGroupStyle(compact: compact, spacing: spacing)
+        let style = SettingsGroupStyle(compact: compact, spacing: spacing, rows: rows)
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 7) {
                 let heading = Text(title).font(.system(size: 12.5, weight: .semibold))
@@ -221,11 +299,11 @@ struct SettingsGroup<Content: View>: View {
                 else { heading }
                 if let badge { SettingsBadge(text: badge, color: .orange) }
             }
-            .frame(minHeight: 16)
+            .frame(minHeight: rows?.headingHeight ?? 16)
             VStack(spacing: 0) {
-                Group(subviews: content) { rows in
-                    ForEach(rows) { row in
-                        if row.id != rows.first?.id { SettingsSeparator() }
+                Group(subviews: content) { items in
+                    ForEach(items) { row in
+                        if row.id != items.first?.id { SettingsSeparator(wide: rows?.wideSeparators == true) }
                         row
                             .padding(.horizontal, SettingsGroupStyle.inset)
                             .padding(.vertical, style.padding)
@@ -234,9 +312,12 @@ struct SettingsGroup<Content: View>: View {
                 }
             }
             .font(.system(size: style.labelSize))
+            .padding(rows?.border ?? 0)
             .modifier(SettingsSurface())
             if let note {
+                // The design leaves four more points under a note in these panes.
                 let help = Text(note).settingsNote().padding(.horizontal, 2)
+                    .padding(.bottom, spacing == .captioned ? 4 : 0)
                 if let textIdentifier { help.accessibilityIdentifier(textIdentifier + ".note") }
                 else { help }
             }
@@ -251,21 +332,27 @@ private struct SettingsRowLabel: View {
     let note: String?
     var noteIsError = false
     var warning: String? = nil
+    var symbol: String? = nil
+    var titleWeight: Font.Weight? = nil
     @Environment(\.settingsFormSpacing) private var spacing
+    @Environment(\.settingsGroupStyle) private var style
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let form = spacing?.isForm == true
+        let guide = style?.rows
+        let titleHeight = spacing?.titleHeight ?? (guide == nil ? nil : 16)
         VStack(alignment: .leading, spacing: 3) {
             HStack(spacing: 5) {
-                Text(title).fixedSize(horizontal: false, vertical: true)
+                if let symbol {
+                    Image(systemName: symbol).font(.system(size: 15)).accessibilityHidden(true)
+                }
+                Text(title).fontWeight(titleWeight ?? guide?.titleWeight).fixedSize(horizontal: false, vertical: true)
                 if let warning { SettingsBadge(text: warning, color: NoticeTone.warning(scheme)) }
             }
-            .frame(minHeight: form ? 17 : nil)
+            .frame(minHeight: titleHeight)
             if let note {
                 Text(note).settingsNote(error: noteIsError)
-                    .frame(maxWidth: spacing == .controls ? 400 : nil, minHeight: form ? 15 : nil,
-                           alignment: .leading)
+                    .frame(maxWidth: spacing?.noteWidth, minHeight: guide == nil ? nil : 15, alignment: .leading)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -346,12 +433,16 @@ struct SettingsSwitch: View {
     let note: String?
     /// A state the user has to act on, shown beside the title.
     let warning: String?
+    var symbol: String? = nil
+    var titleWeight: Font.Weight? = nil
     @Binding var isOn: Bool
     @Environment(\.settingsGroupStyle) private var style
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
-    init(_ title: String, note: String? = nil, warning: String? = nil, isOn: Binding<Bool>) {
+    init(_ title: String, note: String? = nil, warning: String? = nil, titleWeight: Font.Weight? = nil,
+         isOn: Binding<Bool>) {
+        self.titleWeight = titleWeight
         self.title = title
         self.note = note
         self.warning = warning
@@ -367,8 +458,9 @@ struct SettingsSwitch: View {
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            SettingsRowLabel(title: title, note: note, warning: warning)
+            SettingsRowLabel(title: title, note: note, warning: warning, symbol: symbol, titleWeight: titleWeight)
                 .font(.system(size: style?.labelSize ?? 12.5))
+                .padding(.trailing, style?.rows == nil ? 0 : 2)
         }
         .toggleStyle(.switch)
         .controlSize(.large)
@@ -417,9 +509,11 @@ struct SettingsRadioGroup<Value: Hashable & Sendable>: View {
     let title: String
     @Binding var selection: Value
     let choices: [SettingsChoice<Value>]
+    var titleWeight: Font.Weight = .semibold
     @Environment(\.isEnabled) private var isEnabled
     @Environment(\.settingsGroupStyle) private var style
     @Environment(\.paperNestPalette) private var palette
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @FocusState private var focused: Bool
     @State private var pointerFocus = false
@@ -471,6 +565,11 @@ struct SettingsRadioGroup<Value: Hashable & Sendable>: View {
         .settingsControl(title)
     }
 
+    /// The row lies on the grey group. In light the palette's opaque tint is paler than the design's.
+    private var selectionFill: Color {
+        scheme == .light ? Color(.sRGB, red: 0, green: 122/255, blue: 1, opacity: 0.128) : palette.selection
+    }
+
     // Read the committed selection again after every key. Authentication can reject a change.
     func move(by offset: Int, enabled: Bool) {
         guard enabled, let index = choices.firstIndex(where: { $0.value == selection }) else { return }
@@ -489,8 +588,8 @@ struct SettingsRadioGroup<Value: Hashable & Sendable>: View {
                 SettingsRadioMark(selected: selected)
                     .padding(.top, 2)
                 VStack(alignment: .leading, spacing: 3) {
-                    HStack(spacing: 5) {
-                        Text(choice.title).font(.system(size: 12.5, weight: .medium))
+                    HStack(spacing: 4) {
+                        Text(choice.title).font(.system(size: 12.5, weight: titleWeight))
                             .fixedSize(horizontal: false, vertical: true)
                         if choice.isDefault { SettingsBadge(text: "Default", color: .blue) }
                     }
@@ -501,7 +600,7 @@ struct SettingsRadioGroup<Value: Hashable & Sendable>: View {
             }
             .padding(.horizontal, SettingsGroupStyle.inset)
             .padding(.vertical, 9)
-            .background(selected ? palette.selection : Color.clear)
+            .background(selected ? selectionFill : Color.clear)
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
@@ -513,17 +612,24 @@ struct SettingsRadioGroup<Value: Hashable & Sendable>: View {
 struct SettingsRadioMark: View {
     let selected: Bool
     @Environment(\.paperNestPalette) private var palette
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
     var body: some View {
-        let on = contrast == .increased ? Color.primary : Color(.sRGB, red: 7/255, green: 133/255, blue: 1)
+        let strong = contrast == .increased
+        let on = strong ? Color.primary : Color(.sRGB, red: 7/255, green: 133/255, blue: 1)
+        // The design's own colors: a box color or the thin edge does not show on the grey group.
+        let off = scheme == .dark ? Color(.sRGB, red: 72/255, green: 73/255, blue: 79/255)
+            : Color(.sRGB, red: 252/255, green: 252/255, blue: 253/255)
+        let ring = scheme == .dark ? Color(.sRGB, red: 104/255, green: 104/255, blue: 109/255)
+            : Color(.sRGB, red: 201/255, green: 205/255, blue: 213/255)
         Circle()
-            .fill(selected ? on : palette.panel)
+            .fill(selected ? on : off)
             .overlay {
                 if selected {
-                    Circle().fill(contrast == .increased ? palette.panel : .white).frame(width: 5, height: 5)
+                    Circle().fill(strong ? palette.panel : .white).frame(width: 5, height: 5)
                 } else {
-                    Circle().strokeBorder(palette.edge)
+                    Circle().strokeBorder(strong ? Color.primary : ring)
                 }
             }
             .frame(width: 14, height: 14)
@@ -540,7 +646,7 @@ struct SettingsSearchChrome: ViewModifier {
         content
             .padding(.horizontal, 7)
             .frame(height: 28)
-            .background(palette.panel.opacity(0.7), in: shape)
+            .background(palette.field, in: shape)
             .overlay { shape.strokeBorder(palette.edge).allowsHitTesting(false) }
     }
 }
@@ -600,9 +706,12 @@ private struct SettingsNoteStyle: ViewModifier {
         let dim = scheme == .dark
             ? Color(.sRGB, red: 177/255, green: 177/255, blue: 187/255)
             : Color(.sRGB, red: 103/255, green: 107/255, blue: 115/255)
+        let form = style != nil && style?.rows == nil
         content.font(.system(size: 11.5))
             .foregroundStyle(error ? .red : contrast == .increased ? Color.primary : (style == nil ? .secondary : dim))
-            .lineSpacing(style?.compact == false ? 2 : 1)
+            // A line in a Settings group takes 15.5 points, as in the design. Setup's lines take 15.
+            .lineSpacing(form ? 2 : 1)
+            .padding(.vertical, form ? 0.75 : 0)
             .fixedSize(horizontal: false, vertical: true)
     }
 }

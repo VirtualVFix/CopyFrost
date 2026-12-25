@@ -140,21 +140,29 @@ struct LibraryChooser: View {
 }
 
 struct ShortcutLabel: View {
+    /// A row of the lists in Setup. The library sheets have smaller ones.
+    static let tall: CGFloat = 45
     let item: SetupChoice
     let library: SetupLibrary
     let detail: String
+    var isTall = false
+    @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
         HStack(spacing: 8) {
-            LibraryGlyph(item: item, library: library)
-            VStack(alignment: .leading, spacing: 1) {
-                Text(item.name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+            if isTall {
+                GuideGlyph(item, in: library).foregroundStyle(palette.dim)
+            } else {
+                LibraryGlyph(item: item, library: library)
+            }
+            VStack(alignment: .leading, spacing: isTall ? 3 : 1) {
+                Text(item.name).font(.system(size: isTall ? 12.5 : 13, weight: .medium)).lineLimit(1)
                 if !detail.isEmpty {
-                    Text(detail).font(.system(size: 11)).foregroundStyle(.secondary).lineLimit(1)
+                    Text(detail).font(.system(size: isTall ? 11.5 : 11)).foregroundStyle(palette.dim).lineLimit(1)
                 }
             }
             Spacer(minLength: 4)
-        }.frame(minHeight: 34)
+        }.frame(minHeight: isTall ? Self.tall : 34)
     }
 }
 
@@ -163,18 +171,19 @@ struct ShortcutCheckRow: View {
     let library: SetupLibrary
     let selected: Bool
     let prefix: String
+    var isTall = false
     let toggle: () -> Void
 
     private var detail: String { PaperNestCatalog.guide(for: item, in: library) }
 
     var body: some View {
         // The system checkbox lines up with the title, so it stands beside the label here.
-        HStack(spacing: 7) {
+        HStack(spacing: isTall ? 8 : 7) {
             Toggle(item.name, isOn: Binding(get: { selected }, set: { if $0 != selected { toggle() } }))
-                .toggleStyle(.checkbox).labelsHidden()
+                .toggleStyle(.checkbox).labelsHidden().frame(width: isTall ? 14 : nil)
                 .accessibilityLabel(item.name).accessibilityHint(detail)
                 .accessibilityIdentifier("\(prefix).choice.\(item.id)")
-            ShortcutLabel(item: item, library: library, detail: detail).contentShape(Rectangle())
+            ShortcutLabel(item: item, library: library, detail: detail, isTall: isTall).contentShape(Rectangle())
                 .onTapGesture(perform: toggle)
                 .accessibilityHidden(true)
         }

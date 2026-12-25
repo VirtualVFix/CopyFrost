@@ -54,15 +54,30 @@ final class ViewSettingsPaneTests: XCTestCase {
         settings.shortcuts.bindings[.paste] = LocalShortcut(key: "p", modifiers: .option)
         settings.autoPasteEnabled = false
         let controls = ViewSettingsControls(settings: Binding(get: { settings }, set: { settings = $0 }))
-        XCTAssertEqual(controls.clickHint, "Click to select. Press ⌥P to copy for ⌘V.")
+        XCTAssertEqual(controls.clickHint, "Click to select. ⌥P copies for ⌘V.")
         controls.historyAction.wrappedValue = true
-        XCTAssertEqual(controls.clickHint, "Click to copy for ⌘V. Arrow keys only select.")
+        XCTAssertEqual(controls.clickHint, "Click or press ⌥P to copy for ⌘V. Arrows only select.")
         settings.autoPasteEnabled = true
         XCTAssertTrue(controls.clickHint.contains("Without Accessibility, press ⌘V afterward."))
+        settings.shortcuts.bindings[.paste] = nil
+        controls.historyAction.wrappedValue = false
+        XCTAssertTrue(controls.clickHint.hasPrefix("Click to select. Return pastes into the last app."))
         for immediate in [true, false] {
             controls.historyAction.wrappedValue = immediate
             XCTAssertFalse(controls.layoutHint.contains("Without Accessibility"), "Menu & paste already says it")
-            XCTAssertTrue(controls.layoutHint.contains("paste into the last app."))
+            XCTAssertTrue(controls.layoutHint.contains("into the last app."))
+        }
+    }
+
+    func testQuickStripHintNamesArrowSelectionAndTheAssignedPeekKey() {
+        var settings = AppSettings.default
+        settings.quickStripMode = true
+        let controls = ViewSettingsControls(settings: Binding(get: { settings }, set: { settings = $0 }))
+        for key in [LocalShortcut(key: "space", modifiers: []), LocalShortcut(key: "p", modifiers: .option)] {
+            settings.shortcuts.bindings[.peek] = key
+            XCTAssertTrue(controls.layoutHint.hasPrefix(
+                "Use the arrow keys to select. \(key.label) opens or closes the preview. "
+            ), controls.layoutHint)
         }
     }
 

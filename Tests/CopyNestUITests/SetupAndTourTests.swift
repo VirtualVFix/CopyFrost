@@ -98,8 +98,7 @@ final class SetupAndTourTests: XCTestCase {
         XCTAssertEqual(view.entry.features, ["Sample feature"])
         XCTAssertFalse(view.suppressAutoPopup)
         XCTAssertFalse(window.isVisible)
-        XCTAssertLessThanOrEqual(host.bounds.width, 990)
-        XCTAssertLessThanOrEqual(host.bounds.height, 650)
+        XCTAssertEqual(host.bounds.size, GuideWindow.fitted(GuideWindow.news))
         let commands = session.pager + session.footer + [session.applyAction]
         return ([try XCTUnwrap(view.versionIdentifier), view.preferenceIdentifier],
                 Set(commands.map(\.identifier)))

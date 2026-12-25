@@ -11,14 +11,18 @@ struct DebugPreviewBadge: View {
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
-        let ink = Color.orange.mix(with: .primary, by: scheme == .light ? 0.4 : 0.28)
+        let ink = scheme == .light
+            ? Color(.sRGB, red: 148/255, green: 96/255, blue: 9/255)
+            : Color(.sRGB, red: 1, green: 177/255, blue: 58/255)
+        let amber = Color(.sRGB, red: 229/255, green: 160/255, blue: 65/255)
+        let shape = RoundedRectangle(cornerRadius: 5)
         Text(verbatim: "Debug")
             .font(.system(size: 10, weight: .semibold))
             .fixedSize()
             .foregroundStyle(onPrimary ? Color.white : ink)
             .padding(.horizontal, 6).padding(.vertical, 3)
-            .background(onPrimary ? Color.black.opacity(0.13) : Color.orange.opacity(0.13),
-                        in: RoundedRectangle(cornerRadius: 5))
+            .background(onPrimary ? Color.black.opacity(0.13) : amber.opacity(0.137), in: shape)
+            .overlay { if !onPrimary { shape.strokeBorder(amber.opacity(0.29)) } }
             .help("Debug preview")
     }
 }

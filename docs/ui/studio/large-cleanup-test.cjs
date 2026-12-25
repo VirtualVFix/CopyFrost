@@ -18,6 +18,7 @@ module.exports=({show,get,click,d,f,assert})=>{
  click('clean-review');
  assert.match(get('#delete-title').textContent,/Delete 2,000 items/);
  assert.match(get('.cleanup-impact').textContent,/25 to keep/);
+ assert.match(get('#overlay dl').textContent,/[A-Z][a-z]+\u00a0\d+\u00a0· [A-Z]/,'the list of types breaks only after a dot');
  get('.clean-confirmed summary').click();
  page('.clean-confirmed','Last page');
  assert.ok(get('.clean-confirmed').open);

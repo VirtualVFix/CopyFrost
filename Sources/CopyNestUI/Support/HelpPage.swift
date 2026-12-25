@@ -51,12 +51,17 @@ public enum HelpPage: String, CaseIterable, Sendable {
 /// The Help menu from top to bottom.
 public enum HelpMenu {
     public enum Entry: Hashable, Sendable {
-        case page(HelpPage), form(SupportForm), source, about, separator
+        case page(HelpPage), source, about, separator
+        #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
+        case form(SupportForm)
+        #endif
 
         public var title: String {
             switch self {
             case .page(let page): page.menuTitle
+            #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
             case .form(let form): form.menuTitle
+            #endif
             case .source: "Source Code"
             case .about: "About CopyFrost"
             case .separator: ""
@@ -64,8 +69,16 @@ public enum HelpMenu {
         }
     }
 
+    #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
     public static func entries(forms: [SupportForm] = SupportForm.offered) -> [Entry] {
-        [.page(.guide), .page(.faq), .separator] + forms.map(Entry.form)
+        entries(contact: forms.map(Entry.form))
+    }
+    #else
+    public static func entries() -> [Entry] { entries(contact: []) }
+    #endif
+
+    private static func entries(contact: [Entry]) -> [Entry] {
+        [.page(.guide), .page(.faq), .separator] + contact
             + [.page(.rate), .separator, .page(.website), .source, .about]
     }
 }

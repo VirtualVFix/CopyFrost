@@ -15,6 +15,47 @@ final class CapacityReviewTests: ClipStoreTestCase {
         try await query.count(now: base)
     }
 
+    private func capture(_ text: String, settings: AppSettings) async throws -> UUID {
+        let before = Set(try await query.recent(limit: 500).map(\.id))
+        let coordinator = CaptureCoordinator(settings: settings, store: store, classifier: Classifier(), crypto: crypto)
+        await coordinator.handle(
+            snapshot: InMemoryPasteboardSnapshot(changeCount: 1, payload: [PasteboardUTI.utf8PlainText: Data(text.utf8)]),
+            sourceBundleID: nil, sourceAppName: nil
+        )
+        let added = Set(try await query.recent(limit: 500).map(\.id)).subtracting(before)
+        XCTAssertLessThanOrEqual(added.count, 1)
+        return try XCTUnwrap(added.first, "the copy just made is in History")
+    }
+
+    func testACopyAfterADamagedLimitRemovesNoMoreThanAFullHistoryWould() async throws {
+        let suite = "test.copynest.limit.\(UUID().uuidString)"
+        addTeardownBlock { UserDefaults.standard.removePersistentDomain(forName: suite) }
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defaults.set(Data("damaged".utf8), forKey: "settings")
+        let settingsStore = SettingsStore(defaults: defaults, key: "settings")
+        var ids: [UUID] = []
+        for offset in 0..<40 { ids.append(try await insertTextItem("note \(offset)", capturedAt: at(Double(offset)))) }
+
+        let load = settingsStore.loadReporting()
+        let settings = try settingsStore.restoringLimit(load.settings, after: load.report, unpinned: store.unpinnedCount())
+        let added = try await capture("one more copy", settings: settings)
+        let remaining = Set(try await query.recent(limit: 500).map(\.id))
+        XCTAssertEqual(remaining, Set(ids.dropFirst() + [added]))
+    }
+
+    func testACopyMadeWithTheClockSetBackIsNotTheOneRemoved() async throws {
+        let pin = try await insertTextItem("pinned", capturedAt: Date().addingTimeInterval(1_000), pinned: true)
+        var ids: [UUID] = []
+        for offset in 1...5 {
+            ids.append(try await insertTextItem("note \(offset)", capturedAt: Date().addingTimeInterval(86_400 + Double(offset))))
+        }
+        var settings = AppSettings.default
+        settings.maxItems = 5
+        let added = try await capture("copied earlier than everything", settings: settings)
+        let remaining = Set(try await query.recent(limit: 500).map(\.id))
+        XCTAssertEqual(remaining, Set(ids.dropFirst() + [added, pin]))
+    }
+
     private func expectRejected(_ plan: ClipStore.CapacityPlan, remaining: Int,
                                 file: StaticString = #filePath, line: UInt = #line) async throws {
         do {

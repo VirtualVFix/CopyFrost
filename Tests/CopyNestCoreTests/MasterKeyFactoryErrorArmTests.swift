@@ -32,7 +32,7 @@ final class MasterKeyFactoryErrorArmTests: XCTestCase {
     }
 
     private func make(_ probe: ProbeSpy) -> MasterKeyStoring {
-        MasterKeyStoreFactory.make(client: client, probe: probe.probe, wrap: FakeKeyWrap())
+        MasterKeyStoreFactory.make(client: client, probe: probe.probe, wrap: FakeKeyWrap(), requiresExistingKey: false)
     }
 
     // MARK: - per-domain error arms route to the SE store, WITHOUT consulting the probe.

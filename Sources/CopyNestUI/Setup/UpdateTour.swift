@@ -7,7 +7,7 @@ import CopyNestCore
 /// The app commits one explicitly selected action against its current settings.
 public enum TourChange: Equatable, Sendable {
     case activities(ids: [String], filters: [String], transforms: [String])
-    case pinFilter(String)
+    case filters(SetupPins)
     case transforms(SetupPins)
     case textFormat(SetupTextFormat)
     case layout(SetupLayout)
@@ -23,22 +23,20 @@ public enum TourChange: Equatable, Sendable {
                 snapshot[library].usesCustom = false
                 if ids.count > 1 { snapshot[library].saveCustom() }
             }
-        case .pinFilter(let id):
-            guard !snapshot.filters.ids.contains(id) else { return }
-            snapshot.filters.ids.append(id)
-            snapshot.filters.saveCustom()
-        case .transforms(let pins):
-            if pins.usesCustom {
-                snapshot.transforms.restoreCustom()
-            } else {
-                snapshot.transforms.ids = pins.ids
-                snapshot.transforms.suggestedBy = pins.suggestedBy
-                snapshot.transforms.usesCustom = false
-            }
+        case .filters(let pins): Self.use(pins, in: &snapshot.filters)
+        case .transforms(let pins): Self.use(pins, in: &snapshot.transforms)
         case .textFormat(let format): snapshot.textFormat = format
         case .layout(let layout): layout.apply(to: &snapshot.settings)
         case .appearance(let appearance): snapshot.settings.appAppearance = appearance
         }
+    }
+
+    /// The saved Custom list can have changed since the slide was drawn, so the current one wins.
+    private static func use(_ pins: SetupPins, in current: inout SetupPins) {
+        guard !pins.usesCustom else { return current.useCustom() }
+        current.ids = pins.ids
+        current.suggestedBy = pins.suggestedBy
+        current.usesCustom = false
     }
 }
 
@@ -75,7 +73,7 @@ enum TourSlide: Int, CaseIterable {
     var title: String {
         switch self {
         case .activities: "Activity sets"
-        case .filters: "Your own filters"
+        case .filters: "Favorite filters"
         case .transforms: "Favorite transforms"
         case .save: "Save any record to a file"
         case .layout: "Choose your view"
@@ -87,7 +85,7 @@ enum TourSlide: Int, CaseIterable {
     func detail(_ settings: AppSettings) -> String {
         switch self {
         case .activities: "Choose an activity. Combining several updates your two Custom lists when you apply."
-        case .filters: "Keep an eye on action items, project files or quoted text." + Self.filterBuilder
+        case .filters: "Choose which filters appear above History. Each set pins the filters that suit one kind of work."
         case .transforms: "Put often-used actions at the top of Transform. The menu shows compatible pins for the selected item."
         case .save: "Choose Save to File from an item’s More menu or press "
             + RowMenuEntry.KeyHint.save.shortcut(in: settings.shortcuts).label
@@ -99,22 +97,11 @@ enum TourSlide: Int, CaseIterable {
         }
     }
 
-    /// Only what the filter editor of this build can do.
-    private static var filterBuilder: String {
-        #if DEBUG && COPYFROST_NEW_FILTER && COPYFROST_CODE_TOOLS
-        " Start with conditions, or write a text-only match and try a sample."
-        #elseif COPYFROST_NEW_FILTER
-        " Start with conditions and try a sample."
-        #else
-        ""
-        #endif
-    }
-
     /// The name above the choices.
     var label: String {
         switch self {
         case .activities: "Activity set"
-        case .filters: "Add a History shortcut"
+        case .filters: "Pinned filters"
         case .transforms: "Pinned transforms"
         case .save: "Default for text"
         case .layout: "Open History in"
@@ -136,11 +123,19 @@ enum TourSlide: Int, CaseIterable {
     var action: String {
         switch self {
         case .activities: "Use both lists"
-        case .filters: "Pin filter"
-        case .transforms: "Use these pins"
+        case .filters, .transforms: "Use these pins"
         case .save: "Apply format"
         case .layout: "Use this view"
         case .appearance: "Apply appearance"
+        }
+    }
+
+    /// The list a slide pins a set for.
+    var library: SetupLibrary? {
+        switch self {
+        case .filters: .filters
+        case .transforms: .transforms
+        case .activities, .save, .layout, .appearance: nil
         }
     }
 
@@ -156,7 +151,7 @@ extension CopyNestAppearance {
         switch self {
         case .system: .init(id: "system", name: "System",
                             description: "Follow macOS as it switches between Light and Dark.",
-                            symbol: "desktopcomputer", sample: "System")
+                            symbol: "display", sample: "System")
         case .light: .init(id: "light", name: "Light", description: "Keep CopyFrost in Light as macOS changes.",
                            symbol: "sun.max", sample: "Light")
         case .dark: .init(id: "dark", name: "Dark", description: "Keep CopyFrost in Dark as macOS changes.",
@@ -198,30 +193,19 @@ struct TourDraft {
         switch slide {
         case .activities:
             selected = snapshot.activities.isEmpty ? [catalog.basic.id] : snapshot.activities
-        case .filters:
-            let examples = Self.filterChoices(in: catalog)
-            let filter = examples.first { !snapshot.filters.ids.contains($0.id) } ?? examples.first
-            selected = filter.map { [$0.id] } ?? []
-        case .transforms:
-            let source = snapshot.transforms.suggestedBy ?? snapshot.activities
-            selected = snapshot.transforms.usesCustom ? [] : [source.first ?? catalog.basic.id]
+        case .filters, .transforms:
+            let pins = slide == .filters ? snapshot.filters : snapshot.transforms
+            let source = pins.suggestedBy ?? snapshot.activities
+            selected = pins.usesCustom ? [] : [source.first ?? catalog.basic.id]
         case .save: selected = [snapshot.textFormat.rawValue]
         case .layout: selected = [snapshot.layout.rawValue]
         case .appearance: selected = [snapshot.settings.appAppearance.setupChoice.id]
         }
     }
 
-    private static func filterChoices(in catalog: SetupCatalog) -> [SetupChoice] {
-        let featured = ["todo", "prompt", "pdf", "proxies", "media", "json", "tables",
-                        "markdown", "missing", "screenshot", "terminal"]
-        let choices = Dictionary(uniqueKeysWithValues: catalog.filters.map { ($0.id, $0) })
-        return featured.compactMap { choices[$0] } + catalog.filters.filter { !featured.contains($0.id) }
-    }
-
     var choices: [SetupChoice] {
         switch slide {
-        case .activities, .transforms: ([catalog.basic] + catalog.activities).map(\.choice)
-        case .filters: Self.filterChoices(in: catalog)
+        case .activities, .filters, .transforms: ([catalog.basic] + catalog.activities).map(\.choice)
         case .save: SetupTextFormat.allCases.map(\.choice)
         case .layout: SetupLayout.allCases.map(\.choice)
         case .appearance: Self.appearances.map(\.setupChoice)
@@ -243,8 +227,8 @@ struct TourDraft {
         }
     }
 
-    mutating func chooseCustomTransforms() {
-        guard slide == .transforms, current.transforms.custom != nil else { return }
+    mutating func chooseCustom() {
+        guard slide.library != nil else { return }
         selected = []
         applied = false
     }
@@ -260,17 +244,8 @@ struct TourDraft {
             let ids = selected.filter { $0 != catalog.basic.id }
             return .activities(ids: ids, filters: catalog.suggestions(.filters, for: ids),
                                transforms: catalog.suggestions(.transforms, for: ids))
-        case .filters:
-            guard let id = choice?.id, !current.filters.ids.contains(id) else { return nil }
-            return .pinFilter(id)
-        case .transforms:
-            var pins = current.transforms
-            if let id = choice?.id {
-                pins.suggest(.transforms, activities: id == catalog.basic.id ? [] : [id], catalog: catalog)
-            } else if pins.custom != nil {
-                pins.restoreCustom()
-            } else { return nil }
-            return .transforms(pins)
+        case .filters: return .filters(pins(.filters))
+        case .transforms: return .transforms(pins(.transforms))
         case .save:
             return choice.flatMap { SetupTextFormat(rawValue: $0.id) }.map(TourChange.textFormat)
         case .layout:
@@ -278,6 +253,16 @@ struct TourDraft {
         case .appearance:
             return Self.appearances.first { $0.setupChoice.id == selected.last }.map(TourChange.appearance)
         }
+    }
+
+    private func pins(_ library: SetupLibrary) -> SetupPins {
+        var pins = current[library]
+        if let id = choice?.id {
+            pins.suggest(library, activities: id == catalog.basic.id ? [] : [id], catalog: catalog)
+        } else {
+            pins.useCustom()
+        }
+        return pins
     }
 
     var preview: SetupSnapshot {

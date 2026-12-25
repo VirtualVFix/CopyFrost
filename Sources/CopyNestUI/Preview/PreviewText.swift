@@ -175,10 +175,12 @@ enum PreviewText {
 struct PreviewModePicker: View {
     let title: String
     @Binding var preview: Bool
+    /// The design's editor switch is a little narrower than the reader's.
+    var segmentWidth: CGFloat = 58
     var onActivate: (() -> Void)? = nil
 
     var body: some View {
-        ModeSegments(title: title, first: "Raw", second: "Preview", firstWidth: 40,
+        ModeSegments(title: title, first: "Raw", second: "Preview", segmentWidth: segmentWidth,
                      secondSelected: $preview, onActivate: onActivate)
     }
 }
@@ -274,7 +276,7 @@ struct ModeSegments: View {
     let title: String
     let first: String
     let second: String
-    let firstWidth: CGFloat
+    var segmentWidth: CGFloat = 55
     @Binding var secondSelected: Bool
     var onActivate: (() -> Void)? = nil
     @Environment(\.colorScheme) private var scheme
@@ -286,11 +288,11 @@ struct ModeSegments: View {
     @State private var focus = ModeKeyboardTarget.Focus()
 
     var body: some View {
-        HStack(spacing: 2) {
-            segment(first, value: false, width: firstWidth)
-            segment(second, value: true, width: 100 - firstWidth)
+        HStack(spacing: 0) {
+            segment(first, value: false)
+            segment(second, value: true)
         }
-        .padding(3)
+        .padding(2)
         .background(palette.subtle, in: RoundedRectangle(cornerRadius: 7))
         .overlay {
             if contrast == .increased {
@@ -327,18 +329,18 @@ struct ModeSegments: View {
         if secondSelected != value { secondSelected = value }
     }
 
-    private func segment(_ label: String, value: Bool, width: CGFloat) -> some View {
+    private func segment(_ label: String, value: Bool) -> some View {
         let selected = secondSelected == value
-        let shape = RoundedRectangle(cornerRadius: 5)
+        let shape = RoundedRectangle(cornerRadius: 6)
         return Button {
             focus.selectByPointer()
             select(value)
         } label: {
             Text(label)
-                .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(selected ? Color.primary : Color.secondary)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(selected ? Color.primary : palette.dim)
                 .lineLimit(1)
-                .frame(width: width, height: 20)
+                .frame(width: segmentWidth, height: 23)
                 .background {
                     if selected {
                         shape.fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
@@ -360,13 +362,13 @@ struct MarkdownModeBar: View {
     var body: some View {
         VStack(spacing: 7) {
             HStack(spacing: 6) {
-                Text("Markdown").font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+                Text("Markdown").font(.system(size: 11.5, weight: .medium)).foregroundStyle(DimInk())
                     .accessibilityIdentifier("preview.markdown.label")
                 Spacer(minLength: 0)
                 PreviewModePicker(title: "Markdown", preview: $preview, onActivate: { preview.toggle() })
                     .accessibilityIdentifier("preview.markdown.mode")
             }
-            Divider()
+            HistoryRule()
         }
     }
 }
@@ -416,8 +418,11 @@ private struct SourceBlockScroll<Content: View>: View {
 }
 
 struct PreviewTextView: View {
+    static let readingSize: CGFloat = 14
+
     @Environment(\.contentTypography) private var typography
     @Environment(\.paperNestPalette) private var palette
+    @Environment(\.colorScheme) private var scheme
     let source: String
     let syntax: TextSyntax?
     let markdown: Bool
@@ -436,6 +441,10 @@ struct PreviewTextView: View {
         return PreviewEmbeddedLinks(source: source, search: search, open: openEmbeddedLink)
     }
 
+    private var linkWell: Color {
+        scheme == .dark ? palette.subtle : Color(.sRGB, red: 233/255, green: 233/255, blue: 238/255)
+    }
+
     private var rendersMarkdown: Bool { markdown && source.utf8.count <= 128 * 1024 }
 
     private var isSourceBlock: Bool {
@@ -452,7 +461,7 @@ struct PreviewTextView: View {
                 } else if let openLink {
                     previewButton(action: openLink) {
                         Text(PreviewText.styled(source, syntax: nil, search: search, link: palette.link))
-                            .font(typography.font(at: 13.5)).lineSpacing(5)
+                            .font(typography.font(at: Self.readingSize)).lineSpacing(5)
                             .foregroundStyle(palette.link).underline()
                             .multilineTextAlignment(.leading)
                     }
@@ -460,17 +469,20 @@ struct PreviewTextView: View {
                     .help("Open link")
                     .accessibilityAddTraits(.isLink)
                     .accessibilityIdentifier("preview.link")
+                    .padding(.horizontal, 12).padding(.vertical, 10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(linkWell, in: RoundedRectangle(cornerRadius: 8))
                 } else if rendersMarkdown {
                     MarkdownBody(text: source, search: search, typography: typography)
                 } else if block || isCode || syntax != nil || markdown {
-                    let code = original.font(typography.sourceFont(isCode: isCode || syntax != nil)).lineSpacing(4.5)
+                    let code = original.font(typography.sourceFont(isCode: isCode || syntax != nil)).lineSpacing(4)
                         .frame(maxWidth: .infinity, alignment: .leading)
                     if inEditor { code }
-                    else { code.padding(13).accessibilityIdentifier("preview.source") }
+                    else { code.padding(.horizontal, 12).padding(.vertical, 14).accessibilityIdentifier("preview.source") }
                 } else if let embeddedLinks {
-                    embeddedLinks.font(typography.font(at: 13.5)).lineSpacing(5)
+                    embeddedLinks.font(typography.font(at: Self.readingSize)).lineSpacing(5).padding(.vertical, 3)
                 } else {
-                    original.font(typography.font(at: 13.5)).lineSpacing(5)
+                    original.font(typography.font(at: Self.readingSize)).lineSpacing(5).padding(.vertical, 3)
                 }
             }
             .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -657,20 +669,21 @@ private struct MarkdownBody: View {
                 block(blocks[index])
             }
         }
-        .font(typography.font(at: 13)).lineSpacing(4)
+        .font(typography.font(at: 14)).lineSpacing(4)
+        .textRenderer(InlineCodeBoxes(fill: palette.subtle))
     }
 
     @ViewBuilder private func block(_ block: MarkdownBlock) -> some View {
         switch block.style {
         case .heading(let level):
             inline(block.text)
-                .font(typography.font(at: level == 1 ? 20 : level == 2 ? 15 : 13).weight(.semibold))
+                .font(typography.font(at: level == 1 ? 20 : level == 2 ? 16 : 14).weight(.semibold))
                 .padding(.top, level == 1 ? 0 : 8).padding(.bottom, 4)
         case .quote:
             inline(block.text).foregroundStyle(palette.dim)
-                .padding(.vertical, 3).padding(.leading, 14)
+                .padding(.vertical, 5).padding(.leading, 14)
                 .overlay(alignment: .leading) { Rectangle().fill(palette.link).frame(width: 3) }
-                .padding(.top, 6)
+                .padding(.top, 2.5)
         case .code(let language):
             Text(PreviewText.styled(block.text, syntax: language, search: search))
                 .font(typography.sourceFont(isCode: true))
@@ -678,10 +691,11 @@ private struct MarkdownBody: View {
                 .padding(9).previewField(radius: 4)
         case .bullet:
             let marker = block.text.prefix { !$0.isWhitespace }
-            HStack(alignment: .firstTextBaseline, spacing: 6) {
-                Text(verbatim: String(marker)).foregroundStyle(palette.link).frame(minWidth: 14)
+            HStack(alignment: .firstTextBaseline, spacing: 9) {
+                Text(verbatim: String(marker)).foregroundStyle(palette.link).frame(minWidth: 12, alignment: .leading)
                 inline(String(block.text.dropFirst(marker.count + 1)))
             }
+            .padding(.leading, 4)
             // With the stack's spacing, list lines are 22 high and 9 apart.
             .frame(minHeight: 22).padding(.vertical, 2)
             .accessibilityElement(children: .combine)
@@ -690,7 +704,37 @@ private struct MarkdownBody: View {
     }
 
     private func inline(_ line: String) -> Text {
-        Text(MarkdownInline.render(line, search: search, typography: typography, link: palette.link))
+        let value = MarkdownInline.render(line, search: search, typography: typography, link: palette.link)
+        return value.runs.reduce(Text(verbatim: "")) { text, run in
+            var piece = Text(AttributedString(value[run.range]))
+            if run.inlinePresentationIntent == .code { piece = piece.customAttribute(InlineCode()) }
+            return Text("\(text)\(piece)")
+        }
+    }
+}
+
+private struct InlineCode: TextAttribute {}
+
+/// Draws a rounded, padded box behind inline code. An attributed background has neither.
+private struct InlineCodeBoxes: TextRenderer {
+    let fill: Color
+
+    var displayPadding: EdgeInsets { EdgeInsets(top: 2, leading: 4, bottom: 2, trailing: 4) }
+
+    func draw(layout: Text.Layout, in context: inout GraphicsContext) {
+        for line in layout {
+            var box = CGRect.null
+            func close() {
+                guard !box.isNull else { return }
+                context.fill(Path(roundedRect: box.insetBy(dx: -4, dy: -1.5), cornerRadius: 4), with: .color(fill))
+                box = .null
+            }
+            for run in line {
+                if run[InlineCode.self] == nil { close() } else { box = box.union(run.typographicBounds.rect) }
+            }
+            close()
+            context.draw(line)
+        }
     }
 }
 
@@ -725,7 +769,6 @@ enum MarkdownInline {
                 if span.first == "`" {
                     piece.inlinePresentationIntent = .code
                     piece.font = typography.sourceFont(isCode: true)
-                    piece.backgroundColor = Color.secondary.opacity(0.12)
                 } else {
                     piece.inlinePresentationIntent = strong ? .stronglyEmphasized : .emphasized
                 }

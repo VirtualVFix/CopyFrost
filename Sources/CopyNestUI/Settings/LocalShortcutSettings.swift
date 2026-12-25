@@ -4,8 +4,10 @@
 
 #if canImport(SwiftUI) && canImport(AppKit)
 import AppKit
+import Combine
 import SwiftUI
 import CopyNestCore
+import KeyboardShortcuts
 
 struct LocalShortcutSettings: View {
     @Binding var preferences: ShortcutPreferences
@@ -27,14 +29,18 @@ struct LocalShortcutSettings: View {
                 SettingsGroup("In the panel", note: "When all records are masked, use the eye button on the item.", compact: true) {
                     shortcutRows(numbered: false)
                     SettingsRow("Undo an edit", note: "Add Shift to redo.") {
-                        ShortcutKeycap("⌘Z")
-                        ShortcutKeycap("⌃Z")
+                        HStack(spacing: 12) {
+                            ShortcutKeycap("⌘Z", bright: true)
+                            ShortcutKeycap("⌃Z", bright: true)
+                        }
                     }
                     SettingsRow("Move a focused item", note: "Press Option and an arrow key, or drag the whole row.") {
-                        ShortcutKeycap("⌥")
-                        ShortcutKeycap("↑ ↓ ← →")
+                        HStack(spacing: 12) {
+                            ShortcutKeycap("⌥", bright: true)
+                            ShortcutKeycap("↑ ↓ ← →", bright: true)
+                        }
                     }
-                    SettingsRow("Close the current layer") { ShortcutKeycap("Esc") }
+                    SettingsRow("Close the current layer") { ShortcutKeycap("Esc", bright: true) }
                 }
             }
             Button("Restore default shortcuts…") { confirmingReset = true }
@@ -50,15 +56,14 @@ struct LocalShortcutSettings: View {
         .sheet(item: $changing) { command in
             ShortcutEditor(command: command, title: wording.shortcutTitle(command), preferences: $preferences)
         }
-        .alert("Restore default shortcuts?", isPresented: $confirmingReset) {
-            Button("Cancel", role: .cancel) {}
-            Button("Restore Defaults") {
-                preferences = ShortcutPreferences()
-                GlobalHotkey.restoreDefaults()
-            }
-        } message: {
-            Text("This restores both global shortcuts and all History and Quick strip shortcuts.")
-        }
+        .question(isPresented: $confirmingReset, ask: {
+            .question("Restore default shortcuts?",
+                      "This restores both global shortcuts and all History and Quick strip shortcuts.",
+                      choices: ["Restore Defaults"])
+        }, onConfirm: {
+            preferences = ShortcutPreferences()
+            GlobalHotkey.restoreDefaults()
+        })
     }
 
     @ViewBuilder private var numberedShortcuts: some View {
@@ -88,15 +93,7 @@ struct LocalShortcutSettings: View {
         ForEach(LocalCommand.allCases.filter { $0.usesNumbers == numbered }) { command in
             let title = wording.shortcutTitle(command)
             SettingsRow(title, note: command == .peek ? peekNote : nil) {
-                Button { changing = command } label: {
-                    HStack(spacing: 8) {
-                        ShortcutKeycap(preferences[command].label, editable: true)
-                        Image(systemName: "slider.horizontal.3")
-                            .font(.system(size: 14)).foregroundStyle(.secondary)
-                    }
-                    .frame(minHeight: 25)
-                    .contentShape(Rectangle())
-                }
+                Button { changing = command } label: { ShortcutChangeLabel(keys: preferences[command].label) }
                 .buttonStyle(.plain)
                 .accessibilityLabel(String(localized: "Change shortcut for \(title)"))
                 .accessibilityValue(preferences[command].label)
@@ -107,16 +104,103 @@ struct LocalShortcutSettings: View {
     }
 }
 
-/// A raised key can be changed. A small flat one is fixed.
+private struct ShortcutChangeLabel: View {
+    let keys: String
+
+    var body: some View {
+        HStack(spacing: 8) {
+            ShortcutKeycap(keys, editable: true)
+            Image(systemName: "slider.horizontal.3")
+                .font(.system(size: 14)).foregroundStyle(.secondary)
+        }
+        .frame(minHeight: 25)
+        .contentShape(Rectangle())
+    }
+}
+
+/// A system-wide shortcut as a key cap. The package stores it and records it in the sheet.
+struct GlobalShortcutControl: View {
+    let name: KeyboardShortcuts.Name
+    let title: String
+    @State private var keys = ""
+    @State private var recording = false
+
+    static func keys(_ shortcut: KeyboardShortcuts.Shortcut?) -> String {
+        shortcut.map { "\($0)" } ?? String(localized: "None")
+    }
+
+    var body: some View {
+        Button { recording = true } label: { ShortcutChangeLabel(keys: keys) }
+            .buttonStyle(.plain)
+            .accessibilityLabel(String(localized: "Change shortcut for \(title)"))
+            .accessibilityValue(keys)
+            .onAppear(perform: read)
+            // The package writes to UserDefaults, both from its recorder and from Restore.
+            .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+                .receive(on: RunLoop.main)) { _ in read() }
+            .sheet(isPresented: $recording, onDismiss: read) { GlobalShortcutSheet(name: name, title: title) }
+    }
+
+    private func read() { keys = Self.keys(KeyboardShortcuts.getShortcut(for: name)) }
+}
+
+private struct GlobalShortcutSheet: View {
+    let name: KeyboardShortcuts.Name
+    let title: String
+    @Environment(\.dismiss) private var dismiss
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 15) {
+            Text(title).font(.headline)
+            Text("Press the new shortcut. Delete removes it and Escape stops recording.").preferenceNote()
+            GlobalShortcutRecorder(name: name, label: String(localized: "Record shortcut for \(title)"))
+                .frame(maxWidth: .infinity)
+            HStack {
+                Spacer()
+                Button("Done") { dismiss() }
+                    .buttonStyle(ReviewButtonStyle(primary: true))
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("keyboard.global.done")
+            }
+        }
+        .frame(width: 350)
+        .padding(20)
+    }
+}
+
+/// The package's recorder, already recording when the sheet opens. It checks conflicts and shows its own alerts.
+private struct GlobalShortcutRecorder: NSViewRepresentable {
+    let name: KeyboardShortcuts.Name
+    let label: String
+
+    func makeNSView(context: Context) -> KeyboardShortcuts.RecorderCocoa {
+        let recorder = KeyboardShortcuts.RecorderCocoa(for: name)
+        recorder.setAccessibilityLabel(label)
+        recorder.setAccessibilityIdentifier("keyboard.global.recorder")
+        // The recorder refuses initial focus until the run loop turns once after it reaches a window.
+        DispatchQueue.main.async {
+            DispatchQueue.main.async { recorder.window?.makeFirstResponder(recorder) }
+        }
+        return recorder
+    }
+
+    func updateNSView(_ recorder: KeyboardShortcuts.RecorderCocoa, context: Context) {
+        recorder.shortcutName = name
+    }
+}
+
+/// A raised key can be changed. A small flat one is fixed, and dim unless it stands in a list of keys.
 struct ShortcutKeycap: View {
     let keys: String
     let editable: Bool
+    let bright: Bool
     @Environment(\.paperNestPalette) private var palette
     @Environment(\.colorScheme) private var scheme
 
-    init(_ keys: String, editable: Bool = false) {
+    init(_ keys: String, editable: Bool = false, bright: Bool = false) {
         self.keys = keys
         self.editable = editable
+        self.bright = bright
     }
 
     var body: some View {
@@ -143,7 +227,7 @@ struct ShortcutKeycap: View {
         let shape = RoundedRectangle(cornerRadius: 4)
         return Text(keys)
             .font(.system(size: 11.5, weight: .medium).monospacedDigit())
-            .foregroundStyle(palette.dim)
+            .foregroundStyle(bright ? Color.primary : palette.dim)
             .padding(.horizontal, 6)
             .frame(minHeight: 17)
             .background(palette.subtle, in: shape)
@@ -228,13 +312,10 @@ private struct ShortcutEditor: View {
                     .accessibilityValue(draft.modifiers.contains(flag) ? "On" : "Off")
                     .accessibilityIdentifier("keyboard.editor.modifier." + flag.label)
                 }
-                Picker("Key", selection: $draft.key) {
-                    ForEach(LocalShortcut.choices, id: \.self) { key in
-                        Text(LocalShortcut(key: key, modifiers: []).label).tag(key)
-                    }
-                }
-                .labelsHidden().frame(width: 94)
-                .accessibilityIdentifier("keyboard.editor.key")
+                MenuField("Key", selection: $draft.key,
+                          choices: LocalShortcut.choices.map { ($0, LocalShortcut(key: $0, modifiers: []).label) })
+                    .frame(width: 94)
+                    .accessibilityIdentifier("keyboard.editor.key")
             }
             if let issue {
                 Text(issue).font(.callout).foregroundStyle(.red)

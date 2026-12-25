@@ -21,11 +21,11 @@ final class LogMessageTests: XCTestCase {
         XCTAssertFalse(message.contains(where: \.isNumber), "a credential paste discloses no byte size")
     }
 
-    func testNonConcealedPasteCarriesByteSize() {
+    func testPasteNamesNoByteCount() {
         let text = "hello"
         let request = PasteRequest(formats: [], plainText: text, concealed: false, sourceBundleID: nil)
         let message = LogMessage.paste(request: request, targetApp: "Notes")
-        XCTAssertEqual(message, "Paste command sent to Notes · \(text.utf8.count) bytes")
+        XCTAssertEqual(message, "Paste command sent to Notes")
     }
 
     func testCopyToClipboardMirrorsPasteDiscipline() {
@@ -34,7 +34,22 @@ final class LogMessageTests: XCTestCase {
         XCTAssertFalse(LogMessage.copyToClipboard(request: concealed).contains(secret))
 
         let plain = PasteRequest(formats: [], plainText: "abc", concealed: false, sourceBundleID: nil)
-        XCTAssertEqual(LogMessage.copyToClipboard(request: plain), "Copied to clipboard · 3 bytes")
+        XCTAssertEqual(LogMessage.copyToClipboard(request: plain), "Copied to clipboard")
+    }
+
+    // A password the classifier missed must not leave its length behind.
+    func testTextCopyLineNamesNoByteCount() {
+        let item = ClipItem(contentRefs: [], primaryType: .text, byteSize: 987,
+                            contentHash: Data(), encryption: EncryptionMetadata(keyID: UUID()))
+        XCTAssertEqual(LogMessage.stored(item: item, sourceAppName: "VS Code"), "Copied from VS Code · text")
+    }
+
+    // Images keep their size: it says nothing about a secret.
+    func testImageCaptureLineKeepsItsSize() {
+        let item = ClipItem(contentRefs: [], primaryType: .image, byteSize: 2048,
+                            contentHash: Data(), encryption: EncryptionMetadata(keyID: UUID()))
+        XCTAssertEqual(LogMessage.stored(item: item, sourceAppName: "Safari"),
+                       "Captured image from Safari · \(LogMessage.formatBytes(2048)) · image")
     }
 }
 

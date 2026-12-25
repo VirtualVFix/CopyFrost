@@ -34,7 +34,8 @@ final class MasterKeyDataProtectionMigrationTests: XCTestCase {
 
     private func seStore(wrap: KeyWrapping = FakeKeyWrap()) -> SecureEnclaveMasterKeyStore {
         SecureEnclaveMasterKeyStore(client: client, wrap: wrap,
-                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords)
+                                    wrappedCoordinates: wrappedCoords, rawCoordinates: rawCoords,
+                                    requiresExistingKey: false)
     }
 
     /// The companion legacy-file tombstone coordinate (`<service>.dpMigrated`) — the same production

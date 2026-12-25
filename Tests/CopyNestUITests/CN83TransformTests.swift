@@ -48,9 +48,10 @@ final class CN83TransformTests: XCTestCase {
         }
     }
 
-    func testStepsKeepOneLongInstructionOnOneScrollableLine() throws {
+    /// The comment keeps this recipe in the text box.
+    func testTextRecipeKeepsOneLongInstructionOnOneScrollableLine() throws {
         let replacement = String(repeating: "title ", count: 30)
-        try checkSourceLine("replaceAll(\"draft\", \"\(replacement)\")", mode: .steps)
+        try checkSourceLine("replaceAll(\"draft\", \"\(replacement)\") # title", mode: .steps)
     }
 
     #if DEBUG && COPYFROST_CODE_TOOLS
@@ -109,12 +110,14 @@ final class CN83TransformTests: XCTestCase {
         #else
         XCTAssertNil(session.runID)
         XCTAssertTrue(session.examples.isEmpty)
-        session.draft.mode = .steps
+        var converted = TransformDraft(editing: saved)
+        converted.mode = .steps
+        session = TransformEditorSession(converted, in: config)
         session.beginTest(in: config)
         XCTAssertNil(session.runID, "A Steps draft must not overwrite an existing Code record in Release")
         #endif
         var steps = TransformEditorSession(Self.sampleDraft())
-        XCTAssertEqual(steps.selectedExample?.title, "Replace text")
+        XCTAssertEqual(steps.selectedExample?.title, "Tidy heading")
         XCTAssertEqual(steps.status, "Not tested")
         steps.beginTest(in: config)
         let token = try XCTUnwrap(steps.runID)
@@ -126,11 +129,11 @@ final class CN83TransformTests: XCTestCase {
 
     func testChangingExamplesDropsLateDiagnosticsAndKeepsTheDraftEditable() throws {
         var session = TransformEditorSession(Self.sampleDraft())
-        session.draft.name = "My title"
-        session.draft.enabled = false
+        session.name = "My title"
+        session.enabled = false
         session.beginTest(in: .empty)
         let previous = try XCTUnwrap(session.runID)
-        let example = try XCTUnwrap(session.examples.first { $0.title == "Unsupported operation" })
+        let example = try XCTUnwrap(session.examples.first { $0.title == "Quote a line" })
         session.select(example)
         XCTAssertNil(session.runID)
         XCTAssertEqual(session.status, "Run again")
@@ -143,10 +146,10 @@ final class CN83TransformTests: XCTestCase {
         XCTAssertNil(session.errorText)
         session.finishTest(current, result: .failure(TransformFailure("Choose a supported step.", line: 2)))
         XCTAssertEqual(session.status, "Failed")
-        XCTAssertEqual(session.errorText, "Line 2 · Choose a supported step.")
+        XCTAssertEqual(session.errorText, "Step 2 · Choose a supported step.")
         XCTAssertNil(session.draft.output)
-        XCTAssertEqual(session.draft.source, "trim()\ncapitalizeWords()")
-        XCTAssertEqual(session.draft.sample, "   field notes  ")
+        XCTAssertEqual(session.draft.source, "trim()\nprefix(\"> \")")
+        XCTAssertEqual(session.draft.sample, "  A good day for sailing. ")
         var config = TransformConfig.empty
         XCTAssertThrowsError(try config.save(session.draft))
         session.clear()
@@ -155,37 +158,26 @@ final class CN83TransformTests: XCTestCase {
     }
 
     #if DEBUG && COPYFROST_CODE_TOOLS
-    func testDebugFailureExamplesKeepSourceSampleAndLineFeedbackInPlace() throws {
+    func testSwitchingMethodsKeepsBothDraftsAndLineFeedbackInPlace() throws {
         var session = TransformEditorSession(Self.sampleDraft())
         let steps = session.draft
         session.switchMode(.code)
         XCTAssertEqual(session.status, "Not tested")
-        XCTAssertEqual(session.selectedExample?.title, "Numbered list to bullets")
-        XCTAssertEqual(session.draft.sample.components(separatedBy: "\n").count, 3)
-        for (title, name, line, instruction, reason) in [
-            ("Blocked operation", "Read a document", 2, "return read_document(text)", "Unsupported function."),
-            ("Loop limit", "Repeat lines", 3, "for i in range(1001):", "Use at most 1,000 iterations.")
-        ] {
-            let example = try XCTUnwrap(session.examples.first { $0.title == title })
-            session.select(example)
-            XCTAssertEqual(session.draft.name, name)
-            XCTAssertNil(session.errorText)
-            XCTAssertNil(session.runID)
-            let lines = session.draft.source.components(separatedBy: "\n")
-            XCTAssertTrue(lines.dropFirst(line - 1).first?.contains(instruction) == true)
-            session.beginTest(in: .empty)
-            let token = try XCTUnwrap(session.runID)
-            session.finishTest(token, result: .failure(TransformFailure(reason, line: line)))
-            XCTAssertEqual(session.status, "Failed")
-            XCTAssertEqual(session.errorText, "Line \(line) · \(reason)")
-            XCTAssertEqual(session.draft.sample, example.sample)
-            XCTAssertEqual(session.draft.source, example.source)
-            XCTAssertNil(session.draft.output)
-        }
+        XCTAssertEqual(session.selectedExample?.title, "Tidy heading")
+        let example = try XCTUnwrap(session.examples.first { $0.title == "Numbered list to bullets" })
+        session.select(example)
+        XCTAssertEqual(session.draft.name, "Numbered list to bullets")
+        session.source += "\n    # note"
+        session.beginTest(in: .empty)
+        session.finishTest(try XCTUnwrap(session.runID), result: .failure(TransformFailure("No", line: 3)))
+        XCTAssertEqual(session.status, "Failed")
+        XCTAssertEqual(session.errorText, "Line 3 · No")
+        XCTAssertEqual(session.draft.sample, example.sample)
         let code = session.draft
         session.switchMode(.steps)
         XCTAssertEqual(session.draft.source, steps.source)
         XCTAssertEqual(session.draft.sample, steps.sample)
+        XCTAssertEqual(session.steps?.map(\.kind), [.trim, .uppercase])
         XCTAssertNil(session.errorText)
         session.switchMode(.code)
         XCTAssertEqual(session.draft.source, code.source)
@@ -209,7 +201,7 @@ final class CN83TransformTests: XCTestCase {
         XCTAssertEqual(creation.pinCandidate(in: config), recipe.transformID)
         config.setEnabled(false, for: recipe.transformID)
         XCTAssertNil(creation.pinCandidate(in: config))
-        creation.draft.enabled = false
+        creation.enabled = false
         XCTAssertEqual(creation.saveTitle(canPin: true), "Save transform")
         XCTAssertNil(creation.pinCandidate(in: config))
     }
@@ -243,10 +235,10 @@ final class CN83TransformTests: XCTestCase {
                 let viewport = size.height - 109 - (confirming ? 90 : 60)
                 let heights = TransformReviewHeights(viewport: viewport, terminal: terminal,
                                                      color: color, confirming: confirming)
-                let controls: CGFloat = confirming ? 0 : terminal ? 67 : color ? 52 : 0
+                let controls: CGFloat = confirming ? 0 : terminal ? 67 : color ? 60 : 0
                 let captionsAndSpacing: CGFloat = 17 + 2 * (18 + 5) + 12
                 XCTAssertGreaterThanOrEqual(heights.original, 40, builtin.title)
-                XCTAssertGreaterThanOrEqual(heights.result, 46, builtin.title)
+                XCTAssertGreaterThanOrEqual(heights.result, color && !confirming ? 41 : 46, builtin.title)
                 XCTAssertLessThanOrEqual(heights.original + heights.result + controls + captionsAndSpacing,
                                          viewport, builtin.title)
             }

@@ -59,12 +59,12 @@ public struct WhatsNewView: View {
         let shown = notes.presentation(for: currentVersion)
         let size = tour == nil
             ? contentSize(availableHeight: NSScreen.main?.visibleFrame.height ?? 700, hasNotes: shown != nil)
-            : SetupView.guideSize
+            : GuideWindow.fitted(GuideWindow.news)
         let window = UpdatesWindow(
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
-        window.title = "What's New in CopyFrost"
+        window.title = "What’s New in CopyFrost"
         window.isReleasedWhenClosed = false
         var view = WhatsNewView(
             version: shown?.version ?? "",
@@ -82,7 +82,7 @@ public struct WhatsNewView: View {
         window.contentView = hosting
         window.setContentSize(size)
         CopyFrostAppearance.prepare(window)
-        window.center()
+        WindowPlacement.center(window)
         return window
     }
 
@@ -105,14 +105,14 @@ public struct WhatsNewView: View {
                                     .background(ProtectedWindowAttachment())
                             }
                         versionLabel
-                    }
+                    }.font(.system(size: 12))
                 }
             } else {
                 compactNotes
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .modifier(PlateWindow())
+        .modifier(PlateWindow(artwork: false))
         .background(ProtectedWindowAttachment())
         .onChange(of: appearsActive, initial: true) { _, active in
             if active { displayedPreference = suppressAutoPopup }
@@ -138,7 +138,7 @@ public struct WhatsNewView: View {
                     Text("Release notes aren’t available for this build of CopyFrost.")
                         .accessibilityIdentifier("updates.empty")
                 }
-                section("New features", items: entry.featureItems, fallback: "sparkles")
+                section("New features", items: entry.featureItems, fallback: "sparkle")
                 section("Fixes & improvements", items: entry.fixItems, fallback: "wrench.and.screwdriver")
             }
             .frame(maxWidth: .infinity, alignment: .leading)

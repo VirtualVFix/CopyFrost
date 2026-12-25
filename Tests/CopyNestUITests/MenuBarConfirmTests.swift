@@ -26,9 +26,11 @@ final class MenuBarConfirmTests: XCTestCase {
     private final class Log {
         var results: [Bool] = []
         var deleted: [UUID] = []
+        var commands: [MenuBarController.Action] = []
     }
 
     private var earlierSheetHosts: Set<ObjectIdentifier> = []
+    private var commands: Log?
 
     private var sheetHosts: [NSWindow] {
         NSApp.windows.filter { $0.attachedSheet != nil && !earlierSheetHosts.contains(ObjectIdentifier($0)) }
@@ -135,6 +137,57 @@ final class MenuBarConfirmTests: XCTestCase {
         }
     }
 
+    func testOnlyLockWorksBehindAnOpenDialog() async throws {
+        let log = Log()
+        commands = log
+        defer { commands = nil }
+        try await withOpenMenu { menu, rows in
+            var clips: [MenuBarController.ClipAction] = []
+            menu.onClipAction = { clips.append($0) }
+            var notices = 0, masks = 0
+            menu.onNoticeAction = { _, _ in notices += 1 }
+            menu.onToggleMaskRecords = { masks += 1 }
+            menu.updateState(itemCount: rows.count, paused: false, isLocked: false, recentClips: rows,
+                             isMaskedForRecording: false, updateAvailable: false, maskRecords: false)
+            let popover = try XCTUnwrap(menu.shownContent)
+            XCTAssertFalse(popover.model.dialogOpen)
+            XCTAssertEqual((menu.shownWindow as? NSPanel)?.worksWhenModal, true, "The mouse stops at the dialog")
+
+            let dialog = NSPanel(contentRect: NSRect(x: 60, y: 60, width: 200, height: 80), styleMask: [.titled],
+                                 backing: .buffered, defer: false)
+            dialog.isReleasedWhenClosed = false
+            let session = NSApp.beginModalSession(for: dialog)
+            defer {
+                NSApp.endModalSession(session)
+                dialog.close()
+            }
+            NotificationCenter.default.post(name: NSApplication.didUpdateNotification, object: NSApp)
+
+            let behind = try XCTUnwrap(menu.shownContent)
+            XCTAssertTrue(behind.model.dialogOpen)
+            // The menu drawn before the dialog opened is as dead as the one drawn after it.
+            for content in [popover, behind] {
+                for action in [MenuBarController.Action.togglePause, .openHistory, .openSettings, .pasteClip(rows[0].id),
+                               .copyWithoutPasting(rows[0].id), .cleanUpHistory, .quit] {
+                    content.onAction(action)
+                    XCTAssertFalse(behind.model.permits(action), "\(action)")
+                }
+                content.onClipAction(.delete(rows[0].id))
+                content.onClipAction(.togglePin(rows[0].id))
+                content.onToggleMaskRecords()
+                content.onNoticeAction(.dismiss, .screenRecordingNeeded())
+            }
+            XCTAssertEqual(log.commands, [])
+            XCTAssertEqual(clips.count, 0)
+            XCTAssertEqual([notices, masks], [0, 0])
+            XCTAssertTrue(menu.isPopoverShown)
+
+            XCTAssertTrue(behind.model.permits(.lockNow))
+            behind.onAction(.lockNow)
+            XCTAssertEqual(log.commands, [.lockNow])
+        }
+    }
+
     private func assertRefusal(
         _ name: String, after change: @escaping @MainActor (MenuBarController, [HistoryRow]) -> Void
     ) async throws {
@@ -225,7 +278,10 @@ final class MenuBarConfirmTests: XCTestCase {
         let menu = MenuBarController(
             statusItem: item, pulse: { _, _ in AnyCancellable {} }, uptime: { 0 }, reduceMotion: { true },
             frames: Empty<Void, Never>().eraseToAnyPublisher(), popover: popover,
-            onAction: { _ in XCTFail("A question must not send a menu command") }
+            onAction: { [commands] action in
+                guard let commands else { return XCTFail("A question must not send a menu command") }
+                commands.commands.append(action)
+            }
         )
         let rows = [row("north note"), row("south note")]
         do {

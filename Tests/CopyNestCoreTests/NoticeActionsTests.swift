@@ -29,7 +29,7 @@ final class NoticeActionsTests: XCTestCase {
 
         // Every other title across every kind is a fixed string (no interpolation surface at all).
         let fixedTitles = Set([
-            "Raise limit", "Stop saving copied images", "Don't show again", "Later",
+            "Raise limit", "Stop saving copied images", "Don’t show again", "Later",
             "Grant Access…", "Turn off folder watching",
         ])
         let oversize = UserNotice.oversizedImage(limitBytes: 10 * 1024 * 1024, sourceApp: "Shottr")
@@ -68,7 +68,7 @@ final class NoticeActionsTests: XCTestCase {
         XCTAssertEqual(notice.actions, [
             .init(id: .raiseLimit, title: "Raise limit", role: .primary),
             .init(id: .disableCapture, title: "Stop saving copied images", role: .standard),
-            .init(id: .suppressAdvisory, title: "Don't show again", role: .destructive),
+            .init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive),
             .init(id: .later, title: "Later", role: .cancel),
         ])
     }
@@ -80,7 +80,7 @@ final class NoticeActionsTests: XCTestCase {
         let notice = UserNotice.oversizedText(limitBytes: 64)
         XCTAssertEqual(notice.actions, [
             .init(id: .raiseLimit, title: "Raise limit", role: .primary),
-            .init(id: .suppressAdvisory, title: "Don't show again", role: .destructive),
+            .init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive),
             .init(id: .later, title: "Later", role: .cancel),
         ])
         XCTAssertFalse(ids(notice).contains(.disableCapture),

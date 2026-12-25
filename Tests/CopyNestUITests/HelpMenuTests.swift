@@ -9,6 +9,10 @@ import XCTest
 @testable import CopyNestUI
 
 final class HelpMenuTests: XCTestCase {
+    private let withoutForms = ["Getting Started", "Frequently Asked Questions", "", "Rate on the App Store…", "",
+                                "Website", "Source Code", "About CopyFrost"]
+
+    #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
     func testEveryFormSitsBetweenTheGuidesAndTheProjectLinks() {
         let titles = HelpMenu.entries(forms: SupportForm.allCases).map(\.title)
         var forms: [String] = []
@@ -18,7 +22,9 @@ final class HelpMenuTests: XCTestCase {
         #if COPYFROST_BUG_REPORT
         forms.append("Report a Bug…")
         #endif
+        #if COPYFROST_FEATURE_REQUEST
         forms.append("Suggest a Feature…")
+        #endif
         XCTAssertEqual(titles, ["Getting Started", "Frequently Asked Questions", ""] + forms
             + ["Rate on the App Store…", "", "Website", "Source Code", "About CopyFrost"])
     }
@@ -28,11 +34,14 @@ final class HelpMenuTests: XCTestCase {
         XCTAssertEqual(SupportForm.offered, SupportForm.allCases)
         #else
         XCTAssertEqual(SupportForm.offered, [])
-        XCTAssertEqual(HelpMenu.entries().map(\.title),
-                       ["Getting Started", "Frequently Asked Questions", "", "Rate on the App Store…", "",
-                        "Website", "Source Code", "About CopyFrost"])
+        XCTAssertEqual(HelpMenu.entries().map(\.title), withoutForms)
         #endif
     }
+    #else
+    func testTheMenuHasNoFormsAndNoGapForThem() {
+        XCTAssertEqual(HelpMenu.entries().map(\.title), withoutForms)
+    }
+    #endif
 
     func testSettingsSearchHasNoEntryForAForm() {
         for form in ["Send Feedback", "Report a Bug", "Suggest a Feature"] {
@@ -55,7 +64,7 @@ final class HelpMenuTests: XCTestCase {
         try XCTSkipUnless(pages.count > 1, "Every Help page has an address, so no page window opens")
         _ = NSApplication.shared
         let closes = Closes()
-        let support = SupportWindows(loadLog: { nil }, didClose: { _ in
+        let support = SupportWindows(didClose: { _ in
             closes.count += 1
             // AppDelegate returns to an accessory app here when it finds no visible Help window.
             if closes.support?.windows.contains(where: \.isVisible) != true { closes.withNoHelpWindow += 1 }
@@ -83,6 +92,7 @@ final class HelpMenuTests: XCTestCase {
         XCTAssertTrue(support.windows.isEmpty)
     }
 
+    #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
     @MainActor
     func testCopiedReportIsMarkedSoNoHistoryKeepsIt() throws {
         let board = NSPasteboard(name: .init("ai.copynest.tests.support.\(UUID().uuidString)"))
@@ -124,5 +134,6 @@ final class HelpMenuTests: XCTestCase {
 
         XCTAssertEqual(board.string(forType: .string), "Another synthetic copy")
     }
+    #endif
 }
 #endif

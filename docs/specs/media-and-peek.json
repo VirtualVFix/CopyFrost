@@ -27,9 +27,9 @@
   {
     "id": "ui.history.peek-edit",
     "title": "Edit inside Space Peek",
-    "current": "The editor replaces the side preview in History or the expanded Peek in History and Quick strip. The strip never edits a protected item, even a revealed one. A save returns to the same Peek with the new text. The loader checks revision, visibility, availability, lock and masking before returning editable content.",
+    "current": "The editor replaces the side preview in History or the expanded Peek in History and Quick strip. Masked, locked, unavailable and hidden records cannot be edited. History edits a protected record only after Reveal. The strip and a strip Peek never edit a protected one. A save returns to the same Peek with the new text. The loader checks revision, visibility, availability, lock and masking before returning editable content.",
     "target": "Replace the contents of the expanded Peek with a draft editor in History and Quick strip. Keep the selected record, current layout and filter context. Retain the existing side editor when that layout is already active. In reading mode long text grows to the available screen height, then scrolls with the header and actions in view.",
-    "invariant": "Do not enter editing for protected, masked, locked or unavailable records. Keep edits in a draft. Saving updates only the selected sample. Confirm before discarding unsaved changes.",
+    "invariant": "Do not enter editing for masked, locked, unavailable or hidden records, or for a protected record before Reveal in History. The strip and a strip Peek never edit a protected one. Keep edits in a draft. Saving updates only the selected sample. Confirm before discarding unsaved changes.",
     "example": "Press Space, choose More → Edit item…, type a change, switch to Preview and return to Raw. Save to see the revised item in the same layout. Repeat with Cancel and discard the draft.",
     "scenes": ["edit-from-peek", "strip-edit-peek", "list-peek", "match-peek", "match-strip"],
     "related": ["ui.history.strip"],

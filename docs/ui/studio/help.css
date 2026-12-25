@@ -13,7 +13,11 @@
 .support-fields :is(input,textarea){font:inherit;font-weight:400;font-size:13px;line-height:1.4;padding:7px 9px;width:100%;border:1px solid var(--edge);background:var(--panel);color:var(--ink);border-radius:7px}
 .support-fields input{height:31px}
 .support-fields textarea{resize:vertical;min-height:54px}
-.support-fields #support-error{color:var(--bad);font-size:12px}
+/* Two lines fit the footer without making it taller. */
+.support-window #support-error{color:var(--bad);font-size:12px;line-height:15px;margin-block:-3px}
+/* One fill and ring for every field. The shared field rules name only text inputs. */
+.app-surface[data-appearance=dark] .support-fields input[type=email]{background:var(--field)}
+.support-fields input[type=email]:focus{box-shadow:0 0 0 2.5px color-mix(in srgb,var(--blue) 44%,transparent);outline:none}
 .support-fields [aria-invalid=true]{border-color:var(--bad);outline:1px solid var(--bad)}
 .support-review dt{font-weight:550;font-size:12px;color:var(--dim)}
 .support-review dd{padding:5px 0 12px;margin:0 0 12px;border-bottom:1px solid var(--edge);white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}

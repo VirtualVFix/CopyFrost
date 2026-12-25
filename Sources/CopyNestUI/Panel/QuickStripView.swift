@@ -23,11 +23,16 @@ struct StripLayout: Layout, Equatable {
     static let hintWidth: CGFloat = 440
     static let fade: CGFloat = 38
     static let rowFade: CGFloat = 31
-    static let selectionMargin: CGFloat = 30
     static let margin: CGFloat = 14
     static let spacing: CGFloat = 7
     static let cardInset: CGFloat = 4
+    /// The window edge above the header and below the last block, and the one gap between blocks.
+    static let inset: CGFloat = 13
+    static let headerHeight: CGFloat = 25
+    static let sectionGap: CGFloat = 9
     static let card = CGSize(width: 100, height: 114)
+    /// The card's border and the padding inside it.
+    static let cardPadding: CGFloat = 9
     static let peek: CGFloat = 27
     /// Assumed until the Peek reports the height of its own content.
     static let previewHeight: CGFloat = 270
@@ -55,7 +60,7 @@ struct StripLayout: Layout, Equatable {
 
     private func notices(width: CGFloat) -> CGFloat {
         noticeHeight + (recording && Self.showsRecordingNotice(width: width)
-            ? HistoryNoticeLayout.height + HistoryNoticeLayout.spacing : 0)
+            ? HistoryNoticeLayout.height + Self.sectionGap : 0)
     }
 
     struct Fit: Equatable {
@@ -107,6 +112,24 @@ struct StripLayout: Layout, Equatable {
         return limit > 1 && itemCount > columns ? columns : 1
     }
 
+    /// A selected card stops clear of the faded edge and the arrow buttons.
+    static func selectionMargin(horizontal: Bool) -> CGFloat { horizontal ? fade : rowFade }
+
+    /// Where to scroll from `offset` so that card `index` shows with its margin. Nil while everything fits.
+    /// Cards have a fixed size, so this does not wait for a lazy stack to measure itself.
+    static func scrollOffset(revealing index: Int, of count: Int, columns: Int, horizontal: Bool,
+                             viewport: CGSize, from offset: CGFloat) -> CGFloat? {
+        let length = horizontal ? card.width : card.height
+        let pitch = length + spacing
+        let inset = horizontal ? 0 : cardInset
+        let content = CGFloat((count - 1) / columns + 1) * pitch - spacing + 2 * inset
+        // A bank barely taller than one card has no room for a margin.
+        let margin = !horizontal && viewport.height < card.height + 50 ? 0 : selectionMargin(horizontal: horizontal)
+        let edges = StripEdges(visible: CGRect(origin: CGPoint(x: offset, y: offset), size: viewport),
+                               content: CGSize(width: content, height: content), horizontal: horizontal)
+        return edges.offset(revealing: CGFloat(index / columns) * pitch + inset, length: length, margin: margin)
+    }
+
     static func height(rows: Int, overflowing: Bool) -> CGFloat {
         let rows = min(4, max(1, rows))
         let extra = CGFloat(rows - 1) * (card.height + spacing)
@@ -136,15 +159,15 @@ struct StripLayout: Layout, Equatable {
 
     func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
         guard let cards = subviews.first else { return }
-        var cardHeight = bounds.height - 20
+        var cardHeight = bounds.height - 2 * Self.inset
         if expanded, subviews.count == 2 {
             let height = measured(width: bounds.width, subviews: subviews)
                 .fit(width: bounds.width, height: bounds.height).peek
             cardHeight -= height + Self.previewGap
-            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - 10 - height), anchor: .topLeading,
+            subviews[1].place(at: CGPoint(x: bounds.minX, y: bounds.maxY - Self.inset - height), anchor: .topLeading,
                               proposal: ProposedViewSize(width: bounds.width, height: height))
         }
-        cards.place(at: CGPoint(x: bounds.minX, y: bounds.minY + 10), anchor: .topLeading,
+        cards.place(at: CGPoint(x: bounds.minX, y: bounds.minY + Self.inset), anchor: .topLeading,
                     proposal: ProposedViewSize(width: bounds.width, height: max(0, cardHeight)))
     }
 }
@@ -202,7 +225,7 @@ public struct QuickStripView: View {
         let selected = editing ? nil : StripLayout.selectedCard(in: viewModel)
         let peeked = StripLayout.peekedCard(in: viewModel)
         let expanded = peeked != nil
-        let notices = HistoryPanelNotices(viewModel: viewModel)
+        let notices = HistoryPanelNotices(viewModel: viewModel, spacing: StripLayout.sectionGap)
         StripLayout(limit: viewModel.settings.quickStripRows, itemCount: viewModel.stripRows.count,
                     expanded: expanded, noticeHeight: notices.layout.stripHeight,
                     recording: viewModel.isRecordingDetected) {
@@ -238,14 +261,16 @@ public struct QuickStripView: View {
 
     private func content(selected: HistoryRow?, expanded: Bool, notices: HistoryPanelNotices) -> some View {
         let recordingNotice = viewModel.isRecordingDetected && StripLayout.showsRecordingNotice(width: width)
-        return VStack(alignment: .leading, spacing: HistoryNoticeLayout.spacing) {
+        return VStack(alignment: .leading, spacing: StripLayout.sectionGap) {
             ViewThatFits(in: .horizontal) {
                 header(.full(hints: width == 0 || width >= StripLayout.hintWidth), selected: selected,
                        expanded: expanded, warns: !recordingNotice)
                 header(.full(hints: false), selected: selected, expanded: expanded, warns: !recordingNotice)
                 header(.compact, selected: selected, expanded: expanded, warns: !recordingNotice)
             }
-            .frame(height: 24)
+            .frame(height: StripLayout.headerHeight)
+            .padding(.leading, 3)
+            .padding(.trailing, 4)
             if recordingNotice {
                 RecordingWarning(detected: true, masked: false,
                                  onSettings: editing ? nil : viewModel.onRecordingSettings, strip: true)
@@ -259,6 +284,8 @@ public struct QuickStripView: View {
                     cells(width: proxy.size.width + 2 * StripLayout.margin)
                 }
                 .frame(minHeight: StripLayout.card.height + 2 * StripLayout.cardInset)
+                // The cards keep room for their focus border. It must not widen the gap above them.
+                .padding(.vertical, -StripLayout.cardInset)
             }
         }
     }
@@ -404,7 +431,7 @@ public struct QuickStripView: View {
                 if edges.before { edgeCue(before: true) }
                 if edges.after { edgeCue(before: false) }
             }
-            .modifier(ReorderRegion(drag: drag, ids: ids, proxy: proxy, horizontal: horizontal,
+            .modifier(ReorderRegion(drag: drag, ids: viewModel.stripRows.filter { !$0.isDamaged }.map(\.id), proxy: proxy, horizontal: horizontal,
                                     enabled: !editing && !viewModel.isMaskedForRecording && viewModel.hasCurrentResults,
                                     move: { viewModel.moveRow(id: $0, to: $1) }))
             .onGeometryChange(for: CGSize.self) { $0.size } action: { viewport = $0 }
@@ -413,7 +440,7 @@ public struct QuickStripView: View {
                 await Task.yield()
                 guard !Task.isCancelled, !drag.dragging, !viewModel.isPanelHidden,
                       viewModel.selectedID == id else { return }
-                proxy.scrollTo(id)
+                reveal(id, ids: ids, width: width, proxy: proxy)
             }
             .onChange(of: viewModel.selectedID) { _, id in
                 if let id { reveal(id, ids: ids, width: width, proxy: proxy) }
@@ -421,16 +448,11 @@ public struct QuickStripView: View {
         }
     }
 
-    /// Keeps the selected card's border clear of the faded edge and the arrow buttons.
     private func reveal(_ id: UUID, ids: [UUID], width: CGFloat, proxy: ScrollViewProxy) {
         guard let index = ids.firstIndex(of: id) else { return }
-        let card = StripLayout.card
-        let line = horizontal ? index : index / StripLayout.columns(width: width)
-        let pitch = (horizontal ? card.width : card.height) + StripLayout.spacing
-        // A bank barely taller than one card has no room for a margin.
-        let margin = !horizontal && viewport.height < card.height + 50 ? 0 : StripLayout.selectionMargin
-        guard let offset = edges.offset(revealing: CGFloat(line) * pitch + (horizontal ? 0 : StripLayout.cardInset),
-                                        length: horizontal ? card.width : card.height, margin: margin) else {
+        guard viewport != .zero, let offset = StripLayout.scrollOffset(
+            revealing: index, of: ids.count, columns: horizontal ? 1 : StripLayout.columns(width: width),
+            horizontal: horizontal, viewport: viewport, from: edges.offset) else {
             proxy.scrollTo(id)
             return
         }
@@ -509,7 +531,7 @@ public struct QuickStripView: View {
 struct StripEdges: Equatable {
     var before = false
     var after = false
-    private var offset: CGFloat = 0
+    private(set) var offset: CGFloat = 0
     private var step: CGFloat = 0
     private var end: CGFloat = 0
     private var viewport: CGFloat = 0
@@ -584,7 +606,7 @@ private struct StripHeaderLink: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 5) {
+            HStack(spacing: 4) {
                 if let binding, !bindingTrails { ShortcutHint(binding: binding) }
                 Group {
                     if let symbol { Image(systemName: symbol).frame(width: 24) }
@@ -655,7 +677,7 @@ private struct StripNumberBadge: View {
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4)
         Text("\(number)")
-            .font(.system(size: 10, weight: .medium, design: .monospaced))
+            .font(.system(size: 10, design: .monospaced))
             .foregroundStyle(overMedia ? Color.white : Color.primary)
             .frame(width: 16, height: 16)
             .background(fill, in: shape)
@@ -681,14 +703,16 @@ private struct StripAlbumArt: View {
                                 Color(.sRGB, red: 153/255, green: 92/255, blue: 202/255),
                                 Color(.sRGB, red: 63/255, green: 42/255, blue: 131/255)],
                        startPoint: .topLeading, endPoint: .bottomTrailing)
-            .overlay {
+            .frame(height: 69)
+            // Play owns the center, so the note sits where pictures with text carry their T.
+            .overlay(alignment: .bottomLeading) {
                 Image(systemName: "music.note")
                     .font(.system(size: 9, weight: .medium))
                     .foregroundStyle(.white)
                     .frame(width: 15, height: 15)
-                    .background(.black.opacity(0.47), in: Circle())
+                    .background(StripColors.posterPlate(), in: RoundedRectangle(cornerRadius: 4))
+                    .padding(4)
             }
-            .frame(height: 69)
             .clipShape(RoundedRectangle(cornerRadius: 6))
             .accessibilityHidden(true)
     }
@@ -754,8 +778,9 @@ private struct StripCell: View {
         let layout = row.stripCardLayout(masked: masked, hasPicture: picture != nil,
                                          showsIcons: viewModel.settings.quickStripShowsIcons)
         let poster = layout == .picture
-        VStack(alignment: .leading, spacing: 3) {
-            VStack(alignment: .leading, spacing: 6) {
+        // Four lines of text without icons reach to 2 points above the metadata row.
+        VStack(alignment: .leading, spacing: 2) {
+            VStack(alignment: .leading, spacing: 7) {
                 if poster {
                     Group {
                         if row.primaryType == .music {
@@ -771,11 +796,11 @@ private struct StripCell: View {
                     }
                 } else if layout == .dots {
                     StripMaskDots()
-                        .padding(.top, 35)
+                        .padding(.top, 34)
                 } else if layout == .text {
                     ClipCaption(row: row, masked: false, revealedText: viewModel.revealedContent[row.id],
                                 fragments: viewModel.rowMaskFragments(row), fontSize: 11.5, lines: canReveal ? 3 : 4,
-                                nameLines: 2)
+                                nameLines: 2, breaksLinks: true)
                         .environment(\.contentTypography, ContentTypography(viewModel.settings))
                         // The reveal, More and number marks own the title area, so no line runs under them.
                         .padding(.top, 18)
@@ -784,14 +809,17 @@ private struct StripCell: View {
                     HStack(spacing: 3) {
                         if !row.unreadable && !canReveal {
                             ClipCategoryChip(type: row.isProtected ? .credential : row.primaryType, size: 22,
-                                             swatch: row.colorSwatch(masked: masked))
+                                             swatch: row.colorSwatch(masked: masked),
+                                             hidden: row.isProtected && !revealed)
                                 .shadow(color: tileShadow, radius: 1.5, y: 1)
                         }
                         Spacer()
                     }.frame(height: 22)
                     ClipCaption(row: row, masked: false, revealedText: viewModel.revealedContent[row.id],
-                                fragments: viewModel.rowMaskFragments(row), fontSize: 11.5, nameLines: 2)
+                                fragments: viewModel.rowMaskFragments(row), fontSize: 11.5, nameLines: 2,
+                                breaksLinks: true)
                         .environment(\.contentTypography, ContentTypography(viewModel.settings))
+                        .lineSpacing(1.5)
                 }
             }
             .frame(maxWidth: .infinity, minHeight: 0, maxHeight: .infinity, alignment: .topLeading)
@@ -808,17 +836,22 @@ private struct StripCell: View {
                     // The badge picks its form from all the room left, not from a share of it.
                     proxyButton(proxy, target: target).layoutPriority(1)
                 } else if let expiry = remaining {
-                    DeadlineText(expiresAt: expiry).font(.system(size: 10)).lineLimit(1)
+                    DeadlineText(expiresAt: expiry, icon: false).font(.system(size: 10)).lineLimit(1)
                 } else if row.isAvailable && !viewModel.isMaskedForRecording && !row.isProtected {
                     RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt, short: true)
                         .font(.system(size: 10)).lineLimit(1).foregroundStyle(.secondary)
                 }
                 Spacer(minLength: 0)
                 Button {
-                    if !drag.blocksActivation && viewModel.permits(target) { viewModel.togglePin(rowID: row.id) }
+                    guard !drag.blocksActivation && viewModel.permits(target) else { return }
+                    if row.isDamaged { viewModel.ask(.delete, rowID: row.id) } else { viewModel.togglePin(rowID: row.id) }
                 } label: {
-                    RecordPinGlyph(filled: row.pinned)
-                        .foregroundStyle(row.pinned ? pinInk : Color.secondary)
+                    if row.isDamaged {
+                        Image(systemName: "trash").font(.system(size: 11, weight: .medium)).foregroundStyle(.secondary)
+                    } else {
+                        RecordPinGlyph(filled: row.pinned)
+                            .foregroundStyle(row.pinned ? pinInk : Color.secondary)
+                    }
                 }
                 .buttonStyle(ReviewIconStyle(size: 20))
                 .modifier(StripControlFocus())
@@ -828,11 +861,11 @@ private struct StripCell: View {
                         RoundedRectangle(cornerRadius: 6).strokeBorder(pinRing).allowsHitTesting(false)
                     }
                 }
-                .accessibilityLabel(row.pinned ? "Unpin" : "Pin")
-                .help(row.pinned ? "Unpin" : "Pin")
+                .accessibilityLabel(row.isDamaged ? "Delete" : row.pinned ? "Unpin" : "Pin")
+                .help(row.isDamaged ? "Delete" : row.pinned ? "Unpin" : "Pin")
             }
         }
-        .padding(8)
+        .padding(StripLayout.cardPadding)
         .background {
             let shape = RoundedRectangle(cornerRadius: 9)
             // Without the glass window the translucent fills need an opaque base.
@@ -848,17 +881,13 @@ private struct StripCell: View {
         }
         // The title area takes clicks only on its own buttons.
         .overlay(alignment: .top) {
-            if poster && row.primaryType == .video {
-                playButton("Play video preview", target: target).padding(.top, 8 + (69 - 20) / 2)
+            if poster && (row.primaryType == .video || row.primaryType == .music) {
+                playButton(row.primaryType == .video ? "Play video preview" : "Open music player", target: target)
+                    .padding(.top, StripLayout.cardPadding + (69 - 20) / 2)
             }
         }
         .overlay(alignment: .topLeading) {
-            if poster && row.primaryType == .music {
-                playButton("Open music player", target: target).padding(.leading, 12).padding(.top, 48)
-            }
-        }
-        .overlay(alignment: .topLeading) {
-            if canReveal { revealButton(target).padding(6) }
+            if canReveal { revealButton(target).padding(7) }
         }
         .overlay(alignment: .topTrailing) {
             if let number = row.shortcutDigit {

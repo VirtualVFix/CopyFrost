@@ -63,34 +63,24 @@ struct ContentFontControls: View {
     @Binding var settings: AppSettings
 
     var body: some View {
-        SettingsGroup("Font and size", note: "Applies to History, the menu, Quick strip, previews and the editor. Code and data stay monospaced.", compact: true) {
+        SettingsGroup("Font and size", note: "Applies to History, the menu, Quick strip, previews and editor text. Code and data stay monospaced.", compact: true) {
             SettingsRow("Font") {
-                Picker("Font", selection: $settings.contentFont) {
-                    ForEach(ContentFont.allCases, id: \.self) { font in
-                        Text(font.rawValue.capitalized).tag(font)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 150)
-                .accessibilityLabel("Font")
-                .accessibilityIdentifier("view.font")
+                MenuField("Font", selection: $settings.contentFont,
+                          choices: ContentFont.allCases.map { ($0, $0.rawValue.capitalized) })
+                    .frame(width: 150)
+                    .accessibilityIdentifier("view.font")
             }
             SettingsRow("Size") {
-                Picker("Size", selection: $settings.contentFontSize) {
-                    ForEach(AppSettings.contentFontSizeRange, id: \.self) { size in
-                        Text("\(size) pt").tag(size)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 150)
-                .accessibilityLabel("Size")
-                .accessibilityIdentifier("view.font.size")
+                MenuField("Size", selection: $settings.contentFontSize,
+                          choices: AppSettings.contentFontSizeRange.map { ($0, "\($0) pt") })
+                    .frame(width: 150)
+                    .accessibilityIdentifier("view.font.size")
             }
             HStack(spacing: 12) {
                 sample.fixedSize(horizontal: false, vertical: true)
                 Spacer(minLength: 0)
                 Button("Reset font", action: reset)
-                    .buttonStyle(ReviewButtonStyle(compact: true))
+                    .buttonStyle(ReviewButtonStyle(.settingsRow))
                     .fixedSize()
                     .accessibilityIdentifier("view.font.reset")
             }

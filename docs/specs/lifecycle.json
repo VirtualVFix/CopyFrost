@@ -2,8 +2,8 @@
   {
     "id": "app.lifecycle.setup",
     "title": "Launch, setup and saved choices",
-    "current": "Swift checks saved settings and the stored capture state at launch. Setup has seven steps and stages changes in a draft. Finished steps show a white check on a green circle. Closing the window or locking on a first run keeps the draft in memory and leaves setup pending, and only the Skip button skips. A mask or a detected recording replaces the names of custom rules in the open guide, and a lock closes it. One short message says what Finish, Skip or closing a reopened guide did, and it names a pause that stays or missing storage. The application owns the commit and any required capacity or protection reviews. Setup shows a sample History with fixed made-up records. It reads no store, runs no rule and takes no focus or clicks.",
-    "target": "Start with the existing settings when reopening Setup. Show effects on synthetic records only. Back and forward preserve the draft. Skip on a new install uses Basic. Saving starts on Finish or Skip, not at launch. Closing the guide leaves setup pending. Cancelling an existing setup discards its draft. On Finish, check permissions and ask before removing records. On all seven steps, the progress row shows every step before the current one with a white check on a green circle. The current step stays blue with its number. Manager default, owner can change: Close on a first run keeps the draft and shows no message, and the reminder in the menu and in History says what is left. Its button is \"Continue setup\", because Resume names the capture action only. Keep the native window size if all seven steps fit without clipping. While History is masked or a recording is detected, custom rules appear in Setup and its samples as \"Custom filter\" and \"Custom transform\", without their descriptions.",
+    "current": "Swift checks saved settings and the stored capture state at launch. Setup has seven steps and stages changes in a draft. Finished steps show a white check on a green circle, and VoiceOver reads \"Finished\" as their value. Only the current step is selected. Closing the window or locking on a first run keeps the draft in memory and leaves setup pending, and only the Skip button skips. A mask or a detected recording replaces the names of custom rules in the open guide, and a lock closes it. One short message says what Finish, Skip or closing a reopened guide did, and it names a pause that stays or missing storage. The application owns the commit and any required capacity or protection reviews. Setup shows a sample History with fixed made-up records. It reads no store, runs no rule and takes no focus or clicks.",
+    "target": "Start with the existing settings when reopening Setup. Show effects on synthetic records only. Back and forward preserve the draft. Skip on a new install uses Basic. Saving starts on Finish or Skip, not at launch. Closing the guide leaves setup pending. Cancelling an existing setup discards its draft. On Finish, check permissions and ask before removing records. On all seven steps, the progress row shows every step before the current one with a white check on a green circle. The current step stays blue with its number. Manager default, owner can change: Close on a first run keeps the draft and shows no message, and the reminder in the menu and in History says what is left. Its button is \"Continue setup\", because Resume names the capture action only. The window is 894 points wide with 652 points below the title bar, and every step fits without scrolling. Only a smaller screen may scroll the choices. While History is masked or a recording is detected, custom rules appear in Setup and its samples as \"Custom filter\" and \"Custom transform\", without their descriptions.",
     "invariant": "Preserve pause, ongoing recording protection, ignored apps, stored limits, media choices and unrelated settings. Never commit a stale or rejected removal plan. Quitting stops capture.",
     "example": "Start from a masked History, apply unchanged setup, then check every row is still hidden. Repeat with an ignored application, non-default size limits and a deliberate pause.",
     "scenes": [
@@ -91,6 +91,10 @@
       [
         "Tests/CopyNestUITests/SetupVisitTests.swift",
         "testALockDuringAFirstRunComesBackToTheSameStepAndChoices"
+      ],
+      [
+        "Tests/CopyNestUITests/GuideLayoutTests.swift",
+        "testNoVariantOfAStepNeedsScrolling"
       ],
       [
         "Tests/CopyNestUITests/SetupReviewStepTests.swift",
@@ -194,11 +198,12 @@
   {
     "id": "ui.appearance.product",
     "title": "Identity, appearance and About",
-    "current": "The product is CopyFrost. The package and repository retain the CopyNest name. Ice Fold and Paper Fox are the current artwork. The design gallery retains alternate concepts for comparison.",
-    "target": "Keep the History search header free of an app icon. Show the effective icon in an empty side preview and About. Follow the selected app appearance or the explicit icon override. Distinguish fixed Dark and System Dark. Suppress decorative backgrounds for reduced transparency and increased contrast.",
+    "current": "The product is CopyFrost. The package and repository retain the CopyNest name. Ice Fold and Paper Fox are the current artwork. The design gallery retains alternate concepts for comparison. The bundled icon files have transparent rounded corners.",
+    "target": "Keep the History search header free of an app icon. Show the effective icon in an empty side preview and About. Follow the selected app appearance or the explicit icon override. Every place that draws the icon shows it with the round corners of the app icon file, a radius of 22.3% of its width, never as a plain square. Distinguish fixed Dark and System Dark. Suppress decorative backgrounds for reduced transparency and increased contrast.",
     "invariant": "Switching themes preserves selection and settings. Keep the GPL and MIT acknowledgements intact. App identity is independent of the menu symbol. Website remains pending in the studio. The source link retains the project destination.",
     "example": "Compare empty History and About in each appearance. Change the menu symbol and verify the app artwork remains unchanged. Open and dismiss acknowledgements.",
     "scenes": [
+      "slide-5",
       "cf-about",
       "cf-history",
       "cf-history-empty",
@@ -220,7 +225,8 @@
     ],
     "related": [
       "ui.appearance.symbol",
-      "ui.help.menu"
+      "ui.help.menu",
+      "ui.appearance.alerts"
     ],
     "source": [
       [
@@ -240,16 +246,46 @@
       [
         "docs/ui/studio/icon-set-test.cjs",
         "cf-history-empty"
+      ],
+      [
+        "docs/ui/studio/alerts-test.cjs",
+        "border-radius:22.3%"
       ]
     ]
   },
   {
+    "id": "ui.appearance.alerts",
+    "title": "Questions and confirmations",
+    "current": "NSAlert.question builds every question and every message with one button. Cancel (Keep editing for a draft) comes first and is the default, and Escape presses it too. A removing button has a red label. View.question shows it over a Settings, Setup or History window, because a SwiftUI alert gives Cancel only one of the two keys and is not left out of screen capture. RowConfirmation uses it for Delete, Move to Secrets and Ignore app in History and in the menu. It names the record, or says Protected item, and so does Move out of Secrets. CopyFrostAppearance.apply sets the application icon from the icon preference, then the app appearance, then macOS, and again when macOS switches. NSAlert would draw the icon of the bundle, so NSAlert.question gives each alert the application icon. The test host for comparison pictures uses the same call. A question closes without an answer when the page that asked goes away, as on lock or masking. A contact form asks about its draft on its own page, where Return keeps editing and Discard draft is red. Open link opens the browser without a question.",
+    "target": "Ask every short question in the standard macOS alert, 260 pt wide: the app icon at 64 pt, a bold centered title, the text and the buttons. This covers removing an item, a filter or a transform, Move to Secrets, Move out of Secrets, Ignore app, Open link, Discard, Restore, Clear and Reset. A question about one record names it first, on up to two lines. A protected or masked record reads Protected item. The icon matches the theme: the dark one in Dark and the light one in Light, unless the person chose a fixed icon in General. Cancel comes first, is blue and is the default, so Return keeps things as they are. A button that removes something has a red label. Two buttons share a row if their labels fit. Otherwise macOS stacks them with Cancel at the bottom. A message with nothing to decide has one button. Longer reviews with a list, such as Clean Up History and the History limit, keep their own sheet.",
+    "invariant": "The alert never shows protected or masked text. Escape and Return change nothing. Lock, masking or a changed record closes an open question about that record without an answer.",
+    "example": "Delete an item in the menu and in History, in Dark and in Light. Compare the icon, press Return and check that the item is still there. Repeat for a protected item and look for Protected item.",
+    "scenes": ["match-menu", "match-history", "match-secret", "match-empty", "preferences-keyboard-panel", "logs", "telemetry"],
+    "related": ["app.history.delete", "ui.appearance.product", "ui.preview.details"],
+    "source": [["Sources/CopyNestUI/Components/Question.swift", "static func question(_ title: String"], ["Sources/CopyNestUI/Components/Question.swift", "if let icon = NSApp.applicationIconImage"], ["Sources/CopyNestUI/Panel/RowConfirmation.swift", "func alert(over parent: NSWindow)"], ["Sources/CopyNestUI/Brand/CopyFrostAppearance.swift", "NSApp.applicationIconImage = image"], ["docs/ui/studio/alerts.py", "function confirmation(title"]],
+    "tests": [["Tests/CopyNestUITests/RowConfirmationTests.swift", "testEveryRouteAsksAndOnlyTheAnswerActs"], ["Tests/CopyNestUITests/QuestionTests.swift", "testReturnAndEscapeCancelAndTheSecondButtonConfirms"], ["Tests/CopyNestUITests/QuestionTests.swift", "testEveryQuestionIsTheStandardAlert"], ["Tests/CopyNestUITests/QuestionTests.swift", "testLockingSettingsClosesTheClearLogQuestionAndKeepsTheLog"], ["Tests/CopyNestUITests/QuestionTests.swift", "testLockingSettingsClosesTheRemoveFilterQuestionAndKeepsTheFilter"], ["Tests/CopyNestUITests/AppIconTests.swift", "testAChosenIconWinsThenAChosenAppAppearanceThenTheSystem"], ["Tests/CopyNestUITests/AppIconTests.swift", "testALaterSystemChangeMovesOnlyAnIconThatFollowsIt"], ["Tests/CopyNestUITests/AppIconTests.swift", "testANewQuestionShowsTheCurrentIcon"], ["docs/ui/studio/alerts-test.cjs", "'Remove this item?'"]],
+    "testGap": "A source scan and the shared presenter cover the questions together. Only some of them are opened and answered in a native test. No test covers a missing question before Open link."
+  },
+  {
+    "id": "app.lifecycle.login",
+    "title": "Launch at login",
+    "current": "The switch is on for a new install and stays a saved choice until setup ends. Finish then adds the login item once, or nothing if the switch was turned off. Skip adds nothing and the switch then shows the real state. An update, missing or damaged settings and Reset All Settings never add it. After setup every launch reads the login item from macOS into the setting, and changing the switch adds or removes it. If macOS refuses the item, Permissions shows Needs attention until the app closes, and the next launch shows the switch off.",
+    "target": "Launch CopyFrost at login is on by default. On a new install the app adds the login item when setup is finished, never before. Skip adds nothing and leaves the switch off. An update leaves existing installs as they are. After that macOS holds the real state: turning the item off in System Settings turns the switch off, and the app never adds it again by itself. Reset All Settings keeps the current choice. If macOS refuses the login item, Permissions shows that it needs attention.",
+    "invariant": "Add the login item once per new install and only when setup is finished. Never add it on Skip, on an update, on a reset or after the person removed it. Damaged or missing settings never add it.",
+    "example": "Finish setup on a new install and check that the switch is on in General and Permissions. Turn it off, start the app again and check that it stays off. Repeat with Reset All Settings.",
+    "scenes": ["settings", "preferences-settings-startup", "preferences-permissions-app"],
+    "related": ["app.lifecycle.setup", "ui.security.permissions"],
+    "source": [["Sources/CopyNestCore/Models/LoginItemOffer.swift", "var addsLoginItem: Bool"], ["Sources/CopyNestCore/Models/Settings.swift", "settings.launchAtLogin = true"], ["Sources/CopyNestApp/AppDelegate.swift", "settings.launchAtLogin = loginItemOffer.shows("], ["docs/ui/studio/examples.py", "login:true, auto:true"]],
+    "tests": [["Tests/CopyNestCoreTests/LoginItemOfferTests.swift", "testNewInstallShowsTheSwitchOnAndAddsTheItemOnceAtFinish"], ["Tests/CopyNestCoreTests/LoginItemOfferTests.swift", "testSkipNeverAddsTheItemAndTheSwitchThenShowsMacOS"], ["Tests/CopyNestCoreTests/LoginItemOfferTests.swift", "testAnUpdateThatFinishedSetupNeverGetsTheOffer"], ["Tests/CopyNestCoreTests/LoginItemOfferTests.swift", "testAfterSetupTheSwitchFollowsMacOS"], ["Tests/CopyNestUITests/LoginItemControllerTests.swift", "testARefusedItemAfterFinishLeavesTheChoiceOnAndAsksForAttention"], ["Tests/CopyNestUITests/GuideLifetimeTests.swift", "testTheAppTouchesTheLoginItemOnlyThroughTheOffer"], ["Tests/CopyNestCoreTests/ApprovedSettingsTests.swift", "testResetKeepsOnlyTheLoginItemAndRestoresEveryOtherSetting"], ["Tests/CopyNestUITests/PermissionsViewModelTests.swift", "testLaunchAtLoginDriftShowsAttention"], ["docs/ui/studio/examples-test.cjs", "[role=switch][data-val=login]"]],
+    "testGap": "Adding, refusing and removing a real login item needs the signed app. The guest tests keep the offer closed."
+  },
+  {
     "id": "ui.lifecycle.updates",
     "title": "Release notes and the feature tour",
-    "current": "The app resolves bundled version notes and presents a reusable window with an interactive tour. Setup and the tour use separate drafts. The tour has six slides for activity sets, filters, transforms, the save format, the layout and the appearance. A choice is saved only when applied, and the tour reads settings but never History, files or folders. An open window closes when History becomes masked or locked, and opening it then shows the release notes alone.",
-    "target": "Open the window manually even when automatic display is off. Show the actual fallback version when exact notes are absent. A slide can preview a change without applying it. Keep the draft editable after a rejected change.",
+    "current": "The app resolves bundled version notes and presents a reusable window with an interactive tour. Setup and the tour use separate drafts. The tour has six slides for activity sets, filters, transforms, the save format, the layout and the appearance. The filters and transforms slides offer the activity sets with Basic and Custom. The first use of Custom copies the current pins. A choice is saved only when applied, and the tour reads settings but never History, files or folders. An open window closes when History becomes masked or locked, and opening it then shows the release notes alone.",
+    "target": "Open the window manually even when automatic display is off. Show the actual fallback version when exact notes are absent. A slide can preview a change without applying it. The filters and transforms slides both offer the activity sets, with Basic beside the heading and Custom below, and never a single filter or transform. The filters slide is called Favorite filters. Its description reads \"Choose which filters appear above History. Each set pins the filters that suit one kind of work.\", its heading is Pinned filters and its button is Use these pins. The preview shows the filter bar of the chosen set, the summary shows how many filters it pins, and applying it changes the filters only. A slide shows a link only when the app has a place for it: Build a filter or Manage filters, Edit pins and Open History. Release notes and the version stand beside Show after updates. The appearance slide shows both icons with round corners. The window is 894 points wide with 570 points below the title bar. Keep the draft editable after a rejected change.",
     "invariant": "Visiting slides or closing a preview cannot change pinned choices, delivery or folder access. An explicit Apply affects only the advertised choice.",
-    "example": "Preview a layout and change slides without Apply. Check the original layout. Return, apply Quick strip and inspect History. Disable automatic display and open the tour from About.",
+    "example": "On the filters slide choose Code. Check the preview and the count, change slides without applying and check that Basic is still selected. Preview a layout and change slides without Apply. Check the original layout. Return, apply Quick strip and inspect History. Disable automatic display and open the tour from About.",
     "scenes": [
       "updates",
       "feature-updates",
@@ -275,22 +311,39 @@
       [
         "Sources/CopyNestUI/Updates/WhatsNewView.swift",
         "struct WhatsNewView"
+      ],
+      [
+        "Sources/CopyNestUI/Setup/UpdateTour.swift",
+        "case filters(SetupPins)"
+      ],
+      [
+        "Sources/CopyNestUI/Setup/GuideViews.swift",
+        "static let news"
       ]
     ],
     "tests": [
       [
         "Tests/CopyNestUITests/UpdateTourTests.swift",
         "testHostedNavigationDropsPreviewsAndOnlyExplicitApplyEmitsAChange"
-      ]
+      ],
+      [
+        "Tests/CopyNestUITests/UpdateTourTests.swift",
+        "testAFilterSetChangesTheFiltersOnlyWhenApplied"
+      ],
+      [
+        "Tests/CopyNestUITests/GuideLayoutTests.swift",
+        "testTheWindowsHaveTheSizesOfTheDesignWithoutItsTitleBar"
+      ],
+      ["docs/ui/studio/tour-test.cjs", "Favorite filters"]
     ]
   },
   {
     "id": "ui.settings.navigation",
     "title": "Settings search and destinations",
-    "current": "Swift searches visible settings by title, group and alias. Names of custom filters and transforms lead to their list without appearing in a result, and are left out while History is masked or a recording is detected. A result opens its section and pane and outlines the group for a moment. The studio also has a separate catalog for trying synthetic examples.",
-    "target": "Keep the query in the Settings sidebar. Use arrows to move and Return to open a result. Escape clears a query. Plain terms can match inside a field. Wildcards match one complete field. Resolve every result to the visible section containing that control. Manager default, owner can change: leave names of custom filters and transforms out of the results while History is masked or a recording is detected. \"Paste on click\" and \"Automatic Peek\" lead to View > Quick strip. Notes under a setting say what it does in the same words as the app.",
+    "current": "Swift searches visible settings by title, group and alias. Names of custom filters and transforms lead to their list without appearing in a result, and are left out while History is masked or a recording is detected. A result opens its section and pane and outlines the group for a moment. Results are listed in the sidebar with the matching sections under them, and the open page stays on the right. The clear button empties the field and keeps the cursor there. The studio also has a separate catalog for trying synthetic examples.",
+    "target": "Keep the query in the Settings sidebar. List the results under the field, each with its title and \"Section · Group\", best match first and selected. Below a divider list every section that holds a result or matches by its own name or keywords. The page on the right does not change while someone types. A clear button appears with the text, empties it and returns to the field. Use arrows to move and Return to open a result. When only sections match, the same keys choose a section. Show \"No sections match.\" when nothing does. Escape clears the query and moves to the open section. Names of built-in sets, filters and transforms lead to their list. Plain terms can match inside a field. Wildcards match one complete field. Resolve every result to the visible section containing that control. Manager default, owner can change: leave names of custom filters and transforms out of the results while History is masked or a recording is detected. \"Paste on click\" and \"Automatic Peek\" lead to View > Quick strip. Notes under a setting say what it does in the same words as the app. General is marked with the same gear as Settings in the menu.",
     "invariant": "Searching settings never reads History records. Exclude unavailable Debug options. Opening a result cannot change a preference or grant access.",
-    "example": "Search for video folders and open the result. Check that the Videos section is visible without enabling monitoring. Repeat with a wildcard and check the matching field.",
+    "example": "Type lock. Check that Auto-lock after is selected, that six results and the sections Filters, Transforms, Security and Keyboard are listed, and that General stays open. Clear the field. Search for video folders and open the result. Check that the Videos section is visible without enabling monitoring. Repeat with *lock* and check the matching field.",
     "scenes": [
       "settings",
       "settings-wildcards",
@@ -322,6 +375,7 @@
         "Tests/CopyNestUITests/SettingsWildcardSearchTests.swift",
         "testWildcardsCanMatchAnAliasButNeverJoinFields"
       ],
+      ["docs/ui/studio/search-test.cjs", "Auto-lock after"],
       [
         "docs/ui/studio/media-test.cjs",
         "Watch folders for videos"
@@ -330,7 +384,53 @@
         "docs/ui/studio/pending-test.cjs",
         "assert.equal(find(),null)"
       ],
-      ["docs/ui/studio/examples-test.cjs", "/The current"]
+      ["docs/ui/studio/examples-test.cjs", "/The current"],
+      ["docs/ui/studio/settings-layout-test.cjs", "'.side-tab svg use'"]
+    ]
+  },
+  {
+    "id": "ui.settings.layout",
+    "title": "Settings rows and controls",
+    "current": "Settings draws its own popups with a plain chevron, 28 points high and as wide as their longest choice unless a width is set. The expiration rows use a 21 point field. Buttons in a row are 28 points high in General and View and 24 in the other panes.",
+    "target": "Match the studio's Settings groups: inset lines between all rows, one switch size, popups with a plain chevron, row buttons of 28 points and small buttons of 24. A popup keeps its name and value for VoiceOver and opens from the keyboard.",
+    "invariant": "Restyling a control cannot change what it stores, its identifier or what a click does.",
+    "example": "Open General, View and Security. Compare a popup, a row button and the lines of a radio group. Choose another value and check that it is saved.",
+    "scenes": [
+      "preferences-settings-delivery",
+      "preferences-capture-limits",
+      "preferences-security-expiration",
+      "preferences-permissions-macos",
+      "preferences-permissions-protection",
+      "view-layout",
+      "cleanup"
+    ],
+    "related": [
+      "ui.settings.navigation",
+      "ui.security.permissions"
+    ],
+    "source": [
+      [
+        "Sources/CopyNestUI/Settings/SettingsComponents.swift",
+        "enum SettingsFormSpacing"
+      ],
+      [
+        "Sources/CopyNestUI/Components/MenuField.swift",
+        "struct MenuField"
+      ]
+    ],
+    "tests": [
+      [
+        "Tests/CopyNestUITests/SettingsFormSpacingTests.swift",
+        "testRowsTakeTheDesignHeights"
+      ],
+      [
+        "Tests/CopyNestUITests/MenuFieldTests.swift",
+        "testAnUnsizedFieldHoldsItsLongestChoiceWhateverIsChosen"
+      ],
+      [
+        "docs/ui/studio/settings-layout-test.cjs",
+        "permission states are simulated"
+      ]
     ]
   }
 ]

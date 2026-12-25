@@ -74,6 +74,48 @@ final class GuideLifetimeTests: XCTestCase {
         XCTAssertEqual(SetupAccess(locked: false, blocked: true, masked: true), .namesHidden)
     }
 
+    /// CaptureTransitionsTests proves what these calls do. The module keeps the session's own versions to itself.
+    func testTheAppChangesCaptureOnlyThroughItsTransitions() throws {
+        let app = try appSource("AppDelegate")
+        XCTAssertTrue(try part(of: app, from: "func lockNow(", to: "switch reason {").contains("captureTransitions.lock()"))
+        XCTAssertTrue(try part(of: app, from: "func togglePause()", to: "\n    }\n").contains("captureTransitions.togglePause()"))
+        XCTAssertTrue(try part(of: app, from: "onUnlock: {", to: "onIdleLock:").contains("captureTransitions.unlock()"))
+        XCTAssertTrue(try part(of: try appSource("AppDelegate+Setup"), from: "func endSetupWait(", to: "\n    }\n")
+            .contains("captureTransitions.completeSetup(saving: save)"))
+    }
+
+    /// LoginItemOfferTests proves the rules. These are the places where the app has to ask them.
+    func testTheAppTouchesTheLoginItemOnlyThroughTheOffer() throws {
+        let app = try appSource("AppDelegate")
+        let setup = try appSource("AppDelegate+Setup")
+        let launch = try part(of: app, from: "private func bootstrap()", to: "let requiresKey")
+        let fresh = try XCTUnwrap(launch.range(of: "if firstLaunch { settings = .fresh }"))
+        let resolve = try XCTUnwrap(launch.range(of: "loginItemOffer.resolve("))
+        let save = try XCTUnwrap(launch.range(of: "settingsStore.save(settings)"))
+        XCTAssertLessThan(fresh.upperBound, resolve.lowerBound)
+        XCTAssertLessThan(resolve.upperBound, save.lowerBound)
+
+        let write = try part(of: app, from: "func apply(settings: AppSettings", to: "scheduleCaptureTransition(")
+        XCTAssertTrue(write.contains("!loginItemOffer.isOpen {\n            loginItems.reconcile("))
+
+        let shown = "loginItemOffer.shows(choice: settings.launchAtLogin, system: loginItems.isEnabled)"
+        XCTAssertTrue(try part(of: app, from: "private func bootstrap()", to: "openSetup()")
+            .contains("settings.launchAtLogin = " + shown))
+        XCTAssertTrue(try part(of: app, from: "loginItemEnabled: {", to: "folderStatuses:").contains("return " + shown))
+
+        let ending = try part(of: setup, from: "func endSetupWait(", to: "\n    }\n")
+        let saved = try XCTUnwrap(ending.range(of: "captureTransitions.completeSetup(saving: save)"))
+        let offered = try XCTUnwrap(ending.range(of: "applyLoginItemOffer(ending)"))
+        XCTAssertLessThan(saved.upperBound, offered.lowerBound)
+        let apply = try part(of: setup, from: "func applyLoginItemOffer(_ ending: LoginItemOffer.SetupEnding) {\n",
+                             to: "\n    }\n")
+        XCTAssertTrue(apply.hasPrefix("        guard loginItemOffer.isOpen else { return }\n"))
+
+        for source in [app, setup] {
+            XCTAssertEqual(source.components(separatedBy: "loginItems.reconcile(").count - 1, 1)
+        }
+    }
+
     /// The status menu and the menu bar have no History model behind them, so the app closes them itself.
     func testTheAppClosesOpenMenusWhenItBlocksPresentation() throws {
         let app = try appSource("AppDelegate")
@@ -88,24 +130,23 @@ final class GuideLifetimeTests: XCTestCase {
             .contains(#"if menu.title == "Transform Text" { OpenMenus.shared.menuBarShowsNames = false }"#))
     }
 
-    func testFilterSuggestionsStartWithARelevantUnpinnedExampleAndKeepAllChoices() {
+    func testTheFilterSlideOffersTheActivitySetsOfTheRealCatalog() {
         let catalog = PaperNestCatalog.make(available: TransformConfig.empty.availableTransforms())
-        var current = catalog.snapshot(.default)
-        let draft = TourDraft(snapshot: current, catalog: catalog, slide: .filters)
-        XCTAssertEqual(draft.choice?.id, "todo")
-        XCTAssertEqual(Set(draft.choices.map(\.id)), Set(catalog.filters.map(\.id)))
-        current.filters.ids.append("todo")
-        XCTAssertEqual(TourDraft(snapshot: current, catalog: catalog, slide: .filters).choice?.id, "prompt")
+        let draft = TourDraft(snapshot: catalog.snapshot(.default), catalog: catalog, slide: .filters)
+        XCTAssertEqual(draft.choice?.id, catalog.basic.id)
+        XCTAssertEqual(draft.choices.map(\.id), [catalog.basic.id] + catalog.activities.map(\.id))
+        XCTAssertEqual(draft.choices.count, 10)
+        XCTAssertEqual(draft.preview.filters.ids.count, 12)
     }
 
     func testStalePinCannotRecreateADeletedCustomFilter() {
         let catalog = GuideFixture.catalog
         let live = GuideFixture.snapshot
         var stale = live
-        TourChange.pinFilter("deleted-custom-filter").apply(to: &stale)
+        TourChange.filters(SetupPins(ids: ["deleted-custom-filter"])).apply(to: &stale)
         XCTAssertFalse(catalog.permits(stale, over: live))
         var allowed = live
-        TourChange.pinFilter("link").apply(to: &allowed)
+        TourChange.filters(SetupPins(ids: ["link"])).apply(to: &allowed)
         XCTAssertTrue(catalog.permits(allowed, over: live))
         var disabled = live
         disabled.transforms.ids = ["no-longer-enabled"]

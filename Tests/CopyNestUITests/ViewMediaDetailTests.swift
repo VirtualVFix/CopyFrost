@@ -119,7 +119,7 @@ final class ViewMediaDetailTests: XCTestCase {
         }
         XCTAssertNil(summary(.available))
         for status in [FileAvailability.inBin, .deleted, .unavailable] {
-            XCTAssertEqual(summary(status), "Video · Sample.mp4")
+            XCTAssertEqual(summary(status), "Video · Sample.mp4 · 123 B")
             XCTAssertEqual(summary(status, name: nil), "Video")
             XCTAssertNil(summary(status, protected: true))
             XCTAssertNil(summary(status, unreadable: true))

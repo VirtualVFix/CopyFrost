@@ -2,6 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+import AppKit
 import SwiftUI
 import CopyNestCore
 
@@ -65,10 +66,10 @@ public struct TransformsSettingsPane: View {
     private let repeatKey: String?
     @Environment(\.settingsPart) private var part
     @Environment(\.colorSchemeContrast) private var contrast
+    @Environment(\.paperNestPalette) private var palette
     @State private var draft: TransformDraft?
     @State private var review: TransformSettingsReview?
     @State private var addingRule = false
-    @State private var windowHeight = CGFloat.infinity
     @State private var showingSample = false
     @State private var example = BuiltinTransform.jsonPretty
 
@@ -128,24 +129,19 @@ public struct TransformsSettingsPane: View {
         .toggleStyle(.switch)
         #if COPYFROST_NEW_TRANSFORM
         .onChange(of: newTransformRequest) { _, request in
-            if request != nil, part != "recipes", draft == nil { draft = TransformExample.newDraft() }
+            if request != nil, part != "recipes", draft == nil { draft = TransformExample.newDraft(in: config) }
         }
         #endif
-        .modifier(SettingsWindowHeight(height: $windowHeight))
         .sheet(item: $draft) { item in
-            TransformEditor(config: $config, initial: item, windowHeight: windowHeight,
-                            onPinNewTransform: onPinNewTransform)
+            TransformEditor(config: $config, initial: item, onPinNewTransform: onPinNewTransform)
         }
-        .alert(review?.title ?? "", isPresented: Binding(
-            get: { review != nil }, set: { if !$0 { review = nil } }
-        ), presenting: review) { item in
-            Button("Cancel", role: .cancel) { finish(item, confirmed: false) }
-                .accessibilityIdentifier(item.identifier + ".cancel")
-            Button(item.action, role: .destructive) { finish(item, confirmed: true) }
-                .accessibilityIdentifier(item.identifier + ".confirm")
-        } message: { item in
-            Text(item.message)
-        }
+        .question($review, ask: { item in
+            let alert = NSAlert.question(item.title, item.message, choices: [item.action], removing: item.action)
+            for (button, role) in zip(alert.buttons, [".cancel", ".confirm"]) {
+                button.setAccessibilityIdentifier(item.identifier + role)
+            }
+            return alert
+        }, onConfirm: { finish($0, confirmed: true) })
     }
 
     var restoreReview: TransformSettingsReview { .restore(config) }
@@ -199,7 +195,7 @@ public struct TransformsSettingsPane: View {
 
     #if COPYFROST_NEW_TRANSFORM
     private var newTransform: some View {
-        Self.newButton(primary: part != nil && part != "recipes") { draft = TransformExample.newDraft() }
+        Self.newButton(primary: part != nil && part != "recipes") { draft = TransformExample.newDraft(in: config) }
     }
 
     static func newButton(primary: Bool, compact: Bool = true, action: @escaping () -> Void) -> some View {
@@ -290,14 +286,15 @@ public struct TransformsSettingsPane: View {
     private var color: some View {
         SettingsGroup("Color format", note: "CMYK uses an approximate conversion without a printer profile. The color preview lets you change the format for one item.") {
             SettingsRow("Default output") {
-                ColorFormatPicker(format: $config.options.colorFormat, title: "Default output")
+                ColorFormatPicker(format: $config.options.colorFormat, title: "Default output",
+                                  height: 25, fill: \.chrome)
             }
-            HStack(spacing: 6) {
+            HStack(spacing: 9.5) {
                 TransformSwatch(source: "#0A84FF")
                 Text("#0A84FF")
                 Spacer()
                 Text(verbatim: (try? config.options.colorFormat.convert("#0A84FF")) ?? "")
-                    .font(.system(size: 12, design: .monospaced))
+                    .font(.system(size: 11.5, design: .monospaced))
             }
             #if COPYFROST_NEW_TRANSFORM
             SettingsRow("Save a custom format") {
@@ -319,17 +316,15 @@ public struct TransformsSettingsPane: View {
         let sample = Self.sample(for: example)
         return SettingsGroup("Built-in examples", note: "Examples use sample text. The original clip stays unchanged.") {
             SettingsRow("Sample") {
-                Picker("Preview transform", selection: $example) {
-                    ForEach(BuiltinTransform.allCases, id: \.id) { value in Text(value.title).tag(value) }
-                }
-                .labelsHidden().fixedSize().accessibilityIdentifier("transforms.example")
+                MenuField("Preview transform", selection: $example,
+                          choices: BuiltinTransform.allCases.map { ($0, $0.title) }, height: 25, fill: \.chrome)
+                    .fixedSize().accessibilityIdentifier("transforms.example")
             }
             if example == .jsonPretty {
                 SettingsRow("Indentation") {
-                    Picker("JSON indentation", selection: $config.options.jsonIndent) {
-                        ForEach(JSONIndent.allCases, id: \.self) { value in Text(value.rawValue).tag(value) }
-                    }
-                    .labelsHidden().fixedSize().accessibilityIdentifier("transforms.indent")
+                    MenuField("JSON indentation", selection: $config.options.jsonIndent,
+                              choices: JSONIndent.allCases.map { ($0, $0.rawValue) }, height: 25, fill: \.chrome)
+                        .fixedSize().accessibilityIdentifier("transforms.indent")
                 }
             } else if example == .trimWhitespace {
                 SettingsRow("Collapse repeated spaces") {
@@ -341,19 +336,22 @@ public struct TransformsSettingsPane: View {
                 exampleText("Original", text: sample.replacingOccurrences(of: "\u{1B}", with: #"\u001B"#))
                 Divider()
                 exampleText("Result", text: (try? example.apply(sample, options: config.options)) ?? "No valid result",
-                            tint: .accentColor)
+                            tint: palette.link)
+                    .background(palette.preview)
             }
             // The cells reach the group's edges, past the padding of an ordinary row.
             .padding(.horizontal, -12).padding(.vertical, -6)
         }
     }
 
-    private func exampleText(_ label: String, text: String, tint: Color = .secondary) -> some View {
-        VStack(alignment: .leading, spacing: 5) {
-            Text(label).font(.system(size: 11.5, weight: .medium)).foregroundStyle(tint)
+    private func exampleText(_ label: String, text: String, tint: Color? = nil) -> some View {
+        VStack(alignment: .leading, spacing: 7) {
+            Text(label).font(.system(size: 11.5, weight: .medium)).foregroundStyle(tint ?? palette.dim)
+                .frame(height: 16)
             Text(verbatim: text).font(.system(size: 11.7, design: .monospaced)).lineSpacing(4)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+                .padding(.vertical, 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, 12).padding(.vertical, 10)
@@ -398,14 +396,13 @@ public struct TransformsSettingsPane: View {
         return SettingsGroup("Rules by source app", note: "A rule previews the result on Paste. A manual choice takes priority. Secrets and items without text are skipped.") {
             ForEach(rows) { rule in
                 SettingsRow(rule.name, note: rule.note) {
-                    Menu(title(of: rule.transform)) {
+                    MenuField(title: "Transform for " + rule.name, value: title(of: rule.transform), height: 25,
+                              fill: \.chrome) {
                         ForEach(config.availableTransforms(), id: \.id) { transform in
                             Button(transform.displayTitle) { config.setRule(transform.id, for: rule.id) }
                         }
                     }
                     .fixedSize()
-                    .accessibilityLabel("Transform for " + rule.name)
-                    .accessibilityValue(title(of: rule.transform))
                     Button { config.removeRule(for: rule.id) } label: { Image(systemName: "minus.circle") }
                         .buttonStyle(ReviewIconStyle())
                         .accessibilityLabel("Remove rule for " + rule.name)
@@ -427,16 +424,5 @@ public struct TransformsSettingsPane: View {
         config.transform(withID: id)?.displayTitle
             ?? BuiltinTransform.allCases.first { $0.id == id }?.title
             ?? config.recipes.first { $0.transformID == id }?.name ?? "Unavailable"
-    }
-}
-
-/// The detail pane reaches the window's bottom edge, so its lowest point is the height a sheet can use.
-struct SettingsWindowHeight: ViewModifier {
-    @Binding var height: CGFloat
-
-    func body(content: Content) -> some View {
-        content.onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).maxY } action: {
-            if $0 > 0 { height = $0 }
-        }
     }
 }

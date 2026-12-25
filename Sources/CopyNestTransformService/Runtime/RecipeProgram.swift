@@ -213,6 +213,21 @@ struct RecipeProgram {
             }
             result += rest
             return .text(result)
+        case ("step.prefix", 2), ("step.suffix", 2):
+            let text = try args[0].textValue(), addition = try args[1].textValue()
+            guard !addition.isEmpty else { throw TransformFailure("Enter the text to add.") }
+            return .text(name == "step.prefix" ? addition + text : text + addition)
+        case ("step.removeBlankLines", 1):
+            // Each line keeps its own line break. The last one loses it, as nothing follows.
+            var kept = "", rest = try args[0].textValue()[...]
+            while !rest.isEmpty {
+                let end = rest.firstIndex(where: \.isNewline).map(rest.index(after:)) ?? rest.endIndex
+                if !rest[..<end].allSatisfy(\.isWhitespace) { kept += rest[..<end] }
+                rest = rest[end...]
+                try budget.checkTime()
+            }
+            if kept.last?.isNewline == true { kept.removeLast() }
+            return .text(kept)
         case ("range", 1), ("range", 2):
             guard case .number(let end) = args[args.count - 1] else { throw invalid }
             var start = 0

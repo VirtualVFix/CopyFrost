@@ -100,12 +100,12 @@ struct StripOptionsButton: View {
     var body: some View {
         let title = StripOption.rows(viewModel.settings.quickStripRows).title(in: viewModel.settings)
         Button { options.isPresented.toggle() } label: {
-            HStack(spacing: 5) {
-                Image(systemName: "slider.horizontal.3")
+            HStack(spacing: 6) {
+                Image(systemName: "slider.horizontal.3").frame(width: 14)
                 Text(verbatim: title)
             }
         }
-        .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 25))
+        .buttonStyle(ReviewButtonStyle(.init(height: 25, fontSize: 11.5, padding: 10, radius: 7)))
         .fixedSize()
         .focusable()
         .modifier(StripControlFocus(restoreFocus: options.focusRequest, tintsAbove: true))
@@ -197,12 +197,13 @@ struct StripOptionsPopover: View {
     @Binding var options: StripOptionsPresentation
     @FocusState private var focused: StripOption?
     @State private var hovered: StripOption?
+    @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Quick strip")
                 .font(.system(size: 11.5, weight: .medium))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(palette.dim)
                 .padding(.horizontal, 9)
                 .frame(height: 25)
             ForEach(StripOption.choices, id: \.self) { option in
@@ -241,16 +242,16 @@ struct StripOptionsPopover: View {
         return Button { choose(option) } label: {
             HStack(spacing: 9) {
                 Image(systemName: option.symbol)
-                    .foregroundStyle(active ? Color.white : .secondary)
+                    .foregroundStyle(active ? Color.white : palette.dim)
                     .frame(width: 15)
                 Text(verbatim: title)
                 Spacer(minLength: 0)
-                if checked { Image(systemName: "checkmark").fontWeight(.semibold) }
+                if checked { Image(systemName: "checkmark").foregroundStyle(active ? Color.white : palette.dim) }
             }
             .font(.system(size: 12.5))
             .foregroundStyle(active ? Color.white : .primary)
             .padding(.horizontal, 9)
-            .frame(height: 27)
+            .frame(height: 26)
             .background(active ? Color.accentColor : hoverFill, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }

@@ -23,6 +23,9 @@ public struct SettingsFallbackReport: Equatable, Sendable {
     /// Not a legal Swift property name, so it can never collide with a real field identifier.
     public static let wholeBlob = "*"
 
+    /// The saved History limit could not be read.
+    public var resetsLimit: Bool { fields.contains(Self.wholeBlob) || fields.contains("maxItems") }
+
     /// Whether any fallen-back field is security-relevant (auth gates, capture toggles, deny list,
     /// TTLs, secret masking, notice suppression, sync) per CLAUDE.md §6 -- the gate the app maps to
     /// ONE advisory "settings reset" notice plus one metadata-only log line. `wholeBlob` always

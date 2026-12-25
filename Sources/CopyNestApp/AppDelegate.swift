@@ -26,7 +26,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                     guideValidity.invalidate()
                     discardUpdateTour()
                 }
+                #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
                 supportWindows.removeLogs()
+                #endif
             }
             SetupView.refreshStatus(in: setupWindow)
         }
@@ -41,12 +43,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     @Published var limitReceipt: String?
     @Published var historyCounts: ClipStore.CapacityCounts?
     let exportPanel = HistoryExportPanel()
+    let fileSaved = FileSavedPanel()
     let exportValidity = ContentLifetime()
     var exportTask: Task<Void, Never>?
     var pendingMenuExport: MenuExportAuthorization?
     var setupWindow: NSWindow?
     let setupMessage = SetupMessage()
-    var iconObserver: NSKeyValueObservation?
     var setupVisit = SetupVisit()
     let guideValidity = ContentLifetime()
     let guideCapacity = GuideCapacityCommit()
@@ -69,6 +71,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     var panelRefreshPending = false
     var activeSheet: NSWindow?
     var transformReview: TransformReviewWindow?
+    let contentDialog = ContentDialog()
     var modalDepth = 0
     let fileMonitor = ProxyMonitor()
     var activePresentation: Task<Void, Never>?
@@ -126,7 +129,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// and re-badges the menu bar, like recordingMaskObserver.
     private var noticeObserver: AnyCancellable?
     let session = HistorySession()
-    private var captureTransition: Task<Void, Never>?
+    private(set) lazy var captureTransitions = makeCaptureTransitions()
     private var settingsAuthorization: Task<Void, Never>?
     private var menuRefresh: Task<Void, Never>?
     private var delivery: Task<Void, Never>?
@@ -140,7 +143,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// Set once we've shown the Accessibility prompt this launch, so a string of failed
     /// auto-pastes doesn't pop the system dialog repeatedly.
     private var promptedAccessibilityThisSession: Bool = false
-    private let loginItems = LoginItemController(manager: SMAppServiceLoginItemManager())
+    let loginItems = LoginItemController(manager: SMAppServiceLoginItemManager())
+    let loginItemOffer = LoginItemOffer()
     private let settingsStore = SettingsStore()
     /// The paste-transform engine and its persisted config (feature-06). The engine runs off the
     /// main actor; the config holds the user scripts + per-source-app rules loaded in bootstrap.
@@ -240,7 +244,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             SetupView.refreshStatus(in: setupWindow)
         }
         if settings.appAppearance != previous.appAppearance || settings.iconAppearance != previous.iconAppearance {
-            applyAppAppearance()
+            CopyFrostAppearance.shared.apply(settings)
             WhatsNewView.refreshAppearance(in: whatsNewWindow)
             if let host = aboutWindow?.contentViewController as? NSHostingController<AboutView> {
                 host.rootView = makeAboutView()
@@ -273,6 +277,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             recording.resetOverride()
             ScreenCaptureExclusion.configure(for: settings.recordingMode)
             refreshProtection()
+            if let recordingDetector {
+                noticeCenter?.reviewRecordingAccess(mode: settings.recordingMode,
+                                                    granted: recordingDetector.isScreenRecordingGranted())
+            }
         }
         #if DEBUG && COPYFROST_TELEMETRY
         if previous.renderMarkdown != settings.renderMarkdown { DebugUsage.shared.count(.markdown) }
@@ -288,7 +296,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         refreshMenuBarCount()
         // Only touch the OS login item when the flag actually changed; this method
         // fires on every settings write. reconcile is idempotent regardless.
-        if settings.launchAtLogin != previousLaunchAtLogin {
+        // Before setup ends the switch is only a choice.
+        if settings.launchAtLogin != previousLaunchAtLogin && !loginItemOffer.isOpen {
             loginItems.reconcile(enabled: settings.launchAtLogin)
         }
         scheduleCaptureTransition(rebaseline: settings.changesCapturePolicy(from: previous)) { [weak self] in
@@ -338,7 +347,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// (the panel-open path, attemptStartRecordingDetector, starts it normally otherwise). Idempotent.
     private func resolveScreenRecordingGranted(log: String) {
         resolvePermissionNotice(.screenRecordingNeeded, log: log)
-        if panel?.isVisible == true || menuBar?.isPopoverShown == true || cleanup.isOpen || exportPanel.isPresenting {
+        if panel?.isVisible == true || menuBar?.isPopoverShown == true || cleanup.isOpen || exportPanel.isPresenting || fileSaved.isOpen {
             recordingDetector?.start()
         }
     }
@@ -361,7 +370,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // exist, further down.
         let settingsLoad = settingsStore.loadReporting()
         self.settings = settingsLoad.settings
-        applyAppAppearance()
+        CopyFrostAppearance.shared.apply(settings)
         ScreenCaptureExclusion.configure(for: settings.recordingMode)
         #if DEBUG && COPYFROST_TELEMETRY
         DebugUsage.shared.setLocked(session.isLocked)
@@ -378,6 +387,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         )
         let firstLaunch = launch == .awaitingSetup && !settingsStore.hasSavedSettings
         if firstLaunch { settings = .fresh }
+        loginItemOffer.resolve(newInstall: session.isNewInstall, awaitingSetup: session.awaitingSetup,
+                               hasSavedSettings: settingsStore.hasSavedSettings)
+        // Saved now, so settings that are missing later mean a loss and not a first launch.
+        if firstLaunch { settingsStore.save(settings) }
         let requiresKey = try HistoryOpening.requiresExistingKey(at: dbURL)
         let keyStore = MasterKeyStoreFactory.make(requiresExistingKey: requiresKey)
         Self.log.info("key store: \(String(describing: type(of: keyStore)), privacy: .public)")
@@ -391,12 +404,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         self.crypto = crypto
 
         self.store = store
+        // Before anything can capture or evict.
+        settings = try settingsStore.restoringLimit(settings, after: settingsLoad.report, unpinned: store.unpinnedCount())
         // Share the store's configured queue so HistoryQuery sees the same prepareDatabase
         // (and, once enabled, the SQLCipher key) as writers.
         self.dbQueue = store.dbQueue
         // One query instance, reused by the panel and the paste path (same dbQueue + crypto).
         self.historyRevision = HistoryRevision(queue: store.dbQueue)
-        self.historyQuery = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
+        self.historyQuery = HistoryQuery(store: store)
 
         // feature-16: the metadata-only activity log over the shared queue (the v3 app_log table).
         // The policy is build-keyed (DEBUG ~2000/90d down to .debug; RELEASE ~500/30d floored at
@@ -497,28 +512,26 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // Fable-review FIX C: plan B4 decided the up-to-5 itemIDs and the distinct mismatch keyIDs stay
         // in the LOG channel (row metadata, not content -- the log is the audit trail); the NOTICE stays
         // count-only (unchanged, no pin weakened). This line renders both so the code matches the plan.
-        if let historyQuery {
-            Task { [weak self] in
-                await historyQuery.setFailureSink { summary in
-                    Task { @MainActor in
-                        guard let self else { return }
-                        self.appLog?.error(
-                            "security",
-                            "decrypt failures observed: \(summary.newRowCount) new "
-                                + "(keyMismatch=\(summary.perClass[.keyMismatch] ?? 0), "
-                                + "authFailure=\(summary.perClass[.authFailure] ?? 0), "
-                                + "corruptPayload=\(summary.perClass[.corruptPayload] ?? 0)), "
-                                + "staleKeyIDMetadata=\(summary.staleKeyIDCount), "
-                                + "itemIDs=[\(summary.itemIDs.map(\.uuidString).joined(separator: ", "))], "
-                                + "mismatchKeyIDs=[\(summary.mismatchKeyIDs.map(\.uuidString).joined(separator: ", "))]"
-                        )
-                        if summary.newRowCount > 0 {
-                            self.noticeCenter?.post(.decryptFailure(count: summary.newRowCount))
-                        }
-                    }
+        let reportFailures: @Sendable (DecryptFailureSummary) -> Void = { [weak self] summary in
+            Task { @MainActor in
+                guard let self else { return }
+                self.appLog?.error(
+                    "security",
+                    "decrypt failures observed: \(summary.newRowCount) new "
+                        + "(keyMismatch=\(summary.perClass[.keyMismatch] ?? 0), "
+                        + "authFailure=\(summary.perClass[.authFailure] ?? 0), "
+                        + "corruptPayload=\(summary.perClass[.corruptPayload] ?? 0)), "
+                        + "staleKeyIDMetadata=\(summary.staleKeyIDCount), "
+                        + "itemIDs=[\(summary.itemIDs.map(\.uuidString).joined(separator: ", "))], "
+                        + "mismatchKeyIDs=[\(summary.mismatchKeyIDs.map(\.uuidString).joined(separator: ", "))]"
+                )
+                if summary.newRowCount > 0 {
+                    self.noticeCenter?.post(.decryptFailure(count: summary.newRowCount))
                 }
             }
         }
+        store.setFailureSink(reportFailures)
+        if let historyQuery { Task { await historyQuery.setFailureSink(reportFailures) } }
 
         // Re-badge the menu bar (from the Active slice) and refresh the panel banner (from the
         // Listed slice) whenever the entries change. $entries replays its current value on subscribe.
@@ -669,7 +682,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // Settings independently of the app. Read OS state INTO settings to reconcile
         // any drift, rather than forcing the stored flag onto the OS (which could
         // unregister an item the user enabled, or miss one they removed outside the app).
-        settings.launchAtLogin = loginItems.isEnabled
+        // A new install keeps its choice until setup ends.
+        settings.launchAtLogin = loginItemOffer.shows(choice: settings.launchAtLogin, system: loginItems.isEnabled)
 
         // Populate the search index in the background; search falls back to the
         // preview-substring predicate until it lands. Build it at launch only when the
@@ -736,7 +750,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             case .cleanUpHistory: self.openHistoryCleanup()
             case .openSettings: self.openSettings()
             case .openRecordingSettings: self.openSettings(to: .recording)
-            case .openLogs: self.openSettings(to: .logs)
             case .about: self.showAbout()
             case .quit: NSApp.terminate(nil)
             case .pasteClip(let id): self.pasteClip(id: id)
@@ -992,7 +1005,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             // with an effective bookmarks.app-scope entitlement on this machine). Not a user
             // cancel, so tell the user instead of leaving a dead button + a stuck notice.
             Self.grantLog.error("grant: folder \(folderID, privacy: .public) makeBookmark FAILED")
-            presentFolderGrantFailed(folderName: url.lastPathComponent)
+            await presentFolderGrantFailed(folderName: url.lastPathComponent)
             return
         }
         var updated = settings
@@ -1003,7 +1016,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             return
         }
         guard FolderAccess.isAccessible(bookmark: bookmark) else {
-            presentFolderGrantFailed(folderName: url.lastPathComponent)
+            await presentFolderGrantFailed(folderName: url.lastPathComponent)
             return
         }
         updated.grantFolderAccess(id: folderID, bookmark: bookmark, displayName: url.lastPathComponent)
@@ -1017,18 +1030,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// folder-access entitlements). Shown only after a real pick (never on cancel), so
     /// "Grant Access…" never reads as a silent no-op. The access-lost notice stays up on purpose:
     /// access really did fail, and the user can retry or turn folder watching off from it.
-    private func presentFolderGrantFailed(folderName: String) {
-        let alert = NSAlert()
-        alert.alertStyle = .warning
-        alert.messageText = "CopyFrost still can’t read “\(folderName)”."
-        alert.informativeText = """
+    private func presentFolderGrantFailed(folderName: String) async {
+        let alert = NSAlert.question("CopyFrost still can’t read “\(folderName)”.", """
             macOS didn’t grant access to that folder, so CopyFrost can’t resume watching it. \
             Try choosing it again, or turn off folder watching. If this keeps happening, the app \
             may not be signed with folder-access permissions on this Mac.
-            """
-        alert.addButton(withTitle: "OK")
-        CopyFrostAppearance.prepare(alert.window)
-        alert.runModal()
+            """, cancel: "OK", choices: [])
+        modalDepth += 1
+        defer { modalDepth -= 1 }
+        _ = await contentDialog.run(alert)
     }
 
     /// "Stop watching": drop the folder from both lists (restarts the watcher without it) and
@@ -1113,8 +1123,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
 
     /// Try to bring up the recording-mask detector for the visible panel. start() preflights with no
     /// prompt: granted -> it runs (and we resolve any pending notice + log the first transition);
-    /// ungranted with the mask wanted -> we post screenRecordingNeeded once (deduped by inbox id). The
-    /// heuristic is a best-effort aid and cannot guarantee capture exclusion.
+    /// ungranted in the mode that masks on detection -> we post screenRecordingNeeded once (deduped by inbox id).
+    /// The heuristic is a best-effort aid and cannot guarantee capture exclusion.
     func attemptStartRecordingDetector() {
         guard let recordingDetector else { return }
         if recordingDetector.start() {
@@ -1122,9 +1132,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             resolvePermissionNotice(.screenRecordingNeeded, log: "Screen recording granted, detector started")
             return
         }
-        if noticeCenter?.contains(kind: .screenRecordingNeeded) != true {
-            noticeCenter?.post(.screenRecordingNeeded())
-        }
+        noticeCenter?.reviewRecordingAccess(mode: settings.recordingMode, granted: false)
     }
 
     /// Resolve a pending permission notice (if live) and log the grant, once. The `contains` guard is
@@ -1163,13 +1171,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             onMoveToSecure: { [weak self] id in self?.moveToSecure(rowID: id) },
             availableTransforms: transformConfig.availableTransforms(),
             onUnlock: { [weak self] in
-                self?.session.didAuthenticate()
+                self?.captureTransitions.unlock()
                 self?.presentationBlocked = self?.recording.isMasked(self?.settings ?? .default) ?? false
                 #if DEBUG && COPYFROST_TELEMETRY
                 DebugUsage.shared.setLocked(self?.presentationBlocked ?? true)
                 #endif
                 self?.reconcileProxies(restart: true)
-                self?.scheduleCaptureTransition(rebaseline: true)
                 self?.rebuildSearchIndexIfNeeded()
                 // Re-feed the popover model. This clears the lock badge only when
                 // requireTouchIDOnOpen is off; when it's on, popoverIsLocked stays true by the
@@ -1287,8 +1294,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             guard let self, valid() else { return }
             do {
                 guard let live = try await query.deliveryRow(for: id),
-                      live.revision == approvedRevision, live.isAvailable,
-                      live.isProtected == approval.isProtected, live.isLive(at: Date()), valid() else {
+                      DeliveryCheck.allows(live, revision: approvedRevision, protected: approval.isProtected, at: Date()),
+                      valid() else {
                     if valid() { await self.refreshPanelIfNeeded() }
                     return
                 }
@@ -1317,7 +1324,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                               self.modalDepth == 0 else { return }
                         self.modalDepth += 1
                         defer { self.modalDepth -= 1 }
-                        self.reportFailure(message)
+                        await self.reportFailure(message)
                         return
                     case .review(let choice):
                         guard let engine = self.transformEngine, let text = request.plainText else { return }
@@ -1373,7 +1380,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 defer { hide.cancel() }
 
                 let canDispatch = { @MainActor in
-                    guard authorized(), current.isLive(at: Date()),
+                    guard authorized(),
+                          DeliveryCheck.allows(current, revision: approvedRevision,
+                                               protected: approval.isProtected, at: Date()),
                           self.activeSheet == nil else { return false }
                     if !dispatching { return selection() }
                     guard vm.isPanelHidden, self.panel?.isVisible == false else { return false }
@@ -1430,31 +1439,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                         self.panel?.hide()
                     }
                 case .eventCreationFailed, .targetUnavailable:
-                    self.reportFailure("Copied to the clipboard. Press ⌘V in the intended app.")
+                    await self.reportFailure("Copied to the clipboard. Press ⌘V in the intended app.")
                 case .unsupportedFormat, .writeFailed:
-                    self.reportFailure("Could not copy this format. Select another item or format.")
+                    await self.reportFailure("Could not copy this format. Select another item or format.")
                 case .clipboardChanged:
-                    self.reportFailure("The clipboard changed. Paste was cancelled.")
+                    await self.reportFailure("The clipboard changed. Paste was cancelled.")
                 case .cancelled, .cancelledAfterWrite:
                     break
                 }
             } catch {
                 if valid() {
-                    self.reportFailure("Could not prepare this item. Try again without a transform.")
+                    await self.reportFailure("Could not prepare this item. Try again without a transform.")
                 }
             }
         }
     }
 
-    func reportFailure(_ message: String) {
+    /// Names nothing from History, so a lock leaves it open.
+    func reportFailure(_ message: String) async {
         appLog?.error("history", message)
         guard !session.isLocked else { return }
-        let alert = NSAlert()
-        alert.messageText = "CopyFrost"
-        alert.informativeText = message
-        alert.addButton(withTitle: "OK")
-        CopyFrostAppearance.prepare(alert.window)
-        alert.runModal()
+        let alert = NSAlert.question("CopyFrost", message, cancel: "OK", choices: [])
+        _ = await ContentDialog.modal { alert.runModal() }
     }
 
     /// Show the system Accessibility prompt at most once per launch. Auto-paste needs the
@@ -1476,7 +1482,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func recordingDetectorDidClose() {
-        if activeSheet == nil && !cleanup.isOnScreen && exportTask == nil && !exportPanel.isPresenting && panel?.isVisible != true && menuBar?.isPopoverShown != true {
+        if activeSheet == nil && !cleanup.isOnScreen && exportTask == nil && !exportPanel.isPresenting && !fileSaved.isOpen && panel?.isVisible != true && menuBar?.isPopoverShown != true {
             recordingDetector?.stop()
         }
     }
@@ -1488,7 +1494,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     ) {
         guard let store, let query = historyQuery, !session.isLocked else { return }
         guard !applyingLimit else {
-            reportFailure(Self.unconfirmedChangeMessage)
+            Task { await reportFailure(Self.unconfirmedChangeMessage) }
             return
         }
         cancelDelivery()
@@ -1506,7 +1512,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             } catch is CancellationError {
                 return
             } catch {
-                self.reportFailure(Self.unconfirmedChangeMessage)
+                await self.reportFailure(Self.unconfirmedChangeMessage)
                 await self.refreshPanelIfNeeded()
             }
         }
@@ -1540,10 +1546,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func delete(rowID: UUID, revision: UUID? = nil, isCurrent: @escaping @Sendable () -> Bool = { true }) {
-        let expected = revision ?? panelVM?.rows.first(where: { $0.id == rowID })?.revision
+        let row = panelVM?.rows.first(where: { $0.id == rowID })
+        let expected = revision ?? row?.revision
         mutate { [weak self] store, _, valid in
-            guard let expected else { return false }
-            let deleted = try await store.delete(id: rowID, expectedRevision: expected, ifCurrent: { valid() && isCurrent() })
+            let deleted: Bool
+            if let expected {
+                deleted = try await store.delete(id: rowID, expectedRevision: expected, ifCurrent: { valid() && isCurrent() })
+            } else {
+                guard row?.isDamaged == true else { return false }
+                deleted = try await store.deleteDamaged(id: rowID, ifCurrent: { valid() && isCurrent() })
+            }
             if deleted {
                 self?.pulse(.delete)
                 self?.reconcileProxies()
@@ -1649,49 +1661,28 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         } while captureRefreshPending
     }
 
-    // Serialize the two producers so a fast resume cannot overtake the preceding pause.
     func scheduleCaptureTransition(
         rebaseline: Bool,
         beforeUpdate: @escaping @MainActor () async -> Void = {}
     ) {
-        let prior = captureTransition
-        let snapshot = settings
-        let transforms = transformConfig
-        let suspended = historyFull || !session.canCapture
-        let transition = suspended || rebaseline ? coordinator?.invalidatePendingCaptures() : nil
-        captureTransition = Task { [weak self] in
-            await prior?.value
-            guard let self, let coordinator = self.coordinator,
-                  let poller = self.poller, let watcher = self.screenshotWatcher else { return }
-            if let transition {
-                await coordinator.setSuspended(true, transition: transition)
-                await poller.setPaused(true)
-                await watcher.setPaused(true)
-            }
-            await beforeUpdate()
-            await coordinator.updateTransformConfig(transforms)
-            await poller.updateSettings(snapshot)
-            await watcher.updateSettings(snapshot.forFolderWatcher(
-                canCapture: self.session.canCapture, historyFull: self.historyFull, suspended: suspended
-            ))
-            guard !suspended, !self.historyFull, self.session.canCapture else { return }
-            await watcher.start()
-            if rebaseline {
-                guard let transition, !self.historyFull, self.session.canCapture,
-                      await coordinator.setSuspended(false, transition: transition) else { return }
-                await watcher.setPaused(false)
-                await poller.setPaused(false)
-                await poller.start { [weak self] board in
-                    let source = await MainActor.run { () -> (String?, String?)? in
-                        guard self?.historyFull == false, self?.session.canCapture == true else { return nil }
-                        let active = NSWorkspace.shared.frontmostApplication
-                        return (active?.bundleIdentifier, active?.localizedName)
-                    }
-                    guard let source else { return }
-                    await coordinator.handle(snapshot: board, sourceBundleID: source.0, sourceAppName: source.1)
+        captureTransitions.schedule(rebaseline: rebaseline, beforeUpdate: beforeUpdate)
+    }
+
+    private func makeCaptureTransitions() -> CaptureTransitions {
+        CaptureTransitions(session: session, policy: { [unowned self] in
+            .init(settings: settings, transforms: transformConfig, historyFull: historyFull)
+        }, parts: { [weak self] in
+            guard let self, let coordinator, let poller, let screenshotWatcher else { return nil }
+            return .init(coordinator: coordinator, clipboard: poller, folders: screenshotWatcher) { [weak self] board in
+                let source = await MainActor.run { () -> (String?, String?)? in
+                    guard self?.historyFull == false, self?.session.canCapture == true else { return nil }
+                    let active = NSWorkspace.shared.frontmostApplication
+                    return (active?.bundleIdentifier, active?.localizedName)
                 }
+                guard let source else { return }
+                await coordinator.handle(snapshot: board, sourceBundleID: source.0, sourceAppName: source.1)
             }
-        }
+        })
     }
 
     enum LockReason { case panic, menu, idle, screen }
@@ -1713,7 +1704,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         menuValidity.invalidate()
         let requiresUnlock = forceReauthOnNextOpen || settings.requireTouchIDOnOpen
         if requiresUnlock {
-            session.lock()
+            captureTransitions.lock()
         } else {
             session.invalidate()
         }
@@ -1722,7 +1713,6 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         indexBuild?.cancel()
         panel?.hide()
         panelVM?.setLocked(true, sessionLocked: session.isLocked)
-        if requiresUnlock { scheduleCaptureTransition(rebaseline: true) }
         Task { await searchIndex?.wipe() }
         switch reason {
         case .screen: appLog?.info("security", "Locked with screen")
@@ -1734,12 +1724,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     private func togglePause() {
-        session.togglePause()
+        captureTransitions.togglePause()
         panelVM?.capturePaused = session.paused
         SetupView.refreshStatus(in: setupWindow)
         reconcileProxies(restart: true)
         cancelDelivery()
-        scheduleCaptureTransition(rebaseline: true)
         refreshMenuBarCount()
         if session.paused { pulse(.pause) }
         else if !historyFull && session.canCapture { pulse(.resume) }
@@ -1756,6 +1745,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         refreshMenuBarCount()
     }
 
+    #if COPYFROST_LOGS
     /// ui-19: build the Settings ▸ Logs view model over the app's real LogStore + the live notice
     /// center. Returns nil before bootstrap (the store isn't up); Settings only opens after bootstrap,
     /// so it is non-nil in practice. `live` and `onNoticeAction` reuse the exact pieces the panel and
@@ -1769,13 +1759,16 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             policy: .current
         )
     }
+    #endif
 
-    /// The activity a bug report can attach, as the Logs export writes it. Nil when it can't be read.
+    #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
+    /// The activity a bug report can attach. Nil when it can't be read.
     func activityLog() async -> SupportLog? {
         guard let entries = try? await logStore?.readRecent(limit: LogRetentionPolicy.current.maxEntries,
                                                             source: nil, minLevel: nil) else { return nil }
         return SupportLog(entries: entries)
     }
+    #endif
 
     /// ui-13: build the Settings ▸ Permissions view model over the app's real permission probes. The
     /// probes are READ-ONLY reflections of OS / login-item / folder state; the VM never grants or
@@ -1786,7 +1779,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard let appLog else { return nil }
         return PermissionsViewModel(
             accessibilityGranted: { AccessibilityPermission.isGranted },
-            loginItemEnabled: { [weak self] in self?.loginItems.isEnabled ?? false },
+            loginItemEnabled: { [weak self] in
+                guard let self else { return false }
+                return loginItemOffer.shows(choice: settings.launchAtLogin, system: loginItems.isEnabled)
+            },
             folderStatuses: { [weak self] in self?.watchedFolderHealth() ?? [] },
             settingsSnapshot: { [weak self] in self?.settings ?? .default },
             log: appLog
@@ -1847,12 +1843,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     }
 
     func openSettings() {
-        // The SwiftUI `Settings` scene doesn't reliably surface for an .accessory
-        // app: with no regular activation the window never becomes key and the open
-        // action no-ops (verified: the menu fires but no window appears). Host the
-        // SettingsView in our own NSWindow instead. Switch to .regular while it's up
-        // so it can become key, then drop back to .accessory on close to stay a
-        // menu-bar-only app.
+        // An .accessory app's window can't become key, so switch to .regular while it's up
+        // and drop back to .accessory on close to stay a menu-bar-only app.
         NSApp.setActivationPolicy(.regular)
         NSApp.activate(ignoringOtherApps: true)
 
@@ -1925,10 +1917,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         window.title = "About CopyFrost"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
-        window.center()
         self.aboutWindow = window
         restoreAccessoryPolicyWhenAboutCloses(window)
         CopyFrostAppearance.prepare(window)
+        WindowPlacement.center(window, fittingContent: true)
         window.makeKeyAndOrderFront(nil)
     }
 
@@ -1977,22 +1969,25 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if let acknowledgementsWindow {
             if let focus {
                 acknowledgementsWindow.contentViewController = NSHostingController(
-                    rootView: AcknowledgementsView(focus: focus)
+                    rootView: acknowledgements(focus: focus)
                 )
             }
             acknowledgementsWindow.makeKeyAndOrderFront(nil)
             return
         }
-        let view = AcknowledgementsView(focus: focus)
-        let window = NSWindow(contentViewController: NSHostingController(rootView: view))
+        let window = NSWindow(contentViewController: NSHostingController(rootView: acknowledgements(focus: focus)))
         window.title = "Acknowledgements"
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
-        window.center()
         self.acknowledgementsWindow = window
         restoreAccessoryPolicyWhenAcknowledgementsCloses(window)
         CopyFrostAppearance.prepare(window)
+        WindowPlacement.center(window, fittingContent: true)
         window.makeKeyAndOrderFront(nil)
+    }
+
+    private func acknowledgements(focus: Acknowledgement?) -> AcknowledgementsView {
+        AcknowledgementsView(focus: focus) { [weak self] in self?.acknowledgementsWindow?.close() }
     }
 
     /// Drops back to .accessory once the Acknowledgements window closes (only when no OTHER

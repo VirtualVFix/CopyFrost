@@ -79,13 +79,17 @@ struct CopyFrostSurface: View {
 /// The opaque ground of Settings and Setup. The desktop never shows through, so the boxes on it keep
 /// their contrast.
 struct WindowPlate: View {
+    /// Text on folded paper reads worse, so the forms stay plain.
+    var artwork = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
         ZStack {
             palette.plate
-            if let asset = CopyFrostSurface.paperAsset(in: scheme, palette: palette) { PaperFoxLayer(asset: asset) }
+            if artwork, let asset = CopyFrostSurface.paperAsset(in: scheme, palette: palette) {
+                PaperFoxLayer(asset: asset)
+            }
         }
         .allowsHitTesting(false)
         .accessibilityHidden(true)
@@ -136,9 +140,11 @@ extension View {
 
 /// The ground of a plain titled window: the chosen appearance, the opaque plate and the matching title bar.
 struct PlateWindow: ViewModifier {
+    var artwork = true
+
     func body(content: Content) -> some View {
         content
-            .background { WindowPlate() }
+            .background { WindowPlate(artwork: artwork) }
             .plateTitleBar()
             .paperNestAppearance(CopyFrostAppearance.shared.selected ?? .system)
     }

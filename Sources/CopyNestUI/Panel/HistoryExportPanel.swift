@@ -8,12 +8,16 @@ import CopyNestCore
 @MainActor
 public final class HistoryExportPanel: NSObject {
     private var operation: Task<Void, Never>?
-    private var onFinish: (@MainActor (Bool) -> Void)?
+    private var onFinish: (@MainActor (URL?) -> Void)?
     private var token = UUID()
     private var picker: NSSavePanel?
     private var alert: NSAlert?
     private var progressPanel: NSPanel?
     private var indicator: NSProgressIndicator?
+
+    private var leavesForSettings = false
+    /// Replaced by tests, which cannot run a modal panel.
+    var runPanel: @MainActor (NSSavePanel) -> NSApplication.ModalResponse = { $0.runModal() }
 
     public var isPresenting: Bool { operation != nil }
 
@@ -22,14 +26,16 @@ public final class HistoryExportPanel: NSObject {
         textFormat: HistoryExportTextFormat, access: HistoryExportAccess,
         content: HistoryExportContent = .record,
         locateOriginal: @escaping @MainActor (UUID, UUID) -> Void,
-        completion: @escaping @MainActor (Bool) -> Void = { _ in }
+        openSettings: @escaping @MainActor () -> Void,
+        completion: @escaping @MainActor (URL?) -> Void = { _ in }
     ) {
         cancel()
         onFinish = completion
         let current = token
         operation = Task { [weak self] in
             guard let self, token == current, !Task.isCancelled else { return }
-            var saved = false
+            var saved: URL?
+            var toSettings = false
             defer {
                 if token == current {
                     closeProgress()
@@ -37,6 +43,7 @@ public final class HistoryExportPanel: NSObject {
                     let finish = onFinish
                     onFinish = nil
                     finish?(saved)
+                    if toSettings { openSettings() }
                 }
             }
             do {
@@ -46,6 +53,8 @@ public final class HistoryExportPanel: NSObject {
                 guard token == current, !Task.isCancelled else { return }
                 try source.checkAccess()
                 saved = try await save(source, defaultFolder: defaultFolder, textFormat: textFormat)
+                // Checked before the caller ends this selection: a lock or masking keeps Settings closed.
+                if leavesForSettings, token == current { toSettings = (try? source.checkAccess()) != nil }
             } catch {
                 guard token == current, !Task.isCancelled, let revision = row.revision else { return }
                 let failure = error as? HistoryExportError ?? .unavailable
@@ -53,12 +62,12 @@ public final class HistoryExportPanel: NSObject {
                     let message = row.fileAvailability == .inBin
                         ? "Restore the original in Finder before saving. Its reference stays in History."
                         : "Reconnect the drive or locate the same original. A different file cannot replace it."
-                    if ask("Original file unavailable", message, ["Cancel", "Locate original…"]) == 1,
+                    if ask("Original file unavailable", message, choices: ["Locate original…"]) == 1,
                        token == current, !Task.isCancelled {
                         locateOriginal(row.id, revision)
                     }
                 } else if failure != .cancelled {
-                    _ = ask("Couldn’t save the file", Self.message(for: failure), ["Done"])
+                    _ = ask("Couldn’t save the file", Self.message(for: failure), cancel: "Done")
                 }
             }
         }
@@ -67,6 +76,7 @@ public final class HistoryExportPanel: NSObject {
     /// The owner also revokes the selection ticket on lock, masking, dismissal or a new selection.
     @objc public func cancel() {
         token = UUID()
+        leavesForSettings = false
         operation?.cancel()
         operation = nil
         picker?.cancel(nil)
@@ -76,20 +86,21 @@ public final class HistoryExportPanel: NSObject {
         closeProgress()
         let finish = onFinish
         onFinish = nil
-        finish?(false)
+        finish?(nil)
     }
 
+    /// The written file, or nil when the user gave up.
     private func save(
         _ source: HistoryExportSource, defaultFolder: URL?, textFormat: HistoryExportTextFormat
-    ) async throws -> Bool {
+    ) async throws -> URL? {
         let scoped = defaultFolder?.startAccessingSecurityScopedResource() == true
         defer { if scoped { defaultFolder?.stopAccessingSecurityScopedResource() } }
         var folder = defaultFolder
         var usableDefault = defaultFolder
         if let url = defaultFolder, !Self.availableDirectory(url) {
             guard ask("Default folder unavailable", "Choose another folder for this copy. Your default will stay the same.",
-                      ["Cancel", "Choose folder…"]) == 1, !Task.isCancelled,
-                  let chosen = chooseFolder() else { return false }
+                      choices: ["Choose folder…"]) == 1, !Task.isCancelled,
+                  let chosen = chooseFolder() else { return nil }
             folder = chosen
             usableDefault = nil
         }
@@ -98,11 +109,18 @@ public final class HistoryExportPanel: NSObject {
         while !Task.isCancelled {
             try source.checkAccess()
             let panel = HistoryExportOptions.makePanel()
-            let options = HistoryExportOptions(panel: panel, source: source, selected: format, defaultFolder: usableDefault)
+            let options = HistoryExportOptions(
+                panel: panel, source: source, selected: format, defaultFolder: usableDefault,
+                onOpenSettings: { [weak self, weak panel] in
+                    self?.leavesForSettings = true
+                    panel?.cancel(nil)
+                }
+            )
             panel.nameFieldStringValue = try format.filename(base: base)
             if let folder { panel.directoryURL = folder }
             if source.isProtected { panel.prompt = "Continue…" }
-            guard let destination = pick(panel) else { return false }
+            // The panel holds its buttons' target weakly.
+            guard let destination = withExtendedLifetime(options, { pick(panel) }) else { return nil }
             format = options.format
             base = HistoryExportOptions.removingSuffix(format.fileExtension, from: destination.lastPathComponent)
             folder = destination.deletingLastPathComponent()
@@ -112,37 +130,37 @@ public final class HistoryExportPanel: NSObject {
                 }, confirmUnprotected: { [weak self] in
                     self?.ask("Save an unprotected copy?",
                               "Anyone with access to this file can read it. Locking CopyFrost or expiring the record won’t remove the file.",
-                              ["Cancel", "Save unprotected copy"]) == 1
+                              choices: ["Save unprotected copy"]) == 1
                 }, progress: { [weak self] fraction in
                     guard !Task.isCancelled else { return }
                     self?.showProgress(fraction)
                 })
-                return true
+                return destination
             } catch let failure as HistoryExportError {
-                guard !Task.isCancelled else { return false }
+                guard !Task.isCancelled else { return nil }
                 closeProgress()
                 switch failure {
-                case .cancelled: return false
+                case .cancelled: return nil
                 case .collision:
                     // Keep Both needs a grant for the new URL, even if the directory is unchanged.
                     base = Self.nextBase(base)
                 case .destinationUnavailable, .insufficientSpace:
                     let choice = ask("Couldn’t save the file", Self.message(for: failure),
-                                     ["Cancel", "Choose folder…", "Try again"])
-                    guard choice > 0 else { return false }
+                                     choices: ["Choose folder…", "Try again"])
+                    guard choice > 0 else { return nil }
                     if choice == 1 {
-                        guard !Task.isCancelled, let chosen = chooseFolder() else { return false }
+                        guard !Task.isCancelled, let chosen = chooseFolder() else { return nil }
                         folder = chosen
                     }
                 case .destinationChanged, .sourceDestination, .invalidName:
-                    guard ask("Couldn’t save the file", Self.message(for: failure), ["Cancel", "Try again"]) == 1
-                    else { return false }
+                    guard ask("Couldn’t save the file", Self.message(for: failure), choices: ["Try again"]) == 1
+                    else { return nil }
                     if failure == .invalidName { base = source.suggestedBase }
                 default: throw failure
                 }
             }
         }
-        return false
+        return nil
     }
 
     private static func availableDirectory(_ url: URL) -> Bool {
@@ -165,7 +183,7 @@ public final class HistoryExportPanel: NSObject {
         guard !Task.isCancelled else { return nil }
         picker = panel
         defer { if picker === panel { picker = nil } }
-        guard panel.runModal() == .OK, !Task.isCancelled else { return nil }
+        guard runPanel(panel) == .OK, !Task.isCancelled else { return nil }
         return panel.url
     }
 
@@ -182,20 +200,18 @@ public final class HistoryExportPanel: NSObject {
 
     private func collisionChoice() -> HistoryExportCollision {
         switch ask("File already exists", "Keep Both suggests a numbered copy. Replace overwrites the existing file.",
-                   ["Keep Both", "Cancel", "Replace"]) {
-        case 0: return .keepBoth
+                   choices: ["Keep Both", "Replace"], removing: "Replace") {
+        case 1: return .keepBoth
         case 2: return .replace
         default: return .cancel
         }
     }
 
-    private func ask(_ title: String, _ detail: String, _ buttons: [String]) -> Int {
+    /// The chosen button, counted from Cancel at 0.
+    private func ask(_ title: String, _ detail: String, cancel: String = "Cancel", choices: [String] = [],
+                     removing: String? = nil) -> Int {
         guard !Task.isCancelled else { return -1 }
-        let prompt = NSAlert()
-        prompt.messageText = title
-        prompt.informativeText = detail
-        for button in buttons { prompt.addButton(withTitle: button) }
-        CopyFrostAppearance.prepare(prompt.window)
+        let prompt = NSAlert.question(title, detail, cancel: cancel, choices: choices, removing: removing)
         alert = prompt
         defer { if alert === prompt { alert = nil } }
         let result = prompt.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
@@ -233,7 +249,7 @@ public final class HistoryExportPanel: NSObject {
         indicator = nil
     }
 
-    static func message(for failure: HistoryExportError) -> String {
+    public static func message(for failure: HistoryExportError) -> String {
         switch failure {
         case .unavailable: "The item expired or changed. Select it again in History."
         case .originalUnavailable: "Restore or reconnect the original file. A changed file must be copied again."

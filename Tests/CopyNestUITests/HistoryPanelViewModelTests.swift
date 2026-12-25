@@ -739,15 +739,15 @@ final class HistoryPanelViewModelTests: XCTestCase {
     // CONSTANT default 16 for every row, regardless of preview length -- the old preview-derived
     // clamp (floor 16, cap 28) is gone. Zero on-air length signal, matching detailDisplay's
     // recording branch.
-    func testMaskedDisplayRecordingRendersConstantSixteenRegardlessOfPreviewLength() {
+    func testMaskedDisplayRecordingRendersConstantTwelveRegardlessOfPreviewLength() {
         let long = makeRow(primaryType: .text, preview: String(repeating: "a", count: 100))
-        XCTAssertEqual(maskedDisplay(for: long, isMasked: true), .masked(count: 16))
+        XCTAssertEqual(maskedDisplay(for: long, isMasked: true), .masked(count: 12))
 
         let short = makeRow(primaryType: .text, preview: "ab")
-        XCTAssertEqual(maskedDisplay(for: short, isMasked: true), .masked(count: 16))
+        XCTAssertEqual(maskedDisplay(for: short, isMasked: true), .masked(count: 12))
 
         let empty = makeRow(primaryType: .text, preview: "")
-        XCTAssertEqual(maskedDisplay(for: empty, isMasked: true), .masked(count: 16))
+        XCTAssertEqual(maskedDisplay(for: empty, isMasked: true), .masked(count: 12))
     }
 
     // MARK: - Auto-paste result -> Accessibility hint
@@ -956,7 +956,7 @@ final class HistoryPanelViewModelTests: XCTestCase {
     // 11. Recording-masked mode masks the pane body regardless of type (the on-air guard).
     func testDetailDisplayMasksWhenRecording() {
         let d = detail(body: .text("plain"))
-        XCTAssertEqual(detailDisplay(for: d, isMasked: true), .masked(count: 16), "recording masks even a plain body")
+        XCTAssertEqual(detailDisplay(for: d, isMasked: true), .masked(count: 12), "recording masks even a plain body")
     }
 
     // 12. No over-masking: a non-secret body shows its full text (newlines kept), and an
@@ -1115,6 +1115,39 @@ final class HistoryPanelViewModelTests: XCTestCase {
 
         XCTAssertNil(vm.cachedThumbnail(for: id),
                      "securing an image evicts its decoded thumbnail from the in-memory cache")
+    }
+
+    /// The thumbnail or the preview is the first read of the picture. The row on screen follows at once.
+    func testARowTurnsUnreadableWhenItsPictureCannotBeOpened() async throws {
+        for usesPreview in [false, true] {
+            var settings = AppSettings.default
+            settings.previewPaneEnabled = usesPreview
+            let (vm, store, _, crypto) = try makeViewModelWithStore(settings: settings)
+            let intact = try await insertImageItem(into: store, crypto: crypto, bytes: Self.realPNGBytes())
+            let id = try await insertImageItem(into: store, crypto: crypto, bytes: Self.realPNGBytes())
+            try await store.dbQueue.write { db in
+                try db.execute(sql: "UPDATE payloads SET tag = zeroblob(16) WHERE item_id = ?", arguments: [id.uuidString])
+            }
+            await vm.reload()
+            let row = try XCTUnwrap(vm.rows.first { $0.id == id })
+            if usesPreview {
+                vm.selectedID = id
+                await vm.detailTask?.value
+                let detail = try XCTUnwrap(vm.detail)
+                XCTAssertEqual(detailDisplay(for: detail, isMasked: false), .unreadable)
+            } else {
+                XCTAssertEqual(maskedDisplay(for: row, isMasked: false), .image, "positive control")
+                let picture = await vm.thumbnail(for: row)
+                XCTAssertNil(picture)
+            }
+            let shown = try XCTUnwrap(vm.rows.first { $0.id == id })
+            XCTAssertEqual(maskedDisplay(for: shown, isMasked: false), .unreadable)
+            XCTAssertEqual(shown.byteSize, 0)
+            XCTAssertFalse(shown.showsThumbnail(enabled: true, masked: false))
+            vm.refilter(searchText: "", filter: .image)
+            XCTAssertEqual(vm.rows.filter(\.unreadable).map(\.id), [id], "a filter change keeps what was learned")
+            XCTAssertTrue(vm.rows.contains { $0.id == intact })
+        }
     }
 
     // 13b. SECURITY (feature-14 regression): with the preview pane on and the row's detail showing,

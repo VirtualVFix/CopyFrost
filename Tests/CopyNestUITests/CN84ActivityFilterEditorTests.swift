@@ -17,7 +17,8 @@ final class CN84ActivityFilterEditorTests: XCTestCase {
         XCTAssertTrue(search.contains(#""settings.search.empty""#))
 
         let files = try FileManager.default.contentsOfDirectory(at: settings, includingPropertiesForKeys: nil)
-        let editor = try files.filter { $0.lastPathComponent.hasPrefix("ActivityFilter") && $0.pathExtension == "swift" }
+        let sheet = settings.deletingLastPathComponent().appendingPathComponent("Components/EditorSheet.swift")
+        let editor = try (files.filter { $0.lastPathComponent.hasPrefix("ActivityFilter") } + [sheet])
             .map { try String(contentsOf: $0, encoding: .utf8) }.joined(separator: "\n")
         for label in ["Test sample", "Run test", "Save & pin"] {
             XCTAssertTrue(editor.contains("\"\(label)\""), "Missing filter editor control: \(label)")
@@ -25,12 +26,85 @@ final class CN84ActivityFilterEditorTests: XCTestCase {
     }
 
     @MainActor
+    func testFilterEditorStandsOnTheEditorPlate() throws {
+        let view = LaidOutView(ActivityFilterEditor(existingNames: [], onSave: { _ in }, onCancel: {}))
+        defer { view.close() }
+        let ground = try view.bitmap().rgb(6, view.host.bounds.height / 2, width: view.host.bounds.width)
+        // The design's plate, drawn through the same color conversion.
+        let design = LaidOutView(Color(.sRGB, red: 245 / 255, green: 245 / 255, blue: 248 / 255)
+            .frame(width: 20, height: 20))
+        defer { design.close() }
+        XCTAssertEqual(ground, try design.bitmap().rgb(10, 10, width: 20))
+    }
+
+    @MainActor
+    func testTheFilterEditorShowsItsWholeBodyWhereTheScreenHasRoom() throws {
+        let rule = ActivityFilterRule(id: "user-1", name: "Review", conditions: [.init(.text, "TODO")])
+        let view = LaidOutView(ActivityFilterEditor(rule: rule, existingNames: [rule.name],
+                                                    onSave: { _ in }, onCancel: {}))
+        defer { view.close() }
+        let document = try XCTUnwrap(view.outerScroll().documentView).frame.height
+        let screen = NSScreen.main?.visibleFrame.height ?? 800
+        XCTAssertEqual(view.host.bounds.height, min(ceil(document) + 107, screen - 92), accuracy: 1)
+        XCTAssertEqual(view.host.bounds.width, 586)
+    }
+
+    /// The design's sheet is 729 points high with one condition.
+    @MainActor
+    func testFilterEditorHasTheHeightOfTheDesign() throws {
+        let document = ActivityFilterEditor(existingNames: [], onSave: { _ in }, onCancel: {})
+        let view = LaidOutView(document, size: CGSize(width: 586, height: 900))
+        defer { view.close() }
+        let body = try XCTUnwrap(view.outerScroll().documentView).frame.height
+        XCTAssertEqual(body + 55 + 52, 729, accuracy: 3)
+    }
+
+    @MainActor
     func testPatternHintShowsItsBackslashes() {
-        let words = #"Patterns match the whole field. * matches any number of characters and ? matches one. "#
-            + #"Use \* or \? for a literal sign."#
+        let words = #"* matches any number of characters. ? matches one. Use \* or \? for a literal symbol. "#
+            + "Example: *review*."
         XCTAssertEqual(ActivityFilterEditor.patternHint, Text(verbatim: words))
         // The control: read as Markdown, the same words are a different text and lose the backslashes.
         XCTAssertNotEqual(Text(LocalizedStringKey(words)), Text(verbatim: words))
+    }
+
+    func testANewFilterStartsNamedAfterTheFirstFreeExampleName() {
+        XCTAssertEqual(ActivityFilterDraft(rule: nil).rule.name, "Action items")
+        var draft = ActivityFilterDraft(rule: nil, existingNames: ["action items", "Action items 2"])
+        XCTAssertEqual(draft.rule.name, "Action items 3")
+        draft.apply(.links)
+        XCTAssertEqual(draft.rule.name, "Markdown links", "A numbered name follows the example too")
+        draft = ActivityFilterDraft(rule: nil)
+        draft.apply(.links)
+        XCTAssertEqual(draft.rule.name, "Markdown links", "The name follows the example")
+        draft.rule.name = "Mine"
+        draft.apply(.json)
+        XCTAssertEqual(draft.rule.name, "Mine")
+        var saved = ActivityFilterDraft(rule: ActivityFilterRule(name: "Action items", conditions: [.init(.text, "a")]))
+        saved.apply(.links, editing: true)
+        XCTAssertEqual(saved.rule.name, "Action items", "A saved filter keeps its name")
+    }
+
+    func testTryAnotherShowsASampleThatTheExampleDoesNotMatch() {
+        for example in ActivityFilterDraft.Example.allCases {
+            var draft = ActivityFilterDraft(rule: nil)
+            draft.apply(example)
+            draft.run()
+            draft.tryAnother()
+            XCTAssertNil(draft.result)
+            draft.run()
+            XCTAssertEqual(draft.result, false, example.rawValue)
+            draft.tryAnother()
+            XCTAssertEqual(draft.sample, example.sample)
+        }
+        var custom = ActivityFilterDraft(rule: ActivityFilterRule(name: "Mine", conditions: [.init(.text, "a")]))
+        var seen: [ActivityFilterSample] = []
+        for _ in 0..<10 {
+            custom.tryAnother()
+            if !seen.contains(custom.sample) { seen.append(custom.sample) }
+        }
+        XCTAssertEqual(seen.count, 10)
+        XCTAssertEqual(custom.rule.conditions, [.init(.text, "a")])
     }
 
     func testMatchAndNoMatchBothRequireCurrentTestAndUniqueName() throws {
@@ -116,6 +190,21 @@ final class CN84ActivityFilterEditorTests: XCTestCase {
         XCTAssertNil(draft.validatedRule(excluding: []))
         draft.run()
         XCTAssertNotNil(draft.validatedRule(excluding: []))
+    }
+
+    func testCodeErrorExamplesFailAndRestoreBringsTheExampleBack() {
+        var draft = ActivityFilterDraft(rule: nil)
+        draft.code = true
+        draft.apply(.links)
+        for (error, message) in [(EditorCodeTools.Example.type, "Compare text with a quoted string."),
+                                 (.limit, "Use up to 16 comparisons.")] {
+            draft.showCodeExample(error)
+            XCTAssertEqual(draft.error, message)
+            XCTAssertNil(draft.validatedRule(excluding: []))
+            draft.showCodeExample(.restore)
+            XCTAssertNil(draft.error)
+            XCTAssertEqual(draft.example, .links)
+        }
     }
     #endif
 }

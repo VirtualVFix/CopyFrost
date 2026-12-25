@@ -154,6 +154,34 @@ final class HistorySessionTests: XCTestCase {
         }
     }
 
+    func testOnlyTheVeryFirstLaunchIsANewInstall() {
+        withDefaults { defaults in
+            let (session, _) = launch(defaults, existing: false)
+            XCTAssertTrue(session.isNewInstall)
+            // A retry after a failed start in the same process.
+            XCTAssertEqual(session.resolveLaunch(hasSavedSettings: false, historyExists: true), .awaitingSetup)
+            XCTAssertFalse(session.isNewInstall)
+            for _ in 0..<2 {
+                let (next, state) = launch(defaults)
+                XCTAssertEqual(state, .awaitingSetup)
+                XCTAssertFalse(next.isNewInstall)
+            }
+            launch(defaults).0.completeSetup()
+            XCTAssertFalse(launch(defaults).0.isNewInstall)
+        }
+    }
+
+    func testAnUpdateIsNeverANewInstall() {
+        // The stored choice and the setup marker of an earlier version.
+        for (choice, marker) in [(true, nil), (false, nil), (nil, nil), (nil, true)] as [(Bool?, Bool?)] {
+            withDefaults { defaults in
+                if let choice { defaults.set(choice, forKey: HistorySession.consentKey) }
+                if let marker { defaults.set(marker, forKey: HistorySession.setupKey) }
+                XCTAssertFalse(launch(defaults).0.isNewInstall)
+            }
+        }
+    }
+
     // MARK: - Setup, Reset, unlock and startup retries
 
     func testNothingIsSavedBeforeTheLaunchIsResolved() {

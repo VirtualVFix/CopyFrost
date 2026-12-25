@@ -203,7 +203,7 @@ public enum SetupLayout: String, Codable, CaseIterable, Sendable {
     var choice: SetupChoice {
         let info: (String, String, String)
         switch self {
-        case .side: info = ("Side preview", "rectangle.split.2x1", "Select a row to read it beside the list.")
+        case .side: info = ("Side preview", "sidebar.left", "Select a row to read it beside the list.")
         case .peek: info = ("Space peek", "eye", "Click or use ↑ ↓ to expand one item at a time.")
         case .list: info = ("List only", "list.bullet", "Press Space when you want a preview.")
         case .strip: info = ("Quick strip", "rectangle.split.3x1", "Browse cards and press Space to peek.")

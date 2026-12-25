@@ -220,7 +220,7 @@ final class SetupDraftTests: XCTestCase {
                                               onCancel: { closed.append($0) })
             XCTAssertFalse(window.isVisible)
             XCTAssertEqual(window.title, "Set Up CopyFrost")
-            XCTAssertEqual(window.contentView?.bounds.size, SetupView.guideSize)
+            XCTAssertEqual(window.contentView?.bounds.size, GuideWindow.fitted(GuideWindow.setup))
             XCTAssertEqual(window.sharingType, ScreenCaptureExclusion.sharingType)
             let session = try XCTUnwrap(window.contentView as? NSHostingView<SetupView>).rootView.session
             session.draft.visit(.capture)

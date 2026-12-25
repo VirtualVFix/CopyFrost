@@ -13,6 +13,8 @@ public struct PaperNestPalette: Equatable, Sendable {
     public let glass: Color
     public let selection: Color
     let link: Color
+    /// Main text.
+    let text: Color
     /// Secondary text, icons and counts.
     let dim: Color
     /// A light fill for chips, cards and boxes on top of the window.
@@ -21,8 +23,12 @@ public struct PaperNestPalette: Equatable, Sendable {
     let edge: Color
     /// A list or a small button that stands out from its box.
     let panel: Color
+    /// The fill of a place to type, sunk below the window in Dark.
+    let field: Color
     /// Text of an action that deletes or resets.
     let danger: Color
+    /// The pin of a pinned filter or transform. History rows keep their own darker amber.
+    let pin: Color
     /// An opaque fill for popovers, so the window behind does not show through.
     let popover: Color
     let desktopShade: Color
@@ -41,6 +47,7 @@ public struct PaperNestPalette: Equatable, Sendable {
             preview = Self.rgb(0x0a0a0e, alpha: 0.18)
             tint = Self.rgb(0x202026, alpha: 0.78)
             selection = Self.rgb(0x0a84ff, alpha: 0.208)
+            text = strong ? .primary : Self.rgb(0xffffff, alpha: 0.92)
             dim = strong ? .primary : Self.rgb(0xadb0bc)
             subtle = Self.rgb(0xffffff, alpha: 0.055)
             edge = Self.rgb(0xffffff, alpha: strong ? 0.6 : 0.105)
@@ -52,6 +59,7 @@ public struct PaperNestPalette: Equatable, Sendable {
             preview = Self.rgb(0x35363b, alpha: 0.30)
             tint = Self.rgb(0x292a31, alpha: 0.97)
             selection = Self.rgb(0x29486c)
+            text = strong ? .primary : Self.rgb(0xffffff, alpha: 0.92)
             dim = strong ? .primary : Self.rgb(0xb1b1bb)
             subtle = Self.rgb(0xf1f3ff, alpha: 18/255)
             edge = Self.rgb(0xf0f0ff, alpha: strong ? 0.6 : 36/255)
@@ -63,6 +71,7 @@ public struct PaperNestPalette: Equatable, Sendable {
             preview = Self.rgb(0xffffff, alpha: 0.30)
             tint = Self.rgb(0xf8f9fd, alpha: 0.954)
             selection = Self.rgb(0xd6e7fc)
+            text = strong ? .primary : Self.rgb(0x202127)
             dim = strong ? .primary : Self.rgb(0x676b73)
             subtle = Self.rgb(0x22283d, alpha: 13/255)
             edge = Self.rgb(0x191b26, alpha: strong ? 0.6 : 31/255)
@@ -70,7 +79,10 @@ public struct PaperNestPalette: Equatable, Sendable {
             popover = Self.rgb(0xf8f9fc)
         }
         glass = usesMaterial ? tint : plate
-        danger = Self.rgb(preference == .dark || preference == .system && system == .dark ? 0xff7770 : 0xbc252a)
+        let dark = preference == .dark || preference == .system && system == .dark
+        danger = Self.rgb(dark ? 0xff7770 : 0xbc252a)
+        pin = Self.rgb(dark ? 0xffb13a : strong ? 0xad5800 : 0xdc8103)
+        field = dark ? Self.rgb(0, alpha: 0.24) : Self.rgb(0xffffff)
         link = StripColors.link(preference, preference == .light ? .light : system)
     }
 

@@ -20,9 +20,9 @@ struct EmptyHistoryPreview: View {
             CopyFrostMark(appearance: iconAppearance)
                 .frame(width: 72, height: 72)
                 .padding(.bottom, 8)
-            Text("Preview").font(.title2.bold())
+            Text("Preview").font(.system(size: 17, weight: .semibold))
             Text(verbatim: hint)
-                .font(.body)
+                .font(.system(size: 13)).lineSpacing(2)
                 .foregroundStyle(.secondary)
                 .frame(maxWidth: 225)
         }
@@ -79,7 +79,8 @@ struct DetailPaneView: View {
 
     @ViewBuilder private func standalone(_ row: HistoryRow) -> some View {
         if isMaskedForRecording || (row.isProtected && revealedText == nil) {
-            MaskedBlocks(count: SecretMaskDefaults.hiddenCount)
+            MaskedBlocks(count: isMaskedForRecording ? SecretMaskDefaults.recordingCount
+                         : SecretMaskDefaults.hiddenCount)
         } else if !row.isAvailable {
             Text("Item unavailable")
         } else if let detail, detail.id == row.id {
@@ -287,10 +288,12 @@ struct PreviewTransformChoices {
     }
 }
 
-private struct PeekCaption: View {
+struct PictureCaption: View {
     let caption: String?
     let search: String
     var underPoster = false
+    /// A Peek centres it under the poster. History reads it from the leading edge.
+    var centered = true
     @Environment(\.contentTypography) private var typography
     @Environment(\.paperNestPalette) private var palette
 
@@ -300,9 +303,9 @@ private struct PeekCaption: View {
                 Text(PreviewText.styled(caption, syntax: nil, search: search, link: palette.link))
                     .font(typography.font(at: 13)).lineSpacing(3)
                     .foregroundStyle(.secondary).textSelection(.enabled)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity, minHeight: 18)
-                    .accessibilityIdentifier("preview.peek.caption")
+                    .multilineTextAlignment(centered ? .center : .leading)
+                    .frame(maxWidth: .infinity, minHeight: 18, alignment: centered ? .center : .leading)
+                    .accessibilityIdentifier(centered ? "preview.peek.caption" : "preview.caption")
             }
             .padding(.top, underPoster ? 6 : 0)
         }
@@ -371,7 +374,7 @@ struct PeekPhoto: View {
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("Media preview")
                 .accessibilityIdentifier("preview.peek.poster")
-            PeekCaption(caption: caption, search: search, underPoster: true)
+            PictureCaption(caption: caption, search: search, underPoster: true)
             PreviewMetadata(row: row, summary: "\(width) × \(height) px", media: true, centered: true,
                             openProxy: openProxy)
                 .frame(minHeight: 16)
@@ -400,13 +403,13 @@ struct PeekImagePreview: View {
                 VStack(spacing: 0) {
                     if let error = model.error {
                         Text(error == .tooLarge ? "Too large to preview" : "Preview unavailable")
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(DimInk())
                     } else {
                         // The strip holds the poster's place, so the window does not jump twice.
                         ProgressView().controlSize(.small).accessibilityLabel("Loading preview")
                             .frame(maxWidth: .infinity).frame(height: poster)
                     }
-                    PeekCaption(caption: caption, search: search, underPoster: poster != nil)
+                    PictureCaption(caption: caption, search: search, underPoster: poster != nil)
                     PreviewMetadata(row: row, summary: nil, media: true, centered: true, openProxy: openProxy)
                 }
             }
@@ -529,6 +532,7 @@ private struct PreviewWorkspace: View {
     @State private var loading = false
     @State private var failed = false
     @State private var readingHeight: CGFloat = 172
+    @State private var settled: MediaLoadState?
     @State private var transformAnchor = PreviewMenuAnchor.Reference()
     @State private var transformButtonVisible = false
     @Environment(\.paperNestPalette) private var palette
@@ -593,7 +597,7 @@ private struct PreviewWorkspace: View {
                 VStack(spacing: 0) {
                     if !peek {
                         header
-                        Divider()
+                        HistoryRule()
                     }
                     if editing {
                         if !concealed && controller.editing == PreviewIdentity.selected(in: vm) {
@@ -610,12 +614,16 @@ private struct PreviewWorkspace: View {
             }
         }
         .environment(\.contentTypography, ContentTypography(vm.settings))
-        .task(id: MediaLoadState(editing: editing, authorized: authorizedMedia,
-                                 waitingForDetail: authorizedMedia && controller.loadMedia == nil && currentDetail == nil)) {
+        .task(id: loadState) {
             clearMedia()
+            settled = loadState
             if !editing && authorizedMedia { await load() }
         }
         .onDisappear { clearMedia() }
+        .onChange(of: detailsReady, initial: true) { _, ready in
+            guard ready, vm.takeDetailsRequest(for: row.id) else { return }
+            controller.showingDetails = infoAccess != .hidden
+        }
         .onChange(of: transformPreview.error) { _, error in
             guard error != nil else { return }
             if isTextFile { controller.showingDetails = false }
@@ -632,6 +640,17 @@ private struct PreviewWorkspace: View {
         let waitingForDetail: Bool
     }
 
+    private var loadState: MediaLoadState {
+        MediaLoadState(editing: editing, authorized: authorizedMedia,
+                       waitingForDetail: authorizedMedia && controller.loadMedia == nil && currentDetail == nil)
+    }
+
+    // Loading closes an open popover, so a waiting "Show details" opens it only after that reset.
+    private var detailsReady: Bool {
+        vm.detailsRequest == row.id && selected && vm.hasCurrentResults &&
+            settled == loadState && !loadState.waitingForDetail
+    }
+
     private var title: String {
         if covered { return "Masked record" }
         if row.unreadable { return "Can’t read this item" }
@@ -640,35 +659,31 @@ private struct PreviewWorkspace: View {
         if let name = row.referenceName { return name }
         if row.originalUnavailable { return "Original unavailable" }
         if let name = textFile.preview?.metadata.fileName { return name }
-        if row.primaryType == .code || row.primaryType == .data,
-           let detail = currentDetail, case .text(let value) = detail.body,
-           let syntax = PreviewText.language(value) {
-            return syntax.name + (row.primaryType == .code ? " code" : " data")
-        }
-        if row.primaryType == .text { return "Text snippet" }
-        if row.primaryType == .color { return "Color" }
-        if row.primaryType == .personalInfo { return "Personal info" }
+        var text: String?
+        if let detail = currentDetail, case .text(let value) = detail.body { text = value }
+        if let kind = PreviewInfoFormats.kindName(row.primaryType, text: text) { return kind }
         return row.fileName ?? CaptureAnimationCategoryList.settingsLabel(for: row.primaryType)
     }
 
     private var header: some View {
         PreviewHeader(title: title) {
             if covered || (row.isProtected && !vm.isMaskedForRecording) {
-                ClipCategoryChip(type: .credential, size: 28)
+                ClipCategoryChip(type: .credential, size: 28, hidden: !revealed)
             } else if showOrigin {
                 originTile
             }
         } detail: {
             if covered {
-                Text("Reveal to view this item").font(.system(size: 11.5)).foregroundStyle(.secondary)
+                Text("Reveal to view this item").font(.system(size: 11.5)).foregroundStyle(DimInk())
             } else if row.isProtected && !vm.isMaskedForRecording {
-                HStack(spacing: 6) {
+                HStack(spacing: 5) {
                     Text(verbatim: PreviewRetention.origin(row.secretOrigin))
                         .lineLimit(1).truncationMode(.tail)
                         .accessibilityIdentifier("preview.secret.origin")
+                    Text(verbatim: "·").accessibilityHidden(true)
                     PreviewRetention(row: row)
                 }
-                .font(.system(size: 11)).foregroundStyle(.secondary)
+                .font(.system(size: 11.5)).foregroundStyle(.secondary)
             } else if showOrigin {
                 PreviewOrigin(row: row)
             }
@@ -681,10 +696,16 @@ private struct PreviewWorkspace: View {
         }
     }
 
+    private var headerPicture: NSImage? {
+        guard [.image, .video].contains(row.primaryType) else { return nil }
+        if let loaded = rowThumbnail, loaded.id == row.id, loaded.revision == row.revision { return loaded.image }
+        // Rows without thumbnails publish none, so the preview's own picture stands in.
+        return mediaModel.preview?.image.map { NSImage(cgImage: $0, size: .zero) }
+    }
+
     @ViewBuilder private var originTile: some View {
-        if let loaded = rowThumbnail, loaded.id == row.id, loaded.revision == row.revision,
-           [.image, .video].contains(row.primaryType) {
-            Image(nsImage: loaded.image).resizable().aspectRatio(contentMode: .fill)
+        if let headerPicture {
+            Image(nsImage: headerPicture).resizable().aspectRatio(contentMode: .fill)
                 .frame(width: 34, height: 28)
                 .overlay {
                     if row.primaryType == .video {
@@ -702,7 +723,7 @@ private struct PreviewWorkspace: View {
 
     private var editingTag: some View {
         Text("Editing").font(.system(size: 11, weight: .medium)).foregroundStyle(palette.link)
-            .padding(.horizontal, 6).padding(.vertical, 3)
+            .padding(.horizontal, 6).padding(.vertical, 1.5)
             .background(palette.link.opacity(0.14), in: RoundedRectangle(cornerRadius: 5))
     }
 
@@ -717,7 +738,7 @@ private struct PreviewWorkspace: View {
             }
             .padding(.horizontal, 12).padding(.vertical, 7)
             .frame(minHeight: 36)
-            Divider()
+            HistoryRule()
         }
     }
 
@@ -759,13 +780,18 @@ private struct PreviewWorkspace: View {
         }
         let target = access
         if current, target.canSave, target.isCurrent(in: vm), vm.onRequestExport != nil {
-            icon("square.and.arrow.down", "Save to File…") {
+            icon("square.and.arrow.down", "Save to File…", dims: !controller.showingDetails || vm.isAuthenticating) {
                 target.requestSave(in: vm, controller: controller, fromHeader: true) { item in
                     vm.requestSaveToFile(item.id)
                 }
             }
             .disabled(controller.showingDetails || vm.isAuthenticating)
             .accessibilityIdentifier("preview.save")
+        } else if current, row.isProtected, row.hasPlainText, !vm.isMaskedForRecording, vm.onRequestExport != nil {
+            // A covered secret shows where Save will be. Only Reveal makes it work.
+            icon("square.and.arrow.down", "Save to File…") {}
+                .disabled(true)
+                .accessibilityIdentifier("preview.save")
         }
         if infoAccess != .hidden {
             icon("info.circle", "Show item details") { perform(.showDetails) }
@@ -787,9 +813,19 @@ private struct PreviewWorkspace: View {
             .accessibilityIdentifier("preview.reveal")
     }
 
-    private func icon(_ symbol: String, _ title: String, action: @escaping () -> Void) -> some View {
-        previewButton(action: action) { Image(systemName: symbol) }
-            .buttonStyle(ReviewIconStyle()).help(title).accessibilityLabel(title)
+    private func icon(_ symbol: String, _ title: String, dims: Bool = true,
+                      action: @escaping () -> Void) -> some View {
+        previewButton(action: action) { Self.glyph(symbol) }
+            .buttonStyle(ReviewIconStyle(dims: dims)).help(title).accessibilityLabel(title)
+    }
+
+    /// SF draws the pencil small and the eye heavy beside the other header symbols.
+    @ViewBuilder private static func glyph(_ symbol: String) -> some View {
+        switch symbol {
+        case "pencil": Image(systemName: symbol).font(.system(size: 16, weight: .medium))
+        case "eye", "eye.slash": Image(systemName: symbol).font(.system(size: 12))
+        default: Image(systemName: symbol)
+        }
     }
 
     private var bodyInsets: EdgeInsets {
@@ -807,7 +843,7 @@ private struct PreviewWorkspace: View {
                     .multilineTextAlignment(.center).foregroundStyle(palette.dim).frame(maxWidth: 290)
             }.padding(.horizontal, 16).padding(.top, peek ? 12 : 0)
         } else if row.unreadable {
-            Text("Can’t read this item").foregroundStyle(.secondary)
+            Text("Can’t read this item").foregroundStyle(DimInk())
         } else if row.isProtected {
             protectedContent
         } else if row.requiresRecopy {
@@ -830,7 +866,7 @@ private struct PreviewWorkspace: View {
                     textViewer(text, markdown: file.markdown, file: true)
                     if file.truncated {
                         Text("Preview may be shortened. The editor opens the full document.")
-                            .font(.caption).foregroundStyle(.secondary)
+                            .font(.caption).foregroundStyle(DimInk())
                     }
                     metadata(file.metadata.summary, media: true)
                 }.padding(bodyInsets)
@@ -845,9 +881,11 @@ private struct PreviewWorkspace: View {
                 .padding(bodyInsets)
         } else if let media {
             VStack(alignment: .leading, spacing: 12) {
-                MediaPreview(media: media, row: row, model: mediaModel, growing: stripPeek) { info in
-                    // A picture names its pixel size right under itself.
-                    metadata(info?.line(dimensions: row.primaryType != .image), media: true)
+                MediaPreview(media: media, row: row, model: mediaModel, growing: stripPeek, peek: peek,
+                             caption: PictureCaption(caption: companion, search: vm.searchText, centered: false)) { info in
+                    // A picture names its pixel size right under itself, so the line names its formats instead.
+                    let texts = row.primaryType == .image ? PreviewInfoFormats.textNames(currentDetail?.formats ?? []) : []
+                    return metadata(info?.line(dimensions: row.primaryType != .image, also: texts), media: true)
                 }
                 .frame(idealHeight: peek ? peekMediaHeight : nil, maxHeight: peek ? peekMediaHeight : nil)
                 .frame(maxWidth: peek && row.primaryType == .video ? (stripPeek ? StripLayout.player : 295) : .infinity)
@@ -855,11 +893,6 @@ private struct PreviewWorkspace: View {
                 .modifier(PeekOverflowReport { _ in stripPeek ? peekMediaHeight ?? 0 : 0 })
                 .onChange(of: mediaModel.preview?.asset != nil, initial: true) { _, _ in startRequestedPlayback() }
                 .onChange(of: vm.stripPlayback) { _, _ in startRequestedPlayback() }
-                if let companion {
-                    textViewer(companion, markdown: false).frame(maxHeight: 90)
-                        // Attached text scrolls in its own small field and never makes the strip taller.
-                        .transformPreference(PeekOverflow.self) { $0 = 0 }
-                }
             }
             .padding(bodyInsets)
         } else if isMedia {
@@ -907,7 +940,7 @@ private struct PreviewWorkspace: View {
 
     private var protectedContent: some View {
         let text = revealed ? vm.revealedContent[row.id] : nil
-        return VStack(spacing: peek ? 6 : 12) {
+        return VStack(spacing: peek ? 6 : 10) {
             if vm.isMaskedForRecording, let text {
                 PreviewTextView(source: text, syntax: nil, markdown: false, sensitive: true)
                     .frame(idealHeight: peek ? 110 : nil, maxHeight: peek ? 110 : nil)
@@ -937,17 +970,8 @@ private struct PreviewWorkspace: View {
         .backgroundPreferenceValue(MaskBottom.self) { bottom in
             if let bottom, let text {
                 GeometryReader { bounds in
-                    VStack(spacing: peek ? 4 : 8) {
-                        PreviewTextView(source: text, syntax: nil, markdown: false, sensitive: true)
-                            .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        Text("Hidden again when you leave this item.")
-                            .font(.system(size: 12))
-                            .foregroundStyle(.secondary)
-                            .multilineTextAlignment(.center)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("preview.reveal.selection")
-                    }
-                    .frame(width: bounds.size.width, height: max(0, bounds[bottom].y))
+                    RevealedText(text: text, spacing: peek ? 4 : 8)
+                        .frame(width: bounds.size.width, height: max(0, bounds[bottom].y), alignment: .bottom)
                 }
             }
         }
@@ -955,11 +979,11 @@ private struct PreviewWorkspace: View {
     }
 
     private var protectedCover: some View {
-        VStack(spacing: peek ? 6 : 12) {
-            Image(systemName: "lock").font(.title).foregroundStyle(.secondary)
+        VStack(spacing: peek ? 6 : 10) {
+            Image(systemName: "lock").font(.system(size: 26)).foregroundStyle(.secondary).frame(height: 32)
             Text("Protected item").font(.system(size: 13, weight: .semibold))
             Text("Hidden from content search and transforms.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).multilineTextAlignment(.center)
+                .font(.system(size: 12)).foregroundStyle(DimInk()).multilineTextAlignment(.center)
         }
     }
 
@@ -985,18 +1009,15 @@ private struct PreviewWorkspace: View {
             target.requestCorrection(in: vm)
         } label: {
             HStack(spacing: 5) {
-                Image(systemName: "folder.badge.minus")
+                MoveOutGlyph()
+                    .stroke(style: StrokeStyle(lineWidth: 1.2, lineCap: .round, lineJoin: .round))
+                    .frame(width: 14, height: 14)
                 Text("Move out of Secrets…")
             }
             .font(.system(size: 12, weight: .medium))
             .fixedSize()
-            .foregroundStyle(palette.link)
-            .frame(width: 168, height: 28)
-            .background(palette.link.opacity(0.12), in: RoundedRectangle(cornerRadius: 6))
-            .overlay { RoundedRectangle(cornerRadius: 6).strokeBorder(palette.link.opacity(0.3)) }
-            .contentShape(Rectangle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(ReviewButtonStyle(width: 168))
         .disabled(!current || !target.canCorrect)
         .accessibilityLabel("Move out of Secrets…")
         .accessibilityIdentifier("preview.correctSecret")
@@ -1018,13 +1039,10 @@ private struct PreviewWorkspace: View {
                 .font(.system(size: 12)).lineSpacing(4).foregroundStyle(.secondary)
                 .frame(maxWidth: 310).fixedSize(horizontal: false, vertical: true)
             if row.revision != nil {
-                HStack(spacing: 9) {
-                    PreviewProxyButton(unavailable: true, action: openProxy)
-                    previewButton(action: openProxy) { Text("Locate original…") }
-                        .buttonStyle(ReviewButtonStyle(primary: true, width: 122))
-                        .accessibilityIdentifier("preview.locate")
-                }
-                .padding(.top, 5)
+                previewButton(action: openProxy) { Text("Locate original…") }
+                    .buttonStyle(ReviewButtonStyle(width: 122))
+                    .accessibilityIdentifier("preview.locate")
+                    .padding(.top, 5)
             }
         }
         .multilineTextAlignment(.center)
@@ -1033,7 +1051,7 @@ private struct PreviewWorkspace: View {
 
     private var unavailable: some View {
         VStack {
-            Text("Preview unavailable").foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+            Text("Preview unavailable").foregroundStyle(DimInk()).frame(maxWidth: .infinity, maxHeight: .infinity)
             metadata(nil)
         }.padding(16)
     }
@@ -1056,15 +1074,7 @@ private struct PreviewWorkspace: View {
     }
 
     private func textSummary(_ detail: ItemDetail, markdown: Bool) -> String {
-        var formats = detail.formats.compactMap { format -> String? in
-            switch format.uti {
-            case PasteboardUTI.utf8PlainText: "Text"
-            case PasteboardUTI.html: "HTML"
-            case PasteboardUTI.rtf: "RTF"
-            case PasteboardUTI.url: "URL"
-            default: nil
-            }
-        }
+        var formats = PreviewInfoFormats.textNames(detail.formats)
         if markdown { formats.insert("Markdown", at: 0) }
         let size = PreviewMetadata.size(detail.byteSize)
         return formats.isEmpty ? size : formats.joined(separator: ", ") + " · " + size
@@ -1091,14 +1101,14 @@ private struct PreviewWorkspace: View {
             VStack(spacing: 0) {
                 ForEach(TransformColorFormat.allCases, id: \.self) { format in
                     if let value = try? format.convert(text) {
-                        if format != .hex { Divider() }
+                        if format != .hex { HistoryRule() }
                         previewButton {
                             guard let revision = row.revision else { return }
                             vm.reviewColor(format, id: row.id, revision: revision)
                         } label: {
                             HStack(spacing: 6) {
                                 Text(verbatim: format.rawValue).font(.system(size: 11, weight: .medium))
-                                    .foregroundStyle(.secondary).frame(width: 42, alignment: .leading)
+                                    .foregroundStyle(DimInk()).frame(width: 42, alignment: .leading)
                                 Text(verbatim: value).font(.system(size: 11.5, design: .monospaced))
                                     .fixedSize(horizontal: false, vertical: true)
                                 Spacer(minLength: 0)
@@ -1111,18 +1121,19 @@ private struct PreviewWorkspace: View {
                         .buttonStyle(.plain)
                         .disabled(!enabled)
                         .accessibilityIdentifier("preview.color." + format.rawValue)
-                        .help(enabled ? "Review \(format.rawValue) conversion" : "Enable Color format in Transforms")
+                        .help(format.previewHelp(enabled: enabled))
+                        .accessibilityHint(format.previewHelp(enabled: enabled))
                     }
                 }
             }
             .background(.secondary.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
             .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(0.22)).allowsHitTesting(false) }
-            Text("CMYK is approximate. No printer profile applied.").font(.caption).foregroundStyle(.secondary)
         }
     }
 
     private func textViewer(_ text: String, markdown: Bool, file: Bool = false) -> some View {
-        let language = markdown ? nil : PreviewText.language(text)
+        // A file is prose or Markdown by its name, so its text is not guessed to be code.
+        let language = markdown || file ? nil : PreviewText.language(text)
         let openLink: (() -> Void)? = access.canOpenLink(text) ? {
             guard current, access.canOpenLink(text), currentDetail?.body == .text(text) else { return }
             vm.openLinkRow(id: row.id)
@@ -1139,9 +1150,9 @@ private struct PreviewWorkspace: View {
             embedded = nil
         }
         let reader = PreviewTextView(source: text, syntax: language, markdown: markdown && vm.settings.renderMarkdown,
-                                     search: vm.searchText, block: markdown || file, openLink: openLink,
+                                     search: vm.searchText, block: markdown, openLink: openLink,
                                      openEmbeddedLink: embedded, isCode: [.code, .data].contains(row.primaryType))
-        return VStack(spacing: 8) {
+        return VStack(spacing: 12) {
             if markdown {
                 MarkdownModeBar(preview: vm.settingsBinding.renderMarkdown)
             }
@@ -1157,7 +1168,8 @@ private struct PreviewWorkspace: View {
                             .accessibilityIdentifier("preview.peek.reading")
                     }
                 }
-                .font(ContentTypography(vm.settings).font(at: 13.5)).lineSpacing(5)
+                .font(ContentTypography(vm.settings).font(at: PreviewTextView.readingSize)).lineSpacing(5)
+                .padding(.vertical, 3)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 if stripPeek {
                     PeekReading { reading }
@@ -1187,7 +1199,7 @@ private struct PreviewWorkspace: View {
     private var footer: some View {
         Group(subviews: actions) { buttons in
             if !buttons.isEmpty {
-                if !peek { Divider() } else { Divider().padding(.horizontal, 16).padding(.top, 8) }
+                if !peek { HistoryRule() } else { HistoryRule().padding(.horizontal, 16).padding(.top, 8) }
                 PreviewActionLayout {
                     ForEach(buttons) { $0 }
                 }
@@ -1208,20 +1220,29 @@ private struct PreviewWorkspace: View {
             if vm.isMaskedForRecording { recordingEye }
             if !vm.isMaskedForRecording, !row.isProtected, !isMedia, row.isAvailable, case .text = currentDetail?.body,
                !row.pinned, row.expiresAt != nil {
-                PreviewRetention(row: row, icon: false).font(.system(size: 11)).foregroundStyle(.secondary)
+                PreviewRetention(row: row, header: false).font(.system(size: 11)).foregroundStyle(.secondary)
             }
         }
     }
 
     @ViewBuilder private var deliveryButtons: some View {
-        // The strip keeps its explicit action next to Paste on click.
-        if row.isAvailable && (vm.displayMode == .strip || vm.tapAction() != .paste) {
+        // The strip keeps its explicit action next to Paste on click. A masked record offers neither.
+        if !covered && row.isAvailable && (vm.displayMode == .strip || vm.tapAction() != .paste) {
             previewButton {
                 guard current, !vm.isMaskedForRecording else { return }
                 vm.pasteRow(id: row.id, asPlainText: false)
             } label: {
-                Label(vm.settings.autoPasteEnabled ? "Paste" : "Copy",
-                      systemImage: vm.settings.autoPasteEnabled ? "return" : "doc.on.doc")
+                HStack(spacing: 5) {
+                    if vm.settings.autoPasteEnabled {
+                        Image(systemName: "return").font(.system(size: 9, weight: .medium))
+                    } else {
+                        Image(systemName: "doc.on.doc")
+                    }
+                    Text(vm.settings.autoPasteEnabled ? "Paste" : "Copy")
+                }
+                .font(.system(size: 12, weight: .medium))
+                .accessibilityElement(children: .ignore)
+                .accessibilityLabel(vm.settings.autoPasteEnabled ? "Paste" : "Copy")
             }
             .buttonStyle(ReviewButtonStyle.previewDelivery)
             .disabled(vm.isMaskedForRecording || !current)
@@ -1234,6 +1255,7 @@ private struct PreviewWorkspace: View {
                 vm.pasteRow(id: row.id, asPlainText: true)
             } label: {
                 Text(vm.settings.autoPasteEnabled ? "Paste as text" : "Copy as text")
+                    .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(ReviewButtonStyle.previewPlain)
             .disabled(!current)
@@ -1274,12 +1296,15 @@ private struct PreviewWorkspace: View {
             Divider()
         }
         if transformTarget != nil {
-            Menu("All transforms") { transformButtons(choices.all) }
+            Menu("All transforms…") { transformButtons(choices.all) }
         } else if !choices.unpinned.isEmpty {
             transformButtons(choices.unpinned)
             Divider()
         }
-        Menu("Switch set") {
+        if let manage = vm.onManageTransforms {
+            Button("Edit pinned transforms…") { if canUseTransformMenu { manage() } }
+        }
+        Menu("Switch set…") {
             let catalog = vm.settings.historyCatalog
             Button(catalog.basic.choice.name) {
                 if canUseTransformMenu { vm.chooseTransformSet(catalog.basic.id) }
@@ -1290,9 +1315,6 @@ private struct PreviewWorkspace: View {
                     if canUseTransformMenu { vm.chooseTransformSet(activity.id) }
                 }
             }
-        }
-        if let manage = vm.onManageTransforms {
-            Button("Edit pins…") { if canUseTransformMenu { manage() } }
         }
     }
 
@@ -1447,14 +1469,13 @@ struct PreviewHeader<Tile: View, Detail: View, Tools: View>: View {
 
     var body: some View {
         HStack(spacing: 6) {
-            tile
-            VStack(alignment: .leading, spacing: 2) {
+            tile.padding(.trailing, 4)
+            VStack(alignment: .leading, spacing: 3.5) {
                 Text(verbatim: title).font(.system(size: 13, weight: .semibold)).lineLimit(1).truncationMode(.middle)
                     .accessibilityIdentifier("preview.title")
                 detail
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(.leading, 4)
             tools
         }
         .padding(.leading, 15).padding(.trailing, 12)
@@ -1472,10 +1493,6 @@ struct PreviewOrigin: View {
                 Text("·")
             }
             RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt).lineLimit(1).layoutPriority(1)
-            if row.originalUnavailable {
-                Text("·").accessibilityHidden(true)
-                PreviewRetention(row: row)
-            }
         }
         .font(.system(size: 11.5)).foregroundStyle(.secondary)
     }
@@ -1484,8 +1501,8 @@ struct PreviewOrigin: View {
 struct PreviewTransformLabel: View {
     var body: some View {
         HStack(spacing: 5) {
-            Image(systemName: "wand.and.stars")
-            Text("Transform")
+            Image(systemName: "wand.and.stars").font(.system(size: 14))
+            Text("Transform").font(.system(size: 12, weight: .medium))
             Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium))
         }
         .frame(width: ReviewButtonStyle.previewTransform.width, height: 28)
@@ -1505,6 +1522,7 @@ enum PreviewMoreMenu {
                                     customExpiration: Bool, autoPasteEnabled: Bool = true,
                                     choices: PreviewTransformChoices? = nil) -> [[RowMenuEntry]] {
         guard !locked else { return [] }
+        if row.isDamaged { return RowMenuModel.damaged }
         let restricted = recording || (row.isProtected && !revealed) || !row.isAvailable
         let access = PreviewActionAccess(row: row, recording: recording, revealed: revealed)
         let target = access.transformTarget(file: file, editable: canEdit)
@@ -1680,31 +1698,70 @@ struct PreviewActionLayout: Layout {
     }
 }
 
-struct PreviewProxyButton: View {
-    let unavailable: Bool
-    let action: () -> Void
-    @Environment(\.colorScheme) private var scheme
+extension TransformColorFormat {
+    /// What a row of the color table does. The CMYK row says that its numbers are approximate.
+    func previewHelp(enabled: Bool) -> String {
+        if self == .cmyk { return "CMYK is approximate. No printer profile applied." }
+        return enabled ? "Review \(rawValue) conversion" : "Enable Color format in Transforms"
+    }
+}
+
+/// A one-line value stands above its reminder, where the cover was. Anything longer reads from the top.
+struct RevealedText: View {
+    let text: String
+    let spacing: CGFloat
+    @Environment(\.contentTypography) private var typography
+
+    var oneLine: String? {
+        let line = text.trimmingCharacters(in: .newlines)
+        return line.contains(where: \.isNewline) ? nil : line
+    }
 
     var body: some View {
-        let title = unavailable ? "Locate original" : "Go to Folder"
-        let tint: Color = unavailable
-            ? (scheme == .dark ? .orange : Color(red: 0.65, green: 0.32, blue: 0))
-            : .accentColor
-        let shape = RoundedRectangle(cornerRadius: 5)
-        return previewButton(action: action) {
+        ViewThatFits(in: .vertical) {
+            if let oneLine {
+                VStack(spacing: spacing) {
+                    // VoiceOver doesn't read a secret aloud, as in the reading view.
+                    Text(verbatim: oneLine).font(typography.font(at: 13)).fontWeight(.semibold)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                        .accessibilityHidden(true)
+                    reminder
+                }
+                .frame(maxWidth: .infinity)
+            }
+            VStack(spacing: spacing) {
+                PreviewTextView(source: text, syntax: nil, markdown: false, sensitive: true)
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+                reminder
+            }
+        }
+    }
+
+    private var reminder: some View {
+        Text("Hidden again when you leave this item.")
+            .font(.system(size: 12))
+            .foregroundStyle(DimInk())
+            .multilineTextAlignment(.center)
+            .fixedSize(horizontal: false, vertical: true)
+            .accessibilityIdentifier("preview.reveal.selection")
+    }
+}
+
+struct PreviewProxyButton: View {
+    let action: () -> Void
+    @Environment(\.paperNestPalette) private var palette
+
+    var body: some View {
+        previewButton(action: action) {
             HStack(spacing: 5) {
-                Image(systemName: "arrow.up.forward.square")
+                Image(systemName: "folder")
                 Text("Proxy")
             }
             .font(.system(size: 12, weight: .medium))
-            .foregroundStyle(tint)
-            .frame(width: 74, height: 26)
-            .background(tint.opacity(0.12), in: shape)
-            .overlay(shape.strokeBorder(tint.opacity(0.28)))
-            .contentShape(Rectangle())
+            .foregroundStyle(palette.link)
         }
-        .buttonStyle(.plain).fixedSize()
-        .help(title).accessibilityLabel(title).accessibilityIdentifier("preview.proxy")
+        .buttonStyle(ReviewButtonStyle(rowHeight: 26, width: 77)).fixedSize()
+        .help("Go to Folder").accessibilityLabel("Go to Folder").accessibilityIdentifier("preview.proxy")
     }
 }
 
@@ -1729,15 +1786,15 @@ struct PreviewMetadata: View {
         guard row.originalUnavailable else { return loadedSummary }
         guard media, row.revision != nil, row.isLive(at: Date()), !row.isProtected,
               !row.unreadable, !row.requiresRecopy else { return nil }
-        // The stored byte count belongs to the reference itself.
         let kind: String = switch row.primaryType {
         case .image: "Image"
         case .video: "Video"
         case .music: "Audio"
         default: "File"
         }
+        // The row has the original's size only where its reference was opened, which also gives the name.
         guard let name = row.referenceName, !name.isEmpty else { return kind }
-        return "\(kind) · \(name)"
+        return row.byteSize > 0 ? "\(kind) · \(name) · \(Self.size(row.byteSize))" : "\(kind) · \(name)"
     }
 
     nonisolated static func size(_ bytes: Int) -> String {
@@ -1745,19 +1802,6 @@ struct PreviewMetadata: View {
     }
 
     var body: some View {
-        if row.originalUnavailable {
-            if let summary {
-                Text(verbatim: summary).font(.system(size: 11.5)).foregroundStyle(palette.dim)
-                    .lineLimit(1).truncationMode(.middle)
-                    .frame(maxWidth: .infinity, minHeight: 26, alignment: centered ? .center : .leading)
-                    .accessibilityIdentifier("preview.media.summary")
-            }
-        } else {
-            availableMetadata
-        }
-    }
-
-    private var availableMetadata: some View {
         ViewThatFits(in: .horizontal) {
             HStack(spacing: 6) {
                 proxy
@@ -1778,7 +1822,8 @@ struct PreviewMetadata: View {
         }
         .font(.system(size: 11.5)).foregroundStyle(palette.dim)
         .fixedSize(horizontal: false, vertical: true)
-        .frame(maxWidth: .infinity, alignment: centered ? .center : .leading)
+        .frame(maxWidth: .infinity, minHeight: row.originalUnavailable ? 26 : nil,
+               alignment: centered ? .center : .leading)
     }
 
     private func summaryLabel(_ text: String) -> some View {
@@ -1790,19 +1835,20 @@ struct PreviewMetadata: View {
     }
 
     @ViewBuilder private var proxy: some View {
-        if row.revision != nil && !row.requiresRecopy && row.proxyLabel(masked: false) != nil {
-            PreviewProxyButton(unavailable: false, action: openProxy)
-            Text("·").accessibilityHidden(true)
+        // A missing original has one recovery button, above this line.
+        if !row.originalUnavailable && row.revision != nil && !row.requiresRecopy
+            && row.proxyLabel(masked: false) != nil {
+            PreviewProxyButton(action: openProxy).padding(.trailing, 2)
         }
     }
 
-    private var retention: some View { PreviewRetention(row: row, icon: false) }
+    private var retention: some View { PreviewRetention(row: row, header: false) }
 }
 
 struct PreviewRetention: View {
     let row: HistoryRow
-    /// The preview header marks a deadline with a timer. A details line does not.
-    var icon = true
+    /// The header's own size and ink. The line under the content and Peek pass theirs on.
+    var header = true
     @Environment(\.paperNestPalette) private var palette
 
     static func origin(_ source: SecretOrigin?) -> String {
@@ -1816,12 +1862,11 @@ struct PreviewRetention: View {
     var body: some View {
         HStack(spacing: 4) {
             if row.pinned {
-                if icon { Text("Pinned").font(.system(size: 11, weight: .medium)) } else { Text("Pinned") }
+                if header { Text("Pinned").font(.system(size: 11, weight: .medium)) } else { Text("Pinned") }
             }
             else if let expiry = row.expiresAt {
-                if icon { Image(systemName: "timer").accessibilityHidden(true) }
-                DeadlineText(expiresAt: expiry, neutral: icon ? .secondary : palette.dim)
-            } else { Text("Never") }
+                DeadlineText(expiresAt: expiry, neutral: header ? .secondary : palette.dim)
+            } else { Text("Never expires") }
         }
         .fixedSize().accessibilityElement(children: .combine)
         .accessibilityIdentifier("preview.retention")
@@ -1881,12 +1926,19 @@ private struct PreviewInfo: View {
     @ObservedObject var model: MediaPreviewModel
     let save: (() -> Void)?
 
+    private var typeField: String {
+        var text: String?
+        if let detail, case .text(let value) = detail.body { text = value }
+        return PreviewInfoFormats.kindName(row.primaryType, text: text)
+            ?? PreviewInfoFormats.typeName(row.primaryType)
+    }
+
     var body: some View {
         let reference = row.isProxy || row.hasFileURL
         let preview = model.preview
         let fields = preview?.metadata.detailFields ?? []
         PreviewInfoSheet(subtitle: reference ? "File reference on this Mac." : "Stored on this Mac.", save: save) {
-            field("Type", PreviewInfoFormats.typeName(row.primaryType))
+            field("Type", typeField)
             if reference {
                 field("Storage", row.isProxy ? "Proxy" : "File reference")
                 if let name = preview?.metadata.fileName { field("Original", name) }
@@ -1928,7 +1980,7 @@ private struct PreviewInfo: View {
 @MainActor
 private func previewInfoRow<Value: View>(_ label: String, @ViewBuilder value: () -> Value) -> some View {
     GridRow {
-        Text(label).foregroundStyle(.secondary).fixedSize().frame(minHeight: 17)
+        Text(label).foregroundStyle(DimInk()).fixedSize().frame(minHeight: 17)
         value().fixedSize(horizontal: false, vertical: true).frame(minHeight: 17)
     }
 }
@@ -1940,6 +1992,30 @@ enum PreviewInfoFormats {
         case .video: "Video"
         case .file: "File"
         default: CaptureAnimationCategoryList.settingsLabel(for: type)
+        }
+    }
+
+    /// The words for a record with no file name of its own.
+    static func kindName(_ type: PrimaryType, text: String?) -> String? {
+        switch type {
+        case .text: "Text snippet"
+        case .color: "Color"
+        case .link: "Web link"
+        case .personalInfo: "Personal info"
+        case .code, .data: text.flatMap(PreviewText.language).map { $0.name + (type == .code ? " code" : " data") }
+        default: nil
+        }
+    }
+
+    static func textNames(_ formats: [ItemDetail.Format]) -> [String] {
+        formats.compactMap { format in
+            switch format.uti {
+            case PasteboardUTI.utf8PlainText: "Text"
+            case PasteboardUTI.html: "HTML"
+            case PasteboardUTI.rtf: "RTF"
+            case PasteboardUTI.url: "URL"
+            default: nil
+            }
         }
     }
 
@@ -1989,7 +2065,7 @@ private struct PreviewInfoSheet<Fields: View>: View {
                 .padding(.bottom, 7)
             Text(verbatim: subtitle)
                 .font(.system(size: 12))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(DimInk())
                 .multilineTextAlignment(.center)
                 .frame(minHeight: 17)
                 .padding(.bottom, 14)
@@ -2056,6 +2132,29 @@ private struct PreviewInfoActionLayout: Layout {
         subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: bounds.height))
         subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing,
                           proposal: ProposedViewSize(width: wide ? width : 72, height: bounds.height))
+    }
+}
+
+/// A folder with an arrow leaving it, drawn on a 24 point grid. SF Symbols has no such folder.
+private struct MoveOutGlyph: Shape {
+    func path(in rect: CGRect) -> Path {
+        var path = Path()
+        path.move(to: CGPoint(x: 21, y: 12))
+        path.addLine(to: CGPoint(x: 21, y: 9))
+        path.addQuadCurve(to: CGPoint(x: 19, y: 7), control: CGPoint(x: 21, y: 7))
+        path.addLine(to: CGPoint(x: 12, y: 7))
+        path.addLine(to: CGPoint(x: 10, y: 5))
+        path.addLine(to: CGPoint(x: 5, y: 5))
+        path.addQuadCurve(to: CGPoint(x: 3, y: 7), control: CGPoint(x: 3, y: 5))
+        path.addLine(to: CGPoint(x: 3, y: 18))
+        path.addQuadCurve(to: CGPoint(x: 5, y: 20), control: CGPoint(x: 3, y: 20))
+        path.addLine(to: CGPoint(x: 11, y: 20))
+        path.move(to: CGPoint(x: 13, y: 16))
+        path.addLine(to: CGPoint(x: 21, y: 16))
+        path.move(to: CGPoint(x: 18, y: 13))
+        path.addLine(to: CGPoint(x: 21, y: 16))
+        path.addLine(to: CGPoint(x: 18, y: 19))
+        return path.applying(CGAffineTransform(scaleX: rect.width / 24, y: rect.height / 24))
     }
 }
 #endif

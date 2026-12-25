@@ -30,6 +30,14 @@ public struct SettingsRoute: Sendable {
     public static let viewOptions = Self(.view, "layout", pane: true)
     public static let stripOptions = Self(.view, "rows")
     public static let editPins = Self(.transforms, "pinned", pane: true)
+    #if COPYFROST_NEW_FILTER
+    public static let newFilter = Self(.filters, "new")
+    #endif
+    #if COPYFROST_NEW_TRANSFORM
+    public static let newTransform = Self(.transforms, "new")
+    #endif
+    public static let transformFormat = Self(.transforms, "format", pane: true)
+    public static let saveToFile = Self(.general, "save")
 
     // Proxy failures share the stored raiseLimit action with image and text advisories.
     public static func captureReview(for notice: UserNotice) -> Self {
@@ -39,6 +47,17 @@ public struct SettingsRoute: Sendable {
         default:
             .raiseLimit
         }
+    }
+
+    /// Whether a destination opens the New editor of its pane. Never in a build without that editor.
+    static func opensEditor(_ destination: String) -> Bool {
+        #if COPYFROST_NEW_FILTER
+        if destination == newFilter.destination { return true }
+        #endif
+        #if COPYFROST_NEW_TRANSFORM
+        if destination == newTransform.destination { return true }
+        #endif
+        return false
     }
 
     @MainActor

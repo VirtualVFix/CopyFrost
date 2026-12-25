@@ -49,7 +49,9 @@ flowchart TD
     B -->|yes| C["labels: [], rule .drop"]
     B -->|no| D{"text nil or empty?"}
     D -->|yes| E["ClassificationOutcome.none"]
-    D -->|no| F["FormatMatcher.allMatches(text)"]
+    D -->|no| Big{"over 64 KB?"}
+    Big -->|yes| U["uncertain, rule .storeMasked"]
+    Big -->|no| F["FormatMatcher.allMatches(text)"]
     F --> G{"any format label?"}
     G -->|only .iban, AND hexSecretMatch also fires| H["fix-18: .hexSecret wins, .iban dropped"]
     G -->|yes, other| I["format labels, rule .shortTTL (credential) or .tag (PII/IBAN/SSN)"]
@@ -62,6 +64,11 @@ flowchart TD
     O -->|yes| P["PII labels, rule .tag"]
     O -->|no| Q["ClassificationOutcome.none"]
 ```
+
+Before these rules decide, embedded links are inspected. Text over 64 KB, and a link with a
+query, fragment, user part, escape or random-looking token that no credential rule claimed,
+is `uncertain`: stored masked (`.storeMasked`) and left out of search. A plain web link or
+file path with no credential shape is stored normally.
 
 The IBAN exception (`H`) is the one place two stages both fire and the classifier has to
 pick a winner; every other branch is a strict first-match. See "Hex-secret precedence

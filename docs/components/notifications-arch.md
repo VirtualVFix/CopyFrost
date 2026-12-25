@@ -3,8 +3,8 @@
 
 **Section Label**:
 
-> [[design]]: architecture, security, storage, and platform targeting (the §6 notice bullet)
-> [[ui-design]]: UI spec (§16 covers the notice surfaces)
+> [[design]]: architecture, security, storage, and platform targeting
+> [Archived UI design](../archive/ui-design-before-2026-12.md): §16 sketches of the notice surfaces
 > [[feature-15-notice-engine-detailed]]: the engine plan (actions-as-data, lifecycle, slices)
 > [[ui-18-notice-rendering-detailed]]: the cross-surface rendering plan this layer lands
 > [[settings-arch]]: the `SettingsFallbackReport` -> `SettingsResetNotice.mapping` -> this engine's `post` seam that posts the fix-17 `settingsReset` advisory

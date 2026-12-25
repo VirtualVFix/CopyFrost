@@ -10,7 +10,8 @@
 
 **Big docs**:
 
-> [[design]]: §5 Information Architecture & Data Model, §5.4 Capture Pipeline
+> [[design]]: §5.4 Capture Pipeline
+> [Archived design](../archive/design-before-2026-12.md): §5.1 entities and §5.3 storage layout
 > [[ui-design]]: row age display (last-seen, fix-16 C) and the detail pane's "Captured" field
 > [[feature-implementation]]: the build-sheet status row for the dedupe fingerprint
 
@@ -65,6 +66,9 @@ that ran this launch ("Database migrated (vN)").
 | v4 | `items.char_count` (nullable) | feature-17 masked-row hidden-length render |
 | v5 | `items.mask_head`, `items.mask_tail` (nullable) | feature-17 partial-mask-style fragments |
 | v6 | `items_last_seen_at_idx` on `items(last_seen_at)` | fix-16 C: both hot recency queries (`recent()`, `enforceCapacity`) now order by `last_seen_at`, not `captured_at`; index-only, rewrites no rows |
+| v7 | `items.policy_mac`; sealed `mask_head`/`mask_tail` | authenticates the metadata that decides retention and protection |
+| v8 | `items.canonical_hash` and its index | reassesses stored records with the current classifier and links older format orders |
+| v9 | `revision`, `pin_slot`, `manual_rank`, `retention_seconds`, `retention_rule`, `secret_origin`, `prior_type`, `file_availability`; `history_order` table | revisions, stable order, retention rules, Secret origin and reference availability |
 
 `content_hash` is a `.blob` UNIQUE column holding the keyed-HMAC dedupe fingerprint
 (`CryptoBox.mac`, see [[capture-arch]] for the v2 framed input it now MACs). The
@@ -85,6 +89,8 @@ with one transactional lookup-and-branch.
 ```swift
 public enum InsertOutcome: Equatable, Sendable {
     case bumped
+    case protectionChanged(UUID)
+    case repaired(UUID)
     case inserted(purgedExpiredTwin: UUID?)
 }
 
@@ -100,20 +106,22 @@ flowchart TD
     Start["insertOrBump(item, now)"] --> Select["SELECT id, pinned, expires_at\nFROM items WHERE content_hash = item.contentHash"]
     Select -->|"no row"| Fresh["insertRow(item)\nreturn .inserted(purgedExpiredTwin: nil)"]
     Select -->|"twin found"| Live{"twin.pinned\nOR twin.expiresAt >= now ?"}
-    Live -->|"yes: live twin"| Bump["UPDATE last_seen_at, expires_at,\nchar_count, mask_head, mask_tail\nWHERE id = twin.id\nreturn .bumped"]
+    Live -->|"yes: live twin"| Bump["UPDATE order, deadline, type, labels,\nmask columns\nWHERE id = twin.id\nreturn .bumped"]
     Live -->|"no: expired, unpinned"| Purge["deleteItems([twin.id])  -- payloads cascade\ninsertRow(item)\nreturn .inserted(purgedExpiredTwin: twin.id)"]
 ```
 
-- **Live twin (pinned OR unexpired) -> bump.** The UPDATE touches only
-  `last_seen_at` (the injected `now`, never `Date()`, for determinism), `expires_at`
-  (the incoming capture's CURRENT category TTL), and the feature-17 mask columns
-  (`char_count`/`mask_head`/`mask_tail`, refreshed for the current mask style). NOT
-  touched: `id`, `captured_at`, `pinned`, `primary_type`, `redacted`, `labels_json`,
-  `source_*`, `byte_size`, `content_hash`, `key_id`, `file_name`, and every payload
-  row. A pinned secret re-copied later must never come back unpinned (CLAUDE.md §6),
-  and a re-seal would draw a fresh nonce, so the ciphertext must stay byte-identical.
-  Pinned exempts a *past-expiry* twin from the purge arm too: pinning is the
-  keep-past-TTL override everywhere else in the app, so a bump honors it here.
+- **Live twin (pinned OR unexpired) -> bump.** The UPDATE moves `last_seen_at` to the
+  injected `now` and clears the manual order. It can change `primary_type`, `redacted`,
+  `labels_json`, the deadline, the retention rule and the mask columns: labels are merged,
+  and a record protected on either side stays in Secrets with the earlier deadline. A file
+  record gets its reference rewritten, so a fresh copy can restore access to a moved file.
+  Payloads that open, `id`, `captured_at`, the pin and `content_hash` stay as they are. Pinned
+  exempts a past-expiry twin from the purge arm too, because a pin is the keep-past-TTL
+  override everywhere else.
+- **Live twin with a payload that does not open -> repair.** The bump opens each stored format of the copy
+  once. A format that fails, or is missing, is sealed again under the same id, and `key_id` becomes the
+  current key. The others keep their ciphertext. The outcome is `.repaired(id)`, or `.bumped` for a
+  protected record. A twin that fails its signature check throws before any payload is read.
 - **Expired unpinned twin -> purge, then insert fresh.** The twin is deleted through
   the shared `deleteItems` primitive (payloads cascade) and the fresh row inserted in
   the SAME transaction, so the caller-visible outcome is atomic: never a moment with
@@ -136,13 +144,12 @@ flowchart TD
 ### Decided semantics worth knowing
 
 - **A per-row custom TTL (ui-07 `setExpiry`) is overwritten by a bump.** A re-copy is
-  treated as a fresh capture event that keeps identity but carries the category TTL,
-  the same rule fix-09 already applies to Move to Secure's `expires_at` handling.
+  treated as a fresh capture event that keeps identity but carries the category TTL.
+  A protected record only gets the earlier deadline.
   Pinned by `testBumpOverwritesPerRowCustomTTL`; see `docs/findings.md` (2026-07-24)
   if you're weighing whether to change it.
-- **A manually-secured row (feature-14) bumped by a re-copy of its non-secret-shaped
-  content** takes the incoming category's TTL, not the credential TTL, consistent with
-  fix-09 (a secured row keeps its non-credential expiry).
+- **A protected record bumped by a re-copy** of content that doesn't look secret stays in
+  Secrets and keeps the earlier deadline.
 - **`insert(_:)` survives** as a public plain-INSERT primitive purely for test fixture
   seeding; it is deliberately not on `ClipStoring`.
 
@@ -183,7 +190,7 @@ by `testV1DigestNeverMatchesV2DigestForSameContent` (`FingerprintV2Tests.swift`)
 ## Recency: `captured_at` is immutable, `last_seen_at` is the sort key (fix-16 C)
 
 `captured_at` stays the first-copy fact forever (the detail pane's "Captured" field,
-see [[ui-design]] §6.3, reads it and is untouched by this fix). `last_seen_at` is
+see the [archived UI design](../archive/ui-design-before-2026-12.md) §6.3, reads it and is untouched by this fix). `last_seen_at` is
 written equal to `captured_at` on insert and moved forward by every bump; it is the
 recency key everywhere a row's "how recently did I touch this" position matters:
 
@@ -348,12 +355,13 @@ exclusive by construction. The shared `maskedDisplay`/`RowDisplayText` shim (in
 mask branch and before the empty-text and image branches (a genuinely empty copy is not
 "broken", and a broken row is never mistaken for a photo), rendered as the neutral caption
 "Can't read this item" everywhere the shim is consumed: `HistoryRowView`, `QuickStripView`,
-`MenuBarPopoverContent`. `DetailPaneView`'s `.unreadable` arm is unit-reachable (the exhaustive
-switch needs it) but not reachable through `fullPreview` today: the detail pane's `ItemDetail
-.Body` has no unreadable case, so a broken row's detail body degrades to `.text("")` -- an
-accepted residual (fix-21 E3), not a regression; a dedicated detail-pane treatment is UI polish
-for a later plan. Row affordances stay as they were: paste already no-ops (nil `PasteRequest`),
+`MenuBarPopoverContent`. An image whose payload does not open gets `ItemDetail.Body.unreadable`
+from `fullPreview`; its row, strip card and Clean Up entry turn unreadable once a thumbnail or
+preview read has failed in this session (`UnreadableImages`), because a list never decrypts images.
+A broken text row's detail body still degrades to `.text("")`. Row affordances stay as they were: paste already no-ops (nil `PasteRequest`),
 delete and pin keep working (they're metadata operations that never touch ciphertext).
+A record that fails its signature check (`HistoryRow.isDamaged`) shows nothing but this caption after all valid records, has Delete as its only action, stays out of search, filters, the menu and every delivery, and keeps `enforceCapacity` and the limit review waiting until it is deleted.
+`StoredPolicy.verify` reads every column through `Row.stored` or `Row.required`, which throw `invalidMetadata` on a NULL or another type, so a damaged field counts as a failed check. After `verify` the plain subscript is safe. Before it, use those two or `Row.recordID`, because GRDB's subscript stops the app.
 Clean Up History shows an unreadable record's date and pin only and counts it as "Unreadable item".
 
 An open proxy or Finder reference row takes its app name and the original's size from `recent()` only
@@ -367,7 +375,7 @@ after the sealed reference opens. Protected, legacy and preview-less queries get
 - `ClipStore`'s write-side uses of `decryptPreviewText` (`reclassifyAsCredential`'s char-count
   backfill, `attachOCRText`'s mask re-check) stay un-instrumented: a failure there degrades to a
   nil backfill, benign and outside the read-path story this fix closes.
-- The detail pane's blank body for an unreadable row (above).
+- The detail pane's blank body for an unreadable text row (above).
 - Per-session debounce re-notifies every launch for a persistently broken row (deliberate, B1).
 - **The `key_id` column itself is forgeable.** It is plain, unauthenticated metadata (the AAD
   covers only `itemID + uti`, never `key_id`), so an attacker with DB write access can flip a
@@ -387,11 +395,12 @@ none of these are things a fresh capture does.
 |---|---|---|
 | `attachOCRText(itemID:text:now:)` | seals OCR-recognized text as a second payload row (feature-09); re-checks liveness AND the current mask state in one transaction so a row secured mid-OCR gets no new ciphertext | n/a |
 | `clearMaskFragments()` | feature-17 R4: NULLs every stored `mask_head`/`mask_tail` (style switch back to hide-all); `@discardableResult Int` = changed-row count, backs fix-26's launch reconcile | n/a |
-| `enforceCapacity(maxItems:)` | evicts `ORDER BY last_seen_at ASC` past the cap (fix-16 C) | yes, `[UUID]` |
-| `purgeExpired(now:)` | deletes expired unpinned rows | yes, `[UUID]` |
+| `enforceCapacity(maxItems:)` | evicts `ORDER BY last_seen_at ASC` past the cap (fix-16 C); capture passes `keeping:` so the record it just inserted is never the one evicted | yes, `[UUID]` |
+| `purgeExpired(now:)` | deletes expired unpinned rows whose policy signature verifies; reports the others through `setFailureSink` and leaves them | yes, `[UUID]` |
 | `deleteAll(preservePinned:)` | Clear History primitive; **no call sites today** | no -- see `docs/findings.md` (2026-07-24), whichever plan wires Clear History must fix this |
+| `deleteDamaged(id:)` | deletes one record only while it fails its signature check, in one transaction; a record that verifies stays | n/a |
 | `delete(id:)`, `setPinned(_:id:)`, `setExpiry(_:id:)` | row-menu actions (ui-03/ui-07) | n/a |
-| `reclassifyAsCredential(id:style:now:)` | Move to Secure (feature-14); see [[move-to-secure-arch]] | n/a (search-index drop is the caller's job, same as here) |
+| `reclassifyAsCredential(id:style:now:)` | Move to Secrets (feature-14); see [[move-to-secure-arch]] | n/a (search-index drop is the caller's job, same as here) |
 
 ## Search-index ghost audit (fix-16 D)
 

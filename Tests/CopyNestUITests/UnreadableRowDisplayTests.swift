@@ -71,6 +71,7 @@ final class UnreadableRowDisplayTests: XCTestCase {
                        "secureEnclaveFallback needs a UserNoticeView icon arm")
     }
 
+    #if COPYFROST_LOGS
     // MARK: - group 7. LogsViewModel.reconstruct handles a historical thread for the new kinds.
 
     func testHistoricalThreadReconstructsForNewKinds() {
@@ -86,5 +87,6 @@ final class UnreadableRowDisplayTests: XCTestCase {
             XCTAssertEqual(displayNotice?.kind, kind, "the reconstructed notice keeps its kind")
         }
     }
+    #endif
 }
 #endif

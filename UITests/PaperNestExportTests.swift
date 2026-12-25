@@ -88,6 +88,21 @@ final class PaperNestExportTests: XCTestCase {
         assertDismissed(app, status: "cancelled")
     }
 
+    func testSaveOptionsClosesThePanelAndAsksForSettings() throws {
+        let app = try launch(appearance: "dark")
+        app.buttons["fixture.export.text"].click()
+        XCTAssertTrue(formatPicker(app).exists)
+        app.buttons["export.options"].click()
+        assertDismissed(app, status: "settings")
+
+        let allow = app.checkBoxes["fixture.export.allow"]
+        allow.click()
+        app.buttons["fixture.export.protected"].click()
+        XCTAssertTrue(app.buttons["export.options"].waitForExistence(timeout: 8))
+        app.buttons["export.options"].click()
+        assertDismissed(app, status: "settings")
+    }
+
     func testProtectedDenialThenCancelAtUnprotectedCopyWarning() throws {
         try checkProtectedWarning("light")
     }

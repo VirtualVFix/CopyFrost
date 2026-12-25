@@ -1,0 +1,182 @@
+// CopyNest: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyNest.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#if DEBUG
+import AppKit
+
+/// Screenshot states that only a click or a key opens. The host presses its own controls through
+/// the accessibility tree, so no system permission and no UI test runner is involved.
+/// Steps are separated by ";": `press:Name`, `key:cmd+i`, `type:text`, `wait:milliseconds`, `see:Name`,
+/// `toggle:Name` (one press on a switch, which reports failure even when it flips),
+/// `menu:Name` (a press that opens a menu, only as the last step), `details` ("Show details" of the row menu,
+/// which no step can pick from an open menu).
+/// The accessibility calls the steps need, on whatever object SwiftUI or AppKit puts in the tree.
+@objc private protocol PressableElement {
+    @objc optional func accessibilityChildren() -> [Any]?
+    @objc optional func accessibilityIdentifier() -> String?
+    @objc optional func accessibilityFrame() -> NSRect
+    @objc optional func accessibilityRole() -> String?
+    @objc optional func accessibilityLabel() -> String?
+    @objc optional func accessibilityTitle() -> String?
+    @objc optional func accessibilityPerformPress() -> Bool
+}
+
+@MainActor
+enum FixtureSteps {
+    static var showDetails: (() -> Void)?
+
+    /// Keyboard opening rings a control that a pointer user never sees ringed. Editors keep their caret.
+    static func clearFocus(after delay: Duration) async {
+        try? await Task.sleep(for: delay)
+        for window in NSApp.windows where window.isVisible { window.makeFirstResponder(nil) }
+    }
+
+    static func run(_ script: String) async {
+        guard Guest.isEnabled, Bundle.main.bundleIdentifier == Guest.hostID else { return }
+        // SwiftUI builds its accessibility tree only once a client asks for it.
+        NSApp.accessibilitySetValue(true, forAttribute: NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface"))
+        try? await Task.sleep(for: .milliseconds(1_200))
+        let steps = script.split(separator: ";")
+        for (index, step) in steps.enumerated() {
+            let parts = step.split(separator: ":", maxSplits: 1).map(String.init)
+            let value = parts.count > 1 ? parts[1] : ""
+            var done = false
+            for _ in 0..<30 where !done {
+                switch parts[0] {
+                case "press": done = press(value)
+                case "key": done = key(value)
+                case "type": done = type(value)
+                case "see": done = elements().contains { texts($0).contains(value) }
+                case "details":
+                    showDetails?()
+                    done = showDetails != nil
+                case "toggle": done = toggle(value)
+                case "menu":
+                    guard index == steps.count - 1, elements().contains(where: { texts($0).contains(value) })
+                    else { break }
+                    // An open menu holds the main actor until it closes, so report before the press.
+                    print("CN_STEPS done")
+                    fflush(stdout)
+                    _ = press(value)
+                    return
+                case "focus": done = focus(value)
+                case "wait":
+                    try? await Task.sleep(for: .milliseconds(Int(value) ?? 500))
+                    done = true
+                default: break
+                }
+                if !done { try? await Task.sleep(for: .milliseconds(100)) }
+            }
+            guard done else {
+                print("CN_FIXTURE_MISMATCH step \(index + 1)")
+                print("CN_STEPS_SEEN " + names().joined(separator: " | "))
+                fflush(stdout)
+                return
+            }
+            try? await Task.sleep(for: .milliseconds(450))
+        }
+        if !script.contains("type:") { await clearFocus(after: .milliseconds(200)) }
+        print("CN_STEPS done")
+        fflush(stdout)
+    }
+
+    private static func elements() -> [AnyObject] {
+        var found: [AnyObject] = []
+        var seen: Set<ObjectIdentifier> = []
+        // Sheets and popovers first: they cover the window that opened them.
+        var queue: [AnyObject] = NSApp.windows.filter(\.isVisible).reversed()
+        var next = 0
+        while next < queue.count && next < 4_000 {
+            let element = queue[next]
+            next += 1
+            guard seen.insert(ObjectIdentifier(element)).inserted else { continue }
+            found.append(element)
+            if let children = unsafeBitCast(element, to: PressableElement.self).accessibilityChildren?() ?? nil {
+                queue.append(contentsOf: children.map { $0 as AnyObject })
+            }
+        }
+        return found
+    }
+
+    private static func texts(_ element: AnyObject) -> [String] {
+        let item = unsafeBitCast(element, to: PressableElement.self)
+        return [item.accessibilityIdentifier?(), item.accessibilityLabel?(), item.accessibilityTitle?()]
+            .compactMap { ($0 ?? nil) }
+            .filter { !$0.isEmpty }
+    }
+
+    private static func press(_ name: String) -> Bool {
+        for element in elements() where texts(element).contains(name) {
+            if unsafeBitCast(element, to: PressableElement.self).accessibilityPerformPress?() == true { return true }
+        }
+        return false
+    }
+
+    /// Retrying by the press result would flip a switch back and forth.
+    private static func toggle(_ name: String) -> Bool {
+        for element in elements() where texts(element).contains(name) {
+            let item = unsafeBitCast(element, to: PressableElement.self)
+            guard (item.accessibilityRole?() ?? nil) == NSAccessibility.Role.checkBox.rawValue else { continue }
+            _ = item.accessibilityPerformPress?()
+            return true
+        }
+        return false
+    }
+
+    private static let codes: [String: (UInt16, String)] = [
+        "a": (0, "a"), "e": (14, "e"), "f": (3, "f"), "i": (34, "i"), "p": (35, "p"), ".": (47, "."),
+        "space": (49, " "), "return": (36, "\r"), "tab": (48, "\t"), "escape": (53, "\u{1b}"), "delete": (51, "\u{7f}"),
+        "down": (125, "\u{f701}"), "up": (126, "\u{f700}"), "right": (124, "\u{f703}")
+    ]
+
+    private static func key(_ spec: String) -> Bool {
+        var words = spec.split(separator: "+").map(String.init)
+        guard let name = words.popLast(), let (code, characters) = codes[name],
+              let window = NSApp.keyWindow else { return false }
+        var flags: NSEvent.ModifierFlags = []
+        if words.contains("cmd") { flags.insert(.command) }
+        if words.contains("shift") { flags.insert(.shift) }
+        if words.contains("option") { flags.insert(.option) }
+        for type in [NSEvent.EventType.keyDown, .keyUp] {
+            guard let event = NSEvent.keyEvent(
+                with: type, location: .zero, modifierFlags: flags, timestamp: ProcessInfo.processInfo.systemUptime,
+                windowNumber: window.windowNumber, context: nil, characters: characters,
+                charactersIgnoringModifiers: characters, isARepeat: false, keyCode: code
+            ) else { return false }
+            NSApp.postEvent(event, atStart: false)
+        }
+        return true
+    }
+
+    private static func type(_ text: String) -> Bool {
+        guard let editor = NSApp.keyWindow?.firstResponder as? NSTextView else { return false }
+        editor.insertText(text, replacementRange: editor.selectedRange())
+        return true
+    }
+
+    /// Text fields take no accessibility press. Find one by its placeholder, or by the name of the element
+    /// lying over it (SwiftUI keeps the identifier there, not on the field), and give it the keyboard.
+    private static func focus(_ name: String) -> Bool {
+        let frames = elements().filter { texts($0).contains(name) }
+            .compactMap { unsafeBitCast($0, to: PressableElement.self).accessibilityFrame?() }
+        var queue = NSApp.windows.filter(\.isVisible).compactMap(\.contentView)
+        while let view = queue.popLast() {
+            if let field = view as? NSTextField, field.isEditable, let window = field.window {
+                let box = window.convertToScreen(field.convert(field.bounds, to: nil))
+                let center = NSPoint(x: box.midX, y: box.midY)
+                if (field.placeholderString ?? field.placeholderAttributedString?.string) == name ||
+                    frames.contains(where: { $0.contains(center) }) {
+                    return window.makeFirstResponder(field)
+                }
+            }
+            queue.append(contentsOf: view.subviews)
+        }
+        return false
+    }
+
+    private static func names() -> [String] {
+        Array(Set(elements().flatMap(texts))).sorted().prefix(150).map { $0 }
+    }
+}
+#endif

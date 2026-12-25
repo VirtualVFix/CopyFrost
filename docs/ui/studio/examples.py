@@ -59,6 +59,16 @@ def apply(source, replace):
     history(edit)
     strip(edit)
     settings(edit)
+    # The set samples open History at the size the app gives a new window.
+    edit("useSet(prefs(),p.id,'both');resetSelection(p.focus);S.mode='side';",
+         "useSet(prefs(),p.id,'both');resetSelection(p.focus);S.mode='side';\n"
+         "  S.geometry.frames.side={width:720,height:560,left:Math.max(0,(windowArea().width-720)/2),top:25};")
+    # New installs start with CopyFrost at login. Reset keeps the choice the user made.
+    edit("login:false, auto:true", "login:true, auto:true")
+    edit("for(const key of ['access','clipboard','detection','nextCustom'])reset[key]=old[key];",
+         "for(const key of ['access','clipboard','detection','nextCustom','login'])reset[key]=old[key];")
+    edit("for(const key of ['access','clipboard','detection','nextCustom'])preserved[key]=oldLive[key];",
+         "for(const key of ['access','clipboard','detection','nextCustom','login'])preserved[key]=oldLive[key];")
     return source
 
 
@@ -66,7 +76,9 @@ def masked(edit):
     # Closing the notice would finish setup and start saving.
     edit("+ib('x','dismiss-reminder','','Dismiss setup reminder'),'sparkle','reminder')",
          "+(S.setup==='pending'?'':ib('x','dismiss-reminder','','Dismiss setup reminder')),'sparkle','reminder')")
-    # Times and counts can give the history away.
+    # Times and counts can give the history away. So can the font of a code or data row.
+    edit("""class="row-main" data-kind="${r.k}" aria-pressed""", """class="row-main" data-kind="${hidden?'hidden':r.k}" aria-pressed""")
+    edit("""<span class="row-title ${r.k==='code'||r.k==='data'?'mono':''}">""", """<span class="row-title ${!hidden&&(r.k==='code'||r.k==='data')?'mono':''}">""")
     edit(" const detail=concealed?esc(itemTime(r)):r.protected?", " const detail=concealed?'':r.protected?")
     edit("<span class=\"menu-caption\"><b>${caption}</b><small>${detail}</small></span></button>\n  ${controlsForRow(r,'menu')}",
          "<span class=\"menu-caption\"><b>${caption}</b>${detail?`<small>${detail}</small>`:''}</span></button>\n  ${controlsForRow(r,'menu')}")
@@ -131,7 +143,7 @@ def strip(edit):
     edit("return `<section class=\"window strip\"><header", "return `<section class=\"window strip${c.icons?'':' no-icons'}\"><header")
     edit(".strip .strip-bank:not(:has(.tile)) .strip-entry:not(.has-image) .strip-text{margin-top:18px}",
          "#stage .strip.no-icons .strip-entry:not(.has-image){gap:3px}\n"
-         "#stage .strip.no-icons .strip-entry:not(.has-image) .strip-text{-webkit-line-clamp:4;line-height:14px;max-height:56px;margin-top:15px}")
+         "#stage .strip.no-icons .strip-entry:not(.has-image) .strip-text{-webkit-line-clamp:4;line-height:14px;max-height:56px;margin-top:18px}")
     edit(".window .peek .poster+.note { text-align:center; margin-top:6px }", ".window .peek .poster~p { text-align:center; margin-top:6px }")
 
 

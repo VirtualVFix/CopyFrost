@@ -13,6 +13,8 @@ public enum RecordingMode: String, Sendable, Hashable, CaseIterable {
 
     public var requestsExclusion: Bool { self != .manualMask }
     public var supportsMasking: Bool { self != .exclude }
+    /// The only mode that depends on seeing a recording, and so on the Screen Recording permission.
+    public var masksOnDetection: Bool { self == .excludeAndMask }
 }
 
 /// A detection is a warning, not a lock or capture-policy transition.

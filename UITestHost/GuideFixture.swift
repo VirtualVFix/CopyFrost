@@ -34,7 +34,10 @@ final class GuideFixture: NSObject {
                                             custom: custom ? [rule] : [])
         self.catalog = catalog
         var settings = AppSettings.default
-        if let options = try? FixtureConfiguration() { settings.appAppearance = options.settings.appAppearance }
+        if let options = try? FixtureConfiguration() {
+            if options.design { settings = .fresh }
+            settings.appAppearance = options.settings.appAppearance
+        }
         settings.watchedFolders = []
         settings.screenshotAutoCaptureEnabled = false
         settings.showUpdateNotesOnLaunch = true

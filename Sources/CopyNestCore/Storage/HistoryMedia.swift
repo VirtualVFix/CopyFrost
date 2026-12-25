@@ -38,6 +38,21 @@ enum StoredFile: Equatable, Sendable {
     }
 }
 
+extension SealedPayload {
+    /// Nil without inline content. A column of another type becomes empty data, which fails to open like
+    /// any damaged payload, where GRDB's subscript would trap.
+    init?(stored row: Row, keyID: UUID) {
+        func bytes(_ column: String) -> Data? {
+            let raw: DatabaseValue = row[column]
+            guard case .blob(let data) = raw.storage else { return raw.isNull ? nil : Data() }
+            return data
+        }
+        guard let ciphertext = bytes("ciphertext"), let nonce = bytes("nonce"), let tag = bytes("tag")
+        else { return nil }
+        self.init(ciphertext: ciphertext, nonce: nonce, tag: tag, keyID: keyID)
+    }
+}
+
 enum StoredContent {
     static func current(_ db: Database, id: UUID, revision: UUID, now: Date, crypto: CryptoBox) throws -> Row? {
         guard let row = try Row.fetchOne(db, sql: """
@@ -51,9 +66,7 @@ enum StoredContent {
         guard let row = try Row.fetchOne(db, sql: """
             SELECT ciphertext, nonce, tag FROM payloads WHERE item_id = ? AND uti = ?
             """, arguments: [id, uti]),
-              let bytes: Data = row["ciphertext"], let nonce: Data = row["nonce"], let tag: Data = row["tag"]
-        else { return nil }
-        let payload = SealedPayload(ciphertext: bytes, nonce: nonce, tag: tag, keyID: crypto.keyID)
+              let payload = SealedPayload(stored: row, keyID: crypto.keyID) else { return nil }
         return try? crypto.open(payload, aad: Data((id + uti).utf8))
     }
 
@@ -64,6 +77,16 @@ enum StoredContent {
             WHERE item_id = ? AND uti = ? AND blob_path IS NULL
             """, arguments: [sealed.ciphertext, sealed.nonce, sealed.tag, bytes.count, id, uti])
         guard db.changesCount == 1 else { throw StoredPolicy.Failure.invalidMetadata }
+    }
+
+    /// Unlike `update`, also restores a missing payload row. An existing one keeps its place among the formats.
+    static func replace(_ db: Database, id: String, uti: String, bytes: Data, crypto: CryptoBox) throws {
+        let sealed = try crypto.seal(bytes, aad: Data((id + uti).utf8))
+        try db.execute(sql: """
+            INSERT INTO payloads (item_id, uti, byte_size, ciphertext, blob_path, nonce, tag) VALUES (?, ?, ?, ?, NULL, ?, ?)
+            ON CONFLICT (item_id, uti) DO UPDATE SET byte_size = excluded.byte_size, ciphertext = excluded.ciphertext,
+                blob_path = NULL, nonce = excluded.nonce, tag = excluded.tag
+            """, arguments: [id, uti, bytes.count, sealed.ciphertext, sealed.nonce, sealed.tag])
     }
 }
 
@@ -88,7 +111,7 @@ extension HistoryQuery {
     }
 
     public func mediaPreview(for id: UUID, revision: UUID, now: Date = Date()) async throws -> HistoryMedia? {
-        try await dbQueue.read { db in
+        let media = try await dbQueue.read { db -> HistoryMedia? in
             guard let row = try StoredContent.current(db, id: id, revision: revision, now: now, crypto: crypto),
                   !HistoryOrder.protected(row), ClipStore.available(row) else { return nil }
             if let kind = try StoredFile.kind(db, row: row) {
@@ -105,6 +128,9 @@ extension HistoryQuery {
             }
             return nil
         }
+        // This read does not say why it found nothing. The image read reports a damaged picture and remembers it.
+        if media == nil { _ = try? await imagePayload(for: id, revision: revision, now: now) }
+        return media
     }
 }
 

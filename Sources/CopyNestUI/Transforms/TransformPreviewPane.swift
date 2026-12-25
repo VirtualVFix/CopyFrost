@@ -22,13 +22,14 @@ struct TransformPreviewText: View {
     let maxHeight: CGFloat
     var terminal = false
     @State private var contentHeight: CGFloat = 40
+    @Environment(\.paperNestPalette) private var palette
 
     var body: some View {
         let presentation = TransformTextPresentation(text)
         ScrollView {
             switch presentation {
             case .styled:
-                Text(PreviewText.styled(text, syntax: PreviewText.language(text)))
+                Text(PreviewText.styled(text, syntax: PreviewText.language(text), link: palette.link))
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .padding(.horizontal, 12).padding(.vertical, 11)
                     .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { contentHeight = $0 }
@@ -45,6 +46,17 @@ struct TransformPreviewText: View {
         .frame(height: presentation == .plain ? maxHeight : min(maxHeight, max(40, contentHeight)))
         .scrollBounceBehavior(.basedOnSize)
         .transformSurface(.field, radius: 7)
+    }
+}
+
+/// Names the problem. No message quotes the text.
+func transformFailureMessage(_ error: Error, for transform: Transform) -> String {
+    if let failure = error as? TransformFailure { return failure.presentationMessage }
+    return switch transform {
+    case .builtin(.jsonPretty), .builtin(.jsonMinify): "This text isn’t valid JSON."
+    case .builtin(.base64Decode): "This isn’t valid Base64 text."
+    case .builtin(.urlDecode): "This text isn’t valid URL encoding."
+    default: "This transform isn’t available."
     }
 }
 
@@ -89,15 +101,18 @@ struct TransformReviewHeights {
     let original: CGFloat
     let result: CGFloat
 
-    init(viewport: CGFloat, terminal: Bool, color: Bool, confirming: Bool) {
-        let options: CGFloat = confirming ? 0 : terminal ? 67 : color ? 52 : 0
+    /// `needed` is the height of the whole original text. The result gets what a short original leaves free.
+    init(viewport: CGFloat, terminal: Bool, color: Bool, confirming: Bool, needed: CGFloat = .infinity) {
+        let options: CGFloat = confirming ? 0 : terminal ? 67 : color ? 60 : 0
         let outerPadding: CGFloat = 17
         let twoCaptions: CGFloat = 2 * (18 + 5)
         let gap: CGFloat = 12
         let space = max(80, viewport - outerPadding - options - twoCaptions - gap)
-        original = min(terminal ? 102 : 143, max(40, floor(space * 0.41)))
-        result = min(terminal ? 260 : 210, max(40, space - original))
+        original = min(Self.originalLimit(terminal: terminal), max(40, floor(space * 0.41)))
+        result = min(terminal ? 260 : 210, max(40, space - min(original, max(40, needed))))
     }
+
+    static func originalLimit(terminal: Bool) -> CGFloat { terminal ? 102 : 143 }
 }
 
 public struct TransformPreviewPane: View {
@@ -112,11 +127,15 @@ public struct TransformPreviewPane: View {
     private let allowsReplacement: Bool
     private let alternatives: [Transform]
     private let onChooseTransform: ((TransformID) -> Void)?
+    private let onOpenSettings: ((SettingsRoute) -> Void)?
+    /// A height for a window that fits its content, nil for the transform's usual size.
+    private let onFit: ((CGFloat?) -> Void)?
 
     public init(original: String, transform: Transform, options: TransformOptions,
                 onUse: @escaping (String, TransformOptions) -> Void, onReplace: @escaping (String) -> Void,
                 onCancel: @escaping () -> Void, canPaste: Bool = true, allowsReplacement: Bool = true,
-                availableTransforms: [Transform] = [], onChooseTransform: ((TransformID) -> Void)? = nil) {
+                availableTransforms: [Transform] = [], onChooseTransform: ((TransformID) -> Void)? = nil,
+                onOpenSettings: ((SettingsRoute) -> Void)? = nil, onFit: ((CGFloat?) -> Void)? = nil) {
         self.original = original
         sourceBytes = TransformTextPresentation(original) == .oversized ? nil : Data(original.utf8)
         self.transform = transform
@@ -135,13 +154,15 @@ public struct TransformPreviewPane: View {
             }
         }
         self.onChooseTransform = onChooseTransform
+        self.onOpenSettings = onOpenSettings
+        self.onFit = onFit
     }
 
     public static func preferredSize(for transform: Transform) -> CGSize {
         switch transform {
         case .builtin(.terminalLayout): CGSize(width: 680, height: 541)
-        case .builtin(.colorFormat): CGSize(width: 550, height: 382)
-        default: CGSize(width: 550, height: 460)
+        case .builtin(.colorFormat): CGSize(width: 550, height: 385)
+        default: CGSize(width: 550, height: 470)
         }
     }
 
@@ -157,7 +178,7 @@ public struct TransformPreviewPane: View {
         Session(pane: self, options: options)
             .id(Input(text: sourceBytes, transform: transform, options: options))
             .frame(minWidth: 510, idealWidth: size.width, maxWidth: .infinity,
-                   minHeight: 300, idealHeight: size.height, maxHeight: .infinity)
+                   minHeight: 200, idealHeight: size.height, maxHeight: .infinity)
             .transformSurface(.plate)
     }
 
@@ -168,11 +189,15 @@ public struct TransformPreviewPane: View {
     }
 
     private struct Session: View {
+        @Environment(\.paperNestPalette) var palette
         let pane: TransformPreviewPane
         @State var options: TransformOptions
         @State var rendered: Preview? = nil
         @State var comparison: TransformReview? = nil
         @State var submitted = false
+        @State var articleHeight: CGFloat = 0
+        @State var originalHeight = CGFloat.infinity
+        @State var fitted = false
 
         private var confirming: Bool { comparison != nil }
         private var terminal: Bool { pane.transform == .builtin(.terminalLayout) }
@@ -182,6 +207,14 @@ public struct TransformPreviewPane: View {
         }
         private var preview: Preview? { rendered?.input == input ? rendered : nil }
         private var canChoose: Bool { pane.onChooseTransform != nil && !pane.alternatives.isEmpty }
+        private var failed: Bool { preview?.failure != nil }
+        /// Zero asks for the usual size. Nil leaves the window alone while a result is prepared.
+        private var fittedHeight: CGFloat? {
+            guard preview != nil else { return nil }
+            guard failed else { return 0 }
+            // The header, the footer and their two dividers surround the article.
+            return articleHeight > 0 ? articleHeight + 53 + 54 + 2 : nil
+        }
 
         var body: some View {
             VStack(spacing: 0) {
@@ -189,9 +222,12 @@ public struct TransformPreviewPane: View {
                 Divider()
                 GeometryReader { geo in
                     let heights = TransformReviewHeights(viewport: geo.size.height, terminal: terminal,
-                                                         color: color, confirming: confirming)
+                                                         color: color, confirming: confirming,
+                                                         needed: originalHeight)
                     ScrollView {
                         article(heights).padding(.horizontal, 18).padding(.top, 17)
+                            .padding(.bottom, failed ? 12 : 0)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { articleHeight = $0 }
                     }
                 }
                 if let output = preview?.output {
@@ -208,6 +244,11 @@ public struct TransformPreviewPane: View {
             .onExitCommand {
                 if confirming { comparison = nil } else { cancel() }
             }
+            .onChange(of: fittedHeight) { _, height in
+                guard let height, height > 0 || fitted else { return }
+                fitted = height > 0
+                pane.onFit?(height > 0 ? height : nil)
+            }
             .onDisappear {
                 comparison = nil
                 rendered = nil
@@ -221,7 +262,7 @@ public struct TransformPreviewPane: View {
                     let output = try await TransformEngine().apply(request.transform, to: pane.original, options: request.options)
                     result = Preview(input: request, output: output, failure: nil)
                 } catch {
-                    let failure = (error as? TransformFailure)?.presentationMessage ?? "Invalid input."
+                    let failure = transformFailureMessage(error, for: request.transform)
                     result = Preview(input: request, output: nil, failure: failure)
                 }
                 if !Task.isCancelled && !submitted && request == input { rendered = result }
@@ -255,13 +296,19 @@ public struct TransformPreviewPane: View {
             VStack(alignment: .leading, spacing: 12) {
                 if !confirming && terminal {
                     TransformRow(title: "Line width", note: "List breaks are inferred. Check the preview before applying.") {
-                        TerminalWidthPicker(width: $options.terminalWidth, forReview: true)
+                        HStack(spacing: 22) {
+                            settingsLink("Terminal settings…")
+                            TerminalWidthPicker(width: $options.terminalWidth, forReview: true)
+                        }
                     }
                     .frame(minHeight: 55)
                     .transformSurface(.group, radius: 7)
                 } else if !confirming && color {
                     TransformRow(title: "Output format") {
-                        ColorFormatPicker(format: $options.colorFormat)
+                        HStack(spacing: 22) {
+                            settingsLink("Color settings…")
+                            ColorFormatPicker(format: $options.colorFormat)
+                        }
                     }
                     .transformSurface(.group, radius: 7)
                 }
@@ -269,11 +316,16 @@ public struct TransformPreviewPane: View {
                     VStack(alignment: .leading, spacing: 5) {
                         HStack(spacing: 6) {
                             if color { TransformSwatch(source: pane.original) }
-                            Text(confirming ? "Original · Text" : "Input · Text")
+                            Text("Original · Text")
                                 .accessibilityIdentifier("transform.original.label")
                         }
                         .foregroundStyle(.secondary).frame(height: 18)
-                        TransformPreviewText(text: pane.original, maxHeight: heights.original, terminal: terminal)
+                        // A fitted window follows the text, so the text can't follow the window.
+                        TransformPreviewText(text: pane.original,
+                                             maxHeight: failed ? TransformReviewHeights.originalLimit(terminal: terminal)
+                                                               : heights.original,
+                                             terminal: terminal)
+                            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { originalHeight = $0 }
                             .accessibilityIdentifier("transform.original")
                     }
                 }
@@ -286,13 +338,19 @@ public struct TransformPreviewPane: View {
                             .accessibilityIdentifier("transform.result")
                     }
                 } else if let failure = preview?.failure {
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(failure).foregroundStyle(.red).fontWeight(.semibold)
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(failure).font(.system(size: 13, weight: .bold)).foregroundStyle(palette.danger)
+                            .frame(minHeight: 18)
                             .accessibilityIdentifier("transform.error")
                         Text(canChoose ? "Nothing was pasted or saved. Choose a different transform or cancel."
                                        : "Nothing was pasted or saved.")
                             .foregroundStyle(.secondary)
+                            .frame(minHeight: 18)
                     }
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(13)
+                    .transformSurface(.group, radius: 9)
                 } else {
                     ProgressView().controlSize(.small).accessibilityLabel("Preparing result")
                 }
@@ -303,8 +361,11 @@ public struct TransformPreviewPane: View {
         @ViewBuilder private func consequence(_ output: String) -> some View {
             if confirming {
                 HStack(alignment: .top, spacing: 8) {
-                    Image(systemName: "exclamationmark.triangle").foregroundStyle(.orange).accessibilityHidden(true)
+                    Image(systemName: "exclamationmark.triangle").font(.system(size: 13)).frame(width: 15)
+                        .foregroundStyle(.orange).accessibilityHidden(true)
                     Text(TransformNotice.replacement.text(for: output))
+                        .lineSpacing(2)
+                        .frame(maxWidth: .infinity, alignment: .leading)
                         .accessibilityIdentifier("transform.note")
                 }
                 .padding(10).background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
@@ -313,6 +374,22 @@ public struct TransformPreviewPane: View {
                      : "Using this result leaves the original file unchanged.")
                     .foregroundStyle(.secondary).lineSpacing(3)
                     .accessibilityIdentifier("transform.note")
+            }
+        }
+
+        @ViewBuilder private func settingsLink(_ title: String) -> some View {
+            if let open = pane.onOpenSettings {
+                Button(title) {
+                    guard !submitted, !confirming else { return }
+                    submitted = true
+                    rendered = nil
+                    open(.transformFormat)
+                }
+                .buttonStyle(.plain)
+                .font(.system(size: 12, weight: .medium))
+                .foregroundStyle(palette.link)
+                .fixedSize()
+                .accessibilityIdentifier("transform.settings")
             }
         }
 
@@ -348,9 +425,9 @@ public struct TransformPreviewPane: View {
                             .accessibilityIdentifier("transform.choose.\(item.id.rawValue)")
                         }
                     } label: {
-                        Text("Other transforms…").foregroundStyle(Color.accentColor)
+                        Text("Other transforms…").foregroundStyle(palette.link)
                     }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize()
+                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(palette.link)
                     .accessibilityIdentifier("transform.other")
                 }
                 Spacer(minLength: 0)

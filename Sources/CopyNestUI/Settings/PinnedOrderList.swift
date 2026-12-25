@@ -17,7 +17,7 @@ struct PinnedOrderList: View {
     @FocusState private var focused: String?
     @State private var moved: String?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.colorScheme) private var scheme
+    @Environment(\.paperNestPalette) private var palette
 
     private static let unpinWidth: CGFloat = 20
     private static let inset: CGFloat = 7
@@ -120,7 +120,7 @@ struct PinnedOrderList: View {
                 return .handled
             }
             Button { send(.unpin(id, in: library)) } label: {
-                RecordPinGlyph(filled: true).foregroundStyle(ClipActionButton.amber(scheme))
+                RecordPinGlyph(filled: true).foregroundStyle(palette.pin)
             }
             .buttonStyle(ReviewIconStyle(size: Self.unpinWidth))
             .help("Unpin " + name).accessibilityLabel("Unpin " + name)
@@ -128,7 +128,7 @@ struct PinnedOrderList: View {
         }
         .font(.system(size: 12))
         .padding(.horizontal, Self.inset).padding(.vertical, 5)
-        .frame(height: 33)
+        .frame(height: 32)
         .background {
             if focused == id {
                 RoundedRectangle(cornerRadius: 6).fill(Color.accentColor.opacity(0.14))
@@ -159,10 +159,17 @@ struct LibraryGlyph: View {
     let item: SetupChoice
     let library: SetupLibrary
 
+    /// The transform an entry stands for. Filters and custom transforms have none.
+    static func builtin(_ item: SetupChoice, in library: SetupLibrary) -> BuiltinTransform? {
+        guard library == .transforms else { return nil }
+        return BuiltinTransform.allCases.first { PaperNestCatalog.key(for: $0.id) == item.id }
+    }
+
     var body: some View {
-        if library == .transforms,
-           let builtin = BuiltinTransform.allCases.first(where: { PaperNestCatalog.key(for: $0.id) == item.id }) {
+        if let builtin = Self.builtin(item, in: library) {
             TransformIcon(builtin).foregroundStyle(.secondary)
+        } else if let glyph = TransformIcon(librarySymbol: item.symbol) {
+            glyph.foregroundStyle(.secondary)
         } else {
             Image(systemName: item.symbol).frame(width: 16).foregroundStyle(.secondary).accessibilityHidden(true)
         }

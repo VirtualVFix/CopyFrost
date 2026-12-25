@@ -187,13 +187,12 @@ struct SampleStripWindow: View {
                       height: cards.height + headerHeight(columns: columns) + 9 + 2 * StripLayout.margin)
     }
 
-    /// As many columns as fill the room, scaled to stay inside it.
-    static func fitting(rows: Int, in area: CGSize) -> (columns: Int, rows: Int, scale: CGFloat) {
-        let extra = 2 * StripLayout.margin
-        let fit = SampleStrip.Fit(rows: rows, in: CGSize(width: area.width - extra * SampleStrip.Fit.maximumScale,
-                                                         height: area.height - 61 * SampleStrip.Fit.maximumScale))
-        let size = size(columns: fit.columns, rows: fit.rows)
-        return (fit.columns, fit.rows, min(fit.scale, area.width / size.width, area.height / size.height))
+    /// The design's few columns, as large as the room allows. A full strip would make every card tiny.
+    static func fitting(rows requested: Int, in area: CGSize) -> (columns: Int, rows: Int, scale: CGFloat) {
+        let rows = min(4, max(1, requested))
+        let columns = rows == 1 || rows == 4 ? 4 : 5
+        let size = size(columns: columns, rows: rows)
+        return (columns, rows, min(area.width / size.width, area.height / size.height))
     }
 
     var body: some View {
@@ -223,9 +222,10 @@ struct SampleStripWindow: View {
                     hint(keys[.paste].label, settings.autoPasteEnabled && canPaste ? "Paste" : "Copy")
                 }
                 hint(keys[.peek].label, "Peek")
-                Spacer(minLength: 0)
+                // A window that wraps Full history keeps the row count beside the title.
+                if wide { Spacer(minLength: 0) }
                 options
-                if wide { fullHistory }
+                if wide { fullHistory } else { Spacer(minLength: 0) }
             }
             .frame(height: 24)
             if !wide { fullHistory.frame(height: 20) }
@@ -363,13 +363,16 @@ struct SampleStrip: View {
         let amber = ClipActionButton.amber(scheme)
         let font = ContentTypography(settings).font(at: 11.5, monospaced: type == .code || type == .data)
         let shape = RoundedRectangle(cornerRadius: 9)
+        // Code and data take the colors they have in History.
+        let text = type == .code || type == .data
+            ? Text(HistoryMatch.styled(title, needle: "", syntax: PreviewText.language(title))) : Text(title)
         return VStack(alignment: .leading, spacing: 5) {
             if type == .image || type == .video {
                 SampleArtwork(movie: type == .video)
                     .clipShape(RoundedRectangle(cornerRadius: 5))
                     .accessibilityLabel(title)
                     .overlay(alignment: .topTrailing) {
-                        if index < 9 { QuickNumberBadge(number: index + 1, overMedia: true).padding(4) }
+                        if index < 9 { QuickNumberBadge(number: index + 1, overMedia: true).offset(x: 1, y: -1) }
                     }
             } else if settings.quickStripShowsIcons {
                 HStack {
@@ -377,9 +380,9 @@ struct SampleStrip: View {
                     Spacer()
                     if index < 9 { QuickNumberBadge(number: index + 1) }
                 }
-                Text(title).font(font).lineLimit(2)
+                text.font(font).lineSpacing(1).lineLimit(2).padding(.top, 3)
             } else {
-                Text(title).font(font).lineLimit(4)
+                text.font(font).lineLimit(4)
                     .padding(.trailing, index < 9 ? 21 : 0)
                     .frame(maxWidth: .infinity, alignment: .leading)
                     .overlay(alignment: .topTrailing) {

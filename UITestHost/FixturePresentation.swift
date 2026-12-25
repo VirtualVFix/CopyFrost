@@ -51,6 +51,15 @@ final class FixtureOriginals: Sendable {
         }
     }
 
+    @MainActor
+    func reference(_ media: FixtureMedia, named name: String) throws -> FixtureMedia {
+        let url = directory.appendingPathComponent(name)
+        try media.bytes.write(to: url, options: .withoutOverwriting)
+        let reference = try FileResolver().capture(url)
+        return FixtureMedia(type: reference.primaryType, name: name, uti: PasteboardUTI.fileReference,
+                            bytes: try reference.encoded(), reference: reference)
+    }
+
     /// Only the generated photo in this test's private directory can be invalidated.
     func removeTestPhoto() throws {
         guard Guest.isEnabled, Bundle.main.bundleIdentifier == Guest.hostID else {
@@ -64,6 +73,23 @@ final class FixtureOriginals: Sendable {
     }
 
     deinit { close() }
+}
+
+/// The design's desktop colors behind the photographed windows, so the glass takes the same tint.
+@MainActor
+enum FixtureDesktop {
+    static func window(dark: Bool) -> NSWindow? {
+        guard Guest.isEnabled, let screen = NSScreen.main else { return nil }
+        let window = NSWindow(contentRect: screen.frame, styleMask: .borderless, backing: .buffered, defer: false)
+        // Just under the normal level: above anything else on the guest desktop, below every fixture window.
+        window.level = NSWindow.Level(rawValue: -1)
+        window.backgroundColor = dark ? NSColor(srgbRed: 0x18 / 255, green: 0x28 / 255, blue: 0x39 / 255, alpha: 1)
+            : NSColor(srgbRed: 0xD5 / 255, green: 0xE5 / 255, blue: 0xF4 / 255, alpha: 1)
+        window.ignoresMouseEvents = true
+        window.isReleasedWhenClosed = false
+        window.orderFront(nil)
+        return window
+    }
 }
 
 /// Only the test host accepts a scroll offset. These geometry receipts let the comparison

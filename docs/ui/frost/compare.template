@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="color-scheme" content="light dark">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: blob:; connect-src 'none'; object-src 'none'; base-uri 'none'; form-action 'none'">
-<meta name="description" content="Check CopyFrost’s current design against the app’s Swift views in the macOS test host. Match Light, Dark or System and browse every part of Settings.">
+<meta name="description" content="Every CopyFrost screen: the current design next to the app, in Light and Dark.">
 <title>CopyFrost · Design vs. native app</title>
 <style>
 {{style}}
@@ -31,12 +31,11 @@
 </defs></svg>
 <header id="top">
  <div class="brand"><button id="railToggle" class="ic desktop" title="Toggle sidebar" aria-label="Toggle sidebar" aria-expanded="true" aria-controls="rail"><svg><use href="#panel"/></svg></button><a id="back" class="quiet" href="gallery.html#home"><svg><use href="#prev"/></svg>Gallery</a><span class="rule"></span><strong>CopyFrost</strong><span>Design vs. native app</span></div>
- <div class="top-tools"><a id="reference" class="quiet" href="design-compare.html">Design changes <svg><use href="#external"/></svg></a>
+ <div class="top-tools"><a class="quiet" target="_blank" rel="noopener" href="studio.html">Design studio <svg><use href="#external"/></svg></a>
   <button id="hotkeys" class="ic" aria-label="Keyboard shortcuts" title="Keyboard shortcuts (?)"><svg><use href="#keyboard"/></svg></button>
   <div class="seg" id="tones" aria-label="App appearance" role="group">
    <button data-tone="light" aria-pressed="false"><svg><use href="#sun"/></svg>Light</button>
    <button data-tone="dark" aria-pressed="true" title="Use the original dark palette"><svg><use href="#moon"/></svg>Dark</button>
-   <button data-tone="system" aria-pressed="false" title="Follow system appearance">System</button>
   </div>
  </div>
 </header>
@@ -52,9 +51,6 @@
    <div class="line result"><span id="result" aria-live="polite"></span><button id="clear" class="link">Clear filters</button></div>
   </div>
   <nav id="screenList" aria-label="Screens"></nav>
-  <button id="storage" class="map-link language-nav" title="Review database cleanup and wildcard matching"><svg viewBox="0 0 24 24"><ellipse cx="12" cy="5" rx="8" ry="3"/><path d="M4 5v14c0 4 16 4 16 0V5M4 12c0 4 16 4 16 0"/></svg>Cleanup &amp; wildcards<span class="push"></span><span id="storage-count"></span></button>
-  <button id="prefs" class="map-link language-nav" title="All panes and scroll positions"><svg><use href="#panel"/></svg>All Settings<span class="push"></span><span id="settings-count"></span></button>
-  <button id="setup" class="map-link language-nav" title="First launch and What’s New"><svg><use href="#next"/></svg>Setup &amp; What’s New<span class="push"></span><span id="setup-count"></span></button>
   <button id="browseMap" class="map-link"><svg><use href="#map"/></svg>Coverage<span class="push"></span><span id="mapBadge"></span></button>
  </aside>
  <button id="shade" hidden tabindex="-1" aria-label="Close navigator"></button>
@@ -77,13 +73,12 @@
    </div>
   </div>
   <p id="description"></p>
-  <div id="systemStrip" hidden><span>macOS appearance</span><div class="seg" id="simulate" role="group" aria-label="Simulated macOS appearance"><button data-sim="auto" aria-pressed="true">Follow this Mac</button><button data-sim="light" aria-pressed="false">Light</button><button data-sim="dark" aria-pressed="false">Dark</button></div><small id="systemLabel"></small></div>
   <div id="partbar" hidden></div>
   <div id="noRows" class="empty" hidden><h2>No matches</h2><p>Change your search or show the full list.</p><button class="action" id="clearEmpty">Show all screens</button></div>
   <section id="pair" aria-label="Design comparison">
    <div id="board" class="board"></div>
    <section id="evidence"></section>
-   <div class="footnote"><span id="footnote"></span><div class="links"><a id="notes" href="../engineering/copyfrost-verification.md" class="link">Verification report <svg><use href="#external"/></svg></a><a href="compare-2026-12-20.html" class="link" id="archive">Dec 20 archive <svg><use href="#external"/></svg></a></div></div>
+   <div class="footnote"><span id="footnote"></span></div>
   </section>
   <section id="audit" hidden aria-label="Native coverage"></section>
  </main>
@@ -91,10 +86,10 @@
 <dialog id="lightbox" aria-labelledby="boxTitle">
  <div class="bar"><strong id="boxTitle"></strong><span class="push"></span><button id="actual" class="soft">Actual size</button><button id="closeBox" class="ic" aria-label="Close enlarged view"><svg><use href="#x"/></svg></button></div>
  <div class="canvas" id="large"></div>
- <div class="bar"><button id="swapSide" class="soft"></button><label class="dialog-tone">Appearance <select id="boxTone" aria-label="Enlarged appearance"><option value="light">Light</option><option value="dark">Dark</option><option value="system">System</option></select></label><span class="push"></span><span id="boxInfo"></span></div>
+ <div class="bar"><button id="swapSide" class="soft"></button><label class="dialog-tone">Appearance <select id="boxTone" aria-label="Enlarged appearance"><option value="light">Light</option><option value="dark">Dark</option></select></label><span class="push"></span><span id="boxInfo"></span></div>
 </dialog>
 <dialog id="keys" aria-labelledby="keysTitle"><div class="bar"><strong id="keysTitle">Keyboard shortcuts</strong><span class="push"></span><button id="closeKeys" class="ic" aria-label="Close keyboard shortcuts"><svg><use href="#x"/></svg></button></div>
- <div class="hot-list"><p>Previous or next view <span><kbd>←</kbd> <kbd>→</kbd></span></p><p>Search this comparison <kbd>/</kbd></p><p>Side by side or slider <kbd>S</kbd></p><p>Previous or next part <span><kbd>[</kbd> <kbd>]</kbd></span></p><p>Coverage <kbd>M</kbd></p><p>Toggle sidebar <kbd>B</kbd></p><p>Cycle appearance <kbd>T</kbd></p><p>Close a dialog or clear search <kbd>Esc</kbd></p></div></dialog>
+ <div class="hot-list"><p>Previous or next view <span><kbd>←</kbd> <kbd>→</kbd></span></p><p>Search this comparison <kbd>/</kbd></p><p>Side by side or slider <kbd>S</kbd></p><p>Coverage <kbd>M</kbd></p><p>Toggle sidebar <kbd>B</kbd></p><p>Switch appearance <kbd>T</kbd></p><p>Close a dialog or clear search <kbd>Esc</kbd></p></div></dialog>
 <script id="index" type="application/json">{{index}}</script>
 <script>
 {{script}}

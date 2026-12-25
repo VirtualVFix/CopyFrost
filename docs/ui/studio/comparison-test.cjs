@@ -31,6 +31,7 @@ module.exports=({show,get,assert,f})=>{
   assert.ok(rule.includes('grid-template-columns:minmax(0,1fr)'))
  }
  show('match-pretty');
- assert.deepEqual(labels(get('.diff'),'h3'),['Original','Result']);
- assert.equal(f.getComputedStyle(get('.diff')).flexDirection,'column')
+ const window=get('.transform-review .sheet-body');
+ assert.deepEqual(labels(window,'h3'),['Original · Text','Result · Plain text']);
+ assert.deepEqual([...window.children].map(el=>el.tagName),['H3','PRE','H3','PRE'])
 };

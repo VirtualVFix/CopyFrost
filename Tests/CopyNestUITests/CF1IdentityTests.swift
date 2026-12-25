@@ -48,6 +48,32 @@ final class CF1IdentityTests: XCTestCase {
         XCTAssertEqual(rights["keychain-access-groups"] as? [String], ["$(AppIdentifierPrefix)ai.copynest.CopyNest"])
     }
 
+    // An added network, cloud or other entitlement must fail here. Debug and Release sign with the same files.
+    func testAppAndTransformServiceRequestExactlyTheseEntitlements() throws {
+        let root = app.deletingLastPathComponent().deletingLastPathComponent()
+        let appFile = "Sources/CopyNestApp/Resources/CopyNest.entitlements"
+        let serviceFile = "Sources/CopyNestTransformService/CopyNestTransformService.entitlements"
+        let expected = [
+            appFile: ["com.apple.security.app-sandbox",
+                      "com.apple.security.files.bookmarks.app-scope",
+                      "com.apple.security.files.user-selected.read-write",
+                      "keychain-access-groups"],
+            serviceFile: ["com.apple.security.app-sandbox"]
+        ]
+        for (file, keys) in expected {
+            let data = try Data(contentsOf: root.appendingPathComponent(file))
+            let rights = try XCTUnwrap(PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any])
+            XCTAssertEqual(rights.keys.sorted(), keys, file)
+            XCTAssertEqual(rights["com.apple.security.app-sandbox"] as? Bool, true, file)
+        }
+        // A second file for one configuration, or keys written in the project spec, would bypass the lists above.
+        let project = try String(contentsOf: root.appendingPathComponent("project.yml"), encoding: .utf8)
+        let lines = project.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }
+        XCTAssertEqual(lines.filter { $0.hasPrefix("CODE_SIGN_ENTITLEMENTS") },
+                       ["CODE_SIGN_ENTITLEMENTS: \(appFile)", "CODE_SIGN_ENTITLEMENTS: \(serviceFile)"])
+        XCTAssertFalse(lines.contains { $0.hasPrefix("entitlements:") })
+    }
+
     func testUnlockRefreshesMenuStateBeforeItsSinglePulse() throws {
         let source = try String(contentsOf: app.appendingPathComponent("AppDelegate.swift"), encoding: .utf8)
         let start = try XCTUnwrap(source.range(of: "onUnlock: {"))

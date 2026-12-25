@@ -28,7 +28,7 @@ enum HistoryFooterAction {
 
     func isVisible(in model: HistoryPanelViewModel) -> Bool {
         switch self {
-        case .pin: !model.isMaskedForRecording
+        case .pin: !model.isMaskedForRecording && model.rows.first { $0.id == model.selectedID }?.isDamaged != true
         case .delete: !model.isMaskedForRecording && model.settings.previewPaneEnabled
         case .more: !model.isMaskedForRecording || model.settings.historyRowButtons[.more]
         }
@@ -113,6 +113,7 @@ public struct HistoryPanelView: View {
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background { HistorySurface() }
+                .modifier(HistoryInk())
             } else {
                 switch viewModel.displayMode {
                 case .strip:
@@ -177,10 +178,11 @@ public struct HistoryPanelView: View {
             }
             .background(ProtectedWindowAttachment())
         }
-        .alert("Discard unsaved changes?", isPresented: $previewController.confirmDiscard) {
-            Button("Keep editing", role: .cancel) {}
-            Button("Discard changes", role: .destructive) { previewController.dismiss() }
-        }
+        .question(isPresented: $previewController.confirmDiscard,
+                  while: previewController.$confirmDiscard.eraseToAnyPublisher(),
+                  ask: { .question("Discard your changes?", "The stored item is unchanged.", cancel: "Keep editing",
+                                   choices: ["Discard changes"], removing: "Discard changes") },
+                  onConfirm: { previewController.dismiss() })
         .onPreferenceChange(SelectedRowFrameKey.self) { selectedRowFrame = $0 }
         .onPreferenceChange(StripKeyboardFocus.self) { stripFocus = $0 }
         .onPreferenceChange(PeekTabStop.self) { peekTabStops = $0 }
@@ -271,31 +273,39 @@ public struct HistoryPanelView: View {
     private var fullBody: some View {
         VStack(spacing: 0) {
             searchHeader.task(id: pendingRequest) { await applyPendingRequest() }
-            Divider()
-            let notices = HistoryPanelNotices(viewModel: viewModel)
-            if notices.layout.full || notices.layout.setup {
-                notices
-                    .padding(.horizontal, 12)
-                    .padding(.top, 8)
-                    .disabled(previewController.isEditing || drag.dragging)
-            }
-            recordingWarning
-            if !viewModel.isMaskedForRecording {
-                HistoryFilters(viewModel: viewModel, focus: $categoryFocus)
-                    .disabled(previewController.isEditing)
-                Divider()
-            }
-            NoticeSummary(entries: viewModel.listedNotices.map { NoticeEntry(notice: $0) },
-                          concealed: viewModel.isMaskedForRecording,
-                          onOpen: { viewModel.onNoticeOpen?($0) },
-                          onAction: { viewModel.onNoticeAction?($0, $1) })
+            HistoryRule()
+            aboveList
             listArea
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
-            Divider()
+            HistoryRule()
             footer
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .background { HistorySurface() }
+        .modifier(HistoryInk())
+    }
+
+    /// Notices and filters between the search field and the list.
+    @ViewBuilder var aboveList: some View {
+        let notices = HistoryPanelNotices(viewModel: viewModel)
+        if notices.layout.full || notices.layout.setup {
+            notices
+                .padding(.horizontal, 12)
+                .padding(.top, 8)
+                .disabled(previewController.isEditing || drag.dragging)
+        }
+        recordingWarning
+        if !viewModel.isMaskedForRecording {
+            HistoryFilters(viewModel: viewModel, focus: $categoryFocus)
+                .disabled(previewController.isEditing)
+            HistoryRule()
+        }
+        NoticeSummary(entries: viewModel.listedNotices.map { NoticeEntry(notice: $0) },
+                      concealed: viewModel.isMaskedForRecording,
+                      onOpen: { viewModel.onNoticeOpen?($0) },
+                      onAction: { viewModel.onNoticeAction?($0, $1) })
+        // Without the filter bar the last notice would touch the first record.
+        if viewModel.isMaskedForRecording { HistoryRule().padding(.top, HistoryNoticeLayout.spacing) }
     }
 
     private var recordingWarning: some View {
@@ -330,7 +340,7 @@ public struct HistoryPanelView: View {
                 }
                 HStack(spacing: 0) {
                     historyList.frame(width: width)
-                    Rectangle().fill(Color(nsColor: .separatorColor)).frame(width: 1)
+                    HistoryRule().frame(width: 1)
                     Group {
                         if let row = selectedRow {
                             detail(for: row)
@@ -667,7 +677,7 @@ public struct HistoryPanelView: View {
                         viewModel.searchText = ""
                         searchFocused = true
                     } label: {
-                        Image(systemName: "xmark")
+                        Image(systemName: "xmark").font(.system(size: 9, weight: .medium))
                     }
                     .buttonStyle(ReviewIconStyle(size: 20))
                     .accessibilityLabel("Clear search")
@@ -723,13 +733,17 @@ public struct HistoryPanelView: View {
             HStack {
                 Text("History layout").font(.system(size: 14, weight: .semibold))
                 Spacer()
-                Button { showViewOptions = false } label: { Image(systemName: "xmark") }
-                    .buttonStyle(ReviewIconStyle(size: 22))
+                Button { showViewOptions = false } label: {
+                    Image(systemName: "xmark").font(.system(size: 9, weight: .semibold))
+                }
+                    .buttonStyle(ReviewIconStyle(size: 23))
+                    .background { PaperNestFill(role: \.subtle).clipShape(Circle()) }
                     .accessibilityLabel("Close History layout")
                     .accessibilityIdentifier("history.viewOptions.close")
                     .keyboardShortcut(.cancelAction)
             }
-            .padding(.bottom, 4)
+            .padding(.horizontal, 2)
+            .padding(.bottom, 9)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
                     HistoryLayoutChoices(settings: binding, showingFullHistory: true) { choice in
@@ -741,23 +755,19 @@ public struct HistoryPanelView: View {
                     controls.appearanceRows(pickerWidth: 141).modifier(PopoverRow())
                     controls.clickSwitch.modifier(PopoverRow())
                     ViewRowButtonControls(settings: binding).historyTools
-                        .padding(.vertical, 4)
+                        .padding(.vertical, 3)
                         .modifier(PopoverRow())
                     SettingsRow("Markdown") { controls.markdownPicker }.modifier(PopoverRow())
                     SettingsRow("Font and size") {
                         HStack(spacing: fontGap) {
-                            Picker("Font", selection: binding.contentFont) {
-                                ForEach(ContentFont.allCases, id: \.self) { Text($0.rawValue.capitalized).tag($0) }
-                            }
-                            .historyLayoutPicker(width: fontWidth)
-                            .accessibilityLabel("Font")
-                            .accessibilityIdentifier("view.font")
-                            Picker("Size", selection: binding.contentFontSize) {
-                                ForEach(AppSettings.contentFontSizeRange, id: \.self) { Text("\($0) pt").tag($0) }
-                            }
-                            .historyLayoutPicker(width: sizeWidth)
-                            .accessibilityLabel("Size")
-                            .accessibilityIdentifier("view.fontSize")
+                            MenuField("Font", selection: binding.contentFont,
+                                      choices: ContentFont.allCases.map { ($0, $0.rawValue.capitalized) })
+                                .frame(width: fontWidth)
+                                .accessibilityIdentifier("view.font")
+                            MenuField("Size", selection: binding.contentFontSize,
+                                      choices: AppSettings.contentFontSizeRange.map { ($0, "\($0) pt") })
+                                .frame(width: sizeWidth)
+                                .accessibilityIdentifier("view.fontSize")
                         }
                     }
                     .modifier(PopoverRow())
@@ -780,13 +790,14 @@ public struct HistoryPanelView: View {
             }
             PaperNestFill(role: \.edge).frame(height: 1)
             HStack(spacing: 11) {
-                Button("Reset font") { ContentFontControls(settings: binding).reset() }.buttonStyle(.link)
+                Button("Reset font") { ContentFontControls(settings: binding).reset() }.buttonStyle(.link).foregroundStyle(LinkInk())
                 Spacer()
-                Button("Restore size") { windowAnchor.panel?.resetHistorySize() }.buttonStyle(.link)
+                Button("Restore size") { windowAnchor.panel?.resetHistorySize() }.buttonStyle(.link).foregroundStyle(LinkInk())
                 Button("Done") { showViewOptions = false }
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("history.viewOptions.done")
             }
+            .padding(.horizontal, 2)
             .padding(.top, 6)
         }
         .font(.system(size: 12.5))
@@ -918,7 +929,7 @@ public struct HistoryPanelView: View {
                                         proxy.scrollTo(PeekTarget(id: row.id),
                                                        anchor: previewController.isEditing ? .top : nil)
                                     }
-                                Divider()
+                                HistoryRule()
                             }
                         }
                         .id(PeekTarget(id: row.id))
@@ -931,7 +942,7 @@ public struct HistoryPanelView: View {
                 }
             }
             .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { listHeight = $0 }
-            .modifier(ReorderRegion(drag: drag, ids: ids, proxy: proxy,
+            .modifier(ReorderRegion(drag: drag, ids: viewModel.rows.filter { !$0.isDamaged }.map(\.id), proxy: proxy,
                                     enabled: !previewController.isEditing && !viewModel.isMaskedForRecording && viewModel.hasCurrentResults,
                                     move: { viewModel.moveRow(id: $0, to: $1) }))
             .onChange(of: previewController.editing) { _, target in
@@ -941,6 +952,11 @@ public struct HistoryPanelView: View {
                 guard let id, !paneOn else { return }
                 // Keep the row and its peek together, moving only as far as the viewport requires.
                 proxy.scrollTo(PeekTarget(id: id), anchor: previewController.isEditing ? .top : nil)
+            }
+            .onChange(of: viewModel.detailsRequest) { _, request in
+                // The popover hangs from the More button at the foot of the peek.
+                guard request != nil, !paneOn, let id = viewModel.peekedID else { return }
+                proxy.scrollTo(PeekTarget(id: id), anchor: .bottom)
             }
             .onChange(of: viewModel.transformMenuRequest, initial: true) { _, request in
                 guard request != nil, !paneOn, let id = viewModel.peekedID else { return }
@@ -1112,6 +1128,7 @@ public struct HistoryPanelView: View {
             Spacer(minLength: 0)
             if layout != .keys && !viewModel.isMaskedForRecording {
                 Text(itemCountLabel(viewModel.count(for: viewModel.activeFilter)))
+                    .foregroundStyle(DimInk().opacity(0.83))
                     .fixedSize()
                     .accessibilityIdentifier("history.itemCount")
             }
@@ -1138,12 +1155,16 @@ private struct HistoryEmptyState<Action: View>: View {
 
     var body: some View {
         VStack(spacing: 10) {
-            Image(systemName: icon).font(.system(size: 36, weight: .light))
+            // The clipboard is drawn taller than the other symbols at one size.
+            Image(systemName: icon)
+                .font(.system(size: icon == "list.clipboard" ? 29 : 36,
+                              weight: icon == "list.clipboard" ? .regular : .light))
                 .foregroundStyle(MutedInk()).accessibilityHidden(true)
             Text(title).font(.system(size: 17, weight: .semibold))
             if let guidance {
                 Text(guidance).font(.system(size: 12)).lineSpacing(3).foregroundStyle(palette.dim)
                     .fixedSize(horizontal: false, vertical: true).frame(maxWidth: 310)
+                    .padding(.vertical, 2)
             }
             action().padding(.top, 5)
         }
@@ -1172,12 +1193,45 @@ struct HistoryEmptyMessage: Equatable {
 
 extension View {
     /// The field around the search text. The sample in Setup draws the same one.
-    func historySearchField() -> some View {
-        padding(.horizontal, 10)
+    func historySearchField() -> some View { modifier(HistorySearchField()) }
+}
+
+private struct HistorySearchField: ViewModifier {
+    @Environment(\.paperNestPalette) private var palette
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: 8)
+        content.padding(.horizontal, 10)
             .frame(height: 33)
-            .background(Color(nsColor: .textBackgroundColor).opacity(0.72), in: RoundedRectangle(cornerRadius: 8))
-            .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(.secondary.opacity(0.17)).allowsHitTesting(false) }
+            .background(palette.field, in: shape)
+            .overlay { shape.strokeBorder(palette.edge).allowsHitTesting(false) }
     }
+}
+
+/// History draws in the design's two inks: `.primary` and `.secondary` inside it resolve to them.
+/// A `Text` asked for `.secondary` only fades the main ink, so it takes `DimInk`, and a line takes `HistoryRule`.
+struct HistoryInk: ViewModifier {
+    @Environment(\.paperNestPalette) private var palette
+
+    func body(content: Content) -> some View {
+        content.foregroundStyle(palette.text, palette.dim)
+    }
+}
+
+struct DimInk: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color { environment.paperNestPalette.dim }
+}
+
+struct LinkInk: ShapeStyle {
+    func resolve(in environment: EnvironmentValues) -> Color { environment.paperNestPalette.link }
+}
+
+/// History's line, in the design's line color. It lies along its stack as a `Divider` does, which would
+/// take the window's inks.
+struct HistoryRule: View {
+    @Environment(\.paperNestPalette) private var palette
+
+    var body: some View { Divider().hidden().overlay(palette.edge) }
 }
 
 /// The hairline between a row and what follows it. An open Peek keeps the row's blue line unbroken.
@@ -1185,7 +1239,7 @@ struct RowSeparator: View {
     var continuesLine = false
 
     var body: some View {
-        Divider()
+        HistoryRule()
             .padding(.leading, continuesLine ? 3 : 0)
             .background(alignment: .leading) {
                 if continuesLine { HistorySelection.accent.frame(width: 3) }
@@ -1261,7 +1315,8 @@ private struct PopoverRow: ViewModifier {
     var ruled = true
 
     func body(content: Content) -> some View {
-        content.frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
+        content.padding(.vertical, 5.5)
+            .frame(maxWidth: .infinity, minHeight: 34, alignment: .leading)
             .overlay(alignment: .bottom) { if ruled { PaperNestFill(role: \.edge).frame(height: 1) } }
     }
 }

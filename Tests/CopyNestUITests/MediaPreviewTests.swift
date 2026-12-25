@@ -5,6 +5,7 @@
 import CopyNestCore
 import CoreGraphics
 import ImageIO
+import SwiftUI
 import XCTest
 @testable import CopyNestUI
 
@@ -89,6 +90,52 @@ final class MediaPreviewTests: XCTestCase {
             one.draw(sample, in: CGRect(x: 0, y: 0, width: 1, height: 1))
             XCTAssertLessThan(try XCTUnwrap(one.data).load(as: UInt8.self), 240)
         }
+    }
+
+    @MainActor
+    private func loadedPreview(_ media: HistoryMedia, type: PrimaryType) async throws -> LaidOutView {
+        let model = MediaPreviewModel()
+        let row = HistoryRow(id: UUID(), primaryType: type, sourceBundleID: nil, sourceAppName: nil,
+                             capturedAt: Date(), expiresAt: nil, pinned: false, redacted: false,
+                             byteSize: 1, preview: "", labels: [])
+        let view = MediaPreview(media: media, row: row, model: model) { _ in
+            PreviewMetadata(row: row, summary: nil, media: true, openProxy: {})
+        }
+        // An opaque ground, since an empty window reads as black.
+        let loading = LaidOutView(view.background(Color.white), size: CGSize(width: 400, height: 600))
+        for _ in 0..<200 where model.preview == nil {
+            try await Task.sleep(for: .milliseconds(50))
+        }
+        XCTAssertNotNil(model.preview)
+        // One more turn draws the loaded content.
+        for _ in 0..<4 {
+            try await Task.sleep(for: .milliseconds(50))
+            loading.host.layoutSubtreeIfNeeded()
+        }
+        return loading
+    }
+
+    @MainActor
+    func testPDFPageStandsOnItsOwnGround() async throws {
+        let view = try await loadedPreview(.inline(uti: PasteboardUTI.pdf, data: try pdf()), type: .file)
+        defer { view.close() }
+        let ground = try view.bitmap().rgb(5, 40, width: 400)
+        XCTAssertLessThan(ground[0], 250, "\(ground)")
+    }
+
+    @MainActor
+    func testVideoStartsAtTheTopOfTheHistoryPreview() async throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let movie = try Data(contentsOf: root.appendingPathComponent("UITestHost/Samples/EveningSail.mp4"))
+        let view = try await loadedPreview(.inline(uti: "public.mpeg-4", data: movie), type: .video)
+        defer { view.close() }
+        let bitmap = try view.bitmap()
+        // The first row of the white ground that the player covers.
+        let top = try XCTUnwrap(stride(from: 0, to: 600, by: 1).first { y in
+            try bitmap.rgb(20, CGFloat(y), width: 400).contains { $0 < 240 }
+        })
+        XCTAssertLessThanOrEqual(top, 2)
     }
 
     func testClosedOrReplacedSourceCannotContinueReading() throws {

@@ -17,6 +17,7 @@ private final class SupportWindow: NSWindow {
 /// Owns the Help windows: one per contact form and one for pages without an address.
 @MainActor
 public final class SupportWindows: NSObject, NSWindowDelegate {
+    #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
     private struct Open {
         let window: NSWindow
         let model: SupportFormModel
@@ -24,25 +25,33 @@ public final class SupportWindows: NSObject, NSWindowDelegate {
     }
 
     private var forms: [SupportForm: Open] = [:]
-    private var pageWindow: NSWindow?
     private var savePanels: [SupportForm: NSSavePanel] = [:]
+    /// Returns nil while the activity log must stay hidden.
+    public var loadLog: @MainActor () async -> SupportLog? = { nil }
+    #endif
+    private var pageWindow: NSWindow?
     private var previousKeys: [ObjectIdentifier: () -> NSWindow?] = [:]
-    private let loadLog: @MainActor () async -> SupportLog?
     private let didClose: @MainActor (NSWindow) -> Void
 
-    /// `loadLog` returns nil while the activity log must stay hidden.
-    public init(loadLog: @escaping @MainActor () async -> SupportLog?,
-                didClose: @escaping @MainActor (NSWindow) -> Void) {
-        self.loadLog = loadLog
+    public init(didClose: @escaping @MainActor (NSWindow) -> Void) {
         self.didClose = didClose
     }
 
-    public var windows: [NSWindow] { forms.values.map(\.window) + [pageWindow].compactMap { $0 } }
+    public var windows: [NSWindow] {
+        let pages = [pageWindow].compactMap { $0 }
+        #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
+        return forms.values.map(\.window) + pages
+        #else
+        return pages
+        #endif
+    }
 
-    /// The preview shows the same activity as Settings > Logs, which is hidden while locked.
+    #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
+    /// The preview shows the app's activity, which is hidden while locked.
     public func removeLogs() {
         for open in forms.values { open.model.removeLogs() }
     }
+    #endif
 
     public func show(_ page: HelpPage) {
         if let url = page.url {
@@ -66,6 +75,7 @@ public final class SupportWindows: NSObject, NSWindowDelegate {
         present(window, title: page.title)
     }
 
+    #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
     public func show(_ form: SupportForm) {
         if let open = forms[form] {
             open.window.makeKeyAndOrderFront(nil)
@@ -73,12 +83,19 @@ public final class SupportWindows: NSObject, NSWindowDelegate {
         }
         let model = SupportFormModel(form: form, destination: form.destination(), environment: .current,
                                      actions: actions(for: form))
-        let hosting = NSHostingController(rootView: SupportFormView(model: model) { [weak self] in
+        let hosting = NSHostingController(rootView: SupportFormView(model: model, close: { [weak self] in
             self?.forms[form]?.window.performClose(nil)
-        })
+        }, fit: { [weak self] height in
+            if let window = self?.forms[form]?.window {
+                self?.resize(window, width: SupportFormView.width(form), height: height)
+            }
+        }))
         hosting.sizingOptions = []
         let window = SupportWindow(contentViewController: hosting)
         window.styleMask = [.titled, .closable, .resizable]
+        #if DEBUG
+        addDebugMark(to: window)
+        #endif
         fit(window, form: form, phase: .edit)
         let resizing = model.$phase.dropFirst().receive(on: RunLoop.main).sink { [weak self, weak window] phase in
             if let window { self?.fit(window, form: form, phase: phase) }
@@ -87,18 +104,41 @@ public final class SupportWindows: NSObject, NSWindowDelegate {
         present(window, title: form.title)
     }
 
-    /// Keeps the title bar in place while the short questions replace the form.
     private func fit(_ window: NSWindow, form: SupportForm, phase: SupportFormModel.Phase) {
         let width = SupportFormView.width(form)
-        let available = (window.screen ?? NSScreen.main).map { $0.visibleFrame.height - 60 } ?? 640
-        let height = min(SupportFormView.height(form, phase: phase), available)
-        let short = phase != .edit && phase != .review
-        window.contentMinSize = NSSize(width: width, height: short ? height : min(height, 340))
-        window.contentMaxSize = NSSize(width: width, height: short ? height : .greatestFiniteMagnitude)
-        var frame = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: width, height: height))
+        let height = SupportFormView.height(form, phase: phase)
+        let short = SupportFormView.height(form, phase: .discard)
+        let fixed = phase != .edit && phase != .review
+        let smallest = phase == .edit ? min(height, 340) : short
+        window.contentMinSize = NSSize(width: width, height: smallest)
+        window.contentMaxSize = NSSize(width: width, height: fixed ? height : .greatestFiniteMagnitude)
+        // The review reports the height of its own text.
+        if phase != .review { resize(window, width: width, height: height) }
+    }
+
+    /// Keeps the title bar in place while the content changes height, as far as the screen allows.
+    private func resize(_ window: NSWindow, width: CGFloat, height: CGFloat) {
+        let visible = (window.screen ?? NSScreen.main)?.visibleFrame
+        let titleBar = window.frameRect(forContentRect: .zero).height
+        let available = visible.map { $0.height - titleBar } ?? 640
+        var frame = window.frameRect(forContentRect: NSRect(x: 0, y: 0, width: width, height: min(height, available)))
         frame.origin = NSPoint(x: window.frame.minX, y: window.frame.maxY - frame.height)
+        if let visible { frame.origin.y = max(frame.origin.y, visible.minY) }
         window.setFrame(frame, display: true)
     }
+
+    #if DEBUG
+    /// In the title bar, so the heading keeps its width.
+    private func addDebugMark(to window: NSWindow) {
+        let mark = NSHostingView(rootView: DebugPreviewBadge().padding(.trailing, 10))
+        mark.frame.size = mark.fittingSize
+        let accessory = NSTitlebarAccessoryViewController()
+        accessory.view = mark
+        accessory.layoutAttribute = .trailing
+        window.addTitlebarAccessoryViewController(accessory)
+    }
+    #endif
+    #endif
 
     private func present(_ window: NSWindow, title: String) {
         window.title = title
@@ -106,30 +146,36 @@ public final class SupportWindows: NSObject, NSWindowDelegate {
         window.delegate = self
         let previous = NSApp.keyWindow
         previousKeys[ObjectIdentifier(window)] = { [weak previous] in previous }
-        window.center()
+        // A form sets its own size. The unpublished pages take the size of their text.
+        WindowPlacement.center(window, fittingContent: window === pageWindow)
         CopyFrostAppearance.prepare(window)
         window.makeKeyAndOrderFront(nil)
     }
 
     public func windowShouldClose(_ sender: NSWindow) -> Bool {
-        guard let open = forms.values.first(where: { $0.window === sender }) else { return true }
-        return open.model.requestClose()
+        #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
+        if let open = forms.values.first(where: { $0.window === sender }) { return open.model.requestClose() }
+        #endif
+        return true
     }
 
     public func windowWillClose(_ notification: Notification) {
         guard let window = notification.object as? NSWindow else { return }
         if pageWindow === window { pageWindow = nil }
+        #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
         // A closed form is forgotten, so the next report starts empty.
         for (form, open) in forms where open.window === window {
             open.model.discard()
             forms[form] = nil
         }
+        #endif
         if let previous = previousKeys.removeValue(forKey: ObjectIdentifier(window))?(), previous.isVisible {
             previous.makeKey()
         }
         didClose(window)
     }
 
+    #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
     // MARK: - Hand over
 
     private func actions(for form: SupportForm) -> SupportActions {
@@ -175,5 +221,6 @@ public final class SupportWindows: NSObject, NSWindowDelegate {
         let count = prepare(pasteboard, .currentHostOnly)
         return pasteboard.changeCount == count && pasteboard.writeObjects([item])
     }
+    #endif
 }
 #endif

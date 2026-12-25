@@ -9,24 +9,6 @@ import CopyNestUI
 import SwiftUI
 
 extension AppDelegate {
-    func applyAppAppearance() {
-        if iconObserver == nil {
-            iconObserver = NSApp.observe(\.effectiveAppearance, options: [.new]) { [weak self] _, _ in
-                Task { @MainActor in self?.refreshAppIcon() }
-            }
-        }
-        refreshAppIcon()
-    }
-
-    private func refreshAppIcon() {
-        CopyFrostAppearance.shared.configure(settings.appAppearance, desktop: NSApp.effectiveAppearance)
-        let active = settings.iconAppearance == .system ? settings.appAppearance : settings.iconAppearance
-        let isDark = active == .dark || (active == .system &&
-            NSApp.effectiveAppearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua)
-        let image = CopyFrostArtwork.image(named: isDark ? "IceFoldDark" : "IceFoldLight")
-        if let image { NSApp.applicationIconImage = image }
-    }
-
     var activityCatalog: SetupCatalog {
         PaperNestCatalog.make(available: transformConfig.availableTransforms(), custom: settings.userFilterChoices)
     }
@@ -40,15 +22,21 @@ extension AppDelegate {
     }
 
     /// Finish and Skip start saving on a new install. A pause or a lock stays, and the new
-    /// baseline keeps out whatever was copied while the guide was open. The session is written
-    /// before the settings, so a crash in between reopens the guide instead of hiding the wait.
-    private func endSetupWait(saving save: () -> Void) {
+    /// baseline keeps out whatever was copied while the guide was open.
+    private func endSetupWait(_ ending: LoginItemOffer.SetupEnding, saving save: () -> Void) {
         let starting = session.awaitingSetup
-        session.completeSetup()
-        save()
-        guard starting else { return }
-        reconcileProxies(restart: true)
-        scheduleCaptureTransition(rebaseline: true)
+        captureTransitions.completeSetup(saving: save)
+        if starting { reconcileProxies(restart: true) }
+        applyLoginItemOffer(ending)
+    }
+
+    private func applyLoginItemOffer(_ ending: LoginItemOffer.SetupEnding) {
+        guard loginItemOffer.isOpen else { return }
+        if let enabled = loginItemOffer.end(ending, choice: settings.launchAtLogin) {
+            loginItems.reconcile(enabled: enabled)
+        } else {
+            settings.launchAtLogin = loginItems.isEnabled
+        }
     }
 
     func openSetup() {
@@ -78,7 +66,7 @@ extension AppDelegate {
                     .skip(basic: lists.filters == "basic" && lists.transforms == "basic"), saved: draft)
                 var current = self.settings
                 current.setupState = .skipped
-                self.endSetupWait { self.update(settings: current) }
+                self.endSetupWait(.skipped) { self.update(settings: current) }
                 self.refreshSetupReminder()
                 self.showSetupMessage(outcome)
             }, onCancel: { [weak self] draft in
@@ -184,9 +172,12 @@ extension AppDelegate {
                 defer { scheduleCaptureTransition(rebaseline: true) }
                 removed = try await store.enforceCapacity(confirming: plan, ifCurrent: allowed)
             } catch ClipStore.ClearFailure.historyChanged {
-                reportFailure(Self.staleLimitMessage)
+                await reportFailure(Self.staleLimitMessage)
                 return false
-            } catch { return false }
+            } catch {
+                if let remedy = await store.damagedRecordRemedy(for: error) { await reportFailure(remedy) }
+                return false
+            }
         }
         guard canContinue() else {
             // A lock or dismissal can arrive after a confirmed write. Reconcile only the
@@ -199,7 +190,7 @@ extension AppDelegate {
                 }
                 await afterRemoval(removed)
                 if !blocked() && !Task.isCancelled {
-                    reportFailure("The confirmed History cleanup finished. Review the other setup choices before applying them.")
+                    await reportFailure("The confirmed History cleanup finished. Review the other setup choices before applying them.")
                 }
             }
             return false
@@ -207,11 +198,19 @@ extension AppDelegate {
         if finishing {
             _ = setupVisit.end(.finish)
         }
-        if finishing { endSetupWait { apply(settings: proposed) } } else { apply(settings: proposed) }
+        if finishing { endSetupWait(.finished) { apply(settings: proposed) } } else { apply(settings: proposed) }
         if changingCapacity { scheduleCaptureTransition(rebaseline: true) }
         refreshSetupReminder()
         if !removed.isEmpty { await afterRemoval(removed) }
         return true
+    }
+
+    private func openFilterEditor() {
+        #if COPYFROST_NEW_FILTER
+        openSettings(to: .newFilter)
+        #else
+        openSettings(to: .filters)
+        #endif
     }
 
     func makeUpdateTour() -> WhatsNewTour {
@@ -224,7 +223,7 @@ extension AppDelegate {
                                 return await self.applySetup(snapshot)
                             },
                             onSetup: { [weak self] in self?.openSetup() },
-                            onEditFilter: { [weak self] in self?.openSettings(to: .filters) },
+                            onEditFilter: { [weak self] in self?.openFilterEditor() },
                             onEditPins: { [weak self] in self?.openSettings(to: .editPins) },
                             onOpenHistory: { [weak self] in self?.showRegularHistory() },
                             canPaste: { AccessibilityPermission.isGranted })

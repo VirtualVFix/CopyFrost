@@ -77,7 +77,7 @@ module.exports=({show,get,d,f,assert})=>{
  const mask=()=>settings().querySelector('[data-set=secrets]');
  const example=()=>settings().querySelector('.cr-redact').textContent;
  assert.equal(mask().value,'Show tail');
- assert.match(example(),/^•+456$/);
+ assert.match(example(),/^•+\u200b?456$/);
  change(mask(),'Hide all');
  assert.match(example(),/^•+$/);
  get('[data-do=setting-part][data-v=lock]').click();
@@ -85,9 +85,9 @@ module.exports=({show,get,d,f,assert})=>{
  assert.equal(mask().value,'Hide all');
  assert.match(example(),/^•+$/);
  show('match-secret');
- assert.match(get('.record.selected .row-title').textContent,/•+456$/);
+ assert.match(get('.record.selected .row-title').textContent,/•+\u200b?456$/);
  show('match-masked');
- assert.doesNotMatch(get('#stage').textContent,/•+456/);
+ assert.doesNotMatch(get('#stage').textContent,/•+\u200b?456/);
  // Without Paste on click the menu selects in place and never opens History.
  show('match-menu');
  const item=[...d.querySelectorAll('[data-do=menu-select]')].at(-1).dataset.v;

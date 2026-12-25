@@ -50,6 +50,33 @@ final class NoticeCenterTests: XCTestCase {
         center.entries.first { $0.id == notice.id }?.state
     }
 
+    func testRecordingAccessIsRequestedOnlyWhileTheModeMasksOnDetection() {
+        XCTAssertEqual(RecordingMode.allCases.filter(\.masksOnDetection), [.excludeAndMask])
+        let (center, _) = makeCenter()
+        func asks() -> Bool { center.contains(kind: .screenRecordingNeeded) }
+        for mode in RecordingMode.allCases where !mode.masksOnDetection {
+            center.reviewRecordingAccess(mode: mode, granted: false)
+            XCTAssertFalse(asks(), "\(mode) does not look for recordings")
+        }
+        center.reviewRecordingAccess(mode: .excludeAndMask, granted: true)
+        XCTAssertFalse(asks())
+
+        center.reviewRecordingAccess(mode: .excludeAndMask, granted: false)
+        XCTAssertTrue(asks())
+        center.snooze(.screenRecordingNeeded())
+        center.reviewRecordingAccess(mode: .excludeAndMask, granted: false)
+        XCTAssertEqual(state(center, .screenRecordingNeeded()), .snoozed, "A second look must not raise it again")
+
+        for mode in RecordingMode.allCases where !mode.masksOnDetection {
+            center.reviewRecordingAccess(mode: .excludeAndMask, granted: false)
+            center.reviewRecordingAccess(mode: mode, granted: false)
+            XCTAssertFalse(asks(), "\(mode) leaves the request behind")
+        }
+        center.reviewRecordingAccess(mode: .excludeAndMask, granted: false)
+        center.reviewRecordingAccess(mode: .excludeAndMask, granted: true)
+        XCTAssertFalse(asks(), "Access is there now")
+    }
+
     // MARK: - Security (release blockers)
 
     // Test 1: only a suppressible (advisory) kind may enter suppressedNotices. A permission kind

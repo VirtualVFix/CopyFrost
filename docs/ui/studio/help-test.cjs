@@ -36,8 +36,11 @@ module.exports=({show,get,click,d,f,assert})=>{
   }else assert.equal(get('.bug-diagnostics'),null);
   assert.deepEqual(Array.from(d.querySelectorAll('[data-support]'),el=>el.dataset.support),names);
   assert.ok(names.every(key=>field(key).value===''));
+  assert.doesNotMatch(overlay().textContent,/Preview only|Sample data|sample data only/i);
   click('support-review');
   assert.equal(field('subject').getAttribute('aria-invalid'),'true');
+  assert.equal(get('#support-error').closest('footer').className,'window-foot');
+  assert.equal(get('#support-error').hidden,false);
   for(const name of names)fill(name,'<b>example</b>');
   if(id==='bug'){
    click('support-review');assert.equal(d.activeElement,field('email'));
@@ -65,11 +68,16 @@ module.exports=({show,get,click,d,f,assert})=>{
   esc();assert.ok(get('[data-do=support-keep]'));click('support-keep');
   assert.equal(field('subject').value,'<b>example</b>');
   click('support-review');
-  assert.doesNotMatch(overlay().textContent,/Simulate/);
-  const handover={feedback:['support-submit','Opened in Mail'],bug:['support-save','Saved'],feature:['support-submit','Copied']}[id];
+  assert.doesNotMatch(overlay().textContent,/Simulate|Preview only/);
+  assert.equal(get('.support-heading p').textContent,id==='feature'
+   ?'This is the complete text. Paste it into the form on the website.':'This is the complete text of the draft.');
+  const handover={feedback:['support-submit','Opened in Mail','Check the draft and send it from your mail app.'],
+   bug:['support-save','Saved','The text is in the file you chose.'],
+   feature:['support-submit','Copied','Paste the text into the form on the website.']}[id];
   assert.ok(get('[data-do=support-copy]'));click(handover[0]);
   assert.equal(get('.support-heading h2').textContent,handover[1]);
-  assert.match(overlay().textContent,/Nothing was sent/);
+  assert.equal(get('.support-heading p').textContent,handover[2]);
+  assert.doesNotMatch(overlay().textContent,/\bsent\b/i);
   click('support-done');assert.ok(overlay().hidden);
   assert.equal(d.activeElement,get('#menubar [data-v=help]'));
   menu();choose(id);assert.equal(field('subject').value,'');

@@ -41,10 +41,28 @@ final class MasterKeyStoreFactoryTests: XCTestCase {
     func testFactorySelectsSEWhenAvailableSoftwareOtherwise() {
         // The genuinely-fresh cell (both W and R absent): the probe is the sole decision input, forced
         // through the fake client rather than the real Secure-Enclave capability probe.
-        XCTAssertTrue(MasterKeyStoreFactory.make(client: FakeKeychainItemClient(), probe: { true }, wrap: FakeKeyWrap())
+        XCTAssertTrue(MasterKeyStoreFactory.make(client: FakeKeychainItemClient(), probe: { true }, wrap: FakeKeyWrap(), requiresExistingKey: false)
                       is SecureEnclaveMasterKeyStore)
-        XCTAssertTrue(MasterKeyStoreFactory.make(client: FakeKeychainItemClient(), probe: { false }, wrap: FakeKeyWrap())
+        XCTAssertTrue(MasterKeyStoreFactory.make(client: FakeKeychainItemClient(), probe: { false }, wrap: FakeKeyWrap(), requiresExistingKey: false)
                       is KeychainMasterKeyStore)
+    }
+
+    /// With a default value, a call that loses the argument still compiles and can create a new key over a
+    /// History that needs its old one.
+    func testEveryCallerSaysWhetherHistoryNeedsAnExistingKey() throws {
+        let sources = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources")
+        for name in ["MasterKeyStoreFactory", "SecureEnclaveMasterKeyStore", "MasterKeyStore"] {
+            let source = try String(contentsOf: sources.appendingPathComponent("CopyNestCore/Security/\(name).swift"), encoding: .utf8)
+            XCTAssertTrue(source.contains("requiresExistingKey: Bool"), name)
+            XCTAssertFalse(source.contains("requiresExistingKey: Bool ="), name)
+            XCTAssertFalse(source.contains("self.requiresExistingKey = false"), name)
+        }
+        let app = try String(contentsOf: sources.appendingPathComponent("CopyNestApp/AppDelegate.swift"), encoding: .utf8)
+        XCTAssertTrue(app.contains("""
+                let requiresKey = try HistoryOpening.requiresExistingKey(at: dbURL)
+                let keyStore = MasterKeyStoreFactory.make(requiresExistingKey: requiresKey)
+        """))
     }
 
     // MARK: - 2. keyID/AAD continuity across the wrap boundary
@@ -55,7 +73,8 @@ final class MasterKeyStoreFactoryTests: XCTestCase {
             wrap: wrap,
             wrappedService: wrappedService,
             account: account,
-            legacy: KeychainMasterKeyStore(service: rawService, account: account)
+            legacy: KeychainMasterKeyStore(service: rawService, account: account, requiresExistingKey: false),
+            requiresExistingKey: false
         )
 
         // Mint + wrap + store the master key.
@@ -71,7 +90,8 @@ final class MasterKeyStoreFactoryTests: XCTestCase {
             wrap: wrap,
             wrappedService: wrappedService,
             account: account,
-            legacy: KeychainMasterKeyStore(service: rawService, account: account)
+            legacy: KeychainMasterKeyStore(service: rawService, account: account, requiresExistingKey: false),
+            requiresExistingKey: false
         )
         let (unwrappedKey, unwrappedID) = try reopened.loadOrCreate()
         XCTAssertEqual(unwrappedID, keyID)

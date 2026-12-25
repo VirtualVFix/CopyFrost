@@ -20,7 +20,7 @@ struct LockView: View {
     }
 
     var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 11) {
             Spacer()
             Image(systemName: "lock")
                 .font(.system(size: 25))
@@ -36,10 +36,9 @@ struct LockView: View {
                 .accessibilityIdentifier("history.lock.status")
             Button { viewModel.requestUnlock() } label: {
                 Label("Unlock…", systemImage: "touchid")
-                    .font(.system(size: 12, weight: .medium)).padding(.horizontal, 5)
+                    .font(.system(size: 12, weight: .medium))
             }
                 .buttonStyle(ReviewButtonStyle(primary: true))
-                .padding(.top, 6)
                 .accessibilityIdentifier("history.unlock")
                 .keyboardShortcut(.defaultAction)
             Spacer()

@@ -35,6 +35,10 @@ python3 -B scripts/review_native_ui.py --render "$review_dir/review.json" --outp
 
 The board embeds each pair locally at its logical dimensions. It displays the recorded result. It never grants an automatic visual pass. Review alignment, typography, wrapping, materials, icon state, accessibility text, contrast, keyboard focus, scroll boundaries and resulting behavior. Use multiple phases for motion, including rest and Reduce Motion. Identify design omissions separately from implementation differences. Treat changed digests as new evidence.
 
+Measure, do not judge by eye. For every screen list the window size, the gaps between blocks, row heights, insets, control sizes, text size, weight, color and alignment, icon and icon color, wording, and controls that exist on one side only. Read design values from the studio DOM and app values from the picture at its scale. A difference above 1 pt, another weight or color, another word, or a missing or extra control is a `difference`. An older layout that holds the same information is a `difference` too. Accept a deviation only with an owner decision or a macOS limit, and name it.
+
+A pair without a native picture, with a picture of the test host itself, or with a dialog open on one side only is `blocked`, never `match`. When the design is the side at fault, correct the design as `AGENTS.md` says.
+
 Record `pending`, `match`, `difference` or `blocked` per case. Provide observations for completed cases and reasons for differences or blockers. A blocked case can omit images. Re-render to a new filename to retain the original. Report omissions, matched counts, failed checks, uncertainty and applicable hardware or localization gaps. Never commit the private packet or board.
 
 Run `python3 -B scripts/test_review_tools.py` to exercise the packet checks and board with synthetic swatches. This does not launch a guest or establish product parity.

@@ -40,22 +40,29 @@ function skipSetup(){""")
     edit("alertBox('History is locked','Capture is paused.'", "alertBox('History is locked','Nothing is saved while locked.'")
     edit("file export are unavailable. Capture is paused.", "file export are unavailable. Nothing is saved while locked.")
 
+    # A pause lasts until Resume, so the menu says why new copies are missing.
+    edit("function restoredMenu(){", """function pauseAlert(){
+ return S.paused&&!S.locked&&!S.menuRestricted?alertBox('Capture paused','New copies aren’t saved.',btn('Resume','pause-capture','','btn small'),'pause','pause-alert caution'):''
+}
+function restoredMenu(){""")
+    edit("${reminder(true)}${cleanupAlert(true)}${S.detected?recordingBanner():''}", "${reminder(true)}${cleanupAlert(true)}${S.detected?recordingBanner():''}${pauseAlert()}")
+
     # People name their own rules, so a name can carry private text.
     edit("const fName=(id,config=prefs())=>id==='all'?'All':id==='audio'&&config.filterId!=='basic'?'Audio':item('filters',id)?.name||'Filter';", """const namesHidden=()=>S.hideNames||S.masked||S.detected;
 const hiddenName=(type,it)=>it?.custom&&namesHidden()?(type==='filters'?'Custom filter':'Custom transform'):'';
 const setupHiddenName=(type,id)=>S.page==='setup'?hiddenName(type,item(type,id)):'';
-const fName=(id,config=prefs())=>setupHiddenName('filters',id)||(id==='all'?'All':id==='audio'&&config.filterId!=='basic'?'Audio':item('filters',id)?.name||'Filter');""")
+const fName=(id,config=prefs())=>setupHiddenName('filters',id)||(id==='all'?'All':item('filters',id)?.name||'Filter');""")
     # Sample previews run unmasked, so they carry the decision of the page around them.
     edit("S={...prior,rows,", "S={...prior,hideNames:namesHidden(),rows,")
     edit("S={...prior,example:true,", "S={...prior,hideNames:namesHidden(),example:true,")
     edit("const tName=id=>", "const tName=id=>setupHiddenName('transforms',id)||")
     edit("command(t.symbol,t.name,'apply-transform'", "command(t.symbol,tName(t.id),'apply-transform'")
     edit("const shortcutName=(type,it)=>type==='filters'&&it.id==='audio'?'Audio / Music':it.name;",
-         "const shortcutName=(type,it)=>hiddenName(type,it)||(type==='filters'&&it.id==='audio'?'Audio / Music':it.name);")
+         "const shortcutName=(type,it)=>hiddenName(type,it)||it.name;")
     edit(" if(it.custom)return it.description;", " if(it.custom)return namesHidden()?'':it.description;")
     edit("&&[t.name,t.description,t.group,describe(t),", "&&[...(mode==='draft'&&hiddenName(type,t)?[]:[t.name,t.description,t.group]),describe(t),")
     edit("name=type==='filters'&&it.id==='audio'?'Audio / Music':it.name;\n  const permitted",
-         "name=mode==='draft'?shortcutName(type,it):type==='filters'&&it.id==='audio'?'Audio / Music':it.name;\n  const permitted")
+         "name=mode==='draft'?shortcutName(type,it):it.name;\n  const permitted")
     edit("everything(id).some(it=>lower(it.name).includes(q))", "everything(id).some(it=>!hiddenName(id,it)&&lower(it.name).includes(q))")
 
     # Paste on click names a row or card click. Delivery to another app has its own name.

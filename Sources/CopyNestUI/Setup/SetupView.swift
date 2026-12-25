@@ -70,6 +70,9 @@ enum SetupStepMark: Equatable {
         }
         return action + step.longTitle
     }
+
+    /// The green check is a picture, so VoiceOver gets the same news as a value.
+    var value: String { self == .done ? "Finished" : "" }
 }
 
 @MainActor
@@ -201,6 +204,7 @@ public struct SetupView: View {
     @State private var afterLock = false
     @State private var recording = true
     @State private var reviewScene = SetupScene.history
+    @State private var reviewFocus = SettingsPartFocus()
     @FocusState private var focus: SetupStep?
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
@@ -257,7 +261,8 @@ public struct SetupView: View {
         let current = snapshot()
         let draft = resume?.resumed(over: current) ??
             SetupDraft(snapshot: current, catalog: catalog, firstRun: firstRun)
-        let window = SetupWindow(contentRect: NSRect(origin: .zero, size: guideSize),
+        let size = GuideWindow.fitted(GuideWindow.setup)
+        let window = SetupWindow(contentRect: NSRect(origin: .zero, size: size),
                                  styleMask: [.titled, .closable], backing: .buffered, defer: false)
         window.title = "Set Up CopyFrost"
         window.titlebarAppearsTransparent = true
@@ -280,54 +285,45 @@ public struct SetupView: View {
         let host = NSHostingView(rootView: view)
         host.sizingOptions = []
         window.contentView = host
-        window.setContentSize(guideSize)
+        window.setContentSize(size)
         CopyFrostAppearance.prepare(window)
-        window.center()
+        WindowPlacement.center(window)
         return window
     }
 
-    static var guideSize: NSSize {
-        let screen = NSScreen.main?.visibleFrame.size ?? NSSize(width: 1280, height: 740)
-        return NSSize(width: min(990, screen.width - 40), height: min(650, screen.height - 65))
-    }
-
-    /// These steps only fit the default window with less room around the heading.
-    private var dense: Bool { [.layout, .capture, .privacy, .review].contains(draft.step) }
-
     public var body: some View {
         VStack(spacing: 0) {
-            progress.padding(.horizontal, 22).padding(.top, 13)
-            VStack(alignment: .leading, spacing: dense ? 12 : 17) {
-                heading
+            progress.padding(.horizontal, 16).padding(.top, 13)
+            VStack(alignment: .leading, spacing: 13) {
+                heading.frame(minHeight: 77)
                 SetupColumns {
                     Group {
                         // The shortcut list scrolls by itself.
                         if draft.step.library != nil {
-                            options.padding(4).accessibilityElement(children: .contain)
+                            options.accessibilityElement(children: .contain)
                         } else {
+                            // The room around the choices keeps shadows and focus rings whole.
                             ScrollView {
                                 options.padding(4).frame(maxWidth: .infinity, alignment: .leading)
-                            }
+                            }.padding(-4)
                         }
                     }
                     .accessibilityIdentifier("setup.options")
                     .id(draft.step)
                 } preview: {
-                    preview.padding(.top, 4).id(draft.step)
+                    preview.id(draft.step)
                 }
-            }.padding(.horizontal, 26).padding(.top, dense ? 14 : 21).padding(.bottom, dense ? 14 : 20)
-            footer.guideFooter()
+            }.padding(.horizontal, GuideWindow.inset).padding(.vertical, draft.step == .layout ? 14 : 13)
+            footer.guideFooter(inset: GuideWindow.inset)
         }
         .disabled(session.commit.pending)
         .background { WindowPlate() }
         .background(WindowChrome(stepCount: "Step \(draft.step.rawValue + 1) of \(SetupStep.allCases.count)"))
         .background(ProtectedWindowAttachment())
-        .alert("Confirm privacy changes", isPresented: $session.needsConfirmation) {
-            Button("Cancel", role: .cancel) {}
-            Button("Verify and apply") { session.submit(confirmed: true) }
-        } message: {
-            Text(session.privacyEffects.joined(separator: " "))
-        }
+        .question(isPresented: $session.needsConfirmation, ask: {
+            .question("Confirm privacy changes", session.privacyEffects.joined(separator: " "),
+                      choices: ["Verify and apply"])
+        }, onConfirm: { session.submit(confirmed: true) })
         .sheet(isPresented: $help) {
             SetupHelpSheet(help: SetupHelp(draft.step, draft: draft, catalog: catalog, status: session.status)) {
                 help = false
@@ -370,15 +366,19 @@ public struct SetupView: View {
                             }
                             .font(.system(size: 11.5, weight: .semibold)).monospacedDigit()
                             .frame(width: 22, height: 22)
+                            // The check mark symbol would mark the whole button as selected.
+                            .accessibilityHidden(true)
                             track(hidden: step == .review, complete: mark == .done)
                         }
                         Text(step.title).font(.system(size: 11.5, weight: mark == .current ? .semibold : .medium))
                             .foregroundStyle(mark == .next ? palette.dim : palette.link)
-                    }.frame(maxWidth: .infinity).contentShape(Rectangle())
+                    }.padding(.bottom, 6).frame(maxWidth: .infinity).contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
                 .focused($focus, equals: step)
                 .accessibilityLabel(mark.label(for: step))
+                .accessibilityValue(mark.value)
+                .accessibilityAddTraits(mark == .current ? .isSelected : [])
                 .accessibilityIdentifier("setup.step.\(step.rawValue + 1)")
                 .onKeyPress(keys: [.leftArrow, .rightArrow, .home, .end]) { key in
                     switch key.key {
@@ -412,11 +412,11 @@ public struct SetupView: View {
                      detail: draft.step.detail(firstRun: draft.firstRun, status: session.status)) {
             CopyFrostMark(appearance: draft.value.settings.iconAppearance == .system
                           ? draft.value.settings.appAppearance : draft.value.settings.iconAppearance)
-                .frame(width: 59, height: 59).accessibilityHidden(true)
+                .frame(width: 56, height: 56).accessibilityHidden(true)
         } accessory: {
             Button { help.toggle() } label: {
                 HStack(spacing: 4) {
-                    Image(systemName: "info.circle").font(.system(size: 13))
+                    GuideGlyph("info.circle")
                     Text("How it works").font(.system(size: 12, weight: .medium))
                 }
             }
@@ -432,7 +432,7 @@ public struct SetupView: View {
                         .accessibilityIdentifier("setup.context")
                     Button("Change activities") { visit(.activities) }.buttonStyle(.link)
                         .accessibilityIdentifier("setup.changeActivities")
-                }.font(.system(size: 12))
+                }.font(.system(size: 12)).lineLimit(1)
             }
         }
     }
@@ -440,13 +440,14 @@ public struct SetupView: View {
     @ViewBuilder private var options: some View {
         switch draft.step {
         case .activities:
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 15) {
                 SetupActivityTiles(choices: catalog.activities.map(\.choice), selected: draft.value.activities) { id in
                     draft.toggleActivity(id, catalog: catalog)
                     example = nil
                 }
                 activitySummary
             }
+            .padding(.top, 1)
         case .filters, .transforms:
             SetupPinEditor(draft: $session.draft, example: $example, catalog: catalog,
                            library: draft.step == .filters ? .filters : .transforms)
@@ -459,7 +460,7 @@ public struct SetupView: View {
     private var activitySummary: some View {
         let ids = draft.value.activities
         let basic = draft.startsFromBasic
-        return VStack(alignment: .leading, spacing: 4) {
+        return VStack(alignment: .leading, spacing: 5) {
             HStack(spacing: 7) {
                 Text(!ids.isEmpty ? activity.name : basic ? catalog.basic.choice.name : "Current setup").font(.system(size: 13, weight: .semibold))
                 if ids.count > 1 { SettingsBadge(text: "\(ids.count) selected", color: .accentColor) }
@@ -477,7 +478,7 @@ public struct SetupView: View {
             }.frame(minHeight: 22)
             Text(!ids.isEmpty ? activity.description : basic ? Self.basicNote :
                  "Keep your current filter and transform lists or select an activity.")
-                .font(.system(size: 12)).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                .font(.system(size: 12)).lineSpacing(2).foregroundStyle(palette.dim).fixedSize(horizontal: false, vertical: true)
         }.padding(.horizontal, 2)
     }
 
@@ -536,19 +537,45 @@ public struct SetupView: View {
     }
 
     private var preview: some View {
-        VStack(spacing: 8) {
-            SetupPreviewFrame(title: previewTitle, enlarge: { enlarged = true }) { sample }
-            caption
+        VStack(spacing: 0) {
+            SetupPreviewFrame(title: previewTitle, inset: previewInset, enlarge: { enlarged = true }) { sample }
+            caption.padding(.top, 7)
             if draft.step == .review {
-                Picker("Review example", selection: $reviewScene) {
-                    Text("History").tag(SetupScene.history)
-                    Text("Transforms").tag(SetupScene.transforms)
-                    Text("Capture").tag(SetupScene.capture)
-                    Text("Privacy").tag(SetupScene.privacy)
-                }.labelsHidden().pickerStyle(.segmented).fixedSize()
+                SettingsSegments(values: [SetupScene.history, .transforms, .capture, .privacy], selection: reviewScene,
+                                 label: Text("Review example"), focus: reviewFocus, compact: true, inset: 9,
+                                 identifier: { "setup.review.scene.\($0)" },
+                                 choose: { reviewScene = $0 }) { scene in
+                    Text(Self.reviewName(scene))
+                }
+                .fixedSize().padding(.top, 8)
             }
-            previewNote
+            previewNote.padding(.horizontal, 1).padding(.top, noteGap)
         }.frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    /// Quick strip is wide and low, so it gets the full width of the ground.
+    private var previewInset: CGFloat {
+        switch scene {
+        case .capture, .privacy: 18
+        default: history.layout == .strip ? 15 : 18
+        }
+    }
+
+    private var noteGap: CGFloat {
+        switch draft.step {
+        case .activities: 6
+        case .review: 7
+        default: 9
+        }
+    }
+
+    private static func reviewName(_ scene: SetupScene) -> String {
+        switch scene {
+        case .transforms: "Transforms"
+        case .capture: "Capture"
+        case .privacy: "Privacy"
+        default: "History"
+        }
     }
 
     private var caption: some View {
@@ -556,24 +583,26 @@ public struct SetupView: View {
             Text(previewTitle).lineLimit(1).accessibilityIdentifier("setup.preview.caption")
             if draft.step == .activities && draft.value.activities.count > 1 {
                 Spacer(minLength: 0)
-                Picker("Preview activity", selection: Binding(get: { activity.id }, set: { example = $0 })) {
-                    ForEach(draft.value.activities, id: \.self) { id in
-                        if let choice = catalog.activity(id)?.choice { Text(choice.name).tag(id) }
-                    }
-                }.labelsHidden().fixedSize().frame(height: 24)
+                MenuField("Preview activity", selection: Binding(get: { activity.id }, set: { example = $0 }),
+                          choices: draft.value.activities.compactMap { id in
+                              catalog.activity(id).map { (id, $0.choice.name) }
+                          }, height: 24)
+                    .fixedSize()
                     .accessibilityIdentifier("setup.preview.activity")
             } else if scene == .capture {
                 Spacer(minLength: 0)
                 Text("Example only")
             } else if scene == .privacy {
                 Spacer(minLength: 0)
-                Button(afterLock ? "Back to preview" : "Test Mac lock") { afterLock.toggle() }
-                    .buttonStyle(ReviewButtonStyle(compact: true))
+                Button { afterLock.toggle() } label: {
+                    Text(afterLock ? "Back to preview" : "Test Mac lock").foregroundStyle(palette.dim)
+                }
+                    .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 25, minWidth: 96))
                     .accessibilityIdentifier(afterLock ? "setup.privacy.endTest" : "setup.privacy.testLock")
                 if !afterLock {
                     Text("Recording").accessibilityHidden(true)
                     Toggle("Simulate recording detection", isOn: $recording)
-                        .labelsHidden().toggleStyle(.switch).controlSize(.small)
+                        .labelsHidden().toggleStyle(.switch).controlSize(.large)
                         .tint(SettingsSwitch.tint(scheme, contrast))
                         .accessibilityIdentifier("setup.privacy.recordingExample")
                 }
@@ -586,7 +615,7 @@ public struct SetupView: View {
     @ViewBuilder private var previewNote: some View {
         switch draft.step {
         case .activities:
-            VStack(spacing: 3) {
+            VStack(spacing: 5) {
                 Text("\(draft.value.filters.ids.count) filters").fontWeight(.semibold)
                     + Text(" · ").foregroundStyle(palette.dim)
                     + Text("\(draft.value.transforms.ids.count) transforms").fontWeight(.semibold)
@@ -612,7 +641,7 @@ public struct SetupView: View {
     private func leading(_ text: String) -> some View { note(text).frame(maxWidth: .infinity, alignment: .leading) }
 
     private func note(_ text: String) -> some View {
-        Text(text).font(.system(size: 12)).foregroundStyle(palette.dim).fixedSize(horizontal: false, vertical: true)
+        Text(text).font(.system(size: 12)).lineSpacing(1.5).foregroundStyle(palette.dim).fixedSize(horizontal: false, vertical: true)
     }
 
     private var privacyWarning: String {
@@ -632,8 +661,8 @@ public struct SetupView: View {
     }
 
     private var footer: some View {
-        HStack(spacing: 10) {
-            Button("Skip setup", action: skip)
+        HStack(spacing: 8) {
+            Button("Skip setup", action: skip).buttonStyle(ReviewButtonStyle(minWidth: 100))
                 // On a first run Skip starts saving, so a stray Escape must not press it.
                 .keyboardShortcut(draft.firstRun ? nil : .cancelAction)
                 .accessibilityHint(!draft.firstRun ? "Close without changing settings." : session.status.startsSaving ?
@@ -648,6 +677,7 @@ public struct SetupView: View {
             }
             if draft.step != .activities {
                 Button("Back") { visit(draft.step.offset(-1)) }.accessibilityIdentifier("setup.back")
+                    .buttonStyle(ReviewButtonStyle(minWidth: 82))
             }
             Button(session.commit.pending ? "Applying…" :
                     draft.step != .review ? "Continue" : draft.firstRun ? "Finish setup" : "Apply changes") {

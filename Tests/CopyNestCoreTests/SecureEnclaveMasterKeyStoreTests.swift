@@ -39,7 +39,7 @@ final class SecureEnclaveMasterKeyStoreTests: XCTestCase {
     // MARK: - builders
 
     private func makeLegacy() -> KeychainMasterKeyStore {
-        KeychainMasterKeyStore(service: legacyService, account: account)
+        KeychainMasterKeyStore(service: legacyService, account: account, requiresExistingKey: false)
     }
 
     private func makeStore(wrap: KeyWrapping = FakeKeyWrap()) -> SecureEnclaveMasterKeyStore {
@@ -47,7 +47,8 @@ final class SecureEnclaveMasterKeyStoreTests: XCTestCase {
             wrap: wrap,
             wrappedService: wrappedService,
             account: account,
-            legacy: makeLegacy()
+            legacy: makeLegacy(),
+            requiresExistingKey: false
         )
     }
 

@@ -151,7 +151,8 @@ def check_product(root, configuration):
                      if any(token in path.name.lower() for token in ("telemetry", "debugusage", "usagereport"))],
                 "Debug usage resource found in Release.")
         for marker in (b"CopyNestDebugAllowScreenCapture", b"COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE",
-                       b"--debug-allow-screen-capture", b"COPYNEST_UI_GUEST", b"COPYNEST_UI_SCENE"):
+                       b"--debug-allow-screen-capture", b"COPYNEST_UI_GUEST", b"COPYNEST_UI_SCENE",
+                       b"transformAnswer"):
             require(marker not in data, "Debug activation flag found in Release.")
     print(configuration, "verified", output("lipo", "-archs", str(executable)),
           hashlib.sha256(executable.read_bytes()).hexdigest(), flush=True)
@@ -160,7 +161,9 @@ def check_product(root, configuration):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("job", type=Path)
-    parser.add_argument("--full", action="store_true", help="Include Release, Xcode builds and the native test.")
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument("--full", action="store_true", help="Include Release, Xcode builds and the native test.")
+    mode.add_argument("--products", action="store_true", help="Only build and check the Debug and Release apps.")
     args = parser.parse_args()
     root = args.job
     require_guest(root)
@@ -182,12 +185,14 @@ def main():
     run("resolve", "swift", "package", "resolve", "--force-resolved-versions")
     check_pins(Path(".build/checkouts"))
     opts = ("--disable-automatic-resolution", "--jobs", "2")
-    run("build", "swift", "build", *opts)
-    check_tests(run("debug-tests", "swift", "test", *opts))
+    if not args.products:
+        run("build", "swift", "build", *opts)
+        check_tests(run("debug-tests", "swift", "test", *opts))
     if args.full:
         check_tests(run("release-tests", "swift", "test", "-c", "release", *opts))
         run("result-checker", "/usr/bin/python3", "-B", "scripts/test_native_ui_result.py")
         run("transform-app-checker", "/usr/bin/python3", "-I", "-B", "scripts/test_transform_app.py")
+    if args.full or args.products:
         run("generate", "xcodegen", "generate")
         project = Path("CopyNest.xcodeproj")
         pins = project / "project.xcworkspace/xcshareddata/swiftpm"
@@ -203,6 +208,7 @@ def main():
             run("flags-" + configuration, "/usr/bin/python3", "-I", "-B", "scripts/check-build-flags.py", "product",
                 root / "dd/Build/Products" / configuration / "CopyFrost.app", "--configuration", configuration.lower())
         check_pins(root / "dd/SourcePackages/checkouts")
+    if args.full:
         run("native", "./scripts/test-native-ui.sh", root)
         print("Verified the named XCUITest passed once with no skips", flush=True)
     require(manifest == Path("inputs.sha256").read_bytes(), "The input manifest changed.")

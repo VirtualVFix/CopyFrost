@@ -15,6 +15,9 @@ final class MediaPreviewModel: ObservableObject {
     @Published private(set) var playing = false
     @Published private(set) var muted = false
     @Published private(set) var position = 0.0
+    private var scrubbing = false
+    /// Where a seek is going. The player reports the old time until it gets there.
+    private var target: Double?
     @Published private(set) var page = 1
     @Published private(set) var pageImage: CGImage?
     private(set) var posterTask: Task<Void, Never>?
@@ -56,7 +59,8 @@ final class MediaPreviewModel: ObservableObject {
                     if let player {
                         guard player.currentItem?.status != .failed else { throw MediaPreviewError.unavailable }
                         let seconds = player.currentTime().seconds
-                        if seconds.isFinite { position = max(0, seconds) }
+                        if let target, !scrubbing, abs(seconds - target) < (playing ? 1 : 0.1) { self.target = nil }
+                        if seconds.isFinite, target == nil { position = max(0, seconds) }
                         playing = player.timeControlStatus != .paused
                     }
                 }
@@ -131,13 +135,15 @@ final class MediaPreviewModel: ObservableObject {
         error = nil
         playing = false
         muted = false
+        scrubbing = false
+        target = nil
         position = 0
         page = 1
         pageImage = nil
     }
 
     func togglePlayback() {
-        guard let preview, let reader = preview.asset else { return }
+        guard let preview, preview.asset != nil else { return }
         if playing {
             #if DEBUG && COPYFROST_TELEMETRY
             playbackCounter?.cancel()
@@ -146,28 +152,34 @@ final class MediaPreviewModel: ObservableObject {
             playing = false
             return
         }
+        guard let player = openPlayer() else { return }
+        if let duration = preview.metadata.duration, position >= duration - 0.05 { seek(0) }
+        #if DEBUG && COPYFROST_TELEMETRY
+        playbackCounter?.begin(.shared, player: player)
+        #endif
+        player.play()
+        playing = true
+    }
+
+    private func openPlayer() -> AVPlayer? {
+        guard let reader = preview?.asset else { return nil }
+        cancelPoster()
         do {
-            cancelPoster()
             try reader.permitPlayback()
-            if preview.image != nil { self.preview?.image = nil }
-            if player == nil {
-                let item = AVPlayerItem(asset: reader.asset)
-                item.preferredForwardBufferDuration = 2
-                let newPlayer = AVPlayer(playerItem: item)
-                newPlayer.allowsExternalPlayback = false
-                newPlayer.isMuted = muted
-                player = newPlayer
-            }
-            if let duration = preview.metadata.duration, position >= duration - 0.05 { seek(0) }
-            #if DEBUG && COPYFROST_TELEMETRY
-            playbackCounter?.begin(.shared, player: player)
-            #endif
-            player?.play()
-            playing = true
         } catch {
             reset()
             self.error = .unavailable
+            return nil
         }
+        if preview?.image != nil { preview?.image = nil }
+        if let player { return player }
+        let item = AVPlayerItem(asset: reader.asset)
+        item.preferredForwardBufferDuration = 2
+        let newPlayer = AVPlayer(playerItem: item)
+        newPlayer.allowsExternalPlayback = false
+        newPlayer.isMuted = muted
+        player = newPlayer
+        return newPlayer
     }
 
     func toggleMute() {
@@ -176,9 +188,22 @@ final class MediaPreviewModel: ObservableObject {
     }
 
     func seek(_ value: Double) {
-        guard value.isFinite, let duration = preview?.metadata.duration, let player else { return }
+        // The slider works before the first Play. It opens the file and stays paused.
+        guard value.isFinite, let duration = preview?.metadata.duration,
+              let player = player ?? openPlayer() else { return }
         position = min(max(0, value), duration)
-        player.seek(to: CMTime(seconds: position, preferredTimescale: 600))
+        target = position
+        // A loose seek is quick but lands on the nearest full frame, and a short video may have only the first.
+        let tolerance: CMTime = scrubbing ? .positiveInfinity : .zero
+        player.seek(to: CMTime(seconds: position, preferredTimescale: 600),
+                    toleranceBefore: tolerance, toleranceAfter: tolerance)
+    }
+
+    /// The picture follows a held slider loosely and lands on the exact time when it's let go.
+    func scrub(_ held: Bool) {
+        guard scrubbing != held else { return }
+        scrubbing = held
+        if !held, target != nil { seek(position) }
     }
 
     func showPage(_ index: Int) {
@@ -211,8 +236,10 @@ public struct MediaPreview: View {
     private var inWorkspace = false
     /// The Quick strip Peek makes room for the whole audio player before it scrolls.
     private var growing = false
+    private var peek = false
     private var displayName: String?
     private var metadataLine: ((MediaMetadata?) -> PreviewMetadata)?
+    private var caption: PictureCaption?
     #if DEBUG && COPYFROST_TELEMETRY
     private var playbackCounter: DebugPlaybackCounter?
     #endif
@@ -235,21 +262,26 @@ public struct MediaPreview: View {
     }
 
     init(media: HistoryMedia, row: HistoryRow, model: MediaPreviewModel, growing: Bool = false,
+         peek: Bool = false, caption: PictureCaption? = nil,
          metadataLine: @escaping (MediaMetadata?) -> PreviewMetadata) {
         self.init(media: media, row: row)
         _model = StateObject(wrappedValue: model)
         self.growing = growing
+        self.peek = peek
+        self.caption = caption
         self.metadataLine = metadataLine
     }
 
     public var body: some View {
         Group {
             if let preview = model.preview {
-                VStack(alignment: .leading, spacing: preview.metadata.pageCount == nil ? 12 : 8) {
+                VStack(alignment: .leading, spacing: preview.metadata.pageCount == nil ? 12 : 15) {
                     if !inWorkspace, let name = preview.metadata.fileName {
                         Text(verbatim: name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                     }
                     content(preview)
+                    // A picture starts under the header, and its format line stays at the bottom as for text.
+                    if showsPicture { Spacer(minLength: 0) } else { caption }
                     if let metadataLine {
                         metadataLine(preview.metadata)
                     } else if inWorkspace {
@@ -269,13 +301,15 @@ public struct MediaPreview: View {
             } else if let error = model.error {
                 VStack {
                     Text(error == .tooLarge ? "Too large to preview" : "Preview unavailable")
-                        .foregroundStyle(.secondary).frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .foregroundStyle(DimInk()).frame(maxWidth: .infinity, maxHeight: .infinity)
+                    caption
                     if let metadataLine { metadataLine(nil) }
                 }
             } else {
                 VStack {
                     ProgressView().controlSize(.small).accessibilityLabel("Loading preview")
                         .frame(maxWidth: .infinity, maxHeight: .infinity)
+                    caption
                     if let metadataLine { metadataLine(nil) }
                 }
             }
@@ -303,7 +337,7 @@ public struct MediaPreview: View {
             PreviewTextView(source: text, syntax: nil, markdown: preview.markdown && renderMarkdown,
                             block: true, selectable: false)
             if preview.truncated {
-                Text("Showing the first 65,536 characters").font(.caption).foregroundStyle(.secondary)
+                Text("Showing the first 65,536 characters").font(.caption).foregroundStyle(DimInk())
             }
         } else if type == .video, let duration = preview.metadata.duration {
             video(preview, duration: duration)
@@ -316,6 +350,7 @@ public struct MediaPreview: View {
                     .clipShape(RoundedRectangle(cornerRadius: 8))
                     .frame(maxWidth: .infinity)
                     .accessibilityLabel("Media preview")
+                caption
                 if let width = preview.metadata.width, let height = preview.metadata.height {
                     Text(verbatim: "\(width) × \(height) px")
                         .font(.system(size: 11.5)).foregroundStyle(palette.dim)
@@ -326,11 +361,12 @@ public struct MediaPreview: View {
             if let pages = preview.metadata.pageCount {
                 VStack(spacing: 0) {
                     pdfPage(image)
-                    Divider()
+                    HistoryRule()
                     pagination(pages)
                 }
+                .background(palette.subtle)
                 .clipShape(RoundedRectangle(cornerRadius: 8))
-                .previewField()
+                .overlay { RoundedRectangle(cornerRadius: 8).strokeBorder(palette.edge).allowsHitTesting(false) }
             } else {
                 Image(decorative: image, scale: 1)
                     .resizable().scaledToFit()
@@ -344,7 +380,7 @@ public struct MediaPreview: View {
                 ClipCategoryChip(type: type, size: 54)
                 if let name = preview.metadata.fileName {
                     Text(verbatim: name).font(.headline).lineLimit(2).truncationMode(.middle)
-                    Text("File reference").foregroundStyle(.secondary)
+                    Text("File reference").foregroundStyle(DimInk())
                 }
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -365,7 +401,7 @@ public struct MediaPreview: View {
             }
             .id(model.page)
         }
-        .padding(10)
+        .padding(12)
     }
 
     private func pagination(_ pages: Int) -> some View {
@@ -374,7 +410,7 @@ public struct MediaPreview: View {
                 .disabled(model.page <= 1).accessibilityLabel("Previous page")
                 .help("Previous page").accessibilityIdentifier("preview.pdf.previous")
             Text("\(model.page) of \(pages)").monospacedDigit()
-                .font(.system(size: 11.5, weight: .medium)).foregroundStyle(.secondary)
+                .font(.system(size: 11.5, weight: .medium)).foregroundStyle(DimInk())
                 .lineLimit(1).fixedSize()
                 .accessibilityIdentifier("preview.pdf.position")
             previewButton { model.showPage(model.page + 1) } label: { Image(systemName: "chevron.right") }
@@ -433,7 +469,8 @@ public struct MediaPreview: View {
         }
         .background(Color(red: 0.1, green: 0.1, blue: 0.13))
         .clipShape(RoundedRectangle(cornerRadius: 9))
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .bottom)
+        // The History preview starts it under the header. A Peek keeps it at the foot.
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: metadataLine != nil && !peek ? .top : .bottom)
     }
 
     private func audio(_ metadata: MediaMetadata, duration: Double, peaks: [Float]?) -> some View {
@@ -451,12 +488,12 @@ public struct MediaPreview: View {
         let title = metadata.fileName ?? displayName ?? metadata.format
         return VStack(spacing: 12) {
             HStack(spacing: 15) {
-                ClipCategoryChip(type: .music, size: 88)
+                ClipCategoryChip(type: .music, size: growing || peek ? 88 : 105)
                 VStack(alignment: .leading, spacing: 5) {
                     Text(verbatim: title).font(.system(size: 17, weight: .semibold))
                         .lineLimit(2).truncationMode(.middle)
                     Text(verbatim: metadata.audioSummary)
-                        .font(.system(size: 11.5)).foregroundStyle(.secondary)
+                        .font(.system(size: 11.5)).foregroundStyle(DimInk())
                 }
                 Spacer(minLength: 0)
             }
@@ -516,18 +553,20 @@ public struct MediaPreview: View {
 
     private var playButton: some View {
         previewButton(action: model.togglePlayback) {
-            Image(systemName: model.playing ? "pause.fill" : "play.fill")
+            // White on the player's own dark bar in both themes. The style's gray is made for the panel.
+            Image(systemName: model.playing ? "pause.fill" : "play.fill").foregroundStyle(.white)
         }
         .accessibilityLabel(model.playing ? "Pause" : "Play")
         .accessibilityIdentifier("preview.playback")
     }
 
     private func scrubber(_ duration: Double) -> some View {
-        Slider(value: Binding(get: { min(model.position, duration) }, set: { model.seek($0) }), in: 0...duration)
+        Slider(value: Binding(get: { min(model.position, duration) }, set: { if $0 != model.position { model.seek($0) } }),
+               in: 0...duration, onEditingChanged: model.scrub)
             // A slider has no press action. Reserve activation without seeking or starting playback.
             .modifier(PreviewControlFocus(activate: {}, usesNativeFocus: true))
             .controlSize(.small)
-            .disabled(model.player == nil).accessibilityLabel("Playback position")
+            .accessibilityLabel("Playback position")
             .accessibilityIdentifier("preview.scrubber")
     }
 }
@@ -569,8 +608,8 @@ extension MediaMetadata {
     var summary: String { line(dimensions: true) }
 
     /// The preview's bottom line. A picture already shows its pixel size above it.
-    func line(dimensions: Bool) -> String {
-        var parts = [format, PreviewMetadata.size(byteCount)]
+    func line(dimensions: Bool, also formats: [String] = []) -> String {
+        var parts = [([format] + formats).joined(separator: ", "), PreviewMetadata.size(byteCount)]
         if let duration, duration.isFinite, duration > 0 { parts.append(mediaClock(duration)) }
         if dimensions, let width, let height { parts.append("\(width) × \(height) px") }
         if let pageCount { parts.append(pageCount == 1 ? "1 page" : "\(pageCount) pages") }

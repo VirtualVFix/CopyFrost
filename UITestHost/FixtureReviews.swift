@@ -65,17 +65,13 @@ enum FixtureReviews {
               let row = model.rows.first(where: { $0.id == model.selectedID }), !row.isProtected,
               let revision = row.revision, selected(row.id, revision: revision, in: model),
               history.ids.contains(row.id) else { return }
-        let alert = NSAlert()
-        alert.messageText = "Open link?"
+        let alert = NSAlert.question("Open link?", "", choices: ["Open link"])
         let destination = NSTextField(labelWithString: url.absoluteString)
         destination.setAccessibilityIdentifier("preview.link.destination")
         destination.sizeToFit()
         alert.accessoryView = destination
-        let cancel = alert.addButton(withTitle: "Cancel")
-        let open = alert.addButton(withTitle: "Open link")
-        ScreenCaptureExclusion.apply(to: alert.window)
-        cancel.setAccessibilityIdentifier("fixture.link.cancel")
-        open.setAccessibilityIdentifier("fixture.link.open")
+        alert.buttons[0].setAccessibilityIdentifier("fixture.link.cancel")
+        alert.buttons[1].setAccessibilityIdentifier("fixture.link.open")
         alert.beginSheetModal(for: panel) { [weak panel] response in
             // Even a confirmed fixture link never leaves this process.
             if response == .alertSecondButtonReturn { panel?.setAccessibilityIdentifier("fixture.link.confirmed") }
@@ -91,9 +87,10 @@ enum FixtureReviews {
               ), plan.origin == .manual, plan.original == .text, !plan.destinations.isEmpty,
               selected(id, revision: revision, in: model), model.isRevealed(id), panel.attachedSheet == nil else { return }
 
-        let alert = NSAlert()
-        alert.messageText = "Move out of Secrets?"
-        alert.informativeText = "This item will be visible in previews and search. Pin and expiration are preserved."
+        let alert = NSAlert.question(
+            "Move out of Secrets?",
+            "Protected item\n\nThis item will be visible in previews and search. Pin and expiration are preserved.",
+            choices: ["Move…"])
         let choices = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 250, height: 28))
         choices.setAccessibilityLabel("Move to category")
         for type in plan.destinations {
@@ -101,11 +98,8 @@ enum FixtureReviews {
             choices.addItem(withTitle: label + (plan.original == type ? " · Original" : ""))
         }
         alert.accessoryView = choices
-        let cancel = alert.addButton(withTitle: "Cancel")
-        let move = alert.addButton(withTitle: "Move…")
-        ScreenCaptureExclusion.apply(to: alert.window)
-        cancel.setAccessibilityIdentifier("fixture.correction.cancel")
-        move.setAccessibilityIdentifier("fixture.correction.move")
+        alert.buttons[0].setAccessibilityIdentifier("fixture.correction.cancel")
+        alert.buttons[1].setAccessibilityIdentifier("fixture.correction.move")
         guard await alert.beginSheetModal(for: panel) == .alertSecondButtonReturn,
               plan.destinations.indices.contains(choices.indexOfSelectedItem),
               selected(id, revision: revision, in: model), model.isRevealed(id) else { return }

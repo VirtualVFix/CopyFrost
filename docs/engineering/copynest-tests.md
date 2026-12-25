@@ -9,6 +9,8 @@ runs both suites and checks the built products.
 Normally run tests from the host with `scripts/guest_check.py unit`, `ui` or `full`, as listed in the
 [runbook](copynest-tart.md#normal-runs). The commands below run inside the guest.
 
+A `unit` run fails on a skipped package test that is not in `ALLOWED_SKIPS` of the script, also with `--filter`. The listed tests need Secure Enclave hardware or another running app.
+
 ## Run the native smoke test
 
 Use the isolated, offline `copynest-mac-test` guest with a logged-in
@@ -57,6 +59,16 @@ delivery. Escape hides the panel while the host stays alive. The fixture starts 
 poller, file watcher, Keychain store or delivery service. Test the shipping
 app's startup, hotkeys, capture and delivery separately in the guest.
 
+## Check the running app
+
+`UITests/RealAppTests.swift` launches the Debug `CopyFrost.app` that Xcode built next to the runner. It covers what the host cannot show: the menu bar, Lock behind a modal dialog, window placement, the History title bar, the Settings sidebar and the Setup steps for VoiceOver.
+
+```sh
+python3 scripts/guest_check.py ui --tree "$PWD" --only RealAppTests
+```
+
+The app has no option for another store, so these tests use its real profile. Before and after each test they erase the app's data folder, defaults, caches and Keychain items on the guest. They stop with an error outside the named Debug guest or while a CopyFrost is already running. Never run them on a Mac with a real history. All records are synthetic. The launch arguments are `--debug-allow-screen-capture` and the keyboard navigation mode, which is a system setting and differs between guests.
+
 ## Visual fixtures
 
 After running the native test in the guest, close the product and any earlier fixture.
@@ -79,6 +91,8 @@ real Finder selection, events and cleanup independently in a guest test director
 Add `--fixture-gallery` to match the sample set in the [separate comparison](../ui/compare.html). This includes a protected countdown collection, 15 recent records and longer Quick strip examples. The gallery applies an actual manual move to the synthetic Secret so its age and stored ten-minute cap remain consistent. Choose `--fixture-original inBin`, `--fixture-original deleted` or `--fixture-original unavailable` for `proxy-history` to change the second reference’s status in the private store. The files are never moved by these flags. Use `--fixture-state after` with `proxies` to see the three inactive middle rows.
 
 Use `--fixture-row-buttons` to hide Move to Secrets and Delete in History and Transform and Pin in the menu. Combine it with `--fixture-mask` for the masked menu. For the History hover check, combine `--fixture-mask` and `--fixture-mask-pair` to keep just Reveal and Paste. Use `--fixture-no-thumbnails` for the image and proxy menu controls. The gallery proxy menu creates a temporary folder of generated files and stores verified references. Check the same rows with thumbnails enabled and disabled.
+
+The screenshot script adds `--fixture-design`: the design's records and sizes, fresh-install mask style, its desktop color behind the glass, a parked pointer and no focus ring. UI tests don't pass it. A `do-*` variant in `scripts/guest/shots.sh` opens a state that needs a click or a key: `--fixture-steps` presses the host's own controls (`press:`, `toggle:`, `focus:`, `type:`, `key:`, `wait:`, `see:` and a last `menu:`, separated by `;`) and the picture is taken only after `CN_STEPS done`. A step that finds no control fails that scene at once and lists the controls it saw; the other scenes of the job still run. The screen region of the window is photographed, so a menu opened by `menu:` shows where it lies over that region.
 
 Only the test host accepts `--fixture-gallery --fixture-scroll N` on a Settings scene. The requested offset is in layout points. The emitted `CN_SCROLL` receipt contains the viewport x, y, width, height, document height, current offset and maximum offset in display pixels. The log timeline uses its own scroll view. A missing or unstable receipt is a failed capture. Compare overlapping whole windows from offset zero through the settled bottom. The last view of each source must reach its own document end. The gallery uses a separate interactive link for each view.
 
@@ -128,7 +142,7 @@ test or wrong runner cannot satisfy this check.
 
 ## CopyFrost and Paper Nest workflows
 
-Use the same private job and generated project for the [CopyFrost checks](copyfrost-verification.md). The `--paper` selector retains its earlier name. It runs 147 methods. The [60 Paper Nest cases](paper-nest-verification.md) and 18 `CopyFrostTests` are joined by 14 layout, 28 preview, 14 settings, four library, three support, three pane and three row cases. The separate extended suite brings the total to 244 distinct methods. The cases cover the setup wizard, What’s New, click and keyboard behavior, filter and transform controls, the status menu, export and storage recovery. They also verify a two-week deadline stored on a single record, date and type filters in cleanup, and the Quick strip options menu. The result checker compares the names with the declared test methods and requires each case to pass exactly once.
+Use the same private job and generated project for the [CopyFrost checks](copyfrost-verification.md). The `--paper` selector retains its earlier name. It runs 148 methods. The [60 Paper Nest cases](paper-nest-verification.md) and 18 `CopyFrostTests` are joined by 14 layout, 29 preview, 14 settings, four library, three support, three pane and three row cases. The separate extended suite brings the total to 245 distinct methods. The cases cover the setup wizard, What’s New, click and keyboard behavior, filter and transform controls, the status menu, export and storage recovery. They also verify a two-week deadline stored on a single record, date and type filters in cleanup, and the Quick strip options menu. The result checker compares the names with the declared test methods and requires each case to pass exactly once.
 
 ```sh
 TEST_RUNNER_COPYNEST_UI_GUEST=copynest-mac-test ./scripts/test-native-ui.sh "$G" --paper
@@ -166,7 +180,7 @@ The timing regression was reproduced on a long-running guest where AVFoundation 
 ## Reviewing a comparison update
 
 1. Freeze the Swift inputs and record the digest. After the native test pass, use the same test host for each appearance. Select only its window by process ID and bundle identity. Check that the bounds are on the guest display and unchanged across capture. Stop the fixture before opening the next scene. Record the input manifest and the whole test host bundle digest before and after the batch.
-2. Keep the gallery links in `gallery.html`, the current interactive examples in `activities.html` and the paired pictures in `compare.html`. Use a stable screen name. Review the [task and record mapping](../ui/native-pairs.csv) independently when adding a case. A swapped record, changed view or unexpected section must fail the comparison checker even if each image is valid. Capture the effective desktop in both Light and Dark with System enabled, plus the two fixed palettes. Render the HTML in WebKit with the corresponding selection and window geometry. Capture each native appearance independently.
+2. Keep the gallery links in `gallery.html`, the current interactive examples in `activities.html` and the paired pictures in `compare.html`. Use a stable screen name. Review the [task and record mapping](../ui/frost/scenes.csv) independently when adding a case. A swapped record, changed view or unexpected section must fail the comparison checker even if each image is valid. Capture the effective desktop in both Light and Dark with System enabled, plus the two fixed palettes. Render the HTML in WebKit with the corresponding selection and window geometry. Capture each native appearance independently.
 3. Preserve original 2× PNGs and SHA-256 digests in the local report. The bundled WebP copies keep the original resolution. The December 20 overview has separate 540-pixel-wide versions. The current page loads the relevant full-resolution image packs on demand. The JSON screen list, image IDs and gallery return links must agree. Add any remaining system differences to the screen ledger.
 4. Check the static files with `python3 -I -B docs/ui/verify-comparison.py`. Add `--native-evidence reports/2026-12-23-copyfrost-corrections` for the current receipts or `--paper-evidence reports/2026-12-22-paper-nest` for the Paper Nest window captures and `--evidence reports/2026-12-20-controls` for the December 20 local receipts. This optional comparison checks each PNG and corresponding full-resolution WebP against the image inventory and matches the build digest against the test totals. For Settings, match all 27 subsection IDs in each appearance and check that the visible highlight agrees with the design. Compare each 908 × 644 point window and the second Keyboard position independently. For Logs, use the scroll positions to confirm coverage to the bottom.
 5. Exercise the page in an offline browser. Switch appearance inside each pair, the slider and the overview. Check both image sources, intrinsic dimensions, shared scale, title and return link. Check that category, divider and zoom survive a theme change. Try the earlier Bin link, narrow widths, keyboard navigation and a round trip through **Open design**. A file inventory alone cannot verify these interactions.

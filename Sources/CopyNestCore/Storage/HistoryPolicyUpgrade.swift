@@ -77,12 +77,8 @@ enum HistoryPolicyUpgrade {
                 SELECT ciphertext, nonce, tag FROM payloads
                 WHERE item_id = ? AND uti = ? AND length(ciphertext) BETWEEN 0 AND ?
                 """, arguments: [id, type, limit])
-            guard let row = payload, let data: Data = row["ciphertext"],
-                  let nonce: Data = row["nonce"], let tag: Data = row["tag"],
-                  let bytes = try? crypto.open(
-                    SealedPayload(ciphertext: data, nonce: nonce, tag: tag, keyID: crypto.keyID),
-                    aad: Data((id + type).utf8)
-                  ) else {
+            guard let row = payload, let sealed = SealedPayload(stored: row, keyID: crypto.keyID),
+                  let bytes = try? crypto.open(sealed, aad: Data((id + type).utf8)) else {
                 // A failed sidecar cannot invalidate the fingerprint of the original formats.
                 if type == PasteboardUTI.ocrText {
                     protect = true

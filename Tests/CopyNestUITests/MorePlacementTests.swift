@@ -77,11 +77,11 @@ final class MorePlacementTests: XCTestCase {
                    byteSize: 0, preview: "", labels: [], revision: UUID(), fileAvailability: availability)
     }
 
-    func testMaskedMissingProxyDropsTheEntireFooter() throws {
+    func testMaskedPreviewsDropTheEntireFooter() throws {
         let available = try pane(proxy(.available), masked: true)
         let missing = try pane(proxy(.inBin), masked: true)
-        // The covered bodies match. Only the available row has a 28 pt action with 11 pt insets.
-        XCTAssertEqual(height(available, width: 380) - height(missing, width: 380), 51, accuracy: 1)
+        // The covered bodies match, and an available record offers no action bar either.
+        XCTAssertEqual(height(available, width: 380), height(missing, width: 380), accuracy: 1)
     }
 
     func testProxyMoreKeepsRecoveryAndDetailsSeparate() {

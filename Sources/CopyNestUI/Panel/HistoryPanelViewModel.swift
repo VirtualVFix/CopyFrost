@@ -23,7 +23,7 @@ extension HistoryRow {
                    byteSize: byteSize, preview: "", labels: labels, unreadable: unreadable, fileName: fileName,
                    lastSeenAt: lastSeenAt, hasPlainText: hasPlainText, quickNumber: quickNumber, revision: revision,
                    fileAvailability: fileAvailability, secretOrigin: secretOrigin, hasFileURL: hasFileURL,
-                   requiresRecopy: requiresRecopy, referenceName: referenceName)
+                   requiresRecopy: requiresRecopy, referenceName: referenceName, isDamaged: isDamaged)
     }
 }
 
@@ -207,6 +207,7 @@ public final class HistoryPanelViewModel: ObservableObject {
             // restart an in-flight detail load.
             guard oldValue != selectedID else { return }
             deliveryID = UUID()
+            detailsRequest = nil
             savedEdit = nil
             pendingConfirmation = nil
             conceal()
@@ -1077,10 +1078,10 @@ public final class HistoryPanelViewModel: ObservableObject {
     public func moveRow(id: UUID, to: UUID) {
         guard !isMaskedForRecording, id != to, canActOnRow(id), canActOnRow(to),
               let source = row(for: id), let destination = row(for: to),
-              source.pinned == destination.pinned else { return }
+              source.pinned == destination.pinned, !source.isDamaged, !destination.isDamaged else { return }
         if peekedID != nil { closePeek() } else { conceal() }
         select(id)
-        onMoveRow?(id, to, rows.map(\.id))
+        onMoveRow?(id, to, rows.filter { !$0.isDamaged }.map(\.id))
     }
 
     public func clickRow(id: UUID) {
@@ -1196,14 +1197,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// current `pinned` (single writer) and writes the negation. Does NOT close the
     /// panel, since the user often pins several in a row.
     public func togglePin(rowID: UUID) {
-        guard canActOnRow(rowID) else { return }
+        guard canActOnRow(rowID), row(for: rowID)?.isDamaged == false else { return }
         onPin(rowID)
     }
 
     /// Asking selects the row, so Cancel returns to it.
     public func ask(_ action: RowConfirmation.Action, rowID: UUID) {
-        guard !isAuthenticating, canActOnRow(rowID), let row = row(for: rowID), row.revision != nil,
-              allows(action, on: row) else { return }
+        guard !isAuthenticating, canActOnRow(rowID), let row = row(for: rowID),
+              row.revision != nil || row.isDamaged, allows(action, on: row) else { return }
         select(rowID)
         pendingConfirmation = RowConfirmation(action, row: row, target: actionTarget(for: row))
     }
@@ -1256,7 +1257,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// owns the clock and the store write (the ui-03 pin/delete pattern). Counted from
     /// NOW by the app; see the plan's decision 5.
     func setTTL(rowID: UUID, choice: RowMenuTTL) {
-        guard canActOnRow(rowID) else { return }
+        guard canActOnRow(rowID), row(for: rowID)?.isDamaged == false else { return }
         onSetTTL(rowID, choice.interval)
     }
 
@@ -1286,7 +1287,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         guard canActOnRow(rowID), let row = row(for: rowID), allows(.neverCapture, on: row),
               let bundleID = row.sourceBundleID else { return }
         var updated = settings
-        updated.deniedBundleIDs.insert(bundleID)
+        updated.deniedBundleIDs.formUnion(IgnoredApp.identifiers(for: bundleID))
         setSettings(updated)
     }
 
@@ -1298,6 +1299,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     weak var presentedTransformMenu: NSMenu?
 
     public func cancelTransformMenuRequest() {
+        if detailsRequest != nil { detailsRequest = nil }
         transformMenuAfterLoad = nil
         if transformMenuRequest != nil { transformMenuRequest = nil }
         presentedTransformMenu?.cancelTracking()
@@ -1345,7 +1347,23 @@ public final class HistoryPanelViewModel: ObservableObject {
         return actionTarget(for: live) == actionTarget(for: row)
     }
 
-    /// "Show details": pane on -> selecting IS showing (the pane follows selectedID);
+    /// The row whose preview should open its details popover once it can.
+    @Published private(set) var detailsRequest: UUID?
+
+    /// "Show details": the row's preview, with the details of its info button.
+    public func openDetails(rowID: UUID) {
+        guard canActOnRow(rowID) else { return }
+        showDetails(rowID: rowID)
+        detailsRequest = rowID
+    }
+
+    func takeDetailsRequest(for id: UUID) -> Bool {
+        guard detailsRequest == id else { return false }
+        detailsRequest = nil
+        return true
+    }
+
+    /// Brings up the row's preview. Pane on -> selecting IS showing (the pane follows selectedID);
     /// pane off -> select and open the peek. Idempotent, unlike Space's toggle: invoking
     /// it on an already-peeked row keeps the peek open.
     public func showDetails(rowID: UUID) {
@@ -1423,7 +1441,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         case .pasteWithTransform(let id): pasteWithTransform(rowID: rowID, transform: id)
         case .openURL: openLinkRow(id: rowID)
         case .neverCaptureFromApp: ask(.neverCapture, rowID: rowID)
-        case .showDetails: showDetails(rowID: rowID)
+        case .showDetails: openDetails(rowID: rowID)
         case .moveToSecure: ask(.moveToSecrets, rowID: rowID)
         case .moveOutOfSecrets: moveOutOfSecrets(rowID: rowID)
         case .showInFinder: showInFinder(rowID: rowID)
@@ -1557,7 +1575,18 @@ public final class HistoryPanelViewModel: ObservableObject {
                   let row = self.row(for: id), row.revision == selected.revision, row.isLive(at: self.now()),
                   !self.isMaskedForRecording || self.isRevealed(id) else { return }
             self.detail = loaded
+            if loaded?.body == .unreadable { await self.showUnreadable(row) }
         }
+    }
+
+    /// A thumbnail or preview can be the first read that finds an image damaged. Its row then changes in
+    /// place: a reload would stop the other thumbnails.
+    private func showUnreadable(_ row: HistoryRow) async {
+        guard let revision = row.revision,
+              let current = try? await query.previewRow(for: row.id, revision: revision, now: now()),
+              current.unreadable, let index = rows.firstIndex(of: row) else { return }
+        rows[index] = current
+        if let first = firstPage?.rows.firstIndex(of: row) { firstPage?.rows[first] = current }
     }
 
     /// An editor reads its exact selected revision independently. A simultaneous History
@@ -1604,8 +1633,11 @@ public final class HistoryPanelViewModel: ObservableObject {
             return image
         }
         if let cached = imageThumbnailCache.object(forKey: row.id as NSUUID) { return cached }
-        guard let data = try? await query.imagePayload(for: row.id, revision: row.revision, now: now()), eligible(),
-              let thumbData = await Self.makeThumbnailData(from: data, maxPixel: 192), eligible(),
+        guard let data = try? await query.imagePayload(for: row.id, revision: row.revision, now: now()) else {
+            if eligible() { await showUnreadable(row) }
+            return nil
+        }
+        guard eligible(), let thumbData = await Self.makeThumbnailData(from: data, maxPixel: 192), eligible(),
               let thumb = NSImage(data: thumbData) else { return nil }
         imageThumbnailCache.setObject(thumb, forKey: row.id as NSUUID)
         return thumb
@@ -2037,12 +2069,14 @@ public enum PanelDisplayMode: String, Equatable, Sendable {
     case strip, full
 }
 
-/// feature-17: the mask-length constant shared by `maskedDisplay`, `detailDisplay`, and
+/// feature-17: the mask lengths shared by `maskedDisplay`, `detailDisplay`, and
 /// `secretMaskSpec` so no surface can drift from another. `hiddenCount` is the neutral default
-/// (replaces the old `8`/`12` literals). fix-25 removed the real-size disclosure entirely: the
-/// rendered total is ALWAYS this constant, on every surface, never the secret's real length.
+/// (replaces the old `8`/`12` literals). fix-25 removed the real-size disclosure entirely: a
+/// rendered total is ALWAYS a constant, on every surface, never the secret's real length.
 public enum SecretMaskDefaults {
     public static let hiddenCount = 16
+    /// The bullets of a row hidden from a screen recording.
+    public static let recordingCount = 12
 }
 
 /// feature-17 Decision 4: a masked row's render payload -- a bullet count plus optional
@@ -2104,7 +2138,7 @@ public enum RowDisplayText: Equatable {
 /// mask beats the reveal beats the credential mask, so a revealed secret still hides
 /// from a live recording. `fragments` (feature-17) feeds ONLY the credential/redacted
 /// branch: the recording branch never consumes it (R6.6), rendering the CONSTANT
-/// `hiddenCount` for every row -- zero on-air length signal, harmonized with
+/// `recordingCount` for every row -- zero on-air length signal, harmonized with
 /// `detailDisplay`'s recording branch.
 public func maskedDisplay(
     for row: HistoryRow,
@@ -2113,7 +2147,7 @@ public func maskedDisplay(
     fragments: MaskFragments? = nil
 ) -> RowDisplayText {
     if isMasked {
-        return .masked(count: SecretMaskDefaults.hiddenCount)
+        return .masked(count: SecretMaskDefaults.recordingCount)
     }
     if row.requiresRecopy {
         return row.isProtected ? .masked(count: SecretMaskDefaults.hiddenCount) : .text("Copy the original file again in Finder")
@@ -2162,11 +2196,12 @@ public func detailDisplay(
     revealedText: String? = nil,
     fragments: MaskFragments? = nil
 ) -> RowDisplayText {
-    if isMasked { return .masked(count: SecretMaskDefaults.hiddenCount) }
+    if isMasked { return .masked(count: SecretMaskDefaults.recordingCount) }
     if let revealedText { return .text(revealedText) }
     switch detail.body {
     case .masked: return .masked(secretMaskSpec(charCount: nil, fragments: fragments))
     case .image: return .image
+    case .unreadable: return .unreadable
     case .text(let text): return .text(text.isEmpty ? "(empty)" : text)
     }
 }

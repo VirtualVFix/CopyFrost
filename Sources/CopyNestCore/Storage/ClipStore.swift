@@ -5,35 +5,67 @@
 
 import Foundation
 import GRDB
+import os
+
+/// GRDB's subscript traps on a NULL or a value of another type, so a damaged column would stop the app.
+/// These throw instead. Once `StoredPolicy.verify` has passed, the subscript is safe for every column.
+extension Row {
+    func stored<Value: DatabaseValueConvertible>(_ column: String) throws -> Value? {
+        let raw: DatabaseValue = self[column]
+        guard !raw.isNull else { return nil }
+        // GRDB also converts between text, blobs and numbers. The app never stores a column that way.
+        guard let value = Value.fromDatabaseValue(raw), value.databaseValue == raw else {
+            throw StoredPolicy.Failure.invalidMetadata
+        }
+        return value
+    }
+
+    func required<Value: DatabaseValueConvertible>(_ column: String) throws -> Value {
+        guard let value: Value = try stored(column) else { throw StoredPolicy.Failure.invalidMetadata }
+        return value
+    }
+
+    /// Nil when the ID itself is damaged.
+    var recordID: UUID? {
+        guard let text: String = try? stored("id"), let id = UUID(uuidString: text), id.uuidString == text
+        else { return nil }
+        return id
+    }
+}
 
 enum StoredPolicy {
     enum Failure: Error { case invalidMetadata, unverifiedHistoryKey }
 
     // Domain separation and a fixed field order keep this distinct from clipboard fingerprints.
     private static func signature(_ row: Row, crypto: CryptoBox) throws -> Data {
-        let expiry: Double? = row["expires_at"]
-        let count: Int? = row["char_count"]
-        let hash: Data = row["content_hash"]
-        let lastSeen: Double = row["last_seen_at"]
+        let id: String = try row.required("id")
+        let type: String = try row.required("primary_type")
+        let labels: String = try row.required("labels_json")
+        let redacted: Bool = try row.required("redacted")
+        let pinned: Bool = try row.required("pinned")
+        let expiry: Double? = try row.stored("expires_at")
+        let count: Int? = try row.stored("char_count")
+        let hash: Data = try row.required("content_hash")
+        let source: String? = try row.stored("source_bundle_id")
+        let lastSeen: Double = try row.required("last_seen_at")
         var fields: [String?] = [
-            "CopyNest.policy.v1", row["id"], row["primary_type"], row["labels_json"],
-            (row["redacted"] as Bool) ? "1" : "0", (row["pinned"] as Bool) ? "1" : "0",
+            "CopyNest.policy.v1", id, type, labels, redacted ? "1" : "0", pinned ? "1" : "0",
             expiry.map { String($0.bitPattern) }, count.map { String($0) },
-            hash.base64EncodedString(), row["source_bundle_id"], String(lastSeen.bitPattern)
+            hash.base64EncodedString(), source, String(lastSeen.bitPattern)
         ]
-        if row.hasColumn("canonical_hash"), let alias: Data = row["canonical_hash"] {
+        if row.hasColumn("canonical_hash"), let alias: Data = try row.stored("canonical_hash") {
             fields.append(alias.base64EncodedString())
         }
         if row.hasColumn("revision") {
-            let slot: Int? = row["pin_slot"]
-            let rank: Int? = row["manual_rank"]
-            let duration: Double? = row["retention_seconds"]
-            let rule: Data? = row["retention_rule"]
-            let metadata: [String?] = [
-                "CopyNest.policy.v2", row["revision"], row["secret_origin"],
-                row["prior_type"], row["file_availability"]
-            ]
-            fields.append(contentsOf: metadata)
+            let revision: String = try row.required("revision")
+            let slot: Int? = try row.stored("pin_slot")
+            let rank: Int? = try row.stored("manual_rank")
+            let duration: Double? = try row.stored("retention_seconds")
+            let rule: Data? = try row.stored("retention_rule")
+            fields.append(contentsOf: ["CopyNest.policy.v2", revision])
+            for column in ["secret_origin", "prior_type", "file_availability"] {
+                fields.append(try row.stored(column))
+            }
             fields.append(slot.map { String($0) })
             fields.append(rank.map { String($0) })
             fields.append(duration.map { String($0.bitPattern) })
@@ -45,8 +77,32 @@ enum StoredPolicy {
     }
 
     static func verify(_ row: Row, crypto: CryptoBox) throws {
-        guard let tag: Data = row["policy_mac"], tag == (try signature(row, crypto: crypto))
+        guard let tag: Data = try row.stored("policy_mac"), tag == (try signature(row, crypto: crypto))
         else { throw Failure.invalidMetadata }
+        // The signature does not cover these columns, but every reader of a verified record uses them.
+        let _: Double = try row.required("captured_at")
+        let _: Int = try row.required("byte_size")
+        let _: String = try row.required("key_id")
+        for column in ["source_app_name", "file_name", "mask_head", "mask_tail"] {
+            let _: String? = try row.stored(column)
+        }
+    }
+
+    /// False for a damaged record, which joins `damaged`. Its id is the only field a caller may use.
+    static func verified(_ row: Row, crypto: CryptoBox, damaged: inout [DecryptFailureEvent]) throws -> Bool {
+        do {
+            try verify(row, crypto: crypto)
+            return true
+        } catch Failure.invalidMetadata {
+            guard let id = row.recordID else { return false }
+            let keyID = (try? row.stored("key_id") as String?).flatMap(UUID.init(uuidString:))
+            // An unreadable key ID does not point at another key.
+            let sameKey = (keyID ?? crypto.keyID) == crypto.keyID
+            damaged.append(DecryptFailureEvent(
+                itemID: id, failureClass: sameKey ? .authFailure : .keyMismatch, uti: "", rowKeyID: keyID
+            ))
+            return false
+        }
     }
 
     static func sign(_ db: Database, id: String, crypto: CryptoBox) throws {
@@ -89,6 +145,15 @@ public final class ClipStore: ClipStoring {
     /// A `let` because ClipStore is `Sendable`: it is set once in init and never mutated after.
     public let appliedMigrationsThisLaunch: [String]
 
+    /// Shared with the query that learns about them, so Clean Up shows the same records as unreadable.
+    let unreadableImages = UnreadableImages()
+
+    private struct FailureReport {
+        var ledger = DecryptFailureLedger()
+        var sink: (@Sendable (DecryptFailureSummary) -> Void)?
+    }
+    private let failures = OSAllocatedUnfairLock(initialState: FailureReport())
+
     public init(databasePath: String, crypto: CryptoBox) throws {
         var config = Configuration()
         config.prepareDatabase { db in
@@ -102,7 +167,8 @@ public final class ClipStore: ClipStoring {
     }
 
     // A key ID is advisory. Legacy stores need one authenticated payload, even if an older row is
-    // unreadable. Once v7 has signed the policy, startup can prove continuity without opening clips.
+    // unreadable. Once v7 has signed the policy, startup can prove continuity without opening clips,
+    // unless every record is damaged. Then a payload tells damage from a wrong key.
     private static func verifyContinuity(in db: Database, crypto: CryptoBox, signed: Bool) throws {
         guard try db.tableExists("items"),
               try Int.fetchOne(db, sql: "SELECT 1 FROM items LIMIT 1") != nil else { return }
@@ -112,20 +178,19 @@ public final class ClipStore: ClipStoring {
             while let row = try rows.next() {
                 if (try? StoredPolicy.verify(row, crypto: crypto)) != nil { return }
             }
-        } else {
-            let rows = try Row.fetchCursor(db, sql: """
-                SELECT item_id, uti, ciphertext, nonce, tag FROM payloads
-                JOIN items ON items.id = payloads.item_id
-                WHERE typeof(ciphertext) = 'blob' AND typeof(nonce) = 'blob' AND typeof(tag) = 'blob'
-                ORDER BY payloads.rowid
-                """)
-            while let row = try rows.next() {
-                guard let id: String = row["item_id"], let uti: String = row["uti"],
-                      let ciphertext: Data = row["ciphertext"], let nonce: Data = row["nonce"],
-                      let tag: Data = row["tag"] else { continue }
-                let sealed = SealedPayload(ciphertext: ciphertext, nonce: nonce, tag: tag, keyID: crypto.keyID)
-                if (try? crypto.open(sealed, aad: Data((id + uti).utf8))) != nil { return }
-            }
+        }
+        let rows = try Row.fetchCursor(db, sql: """
+            SELECT item_id, uti, ciphertext, nonce, tag FROM payloads
+            JOIN items ON items.id = payloads.item_id
+            WHERE typeof(ciphertext) = 'blob' AND typeof(nonce) = 'blob' AND typeof(tag) = 'blob'
+            ORDER BY payloads.rowid
+            """)
+        while let row = try rows.next() {
+            guard let id: String = row["item_id"], let uti: String = row["uti"],
+                  let ciphertext: Data = row["ciphertext"], let nonce: Data = row["nonce"],
+                  let tag: Data = row["tag"] else { continue }
+            let sealed = SealedPayload(ciphertext: ciphertext, nonce: nonce, tag: tag, keyID: crypto.keyID)
+            if (try? crypto.open(sealed, aad: Data((id + uti).utf8))) != nil { return }
         }
         throw StoredPolicy.Failure.unverifiedHistoryKey
     }
@@ -218,9 +283,9 @@ public final class ClipStore: ClipStoring {
             try Self.verifyContinuity(in: db, crypto: crypto, signed: false)
             try db.alter(table: "items") { $0.add(column: "policy_mac", .blob) }
             for row in try Row.fetchAll(db, sql: "SELECT id, mask_head, mask_tail FROM items") {
-                let id: String = row["id"]
-                let head = try StoredPolicy.seal(row["mask_head"], id: id, side: "head", crypto: crypto)
-                let tail = try StoredPolicy.seal(row["mask_tail"], id: id, side: "tail", crypto: crypto)
+                let id: String = try row.required("id")
+                let head = try StoredPolicy.seal(row.stored("mask_head"), id: id, side: "head", crypto: crypto)
+                let tail = try StoredPolicy.seal(row.stored("mask_tail"), id: id, side: "tail", crypto: crypto)
                 try db.execute(sql: "UPDATE items SET mask_head = ?, mask_tail = ? WHERE id = ?",
                                arguments: [head, tail, id])
                 try StoredPolicy.sign(db, id: id, crypto: crypto)
@@ -423,6 +488,7 @@ public final class ClipStore: ClipStoring {
         let twinIsLive = twinPinned || (twinExpiresAt.map { $0 >= now.timeIntervalSince1970 } ?? true)
 
         if twinIsLive {
+            let repaired = try repairPayloads(of: twinID, from: item, in: db)
             if let file {
                 // A fresh user copy can restore a moved file's scope. It must still
                 // represent the exact same identity, revision and storage form.
@@ -484,6 +550,7 @@ public final class ClipStore: ClipStoring {
             if incomingProtected && !wasProtected, let id = UUID(uuidString: twinID) {
                 return (.protectionChanged(id), twinID)
             }
+            if repaired && !protected, let id = UUID(uuidString: twinID) { return (.repaired(id), twinID) }
             return (.bumped, twinID)
         }
 
@@ -495,6 +562,22 @@ public final class ClipStore: ClipStoring {
         let deletedIDs = try self.deleteItems(ids: [twinID], in: db)
         try self.insertRow(item, file: file, in: db)
         return (.inserted(purgedExpiredTwin: deletedIDs.first), item.id.uuidString)
+    }
+
+    /// Copying the content of a broken record again restores it. The fingerprint is signed and covers every
+    /// format, so a match holds the same bytes as the copy.
+    private func repairPayloads(of id: String, from item: ClipItem, in db: Database) throws -> Bool {
+        var repaired = false
+        for ref in item.contentRefs {
+            guard case .inline(let bytes) = ref.storage,
+                  try StoredContent.open(db, id: id, uti: ref.uti, crypto: crypto) == nil else { continue }
+            try StoredContent.replace(db, id: id, uti: ref.uti, bytes: bytes, crypto: crypto)
+            repaired = true
+        }
+        guard repaired else { return false }
+        try db.execute(sql: "UPDATE items SET key_id = ? WHERE id = ?", arguments: [crypto.keyID.uuidString, id])
+        if let id = UUID(uuidString: id) { unreadableImages.remove(id) }
+        return true
     }
 
     public func attachOCRText(itemID: UUID, text: String, now: Date = Date()) async throws -> Bool {
@@ -569,6 +652,15 @@ public final class ClipStore: ClipStoring {
     /// same snapshot, no race; RETURNING was skipped to dodge SQLite-version sensitivity.
     @discardableResult
     public func enforceCapacity(maxItems: Int) async throws -> [UUID] {
+        try await evict(over: maxItems, keeping: nil)
+    }
+
+    @discardableResult
+    public func enforceCapacity(maxItems: Int, keeping: UUID) async throws -> [UUID] {
+        try await evict(over: maxItems, keeping: keeping)
+    }
+
+    private func evict(over maxItems: Int, keeping: UUID?) async throws -> [UUID] {
         guard maxItems > 0 else { return [] }
         return try await dbQueue.write { db in
             guard try Int.fetchOne(
@@ -581,22 +673,50 @@ public final class ClipStore: ClipStoring {
                 try StoredPolicy.verify(row, crypto: self.crypto)
                 if !(row["pinned"] as Bool) { unpinned.append(row["id"]) }
             }
-            return try self.deleteItems(ids: Array(unpinned.dropLast(maxItems)), in: db)
+            // With the clock set back, the record just inserted sorts as the oldest.
+            let excess = max(0, unpinned.count - maxItems)
+            let victims = unpinned.filter { $0 != keeping?.uuidString }.prefix(excess)
+            return try self.deleteItems(ids: Array(victims), in: db)
         }
     }
 
     /// Returns the ids it purged so the caller can drop them from the in-memory
     /// search index (feature-03). SELECT-then-DELETE inside the one write transaction.
+    /// A record that fails its signature check stays, because a forged pin or deadline must never
+    /// authorize a purge. It is reported and does not keep the other expired records on disk.
     @discardableResult
     public func purgeExpired(now: Date = Date()) async throws -> [UUID] {
-        try await dbQueue.write { db in
-            let ids = try String.fetchAll(
+        let (removed, damaged) = try await dbQueue.write { db -> ([UUID], [DecryptFailureEvent]) in
+            let rows = try Row.fetchCursor(
                 db,
-                sql: "SELECT id FROM items WHERE pinned = 0 AND expires_at IS NOT NULL AND expires_at < ?",
+                sql: "SELECT * FROM items WHERE pinned = 0 AND expires_at IS NOT NULL AND expires_at < ?",
                 arguments: [now.timeIntervalSince1970]
             )
-            return try self.deleteItems(ids: ids, in: db)
+            var valid: [String] = []
+            var damaged: [DecryptFailureEvent] = []
+            while let row = try rows.next() {
+                if try StoredPolicy.verified(row, crypto: self.crypto, damaged: &damaged) { valid.append(row["id"]) }
+            }
+            return (try self.deleteItems(ids: valid, in: db), damaged)
         }
+        report(damaged)
+        return removed
+    }
+
+    /// The store's half of `HistoryQuery.setFailureSink`, with the same rules: each record once per
+    /// session, and nothing counts as reported while there is no sink.
+    public func setFailureSink(_ sink: @escaping @Sendable (DecryptFailureSummary) -> Void) {
+        failures.withLock { $0.sink = sink }
+    }
+
+    func report(_ events: [DecryptFailureEvent]) {
+        let keyID = crypto.keyID
+        let (sink, summary) = failures.withLock { state -> ((@Sendable (DecryptFailureSummary) -> Void)?, DecryptFailureSummary?) in
+            guard state.sink != nil else { return (nil, nil) }
+            let new = state.ledger.record(events)
+            return (state.sink, .build(newEvents: new, newStaleKeyIDs: [], activeKeyID: keyID))
+        }
+        if let sink, let summary { sink(summary) }
     }
 
     /// An incomplete batch must roll back the caller's entire write transaction.
@@ -641,6 +761,21 @@ public final class ClipStore: ClipStoring {
             try db.execute(sql: "DELETE FROM items WHERE id = ?", arguments: [id.uuidString])
             return db.changesCount > 0
         }
+    }
+
+    /// The only way out for a record that fails its signature check. A record that verifies stays.
+    public func deleteDamaged(
+        id: UUID, ifCurrent: @escaping @Sendable () -> Bool = { true }
+    ) async throws -> Bool {
+        try await writeIfCurrent(ifCurrent) { try self.removeDamaged(id, in: $0) }
+    }
+
+    func removeDamaged(_ id: UUID, in db: Database) throws -> Bool {
+        var damaged: [DecryptFailureEvent] = []
+        guard let row = try Row.fetchOne(db, sql: "SELECT * FROM items WHERE id = ?", arguments: [id.uuidString]),
+              try !StoredPolicy.verified(row, crypto: crypto, damaged: &damaged) else { return false }
+        try db.execute(sql: "DELETE FROM items WHERE id = ?", arguments: [id.uuidString])
+        return db.changesCount == 1
     }
 
     @discardableResult

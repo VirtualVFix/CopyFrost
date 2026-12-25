@@ -52,25 +52,25 @@ final class MasterKeySecretSweepTests: XCTestCase {
         // 1. software store: unparseable keyID (value + generic both sentinel-shaped).
         let c1 = coords(); let cl1 = FakeKeychainItemClient()
         cl1.seed(KeyItemRecord(value: valueSentinel, generic: Data(keyIDSentinel.utf8)), c1, domain: .legacyFile)
-        errors.append(try XCTUnwrap(capture { try KeychainMasterKeyStore(client: cl1, coordinates: c1).loadOrCreate() }))
+        errors.append(try XCTUnwrap(capture { try KeychainMasterKeyStore(client: cl1, coordinates: c1, requiresExistingKey: false).loadOrCreate() }))
 
         // 2. software store: missing value data (the value channel empty, generic sentinel).
         let c2 = coords(); let cl2 = FakeKeychainItemClient()
         cl2.seed(KeyItemRecord(value: Data(), generic: Data(keyIDSentinel.utf8)), c2, domain: .legacyFile)
-        errors.append(try XCTUnwrap(capture { try KeychainMasterKeyStore(client: cl2, coordinates: c2).loadOrCreate() }))
+        errors.append(try XCTUnwrap(capture { try KeychainMasterKeyStore(client: cl2, coordinates: c2, requiresExistingKey: false).loadOrCreate() }))
 
         // 3. software store: a real OS-status fetch fault.
         let c3 = coords(); let cl3 = FakeKeychainItemClient()
         cl3.scriptFetchStatus(errSecInteractionNotAllowed, c3, domain: .dataProtection)
         cl3.scriptFetchStatus(errSecInteractionNotAllowed, c3, domain: .legacyFile)
         cl3.overridePresence(.present, c3, domain: .legacyFile)
-        errors.append(try XCTUnwrap(capture { try KeychainMasterKeyStore(client: cl3, coordinates: c3).loadOrCreate() }))
+        errors.append(try XCTUnwrap(capture { try KeychainMasterKeyStore(client: cl3, coordinates: c3, requiresExistingKey: false).loadOrCreate() }))
 
         // 4. SE store: corrupt wrapped item (sentinel blob, missing keyID).
         let w4 = coords(); let r4 = coords(); let cl4 = FakeKeychainItemClient()
         cl4.seed(KeyItemRecord(value: valueSentinel, generic: Data()), w4, domain: .legacyFile)
         errors.append(try XCTUnwrap(capture {
-            try SecureEnclaveMasterKeyStore(client: cl4, wrap: FakeKeyWrap(), wrappedCoordinates: w4, rawCoordinates: r4).loadOrCreate()
+            try SecureEnclaveMasterKeyStore(client: cl4, wrap: FakeKeyWrap(), wrappedCoordinates: w4, rawCoordinates: r4, requiresExistingKey: false).loadOrCreate()
         }))
 
         // 5. SE store: steady-state unwrap failure (a wrapped item whose unwrap dies).
@@ -78,7 +78,8 @@ final class MasterKeySecretSweepTests: XCTestCase {
         cl5.seed(KeyItemRecord(value: valueSentinel, generic: MasterKeyFixture.keyIDGeneric), w5, domain: .dataProtection)
         errors.append(try XCTUnwrap(capture {
             try SecureEnclaveMasterKeyStore(client: cl5, wrap: FailingKeyWrap(status: errSecMissingEntitlement, failsOnWrap: false),
-                                            wrappedCoordinates: w5, rawCoordinates: r5).loadOrCreate()
+                                            wrappedCoordinates: w5, rawCoordinates: r5,
+                                            requiresExistingKey: false).loadOrCreate()
         }))
 
         // 6. engine.validate directly: unparseable keyID carrying the sentinel generic.

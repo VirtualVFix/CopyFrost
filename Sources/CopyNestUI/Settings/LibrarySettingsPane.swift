@@ -17,10 +17,11 @@ struct LibrarySettingsPane: View {
     var onPreviewFilter: (@MainActor (String) -> Void)?
     /// Set when the window heading shows the note and the New button. It counts that button's clicks.
     var headingRequest: Int?
+    /// True after a command outside Settings asked for a new filter or transform.
+    var opensEditor: Binding<Bool> = .constant(false)
     @State private var draft: ActivityFilterRule?
     @State private var recipe: TransformDraft?
     @State private var removal: ActivityFilterRule?
-    @State private var windowHeight = CGFloat.infinity
     @Environment(\.settingsPart) private var part
 
     private var catalog: SetupCatalog {
@@ -52,25 +53,24 @@ struct LibrarySettingsPane: View {
                                        repeatKey: TransformsSettingsPane.repeatKey(settings.shortcuts))
             }
         }
-        .modifier(SettingsWindowHeight(height: $windowHeight))
+        .onChange(of: opensEditor.wrappedValue, initial: true) { _, opens in
+            guard opens else { return }
+            opensEditor.wrappedValue = false
+            if recipe == nil, draft == nil { selection.add() }
+        }
         .sheet(item: $recipe) { draft in
-            TransformEditor(config: $transforms, initial: draft, windowHeight: windowHeight,
-                            onPinNewTransform: pin)
+            TransformEditor(config: $transforms, initial: draft, onPinNewTransform: pin)
         }
         .sheet(item: $draft, content: filterEditor)
-        .alert("Remove this filter?", isPresented: Binding(
-            get: { removal != nil }, set: { if !$0 { removal = nil } }
-        ), presenting: removal) { filter in
-            Button("Cancel", role: .cancel) {}
-            Button("Remove", role: .destructive) {
-                var next = settings
-                next.customHistoryFilters.removeAll { $0.id == filter.id }
-                next.activitySelections.customFilters?.removeAll { $0 == filter.id }
-                settings = next
-            }
-        } message: { _ in
-            Text("The saved copies stay in History.")
-        }
+        .question($removal, ask: { _ in
+            .question("Remove this filter?", "The saved copies stay in History.",
+                      choices: ["Remove"], removing: "Remove")
+        }, onConfirm: { filter in
+            var next = settings
+            next.customHistoryFilters.removeAll { $0.id == filter.id }
+            next.activitySelections.customFilters?.removeAll { $0 == filter.id }
+            settings = next
+        })
     }
 
     var selection: LibrarySelectionView {
@@ -91,7 +91,7 @@ struct LibrarySettingsPane: View {
                     #endif
                 } else {
                     #if COPYFROST_NEW_TRANSFORM
-                    recipe = TransformExample.newDraft()
+                    recipe = TransformExample.newDraft(in: transforms)
                     #endif
                 }
             },
@@ -113,15 +113,9 @@ struct LibrarySettingsPane: View {
 
     private func filterEditor(_ filter: ActivityFilterRule) -> some View {
         let existing = settings.customHistoryFilters.first { $0.id == filter.id }
-        return VStack(spacing: 0) {
-            ActivityFilterEditor(rule: existing, existingNames: settings.customHistoryFilters.map(\.name),
-                                 onSave: save, onCancel: { draft = nil })
-            if let existing {
-                Button("Remove filter…", role: .destructive) { draft = nil; removal = existing }
-                    .buttonStyle(.link)
-                    .padding(.bottom, 12)
-            }
-        }
+        return ActivityFilterEditor(rule: existing, existingNames: settings.customHistoryFilters.map(\.name),
+                                    filterSet: settings.filterSetName, onSave: save, onCancel: { draft = nil },
+                                    onRemove: existing.map { rule in { draft = nil; removal = rule } })
     }
 
     private func pin(_ id: TransformID) {
@@ -176,20 +170,16 @@ struct ExportSettingsGroup: View {
                     .lineLimit(1).truncationMode(.middle)
                     .frame(maxWidth: 150)
                 Button("Choose…") { choose() }
-                    .buttonStyle(ReviewButtonStyle(compact: true, width: 87))
+                    .buttonStyle(ReviewButtonStyle(.settingsSmall))
+                    .fixedSize()
                     .accessibilityIdentifier("general.exportFolder")
                 Button("Reset") { settings.exportFolderBookmark = Data() }
                     .buttonStyle(.link)
                     .disabled(settings.exportFolderBookmark.isEmpty)
             }
             SettingsRow("Default for text", note: "Use the closest available format.") {
-                Picker("Default for text", selection: $settings.exportTextPreference) {
-                    ForEach(ExportTextPreference.allCases, id: \.self) { choice in
-                        Text(choice.title).tag(choice)
-                    }
-                }
-                .labelsHidden()
-                .frame(width: 149)
+                MenuField("Default for text", selection: $settings.exportTextPreference,
+                          choices: ExportTextPreference.allCases.map { ($0, $0.title) })
             }
             SettingsRow("Save a copy of the selected record") {
                 Button("Keyboard shortcuts…") { SettingsView.reveal("keyboard.global") }
@@ -198,9 +188,11 @@ struct ExportSettingsGroup: View {
                 ShortcutKeycap("⇧⌘S")
             }
         }
-        .alert("Choose a different folder", isPresented: $folderError) {
-            Button("OK") {}
-        } message: { Text("CopyFrost couldn’t save access to this folder. The previous location was kept.") }
+        .question(isPresented: $folderError, ask: {
+            .question("Choose a different folder",
+                      "CopyFrost couldn’t save access to this folder. The previous location was kept.",
+                      cancel: "OK", choices: [])
+        }, onConfirm: {})
     }
 
     private func choose() {

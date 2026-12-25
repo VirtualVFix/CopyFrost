@@ -68,7 +68,8 @@ def apply(source, replace):
 #swift-review .cr-number {width:75px;""")
 
     edit("const cleanCount=n=>n+' '", "const cleanCount=n=>cleanNumber(n)+' '")
-    edit("cleanLabel(key)+' '+n", "cleanLabel(key)+' '+cleanNumber(n)")
+    edit("cleanLabel(key)+' '+n", "cleanLabel(key)+'\\u00a0'+cleanNumber(n)")
+    edit("cleanNumber(n)).join(' · ')", "cleanNumber(n)).join('\\u00a0· ')")
     edit("${n} selected</small>${grow}", "${cleanNumber(n)} selected</small>${grow}")
     edit("cleanCount(n)+' of '+ordered().length", "cleanCount(n)+' of '+cleanNumber(ordered().length)")
     edit("return {dates,matches,selected:matches.filter(r=>!c.omit.includes(r.id))}",

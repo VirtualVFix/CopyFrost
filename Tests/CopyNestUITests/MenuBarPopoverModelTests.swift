@@ -123,8 +123,8 @@ final class MenuBarPopoverModelTests: XCTestCase {
                        "hideAll (the default) ignores stored fragments/charCount entirely")
     }
 
-    // 2g. Recording beats fragments: the constant 16, no fragments, matching the panel.
-    func testRecordingRendersConstantSixteenIgnoringFragments() {
+    // 2g. Recording beats fragments: the constant 12, no fragments, matching the panel.
+    func testRecordingRendersConstantTwelveIgnoringFragments() {
         let row = makeRow(primaryType: .credential, preview: "", charCount: 16, maskHead: "1234", maskTail: "3456")
         let model = MenuBarPopoverModel(
             recentClips: [row], isMaskedForRecording: true, secretMaskStyle: .showEnds
@@ -132,7 +132,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
         guard case .masked(let spec) = display(for: model) else {
             return XCTFail("a credential last clip must mask")
         }
-        XCTAssertEqual(spec, MaskSpec(bulletCount: 16, head: nil, tail: nil),
+        XCTAssertEqual(spec, MaskSpec(bulletCount: 12, head: nil, tail: nil),
                        "recording ignores fragments entirely, same as the panel")
     }
 
@@ -212,6 +212,18 @@ final class MenuBarPopoverModelTests: XCTestCase {
     func testQuickActionReadsPauseOrResume() {
         XCTAssertEqual(stateModel().captureTitle, "Pause")
         XCTAssertEqual(stateModel(paused: true).captureTitle, "Resume")
+    }
+
+    func testThePauseAlertShowsUntilResumeAndNeverOverALock() {
+        XCTAssertTrue(stateModel(paused: true).showsPauseAlert)
+        XCTAssertFalse(stateModel().showsPauseAlert)
+        // Other alerts and masking leave it in place.
+        XCTAssertTrue(stateModel(masked: true, paused: true, historyFull: true, reminder: .unfinished,
+                                 awaitingSetup: true).showsPauseAlert)
+        XCTAssertTrue(MenuBarPopoverModel(recentClips: [makeRow()], paused: true, menuRecentItemCount: 0).showsPauseAlert)
+        for menuOnly in [false, true] {
+            XCTAssertFalse(stateModel(paused: true, isLocked: true, menuOnlyLock: menuOnly).showsPauseAlert)
+        }
     }
 
     func testMaskNoteSaysHowToRevealOrWhyMaskingIsOn() {

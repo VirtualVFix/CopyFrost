@@ -31,7 +31,89 @@ finish_fixture(){
    pid=
  fi
 }
-trap finish_fixture EXIT
+# The motion pages are taller than the room above the Dock, so it hides while they are taken.
+dock_was=
+hide_dock(){
+ [ -z "$dock_was" ] || return 0
+ dock_was=$(defaults read com.apple.dock autohide 2>/dev/null || echo unset)
+ defaults write com.apple.dock autohide -bool true
+ killall Dock; sleep 3
+}
+restore_dock(){
+ [ -n "$dock_was" ] || return 0
+ case "$dock_was" in
+   unset) defaults delete com.apple.dock autohide ;;
+   1) defaults write com.apple.dock autohide -bool true ;;
+   *) defaults write com.apple.dock autohide -bool false ;;
+ esac
+ killall Dock; dock_was=
+}
+trap 'finish_fixture; restore_dock' EXIT
+# States that only a click or a key opens: the fixture presses its own controls.
+open_state(){
+  local steps= before=()
+  local tour=('' 'Favorite filters' 'Favorite transforms' 'Save any record to a file' 'Choose your view' 'CopyFrost in Light and Dark')
+  case "$1" in
+    do-details) steps='wait:1500;press:preview.info;wait:1500;see:preview.info.done' ;;
+    do-showdetails) steps='details;wait:1000;see:preview.info.done' ;;
+    do-showdetailspeek) before=(--fixture-list-only --fixture-space-peek); steps='details;wait:1000;see:preview.info.done' ;;
+    # The fifth row is the movie; its More button opens the menu with Save to File.
+    do-save) steps='key:down;key:down;key:down;key:down;menu:preview.more' ;;
+    # The system save panel with its format row, opened from the export fixture.
+    do-savepanel) before=(--paper-flow export); steps='menu:Save to File…' ;;
+    do-delete) steps='press:history.row.delete' ;;
+    do-protect) steps='press:Move to Secrets' ;;
+    do-secretdelete) before=(--fixture-match secret); steps='press:history.row.delete' ;;
+    do-discard) steps='wait:1500;type: more;press:preview.editor.cancel' ;;
+    do-clearlogs) steps='press:logs.clear' ;;
+    do-removefilter) steps='press:activity.filters.add;focus:filter.editor.name;type:Review;focus:filter.editor.value.0;type:note;press:filter.editor.run;wait:1500;press:filter.editor.save;wait:1000;focus:activity.filters.search;type:Review;wait:500;press:Edit Review;wait:1000;press:Remove filter…' ;;
+    do-view) steps='press:history.viewOptions' ;;
+    do-secret) before=(--fixture-match secret); steps='press:preview.info;wait:1500;see:preview.info.protected' ;;
+    do-stripoptions) before=(--fixture-strip-count 15 --fixture-match oneRow); steps='press:Quick strip options' ;;
+    do-menudelete) steps='press:menu.row.delete' ;;
+    do-reveal) before=(--fixture-match secret); steps='press:Reveal…' ;;
+    do-large) before=(--fixture-large-history); steps='wait:2000' ;;
+    do-largereview) before=(--fixture-large-history); steps='wait:2000;press:cleanup.review' ;;
+    do-largedone) before=(--fixture-large-history); steps='wait:2000;press:cleanup.review;press:cleanup.delete;wait:5000' ;;
+    do-wild) steps='wait:6000;focus:cleanup.search;type:*review*' ;;
+    do-none) steps='wait:6000;focus:cleanup.search;type:zzz' ;;
+    do-all) steps='wait:6000;toggle:Include pinned items;wait:3000;press:cleanup.selectAll;wait:1000;press:cleanup.review' ;;
+    do-review) steps='press:cleanup.review' ;;
+    do-done) steps='press:cleanup.review;press:cleanup.delete' ;;
+    # An empty "type:" leaves the focus on the first field, as the design shows it.
+    do-feedback) before=(--paper-flow support); steps='press:Send Feedback…;type:' ;;
+    do-bug) before=(--paper-flow support); steps='press:Report a Bug…;type:' ;;
+    do-feature) before=(--paper-flow support); steps='press:Suggest a Feature…;type:' ;;
+    do-feedbackreview|do-feedbackdone|do-feedbackdiscard)
+      before=(--paper-flow support); steps='press:Send Feedback…;type:Row spacing;key:tab;type:The rows are easy to read.'
+      case "$1" in
+        *discard) steps+=';key:escape' ;;
+        *done) steps+=';press:Review…;press:Copy' ;;
+        *) steps+=';press:Review…' ;;
+      esac ;;
+    do-bugproblem) before=(--paper-flow support); steps='press:Report a Bug…;type:;press:Review…' ;;
+    do-bugreview) before=(--paper-flow support)
+      steps='press:Report a Bug…;type:Preview stays empty;key:tab;type:Open a preview;key:tab;type:An image;key:tab;type:Nothing'
+      steps+=';toggle:support.logs;wait:1000;press:Review…' ;;
+    do-soon) before=(--paper-flow support); steps='press:Getting Started' ;;
+    do-tour[1-5]) before=(--paper-flow tour); steps="press:${tour[${1#do-tour}]}" ;;
+    do-licenses) steps='press:Acknowledgements' ;;
+    do-search) steps='press:Find in Settings;type:lock' ;;
+    do-searchwild) steps='press:Find in Settings;type:*lock*' ;;
+    do-steps) steps='press:New transform…' ;;
+    do-code) steps='press:New transform…;press:Code' ;;
+    do-newfilter) steps='press:New filter…' ;;
+    do-filtercode) steps='press:New filter…;press:Code' ;;
+    # The end of the same sheets. A low guest screen cuts them off.
+    do-filtertest) steps='press:New filter…;press:Run test' ;;
+    do-codetest) steps='press:New filter…;press:Code;press:Run test' ;;
+    do-steplimits) steps='press:New transform…;press:Limits & errors' ;;
+    do-steptest) steps='press:New transform…;press:Run test;wait:2000' ;;
+    *) exit 64 ;;
+  esac
+  flag=(${before[@]+"${before[@]}"} --fixture-steps "$steps")
+}
+failed=0
 run_case(){
   local appearance=$1 scene=$2 variant=$3 offset=$4
   local flag=()
@@ -61,6 +143,7 @@ run_case(){
     list) flag=(--fixture-list-only) ;;
     wrap) flag=(--fixture-list-only --fixture-wrap-filters) ;;
     no-match) flag=(--fixture-no-match) ;;
+    damaged) flag=(--fixture-damaged) ;;
     wildcard) flag=(--fixture-wildcard) ;;
     skip) flag=(--fixture-setup-skipped) ;;
     full) flag=(--fixture-history-full) ;;
@@ -101,6 +184,8 @@ run_case(){
     showtour) flag=(--paper-flow tour) ;;
     showcleanup) flag=(--paper-flow cleanup) ;;
     showsave) flag=(--paper-flow export) ;;
+    saved) flag=(--paper-flow saved) ;;
+    savedprotected) flag=(--paper-flow saved-protected) ;;
     settings[0-9]*) ;;
     recipes[0-9]*) ;;
     before|after) flag=(--fixture-state "$variant") ;;
@@ -117,6 +202,8 @@ run_case(){
     buttons) flag=(--fixture-row-buttons) ;;
     custommask) flag=(--fixture-mask --fixture-recording --fixture-row-buttons) ;;
     click) flag=(--fixture-paste-click) ;;
+    paused) flag=(--fixture-paused) ;;
+    do-*) open_state "$variant" ;;
     *) exit 64;;
   esac
   case "$scene" in history|peek|resize|strip|menu|proxies|notices|keyboard|empty|about|settings-general|settings-view|settings-capture|settings-cleanup|settings-security|settings-transforms|settings-keyboard|settings-permissions|settings-logs|settings-telemetry|settings-activities|settings-filters|filter-editor|markdown-editor|markdown-preview|code-preview|code-editor|text-editor|first-use|image-preview|image-compact|image-rich|video-preview|audio-preview|pdf-preview|media-strip|media-menu|proxy-history|color-preview|expiration|terminal-review|color-review|text-review|json-review|invalid-review|editable-file|link-preview|capture-menu) ;; *) exit 64;; esac
@@ -159,21 +246,23 @@ run_case(){
     if [[ "$word" = "--fixture-match" ]]; then matched=1;fi
   done
   local testline="" geometry="" wid="" after="" stable=0 frame expected=""
-  if [ "$scene" = media-strip ];then
+  # A popover opened by a step may reach past the strip.
+  if [ "$scene" = media-strip ] && [[ "$variant" != do-* ]];then
     case "$variant" in
       two) expected=322 ;;
       three) expected=443 ;;
       four) expected=564 ;;
       # One card row, the gap and a Peek with a 218 pt poster, its caption, the size line and the actions.
-      strippeek) expected=512 ;;
+      # The design's picture has no caption.
+      strippeek) expected=494 ;;
       # One card row under the recording notice.
-      masked) expected=241 ;;
+      masked) expected=242 ;;
       *) expected=174 ;;
     esac
   fi
   for attempt in 1 2 3; do
     if /usr/bin/pgrep -x CopyFrost >/dev/null || /usr/bin/pgrep -x CopyNest >/dev/null || /usr/bin/pgrep -x CopyNestUITestHost >/dev/null;then exit 75;fi
-    COPYNEST_UI_GUEST="$TEST_RUNNER_COPYNEST_UI_GUEST" "$host" --debug-allow-screen-capture --fixture-gallery --fixture-scene "$scene" --fixture-appearance "$appearance" ${flag[@]+"${flag[@]}"} ${opt[@]+"${opt[@]}"} > "$evidence/$name.launch" 2>&1 &
+    COPYNEST_UI_GUEST="$TEST_RUNNER_COPYNEST_UI_GUEST" "$host" --debug-allow-screen-capture --fixture-gallery --fixture-design --fixture-scene "$scene" --fixture-appearance "$appearance" ${flag[@]+"${flag[@]}"} ${opt[@]+"${opt[@]}"} > "$evidence/$name.launch" 2>&1 &
     pid=$!
     for count in $(seq 1 84); do
       kill -0 "$pid" 2>/dev/null || break
@@ -181,6 +270,14 @@ run_case(){
       sleep .2
     done
     testline="";geometry=""
+    case "$variant" in
+      do-*)
+        for check in $(seq 1 150); do
+          if grep -Eq '^CN_(STEPS done|FIXTURE_MISMATCH)' "$evidence/$name.launch"|| ! kill -0 "$pid" 2>/dev/null;then break;fi
+          sleep .1
+        done
+        sleep 1 ;;
+    esac
     if [ "$matched" -eq 1 ]; then
       for check in $(seq 1 100); do
         if grep -q '^CN_SAMPLE ' "$evidence/$name.launch"|| ! kill -0 "$pid" 2>/dev/null;then break;fi
@@ -206,6 +303,7 @@ run_case(){
     fi
     if kill -0 "$pid" 2>/dev/null && verify=$("$G/window" "$pid"); then
       local qualified=yes
+      if [[ "$variant" = do-* ]] && ! grep -q '^CN_STEPS done' "$evidence/$name.launch";then qualified=no;fi
       if [ "$matched" -eq 1 ] && ! [[ "$testline" =~ ^CN_SAMPLE[[:space:]][a-zA-Z]+[[:space:]]verified$ ]];then qualified=no;fi
       if [[ "$offset" =~ ^[0-9]+$ ]] && ! [[ "$geometry" =~ ^CN_SCROLL([[:space:]][0-9]+){7}$ ]];then qualified=no;fi
       if [ "$qualified" = yes ];then
@@ -217,7 +315,10 @@ run_case(){
           if [ -n "$expected" ]&&[ "$(echo "$verify"|cut -d' ' -f5)" != "$expected" ];then continue;fi
           wid="${verify%% *}"
           [[ "$wid" =~ ^[0-9]+$ ]]
-          /usr/sbin/screencapture -x -o -l "$wid" "$evidence/$name.png" || break
+          # The screen region, not the window alone: glass only takes the fixture's desktop color there.
+          local x y w h
+          read -r _ x y w h _ <<< "$verify"
+          /usr/sbin/screencapture -x -R "$x,$y,$w,$h" "$evidence/$name.png" || break
           test -s "$evidence/$name.png" || break
           after=$("$G/window" "$pid") || break
           if [ "$verify" = "$after" ];then
@@ -234,10 +335,14 @@ run_case(){
     fi
     if [ "$stable" -eq 1 ]; then break;fi
     finish_fixture
-    if grep -Eq '^CN_FIXTURE_MISMATCH (row|window|selection|loading|subject)$' "$evidence/$name.launch";then
-      grep -E '^CN_FIXTURE_MISMATCH (row|window|selection|loading|subject)$' "$evidence/$name.launch"|head -1
+    if grep -Eq '^CN_FIXTURE_MISMATCH (row|window|selection|loading|subject|step [0-9]+)$' "$evidence/$name.launch";then
+      grep -E '^CN_FIXTURE_MISMATCH (row|window|selection|loading|subject|step [0-9]+)$' "$evidence/$name.launch"|head -1
     fi
-    if [ "$attempt" -eq 3 ];then echo "No verified window for $name $verify";exit 74;fi
+    # One scene that never settles must not cost the rest of a queued job.
+    # A step that finds no control finds none on a second launch either.
+    if [ "$attempt" -eq 3 ] || grep -q '^CN_FIXTURE_MISMATCH step' "$evidence/$name.launch";then
+      echo "No verified window for $name $verify"; cp "$evidence/$name.launch" "$evidence/$name.failed"; failed=1; return 0
+    fi
     echo "$name retry after a transient launch failure" >> "$evidence/retries"
     sleep 1
   done
@@ -250,7 +355,9 @@ run_case(){
 for param in "$@"; do
  IFS=: read -r appearance scene variant offset <<< "$param"
  [[ "$scene" =~ ^[a-z-]+$ && "$variant" =~ ^[a-z0-9-]+$ && "$offset" =~ ^([0-9]+|n)$ ]]
+ case "$variant" in motion-*) hide_dock ;; *) restore_dock ;; esac
  run_case "$appearance" "$scene" "$variant" "$offset"
 done
 test -z "$pid"
+if [ "$failed" -ne 0 ];then exit 74;fi
 echo verified

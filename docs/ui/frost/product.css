@@ -94,8 +94,6 @@
   #desktop[data-cf-view^=cf-] .settings .side-tab {padding-block:5px}
   #desktop[data-cf-view^=cf-] .settings .pref-tabs {margin-bottom:8px}
   #desktop[data-cf-view^=cf-] .settings .settings-body {min-height:0;overflow:auto}
-  #desktop[data-cf-view=cf-menu-auth] .status-menu {width:406px}
-  #desktop[data-cf-view=cf-menu-auth] .menu-status+.menu {min-height:125px}
   /* Leave room for the caption, Review choices and footer at the native 647 pt height.
      The miniature keeps its aspect ratio within the available space. */
   #desktop:is([data-cf-view^=cf-setup],[data-cf-desktop]) #stage>.wizard .wizard-body {

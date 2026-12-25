@@ -96,9 +96,7 @@ public final class PanelWindow: NSPanel {
         self.isOpaque = false
         self.backgroundColor = .clear
         self.isMovableByWindowBackground = true
-        self.standardWindowButton(.closeButton)?.isHidden = true
-        self.standardWindowButton(.miniaturizeButton)?.isHidden = true
-        self.standardWindowButton(.zoomButton)?.isHidden = true
+        hideWindowButtons()
         // .canJoinAllSpaces and .moveToActiveSpace are mutually exclusive; AppKit
         // throws NSInternalInconsistencyException if both are set. We want the
         // panel on every Space (Spotlight-style utility window), so keep only
@@ -147,6 +145,17 @@ public final class PanelWindow: NSPanel {
                                                name: NSWindow.didChangeScreenNotification, object: self)
         NotificationCenter.default.addObserver(self, selector: #selector(displayChanged(_:)),
                                                name: NSApplication.didChangeScreenParametersNotification, object: nil)
+    }
+
+    /// AppKit builds the title bar again for a new style, with its buttons visible.
+    public override var styleMask: NSWindow.StyleMask {
+        didSet { hideWindowButtons() }
+    }
+
+    private func hideWindowButtons() {
+        for kind in [NSWindow.ButtonType.closeButton, .miniaturizeButton, .zoomButton] {
+            standardWindowButton(kind)?.isHidden = true
+        }
     }
 
     public func show(near point: NSPoint? = nil) {

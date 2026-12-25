@@ -1,0 +1,65 @@
+# CopyNest: secure clipboard manager for macOS.
+# Copyright (C) 2026 CopyNest.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""A screen without a native picture must never be shown as an ordinary pair."""
+from pathlib import Path
+import re
+import sys
+import unittest
+
+sys.dont_write_bytecode = True
+sys.path.insert(0, str(Path(__file__).parent))
+import refresh
+
+PAIR = dict(design="example", native="history:before:n")
+BOTH = {tone + "-history-before": None for tone in refresh.TONES}
+
+
+class NativePictureTests(unittest.TestCase):
+    def test_pair_needs_both_appearances(self):
+        self.assertEqual(refresh.screen_status(PAIR, BOTH), "pair")
+        self.assertEqual(refresh.screen_status(PAIR, {}), "waiting")
+        self.assertEqual(refresh.screen_status(PAIR, {"light-history-before": None}), "waiting")
+
+    def test_one_sided_rows(self):
+        self.assertEqual(refresh.screen_status(dict(design="example", native=""), {}), "unpaired")
+        self.assertEqual(refresh.screen_status(dict(design="", native="history:before:n"), BOTH), "native")
+        self.assertEqual(refresh.screen_status(dict(design="", native="history:before:n"), {}), "waiting")
+
+    def test_a_test_host_window_is_not_a_native_picture(self):
+        row = dict(design="example", native="history:showsave:n")
+        pictures = {tone + "-history-showsave": None for tone in refresh.TONES}
+        self.assertEqual(refresh.screen_status(row, pictures), "waiting")
+
+    def test_every_export_host_variant_is_listed(self):
+        script = (refresh.ROOT / "scripts/guest/shots.sh").read_text()
+        variants = set(re.findall(r"^\s*([\w-]+)\) flag=\(--paper-flow export\)", script, re.M))
+        self.assertTrue(variants)
+        self.assertLessEqual(variants, refresh.HOST_WINDOWS)
+
+    def test_pictures_up_to_the_old_run_are_marked_as_older(self):
+        self.assertTrue(refresh.older_build("d90a7a0"))
+        self.assertTrue(refresh.older_build("1e1a277+edits"))
+        self.assertFalse(refresh.older_build("ebd5ace"))
+
+    def test_a_step_clicks_or_fills(self):
+        self.assertEqual(refresh.design_step('[data-do="x"]'), ('[data-do="x"]', None))
+        self.assertEqual(refresh.design_step('[data-bind="name"] := Row spacing'), ('[data-bind="name"]', "Row spacing"))
+
+    def test_settings_pictures_show_the_whole_window(self):
+        folder = refresh.WORK / "design"
+        if not folder.is_dir():
+            self.skipTest("No design pictures: run refresh.py design first")
+        def size(name):
+            data = (folder / (name + ".png")).read_bytes()
+            return int.from_bytes(data[16:20], "big"), int.from_bytes(data[20:24], "big")
+        width, height = size("light-general-0")
+        # A tall sheet can reach past the window, so the picture may only be higher.
+        cut = [row["id"] for row in refresh.scenes() if row["design"] and row["native"].startswith("settings-")
+               for tone in refresh.TONES
+               if size(f"{tone}-{row['id']}")[0] != width or size(f"{tone}-{row['id']}")[1] < height]
+        self.assertEqual(cut, [])
+
+
+if __name__ == "__main__":
+    unittest.main()

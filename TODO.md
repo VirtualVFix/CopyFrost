@@ -1,102 +1,137 @@
 # TODO list
+Open work first, then the manual checklist, then what is done. A ticked check in the manual checklist is covered by the named test.
 
-- [] Refactoring
-    - [] Fix code style
-    - [] Fix different code approuches
-    - [] Add Event Bus
-        - [] Add events manager with queue for orders depends operations
-- [] Update history window
-    - [] Fix options offsets
-    - [] Reorder duplicate records to top of list
-    - [] Add option to change record catedory
-    - [] Cleanup right button menu
-- [] Make windows resizable
-    - [] Make history window resizable
-    - [] Make preview part reszable
-- [] Rebuild buttons 
-    - [] Add past by doubleclick in history window
-    - [] Add buttons to preview page
-    - [] Add buttons selection for inline and preview buttons
-- [] Storage limits
-    - [] Reduce min list limits to 10
-    - [] Reduce defaut max limit to 128
-    - [] Remove total storage limit
-    - [] Add rotate storage or keep permament options
-- [] Fix Pin system
-    - [] Pin should take CMD + Number hotkey
-    - [] Fix pin button istead of add new pin icon
-    - [] Replace infigity 1 sec to expired 
-- [] Implement past transform
-    - [] Add transform button to inline buttons
-    - [] Add transform button to preview
-- [] Fix Quick Strip offsets to fit images preview
-- [x] Rebuild notification system
-- [x] Implement logs storage system (feature-16)
-- [] Add the Settings Logs UI (ui-19, not started)
-- [x] Fix sceen capture switch box
-- [] Fix secrets show
-    - [] Fix how it displays
-    - [] Fix show button
-    - [] Fix secret show mask option apply to exests data
-    - [] Add option to move data from secret to orifinal source or text
+## Links
+**Internal**:
+
+- [docs/design.md](docs/design.md)
+- [docs/ui-design.md](docs/ui-design.md)
+- [docs/components/README.md](docs/components/README.md)
+- [docs/ui/studio/updates.md](docs/ui/studio/updates.md)
+
+## Before the first release
+- [ ] Set the Apple team, make a signed archive and run the [device checks](docs/engineering/copynest-device-checks.md) on it
+- [ ] Prepare the App Store upload: build number rule, export compliance key, reviewer notes ([plan](docs/plan/infra-05-appstore-submission-prep.md))
+- [ ] Publish the source on GitHub, point the About link at the CopyFrost repository and make the first release
+- [ ] Add a support email or web page, so that the Help forms can ship in Release
+- [ ] Add the Website and App Store addresses to Help and About
+
+## App
+- [ ] Fix the code style and choose a linter or formatter
+- [ ] Refactor the places that solve the same thing in different ways
+- [ ] Add an event bus
+- [ ] Add an events manager with a queue for operations that depend on each other
+- [ ] Let a record change category without going through Secrets
+- [ ] Let people choose the preview buttons, as they can for History and menu row buttons
+- [ ] Use the macOS pasteboard detect APIs ([plan](docs/plan/feature-07-macos26-detect-apis.md))
+- [ ] Detect person names in more languages than English
+- [ ] Add "Paste as text" for text files
+- [ ] Show the duration on Quick strip audio and video cards
+- [ ] Mark an image that can't be decrypted before its thumbnail or preview is opened
+- [ ] List a record whose own ID is damaged, and include it in "Remove unpinned"
+- [ ] Open an old database (version 7 or 8) that holds a damaged row instead of stopping with an error
+- [ ] With the system clock set back, keep every new copy instead of letting the next one replace it
+- [ ] Show which records hold the same pin slot instead of "Couldn't load history"
+- [ ] Cloud sync and an iOS companion, both blocked on provisioning ([sync](docs/plan/feature-12-cloudkit-sync.md), [iOS](docs/plan/feature-13-ios-companion.md))
+
+## Security
+- [ ] Encrypt the whole database, including the metadata columns ([plan](docs/plan/feature-10-sqlcipher-db-encryption.md))
+- [ ] Add rotation of the encryption key
+- [ ] Apply idle lock and expiry while the Save to File panel is open
+- [ ] Close the Add Rule sheet when History locks
+
+## Design and languages
+- [ ] Translate the app, only English ships now ([language guide](docs/engineering/language-guide.md))
+- [ ] Finish the Code editor for filters and transforms, now Debug only
+- [ ] Decide when New Filter and New Transform go into Release, then check and enable them
+
+## Owner decisions
+- [ ] Launch at login is on by default. The App Store asks for consent first. Proposal: a switch on the last setup page, already on
+- [ ] Ordinary long links are hidden as Secrets. Proposal: hide a link only when one of its parts looks like a token
+- [ ] The app pastes a hidden secret after authentication without showing it, the design asks to reveal it first
+- [ ] A History search by app name also finds protected records. Proposal: skip them
+- [ ] `NOTICE` says CopyNest while About says CopyFrost
+- [ ] Choose how GPL v3 works with App Store terms
+- [ ] Translate the sample records in Setup or keep them in English
 
 ## Manual verification checklist
-Eyes-on checks the unit suite (1295 green) cannot cover. `make run` is enough for everything except the last section, which needs the signed sandboxed .app (`make project`, set `DEVELOPMENT_TEAM` in `project.yml`). Full spec: [design.md](docs/design.md), [ui-design.md](docs/ui-design.md), [docs/components/](docs/components/README.md).
+Use sample data only. An open line needs a person. `make run` is enough except for the last section.
 
 ### Clipboard capture
-- [] Basic capture. How: copy text in any app. See: row at the top of history within about a second. Doc: [capture-arch](docs/components/capture-arch.md)
-- [] Dedupe. How: copy the same text twice. See: one row, not two.
-- [] Access prompt (macOS 15.4+). How: enable the pasteboard-privacy preview (`defaults write <bundle-id> EnablePasteboardPrivacyDeveloperPreview -bool yes`), copy once. See: at most one system prompt per app; picking "never" makes CopyNest skip quietly, no crash. Doc: [CLAUDE.md](CLAUDE.md) section 5
+- [ ] Basic capture. How: copy text in another app. See: a row at the top of History within about a second. Doc: [capture-arch](docs/components/capture-arch.md)
+- [x] Dedupe: the same text copied twice stays one row and moves up. Tests: `testBumpKeepsUUIDPinPayloadsAndEarlierProtectedTTL`, `testBumpedRowSurfacesFirstInRecent`
+- [ ] Access prompt (macOS 15.4+). How: run `defaults write <bundle-id> EnablePasteboardPrivacyDeveloperPreview -bool yes`, then copy. See: at most one system prompt, with "never" nothing is saved and nothing crashes. Doc: [permission-deferral-arch](docs/components/permission-deferral-arch.md)
 
 ### Sensitive skips
-- [] Concealed marker. How: copy a password from a password manager. See: never stored, no row. Doc: [capture-arch](docs/components/capture-arch.md)
-- [] Deny list. How: add an app to the ignore list in Settings, copy from it. See: no row (the pasteboard-declared source is honored too, fix-14).
-- [] Re-copy concealment. How: paste a masked secret from CopyNest while another clipboard manager (e.g. Maccy) runs. See: the other manager does not capture it.
+- [ ] Password manager. How: copy a password from a real password manager. See: no row. Doc: [capture-arch](docs/components/capture-arch.md)
+- [x] Ignored apps: a copy from a listed app is not saved, also when only the declared source names it. Tests: `testDeniedSourceSkipped`, `testDeniedDeclaredSourceSkipsBeforeAnyContentRead`
+- [ ] Other clipboard managers. How: copy a Secret from CopyFrost while another manager runs. See: the other manager does not save it.
 
-### Classifier and masking
-- [] Credential mask. How: copy a 64-char hex string or an API-key-shaped token. See: masked row with a constant 16-dot preview (no length leak), credential TTL. Doc: [classifier-arch](docs/components/classifier-arch.md)
-- [] Card number. How: copy 4111 1111 1111 1111. See: masked credential row (Luhn).
-- [] Reveal. How: click Show on a masked row. See: content revealed in place, Show-ends style per fix-25. Doc: [ui-design](docs/ui-design.md) section 6
-- [] PII tag. How: copy an English sentence with a name and a phone number. See: normal previewable row tagged personal info; never masked, never dropped.
+### Secrets and masking
+- [x] A 64-character hex token is treated as a Secret with a short lifetime, and the mask has the same number of dots for any length. Tests: `testSixtyFourHexTokenIsCredentialShapedEndToEnd`, `testMaskDotsNumberTheSameForEveryLength`
+- [ ] Card number. How: copy 4111 1111 1111 1111. See: a masked row under Secrets. Doc: [classifier-arch](docs/components/classifier-arch.md)
+- [ ] Reveal. How: choose Reveal on a masked row and authenticate if asked. See: the content in place, then Hide again masks it.
+- [x] Personal info: a name or phone number is tagged, and the row is never dropped. Tests: `testRealTaggerDetectsPersonName`, `testRealTaggerDetectsPhoneNumber`, `testPIIRowIsNotAutoDropped`
 
-### History panel
-- [] Hotkey + search. How: Option+Cmd+V, type in the search field. See: filtered list; "%" and "_" in the needle match literally, not as wildcards (fix-22). Doc: [storage-arch](docs/components/storage-arch.md)
-- [] Paste. How: pick a row, press Enter. See: content lands in the frontmost app. Doc: [paste-delivery-arch](docs/components/paste-delivery-arch.md)
-- [] Pin vs TTL. How: pin a row, set a short category TTL, wait, reopen the panel. See: pinned row survives, unpinned peers are gone. Doc: [settings-arch](docs/components/settings-arch.md)
-- [] Row age. How: look at any row. See: relative age text (fix-16).
-- [] Move to Secure. How: run it on a plain row. See: row gets the masked credential treatment. Doc: [move-to-secure-arch](docs/components/move-to-secure-arch.md)
-- [] Unreadable row (only if a decrypt failure ever occurs). See: "Can't read this item" listed inline, not hidden; paste no-ops (fix-21). Doc: [storage-arch](docs/components/storage-arch.md)
+### History window
+- [ ] Open shortcut. How: press Option+Command+V in another app. See: History opens with the search field ready.
+- [x] Search: `%` and `_` are plain characters, `*` and `?` are wildcards. Tests: `testMetadataSearchPercentIsLiteralNotWildcard`, `testMetadataSearchUnderscoreIsLiteralNotWildcard`, `testOneUnicodeCharacterAndEscapedSignsWithLiteralPunctuation`
+- [ ] Paste. How: allow Accessibility, pick a row, press Return. See: the content lands in the previous app. Doc: [paste-delivery-arch](docs/components/paste-delivery-arch.md)
+- [x] Pin and expiry: a pinned row stays after its lifetime, unpinned rows go. Tests: `testExpiredPinnedRowStaysVisible`, `testFireDropsExpiredRowAndSchedulesNothingFurther`
+- [x] Row age is shown as relative text. Test: `testVisibleAgesShortenHoursOnly`
+- [x] Move to Secrets asks first, then the row is protected. Tests: `testEveryRouteAsksAndOnlyTheAnswerActs`, `testReclassifiedRowPastesConcealed`
+- [x] A record that can't be decrypted says "Can't read this item" and offers Delete. Tests: `testUnreadableRowDisplaysCaptionNotMaskAndNotBlank`, `testDeleteAsksTheUsualQuestionAndIsTheOnlyThingThatWorks`
 
 ### Menu bar and notices
-- [] Popover. How: click the status item. See: recent items; badge when notices are pending; notice row in the fallback menu. Doc: [ui-design](docs/ui-design.md) section 5
-- [] Oversized image advisory. How: copy an image above the image cap. See: one advisory card, cap value only, no content; "Don't show again" works. Doc: [notifications-arch](docs/components/notifications-arch.md)
-- [] Oversized text advisory. How: copy text above the text cap. See: text advisory; "Raise limit" matches the Settings text-size picker (fix-19).
-- [] Non-suppressible kinds. How: check an action-needed notice (folder access lost, capture failed). See: no "Don't show again" on it (ui-12 invariant). Doc: [notifications-arch](docs/components/notifications-arch.md)
+- [x] The status menu shows recent records and open notices. Tests: `testStatusMenuCommandsAlignWithRecentRecords`, `testNoticesShareOneSummaryAndOpenReview`
+- [ ] Notice badge. How: cause a notice, for example copy a very large image. See: a badge on the menu bar icon.
+- [x] An image over the size limit gives one notice without content, and it can be muted. Tests: `testScreenshotWithOnlyOversizedImageFiresOversizeSkip`, `testOversizedTitleAndMessageAreMetadataOnly`, `testSuppressRemovesLiveAdvisoryAndMutes`
+- [x] Text over the size limit gives its own notice. Tests: `testOversizedTextTitleAndMessageAreMetadataOnly`, `testOversizedTextSuppressionWritesRemovesAndThenDrops`
+- [ ] "Raise limit". How: press it on a size notice. See: Settings, Capture opens at the size limits.
+- [x] Notices that need action can't be muted. Tests: `testPermissionAlwaysPresentsEvenIfRawValueInSuppressedSet`, `testPermissionKindRendersNoSuppressButton`
 
 ### Settings
-- [] Image capture toggle. How: turn clipboard-image capture off, copy an image. See: nothing stored and no notice. Doc: [ui-settings-arch](docs/components/ui-settings-arch.md)
-- [] Size caps. How: open Settings, Capture. See: image-size picker and "Maximum text size" picker (2/4/8/16 MB, fix-19).
-- [] Settings reset. How: trigger a settings reset (corrupt defaults). See: one settingsReset advisory (fix-17). Doc: [notifications-arch](docs/components/notifications-arch.md)
+- [x] With copied images off, an image is neither saved nor reported. Tests: `testClipboardImageDisabledSkipsWithoutContentRead`, `testClipboardImageDisabledBeatsOversizeCheck`
+- [x] Capture has whole-number fields for the maximum image size (1-50 MB) and text size (1-16 MB). Test: `testCaptureLimitFieldsSaveRestoreAndExplain`
+- [x] Damaged saved settings give one settings reset notice. Test: `testSecurityRelevantFallbackMapsToOneSettingsResetNotice`
 
-### Screenshot folder watch
-- [] Auto-capture. How: enable the watch, press Cmd+Shift+3. See: screenshot row appears. Doc: [capture-arch](docs/components/capture-arch.md)
-- [] Oversized file. How: drop a file above the cap into the watched folder. See: advisory only, no row; bytes are never read (fix-22).
-- [] Mid-flight disable. How: take a screenshot and flip the watch off within the same second. See: not ingested (fix-22); pausing behaves the same (fix-15).
-- [] Folder access lost. How: rename or move the watched folder. See: non-suppressible access-lost notice.
+### Watched folders
+- [ ] Screenshot capture. How: in Settings, Capture, turn on the image folder switch, choose the screenshot folder, press Command+Shift+3. See: a new row. Doc: [capture-arch](docs/components/capture-arch.md)
+- [x] A file over the size limit is never read and gives only a notice. Tests: `testOverCapAttributeSizeIsNotRead`, `testWatcherOversizedFileFiresAdvisoryNotice`
+- [x] A file is not saved when the switch goes off or capture pauses while it is being read. Tests: `testMidFlightIngestAbortsWhenCaptureDisabledDuringStableWait`, `testMidFlightIngestAbortsWhenPausedDuringStableWait`
+- [ ] Lost folder. How: delete a watched folder, then start the app again. See: a folder access notice without "Don't show again".
 
 ### Pause and resume
-- [] Pause boundary. How: pause from the menu bar, copy a few items, resume. See: nothing captured while paused, the backlog is NOT replayed, new copies capture again. Doc: [capture-arch](docs/components/capture-arch.md)
+- [x] Nothing copied while paused is saved later, and new copies are saved after Resume. Tests: `testResumeDoesNotCaptureClipCopiedWhilePaused`, `testFileFromPauseIsNotIngestedAfterResumeButNewFileIs`, `testResumeAfterPauseResumesCapturing`
 
-### Screen-capture exclusion
-- [] Panel. How: start a screen recording (Cmd+Shift+5), open the panel. See: panel absent from the recording. Doc: [screen-capture-exclusion-arch](docs/components/screen-capture-exclusion-arch.md)
-- [] Popover timing. How: while recording, open the popover repeatedly. See: it never appears, not even one frame (fix-22). Doc: [design](docs/design.md) section 6.5
+### Screen recording
+- [ ] History window. How: with window exclusion on, record with Command+Shift+5 and other recorders, open History. See: the window is left out. Note each recorder that still shows it. Doc: [screen-capture-exclusion-arch](docs/components/screen-capture-exclusion-arch.md)
+- [ ] Status menu. How: open it several times while recording. See: it is left out from the first frame.
 
-### Signed .app only (sandbox + Secure Enclave)
-- [] SE key provenance. How: launch the signed app, check the app log. See: hardware-wrapped key provenance line; history persists across relaunches. Doc: [security-arch](docs/components/security-arch.md)
-- [] DP keychain migration. How: launch with a pre-existing legacy key item. See: one-time migration, history still decrypts, no duplicate key on the next launch (fix-20). Doc: [security-arch](docs/components/security-arch.md)
-- [] SE fallback notice. How: run a Release-config unsigned binary. See: the Secure Enclave fallback notice posts and cannot be muted (fix-21). Doc: [notifications-arch](docs/components/notifications-arch.md)
+### Never checked yet
+- [ ] Increase Contrast, Reduce Transparency and VoiceOver by ear
+- [ ] Everything behind a successful Touch ID or password prompt
+- [ ] A real save, then a lock while the "File saved" panel is open
+- [ ] Delete on a damaged record in the running app
 
----
-*Generated: 2026-07-25 16:42:34*
-*Based: docs/design.md, docs/ui-design.md, docs/components/*.md, docs/plan/PROGRESS.md (fix-25..fix-22 run)*
-*Prompt: Create a checklist for a manual check of all functionality; what to check, how, expected result, links to docs; saved into TODO.md*
+### Signed app only
+Build it as the [signed build guide](docs/engineering/signed-build.md) says.
+
+- [ ] Secure Enclave key. How: start the signed app and read its log. See: a hardware key line, History still opens after a restart. Doc: [security-arch](docs/components/security-arch.md)
+- [ ] Keychain migration. How: start with an older key item. See: History still opens and no second key appears on the next start.
+- [ ] Secure Enclave fallback. How: run an unsigned Release build. See: a fallback notice that can't be muted. Doc: [notifications-arch](docs/components/notifications-arch.md)
+- [ ] Custom transform. How: run a test in the transform editor. See: a result from the transform service.
+- [ ] Debug, then Release in one account. See: whether the Keychain asks for a password.
+
+## Done
+- [x] History window: view options layout, a repeated copy moves to the top, row menu cleanup
+- [x] Move records to Secrets and back, with a choice of category on the way back
+- [x] Resize the History window and the preview divider
+- [x] Buttons on the preview, and a choice of row buttons for History and the menu
+- [x] No total storage limit, old unpinned records roll over, pins and "Never" keep records
+- [x] Pins: Command+number, one pin button, "Expired" at the end of a countdown
+- [x] Transform button on rows and in the preview
+- [x] Quick strip keeps the shape of image previews
+- [x] Secrets: masked display, Reveal button, a new mask style applies to records that have saved ends
+- [x] Notification system, log storage and the Logs page in Settings
+- [x] Screen capture switch

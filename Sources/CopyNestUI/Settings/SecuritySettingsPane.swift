@@ -26,12 +26,8 @@ struct SecurityTab: View {
             SettingsSwitch("Require authentication for protected items", isOn: $settings.requireTouchIDForCredentials)
                 .accessibilityIdentifier("security.authenticate")
             SettingsRow("Auto-lock after", note: SettingsSection.automaticLockNote) {
-                Picker("Auto-lock after", selection: $settings.idleLockSeconds) {
-                    Text("1 minute").tag(60)
-                    Text("5 minutes").tag(300)
-                    Text("15 minutes").tag(900)
-                    Text("Never").tag(0)
-                }.labelsHidden()
+                MenuField("Auto-lock after", selection: $settings.idleLockSeconds,
+                          choices: [(60, "1 minute"), (300, "5 minutes"), (900, "15 minutes"), (0, "Never")])
             }
             SettingsSwitch("Lock CopyFrost when the screen locks", note: "Works even when Auto-lock after is set to Never.",
                            isOn: $settings.lockOnScreenLock)
@@ -57,18 +53,15 @@ struct SecurityTab: View {
     @ViewBuilder private var history: some View {
         SettingsGroup("Protected items", note: "Partial masks store encrypted fragments and may show characters before reveal. Hide all starts removing those fragments. Recording masking hides the entire value.") {
             SettingsRow("Mask style") {
-                Picker("Secret mask style", selection: $settings.secretMaskStyle) {
-                    ForEach(SecretMaskStyle.allCases, id: \.self) { style in
-                        Text(style.displayLabel).tag(style)
-                    }
-                }.labelsHidden()
-                .accessibilityIdentifier("security.maskStyle")
+                MenuField("Secret mask style", selection: $settings.secretMaskStyle,
+                          choices: SecretMaskStyle.allCases.map { ($0, $0.displayLabel) })
+                    .accessibilityIdentifier("security.maskStyle")
             }
             SettingsRow("Example") { SecretMaskSampleText(style: settings.secretMaskStyle) }
         }
         SettingsGroup("File export") {
             SettingsRow("Protected exports", note: "Authenticate, then confirm each unprotected copy.") {
-                SettingsBadge(text: "Always confirm", color: .blue)
+                SettingsBadge(text: "Always confirm", color: .secondary)
             }
         }
     }
@@ -119,7 +112,7 @@ private extension SecretMaskStyle {
 }
 
 /// Run the production mask renderer on a fixed sample without reading any clips.
-private struct SecretMaskSampleText: View {
+struct SecretMaskSampleText: View {
     let style: SecretMaskStyle
     static let sampleLiteral = "1234567890123456"
 
@@ -129,7 +122,8 @@ private struct SecretMaskSampleText: View {
             style: style, head: stored?.head, tail: stored?.tail, charCount: Self.sampleLiteral.count
         )
         let spec = secretMaskSpec(charCount: nil, fragments: fragments)
-        MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail, fontSize: 11)
+        MaskedBlocks(count: spec.bulletCount, head: spec.head, tail: spec.tail, fontSize: 12, dim: true)
+            .monospaced().tracking(1)
     }
 }
 #endif

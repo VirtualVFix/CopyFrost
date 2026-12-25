@@ -58,7 +58,7 @@ flowchart TD
   O --> I
 ```
 
-The Settings placement is the proposed UI. Swift currently creates a separate window. The fixture simulates storage recovery. Source anchors and sample decisions are in the [history records](../specs/history.json).
+The Settings placement is the proposed UI. Swift shows Clean Up History as a Settings pane. The fixture simulates storage recovery. Source anchors and sample decisions are in the [history records](../specs/history.json).
 
 ## Verify and hand off
 

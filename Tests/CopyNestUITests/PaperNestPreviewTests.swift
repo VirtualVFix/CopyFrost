@@ -366,6 +366,28 @@ final class PaperNestPreviewTests: XCTestCase {
         XCTAssertEqual(requests, 1)
     }
 
+    func testAShortSecretStandsAboveItsReminderAndALongOneReadsFromTheTop() throws {
+        /// The first and last points of a 120-point pane that carry ink, without the reminder's own line.
+        func ink(_ text: String) throws -> ClosedRange<Int> {
+            let view = LaidOutView(RevealedText(text: text, spacing: 8)
+                .frame(width: 300, height: 120, alignment: .bottom).background(Color.white))
+            defer { view.close() }
+            let bitmap = try view.bitmap()
+            let rows = try (0..<98).filter { y in
+                try stride(from: 1, to: 299, by: 1).contains { x in
+                    try bitmap.rgb(CGFloat(x), CGFloat(y), width: 300).contains { $0 < 120 }
+                }
+            }
+            return try XCTUnwrap(rows.first)...XCTUnwrap(rows.last)
+        }
+        let short = try ink("sample-only-000456")
+        XCTAssertGreaterThan(short.lowerBound, 75)
+        XCTAssertLessThan(try ink("sample-only-000456\nsecond line").lowerBound, 12)
+        XCTAssertLessThan(try ink(String(repeating: "sample-only-", count: 60)).lowerBound, 12)
+        XCTAssertEqual(RevealedText(text: "sample-only\n", spacing: 8).oneLine, "sample-only")
+        XCTAssertNil(RevealedText(text: "one\r\ntwo", spacing: 8).oneLine)
+    }
+
     func testInfoActionsKeepThePreviewButtonHeightWithAndWithoutExport() {
         let done = NSHostingView(rootView: PreviewInfoActions(save: nil).fixedSize())
         let both = NSHostingView(rootView: PreviewInfoActions(save: {}).fixedSize())
@@ -386,6 +408,9 @@ final class PaperNestPreviewTests: XCTestCase {
     func testInfoFormatsKeepCompanionRepresentationsAfterMediaVerification() {
         let jpeg = "public.jpeg"
         let types = [jpeg, PasteboardUTI.utf8PlainText, PasteboardUTI.html, PasteboardUTI.png]
+        XCTAssertEqual(PreviewInfoFormats.kindName(.text, text: "Synthetic"), "Text snippet")
+        XCTAssertEqual(PreviewInfoFormats.kindName(.code, text: "struct Sample { let id: Int }"), "Swift code")
+        XCTAssertNil(PreviewInfoFormats.kindName(.image, text: nil))
         XCTAssertEqual(PreviewInfoFormats.names(types, verifiedUTI: jpeg), ["Text", "HTML", "PNG"])
         XCTAssertEqual(PreviewInfoFormats.names([jpeg], verifiedUTI: jpeg), [])
         XCTAssertEqual(PreviewInfoFormats.names([PasteboardUTI.png], verifiedUTI: nil), ["PNG"])

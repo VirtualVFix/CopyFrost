@@ -11,31 +11,35 @@ struct HistoryLimitReviewView: View {
     let summary: HistoryLimitSummary
     let answer: @MainActor (Bool) -> Void
     @FocusState private var cancelFocused: Bool
+    @FocusState private var applyFocused: Bool
 
     var body: some View {
         ReviewSheet(title: summary.title, symbol: "clock.arrow.circlepath",
                     tint: Color(red: 216/255, green: 129/255, blue: 34/255)) {
-            Text(summary.note).fixedSize(horizontal: false, vertical: true)
+            Text(summary.note).reviewNote()
             ReviewImpact(removed: summary.removed, kept: summary.unpinnedKept + summary.pinned)
             ReviewFacts(facts: summary.facts)
             ReviewRecordList(title: "Records to remove", count: summary.lines.count) { summary.lines[$0] }
             Text("Original files and your clipboard stay unchanged. Removal cannot be undone.")
-                .fontWeight(.medium).modifier(PaperNestForeground(role: \.danger))
-                .fixedSize(horizontal: false, vertical: true)
+                .reviewNote(\.danger)
         } actions: {
             Button("Cancel") { answer(false) }
-                .buttonStyle(ReviewButtonStyle())
+                .buttonStyle(ReviewButtonStyle(minWidth: 76))
                 .keyboardShortcut(.cancelAction)
                 .focused($cancelFocused)
+                .safeChoiceRing(!applyFocused)
                 .accessibilityIdentifier("limit.cancel")
             Spacer()
             Button("Apply and remove \(summary.removed.formatted())", role: .destructive) { answer(true) }
                 .buttonStyle(ReviewButtonStyle(primary: true))
+                .focused($applyFocused)
                 .accessibilityIdentifier("limit.apply")
         }
         .background(ProtectedWindowAttachment())
         .onAppear { cancelFocused = true }
         .onKeyPress(.return) { .handled }
+        // The sheet is its own window, so no root hands it the chosen appearance.
+        .paperNestAppearance(CopyFrostAppearance.shared.selected ?? .system)
     }
 }
 

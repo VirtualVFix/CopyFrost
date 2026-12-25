@@ -7,16 +7,26 @@ import identity
 import monitoring
 import media
 import history
+import alerts
 import cleanup
 import continuity
 import creation
 import custom
+import editors
 import strip
+import logs
+import search
+import settings
 import support
+import tour
+import transforms
 import telemetry
 import peek
 import pending
 import examples
+import surfaces
+import menu
+import panel
 import json
 from pathlib import Path
 import re
@@ -36,9 +46,10 @@ def protected_examples(source):
     # Fixed examples only. Never derive a mask from a record or show it while recording.
     old = next(line for line in source.splitlines() if line.startswith("  const secretExamples="))
     source = replace(source, old, "")
+    # The zero-width spaces let a narrow card break beside the visible ends, never inside them.
     source = replace(source, "const freshPrefs=()=>({", """const secretExamples={
- 'Hide all':'••••••••••••••••','Show tail':'•••••••••••••456',
- 'Show head':'1234••••••••••••','Show both ends':'1234••••••••3456'
+ 'Hide all':'••••••••••••••••','Show tail':'•••••••••••••\\u200b456',
+ 'Show head':'1234\\u200b••••••••••••','Show both ends':'1234\\u200b••••••••\\u200b3456'
 };
 const freshPrefs=()=>({
  secrets:'Show tail',""")
@@ -71,7 +82,7 @@ def runtime():
     assets = {"sample-photo": json.loads(raw)["sample-photo"]}
     source = prefix + '<script id="assets" type="application/json">' + json.dumps(assets) + '</script>' + suffix
     source = replace(source, 'img-src data: blob:', "img-src 'self' file: data: blob:")
-    source = replace(source, '</head>', '<style>\n' + read('studio/desktop.css') + read('studio/strip.css') + read('studio/peek.css') + read('studio/help.css') + '</style></head>')
+    source = replace(source, '</head>', '<style>\n' + read('studio/desktop.css') + read('studio/strip.css') + read('studio/peek.css') + read('studio/help.css') + read('studio/menu.css') + read('studio/panel.css') + '</style></head>')
     source = replace(source, 'function drawAtlas(){', 'function drawAtlas(){return;')
     source = replace(source, 'function sourceFor(id){', """function sourceFor(id){
  if(id.endsWith('-app-icon')||id.endsWith('-paper-fox')) return A[id];""")
@@ -90,9 +101,19 @@ def runtime():
     source = support.apply(source, replace)
     source = telemetry.apply(source, replace, read('studio/telemetry.css'))
     source = creation.apply(source, replace)
+    source = logs.apply(source, replace)
     source = continuity.apply(source, replace)
     source = pending.apply(source, replace)
     source = examples.apply(source, replace)
+    source = alerts.apply(source, replace)
+    source = search.apply(source, replace)
+    source = tour.apply(source, replace)
+    source = transforms.apply(source, replace)
+    source = settings.apply(source, replace)
+    source = editors.apply(source, replace)
+    source = surfaces.apply(source, replace)
+    source = menu.apply(source, replace)
+    source = panel.apply(source, replace)
     source = replace(source, "navigate(location.hash.slice(1)||'setup');\n})();", read('studio/help.js') + read('studio/limit-review.js') + read('studio/pin-order.js') + read('studio/large-cleanup.js') + read('studio/adapter.js') + '\n})();')
     return source
 

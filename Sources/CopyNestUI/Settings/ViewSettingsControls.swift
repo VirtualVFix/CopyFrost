@@ -130,7 +130,7 @@ struct HistoryLayoutChoices: View {
         case .side: return "Drag the divider to adjust the preview."
         case .peek: return "Click a row or press \(settings.shortcuts[.peek].label) to expand or collapse it."
         case .list: return "Use ↑ and ↓ to select an item."
-        case .strip: return "Drag either side to adjust the width. Empty rows take no space."
+        case .strip: return "Use the arrow keys to select. \(settings.shortcuts[.peek].label) opens or closes the preview."
         }
     }
 
@@ -345,14 +345,23 @@ private struct HistoryLayoutGlyph: Shape {
     }
 }
 
-extension View {
-    @ViewBuilder
-    func historyLayoutPicker(width: CGFloat?) -> some View {
-        if let width {
-            labelsHidden().font(.system(size: 12)).frame(width: width, height: 26)
-        } else {
-            labelsHidden()
+/// Its own view, so the keyboard focus lives as long as the control does.
+private struct AppearanceSegments: View {
+    @Binding var appearance: CopyNestAppearance
+    @State private var focus = SettingsPartFocus()
+
+    var body: some View {
+        SettingsSegments(values: [.system, .light, .dark], selection: appearance,
+                         label: Text("App appearance"), focus: focus, compact: true,
+                         identifier: { "view.appearance." + $0.rawValue },
+                         choose: { appearance = $0 }) { value in
+            switch value {
+            case .system: Text("System")
+            case .light: Text("Light")
+            case .dark: Text("Dark")
+            }
         }
+        .accessibilityIdentifier("view.appearance")
     }
 }
 
@@ -364,15 +373,7 @@ struct ViewSettingsControls: View {
     @Environment(\.colorScheme) private var scheme
 
     var appearancePicker: some View {
-        Picker("Appearance", selection: $settings.appAppearance) {
-            Text("System").tag(CopyNestAppearance.system)
-            Text("Light").tag(CopyNestAppearance.light)
-            Text("Dark").tag(CopyNestAppearance.dark)
-        }
-        .pickerStyle(.segmented)
-        .labelsHidden()
-        .accessibilityLabel("App appearance")
-        .accessibilityIdentifier("view.appearance")
+        AppearanceSegments(appearance: $settings.appAppearance)
     }
 
     private var appearanceNote: String {
@@ -395,24 +396,16 @@ struct ViewSettingsControls: View {
     private func stylePickers(pickerWidth: CGFloat?) -> some View {
         Group {
             SettingsRow("Row density") {
-                Picker("Row density", selection: $settings.rowDensity) {
-                    Text("Compact").tag(RowDensity.compact)
-                    Text("Comfortable").tag(RowDensity.comfortable)
-                    Text("Rich").tag(RowDensity.rich)
-                }
-                .historyLayoutPicker(width: pickerWidth)
-                .accessibilityLabel("Row density")
-                .accessibilityIdentifier("view.density")
+                MenuField("Row density", selection: $settings.rowDensity,
+                          choices: [(.compact, "Compact"), (.comfortable, "Comfortable"), (.rich, "Rich")])
+                    .frame(width: pickerWidth)
+                    .accessibilityIdentifier("view.density")
             }
             SettingsRow("Type indicator") {
-                Picker("Type indicator", selection: $settings.typeIndicator) {
-                    Text("Icon chip").tag(TypeIndicator.chip)
-                    Text("Color bar").tag(TypeIndicator.bar)
-                    Text("None").tag(TypeIndicator.none)
-                }
-                .historyLayoutPicker(width: pickerWidth)
-                .accessibilityLabel("Type indicator")
-                .accessibilityIdentifier("view.typeIndicator")
+                MenuField("Type indicator", selection: $settings.typeIndicator,
+                          choices: [(.chip, "Icon chip"), (.bar, "Color bar"), (.none, "None")])
+                    .frame(width: pickerWidth)
+                    .accessibilityIdentifier("view.typeIndicator")
             }
         }
     }
@@ -441,9 +434,11 @@ struct ViewSettingsControls: View {
     @ViewBuilder private var layout: some View {
         SettingsGroup("App appearance", compact: true) {
             SettingsRow(appearanceNote) {
-                appearancePicker.frame(width: 184)
+                appearancePicker.frame(width: 181)
             }
         }
+        // The design gives this single row the taller inset of a captioned one.
+        .transformEnvironment(\.settingsFormSpacing) { if $0 != nil { $0 = .captioned } }
         SettingsGroup("Open History in", note: layoutHint, compact: true) {
             HistoryLayoutChoices(settings: $settings).settingsCards
                 .padding(.vertical, 5)
@@ -457,10 +452,10 @@ struct ViewSettingsControls: View {
             }
             // Each surface owns its click choice. Showing the strip's here must not write History's.
             if settings.quickStripMode {
-                stripClickSwitch.accessibilityIdentifier("view.layout.strip-paste")
+                stripClickRow(symbol: "return").accessibilityIdentifier("view.layout.strip-paste")
                 automaticPeekSwitch().accessibilityIdentifier("view.layout.strip-peek")
             } else {
-                clickSwitch
+                clickRow(symbol: "return")
                     .accessibilityIdentifier("view.layout.paste")
             }
         }
@@ -474,15 +469,9 @@ struct ViewSettingsControls: View {
         .modifier(SettingsSearchDestination(heading: "History appearance"))
         SettingsGroup("Ice Fold", compact: true) {
             SettingsRow("Icon appearance") {
-                Picker("Icon appearance", selection: $settings.iconAppearance) {
-                    Text("Match app").tag(CopyNestAppearance.system)
-                    Text("Light").tag(CopyNestAppearance.light)
-                    Text("Dark").tag(CopyNestAppearance.dark)
-                }
-                .labelsHidden()
-                .frame(width: 150)
-                .accessibilityLabel("Icon appearance")
-                .accessibilityIdentifier("view.iconAppearance")
+                MenuField("Icon appearance", selection: $settings.iconAppearance,
+                          choices: [(.system, "Match app"), (.light, "Light"), (.dark, "Dark")])
+                    .accessibilityIdentifier("view.iconAppearance")
             }
             SettingsRow("Compare Light and Dark") {
                 ViewIconComparison()
@@ -496,16 +485,19 @@ struct ViewSettingsControls: View {
         case .side: hint = "Drag the divider to adjust the preview."
         case .peek: hint = "Click or use ↑ and ↓ to expand a row. \(settings.shortcuts[.peek].label) opens or closes it."
         case .list: hint = "Use ↑ and ↓ to select. \(settings.shortcuts[.peek].label) opens or closes the preview."
-        case .strip: hint = "Drag either side to adjust the width. Empty rows take no space."
+        case .strip: hint = "Use the arrow keys to select. \(settings.shortcuts[.peek].label) opens or closes the preview."
         }
         if settings.quickStripMode { return hint + " " + stripClickHint }
         let peekHelp = settings.pasteOnSelect ? " " + settings.peekRestriction : ""
         return hint + " " + clickNote(manualFallback: false) + peekHelp
     }
 
-    var clickSwitch: some View {
-        SettingsSwitch(settings.rowClickTitle, isOn: historyAction)
-            .accessibilityHint(clickHint)
+    var clickSwitch: some View { clickRow(symbol: nil) }
+
+    private func clickRow(symbol: String?) -> some View {
+        var row = SettingsSwitch(settings.rowClickTitle, isOn: historyAction)
+        row.symbol = symbol
+        return row.accessibilityHint(clickHint)
     }
 
     var clickHint: String { clickNote(manualFallback: true) }
@@ -513,28 +505,34 @@ struct ViewSettingsControls: View {
     /// Menu & paste already says what to do without Accessibility, so the note under the cards leaves it out.
     private func clickNote(manualFallback: Bool) -> String {
         let fallback = manualFallback ? " Without Accessibility, press ⌘V afterward." : ""
+        let key = pasteKeyName
         if settings.pasteOnSelect {
             return settings.autoPasteEnabled
-                ? "Click to paste into the last app.\(fallback) Arrow keys only select."
-                : "Click to copy for ⌘V. Arrow keys only select."
+                ? "Click or press \(key) to paste into the last app.\(fallback) Arrows only select."
+                : "Click or press \(key) to copy for ⌘V. Arrows only select."
         }
-        let key = settings.shortcuts[.paste].label
         return settings.autoPasteEnabled
-            ? "Click to select. Press \(key) to paste into the last app.\(fallback)"
-            : "Click to select. Press \(key) to copy for ⌘V."
+            ? "Click to select. \(key) pastes into the last app.\(fallback)"
+            : "Click to select. \(key) copies for ⌘V."
     }
 
-    var stripClickSwitch: some View {
-        SettingsSwitch(settings.rowClickTitle, isOn: $settings.stripPasteOnClick)
-            .accessibilityHint(stripClickHint)
+    private func stripClickRow(symbol: String?) -> some View {
+        var row = SettingsSwitch(settings.rowClickTitle, isOn: $settings.stripPasteOnClick)
+        row.symbol = symbol
+        return row.accessibilityHint(stripClickHint)
     }
 
     func automaticPeekSwitch(note: String? = nil) -> some View {
         SettingsSwitch("Automatic Peek", note: note, isOn: $settings.stripAutomaticPeek)
     }
 
+    /// A sentence names the Return key, its glyph belongs on a key cap.
+    private var pasteKeyName: String {
+        settings.shortcuts[.paste].label.replacingOccurrences(of: "↩", with: "Return")
+    }
+
     var stripClickHint: String {
-        let key = settings.shortcuts[.paste].label
+        let key = pasteKeyName
         let delivery = settings.autoPasteEnabled ? "pastes into the last app." : "copies for ⌘V."
         if settings.stripAutomaticPeek { return "Click or use arrow keys to preview. \(key) \(delivery)" }
         guard settings.stripPasteOnClick else { return "Click to select. \(key) \(delivery)" }
@@ -557,14 +555,10 @@ struct ViewSettingsControls: View {
             actionPicker("History", selection: historyAction,
                          deferredTitle: settings.deferredRowClickTitle(menu: false), id: "view.history-action")
             SettingsRow("Quick strip") {
-                Picker("Quick strip", selection: stripAction) {
-                    ForEach(StripClickChoice.allCases, id: \.self) { Text($0.title(in: settings)).tag($0) }
-                }
-                .labelsHidden()
-                .frame(width: 150)
-                .accessibilityLabel("Quick strip click action")
-                .accessibilityValue(stripAction.wrappedValue.title(in: settings))
-                .accessibilityIdentifier("view.strip-action")
+                MenuField("Quick strip click action", selection: stripAction,
+                          choices: StripClickChoice.allCases.map { ($0, $0.title(in: settings)) })
+                    .frame(width: 150)
+                    .accessibilityIdentifier("view.strip-action")
             }
             actionPicker("Menu", selection: $settings.menuPasteOnSelect,
                          deferredTitle: settings.deferredRowClickTitle(menu: true), id: "view.menu-action")
@@ -614,13 +608,9 @@ struct ViewSettingsControls: View {
     }
 
     private var stripRows: some View {
-        Picker("Row limit", selection: $settings.quickStripRows) {
-            Text("One row").tag(1)
-            ForEach(2...4, id: \.self) { Text("Up to \($0) rows").tag($0) }
-        }
-        .labelsHidden()
-        .frame(width: 150)
-        .accessibilityLabel("Quick strip rows")
+        MenuField("Quick strip rows", selection: $settings.quickStripRows,
+                  choices: [(1, "One row")] + (2...4).map { ($0, "Up to \($0) rows") })
+            .fixedSize()
     }
 
     @ViewBuilder private var strip: some View {
@@ -644,15 +634,10 @@ struct ViewSettingsControls: View {
 
     private func actionPicker(_ title: String, selection: Binding<Bool>, deferredTitle: String, id: String) -> some View {
         SettingsRow(title) {
-            Picker(title, selection: selection) {
-                Text(deferredTitle).tag(false)
-                Text(settings.rowClickTitle).tag(true)
-            }
-            .labelsHidden()
-            .frame(width: 150)
-            .accessibilityLabel(title)
-            .accessibilityValue(selection.wrappedValue ? settings.rowClickTitle : deferredTitle)
-            .accessibilityIdentifier(id)
+            MenuField(title, selection: selection,
+                      choices: [(false, deferredTitle), (true, settings.rowClickTitle)])
+                .frame(width: 150)
+                .accessibilityIdentifier(id)
         }
     }
 
@@ -681,7 +666,7 @@ struct ViewTab: View {
                     SettingsGroup("Window layout", compact: true) {
                         SettingsRow("History and preview", note: "Drag an edge of History or the preview divider. Quick strip resizes from the left or right.") {
                             Button("Restore size", action: onRestoreSize)
-                                .buttonStyle(ReviewButtonStyle(compact: true))
+                                .buttonStyle(ReviewButtonStyle(.settingsRow))
                                 .accessibilityIdentifier("view.restore-size")
                         }
                     }
@@ -690,7 +675,7 @@ struct ViewTab: View {
                     SettingsGroup("Preview", compact: true) {
                         SettingsRow("Try the current appearance") {
                             Button("Open History", action: onOpenHistory)
-                                .buttonStyle(ReviewButtonStyle(compact: true))
+                                .buttonStyle(ReviewButtonStyle(.settingsRow))
                                 .accessibilityIdentifier("view.open-history")
                         }
                     }

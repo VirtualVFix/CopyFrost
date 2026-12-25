@@ -27,14 +27,14 @@ extension AppDelegate {
                 let current = accessTicket()
                 modalDepth += 1
                 defer { modalDepth -= 1 }
-                let alert = NSAlert()
-                alert.messageText = "Move out of Secrets?"
                 let why = switch plan.origin {
                 case .manual: "You marked this item as a Secret."
                 case .automatic: "CopyFrost detected sensitive content. Move it only if this was a mistake."
                 case .legacy: "This older record has no verified original category."
                 }
-                alert.informativeText = why + "\n\nIts contents will be visible in previews and search. Pin and expiration are preserved. Authentication is required."
+                let effect = "Its contents will be visible in previews and search. Pin and expiration are preserved. Authentication is required."
+                let alert = NSAlert.question("Move out of Secrets?", ["Protected item", why, effect].joined(separator: "\n\n"),
+                                             choices: ["Move…"])
                 let choices = NSPopUpButton(frame: NSRect(x: 0, y: 0, width: 250, height: 28))
                 for type in plan.destinations {
                     let label = CategoryFilter.allCases.first { $0.primaryType == type }?.label ?? type.rawValue.capitalized
@@ -42,10 +42,12 @@ extension AppDelegate {
                 }
                 choices.setAccessibilityLabel("Move to category")
                 alert.accessoryView = choices
-                alert.addButton(withTitle: "Cancel")
-                alert.addButton(withTitle: "Move…")
-                CopyFrostAppearance.prepare(alert.window)
-                guard alert.runModal() == .alertSecondButtonReturn, current(),
+                // A new revision is another record. The dialog answers Cancel for it.
+                let watch = panelVM?.$rows.sink { [contentDialog] rows in
+                    if rows.contains(where: { $0.id == id && $0.revision != revision }) { contentDialog.cancel() }
+                }
+                defer { watch?.cancel() }
+                guard await contentDialog.run(alert) == .alertSecondButtonReturn, current(),
                       plan.destinations.indices.contains(choices.indexOfSelectedItem) else { return }
                 let destination = plan.destinations[choices.indexOfSelectedItem]
                 let changed = try await store.correctSecret(confirming: plan, destination: destination, authenticate: {
@@ -60,7 +62,7 @@ extension AppDelegate {
             } catch is CancellationError {
                 return
             } catch {
-                if selected() { reportFailure("The item could not be moved. Review its current status and try again.") }
+                if selected() { await reportFailure("The item could not be moved. Review its current status and try again.") }
             }
         }
     }
@@ -75,20 +77,26 @@ extension AppDelegate {
     }
 
     func deliveryAuthorization(in vm: HistoryPanelViewModel, history: HistoryRevision) -> @MainActor () -> Bool {
-        let version = history.current
         let ticket = session.generation
-        let config = transformConfig
-        let autoPaste = settings.autoPasteEnabled
-        let requireAuthentication = settings.requireTouchIDForCredentials
+        let check = DeliveryCheck(approved: deliveryContext(history))
         return { [weak self, weak vm] in
             guard let self, let vm else { return false }
-            return self.session.permitsDelivery(ticket) && self.historyRevision === history &&
-                history.current == version && self.panelVM === vm && !vm.isLocked &&
-                !vm.isMaskedForRecording && !self.recording.isMasked(self.settings) &&
-                self.transformConfig == config && self.settings.autoPasteEnabled == autoPaste &&
-                self.settings.requireTouchIDForCredentials == requireAuthentication &&
-                !self.previewController.isEditing
+            let blocks: [DeliveryCheck.Block: Bool] = [
+                .sessionEnded: !session.permitsDelivery(ticket),
+                .historyReplaced: historyRevision !== history,
+                .panelReplaced: panelVM !== vm,
+                .panelLocked: vm.isLocked,
+                .panelMasked: vm.isMaskedForRecording,
+                .recordingMasked: recording.isMasked(settings),
+                .editing: previewController.isEditing
+            ]
+            return check.allows(deliveryContext(history), blocks: Set(blocks.filter(\.value).keys))
         }
+    }
+
+    private func deliveryContext(_ history: HistoryRevision) -> DeliveryCheck.Context {
+        .init(history: history.current, transforms: transformConfig, autoPaste: settings.autoPasteEnabled,
+              requiresAuthentication: settings.requireTouchIDForCredentials)
     }
 
     func saveText(_ row: HistoryRow, text: String, replacingTransform: Bool = false,
@@ -117,7 +125,7 @@ extension AppDelegate {
                                                     secretRetention: settings.categoryTTLs[.credential] ?? .minutes(10),
                                                     ifCurrent: current)
             guard saved else {
-                if current() { reportFailure("The content changed, duplicates another item or is not valid for this type.") }
+                if current() { await reportFailure("The content changed, duplicates another item or is not valid for this type.") }
                 return false
             }
             #if DEBUG && COPYFROST_TELEMETRY
@@ -131,7 +139,7 @@ extension AppDelegate {
         } catch is CancellationError {
             return false
         } catch {
-            if current() { reportFailure("The change could not be saved. Check the original and try again.") }
+            if current() { await reportFailure("The change could not be saved. Check the original and try again.") }
             return false
         }
     }
@@ -149,7 +157,7 @@ extension AppDelegate {
             guard let row = vm.rows.first(where: {
                 $0.sourceBundleID == "com.apple.Terminal" && $0.hasPlainText && !$0.isProtected && $0.isAvailable
             }) else {
-                reportFailure("No eligible Terminal text is available. You can still run a test in Transforms.")
+                await reportFailure("No eligible Terminal text is available. You can still run a test in Transforms.")
                 return
             }
             vm.select(row.id)
@@ -204,7 +212,8 @@ extension AppDelegate {
         let result = await review.present(transform: choice, original: input, options: options,
                                           available: available, canPaste: settings.autoPasteEnabled,
                                           allowsReplacement: fileIsCurrent == nil,
-                                          parent: panel?.isVisible == true ? panel : nil, isCurrent: valid)
+                                          parent: panel?.isVisible == true ? panel : nil, isCurrent: valid,
+                                          onOpenSettings: { [weak self] route in self?.openSettings(to: route) })
         observation.cancel()
         guard valid(), row.isLive(at: Date()) else { return .cancel }
         switch result {
@@ -230,7 +239,8 @@ final class TransformReviewWindow {
 
     func present(transform: Transform, original: String, options: TransformOptions,
                  available: [Transform], canPaste: Bool, allowsReplacement: Bool, parent: NSWindow?,
-                 isCurrent: @MainActor () -> Bool) async -> ReviewChoice {
+                 isCurrent: @MainActor () -> Bool,
+                 onOpenSettings: @escaping @MainActor (SettingsRoute) -> Void) async -> ReviewChoice {
         await withTaskCancellationHandler {
             await withCheckedContinuation { continuation in
                 completion = continuation
@@ -246,6 +256,11 @@ final class TransformReviewWindow {
                     onCancel: { [weak self] in self?.finish(.cancel) },
                     onResize: { [weak self] size in
                         if let self { TransformReviewContainer.resize(window, to: size) }
+                    },
+                    onOpenSettings: { [weak self] route in
+                        // Leaving for Settings ends the review. Nothing is pasted or saved.
+                        self?.finish(.cancel)
+                        onOpenSettings(route)
                     }
                 )
                 TransformReviewContainer.install(review, in: window, initial: transform)

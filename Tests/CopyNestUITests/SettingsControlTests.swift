@@ -65,6 +65,7 @@ final class SettingsControlTests: XCTestCase {
         }
     }
 
+    #if COPYFROST_LOGS
     func testLogFiltersKeepTheirSizeAcrossSelectionsAndFitMinimumWindow() {
         let available = SettingsLayout.windowMinWidth - SettingsLayout.sidebarWidth - 36
         for debug in [false, true] {
@@ -72,32 +73,51 @@ final class SettingsControlTests: XCTestCase {
                 for level in [LogLevel?.none, .warning, .error] {
                     let filters = LogFilters(source: .constant(source), level: .constant(level), showsDebug: debug)
                     let measured = size(filters)
-                    XCTAssertEqual(measured, CGSize(width: debug ? 409 : 361, height: 28))
+                    XCTAssertEqual(measured.width, debug ? 323 : 275, accuracy: 4)
+                    XCTAssertEqual(measured.height, 28)
                     XCTAssertLessThanOrEqual(measured.width, available)
                 }
             }
         }
     }
 
-    func testLogActionsKeepTheirSizeAfterUseAndWithLongFolderNames() {
-        let actions: [(NoticeAction, NoticeActionRole, String, CGFloat)] = [
-            (.grantClipboardAccess, .primary, "Grant access…", 128),
-            (.reviewPermissions, .standard, "Review permissions…", 136),
-            (.later, .cancel, "Later", 76),
-            (.disableFolderWatching, .destructive, "Turn off folder watching", 196),
-            (.stopWatchingFolder, .standard, "Stop watching Test", 196),
-            (.stopWatchingFolder, .standard, "Stop watching " + String(repeating: "Test", count: 40), 196)
+    func testLogActionsAreAsWideAsTheirTitlesUpToTheLongNameLimit() {
+        let actions: [(NoticeAction, NoticeActionRole, String)] = [
+            (.grantClipboardAccess, .primary, "Grant access…"),
+            (.reviewPermissions, .standard, "Review permissions…"),
+            (.later, .cancel, "Later"),
+            (.disableFolderWatching, .destructive, "Turn off folder watching"),
+            (.stopWatchingFolder, .standard, "Stop watching Test"),
+            (.stopWatchingFolder, .standard, "Stop watching " + String(repeating: "Test", count: 40))
         ]
-        for (action, role, title, width) in actions {
+        for (action, role, title) in actions {
             let descriptor = NoticeActionDescriptor(id: action, title: title, role: role)
-            let used = NoticeActionState.used(label: noticeActionPastTenseLabel(for: action), at: .distantPast)
-            for state in [NoticeActionState.enabled, used] {
+            let past = noticeActionPastTenseLabel(for: action)
+            for state in [NoticeActionState.enabled, .used(label: past, at: .distantPast)] {
                 let button = LogActionButton(descriptor: descriptor, state: state, onAction: { _ in
                     XCTFail("Measuring a log action must not dispatch it")
                 })
-                XCTAssertEqual(size(button), CGSize(width: width, height: 22))
+                let unlimited = Button {} label: {
+                    if state == .enabled { Text(title) } else { Label(past, systemImage: "checkmark") }
+                }.buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 22))
+                let measured = size(button)
+                let natural = size(unlimited).width
+                XCTAssertEqual(measured.height, 22)
+                if natural <= 196 {
+                    XCTAssertEqual(measured.width, natural, accuracy: 1, title)
+                } else {
+                    XCTAssertLessThanOrEqual(measured.width, 196)
+                    XCTAssertGreaterThan(measured.width, 150)
+                }
             }
         }
+    }
+    #endif
+
+    func testAppearanceChoicesUseTheSmallSegments() {
+        let picker = ViewSettingsControls(settings: .constant(.default)).appearancePicker
+        XCTAssertLessThanOrEqual(size(picker.fixedSize()).width, 181, "The design width must not cut a label")
+        XCTAssertEqual(size(picker.frame(width: 181)), CGSize(width: 181, height: 28))
     }
 }
 #endif

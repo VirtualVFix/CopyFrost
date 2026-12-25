@@ -59,8 +59,48 @@ final class HistoryRowViewTests: XCTestCase {
                 XCTAssertNil(covered.byteSizePretty)
             }
         }
-        XCTAssertNil(view(.deleted).visibleSource)
-        XCTAssertNil(view(.deleted).byteSizePretty)
+        // A missing original still says where it came from. Its size is gone.
+        for availability in [FileAvailability.inBin, .deleted, .unavailable] {
+            let missing = view(availability)
+            XCTAssertEqual(missing.visibleSource, "Finder")
+            XCTAssertNil(missing.byteSizePretty)
+            XCTAssertTrue(clipAccessibilityLabel(missing.row, masked: false).contains("Finder"))
+            for covered in [view(availability, masked: true), view(availability, protected: true)] {
+                XCTAssertNil(covered.visibleSource)
+                XCTAssertFalse(clipAccessibilityLabel(covered.row, masked: covered.isMasked).contains("Finder"))
+            }
+        }
+    }
+
+    func testANarrowSelectedRowKeepsTheAppName() throws {
+        func rendered(_ app: String) throws -> Data {
+            let row = HistoryRow(id: UUID(), primaryType: .text, sourceBundleID: nil, sourceAppName: app,
+                                 capturedAt: Date(timeIntervalSinceNow: -3_700), expiresAt: nil, pinned: false,
+                                 redacted: false, byteSize: 10, preview: "Synthetic", labels: [], revision: UUID())
+            let view = HistoryRowView(row: row, isSelected: true, isMasked: false)
+            return try XCTUnwrap(bitmap(view.frame(width: 240)).tiffRepresentation)
+        }
+        XCTAssertNotEqual(try rendered("Alpha Synthetic Studio Application"),
+                          try rendered("Omega Synthetic Studio Application"))
+    }
+
+    func testASelectedProxyRowDropsTheAgeBeforeItCutsTheApp() throws {
+        func rendered(_ app: String) throws -> Data {
+            let row = HistoryRow(id: UUID(), primaryType: .video, sourceBundleID: nil, sourceAppName: app,
+                                 capturedAt: Date(timeIntervalSinceNow: -30 * 86_400), expiresAt: nil,
+                                 pinned: false, redacted: false, byteSize: 10, preview: "Synthetic", labels: [],
+                                 revision: UUID(), isProxy: true, fileAvailability: .available, hasFileURL: true,
+                                 referenceName: "Sample.mp4")
+            let view = HistoryRowView(row: row, isSelected: true, isMasked: false)
+            return try XCTUnwrap(bitmap(view.frame(width: 324)).tiffRepresentation)
+        }
+        XCTAssertNotEqual(try rendered("Finder"), try rendered("Findex"))
+    }
+
+    func testAPictureNamesTheTextFormatItAlsoHolds() {
+        let formats = [ItemDetail.Format(uti: PasteboardUTI.png, byteSize: 1),
+                       ItemDetail.Format(uti: PasteboardUTI.utf8PlainText, byteSize: 1)]
+        XCTAssertEqual(PreviewInfoFormats.textNames(formats), ["Text"])
     }
 
     func testRevealedTextCannotBeCopiedThroughNativeSelectionInPaneOrPeek() {

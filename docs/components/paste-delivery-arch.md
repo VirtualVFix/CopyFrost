@@ -3,8 +3,9 @@
 
 **Related**:
 
-> [[design]]: architecture, security model, and the §4.5 paste flow this doc details
-> [[ui-design]]: the panel surfaces (↩ / ⌥↩ / ⌘1-9 / inline button) that funnel into this path
+> [[design]]: architecture and security model
+> [Archived design](../archive/design-before-2026-12.md): §4.5 the paste flow this doc details
+> [[ui-design]]: §3 smart-paste, the panel actions that funnel into this path
 > [[move-to-secure-arch]]: how a row becomes secret-shaped; a secured row pastes concealed through this pipeline
 > [[fix-13-capture-single-read-toctou]]: D5, the self-write race close this doc's fix-13 section details
 
@@ -35,6 +36,7 @@ gap and re-capture CopyNest's own paste as a new history row.
 | Type | Role |
 |------|------|
 | `PasteRequest` | The decrypted payload (formats + plain text) plus the `concealed` flag and source bundle id. Built by `HistoryQuery.pasteRequest(for:)`; UI-free. |
+| `DeliveryCheck` | The app's recheck before a record leaves History. It refuses when the session ended, History or the panel was replaced, the panel is locked or masked, or an editor is open, and when the History revision, the transforms, auto-paste or the Touch ID setting differ from what was approved. The stored row must keep its revision and protection, stay readable and not be expired. UI-free, in `CopyNestCore`. |
 | `PasteCoordinator` | `@MainActor`. Registers the self-write with the poller BEFORE the write (`onBeforePasteboardWrite`, fix-13), writes the request to the pasteboard (stamping markers), confirms the written changeCount with the poller (`onPasteboardWrite`), remembers/restores the target app, and drives the keystroke ordering. |
 | `PasteboardPoller` | `actor`. Owns `selfWritesInFlight` (fix-13): `beginSelfWrite()` increments it and makes the poll loop refuse to tick at all until it drops back to zero via `endSelfWrite(_:)`, which also records the written changeCount in `skipChangeCounts` so the tick the write eventually produces is recognized and skipped, not re-captured. |
 | `AutoPaster` | `sendCommandV()`: checks the Accessibility grant, then posts ⌘V key-down/up via `CGEventPost` to the session HID tap. Returns `AutoPasteResult`. |
@@ -133,6 +135,7 @@ reaches the right place). See [[fix-13-capture-single-read-toctou]] D5 for the f
 | `.notPermitted` never hides the panel: the Accessibility hint needs a visible panel | upfront grant guard before the hook |
 | Our own write is never re-captured as a new history row, even across the actor hop between the write and the poller registration | `beginSelfWrite()` before the write, `endSelfWrite(count)` after (fix-13); the poll loop refuses to tick at all while `selfWritesInFlight > 0` |
 | The paste log line is metadata only (target app + shape, never content) | `AppDelegate.paste` (feature-16) |
+| An approval ends when anything it was given for changes, also when it changes back | `DeliveryCheck`, `HistoryRevision` |
 | Secret-shaped rows pass the Touch ID gate before any decrypt | `HistoryPanelViewModel.deliverGated`, upstream of this pipeline |
 
 ## Seams and tests

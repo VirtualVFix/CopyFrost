@@ -6,28 +6,29 @@
 import AppKit
 import SwiftUI
 
-private struct SupportHeading<Badge: View>: View {
+private struct SupportHeading: View {
     let symbol: String
     let tint: UInt32
     let title: String
     let detail: String
     var compact = false
-    @ViewBuilder let badge: Badge
 
     var body: some View {
         HStack(spacing: 14) {
             TransformTile(symbol: symbol, tint: Color(.sRGB, red: Double(tint >> 16 & 255) / 255,
                                                       green: Double(tint >> 8 & 255) / 255, blue: Double(tint & 255) / 255),
-                          size: 38)
+                          size: 44)
             VStack(alignment: .leading, spacing: 4) {
-                Text(title).font(.system(size: 17, weight: .bold)).accessibilityAddTraits(.isHeader)
+                Text(title).font(.system(size: 17, weight: .semibold)).tracking(-0.3).frame(height: 21)
+                    .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("support.heading")
-                Text(detail).font(.system(size: 12.5)).foregroundStyle(.secondary)
+                // The design's line is 17.75 pt high, the system's 15.
+                Text(detail).font(.system(size: 12.5)).modifier(PaperNestForeground(role: \.dim))
+                    .lineSpacing(2.75).padding(.vertical, 1.4)
                     .fixedSize(horizontal: false, vertical: true)
                     .accessibilityIdentifier("support.note")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            badge
         }
         .padding(.horizontal, 20).padding(.vertical, compact ? 14 : 20)
     }
@@ -38,10 +39,15 @@ private struct SupportFooter<Buttons: View>: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            Divider()
-            HStack(spacing: 9) { buttons }.padding(.horizontal, 20).padding(.vertical, 12)
+            PaperNestFill(role: \.edge).frame(height: 1)
+            HStack(spacing: 9) { buttons }.padding(.horizontal, 18).frame(height: 53)
+                .background { PaperNestFill(role: \.chrome).opacity(0.66) }
         }
     }
+}
+
+private extension ButtonStyle where Self == ReviewButtonStyle {
+    static func support(primary: Bool = false) -> Self { .init(primary: primary, minWidth: primary ? 94 : 82) }
 }
 
 /// A Help entry whose page has no address yet.
@@ -51,35 +57,41 @@ struct ComingSoonView: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            SupportHeading(symbol: page.symbol, tint: 0x387ED5, title: "Link coming soon", detail: page.detail) {}
+            SupportHeading(symbol: page.symbol, tint: 0x387ED5, title: "Link coming soon", detail: page.detail)
             SupportFooter {
                 Spacer()
                 Button("Done", action: close)
-                    .buttonStyle(ReviewButtonStyle(primary: true))
+                    .buttonStyle(.support(primary: true))
                     .keyboardShortcut(.defaultAction)
                     .accessibilityIdentifier("support.done")
             }
         }
         .frame(width: 510)
         .fixedSize(horizontal: false, vertical: true)
-        .modifier(PlateWindow())
+        .modifier(PlateWindow(artwork: false))
         .background(ProtectedWindowAttachment())
     }
 }
 
+#if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
 struct SupportFormView: View {
     @ObservedObject var model: SupportFormModel
     let close: () -> Void
+    var fit: (CGFloat) -> Void = { _ in }
     @FocusState private var focus: SupportField.Key?
     @State private var showsLog = false
 
     static func width(_ form: SupportForm) -> CGFloat { form.takesLogs ? 548 : 510 }
 
-    /// Height that shows a whole form. A small screen scrolls the middle part instead.
+    /// The design counts 18.2 pt a line and 16 for the insets.
+    static func areaHeight(lines: Int) -> CGFloat { max(54, (CGFloat(lines) * 18.2 + 16).rounded()) }
+
+    /// The design's heights below the title bar. A small screen scrolls the middle part instead,
+    /// and the review takes the height of its text.
     static func height(_ form: SupportForm, phase: SupportFormModel.Phase) -> CGFloat {
         switch phase {
-        case .discard, .done: 142
-        case .edit, .review: form.takesLogs ? 690 : form.fields.count > 2 ? 464 : 408
+        case .discard, .done: form.takesLogs ? 126 : 138
+        case .edit, .review: form.takesLogs ? 658 : form.fields.count > 2 ? 462 : 411
         }
     }
 
@@ -95,7 +107,7 @@ struct SupportFormView: View {
         .font(.system(size: 13))
         .frame(width: Self.width(model.form))
         .frame(maxHeight: .infinity, alignment: .top)
-        .modifier(PlateWindow())
+        .modifier(PlateWindow(artwork: false))
         .background(ProtectedWindowAttachment())
         .onAppear { focus = model.form.fields.first?.id }
         .onChange(of: model.phase) { _, phase in
@@ -108,18 +120,14 @@ struct SupportFormView: View {
         .accessibilityIdentifier("support.\(model.form.id)")
     }
 
-    private func heading(_ title: String, _ detail: String) -> some View {
+    private func heading(_ title: String, _ detail: String) -> SupportHeading {
         SupportHeading(symbol: model.form.symbol, tint: model.form.tint, title: title, detail: detail,
-                       compact: model.form.takesLogs) {
-            #if DEBUG
-            if model.form.isFlagged { DebugPreviewBadge() }
-            #endif
-        }
+                       compact: model.form.takesLogs)
     }
 
     private var cancel: some View {
         Button("Cancel", action: close)
-            .buttonStyle(ReviewButtonStyle())
+            .buttonStyle(.support())
             .accessibilityIdentifier("support.cancel")
     }
 
@@ -132,7 +140,8 @@ struct SupportFormView: View {
                 VStack(alignment: .leading, spacing: model.form.takesLogs ? 9 : 12) {
                     if model.form.takesLogs { diagnostics(review: false) }
                     ForEach(model.form.fields) { field in input(field) }
-                    Text(model.form.footnote).font(.system(size: 11.5)).foregroundStyle(.secondary)
+                    Text(model.form.footnote).font(.system(size: 11.5)).modifier(PaperNestForeground(role: \.dim))
+                        .frame(minHeight: 16)
                         .accessibilityIdentifier("support.footnote")
                 }
                 .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 16)
@@ -146,7 +155,7 @@ struct SupportFormView: View {
             Spacer()
             cancel
             Button("Review…") { model.review() }
-                .buttonStyle(ReviewButtonStyle(primary: true))
+                .buttonStyle(.support(primary: true))
                 .keyboardShortcut(.defaultAction)
                 .disabled(model.logsRequested && model.log == nil)
                 .accessibilityIdentifier("support.review")
@@ -162,24 +171,24 @@ struct SupportFormView: View {
     private func input(_ field: SupportField) -> some View {
         let text = Binding(get: { model[field.id] }, set: { model[field.id] = $0 })
         let invalid = model.problem?.field == field.id
-        let shape = RoundedRectangle(cornerRadius: 7)
         return VStack(alignment: .leading, spacing: 5) {
-            Text(field.title).fontWeight(.medium).accessibilityHidden(true)
+            Text(field.title).font(.system(size: 12, weight: .medium)).frame(height: 16).accessibilityHidden(true)
             Group {
                 if field.lines == 1 {
                     TextField("", text: text)
                         .textFieldStyle(.plain)
                         .labelsHidden()
                         .mutedPlaceholder(Text(field.placeholder), shown: text.wrappedValue.isEmpty)
-                        .padding(.horizontal, 9).frame(height: 31)
+                        .padding(.horizontal, 10).frame(height: 31)
                 } else {
                     TextEditor(text: text)
                         .scrollContentBackground(.hidden)
-                        .padding(.horizontal, 4).padding(.vertical, 7)
+                        // The text view adds 5 pt of its own at each side.
+                        .padding(.horizontal, 5).padding(.vertical, 9)
                         .mutedPlaceholder(Text(field.placeholder), shown: text.wrappedValue.isEmpty,
                                           alignment: .topLeading,
-                                          insets: EdgeInsets(top: 7, leading: 9, bottom: 7, trailing: 9), lines: nil)
-                        .frame(minHeight: max(54, CGFloat(field.lines) * 17 + 14), maxHeight: .infinity)
+                                          insets: EdgeInsets(top: 9, leading: 10, bottom: 9, trailing: 10), lines: nil)
+                        .frame(minHeight: Self.areaHeight(lines: field.lines), maxHeight: .infinity)
                         .onKeyPress(keys: [.tab, "\u{19}"]) { press in
                             moveFocus(press.modifiers.contains(.shift) ? -1 : 1)
                             return .handled
@@ -187,12 +196,7 @@ struct SupportFormView: View {
                 }
             }
             .focused($focus, equals: field.id)
-            .background(Color(nsColor: .textBackgroundColor), in: shape)
-            .overlay {
-                shape.strokeBorder(invalid ? Color.red : focus == field.id ? Color.accentColor : Color.primary.opacity(0.16),
-                                   lineWidth: invalid || focus == field.id ? 2 : 1)
-                    .allowsHitTesting(false)
-            }
+            .modifier(SupportBox(radius: 7, fill: \.field, invalid: invalid, focused: focus == field.id))
             .accessibilityLabel(field.title)
             .accessibilityHint(invalid ? model.problem?.message ?? "" : field.placeholder)
             .accessibilityIdentifier("support.field.\(field.id.rawValue)")
@@ -215,13 +219,15 @@ struct SupportFormView: View {
     // MARK: - App information and logs
 
     private func diagnostics(review: Bool) -> some View {
-        VStack(alignment: .leading, spacing: 7) {
-            Text("App and system").fontWeight(.semibold)
-            Text(verbatim: model.environment.line).foregroundStyle(.secondary).textSelection(.enabled)
+        VStack(alignment: .leading, spacing: 0) {
+            Text("App and system").fontWeight(.semibold).frame(height: 16)
+            Text(verbatim: model.environment.line).modifier(PaperNestForeground(role: \.dim)).textSelection(.enabled)
+                .frame(height: 16).padding(.top, 4).padding(.bottom, 8)
                 .accessibilityIdentifier("support.environment")
-            Divider()
+            PaperNestFill(role: \.edge).frame(height: 1).padding(.bottom, 8)
             if review {
-                Text(model.log?.summary ?? "App logs not attached").foregroundStyle(.secondary)
+                Text(model.log?.summary ?? "App logs not attached")
+                    .font(.system(size: 11.5)).modifier(PaperNestForeground(role: \.dim)).frame(height: 16)
                     .accessibilityIdentifier("support.logs.summary")
             } else {
                 HStack {
@@ -230,28 +236,32 @@ struct SupportFormView: View {
                     Toggle("Attach app logs", isOn: Binding(get: { model.logsRequested }, set: { on in
                         Task { await model.setLogs(on) }
                     }))
-                    .toggleStyle(.switch).controlSize(.mini).labelsHidden()
+                    .toggleStyle(.switch).controlSize(.large).labelsHidden()
                     .accessibilityIdentifier("support.logs")
                 }
+                .frame(height: 22)
                 if model.logsFailed {
                     warning("App logs are unavailable. Unlock CopyFrost or turn off masking, then try again.",
                             id: "support.logs.failure")
+                        .padding(.top, 7)
                 }
             }
             if let log = model.log {
-                DisclosureGroup("Preview app logs", isExpanded: review ? .constant(true) : $showsLog) {
+                DisclosureGroup(isExpanded: review ? .constant(true) : $showsLog) {
                     SupportLogText(text: log.text).frame(height: 132)
+                        .background { PaperNestFill(role: \.panel) }
                         .clipShape(RoundedRectangle(cornerRadius: 6))
+                        .padding(.top, 7)
+                } label: {
+                    Text("Preview app logs").modifier(PaperNestForeground(role: \.link))
                 }
+                .padding(.top, 7)
                 .accessibilityIdentifier("support.logs.preview")
             }
         }
         .font(.system(size: 12))
-        .padding(.horizontal, 12).padding(.vertical, 10)
-        .background(Color.primary.opacity(0.045), in: RoundedRectangle(cornerRadius: 10))
-        .overlay {
-            RoundedRectangle(cornerRadius: 10).strokeBorder(Color.primary.opacity(0.14)).allowsHitTesting(false)
-        }
+        .padding(.horizontal, 13).padding(.vertical, 11)
+        .modifier(SupportBox(radius: 10, fill: \.subtle))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("App and system information")
     }
@@ -266,51 +276,55 @@ struct SupportFormView: View {
         }
     }
 
-    @ViewBuilder private var review: some View {
-        heading(model.form.reviewHeading, reviewNote)
-        ScrollView {
-            VStack(alignment: .leading, spacing: 12) {
-                if model.form.takesLogs { diagnostics(review: true) }
+    private var review: some View {
+        SupportReviewPage(fit: fit) {
+            heading(model.form.reviewHeading, reviewNote)
+        } text: {
+            VStack(alignment: .leading, spacing: 0) {
+                if model.form.takesLogs { diagnostics(review: true).padding(.bottom, 16) }
                 ForEach(model.filledFields) { field in
-                    VStack(alignment: .leading, spacing: 5) {
-                        Text(field.title).font(.system(size: 12, weight: .medium)).foregroundStyle(.secondary)
-                        Text(verbatim: model.trimmed(field.id)).textSelection(.enabled)
-                            .fixedSize(horizontal: false, vertical: true)
-                            .accessibilityIdentifier("support.review.\(field.id.rawValue)")
+                    Text(field.title).font(.system(size: 12, weight: .medium))
+                        .modifier(PaperNestForeground(role: \.dim)).frame(height: 16)
+                    Text(verbatim: model.trimmed(field.id)).lineSpacing(1.5).textSelection(.enabled)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.top, 6).padding(.bottom, 13)
+                        .accessibilityIdentifier("support.review.\(field.id.rawValue)")
+                    if field.id != model.filledFields.last?.id {
+                        PaperNestFill(role: \.edge).frame(height: 1).padding(.bottom, 12)
                     }
-                    if field.id != model.filledFields.last?.id { Divider() }
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 20).padding(.top, 2).padding(.bottom, 16)
-        }
-        if let failure = model.failure {
-            warning(failure, id: "support.failure")
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 20).padding(.vertical, 8)
-        }
-        SupportFooter {
-            Button("Edit") { model.edit() }
-                .buttonStyle(ReviewButtonStyle())
-                .accessibilityIdentifier("support.edit")
-            Spacer()
-            cancel
-            Button("Copy") { model.copy() }
-                .buttonStyle(ReviewButtonStyle())
-                .accessibilityIdentifier("support.copy")
-            Button("Save…") { Task { await model.save() } }
-                .buttonStyle(ReviewButtonStyle())
-                .accessibilityIdentifier("support.save")
-            switch model.destination {
-            case .mail:
-                Button("Open in Mail") { model.openInMail() }
-                    .buttonStyle(ReviewButtonStyle(primary: true))
-                    .accessibilityIdentifier("support.mail")
-            case .page:
-                Button("Copy and Open Website") { model.copyAndOpenPage() }
-                    .buttonStyle(ReviewButtonStyle(primary: true))
-                    .accessibilityIdentifier("support.page")
-            case nil: EmptyView()
+        } bottom: {
+            if let failure = model.failure {
+                warning(failure, id: "support.failure")
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .padding(.horizontal, 20).padding(.vertical, 8)
+            }
+            SupportFooter {
+                Button("Edit") { model.edit() }
+                    .buttonStyle(.support())
+                    .accessibilityIdentifier("support.edit")
+                Spacer()
+                cancel
+                Button("Copy") { model.copy() }
+                    .buttonStyle(.support())
+                    .accessibilityIdentifier("support.copy")
+                Button("Save…") { Task { await model.save() } }
+                    .buttonStyle(.support())
+                    .accessibilityIdentifier("support.save")
+                switch model.destination {
+                case .mail:
+                    Button("Open in Mail") { model.openInMail() }
+                        .buttonStyle(.support(primary: true))
+                        .accessibilityIdentifier("support.mail")
+                case .page:
+                    Button("Copy and Open Website") { model.copyAndOpenPage() }
+                        .buttonStyle(.support(primary: true))
+                        .accessibilityIdentifier("support.page")
+                case nil: EmptyView()
+                }
             }
         }
     }
@@ -322,16 +336,16 @@ struct SupportFormView: View {
         Spacer(minLength: 0)
         SupportFooter {
             Spacer()
+            Button("Keep editing") { model.keepEditing() }
+                .buttonStyle(.support())
+                .keyboardShortcut(.defaultAction)
+                .accessibilityIdentifier("support.keep")
             Button("Discard draft", role: .destructive) {
                 model.discard()
                 close()
             }
-            .buttonStyle(ReviewButtonStyle(primary: true))
+            .buttonStyle(.support(primary: true))
             .accessibilityIdentifier("support.discard")
-            Button("Keep editing") { model.keepEditing() }
-                .buttonStyle(ReviewButtonStyle())
-                .keyboardShortcut(.defaultAction)
-                .accessibilityIdentifier("support.keep")
         }
     }
 
@@ -350,9 +364,68 @@ struct SupportFormView: View {
         SupportFooter {
             Spacer()
             Button("Done", action: close)
-                .buttonStyle(ReviewButtonStyle(primary: true))
+                .buttonStyle(.support(primary: true))
                 .keyboardShortcut(.defaultAction)
                 .accessibilityIdentifier("support.done")
+        }
+    }
+}
+
+/// A field or box of the design: its fill, a one point edge and the focus ring outside it.
+private struct SupportBox: ViewModifier {
+    let radius: CGFloat
+    let fill: KeyPath<PaperNestPalette, Color>
+    var invalid = false
+    var focused = false
+    @Environment(\.paperNestPalette) private var palette
+
+    func body(content: Content) -> some View {
+        let shape = RoundedRectangle(cornerRadius: radius)
+        content
+            .background { shape.fill(palette[keyPath: fill]).allowsHitTesting(false) }
+            .overlay {
+                shape.strokeBorder(invalid ? palette.danger : palette.edge, lineWidth: invalid ? 2 : 1)
+                    .allowsHitTesting(false)
+            }
+            .overlay {
+                if focused {
+                    RoundedRectangle(cornerRadius: radius + 2.5)
+                        .strokeBorder(Color.accentColor.opacity(0.44), lineWidth: 2.5)
+                        .padding(-2.5)
+                        .allowsHitTesting(false)
+                }
+            }
+    }
+}
+
+/// The review asks its window to be as tall as the text, like the design.
+private struct SupportReviewPage<Top: View, Content: View, Bottom: View>: View {
+    let fit: (CGFloat) -> Void
+    @ViewBuilder let top: Top
+    @ViewBuilder let text: Content
+    @ViewBuilder let bottom: Bottom
+    @State private var pageHeight: CGFloat?
+    @State private var viewportHeight: CGFloat?
+    @State private var textHeight: CGFloat?
+
+    /// The same for any window height, so resizing by hand is left alone.
+    private var wanted: CGFloat? {
+        guard let pageHeight, let viewportHeight, let textHeight else { return nil }
+        return (pageHeight - viewportHeight + textHeight).rounded()
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            top
+            ScrollView {
+                text.onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { textHeight = $0 }
+            }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { viewportHeight = $0 }
+            bottom
+        }
+        .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { pageHeight = $0 }
+        .onChange(of: wanted) { _, height in
+            if let height { fit(height) }
         }
     }
 }
@@ -368,6 +441,8 @@ private struct SupportLogText: NSViewRepresentable {
             view.isRichText = false
             view.font = .monospacedSystemFont(ofSize: 11.5, weight: .regular)
             view.textContainerInset = NSSize(width: 5, height: 7)
+            view.drawsBackground = false
+            scroll.drawsBackground = false
             view.setAccessibilityLabel("App logs")
             view.setAccessibilityIdentifier("support.logs.text")
         }
@@ -379,4 +454,5 @@ private struct SupportLogText: NSViewRepresentable {
         view.string = text
     }
 }
+#endif
 #endif

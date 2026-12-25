@@ -88,7 +88,8 @@ final class MasterKeyReportingParityTests: XCTestCase {
             let (client, wc, rc) = self.freshCoords()
             client.seed(try! MasterKeyFixture.wrappedRecord(), wc, domain: .dataProtection)
             return SecureEnclaveMasterKeyStore(client: client, wrap: FakeKeyWrap(),
-                                               wrappedCoordinates: wc, rawCoordinates: rc)
+                                               wrappedCoordinates: wc, rawCoordinates: rc,
+                                               requiresExistingKey: false)
         }, "SE steady-state (committed wrapped item)")
     }
 
@@ -98,7 +99,8 @@ final class MasterKeyReportingParityTests: XCTestCase {
             client.seed(KeyItemRecord(value: MasterKeyFixture.keyBytes, generic: MasterKeyFixture.keyIDGeneric),
                         rc, domain: .dataProtection)
             return SecureEnclaveMasterKeyStore(client: client, wrap: FakeKeyWrap(),
-                                               wrappedCoordinates: wc, rawCoordinates: rc)
+                                               wrappedCoordinates: wc, rawCoordinates: rc,
+                                               requiresExistingKey: false)
         }, "SE migration (legacy raw item wrapped into DP)")
     }
 
@@ -111,7 +113,8 @@ final class MasterKeyReportingParityTests: XCTestCase {
             client.seed(KeyItemRecord(value: MasterKeyFixture.keyBytes, generic: MasterKeyFixture.keyIDGeneric),
                         rc, domain: .dataProtection)
             return SecureEnclaveMasterKeyStore(client: client, wrap: FailingKeyWrap(status: errSecMissingEntitlement),
-                                               wrappedCoordinates: wc, rawCoordinates: rc)
+                                               wrappedCoordinates: wc, rawCoordinates: rc,
+                                               requiresExistingKey: false)
         }, "SE software fallback (-34018 on wrap)")
     }
 
@@ -123,7 +126,8 @@ final class MasterKeyReportingParityTests: XCTestCase {
             let blob = try! FakeKeyWrap().wrap(MasterKeyFixture.keyBytes)
             client.seed(KeyItemRecord(value: blob, generic: Data()), wc, domain: .legacyFile)
             return SecureEnclaveMasterKeyStore(client: client, wrap: FakeKeyWrap(),
-                                               wrappedCoordinates: wc, rawCoordinates: rc)
+                                               wrappedCoordinates: wc, rawCoordinates: rc,
+                                               requiresExistingKey: false)
         }, matches: isCorruptItem, "SE corrupt wrapped item (missing keyID)")
     }
 
@@ -135,7 +139,7 @@ final class MasterKeyReportingParityTests: XCTestCase {
             let (client, _, rc) = self.freshCoords()
             client.seed(KeyItemRecord(value: MasterKeyFixture.keyBytes, generic: MasterKeyFixture.keyIDGeneric),
                         rc, domain: .dataProtection)
-            return KeychainMasterKeyStore(client: client, coordinates: rc)
+            return KeychainMasterKeyStore(client: client, coordinates: rc, requiresExistingKey: false)
         }, "software steady-state (committed raw item)")
     }
 
@@ -143,7 +147,7 @@ final class MasterKeyReportingParityTests: XCTestCase {
         assertThrowParity({
             let (client, _, rc) = self.freshCoords()
             client.seed(KeyItemRecord(value: MasterKeyFixture.keyBytes, generic: Data()), rc, domain: .legacyFile)
-            return KeychainMasterKeyStore(client: client, coordinates: rc)
+            return KeychainMasterKeyStore(client: client, coordinates: rc, requiresExistingKey: false)
         }, matches: isCorruptItem, "software corrupt item (missing keyID)")
     }
 
@@ -152,7 +156,7 @@ final class MasterKeyReportingParityTests: XCTestCase {
             let (client, _, rc) = self.freshCoords()
             client.seed(KeyItemRecord(value: MasterKeyFixture.keyIDGeneric, generic: MasterKeyFixture.keyIDGeneric),
                         tombstoneCoordinates(for: rc), domain: .legacyFile)
-            return KeychainMasterKeyStore(client: client, coordinates: rc)
+            return KeychainMasterKeyStore(client: client, coordinates: rc, requiresExistingKey: false)
         }, matches: isMigratedElsewhere, "software tombstone (committed elsewhere)")
     }
 }

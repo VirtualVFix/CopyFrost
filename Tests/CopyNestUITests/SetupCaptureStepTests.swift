@@ -31,6 +31,7 @@ final class SetupCaptureStepTests: XCTestCase {
         XCTAssertEqual(SetupStepMark.done.label(for: .filters), "Back to History filters")
         XCTAssertEqual(SetupStepMark.current.label(for: .capture), "Current step, Capture & paste")
         XCTAssertEqual(SetupStepMark.next.label(for: .privacy), "Go to Privacy & locking")
+        XCTAssertEqual([SetupStepMark.done, .current, .next].map(\.value), ["Finished", "", ""])
     }
 
     func testHistorySizesKeepTheStoredValue() {

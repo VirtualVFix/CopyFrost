@@ -2,6 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+#if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
 import Combine
 import Foundation
 
@@ -203,3 +204,4 @@ final class SupportFormModel: ObservableObject {
         phase = .done(outcome)
     }
 }
+#endif
