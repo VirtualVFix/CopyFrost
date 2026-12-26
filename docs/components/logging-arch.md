@@ -281,8 +281,8 @@ it is the place a future hatch must be added.
 This is the release-blocker for the subsystem. Stated exactly:
 
 - **A capture/paste line may carry, and only carry:** the source/target app DISPLAY NAME, the
-  `PrimaryType` (an enum case name), the BYTE SIZE (an integer length), and for file copies the
-  FILENAME(S). Nothing else.
+  `PrimaryType` (an enum case name) and, for images, the BYTE SIZE and the format. A file copy
+  names the app, never the file. Nothing else.
 - **What is NEVER read for a log line:** the payload bytes, the decrypted text, the preview
   snippet, the image bytes, the OCR text, the pasted plaintext. The capture line is built from
   the `ClipItem`'s metadata fields and `sourceAppName`, never from the `text` local or a

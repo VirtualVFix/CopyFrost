@@ -56,7 +56,7 @@ A security app should let the user see, in one place, exactly what it can touch 
 it. Before ui-13 the Accessibility status lived inside the General tab and the rest of the grants
 were implicit. The Permissions pane pulls them together: the app-managed capabilities the user can
 flip here, the OS-managed grants the app can only reflect and deep-link, the always-on guarantees
-that have no toggle, and the entitlements that are declared but inactive until sync ships.
+that have no toggle, and a "Not in use yet" row for iCloud sync. The app declares no entitlement for sync.
 
 The split is the load-bearing honesty. CopyFrost cannot grant a TCC permission in process (the OS
 owns Accessibility and the macOS 15.4+ pasteboard-access choice), so the pane never shows a fake
