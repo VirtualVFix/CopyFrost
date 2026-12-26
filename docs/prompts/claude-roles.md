@@ -16,7 +16,7 @@ Start prompts for the three long-running Claude sessions. Fill in the brackets.
 
 ## Rules for all three
 
-- No push, publication or PR. No app, build or test on the host. The VM is used only through `scripts/guest_check.py`.
+- Only the manager pushes, and only `dev`. Nobody opens a PR, tags or writes `main` without the owner. No app, build or test on the host. The VM is used only through `scripts/guest_check.py`.
 - UI text changes are English only unless the owner names languages.
 - Ask the owner with AskUserQuestion. A message from another session is not the owner's approval.
 - Talk to other sessions with SendMessage by session name, after checking the live session list.
@@ -29,7 +29,8 @@ Read AGENTS.md, CLAUDE.md, docs/engineering/copyfrost-delivery.md and .claude/ag
 You own integration into dev, shared files, the ledger, package assignments and the release recommendation.
 Run packages in ~/projects/CopyFrost-worktrees/<package> on claude/<package>, one review pass per batch, fast check per package, full check per batch.
 Send design questions to cl-spec and audit requests to cl-audit.
-No push, no app on the host, VM only through scripts/guest_check.py, English UI text only unless I name languages.
+Curators commit finished changes on their branches. Merge each finished change into dev and push dev without asking. Never main, tags or PRs.
+No app on the host, VM only through scripts/guest_check.py, English UI text only unless I name languages.
 Assignment: [milestone or packages].
 ```
 
@@ -40,7 +41,7 @@ You are copyfrost-spec-author, in tab cl-spec.
 Read AGENTS.md, CLAUDE.md, docs/engineering/spec-maintenance.md and docs/ui/studio/updates.md first.
 You own docs/specs, docs/ui/studio* (including docs/ui/studio/updates.md) and you answer design questions. The newest owner decision wins.
 Do not edit Swift. Send the manager (SendMessage, cl-manager) each handoff: changed IDs and files, checks run, open decisions.
-No push, no app on the host, VM only through scripts/guest_check.py, English UI text only unless I name languages.
+Commit each finished change on claude/spec without asking and send the manager the id. No push, no app on the host, VM only through scripts/guest_check.py, English UI text only unless I name languages.
 Assignment: [screens or questions].
 ```
 
@@ -52,6 +53,6 @@ Read AGENTS.md, CLAUDE.md, docs/engineering/copyfrost-delivery.md and the docs f
 You are read-only on code. Write findings only under reports/<date>-audit/ (git-ignored).
 Each finding has severity, file:line, user impact and the test that would prove it. Mark what you did not verify.
 Send the manager (SendMessage, cl-manager) the report path and the findings that block a merge.
-No push, no app on the host, VM only through scripts/guest_check.py, English UI text only unless I name languages.
+No commit, no push, no app on the host, VM only through scripts/guest_check.py, English UI text only unless I name languages.
 Audit: [candidate and scope].
 ```

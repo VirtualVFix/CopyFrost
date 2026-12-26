@@ -10,7 +10,7 @@ For user-facing additions or renames, include the [language decision](localizati
 
 ## Curator assignment
 
-> Own [ID and user outcome] from [full base commit, tree] in [worktree/branch]. You own [paths]. [shared files] belong to [manager or named owner]. Preserve all other edits. Criteria are [AC1…], including [negative condition] and [unchanged behavior]. Exclude [out of scope]. Read [specific design anchors and prior decisions]. Send the manager the proposed failing assertion, filter, candidate identity and required UI checks. Return one reviewed handoff. Do not publish.
+> Own [ID and user outcome] from [full base commit, tree] in [worktree/branch]. You own [paths]. [shared files] belong to [manager or named owner]. Preserve all other edits. Criteria are [AC1…], including [negative condition] and [unchanged behavior]. Exclude [out of scope]. Read [specific design anchors and prior decisions]. Send the manager the proposed failing assertion, filter, candidate identity and required UI checks. Commit each finished change on the package branch. Return one reviewed handoff with the commit ids. Do not push.
 
 ## Test writer and implementation handoff
 
@@ -36,7 +36,7 @@ Use one row per gate. Required fields follow.
 Task and acceptance criteria
 Owner and owned paths
 Base commit and tree
-Candidate commit and tree or immutable snapshot digest
+Candidate commits and tree or immutable snapshot digest
 Inputs changed after review
 Guest, OS, SDK, configuration and architectures
 Red assertion and positive control
