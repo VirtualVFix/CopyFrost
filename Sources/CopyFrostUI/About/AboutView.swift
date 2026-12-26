@@ -14,6 +14,7 @@ public struct AboutView: View {
     public let onLicense: () -> Void
     public let onWhatsNew: () -> Void
     public let onAcknowledgements: () -> Void
+    public let onPrivacy: () -> Void
     public let onSetup: (() -> Void)?
     public let onSettings: (() -> Void)?
     public let iconAppearance: AppearanceChoice
@@ -25,7 +26,8 @@ public struct AboutView: View {
     public init(versionLine: String,
                 onWebsite: @escaping () -> Void, onSource: @escaping () -> Void,
                 onLicense: @escaping () -> Void, onWhatsNew: @escaping () -> Void,
-                onAcknowledgements: @escaping () -> Void, onSetup: (() -> Void)? = nil,
+                onAcknowledgements: @escaping () -> Void, onPrivacy: @escaping () -> Void,
+                onSetup: (() -> Void)? = nil,
                 onSettings: (() -> Void)? = nil, iconAppearance: AppearanceChoice = .system) {
         self.onSetup = onSetup
         self.onSettings = onSettings
@@ -35,6 +37,7 @@ public struct AboutView: View {
         self.onLicense = onLicense
         self.onWhatsNew = onWhatsNew
         self.onAcknowledgements = onAcknowledgements
+        self.onPrivacy = onPrivacy
         self.iconAppearance = iconAppearance
     }
 
@@ -76,6 +79,9 @@ public struct AboutView: View {
                     .accessibilityLabel("What’s New")
                 Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
                 Button("Acknowledgements", action: onAcknowledgements)
+                Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
+                Button("Privacy Policy", action: onPrivacy)
+                    .accessibilityIdentifier("about.privacy")
             }
             .buttonStyle(.plain)
             .foregroundStyle(AboutTrustLine.link(scheme))

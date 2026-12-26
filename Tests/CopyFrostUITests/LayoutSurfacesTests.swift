@@ -11,7 +11,7 @@ import XCTest
 final class LayoutSurfacesTests: XCTestCase {
     private func aboutSize(version: String, scheme: ColorScheme) -> CGSize {
         let view = AboutView(versionLine: version, onWebsite: {}, onSource: {}, onLicense: {},
-                             onWhatsNew: {}, onAcknowledgements: {})
+                             onWhatsNew: {}, onAcknowledgements: {}, onPrivacy: {})
         return NSHostingView(rootView: view.environment(\.colorScheme, scheme)).fittingSize
     }
 

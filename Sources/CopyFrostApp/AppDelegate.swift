@@ -1930,6 +1930,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             onLicense: { [weak self] in self?.showAcknowledgements(focus: .applicationLicense) },
             onWhatsNew: { [weak self] in self?.showWhatsNew() },
             onAcknowledgements: { [weak self] in self?.showAcknowledgements(focus: nil) },
+            onPrivacy: { [weak self] in self?.showHelp(.privacy) },
             onSetup: { [weak self] in self?.openSetup() },
             onSettings: { [weak self] in self?.openSettings() },
             iconAppearance: settings.iconAppearance
