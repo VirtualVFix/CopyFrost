@@ -375,7 +375,7 @@
       ["Sources/CopyFrostCore/Security/AccessibilityPermission.swift", "CGPreflightPostEventAccess"],
       ["Sources/CopyFrostCore/Models/Settings.swift", "func pastes(allowed"],
       ["Sources/CopyFrostCore/Security/PasteCoordinator.swift", "func rememberActiveApp("],
-      ["Sources/CopyFrostCore/Security/PasteCoordinator.swift", "func writeToPasteboard("],
+      ["Sources/CopyFrostCore/Security/PasteCoordinator.swift", "func preparedItem("],
       ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func pasteRequest("],
       ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func deliverGated("],
       ["Sources/CopyFrostCore/Security/DeliveryCheck.swift", "public func allows("],
