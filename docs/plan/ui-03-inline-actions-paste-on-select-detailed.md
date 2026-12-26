@@ -27,10 +27,10 @@ on a row **id** only, never on `row.preview`.
 ## Overview
 
 ui-01 added the six view-settings fields to `AppSettings`
-(`Sources/CopyNestCore/Models/Settings.swift:31-36`, defaults at `158-163`:
+(`Sources/CopyFrostCore/Models/Settings.swift:31-36`, defaults at `158-163`:
 `inlineActions` true, `pasteOnSelect` false, `previewPaneEnabled` true), persisted
 and synced, with the controls in `ViewSettingsControls`
-(`Sources/CopyNestUI/Settings/SettingsView.swift:49-68`). `inlineActions`,
+(`Sources/CopyFrostUI/Settings/SettingsView.swift:49-68`). `inlineActions`,
 `pasteOnSelect`, and `previewPaneEnabled` currently sit inside the
 `.disabled(true)` `Group` (`SettingsView.swift:58-64`) because their features
 hadn't shipped. **Do not re-add any of those fields.**
@@ -50,7 +50,7 @@ The selection accent is the leading 3pt `Rectangle` (`selectionIndicator`,
 `HistoryRowView.swift:61-65`); the byte-size sits in `trailingMeta`
 (`HistoryRowView.swift:176-184`). Inline actions slot in next to `trailingMeta`.
 
-ui-03 does four things across `CopyNestUI` and `CopyNestApp`:
+ui-03 does four things across `CopyFrostUI` and `CopyFrostApp`:
 
 1. **VM:** add `togglePin(rowID:)` and `delete(rowID:)` (mirroring `pasteSelected`),
    plus two new callbacks `onPin: (UUID) -> Void` and `onDelete: (UUID) -> Void`
@@ -80,24 +80,24 @@ Two facts shape the design:
 - **Testability lives in the VM, not the view body.** The button handlers are thin
   calls to `togglePin`/`delete`/`pasteSelected`, and the paste-on-select decision is
   a pure function (`tapAction(for:)`). Tests reach all of it through
-  `@testable import CopyNestUI` over an in-memory `ClipStore`, the way
+  `@testable import CopyFrostUI` over an in-memory `ClipStore`, the way
   `HistoryPanelViewModelTests` already does; the view itself is verified live.
 
 ## Files to change
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | Add `onPin`/`onDelete` callbacks (init params, defaulted no-op like `onPaste`). Add `togglePin(rowID:)` (looks up the row, calls `onPin`), `delete(rowID:)` (calls `onDelete`), and `pasteRow(id:asPlainText:)` for the inline Paste button. Add the pure `tapAction(for rowID:) -> RowTapAction` decision used by the body tap. Keep `@MainActor`; callbacks `Sendable`-clean. |
-| `Sources/CopyNestUI/Panel/HistoryRowView.swift` | Add an `inlineActions: Bool` property and a `@State private var isHovered`. Add an `inlineActionCluster` (Paste · Pin · Delete) rendered before/with `trailingMeta` when `inlineActions && (isSelected || isHovered)`. Each control is a `.plain` `Button` calling a closure the row receives; wire `.onHover`. The buttons consume their own hits so they don't fall through to the body tap. |
-| `Sources/CopyNestUI/Panel/HistoryPanelView.swift` | Pass `inlineActions: viewModel.settings.inlineActions` and three action closures (`onPaste`/`onPin`/`onDelete` row callbacks → `viewModel.pasteRow(id:…)` / `viewModel.togglePin(rowID:)` / `viewModel.delete(rowID:)`) into `HistoryRowView`. Replace the bare `.onTapGesture { viewModel.select(row.id) }` (`HistoryPanelView.swift:163`) with a handler that consults `viewModel.tapAction(for: row.id)`: `.select` → `select`, `.paste` → `pasteRow(id:asPlainText:false)`. |
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Move the **Inline row actions** `Toggle` out of the `.disabled(true)` `Group` so it's interactive. Leave `Show preview pane`, `Quick-strip mode`, `Paste on select` disabled. Update the comment at `SettingsView.swift:44-48` to record that inline actions ship (ui-03) while paste-on-select + preview pane stay dormant pending ui-05. |
-| `Sources/CopyNestApp/AppDelegate.swift` | In `openPanel()` (`AppDelegate.swift:150-156`) pass `onPin:` and `onDelete:` alongside `onPaste:`. Add `pin(rowID:pinned:)` and `delete(rowID:)` private handlers mirroring `paste`: a `Task` that calls `store.setPinned(!current, id:)` / `store.delete(id:)` then `await refreshPanelIfNeeded()`. Neither hides the panel. |
-| `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift` | Add the VM-contract tests: `togglePin`/`delete` invoke the right callback with the id; `tapAction(for:)` matrix over the two bools; inline Paste routes through `onPaste`; selection repoints after a real delete+reload over an in-memory store. (See Test plan.) |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | Add `onPin`/`onDelete` callbacks (init params, defaulted no-op like `onPaste`). Add `togglePin(rowID:)` (looks up the row, calls `onPin`), `delete(rowID:)` (calls `onDelete`), and `pasteRow(id:asPlainText:)` for the inline Paste button. Add the pure `tapAction(for rowID:) -> RowTapAction` decision used by the body tap. Keep `@MainActor`; callbacks `Sendable`-clean. |
+| `Sources/CopyFrostUI/Panel/HistoryRowView.swift` | Add an `inlineActions: Bool` property and a `@State private var isHovered`. Add an `inlineActionCluster` (Paste · Pin · Delete) rendered before/with `trailingMeta` when `inlineActions && (isSelected || isHovered)`. Each control is a `.plain` `Button` calling a closure the row receives; wire `.onHover`. The buttons consume their own hits so they don't fall through to the body tap. |
+| `Sources/CopyFrostUI/Panel/HistoryPanelView.swift` | Pass `inlineActions: viewModel.settings.inlineActions` and three action closures (`onPaste`/`onPin`/`onDelete` row callbacks → `viewModel.pasteRow(id:…)` / `viewModel.togglePin(rowID:)` / `viewModel.delete(rowID:)`) into `HistoryRowView`. Replace the bare `.onTapGesture { viewModel.select(row.id) }` (`HistoryPanelView.swift:163`) with a handler that consults `viewModel.tapAction(for: row.id)`: `.select` → `select`, `.paste` → `pasteRow(id:asPlainText:false)`. |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Move the **Inline row actions** `Toggle` out of the `.disabled(true)` `Group` so it's interactive. Leave `Show preview pane`, `Quick-strip mode`, `Paste on select` disabled. Update the comment at `SettingsView.swift:44-48` to record that inline actions ship (ui-03) while paste-on-select + preview pane stay dormant pending ui-05. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | In `openPanel()` (`AppDelegate.swift:150-156`) pass `onPin:` and `onDelete:` alongside `onPaste:`. Add `pin(rowID:pinned:)` and `delete(rowID:)` private handlers mirroring `paste`: a `Task` that calls `store.setPinned(!current, id:)` / `store.delete(id:)` then `await refreshPanelIfNeeded()`. Neither hides the panel. |
+| `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift` | Add the VM-contract tests: `togglePin`/`delete` invoke the right callback with the id; `tapAction(for:)` matrix over the two bools; inline Paste routes through `onPaste`; selection repoints after a real delete+reload over an in-memory store. (See Test plan.) |
 
 No new file is needed: the VM additions sit beside the existing paste methods, and
 the row's inline cluster is a few `private` computed properties on `HistoryRowView`.
 The store mutators (`delete`, `setPinned`) and the cascade already exist in
-`CopyNestCore` and are covered by Core tests; ui-03 wires to them, it doesn't build
+`CopyFrostCore` and are covered by Core tests; ui-03 wires to them, it doesn't build
 them.
 
 ## The inline-actions UI design
@@ -469,12 +469,12 @@ shown/hidden, no extra plumbing.
 ## Test plan
 
 XCTest, matching the suite. VM-contract tests go in
-`Tests/CopyNestUITests/HistoryPanelViewModelTests.swift` (extends the existing
+`Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift` (extends the existing
 `makeViewModel` over an in-memory `ClipStore` + `HistoryQuery`, `:26-35`). The
 callbacks are plain closures and `tapAction(for:)` is a pure function, so the
 contract tests need no view. The genuine store round-trip (delete cascades, selection
 repoints) uses the same in-memory store the harness already builds; the
-`ClipStoreTestCase` harness in `CopyNestCoreTests` (shared store/query/`insertTextItem`)
+`ClipStoreTestCase` harness in `CopyFrostCoreTests` (shared store/query/`insertTextItem`)
 is the model for the integration-flavored case, adapted to the VM seam here.
 
 ### `HistoryPanelViewModelTests.swift` (added cases)
@@ -499,7 +499,7 @@ exercises `isPinned` + `setPinned` through a real in-memory store at the handler
 if the AppDelegate handler isn't reachable from the UI test target, drop to asserting
 the `ClipStore.setPinned` round-trip directly (it's also covered by Core), and keep
 1-8 at the callback-contract level, and note that the store mutation itself is covered by
-`CopyNestCore` (cascade delete, `setPinned`).
+`CopyFrostCore` (cascade delete, `setPinned`).
 
 **On the view itself.** The inline cluster's reveal-on-select/hover, the gesture
 precedence (a Pin press doesn't close the panel; a Delete press doesn't paste), and
@@ -548,7 +548,7 @@ it's verified:
       grep the diff for `pasteRequest`/`crypto.open`/`row.preview` in the new inline
       code; only the reused `onPaste` path touches decrypt; `isPinned` reads one
       boolean column; the cluster renders fixed symbols.
-- [ ] **Helpers reachable from `Tests/CopyNestUITests` via `@testable`.**
+- [ ] **Helpers reachable from `Tests/CopyFrostUITests` via `@testable`.**
       `togglePin`/`delete`/`pasteRow`/`tapAction` and `RowTapAction` are `public`/
       `internal`, not `private`. *Verify:* the new tests compile and run.
 - [ ] **`swift build` and `swift test` green.**
@@ -601,5 +601,5 @@ it's verified:
 
 ---
 *Generated: 2026-06-09*
-*Based: docs/plan/ui-03-inline-actions-paste-on-select.md, docs/plan/ui-04-row-density-type-indicator-detailed.md (format model), docs/feature-implementation.md §7 (panel-options table), docs/ui-design.md §11/§12, docs/plan/PROGRESS.md (ui-01/infra-02/ui-02/ui-04), CLAUDE.md §6/§7/§8, Sources/CopyNestUI/Panel/{HistoryPanelViewModel.swift,HistoryPanelView.swift,HistoryRowView.swift}, Sources/CopyNestUI/Settings/SettingsView.swift, Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestCore/Storage/{ClipStore.swift,HistoryQuery.swift}, Sources/CopyNestCore/Models/Settings.swift, Tests/CopyNestUITests/HistoryPanelViewModelTests.swift, Tests/CopyNestCoreTests/ClipStoreTestCase.swift*
+*Based: docs/plan/ui-03-inline-actions-paste-on-select.md, docs/plan/ui-04-row-density-type-indicator-detailed.md (format model), docs/feature-implementation.md §7 (panel-options table), docs/ui-design.md §11/§12, docs/plan/PROGRESS.md (ui-01/infra-02/ui-02/ui-04), CLAUDE.md §6/§7/§8, Sources/CopyFrostUI/Panel/{HistoryPanelViewModel.swift,HistoryPanelView.swift,HistoryRowView.swift}, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Storage/{ClipStore.swift,HistoryQuery.swift}, Sources/CopyFrostCore/Models/Settings.swift, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift, Tests/CopyFrostCoreTests/ClipStoreTestCase.swift*
 *Prompt: Expand the ui-03 light plan into an implementation-ready plan: full-ship inline Paste·Pin·Delete (new VM methods + onPin/onDelete callbacks + AppDelegate handlers mirroring paste), the gesture-precedence approach that stops a button tap falling through to the row body, paste-on-select logic wired + tested with the toggles kept dormant pending ui-05, the cascade-delete security fact + forward blob note, and a VM-level test plan.*

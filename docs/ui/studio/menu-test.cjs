@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 module.exports=({show,get,click,d,f,assert})=>{
  const points=(selector,name)=>parseFloat(f.getComputedStyle(get(selector)).getPropertyValue(name));

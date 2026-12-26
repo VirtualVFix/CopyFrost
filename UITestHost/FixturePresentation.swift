@@ -1,11 +1,11 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 
 #if DEBUG
 import AppKit
-import CopyNestCore
+import CopyFrostCore
 import Foundation
 
 /// FileResolver sees real originals generated from the same synthetic media as the
@@ -18,7 +18,7 @@ final class FixtureOriginals: Sendable {
             throw FixtureConfiguration.Failure.invalidLaunch
         }
         directory = FileManager.default.temporaryDirectory
-            .appendingPathComponent("CopyNestFixture-" + UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("CopyFrostFixture-" + UUID().uuidString, isDirectory: true)
         try FileManager.default.createDirectory(at: directory, withIntermediateDirectories: false,
                                                 attributes: [.posixPermissions: 0o700])
     }

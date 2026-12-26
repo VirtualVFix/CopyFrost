@@ -2,11 +2,11 @@
 
 ## Swift delivery, 17 December 2026
 
-The [local history contract](../engineering/local-history.md) and [manager and curator workflow](../engineering/copynest-delivery.md)
+The [local history contract](../engineering/local-history.md) and [manager and curator workflow](../engineering/copyfrost-delivery.md)
 supersede the older status and serial workflow below. The Swift line now includes explicit consent, durable lock,
 a v7 history upgrade, a confirmed clear of unpinned rows, a working Logs pane, seven Settings sections and
 a separate native test fixture. The app and original work use GNU GPL v3 or later. Signing, device and platform checks
-remain separate from the [unsigned guest checks](../engineering/copynest-tests.md).
+remain separate from the [unsigned guest checks](../engineering/copyfrost-tests.md).
 
 ## Earlier plan log
 
@@ -84,13 +84,13 @@ honoring every cross-track dependency.
 | 43.3 | fix-27 Ledger and plan-doc corrections (docs only) | X | fix-25 (docs) | done (2026-07-23; docs-only, orchestrator-executed: ui-19 table row back to todo, ui-01/02/06 done* caveats restored in both tables, stale fix-14 in-progress dropped, README ui-12→Done*/feature-13→Blocked, TODO logs item split (storage done, ui-19 UI not), feature-17 Decision 5 amended: style value IS logged as config metadata, fragments/counts stay unloggable. All three sources verified in agreement; plan-file headers were already correct) |
 | 44 | fix-14 Deny-list source attribution (org.nspasteboard.source) | X | fix-13 | done (2026-07-23; light plan concrete, no -detailed file. PasteboardSnapshotting.declaredSource() reads org.nspasteboard.source ONLY on proceed paths, strictly after the .ask defer (orchestrator decision: preserves ui-15's no-read-under-ask; the value read is metadata by convention but still a pasteboard read); deny is a true OR (frontmost arm early, declared arm before any content read, .deniedSource skip logs app: nil so an innocent frontmost is never blamed); attribution prefers a non-empty declared source (whitespace-normalized to nil), declared != frontmost stores declared id + nil name, stored log line says "an app". TOCTOU note: the declared read is a live second read but sits inside the fix-13 changeCount-recheck window; the only un-rechecked exit stores nothing. 985→996 tests incl. zero-content-read deny, .ask/.deny never read declared, attribution matrix, case-parity pin, concealed-wins determinism, log-line sweep. Review FIX-FIRST → all 4 findings folded → ship. Residual limits in findings.md: no-declared-source background copies still misattribute (inherent), deny matching is case-sensitive on both arms (owner call). No UI surface, no live pass needed) |
 | 45 | fix-15 Pause semantics (resume backlog + folder watch) | X | fix-13 | done (2026-07-23; light plan concrete, no -detailed file. Pause is now a real consent boundary on both capture paths. Poller: setPaused(_:) keeps the loop alive but suspends ticking (never advances lastChangeCount) and re-syncs the baseline on unpause; start() also re-syncs before spawning, mirroring launch. Watcher: setPaused(_:) gates handleEvent, resume re-baselines lastSeen from a fresh listing, and ingest re-checks isPaused after awaitStableSize (the single recheck point; fix-22's disable-race item should reuse it, not add a second). Item 7 ("pause can't be resumed") root cause found and fixed: togglePause's two unstructured stop/start Tasks could reorder so resume's start() no-op'd and the late stop() killed the loop; AppDelegate now issues one Task awaiting poller.setPaused then watcher.setPaused, reading the live paused state inside the Task body. Review MAJOR folded red-then-green: listImages returns Set<String>? (nil = listing threw, [] = empty) + a needsRebaseline flag, so a failed resume listing keeps the old lastSeen and the first successful listing becomes the baseline; failure direction is always drop, never replay (chmod-000 pin test). 996→1011 tests; targeted re-review SHIP, reviewer ran the suite itself. No new UI; live pause/resume check batched with the pending fix-25 pass) |
-| 46 | fix-16 Dedupe correctness (bump, framing, expired rows) | X | fix-13 | done (2026-07-24; Fable-detailed plan at fix-16-dedupe-bump-correctness-detailed.md. Dedupe is bump-based: ClipStoring.insertOrBump(_:now:) → InsertOutcome replaced insert/recentHash/touchLastSeen; one transaction: live twin (pinned OR unexpired, >= now boundary) bumps metadata only (last_seen_at, expires_at, mask columns; payload ciphertext byte-identity pinned), expired-unpinned twin purged with its id forwarded to SearchIndex.remove BEFORE the new index add, else plain INSERT; OR REPLACE gone, a UNIQUE conflict throws loudly via .storeWriteFailed with error type only. Fingerprint v2: CaptureCoordinator.fingerprintInput frames the MAC input (copynest.fp.v2 domain tag + be64 length-prefixed uti||payload pairs, UTIs now included); v1 digests never match = one-time dedupe amnesty, no plaintext recompute ever. Recency: captured_at stays the immutable first-copy fact, last_seen_at is the sort/eviction key (recent() pinned DESC + last_seen_at DESC, eviction last_seen_at ASC, v6 index-only migration; row age in panel/strip shows last-seen, detail pane keeps first-capture). Decided semantics pinned by tests: re-copy overwrites a per-row custom TTL and refreshes mask columns per current style (owner can veto later; findings.md). S1 ledger fold: a bump never escalates a previewable row's classification, fix-18 must decide. 1011→1045 tests; review SHIP, S1+3 nits folded, C3 (RelativeAgeText capturedAt: label rename) left as follow-up. New component docs storage-arch.md + capture-arch.md. Live check of the age display batched with the pending fix-25 pass) |
+| 46 | fix-16 Dedupe correctness (bump, framing, expired rows) | X | fix-13 | done (2026-07-24; Fable-detailed plan at fix-16-dedupe-bump-correctness-detailed.md. Dedupe is bump-based: ClipStoring.insertOrBump(_:now:) → InsertOutcome replaced insert/recentHash/touchLastSeen; one transaction: live twin (pinned OR unexpired, >= now boundary) bumps metadata only (last_seen_at, expires_at, mask columns; payload ciphertext byte-identity pinned), expired-unpinned twin purged with its id forwarded to SearchIndex.remove BEFORE the new index add, else plain INSERT; OR REPLACE gone, a UNIQUE conflict throws loudly via .storeWriteFailed with error type only. Fingerprint v2: CaptureCoordinator.fingerprintInput frames the MAC input (copyfrost.fp.v2 domain tag + be64 length-prefixed uti||payload pairs, UTIs now included); v1 digests never match = one-time dedupe amnesty, no plaintext recompute ever. Recency: captured_at stays the immutable first-copy fact, last_seen_at is the sort/eviction key (recent() pinned DESC + last_seen_at DESC, eviction last_seen_at ASC, v6 index-only migration; row age in panel/strip shows last-seen, detail pane keeps first-capture). Decided semantics pinned by tests: re-copy overwrites a per-row custom TTL and refreshes mask columns per current style (owner can veto later; findings.md). S1 ledger fold: a bump never escalates a previewable row's classification, fix-18 must decide. 1011→1045 tests; review SHIP, S1+3 nits folded, C3 (RelativeAgeText capturedAt: label rename) left as follow-up. New component docs storage-arch.md + capture-arch.md. Live check of the age display batched with the pending fix-25 pass) |
 | 47 | fix-17 TTL and settings decode resilience | X | none | done (2026-07-24; light plan concrete, no -detailed file. Settings decode is per-field tolerant: AppSettings.init(from:) decodes all 32 fields independently via decodeOrDefault against a decoder.userInfo SettingsFallbackBox; two corruption tiers (unparseable blob → .default + wholeBlob report; parseable blob with bad fields keeps every clean sibling, bad field named). SettingsFallbackReport carries FIELD NAMES ONLY (fix-26 structurally-can't-leak shape, sentinel-sweep pinned); SettingsStore.loadReporting() with load() delegating; AppDelegate bootstrap maps a security-relevant report via pure SettingsResetNotice.mapping to ONE suppressible NoticeKind.settingsReset advisory + metadata-only log lines, nothing on clean/cosmetic loads. categoryTTLs: missing keys backfilled silently from the default map (absence can never mean keep-forever; default-map-covers-allCases recurrence pin), corrupt values AND malformed-pair truncation both reported (the truncation silence was the review MAJOR, folded red-then-green), unknown keys skipped, duplicate last-wins. suppressedNotices sanitized at decode (never-suppressible kinds dropped + reported; unknown raws kept). Capture credential TTL reads categoryTTLs[.credential] (.forever honored, 60s only for a genuinely absent entry; agrees with the fix-16 bump refresh, test-pinned). Explicit CodingKeys (compiler quirk; wire format unchanged, round-trip pinned). 1045→1094 tests; review FIX-FIRST → MAJOR + 2 MINORs (watchedFolders security prefix, allCases pin) folded → re-review SHIP, reviewer ran the suite. findings.md: Move-to-Secure keeps its original expires_at per fix-09 decided semantics (the plan's parity premise was stale; owner call whether it should adopt the credential TTL); menuRecentItemCount as a security-set candidate is an owner call. No UI surface; nothing for the live pass) |
 | 48 | fix-18 Alphabet-aware entropy detection (hex secrets) | X | none | done (2026-07-24; light plan concrete, no -detailed file; orchestrator picked the explicit-rule shape over per-alphabet thresholds. New hexSecretMatch at the entropy stage: trimmed single-case hex-only, >= 32 chars, not digits-only (Unicode-numeric guard), no internal whitespace → dedicated .hexSecret label (isCredentialShape true; named for the rule that fired, not a false entropy claim) with rule .shortTTL; the flat 4.0 entropy rule untouched. Precedence: FormatMatcher wins except the one proven collision - IBAN as the SOLE format hit on a candidate the hex rule also matches yields .hexSecret (uppercase 32-34 hex with a letter-letter-digit-digit prefix, ~5.5% of that band; real hex-only IBANs top out ~24 chars; 22-char DE IBAN regression guard). The reviewer verified by enumeration: all 13 FormatMatcher patterns (no other can claim a hex-only candidate) and every Unicode scalar (44 isHexDigit chars, none caseless, so no both-cases-guard bypass) - false-negative-free. Accepted FPs pinned: 40-hex git SHA, un-dashed 32-hex UUID, all-same-char, fullwidth hex letters. E2E capture pin: 64-hex → .credential, mask fragments, not indexed, credential TTL; the OCR sidecar drop now covers hex runs in screenshots (doc noted). fix-16 S1 decided: accept-and-document, no escalate-on-bump (rows stored between fix-16 and fix-18 keep .text on re-copy; narrow window; proposed in fix-22's new proposed-candidates section, owner decides). 1094→1108 tests; review SHIP, 5 doc minors folded. New component doc classifier-arch.md. No UI surface; nothing for the live pass) |
 | 49 | fix-19 Oversized non-image sibling policy | X | fix-13 | done (2026-07-24; light plan concrete, no -detailed file; orchestrator picked a dedicated text advisory over reusing the image kind (reuse would produce a lying "image" message). Uniform sibling policy: an oversized non-image representation accumulates into oversizedNonImageTypes and the loop continues (mirroring the image path), so a capture stores every representation that fits and skips only when NOTHING fits. Empty-refs arms run .oversizedImage → .unreadableImage → .oversizedText → .empty, deliberate and pinned: the unreadable-image FAILURE (action-needed, never suppressible) outranks the muteable text advisory. New NoticeKind.oversizedTextSkipped: advisory, suppressible, Detail.oversizedText(limitBytes:sourceApp:) metadata only; actions Raise limit + Don't show again (deliberately no Disable capture - no text toggle exists); exactly one advisory per capture, image kind preferred when an image rep was in play; AppDelegate maps the skip via postOversizedTextNotice() keyed off maxInlineTextBytes (cap, never real size); D3 changeCount recheck stays ahead of the advisory (pinned). Coverage divergence pinned intentional: image-disabled gate drops a whole mixed image+text clip incl. fitting text (type-only no-read gate, fix-13 D2; findings.md, surgical keep-the-text would need its own plan). 1108→1125 tests (red+green then +12 coverage: arm ordering, at-cap/one-over sibling boundary, D3 priority, exact oversized-type forwarding, suppression/decision/actions/log arms). Simplify: no edits, diff already clean. Docs: capture-arch, notifications-arch, design.md §0.5/§5.2 (removed stale overflow-blob-store claim)/§5.4, ui-design §16 mockup, feature-impl, CLAUDE.md ui-12 bullet (now 7 kinds), findings x2. Review: security clean end to end, 1 MEDIUM folded - Raise limit was a dead end (no maxInlineTextBytes control existed anywhere in UI); added Settings > Capture "Maximum text size" picker (2/4/8/16 MB, 4 MB default on-list, same binding path as the image picker; no view-model seam, untestable like its sibling) + fix-25 drift fix in the old image mockup (real "14.2 MB" → cap-only). openSettings(to:) deep-link parked in fix-22 proposed candidates. Re-review SHIP, reviewer ran the suite. Live-UI check batched: text-cap picker + text advisory card) |
 | 50 | fix-20 Master key store hardening | X | F11 | done (2026-07-25; Fable-detailed plan at fix-20-master-key-store-hardening-detailed.md, decisions A-F. New keychain seam: KeychainItemClient.swift (value types + protocol + SystemKeychainItemClient, the ONLY file with SecItem/kSecUseDataProtectionKeychain) and KeychainItemEngine.swift (KeyItemCorruption, dual-domain engine, KeychainGuard); both stores engine-based. Factory selects from COMMITTED state before the probe (wrapped or raw or corrupt or tombstone present → SE store, presence-check error routes to SE + fails loud, never mints; only genuinely-both-absent consults the probe; detailing corrected the light plan's raw-only→software cell, which would have made the feature-11 migration unreachable). Creation is add-only with errSecDuplicateItem → one re-fetch returning the winner, loser discarded unsealed; rotate() REMOVED from the protocol (re-key needs a future two-phase re-encrypting API). DP keychain: dual-domain read DP-authoritative, lazy migration add → read-back byte-verify (value + keyID) → legacy delete LAST, failure deletes nothing; legacy tombstone <service>.dpMigrated (keyID string only) on migration AND direct-DP create, with presence-gated repair on the DP-present arm. corruptItem(KeyItemCorruption) fails loud, never treated as absent, field-shape names only; the lying keychainFailure(errSecSuccess) is gone. Finding-3 hazard fixed FIRST in red: the suite can no longer touch the production keychain item (guard fires where a real client meets production coordinates; make(isAvailable:) deleted). Review found the headline hole EMPIRICALLY (ad-hoc-signed probe binary): unsigned DP reads return -25300 notFound, not -34018, so the original tombstone guard was dead code and make run after migration would mint + orphan; folded red-first: tombstone consulted on ANY non-present DP answer at all four doors (factory/resolve/peek/create-fallback), tombstone .error fails loud, post-commit unwrap failure fails loud instead of forking keys (test flipped). 1125→1211 tests incl. fallback matrix per-arm, migration failure injection per step, race corners, guard truth table, §6 sentinel sweep. Re-review SHIP, reviewer re-ran suite + release build. Deferred to fix-21 (owns surfacing): migration-failure log line; dedicated tombstone error case instead of synthesized -34018. Residuals in findings.md: unsigned runs stay on file keychain; guard runtime trap live only under xcodebuild test (compile-time layer covers swift test); tombstone discloses keyID metadata. New component doc security-arch.md. No UI surface; SE+DP composite and real securityd DP acceptance stay on the signed-app manual checklist, feature-11 rule) |
 | 51 | fix-21 Decrypt-failure surfacing | X | fix-20, F15 | done (2026-07-25; Fable-detailed plan at fix-21-decrypt-failure-surfacing-detailed.md, decisions A-F. Decrypt failures now surface while reads stay fail-soft (visibility not behavior): Security/DecryptFailure.swift classify (authenticationFailure + foreign key_id → keyMismatch; matching or NULL key_id → authFailure, never over-claims; structural → corruptPayload), per-session (itemID, class) ledger (restart re-notifies deliberately), one DecryptFailureSummary per query pass via HistoryQuery.setFailureSink; while the sink is nil nothing enters the ledger, so pre-wiring failures re-collect (review MEDIUM fold). key_id joined into every content SELECT incl. reveal; broken rows render inline unreadable (listed, never masked, never silently absent) and are excluded from indexing; valid payload + lying key_id = log-only staleKeyIDMetadata anomaly. Notices: decryptFailure (advisory, suppressible, count-coalescing via new coalescesCount; notice payload count-only; suppressed still logs) and secureEnclaveFallback (advisory severity but isSuppressible == false via the new per-kind override, the first unmutable advisory; fix-17 decode sanitize drops it generically; not a permission kind). Truthful key provenance: loadOrCreateReporting is a protocol REQUIREMENT - review CRITICAL: as an extension method the existential statically dispatched to the default, production kept logging "(Secure Enclave)" on software-fallback launches and the release notice could never post; proven by a compiled dispatch probe, folded red-first with an existential-path regression test + parity provenance asserts. Release-armed notice decision is the pure secureEnclaveFallbackNoticeShouldPost with #if DEBUG only at the single AppDelegate site; appLog line carries counts + itemIDs (max 5) + mismatch keyIDs (log channel per plan B4), the notice stays count-only. fix-20 hand-offs closed: dpMigrationDeferred(role:status) events via the engine onEvent seam; failIfTombstoned throws the dedicated migratedElsewhere case (fail-loud, not fallback-eligible, LocalizedError truthful remedy). SE loadOrCreate delegates to loadOrCreateReporting (simplify collapse, parity drift-catchers on both stores). Simplify also found and fully reverted a real Swift/GRDB segfault from a generic dbQueue.read wrapper (findings.md). 1211→1260 tests incl. sentinel sweeps proving summary/notice/provenance/event strings carry no key material or content. Re-review SHIP, reviewer re-ran suite + release build. Residuals in findings.md: forgeable key_id can downgrade a tamper signal to the mismatch story (SQLCipher/feature-10 is the systemic answer); onEvent fires on status faults only; decryptPreviewText (reclassify/OCR) stays un-instrumented. Live-UI: unreadable row + the two notice cards batched with the pending manual pass) |
-| 52 | fix-22 Low-priority hardening grab-bag | X | none | done (2026-07-25; light plan concrete, no -detailed file; scope = the four audit items only, the plan's proposed-candidates section stays unbuilt (owner decides): fix-26 purgeFailed re-fire, escalate-on-bump, SettingsView Sendable warnings, openSettings(to:) deep-link. Item 1: escapeLikeNeedle (backslash first, then %/_) + LIKE ? ESCAPE '\' on both metadata search columns (source_bundle_id, source_app_name); reviewer's codebase-wide grep confirms it is the only LIKE in the project (FTS5 MATCH untouched); wildcard needles can no longer dragnet-probe metadata; whitespace-only needle still means no filter. Item 2: LoggableTypes{count,known} + loggableTypes(_:); both os_log sites (noteSkip/noteFailure) log count + exact-match allowlist names only (PasteboardUTI constants incl. internal ocrText, PasteboardMarker raw values, plus four image-UTI literals CopyNest itself synthesizes: public.jpeg/public.heic/com.compuserve.gif/public.image, a review fold done red-first); third-party UTIs counted, never named; order/duplicate-preserving filter pinned; app-log path already type-free, unchanged. Item 3a: shouldReadBytes(forAttributeSize:maxImageBytes:) + shared attributeSize(atPath:); ingest consults the attribute size BEFORE Data(contentsOf:), over-cap takes the existing advisory path without reading bytes; post-read check kept as the TOCTOU backstop (grow = read once then reject, shrink = one spurious advisory; accepted). Item 3b: the fix-15 single recheck point now also aborts on mid-flight disable via captureEnabledSinceLastUpdate (defaults true, written only by updateSettings, not seeded from the constructor for the directURL test seam; reviewer verified default-true is unreachable in production via the call graph). Level-triggered/last-writer-wins semantics (disable then re-enable mid-flight still ingests, matching the fix-15 pause precedent; a latch would silently drop a legitimately-captured screenshot); pinned + findings.md. Item 4: ScreenCaptureExclusion (CopyNestUI/Security) is the single sharingType choke point (derives from ScreenCapturePolicy; release hard-wired .none via #if DEBUG, pinned in the #else arm); PanelWindow + popover route through it; ScreenCaptureExcludedHostingController.viewWillAppear applies before the window reaches the screen, popoverDidShow kept as backstop; zero sharingType assignments left outside the helper; the one-frame timing is manual-verify in the signed app (worst case equals pre-fix). 1260→1295 tests (red 14 + coverage 20 + fold pin 1). Review SHIP with no security or correctness findings; 3 nits folded (allowlist image literals red-first; env-var-proof popover flip test with save/restore teardown, reviewer re-verified under a polluted env; MenuBarController comment), 1 rejected (DisableFakeStore to TestSupport, pre-existing per-file convention). New doc screen-capture-exclusion-arch.md; storage-arch/capture-arch/design §6.5/feature-impl/ui-design/CLAUDE.md §6 updated; findings x2. Live-UI batched: popover exclusion timing in the signed app) |
+| 52 | fix-22 Low-priority hardening grab-bag | X | none | done (2026-07-25; light plan concrete, no -detailed file; scope = the four audit items only, the plan's proposed-candidates section stays unbuilt (owner decides): fix-26 purgeFailed re-fire, escalate-on-bump, SettingsView Sendable warnings, openSettings(to:) deep-link. Item 1: escapeLikeNeedle (backslash first, then %/_) + LIKE ? ESCAPE '\' on both metadata search columns (source_bundle_id, source_app_name); reviewer's codebase-wide grep confirms it is the only LIKE in the project (FTS5 MATCH untouched); wildcard needles can no longer dragnet-probe metadata; whitespace-only needle still means no filter. Item 2: LoggableTypes{count,known} + loggableTypes(_:); both os_log sites (noteSkip/noteFailure) log count + exact-match allowlist names only (PasteboardUTI constants incl. internal ocrText, PasteboardMarker raw values, plus four image-UTI literals CopyFrost itself synthesizes: public.jpeg/public.heic/com.compuserve.gif/public.image, a review fold done red-first); third-party UTIs counted, never named; order/duplicate-preserving filter pinned; app-log path already type-free, unchanged. Item 3a: shouldReadBytes(forAttributeSize:maxImageBytes:) + shared attributeSize(atPath:); ingest consults the attribute size BEFORE Data(contentsOf:), over-cap takes the existing advisory path without reading bytes; post-read check kept as the TOCTOU backstop (grow = read once then reject, shrink = one spurious advisory; accepted). Item 3b: the fix-15 single recheck point now also aborts on mid-flight disable via captureEnabledSinceLastUpdate (defaults true, written only by updateSettings, not seeded from the constructor for the directURL test seam; reviewer verified default-true is unreachable in production via the call graph). Level-triggered/last-writer-wins semantics (disable then re-enable mid-flight still ingests, matching the fix-15 pause precedent; a latch would silently drop a legitimately-captured screenshot); pinned + findings.md. Item 4: ScreenCaptureExclusion (CopyFrostUI/Security) is the single sharingType choke point (derives from ScreenCapturePolicy; release hard-wired .none via #if DEBUG, pinned in the #else arm); PanelWindow + popover route through it; ScreenCaptureExcludedHostingController.viewWillAppear applies before the window reaches the screen, popoverDidShow kept as backstop; zero sharingType assignments left outside the helper; the one-frame timing is manual-verify in the signed app (worst case equals pre-fix). 1260→1295 tests (red 14 + coverage 20 + fold pin 1). Review SHIP with no security or correctness findings; 3 nits folded (allowlist image literals red-first; env-var-proof popover flip test with save/restore teardown, reviewer re-verified under a polluted env; MenuBarController comment), 1 rejected (DisableFakeStore to TestSupport, pre-existing per-file convention). New doc screen-capture-exclusion-arch.md; storage-arch/capture-arch/design §6.5/feature-impl/ui-design/CLAUDE.md §6 updated; findings x2. Live-UI batched: popover exclusion timing in the signed app) |
 | 53 | fix-23 Docs status sync (post-audit) | X | after fix-09..fix-22 (code fixes) | todo |
 | 54 | infra-04 JSC watchdog on public API (drop CJSCPrivate) | I | F6 | todo |
 | 55 | infra-05 App Store submission prep | I | infra-04 + user inputs | todo (blocked-on-user: team ID, icon, license decision) |
@@ -153,7 +153,7 @@ agent** implemented nine of them directly in the working tree while these plans 
 being written; the work is **uncommitted** (`HEAD` = `c8be4d5`, 22 dirty files,
 `swift build` + `swift test` green at **765 tests**). `fix-04`/`fix-05` adopt that
 batch — they do NOT re-implement it; they add the missing coverage, run the
-`copynest-review-changes` security pass, and commit it in focused commits. `fix-06` is
+`copyfrost-review-changes` security pass, and commit it in focused commits. `fix-06` is
 the only item the agent did not address.
 
 Issue → plan → state:
@@ -193,10 +193,10 @@ later plan needs to know.
 
 **What changed.** `HistoryQuery.recent(...)` now fills `HistoryRow.preview` with a
 short decrypted snippet instead of `""`. New `private static` helpers in
-`Sources/CopyNestCore/Storage/HistoryQuery.swift`: `shouldMaskPreview(...)` (the
+`Sources/CopyFrostCore/Storage/HistoryQuery.swift`: `shouldMaskPreview(...)` (the
 skip gate) and `previewText(...)` (fetch + decrypt + normalize). Detail in
 `feature-01-decrypted-row-preview-detailed.md`. Tests:
-`Tests/CopyNestCoreTests/HistoryQueryPreviewTests.swift` (12 cases). Suite 36 → 48,
+`Tests/CopyFrostCoreTests/HistoryQueryPreviewTests.swift` (12 cases). Suite 36 → 48,
 all green. No source change beyond `HistoryQuery.swift`; no UI change needed
 (`HistoryRowView` already renders `row.preview` and masks credentials).
 
@@ -230,14 +230,14 @@ preview text on a new visual surface. No new UI here; data-layer behavior is uni
 ### feature-02 Global hotkey + LaunchAgent — done (2026-06-09)
 
 **What changed.** The global ⌥⌘V hotkey was already wired (commit cda09d8); the
-remaining work was the login item. Added `Sources/CopyNestUI/LoginItem/`:
+remaining work was the login item. Added `Sources/CopyFrostUI/LoginItem/`:
 `LoginItemManaging` (protocol seam over `SMAppService`), `SMAppServiceLoginItemManager`
 (concrete, `#if canImport(ServiceManagement)`), and `LoginItemController`
 (`reconcile(enabled:)` + `isEnabled`). New `AppSettings.launchAtLogin` (default
 **false**, consent-first). General-tab toggle bound to it; Keyboard tab now has a
 live `KeyboardShortcuts.Recorder(for: .showHistory)` so ⌥⌘V is rebindable (closes
 light-plan step 3). AppDelegate reconciles on settings change. Tests:
-`Tests/CopyNestUITests/LoginItemControllerTests.swift` (6) + 2 AppSettings
+`Tests/CopyFrostUITests/LoginItemControllerTests.swift` (6) + 2 AppSettings
 back-compat cases. Suite 48 → 56, green.
 
 **Bug caught in review (High, fixed before commit).** The first implementation
@@ -260,17 +260,17 @@ at launch is the correct pattern regardless.
 **Verification.** Unit tests cover the controller logic and settings back-compat.
 **Manual acceptance still required** (can't be automated): in a SIGNED .app bundle
 (`make project` + Xcode), toggle "Launch at login" on, log out and back in, confirm
-CopyNest relaunches; and confirm ⌥⌘V opens the panel while another app is frontmost.
+CopyFrost relaunches; and confirm ⌥⌘V opens the panel while another app is frontmost.
 Automated UI review deferred — UI automation can't perform a logout/login, and the
 hotkey criterion predates this plan.
 
 ### infra-01 Settings persistence (inserted) — done (2026-06-09)
 
-**What changed.** New `Sources/CopyNestCore/Storage/SettingsStore.swift`: JSON-encodes
+**What changed.** New `Sources/CopyFrostCore/Storage/SettingsStore.swift`: JSON-encodes
 `AppSettings` to UserDefaults (`save`/`load`), degrades to `.default` on missing or
 corrupt data, key suffixed `.v1` for future schema bumps. `AppDelegate` loads at the
 top of `bootstrap()` (before poller/coordinator/watcher are built) and saves in
-`update(settings:)`. Tests: `Tests/CopyNestCoreTests/SettingsStoreTests.swift` (5).
+`update(settings:)`. Tests: `Tests/CopyFrostCoreTests/SettingsStoreTests.swift` (5).
 Suite 56 → 61, green.
 
 **Why inline, not subagents.** Done directly after the 6-hour subagent hang, to keep
@@ -386,27 +386,27 @@ flag), `app` / `app-release` (Xcode `.app`, signed iff `DEVELOPMENT_TEAM` is set
 `project` / `open` / `clean`, and a self-documenting `help` default.
 
 Developer-only env vars now load from a gitignored `.env` (`-include .env` +
-`export`), documented in the committed `env.example`: `COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE`
+`export`), documented in the committed `env.example`: `DEBUG_ALLOW_SCREEN_CAPTURE`
 (the screen-capture opt-in the UI pass used) and `DEVELOPMENT_TEAM` (drives signing
 via `$(if ...)`). Vars reach the recipe environment only, never a shipped build.
 `.vscode/tasks.json` rewritten so every task runs `make <target>` (keeps the
 `$swiftc` problem matcher). Verified: `make build`/`make test` (80) green, `.env`
 ignored, `env.example` tracked, signing logic and `.env` export confirmed.
 
-Note: `make xcbuild` kept as an alias for `app` so the `copynest-ui-automation`
+Note: `make xcbuild` kept as an alias for `app` so the `copyfrost-ui-automation`
 skill's references still work.
 
 ### ui-04 Row density + type indicator — done (2026-06-09)
 
 **What changed.** The single density→padding knob from ui-01 became three real row
 layouts, and the shipped icon chip gained a color-bar alternative. New
-`Sources/CopyNestUI/Panel/RowAppearance.swift` holds two extracted, unit-testable
+`Sources/CopyFrostUI/Panel/RowAppearance.swift` holds two extracted, unit-testable
 helpers: `RowDensityMetrics.forDensity(_:)` (per-mode padding/font/lineLimit/slot/
 single-line flag) and a shared `extension PrimaryType { indicatorColor; iconName }`.
 `HistoryRowView` applies the full metrics and branches its leading element on
 `typeIndicator`; `HistoryPanelView` threads `settings.typeIndicator` into the row
 (mirrors the existing `density:` wiring); `SettingsView` un-disabled the Type
-indicator picker. Tests: `Tests/CopyNestUITests/RowAppearanceTests.swift` (11 cases).
+indicator picker. Tests: `Tests/CopyFrostUITests/RowAppearanceTests.swift` (11 cases).
 Suite 79 → 90 XCTest, green. Detail in `ui-04-row-density-type-indicator-detailed.md`.
 
 **Orchestrator design decisions (locked in).**
@@ -425,7 +425,7 @@ Suite 79 → 90 XCTest, green. Detail in `ui-04-row-density-type-indicator-detai
 - **`PrimaryType.indicatorColor` / `iconName` are now the one per-type appearance
   source** (`Panel/RowAppearance.swift`, `internal`). ui-05 (preview pane), ui-07 (row
   menu), ui-08 (menu-bar) should reuse `indicatorColor` instead of re-deriving a color
-  map. It lives in `CopyNestUI` because `Color` is SwiftUI; a non-UI consumer would
+  map. It lives in `CopyFrostUI` because `Color` is SwiftUI; a non-UI consumer would
   need a core-side abstraction first.
 - **The mask gate is shared by both layouts.** `HistoryRowView.content` is embedded in
   both the compact single-line `HStack` and the stacked `VStack`, so the
@@ -438,7 +438,7 @@ Suite 79 → 90 XCTest, green. Detail in `ui-04-row-density-type-indicator-detai
 - `RowDensityMetrics.forDensity(_:)` is the home for per-density numbers; a 4th density
   would extend the switch (guarded by `testMetricsForDensityCoversAllCases`).
 
-**Review:** `copynest-review-changes` → SHIP. Mask gate intact and unbypassed in all
+**Review:** `copyfrost-review-changes` → SHIP. Mask gate intact and unbypassed in all
 modes; no new read/decrypt/blob/entitlement surface; build + 90 tests green. Two
 non-blocking nits left as-is: `testIndicatorColorIsStablePerType` asserts `x == x`
 (trivially true, harmless, the real guard is `testKnownTypeColorsMatchSpec`); and the
@@ -460,8 +460,8 @@ compact name's `layoutPriority(-1)` is effectively inert under the parent's
 - The view-options **popover** picker and the Settings View-tab pop-ups are AX-present
   but flaky to click-drive (windows lose key focus via `hidesOnDeactivate`, and opening
   the popover writes the setting back, clobbering a seeded value). Reliable method:
-  **pre-seed `AppSettings` JSON in UserDefaults** under `ai.copynest.settings.v1` in the
-  `CopyNestApp` domain, then launch — `bootstrap()` loads it, exercising the real render.
+  **pre-seed `AppSettings` JSON in UserDefaults** under `ai.copyfrost.settings.v1` in the
+  `CopyFrostApp` domain, then launch — `bootstrap()` loads it, exercising the real render.
 - First launch of a freshly built binary stalls on a non-scriptable Keychain
   SecurityAgent "Always Allow" prompt (the ad-hoc cdhash isn't in the master-key ACL).
   With the login keychain unlocked it goes through on first approval and is remembered.
@@ -519,7 +519,7 @@ preview-off is reachable. Only **Inline row actions** went live here.
 - Inline buttons act on `row.id` only, never `row.preview`; the mask gate is untouched; inline
   Paste routes through the same ConcealedType-stamping `onPaste` path as ↩.
 
-**Review:** `copynest-review-changes` → SHIP. All four pillars verified: delete cascades
+**Review:** `copyfrost-review-changes` → SHIP. All four pillars verified: delete cascades
 (ciphertext gone), mask gate intact / no content leak, inline Paste stamps ConcealedType,
 gesture precedence holds (plus defense-in-depth: paste-on-select defaults make an accidental
 secret-paste impossible today). 0 strict-concurrency warnings, 99 tests green. Nit (noted, no
@@ -527,19 +527,19 @@ change): `inlineActions` defaults on, so the buttons appear by default — inten
 doc's checked default.
 
 **Live UI verification (real SIGNED .app bundle, capture opt-in).** All 5 criteria proven:
-inline cluster on the active row only (`/tmp/copynest-btn-zoom3.png`); **Pin flips the glyph,
+inline cluster on the active row only (`/tmp/copyfrost-btn-zoom3.png`); **Pin flips the glyph,
 moves the row to pinned-top, and keeps the panel OPEN** (gesture-precedence proof,
-`/tmp/copynest-pin-glyph.png`); **Delete removes the row and keeps the panel open**, selection
-repoints; **the cluster vanishes when Inline row actions is off** (`/tmp/copynest-inlineoff.png`);
+`/tmp/copyfrost-pin-glyph.png`); **Delete removes the row and keeps the panel open**, selection
+repoints; **the cluster vanishes when Inline row actions is off** (`/tmp/copyfrost-inlineoff.png`);
 **paste-on-select body click closes the panel AND rewrites the clipboard to the row content**
 (pre-seeded `pasteOnSelect=true`+`previewPaneEnabled=false`). The reviewer drove inline buttons
 with `cliclick` at coordinates from capture screenshots (the AX button-walk choked on recursion);
 all throwaway test rows were deleted and settings restored to defaults.
 
 **Gotcha for the next UI pass.** The SIGNED `.app` bundle reads `UserDefaults.standard` =
-domain **`ai.copynest.CopyNest`** (not the `CopyNestApp` domain the unbundled `swift run` uses).
-Pre-seed `ai.copynest.settings.v1` and the `CopyNestDebugAllowScreenCapture` flag in
-`ai.copynest.CopyNest` when driving the bundle. Building the bundle (`make project` +
+domain **`ai.copyfrost.CopyFrost`** (not the `CopyFrostApp` domain the unbundled `swift run` uses).
+Pre-seed `ai.copyfrost.settings.v1` and the `CopyFrostDebugAllowScreenCapture` flag in
+`ai.copyfrost.CopyFrost` when driving the bundle. Building the bundle (`make project` +
 `xcodebuild ... CODE_SIGNING_ALLOWED=NO`) and running the real menu-bar agent is a stronger test
 than `swift run` (the global ⌥⌘V still needs the fully signed/installed app to confirm).
 
@@ -552,7 +552,7 @@ than `swift run` (the global ⌥⌘V still needs the fully signed/installed app 
 9 most-recent clips, shown when `settings.quickStripMode` is on. ⌥⌘V (or the menu, both
 now route through `AppDelegate.showOrToggleStrip()`) opens the strip; ⌥⌘V again expands it
 to the full 520×560 panel (the window resizes); ⎋ closes it; ⌘1-9 / bare 1-9 / click paste
-a cell. New `Sources/CopyNestUI/Panel/QuickStripView.swift` (`QuickStripView` + `StripCell`)
+a cell. New `Sources/CopyFrostUI/Panel/QuickStripView.swift` (`QuickStripView` + `StripCell`)
 over the SAME `HistoryPanelViewModel`. The VM gained `@Published displayMode: PanelDisplayMode`
 (`.strip`/`.full`, default `.full`), `openModeForCurrentSettings()`/`requestOpen()`/`expandToFull()`,
 `stripRows` (first ≤9), and — security-critical — a FREE `maskedDisplay(for:isMasked:) ->
@@ -588,7 +588,7 @@ cases. Suite 99 → 113, green. Detail in `ui-06-quick-strip-mode-detailed.md`.
 - The strip reuses `pasteRow(at:)` (secure, ConcealedType-stamped), `QuickNumberBadge`, and
   `PrimaryType.indicatorColor`/`iconName`. The key monitor lives on the outer `Group` now.
 
-**Review:** `copynest-review-changes` → SHIP. Verified by reading: (a) the strip masks
+**Review:** `copyfrost-review-changes` → SHIP. Verified by reading: (a) the strip masks
 credentials (renders `▓` via the shared gate; a credential's `preview` is empty at the source
 anyway), (b) the `content` refactor is byte-for-byte behavior-preserving (mask gate unchanged),
 (c) screen-capture protection holds (same `PanelWindow`, `sharingType` untouched, no second
@@ -629,14 +629,14 @@ three user-reported regressions and the open ui-06 item #3 (panel not showing im
 
 **Root causes found (code read + live machine state).**
 - **Panel ghosting / shows only with Settings, hotkey "dead".** `PanelWindow.hidesOnDeactivate`
-  was `true`. CopyNest is `.accessory` showing a `.nonactivatingPanel`, so it's almost always
+  was `true`. CopyFrost is `.accessory` showing a `.nonactivatingPanel`, so it's almost always
   inactive; once Settings/About activated the app and it deactivated, AppKit captured the panel
   into its hide-on-deactivate set, `makeKeyAndOrderFront` while inactive stopped surfacing it,
   and it re-appeared on the next activation (i.e. with Settings). This is the deeper issue ui-06
   flagged as pending.
 - **"Needs several calls".** Leftover defaults from the ui-06 automation session
-  (`{"quickStripMode":true}`, plus `CopyNestDebugAllowScreenCapture=1`) made ⌥⌘V open the strip;
-  a second press expanded it. Cleaned from the user's `ai.copynest.CopyNest` domain; quick-strip
+  (`{"quickStripMode":true}`, plus `CopyFrostDebugAllowScreenCapture=1`) made ⌥⌘V open the strip;
+  a second press expanded it. Cleaned from the user's `ai.copyfrost.CopyFrost` domain; quick-strip
   off by default again.
 - **Paste lands in the wrong app.** `rememberActiveApp()` ran only on the panel's first creation,
   so later pastes re-activated a stale app before ⌘V.
@@ -654,7 +654,7 @@ three user-reported regressions and the open ui-06 item #3 (panel not showing im
   visible one re-raises. `showOrToggleStrip` interprets it (the visible-strip branch now raises,
   not just resizes). `openPanel` re-show refreshes the Accessibility hint.
 - `PasteCoordinator.rememberActiveApp`: injectable `frontmost`; ignores our own pid so a
-  CopyNest-frontmost moment (Settings up) doesn't clobber the real target.
+  CopyFrost-frontmost moment (Settings up) doesn't clobber the real target.
 - `HistoryPanelViewModel.notePasteResult` + `AppDelegate.paste`: `.notPermitted` keeps the panel
   open with the hint and prompts for Accessibility once per session; else hide as before.
 - Capture observability: privacy-safe `onSkip` log (reason + UTI types only) and an error-TYPE
@@ -676,7 +676,7 @@ incl. own-pid guard), `HistoryPanelViewModelTests` (`notePasteResult` + `moveSel
 (throwing store doesn't crash/skip), `PasteboardPollerTests` (skipChangeCount). Note: `addChildWindow`
 segfaults under `swift test`, so the ancestry test uses a fake node tree, not real windows.
 
-**Skill hardening.** `copynest-ui-automation` gained a defaults snapshot/restore teardown so a
+**Skill hardening.** `copyfrost-ui-automation` gained a defaults snapshot/restore teardown so a
 live pass can't leave `quickStripMode`/debug flags in the user's real domain again; its stale
 `hidesOnDeactivate` guidance was updated (the panel now closes on click-away).
 
@@ -773,7 +773,7 @@ Closes both fix-02 review follow-ups. Detail in `fix-03-expired-row-ux-detailed.
 - **Purge failures on the panel-open cadence are observable.**
   `purgeExpiredClips()` swapped `try?` for do/catch logging the error TYPE only
   (`String(describing: type(of: error))`, `privacy: .public`) on a new
-  `Logger(subsystem: "ai.copynest.CopyNest", category: "maintenance")`.
+  `Logger(subsystem: "ai.copyfrost.CopyFrost", category: "maintenance")`.
 
 **Key decisions / invariants later plans must respect.**
 - **The slack exists because the gate is `>=`.** A reload at exactly `expires_at`
@@ -791,7 +791,7 @@ Closes both fix-02 review follow-ups. Detail in `fix-03-expired-row-ux-detailed.
 
 **Verification.** `swift build` + `swift test` green: 166 tests (159 → 166, new
 `HistoryPanelExpiryReloadTests`, 7 cases, injected clock, zero sleeps). Review
-(`copynest-review-changes`): SHIP, no findings; reviewer independently re-ran the
+(`copyfrost-review-changes`): SHIP, no findings; reviewer independently re-ran the
 suite and spot-checked the boundary-drop tests against the real query gate. /simplify
 applied one test-harness hoist; production diff untouched. Optional nice-to-see for
 the next live pass (not blocking, fully unit-covered): a 60 s credential visibly
@@ -859,7 +859,7 @@ full-content Option B).
 `HistoryQueryFullPreviewTests` security cases incl. the expired-unpinned-nil /
 expired-pinned-works pair, 12 VM peek/detail cases incl. stale-discard, 1 expiry
 case: a selected row expiring out via the fix-03 fire clears its detail). Review
-(`copynest-review-changes`): SHIP; reviewer independently re-ran the suite,
+(`copyfrost-review-changes`): SHIP; reviewer independently re-ran the suite,
 traced the gate ordering in SQL/control flow, and spot-checked that the security
 tests fail under the bugs they lock out.
 
@@ -935,7 +935,7 @@ SearchIndex contract incl. in-memory/wipe/escaping/diacritic-sensitivity, 9
 populate-gate security cases incl. the end-to-end build-real-index-and-query-for-
 the-secret proof, 2 id-return, 4 capture hooks incl. credential-adds-nothing and
 throwing-index-never-fails-capture, 10 VM flow incl. narrows-never-adds, 1
-expiry-fire-vs-active-search). Review (`copynest-review-changes`):
+expiry-fire-vs-active-search). Review (`copyfrost-review-changes`):
 SHIP-WITH-NITS — all invariants verified incl. the wipe-during-rebuild race
 (traced safe); nits triaged: Clear-History gap documented (above), pill-count
 semantics noted, `panelDidHide`/`searchTask` asymmetry got its why-comment.
@@ -960,7 +960,7 @@ text treated as derived clipboard content end to end. Detail in
   classifier: **any credential-shaped hit drops the text entirely** (no store, no
   index, fixed-string log only).
 - **Storage:** `ClipStore.attachOCRText(itemID:text:now:)` writes a SECOND
-  `payloads` row under `PasteboardUTI.ocrText` (`ai.copynest.ocr-text`), sealed
+  `payloads` row under `PasteboardUTI.ocrText` (`ai.copyfrost.ocr-text`), sealed
   with the standard `id + uti` AAD, INSERT OR REPLACE, FK-cascaded on delete.
   Its liveness check is the FIFTH `notExpiredCondition` carrier (expired
   unpinned rows refuse the attach; `notExpiredCondition` promoted to internal).
@@ -999,7 +999,7 @@ throwing-extractor-never-fails-capture, 6 attach incl. ciphertext-at-rest read
 from the raw column + expired-row refusal + FK cascade, 4 indexableEntries incl.
 the end-to-end real-index screenshot-word proof, 2 exclusions (paste + detail
 formats), 1 watcher relay, 1 settings back-compat). Review
-(`copynest-review-changes`): SHIP, no actionable findings; reviewer verified
+(`copyfrost-review-changes`): SHIP, no actionable findings; reviewer verified
 only three `FROM payloads` reads exist and all are gated, and that the
 credential-drop has no partial-store path. Manual nice-to-have (not blocking):
 live Vision recognition quality on a real screenshot.
@@ -1171,7 +1171,7 @@ never misadvertised.
 
 **User live checklist:** ⌃click a row → menu; ⌘. on the selected row → same menu
 at the row; Copy without pasting a credential → Touch ID prompt, clipboard holds
-it ConcealedType-marked (CopyNest doesn't re-capture); Open URL on a link →
+it ConcealedType-marked (CopyFrost doesn't re-capture); Open URL on a link →
 browser opens, panel closes; Set TTL → the row's countdown updates; Never capture
 from X → copying from X stops appearing; a ⌃click doesn't trigger paste-on-select.
 
@@ -1229,7 +1229,7 @@ user's mid-session routing change.
 **Verification.** `swift build` (0 warnings) + `swift test` green: 372 tests (329 → 372:
 14 built-ins, 8 real-JSContext sandbox/watchdog incl. the `while(true)` abort, 5+1
 concealed/resolve invariant, 6 store, 9 menu model+action). Review
-(`copynest-review-changes`): SHIP-WITH-NITS — all four high-risk axes (concealed skip,
+(`copyfrost-review-changes`): SHIP-WITH-NITS — all four high-risk axes (concealed skip,
 no JS injection, real watchdog, C-shim ABI) verified clean; the only finding was the
 2.5.1 distribution call-out above (not a code defect). simplify consolidated resolution
 into Core + dropped a dead `@Published`.
@@ -1335,12 +1335,12 @@ clipboard content).
 - **`ReleaseNotes` + bundling:** a Codable (versions → {features, fixes}) loaded from a
   bundled `release-notes.json` (features above fixes; v0.1.0 entry shipped). The loader is
   injectable (`init(data:)` for tests) with a production `init()` reading `Bundle.module`.
-  The JSON ships on the `CopyNestCore` SPM target via `.process`; project.yml pulls
-  CopyNestCore as a package PRODUCT so the resource travels into the .app automatically
+  The JSON ships on the `CopyFrostCore` SPM target via `.process`; project.yml pulls
+  CopyFrostCore as a package PRODUCT so the resource travels into the .app automatically
   (NO sources entry, which would double-bundle and break `Bundle.module`). A real-bundle
   canary test proves it ships.
 - **`lastSeenVersion`** lives in a tiny `UpdateNotesStore` (UserDefaults key
-  `ai.copynest.lastSeenVersion.v1`), NOT in AppSettings — it's app-version bookkeeping, not
+  `ai.copyfrost.lastSeenVersion.v1`), NOT in AppSettings — it's app-version bookkeeping, not
   a preference (so it won't ride feature-12's iCloud settings sync). `showUpdateNotesOnLaunch`
   IS a preference (AppSettings, default true, three-touch-point pattern).
 - **What's New window (form A)** reused for the launch auto-show and the menu trigger;
@@ -1363,7 +1363,7 @@ policy correct. Added the project.yml guard comment the review flagged.
 
 **Key invariants later plans must respect.**
 - `lastSeenVersion` stays OUT of AppSettings (app-version state, not synced preference).
-- A bundled resource read by Core code rides `Bundle.module` on the CopyNestCore SPM
+- A bundled resource read by Core code rides `Bundle.module` on the CopyFrostCore SPM
   target; never add it to the app target's project.yml sources (double-bundle trap).
 - Version comparisons go through `Version.compare` (numeric), never string `<`.
 
@@ -1379,7 +1379,7 @@ original plan, all recorded here.
   `CaptureCoordinator.handle()` used to `return` (drop the whole capture) on the first oversized
   representation, so retina screenshots never stored. The loop now skips an oversized
   representation and keeps the ones that fit; the oversize advisory fires only when NO image
-  representation fits. (`Sources/CopyNestCore/Capture/CaptureCoordinator.swift`)
+  representation fits. (`Sources/CopyFrostCore/Capture/CaptureCoordinator.swift`)
 - TIFF→PNG transcoding for the only-an-oversized-TIFF case is a tracked follow-up, not in scope.
 
 **New setting `captureClipboardImages` (default ON, opt-out).**
@@ -1415,10 +1415,10 @@ metadata + bundled license text; no clipboard content, no crypto, no network).
 **What changed.**
 - **The acronym (the load-bearing detail):** `AboutCopy.acronymAttributed()` renders the
   CLAUDE.md §1 promise `Copy Once · Paste Your Needs · Secure and Trust` from an explicit
-  run list; the bold runs spell the literal `COPYNeST` — sixth letter the LOWERCASE `e` from
-  "Ne**e**ds", NOT `COPYNEST`. A test reconstructs the plain text (== the promise) AND the
-  bold concatenation (== `COPYNeST`) AND asserts exactly 8 bold runs, so a stray or missing
-  emphasis fails even if the strings coincidentally lined up.
+  run list; the bold runs spell the literal `COPYFROST` — sixth letter the LOWERCASE `e` from
+  "Ne**e**ds", NOT `COPYFROST`. A test reconstructs the plain text (== the promise) AND the
+  bold concatenation (== `COPYFROST`) AND asserts exactly 8 bold runs, so a stray or missing
+  emphasis fails even if the strings coincidentally lined up. The promise quoted here spelled the app's earlier name letter by letter. The app no longer shows it, so the letters above don't match the current name.
 - **Custom About window** replaces `orderFrontStandardAboutPanel`: a retained NSWindow
   hosting `AboutView` (icon, name, version line, tagline, the acronym, a one-line security
   statement, two button rows, copyright), built once and reused. Buttons: Website / Source
@@ -1429,7 +1429,7 @@ metadata + bundled license text; no clipboard content, no crypto, no network).
   each full license text, scrollable and selectable. GPL compliance is the point: the app's
   own GPL v3 plus both dependency licenses (GRDB MIT, KeyboardShortcuts MIT) all ship and are
   viewable from the running app.
-- **Bundling:** the three license `.txt` files ride the `CopyNestCore` SPM target via
+- **Bundling:** the three license `.txt` files ride the `CopyFrostCore` SPM target via
   `.process` (NO project.yml sources entry — the ui-10 double-bundle trap), read through an
   injectable `LicenseTextLoader` mirroring `ReleaseNotesLoader`'s three-init shape. A
   real-bundle canary asserts each text ships with its signature substring.
@@ -1441,8 +1441,8 @@ metadata + bundled license text; no clipboard content, no crypto, no network).
   closing the last drops it. Each window keeps its OWN close observer (the ui-10 own-observer
   invariant is untouched).
 
-**Deferred (non-goals):** the placeholder Website/Source URLs (`copynest.ai`,
-`github.com/copynest/CopyNest`) are `TODO(ship)` — for a GPL app the Source button must point
+**Deferred (non-goals):** the placeholder Website/Source URLs (`copyfrost.ai`,
+`github.com/copyfrost/CopyFrost`) are `TODO(ship)` — for a GPL app the Source button must point
 at the real public repo before any distribution (release-checklist gate, not a dev gate).
 
 **Verification.** Clean `swift build` (0 warnings) + `swift test` green: 452 tests (438 →
@@ -1458,7 +1458,7 @@ fixed and verified.
 - The About/Acknowledgements path shows only static metadata + bundled license text: keep
   clipboard content, decrypt, and HistoryQuery out of it (that's why it correctly needs no
   screen-capture exclusion).
-- Dependency licenses ship via `.process` on CopyNestCore and load via `Bundle.module`; the
+- Dependency licenses ship via `.process` on CopyFrostCore and load via `Bundle.module`; the
   app's own GPL must stay reachable from About → Acknowledgements (GPL compliance).
 
 ### feature-07 macOS detect APIs (accessBehavior core) — done* (2026-06-14)
@@ -1647,7 +1647,7 @@ Detail in `feature-15-notice-engine-detailed.md`. Scope was Core + the model + t
 badge-source change; the cross-surface rendering is ui-18, the log store is feature-16.
 
 **What changed.**
-- **`NoticeAction` moved from CopyNestUI to CopyNestCore** (`Notifications/NoticeAction.swift`),
+- **`NoticeAction` moved from CopyFrostUI to CopyFrostCore** (`Notifications/NoticeAction.swift`),
   gained `.later`, became `Hashable`. It stays THE dispatch contract `AppDelegate.handleNoticeAction`
   switches on. New Core types `NoticeActionRole` and `NoticeActionDescriptor` (id + title + role,
   never a closure, so Core stays UI-free). `UserNotice.actions` computes the button list as DATA
@@ -1684,7 +1684,7 @@ badge-source change; the cross-surface rendering is ui-18, the log store is feat
   can never be muted. `UserNotice` and `NoticeLogEvent` carry metadata only (no content field). Core
   Notifications import only Foundation/Combine.
 
-**Review.** `copynest-review-changes` → SHIP, no blocking findings. Reviewer re-derived all four
+**Review.** `copyfrost-review-changes` → SHIP, no blocking findings. Reviewer re-derived all four
 invariants from control flow (traced that `suppress(.watchedFolderAccessLost)` returns before any
 write), confirmed Swift 6 concurrency correctness (`onLog` main-actor-isolated; `$entries` observer
 re-reads off `self` after the main hop), and that scope held (`NoticeActionButtons` switch untouched,
@@ -1744,7 +1744,7 @@ pending (no automation run, per the standing preference).
 - All labels/tooltips are metadata only (folder display name, byte cap); no content, no masking,
   no capture exclusion needed on these surfaces.
 
-**Review.** `copynest-review-changes` → SHIP. Re-derived the four invariants from control flow
+**Review.** `copyfrost-review-changes` → SHIP. Re-derived the four invariants from control flow
 (a permission notice renders Grant/Stop/TurnOff/Later + ✕, no "Don't show again"; `noteOpened`
 touches no entry; per-notice dispatch targets the exact folder). One nit fixed before this entry:
 the vacuous `NoticeSurfaceDensity` test (the views truncated via a raw `compact: Bool` that never
@@ -1774,7 +1774,7 @@ UI-free. Detail in `feature-16-notice-log-store-detailed.md`. Backend only, so n
 visual end-to-end check happens when ui-19 renders the log.
 
 **What changed.**
-- **New `Sources/CopyNestCore/Logging/`:** `LogLevel` (Comparable, String-raw; floor is `>=`),
+- **New `Sources/CopyFrostCore/Logging/`:** `LogLevel` (Comparable, String-raw; floor is `>=`),
   `LogSource` (`.notice`/`.app`), `LogEntry` (id/timestamp/level/category/source/kind?/action?/message,
   custom Codable: action via a stable `logToken`, kind via rawValue), `LogRetentionPolicy`
   (build-keyed, INJECTED), `AppLogging` protocol + `AppLog` forwarder + `NoopAppLog`,
@@ -1820,7 +1820,7 @@ visual end-to-end check happens when ui-19 renders the log.
   so "Panic: history cleared" is forward-declared; the lock path logs a lock line. When feature-14
   (move-to-secure) or a real panic-clear lands, add their lines via the AppLog shim (see the doc pass).
 
-**Review.** `copynest-review-changes` → SHIP, no blocking findings. Reviewer traced a credential end
+**Review.** `copyfrost-review-changes` → SHIP, no blocking findings. Reviewer traced a credential end
 to end through capture and paste (only shape reaches `app_log.message`), confirmed the floor is at
 write from the injected policy, the v3 migration is additive and cannot rewrite v1/v2, the GRDB queue
 serializes LogStore + ClipStore writes (no race), and the settings observer covers all 29 fields from
@@ -1841,7 +1841,7 @@ under injected clock, the 8 onLog transition mappings + action-token round-trip,
 
 ### ui-13 Permissions settings — done* (2026-06-27)
 
-A consolidated **Settings ▸ Permissions** section that lists every capability CopyNest
+A consolidated **Settings ▸ Permissions** section that lists every capability CopyFrost
 uses, shows each one's live status, and either toggles it (app-managed) or deep-links to
 System Settings (system-managed). No new entitlement, no new TCC permission: the pane
 surfaces and consolidates what already exists.
@@ -1888,7 +1888,7 @@ approve, no security findings; the Medium honesty gap and two folder-button nits
 
 ### ui-15 Defer first-launch permission prompts — done* (2026-06-28)
 
-CopyNest now launches with NO macOS permission dialog. The two launch-time prompts a
+CopyFrost now launches with NO macOS permission dialog. The two launch-time prompts a
 clipboard manager trips were removed: the Screen Recording probe and the clipboard
 content read under the undecided per-app choice.
 
@@ -2135,7 +2135,7 @@ These features shipped on `dev` AFTER ui-12 / feature-11 via direct `feat:` comm
 not through the detail→implement→test→review→commit cycle, so they have no plan file
 and weren't logged above. Recorded here so the ledger matches the code. Verified at
 HEAD: `swift build` clean, `swift test` green at **564 tests** (was 521 at ui-12).
-They predate this doc-sync; the suite was re-run during it but no `copynest-review-changes`
+They predate this doc-sync; the suite was re-run during it but no `copyfrost-review-changes`
 security pass was done on them as part of the loop — flagged below where it matters.
 
 ### extra-01 Image preview + thumbnails — done† (commits 9ed0749, c27c0e9)
@@ -2158,7 +2158,7 @@ deferral from ui-04 is now closed.
   image; non-image rows are unchanged.
 - Tests: `HistoryQueryImagePreviewTests` (8, incl. the masking + expiry gates).
 - **Security note:** this is a NEW decrypt-for-display surface. It reuses the shipped gate
-  ordering (expiry → mask → decrypt), but it has NOT had a `copynest-review-changes` pass
+  ordering (expiry → mask → decrypt), but it has NOT had a `copyfrost-review-changes` pass
   in the loop. Worth one before release given it touches the decrypt path.
 
 ### extra-02 File-name persistence + UTI→extension map — done† (commit 99137e3)
@@ -2298,7 +2298,7 @@ overridable before the Mode C build):
 
 ## Live UI verification (2026-06-09)
 
-Ran the real app via `copynest-ui-automation` (unbundled debug build with the
+Ran the real app via `copyfrost-ui-automation` (unbundled debug build with the
 screen-capture opt-in env var, against the real 16-item history). Drove it with
 osascript/System Events + screencapture + AX-tree reads. Confirmed live:
 
@@ -2321,7 +2321,7 @@ Not pixel-demoed (acceptable, covered otherwise):
 - Actual paste into another app: intrusive to drive; unit-tested.
 
 Gotchas for the next UI pass: ~~the panel's `hidesOnDeactivate=true` means a pixel
-screencapture must keep CopyNest frontmost in the same pass~~ (UPDATED by fix-01:
+screencapture must keep CopyFrost frontmost in the same pass~~ (UPDATED by fix-01:
 `hidesOnDeactivate` is now `false` and the panel closes on click-away/resign-key, so a
 screencapture pass must still keep the panel key — clicking elsewhere now dismisses it —
 but the ghosting that needed the workaround is gone; AX-tree read remains the reliable
@@ -2348,7 +2348,7 @@ Not in `README.md`'s 24 plans, found while implementing. Flagged for the user.
   ui-02. Security-critical: pasting a row decrypts its FULL content (not just the
   preview) and writes it to the system pasteboard / synthesizes a keystroke, so a
   credential paste MUST set `org.nspasteboard.ConcealedType` (CLAUDE.md §6) so other
-  managers and CopyNest's own poller don't re-capture the plaintext, and should set
+  managers and CopyFrost's own poller don't re-capture the plaintext, and should set
   `org.nspasteboard.source`. Touch-ID-gated credential paste is deferred to feature-05
   (which owns Touch ID).
 - **Credential rows render "(empty)" instead of masked.** RESOLVED. `HistoryRowView.content`
@@ -2359,7 +2359,7 @@ Not in `README.md`'s 24 plans, found while implementing. Flagged for the user.
   view-settings toggles with a "coming soon" caption; tightened a stale bootstrap comment
   that predated infra-01's persistence).
 - **Menu-bar header count is stale.** RESOLVED by ui-08 (the menu/popover rework feeds
-  the live count via `updateState`). As found: the status menu shows "CopyNest · 0 items" even
+  the live count via `updateState`). As found: the status menu shows "CopyFrost · 0 items" even
   with 16 in the DB. `MenuBarController.updateState(itemCount:)` is only called from
   `togglePause` (with 0); nothing feeds it the real history count on launch or after a
   capture. Found during the live UI pass. Natural fix lands with ui-08 (menu-bar icon
@@ -2372,7 +2372,7 @@ Not in `README.md`'s 24 plans, found while implementing. Flagged for the user.
   `detectMetadata` / `detectValues` are all async (`async throws`) and pattern/metadata-based,
   not the synchronous type list the first plan assumed. `detectPatterns`/`detectMetadata` read
   no contents and don't alert; `detectValues` reads + alerts (off the no-read path). Value is
-  marginal for CopyNest's sensitivity model (the 11 patterns include URL/number/phone/email/
+  marginal for CopyFrost's sensitivity model (the 11 patterns include URL/number/phone/email/
   address/etc. but NO secret/password shape), and wiring an async probe into the synchronous
   poll tick is real complexity with no headless-testable gain. The exact `async throws`
   signatures + the no-alert-vs-reads-and-alerts split are recorded in

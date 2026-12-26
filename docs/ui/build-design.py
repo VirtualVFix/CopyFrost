@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Build ux-design.html — the consolidated CopyNest UX design doc.
+Build ux-design.html — the consolidated CopyFrost UX design doc.
 
 One self-contained page: every surface shown with the variant the owner chose
 and the corrections they asked for, grouped by function, each with purpose,
@@ -280,7 +280,7 @@ B = []
 # ---- header + toc
 B.append('''
 <header class="stage-head rise">
-  <div class="eyebrow">CopyNest · Original design archive</div>
+  <div class="eyebrow">CopyFrost · Original design archive</div>
   <h1>Earlier design and interaction notes</h1>
   <p>The terminology and feature labels below describe the earlier design. Visit <a href="activities.html">CopyFrost</a> or <a href="compare.html">compare the current design with Swift</a>.</p>
   <p class="lede2">Every surface with the variant you picked and the corrections you asked for, grouped by function, each with what it is for, where it shows up, how it is configured, and the work it needs. One idea ties it together: a <b style="color:var(--label)">View settings</b> panel that hands the history panel's look and behaviour to the user. The switchers below are live, so flip any option to see it.</p>
@@ -373,21 +373,21 @@ menu_pop = '''
     <button class="btn qbtn"><svg class="icon-sm"><use href="#i-gear"/></svg>Settings</button>
   </div>
   <div style="display:flex;align-items:center;gap:10px;padding:9px 12px;border-top:.5px solid var(--sep)"><svg class="icon" style="width:15px;height:15px;color:var(--label-2)"><use href="#i-photo"/></svg><span style="flex:1;font-size:12.5px">Auto-capture screenshots</span><span class="switch on"></span></div>
-  <div class="mhead">CopyNest · 25 items</div>
+  <div class="mhead">CopyFrost · 25 items</div>
   <div class="mi"><svg><use href="#i-search"/></svg> Open history… <span class="k">⌥⌘V</span></div>
   <div class="sep"></div>
   <div class="mi" style="cursor:default"><svg style="color:var(--green)"><use href="#i-check-circle"/></svg> iCloud Sync: Up to date</div>
   <div class="mhead" style="padding-top:0">Last sync 12 sec ago • 3 devices</div>
   <div class="sep"></div>
   <div class="mi"><svg><use href="#i-sparkle"/></svg> What&rsquo;s New in 0.3…<span style="margin-left:auto;font-size:9.5px;font-weight:700;background:var(--indigo);color:#fff;border-radius:4px;padding:1px 5px">NEW</span></div>
-  <div class="mi"><svg><use href="#i-info"/></svg> About CopyNest</div>
+  <div class="mi"><svg><use href="#i-info"/></svg> About CopyFrost</div>
   <div class="mi"> Quit <span class="k">⌘Q</span></div>
 </div>
 '''
 B.append('<section class="surface" id="s1">'
          + head('1', 'Menu bar &amp; menu', 'Shipped + extend', 'partial')
          + meta(
-             "The always-there entry point. A status-item glyph that shows what CopyNest is doing, and a click target for the common commands.",
+             "The always-there entry point. A status-item glyph that shows what CopyFrost is doing, and a click target for the common commands.",
              "The right side of the macOS menu bar. The popover drops under the icon.",
              "Not user-configurable. The icon state is driven by app activity; the menu contents are fixed.")
          + '<p class="mockcap">Your pick: icon states, plus menu <b>variant B (rich popover)</b> carrying <b>variant A</b>&rsquo;s items — the count header and command list. Pause, Lock, and Settings sit only in the quick row, with a screenshot auto-capture switch just beneath them.</p>'
@@ -421,14 +421,14 @@ hero_md = '''
   <div style="display:flex">
     <div class="rows" style="width:340px;flex:none;border-right:.5px solid var(--sep)">
       <div class="row sel"><span class="qnum">1</span><div class="tchip text"><svg><use href="#i-text"/></svg></div><div class="body"><div class="preview">Hey team. Pushed the fix for the rate-limiter retry storm…</div><div class="meta">Slack<span class="dot"></span>2 min ago</div></div>''' + INLINE_ACTIONS + '''</div>
-      <div class="row"><span class="qnum">2</span><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyNest/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div><div class="size">48 B</div></div>
+      <div class="row"><span class="qnum">2</span><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyFrost/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div><div class="size">48 B</div></div>
       <div class="row"><span class="qnum">3</span><div class="tchip code"><svg><use href="#i-code"/></svg></div><div class="body"><div class="preview mono">git rebase -i HEAD~5</div><div class="meta">Terminal<span class="dot"></span>1 d</div></div></div>
       <div class="row"><span class="qnum">4</span><div class="tchip image"><svg><use href="#i-photo"/></svg></div><div class="body"><div class="preview">IMG_2841.png</div><div class="meta">Screenshot<span class="dot"></span>11 min</div></div></div>
     </div>
     <div class="detail">
       <div class="dhead"><div class="tchip text"><svg><use href="#i-text"/></svg></div><div><div style="font-weight:600;font-size:13px">Text snippet</div><div style="font-size:11px;color:var(--label-2)">from Slack</div></div></div>
       <div class="dbody"><div class="quote">Hey team. Pushed the fix for the rate-limiter retry storm. PR is up:
-github.com/virtualvfix/CopyNest/pull/42
+github.com/virtualvfix/CopyFrost/pull/42
 Reviews welcome before EOD.</div></div>
       <div class="dactions"><button class="btn prom"><svg class="icon-sm"><use href="#i-return"/></svg> Paste</button><button class="btn">Paste as text</button><button class="btn"><svg class="icon-sm"><use href="#i-sparkle"/></svg> Transform ▾</button></div>
     </div>
@@ -442,7 +442,7 @@ single_col = '''
   ''' + search_header() + PILLS + '''
   <div class="rows">
     <div class="row sel"><span class="qnum">1</span><div class="tchip text"><svg><use href="#i-text"/></svg></div><div class="body"><div class="preview">Hey team. Pushed the fix for the rate-limiter retry storm…</div><div class="meta">Slack<span class="dot"></span>2 min ago</div></div>''' + INLINE_ACTIONS + '''</div>
-    <div class="row"><span class="qnum">2</span><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyNest/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div><div class="size">48 B</div></div>
+    <div class="row"><span class="qnum">2</span><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyFrost/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div><div class="size">48 B</div></div>
     <div class="row"><span class="qnum">3</span><div class="tchip code"><svg><use href="#i-code"/></svg></div><div class="body"><div class="preview mono">git rebase -i HEAD~5</div><div class="meta">Terminal<span class="dot"></span>1 d</div></div></div>
   </div>
   <div class="p-foot min"><div class="keys"><span><span class="kbd">Space</span> peek · <span class="kbd"><svg class="icon-sm"><use href="#i-return"/></svg></span> paste</span><span class="more"><span class="kbd">⌘.</span> more</span></div></div>
@@ -460,14 +460,14 @@ layout_switch = variants(
 # density panes
 dens_compact = ('<div class="panel" style="width:400px"><div class="rows">'
                 + crow(('text', 'text'), 'Hey team. Pushed the fix for the rate-limiter retry storm…', 'Slack · 2 min', sel=True).replace('class="row sel"', 'class="row sel compact"')
-                + crow(('link', 'link'), 'github.com/virtualvfix/CopyNest/pull/42', 'Firefox · 4 min').replace('class="row"', 'class="row compact"')
+                + crow(('link', 'link'), 'github.com/virtualvfix/CopyFrost/pull/42', 'Firefox · 4 min').replace('class="row"', 'class="row compact"')
                 + crow(('code', 'code'), 'git rebase -i HEAD~5', 'Terminal · 1 d', mono=True).replace('class="row"', 'class="row compact"')
                 + crow(('credential', 'key'), '<span class="dots">••••••••••••</span>', '1Password · 42 s').replace('class="row"', 'class="row compact"')
                 + '</div></div>')
 
 dens_comfortable = ('<div class="panel" style="width:400px"><div class="rows">'
                     + crow(('text', 'text'), 'Hey team. Pushed the fix for the rate-limiter retry storm…', 'Slack<span class="dot"></span>2 min', sel=True)
-                    + crow(('link', 'link'), 'github.com/virtualvfix/CopyNest/pull/42', 'Firefox<span class="dot"></span>4 min')
+                    + crow(('link', 'link'), 'github.com/virtualvfix/CopyFrost/pull/42', 'Firefox<span class="dot"></span>4 min')
                     + crow(('code', 'code'), 'git rebase -i HEAD~5', 'Terminal<span class="dot"></span>1 d', mono=True)
                     + '</div></div>')
 
@@ -492,7 +492,7 @@ density_switch = variants(
 # type indicator panes
 type_chip = ('<div class="panel" style="width:400px"><div class="rows">'
              + crow(('text', 'text'), 'Hey team. Pushed the fix for the rate-limiter…', 'Slack<span class="dot"></span>2 min', sel=True)
-             + crow(('link', 'link'), 'github.com/virtualvfix/CopyNest/pull/42', 'Firefox<span class="dot"></span>4 min')
+             + crow(('link', 'link'), 'github.com/virtualvfix/CopyFrost/pull/42', 'Firefox<span class="dot"></span>4 min')
              + crow(('code', 'code'), 'git rebase -i HEAD~5', 'Terminal<span class="dot"></span>1 d', mono=True)
              + crow(('credential', 'key'), '<span class="dots">••••••••••••</span>', '1Password<span class="dot"></span>42 s')
              + '</div></div>')
@@ -505,7 +505,7 @@ def barrow(bar, body, meta_html, sel=False, mono=False):
 
 type_bar = ('<div class="panel" style="width:400px"><div class="rows">'
             + barrow('text', 'Hey team. Pushed the fix for the rate-limiter…', 'Slack<span class="dot"></span>2 min', sel=True)
-            + barrow('link', 'github.com/virtualvfix/CopyNest/pull/42', 'Firefox<span class="dot"></span>4 min')
+            + barrow('link', 'github.com/virtualvfix/CopyFrost/pull/42', 'Firefox<span class="dot"></span>4 min')
             + barrow('code', 'git rebase -i HEAD~5', 'Terminal<span class="dot"></span>1 d', mono=True)
             + barrow('credential', '<span class="dots">••••••••••••</span>', '1Password<span class="dot"></span>42 s')
             + '</div></div>')
@@ -525,12 +525,12 @@ mode_inline = '''
   <div class="sec-head"><svg><use href="#i-pin"/></svg> Pinned <span class="count">2</span></div>
   <div class="rows">
     <div class="row"><span class="qnum">1</span><div class="tchip code"><svg><use href="#i-code"/></svg></div><div class="body"><div class="preview mono">ssh deploy@prod-01</div><div class="meta">pinned<span class="dot"></span>Terminal</div></div></div>
-    <div class="row"><span class="qnum">2</span><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">linear.app/copynest/board</div><div class="meta">pinned<span class="dot"></span>Safari</div></div></div>
+    <div class="row"><span class="qnum">2</span><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">linear.app/copyfrost/board</div><div class="meta">pinned<span class="dot"></span>Safari</div></div></div>
   </div>
   <div class="sec-head" style="color:var(--label-2)">Recent</div>
   <div class="rows">
     <div class="row sel"><span class="qnum">3</span><div class="tchip text"><svg><use href="#i-text"/></svg></div><div class="body"><div class="preview">Hey team. Pushed the fix for the rate-limiter…</div><div class="meta">Slack<span class="dot"></span>2 min</div></div>''' + INLINE_ACTIONS + '''</div>
-    <div class="row"><span class="qnum">4</span><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyNest/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div><div class="size">48 B</div></div>
+    <div class="row"><span class="qnum">4</span><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyFrost/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div><div class="size">48 B</div></div>
   </div>
   <div class="p-foot min"><div class="keys"><span>Selected row reveals <b>Paste · Pin · Secure · Delete</b></span><span class="more"><span class="kbd">⌘.</span> more</span></div></div>
 </div>
@@ -673,7 +673,7 @@ prev_text = '''
     <div class="detail">
       <div class="dhead"><div class="tchip text"><svg><use href="#i-text"/></svg></div><div><div style="font-weight:600;font-size:13px">Text snippet</div><div style="font-size:11px;color:var(--label-2)">from Slack</div></div></div>
       <div class="dbody"><div class="quote">Hey team. Pushed the fix for the rate-limiter retry storm. PR is up:
-github.com/virtualvfix/CopyNest/pull/42
+github.com/virtualvfix/CopyFrost/pull/42
 Reviews welcome before EOD.</div></div>
       <dl class="dmeta"><dt>Formats</dt><dd>plain, rtf</dd><dt>Source</dt><dd>Slack</dd><dt>Captured</dt><dd>2 min ago</dd><dt>Expires</dt><dd>in 7 days</dd></dl>
       <div class="dactions"><button class="btn prom"><svg class="icon-sm"><use href="#i-return"/></svg> Paste</button><button class="btn">Paste as text</button><button class="btn"><svg class="icon-sm"><use href="#i-sparkle"/></svg> Transform ▾</button></div>
@@ -824,7 +824,7 @@ lock = '''
 <div class="panel" style="width:420px">
   <div class="lock" style="width:auto;padding:44px 40px 38px">
     <div class="ring"><svg style="width:30px;height:30px"><use href="#i-lock"/></svg></div>
-    <h2>CopyNest is locked</h2>
+    <h2>CopyFrost is locked</h2>
     <p>Touch ID to view your history</p>
     <div class="touchid"><svg style="width:30px;height:30px"><use href="#i-touchid"/></svg></div>
     <p style="font-size:12px;color:var(--label-3);margin-top:6px">or enter your Mac password</p>
@@ -853,7 +853,7 @@ def onb_step(art, badge, title, lede, foot, dots, n, lst=None):
         items = ''.join(f'<li><svg class="icon"><use href="#i-check-circle"/></svg> {x}</li>' for x in lst)
         list_html = f'<ul class="onb-list">{items}</ul>'
     dot_html = ''.join('<i class="on"></i>' if i < dots else '<i></i>' for i in range(4))
-    return (f'<div class="win" style="width:440px"><div class="win-bar"><div class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></div><div class="win-title">CopyNest</div></div>'
+    return (f'<div class="win" style="width:440px"><div class="win-bar"><div class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></div><div class="win-title">CopyFrost</div></div>'
             f'<div class="onb center" style="width:auto;height:auto">'
             f'<div class="onb-art" style="height:124px"><div class="onb-hero"><svg><use href="#i-{art}"/></svg>{badge_html}</div></div>'
             f'<div class="onb-main" style="padding:22px 36px"><h2>{title}</h2><p class="lede">{lede}</p>{list_html}</div>'
@@ -861,20 +861,20 @@ def onb_step(art, badge, title, lede, foot, dots, n, lst=None):
             f'<span class="grow"></span><div class="progress"><div class="dots">{dot_html}</div><span class="step-count">Step {n} of 4</span></div></div>'
             f'</div></div>')
 
-onb_welcome = onb_step('clipboard', None, 'Welcome to CopyNest',
+onb_welcome = onb_step('clipboard', None, 'Welcome to CopyFrost',
                        'A private clipboard history for your Mac. Press ⌥⌘V anywhere to open it.',
                        '<button class="btn prom">Continue</button>', 1, 1,
                        lst=['Encrypted on disk with a key only your Mac holds',
                             'Credentials are masked or skipped automatically',
                             'Syncs end-to-end encrypted to iPhone and iPad'])
-onb_paste_perm = onb_step('clipboard', ('ok', 'check-circle'), 'Allow CopyNest to read your clipboard',
-                          'macOS shows a permission prompt. Choose <b>Always Allow</b> to continue. CopyNest only reads the clipboard when you copy something, and the OS enforces that.',
+onb_paste_perm = onb_step('clipboard', ('ok', 'check-circle'), 'Allow CopyFrost to read your clipboard',
+                          'macOS shows a permission prompt. Choose <b>Always Allow</b> to continue. CopyFrost only reads the clipboard when you copy something, and the OS enforces that.',
                           '<button class="btn prom">Show prompt →</button>', 2, 2)
 onb_onekey = onb_step('keyboard', ('bolt', 'bolt'), 'Enable one-key paste<span class="rec">(recommended)</span>',
-                      'Pick an item and CopyNest pastes it into the app you were just using, like Windows ⊞-V. This needs the <b>Accessibility</b> permission, because it sends a ⌘V keystroke. That keystroke is all it uses.',
+                      'Pick an item and CopyFrost pastes it into the app you were just using, like Windows ⊞-V. This needs the <b>Accessibility</b> permission, because it sends a ⌘V keystroke. That keystroke is all it uses.',
                       '<button class="btn plain">Skip for now</button><span class="grow"></span><button class="btn prom">Open System…</button>', 3, 3)
 onb_sync = onb_step('icloud-lock', None, 'Sync to iPhone, iPad, and other Macs',
-                    'End-to-end encrypted through your iCloud account. The contents stay unreadable to CopyNest, to Apple, and to anyone but you. A sync passphrase is set next and never leaves your device unwrapped.',
+                    'End-to-end encrypted through your iCloud account. The contents stay unreadable to CopyFrost, to Apple, and to anyone but you. A sync passphrase is set next and never leaves your device unwrapped.',
                     '<button class="btn plain">Not now</button><span class="grow"></span><button class="btn prom">Set up Sync</button>', 4, 4)
 
 # fix double grow for steps 3 & 4 (they already include a grow before the prom button)
@@ -884,7 +884,7 @@ onb_sync = onb_sync.replace('<button class="btn prom">Set up Sync</button><span 
 onb_switch = variants(
     vbar('onb', 'Step', [
         ('welcome', '1 · Welcome', '<b>Step 1.</b> Set the promise: a private clipboard history, opened with ⌥⌘V, security stated up front.', True),
-        ('pasteboard', '2 · Pasteboard', '<b>Step 2.</b> Earn the clipboard-read permission honestly. CopyNest only reads when you copy, enforced by the OS.', False),
+        ('pasteboard', '2 · Pasteboard', '<b>Step 2.</b> Earn the clipboard-read permission honestly. CopyFrost only reads when you copy, enforced by the OS.', False),
         ('paste', '3 · One-key paste', '<b>Step 3.</b> Offer one-key paste (Accessibility) as an opt-in, and be precise about why it is needed.', False),
         ('sync', '4 · Sync', '<b>Step 4.</b> End-to-end encrypted sync across devices, with the passphrase set in a following step.', False),
     ])
@@ -932,7 +932,7 @@ set_general = swin('general', '''
   <h2>General</h2><div class="sub">Startup, paste behavior, and defaults.</div>
   <div class="group-label">Startup</div>
   <div class="group">
-    <div class="frow dim"><div class="lab">Launch CopyNest at login</div><div class="spacer"></div><div class="switch on"></div></div>
+    <div class="frow dim"><div class="lab">Launch CopyFrost at login</div><div class="spacer"></div><div class="switch on"></div></div>
     <div class="frow dim"><div class="lab">Show menu-bar icon</div><div class="spacer"></div><div class="switch on"></div></div>
     <div class="frow dim"><div class="lab">Start panel in search-focused mode</div><div class="spacer"></div><div class="switch on"></div></div>
   </div>
@@ -961,7 +961,7 @@ set_view = swin('view', '''
 ''')
 
 set_capture = swin('capture', '''
-  <h2>Capture</h2><div class="sub">What CopyNest records, and what it skips.</div>
+  <h2>Capture</h2><div class="sub">What CopyFrost records, and what it skips.</div>
   <div class="group-label">History size</div>
   <div class="group"><div class="frow"><div class="lab">Maximum items</div><div class="spacer"></div><div class="slider" style="width:200px"><div class="track"><div class="fill" style="width:35%"></div><div class="knob" style="left:35%"></div></div></div></div></div>
   <div class="group-foot">500 items. Pinned items don’t count toward this limit.</div>
@@ -975,7 +975,7 @@ set_capture = swin('capture', '''
     <div class="frow"><svg class="icon"><use href="#i-folder"/></svg><div class="lab">~/Downloads/Shots</div><div class="spacer"></div><button class="btn sm"><svg class="icon-sm"><use href="#i-minus-circle"/></svg></button></div>
     <div class="frow"><button class="btn"><svg class="icon-sm"><use href="#i-plus"/></svg> Add folder…</button></div>
   </div>
-  <div class="group-foot">When on, a new image saved into a watched folder is relayed into history automatically, tagged with the app that made it. You grant each folder once through the system panel; CopyNest holds a security-scoped bookmark and stays inside the sandbox. It reads files already on disk, so it needs no Screen Recording permission. Clipboard screenshots (⌘⇧⌃4) are already captured by the normal path.</div>
+  <div class="group-foot">When on, a new image saved into a watched folder is relayed into history automatically, tagged with the app that made it. You grant each folder once through the system panel; CopyFrost holds a security-scoped bookmark and stays inside the sandbox. It reads files already on disk, so it needs no Screen Recording permission. Clipboard screenshots (⌘⇧⌃4) are already captured by the normal path.</div>
   <div class="group-label">Never capture from these apps</div>
   <div class="group">
     <div class="frow"><svg class="icon" style="color:var(--orange)"><use href="#i-key"/></svg><div class="lab">1Password</div><div class="spacer"></div><button class="btn sm"><svg class="icon-sm"><use href="#i-minus-circle"/></svg></button></div>
@@ -1150,7 +1150,7 @@ B.append('<section class="surface" id="s12">'
 
 # ---- 13 UPDATE NOTES ---------------------------------------------------------
 upd_window = '''<div class="win" style="width:460px">
-  <div class="win-bar"><div class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></div><div class="win-title">CopyNest</div></div>
+  <div class="win-bar"><div class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></div><div class="win-title">CopyFrost</div></div>
   <div class="updnote">
     <div class="upd-hero"><div class="onb-hero" style="width:58px;height:58px;border-radius:15px"><svg style="width:30px;height:30px"><use href="#i-sparkle"/></svg></div><div><h2>What&rsquo;s New</h2><div class="upd-ver">Version 0.3 · June 2026</div></div></div>
     <div class="upd-body">
@@ -1185,7 +1185,7 @@ upd_banner = '''<div class="panel" style="width:420px">
   <div class="banner" style="background:rgba(94,92,230,.16);color:#c7c5ff;border-bottom:.5px solid rgba(94,92,230,.32)"><svg class="icon-sm" style="color:var(--indigo)"><use href="#i-sparkle"/></svg> Updated to 0.3 — 3 new features<span style="margin-left:auto;display:flex;gap:13px;align-items:center"><span style="text-decoration:underline;cursor:pointer">What&rsquo;s new</span><svg class="icon-sm" style="cursor:pointer;color:var(--label-2)"><use href="#i-x"/></svg></span></div>
   <div class="rows">
     <div class="row sel"><div class="tchip text"><svg><use href="#i-text"/></svg></div><div class="body"><div class="preview">Hey team. Pushed the fix for the rate-limiter…</div><div class="meta">Slack<span class="dot"></span>2 min</div></div></div>
-    <div class="row"><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyNest/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div></div>
+    <div class="row"><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyFrost/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div></div>
   </div>
 </div>'''
 
@@ -1204,7 +1204,7 @@ upd_access = '''<div style="display:flex;gap:26px;flex-wrap:wrap;justify-content
   <div class="menu" style="width:250px">
     <div class="mi"><svg><use href="#i-search"/></svg> Open history… <span class="k">⌥⌘V</span></div>
     <div class="mi hi"><svg><use href="#i-sparkle"/></svg> What&rsquo;s New in 0.3…<span style="margin-left:auto;font-size:9.5px;font-weight:700;background:#fff;color:var(--indigo);border-radius:4px;padding:1px 5px">NEW</span></div>
-    <div class="mi"><svg><use href="#i-info"/></svg> About CopyNest</div>
+    <div class="mi"><svg><use href="#i-info"/></svg> About CopyFrost</div>
   </div>
 </div>'''
 
@@ -1233,7 +1233,7 @@ about_window = '''<div class="win" style="width:380px">
   <div class="win-bar"><div class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></div><div class="win-title"></div></div>
   <div class="about">
     <div class="about-icon"><svg><use href="#i-clipboard"/></svg></div>
-    <h2>CopyNest</h2>
+    <h2>CopyFrost</h2>
     <div class="about-ver">Version 0.3 (build 42)</div>
     <p class="about-tag">A private clipboard history for your Mac.</p>
     <div class="about-acr"><b>C</b>opy <b>O</b>nce · <b>P</b>aste <b>Y</b>our <b>N</b>e<b>e</b>ds · <b>S</b>ecure and <b>T</b>rust</div>
@@ -1248,7 +1248,7 @@ about_window = '''<div class="win" style="width:380px">
       <button class="btn plain"><svg class="icon-sm"><use href="#i-sync"/></svg> Check for Updates…</button>
       <button class="btn plain">Acknowledgements</button>
     </div>
-    <div class="about-copy">© 2026 CopyNest · GNU GPL v3 or later</div>
+    <div class="about-copy">© 2026 CopyFrost · GNU GPL v3 or later</div>
   </div>
 </div>'''
 
@@ -1256,7 +1256,7 @@ ack_window = '''<div class="win" style="width:360px">
   <div class="win-bar"><div class="traffic"><i class="r"></i><i class="y"></i><i class="g"></i></div><div class="win-title">Acknowledgements</div></div>
   <div class="s-content" style="padding:18px 20px">
     <h2 style="font-size:16px;margin-bottom:4px">Open-source components</h2>
-    <div class="sub">CopyNest uses the GNU GPL v3 or later. Bundled libraries retain their own licenses.</div>
+    <div class="sub">CopyFrost uses the GNU GPL v3 or later. Bundled libraries retain their own licenses.</div>
     <div class="group">
       <div class="frow"><svg class="icon"><use href="#i-doc"/></svg><div class="lab">GRDB.swift<span class="hint">encrypted SQLite history store</span></div><div class="spacer"></div><span class="secondary">MIT</span></div>
       <div class="frow"><svg class="icon"><use href="#i-keyboard"/></svg><div class="lab">KeyboardShortcuts<span class="hint">global ⌥⌘V hotkey</span></div><div class="spacer"></div><span class="secondary">MIT</span></div>
@@ -1268,8 +1268,8 @@ ack_window = '''<div class="win" style="width:360px">
 B.append('<section class="surface" id="s14">'
          + head('14', 'About', 'Planned', 'planned')
          + meta(
-             "The app&rsquo;s identity card: what CopyNest is, the version you&rsquo;re on, who made it, and the license it ships under. The trust pitch in one place.",
-             "Opens from the menu (<b>About CopyNest</b>) and the standard app menu. A modest fixed window.",
+             "The app&rsquo;s identity card: what CopyFrost is, the version you&rsquo;re on, who made it, and the license it ships under. The trust pitch in one place.",
+             "Opens from the menu (<b>About CopyFrost</b>) and the standard app menu. A modest fixed window.",
              "Nothing to set. Buttons link out to the site, source, and license, and into What&rsquo;s New (#13) and the update check.")
          + '<p class="mockcap">A standard macOS About panel, tuned to the security story. The name spells out the promise; the lock line states the model in one breath.</p>'
          + about_window
@@ -1308,13 +1308,13 @@ ntf_adv_banner = '''<div class="panel" style="width:380px">
   <div class="banner warn"><svg class="icon-sm"><use href="#i-warn"/></svg> Screenshot not saved — over the 10 MB cap<span style="margin-left:auto;display:flex;gap:13px;align-items:center"><span style="text-decoration:underline;cursor:pointer">Details</span><svg class="icon-sm" style="cursor:pointer;color:var(--label-2)"><use href="#i-x"/></svg></span></div>
   <div class="rows">
     <div class="row sel"><div class="tchip text"><svg><use href="#i-text"/></svg></div><div class="body"><div class="preview">Hey team. Pushed the fix for the rate-limiter…</div><div class="meta">Slack<span class="dot"></span>2 min</div></div></div>
-    <div class="row"><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyNest/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div></div>
+    <div class="row"><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyFrost/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div></div>
   </div>
 </div>'''
 
 ntf_perm_pop = '''<div class="menu ntf-card" style="width:330px;padding:0">
   <div class="ntf-hero"><span class="ntf-ic alert"><svg><use href="#i-folder"/></svg></span><div><h3>Folder access needed</h3><div class="ntf-sub">Screenshot relay paused</div></div></div>
-  <div class="ntf-body"><div class="ntf-line">CopyNest can&rsquo;t read <b>~/Pictures/Screenshots</b>, so new screenshots there aren&rsquo;t captured. This happens when a folder moves or its permission resets.</div></div>
+  <div class="ntf-body"><div class="ntf-line">CopyFrost can&rsquo;t read <b>~/Pictures/Screenshots</b>, so new screenshots there aren&rsquo;t captured. This happens when a folder moves or its permission resets.</div></div>
   <div class="ntf-foot"><button class="btn plain sm">Later</button><span class="grow"></span><div class="ntf-actions"><button class="btn sm">Stop watching</button><button class="btn prom sm">Grant Access…</button></div></div>
 </div>'''
 
@@ -1323,14 +1323,14 @@ ntf_perm_banner = '''<div class="panel" style="width:380px">
   <div class="banner" style="background:rgba(255,69,58,.16);color:#ff9a92;border-bottom:.5px solid rgba(255,69,58,.32)"><svg class="icon-sm" style="color:var(--red)"><use href="#i-folder"/></svg> Grant access to <b style="color:#ffd0cc">Screenshots</b> to resume capture<span style="margin-left:auto;display:flex;gap:12px;align-items:center"><span style="text-decoration:underline;cursor:pointer">Grant…</span><span style="cursor:pointer;color:var(--label-2)">Stop watching</span></span></div>
   <div class="rows">
     <div class="row sel"><div class="tchip text"><svg><use href="#i-text"/></svg></div><div class="body"><div class="preview">Hey team. Pushed the fix for the rate-limiter…</div><div class="meta">Slack<span class="dot"></span>2 min</div></div></div>
-    <div class="row"><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyNest/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div></div>
+    <div class="row"><div class="tchip link"><svg><use href="#i-link"/></svg></div><div class="body"><div class="preview">github.com/virtualvfix/CopyFrost/pull/42</div><div class="meta">Firefox<span class="dot"></span>4 min</div></div></div>
   </div>
 </div>'''
 
 B.append('<section class="surface" id="s15">'
          + head('15', 'User notifications', 'New · proposed', 'planned')
          + meta(
-             "Tell the user when CopyNest skipped something or needs a decision, without ever showing clipboard contents. Two kinds: an <b>advisory</b> (something was skipped — you can mute it) and a <b>permission</b> notice (act, or a feature you turned on stays broken — never mutable).",
+             "Tell the user when CopyFrost skipped something or needs a decision, without ever showing clipboard contents. Two kinds: an <b>advisory</b> (something was skipped — you can mute it) and a <b>permission</b> notice (act, or a feature you turned on stays broken — never mutable).",
              "Four ways, by urgency: a badge on the menu-bar icon, a row in the menu, a banner in the history panel, and a popover card under the icon. The chosen forms are the <b>popover</b> and the <b>panel banner</b>.",
              "Advisory notices carry <b>Don&rsquo;t show this again</b>, which writes the notice&rsquo;s kind into a <code>suppressedNotices</code> set. Permission notices never can: hiding one would silently disable the feature.")
          + '<p class="mockcap">Where a notice surfaces — the amber advisory badge, the red action-needed badge, and the matching menu rows.</p>'
@@ -1346,7 +1346,7 @@ B.append('<section class="surface" id="s15">'
              '<b>Decision is pure:</b> a <code>NoticeDecision</code> answers &ldquo;present this kind given <code>suppressedNotices</code>?&rdquo; and sets the badge precedence (permission outranks advisory), mirroring <code>UpdateNotesDecision</code> so it unit-tests the same way.',
              '<span class="vtag">Option</span><b>Don&rsquo;t show this again:</b> writes the advisory kind into <code>AppSettings.suppressedNotices: Set&lt;NoticeKind&gt;</code> (the established field-addition pattern). A General-tab <b>Show all notifications again</b> reset clears it; permission kinds are guard-rejected from the set.',
              '<b>Actions — permission:</b> Grant Access… re-runs <code>FolderAccess.presentPicker()</code> and re-bookmarks the folder; Stop watching removes it from the watched list; Later defers, and it returns next launch. The card reuses <code>WhatsNewView</code> styling under the menu-bar popover; the banner reuses the masked-recording banner slot.',
-         ], 'new <code>CopyNestCore/Notifications/{UserNotice,NoticeCenter,NoticeDecision}.swift</code> + <code>CopyNestUI/Notifications/UserNoticeView.swift</code> (popover) + a banner in <code>Panel/HistoryPanelView.swift</code>; <code>Models/Settings.swift</code> (<code>suppressedNotices</code>); the skip hook in <code>Capture/CaptureCoordinator.swift</code> + <code>Capture/ScreenshotWatcher.swift</code>; badge + rows in <code>MenuBar/MenuBarController.swift</code> + <code>MenuBarIconState.swift</code>; re-grant via <code>Security/FolderAccess.swift</code> + <code>Settings/WatchedFoldersList.swift</code>.')
+         ], 'new <code>CopyFrostCore/Notifications/{UserNotice,NoticeCenter,NoticeDecision}.swift</code> + <code>CopyFrostUI/Notifications/UserNoticeView.swift</code> (popover) + a banner in <code>Panel/HistoryPanelView.swift</code>; <code>Models/Settings.swift</code> (<code>suppressedNotices</code>); the skip hook in <code>Capture/CaptureCoordinator.swift</code> + <code>Capture/ScreenshotWatcher.swift</code>; badge + rows in <code>MenuBar/MenuBarController.swift</code> + <code>MenuBarIconState.swift</code>; re-grant via <code>Security/FolderAccess.swift</code> + <code>Settings/WatchedFoldersList.swift</code>.')
          + '</section>')
 
 logs_timeline = r'''
@@ -1378,7 +1378,7 @@ logs_timeline = r'''
         <div class="lrow"><div class="when">2:28 PM</div><div class="lvl info">Info</div><div class="lbody"><div class="lmsg"><span class="lcat">settings</span>Setting changed: history limit 200 to 500.</div></div></div>
         <div class="lrow notice"><div class="when">2:18 PM</div><div class="lvl warn">Warn</div><div class="lbody">
           <div class="ln-head"><span class="ln-ic alert"><svg><use href="#i-folder"/></svg></span><span class="ln-title">Folder access needed</span><span class="nstate active">Active</span></div>
-          <div class="ln-msg">CopyNest can't read <b>~/Pictures/Screenshots</b>, so new screenshots there aren't captured.</div>
+          <div class="ln-msg">CopyFrost can't read <b>~/Pictures/Screenshots</b>, so new screenshots there aren't captured.</div>
           <div class="lactions"><button class="btn sm prom">Grant Access…</button><button class="btn sm">Stop watching</button><button class="btn sm">Turn off folder watching</button></div>
         </div></div>
         <div class="lrow notice"><div class="when">1:47 PM</div><div class="lvl info">Info</div><div class="lbody">
@@ -1389,13 +1389,13 @@ logs_timeline = r'''
         <div class="lrow"><div class="when">1:30 PM</div><div class="lvl warn">Warn</div><div class="lbody"><div class="lmsg"><span class="lcat">folder</span>Re-resolved a stale security-scoped bookmark for Downloads.</div></div></div>
         <div class="lrow notice"><div class="when">11:02 AM</div><div class="lvl warn">Warn</div><div class="lbody">
           <div class="ln-head"><span class="ln-ic alert"><svg><use href="#i-folder"/></svg></span><span class="ln-title">Folder access needed</span><span class="nstate resolved">Resolved</span></div>
-          <div class="ln-msg">CopyNest couldn't read <b>~/Desktop</b>. You removed it from the watch list.</div>
+          <div class="ln-msg">CopyFrost couldn't read <b>~/Desktop</b>. You removed it from the watch list.</div>
           <div class="lactions"><button class="btn sm off">Grant Access…</button><button class="btn sm done"><svg><use href="#i-check"/></svg> Stopped watching</button><button class="btn sm off">Turn off folder watching</button><span class="chose"><svg><use href="#i-check"/></svg> You stopped watching · 11:03 AM</span></div>
         </div></div>
         <div class="lrow"><div class="when">10:58 AM</div><div class="lvl err">Error</div><div class="lbody"><div class="lmsg"><span class="lcat">store</span>Store write failed (disk full). One clip was dropped.</div></div></div>
         <div class="lrow notice"><div class="when">10:20 AM</div><div class="lvl err">Error</div><div class="lbody">
           <div class="ln-head"><span class="ln-ic alert"><svg><use href="#i-x"/></svg></span><span class="ln-title">Screenshot not captured</span><span class="nstate closed">Closed</span></div>
-          <div class="ln-msg">CopyNest couldn't read the image data, so it wasn't saved.</div>
+          <div class="ln-msg">CopyFrost couldn't read the image data, so it wasn't saved.</div>
           <div class="lactions"><button class="btn sm">Disable capture</button><span class="chose"><svg><use href="#i-x"/></svg> Closed (✕) · 10:21 AM (returns if it happens again)</span></div>
         </div></div>
         <div class="lrow"><div class="when">9:30 AM</div><div class="lvl info">Info</div><div class="lbody"><div class="lmsg"><span class="lcat">crypto</span>Master key unwrapped via the Secure Enclave.</div></div></div>
@@ -1429,7 +1429,7 @@ B.append('<section class="surface" id="s16">'
              '<b>Notice recording:</b> <code>NoticeCenter</code> emits a <code>LogEntry</code> on post and on each transition (snooze / dismiss / suppress / resolve / a dispatched action) through an injected <code>onLog</code> sink, so Core stays decoupled. The lifecycle pill (Active / Snoozed / Closed / Resolved) is derived from those transitions; disabling a used action reuses the feature-15 action-as-data model.',
              '<b>App actions:</b> a thin <code>AppLog</code> shim records captures/pastes (metadata only: source, type, byte size, filenames, never the payload), skips, expiries, security events, and <b>every settings change</b>. Startup logs the app name + version on each launch; in DEBUG it is suffixed <code>&middot; debug</code> and followed by a line listing the active debug flags. No <code>OSLogStore</code> read-back.',
              '<span class="vtag">Layout</span><b>Timeline (picked):</b> one newest-first feed, app events one line, notices expand inline. Grouped (notices + console) and console+detail are the runner-up options in <code>gallery.html</code>.',
-         ], 'new <code>CopyNestCore/Logging/{LogEntry,LogStore,AppLog}.swift</code> + a <code>LogsTab</code> and <code>SettingsSection.logs</code> in <code>Settings/SettingsView.swift</code>; the <code>onLog</code> sink wired in <code>AppDelegate</code> from <code>NoticeCenter</code> (feature-15), reusing the action-as-data model from feature-15 / ui-18. Plans: <code>docs/plan/feature-16-notice-log-store.md</code>, <code>docs/plan/ui-19-settings-logs.md</code>.')
+         ], 'new <code>CopyFrostCore/Logging/{LogEntry,LogStore,AppLog}.swift</code> + a <code>LogsTab</code> and <code>SettingsSection.logs</code> in <code>Settings/SettingsView.swift</code>; the <code>onLog</code> sink wired in <code>AppDelegate</code> from <code>NoticeCenter</code> (feature-15), reusing the action-as-data model from feature-15 / ui-18. Plans: <code>docs/plan/feature-16-notice-log-store.md</code>, <code>docs/plan/ui-19-settings-logs.md</code>.')
          + '</section>')
 
 B.append('<p class="note" style="margin-top:8px">Per-surface Swift mapping lives in <code>docs/ui/ui-tech-spec.md</code>. Variant rationale and the full option set are in <code>docs/ui/gallery.html</code>.</p>')
@@ -1441,7 +1441,7 @@ html = (
     '<!doctype html>\n<html lang="en">\n<head>\n'
     '<meta charset="utf-8">\n'
     '<meta name="viewport" content="width=device-width, initial-scale=1">\n'
-    '<title>CopyNest · Original UX archive</title>\n'
+    '<title>CopyFrost · Original UX archive</title>\n'
     f'<style data-inlined="styles.css">\n{shared_css}\n</style>\n'
     f'<style data-merged="page-local">\n{PAGE_LOCAL}\n</style>\n'
     '</head>\n<body>\n'

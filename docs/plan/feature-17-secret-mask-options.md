@@ -93,10 +93,10 @@ never decrypts it), so credentials always show exactly 8 bullets. The user wants
 
 ## Find the detail
 
-- `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift:958-1001`
+- `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift:958-1001`
   (`maskedDisplay`, `detailDisplay`, `RowDisplayText`)
-- `Sources/CopyNestUI/Panel/RowAppearance.swift:58-72` (`MaskedBlocks`)
-- `Sources/CopyNestCore/` capture path for the char-count column (detail phase);
+- `Sources/CopyFrostUI/Panel/RowAppearance.swift:58-72` (`MaskedBlocks`)
+- `Sources/CopyFrostCore/` capture path for the char-count column (detail phase);
   `AppSettings` decode pattern and its tests
 - fix-10's `PopoverLockPolicy`; `docs/plan/fix-11-plaintext-memory-hygiene.md`
 - User examples: the owner's notes items 6-9 (lines 455-458)
@@ -260,22 +260,22 @@ Verified at HEAD 9cdfde1 (fix-10 landed). All plan anchors hold; exact lines bel
 
 ### Verified anchors (HEAD 9cdfde1)
 
-- `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`: `RowDisplayText` 940-947,
+- `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`: `RowDisplayText` 940-947,
   `maskedDisplay` 958-974, `isSecretShaped` 989-992, `detailDisplay` 1001-1009;
   reveal path (`toggleReveal` -> `revealContentBypassingMask`) 435-466; wipe sites
   367-380, 772-774, 826-828; `moveToSecure` 510-519.
-- `Sources/CopyNestUI/Panel/RowAppearance.swift:58-72` (`MaskedBlocks`).
-- `Sources/CopyNestCore/Storage/ClipStore.swift`: migrations 34-98 (v2 `file_name`
+- `Sources/CopyFrostUI/Panel/RowAppearance.swift:58-72` (`MaskedBlocks`).
+- `Sources/CopyFrostCore/Storage/ClipStore.swift`: migrations 34-98 (v2 `file_name`
   pattern 69-73, registered list 98), `insert` 105-168, `reclassifyAsCredential`
   329-344.
-- `Sources/CopyNestCore/Storage/HistoryQuery.swift`: `recent` SELECT 156-157,
+- `Sources/CopyFrostCore/Storage/HistoryQuery.swift`: `recent` SELECT 156-157,
   `revealContentBypassingMask` 344-353, `indexableEntries` 392-418,
   `shouldMaskPreview` 447-456, `previewText`/budget 118, 461-479.
-- `Sources/CopyNestCore/Capture/CaptureCoordinator.swift`: `hasPlainText` 262,
+- `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift`: `hasPlainText` 262,
   `ClipItem` build 305-318.
-- `Sources/CopyNestCore/Models/ClipItem.swift:28` (`fileName`, the new field's
-  neighbor); `Sources/CopyNestCore/Models/Settings.swift:88-114` (tolerant decode).
-- `Sources/CopyNestCore/Security/PopoverLockPolicy.swift:14-24`.
+- `Sources/CopyFrostCore/Models/ClipItem.swift:28` (`fileName`, the new field's
+  neighbor); `Sources/CopyFrostCore/Models/Settings.swift:88-114` (tolerant decode).
+- `Sources/CopyFrostCore/Security/PopoverLockPolicy.swift:14-24`.
 - Switch sites: `HistoryRowView.swift:231-232`, `QuickStripView.swift:131-132`,
   `DetailPaneView.swift:64-65`, `MenuBarPopoverContent.swift:156-157`.
 
@@ -283,19 +283,19 @@ Verified at HEAD 9cdfde1 (fix-10 landed). All plan anchors hold; exact lines bel
 
 - Pure functions: `maskedDisplay`/`detailDisplay`, `SecretMaskPolicy.fragments`
   (guard table), MaskSpec totals per style x real-size.
-- Existing tests to update: `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift`
+- Existing tests to update: `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift`
   618-660 (`testMaskedDisplayCountClamped` pins `min(28, max(8, ...))`, becomes 16)
   and 840-855 (detail constant 12 -> 16);
-  `Tests/CopyNestUITests/HistoryPanelLockTests.swift` 660-710 (`.masked(count: 8)`
+  `Tests/CopyFrostUITests/HistoryPanelLockTests.swift` 660-710 (`.masked(count: 8)`
   expectations).
-- Store: `Tests/CopyNestCoreTests/ClipStoreTestCase.swift` harness for the v4
+- Store: `Tests/CopyFrostCoreTests/ClipStoreTestCase.swift` harness for the v4
   migration, charCount insert -> `recent()` round-trip, reclassify backfill.
-- Capture: `Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift` FakePasteboard/
+- Capture: `Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift` FakePasteboard/
   FakeStore (1330-1478) pin `ClipItem.charCount` set for text, nil for image.
 - Settings: new `AppSettingsSecretMaskTests` mirroring
-  `Tests/CopyNestCoreTests/AppSettingsMenuRecentTests.swift` (older blob ->
+  `Tests/CopyFrostCoreTests/AppSettingsMenuRecentTests.swift` (older blob ->
   defaults, round-trip, unknown enum raw -> `.hideAll`).
-- Popover: `Tests/CopyNestUITests/MenuBarPopoverModelTests.swift` `display(for:)`
+- Popover: `Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift` `display(for:)`
   helper (58-67) pins "popover masked rows stay plain default bullets".
 - VM lifecycle: `HistoryPanelLockTests.makeVM` (163) + `insertCredentialItem`
   (222) pin the fragment-map wipe on lock/hide/recording.
@@ -440,7 +440,7 @@ are to the current uncommitted tree on top of HEAD f458980.
 Delete, even where the tree only half-built the replacement:
 
 1. `HistoryQuery.maskFragments(for:style:now:)` (`HistoryQuery.swift:368-378`), whole
-   method, and `Tests/CopyNestCoreTests/HistoryQueryMaskFragmentsTests.swift` with it
+   method, and `Tests/CopyFrostCoreTests/HistoryQueryMaskFragmentsTests.swift` with it
    (coverage moves to the capture/store side, R9).
 2. In `HistoryPanelViewModel.swift`: the `@Published maskFragments` map (:45),
    `fragmentsTask` (:157-159), `refreshMaskFragments()` (:835-859) and its `reload()`
@@ -554,36 +554,36 @@ Delete, even where the tree only half-built the replacement:
 
 ### R9: tests to require
 
-1. `Tests/CopyNestCoreTests/SecretMaskPolicyTests.swift` (rewrite): the
+1. `Tests/CopyFrostCoreTests/SecretMaskPolicyTests.swift` (rewrite): the
    `storedFragments` write table per style at n = 6, 7, 8, 15, 16; `hideAll` always
    nil; the combined-guard pin (no stored pair ever leaves fewer than 4 masked or shows
    more than half, the short-secret near-whole failure mode); the `renderFragments`
    derive table (tail3-from-tail4, missing-side nil, guard re-check, `""` as nil, nil
    charCount); `purgesStoredFragments`.
-2. `Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift`: insert carries mask columns
+2. `Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift`: insert carries mask columns
    only for secret-shaped rows under a partial style; `hideAll` stores NULLs; a
    previewable text row stores NULLs even under a partial style; image-only stores
    NULLs; dedupe bump refresh (second copy after a style change backfills; second copy
    under `hideAll` NULLs them), via the FakeStore recording the new `touchLastSeen`
    arguments.
-3. `Tests/CopyNestCoreTests/ClipStoreMaskFragmentsTests.swift` (new): v5 applies;
+3. `Tests/CopyFrostCoreTests/ClipStoreMaskFragmentsTests.swift` (new): v5 applies;
    insert -> `recent()` round-trips `maskHead`/`maskTail`; `touchLastSeen` writes and
    NULLs the columns; `clearMaskFragments` purges every row; `deleteAll` destroys rows
    carrying fragments (the panic-wipe pin).
-4. `Tests/CopyNestCoreTests/ClipStoreReclassifyTests.swift`: reclassify with a partial
+4. `Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift`: reclassify with a partial
    style backfills fragments + char_count in one transaction; with `hideAll` leaves
    them NULL; non-NULL columns are not refreshed.
-5. `Tests/CopyNestUITests/SecretMaskSpecTests.swift`: cap removal (real-size on,
+5. `Tests/CopyFrostUITests/SecretMaskSpecTests.swift`: cap removal (real-size on,
    charCount 200 -> total 140 = `previewCharBudget`, bullets = 140 - visible);
    real-size off exact 16; nil charCount -> 16; the recording constant;
    `secretCharCountLine` gating.
-6. `Tests/CopyNestUITests/MenuBarPopoverModelTests.swift`: popover parity (partial
+6. `Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift`: popover parity (partial
    style + real size renders the same `MaskSpec` as the panel shim for the same row);
    recording -> constant 16, no fragments; locked -> placeholder (existing pins stand).
-7. `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift` /
+7. `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift` /
    `HistoryPanelLockTests.swift`: drop the map-lifecycle pins (R5.4); add
    `rowMaskFragments` returns nil when locked or recording.
-8. `Tests/CopyNestCoreTests/AppSettingsSecretMaskTests.swift`: unchanged (decode
+8. `Tests/CopyFrostCoreTests/AppSettingsSecretMaskTests.swift`: unchanged (decode
    defaults already pinned).
 
 ## Withdrawal amendment (fix-25, 2026-07-22)

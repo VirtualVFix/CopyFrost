@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
@@ -9,7 +9,7 @@ import XCTest
 /// The app's own data on the guest: its history, settings and key. Every test starts without them and leaves none.
 @MainActor
 private enum RealApp {
-    static let bundleID = "ai.copynest.CopyNest"
+    static let bundleID = "ai.copyfrost.CopyFrost"
 
     enum Failure: Error { case unauthorized, notBuilt, alreadyRunning, leftovers(String), missingControl(String) }
 
@@ -29,12 +29,12 @@ private enum RealApp {
     }
 
     private static var files: [URL] {
-        ["Application Support/CopyNest", "Preferences/\(bundleID).plist", "Caches/\(bundleID)",
+        ["Application Support/CopyFrost", "Preferences/\(bundleID).plist", "Caches/\(bundleID)",
          "HTTPStorages/\(bundleID)", "Saved Application State/\(bundleID).savedState"]
             .map { home.appendingPathComponent("Library/" + $0) }
     }
 
-    private static let keys = ["ai.copynest.MasterKey", "ai.copynest.MasterKey.wrapped"]
+    private static let keys = ["ai.copyfrost.MasterKey", "ai.copyfrost.MasterKey.wrapped"]
         .flatMap { [$0, $0 + ".dpMigrated"] }
 
     @discardableResult
@@ -86,7 +86,7 @@ final class RealAppTests: XCTestCase {
         try RealApp.erase()
         // An argument outranks saved defaults, so ending setup can't leave a login item that starts the app in the guest.
         app.launchArguments = ["-AppleKeyboardUIMode", "\(keyboard)", "--debug-allow-screen-capture",
-                               "-ai.copynest.loginItemOffer", "NO"]
+                               "-ai.copyfrost.loginItemOffer", "NO"]
         addTeardownBlock { @MainActor in
             if app.state != .notRunning {
                 app.terminate()
@@ -130,7 +130,7 @@ final class RealAppTests: XCTestCase {
     }
 
     private func capture(_ name: String, _ screenshot: XCUIScreenshot = XCUIScreen.main.screenshot()) {
-        guard ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" else { return }
+        guard ProcessInfo.processInfo.environment["COPYFROST_NATIVE_REVIEW"] == "1" else { return }
         let attachment = XCTAttachment(screenshot: screenshot)
         attachment.name = "CopyFrost-real-" + name
         attachment.lifetime = .keepAlways

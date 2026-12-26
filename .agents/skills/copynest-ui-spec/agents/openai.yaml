@@ -1,4 +1,0 @@
-interface:
-  display_name: "CopyNest UI specifications"
-  short_description: "Maintain live controls, screen maps and workflows"
-  default_prompt: "Use $copynest-ui-spec to trace the requested control and update its design specification and examples."

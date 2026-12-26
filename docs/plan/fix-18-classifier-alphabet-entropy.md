@@ -29,16 +29,16 @@ at `ClassifierTests.swift:43` is mixed-case).
 
 ## Needs
 
-- No new permissions; pure `CopyNestCore` classifier change behind the existing
+- No new permissions; pure `CopyFrostCore` classifier change behind the existing
   rule seam. Security-relevant: this decides whether a secret is masked (CLAUDE.md
   §6), so it is test-first with the failing secret-shape test written before the
   rule.
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Classifier/Classifier.swift:69-77`
-- `Sources/CopyNestCore/Classifier/ShannonEntropy.swift`
-- `Tests/CopyNestCoreTests/ClassifierTests.swift` (token cases), `LuhnTests.swift`
+- `Sources/CopyFrostCore/Classifier/Classifier.swift:69-77`
+- `Sources/CopyFrostCore/Classifier/ShannonEntropy.swift`
+- `Tests/CopyFrostCoreTests/ClassifierTests.swift` (token cases), `LuhnTests.swift`
   (pattern for table-driven rule tests)
 
 ## Done when

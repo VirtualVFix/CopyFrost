@@ -1,5 +1,5 @@
 # Logging (activity log store)
-#copynest/logging #arch
+#copyfrost/logging #arch
 
 **Related**:
 
@@ -25,26 +25,26 @@ release-blocker for the whole subsystem; see the Security section.
 
 **Internal**:
 
-- Sources/CopyNestCore/Logging/LogLevel.swift
-- Sources/CopyNestCore/Logging/LogEntry.swift
-- Sources/CopyNestCore/Logging/LogRetentionPolicy.swift
-- Sources/CopyNestCore/Logging/AppLog.swift
-- Sources/CopyNestCore/Logging/LogMessage.swift
-- Sources/CopyNestCore/Logging/LogStore.swift
-- Sources/CopyNestCore/Logging/LogReading.swift (the read seam ui-19 injects)
-- Sources/CopyNestUI/Settings/LogsViewModel.swift (ui-19 headless view model)
-- Sources/CopyNestUI/Settings/LogsTab.swift (ui-19 Timeline view)
-- Sources/CopyNestUI/Settings/ActivityExport.swift (the JSON export and its filters)
-- Sources/CopyNestUI/Settings/SettingsView.swift (the `SettingsSection.logs` case + factory)
-- Sources/CopyNestUI/Notifications/UserNoticeView.swift (`NoticeActionState` overlay + `noticeActionPastTenseLabel`)
-- Sources/CopyNestApp/AppDelegate.swift (`makeLogsViewModel` factory)
-- Sources/CopyNestCore/Storage/ClipStore.swift (the v3 `app_log` migration)
-- Sources/CopyNestCore/Models/Settings.swift (`AppSettings.changeMessages(since:)`)
-- Sources/CopyNestCore/Notifications/NoticeAction.swift (`logToken` / `init?(logToken:)`)
-- Sources/CopyNestCore/Capture/CaptureCoordinator.swift (capture + skip lines)
-- Sources/CopyNestCore/Capture/ScreenshotWatcher.swift (folder detection line)
-- Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift (reveal line)
-- Sources/CopyNestApp/AppDelegate.swift (store construction + `onLog` swap + app-action lines)
+- Sources/CopyFrostCore/Logging/LogLevel.swift
+- Sources/CopyFrostCore/Logging/LogEntry.swift
+- Sources/CopyFrostCore/Logging/LogRetentionPolicy.swift
+- Sources/CopyFrostCore/Logging/AppLog.swift
+- Sources/CopyFrostCore/Logging/LogMessage.swift
+- Sources/CopyFrostCore/Logging/LogStore.swift
+- Sources/CopyFrostCore/Logging/LogReading.swift (the read seam ui-19 injects)
+- Sources/CopyFrostUI/Settings/LogsViewModel.swift (ui-19 headless view model)
+- Sources/CopyFrostUI/Settings/LogsTab.swift (ui-19 Timeline view)
+- Sources/CopyFrostUI/Settings/ActivityExport.swift (the JSON export and its filters)
+- Sources/CopyFrostUI/Settings/SettingsView.swift (the `SettingsSection.logs` case + factory)
+- Sources/CopyFrostUI/Notifications/UserNoticeView.swift (`NoticeActionState` overlay + `noticeActionPastTenseLabel`)
+- Sources/CopyFrostApp/AppDelegate.swift (`makeLogsViewModel` factory)
+- Sources/CopyFrostCore/Storage/ClipStore.swift (the v3 `app_log` migration)
+- Sources/CopyFrostCore/Models/Settings.swift (`AppSettings.changeMessages(since:)`)
+- Sources/CopyFrostCore/Notifications/NoticeAction.swift (`logToken` / `init?(logToken:)`)
+- Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (capture + skip lines)
+- Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift (folder detection line)
+- Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift (reveal line)
+- Sources/CopyFrostApp/AppDelegate.swift (store construction + `onLog` swap + app-action lines)
 - docs/plan/feature-16-notice-log-store-detailed.md
 - docs/plan/ui-19-settings-logs-detailed.md
 
@@ -61,7 +61,7 @@ a line may say) lives in pure builders that are unit-tested without a live store
 
 ## Type inventory
 
-All types live in `Sources/CopyNestCore/Logging/`. Core only (Foundation + GRDB + os), no UI
+All types live in `Sources/CopyFrostCore/Logging/`. Core only (Foundation + GRDB + os), no UI
 imports, so the store stays auditable and the message builders stay headless-testable.
 
 | Type | File | Role |
@@ -441,7 +441,7 @@ clock, the eight-transition mapping and the end-to-end notice trail through the 
 `changeMessages` "every field is covered" guard. The `AppDelegate` wiring is review-verified
 (the logic lives in Core and is unit-tested).
 
-ui-19's headless surface has its own coverage (`Tests/CopyNestUITests/`). `LogsViewModelTests`
+ui-19's headless surface has its own coverage (`Tests/CopyFrostUITests/`). `LogsViewModelTests`
 pins the pure logic: the level/source/search filters (the level filter never drops below the build
 floor), app rows passing through one-for-one, `.notice` rows collapsing into one thread by
 `noticeID`, the four-state pill from the newest transition, the used-action overlay (disabled with
@@ -456,13 +456,13 @@ live dispatch are verified by hand in the running app.
 
 ---
 *Generated: 2026-06-27*
-*Based: docs/plan/feature-16-notice-log-store-detailed.md, Sources/CopyNestCore/Logging/{LogLevel,LogEntry,LogRetentionPolicy,AppLog,LogMessage,LogStore}.swift, Sources/CopyNestCore/Storage/ClipStore.swift (v3 migration), Sources/CopyNestCore/Models/Settings.swift (changeMessages), Sources/CopyNestCore/Notifications/{NoticeAction,NoticeLifecycle,UserNotice}.swift, Sources/CopyNestCore/Capture/{CaptureCoordinator,ScreenshotWatcher}.swift, Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift, Sources/CopyNestApp/AppDelegate.swift*
+*Based: docs/plan/feature-16-notice-log-store-detailed.md, Sources/CopyFrostCore/Logging/{LogLevel,LogEntry,LogRetentionPolicy,AppLog,LogMessage,LogStore}.swift, Sources/CopyFrostCore/Storage/ClipStore.swift (v3 migration), Sources/CopyFrostCore/Models/Settings.swift (changeMessages), Sources/CopyFrostCore/Notifications/{NoticeAction,NoticeLifecycle,UserNotice}.swift, Sources/CopyFrostCore/Capture/{CaptureCoordinator,ScreenshotWatcher}.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift, Sources/CopyFrostApp/AppDelegate.swift*
 *Prompt: Document feature-16 (the metadata-only activity log store) as shipped: type inventory, the app_log schema + v3 migration, build-keyed retention + level-floor-at-write, the two ingress paths (AppLog shim + onLog), the onLog→LogEntry mapping, the app-action message catalog, and the metadata-only security invariant.*
 
 *Updated: 2026-06-27*
-*Based: Sources/CopyNestUI/Settings/{LogsViewModel,LogsTab,SettingsView}.swift, Sources/CopyNestCore/Logging/{LogReading,LogEntry,LogStore}.swift, Sources/CopyNestUI/Notifications/UserNoticeView.swift (NoticeActionState + noticeActionPastTenseLabel), Sources/CopyNestApp/AppDelegate.swift (makeLogsViewModel), Tests/CopyNestUITests/{LogsViewModelTests,SettingsSectionTests}.swift, docs/plan/ui-19-settings-logs-detailed.md*
+*Based: Sources/CopyFrostUI/Settings/{LogsViewModel,LogsTab,SettingsView}.swift, Sources/CopyFrostCore/Logging/{LogReading,LogEntry,LogStore}.swift, Sources/CopyFrostUI/Notifications/UserNoticeView.swift (NoticeActionState + noticeActionPastTenseLabel), Sources/CopyFrostApp/AppDelegate.swift (makeLogsViewModel), Tests/CopyFrostUITests/{LogsViewModelTests,SettingsSectionTests}.swift, docs/plan/ui-19-settings-logs-detailed.md*
 *Prompt: Document ui-19 (Settings ▸ Logs) as shipped: the Timeline layout, app-row vs notice-row, noticeID grouping + four-state pill, the reused ui-18 loop + the actionState overlay and live-dispatch gating, the level/source/search filter + build-floor rule, Clear/Export, the LogRetentionPolicy.current footer; add the notice_id column; flip ui-19 to shipped. Metadata-only throughout.*
 
 *Updated: 2026-07-23*
-*Based: Sources/CopyNestCore/Logging/{LogEntry,LogStore}.swift, Sources/CopyNestUI/Settings/LogsViewModel.swift, docs/plan/fix-07-logstore-deterministic-order.md*
+*Based: Sources/CopyFrostCore/Logging/{LogEntry,LogStore}.swift, Sources/CopyFrostUI/Settings/LogsViewModel.swift, docs/plan/fix-07-logstore-deterministic-order.md*
 *Prompt: Document fix-07 (deterministic newest-first ordering): the fetch-only LogEntry.rowid field, the shared LogStore.newestFirstOrder SQL constant (rowid DESC replacing the random id DESC tiebreak) covering both recent() and purge(), and the LogsViewModel isOlder comparator buildTimeline/newestEntry now share.*

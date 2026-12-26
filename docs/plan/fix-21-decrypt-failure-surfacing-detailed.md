@@ -61,7 +61,7 @@ changed shape since fix-20 landed. Verified against the code:
     at `AES.GCM.Nonce(data:)`; a wrong-length tag throws the same at
     `AES.GCM.SealedBox(nonce:ciphertext:tag:)`. Both fire inside
     `CryptoBox.open` (`CryptoBox.swift:42-43`) before any AES work.
-  - `SealedBox(combined:)` is NOT CopyNest's storage shape (the `payloads`
+  - `SealedBox(combined:)` is NOT CopyFrost's storage shape (the `payloads`
     table stores separate `ciphertext`/`nonce`/`tag` columns), so the
     "truncated combined blob" case from the plan brief maps to per-field
     length corruption, covered above.
@@ -105,7 +105,7 @@ changed shape since fix-20 landed. Verified against the code:
 ### Decisions
 
 1. **Three failure classes plus one log-only anomaly**, in a new
-   `Sources/CopyNestCore/Security/DecryptFailure.swift`:
+   `Sources/CopyFrostCore/Security/DecryptFailure.swift`:
 
    ```swift
    public enum DecryptFailureClass: String, Sendable, Equatable {
@@ -489,7 +489,7 @@ the checklist as the positive arm.
    (`storage-arch`, `security-arch`, `notifications-arch`, `logging-arch`
    cross-links), the PROGRESS.md ledger row with the stale premises above.
 
-Steps 1-6 each follow the copynest-tdd red-green loop with their H tests
+Steps 1-6 each follow the copyfrost-tdd red-green loop with their H tests
 written first; steps 3 and 5-6 are security-sensitive and get their own
 focused commits.
 
@@ -638,5 +638,5 @@ The §6 sentinel sweep:
 
 ---
 *Generated: 2026-07-25 00:00:00*
-*Based: docs/plan/fix-21-decrypt-failure-surfacing.md; code at HEAD on dev (2d7421f): Sources/CopyNestCore/Storage/HistoryQuery.swift, Storage/ClipStore.swift, Security/CryptoBox.swift, Security/SecureEnclaveMasterKeyStore.swift, Security/MasterKeyStore.swift, Security/MasterKeyStoreFactory.swift, Security/KeychainItemEngine.swift, Notifications/UserNotice.swift, Notifications/NoticeCenter.swift, Notifications/NoticeDecision.swift, Logging/AppLog.swift, Models/ClipItem.swift, Sources/CopyNestApp/AppDelegate.swift (bootstrap), Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift, Tests/CopyNestCoreTests/NoticeDecisionTests.swift; an empirical CryptoKit AES.GCM error-shape probe run this session; docs/findings.md (fix-20 entries incl. the deferred items), docs/plan/fix-20-master-key-store-hardening-detailed.md (format model + boundary), docs/components/security-arch.md, storage-arch.md, notifications-arch.md, docs/design.md §6.2-6.5, docs/ui-design.md §6*
+*Based: docs/plan/fix-21-decrypt-failure-surfacing.md; code at HEAD on dev (2d7421f): Sources/CopyFrostCore/Storage/HistoryQuery.swift, Storage/ClipStore.swift, Security/CryptoBox.swift, Security/SecureEnclaveMasterKeyStore.swift, Security/MasterKeyStore.swift, Security/MasterKeyStoreFactory.swift, Security/KeychainItemEngine.swift, Notifications/UserNotice.swift, Notifications/NoticeCenter.swift, Notifications/NoticeDecision.swift, Logging/AppLog.swift, Models/ClipItem.swift, Sources/CopyFrostApp/AppDelegate.swift (bootstrap), Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift, Tests/CopyFrostCoreTests/NoticeDecisionTests.swift; an empirical CryptoKit AES.GCM error-shape probe run this session; docs/findings.md (fix-20 entries incl. the deferred items), docs/plan/fix-20-master-key-store-hardening-detailed.md (format model + boundary), docs/components/security-arch.md, storage-arch.md, notifications-arch.md, docs/design.md §6.2-6.5, docs/ui-design.md §6*
 *Prompt: Detail fix-21 (decrypt-failure surfacing) for the plan loop: verify F5/F6 and the fix-20-inherited items against HEAD, empirically probe the CryptoKit error shapes, then decide the failure taxonomy and classification seam, the per-pass debounced signal shape, the notice kinds (including the non-suppressible-advisory engine question and the DP-migration log line seam), the release-vs-DEBUG gate, key_id mismatch semantics and row rendering, and the scope fences; produce the ordered implementation list and the numbered red-first test list with SECURITY PIN markers, flagging stale light-plan premises for the ledger.*

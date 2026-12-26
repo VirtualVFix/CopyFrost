@@ -1,4 +1,4 @@
-# CopyNest Feature Implementation Spec
+# CopyFrost Feature Implementation Spec
 
 ## December 2026 Swift candidate
 
@@ -32,8 +32,8 @@ It is the implementation companion to the three design documents:
 - [`docs/ui/ux-design.html`](ui/ux-design.html) is the rendered UX demo with every variant and mock.
 
 When this doc and the code disagree, the code wins and this doc is updated. The
-status column was checked against `Sources/CopyNestCore/` and
-`Sources/CopyNestUI/` on 2026-06-13 (after fix-03, ui-05, feature-03/04/05/06/09,
+status column was checked against `Sources/CopyFrostCore/` and
+`Sources/CopyFrostUI/` on 2026-06-13 (after fix-03, ui-05, feature-03/04/05/06/09,
 ui-07).
 
 ---
@@ -171,10 +171,10 @@ This historical inventory uses the earlier design. Refer to the [acceptance map]
 | Feature | Status | Location |
 |---|---|---|
 | Paste transform | Implemented | Built-ins in all builds. Debug-only script execution retains a watchdog. Failed transformations stop delivery. |
-| Update notes (window form) | Shipped (ui-10) | `CopyNestCore/Updates/{ReleaseNotes,UpdateNotesDecision}.swift`, `Storage/UpdateNotesStore.swift`, `CopyNestUI/Updates/WhatsNewView.swift`; popover (B) / banner (C) deferred |
-| About window (custom) | Shipped (ui-11) | `AppDelegate.showAbout` builds `CopyNestUI/About/{AboutView,AboutCopy,AboutLinks}.swift`; Check-for-Updates omitted (no updater) |
-| Acknowledgements sheet | Shipped (ui-11) | `CopyNestUI/About/AcknowledgementsView.swift`, `CopyNestCore/About/Acknowledgements.swift`; GNU GPL v3 or later + GRDB/KeyboardShortcuts MIT texts bundled (`.process`), read via `LicenseTextLoader` |
-| User notifications | Shipped (ui-12) + engine rebuilt (feature-15) + rendering shipped (ui-18) | `CopyNestCore/Notifications/{NoticeAction,UserNotice,NoticeLifecycle,NoticeDecision,NoticeCenter}.swift`, `CopyNestUI/Notifications/UserNoticeView.swift` + panel banner; advisory size-cap skip (image + fix-19's non-image twin, both suppressible) + permission folder-access/capture-failure (never suppressible) + advisory `settingsReset` (fix-17); feature-15 = actions-as-data + Active/Snoozed/Closed/Resolved lifecycle + Active-only badge + `onLog` seam; ui-18 = `ForEach(notice.actions)` loop + `noticeActionStyle(for:)` role map + compact truncation + per-slice surfaces + per-notice `(NoticeAction, UserNotice)` dispatch + `noteOpened`/`.opened` click-to-popover; log store = feature-16 (shipped), logs view = ui-19 (shipped). fix-21, 2026-07-25 adds two kinds: `decryptFailure` (advisory, count-coalescing via the new `coalescesCount` property) and `secureEnclaveFallback` (advisory SEVERITY, but the first non-suppressible advisory via a per-kind `isSuppressible` override instead of a pure severity derivation). Detail: `docs/components/notifications-arch.md`, `docs/components/logging-arch.md`, `docs/components/capture-arch.md` |
+| Update notes (window form) | Shipped (ui-10) | `CopyFrostCore/Updates/{ReleaseNotes,UpdateNotesDecision}.swift`, `Storage/UpdateNotesStore.swift`, `CopyFrostUI/Updates/WhatsNewView.swift`; popover (B) / banner (C) deferred |
+| About window (custom) | Shipped (ui-11) | `AppDelegate.showAbout` builds `CopyFrostUI/About/{AboutView,AboutCopy,AboutLinks}.swift`; Check-for-Updates omitted (no updater) |
+| Acknowledgements sheet | Shipped (ui-11) | `CopyFrostUI/About/AcknowledgementsView.swift`, `CopyFrostCore/About/Acknowledgements.swift`; GNU GPL v3 or later + GRDB/KeyboardShortcuts MIT texts bundled (`.process`), read via `LicenseTextLoader` |
+| User notifications | Shipped (ui-12) + engine rebuilt (feature-15) + rendering shipped (ui-18) | `CopyFrostCore/Notifications/{NoticeAction,UserNotice,NoticeLifecycle,NoticeDecision,NoticeCenter}.swift`, `CopyFrostUI/Notifications/UserNoticeView.swift` + panel banner; advisory size-cap skip (image + fix-19's non-image twin, both suppressible) + permission folder-access/capture-failure (never suppressible) + advisory `settingsReset` (fix-17); feature-15 = actions-as-data + Active/Snoozed/Closed/Resolved lifecycle + Active-only badge + `onLog` seam; ui-18 = `ForEach(notice.actions)` loop + `noticeActionStyle(for:)` role map + compact truncation + per-slice surfaces + per-notice `(NoticeAction, UserNotice)` dispatch + `noteOpened`/`.opened` click-to-popover; log store = feature-16 (shipped), logs view = ui-19 (shipped). fix-21, 2026-07-25 adds two kinds: `decryptFailure` (advisory, count-coalescing via the new `coalescesCount` property) and `secureEnclaveFallback` (advisory SEVERITY, but the first non-suppressible advisory via a per-kind `isSuppressible` override instead of a pure severity derivation). Detail: `docs/components/notifications-arch.md`, `docs/components/logging-arch.md`, `docs/components/capture-arch.md` |
 | Activity log | Implemented | Read, filter and clear with failure feedback. File export is withheld under the read-only entitlement. |
 
 ### G. Sync & cross-device
@@ -238,7 +238,7 @@ flowchart TD
 
 ## 4. App Store risk register
 
-CopyNest ships through the **Mac App Store only** ([archived design](archive/design-before-2026-12.md) §9). The risks below
+CopyFrost ships through the **Mac App Store only** ([archived design](archive/design-before-2026-12.md) §9). The risks below
 are ordered by how likely they are to draw a reviewer question.
 
 | Feature | Risk | Why | Mitigation |
@@ -301,7 +301,7 @@ the format layer didn't claim, except for one scoped precedence exception: an up
 than `.iban`, because a genuine hex-only IBAN tops out around 24 characters and can
 never reach the 32-char floor. Deliberate, test-pinned accepted false positives (masked
 rather than missed): 40-hex git SHAs, un-dashed 32-hex UUIDs, an all-same-character hex
-run, and fullwidth Unicode hex letters. No new permission; pure `CopyNestCore` change.
+run, and fullwidth Unicode hex letters. No new permission; pure `CopyFrostCore` change.
 14 new tests (`ClassifierHexEntropyTests.swift`, `ClassifierHexEntropyCaptureTests.swift`).
 Detail: `docs/components/classifier-arch.md`.
 
@@ -385,7 +385,7 @@ posts the non-suppressible `secureEnclaveFallback` advisory when the provenance 
 a synthesized `errSecMissingEntitlement`. Locations: `Security/DecryptFailure.swift`,
 `Storage/HistoryQuery.swift`, `Security/MasterKeyStore.swift` (`KeyProvenance`,
 `MasterKeyLoadReport`, `secureEnclaveFallbackNoticeShouldPost`), `Security/KeychainItemEngine.swift`
-(`onEvent`, `.tombstoned`), `Sources/CopyNestApp/AppDelegate.swift` (`bootstrap()`). Detail:
+(`onEvent`, `.tombstoned`), `Sources/CopyFrostApp/AppDelegate.swift` (`bootstrap()`). Detail:
 `docs/components/security-arch.md`, `docs/components/storage-arch.md`,
 `docs/components/notifications-arch.md`.
 
@@ -577,7 +577,7 @@ gated `pasteRow` (Touch ID for a credential, ConcealedType stamped). The What's 
 row (ui-10) is shown when there are unseen notes (still hidden-not-disabled, now
 flag-driven) and opens the What's New window; the sync icon state is still a stub.
 **fix-10 (lock/auth gating):** the recent-clips block now honors one shared
-predicate, `PopoverLockPolicy.isLocked` (`CopyNestCore/Security`, ORs a locked
+predicate, `PopoverLockPolicy.isLocked` (`CopyFrostCore/Security`, ORs a locked
 panel VM, a pending re-auth, and `requireTouchIDOnOpen`). Locked collapses the
 feed to `LIMIT 0` (zero preview decrypts) and swaps in a single locked
 placeholder row that sends `.openHistory` (routed through `showOrToggleStrip` /
@@ -613,14 +613,14 @@ Location: `Settings/SettingsView.swift`.
 ## 10. New proposed surfaces (area F)
 
 **Update notes** (#13): Shipped (window form, ui-10). On launch, compare a stored
-`lastSeenVersion` (its own `UpdateNotesStore`, key `ai.copynest.lastSeenVersion.v1`,
+`lastSeenVersion` (its own `UpdateNotesStore`, key `ai.copyfrost.lastSeenVersion.v1`,
 NOT in `AppSettings`) to `CFBundleShortVersionString`; if it advanced and the auto-popup
 is on, show the notes once. The branch logic is a pure `UpdateNotesDecision` (with a
 numeric dotted `Version.compare`, so `1.10 > 1.9`): a fresh install (`lastSeenVersion ==
 nil`) records the marker silently and is NOT greeted with a changelog; an advance with
 notes badges always and auto-shows only when the flag is on; equal/downgrade do nothing
 (downgrade keeps the high-water mark). New features first, then fixes. Notes ship in the
-CopyNestCore bundle (`Resources/release-notes.json`, read via an injectable
+CopyFrostCore bundle (`Resources/release-notes.json`, read via an injectable
 `ReleaseNotesLoader` so tests inject bytes and never touch the real bundle), so no fetch
 and no permission. Of the three specced forms, only the window (A) ships, reused as both
 the auto-popup and the menu-triggered surface; the popover card (B) and panel banner (C)
@@ -628,13 +628,13 @@ are deferred. The `showUpdateNotesOnLaunch: Bool` setting (default true; General
 opt-out) and the window's "Never show update notes again" checkbox suppress only the
 auto-popup; the What's New popover entry and the indigo sparkle stay until the current
 notes are viewed (viewing writes `lastSeenVersion = current` on show). Locations:
-`CopyNestCore/Updates/{ReleaseNotes,UpdateNotesDecision}.swift`,
-`CopyNestCore/Storage/UpdateNotesStore.swift`, `CopyNestUI/Updates/WhatsNewView.swift`,
+`CopyFrostCore/Updates/{ReleaseNotes,UpdateNotesDecision}.swift`,
+`CopyFrostCore/Storage/UpdateNotesStore.swift`, `CopyFrostUI/Updates/WhatsNewView.swift`,
 `Models/Settings.swift` (`showUpdateNotesOnLaunch`); the badge + What's New row in
 `MenuBar/MenuBarController.swift`; the launch check + window in `App/AppDelegate.swift`.
 
 **About window** (#14): Shipped (ui-11). `AppDelegate.showAbout` builds a custom SwiftUI
-panel (`CopyNestUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPanel`: icon,
+panel (`CopyFrostUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPanel`: icon,
 name, version + build (`CFBundleShortVersionString` / `CFBundleVersion`, formatted by the
 pure `AboutCopy.versionLine`), a one-line description, the encryption statement, and copyright
 + GNU GPL v3 or later. Buttons:
@@ -644,17 +644,17 @@ Acknowledgements reader on the application entry), What's New (opens #13 via the
 Sparkle/remote-update mechanism, so a button faking one is dishonest; What's New is the
 changelog surface). The window mirrors the What's New pattern with its OWN `aboutWindow` +
 `aboutCloseObserver`. No permission, no clipboard content. Locations:
-`CopyNestUI/About/{AboutView,AboutCopy,AboutLinks}.swift`, wired from `App/AppDelegate.swift`.
+`CopyFrostUI/About/{AboutView,AboutCopy,AboutLinks}.swift`, wired from `App/AppDelegate.swift`.
 
-**Acknowledgements sheet** (#14): Shipped (ui-11). `CopyNestUI/About/AcknowledgementsView.swift`
+**Acknowledgements sheet** (#14): Shipped (ui-11). `CopyFrostUI/About/AcknowledgementsView.swift`
 lists the app's own GNU GPL v3 or later first, then the SPM dependencies (GRDB.swift, KeyboardShortcuts,
 both MIT), and shows each full license text scrollably/selectably. The metadata is the static
-`Acknowledgement.all` (`CopyNestCore/About/Acknowledgements.swift`); the full texts are bundled
-`.txt` resources on CopyNestCore (`.process`: `copynest-gpl`, `grdb-license`,
+`Acknowledgement.all` (`CopyFrostCore/About/Acknowledgements.swift`); the full texts are bundled
+`.txt` resources on CopyFrostCore (`.process`: `copyfrost-gpl`, `grdb-license`,
 `keyboardshortcuts-license`), read through an injectable `LicenseTextLoader` (mirrors
 `ReleaseNotesLoader`). A real-bundle canary test proves all three ship -- the license
-guarantee. No permission. Location: `CopyNestCore/About/Acknowledgements.swift`,
-`CopyNestUI/About/AcknowledgementsView.swift`.
+guarantee. No permission. Location: `CopyFrostCore/About/Acknowledgements.swift`,
+`CopyFrostUI/About/AcknowledgementsView.swift`.
 
 **User notifications** (#15): Shipped (ui-12), engine rebuilt (feature-15). Two in-app notice kinds that report skips
 and missing permissions without ever showing clipboard content. **Advisory** (the 10 MB
@@ -675,8 +675,8 @@ into a broken feature (a release-blocker invariant). Permission actions reuse th
 folder flow: Grant Access… re-bookmarks via `FolderAccess.presentPicker()`, Stop watching
 removes the folder, Later defers. **No new permission, no network, no clipboard content in a
 notice, nothing logged with content.** Locations:
-`CopyNestCore/Notifications/{UserNotice,NoticeCenter,NoticeDecision}.swift`,
-`CopyNestUI/Notifications/UserNoticeView.swift`, the banner in `Panel/HistoryPanelView.swift`,
+`CopyFrostCore/Notifications/{UserNotice,NoticeCenter,NoticeDecision}.swift`,
+`CopyFrostUI/Notifications/UserNoticeView.swift`, the banner in `Panel/HistoryPanelView.swift`,
 `Models/Settings.swift` (`suppressedNotices`); triggers in `Capture/CaptureCoordinator.swift`
 + `Capture/ScreenshotWatcher.swift`; badge/rows in `MenuBar/MenuBarController.swift` +
 `MenuBar/MenuBarIconState.swift`; re-grant via `Security/FolderAccess.swift` +
@@ -687,7 +687,7 @@ shipped in feature-16, logs view shipped in ui-19): ui-12 shipped with the actio
 per kind in `NoticeActionButtons`. **feature-15 rebuilt the Core engine and the model** (spec:
 the owner's notes "Notification rebuild"; detail
 `docs/components/notifications-arch.md`): `NoticeAction` moved from the UI into
-`CopyNestCore/Notifications/NoticeAction.swift` (gained `.later`, now `Hashable`), and each
+`CopyFrostCore/Notifications/NoticeAction.swift` (gained `.later`, now `Hashable`), and each
 kind declares its actions as data (`UserNotice.actions: [NoticeActionDescriptor]`, no per-kind
 UI switch). `NoticeCenter` collapsed its `advisory` slot + `permissionNotices` array into one
 ordered, id-deduped `[NoticeEntry]` store with a four-state lifecycle: `snooze` ("Later")
@@ -759,7 +759,7 @@ A suggested order that respects dependencies. Each step is independently shippab
 ---
 
 *Generated: 2026-06-08*
-*Based: docs/ui/ux-design.html, docs/design.md, docs/ui-design.md, Sources/CopyNestCore, Sources/CopyNestUI, Sources/CopyNestApp/Resources/{CopyNest.entitlements,Info.plist}*
+*Based: docs/ui/ux-design.html, docs/design.md, docs/ui-design.md, Sources/CopyFrostCore, Sources/CopyFrostUI, Sources/CopyFrostApp/Resources/{CopyFrost.entitlements,Info.plist}*
 *Prompt: Analyze ux-design.html, write a feature-implementation spec with per-feature build requirements, target-platform permissions, App Store risks, and current implementation status with code locations.*
 
 *Updated: 2026-06-28*
@@ -791,41 +791,41 @@ A suggested order that respects dependencies. Each step is independently shippab
 *Prompt: Correct the stale "Planned" status on Touch ID / lock / panic (shipped via feature-05, fix-09, fix-10, fix-24) and add the fix-11 plaintext-memory-hygiene facts: a plain hide now runs a shared content wipe that lock strictly extends, a reveal is refused while recording, and the popover stops decrypting previews while closed.*
 
 *Updated: 2026-07-19*
-*Based: fix-12 (Sources/CopyNestCore/Capture/PasteboardAccess.swift, CaptureCoordinator.swift, Sources/CopyNestUI/Settings/PermissionsViewModel.swift), docs/plan/fix-12-pasteboard-access-default-mapping.md*
+*Based: fix-12 (Sources/CopyFrostCore/Capture/PasteboardAccess.swift, CaptureCoordinator.swift, Sources/CopyFrostUI/Settings/PermissionsViewModel.swift), docs/plan/fix-12-pasteboard-access-default-mapping.md*
 *Prompt: Correct the feature-07 accessBehavior row: `.ask` defers (ui-15), it does not proceed, and `.default` now maps to the new internal `systemDefault` state, which proceeds like `.allow` instead of being swallowed by the `.ask` defer gate.*
 
 *Updated: 2026-07-19*
-*Based: fix-13 (Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestCore/Capture/PasteboardPoller.swift, Sources/CopyNestCore/Security/PasteCoordinator.swift), docs/plan/fix-13-capture-single-read-toctou.md*
-*Prompt: fix-13 closes the capture TOCTOU: handle() pins changeCount as its first statement, reads every advertised payload exactly once into locals that feed both the classifier and storage, and rechecks changeCount immediately after the read phase and before any await, discarding a mid-capture mutation as SkipReason.staleRead (no store, no index, no notice). PasteCoordinator now registers the self-write with the poller (beginSelfWrite/endSelfWrite, a counter not a Bool) BEFORE the synchronous pasteboard write instead of only after, closing the actor-hop race that could re-capture CopyNest's own paste. Also corrected the CLAUDE.md section 6 claim that NSPasteboard.PasteboardType.transient exists (compile-verified it does not, at the macOS 15 target); the community org.nspasteboard.TransientType marker is the only transient signal CopyNest honors.*
+*Based: fix-13 (Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Capture/PasteboardPoller.swift, Sources/CopyFrostCore/Security/PasteCoordinator.swift), docs/plan/fix-13-capture-single-read-toctou.md*
+*Prompt: fix-13 closes the capture TOCTOU: handle() pins changeCount as its first statement, reads every advertised payload exactly once into locals that feed both the classifier and storage, and rechecks changeCount immediately after the read phase and before any await, discarding a mid-capture mutation as SkipReason.staleRead (no store, no index, no notice). PasteCoordinator now registers the self-write with the poller (beginSelfWrite/endSelfWrite, a counter not a Bool) BEFORE the synchronous pasteboard write instead of only after, closing the actor-hop race that could re-capture CopyFrost's own paste. Also corrected the CLAUDE.md section 6 claim that NSPasteboard.PasteboardType.transient exists (compile-verified it does not, at the macOS 15 target); the community org.nspasteboard.TransientType marker is the only transient signal CopyFrost honors.*
 
 *Updated: 2026-07-22*
-*Based: fix-25 (Sources/CopyNestCore/Models/Settings.swift, Sources/CopyNestCore/Storage/HistoryQuery.swift, HistoryPanelViewModel.swift, DetailPaneView.swift, MenuBarPopoverContent.swift, MenuBarController.swift, Sources/CopyNestApp/AppDelegate.swift, Settings/SettingsView.swift), docs/plan/fix-25-remove-real-size-disclosure.md*
+*Based: fix-25 (Sources/CopyFrostCore/Models/Settings.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, HistoryPanelViewModel.swift, DetailPaneView.swift, MenuBarPopoverContent.swift, MenuBarController.swift, Sources/CopyFrostApp/AppDelegate.swift, Settings/SettingsView.swift), docs/plan/fix-25-remove-real-size-disclosure.md*
 *Prompt: Re-sync the Credential masking render and Secret display rows to fix-25's removal of the real-size disclosure (owner decision 2026-07-22): AppSettings.showRealSecretSize is gone, the Settings ▸ Security toggle and every render path that showed a character count are removed, HistoryQuery.previewCharBudget is private again, and char_count stays internal-only metadata that still feeds SecretMaskPolicy.renderFragments' short-secret guard.*
 
 *Updated: 2026-07-22*
-*Based: fix-26 (Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestCore/Security/SecretMaskPolicy.swift, Sources/CopyNestCore/Storage/ClipStore.swift), docs/plan/fix-26-fragment-purge-launch-reconcile.md*
+*Based: fix-26 (Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Security/SecretMaskPolicy.swift, Sources/CopyFrostCore/Storage/ClipStore.swift), docs/plan/fix-26-fragment-purge-launch-reconcile.md*
 *Prompt: Add the fix-26 launch reconciliation backstop to the Secret display row: SecretMaskPolicy.reconcileStoredFragmentsAtLaunch re-runs clearMaskFragments (now @discardableResult, returns Int) unconditionally on bootstrap when the active style is hide-all, self-healing a purge that threw or never ran before the app quit.*
 
 *Updated: 2026-07-23*
-*Based: fix-14 (Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestCore/Capture/PasteboardPoller.swift), docs/plan/fix-14-deny-list-source-attribution.md*
+*Based: fix-14 (Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Capture/PasteboardPoller.swift), docs/plan/fix-14-deny-list-source-attribution.md*
 *Prompt: Note fix-14 in the Source deny-list row: the deny check is now an OR of the frontmost-sampled bundle id and the pasteboard-declared org.nspasteboard.source, and the async-detect-APIs paragraph now accounts for the one metadata read fix-14 adds to the types()-only shape-learning channel.*
 
 *Updated: 2026-07-23*
-*Based: fix-15 (Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestCore/Capture/PasteboardPoller.swift, Sources/CopyNestCore/Capture/ScreenshotWatcher.swift), docs/plan/fix-15-pause-semantics.md*
+*Based: fix-15 (Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Capture/PasteboardPoller.swift, Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift), docs/plan/fix-15-pause-semantics.md*
 *Prompt: Add the Pause / resume capture row to area A: pause is now one consent boundary over both the poller and the folder watch (PasteboardPoller.setPaused / ScreenshotWatcher.setPaused), and togglePause drives both from a single Task, replacing the stop/start Task pair that could leave pause unable to resume.*
 
 *Updated: 2026-07-24*
-*Based: fix-16 (Sources/CopyNestCore/Storage/ClipStore.swift, Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestCore/Storage/HistoryQuery.swift), docs/plan/fix-16-dedupe-bump-correctness(-detailed).md*
+*Based: fix-16 (Sources/CopyFrostCore/Storage/ClipStore.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift), docs/plan/fix-16-dedupe-bump-correctness(-detailed).md*
 *Prompt: Correct the Keyed-HMAC dedupe fingerprint row: `ClipStore.recentHash` no longer exists, replaced by `insertOrBump` (bump-or-purge-and-insert, no `OR REPLACE`) and the v2 framed fingerprint (`CaptureCoordinator.fingerprintInput`).*
 
 *Updated: 2026-07-24*
-*Based: fix-18 (Sources/CopyNestCore/Classifier/Classifier.swift, Sources/CopyNestCore/Models/ClassifierLabel.swift), docs/plan/fix-18-classifier-alphabet-entropy.md, docs/components/classifier-arch.md*
+*Based: fix-18 (Sources/CopyFrostCore/Classifier/Classifier.swift, Sources/CopyFrostCore/Models/ClassifierLabel.swift), docs/plan/fix-18-classifier-alphabet-entropy.md, docs/components/classifier-arch.md*
 *Prompt: Add the alphabet-aware hex-secret shape rule to area A: a new `.hexSecret` label catches single-case hex-only candidates >= 32 chars that the flat entropy threshold structurally can't (hex's alphabet tops out around 3.79 bits/char), with a scoped precedence exception over a lone IBAN format hit.*
 
 *Updated: 2026-07-25*
-*Based: fix-21 (Sources/CopyNestCore/Security/{DecryptFailure,MasterKeyStore,KeychainItemEngine,SecureEnclaveMasterKeyStore}.swift, Sources/CopyNestCore/Storage/HistoryQuery.swift, Sources/CopyNestCore/Notifications/UserNotice.swift, Sources/CopyNestApp/AppDelegate.swift), docs/plan/fix-21-decrypt-failure-surfacing-detailed.md, docs/components/{security-arch,storage-arch,notifications-arch}.md*
+*Based: fix-21 (Sources/CopyFrostCore/Security/{DecryptFailure,MasterKeyStore,KeychainItemEngine,SecureEnclaveMasterKeyStore}.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostCore/Notifications/UserNotice.swift, Sources/CopyFrostApp/AppDelegate.swift), docs/plan/fix-21-decrypt-failure-surfacing-detailed.md, docs/components/{security-arch,storage-arch,notifications-arch}.md*
 *Prompt: Add the decrypt-failure surfacing row and the fix-21 clauses on the Keychain master key / Secure Enclave key wrap / User notifications rows: DecryptFailureClass classification + HistoryRow.unreadable + the setFailureSink signal, truthful KeyProvenance replacing the type-check log line, the dedicated tombstone error case, and the two new non-suppressible-capable notice kinds.*
 
 *Updated: 2026-07-25*
-*Based: fix-22 (Sources/CopyNestUI/Security/ScreenCaptureExclusion.swift, Sources/CopyNestUI/{Panel/PanelWindow,MenuBar/MenuBarController}.swift), docs/plan/fix-22-low-priority-hardening.md, docs/components/screen-capture-exclusion-arch.md*
+*Based: fix-22 (Sources/CopyFrostUI/Security/ScreenCaptureExclusion.swift, Sources/CopyFrostUI/{Panel/PanelWindow,MenuBar/MenuBarController}.swift), docs/plan/fix-22-low-priority-hardening.md, docs/components/screen-capture-exclusion-arch.md*
 *Prompt: Update the Panel screen-capture opt-out row to Panel + popover: fix-22 routed both windows through the new ScreenCaptureExclusion choke point, and the popover now applies it in a hosting-controller viewWillAppear override ahead of the popoverDidShow notification that used to be the only application point.*

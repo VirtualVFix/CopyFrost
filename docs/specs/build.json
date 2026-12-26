@@ -11,10 +11,10 @@
     "source": [
       ["docs/ui/studio/build-flags.json", "COPYFROST_NEW_FILTER"],
       ["docs/ui/studio/adapter.js", "function studioEnabled"],
-      ["Sources/CopyNestUI/Settings/SettingsView.swift", "sections.append(.telemetry)"]
+      ["Sources/CopyFrostUI/Settings/SettingsView.swift", "sections.append(.telemetry)"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/BuildFlagsTests.swift", "testThisBuildContainsOnlyItsFeatures"],
+      ["Tests/CopyFrostCoreTests/BuildFlagsTests.swift", "testThisBuildContainsOnlyItsFeatures"],
       ["docs/ui/studio/flags-test.cjs", "const sidebar="],
       ["docs/ui/studio/creation-test.cjs", "const newButton="]
     ],

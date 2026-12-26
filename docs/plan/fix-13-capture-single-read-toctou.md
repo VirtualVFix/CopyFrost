@@ -53,10 +53,10 @@ and 217 with no `changeCount` re-validation:
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Capture/CaptureCoordinator.swift:151-258`
-- `Sources/CopyNestCore/Capture/PasteboardPoller.swift:27-55, 101-128`
-- `Sources/CopyNestCore/Models/PasteboardMarkers.swift`
-- `Sources/CopyNestCore/Security/PasteCoordinator.swift:84-89`
+- `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift:151-258`
+- `Sources/CopyFrostCore/Capture/PasteboardPoller.swift:27-55, 101-128`
+- `Sources/CopyFrostCore/Models/PasteboardMarkers.swift`
+- `Sources/CopyFrostCore/Security/PasteCoordinator.swift:84-89`
 - CLAUDE.md §5 (detect-then-read), §6 (markers)
 
 ## Done when
@@ -105,7 +105,7 @@ The decisions below are binding.
 ### D1. The frozen value: `FrozenPasteboardContent`, built inside `handle()`
 
 1. New internal struct `FrozenPasteboardContent` declared in
-   `Sources/CopyNestCore/Capture/CaptureCoordinator.swift`, above the actor:
+   `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift`, above the actor:
    `changeCount: Int` (the value captured as the first statement of `handle()`),
    `types: [String]` (the ONE `types()` read, advertised order preserved),
    `payloads: [String: Data]` (each advertised type's bytes, read at most once,
@@ -249,7 +249,7 @@ The decisions below are binding.
    and still ticks. Cost: capture is deferred by at most the duration of one paste
    write. Rejected alternatives: registering `changeCount + 1` before the write
    (assumes the write is exactly one increment and no interleaving writer), and
-   stamping a CopyNest self-write pasteboard type (adds a nonstandard type other
+   stamping a CopyFrost self-write pasteboard type (adds a nonstandard type other
    apps see, when the existing seams already reach the poller).
 
 ### D6. Read-count invariant (CLAUDE.md section 5)

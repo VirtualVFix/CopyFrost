@@ -1,11 +1,11 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Build and test one CopyNest worktree inside the isolated test VM.
+"""Build and test one CopyFrost worktree inside the isolated test VM.
 
 Only one job can use the VM, so every run waits for its turn. Results go to --out,
-by default ~/projects/CopyNest-archive/work/checks/<time>-<tree>-<command>.
+by default ~/projects/CopyFrost-archive/work/checks/<time>-<tree>-<command>.
 """
 
 import argparse
@@ -25,13 +25,13 @@ import time
 
 HERE = Path(__file__).resolve().parent
 TART = Path.home() / ".local/share/macos-sandbox/tart.app/Contents/MacOS/tart"
-GUEST = "copynest-mac-test"
-JOB = "/Users/admin/copynest-job"
-LOCK = Path.home() / ".local/state/copynest/guest.lock"
+GUEST = "copyfrost-mac-test"
+JOB = "/Users/admin/copyfrost-job"
+LOCK = Path.home() / ".local/state/copyfrost/guest.lock"
 QUEUE = LOCK.parent / "queue"
-CHECKS = Path.home() / "projects/CopyNest-archive/work/checks"
+CHECKS = Path.home() / "projects/CopyFrost-archive/work/checks"
 SLICE = 4 * 1024 * 1024
-BUNDLE = "CopyNestNativeUITests"
+BUNDLE = "CopyFrostNativeUITests"
 # Megabytes of messages from the app after which a UI run is stopped. A normal run prints well under one.
 FLOOD = 100
 
@@ -53,7 +53,7 @@ test "$(/usr/sbin/sysctl -n hw.model | cut -c1-10)" = VirtualMac
 for f in -inet -inet6; do /sbin/route -n get "$f" default 2>&1 | grep -qF "not in table"; done
 if /sbin/mount | grep -Eiq "(virtiofs|osxfuse|smbfs|webdav|sshfs|nfs)"; then echo "shared mount found"; exit 6; fi
 test "$(/usr/bin/stat -f %Su /dev/console)" = "$(/usr/bin/id -un)"
-test "$(cat "$G/marker")" = copynest-job-1
+test "$(cat "$G/marker")" = copyfrost-job-1
 """
 
 # The holder's pid is inside the file, so a run whose host side was killed can be told from a live one.
@@ -68,15 +68,15 @@ test ! -e "$G/busy"
 echo $$ > "$G/busy"
 trap 'rm -f "$G/busy"' EXIT
 export PATH="$G/bin:/usr/bin:/bin:/usr/sbin:/sbin" GIT_CONFIG_GLOBAL="$G/offline.gitconfig" GIT_TERMINAL_PROMPT=0
-export TEST_RUNNER_COPYNEST_UI_GUEST=""" + GUEST + r""" TEST_RUNNER_COPYNEST_NATIVE_REVIEW=1
+export TEST_RUNNER_COPYFROST_UI_GUEST=""" + GUEST + r""" TEST_RUNNER_COPYFROST_NATIVE_REVIEW=1
 """
 
 XCODE = r"""
-for p in CopyNest CopyFrost CopyNestUITestHost; do if /usr/bin/pgrep -x "$p" >/dev/null; then echo "$p is already running"; exit 75; fi; done
+for p in CopyFrost CopyFrostUITestHost; do if /usr/bin/pgrep -x "$p" >/dev/null; then echo "$p is already running"; exit 75; fi; done
 xcodegen generate --quiet
-pins=CopyNest.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
+pins=CopyFrost.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 mkdir -p "$pins"; cp Package.resolved "$pins/Package.resolved"
-xc() { xcodebuild "$@" -project CopyNest.xcodeproj -scheme CopyNest -configuration Debug -derivedDataPath "$G/dd" \
+xc() { xcodebuild "$@" -project CopyFrost.xcodeproj -scheme CopyFrost -configuration Debug -derivedDataPath "$G/dd" \
   -scmProvider system -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
   -jobs 2 -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO; }
 """
@@ -171,7 +171,7 @@ def send(name, body):
 # Swift's incremental build trusts what a failed one left behind, and then links or runs old code. Our own modules are
 # rebuilt from nothing when the last build in the folder did not finish, and always for the full check.
 # SwiftPM's saved plan goes too, because it writes each module's Info.plist only while planning.
-FRESH = ('rm -rf "$G"/work/.build/arm64-apple-macosx/*/CopyNest*.build "$G"/dd/Build/Intermediates.noindex/CopyNest.build'
+FRESH = ('rm -rf "$G"/work/.build/arm64-apple-macosx/*/CopyFrost*.build "$G"/dd/Build/Intermediates.noindex/CopyFrost.build'
          ' "$G"/work/.build/*.yaml "$G"/work/.build/arm64-apple-macosx/*/*description.json')
 BUILT = r"""if grep -qE "Build complete!|Testing started|TEST BUILD SUCCEEDED" "$R/log"; then rm -f "$G/unfinished"; fi"""
 
@@ -355,7 +355,7 @@ def ui_tests(tree, system):
 def run_ui(out, name, manifest, only, system, timeout=21600):
     """Run the named tests once. Returns whether all passed, the counts and the problem lines."""
     selection = " ".join(f"-only-testing:{BUNDLE}/{item}" for item in only)
-    r = guest(start_script(name, manifest) + ("export TEST_RUNNER_COPYNEST_UI_SYSTEM=1\n" if system else "") + XCODE + f"""
+    r = guest(start_script(name, manifest) + ("export TEST_RUNNER_COPYFROST_UI_SYSTEM=1\n" if system else "") + XCODE + f"""
 rm -rf "$R/run.xcresult"
 : > "$R/log"  # both writers append, or xcodebuild overwrites the note below
 code=0; xc test -parallel-testing-enabled NO -resultBundlePath "$R/run.xcresult" {selection} >> "$R/log" 2>&1 & job=$!
@@ -364,7 +364,7 @@ while kill -0 $job 2>/dev/null; do
   if [ -n "$(find "$R/run.xcresult" -name 'StandardOutputAndStandardError*' -size +{FLOOD}M 2>/dev/null | head -1)" ]; then
     echo "error: stopped, the app printed more than {FLOOD} MB, most of it:" \
       "$(find "$R/run.xcresult" -name 'StandardOutputAndStandardError*' -exec tail -c 2000 {{}} + | tail -2 | head -1 | cut -c1-120)" >> "$R/log"
-    pkill -x CopyNestUITestHost || true; pkill -TERM -x xcodebuild || true; break
+    pkill -x CopyFrostUITestHost || true; pkill -TERM -x xcodebuild || true; break
   fi
 done
 wait $job || code=$?
@@ -560,7 +560,7 @@ def main():
         return status()
     args.tree = args.tree.resolve()
     if not (args.tree / "scripts/stage-guest.py").is_file():
-        fail("Not a CopyNest worktree: " + str(args.tree))
+        fail("Not a CopyFrost worktree: " + str(args.tree))
     name = f"{time.strftime('%m%d-%H%M%S')}-{re.sub(r'[^A-Za-z0-9-]', '-', args.tree.name)}-{args.command}"
     out = args.out or CHECKS / name
     try:

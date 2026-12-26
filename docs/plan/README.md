@@ -1,7 +1,7 @@
-# CopyNest implementation plans
+# CopyFrost implementation plans
 
 One plan per unbuilt or partial item, in build order. Three tracks: **Feature**
-(core/logic, mostly `CopyNestCore`), **UI** (surfaces, mostly `CopyNestUI`), and
+(core/logic, mostly `CopyFrostCore`), **UI** (surfaces, mostly `CopyFrostUI`), and
 **Fix** (inserted regression/follow-up plans). The tracks run in parallel;
 cross-track dependencies are noted per plan. Execution status lives in
 [`PROGRESS.md`](PROGRESS.md) (the authority); the columns here are a snapshot.

@@ -1,5 +1,5 @@
-# CopyNest: secure clipboard manager for macOS.
-# Copyright (C) 2026 CopyNest.
+# CopyFrost: secure clipboard manager for macOS.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """A screen without a native picture must never be shown as an ordinary pair."""
 from pathlib import Path
@@ -38,9 +38,10 @@ class NativePictureTests(unittest.TestCase):
         self.assertLessEqual(variants, refresh.HOST_WINDOWS)
 
     def test_pictures_up_to_the_old_run_are_marked_as_older(self):
-        self.assertTrue(refresh.older_build("d90a7a0"))
-        self.assertTrue(refresh.older_build("1e1a277+edits"))
-        self.assertFalse(refresh.older_build("ebd5ace"))
+        self.assertTrue(refresh.older_build("7bb4de4"))
+        self.assertTrue(refresh.older_build("aeb4814+edits"))
+        self.assertTrue(refresh.older_build("d90a7a0"), "A commit from before the rename")
+        self.assertFalse(refresh.older_build("d9b34e6"))
 
     def test_a_step_clicks_or_fills(self):
         self.assertEqual(refresh.design_step('[data-do="x"]'), ('[data-do="x"]', None))

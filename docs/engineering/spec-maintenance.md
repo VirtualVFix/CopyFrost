@@ -1,4 +1,4 @@
-# Maintaining CopyNest specifications
+# Maintaining CopyFrost specifications
 
 Open the [design studio](../ui/studio.html#match-history) directly in a browser. Use the screen list for a fresh fixture. Follow controls inside the desktop to retain sample state across actions. **Try** runs the example. **Inspect** selects without activating. Use **Tree** for nested or disabled controls, **Workflow** for paths and the last ten interactions, **Notes** for design decisions, app behavior and test references. Fit scales a desktop canvas. Measurements are CSS pixels before zoom. Reload resets the examples.
 
@@ -6,17 +6,17 @@ Open the [design studio](../ui/studio.html#match-history) directly in a browser.
 
 | Request | Starting point | Output |
 | --- | --- | --- |
-| Create a UI spec | `$copynest-ui-spec` | Screen, element, state transitions, inspectable example, test |
-| Create an app or component spec | `$copynest-app-spec` | Capability, call chain, data ownership, invariants, lifecycle, evidence |
+| Create a UI spec | `$copyfrost-ui-spec` | Screen, element, state transitions, inspectable example, test |
+| Create an app or component spec | `$copyfrost-app-spec` | Capability, call chain, data ownership, invariants, lifecycle, evidence |
 | Update | Retain existing IDs and identify changed dependencies | Affected records, diagrams, scenarios and evidence |
 | Correct | Reproduce the discrepancy and identify the authoritative decision or behavior | Before and after with a counterexample and regression check |
 | Audit | Read the exact candidate and check the relevant paths | Findings only, with missing evidence separated from defects |
 
-[Assignment and review prompts](../prompts/spec-maintenance.md) can be used by a single author. When delegation is authorized, assign narrow inputs to `copynest-spec-author` and give `copynest-spec-reviewer` the same frozen candidate independently. One owner rebuilds the shared snapshot. Project agent and skill definitions are discoverable in a new session. Existing native verification roles retain their responsibilities.
+[Assignment and review prompts](../prompts/spec-maintenance.md) can be used by a single author. When delegation is authorized, assign narrow inputs to `copyfrost-spec-author` and give `copyfrost-spec-reviewer` the same frozen candidate independently. One owner rebuilds the shared snapshot. Project agent and skill definitions are discoverable in a new session. Existing native verification roles retain their responsibilities.
 
 ## Establish evidence
 
-Use the latest explicit owner decision for the intended outcome. Identify older designs it supersedes. For the live baseline compare [approved decisions](design-acceptance.md), [Paper Nest checks](paper-nest-plan.md), [corrections](../ui/design-refresh.md), [walkthrough](../ui/swift-review-notes.md) and [CopyFrost](../ui/copyfrost.html). Retain historical screenshots as dated evidence. The [current studio updates](../ui/studio/updates.md) supersede earlier choices. CopyFrost is the design identity. CopyNest remains the Swift package and repository name.
+Use the latest explicit owner decision for the intended outcome. Identify older designs it supersedes. For the live baseline compare [approved decisions](design-acceptance.md), [Paper Nest checks](paper-nest-plan.md), [corrections](../ui/design-refresh.md), [walkthrough](../ui/swift-review-notes.md) and [CopyFrost](../ui/copyfrost.html). Retain historical screenshots as dated evidence. The [current studio updates](../ui/studio/updates.md) supersede earlier choices. CopyFrost is the name of the design, the Swift package and the repository.
 
 For actual behavior follow the current Swift implementation. Record the branch, revision and relevant local differences in the handoff. Compare [architecture](../design.md), [component docs](../components/README.md), [UI spec](../ui-design.md), [control mapping](../ui/ui-tech-spec.md) and [feature status](../feature-implementation.md) against the source before reusing them. Keep intended behavior, observed code paths, executed tests and desktop evidence separate. Report conflicts with stable IDs. Do not copy raw sessions, personal paths or clipboard values into specs.
 
@@ -26,7 +26,7 @@ For actual behavior follow the current Swift implementation. Record the branch, 
 - For a whole-app pass, reconcile the inventory with Package.swift and packaging, including the transform service. Trace first launch, settings changes, input admission, classification, privacy, retention, search, preview, delivery, export, logs, updates and shutdown. Mark disabled or speculative paths. For each boundary document owner, input, output, authorization, data lifetime and failure. Update the corresponding component detail where in scope. Count capabilities separately from the file inventory.
 - For a UI pass name the route, surface, container, element, binding, target, visible and spoken labels, dimensions, typography, keyboard operation and empty, selected, disabled, locked and failure states as relevant. Check focus after cancellation and changes to adjacent surfaces. Follow [localization](localization.md) before changing any UI. English is the fallback for each element.
 - Edit `docs/ui/studio/adapter.js` and `desktop.css` for the integrated desktop, `spec.js` for action explanations and diagrams, `studio.html`, `studio.js` and `studio.css` for the inspector. A flow node uses `label|scene`, with a leading `?` for a branch. Order specific matches before general patterns. The live tree traverses open shadow roots. Check the same action on different surfaces before sharing wording.
-- The builder reads `docs/ui/activities.html`, a 56 MB generated page that stays out of git. A new worktree needs a copy: `cp -c ~/projects/CopyNest-archive/design-base/activities.html docs/ui/`. `check_specs.py` fails without it.
+- The builder reads `docs/ui/activities.html`, a 56 MB generated page that stays out of git. A new worktree needs a copy: `cp -c ~/projects/CopyFrost-archive/design-base/activities.html docs/ui/`. `check_specs.py` fails without it.
 - The [builder](../ui/studio/build.py) imports the working galleries and applies the studio-specific changes. Keep legacy pages available. Update a changed hook against the new source and verify the resulting action. Apply scoped changes in the studio modules for strip layout, Custom lists, cleanup and identity. Add each change with a live route to `updates.md`. Edit the inputs and regenerate `snapshot.js`. This generated resource keeps local file access working without a server or network request.
 
 ## Example across layers
@@ -74,11 +74,11 @@ npm install --prefix "$test_tools" --ignore-scripts --no-audit jsdom@26.1.0
 NODE_PATH="$test_tools/node_modules" node docs/ui/studio/test.cjs --all
 ```
 
-The Python check detects missing anchors, duplicate IDs, broken record links and a stale snapshot. A matching string cannot establish that its behavior is unchanged. Read changed handlers and tests. The inventory counts direct references in the new records only. DOM checks exercise navigation, inspection and cleanup with synthetic records, check diagram and record destinations, and open the catalog. Omit `--all` for focused checks. Inspect real rendering, scrolling, focus, appearance, scale and keyboard access separately. Follow [Tart guidance](copynest-tart.md) for authorized native checks. Report exact test counts only for a matching run and keep hardware, signing, accessibility, localization and device gaps explicit.
+The Python check detects missing anchors, duplicate IDs, broken record links and a stale snapshot. A matching string cannot establish that its behavior is unchanged. Read changed handlers and tests. The inventory counts direct references in the new records only. DOM checks exercise navigation, inspection and cleanup with synthetic records, check diagram and record destinations, and open the catalog. Omit `--all` for focused checks. Inspect real rendering, scrolling, focus, appearance, scale and keyboard access separately. Follow [Tart guidance](copyfrost-tart.md) for authorized native checks. Report exact test counts only for a matching run and keep hardware, signing, accessibility, localization and device gaps explicit.
 
 ## Review policy and coverage
 
-After updating specifications, use the [interactive owner choice](../prompts/spec-review.md) once for the completed batch. An app review automatically includes a specification review. [Real-app UI comparison](native-design-review.md) is a separate requested operation. The project skills are `copynest-spec-review` and `copynest-native-review`.
+After updating specifications, use the [interactive owner choice](../prompts/spec-review.md) once for the completed batch. An app review automatically includes a specification review. [Real-app UI comparison](native-design-review.md) is a separate requested operation. The project skills are `copyfrost-spec-review` and `copyfrost-native-review`.
 
 With jsdom on NODE_PATH, run `python3 -B scripts/check_specs.py --coverage` for a read-only inventory of scene links and stated test gaps. Run `python3 -B scripts/check_specs.py --review` to include all studio regressions and reject unlinked scenes. Run `python3 -B scripts/test_review_tools.py` for negative controls. Check the command exit status including teardown. If the builder fails, a previous snapshot can be tested independently but it cannot certify new inputs.
 

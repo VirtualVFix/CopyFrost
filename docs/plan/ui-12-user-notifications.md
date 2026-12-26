@@ -4,7 +4,7 @@
 
 ## Goal
 
-Tell the user when CopyNest skipped something or needs a decision, without ever
+Tell the user when CopyFrost skipped something or needs a decision, without ever
 showing clipboard content. Two kinds: an **advisory** (something was skipped; the
 user can mute it) and a **permission** notice (act, or a feature the user turned on
 stays broken; never mutable).
@@ -39,8 +39,8 @@ content, nothing logged with content.
 - `docs/feature-implementation.md` §10 (User notifications), §F table
 - `docs/ui/ux-design.html` #15, `docs/ui-design.md` §16, `docs/ui/gallery.html` (`#notifications`, full option set)
 - `docs/design.md` §4 (the 10 MB image cap notification this fulfils)
-- code (new): `CopyNestCore/Notifications/{UserNotice,NoticeCenter,NoticeDecision}.swift`,
-  `CopyNestUI/Notifications/UserNoticeView.swift`; the banner in `Panel/HistoryPanelView.swift`;
+- code (new): `CopyFrostCore/Notifications/{UserNotice,NoticeCenter,NoticeDecision}.swift`,
+  `CopyFrostUI/Notifications/UserNoticeView.swift`; the banner in `Panel/HistoryPanelView.swift`;
   `Models/Settings.swift` (`suppressedNotices`); triggers in `Capture/CaptureCoordinator.swift`
   + `Capture/ScreenshotWatcher.swift`; badge/rows in `MenuBar/MenuBarController.swift`
   + `MenuBar/MenuBarIconState.swift`; re-grant via `Security/FolderAccess.swift`

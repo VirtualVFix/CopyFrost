@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Tests for check_commits.py. Every key, name and address here is made up."""
 

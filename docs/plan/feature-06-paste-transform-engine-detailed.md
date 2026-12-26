@@ -161,20 +161,20 @@ no alert), so a bad-JSON clip pasted through the JSON transform still pastes, un
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Transform/Transform.swift` **(new)** | `TransformID` (string-backed `Codable`), `BuiltinTransform` (the 8 pure cases + `apply`/`title`/`id`), `UserScript` (id/name/source/enabled), `Transform` (the `.builtin` / `.userScript` sum + `displayTitle`), all `Sendable` |
-| `Sources/CopyNestCore/Transform/TransformEngine.swift` **(new)** | the `actor TransformEngine`: `apply(_:to:) async throws -> String` (built-in → pure fn; user script → the sandboxed JSContext + watchdog), and `transformedPaste(_ request: PasteRequest, transform:) async -> PasteRequest` (THE concealed guard + the plain-text-only rebuild + the fall-back-to-original on failure) |
-| `Sources/CopyNestCore/Storage/TransformStore.swift` **(new)** | `TransformConfig` (scripts + `[bundleID: TransformID]` rules, `Codable`) + `TransformStore` (`save`/`load` JSON via UserDefaults, `.v1` key, degrade-to-empty), mirroring `SettingsStore` |
-| `Sources/CopyNestUI/Panel/RowMenuModel.swift` | `RowMenuAction.pasteWithTransform(TransformID)`; a "Paste with transform" submenu parent (children = available transforms) added to `sections`, hidden for secret-shaped rows; the model takes a new `transforms: [Transform]` input (the available list) |
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | `pasteWithTransform(rowID:transform:)` (routes through `deliverGated` → a transform-carrying `onPaste`); `availableTransforms` published list; `lastTransformID` (session memory for ⌥⌘↩); the `.pasteWithTransform` case in `performMenuAction`; `onPaste` widened to `(UUID, Bool, TransformID?)` |
-| `Sources/CopyNestUI/Panel/HistoryPanelView.swift` | `⌥⌘↩` key → `pasteSelected(asPlainText:false, transform: lastTransformID)` (no-op when no last transform); the `.contextMenu` + `presentActionMenu` pass `viewModel.availableTransforms` into `RowMenuModel.sections` |
-| `Sources/CopyNestApp/AppDelegate.swift` | `paste(rowID:asPlainText:transform:)` gains the transform slot: resolve the transform (explicit pick or matched rule), guard `!request.concealed`, run `engine.transformedPaste`, write the result; build the `TransformEngine` + load `TransformStore` in `bootstrap`; widen the `onPaste` closure; pass `availableTransforms` to the VM |
-| `Sources/CopyNestApp/Resources/CopyNest.entitlements` | (optional) document `com.apple.security.cs.allow-jit` as a commented forward-note; JIT is not required (interpreter fallback is fine for short transforms), no functional change |
-| `Tests/CopyNestCoreTests/TransformBuiltinTests.swift` **(new)** | the 8 built-ins, pure-correct + throwing-on-bad-input (14 cases) |
-| `Tests/CopyNestCoreTests/TransformEngineSandboxTests.swift` **(new)** | the REAL JSContext: a happy user script, a `while(true)` aborted within budget, no `fetch`/`require`/`process`, output-not-a-string rejected (8 cases) |
-| `Tests/CopyNestCoreTests/TransformEngineConcealedTests.swift` **(new)** | the invariant: a `concealed` request returns the ORIGINAL bytes untransformed; a non-concealed one is rebuilt plain-text-only; a failing transform falls back to the original (5 cases) |
-| `Tests/CopyNestCoreTests/TransformStoreTests.swift` **(new)** | round-trip, degrade-to-empty, rules + scripts-disabled-default (5 cases) |
-| `Tests/CopyNestUITests/RowMenuModelTests.swift` | the transform submenu appears for a plain row, is hidden for a secret-shaped row, lists built-ins + enabled scripts only (4 cases); the ui-07 `testUnbuiltEntriesAreAbsent` is updated to drop "Paste with transform" from the hidden set |
-| `Tests/CopyNestUITests/RowMenuActionTests.swift` | `.pasteWithTransform` routes through `deliverGated` and fires `onPaste` with the transform id; a secret-shaped row gates first; ⌥⌘↩ uses `lastTransformID` (5 cases) |
+| `Sources/CopyFrostCore/Transform/Transform.swift` **(new)** | `TransformID` (string-backed `Codable`), `BuiltinTransform` (the 8 pure cases + `apply`/`title`/`id`), `UserScript` (id/name/source/enabled), `Transform` (the `.builtin` / `.userScript` sum + `displayTitle`), all `Sendable` |
+| `Sources/CopyFrostCore/Transform/TransformEngine.swift` **(new)** | the `actor TransformEngine`: `apply(_:to:) async throws -> String` (built-in → pure fn; user script → the sandboxed JSContext + watchdog), and `transformedPaste(_ request: PasteRequest, transform:) async -> PasteRequest` (THE concealed guard + the plain-text-only rebuild + the fall-back-to-original on failure) |
+| `Sources/CopyFrostCore/Storage/TransformStore.swift` **(new)** | `TransformConfig` (scripts + `[bundleID: TransformID]` rules, `Codable`) + `TransformStore` (`save`/`load` JSON via UserDefaults, `.v1` key, degrade-to-empty), mirroring `SettingsStore` |
+| `Sources/CopyFrostUI/Panel/RowMenuModel.swift` | `RowMenuAction.pasteWithTransform(TransformID)`; a "Paste with transform" submenu parent (children = available transforms) added to `sections`, hidden for secret-shaped rows; the model takes a new `transforms: [Transform]` input (the available list) |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | `pasteWithTransform(rowID:transform:)` (routes through `deliverGated` → a transform-carrying `onPaste`); `availableTransforms` published list; `lastTransformID` (session memory for ⌥⌘↩); the `.pasteWithTransform` case in `performMenuAction`; `onPaste` widened to `(UUID, Bool, TransformID?)` |
+| `Sources/CopyFrostUI/Panel/HistoryPanelView.swift` | `⌥⌘↩` key → `pasteSelected(asPlainText:false, transform: lastTransformID)` (no-op when no last transform); the `.contextMenu` + `presentActionMenu` pass `viewModel.availableTransforms` into `RowMenuModel.sections` |
+| `Sources/CopyFrostApp/AppDelegate.swift` | `paste(rowID:asPlainText:transform:)` gains the transform slot: resolve the transform (explicit pick or matched rule), guard `!request.concealed`, run `engine.transformedPaste`, write the result; build the `TransformEngine` + load `TransformStore` in `bootstrap`; widen the `onPaste` closure; pass `availableTransforms` to the VM |
+| `Sources/CopyFrostApp/Resources/CopyFrost.entitlements` | (optional) document `com.apple.security.cs.allow-jit` as a commented forward-note; JIT is not required (interpreter fallback is fine for short transforms), no functional change |
+| `Tests/CopyFrostCoreTests/TransformBuiltinTests.swift` **(new)** | the 8 built-ins, pure-correct + throwing-on-bad-input (14 cases) |
+| `Tests/CopyFrostCoreTests/TransformEngineSandboxTests.swift` **(new)** | the REAL JSContext: a happy user script, a `while(true)` aborted within budget, no `fetch`/`require`/`process`, output-not-a-string rejected (8 cases) |
+| `Tests/CopyFrostCoreTests/TransformEngineConcealedTests.swift` **(new)** | the invariant: a `concealed` request returns the ORIGINAL bytes untransformed; a non-concealed one is rebuilt plain-text-only; a failing transform falls back to the original (5 cases) |
+| `Tests/CopyFrostCoreTests/TransformStoreTests.swift` **(new)** | round-trip, degrade-to-empty, rules + scripts-disabled-default (5 cases) |
+| `Tests/CopyFrostUITests/RowMenuModelTests.swift` | the transform submenu appears for a plain row, is hidden for a secret-shaped row, lists built-ins + enabled scripts only (4 cases); the ui-07 `testUnbuiltEntriesAreAbsent` is updated to drop "Paste with transform" from the hidden set |
+| `Tests/CopyFrostUITests/RowMenuActionTests.swift` | `.pasteWithTransform` routes through `deliverGated` and fires `onPaste` with the transform id; a secret-shaped row gates first; ⌥⌘↩ uses `lastTransformID` (5 cases) |
 
 Untouched on purpose: `PasteCoordinator.swift` (it already writes any `PasteRequest`; the transform
 hands it a plain-text-only one, no coordinator change), `HistoryQuery.swift` (the transform reads
@@ -186,7 +186,7 @@ are a paste-time concern, never capture-time), the predicate family (`shouldMask
 
 ### Step 1: `Transform.swift` (the model + the pure built-ins)
 
-`Sources/CopyNestCore/Transform/Transform.swift`, GPL header as usual. No `JavaScriptCore` import
+`Sources/CopyFrostCore/Transform/Transform.swift`, GPL header as usual. No `JavaScriptCore` import
 here: the built-ins are pure Foundation.
 
 ```swift
@@ -330,7 +330,7 @@ bare string/number JSON value still round-trips. Quote-straightening leaves dash
 
 ### Step 2: `TransformEngine.swift` (the JS sandbox + the real watchdog + the concealed guard)
 
-`Sources/CopyNestCore/Transform/TransformEngine.swift`. This file imports `JavaScriptCore`. It is an
+`Sources/CopyFrostCore/Transform/TransformEngine.swift`. This file imports `JavaScriptCore`. It is an
 `actor` so it never runs on the main actor and a slow JS run cannot block the UI; `Transform` and
 `PasteRequest` are `Sendable`, so they cross the boundary cleanly.
 
@@ -469,7 +469,7 @@ review-this-hard parts):
 
 ### Step 3: `TransformStore.swift` (the persisted config + the source-app rules)
 
-`Sources/CopyNestCore/Storage/TransformStore.swift`, mirroring `SettingsStore` (infra-01).
+`Sources/CopyFrostCore/Storage/TransformStore.swift`, mirroring `SettingsStore` (infra-01).
 
 ```swift
 import Foundation
@@ -513,7 +513,7 @@ public struct TransformConfig: Codable, Hashable, Sendable {
 /// data. Key suffixed `.v1` for a future schema bump, exactly like SettingsStore.
 public struct TransformStore {
     private let defaults: UserDefaults
-    private let key = "ai.copynest.transforms.v1"
+    private let key = "ai.copyfrost.transforms.v1"
 
     public init(defaults: UserDefaults = .standard) { self.defaults = defaults }
 
@@ -538,7 +538,7 @@ available; JS never runs until a user adds AND enables a script AND picks it or 
 
 ### Step 4: the paste-path wiring (AppDelegate)
 
-`Sources/CopyNestApp/AppDelegate.swift`. Build the engine and load the config in `bootstrap`
+`Sources/CopyFrostApp/AppDelegate.swift`. Build the engine and load the config in `bootstrap`
 (alongside the existing store/query/settings construction):
 
 ```swift
@@ -613,7 +613,7 @@ real content; transforming a copy is not a v1 surface and the mock's copy is the
 
 ### Step 5: the VM (`pasteWithTransform`, the widened seam, the dispatch)
 
-`Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`. The `onPaste` type widens to carry the
+`Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`. The `onPaste` type widens to carry the
 transform; every existing call site passes `nil`.
 
 ```swift
@@ -930,7 +930,7 @@ which the existing funnel tests prove for free); the one mechanical edit is wide
   and dispatch `.pasteWithTransform` with the row id. The ⌥⌘↩ key binding and its precedence over
   plain ⌥↩ are confirmed in the live pass.
 - **User live checklist** (per the standing preference, ask before running any
-  `copynest-ui-automation` pass; the user often verifies live UI themselves):
+  `copyfrost-ui-automation` pass; the user often verifies live UI themselves):
   1. Right-click a plain text row → "Paste with transform" → "Trim & collapse whitespace": a clip
      copied from a console pastes in its original shape (spaces collapsed).
   2. The same submenu is ABSENT on a credential row (a secret is never offered a transform), and a
@@ -997,5 +997,5 @@ Restated from `feature-06-paste-transform-engine.md` "Done when", plus the steps
 
 ---
 *Generated: 2026-06-13*
-*Based: docs/plan/feature-06-paste-transform-engine.md, docs/plan/PROGRESS.md (infra-02 paste path + PasteRequest.concealed, feature-05 deliverGated/isSecretShaped/isLocked/wipe-list, ui-07 RowMenuModel + performMenuAction + the hidden "Paste with transform" entry + testUnbuiltEntriesAreAbsent, fix-02/fix-03 pasteRequest expiry gate + injected-clock determinism, infra-01 SettingsStore pattern), docs/feature-implementation.md §8 (paste-transform flow diagram) + §4 (guideline 2.5.2) + §3 (JavaScriptCore framework row), docs/ui-design.md §13, docs/ui/ux-design.html #12 (the Claude-rule mock + the Transforms manager + the row-menu submenu + ⌥⌘↩), CLAUDE.md §3/§6/§7, source at HEAD 1946941: Sources/CopyNestCore/Security/PasteCoordinator.swift (PasteRequest shape + concealed + writeToPasteboard), Sources/CopyNestCore/Storage/HistoryQuery.swift (pasteRequest(for:now:) + the concealed derivation), Sources/CopyNestCore/Models/Settings.swift (the field-addition + SettingsStore-mirror pattern), Sources/CopyNestApp/AppDelegate.swift (paste/copy/openPanel wiring), Sources/CopyNestUI/Panel/{HistoryPanelViewModel,HistoryPanelView,RowMenuModel}.swift (the deliverGated/onPaste seam, the key monitor, the menu model), Tests/CopyNestUITests/{RowMenuActionTests,HistoryPanelLockTests}.swift + Tests/CopyNestCoreTests/PasteCoordinatorTests.swift (harness + fake patterns); JavaScriptCore watchdog API via WebKit JSContextRef.cpp / Apple JSContextGroupCreate docs (JSContextGroupSetExecutionTimeLimit + JSGlobalContextCreateInGroup + JSContext(jsGlobalContextRef:)); format model: feature-05-lock-touchid-panic-detailed.md and ui-07-row-action-menu-detailed.md*
+*Based: docs/plan/feature-06-paste-transform-engine.md, docs/plan/PROGRESS.md (infra-02 paste path + PasteRequest.concealed, feature-05 deliverGated/isSecretShaped/isLocked/wipe-list, ui-07 RowMenuModel + performMenuAction + the hidden "Paste with transform" entry + testUnbuiltEntriesAreAbsent, fix-02/fix-03 pasteRequest expiry gate + injected-clock determinism, infra-01 SettingsStore pattern), docs/feature-implementation.md §8 (paste-transform flow diagram) + §4 (guideline 2.5.2) + §3 (JavaScriptCore framework row), docs/ui-design.md §13, docs/ui/ux-design.html #12 (the Claude-rule mock + the Transforms manager + the row-menu submenu + ⌥⌘↩), CLAUDE.md §3/§6/§7, source at HEAD 1946941: Sources/CopyFrostCore/Security/PasteCoordinator.swift (PasteRequest shape + concealed + writeToPasteboard), Sources/CopyFrostCore/Storage/HistoryQuery.swift (pasteRequest(for:now:) + the concealed derivation), Sources/CopyFrostCore/Models/Settings.swift (the field-addition + SettingsStore-mirror pattern), Sources/CopyFrostApp/AppDelegate.swift (paste/copy/openPanel wiring), Sources/CopyFrostUI/Panel/{HistoryPanelViewModel,HistoryPanelView,RowMenuModel}.swift (the deliverGated/onPaste seam, the key monitor, the menu model), Tests/CopyFrostUITests/{RowMenuActionTests,HistoryPanelLockTests}.swift + Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift (harness + fake patterns); JavaScriptCore watchdog API via WebKit JSContextRef.cpp / Apple JSContextGroupCreate docs (JSContextGroupSetExecutionTimeLimit + JSGlobalContextCreateInGroup + JSContext(jsGlobalContextRef:)); format model: feature-05-lock-touchid-panic-detailed.md and ui-07-row-action-menu-detailed.md*
 *Prompt: Expand the feature-06 light plan into an implementation-ready plan: a TransformEngine (Core, off-main actor) with pure-Swift built-ins (trim/collapse, strip-rich, smart→straight quotes, JSON pretty/minify, base64 enc/dec, URL decode) that never touch JavaScriptCore, plus a hard-sandboxed user-JS path in a fresh JSContext built from a JSContextGroupRef whose JSContextGroupSetExecutionTimeLimit watchdog (~200ms) aborts a runaway; the central security invariant that a concealed PasteRequest is never transformed (guarded at the engine entry AND the AppDelegate caller, with the menu hiding the entry for secret rows); a separate persisted TransformStore (TransformConfig: enabled-by-hand user scripts + per-sourceBundleID rules) mirroring SettingsStore; the paste-path wiring slotting the engine into AppDelegate.paste after the credential gate and the decrypt, producing a plain-text-only transformed PasteRequest; the ui-07 "Paste with transform" submenu + the ⌥⌘↩ last-transform hotkey; the App Store 2.5.2 framing; and a 41-case test plan (built-ins pure-correct, a REAL JSContext proving the watchdog interrupts a while(true) and the sandbox has no fetch/require, the concealed-returns-original invariant, rule-by-bundleID, menu hides for secrets) growing the suite from 329 to ≈370.*

@@ -1,4 +1,0 @@
-interface:
-  display_name: "CopyNest in Tart"
-  short_description: "Verify a Swift candidate on the headless test Mac"
-  default_prompt: "Use $copynest-tart to verify this reviewed build in the CopyNest guest."

@@ -4,8 +4,8 @@
   DEV-ONLY signing entitlements for the unbundled `.build` binary (make build-signed
   / run-signed). get-task-allow lets the VS Code LLDB debugger attach after we re-sign
   with the stable DEV_SIGN_ID identity. This file is NEVER used for the shipped app:
-  `make app` / `app-release` build through Xcode with Sources/CopyNestApp/Resources/
-  CopyNest.entitlements instead, so this cannot reach a release build.
+  `make app` / `app-release` build through Xcode with Sources/CopyFrostApp/Resources/
+  CopyFrost.entitlements instead, so this cannot reach a release build.
 -->
 <plist version="1.0">
 <dict>

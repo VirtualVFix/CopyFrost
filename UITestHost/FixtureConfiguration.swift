@@ -1,11 +1,11 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
 import AppKit
-import CopyNestCore
-import CopyNestUI
+import CopyFrostCore
+import CopyFrostUI
 import CryptoKit
 
 struct FixtureConfiguration {
@@ -263,7 +263,7 @@ struct FixtureConfiguration {
             default: throw Failure.invalidLaunch
             }
         }
-        let requested = values["--fixture-scene"] ?? process.environment["COPYNEST_UI_SCENE"] ?? "keyboard"
+        let requested = values["--fixture-scene"] ?? process.environment["COPYFROST_UI_SCENE"] ?? "keyboard"
         let state = values["--fixture-state"] ?? "before"
         let style = values["--fixture-appearance"] ?? "system"
         guard let scene = Scene(rawValue: requested), ["before", "after"].contains(state),
@@ -427,10 +427,10 @@ struct FixtureConfiguration {
             overrides.removeValue(forKey: SettingsSection.selectionDefaultsKey)
             defaults.set(section.rawValue, forKey: SettingsSection.selectionDefaultsKey)
             // Drop the sample of an earlier launch before the shared counter reads it.
-            defaults.removeObject(forKey: "ai.copynest.debug.usage.enabled")
-            defaults.removeObject(forKey: "ai.copynest.debug.usage.totals")
-            overrides.removeValue(forKey: "ai.copynest.debug.usage.enabled")
-            if !sampleUsage { overrides["ai.copynest.debug.usage.enabled"] = false }
+            defaults.removeObject(forKey: "ai.copyfrost.debug.usage.enabled")
+            defaults.removeObject(forKey: "ai.copyfrost.debug.usage.totals")
+            overrides.removeValue(forKey: "ai.copyfrost.debug.usage.enabled")
+            if !sampleUsage { overrides["ai.copyfrost.debug.usage.enabled"] = false }
         }
         if scene.detailedPanel && !gallery {
             overrides["history.geometry.wide"] = ""
@@ -446,7 +446,7 @@ struct FixtureConfiguration {
             #endif
         } else if let section = scene.section {
             guard defaults.string(forKey: SettingsSection.selectionDefaultsKey) == section.rawValue,
-                  !defaults.bool(forKey: "ai.copynest.debug.usage.enabled") else { throw Failure.invalidLaunch }
+                  !defaults.bool(forKey: "ai.copyfrost.debug.usage.enabled") else { throw Failure.invalidLaunch }
             #if COPYFROST_TELEMETRY
             // The production pane uses the shared object. Disable opt-in without mutating consent.
             guard !DebugUsage.shared.enabled else { throw Failure.invalidLaunch }
@@ -457,7 +457,7 @@ struct FixtureConfiguration {
 
     var settings: AppSettings {
         var settings = design ? AppSettings.fresh : .default
-        if !followsSystem, let choice = CopyNestAppearance(rawValue: appearance) { settings.appAppearance = choice }
+        if !followsSystem, let choice = AppearanceChoice(rawValue: appearance) { settings.appAppearance = choice }
         if ![.capture, .permissions].contains(scene.section) { settings.deniedBundleIDs = [] }
         if setupSkipped { settings.setupState = .skipped }
         if scene == .captureMenu { settings.captureMediaEnabled = !after }

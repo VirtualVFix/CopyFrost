@@ -16,7 +16,7 @@ sharing, so those are the entire risk surface.
 
 What exists at HEAD that this plan rearranges:
 
-- `Sources/CopyNestUI/Settings/SettingsView.swift` is one `TabView` with six
+- `Sources/CopyFrostUI/Settings/SettingsView.swift` is one `TabView` with six
   `.tabItem`-tagged children: `GeneralTab`, `ViewTab`, `CaptureTab`, `SecurityTab`,
   `SyncTab`, `KeyboardTab` (in that order), wrapped in `.frame(width: 580, height: 480)`
   `.padding(20)`. Each child is a `private struct ... : View` whose body is a `Form`, and
@@ -41,7 +41,7 @@ What exists at HEAD that this plan rearranges:
   `(for: .panicLock)` (the ⌥⌘V and ⌃⌥⌘L recorders from feature-02 / feature-05). They are
   inside the tab bodies and move with them untouched. `CaptureTab` embeds
   `WatchedFoldersList`; it moves untouched too.
-- The Settings window is NOT the SwiftUI `Settings` scene at runtime. `CopyNestApp.swift`
+- The Settings window is NOT the SwiftUI `Settings` scene at runtime. `CopyFrostApp.swift`
   declares a `Settings { SettingsRoot(...) }` scene, but `AppDelegate.openSettings()` hosts
   `SettingsRoot` in a hand-rolled `NSWindow` (`NSHostingController(rootView:)`) because the
   scene never surfaces for an `.accessory` app. That window sets `title`, `styleMask =
@@ -50,7 +50,7 @@ What exists at HEAD that this plan rearranges:
   So the window grows simply by changing the `.frame` in `SettingsView`; no `AppDelegate`
   edit is required for sizing, and there is no SwiftUI-`Settings`-scene `.frame` to touch
   for the live window.
-- `SettingsRoot` (`CopyNestApp.swift`) is the data seam: it builds a two-way
+- `SettingsRoot` (`CopyFrostApp.swift`) is the data seam: it builds a two-way
   `Binding<AppSettings>` whose setter calls `delegate.update(settings:)` (publish + persist
   via `SettingsStore` + fan-out to the live panel, ui-01 / infra-01). `SettingsView` writes
   through `$settings`; the refactor keeps that binding chain byte-for-byte.
@@ -129,8 +129,8 @@ The binding rules this plan inherits (and must not break):
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Add the `SettingsSection` enum; rewrite `SettingsView.body` from `TabView` to `NavigationSplitView` (sidebar `List` + detail `switch`); widen the frame, drop the outer padding. The six tab `private struct`s, `ViewSettingsControls`, `CategoryTTLRow`, `LabeledRow` are unchanged. |
-| `Tests/CopyNestUITests/SettingsSectionTests.swift` **(new)** | Pure tests over the enum: all cases have a non-empty title + SF Symbol, `allCases` order matches the spec, raw values are stable (so `@SceneStorage` round-trips). |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Add the `SettingsSection` enum; rewrite `SettingsView.body` from `TabView` to `NavigationSplitView` (sidebar `List` + detail `switch`); widen the frame, drop the outer padding. The six tab `private struct`s, `ViewSettingsControls`, `CategoryTTLRow`, `LabeledRow` are unchanged. |
+| `Tests/CopyFrostUITests/SettingsSectionTests.swift` **(new)** | Pure tests over the enum: all cases have a non-empty title + SF Symbol, `allCases` order matches the spec, raw values are stable (so `@SceneStorage` round-trips). |
 | `docs/feature-implementation.md` | §2 status row "Settings: sidebar nav (variant B)" Planned → Shipped; §9 "Settings: View tab + sidebar nav" paragraph → past tense. |
 | `docs/ui-design.md` §8 | Status line and intro: the window is now a sidebar `NavigationSplitView` (~720pt), not a top `TabView`; keep the section mockups (their content is unchanged). |
 
@@ -139,7 +139,7 @@ SwiftUI root frame and sets no content size, so widening happens in `SettingsVie
 window style mask, the `.regular`↔`.accessory` policy dance, and the reuse logic are all
 untouched.
 
-**No `CopyNestApp.swift` change.** The `Settings { SettingsRoot(...) }` scene and the
+**No `CopyFrostApp.swift` change.** The `Settings { SettingsRoot(...) }` scene and the
 `SettingsRoot` binding seam are untouched; the refactor lives entirely inside the view
 `SettingsRoot` already hosts.
 
@@ -153,7 +153,7 @@ that move whole).
 
 ### Step 1: the `SettingsSection` enum (the pure, testable seam)
 
-In `Sources/CopyNestUI/Settings/SettingsView.swift`, above `SettingsView`. `String`-raw
+In `Sources/CopyFrostUI/Settings/SettingsView.swift`, above `SettingsView`. `String`-raw
 (for `@SceneStorage` + `List` selection), `CaseIterable` in the existing tab order, with a
 title and SF Symbol per case taken verbatim from today's `.tabItem` labels:
 
@@ -300,7 +300,7 @@ The only invariants to protect are the two the prompt names:
   the ux #11 spec (General · View · Capture · Security · Sync · Keyboard).
 - **No change to the panel's view-options popover.** It is a separate host of
   `ViewSettingsControls`; it keeps its current presentation.
-- **No `AppDelegate`/`CopyNestApp` change.** Window hosting, the activation-policy dance, and
+- **No `AppDelegate`/`CopyFrostApp` change.** Window hosting, the activation-policy dance, and
   the `Settings` scene + `SettingsRoot` binding seam are untouched. The window does not gain
   `.resizable` (the min/max frame only matters if a later plan adds it).
 - **No deep-link to a specific section.** Opening Settings lands on the last-viewed section
@@ -349,7 +349,7 @@ additive and the tab bodies are unchanged).
 ## UI verification note
 
 This loop runs **no live automation.** The visual sidebar check is handed to the user (per the
-standing preference: ask before any `copynest-ui-automation` pass; the user often verifies live
+standing preference: ask before any `copyfrost-ui-automation` pass; the user often verifies live
 UI themselves). User live checklist:
 
 1. Open Settings (⌘, or the menu): a sidebar lists six sections - General, View, Capture,
@@ -401,5 +401,5 @@ Restated from `ui-09-settings-sidebar-nav.md` "Done when":
 
 ---
 *Generated: 2026-06-13 00:00:00*
-*Based: docs/plan/ui-09-settings-sidebar-nav.md, docs/plan/PROGRESS.md (ui-01 View tab + ViewSettingsControls one-source-of-truth, infra-01 settings persistence + the update(settings:) fan-out path), docs/feature-implementation.md §2/§9, docs/ui-design.md §8, docs/ui/ux-design.html #11 (variant B sidebar: NavigationSplitView, 720pt, View between General and Capture, grouped Form), CLAUDE.md §5/§7, source at HEAD ffac59a: Sources/CopyNestUI/Settings/SettingsView.swift (the TabView + six tab structs + ViewSettingsControls), Sources/CopyNestUI/Settings/WatchedFoldersList.swift, Sources/CopyNestApp/CopyNestApp.swift (SettingsRoot binding seam), Sources/CopyNestApp/AppDelegate.swift (openSettings hand-hosted NSWindow, no content size set); format model: docs/plan/ui-07-row-action-menu-detailed.md*
+*Based: docs/plan/ui-09-settings-sidebar-nav.md, docs/plan/PROGRESS.md (ui-01 View tab + ViewSettingsControls one-source-of-truth, infra-01 settings persistence + the update(settings:) fan-out path), docs/feature-implementation.md §2/§9, docs/ui-design.md §8, docs/ui/ux-design.html #11 (variant B sidebar: NavigationSplitView, 720pt, View between General and Capture, grouped Form), CLAUDE.md §5/§7, source at HEAD ffac59a: Sources/CopyFrostUI/Settings/SettingsView.swift (the TabView + six tab structs + ViewSettingsControls), Sources/CopyFrostUI/Settings/WatchedFoldersList.swift, Sources/CopyFrostApp/CopyFrostApp.swift (SettingsRoot binding seam), Sources/CopyFrostApp/AppDelegate.swift (openSettings hand-hosted NSWindow, no content size set); format model: docs/plan/ui-07-row-action-menu-detailed.md*
 *Prompt: Expand the ui-09 light plan into an implementation-ready plan for a small, low-risk shell refactor: the Settings window moves from a top TabView to a NavigationSplitView sidebar driven by a pure CaseIterable SettingsSection enum (title + SF Symbol per case, in the existing tab order, the testable seam), the detail pane switches the selection to render the SIX existing tab bodies unchanged (preserving ViewSettingsControls sharing and every $settings binding), the root frame widens to ~720pt with no AppDelegate change, and the selection persists via @SceneStorage (default General). No new settings content, no security surface. Test growth from 400 to ~405 (the enum, unit-tested; the shell and bindings review-/live-verified).*

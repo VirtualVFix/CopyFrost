@@ -43,7 +43,7 @@ You can take back a permission at any time in System Settings → Privacy & Secu
 
 - Items that aren't pinned expire. Secrets start at 10 minutes, images, videos and audio at 24 hours, text at seven days, links and files at 30 days. You can change these times, also to Never. Pinned items stay until you delete or unpin them.
 - Delete a single item in History, or several in **Settings → Clean Up History**.
-- Deleting the app may leave its data on your Mac. To remove everything, quit CopyFrost and delete the folder `~/Library/Containers/ai.copynest.CopyNest`. The encryption key stays in the Keychain and is of no use without that folder.
+- Deleting the app may leave its data on your Mac. To remove everything, quit CopyFrost and delete the folder `~/Library/Containers/ai.copyfrost.CopyFrost`. The encryption key stays in the Keychain and is of no use without that folder.
 - Time Machine and other backup tools can include the app's folder. Those copies follow the rules of your backup tool.
 
 ## When data leaves the app

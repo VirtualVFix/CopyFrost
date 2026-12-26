@@ -59,19 +59,19 @@ guard is untouched (recording an action is not suppression).
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Logging/LogLevel.swift` **(new)** | `LogLevel` (`Comparable`, `String`-raw, `Codable`, `Sendable`) and `LogSource`. |
-| `Sources/CopyNestCore/Logging/LogEntry.swift` **(new)** | `LogEntry` (`Sendable, Identifiable, Codable, Equatable`) + its custom `Codable` that encodes `action` via `logToken` and `kind` via its rawValue, so the DB and the export agree. |
-| `Sources/CopyNestCore/Logging/LogRetentionPolicy.swift` **(new)** | `LogRetentionPolicy` with `.debug` / `.release` shapes and the `#if DEBUG` `.current`. |
-| `Sources/CopyNestCore/Logging/LogStore.swift` **(new)** | The GRDB store: `append(_:)`, `append(_ event:)`, `recent(...)`, `purge(now:)`, `clear()`, `export()`, the private `logMessage(for:)` + `logLevel(for:)` mapping, the floor drop + count/age ring-buffer. Logger category `log`, error type only. |
-| `Sources/CopyNestCore/Logging/AppLog.swift` **(new)** | `AppLogging` protocol (+ `debug/info/warning/error` extension), the `AppLog` forwarder, `NoopAppLog`, and (in the test target) the recording spy. |
-| `Sources/CopyNestCore/Notifications/NoticeAction.swift` | Add `var logToken: String` + `init?(logToken:)`. No case change. |
-| `Sources/CopyNestCore/Models/Settings.swift` | Add `AppSettings.changeMessages(since old:) -> [String]`, the pure metadata-only field diff. |
-| `Sources/CopyNestCore/Storage/ClipStore.swift` | Add the `v3` migration that creates `app_log` + its timestamp index (the existing single migrator keeps owning the schema), and capture which migrations newly applied this launch so `AppDelegate` can log them. |
-| `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` | New defaulted `appLog: AppLogging? = nil`; emit the metadata-only stored line on a successful insert and the skip lines from `noteSkip`. |
-| `Sources/CopyNestCore/Capture/ScreenshotWatcher.swift` | New defaulted `appLog: AppLogging? = nil`; emit "Detected new screenshot NAME in FOLDER" on ingest of a new file. |
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | New defaulted `appLog: AppLogging? = nil`; emit "Revealed a credential (Touch ID)" on a successful reveal. |
-| `Sources/CopyNestApp/AppDelegate.swift` | Construct `LogStore` with the build-keyed policy; build the `AppLog` and inject it into the coordinator/watcher/VM; replace the `onLog` stub with `{ event in Task { await logStore.append(event) } }`; emit the lifecycle (startup + version + DEBUG flags), security (lock/unlock/key-unwrap/reveal-callback), settings-diff, paste/copy, purge, and migration lines; ride the log purge on the existing purge cadence. |
-| `Tests/CopyNestCoreTests/*` **(new + edits)** | Listed in the test plan. |
+| `Sources/CopyFrostCore/Logging/LogLevel.swift` **(new)** | `LogLevel` (`Comparable`, `String`-raw, `Codable`, `Sendable`) and `LogSource`. |
+| `Sources/CopyFrostCore/Logging/LogEntry.swift` **(new)** | `LogEntry` (`Sendable, Identifiable, Codable, Equatable`) + its custom `Codable` that encodes `action` via `logToken` and `kind` via its rawValue, so the DB and the export agree. |
+| `Sources/CopyFrostCore/Logging/LogRetentionPolicy.swift` **(new)** | `LogRetentionPolicy` with `.debug` / `.release` shapes and the `#if DEBUG` `.current`. |
+| `Sources/CopyFrostCore/Logging/LogStore.swift` **(new)** | The GRDB store: `append(_:)`, `append(_ event:)`, `recent(...)`, `purge(now:)`, `clear()`, `export()`, the private `logMessage(for:)` + `logLevel(for:)` mapping, the floor drop + count/age ring-buffer. Logger category `log`, error type only. |
+| `Sources/CopyFrostCore/Logging/AppLog.swift` **(new)** | `AppLogging` protocol (+ `debug/info/warning/error` extension), the `AppLog` forwarder, `NoopAppLog`, and (in the test target) the recording spy. |
+| `Sources/CopyFrostCore/Notifications/NoticeAction.swift` | Add `var logToken: String` + `init?(logToken:)`. No case change. |
+| `Sources/CopyFrostCore/Models/Settings.swift` | Add `AppSettings.changeMessages(since old:) -> [String]`, the pure metadata-only field diff. |
+| `Sources/CopyFrostCore/Storage/ClipStore.swift` | Add the `v3` migration that creates `app_log` + its timestamp index (the existing single migrator keeps owning the schema), and capture which migrations newly applied this launch so `AppDelegate` can log them. |
+| `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` | New defaulted `appLog: AppLogging? = nil`; emit the metadata-only stored line on a successful insert and the skip lines from `noteSkip`. |
+| `Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift` | New defaulted `appLog: AppLogging? = nil`; emit "Detected new screenshot NAME in FOLDER" on ingest of a new file. |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | New defaulted `appLog: AppLogging? = nil`; emit "Revealed a credential (Touch ID)" on a successful reveal. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | Construct `LogStore` with the build-keyed policy; build the `AppLog` and inject it into the coordinator/watcher/VM; replace the `onLog` stub with `{ event in Task { await logStore.append(event) } }`; emit the lifecycle (startup + version + DEBUG flags), security (lock/unlock/key-unwrap/reveal-callback), settings-diff, paste/copy, purge, and migration lines; ride the log purge on the existing purge cadence. |
+| `Tests/CopyFrostCoreTests/*` **(new + edits)** | Listed in the test plan. |
 
 `MenuBarController`, the panel views, `HistoryQuery`, and `NoticeCenter` (beyond the wiring swap)
 are untouched: the store reads/writes the shared `dbQueue`, and the seam to the center is the
@@ -309,7 +309,7 @@ import GRDB
 import os
 
 public final class LogStore: Sendable {
-    private static let log = Logger(subsystem: "ai.copynest.CopyNest", category: "log")
+    private static let log = Logger(subsystem: "ai.copyfrost.CopyFrost", category: "log")
     private let dbQueue: DatabaseQueue
     private let policy: LogRetentionPolicy
     private let now: @Sendable () -> Date
@@ -680,7 +680,7 @@ only real user changes log.
 After the menu and store are up (end of `bootstrap`, near `runUpdateNotesCheckAtLaunch`):
 
 - `.info` `Launched \(versionLine)` -> `Launched Version 0.3.1 (build 412)`, where `versionLine`
-  reuses `AboutCopy.versionLine(short:build:)` (App target imports CopyNestUI) or builds the same
+  reuses `AboutCopy.versionLine(short:build:)` (App target imports CopyFrostUI) or builds the same
   `Version X (build Y)` string. In a DEBUG build append ` · debug` -> `Launched Version 0.3.1 (build 412) · debug`. category `lifecycle`.
 - **DEBUG only**, immediately after the launch line, a `.debug` line listing the active escape
   hatches so a debug session records exactly which were live:
@@ -797,7 +797,7 @@ they compile unchanged); the spy is added only where a test asserts a line.
   security / paste / purge / migration lines, the log purge riding the cadence): review-verified,
   matching the feature-03 / feature-15 wiring precedent; the logic lives in Core and is unit-tested.
 - The Settings ▸ Logs view rendering: ui-19.
-- A live "lock, then read the Logs" pass: handed to the user, or `copynest-ui-automation` if opted in.
+- A live "lock, then read the Logs" pass: handed to the user, or `copyfrost-ui-automation` if opted in.
 
 **Suite estimate:** baseline **607**; this adds roughly **23 named cases above plus the small
 mapping/round-trip/store helpers**, netting about **+40**, so expect **~647**. Green is the bar; the
@@ -878,7 +878,7 @@ per-notice lifecycle pill + interactive actions. This plan builds no UI.
 
 ---
 *Generated: 2026-06-27*
-*Based: docs/plan/feature-16-notice-log-store.md, docs/plan/feature-15-notice-engine-detailed.md, docs/plan/feature-03-fts5-search-detailed.md, docs/plan/ui-19-settings-logs.md, docs/design.md §7.7, CLAUDE.md §6, docs/plan/PROGRESS.md (suite 607 after feature-15 + ui-18), source at HEAD bfa5a5e: Sources/CopyNestCore/Notifications/{NoticeCenter,NoticeLifecycle,NoticeAction,UserNotice}.swift, Sources/CopyNestCore/Storage/{ClipStore,SettingsStore}.swift, Sources/CopyNestCore/Capture/{CaptureCoordinator,ScreenshotWatcher}.swift, Sources/CopyNestCore/Security/{PasteCoordinator,AuthGate,ScreenCapturePolicy}.swift, Sources/CopyNestCore/Models/{Settings,ClassifierLabel,ClipItem}.swift, Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift, Sources/CopyNestUI/About/AboutCopy.swift, Sources/CopyNestApp/AppDelegate.swift*
+*Based: docs/plan/feature-16-notice-log-store.md, docs/plan/feature-15-notice-engine-detailed.md, docs/plan/feature-03-fts5-search-detailed.md, docs/plan/ui-19-settings-logs.md, docs/design.md §7.7, CLAUDE.md §6, docs/plan/PROGRESS.md (suite 607 after feature-15 + ui-18), source at HEAD bfa5a5e: Sources/CopyFrostCore/Notifications/{NoticeCenter,NoticeLifecycle,NoticeAction,UserNotice}.swift, Sources/CopyFrostCore/Storage/{ClipStore,SettingsStore}.swift, Sources/CopyFrostCore/Capture/{CaptureCoordinator,ScreenshotWatcher}.swift, Sources/CopyFrostCore/Security/{PasteCoordinator,AuthGate,ScreenCapturePolicy}.swift, Sources/CopyFrostCore/Models/{Settings,ClassifierLabel,ClipItem}.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift, Sources/CopyFrostUI/About/AboutCopy.swift, Sources/CopyFrostApp/AppDelegate.swift*
 *Prompt: Expand the feature-16 light plan into an implementation-ready plan: the LogLevel/LogSource/LogEntry/LogRetentionPolicy/LogStore/AppLog types, the app_log additive v3 migration in ClipStore's single migrator, the onLog->LogEntry mapping for all eight NoticeTransition cases, the app-action instrumentation map (capture/paste/skip/detection/security/settings-diff/lifecycle+DEBUG-flags) with exact call sites and metadata-only message formats, the no-content invariant made concrete, the injection seams (injected policy for the floor, injected clock for retention, AppLog shim mirroring ScreenRecordingDetector/PIITagging), and the security-first TDD test order; flagging where the shipped feature-15 code and the existing storage layer differ from the light plan's assumptions.*
 </content>
 </invoke>

@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
@@ -17,7 +17,7 @@ final class PaperNestCleanupTests: XCTestCase {
         guard app.state == .notRunning else { throw Failure.alreadyRunning }
         app.launchEnvironment[Guest.variable] = Guest.name
         app.launchArguments = Guest.fixtureArguments("history", appearance) + ["--paper-flow", "cleanup"]
-        if ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" {
+        if ProcessInfo.processInfo.environment["COPYFROST_NATIVE_REVIEW"] == "1" {
             app.launchArguments.append("--debug-allow-screen-capture")
         }
         app.launch()
@@ -45,7 +45,7 @@ final class PaperNestCleanupTests: XCTestCase {
     }
 
     private func capture(_ state: String, window: XCUIElement, theme: String) throws {
-        guard ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" else { return }
+        guard ProcessInfo.processInfo.environment["COPYFROST_NATIVE_REVIEW"] == "1" else { return }
         guard Guest.isEnabled, window.exists, window.identifier.hasPrefix("fixture.cleanup"),
               window.title == "Clean Up History", CGDisplayBounds(CGMainDisplayID()).contains(window.frame),
               window.frame.width >= 680, window.frame.height >= 460 else {

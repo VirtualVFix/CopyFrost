@@ -52,12 +52,12 @@ masked after reload. ui-17 adds no second "is this a secret" predicate.
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Panel/HistoryRowView.swift` | Add `var onMoveToSecureRow: () -> Void = {}` next to `onPinRow`/`onDeleteRow`; in `inlineActionCluster`, add one `inlineActionButton(systemName: "lock.shield", help: "Move to Secure", action: onMoveToSecureRow)` gated by `if !isSecretShaped(row)`, placed between the Pin and Delete buttons. |
-| `Sources/CopyNestUI/Panel/HistoryPanelView.swift` | Wire `onMoveToSecureRow: { viewModel.moveToSecure(rowID: row.id) }` in the `HistoryRowView(...)` call (alongside `onPinRow:`/`onDeleteRow:`). |
-| `Sources/CopyNestUI/Panel/RowMenuModel.swift` | Add `case moveToSecure` to `RowMenuAction`; add the "Move to Secure" entry to the pin/ttl section, gated `!isSecretShaped(row)`; update the line ~73 doc comment so "secure store" is no longer listed as unmodeled. |
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | Two changes: add `case .moveToSecure: moveToSecure(rowID: rowID)` to `performMenuAction`; add the filter-follow line inside the existing `moveToSecure(rowID:)` intent. |
-| `Tests/CopyNestUITests/RowMenuModelTests.swift` | The menu-entry matrix cases (§8). |
-| `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift` | The filter-follow cases + the `performMenuAction(.moveToSecure)` route case (§8). |
+| `Sources/CopyFrostUI/Panel/HistoryRowView.swift` | Add `var onMoveToSecureRow: () -> Void = {}` next to `onPinRow`/`onDeleteRow`; in `inlineActionCluster`, add one `inlineActionButton(systemName: "lock.shield", help: "Move to Secure", action: onMoveToSecureRow)` gated by `if !isSecretShaped(row)`, placed between the Pin and Delete buttons. |
+| `Sources/CopyFrostUI/Panel/HistoryPanelView.swift` | Wire `onMoveToSecureRow: { viewModel.moveToSecure(rowID: row.id) }` in the `HistoryRowView(...)` call (alongside `onPinRow:`/`onDeleteRow:`). |
+| `Sources/CopyFrostUI/Panel/RowMenuModel.swift` | Add `case moveToSecure` to `RowMenuAction`; add the "Move to Secure" entry to the pin/ttl section, gated `!isSecretShaped(row)`; update the line ~73 doc comment so "secure store" is no longer listed as unmodeled. |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | Two changes: add `case .moveToSecure: moveToSecure(rowID: rowID)` to `performMenuAction`; add the filter-follow line inside the existing `moveToSecure(rowID:)` intent. |
+| `Tests/CopyFrostUITests/RowMenuModelTests.swift` | The menu-entry matrix cases (§8). |
+| `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift` | The filter-follow cases + the `performMenuAction(.moveToSecure)` route case (§8). |
 | `docs/feature-implementation.md` | Flip the ui-07 menu note: "Move to Secure" is now wired (shield + menu), not hidden; the row-action-menu count moves from "9 wired, 5 hidden" toward "10 wired, 4 hidden". |
 | `docs/ui-design.md` §6.1 / §6.4 | Mark the inline shield and the menu entry SHIPPED; the §6.4 paragraph already describes the filter-follow, leave it. |
 | `docs/plan/PROGRESS.md` | Add the ui-17 entry + the new suite count. |
@@ -275,8 +275,8 @@ double-log.
   intent looks the row up in `allRows` for its type but never touches its preview or payload.
 - **No content logged.** ui-17 adds no log line at all (the one existing line is metadata-only,
   feature-14's).
-- **Core stays UI-free.** All ui-17 edits are in `CopyNestUI` (the row view, the panel view, the menu
-  model, the view model). No `CopyNestCore` file changes.
+- **Core stays UI-free.** All ui-17 edits are in `CopyFrostUI` (the row view, the panel view, the menu
+  model, the view model). No `CopyFrostCore` file changes.
 
 ## 7. Non-goals (explicit)
 
@@ -358,7 +358,7 @@ shift by a case or two.
 
 ## Security invariants (stated explicitly)
 
-- **UI-only, no new data path.** Every ui-17 edit is in `CopyNestUI`; no store, crypto, TTL, index, or
+- **UI-only, no new data path.** Every ui-17 edit is in `CopyFrostUI`; no store, crypto, TTL, index, or
   log code changes. The escalation's security properties are feature-14's, already proven.
 - **Escalate only.** The shield and menu route to the one-way intent and are hidden on secret rows; there
   is no downgrade affordance anywhere.
@@ -369,5 +369,5 @@ shift by a case or two.
 
 ---
 *Generated: 2026-06-28*
-*Based: docs/plan/ui-17-inline-move-to-secure.md (source light plan), docs/plan/feature-14-move-to-secure-reclassify-detailed.md (the shipped engine), docs/plan/ui-13-permissions-settings-detailed.md (format/voice model), docs/ui-design.md §6.1/§6.4, docs/feature-implementation.md (ui-07 row menu), CLAUDE.md §6, docs/plan/PROGRESS.md (suite 731, feature-14 done), source at HEAD be614e0: Sources/CopyNestUI/Panel/{HistoryRowView,HistoryPanelView,RowMenuModel,RowMenuPresenter,HistoryPanelViewModel}.swift, Sources/CopyNestUI/Components/CategoryPill.swift, Sources/CopyNestApp/AppDelegate.swift (moveToSecure wiring), Tests/CopyNestUITests/{RowMenuModelTests,HistoryPanelViewModelTests}.swift*
+*Based: docs/plan/ui-17-inline-move-to-secure.md (source light plan), docs/plan/feature-14-move-to-secure-reclassify-detailed.md (the shipped engine), docs/plan/ui-13-permissions-settings-detailed.md (format/voice model), docs/ui-design.md §6.1/§6.4, docs/feature-implementation.md (ui-07 row menu), CLAUDE.md §6, docs/plan/PROGRESS.md (suite 731, feature-14 done), source at HEAD be614e0: Sources/CopyFrostUI/Panel/{HistoryRowView,HistoryPanelView,RowMenuModel,RowMenuPresenter,HistoryPanelViewModel}.swift, Sources/CopyFrostUI/Components/CategoryPill.swift, Sources/CopyFrostApp/AppDelegate.swift (moveToSecure wiring), Tests/CopyFrostUITests/{RowMenuModelTests,HistoryPanelViewModelTests}.swift*
 *Prompt: Expand the ui-17 light plan into an implementation-ready TDD plan: the inline lock.shield button (placement, symbol, gating to non-secret rows, no confirm/undo), the un-hidden RowMenuModel "Move to Secure" entry + RowMenuAction case + performMenuAction route, the Secrets-filter-follow as one guarded activeFilter line inside the shipped moveToSecure intent (trigger, rule, the testable VM seam), the headless predicate/route/transition tests vs the live render, no new store/crypto path, no new log line.*

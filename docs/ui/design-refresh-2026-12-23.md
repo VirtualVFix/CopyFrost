@@ -1,4 +1,4 @@
-# CopyNest design update
+# CopyFrost design update
 
 22 December 2026 · English changes · [Compare the design with Swift](compare.html)
 

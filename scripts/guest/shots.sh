@@ -1,13 +1,13 @@
 #!/bin/bash
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 # Open one fixture scene at a time in the guest and save its settled window as a PNG.
 # guest_check.py runs this with G set to the guest job folder.
 set -eu
 umask 077
-case "${TEST_RUNNER_COPYNEST_UI_GUEST:-}" in
-  copynest-mac-test) ;;
+case "${TEST_RUNNER_COPYFROST_UI_GUEST:-}" in
+  copyfrost-mac-test) ;;
   *) exit 64 ;;
 esac
 [[ "$(/usr/sbin/sysctl -n hw.model)" == VirtualMac* ]] || exit 1
@@ -15,9 +15,9 @@ esac
 evidence=$1
 test -d "$evidence"
 shift
-host="$G/dd/Build/Products/Debug/CopyNestUITestHost.app/Contents/MacOS/CopyNestUITestHost"
+host="$G/dd/Build/Products/Debug/CopyFrostUITestHost.app/Contents/MacOS/CopyFrostUITestHost"
 test -x "$host"
-if pgrep -x CopyFrost >/dev/null || pgrep -x CopyNest >/dev/null || pgrep -x CopyNestUITestHost >/dev/null; then echo 'Existing session, not starting'; exit 75; fi
+if pgrep -x CopyFrost >/dev/null || pgrep -x CopyFrostUITestHost >/dev/null; then echo 'Existing session, not starting'; exit 75; fi
 pid=
 finish_fixture(){
  if [ -n "$pid" ]; then
@@ -261,8 +261,8 @@ run_case(){
     esac
   fi
   for attempt in 1 2 3; do
-    if /usr/bin/pgrep -x CopyFrost >/dev/null || /usr/bin/pgrep -x CopyNest >/dev/null || /usr/bin/pgrep -x CopyNestUITestHost >/dev/null;then exit 75;fi
-    COPYNEST_UI_GUEST="$TEST_RUNNER_COPYNEST_UI_GUEST" "$host" --debug-allow-screen-capture --fixture-gallery --fixture-design --fixture-scene "$scene" --fixture-appearance "$appearance" ${flag[@]+"${flag[@]}"} ${opt[@]+"${opt[@]}"} > "$evidence/$name.launch" 2>&1 &
+    if /usr/bin/pgrep -x CopyFrost >/dev/null || /usr/bin/pgrep -x CopyFrostUITestHost >/dev/null;then exit 75;fi
+    COPYFROST_UI_GUEST="$TEST_RUNNER_COPYFROST_UI_GUEST" "$host" --debug-allow-screen-capture --fixture-gallery --fixture-design --fixture-scene "$scene" --fixture-appearance "$appearance" ${flag[@]+"${flag[@]}"} ${opt[@]+"${opt[@]}"} > "$evidence/$name.launch" 2>&1 &
     pid=$!
     for count in $(seq 1 84); do
       kill -0 "$pid" 2>/dev/null || break

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Refresh the design vs native page from scenes.csv.
 
@@ -295,12 +295,13 @@ def screen_status(row, natives):
 
 
 # Pictures of this commit and before it show screens that have changed a lot since.
-OLD_BUILD = "d90a7a0"
+OLD_BUILD = "7bb4de4"
 
 
 def older_build(commit):
+    # Git answers 128 for a commit of the history before the rename, and that is an older build too.
     command = ["git", "-C", str(ROOT), "merge-base", "--is-ancestor", commit.split("+")[0], OLD_BUILD]
-    return subprocess.run(command).returncode == 0
+    return subprocess.run(command, stderr=subprocess.DEVNULL).returncode != 1
 
 
 def native_images(folders):
@@ -346,7 +347,7 @@ class Packs:
     def write(self, group, directory, number, records):
         name = f"{group}-{number}"
         source = f"{directory}/frost/{name}.js"
-        data = ("window.copyNestFrames(" + json.dumps(name) + "," + json.dumps(records) + ");\n").encode("ascii")
+        data = ("window.copyFrostFrames(" + json.dumps(name) + "," + json.dumps(records) + ");\n").encode("ascii")
         (UI / source).parent.mkdir(parents=True, exist_ok=True)
         (UI / source).write_bytes(data)
         self.done[name] = dict(count=len(records), bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), src=source)

@@ -1,6 +1,6 @@
 # Findings
 
-Non-obvious things learned while working on CopyNest: tradeoffs, gotchas, and
+Non-obvious things learned while working on CopyFrost: tradeoffs, gotchas, and
 "watch out for this" notes that aren't bugs and don't belong in a plan. Add a dated
 entry when you discover something a future change would otherwise trip over. Keep
 the security lens: if a finding touches clipboard data, say so.
@@ -19,7 +19,7 @@ The first PDF test checked bitmap bounds. The native desktop showed a small page
 
 feature-06's ~200 ms runaway-script abort uses `JSContextGroupSetExecutionTimeLimit`,
 which is exported by the JavaScriptCore binary but declared ONLY in WebKit's private
-`JSContextRefPrivate.h` (the macOS SDK doesn't ship it). CopyNest re-declares the exact
+`JSContextRefPrivate.h` (the macOS SDK doesn't ship it). CopyFrost re-declares the exact
 prototype in the `CJSCPrivate` C shim and links it. The shim's signature was verified
 byte-for-byte against WebKit's real declaration (return type, param order, the
 `bool (JSContextRef, void*)` callback), so there's no ABI risk.
@@ -39,7 +39,7 @@ that thread on a true `while(true)` until process exit) BEHIND the `TransformEng
 so nothing else changes. Do NOT remove the `CJSCPrivate` shim without that replacement in
 place: a JS transform with no watchdog can hang the paste path.
 
-Files: `Sources/CJSCPrivate/`, `Sources/CopyNestCore/Transform/TransformEngine.swift`,
+Files: `Sources/CJSCPrivate/`, `Sources/CopyFrostCore/Transform/TransformEngine.swift`,
 `Package.swift`, `docs/feature-implementation.md` §4.
 
 Security: positive (the watchdog prevents a runaway user script from hanging the app);
@@ -58,8 +58,8 @@ the env can't report a real pid) rather than trusting the comparison. Lesson: a
 test that reads live process/AppKit state can pass in aggregate and fail in
 isolation; don't assume `--filter` green/red matches the full-suite result.
 
-Files: `Tests/CopyNestCoreTests/PasteCoordinatorTests.swift`,
-`Sources/CopyNestCore/Security/PasteCoordinator.swift` (`rememberActiveApp` own-pid guard).
+Files: `Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift`,
+`Sources/CopyFrostCore/Security/PasteCoordinator.swift` (`rememberActiveApp` own-pid guard).
 
 Security: none. Test-harness environment dependence only; the guard itself is correct in the real app.
 
@@ -78,8 +78,8 @@ belongs in the method that performs the operation, not in the UI paths that
 happen to trigger it today. The fix-02 expiry gate got this right by living in
 the QUERY (`notExpiredCondition`); the lock guard now follows the same shape.
 
-Files: `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` (`reload()`),
-`Sources/CopyNestApp/AppDelegate.swift` (`refreshPanelIfNeeded`).
+Files: `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` (`reload()`),
+`Sources/CopyFrostApp/AppDelegate.swift` (`refreshPanelIfNeeded`).
 
 Security: directly relevant; the miss broke the "locked implies wiped"
 invariant (plaintext previews in memory behind the lock screen, not rendered).
@@ -105,8 +105,8 @@ The pure decision is now unit-testable (`detect(windows:)` seam, feature-04).
 Any hint-list or condition change should come with a live QuickTime/⇧⌘5/Zoom
 verification and new cases on that seam.
 
-Files: `Sources/CopyNestCore/Security/ScreenRecordingDetector.swift`,
-`Tests/CopyNestCoreTests/ScreenRecordingDetectorTests.swift`.
+Files: `Sources/CopyFrostCore/Security/ScreenRecordingDetector.swift`,
+`Tests/CopyFrostCoreTests/ScreenRecordingDetectorTests.swift`.
 
 Security: directly relevant; a missed detection leaves clip previews visible in
 a recorded/shared screen (the panel window itself is still capture-excluded via
@@ -129,9 +129,9 @@ authority (FTS ids only ever FILTER the gated `recent(now:)` rows), so a stale
 entry can't make anything visible. Pruning is memory hygiene, not visibility —
 but for Clear History, the hygiene IS the feature.
 
-Files: `Sources/CopyNestCore/Storage/SearchIndex.swift`,
-`Sources/CopyNestCore/Storage/ClipStore.swift` (`deleteAll`),
-`Sources/CopyNestApp/AppDelegate.swift`.
+Files: `Sources/CopyFrostCore/Storage/SearchIndex.swift`,
+`Sources/CopyFrostCore/Storage/ClipStore.swift` (`deleteAll`),
+`Sources/CopyFrostApp/AppDelegate.swift`.
 
 Security: directly relevant; clipboard text retention after a user asked to
 clear it would break the "under the user's control" promise.
@@ -147,8 +147,8 @@ AppDelegate), one callback covers them all. Use that hook for future hide-time
 cleanup instead of sprinkling per-call-site code; the click-away path is the one
 everybody forgets.
 
-Files: `Sources/CopyNestUI/Panel/PanelWindow.swift`,
-`Sources/CopyNestApp/AppDelegate.swift`.
+Files: `Sources/CopyFrostUI/Panel/PanelWindow.swift`,
+`Sources/CopyFrostApp/AppDelegate.swift`.
 
 Security: indirectly relevant. fix-03 uses the hook to cancel the pending expiry
 reload so no timer outlives a hidden panel.
@@ -164,8 +164,8 @@ schedule anything off a TTL boundary, land past it; do not "fix" the loop by
 flipping the predicate to `>`, which would break the locked filter/purge pairing
 (`testRowExpiringExactlyNowIsStillVisible`).
 
-Files: `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`,
-`Sources/CopyNestCore/Storage/HistoryQuery.swift`.
+Files: `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`,
+`Sources/CopyFrostCore/Storage/HistoryQuery.swift`.
 
 Security: the slack only delays the row's disappearance by 0.1 s; visibility and
 pasteability are still gated by the query predicate the whole time.
@@ -189,7 +189,7 @@ Rules of thumb:
   tested through `reload()` (which reads settled values), so the willSet bug slipped
   through. The regression test primes the pipeline, then changes the input once.
 
-Files: `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`.
+Files: `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`.
 
 Security: none. Pure view-model state timing.
 
@@ -206,9 +206,9 @@ If a long-lived surface ever needs the time to tick (a pinned always-on strip, s
 wrap the `Text` in a `TimelineView(.periodic(...))` and recompute inside it. Don't
 reach for a per-row `Date()` timer.
 
-Files: `Sources/CopyNestCore/Models/RelativeTimeFormat.swift`,
-`Sources/CopyNestUI/Panel/HistoryRowView.swift`,
-`Sources/CopyNestUI/Panel/QuickStripView.swift`.
+Files: `Sources/CopyFrostCore/Models/RelativeTimeFormat.swift`,
+`Sources/CopyFrostUI/Panel/HistoryRowView.swift`,
+`Sources/CopyFrostUI/Panel/QuickStripView.swift`.
 
 Security: none. Formatter only reads timestamps, never clipboard content.
 
@@ -228,7 +228,7 @@ changes again.
 ### No shared time/duration formatter existed before (2026-06-12)
 
 Until 2026-06-12 every time display used SwiftUI's built-in `.relative` style inline;
-there was no shared helper. `RelativeTimeFormat` (CopyNestCore) is now the one place
+there was no shared helper. `RelativeTimeFormat` (CopyFrostCore) is now the one place
 that owns the format and the "ago" vs bare-countdown distinction. Route any new time
 display through it instead of adding another inline formatter, so the panel doesn't
 drift back to mixed styles.
@@ -258,7 +258,7 @@ A/B/C fork-strategy decision in `docs/plan/feature-10-sqlcipher-detailed.md`. Al
 `validateSQLCipher()` guard so a mis-linked codec-less build fails loudly instead of
 silently storing cleartext.
 
-Files (when built): `Sources/CopyNestCore/Storage/ClipStore.swift` (the `prepareDatabase`
+Files (when built): `Sources/CopyFrostCore/Storage/ClipStore.swift` (the `prepareDatabase`
 seam), `Package.swift`.
 
 Security: this is the at-rest encryption of ALL metadata (schema, indexes, the dedupe
@@ -324,7 +324,7 @@ both known going in and left as-is:
 `org.nspasteboard.source` and copies while a different app is frontmost is still
 attributed to, and evades the deny check under, whichever app is frontmost.
 `NSPasteboard` offers no third signal here; closing it needs the copying app to
-declare a source, which is outside CopyNest's control.
+declare a source, which is outside CopyFrost's control.
 
 2. **Both arms are case-sensitive.** `deniedBundleIDs` is a `Set<String>`, and
 `.contains` does an exact match on both the frontmost arm (`sourceBundleID`) and
@@ -335,8 +335,8 @@ frontmost arm since the deny list shipped; fix-14 kept the new arm symmetric
 rather than folding case on only one side. Whether the match should fold case is
 an owner call, not addressed here.
 
-Files: `Sources/CopyNestCore/Capture/CaptureCoordinator.swift`,
-`Sources/CopyNestCore/Models/Settings.swift` (`deniedBundleIDs`).
+Files: `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift`,
+`Sources/CopyFrostCore/Models/Settings.swift` (`deniedBundleIDs`).
 
 Security: informational. Neither gap is a regression from fix-14; both are
 residual limits worth knowing before treating the deny list as a hard guarantee.
@@ -366,9 +366,9 @@ single `Task`, so nothing in `AppDelegate` can issue two `setPaused(false)` call
 to back without an intervening `setPaused(true)`. Worth knowing if `setPaused` ever
 gets a second caller.
 
-Files: `Sources/CopyNestCore/Capture/PasteboardPoller.swift`,
-`Sources/CopyNestApp/AppDelegate.swift` (`togglePause`),
-`Tests/CopyNestCoreTests/PasteboardPollerTests.swift`.
+Files: `Sources/CopyFrostCore/Capture/PasteboardPoller.swift`,
+`Sources/CopyFrostApp/AppDelegate.swift` (`togglePause`),
+`Tests/CopyFrostCoreTests/PasteboardPollerTests.swift`.
 
 Security: informational, and if anything the safer direction: the stop()-stays-paused
 edge means a hypothetical restart can never accidentally un-pause, and the
@@ -385,7 +385,7 @@ whole in-memory index outright. Either is fine; silently deleting rows without
 pruning the index would leave every cleared row's plaintext still matchable by
 search until the next lock.
 
-Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`deleteAll`).
+Files: `Sources/CopyFrostCore/Storage/ClipStore.swift` (`deleteAll`).
 
 Security: informational, forward-looking. Not a live leak today (no caller), but a
 trap for whichever plan wires Clear History.
@@ -401,7 +401,7 @@ drifted pre-fix-16 (it was always set in lockstep with `captured_at` or by
 `touchLastSeen`), but it's worth remembering that a column that used to be inert
 now directly drives sort order and eviction.
 
-Files: `Sources/CopyNestCore/Storage/ClipStore.swift`, `Sources/CopyNestCore/Storage/HistoryQuery.swift`.
+Files: `Sources/CopyFrostCore/Storage/ClipStore.swift`, `Sources/CopyFrostCore/Storage/HistoryQuery.swift`.
 
 Security: none. Correctness/observability note only.
 
@@ -419,8 +419,8 @@ to Move to Secure's `expires_at` handling. Pinned by
 preserve-custom-TTL-on-bump instead, that's a follow-up toggle, not a defect in
 this fix.
 
-Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`insertOrBump`),
-`Tests/CopyNestCoreTests/ClipStoreInsertOrBumpTests.swift`.
+Files: `Sources/CopyFrostCore/Storage/ClipStore.swift` (`insertOrBump`),
+`Tests/CopyFrostCoreTests/ClipStoreInsertOrBumpTests.swift`.
 
 Security: none, a retention-policy decision. Worth flagging since it can surprise
 a user: "I set a 30-day TTL, then re-copied it, and it reset to the default."
@@ -438,8 +438,8 @@ hit on an expired row still fails the same expiry gate before any content reache
 the UI. Recorded so a future pass doesn't mistake this window for a ghost fix-16
 was supposed to close.
 
-Files: `Sources/CopyNestCore/Storage/SearchIndex.swift`,
-`Sources/CopyNestCore/Storage/HistoryQuery.swift` (`notExpiredCondition`).
+Files: `Sources/CopyFrostCore/Storage/SearchIndex.swift`,
+`Sources/CopyFrostCore/Storage/HistoryQuery.swift` (`notExpiredCondition`).
 
 Security: none, by design. The visible-row query is the real disclosure boundary,
 not the index.
@@ -455,7 +455,7 @@ attempt, and the per-id search-index upsert downstream is already delete-then-in
 there's no ghost either way. Recorded so fix-16's "no `OR REPLACE`" rule isn't reflexively
 applied here in some future pass; it was audited during fix-16 and is fine as-is.
 
-Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`attachOCRText`).
+Files: `Sources/CopyFrostCore/Storage/ClipStore.swift` (`attachOCRText`).
 
 Security: none. Confirms an existing pattern is safe; changes nothing.
 
@@ -471,8 +471,8 @@ whether the current behavior is accepted and documented as-is. Pinned today by
 `testBumpLeavesEveryImmutableColumnUntouched`; the less-disclosure mirror (a
 secured row's mask columns NULLed by bump) is already documented.
 
-Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`insertOrBump`),
-`Tests/CopyNestCoreTests/ClipStoreInsertOrBumpTests.swift`.
+Files: `Sources/CopyFrostCore/Storage/ClipStore.swift` (`insertOrBump`),
+`Tests/CopyFrostCoreTests/ClipStoreInsertOrBumpTests.swift`.
 
 Security: informational, forward-looking. Not a live leak today (the fix-18
 entropy detector doesn't exist yet), but the reason fix-18 must decide the
@@ -505,8 +505,8 @@ behavior is: capture assigns the credential TTL at capture time; Move to Secure 
 touches `expires_at`.
 
 Files: `docs/plan/fix-17-ttl-settings-resilience.md`, `docs/plan/fix-09-secrets-reveal-ux.md`,
-`Sources/CopyNestCore/Storage/ClipStore.swift` (`reclassifyAsCredential`),
-`Sources/CopyNestCore/Capture/CaptureCoordinator.swift`.
+`Sources/CopyFrostCore/Storage/ClipStore.swift` (`reclassifyAsCredential`),
+`Sources/CopyFrostCore/Capture/CaptureCoordinator.swift`.
 
 Security: none. A planning-accuracy note; the shipped code (both fix-09's and fix-17's
 halves) already reflects the intended, documented behavior.
@@ -540,8 +540,8 @@ non-string key both report identically to a corrupt value. Pinned by the updated
 names `categoryTTLs` instead of asserting it stays empty) and the new
 `testMidArrayCorruptCategoryTTLKeyIsReportedAndLaterPairsCovered`.
 
-Files: `Sources/CopyNestCore/Models/Settings.swift` (`decodeCategoryTTLs`),
-`Tests/CopyNestCoreTests/SettingsResilienceTests.swift`.
+Files: `Sources/CopyFrostCore/Models/Settings.swift` (`decodeCategoryTTLs`),
+`Tests/CopyFrostCoreTests/SettingsResilienceTests.swift`.
 
 Security: closed. Every `categoryTTLs` corruption shape -- corrupt value, non-array
 container, and now the malformed-pair/dangling-key break -- reports identically, so none
@@ -582,9 +582,9 @@ classification is strictly more protective than the stored one. Proposed for the
 fix-22 triage discussion (listed in the fix-22 plan's proposed-candidates section;
 owner decides).
 
-Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (`insertOrBump`),
-`Sources/CopyNestCore/Classifier/Classifier.swift` (`hexSecretMatch`),
-`Tests/CopyNestCoreTests/ClipStoreInsertOrBumpTests.swift`
+Files: `Sources/CopyFrostCore/Storage/ClipStore.swift` (`insertOrBump`),
+`Sources/CopyFrostCore/Classifier/Classifier.swift` (`hexSecretMatch`),
+`Tests/CopyFrostCoreTests/ClipStoreInsertOrBumpTests.swift`
 (`testBumpLeavesEveryImmutableColumnUntouched`).
 
 Security: informational, accepted residual. A previously-.text hex secret that gets
@@ -629,9 +629,9 @@ non-trivial fraction of real hex secrets in that length-and-case band shipping
 previewable instead of masked -- which is why the fix picks the protective direction
 instead of accepting the collision as noise.
 
-Files: `Sources/CopyNestCore/Classifier/Classifier.swift` (the `formatLabels == [.iban]`
-scoped exception, `hexSecretMatch`), `Sources/CopyNestCore/Classifier/FormatMatcher.swift`
-(the IBAN pattern), `Tests/CopyNestCoreTests/ClassifierHexEntropyTests.swift`
+Files: `Sources/CopyFrostCore/Classifier/Classifier.swift` (the `formatLabels == [.iban]`
+scoped exception, `hexSecretMatch`), `Sources/CopyFrostCore/Classifier/FormatMatcher.swift`
+(the IBAN pattern), `Tests/CopyFrostCoreTests/ClassifierHexEntropyTests.swift`
 (`testHexSecretWinsOverIbanShapedUppercaseHex`, `testGenuineHexOnlyIbanUnder32StaysIban`).
 
 Security: directly relevant, protective direction. The exception only ever moves a
@@ -660,8 +660,8 @@ silently vanished. Pinned by
 `testUnreadableImageWinsOverOversizedNonImageSibling` (`CaptureCoordinatorTests.swift`)
 so a future reordering has to be a deliberate choice, not drift.
 
-Files: `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` (the empty-refs branch),
-`Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift`.
+Files: `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` (the empty-refs branch),
+`Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift`.
 
 Security: protective, no open item. The ordering never hides a failure behind an
 advisory; it only ever picks the louder of two true conditions.
@@ -693,9 +693,9 @@ gate to read text-only types up front, still without reading the image), but it 
 separate production change with its own trade-offs to weigh -- not something to fold
 into fix-19's data-loss fix. Left as the owner's call.
 
-Files: `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` (the
+Files: `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` (the
 `captureClipboardImages`-off gate, before phase 1),
-`Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift`.
+`Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift`.
 
 Security: informational, accepted trade-off. The gate drops strictly more than a
 content-aware version would, never less, so nothing that should be blocked slips
@@ -722,8 +722,8 @@ separately -- but the two are independent invariants, not one. Naming them corre
 matters because a future change could preserve one and silently drop the other while
 "AAD continuity" reads as satisfied either way.
 
-Files: `Sources/CopyNestCore/Storage/ClipStore.swift` (the AAD construction),
-`Sources/CopyNestCore/Security/KeychainItemEngine.swift` (byte-verify migration),
+Files: `Sources/CopyFrostCore/Storage/ClipStore.swift` (the AAD construction),
+`Sources/CopyFrostCore/Security/KeychainItemEngine.swift` (byte-verify migration),
 `docs/plan/fix-20-master-key-store-hardening-detailed.md` (Current state, precision notes).
 
 Security: informational, no defect. The actual behavior was already correct (key
@@ -750,7 +750,7 @@ is preserved exactly; only the specific cell assignment was corrected.
 Files: `docs/plan/fix-20-master-key-store-hardening.md` (step 1, the raw-only cell as
 originally stated), `docs/plan/fix-20-master-key-store-hardening-detailed.md` (section A,
 the corrected table and the "light-plan refinement" note),
-`Sources/CopyNestCore/Security/MasterKeyStoreFactory.swift`.
+`Sources/CopyFrostCore/Security/MasterKeyStoreFactory.swift`.
 
 Security: protective, caught before landing. Had the literal light-plan wording shipped,
 every future SE-capable install with a pre-existing raw key would stay on the software
@@ -775,8 +775,8 @@ decision; it tightens a boundary the light plan left implicit. Pinned by the
 fallback-matrix tests so a future broadening of the match set has to be a deliberate,
 reviewed choice.
 
-Files: `Sources/CopyNestCore/Security/SecureEnclaveMasterKeyStore.swift`
-(`isSoftwareFallbackError`), `Tests/CopyNestCoreTests/SecureEnclaveFallbackMatrixTests.swift`.
+Files: `Sources/CopyFrostCore/Security/SecureEnclaveMasterKeyStore.swift`
+(`isSoftwareFallbackError`), `Tests/CopyFrostCoreTests/SecureEnclaveFallbackMatrixTests.swift`.
 
 Security: protective. Narrowing the fallback match set closes a door that could have let
 a transient or corrupt Keychain read silently degrade to a fresh key mint.
@@ -799,8 +799,8 @@ for the migration path. Pinned by
 `testSignedFreshInstallWritesToDataProtectionDomain`-adjacent coverage in
 `MasterKeyDataProtectionMigrationTests.swift`.
 
-Files: `Sources/CopyNestCore/Security/KeychainItemEngine.swift` (`create`, the DP-domain
-tombstone write), `Tests/CopyNestCoreTests/MasterKeyDataProtectionMigrationTests.swift`.
+Files: `Sources/CopyFrostCore/Security/KeychainItemEngine.swift` (`create`, the DP-domain
+tombstone write), `Tests/CopyFrostCoreTests/MasterKeyDataProtectionMigrationTests.swift`.
 
 Security: protective, closes a gap the written decision didn't explicitly cover.
 
@@ -925,15 +925,15 @@ no-log discipline for this surface). Surfacing failures, including this log line
 stated boundary (`docs/plan/fix-21-decrypt-failure-surfacing.md`); this fold does not build
 it, consistent with fix-20's own section F scope fence ("fix-21's surface, untouched").
 
-Files: `Sources/CopyNestCore/Security/KeychainItemEngine.swift` (`resolve`, `peekAcrossDomains`,
+Files: `Sources/CopyFrostCore/Security/KeychainItemEngine.swift` (`resolve`, `peekAcrossDomains`,
 `resolveLegacyOnly`/`peekLegacyOnly`, `create`, the new `tombstoneBlocksFallthrough`/
 `failIfTombstoned`/`repairTombstoneIfAbsent` helpers, `KeychainGuard.assertNotForbidden`),
-`Sources/CopyNestCore/Security/MasterKeyStoreFactory.swift` (`combinedPresence`,
+`Sources/CopyFrostCore/Security/MasterKeyStoreFactory.swift` (`combinedPresence`,
 `legacyThenTombstonePresence`, non-optional `wrappedCoordinates`/`rawCoordinates`,
-`make(isAvailable:)` removed), `Sources/CopyNestCore/Security/MasterKeyStore.swift` and
+`make(isAvailable:)` removed), `Sources/CopyFrostCore/Security/MasterKeyStore.swift` and
 `SecureEnclaveMasterKeyStore.swift` (the guard call in both client-injecting inits;
 `loadOrCreate()`'s restructured commit-then-unwrap ordering),
-`Tests/CopyNestCoreTests/MasterKeyDataProtectionMigrationTests.swift`,
+`Tests/CopyFrostCoreTests/MasterKeyDataProtectionMigrationTests.swift`,
 `MasterKeyMigrationFailureTests.swift`, `MasterKeyFactoryErrorArmTests.swift` (the
 `.absent`-shaped twin tests), `SecureEnclaveFallbackMatrixTests.swift` (the flipped test).
 
@@ -967,8 +967,8 @@ Lesson for future detailing passes: when a light plan cites a specific log line 
 promotion target, re-verify the line exists AND says something true before designing around
 it -- a moved-and-now-wrong line needs a different fix than a moved-and-still-right one.
 
-Files: `Sources/CopyNestCore/Security/{MasterKeyStore,SecureEnclaveMasterKeyStore}.swift`,
-`Sources/CopyNestApp/AppDelegate.swift` (`bootstrap()`), `docs/plan/fix-21-decrypt-failure-surfacing.md`
+Files: `Sources/CopyFrostCore/Security/{MasterKeyStore,SecureEnclaveMasterKeyStore}.swift`,
+`Sources/CopyFrostApp/AppDelegate.swift` (`bootstrap()`), `docs/plan/fix-21-decrypt-failure-surfacing.md`
 (the light plan's F6), `docs/plan/fix-21-decrypt-failure-surfacing-detailed.md` ("Current state"
 section, stale-premise item 3).
 
@@ -985,7 +985,7 @@ probe compiled and run this session against real CryptoKit (macOS host) found:
   garbage ALL throw the exact same `CryptoKitError.authenticationFailure`. GCM's authentication
   tag cannot distinguish "opened with the wrong key" from "opened with the right key but the
   bytes were altered" -- by design, an AEAD tag proves integrity-under-a-key, not which key was
-  used. The `key_id` column CopyNest already stores per row is the ONLY available signal that
+  used. The `key_id` column CopyFrost already stores per row is the ONLY available signal that
   can separate the two cases, and even that only when the row's `key_id` disagrees with the
   active key; two rows sealed under DIFFERENT foreign keys, opened with the current key, both
   throw the identical error.
@@ -994,7 +994,7 @@ probe compiled and run this session against real CryptoKit (macOS host) found:
   the same error at `AES.GCM.SealedBox(nonce:ciphertext:tag:)` construction. Both fire inside
   `CryptoBox.open` ahead of the actual `AES.GCM.open` call.
 - `AES.GCM.SealedBox(combined:)` (the single-blob nonce+ciphertext+tag format) is not
-  CopyNest's storage shape at all -- the `payloads` table stores `ciphertext`/`nonce`/`tag` as
+  CopyFrost's storage shape at all -- the `payloads` table stores `ciphertext`/`nonce`/`tag` as
   three separate columns -- so the "truncated combined blob" failure mode some other clipboard
   managers guard against doesn't apply here; the equivalent corruption surfaces as a per-field
   length mismatch, covered by the `incorrectParameterSize` case above.
@@ -1007,8 +1007,8 @@ comparison to exist; `authFailure` is everything else `authenticationFailure` co
 `corruptPayload` is the structural-shape family) rather than a finer breakdown a naive reading
 of "detect tamper vs wrong-key" might suggest is possible from the error alone.
 
-Files: `Sources/CopyNestCore/Security/{DecryptFailure,CryptoBox}.swift`,
-`Tests/CopyNestCoreTests/DecryptFailureClassifierTests.swift`
+Files: `Sources/CopyFrostCore/Security/{DecryptFailure,CryptoBox}.swift`,
+`Tests/CopyFrostCoreTests/DecryptFailureClassifierTests.swift`
 (`testClassifyMatrixAcrossErrorShapesAndKeyIDs`), `docs/plan/fix-21-decrypt-failure-surfacing-detailed.md`
 ("Current state," the empirical CryptoKit error shapes bullet).
 
@@ -1040,7 +1040,7 @@ exercises the exact generic-wrapper shape) before trusting a refactor in this ar
 duplication that shipped instead is intentional, not an oversight: five call sites with the
 same three-line pattern, not a shared generic that segfaults.
 
-Files: `Sources/CopyNestCore/Storage/HistoryQuery.swift` (the five `dbQueue.read` call sites,
+Files: `Sources/CopyFrostCore/Storage/HistoryQuery.swift` (the five `dbQueue.read` call sites,
 kept explicit), `docs/plan/fix-21-decrypt-failure-surfacing-detailed.md` (step G7, the simplify
 pass).
 
@@ -1082,9 +1082,9 @@ deliberate decision rather than an oversight:
   E3's accepted residual. The arm exists as dead code with a comment explaining why, not a bug
   to chase; a dedicated detail-pane treatment is deferred to a later UI plan.
 
-Files: `Sources/CopyNestCore/Security/DecryptFailure.swift` (`classify`, `DecryptFailureLedger`,
-`DecryptFailureSummary.build`), `Sources/CopyNestApp/AppDelegate.swift` (the `setFailureSink`
-wiring), `Sources/CopyNestUI/Panel/DetailPaneView.swift` (the `.unreadable` arm),
+Files: `Sources/CopyFrostCore/Security/DecryptFailure.swift` (`classify`, `DecryptFailureLedger`,
+`DecryptFailureSummary.build`), `Sources/CopyFrostApp/AppDelegate.swift` (the `setFailureSink`
+wiring), `Sources/CopyFrostUI/Panel/DetailPaneView.swift` (the `.unreadable` arm),
 `docs/plan/fix-21-decrypt-failure-surfacing-detailed.md` (sections A, B, E).
 
 Security: informational. Each is a deliberate scope decision weighed against "never over-claim,
@@ -1115,8 +1115,8 @@ encryption (SQLCipher, the tracked feature-10 follow-up already named in `CLAUDE
 `docs/components/storage-arch.md`), which would make the entire `items` table -- `key_id`
 included -- unreadable and unwritable without the database key.
 
-Files: `Sources/CopyNestCore/Security/DecryptFailure.swift` (`DecryptFailureClass.classify`),
-`Sources/CopyNestCore/Storage/HistoryQuery.swift` (the `aad` construction),
+Files: `Sources/CopyFrostCore/Security/DecryptFailure.swift` (`DecryptFailureClass.classify`),
+`Sources/CopyFrostCore/Storage/HistoryQuery.swift` (the `aad` construction),
 `docs/components/storage-arch.md` (accepted residuals),
 `docs/plan/fix-21-decrypt-failure-surfacing-detailed.md` (section A).
 
@@ -1147,9 +1147,9 @@ churning code for them:
   Two call sites set it as a literal; a typo would compile and silently mislabel a
   `dpMigrationDeferred` event's role field.
 
-Files: `Sources/CopyNestCore/Security/KeychainItemEngine.swift` (`onEvent`, `role`,
-`migrateToDataProtection`), `Sources/CopyNestCore/Security/KeychainItemClient.swift`
-(`SystemKeychainItemClient.add`), `Sources/CopyNestUI/Settings/LogsViewModel.swift`
+Files: `Sources/CopyFrostCore/Security/KeychainItemEngine.swift` (`onEvent`, `role`,
+`migrateToDataProtection`), `Sources/CopyFrostCore/Security/KeychainItemClient.swift`
+(`SystemKeychainItemClient.add`), `Sources/CopyFrostUI/Settings/LogsViewModel.swift`
 (`reconstruct`), `docs/plan/fix-21-decrypt-failure-surfacing-detailed.md` (section C3).
 
 Security: informational, no attached risk today (each is either unreachable with the current
@@ -1190,8 +1190,8 @@ re-enables, to exercise the re-enable arm at all. A "never explicitly disabled, 
 permissive" re-enable path isn't reachable through this seam, and doesn't need to be: production's
 `start()`/`isStarted` gate makes the same scenario moot there too.
 
-Files: `Sources/CopyNestCore/Capture/ScreenshotWatcher.swift` (`captureEnabledSinceLastUpdate`,
-`updateSettings`, `ingest`, the `directURL` init), `Tests/CopyNestCoreTests/ScreenshotWatcherDisableTests.swift`,
+Files: `Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift` (`captureEnabledSinceLastUpdate`,
+`updateSettings`, `ingest`, the `directURL` init), `Tests/CopyFrostCoreTests/ScreenshotWatcherDisableTests.swift`,
 `docs/plan/fix-22-low-priority-hardening.md`.
 
 Security: informational. The level-triggered choice is the same direction fix-15's pause recheck
@@ -1210,19 +1210,19 @@ prefix/contains check: a contains-style match on, say, `"public."` would have le
 third-party UTI like `"public.png-secret-token"` ride into the log by embedding a known prefix,
 defeating the point of the allowlist.
 
-`knownLoggableUTIs` includes `PasteboardUTI.ocrText` (`"ai.copynest.ocr-text"`), CopyNest's own
+`knownLoggableUTIs` includes `PasteboardUTI.ocrText` (`"ai.copyfrost.ocr-text"`), CopyFrost's own
 internal derivative UTI (the feature-09 OCR-recognized-text payload, never a real pasteboard type
 a user's clipboard advertises) alongside the genuine public UTIs and the nspasteboard.org marker
-constants. It is allowlisted deliberately: it is a CopyNest-controlled constant, not
+constants. It is allowlisted deliberately: it is a CopyFrost-controlled constant, not
 third-party-controlled, so naming it in a skip/failure log line carries the same "app decides its
 own vocabulary" property every other allowlist entry has. Nothing in the capture path advertises
 it on a pasteboard today (`ClipStore.attachOCRText` writes it directly as a second payload row),
 so its presence in the allowlist is forward cover for a future log line, not dead weight tied to
 a currently-reachable one.
 
-Files: `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` (`knownLoggableUTIs`,
-`loggableTypes`), `Sources/CopyNestCore/Models/PasteboardMarkers.swift` (`PasteboardUTI.ocrText`),
-`Tests/CopyNestCoreTests/CaptureCoordinatorLogRedactionTests.swift`.
+Files: `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` (`knownLoggableUTIs`,
+`loggableTypes`), `Sources/CopyFrostCore/Models/PasteboardMarkers.swift` (`PasteboardUTI.ocrText`),
+`Tests/CopyFrostCoreTests/CaptureCoordinatorLogRedactionTests.swift`.
 
 Security: informational, the safer direction (exact match closes a near-miss leak class a looser
 match would have opened); recorded so the ocrText allowlist entry isn't mistaken for an oversight

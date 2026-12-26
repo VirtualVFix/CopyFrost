@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """python3 -B scripts/test_build_main.py checks how the release branch is made."""
 
@@ -86,7 +86,7 @@ class SwiftTests(unittest.TestCase):
                 build_main.strip_swift(text)
 
     def test_a_file_with_nothing_left_is_dropped(self):
-        text = "// Copyright\n\nimport XCTest\n@testable import CopyNestCore\n\n#if DEBUG\nlet a = 1\n#endif\n"
+        text = "// Copyright\n\nimport XCTest\n@testable import CopyFrostCore\n\n#if DEBUG\nlet a = 1\n#endif\n"
         self.assertIsNone(build_main.release_text("Sources/A.swift", text))
         self.assertIsNone(build_main.release_text("Tests/A.swift", "// Copyright\n// dev only >>>\nlet a = 1\n// <<< dev only\n"))
 
@@ -122,7 +122,7 @@ class RepositoryTests(unittest.TestCase):
             git("read-tree", "HEAD")
             git("add", "-A")
             files = {path: data for path, _, data in build_main.release_files(git("write-tree"))}
-        self.assertIn("Sources/CopyNestApp/AppDelegate.swift", files)
+        self.assertIn("Sources/CopyFrostApp/AppDelegate.swift", files)
         for path, data in files.items():
             if b"\0" in data[:8000] or path == "LICENSE":
                 continue
@@ -150,7 +150,7 @@ class CommitTests(unittest.TestCase):
         self.write("docs/engineering/agents-main.md", "# Release\n")
         self.write("AGENTS.md", "# Development\n")
         self.write(".env.example", "COPYFROST_LOGS=1\nCOPYFROST_FEEDBACK=debug\n")
-        self.write("Sources/CopyNestApp/Resources/Info.plist", "<plist><dict><key>CFBundleShortVersionString</key>"
+        self.write("Sources/CopyFrostApp/Resources/Info.plist", "<plist><dict><key>CFBundleShortVersionString</key>"
                    "<string>1.2</string><key>CFBundleVersion</key><string>7</string></dict></plist>\n")
         self.write("Sources/A.swift", "#if COPYFROST_LOGS\nlogs()\n#endif\n#if COPYFROST_FEEDBACK\nfeedback()\n#endif\n")
         self.save()
@@ -181,7 +181,7 @@ class CommitTests(unittest.TestCase):
         self.assertEqual(self.git("show", "main:AGENTS.md"), "# Release")
         self.assertEqual(self.git("show", "main:Sources/A.swift"), "logs()")
         self.assertEqual(self.git("ls-tree", "-r", "--name-only", "main").splitlines(),
-                         ["AGENTS.md", "Sources/A.swift", "Sources/CopyNestApp/Resources/Info.plist"])
+                         ["AGENTS.md", "Sources/A.swift", "Sources/CopyFrostApp/Resources/Info.plist"])
         self.assertIn("already", self.build())
         self.write("Sources/B.swift", "let b = 1\n")
         self.save()

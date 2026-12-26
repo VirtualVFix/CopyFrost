@@ -1,12 +1,12 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 
 #if DEBUG
 import AppKit
-import CopyNestCore
-import CopyNestUI
+import CopyFrostCore
+import CopyFrostUI
 import CoreText
 
 /// Only synthetic, bundled examples. No picker, system clipboard, document access or automatic playback.

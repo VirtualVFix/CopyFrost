@@ -9,15 +9,15 @@
     "scenes": ["history", "match-history", "cf-history", "match-list", "match-pinned", "feature-compare-live", "match-peek", "match-peek-click", "match-empty", "cf-history-empty", "match-no-match", "record-detail"],
     "related": ["ui.history.layouts", "ui.history.cards", "app.history.search"],
     "source": [
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func moveSelection(by"],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func select(_ id"],
-      ["Sources/CopyNestUI/Panel/HistoryPanelView.swift", "func focusList("]
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func moveSelection(by"],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func select(_ id"],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelView.swift", "func focusList("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testMoveSelectionUpRetreatsAndClampsAtFirst"],
-      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testSelectionRepointsToFirstAfterDelete"],
-      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testSelectionNilAfterDeletingLastRow"],
-      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testSelectDifferentRowClearsPeek"]
+      ["Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift", "testMoveSelectionUpRetreatsAndClampsAtFirst"],
+      ["Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift", "testSelectionRepointsToFirstAfterDelete"],
+      ["Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift", "testSelectionNilAfterDeletingLastRow"],
+      ["Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift", "testSelectDifferentRowClearsPeek"]
     ]
   },
   {
@@ -30,17 +30,17 @@
     "scenes": ["cf-history-search", "match-search", "match-no-match", "match-empty", "filter-wildcards", "match-proxy-filter", "match-mask-buttons", "match-masked", "match-mac-edit"],
     "related": ["ui.history.selection", "ui.history.filters", "app.history.availability"],
     "source": [
-      ["Sources/CopyNestCore/Models/HistoryTextMatch.swift", "func isPattern("],
-      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func panelPage("],
-      ["Sources/CopyNestCore/Storage/SearchIndex.swift", "func matchingIDs("],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func loadMore("]
+      ["Sources/CopyFrostCore/Models/HistoryTextMatch.swift", "func isPattern("],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func panelPage("],
+      ["Sources/CopyFrostCore/Storage/SearchIndex.swift", "func matchingIDs("],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func loadMore("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/HistoryWildcardSearchTests.swift", "testLiteralFindsInfixButStarStartsAtBeginningOfField"],
-      ["Tests/CopyNestCoreTests/HistoryWildcardSearchTests.swift", "testOneUnicodeCharacterAndEscapedSignsWithLiteralPunctuation"],
-      ["Tests/CopyNestUITests/HistoryPanelSearchTests.swift", "testStaleContentHitsCannotMatchProtectedRows"],
-      ["Tests/CopyNestUITests/HistoryPanelSearchTests.swift", "testLoadMoreCannotSupersedePendingReplacementSearch"],
-      ["Tests/CopyNestUITests/HistoryPanelSearchTests.swift", "testSearchReaches501stLiveRowWithPins"],
+      ["Tests/CopyFrostCoreTests/HistoryWildcardSearchTests.swift", "testLiteralFindsInfixButStarStartsAtBeginningOfField"],
+      ["Tests/CopyFrostCoreTests/HistoryWildcardSearchTests.swift", "testOneUnicodeCharacterAndEscapedSignsWithLiteralPunctuation"],
+      ["Tests/CopyFrostUITests/HistoryPanelSearchTests.swift", "testStaleContentHitsCannotMatchProtectedRows"],
+      ["Tests/CopyFrostUITests/HistoryPanelSearchTests.swift", "testLoadMoreCannotSupersedePendingReplacementSearch"],
+      ["Tests/CopyFrostUITests/HistoryPanelSearchTests.swift", "testSearchReaches501stLiveRowWithPins"],
       ["docs/ui/studio/examples-test.cjs", "type(get('[data-bind=search]'),'harbor')"]
     ]
   },
@@ -54,17 +54,17 @@
     "scenes": ["history-custom", "filters", "all-filters", "multi-match", "only-best", "list-wrap", "record-options", "view-layout", "match-proxy-filter", "match-mac-view", "filter-wildcards", "setup-1", "set-basic", "set-code", "set-ai", "set-docs", "set-writing", "set-data", "set-design", "set-video", "set-audio", "set-media"],
     "related": ["app.history.search", "ui.setup.custom", "ui.history.layouts"],
     "source": [
-      ["Sources/CopyNestCore/Models/ActivityFilterCatalog.swift", "enum ActivityFilterCatalog"],
-      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func panelPage("],
-      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func chooseFilterSet("],
-      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func chooseTransformSet("]
+      ["Sources/CopyFrostCore/Models/ActivityFilterCatalog.swift", "enum ActivityFilterCatalog"],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func panelPage("],
+      ["Sources/CopyFrostUI/Panel/HistoryFilterListPicker.swift", "func chooseFilterSet("],
+      ["Sources/CopyFrostUI/Panel/HistoryFilterListPicker.swift", "func chooseTransformSet("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testMediaOverlapsAudioAndVideoAfterSearchBeforePaging"],
-      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testSingleWinnerUsesActiveListThenCatalogAndNeverDuplicatesTemporarySelection"],
-      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testPrivateFieldsCannotParticipateInCustomRulesOrRecordingCounts"],
-      ["Tests/CopyNestUITests/CN81HistoryControlsTests.swift", "testWrappingPreservesOrderAndFitsExactBoundariesWithoutAnEmptyFirstLine"],
-      ["Tests/CopyNestUITests/HistoryControlsTests.swift", "testEarlierArrowTakesRoomOnlyOnceScrolledOrStillUnderThePointer"],
+      ["Tests/CopyFrostCoreTests/CN84ActivityFilterPageTests.swift", "testMediaOverlapsAudioAndVideoAfterSearchBeforePaging"],
+      ["Tests/CopyFrostCoreTests/CN84ActivityFilterPageTests.swift", "testSingleWinnerUsesActiveListThenCatalogAndNeverDuplicatesTemporarySelection"],
+      ["Tests/CopyFrostCoreTests/CN84ActivityFilterPageTests.swift", "testPrivateFieldsCannotParticipateInCustomRulesOrRecordingCounts"],
+      ["Tests/CopyFrostUITests/CN81HistoryControlsTests.swift", "testWrappingPreservesOrderAndFitsExactBoundariesWithoutAnEmptyFirstLine"],
+      ["Tests/CopyFrostUITests/HistoryControlsTests.swift", "testEarlierArrowTakesRoomOnlyOnceScrolledOrStillUnderThePointer"],
       ["docs/ui/studio/examples-test.cjs", "type(get('[data-bind=search]'),'harbor')"],
       ["docs/ui/studio/examples-test.cjs", "'No Audio filter'"]
     ]
@@ -79,18 +79,18 @@
     "scenes": ["match-history", "record-menu", "view-rows", "view-font", "view-content", "match-history-buttons", "match-menu-buttons", "feature-row-buttons", "match-mask-buttons", "match-thumb-compact", "match-thumb-comfortable", "match-thumb-rich", "match-thumb-off", "history-color-bar", "feature-font-large", "match-font-history", "match-actions", "record-more", "match-reveal-one", "match-secret-visible", "match-strip-text"],
     "related": ["ui.history.selection", "ui.history.menu", "app.history.order"],
     "source": [
-      ["Sources/CopyNestUI/Panel/HistoryRowView.swift", "func inlineActionOrder("],
-      ["Sources/CopyNestUI/Panel/RowAppearance.swift", "func forDensity("],
-      ["Sources/CopyNestCore/Models/RowButtonPreferences.swift", "struct RowButtonPreferences"],
-      ["Sources/CopyNestUI/Settings/ViewRowButtonControls.swift", "struct ViewRowButtonControls"],
-      ["Sources/CopyNestUI/Settings/ContentFontControls.swift", "struct ContentTypography"],
-      ["Sources/CopyNestUI/Panel/RowMenuModel.swift", "func sections("]
+      ["Sources/CopyFrostUI/Panel/HistoryRowView.swift", "func inlineActionOrder("],
+      ["Sources/CopyFrostUI/Panel/RowAppearance.swift", "func forDensity("],
+      ["Sources/CopyFrostCore/Models/RowButtonPreferences.swift", "struct RowButtonPreferences"],
+      ["Sources/CopyFrostUI/Settings/ViewRowButtonControls.swift", "struct ViewRowButtonControls"],
+      ["Sources/CopyFrostUI/Settings/ContentFontControls.swift", "struct ContentTypography"],
+      ["Sources/CopyFrostUI/Panel/RowMenuModel.swift", "func sections("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/HistoryRowViewTests.swift", "testProtectedAndRecordingMaskedRowsOmitSizeAndNamesAcrossSurfaces"],
-      ["Tests/CopyNestUITests/RowAppearanceTests.swift", "testOnlyCompactIsSingleLine"],
-      ["Tests/CopyNestUITests/LayoutHistoryTests.swift", "testMaskedActionSlotsDoNotMoveWhenPasteAndMoreAppearOnHover"],
-      ["Tests/CopyNestUITests/LayoutHistoryTests.swift", "testHiddenButtonsLeaveMenuShortcutsAndAuthorizedTransformsAvailable"],
+      ["Tests/CopyFrostUITests/HistoryRowViewTests.swift", "testProtectedAndRecordingMaskedRowsOmitSizeAndNamesAcrossSurfaces"],
+      ["Tests/CopyFrostUITests/RowAppearanceTests.swift", "testOnlyCompactIsSingleLine"],
+      ["Tests/CopyFrostUITests/LayoutHistoryTests.swift", "testMaskedActionSlotsDoNotMoveWhenPasteAndMoreAppearOnHover"],
+      ["Tests/CopyFrostUITests/LayoutHistoryTests.swift", "testHiddenButtonsLeaveMenuShortcutsAndAuthorizedTransformsAvailable"],
       ["docs/ui/studio/examples-test.cjs", "assert.ok(get('.preview .paste').disabled)"]
     ]
   },
@@ -104,16 +104,16 @@
     "scenes": ["match-pinned", "match-menu-pinned", "match-history", "match-list", "match-actions", "match-strip", "record-more", "feature-at-limit", "match-pasted", "match-paste-refresh", "history-limit-review", "cleanup-all"],
     "related": ["app.history.capacity", "app.history.expiry", "ui.history.cards", "ui.history.keyboard"],
     "source": [
-      ["Sources/CopyNestCore/Storage/HistoryOrder.swift", "func move("],
-      ["Sources/CopyNestCore/Storage/HistoryOrder.swift", "func planUnpin("],
-      ["Sources/CopyNestUI/Panel/ClipReorder.swift", "func reorderItem<ID"],
-      ["Sources/CopyNestApp/AppDelegate+History.swift", "func moveItem("]
+      ["Sources/CopyFrostCore/Storage/HistoryOrder.swift", "func move("],
+      ["Sources/CopyFrostCore/Storage/HistoryOrder.swift", "func planUnpin("],
+      ["Sources/CopyFrostUI/Panel/ClipReorder.swift", "func reorderItem<ID"],
+      ["Sources/CopyFrostApp/AppDelegate+History.swift", "func moveItem("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/PolishHistoryTests.swift", "testFilteredAndLimitedCrossGroupDropsLeaveEverySlotAndRevisionAlone"],
-      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testFilteredMovePersistsAndRejectsAnObsoleteProjection"],
-      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testUnpinAtCapacityRequiresTheSameVictimAndRevision"],
-      ["Tests/CopyNestUITests/CN81HistoryControlsTests.swift", "testPinKeepsOneTrailingSlotAndItsOriginalDigitAcrossListLayouts"]
+      ["Tests/CopyFrostCoreTests/PolishHistoryTests.swift", "testFilteredAndLimitedCrossGroupDropsLeaveEverySlotAndRevisionAlone"],
+      ["Tests/CopyFrostCoreTests/ClipStoreHistoryTests.swift", "testFilteredMovePersistsAndRejectsAnObsoleteProjection"],
+      ["Tests/CopyFrostCoreTests/ClipStoreHistoryTests.swift", "testUnpinAtCapacityRequiresTheSameVictimAndRevision"],
+      ["Tests/CopyFrostUITests/CN81HistoryControlsTests.swift", "testPinKeepsOneTrailingSlotAndItsOriginalDigitAcrossListLayouts"]
     ]
   },
   {
@@ -126,17 +126,17 @@
     "scenes": ["match-ttl", "record-ttl", "match-custom-time", "feature-countdown", "feature-expiration", "feature-secret-custom", "preferences-security-expiration", "match-secret-info", "match-paste-refresh", "match-pasted", "preferences-settings-delivery"],
     "related": ["app.history.order", "app.history.capacity", "app.history.expiry", "app.history.retention", "app.delivery.paste"],
     "source": [
-      ["Sources/CopyNestCore/Storage/HistoryExpiryMaintenance.swift", "func run("],
-      ["Sources/CopyNestCore/Storage/HistoryOrder.swift", "func recordSuccessfulPaste("],
-      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func nextExpiry("],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func setTTL("]
+      ["Sources/CopyFrostCore/Storage/HistoryExpiryMaintenance.swift", "func run("],
+      ["Sources/CopyFrostCore/Storage/HistoryOrder.swift", "func recordSuccessfulPaste("],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func nextExpiry("],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func setTTL("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/HistoryExpiryMaintenanceTests.swift", "testFailedLookupAndPurgeBothRetryWithoutNewInput"],
-      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testCalendarMonthRenewalUsesTheSavedRuleAndPinnedRowsDoNotRenew"],
-      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testEditedLifetimeReplacesOriginalRenewalAndNeverExpiresWhenCleared"],
-      ["Tests/CopyNestUITests/NativeClipPresentationTests.swift", "testEachUrgencyHasTheStudiosInkAndWeight"],
-      ["Tests/CopyNestUITests/NativeClipPresentationTests.swift", "testARunningDeadlineCarriesTheTimerBesideItsText"]
+      ["Tests/CopyFrostCoreTests/HistoryExpiryMaintenanceTests.swift", "testFailedLookupAndPurgeBothRetryWithoutNewInput"],
+      ["Tests/CopyFrostCoreTests/ClipStoreHistoryTests.swift", "testCalendarMonthRenewalUsesTheSavedRuleAndPinnedRowsDoNotRenew"],
+      ["Tests/CopyFrostCoreTests/ClipStoreHistoryTests.swift", "testEditedLifetimeReplacesOriginalRenewalAndNeverExpiresWhenCleared"],
+      ["Tests/CopyFrostUITests/NativeClipPresentationTests.swift", "testEachUrgencyHasTheStudiosInkAndWeight"],
+      ["Tests/CopyFrostUITests/NativeClipPresentationTests.swift", "testARunningDeadlineCarriesTheTimerBesideItsText"]
     ]
   },
   {
@@ -149,17 +149,17 @@
     "scenes": ["view-layout", "view-strip", "view-font", "feature-settings-view", "record-options", "feature-options", "match-resize", "match-list", "match-peek", "match-peek-click", "list-peek", "peek-click-copy", "match-strip", "match-strip-text", "match-strip-scroll", "match-strip-multi", "match-strip-three", "match-strip-four", "match-strip-sparse", "strip-peek", "strip-two", "strip-options", "strip-narrow", "setup-strip", "review-strip", "updates-strip", "layout-side", "layout-peek", "layout-list", "layout-strip", "setup-3", "guide-3", "slide-4", "match-mac-view", "feature-mac-window", "match-record-strip"],
     "related": ["ui.history.strip", "ui.history.peek-edit", "ui.history.selection"],
     "source": [
-      ["Sources/CopyNestUI/Panel/HistoryDivider.swift", "func mouseDragged("],
-      ["Sources/CopyNestUI/Panel/PanelShowPolicy.swift", "enum PanelShowPolicy"],
-      ["Sources/CopyNestUI/Panel/QuickStripView.swift", "struct StripLayout"],
-      ["Sources/CopyNestUI/Settings/ViewSettingsControls.swift", "struct HistoryLayoutChoices"],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func togglePeek("]
+      ["Sources/CopyFrostUI/Panel/HistoryDivider.swift", "func mouseDragged("],
+      ["Sources/CopyFrostUI/Panel/PanelShowPolicy.swift", "enum PanelShowPolicy"],
+      ["Sources/CopyFrostUI/Panel/QuickStripView.swift", "struct StripLayout"],
+      ["Sources/CopyFrostUI/Settings/ViewSettingsControls.swift", "struct HistoryLayoutChoices"],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func togglePeek("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/HistoryDividerTests.swift", "testDragUsesWindowDisplacementAndPersistsOnlyOnRelease"],
-      ["Tests/CopyNestUITests/CN81HistoryControlsTests.swift", "testWrappedStripUsesColumnsForVerticalArrowsAndNeighborsForHorizontalArrows"],
-      ["Tests/CopyNestUITests/StripRowLimitTests.swift", "testFourRowLimitUsesOccupiedRowsAndReservesPeekOnlyForOverflow"],
-      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testMoveSelectionTransfersPeekOnlyWithAutoExpansionAndNoSidePreview"]
+      ["Tests/CopyFrostUITests/HistoryDividerTests.swift", "testDragUsesWindowDisplacementAndPersistsOnlyOnRelease"],
+      ["Tests/CopyFrostUITests/CN81HistoryControlsTests.swift", "testWrappedStripUsesColumnsForVerticalArrowsAndNeighborsForHorizontalArrows"],
+      ["Tests/CopyFrostUITests/StripRowLimitTests.swift", "testFourRowLimitUsesOccupiedRowsAndReservesPeekOnlyForOverflow"],
+      ["Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift", "testMoveSelectionTransfersPeekOnlyWithAutoExpansionAndNoSidePreview"]
     ]
   },
   {
@@ -172,16 +172,16 @@
     "scenes": ["match-link", "match-markdown", "match-markdown-source", "match-swift", "match-python", "match-html", "match-code", "match-yaml", "match-xml", "match-code-samples", "match-data-samples", "match-color", "match-color-format", "record-color", "match-pretty", "match-quotes", "match-terminal", "record-terminal", "feature-markdown-file", "match-document", "view-content"],
     "related": ["ui.preview.details", "ui.preview.edit", "app.delivery.paste"],
     "source": [
-      ["Sources/CopyNestUI/Preview/PreviewText.swift", "func markdown("],
-      ["Sources/CopyNestUI/Preview/PreviewText.swift", "func embeddedLinkRanges("],
-      ["Sources/CopyNestUI/Panel/DetailPaneView.swift", "func colorPreview("],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func openEmbeddedLink("]
+      ["Sources/CopyFrostUI/Preview/PreviewText.swift", "func markdown("],
+      ["Sources/CopyFrostUI/Preview/PreviewText.swift", "func embeddedLinkRanges("],
+      ["Sources/CopyFrostUI/Panel/DetailPaneView.swift", "func colorPreview("],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func openEmbeddedLink("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/PreviewTextTests.swift", "testSixLanguagesPreserveOriginalUTF8AndHaveNoActiveLinks"],
-      ["Tests/CopyNestUITests/PreviewTextTests.swift", "testMarkdownFormatsHeadingsTasksQuotesAndCodeWithoutLoadingMarkup"],
-      ["Tests/CopyNestUITests/PreviewEmbeddedLinkTests.swift", "testMembershipRequiresAWholeCurrentByteExactMatch"],
-      ["Tests/CopyNestUITests/PreviewEmbeddedLinkTests.swift", "testMarkupUnsupportedSchemesAndUnboundedInputStayInert"]
+      ["Tests/CopyFrostUITests/PreviewTextTests.swift", "testSixLanguagesPreserveOriginalUTF8AndHaveNoActiveLinks"],
+      ["Tests/CopyFrostUITests/PreviewTextTests.swift", "testMarkdownFormatsHeadingsTasksQuotesAndCodeWithoutLoadingMarkup"],
+      ["Tests/CopyFrostUITests/PreviewEmbeddedLinkTests.swift", "testMembershipRequiresAWholeCurrentByteExactMatch"],
+      ["Tests/CopyFrostUITests/PreviewEmbeddedLinkTests.swift", "testMarkupUnsupportedSchemesAndUnboundedInputStayInert"]
     ]
   },
   {
@@ -194,16 +194,16 @@
     "scenes": ["match-details", "record-detail", "match-actions", "record-more", "match-pdf-detail", "match-image-detail", "match-video-detail", "match-music-detail", "match-proxy-details", "match-secret-info", "match-secret", "match-personal", "match-secret-visible", "feature-marked-secret", "feature-move-secret", "feature-detected-move", "feature-old-secret", "feature-reveal", "match-reveal-one", "match-mask-buttons"],
     "related": ["ui.preview.text", "ui.preview.media", "ui.export.options", "ui.history.menu"],
     "source": [
-      ["Sources/CopyNestUI/Panel/DetailPaneView.swift", "func requestSave("],
-      ["Sources/CopyNestUI/Panel/DetailPaneView.swift", "func requestCorrection("],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func moveOutOfSecrets("],
-      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func correctSecret("]
+      ["Sources/CopyFrostUI/Panel/DetailPaneView.swift", "func requestSave("],
+      ["Sources/CopyFrostUI/Panel/DetailPaneView.swift", "func requestCorrection("],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func moveOutOfSecrets("],
+      ["Sources/CopyFrostApp/AppDelegate+Editing.swift", "func correctSecret("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/LayoutPreviewTests.swift", "testProtectedDetailStaysPrivateEvenAfterReveal"],
-      ["Tests/CopyNestUITests/LayoutPreviewTests.swift", "testMoreKeepsEligibleEditAndInfoWithoutExpandingCoveredActions"],
-      ["Tests/CopyNestUITests/LayoutHistoryTests.swift", "testRetainedPopoverCommandsRejectReplacementConcealAndMaskTransitions"],
-      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testExplicitCorrectionRejectsExpiryOrMutationDuringAuthentication"],
+      ["Tests/CopyFrostUITests/LayoutPreviewTests.swift", "testProtectedDetailStaysPrivateEvenAfterReveal"],
+      ["Tests/CopyFrostUITests/LayoutPreviewTests.swift", "testMoreKeepsEligibleEditAndInfoWithoutExpandingCoveredActions"],
+      ["Tests/CopyFrostUITests/LayoutHistoryTests.swift", "testRetainedPopoverCommandsRejectReplacementConcealAndMaskTransitions"],
+      ["Tests/CopyFrostCoreTests/ClipStoreHistoryTests.swift", "testExplicitCorrectionRejectsExpiryOrMutationDuringAuthentication"],
       ["docs/ui/studio/examples-test.cjs", "/^Detected automatically"],
       ["docs/ui/studio/panel-test.cjs", "show('match-proxy-tracking')"],
       ["docs/ui/studio/panel-test.cjs", "show('match-secret')"],
@@ -221,18 +221,18 @@
     "scenes": ["match-photo", "match-image-detail", "match-mixed", "match-pdf", "record-pdf", "match-pdf-detail", "match-video", "record-movie", "match-video-detail", "match-music", "record-sound", "match-music-detail", "match-proxy-history", "match-proxy-strip", "strip-peek", "match-record-strip", "save-mixed"],
     "related": ["app.files.reference", "app.export.commit", "ui.preview.details"],
     "source": [
-      ["Sources/CopyNestUI/Media/MediaPreview.swift", "func showPage("],
-      ["Sources/CopyNestUI/Media/MediaPreview.swift", "func togglePlayback("],
-      ["Sources/CopyNestUI/Media/MediaSource.swift", "func verify("],
-      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func imagePayload("],
-      ["Sources/CopyNestApp/AppDelegate+Files.swift", "func selectedMedia("]
+      ["Sources/CopyFrostUI/Media/MediaPreview.swift", "func showPage("],
+      ["Sources/CopyFrostUI/Media/MediaPreview.swift", "func togglePlayback("],
+      ["Sources/CopyFrostUI/Media/MediaSource.swift", "func verify("],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func imagePayload("],
+      ["Sources/CopyFrostApp/AppDelegate+Files.swift", "func selectedMedia("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/MediaPreviewTests.swift", "testPDFRendersOneBoundedPageAndRejectsOutOfRangePages"],
-      ["Tests/CopyNestUITests/MediaPreviewTests.swift", "testClosedOrReplacedSourceCannotContinueReading"],
-      ["Tests/CopyNestUITests/MediaPreviewTests.swift", "testInlineLocatorsCannotBecomeMediaSources"],
-      ["Tests/CopyNestUITests/CN83MediaReviewTests.swift", "testSelectionRequiresLiveVisibleUnmaskedPreview"],
-      ["Tests/CopyNestCoreTests/HistoryQueryImagePreviewTests.swift", "testCredentialImageMasksAndYieldsNoBytes"],
+      ["Tests/CopyFrostUITests/MediaPreviewTests.swift", "testPDFRendersOneBoundedPageAndRejectsOutOfRangePages"],
+      ["Tests/CopyFrostUITests/MediaPreviewTests.swift", "testClosedOrReplacedSourceCannotContinueReading"],
+      ["Tests/CopyFrostUITests/MediaPreviewTests.swift", "testInlineLocatorsCannotBecomeMediaSources"],
+      ["Tests/CopyFrostUITests/CN83MediaReviewTests.swift", "testSelectionRequiresLiveVisibleUnmaskedPreview"],
+      ["Tests/CopyFrostCoreTests/HistoryQueryImagePreviewTests.swift", "testCredentialImageMasksAndYieldsNoBytes"],
       ["docs/ui/studio/examples-test.cjs", "textAlign==='center'"]
     ]
   },
@@ -246,18 +246,18 @@
     "scenes": ["preferences-capture-proxies", "feature-proxy-settings", "feature-proxy-cleanup", "match-proxy-history", "match-proxy-filter", "match-proxy-details", "match-proxy-menu", "match-proxy-strip", "feature-proxy-folder", "match-proxy-missing", "match-proxy-deleted", "match-proxy-tracking", "match-proxy-state-menu", "match-proxy-state-strip", "match-file", "match-document", "proxy-missing", "save-verify", "save-proxy"],
     "related": ["ui.preview.media", "ui.preview.edit", "app.export.commit", "app.history.cleanup"],
     "source": [
-      ["Sources/CopyNestCore/Files/FileReference.swift", "func shouldRemoveReference("],
-      ["Sources/CopyNestCore/Files/FileResolver.swift", "func availability("],
-      ["Sources/CopyNestCore/Files/FileResolver.swift", "func openPreview("],
-      ["Sources/CopyNestCore/Storage/HistoryMedia.swift", "func relinkProxy("],
-      ["Sources/CopyNestApp/ProxyMonitor.swift", "func reconcile("],
-      ["Sources/CopyNestApp/AppDelegate+Files.swift", "func relinkOriginal("]
+      ["Sources/CopyFrostCore/Files/FileReference.swift", "func shouldRemoveReference("],
+      ["Sources/CopyFrostCore/Files/FileResolver.swift", "func availability("],
+      ["Sources/CopyFrostCore/Files/FileResolver.swift", "func openPreview("],
+      ["Sources/CopyFrostCore/Storage/HistoryMedia.swift", "func relinkProxy("],
+      ["Sources/CopyFrostApp/ProxyMonitor.swift", "func reconcile("],
+      ["Sources/CopyFrostApp/AppDelegate+Files.swift", "func relinkOriginal("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/ProxyFileResolverTests.swift", "testReplacementAndEditedOriginalCannotReuseAccess"],
-      ["Tests/CopyNestCoreTests/ProxyFileResolverTests.swift", "testCleanupOnlyAppliesToNewConfirmedEventsAndNeverToPins"],
-      ["Tests/CopyNestCoreTests/HistoryQueryProxyTests.swift", "testNewBinEventOnlyRemovesUnpinnedReferenceAndNeverTouchesOriginal"],
-      ["Tests/CopyNestUITests/LayoutHistoryTests.swift", "testLocationAndPasteAreIndependentForMissingOriginals"]
+      ["Tests/CopyFrostCoreTests/ProxyFileResolverTests.swift", "testReplacementAndEditedOriginalCannotReuseAccess"],
+      ["Tests/CopyFrostCoreTests/ProxyFileResolverTests.swift", "testCleanupOnlyAppliesToNewConfirmedEventsAndNeverToPins"],
+      ["Tests/CopyFrostCoreTests/HistoryQueryProxyTests.swift", "testNewBinEventOnlyRemovesUnpinnedReferenceAndNeverTouchesOriginal"],
+      ["Tests/CopyFrostUITests/LayoutHistoryTests.swift", "testLocationAndPasteAreIndependentForMissingOriginals"]
     ]
   },
   {
@@ -270,17 +270,17 @@
     "scenes": ["record-editor", "match-edit-item", "match-edit-code", "edit-from-peek", "strip-edit-peek", "feature-edit-file", "feature-markdown-file", "feature-save-file", "match-document", "match-replace-item", "match-terminal-replace", "match-mac-edit", "match-mac-file"],
     "related": ["ui.history.peek-edit", "app.files.reference", "ui.export.options"],
     "source": [
-      ["Sources/CopyNestUI/Preview/PreviewController.swift", "func startEdit("],
-      ["Sources/CopyNestCore/Storage/HistoryEditing.swift", "func replaceText("],
-      ["Sources/CopyNestUI/Media/MediaTextDocument.swift", "func saveCoordinated("],
-      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func saveText("],
-      ["Sources/CopyNestApp/AppDelegate+Files.swift", "func saveFile("]
+      ["Sources/CopyFrostUI/Preview/PreviewController.swift", "func startEdit("],
+      ["Sources/CopyFrostCore/Storage/HistoryEditing.swift", "func replaceText("],
+      ["Sources/CopyFrostUI/Media/MediaTextDocument.swift", "func saveCoordinated("],
+      ["Sources/CopyFrostApp/AppDelegate+Editing.swift", "func saveText("],
+      ["Sources/CopyFrostApp/AppDelegate+Files.swift", "func saveFile("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/PreviewControllerTests.swift", "testFailedSaveKeepsDraftAndRetryClearsUndoWithoutPasting"],
-      ["Tests/CopyNestUITests/PreviewControllerTests.swift", "testWrongRevisionLockedAndCoveredRowsRejectEditing"],
-      ["Tests/CopyNestUITests/MediaTextDocumentTests.swift", "testSupportedEncodingsPreserveBOMAndLineEndings"],
-      ["Tests/CopyNestUITests/MediaTextDocumentTests.swift", "testDifferentFileSameNameAndCancelledSessionDoNotWrite"]
+      ["Tests/CopyFrostUITests/PreviewControllerTests.swift", "testFailedSaveKeepsDraftAndRetryClearsUndoWithoutPasting"],
+      ["Tests/CopyFrostUITests/PreviewControllerTests.swift", "testWrongRevisionLockedAndCoveredRowsRejectEditing"],
+      ["Tests/CopyFrostUITests/MediaTextDocumentTests.swift", "testSupportedEncodingsPreserveBOMAndLineEndings"],
+      ["Tests/CopyFrostUITests/MediaTextDocumentTests.swift", "testDifferentFileSameNameAndCancelledSessionDoNotWrite"]
     ]
   },
   {
@@ -293,22 +293,22 @@
     "scenes": ["save", "save-menu", "save-mixed", "save-secret", "save-confirm", "save-proxy", "save-verify", "save-success", "save-collision", "folder-default", "folder-unavailable", "proxy-missing", "settings", "record-more", "match-details", "match-mac-file", "preferences-keyboard-keys", "slide-3"],
     "related": ["app.export.commit", "ui.preview.details", "ui.preview.edit"],
     "source": [
-      ["Sources/CopyNestUI/Panel/HistoryExportPanel.swift", "func present("],
-      ["Sources/CopyNestUI/Panel/HistoryExportOptions.swift", "func settingsLink("],
-      ["Sources/CopyNestCore/Files/HistoryExportFormat.swift", "func choices("],
-      ["Sources/CopyNestCore/Files/HistoryExportSource.swift", "func preferredFormat("],
-      ["Sources/CopyNestApp/AppDelegate+Export.swift", "func chooseHistoryExportDestination("]
+      ["Sources/CopyFrostUI/Panel/HistoryExportPanel.swift", "func present("],
+      ["Sources/CopyFrostUI/Panel/HistoryExportOptions.swift", "func settingsLink("],
+      ["Sources/CopyFrostCore/Files/HistoryExportFormat.swift", "func choices("],
+      ["Sources/CopyFrostCore/Files/HistoryExportSource.swift", "func preferredFormat("],
+      ["Sources/CopyFrostApp/AppDelegate+Export.swift", "func chooseHistoryExportDestination("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/HistoryExportPanelTests.swift", "testNativeSavePanelOffersAFormatAccessoryForTheChosenDestination"],
-      ["Tests/CopyNestUITests/HistoryExportPanelTests.swift", "testSaveOptionsClosesThePanelAndOpensSettingsOnlyWhileAccessHolds"],
+      ["Tests/CopyFrostUITests/HistoryExportPanelTests.swift", "testNativeSavePanelOffersAFormatAccessoryForTheChosenDestination"],
+      ["Tests/CopyFrostUITests/HistoryExportPanelTests.swift", "testSaveOptionsClosesThePanelAndOpensSettingsOnlyWhileAccessHolds"],
       ["UITests/PaperNestExportTests.swift", "testSaveOptionsClosesThePanelAndAsksForSettings"],
       ["docs/ui/studio/surfaces-test.cjs", "[data-do=save-options]"],
-      ["Tests/CopyNestUITests/HistoryExportPresentationTests.swift", "testKeepBothNumbersOnlyTheBaseAndFormatChangesPreserveDotsInTheName"],
-      ["Tests/CopyNestUITests/HistoryExportPresentationTests.swift", "testTheNoteUnderTheFormatMatchesTheStudiosBoxForEachKind"],
-      ["Tests/CopyNestUITests/FileSavedPanelTests.swift", "testThePanelHasTheStudiosSize"],
-      ["Tests/CopyNestCoreTests/HistoryExportSourceTests.swift", "testMixedRecordHasSeparateImageAndCaptionUntilExpiry"],
-      ["Tests/CopyNestCoreTests/HistoryExportFormatTests.swift", "testInternalPayloadsAndExclusionMarkersNeverBecomeFileFormats"],
+      ["Tests/CopyFrostUITests/HistoryExportPresentationTests.swift", "testKeepBothNumbersOnlyTheBaseAndFormatChangesPreserveDotsInTheName"],
+      ["Tests/CopyFrostUITests/HistoryExportPresentationTests.swift", "testTheNoteUnderTheFormatMatchesTheStudiosBoxForEachKind"],
+      ["Tests/CopyFrostUITests/FileSavedPanelTests.swift", "testThePanelHasTheStudiosSize"],
+      ["Tests/CopyFrostCoreTests/HistoryExportSourceTests.swift", "testMixedRecordHasSeparateImageAndCaptionUntilExpiry"],
+      ["Tests/CopyFrostCoreTests/HistoryExportFormatTests.swift", "testInternalPayloadsAndExclusionMarkersNeverBecomeFileFormats"],
       ["docs/ui/studio/examples-test.cjs", "assert.equal(text('.folder-name'),'Downloads')"]
     ]
   },
@@ -322,17 +322,17 @@
     "scenes": ["save", "save-secret", "save-confirm", "save-success", "save-proxy", "save-verify", "save-mixed", "save-collision", "proxy-missing", "folder-unavailable", "match-proxy-details", "match-video-detail", "record-movie"],
     "related": ["ui.export.options", "app.files.reference", "ui.preview.media"],
     "source": [
-      ["Sources/CopyNestApp/AppDelegate+Export.swift", "func exportSelectionIsCurrent("],
-      ["Sources/CopyNestCore/Files/HistoryExportPolicy.swift", "func requiringAuthentication("],
-      ["Sources/CopyNestCore/Files/HistoryExportPolicy.swift", "func check("],
-      ["Sources/CopyNestCore/Files/HistoryExportWriter.swift", "func commit("],
-      ["Sources/CopyNestCore/Files/MenuExportAuthorization.swift", "func dismiss("]
+      ["Sources/CopyFrostApp/AppDelegate+Export.swift", "func exportSelectionIsCurrent("],
+      ["Sources/CopyFrostCore/Files/HistoryExportPolicy.swift", "func requiringAuthentication("],
+      ["Sources/CopyFrostCore/Files/HistoryExportPolicy.swift", "func check("],
+      ["Sources/CopyFrostCore/Files/HistoryExportWriter.swift", "func commit("],
+      ["Sources/CopyFrostCore/Files/MenuExportAuthorization.swift", "func dismiss("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/HistoryExportPolicyTests.swift", "testInactiveWatcherDoesNotResolveFolderGrantsAndUnverifiedActiveGrantFailsClosed"],
-      ["Tests/CopyNestCoreTests/HistoryExportWriterTests.swift", "testChangedOriginalAndRevokedTicketDuringCopyPreserveTheDestination"],
-      ["Tests/CopyNestCoreTests/HistoryExportWriterTests.swift", "testProtectedExportRequiresLiveRevealAndNewConfirmationEveryTime"],
-      ["Tests/CopyNestUITests/CN91MenuExportAuthorizationTests.swift", "testOnlyNormalDismissalTransfersTheOriginalTicketUntilReopen"]
+      ["Tests/CopyFrostCoreTests/HistoryExportPolicyTests.swift", "testInactiveWatcherDoesNotResolveFolderGrantsAndUnverifiedActiveGrantFailsClosed"],
+      ["Tests/CopyFrostCoreTests/HistoryExportWriterTests.swift", "testChangedOriginalAndRevokedTicketDuringCopyPreserveTheDestination"],
+      ["Tests/CopyFrostCoreTests/HistoryExportWriterTests.swift", "testProtectedExportRequiresLiveRevealAndNewConfirmationEveryTime"],
+      ["Tests/CopyFrostUITests/CN91MenuExportAuthorizationTests.swift", "testOnlyNormalDismissalTransfersTheOriginalTicketUntilReopen"]
     ]
   },
   {
@@ -345,19 +345,19 @@
     "scenes": ["keyboard", "preferences-keyboard-keys", "preferences-keyboard-panel", "feature-settings-keyboard", "feature-bind-key", "match-mac-edit", "match-mac-file", "match-actions", "match-pinned", "match-strip", "match-menu-pinned", "match-peek", "list-peek", "match-manual-copy"],
     "related": ["app.delivery.paste", "app.history.order", "ui.history.layouts"],
     "source": [
-      ["Sources/CopyNestCore/Models/ShortcutPreferences.swift", "enum LocalCommand"],
-      ["Sources/CopyNestCore/Models/ShortcutPreferences.swift", "func issue("],
-      ["Sources/CopyNestUI/Settings/LocalShortcutSettings.swift", "struct ShortcutEditor"],
-      ["Sources/CopyNestUI/Settings/LocalShortcutSettings.swift", "struct GlobalShortcutControl"],
-      ["Sources/CopyNestUI/Panel/HistoryPanelView.swift", "func installKeyMonitor("],
-      ["Sources/CopyNestApp/CopyNestMenus.swift", "func updateBindings("]
+      ["Sources/CopyFrostCore/Models/ShortcutPreferences.swift", "enum LocalCommand"],
+      ["Sources/CopyFrostCore/Models/ShortcutPreferences.swift", "func issue("],
+      ["Sources/CopyFrostUI/Settings/LocalShortcutSettings.swift", "struct ShortcutEditor"],
+      ["Sources/CopyFrostUI/Settings/LocalShortcutSettings.swift", "struct GlobalShortcutControl"],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelView.swift", "func installKeyMonitor("],
+      ["Sources/CopyFrostApp/CopyFrostMenus.swift", "func updateBindings("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/NativeClipPresentationTests.swift", "testCustomBindingsReplaceDefaultsAndKeepNavigationAndSearchEditing"],
+      ["Tests/CopyFrostUITests/NativeClipPresentationTests.swift", "testCustomBindingsReplaceDefaultsAndKeepNavigationAndSearchEditing"],
       ["UITests/CopyFrostSettingsTests.swift", "testGlobalShortcutKeyCapRecordsClearsAndRestores"],
-      ["Tests/CopyNestUITests/SettingsControlTests.swift", "testNumberedPasteRejectsConflictsAndRecoversAllNineSlots"],
-      ["Tests/CopyNestUITests/PreviewControllerTests.swift", "testEditorShortcutsKeepReturnAndSpaceForTyping"],
-      ["Tests/CopyNestUITests/HistoryPanelSearchTests.swift", "testNumberedPasteKeepsSlotsAcrossCategoryFiltering"],
+      ["Tests/CopyFrostUITests/SettingsControlTests.swift", "testNumberedPasteRejectsConflictsAndRecoversAllNineSlots"],
+      ["Tests/CopyFrostUITests/PreviewControllerTests.swift", "testEditorShortcutsKeepReturnAndSpaceForTyping"],
+      ["Tests/CopyFrostUITests/HistoryPanelSearchTests.swift", "testNumberedPasteKeepsSlotsAcrossCategoryFiltering"],
       ["docs/ui/studio/examples-test.cjs", "show('match-photo')"]
     ]
   },
@@ -371,20 +371,20 @@
     "scenes": ["match-click-history", "match-click-menu", "match-manual-copy", "match-paste-refresh", "match-pasted", "match-mixed", "match-menu", "match-strip", "match-mask-buttons", "match-proxy-menu", "match-mac-edit", "setup-4", "setup-delivery", "preferences-settings-delivery", "preferences-permissions-macos", "view-rows"],
     "related": ["ui.history.keyboard", "app.history.reuse", "app.files.reference", "ui.history.menu"],
     "source": [
-      ["Sources/CopyNestCore/Security/PasteCoordinator.swift", "func rememberActiveApp("],
-      ["Sources/CopyNestCore/Security/PasteCoordinator.swift", "func writeToPasteboard("],
-      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func pasteRequest("],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func deliverGated("],
-      ["Sources/CopyNestCore/Security/DeliveryCheck.swift", "public func allows("],
+      ["Sources/CopyFrostCore/Security/PasteCoordinator.swift", "func rememberActiveApp("],
+      ["Sources/CopyFrostCore/Security/PasteCoordinator.swift", "func writeToPasteboard("],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func pasteRequest("],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func deliverGated("],
+      ["Sources/CopyFrostCore/Security/DeliveryCheck.swift", "public func allows("],
       ["docs/ui/studio/paste.py", "delivery:'copy',access:false"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/DeliveryCheckTests.swift", "testEveryBlockRefusesByItself"],
-      ["Tests/CopyNestCoreTests/PasteCoordinatorTests.swift", "testPlainTextOnlyWritesStringAndDropsRichFormats"],
-      ["Tests/CopyNestCoreTests/PasteCoordinatorTests.swift", "testConcealedRequestStampsConcealedMarker"],
-      ["Tests/CopyNestCoreTests/PasteCoordinatorTests.swift", "testActivationFailureAndFocusLossPreventDispatch"],
-      ["Tests/CopyNestCoreTests/DeliveryIntentTests.swift", "testSelectionCannotInheritANewApplicationTarget"],
-      ["Tests/CopyNestCoreTests/HistoryQueryPasteRequestTests.swift", "testPasteRequestExcludesOCRPayload"],
+      ["Tests/CopyFrostCoreTests/DeliveryCheckTests.swift", "testEveryBlockRefusesByItself"],
+      ["Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift", "testPlainTextOnlyWritesStringAndDropsRichFormats"],
+      ["Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift", "testConcealedRequestStampsConcealedMarker"],
+      ["Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift", "testActivationFailureAndFocusLossPreventDispatch"],
+      ["Tests/CopyFrostCoreTests/DeliveryIntentTests.swift", "testSelectionCannotInheritANewApplicationTarget"],
+      ["Tests/CopyFrostCoreTests/HistoryQueryPasteRequestTests.swift", "testPasteRequestExcludesOCRPayload"],
       ["docs/ui/studio/paste-test.cjs", "A new install copies"],
       ["docs/ui/studio/paste-test.cjs", "macOS asks after Finish, once"]
     ],
@@ -400,18 +400,18 @@
     "scenes": ["match-menu", "record-menu", "match-menu-pinned", "match-click-menu", "match-menu-buttons", "match-proxy-menu", "match-proxy-state-menu", "match-paused", "match-locked-menu", "match-mask-menu", "match-exclude-menu", "match-record-menu", "cf-menu-auth", "feature-classic", "feature-closed", "feature-first", "feature-gate", "feature-alerts-menu", "feature-status-about", "feature-mac-menu", "match-mac-file", "match-mac-edit", "match-mac-view", "feature-mac-window", "match-mac-help", "menu-full", "reminder-menu", "preferences-settings-delivery", "pending-menu"],
     "related": ["ui.history.cards", "app.delivery.paste", "ui.history.keyboard", "app.history.storage"],
     "source": [
-      ["Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift", "func recentBlockState("],
-      ["Sources/CopyNestUI/MenuBar/MenuBarController.swift", "func handleKey("],
-      ["Sources/CopyNestApp/AppDelegate+History.swift", "func wireStatusMenu("],
-      ["Sources/CopyNestApp/CopyNestMenus.swift", "func validateMenuItem("]
+      ["Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift", "func recentBlockState("],
+      ["Sources/CopyFrostUI/MenuBar/MenuBarController.swift", "func handleKey("],
+      ["Sources/CopyFrostApp/AppDelegate+History.swift", "func wireStatusMenu("],
+      ["Sources/CopyFrostApp/CopyFrostMenus.swift", "func validateMenuItem("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testMenuAppliesFifteenItemCeilingAfterGroupingPins"],
-      ["Tests/CopyNestUITests/CN85MenuCaptureTests.swift", "testMaskedMenuBlocksClickAndBothPasteShortcutsEvenAfterReveal"],
-      ["Tests/CopyNestUITests/CN85MenuCaptureTests.swift", "testStatusAndApplicationCommandsRespectLockMaskAndFullHistory"],
-      ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testSetupReminderHidesWhileLockedAndOnlyASkippedOneCanBeDismissed"], ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testThePauseAlertShowsUntilResumeAndNeverOverALock"],
-      ["Tests/CopyNestUITests/HistoryPanelLockTests.swift", "testStaleMenuRevisionCannotPromptRevealOrDeliverReplacement"],
-      ["Tests/CopyNestUITests/MenuStudioMetricsTests.swift", "testEachAlertAddsItsStudioHeight"],
+      ["Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift", "testMenuAppliesFifteenItemCeilingAfterGroupingPins"],
+      ["Tests/CopyFrostUITests/CN85MenuCaptureTests.swift", "testMaskedMenuBlocksClickAndBothPasteShortcutsEvenAfterReveal"],
+      ["Tests/CopyFrostUITests/CN85MenuCaptureTests.swift", "testStatusAndApplicationCommandsRespectLockMaskAndFullHistory"],
+      ["Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift", "testSetupReminderHidesWhileLockedAndOnlyASkippedOneCanBeDismissed"], ["Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift", "testThePauseAlertShowsUntilResumeAndNeverOverALock"],
+      ["Tests/CopyFrostUITests/HistoryPanelLockTests.swift", "testStaleMenuRevisionCannotPromptRevealOrDeliverReplacement"],
+      ["Tests/CopyFrostUITests/MenuStudioMetricsTests.swift", "testEachAlertAddsItsStudioHeight"],
       ["docs/ui/studio/menu-test.cjs", "show('feature-alerts-menu')"],
       ["docs/ui/studio/pending-test.cjs", "/Setup not finished/"], ["docs/ui/studio/pending-test.cjs", "show('match-paused')"],
       ["docs/ui/studio/examples-test.cjs", "assert.equal(!!get('.reminder [data-do=dismiss-reminder]'),closable,id)"]
@@ -427,20 +427,20 @@
     "scenes": ["match-empty", "cf-history-empty", "match-no-match", "feature-first", "feature-broken", "feature-load-failure", "feature-failure", "feature-denied", "match-locked", "match-locked-menu", "history-full", "feature-alerts-history", "feature-alerts-review"],
     "related": ["ui.history.selection", "app.history.search", "app.history.storage"],
     "source": [
-      ["Sources/CopyNestCore/Storage/HistoryOpening.swift", "func requiresExistingKey("],
-      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func reportFailures("],
-      ["Sources/CopyNestCore/Storage/HistoryQuery.swift", "func indexableEntries("],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func setLocked("]
+      ["Sources/CopyFrostCore/Storage/HistoryOpening.swift", "func requiresExistingKey("],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func reportFailures("],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func indexableEntries("],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func setLocked("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/HistoryOpeningTests.swift", "testUnreadableStoreCannotBeMistakenForEmptyHistory"],
-      ["Tests/CopyNestCoreTests/HistoryOpeningTests.swift", "testNoCreationWhenHistoryExistsAndKeyIsAbsent"],
-      ["Tests/CopyNestCoreTests/HistoryQueryDecryptFailureTests.swift", "testPasteRequestOnBrokenRowReturnsNilAndCounts"],
-      ["Tests/CopyNestUITests/UnreadableRowDisplayTests.swift", "testUnreadableRowDisplaysCaptionNotMaskAndNotBlank"],
-      ["Tests/CopyNestCoreTests/DamagedRecordTests.swift", "testHistoryListsADamagedRecordLastAndShowsNothingOfIt"],
-      ["Tests/CopyNestCoreTests/DamagedRecordTypeTests.swift", "testEveryDamagedFieldIsListedAsUnreadableAndCanBeDeleted"],
-      ["Tests/CopyNestCoreTests/DamagedRecordRepairTests.swift", "testCopyingTheTextAgainMakesTheRecordReadableAndKeepsPinAndDeadline"],
-      ["Tests/CopyNestUITests/HistoryPanelLockTests.swift", "testDelayedReloadCannotRepublishRowsAfterLock"]
+      ["Tests/CopyFrostCoreTests/HistoryOpeningTests.swift", "testUnreadableStoreCannotBeMistakenForEmptyHistory"],
+      ["Tests/CopyFrostCoreTests/HistoryOpeningTests.swift", "testNoCreationWhenHistoryExistsAndKeyIsAbsent"],
+      ["Tests/CopyFrostCoreTests/HistoryQueryDecryptFailureTests.swift", "testPasteRequestOnBrokenRowReturnsNilAndCounts"],
+      ["Tests/CopyFrostUITests/UnreadableRowDisplayTests.swift", "testUnreadableRowDisplaysCaptionNotMaskAndNotBlank"],
+      ["Tests/CopyFrostCoreTests/DamagedRecordTests.swift", "testHistoryListsADamagedRecordLastAndShowsNothingOfIt"],
+      ["Tests/CopyFrostCoreTests/DamagedRecordTypeTests.swift", "testEveryDamagedFieldIsListedAsUnreadableAndCanBeDeleted"],
+      ["Tests/CopyFrostCoreTests/DamagedRecordRepairTests.swift", "testCopyingTheTextAgainMakesTheRecordReadableAndKeepsPinAndDeadline"],
+      ["Tests/CopyFrostUITests/HistoryPanelLockTests.swift", "testDelayedReloadCannotRepublishRowsAfterLock"]
     ]
   },
   {
@@ -453,16 +453,16 @@
     "scenes": ["match-actions", "record-more", "match-history", "match-menu", "match-proxy-history", "match-empty", "match-mac-edit"],
     "related": ["ui.history.selection", "app.history.cleanup", "app.files.reference"],
     "source": [
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func delete(rowID:"],
-      ["Sources/CopyNestApp/AppDelegate.swift", "func delete(rowID:"],
-      ["Sources/CopyNestCore/Storage/ClipStore.swift", "public func delete("]
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func delete(rowID:"],
+      ["Sources/CopyFrostApp/AppDelegate.swift", "func delete(rowID:"],
+      ["Sources/CopyFrostCore/Storage/ClipStore.swift", "public func delete("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/RowConfirmationTests.swift", "testEveryRouteAsksAndOnlyTheAnswerActs"],
-      ["Tests/CopyNestUITests/RowConfirmationTests.swift", "testStaleQuestionsAreDroppedAndDoNothing"],
-      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testConfirmedDeleteRejectsStaleRevisionAndAcceptsCurrentOne"],
-      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testTogglePinAndDeleteDoNotPasteOrClose"],
-      ["Tests/CopyNestUITests/HistoryPanelViewModelTests.swift", "testSelectionNilAfterDeletingLastRow"]
+      ["Tests/CopyFrostUITests/RowConfirmationTests.swift", "testEveryRouteAsksAndOnlyTheAnswerActs"],
+      ["Tests/CopyFrostUITests/RowConfirmationTests.swift", "testStaleQuestionsAreDroppedAndDoNothing"],
+      ["Tests/CopyFrostCoreTests/ClipStoreHistoryTests.swift", "testConfirmedDeleteRejectsStaleRevisionAndAcceptsCurrentOne"],
+      ["Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift", "testTogglePinAndDeleteDoNotPasteOrClose"],
+      ["Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift", "testSelectionNilAfterDeletingLastRow"]
     ]
   },
   {
@@ -475,15 +475,15 @@
     "scenes": ["feature-legacy", "preferences-capture-limits", "history-limit-reduce", "history-limit-review", "preferences-settings-reset", "feature-reset-all", "setup-4"],
     "related": ["app.history.capacity", "app.history.order"],
     "source": [
-      ["Sources/CopyNestUI/Settings/CapturePreferences.swift", "struct HistoryLimitSection"],
-      ["Sources/CopyNestCore/Models/Settings.swift", "historySliderRange"],
-      ["Sources/CopyNestApp/AppDelegate+Preferences.swift", "func requestHistoryLimit("],
-      ["Sources/CopyNestUI/Panel/HistoryLimitReview.swift", "public final class HistoryLimitReview"]
+      ["Sources/CopyFrostUI/Settings/CapturePreferences.swift", "struct HistoryLimitSection"],
+      ["Sources/CopyFrostCore/Models/Settings.swift", "historySliderRange"],
+      ["Sources/CopyFrostApp/AppDelegate+Preferences.swift", "func requestHistoryLimit("],
+      ["Sources/CopyFrostUI/Panel/HistoryLimitReview.swift", "public final class HistoryLimitReview"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/DeliveryPolicyTests.swift", "testValidHistoricalValuesSurvive"],
-      ["Tests/CopyNestCoreTests/ClipStoreHistoryTests.swift", "testCapacityPreviewIsNonDestructiveAndRejectsChangedRows"],
-      ["Tests/CopyNestCoreTests/CapacityReviewTests.swift", "testProtectedVictimsCarryNoKindSourceOrContent"]
+      ["Tests/CopyFrostCoreTests/DeliveryPolicyTests.swift", "testValidHistoricalValuesSurvive"],
+      ["Tests/CopyFrostCoreTests/ClipStoreHistoryTests.swift", "testCapacityPreviewIsNonDestructiveAndRejectsChangedRows"],
+      ["Tests/CopyFrostCoreTests/CapacityReviewTests.swift", "testProtectedVictimsCarryNoKindSourceOrContent"]
     ]
   },
   {
@@ -496,16 +496,16 @@
     "scenes": ["match-hide", "match-exclude-menu", "match-manual", "match-masked", "match-mask-menu", "match-record-menu", "match-record-strip", "feature-alerts-recording", "preferences-security-recording"],
     "related": ["ui.security.recording", "ui.history.menu", "ui.history.cards"],
     "source": [
-      ["Sources/CopyNestCore/Models/PresentationPreferences.swift", "func isMasked("],
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func invalidateContent("],
-      ["Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift", "func permits("],
-      ["Sources/CopyNestUI/Panel/HistoryPanelView.swift", "var aboveList: some View"]
+      ["Sources/CopyFrostCore/Models/PresentationPreferences.swift", "func isMasked("],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func invalidateContent("],
+      ["Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift", "func permits("],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelView.swift", "var aboveList: some View"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/PresentationPreferencesTests.swift", "testOldRecordingSettingAndNewOverridesAreIndependent"],
-      ["Tests/CopyNestUITests/CoveredStateTests.swift", "testTheLastNoticeAboveTheMaskedListKeepsItsGapAndALine"],
-      ["Tests/CopyNestUITests/HistoryPanelLockTests.swift", "testRecordingInvalidatesPendingDetailAndCachedThumbnail"],
-      ["Tests/CopyNestUITests/CN85MenuCaptureTests.swift", "testMaskedMenuBlocksClickAndBothPasteShortcutsEvenAfterReveal"],
+      ["Tests/CopyFrostCoreTests/PresentationPreferencesTests.swift", "testOldRecordingSettingAndNewOverridesAreIndependent"],
+      ["Tests/CopyFrostUITests/CoveredStateTests.swift", "testTheLastNoticeAboveTheMaskedListKeepsItsGapAndALine"],
+      ["Tests/CopyFrostUITests/HistoryPanelLockTests.swift", "testRecordingInvalidatesPendingDetailAndCachedThumbnail"],
+      ["Tests/CopyFrostUITests/CN85MenuCaptureTests.swift", "testMaskedMenuBlocksClickAndBothPasteShortcutsEvenAfterReveal"],
       ["docs/ui/studio/examples-test.cjs", "for(const id of ['match-manual','match-masked'])"]
     ]
   },
@@ -519,13 +519,13 @@
     "scenes": ["feature-fallback", "feature-alerts-review", "feature-alerts-menu", "feature-load-failure"],
     "related": ["app.history.availability", "ui.notices.lifecycle"],
     "source": [
-      ["Sources/CopyNestCore/Security/MasterKeyStore.swift", "func secureEnclaveFallbackNoticeShouldPost("],
-      ["Sources/CopyNestCore/Security/SecureEnclaveMasterKeyStore.swift", "func isSoftwareFallbackError("],
-      ["Sources/CopyNestApp/AppDelegate.swift", "noticeCenter.post(.secureEnclaveFallback())"]
+      ["Sources/CopyFrostCore/Security/MasterKeyStore.swift", "func secureEnclaveFallbackNoticeShouldPost("],
+      ["Sources/CopyFrostCore/Security/SecureEnclaveMasterKeyStore.swift", "func isSoftwareFallbackError("],
+      ["Sources/CopyFrostApp/AppDelegate.swift", "noticeCenter.post(.secureEnclaveFallback())"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/MasterKeyReportingTests.swift", "testFallbackNoticeDecisionIsReleaseArmedOnly"],
-      ["Tests/CopyNestCoreTests/HistoryOpeningTests.swift", "testNoCreationWhenHistoryExistsAndKeyIsAbsent"]
+      ["Tests/CopyFrostCoreTests/MasterKeyReportingTests.swift", "testFallbackNoticeDecisionIsReleaseArmedOnly"],
+      ["Tests/CopyFrostCoreTests/HistoryOpeningTests.swift", "testNoCreationWhenHistoryExistsAndKeyIsAbsent"]
     ]
   }
 ]

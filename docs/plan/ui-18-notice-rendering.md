@@ -60,12 +60,12 @@ be muted from a compact surface (only its badge clears, never the kind).
 
 ## Find the detail
 
-- code: `CopyNestUI/Notifications/UserNoticeView.swift` (generic buttons + the
+- code: `CopyFrostUI/Notifications/UserNoticeView.swift` (generic buttons + the
   "Later" action + truncation; `NoticeDismissButton` stays the ✕),
   `MenuBar/{MenuBarController,MenuBarIconState,MenuBarPopoverContent}.swift`
   (badge = Active slice, menu row = listed slice, click-to-popover),
   `Panel/HistoryPanelView.swift` (banner = listed slice),
-  `CopyNestApp/AppDelegate.swift` (notice fan-out + `handleNoticeAction`, now routing
+  `CopyFrostApp/AppDelegate.swift` (notice fan-out + `handleNoticeAction`, now routing
   `.later` → `snooze` and `.dismiss` → close)
 - `docs/ui-design.md` §16, `docs/ui/ux-design.html` §16,
   `docs/ui/gallery.html` (`#notifications`)
@@ -84,5 +84,5 @@ be muted from a compact surface (only its badge clears, never the kind).
   permission kinds (the guard test stays green).
 - `swift build` and `swift test` green; the live UI pass (badge → click → popover
   focus → Later clears badge but stays listed → ✕ removes from list → retrigger
-  re-lights badge) is handed to the user, or run via `copynest-ui-automation` if the
+  re-lights badge) is handed to the user, or run via `copyfrost-ui-automation` if the
   user opted in.

@@ -1,5 +1,5 @@
 /*
- * CopyNest mockups — shared runtime.
+ * CopyFrost mockups — shared runtime.
  *  1. Injects an SF-Symbol-style SVG sprite (so icons work on file://).
  *  2. Drives the per-block variant switchers.
  * Use icons with:  <svg class="icon"><use href="#i-search"/></svg>

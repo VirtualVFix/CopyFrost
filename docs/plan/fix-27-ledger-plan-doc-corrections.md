@@ -37,7 +37,7 @@ sync (which stays gated on fix-09..fix-22 and keeps its own scope).
 - docs/plan/PROGRESS.md (execution table + "Notice rebuild" section),
   docs/plan/README.md (UI and Feature track tables), TODO.md,
   docs/plan/feature-17-secret-mask-options.md (Decision 5),
-  `Sources/CopyNestCore/Models/Settings.swift` (`changeMessages`, the line the
+  `Sources/CopyFrostCore/Models/Settings.swift` (`changeMessages`, the line the
   amendment records)
 
 ## Done when

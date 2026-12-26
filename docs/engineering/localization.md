@@ -1,6 +1,6 @@
-# CopyNest localization checklist
+# CopyFrost localization checklist
 
-Use with [the owner question and review forms](../prompts/localization.md), [language guide](language-guide.md), [English audit](english-copy-audit.md) and [Swift delivery process](copynest-delivery.md). The checklist applies to the app, native fixtures and any separately assigned design translations. It defines acceptance criteria for future changes. See the audit for what currently exists.
+Use with [the owner question and review forms](../prompts/localization.md), [language guide](language-guide.md), [English audit](english-copy-audit.md) and [Swift delivery process](copyfrost-delivery.md). The checklist applies to the app, native fixtures and any separately assigned design translations. It defines acceptance criteria for future changes. See the audit for what currently exists.
 
 ## Before editing
 
@@ -36,7 +36,7 @@ rg -n 'Text\(|Button\(|Label\(|Toggle\(|Picker\(|Menu\(|\.help\(|accessibility(L
 
 ## Native layout and correction loop
 
-Use the [guest runbook](copynest-tart.md) with the manager's single queue and the [native fixture guide](copynest-tests.md). Compare English, each requested locale and the widest state in every affected control family. A prototype or a passing view-model assertion supplies no native fit verdict.
+Use the [guest runbook](copyfrost-tart.md) with the manager's single queue and the [native fixture guide](copyfrost-tests.md). Compare English, each requested locale and the widest state in every affected control family. A prototype or a passing view-model assertion supplies no native fit verdict.
 
 - [ ] Record design anchor, screen, appearance, window dimensions in points, scale, text setting, language, region, control role, state and shared style. Capture the approved English baseline and same-scene localized evidence with reviewed synthetic data. Exercise light and dark, minimum and normal width, divider extremes, compact and expanded layouts and large supported text. Include the 680 × 460 Settings fixture where relevant. Check focus, hover, pressed and disabled states. Test actual keyboard and pointer actions.
 - [ ] Inspect glyphs and focus rings at display scale. Measure the rendered text, reserved icon, shortcut and indicator space, and the remaining content rectangle. Compare left/right and top/bottom insets with the approved style or equivalent English peer. On custom fixed-width controls reserve the same interior breathing room as flexible peers. Record the tightest inset, expected peer inset and screenshot. A text frame fitting inside its parent is insufficient if glyphs touch a border. Reject clipped accents, missing glyphs, overlaps, hidden verbs, unwanted ellipses, squeezed baselines, orphan punctuation and inaccessible actions. Preserve intentional shortening of user content only where the design allows it.
@@ -69,7 +69,7 @@ Use the existing Settings → View → Row buttons grid. Run the same case in En
 3. Use Restore and verify that both lists return to their expected defaults. Verify the missing heading renders “Row buttons” in the mixed fixture and the other translated control stays localized. Confirm the unsupported-language launch uses English throughout the app-owned grid.
 4. Compare both header frames with their corresponding checkbox centers. Measure the longest row label with its actual font. Inspect narrow and normal windows, both appearances and the insets around Restore. Report the exact scene, bounds and before/after screenshots.
 
-Use [the Swift grid](../../Sources/CopyNestUI/Settings/ViewRowButtonControls.swift) and [fixture launch path](../../UITests/HistoryPanelSmokeTests.swift) to identify current IDs. The mixed fixture and language matrix are test requirements to add during localization.
+Use [the Swift grid](../../Sources/CopyFrostUI/Settings/ViewRowButtonControls.swift) and [fixture launch path](../../UITests/HistoryPanelSmokeTests.swift) to identify current IDs. The mixed fixture and language matrix are test requirements to add during localization.
 
 ## Close every assignment
 

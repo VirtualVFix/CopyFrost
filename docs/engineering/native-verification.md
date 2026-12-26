@@ -14,7 +14,7 @@ The results below belong to the previous controls pass. Its links open the archi
 
 ## Results
 
-These checks used the isolated CopyNest test Mac and sample data. The [signed-device checklist](copynest-device-checks.md) applies separately.
+These checks used the isolated CopyFrost test Mac and sample data. The [signed-device checklist](copyfrost-device-checks.md) applies separately.
 
 | Check | Result |
 |---|---|
@@ -32,7 +32,7 @@ Debug and Release exercise overlapping functionality. The build-specific cases c
 
 - Product and test commit `fbb370d5d736097577de91625b634b77276666b8`, tree `18305cbbcf531090bb94a6446881abeda277a74b`. Swift delivery base `8362bb821c61db0b8451f7a40f0a77a27c29e881`.
 - Snapshot `cn80` covers 378 files. Its manifest SHA-256 is `5c7b723334f4d6f4c62496c2114c3743e6c13e8439335bd45a3f6e72b14fab1d`. Reproduce the input list with `python3 -I -B scripts/stage-guest.py`.
-- The manager used the [headless runbook](copynest-tart.md) for `copynest-mac-test` on macOS 15.7.7, Xcode 26.3, SDK 26.2, Swift 6.2.4 and XcodeGen 2.46.0. The desktop was 1,024 × 768 points at 2×. The manager checked the guest identity, console, network isolation and absence of host shares. Both SwiftPM and Xcode used the reviewed offline pins.
+- The manager used the [headless runbook](copyfrost-tart.md) for `copyfrost-mac-test` on macOS 15.7.7, Xcode 26.3, SDK 26.2, Swift 6.2.4 and XcodeGen 2.46.0. The desktop was 1,024 × 768 points at 2×. The manager checked the guest identity, console, network isolation and absence of host shares. Both SwiftPM and Xcode used the reviewed offline pins.
 - Release executable SHA-256 `652a5854e58435a8e80c4ca47a2ad8cb8ae0c705ed664cca3b1c634c1b569fed`. Release transform service SHA-256 `28c9a581f7ae4a002de8b57b20aa9459c26d99ccc9fd735d440f6f9e45f01aee`.
 - Test host bundle SHA-256 `b12012f8214604cca98b209e9dd1f98152abd25a6f8f5a44155429cb8d20d0a5`. Executable SHA-256 `fb0dedb319e7aa97b70aae5121e1b418aac8ea69e6cb51df618f396a25b4d900`. These values and the Swift manifest were checked across the capture run.
 - The verification logs contained three App Intents metadata warnings and no Swift compilation warnings. The targets do not link App Intents.
@@ -161,4 +161,4 @@ Debug and Release exercise overlapping functionality. The build-specific cases c
 - The [icon review](../ui/icons.html) passed Light, Dark and enlarged-image checks at 390, 840 and 1,300 px. The separate originals are RGBA PNGs, each 1,254 × 1,254. The package still uses the existing AppIcon catalog.
 - The manager assigned four scoped curator tabs, then two for font settings and strip sizing. Assignments and handoffs used the local Codex API. All six tabs closed after handoff. Independent functionality and privacy reviews checked the frozen inputs. A separate visual reviewer compared the earlier and final UI samples in both appearances.
 - The Mac guest ran the Debug UI test host using real Swift views, synthetic files and in-memory records. Test callbacks verified the requested commands. No evidence is claimed for a real clipboard paste, real Finder selection, live recording exclusion, file grants, biometric prompts, Keychain continuity, signed XPC use or a signed upgrade.
-- The normal guest ran headless. Both app processes were closed and the persistent capture override was absent before shutdown. Temporary build intermediates for this run were removed. The guest had about 5.6 GiB free before shutdown, which the manager confirmed. The optional first-use clone remains absent. Its [recreation procedure](copynest-tart.md#recreate-the-optional-ui-guest-only-for-first-launch) remains available.
+- The normal guest ran headless. Both app processes were closed and the persistent capture override was absent before shutdown. Temporary build intermediates for this run were removed. The guest had about 5.6 GiB free before shutdown, which the manager confirmed. The optional first-use clone remains absent. Its [recreation procedure](copyfrost-tart.md#recreate-the-optional-ui-guest-only-for-first-launch) remains available.

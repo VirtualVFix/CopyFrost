@@ -1,4 +1,0 @@
-interface:
-  display_name: "CopyNest delivery"
-  short_description: "Run one reviewed Swift change with a precise handoff"
-  default_prompt: "Use $copynest-step to prepare the assigned Swift fix and its acceptance evidence."

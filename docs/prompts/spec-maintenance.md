@@ -1,14 +1,14 @@
-# CopyNest specification prompts
+# CopyFrost specification prompts
 
-Use the [maintenance guide](../engineering/spec-maintenance.md). Replace bracketed details with the assignment. The author role is `copynest-spec-author`. The independent read-only role is `copynest-spec-reviewer`. These prompts confer no publication, execution or delegation authority.
+Use the [maintenance guide](../engineering/spec-maintenance.md). Replace bracketed details with the assignment. The author role is `copyfrost-spec-author`. The independent read-only role is `copyfrost-spec-reviewer`. These prompts confer no publication, execution or delegation authority.
 
 ### Create a screen or control
 
-Use $copynest-ui-spec for [screen, state or task]. Trace [control] from [entry points] through success, cancellation, failure and recovery. Compare the latest owner direction [decision] with the gallery, Swift and available evidence. Preserve the approved visual baseline. Add a live example, element description, parent path, accessibility behavior, workflow and matching checks in [owned files]. Link the underlying app policy. Report any difference between the target and current app.
+Use $copyfrost-ui-spec for [screen, state or task]. Trace [control] from [entry points] through success, cancellation, failure and recovery. Compare the latest owner direction [decision] with the gallery, Swift and available evidence. Preserve the approved visual baseline. Add a live example, element description, parent path, accessibility behavior, workflow and matching checks in [owned files]. Link the underlying app policy. Report any difference between the target and current app.
 
 ### Create an app specification
 
-Use $copynest-app-spec for [whole app or subsystem] on [candidate]. Inventory targets and public entry points. Follow one synthetic event from admission through state, persistence and visible output. Trace alternate paths, privacy boundaries, timing, rollback and recovery. Diagram each material state transition. Link Swift predicates, tests, relevant UI records and component documents. Identify missing or outdated evidence. Deliver a coverage table and list areas that have only historical documentation.
+Use $copyfrost-app-spec for [whole app or subsystem] on [candidate]. Inventory targets and public entry points. Follow one synthetic event from admission through state, persistence and visible output. Trace alternate paths, privacy boundaries, timing, rollback and recovery. Diagram each material state transition. Link Swift predicates, tests, relevant UI records and component documents. Identify missing or outdated evidence. Deliver a coverage table and list areas that have only historical documentation.
 
 ### Update an existing spec
 

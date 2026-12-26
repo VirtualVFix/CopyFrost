@@ -1,4 +1,4 @@
-# CopyNest Swift verification · 20 December 2026
+# CopyFrost Swift verification · 20 December 2026
 
 [Design vs. native app](../ui/compare.html) · [Interactive gallery](../ui/gallery.html#swift-review) · [UI audit](ui-comparison.md) · [Previous comparison run](native-verification-2026-12-20-polish.md) · [Earlier baseline](native-verification-2026-12-19.md)
 
@@ -6,7 +6,7 @@ License wording in this record names the license the app ships now, GPL v3 or la
 
 ## Local result
 
-The Swift changes passed verification on a headless Mac guest. This is a local, unsigned build. The current [device checklist](copynest-device-checks.md) covers the remaining system checks.
+The Swift changes passed verification on a headless Mac guest. This is a local, unsigned build. The current [device checklist](copyfrost-device-checks.md) covers the remaining system checks.
 
 | Check | Result |
 |---|---|
@@ -24,7 +24,7 @@ Debug and Release exercise overlapping functionality. The build-specific cases c
 
 - Product and test commit `92c1fca9658e73e442face14bb8bcb828f918f2a`, tree `5cc18b41bee04aa8aed9454e6361b5695c2afb78`. It follows `85e7a3577d307708c3848be64f9a5a2d4162fea8` on the Swift delivery line. Only documentation and the comparison pages follow this tested source in the handoff.
 - Snapshot `cn66` covers 360 files. SHA-256 of the input manifest is `caf72e9489c2d231719ec34a9ec4a8a9c9e970d865bc5f3411549bf5b82ec0e5`. Recreate it from the checkout with `python3 -I -B scripts/stage-guest.py | shasum -a 256`.
-- The manager used the [headless runbook](copynest-tart.md) for `copynest-mac-test` on macOS 15.7.7, Xcode 26.3, SDK 26.2, Swift 6.2.4 and XcodeGen 2.46.0. The desktop was 1,024 × 768 points at 2×. The manager checked the guest identity, console, network isolation and absence of host shares. Both SwiftPM and Xcode used the reviewed offline pins.
+- The manager used the [headless runbook](copyfrost-tart.md) for `copyfrost-mac-test` on macOS 15.7.7, Xcode 26.3, SDK 26.2, Swift 6.2.4 and XcodeGen 2.46.0. The desktop was 1,024 × 768 points at 2×. The manager checked the guest identity, console, network isolation and absence of host shares. Both SwiftPM and Xcode used the reviewed offline pins.
 - Release executable SHA-256 `c3b1c06218e845b50207ef8d641b9d371c0766f243c655350206958682bc53ef`. Release transform service SHA-256 `4d2dff23be6d6846d543a66594feaf6d1ce2988d5ad2399ee7d6da5ead954df8`.
 - The complete test-host bundle digest was `733b4e058c3e430726f23fee348033d023c74d41eb727c6c1a805dc3c55dfd4c`. Its executable digest was `8f99ec85bd254e2ce6735d2e0831f18880235fd78a53db234c4b1e3ceb834bc5`. The bundle and input checks matched across the capture run.
 - No Swift compilation warnings were reported in the package or app verification logs. Xcode skipped App Intents metadata extraction because the targets do not link that framework.
@@ -136,7 +136,7 @@ The five corrective checks for resizing and What’s New followed a `cn58` repro
 - The [comparison](../ui/compare.html) contains 75 window captures and 13 named sheets, popovers or windows per theme. The gallery design uses synthetic examples. Both sources keep their actual rendering and proportions. The [ledger](ui-comparison.md) records per-screen differences.
 - Offscreen WebKit opened all 170 interactive examples in both themes at 390 and 1,420 pixels wide. All 680 layouts passed the presence, control and page-width checks. The round-trip index passed 176 gallery returns including lower pane links. Additional checks covered the two button columns, masks, action sizes, menu and About navigation, and divider drags.
 - The final WebKit pass decoded the correct 352 pictures in each comparison mode. It exercised 142 screen and theme combinations side by side and the same 142 with a slider. There were 23 additional navigation checks and 14 section checks at widths from 320 to 1,440 pixels. Two bursts of over 100 rapid changes settled on the correct theme and link. The operator verified large screenshots separately from overview thumbnails.
-- The local report at `reports/2026-12-20-layout/index.html` retains original 2× PNGs, a checksum list, verified counts and scroll measurements. Use the [comparison checks](copynest-tests.md#reviewing-a-comparison-update) to validate the paired pages and evidence.
+- The local report at `reports/2026-12-20-layout/index.html` retains original 2× PNGs, a checksum list, verified counts and scroll measurements. Use the [comparison checks](copyfrost-tests.md#reviewing-a-comparison-update) to validate the paired pages and evidence.
 - The manager used four isolated curator tabs for the first changes and two for the later owner reports. Assignments and handoffs used the local Codex API. All six assigned tabs were closed after their handoffs. Existing tabs remained open. Independent correctness and privacy reviews passed on the final Swift inputs.
 - Only the synthetic test host ran the desktop interactions. It uses production Swift views, generated files, in-memory history and test callbacks. The product’s own vault was left alone. No real clipboard delivery, Finder selection, external recording exclusion, live permission grant, physical authentication, signed upgrade, entitlement validation or signed worker execution is claimed.
-- The app and test host were closed. No persistent screen capture override was left. After the captures matched, the manager removed this job’s temporary build intermediates. The guest retained the app builds, verified test results and original test profile. The manager confirmed shutdown with about 5 GiB free inside the guest. The optional first-use clone was removed at the owner's request after the earlier evidence was checked. The [recreation procedure](copynest-tart.md#recreate-the-optional-ui-guest-only-for-first-launch) keeps ordinary UI checks on one guest.
+- The app and test host were closed. No persistent screen capture override was left. After the captures matched, the manager removed this job’s temporary build intermediates. The guest retained the app builds, verified test results and original test profile. The manager confirmed shutdown with about 5 GiB free inside the guest. The optional first-use clone was removed at the owner's request after the earlier evidence was checked. The [recreation procedure](copyfrost-tart.md#recreate-the-optional-ui-guest-only-for-first-launch) keeps ordinary UI checks on one guest.

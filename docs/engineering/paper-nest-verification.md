@@ -11,7 +11,7 @@
 | Input manifest SHA-256 | `d93332d905f2c92b51c09f6b9229cc2c7efaea6e8794a641e9de49b252e3ef86` |
 | Build environment | macOS 15.7.7, Xcode 26.3, Swift 6.2.4, SDK 26.2 |
 | Deployment floor | macOS 15.0 |
-| Headless guest | `copynest-mac-test`, Apple silicon, 1024 × 768 points at 2× |
+| Headless guest | `copyfrost-mac-test`, Apple silicon, 1024 × 768 points at 2× |
 | Shutdown | Verified stopped at 04:56 UTC on 23 December. App and fixture processes exited, the guest job was removed and no persistent capture override remained. See `guest-shutdown.json`. |
 | Release executable SHA-256 | `05314b4916e5bec0b62d62f31c28bd9eebe2b6ed7e27925a2f301a84483e25be` |
 | Release helper SHA-256 | `26e446c3cacd05050ad5b69508184e1ca1880d1295843ebb3e5cf3a04a58cc08` |
@@ -37,7 +37,7 @@ Debug and Release exercise overlapping functionality. Smoke, focused and System 
 
 The tests run production Core and SwiftUI code in a dedicated guest. The desktop host uses the production views, a synthetic store and test-only callbacks for sensitive side effects. An available local fixture can be opened in its normal preview. No host clipboard, personal vault, signed identity, external target application or cloud account is used. The screenshots show the selected window states. The manager used automated layout, control, pixel and text checks without opening a local image viewer. The named input and action tests verify behavior that cannot be established from a screenshot.
 
-The guest build checks the code paths and resources used by the app. A successful unsigned bundle check cannot establish that the isolated transform worker will run under an Apple signature. [Signed build](signed-build.md) and [device checklist](copynest-device-checks.md) cover genuine XPC authorization, Keychain access across upgrades, Touch ID, OS permission prompts, live Finder and folder monitoring, external paste and capture behavior. Intel code was verified in the universal bundle. This guest executed arm64 code. The tests use macOS accessibility information to find controls. Live VoiceOver navigation needs a separate check.
+The guest build checks the code paths and resources used by the app. A successful unsigned bundle check cannot establish that the isolated transform worker will run under an Apple signature. [Signed build](signed-build.md) and [device checklist](copyfrost-device-checks.md) cover genuine XPC authorization, Keychain access across upgrades, Touch ID, OS permission prompts, live Finder and folder monitoring, external paste and capture behavior. Intel code was verified in the universal bundle. This guest executed arm64 code. The tests use macOS accessibility information to find controls. Live VoiceOver navigation needs a separate check.
 
 ## Comparison coverage
 
@@ -148,7 +148,7 @@ The independent verdicts cover source. The manager checked the final manifest in
 
 ### Slow movie reproduction
 
-A six-second sample exposed a difference between metadata access and first-frame decoding. On a long-running guest macOS took 30.128 seconds to produce its first frame, even when called directly outside CopyNest. The original implementation left its 12-second metadata timeout active during that operation. It returned a valid poster with a closed playback reader. The added test failed on the original reader after 30.708 seconds. The desktop case also failed to find the movie controls in time. The metadata-only and PDF controls passed.
+A six-second sample exposed a difference between metadata access and first-frame decoding. On a long-running guest macOS took 30.128 seconds to produce its first frame, even when called directly outside CopyFrost. The original implementation left its 12-second metadata timeout active during that operation. It returned a valid poster with a closed playback reader. The added test failed on the original reader after 30.708 seconds. The desktop case also failed to find the movie controls in time. The metadata-only and PDF controls passed.
 
 The updated reader disarms its metadata deadline when metadata becomes available. Poster generation has its own 60-second limit and can be cancelled separately. The preview publishes metadata and controls while waiting for the frame. Play cancels a pending poster request. Reselection, closure and access loss discard late results and close the old reader. The private 16 MiB limit before playback remains in effect.
 
@@ -174,7 +174,7 @@ The owner chose English for the new work and retained the eight-language HTML gu
 | HTML setup guide | 609 source entries retained their seven existing translations in German, Japanese, French, Spanish, Simplified Chinese, Korean and Russian. The other four targets are absent from this prototype. The [wizard inventory](../../reports/2026-12-22-paper-nest/wizard-language-coverage.csv) records each source entry and target status. |
 | Language review | No translations were added. Native localized interactions, font fit in translated app views, placeholders in all dynamic combinations, region-specific wording, VoiceOver and human linguistic review remain open. The language files above are local evidence and are excluded from Git. |
 
-The native spot checks used English, the eleven deferred languages and unsupported Polish with process-only overrides. The native harness reported the requested language in all 13 launches of the label check. In each language, separate Light screenshots showed the same English controls in View settings (720 × 508 points) and the first setup step (984 × 649 points). Recognized text included “Row buttons”, “Move to Secrets”, “Go to Folder”, “Paste on click”, “Set Up CopyNest”, “What do you use CopyNest for?”, “Skip setup” and “Continue”. These are the observed on-screen examples. Other rows in the source inventory remain unverified individually on screen.
+The native spot checks used English, the eleven deferred languages and unsupported Polish with process-only overrides. The native harness reported the requested language in all 13 launches of the label check. In each language, separate Light screenshots showed the same English controls in View settings (720 × 508 points) and the first setup step (984 × 649 points). Recognized text included “Row buttons”, “Move to Secrets”, “Go to Folder”, “Paste on click”, “Set Up CopyFrost”, “What do you use CopyFrost for?”, “Skip setup” and “Continue”. These are the observed on-screen examples. Other rows in the source inventory remain unverified individually on screen.
 
 WebKit ran all seven steps of the prototype in each of its eight languages. A regression check of its message resolver initially failed on ten cases with invalid or unavailable translations, unsupported locales or malformed placeholder lists. The corrected resolver falls back to one complete English message and preserves the translated neighbor. All 15 resolver assertions passed, including German positive controls and a Traditional Chinese request that must not borrow Simplified Chinese. No glossary entries changed.
 
@@ -182,7 +182,7 @@ WebKit ran all seven steps of the prototype in each of its eight languages. A re
 
 The local evidence directory is `reports/2026-12-22-paper-nest/`. It contains `verification.json`, `inputs.sha256`, `package.json`, per-suite test names, the checked window PNGs, `windows.sha256`, `popover-buttons.json`, `media-regions.json`, `controls-reading.json`, `decoder-checks.json`, `screen-ledger.csv`, `design-only.csv` and the WebKit results. `files.csv` lists the 206 implementation, test and tooling changes relative to the pre-existing working tree. `reviews.json` records the 22 completed assignments, including 10 independent source reviews, with model and effort. The language inventory separates display candidates from excluded syntax and sample records. The local files are ignored by Git.
 
-For a new run follow [the guest runbook](copynest-tart.md) with the staged lockfile and isolated dependencies. In the verified guest work directory, run the following with the job root in `G` and the CopyNest guest opt-in set. Use one job at a time.
+For a new run follow [the guest runbook](copyfrost-tart.md) with the staged lockfile and isolated dependencies. In the verified guest work directory, run the following with the job root in `G` and the CopyFrost guest opt-in set. Use one job at a time.
 
 ```sh
 python3 -I -B scripts/verify-guest.py "$G" --full
@@ -190,7 +190,7 @@ python3 -I -B scripts/verify-guest.py "$G" --full
 ./scripts/test-native-ui.sh "$G" --paper
 ```
 
-For named synthetic attachments, enable `TEST_RUNNER_COPYNEST_NATIVE_REVIEW=1` for the desktop test command. Set `TEST_RUNNER_COPYNEST_UI_SYSTEM=1` to leave the app preference on System while the host selects the effective light or dark appearance. These flags only affect the test target. The optional gallery verification reads local evidence without starting CopyNest.
+For named synthetic attachments, enable `TEST_RUNNER_COPYFROST_NATIVE_REVIEW=1` for the desktop test command. Set `TEST_RUNNER_COPYFROST_UI_SYSTEM=1` to leave the app preference on System while the host selects the effective light or dark appearance. These flags only affect the test target. The optional gallery verification reads local evidence without starting CopyFrost.
 
 ```sh
 python3 -I -B docs/ui/verify-comparison.py \

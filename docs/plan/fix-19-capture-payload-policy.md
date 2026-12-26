@@ -34,8 +34,8 @@ user silently loses the copy; `.oversizedText` maps to no notice
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Capture/CaptureCoordinator.swift:205-258`
-- `Sources/CopyNestApp/AppDelegate.swift:248-253` (skip → notice mapping)
+- `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift:205-258`
+- `Sources/CopyFrostApp/AppDelegate.swift:248-253` (skip → notice mapping)
 - ui-12 plan (notice kinds and the gate-before-size invariant)
 
 ## Done when

@@ -1,6 +1,6 @@
 # Fixes log
 
-Running record of fixes and small corrective changes to CopyNest. This is the
+Running record of fixes and small corrective changes to CopyFrost. This is the
 human-readable history of "what we changed and why" for bug fixes and tweaks that
 don't get their own plan in [`plan/`](plan/). Larger planned work lives in
 [`plan/PROGRESS.md`](plan/PROGRESS.md); this file is for the rest.
@@ -21,7 +21,7 @@ These apply to every fix. Fill them in for all of them, no exceptions.
    - **Files** - the touched files (and any new ones).
    - **Verification** - the exact commands run and their result.
    - **Security / risk** - the clipboard-security implication, or "none" with a
-     one-line reason. CopyNest's spec is security first, so every entry states this.
+     one-line reason. CopyFrost's spec is security first, so every entry states this.
 5. **Verification bar.** `swift build` and `swift test` must be green before an
    entry is marked verified. Note the test count.
 6. **Dates are absolute** (`YYYY-MM-DD`), never "today" or "last week".
@@ -79,12 +79,12 @@ seams, `AnyCancellable` handle, cancelled via the new `PanelWindow.onHide` →
 the panel so the dead row drops (the disappearance is the feedback). `purgeExpiredClips()`
 logs failures, error type only, on a new `maintenance` os.Logger category.
 
-**Files.** `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`,
-`Sources/CopyNestUI/Panel/PanelWindow.swift`, `Sources/CopyNestApp/AppDelegate.swift`;
-new `Tests/CopyNestUITests/HistoryPanelExpiryReloadTests.swift`.
+**Files.** `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`,
+`Sources/CopyFrostUI/Panel/PanelWindow.swift`, `Sources/CopyFrostApp/AppDelegate.swift`;
+new `Tests/CopyFrostUITests/HistoryPanelExpiryReloadTests.swift`.
 
 **Verification.** swift build + swift test (166 tests, 159 → 166) green; independent
-review (copynest-review-changes) SHIP with no findings.
+review (copyfrost-review-changes) SHIP with no findings.
 
 **Security / risk.** Positive: an expired row now leaves the visible panel at its
 boundary instead of lingering, and a failed ciphertext purge is observable. No new
@@ -115,8 +115,8 @@ which reads the already-settled value), so it shipped.
 which runs async after `willSet` settles) reads `self` as before. Nothing in the sink
 reads `self` for an input it's subscribed to.
 
-**Files.** `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`;
-test `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift`
+**Files.** `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`;
+test `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift`
 (`testCategoryFilterAppliesOnFirstChange`, plus an `insertImageItem` helper).
 
 **Verification.** `swift build` clean; `swift test` green, 149 tests. The new test
@@ -144,7 +144,7 @@ the tighter design direction.
 - Moved byte size off the right edge onto the metadata (second) line, next to time
   and expiration: `source · time · size · ⏱ expiry`. Compact single-line rows show
   `· size` too, so size isn't lost.
-- Added `RelativeTimeFormat` (new, UI-free helper in `CopyNestCore`). `age(of:)`
+- Added `RelativeTimeFormat` (new, UI-free helper in `CopyFrostCore`). `age(of:)`
   returns a coarse single unit `Ns ago` / `Nm ago` / `Nh ago` / `Nd ago`; floored
   at `1s`, capped at `99d`. Replaced `.relative` at all three call sites (standard
   rows, compact rows, quick-strip).
@@ -158,10 +158,10 @@ the tighter design direction.
   `Text("·").foregroundStyle(.tertiary)`.
 
 **Files.**
-- New: `Sources/CopyNestCore/Models/RelativeTimeFormat.swift`,
-  `Tests/CopyNestCoreTests/RelativeTimeFormatTests.swift`.
-- Changed: `Sources/CopyNestUI/Panel/HistoryRowView.swift`,
-  `Sources/CopyNestUI/Panel/QuickStripView.swift`, `docs/ui-design.md`.
+- New: `Sources/CopyFrostCore/Models/RelativeTimeFormat.swift`,
+  `Tests/CopyFrostCoreTests/RelativeTimeFormatTests.swift`.
+- Changed: `Sources/CopyFrostUI/Panel/HistoryRowView.swift`,
+  `Sources/CopyFrostUI/Panel/QuickStripView.swift`, `docs/ui-design.md`.
 
 **Verification.** `swift build` clean; `swift test` green, 148 tests (7 new for the
 formatter covering every bucket boundary plus floor/clamp edge cases).

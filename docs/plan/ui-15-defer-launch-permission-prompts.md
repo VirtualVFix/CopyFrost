@@ -4,7 +4,7 @@
 
 ## Goal
 
-CopyNest should launch into a usable menu-bar state WITHOUT triggering any macOS
+CopyFrost should launch into a usable menu-bar state WITHOUT triggering any macOS
 permission dialog on first start. Instead of letting the OS pop a modal the moment the
 app reads the clipboard or probes the window list, the app starts dormant for any
 not-yet-granted capability and surfaces an in-app permission notice (the ui-12

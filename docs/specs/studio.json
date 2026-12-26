@@ -9,19 +9,19 @@
     "scenes": ["setup-4", "setup-delivery", "setup-6", "guide-4", "preferences-capture-limits", "skipped", "match-menu", "match-paused", "pending", "pending-menu"],
     "related": ["app.history.storage", "ui.history.strip"],
     "source": [
-      ["Sources/CopyNestCore/Security/HistorySession.swift", "public var canCapture: Bool { resolved && !awaitingSetup && !paused && !isLocked }"],
-      ["Sources/CopyNestApp/AppDelegate+Setup.swift", "captureTransitions.completeSetup(saving: save)"],
-      ["Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift", "if awaitingSetup { return \"Setup not finished\" }"],
-      ["Sources/CopyNestUI/Panel/HistoryPanelView.swift", "Finish or skip setup to start saving new copies."],
+      ["Sources/CopyFrostCore/Security/HistorySession.swift", "public var canCapture: Bool { resolved && !awaitingSetup && !paused && !isLocked }"],
+      ["Sources/CopyFrostApp/AppDelegate+Setup.swift", "captureTransitions.completeSetup(saving: save)"],
+      ["Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift", "if awaitingSetup { return \"Setup not finished\" }"],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelView.swift", "Finish or skip setup to start saving new copies."],
       ["docs/ui/studio/monitoring.py", "S.paused=!S.paused;"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testNewInstallWaitsForSetupAndSavesNothing"],
-      ["Tests/CopyNestCoreTests/HistorySessionTests.swift", "testFinishOrSkipStartsSavingOnANewInstallAndTheNextLaunchKeepsIt"],
-      ["Tests/CopyNestCoreTests/PasteboardPollerTests.swift", "testFirstStartAfterWaitingForSetupIgnoresWhatWasCopiedBefore"],
-      ["Tests/CopyNestUITests/MenuBarPopoverModelTests.swift", "testStatusReportsTheHighestRankedState"],
-      ["Tests/CopyNestUITests/HistoryControlsTests.swift", "testEmptyGuidanceRanksSetupOverPauseAndAFilterOverBoth"],
-      ["Tests/CopyNestUITests/CN81AppearanceTests.swift", "testDismissCannotFinishASetupThatIsStillAhead"],
+      ["Tests/CopyFrostCoreTests/HistorySessionTests.swift", "testNewInstallWaitsForSetupAndSavesNothing"],
+      ["Tests/CopyFrostCoreTests/HistorySessionTests.swift", "testFinishOrSkipStartsSavingOnANewInstallAndTheNextLaunchKeepsIt"],
+      ["Tests/CopyFrostCoreTests/PasteboardPollerTests.swift", "testFirstStartAfterWaitingForSetupIgnoresWhatWasCopiedBefore"],
+      ["Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift", "testStatusReportsTheHighestRankedState"],
+      ["Tests/CopyFrostUITests/HistoryControlsTests.swift", "testEmptyGuidanceRanksSetupOverPauseAndAFilterOverBoth"],
+      ["Tests/CopyFrostUITests/CN81AppearanceTests.swift", "testDismissCannotFinishASetupThatIsStillAhead"],
       ["docs/ui/studio/identity-test.cjs", "assert.equal(paused().textContent,'Resume')"],
       ["docs/ui/studio/pending-test.cjs", "Finish or skip setup to start saving new copies"],
       ["docs/ui/studio/examples-test.cjs", "assert.equal(!!get('.reminder [data-do=dismiss-reminder]'),closable,id)"]
@@ -37,14 +37,14 @@
     "scenes": ["match-strip", "match-proxy-strip", "match-strip-multi", "strip-auto-peek", "strip-options", "strip-narrow", "strip-peek", "list-peek", "setup-strip", "review-strip", "updates-strip", "history-color-bar"],
     "related": ["app.capture.consent"],
     "source": [
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func clickStripCard("],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func clickStripCard("],
       ["docs/ui/studio/strip.css", ".strip .strip-entry.selected"],
       ["docs/ui/studio/strip.py", "delete S.geometry.frames.strip"]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/StripSurfaceTests.swift", "testEveryCardScrollsClearOfTheFadedEdges"],
+      ["Tests/CopyFrostUITests/StripSurfaceTests.swift", "testEveryCardScrollsClearOfTheFadedEdges"],
       ["UITests/CopyFrostLayoutTests.swift", "testStripScrollsASelectedCardClearOfTheArrowsAndTheFade"],
-      ["Tests/CopyNestUITests/StripRowLimitTests.swift", "testFourRowLimitUsesOccupiedRowsAndReservesPeekOnlyForOverflow"],
+      ["Tests/CopyFrostUITests/StripRowLimitTests.swift", "testFourRowLimitUsesOccupiedRowsAndReservesPeekOnlyForOverflow"],
       ["docs/ui/studio/strip-test.cjs", "for(const card of missing)assert.equal(card.querySelector('.digit').textContent,'')"],
       ["docs/ui/studio/strip-test.cjs", "key('ArrowRight')"], ["docs/ui/studio/strip-test.cjs", "assert.equal(style(play).placeSelf,'center',where)"],
       ["docs/ui/studio/examples-test.cjs", "assert.equal(protectedCard.querySelector('.tile'),null)"]
@@ -60,11 +60,11 @@
     "scenes": ["setup-1", "setup-2", "filters", "transforms", "slide-1", "slide-2"],
     "related": ["ui.history.strip"],
     "source": [
-      ["Sources/CopyNestUI/Setup/SetupDraft.swift", "mutating func use(custom: Bool"],
+      ["Sources/CopyFrostUI/Setup/SetupDraft.swift", "mutating func use(custom: Bool"],
       ["docs/ui/studio/custom.py", "function keepCustomDraft"]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/SetupDraftTests.swift", "testCustomListsAreIndependentAndAnEmptySelectionSurvives"],
+      ["Tests/CopyFrostUITests/SetupDraftTests.swift", "testCustomListsAreIndependentAndAnEmptySelectionSurvives"],
       ["docs/ui/studio/custom-test.cjs", "assert.deepEqual(selected(),first)"]
     ]
   }

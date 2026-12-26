@@ -1,4 +1,4 @@
-# CopyNest Swift delivery, 18 December 2026
+# CopyFrost Swift delivery, 18 December 2026
 
 **Internal candidate verified. Public distribution is on hold.** The delivery starts at Swift `main` commit `52f7f1f`. The tested implementation is `d121b4145c415c841ebb51aacc35ec13b086e70b`, tree `87e40126842edb8826a99a48b65383be0f427d05`. The previous Swift `dev` tip was renamed to `main`. No Rust code or replacement UI was introduced.
 
@@ -31,7 +31,7 @@ The original package passed 1,295 tests in each configuration but its generated 
 
 ## Desktop evidence and limits
 
-The real unsigned Debug app and separate visual fixture ran in a second CopyNest guest. The full product walkthrough preceded the last nonvisual two-file correction and associated tests. The final product was also launched after reboot. All clipboard data was synthetic.
+The real unsigned Debug app and separate visual fixture ran in a second CopyFrost guest. The full product walkthrough preceded the last nonvisual two-file correction and associated tests. The final product was also launched after reboot. All clipboard data was synthetic.
 
 - The three community exclusion markers stored zero items. A normal copy then stored one. ⌘P pinned it. An image-only ⌥Return retained a known previous item and marker. Manual copy-back worked without Accessibility.
 - Cancel preserved all three records in the clear test. Confirm removed exactly the two unpinned records. The pin and clipboard survived.
@@ -39,7 +39,7 @@ The real unsigned Debug app and separate visual fixture ran in a second CopyNest
 - Nine quick-strip cells fit the 1,024-point display. A displaced selection moved to a visible cell. All seven settings sections opened. The menu, history, lock, notes, About and license viewer were inspected, including light and dark states.
 - Cancelling a change to credential protection left authentication enabled. Explicit lock survived application restarts and a guest reboot. A subsequent copy still left 12 records and one pin. Cancelling unlock kept the panel locked. The earlier test profile retained nine records and one pin after a denied key request.
 - Two automated status-click sequences needed a focus reset. Repeat that transition with physical input. The separate view fixture establishes presentation behavior only.
-- The product and test host exited. Light appearance was restored. No persistent Debug capture preference remained. Both CopyNest guests were stopped.
+- The product and test host exited. Light appearance was restored. No persistent Debug capture preference remained. Both CopyFrost guests were stopped.
 
 ## Remaining checks
 
@@ -53,4 +53,4 @@ Of 40 audit items, 27 have local evidence for the selected behavior. The remaini
 
 In addition, exercise macOS 26, the pre-15.4 path and Intel execution. A universal binary does not verify launch on Intel. The unsigned guest reported software key fallback. No signed distribution claim follows from this run.
 
-Use the [device checklist](copynest-device-checks.md), [delivery process](copynest-delivery.md), [headless guest runbook](copynest-tart.md) and [fixture guide](copynest-tests.md) for follow-up. Desktop screenshots and raw guest logs remain outside source control.
+Use the [device checklist](copyfrost-device-checks.md), [delivery process](copyfrost-delivery.md), [headless guest runbook](copyfrost-tart.md) and [fixture guide](copyfrost-tests.md) for follow-up. Desktop screenshots and raw guest logs remain outside source control.

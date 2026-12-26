@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
@@ -654,7 +654,7 @@ final class CopyFrostPreviewTests: XCTestCase {
             return color.redComponent > 0.75 && color.greenComponent < 0.35 && color.blueComponent > 0.5
         }
         let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = "CopyNestReview-light-tall-picture-peek"
+        attachment.name = "CopyFrostReview-light-tall-picture-peek"
         attachment.lifetime = .keepAlways
         add(attachment)
         let top = CGFloat(try XCTUnwrap(drawn.first)) / scale + panel.frame.minY
@@ -683,7 +683,7 @@ final class CopyFrostPreviewTests: XCTestCase {
                 marked = try markPixels(shot)
             }
             let attachment = XCTAttachment(screenshot: shot)
-            attachment.name = "CopyNestReview-light-markdown-search-\(name)"
+            attachment.name = "CopyFrostReview-light-markdown-search-\(name)"
             attachment.lifetime = .keepAlways
             add(attachment)
             XCTAssertGreaterThanOrEqual(marked, 100, "no search mark behind \(word)")

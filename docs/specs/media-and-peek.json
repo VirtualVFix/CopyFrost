@@ -9,18 +9,18 @@
     "scenes": ["setup-4", "preferences-capture-media", "media-folders", "feature-capture-folders", "preferences-permissions-app"],
     "related": ["app.capture.consent"],
     "source": [
-      ["Sources/CopyNestCore/Models/Settings.swift", "public var watchedFolders: [WatchedFolder]"],
-      ["Sources/CopyNestCore/Capture/FolderCapturePolicy.swift", "func watchedMedia(in folderID: UUID)"],
-      ["Sources/CopyNestCore/Capture/ScreenshotWatcher.swift", "private func media(for state: FolderState)"],
-      ["Sources/CopyNestUI/Settings/CaptureSettingsPane.swift", "WatchedFoldersList(settings: $settings, media: .videos)"],
+      ["Sources/CopyFrostCore/Models/Settings.swift", "public var watchedFolders: [WatchedFolder]"],
+      ["Sources/CopyFrostCore/Capture/FolderCapturePolicy.swift", "func watchedMedia(in folderID: UUID)"],
+      ["Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift", "private func media(for state: FolderState)"],
+      ["Sources/CopyFrostUI/Settings/CaptureSettingsPane.swift", "WatchedFoldersList(settings: $settings, media: .videos)"],
       ["docs/ui/studio/media.py", "function watchedMedia(key)"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/MediaCaptureSettingsTests.swift", "testStatusSwitchPausesSelectedSourcesWithoutRewritingThem"],
-      ["Tests/CopyNestCoreTests/MediaCaptureSettingsTests.swift", "testChangingOneListOrSwitchLeavesTheOtherUntouched"],
-      ["Tests/CopyNestCoreTests/WatchedVideoTests.swift", "testAFolderDeliversOnlyTheKindsItsSwitchedOnListsAllow"],
-      ["Tests/CopyNestCoreTests/WatchedVideoTests.swift", "testAddingEitherKindToAWatchedFolderSkipsTheFilesAlreadyThere"],
-      ["Tests/CopyNestUITests/SetupCaptureStepTests.swift", "testMediaSwitchesFollowTheMenuSwitchBehindThem"],
+      ["Tests/CopyFrostCoreTests/MediaCaptureSettingsTests.swift", "testStatusSwitchPausesSelectedSourcesWithoutRewritingThem"],
+      ["Tests/CopyFrostCoreTests/MediaCaptureSettingsTests.swift", "testChangingOneListOrSwitchLeavesTheOtherUntouched"],
+      ["Tests/CopyFrostCoreTests/WatchedVideoTests.swift", "testAFolderDeliversOnlyTheKindsItsSwitchedOnListsAllow"],
+      ["Tests/CopyFrostCoreTests/WatchedVideoTests.swift", "testAddingEitherKindToAWatchedFolderSkipsTheFilesAlreadyThere"],
+      ["Tests/CopyFrostUITests/SetupCaptureStepTests.swift", "testMediaSwitchesFollowTheMenuSwitchBehindThem"],
       ["docs/ui/studio/media-test.cjs", "add('videos','Movies')"]
     ]
   },
@@ -34,7 +34,7 @@
     "scenes": ["edit-from-peek", "strip-edit-peek", "list-peek", "match-peek", "match-strip"],
     "related": ["ui.history.strip"],
     "source": [
-      ["Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift", "func hostsEditor(for row: HistoryRow)"],
+      ["Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift", "func hostsEditor(for row: HistoryRow)"],
       ["docs/ui/studio/peek.py", "function openPeekEditorExample"]
     ],
     "tests": [["docs/ui/studio/peek-test.cjs", "get('.peek-edit')"]]

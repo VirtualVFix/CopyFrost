@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Negative controls for the offline comparison receipt checker. No app or guest access."""
 from pathlib import Path
@@ -26,7 +26,7 @@ class DesktopSelectionTests(unittest.TestCase):
         if failed:
             names[methods[0]] = "Failed"
         return dict(id=identifier, cases=names, manifest=manifest, family=family,
-                    system=family == "system", bundle="CopyNestNativeUITests", host=host,
+                    system=family == "system", bundle="CopyFrostNativeUITests", host=host,
                     executable=executable, expectedFailures=0, exit=65 if failed else 0,
                     summary=dict(totalTestCount=len(names), passedTests=len(names) - int(failed),
                                  failedTests=int(failed), skippedTests=0),

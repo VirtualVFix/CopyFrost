@@ -47,19 +47,19 @@
     ],
     "source": [
       [
-        "Sources/CopyNestApp/AppDelegate.swift",
+        "Sources/CopyFrostApp/AppDelegate.swift",
         "func applicationDidFinishLaunching"
       ],
       [
-        "Sources/CopyNestApp/AppDelegate.swift",
+        "Sources/CopyFrostApp/AppDelegate.swift",
         "func applicationShouldTerminate"
       ],
       [
-        "Sources/CopyNestApp/AppDelegate+Setup.swift",
+        "Sources/CopyFrostApp/AppDelegate+Setup.swift",
         "store.planCapacity"
       ],
       [
-        "Sources/CopyNestUI/Setup/SetupView.swift",
+        "Sources/CopyFrostUI/Setup/SetupView.swift",
         "func submit(confirmed:"
       ],
       [
@@ -71,7 +71,7 @@
         "function closeSetup(){"
       ],
       [
-        "Sources/CopyNestUI/Setup/SetupView.swift",
+        "Sources/CopyFrostUI/Setup/SetupView.swift",
         "private var progress: some View"
       ],
       [
@@ -81,27 +81,27 @@
     ],
     "tests": [
       [
-        "Tests/CopyNestUITests/SetupDraftTests.swift",
+        "Tests/CopyFrostUITests/SetupDraftTests.swift",
         "testCurrentSettingsWinWhenChangedWhileGuideIsOpen"
       ],
       [
-        "Tests/CopyNestUITests/SetupDraftTests.swift",
+        "Tests/CopyFrostUITests/SetupDraftTests.swift",
         "testClosingTheWindowDecidesNothingOnAFirstRunAndDropsAReopenedGuide"
       ],
       [
-        "Tests/CopyNestUITests/SetupVisitTests.swift",
+        "Tests/CopyFrostUITests/SetupVisitTests.swift",
         "testALockDuringAFirstRunComesBackToTheSameStepAndChoices"
       ],
       [
-        "Tests/CopyNestUITests/GuideLayoutTests.swift",
+        "Tests/CopyFrostUITests/GuideLayoutTests.swift",
         "testNoVariantOfAStepNeedsScrolling"
       ],
       [
-        "Tests/CopyNestUITests/SetupReviewStepTests.swift",
+        "Tests/CopyFrostUITests/SetupReviewStepTests.swift",
         "testAMaskHidesOnlyTheNamesOfCustomRules"
       ],
       [
-        "Tests/CopyNestUITests/SetupReviewStepTests.swift",
+        "Tests/CopyFrostUITests/SetupReviewStepTests.swift",
         "testTheClosingMessageNeverClaimsThatAPauseEnded"
       ],
       [
@@ -164,15 +164,15 @@
     ],
     "source": [
       [
-        "Sources/CopyNestUI/Setup/SetupPreferences.swift",
+        "Sources/CopyFrostUI/Setup/SetupPreferences.swift",
         "MenuSymbolPicker(selection:"
       ],
       [
-        "Sources/CopyNestUI/Setup/SetupReview.swift",
+        "Sources/CopyFrostUI/Setup/SetupReview.swift",
         "name: \"Menu bar icon set\""
       ],
       [
-        "Sources/CopyNestUI/MenuBar/MenuIconRenderer.swift",
+        "Sources/CopyFrostUI/MenuBar/MenuIconRenderer.swift",
         "private static func bowAngle"
       ],
       [
@@ -182,7 +182,7 @@
     ],
     "tests": [
       [
-        "Tests/CopyNestUITests/MenuBarIconStateTests.swift",
+        "Tests/CopyFrostUITests/MenuBarIconStateTests.swift",
         "testPausedBadgePersistsUntilResume"
       ],
       [
@@ -198,7 +198,7 @@
   {
     "id": "ui.appearance.product",
     "title": "Identity, appearance and About",
-    "current": "The product is CopyFrost. The package and repository retain the CopyNest name. Ice Fold and Paper Fox are the current artwork. The design gallery retains alternate concepts for comparison. The bundled icon files have transparent rounded corners.",
+    "current": "The product, the package and the repository are named CopyFrost. Ice Fold and Paper Fox are the current artwork. The design gallery retains alternate concepts for comparison. The bundled icon files have transparent rounded corners.",
     "target": "Keep the History search header free of an app icon. Show the effective icon in an empty side preview and About. Follow the selected app appearance or the explicit icon override. Every place that draws the icon shows it with the round corners of the app icon file, a radius of 22.3% of its width, never as a plain square. Distinguish fixed Dark and System Dark. Suppress decorative backgrounds for reduced transparency and increased contrast.",
     "invariant": "Switching themes preserves selection and settings. Keep the GPL and MIT acknowledgements intact. App identity is independent of the menu symbol. Website remains pending in the studio. The source link retains the project destination.",
     "example": "Compare empty History and About in each appearance. Change the menu symbol and verify the app artwork remains unchanged. Open and dismiss acknowledgements.",
@@ -240,7 +240,7 @@
     ],
     "tests": [
       [
-        "Tests/CopyNestUITests/CN81AppearanceTests.swift",
+        "Tests/CopyFrostUITests/CN81AppearanceTests.swift",
         "testReduceTransparencyAndIncreasedContrastEachUseOpaquePlates"
       ],
       [
@@ -262,8 +262,8 @@
     "example": "Delete an item in the menu and in History, in Dark and in Light. Compare the icon, press Return and check that the item is still there. Repeat for a protected item and look for Protected item.",
     "scenes": ["match-menu", "match-history", "match-secret", "match-empty", "preferences-keyboard-panel", "logs", "telemetry"],
     "related": ["app.history.delete", "ui.appearance.product", "ui.preview.details"],
-    "source": [["Sources/CopyNestUI/Components/Question.swift", "static func question(_ title: String"], ["Sources/CopyNestUI/Components/Question.swift", "if let icon = NSApp.applicationIconImage"], ["Sources/CopyNestUI/Panel/RowConfirmation.swift", "func alert(over parent: NSWindow)"], ["Sources/CopyNestUI/Brand/CopyFrostAppearance.swift", "NSApp.applicationIconImage = image"], ["docs/ui/studio/alerts.py", "function confirmation(title"]],
-    "tests": [["Tests/CopyNestUITests/RowConfirmationTests.swift", "testEveryRouteAsksAndOnlyTheAnswerActs"], ["Tests/CopyNestUITests/QuestionTests.swift", "testReturnAndEscapeCancelAndTheSecondButtonConfirms"], ["Tests/CopyNestUITests/QuestionTests.swift", "testEveryQuestionIsTheStandardAlert"], ["Tests/CopyNestUITests/QuestionTests.swift", "testLockingSettingsClosesTheClearLogQuestionAndKeepsTheLog"], ["Tests/CopyNestUITests/QuestionTests.swift", "testLockingSettingsClosesTheRemoveFilterQuestionAndKeepsTheFilter"], ["Tests/CopyNestUITests/AppIconTests.swift", "testAChosenIconWinsThenAChosenAppAppearanceThenTheSystem"], ["Tests/CopyNestUITests/AppIconTests.swift", "testALaterSystemChangeMovesOnlyAnIconThatFollowsIt"], ["Tests/CopyNestUITests/AppIconTests.swift", "testANewQuestionShowsTheCurrentIcon"], ["docs/ui/studio/alerts-test.cjs", "'Remove this item?'"]],
+    "source": [["Sources/CopyFrostUI/Components/Question.swift", "static func question(_ title: String"], ["Sources/CopyFrostUI/Components/Question.swift", "if let icon = NSApp.applicationIconImage"], ["Sources/CopyFrostUI/Panel/RowConfirmation.swift", "func alert(over parent: NSWindow)"], ["Sources/CopyFrostUI/Brand/CopyFrostAppearance.swift", "NSApp.applicationIconImage = image"], ["docs/ui/studio/alerts.py", "function confirmation(title"]],
+    "tests": [["Tests/CopyFrostUITests/RowConfirmationTests.swift", "testEveryRouteAsksAndOnlyTheAnswerActs"], ["Tests/CopyFrostUITests/QuestionTests.swift", "testReturnAndEscapeCancelAndTheSecondButtonConfirms"], ["Tests/CopyFrostUITests/QuestionTests.swift", "testEveryQuestionIsTheStandardAlert"], ["Tests/CopyFrostUITests/QuestionTests.swift", "testLockingSettingsClosesTheClearLogQuestionAndKeepsTheLog"], ["Tests/CopyFrostUITests/QuestionTests.swift", "testLockingSettingsClosesTheRemoveFilterQuestionAndKeepsTheFilter"], ["Tests/CopyFrostUITests/AppIconTests.swift", "testAChosenIconWinsThenAChosenAppAppearanceThenTheSystem"], ["Tests/CopyFrostUITests/AppIconTests.swift", "testALaterSystemChangeMovesOnlyAnIconThatFollowsIt"], ["Tests/CopyFrostUITests/AppIconTests.swift", "testANewQuestionShowsTheCurrentIcon"], ["docs/ui/studio/alerts-test.cjs", "'Remove this item?'"]],
     "testGap": "A source scan and the shared presenter cover the questions together. Only some of them are opened and answered in a native test. No test covers a missing question before Open link."
   },
   {
@@ -275,8 +275,8 @@
     "example": "Finish setup on a new install and check that the switch is on in General and Permissions. Turn it off, start the app again and check that it stays off. Repeat with Reset All Settings. On another new install turn the switch off on the Review page, and on a third one choose Skip setup. In both cases check that General shows the switch off.",
     "scenes": ["setup-6", "settings", "preferences-settings-startup", "preferences-permissions-app"],
     "related": ["app.lifecycle.setup", "ui.security.permissions"],
-    "source": [["Sources/CopyNestCore/Models/LoginItemOffer.swift", "var addsLoginItem: Bool"], ["Sources/CopyNestCore/Models/Settings.swift", "settings.launchAtLogin = true"], ["Sources/CopyNestApp/AppDelegate.swift", "settings.launchAtLogin = loginItemOffer.shows("], ["docs/ui/studio/examples.py", "login:true, auto:true"], ["docs/ui/studio/login.py", "Launch CopyFrost at login"]],
-    "tests": [["Tests/CopyNestCoreTests/LoginItemOfferTests.swift", "testNewInstallShowsTheSwitchOnAndAddsTheItemOnceAtFinish"], ["Tests/CopyNestCoreTests/LoginItemOfferTests.swift", "testSkipNeverAddsTheItemAndTheSwitchThenShowsMacOS"], ["Tests/CopyNestCoreTests/LoginItemOfferTests.swift", "testAnUpdateThatFinishedSetupNeverGetsTheOffer"], ["Tests/CopyNestCoreTests/LoginItemOfferTests.swift", "testAfterSetupTheSwitchFollowsMacOS"], ["Tests/CopyNestUITests/LoginItemControllerTests.swift", "testARefusedItemAfterFinishLeavesTheChoiceOnAndAsksForAttention"], ["Tests/CopyNestUITests/GuideLifetimeTests.swift", "testTheAppTouchesTheLoginItemOnlyThroughTheOffer"], ["Tests/CopyNestCoreTests/ApprovedSettingsTests.swift", "testResetKeepsOnlyTheLoginItemAndRestoresEveryOtherSetting"], ["Tests/CopyNestUITests/PermissionsViewModelTests.swift", "testLaunchAtLoginDriftShowsAttention"], ["docs/ui/studio/examples-test.cjs", "[role=switch][data-val=login]"], ["docs/ui/studio/login-test.cjs", "Skip adds nothing"]],
+    "source": [["Sources/CopyFrostCore/Models/LoginItemOffer.swift", "var addsLoginItem: Bool"], ["Sources/CopyFrostCore/Models/Settings.swift", "settings.launchAtLogin = true"], ["Sources/CopyFrostApp/AppDelegate.swift", "settings.launchAtLogin = loginItemOffer.shows("], ["docs/ui/studio/examples.py", "login:true, auto:true"], ["docs/ui/studio/login.py", "Launch CopyFrost at login"]],
+    "tests": [["Tests/CopyFrostCoreTests/LoginItemOfferTests.swift", "testNewInstallShowsTheSwitchOnAndAddsTheItemOnceAtFinish"], ["Tests/CopyFrostCoreTests/LoginItemOfferTests.swift", "testSkipNeverAddsTheItemAndTheSwitchThenShowsMacOS"], ["Tests/CopyFrostCoreTests/LoginItemOfferTests.swift", "testAnUpdateThatFinishedSetupNeverGetsTheOffer"], ["Tests/CopyFrostCoreTests/LoginItemOfferTests.swift", "testAfterSetupTheSwitchFollowsMacOS"], ["Tests/CopyFrostUITests/LoginItemControllerTests.swift", "testARefusedItemAfterFinishLeavesTheChoiceOnAndAsksForAttention"], ["Tests/CopyFrostUITests/GuideLifetimeTests.swift", "testTheAppTouchesTheLoginItemOnlyThroughTheOffer"], ["Tests/CopyFrostCoreTests/ApprovedSettingsTests.swift", "testResetKeepsOnlyTheLoginItemAndRestoresEveryOtherSetting"], ["Tests/CopyFrostUITests/PermissionsViewModelTests.swift", "testLaunchAtLoginDriftShowsAttention"], ["docs/ui/studio/examples-test.cjs", "[role=switch][data-val=login]"], ["docs/ui/studio/login-test.cjs", "Skip adds nothing"]],
     "testGap": "The switch on the Review page needs a Swift test. Adding, refusing and removing a real login item needs the signed app. The guest tests keep the offer closed."
   },
   {
@@ -305,33 +305,33 @@
     ],
     "source": [
       [
-        "Sources/CopyNestCore/Updates/ReleaseNotes.swift",
+        "Sources/CopyFrostCore/Updates/ReleaseNotes.swift",
         "func presentation(for currentVersion:"
       ],
       [
-        "Sources/CopyNestUI/Updates/WhatsNewView.swift",
+        "Sources/CopyFrostUI/Updates/WhatsNewView.swift",
         "struct WhatsNewView"
       ],
       [
-        "Sources/CopyNestUI/Setup/UpdateTour.swift",
+        "Sources/CopyFrostUI/Setup/UpdateTour.swift",
         "case filters(SetupPins)"
       ],
       [
-        "Sources/CopyNestUI/Setup/GuideViews.swift",
+        "Sources/CopyFrostUI/Setup/GuideViews.swift",
         "static let news"
       ]
     ],
     "tests": [
       [
-        "Tests/CopyNestUITests/UpdateTourTests.swift",
+        "Tests/CopyFrostUITests/UpdateTourTests.swift",
         "testHostedNavigationDropsPreviewsAndOnlyExplicitApplyEmitsAChange"
       ],
       [
-        "Tests/CopyNestUITests/UpdateTourTests.swift",
+        "Tests/CopyFrostUITests/UpdateTourTests.swift",
         "testAFilterSetChangesTheFiltersOnlyWhenApplied"
       ],
       [
-        "Tests/CopyNestUITests/GuideLayoutTests.swift",
+        "Tests/CopyFrostUITests/GuideLayoutTests.swift",
         "testTheWindowsHaveTheSizesOfTheDesignWithoutItsTitleBar"
       ],
       ["docs/ui/studio/tour-test.cjs", "Favorite filters"]
@@ -362,17 +362,17 @@
     ],
     "source": [
       [
-        "Sources/CopyNestUI/Settings/SettingsSearch.swift",
+        "Sources/CopyFrostUI/Settings/SettingsSearch.swift",
         "static func matches("
       ],
       [
-        "Sources/CopyNestUI/Settings/SettingsView.swift",
+        "Sources/CopyFrostUI/Settings/SettingsView.swift",
         "private func showResult("
       ]
     ],
     "tests": [
       [
-        "Tests/CopyNestUITests/SettingsWildcardSearchTests.swift",
+        "Tests/CopyFrostUITests/SettingsWildcardSearchTests.swift",
         "testWildcardsCanMatchAnAliasButNeverJoinFields"
       ],
       ["docs/ui/studio/search-test.cjs", "Auto-lock after"],
@@ -410,21 +410,21 @@
     ],
     "source": [
       [
-        "Sources/CopyNestUI/Settings/SettingsComponents.swift",
+        "Sources/CopyFrostUI/Settings/SettingsComponents.swift",
         "enum SettingsFormSpacing"
       ],
       [
-        "Sources/CopyNestUI/Components/MenuField.swift",
+        "Sources/CopyFrostUI/Components/MenuField.swift",
         "struct MenuField"
       ]
     ],
     "tests": [
       [
-        "Tests/CopyNestUITests/SettingsFormSpacingTests.swift",
+        "Tests/CopyFrostUITests/SettingsFormSpacingTests.swift",
         "testRowsTakeTheDesignHeights"
       ],
       [
-        "Tests/CopyNestUITests/MenuFieldTests.swift",
+        "Tests/CopyFrostUITests/MenuFieldTests.swift",
         "testAnUnsizedFieldHoldsItsLongestChoiceWhateverIsChosen"
       ],
       [

@@ -273,12 +273,12 @@ class ProductChecks(unittest.TestCase):
         rows = (
             (b"", "/work/SupportFormView.swift.o", None),
             (b"/work/SupportFormView.o", "", None),
-            (b"", "_$s10CopyNestUI15SupportFormViewV /work/SupportFormView.swift.o", "contact form window"),
+            (b"", "_$s10CopyFrostUI15SupportFormViewV /work/SupportFormView.swift.o", "contact form window"),
             (b"SupportFormView", "", "contact form window"),
             (b"LogsTab", "", "COPYFROST_LOGS is still in the product"),
         )
         with tempfile.TemporaryDirectory() as temporary:
-            product = Path(temporary) / "CopyNestApp"
+            product = Path(temporary) / "CopyFrostApp"
             for data, symbols, problem in rows:
                 with self.subTest(data=data, symbols=symbols), mock.patch.object(
                         checker.subprocess, "run", return_value=mock.Mock(stdout=symbols)), \

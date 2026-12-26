@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """Check a built CopyFrost app and its embedded XPC peer without starting either."""
@@ -11,7 +11,7 @@ import subprocess
 import sys
 
 
-APP_ID = "ai.copynest.CopyNest"
+APP_ID = "ai.copyfrost.CopyFrost"
 SANDBOX = "com.apple.security.app-sandbox"
 SERVICE_KEYS = {SANDBOX, "application-identifier", "com.apple.application-identifier",
                 "com.apple.developer.team-identifier"}
@@ -43,12 +43,12 @@ def check_product_layout(app):
     require(app.name == "CopyFrost.app" and app.is_dir(), "Select the complete CopyFrost.app bundle.")
     host = check_bundle(app, APP_ID, "CopyFrost", "APPL")
     contents = app / "Contents"
-    helper = contents / "XPCServices" / "CopyNestTransformService.xpc"
+    helper = contents / "XPCServices" / "CopyFrostTransformService.xpc"
     require(helper.is_dir() and not helper.parent.is_symlink(),
-            "CopyFrost.app is missing CopyNestTransformService.xpc. Regenerate the Xcode project.")
+            "CopyFrost.app is missing CopyFrostTransformService.xpc. Regenerate the Xcode project.")
     require([p for p in app.rglob("*") if p.suffix.lower() == ".xpc"] == [helper],
             "Expected exactly one embedded transform service.")
-    worker = check_bundle(helper, APP_ID + ".TransformService", "CopyNestTransformService", "XPC!")
+    worker = check_bundle(helper, APP_ID + ".TransformService", "CopyFrostTransformService", "XPC!")
     return host, worker
 
 

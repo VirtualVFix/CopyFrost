@@ -48,7 +48,7 @@ The binding rules this plan inherits:
 
 ### The ten decisions, locked
 
-1. **The auth seam: `AuthGating` in `CopyNestCore/Security`** (next to
+1. **The auth seam: `AuthGating` in `CopyFrostCore/Security`** (next to
    `AccessibilityPermission` and `ScreenCapturePolicy`, the existing permission/policy
    helpers; Core stays UI-free and LocalAuthentication is not UI). One method:
    `authenticate(reason:) async -> Bool`. The concrete `SystemAuthGate` evaluates
@@ -73,7 +73,7 @@ The binding rules this plan inherits:
    VM" is a single testable invariant; a Touch-ID-on-open panel cannot sit on last
    session's decrypted rows behind its lock screen.
 3. **The locked panel renders ONLY a lock screen, always in full mode.** A new
-   `LockView` (ux #9: lock glyph, "CopyNest is locked", an Unlock button) replaces
+   `LockView` (ux #9: lock glyph, "CopyFrost is locked", an Unlock button) replaces
    the entire panel body while `isLocked`; the strip never renders locked cells
    (`requestOpen()` forces `.full` while locked; unlock restores
    `openModeForCurrentSettings()`, so a quick-strip user lands in the strip after
@@ -171,7 +171,7 @@ Every in-memory plaintext holder at HEAD, and what clears it:
 | `detailTask` / `searchTask` / `revealTask` / `pasteGateTask` in flight | UI | a pending decrypt/result | cancelled first in the wipe, so a late result cannot repopulate a wiped field |
 | `SearchIndex` | Core | the decrypted non-secret corpus | `searchIndex.wipe()` in `lockNow` (wired by feature-03); rebuild now happens only post-auth |
 | `CaptureCoordinator.ocrTask` in flight | Core | image bytes + recognized text mid-Vision | deliberately untouched; see decision 7 and Risks (no index leak possible: `add` no-ops on a wiped index) |
-| System pasteboard | OS | whatever the user last copied/pasted | **out of scope**: it is shared, user-visible OS state that every app reads; CopyNest wrote it only on an explicit paste, and clearing it on panic would clobber the user's working clipboard |
+| System pasteboard | OS | whatever the user last copied/pasted | **out of scope**: it is shared, user-visible OS state that every app reads; CopyFrost wrote it only on an explicit paste, and clearing it on panic would clobber the user's working clipboard |
 | `AppDelegate` | App | nothing: `PasteRequest` is task-local inside `paste(rowID:)`, settings/keys are not clipboard content | n/a |
 | `expiryReloadHandle` | UI | metadata only (a date) | cancelled on hide, as today |
 
@@ -179,18 +179,18 @@ Every in-memory plaintext holder at HEAD, and what clears it:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Security/AuthGate.swift` **(new)** | `AuthGating` protocol + `SystemAuthGate` (`deviceOwnerAuthentication`, fresh `LAContext` per call, fail-closed Bool) |
-| `Sources/CopyNestCore/Storage/HistoryQuery.swift` | `revealContentBypassingMask(for:now:)`: the sanctioned bypass, sixth `notExpiredCondition` carrier, contract doc comment |
-| `Sources/CopyNestUI/Hotkey/GlobalHotkey.swift` | `.panicLock` name (⌃⌥⌘L default) + `registerPanicLock(_:)` |
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | `isLocked` + `setLocked` + `wipeInMemoryPlaintext`, `requestUnlock` + `unlockTask`, `revealedContent` + `toggleReveal` + `revealTask`, the `requestPaste` funnel + `pasteGateTask`, idle handle in `panelDidHide`, lock-aware `requestOpen`/`onAppear`, reload prune, `revealedText` params on `maskedDisplay`/`detailDisplay`, new defaulted init params (`authGate:`, `onUnlock:`, `onIdleLock:`) |
-| `Sources/CopyNestUI/Panel/LockView.swift` **(new)** | the locked panel body (ux #9) |
-| `Sources/CopyNestUI/Panel/HistoryPanelView.swift` | locked branch renders `LockView`; key monitor: locked gating + ⌘R; row wiring (`revealedText:`/`onToggleReveal:`); pane + peek `revealedText` pass-through |
-| `Sources/CopyNestUI/Panel/HistoryRowView.swift` | leading eye button in the inline cluster for secret-shaped rows; `revealedText` into `maskedDisplay` |
-| `Sources/CopyNestUI/Panel/DetailPaneView.swift` | `revealedText` param into `detailDisplay` |
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Keyboard tab: `Recorder(for: .panicLock)` replaces the static panic row |
-| `Sources/CopyNestApp/AppDelegate.swift` | `lockNow(forceReauthOnNextOpen:)`, `mustAuthenticateOnOpen`, locked `openPanel` wiring + auto-prompt, auth-gated index rebuild (bootstrap + open), panic hotkey registration, `onUnlock`/`onIdleLock` wiring, `settingsCloseObserver` Sendable cleanup |
-| `Tests/CopyNestCoreTests/HistoryQueryRevealTests.swift` **(new)** | the bypass-read contract (7 cases) |
-| `Tests/CopyNestUITests/HistoryPanelLockTests.swift` **(new)** | `FakeAuthGate` + the lock/reveal/paste-gate/idle/shim flows (29 cases) |
+| `Sources/CopyFrostCore/Security/AuthGate.swift` **(new)** | `AuthGating` protocol + `SystemAuthGate` (`deviceOwnerAuthentication`, fresh `LAContext` per call, fail-closed Bool) |
+| `Sources/CopyFrostCore/Storage/HistoryQuery.swift` | `revealContentBypassingMask(for:now:)`: the sanctioned bypass, sixth `notExpiredCondition` carrier, contract doc comment |
+| `Sources/CopyFrostUI/Hotkey/GlobalHotkey.swift` | `.panicLock` name (⌃⌥⌘L default) + `registerPanicLock(_:)` |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | `isLocked` + `setLocked` + `wipeInMemoryPlaintext`, `requestUnlock` + `unlockTask`, `revealedContent` + `toggleReveal` + `revealTask`, the `requestPaste` funnel + `pasteGateTask`, idle handle in `panelDidHide`, lock-aware `requestOpen`/`onAppear`, reload prune, `revealedText` params on `maskedDisplay`/`detailDisplay`, new defaulted init params (`authGate:`, `onUnlock:`, `onIdleLock:`) |
+| `Sources/CopyFrostUI/Panel/LockView.swift` **(new)** | the locked panel body (ux #9) |
+| `Sources/CopyFrostUI/Panel/HistoryPanelView.swift` | locked branch renders `LockView`; key monitor: locked gating + ⌘R; row wiring (`revealedText:`/`onToggleReveal:`); pane + peek `revealedText` pass-through |
+| `Sources/CopyFrostUI/Panel/HistoryRowView.swift` | leading eye button in the inline cluster for secret-shaped rows; `revealedText` into `maskedDisplay` |
+| `Sources/CopyFrostUI/Panel/DetailPaneView.swift` | `revealedText` param into `detailDisplay` |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Keyboard tab: `Recorder(for: .panicLock)` replaces the static panic row |
+| `Sources/CopyFrostApp/AppDelegate.swift` | `lockNow(forceReauthOnNextOpen:)`, `mustAuthenticateOnOpen`, locked `openPanel` wiring + auto-prompt, auth-gated index rebuild (bootstrap + open), panic hotkey registration, `onUnlock`/`onIdleLock` wiring, `settingsCloseObserver` Sendable cleanup |
+| `Tests/CopyFrostCoreTests/HistoryQueryRevealTests.swift` **(new)** | the bypass-read contract (7 cases) |
+| `Tests/CopyFrostUITests/HistoryPanelLockTests.swift` **(new)** | `FakeAuthGate` + the lock/reveal/paste-gate/idle/shim flows (29 cases) |
 
 Untouched on purpose: `QuickStripView.swift` (the defaulted shim param means strip
 cells keep masking; no reveal in the strip), `CaptureCoordinator.swift` (decision 7),
@@ -200,7 +200,7 @@ cells keep masking; no reveal in the strip), `CaptureCoordinator.swift` (decisio
 
 ### Step 1: `AuthGate.swift` (the new Core seam)
 
-`Sources/CopyNestCore/Security/AuthGate.swift`, GPL header as usual.
+`Sources/CopyFrostCore/Security/AuthGate.swift`, GPL header as usual.
 
 ```swift
 import Foundation
@@ -212,7 +212,7 @@ import LocalAuthentication
 /// credential paste. One async question: is the person at the keyboard the owner?
 /// Implementations must never cache an answer; every call is a fresh check.
 public protocol AuthGating: Sendable {
-    /// `reason` completes the system sheet's sentence ("CopyNest is trying to ...").
+    /// `reason` completes the system sheet's sentence ("CopyFrost is trying to ...").
     /// Returns true only on a fresh successful authentication. Cancel, failure, and
     /// unavailability all return false; callers fail closed.
     func authenticate(reason: String) async -> Bool
@@ -249,7 +249,7 @@ The three reason strings used in this plan (static, content-free, never interpol
 
 ### Step 2: the reveal read in `HistoryQuery`
 
-`Sources/CopyNestCore/Storage/HistoryQuery.swift`, after `fullPreview`:
+`Sources/CopyFrostCore/Storage/HistoryQuery.swift`, after `fullPreview`:
 
 ```swift
 /// THE ONE SANCTIONED MASK BYPASS (feature-05 inline reveal). Decrypts a row's
@@ -287,7 +287,7 @@ only; an image-only credential row reveals nothing (nil, no error UI).
 
 ### Step 3: the VM lock state machine
 
-`Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`. New state, following the
+`Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`. New state, following the
 established patterns exactly:
 
 ```swift
@@ -515,7 +515,7 @@ public func detailDisplay(for detail: ItemDetail, isMasked: Bool, revealedText: 
 
 ### Step 5: the views
 
-**`LockView.swift` (new, `Sources/CopyNestUI/Panel/`):**
+**`LockView.swift` (new, `Sources/CopyFrostUI/Panel/`):**
 
 ```swift
 /// The locked panel body (ux #9 / ui-design.md §9): lock glyph, the product line,
@@ -531,7 +531,7 @@ struct LockView: View {
             Image(systemName: "lock.fill")
                 .font(.system(size: 30))
                 .foregroundStyle(.secondary)
-            Text("CopyNest is locked")
+            Text("CopyFrost is locked")
                 .font(.system(size: 17, weight: .semibold))
             Text("Touch ID or your password to view your history")
                 .font(.system(size: 12))
@@ -629,7 +629,7 @@ both `DetailPaneView` call sites (pane and peek). **`DetailPaneView`** gains
 ```swift
 public extension KeyboardShortcuts.Name {
     /// ⌃⌥⌘L, user-rebindable in Settings. System-wide: panic must work while the
-    /// panel is closed and CopyNest is not frontmost.
+    /// panel is closed and CopyFrost is not frontmost.
     static let panicLock = Self("panicLock", default: .init(.l, modifiers: [.control, .option, .command]))
 }
 
@@ -792,7 +792,7 @@ listed and becomes true.)
 - **No content in logs.** No new log lines carry content; the auth reason strings
   are static; failure paths are silent (the staying-locked screen is the feedback).
 - **The pasteboard is out of scope** (system-owned, user-visible, shared state;
-  CopyNest wrote it only on an explicit paste; clearing on panic would clobber the
+  CopyFrost wrote it only on an explicit paste; clearing on panic would clobber the
   user's working clipboard). Stated in the wipe table.
 - **No new entitlements; nothing leaves the device.** LocalAuthentication needs no
   entitlement or usage string on macOS. The lock screen lives in the same
@@ -926,7 +926,7 @@ found at HEAD; if one appears, inject `FakeAuthGate(result: true)`).
 
 - **`SystemAuthGate` against real LocalAuthentication**: cannot run headless. Live
   checklist (user-driven, per the standing preference; ask before any
-  `copynest-ui-automation` pass, and note the system auth sheet cannot be
+  `copyfrost-ui-automation` pass, and note the system auth sheet cannot be
   screenshotted or driven by automation anyway):
   1. Security → "Require Touch ID to open" on → ⌥⌘V shows the lock screen, the
      system prompt appears, Touch ID opens the history; Cancel keeps the lock
@@ -1007,5 +1007,5 @@ Restated from `feature-05-lock-touchid-panic.md` "Done when", plus the steps it 
 
 ---
 *Generated: 2026-06-13*
-*Based: docs/plan/feature-05-lock-touchid-panic.md, docs/plan/PROGRESS.md (ui-05 detail-retention nit, feature-03 wipe hand-off + index invariants, fix-03 determinism seams + panelDidHide semantics, feature-04 Sendable-cleanup parking, infra-02 gated-paste deferral), docs/feature-implementation.md §6, docs/ui-design.md §9, docs/ui/ux-design.html #8 #9, docs/design.md §6.4/§6.5, CLAUDE.md §5/§6/§7, source at HEAD 55f9f9f: Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestCore/Models/Settings.swift, Sources/CopyNestCore/Storage/HistoryQuery.swift, Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestUI/Panel/{HistoryPanelViewModel,HistoryPanelView,HistoryRowView,DetailPaneView,PanelWindow,QuickStripView}.swift, Sources/CopyNestUI/Hotkey/GlobalHotkey.swift, Sources/CopyNestUI/Settings/SettingsView.swift, Tests/CopyNestUITests/{HistoryPanelViewModelTests,HistoryPanelSearchTests,HistoryPanelExpiryReloadTests}.swift (harness + fake patterns); format model: feature-03-fts5-search-detailed.md and feature-09-ocr-image-text-detailed.md*
+*Based: docs/plan/feature-05-lock-touchid-panic.md, docs/plan/PROGRESS.md (ui-05 detail-retention nit, feature-03 wipe hand-off + index invariants, fix-03 determinism seams + panelDidHide semantics, feature-04 Sendable-cleanup parking, infra-02 gated-paste deferral), docs/feature-implementation.md §6, docs/ui-design.md §9, docs/ui/ux-design.html #8 #9, docs/design.md §6.4/§6.5, CLAUDE.md §5/§6/§7, source at HEAD 55f9f9f: Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Models/Settings.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostUI/Panel/{HistoryPanelViewModel,HistoryPanelView,HistoryRowView,DetailPaneView,PanelWindow,QuickStripView}.swift, Sources/CopyFrostUI/Hotkey/GlobalHotkey.swift, Sources/CopyFrostUI/Settings/SettingsView.swift, Tests/CopyFrostUITests/{HistoryPanelViewModelTests,HistoryPanelSearchTests,HistoryPanelExpiryReloadTests}.swift (harness + fake patterns); format model: feature-03-fts5-search-detailed.md and feature-09-ocr-image-text-detailed.md*
 *Prompt: Expand the feature-05 light plan into an implementation-ready plan: an AuthGating seam in Core/Security (deviceOwnerAuthentication, fresh LAContext per call, fail-closed), a locked-panel state machine (VM isLocked + app mustAuthenticateOnOpen, locked-implies-wiped via setLocked, LockView always in full mode, auth-gated reload and index rebuild), the one sanctioned mask-bypass read revealContentBypassingMask (sixth notExpiredCondition carrier) behind an inline eye/⌘R reveal with a revealedContent dict cleared on hide and pruned on reload, Touch-ID-gated credential paste through a requestPaste funnel, the ⌃⌥⌘L panic hotkey + lockNow(forceReauthOnNextOpen:) with the exact wipe list and the ocrTask race analyzed safe, idle auto-lock armed on hide via the fix-03 scheduler seam, the KeyboardTab panic Recorder, the restoreAccessoryPolicyWhenSettingsCloses Sendable cleanup, and a 36-case test plan growing the suite from 255 to ≈291.*

@@ -1,4 +1,4 @@
-# CopyNest language guide
+# CopyFrost language guide
 
 Use the relevant locale section with the [localization checklist](localization.md). English is the source and per-element fallback.
 
@@ -39,7 +39,7 @@ The examples below flag potential boilerplate or traces of literal translation. 
 
 ### English · en
 
-Use a direct verb for an action and a short phrase for a state. Match capitalization to neighboring native controls. Use the same apostrophe and ellipsis style throughout a surface. An ellipsis on a command signals a needed follow-up step. Check progress labels separately. Avoid em dashes in CopyNest prose, repeated “please”, “simply”, “effortlessly”, “seamlessly”, “rest assured” and “unlock the power of”. Keep **Unlock** when it opens locked history. Prefer “9 min left” over “left 9 min”. Avoid mixing first-person and second-person instructions. [Edit → Copy / Paste](https://support.apple.com/en-us/102553)
+Use a direct verb for an action and a short phrase for a state. Match capitalization to neighboring native controls. Use the same apostrophe and ellipsis style throughout a surface. An ellipsis on a command signals a needed follow-up step. Check progress labels separately. Avoid em dashes in CopyFrost prose, repeated “please”, “simply”, “effortlessly”, “seamlessly”, “rest assured” and “unlock the power of”. Keep **Unlock** when it opens locked history. Prefer “9 min left” over “left 9 min”. Avoid mixing first-person and second-person instructions. [Edit → Copy / Paste](https://support.apple.com/en-us/102553)
 
 ### German · de
 

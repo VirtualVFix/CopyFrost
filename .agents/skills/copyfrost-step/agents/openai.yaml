@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyFrost delivery"
+  short_description: "Run one reviewed Swift change with a precise handoff"
+  default_prompt: "Use $copyfrost-step to prepare the assigned Swift fix and its acceptance evidence."

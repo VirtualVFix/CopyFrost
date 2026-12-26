@@ -62,7 +62,7 @@ VM falls back to today's preview-substring behavior, so short queries lose nothi
 
 ### The eight decisions, locked
 
-1. **Index home:** a new `SearchIndex` actor in `CopyNestCore/Storage`, owning an
+1. **Index home:** a new `SearchIndex` actor in `CopyFrostCore/Storage`, owning an
    **optional in-memory GRDB `DatabaseQueue`** (`try DatabaseQueue(configuration:)`,
    no path, plus `PRAGMA temp_store = MEMORY` so FTS merge/sort scratch can never spill
    to a temp file). One FTS5 virtual table, `trigram` tokenizer. FTS5 in the main
@@ -124,26 +124,26 @@ VM falls back to today's preview-substring behavior, so short queries lose nothi
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Storage/SearchIndex.swift` **(new)** | `SearchIndexEntry` (Sendable id+text), `SearchIndexing` protocol (`add`, `remove(ids:)`, `matchingIDs(for:)`), the `SearchIndex` actor (optional in-memory `DatabaseQueue`, FTS5 trigram table, `rebuildIfNeeded(entries:)`, `wipe()`, degrade-on-error), the pure `matchPattern(for:)` builder, `normalizedEntryText(_:)`, and the `indexedTextBudget` constant. Logger category `search`, error TYPE only. |
-| `Sources/CopyNestCore/Storage/HistoryQuery.swift` | Promote `shouldMaskPreview` from `private static` to `static` (internal; capture-time gating needs the same predicate). Hoist the whitespace collapse out of `previewText` into an internal `static collapseToSingleLine(_:)`. Add `indexableEntries(now:) async throws -> [SearchIndexEntry]`, the fourth content query carrying `notExpiredCondition`. |
-| `Sources/CopyNestCore/Storage/ClipStore.swift` | `purgeExpired(now:)` and `enforceCapacity(maxItems:)` return `[UUID]` of the deleted rows (`@discardableResult`; SELECT-then-DELETE inside the one write transaction). |
-| `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` | `ClipStoring` requirement signatures updated to match. New defaulted init param `indexer: SearchIndexing? = nil`. After a successful insert: gate with `HistoryQuery.shouldMaskPreview`, normalize, `await indexer?.add(...)`; forward the purge/capacity id lists to `indexer?.remove(ids:)`. Index failures can never fail capture (the protocol methods do not throw; errors are absorbed and logged inside the actor). |
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | New defaulted init param `searchIndex: SearchIndexing? = nil`. `refilter(searchText:filter:)` becomes the dispatcher described below (promoted from `private` to internal as the test seam), with a new stored `searchMatchedRows`, an internal awaitable `searchTask`, the pure `rowMatches(_:needle:contentIDs:)`, and `apply(matched:filter:)`. `count(for:)` counts over `searchMatchedRows` (live per-category counts of the matched set). New free function `highlightedPreview(_:needle:)` next to `maskedDisplay`/`detailDisplay`. |
-| `Sources/CopyNestUI/Panel/HistoryRowView.swift` | New `var searchNeedle: String = ""`; the `.text` branch of `content` renders `Text(highlightedPreview(preview, needle: searchNeedle))`. The `.masked` branch is untouched. |
-| `Sources/CopyNestUI/Panel/HistoryPanelView.swift` | `rowList` passes the trimmed `viewModel.searchText` into `HistoryRowView(searchNeedle:)`. No other view change. |
-| `Sources/CopyNestApp/AppDelegate.swift` | Build the `SearchIndex` in `bootstrap()` (before the coordinator, which takes it), kick the background rebuild at the end of `bootstrap()` and on every `openPanel()` (`rebuildIfNeeded` is a cheap no-op once built; this is also the post-lock rebuild until feature-05 adds the auth gate). Pass `searchIndex:` into the VM init. `delete(rowID:)` and `purgeExpiredClips()` forward removals. `lockNow()` wipes the index and updates its §6.4 comment. |
-| `Tests/CopyNestCoreTests/SearchIndexTests.swift` **(new)** | The actor + pattern-builder contract (11 cases, table below). |
-| `Tests/CopyNestCoreTests/HistoryQueryIndexableEntriesTests.swift` **(new)** | The populate-gate security tests over `ClipStoreTestCase` (9 cases incl. the end-to-end "query the index for the secret" proof). |
-| `Tests/CopyNestCoreTests/HistoryQueryExpiryTests.swift` | +2: purge/capacity return exactly the deleted ids. |
-| `Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift` | Update `FakeStore`/`ThrowingStore` to the new `ClipStoring` signatures (return `[]`). +3 indexer-hook cases. |
-| `Tests/CopyNestUITests/HistoryPanelSearchTests.swift` **(new)** | The VM search flow with a `FakeSearchIndex`: union, narrowing invariant, fallback, counts, stale discard, highlighting (10 cases). |
-| `Tests/CopyNestUITests/HistoryPanelExpiryReloadTests.swift` | +1 on the existing clock/spy harness: an expiry fire drops a row from active search results even when the index still returns its id. |
+| `Sources/CopyFrostCore/Storage/SearchIndex.swift` **(new)** | `SearchIndexEntry` (Sendable id+text), `SearchIndexing` protocol (`add`, `remove(ids:)`, `matchingIDs(for:)`), the `SearchIndex` actor (optional in-memory `DatabaseQueue`, FTS5 trigram table, `rebuildIfNeeded(entries:)`, `wipe()`, degrade-on-error), the pure `matchPattern(for:)` builder, `normalizedEntryText(_:)`, and the `indexedTextBudget` constant. Logger category `search`, error TYPE only. |
+| `Sources/CopyFrostCore/Storage/HistoryQuery.swift` | Promote `shouldMaskPreview` from `private static` to `static` (internal; capture-time gating needs the same predicate). Hoist the whitespace collapse out of `previewText` into an internal `static collapseToSingleLine(_:)`. Add `indexableEntries(now:) async throws -> [SearchIndexEntry]`, the fourth content query carrying `notExpiredCondition`. |
+| `Sources/CopyFrostCore/Storage/ClipStore.swift` | `purgeExpired(now:)` and `enforceCapacity(maxItems:)` return `[UUID]` of the deleted rows (`@discardableResult`; SELECT-then-DELETE inside the one write transaction). |
+| `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` | `ClipStoring` requirement signatures updated to match. New defaulted init param `indexer: SearchIndexing? = nil`. After a successful insert: gate with `HistoryQuery.shouldMaskPreview`, normalize, `await indexer?.add(...)`; forward the purge/capacity id lists to `indexer?.remove(ids:)`. Index failures can never fail capture (the protocol methods do not throw; errors are absorbed and logged inside the actor). |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | New defaulted init param `searchIndex: SearchIndexing? = nil`. `refilter(searchText:filter:)` becomes the dispatcher described below (promoted from `private` to internal as the test seam), with a new stored `searchMatchedRows`, an internal awaitable `searchTask`, the pure `rowMatches(_:needle:contentIDs:)`, and `apply(matched:filter:)`. `count(for:)` counts over `searchMatchedRows` (live per-category counts of the matched set). New free function `highlightedPreview(_:needle:)` next to `maskedDisplay`/`detailDisplay`. |
+| `Sources/CopyFrostUI/Panel/HistoryRowView.swift` | New `var searchNeedle: String = ""`; the `.text` branch of `content` renders `Text(highlightedPreview(preview, needle: searchNeedle))`. The `.masked` branch is untouched. |
+| `Sources/CopyFrostUI/Panel/HistoryPanelView.swift` | `rowList` passes the trimmed `viewModel.searchText` into `HistoryRowView(searchNeedle:)`. No other view change. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | Build the `SearchIndex` in `bootstrap()` (before the coordinator, which takes it), kick the background rebuild at the end of `bootstrap()` and on every `openPanel()` (`rebuildIfNeeded` is a cheap no-op once built; this is also the post-lock rebuild until feature-05 adds the auth gate). Pass `searchIndex:` into the VM init. `delete(rowID:)` and `purgeExpiredClips()` forward removals. `lockNow()` wipes the index and updates its §6.4 comment. |
+| `Tests/CopyFrostCoreTests/SearchIndexTests.swift` **(new)** | The actor + pattern-builder contract (11 cases, table below). |
+| `Tests/CopyFrostCoreTests/HistoryQueryIndexableEntriesTests.swift` **(new)** | The populate-gate security tests over `ClipStoreTestCase` (9 cases incl. the end-to-end "query the index for the secret" proof). |
+| `Tests/CopyFrostCoreTests/HistoryQueryExpiryTests.swift` | +2: purge/capacity return exactly the deleted ids. |
+| `Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift` | Update `FakeStore`/`ThrowingStore` to the new `ClipStoring` signatures (return `[]`). +3 indexer-hook cases. |
+| `Tests/CopyFrostUITests/HistoryPanelSearchTests.swift` **(new)** | The VM search flow with a `FakeSearchIndex`: union, narrowing invariant, fallback, counts, stale discard, highlighting (10 cases). |
+| `Tests/CopyFrostUITests/HistoryPanelExpiryReloadTests.swift` | +1 on the existing clock/spy harness: an expiry fire drops a row from active search results even when the index still returns its id. |
 
 ## Implementation steps
 
 ### Step 1: `SearchIndex.swift` (the new Core type)
 
-`Sources/CopyNestCore/Storage/SearchIndex.swift`, GPL header as usual, `import
+`Sources/CopyFrostCore/Storage/SearchIndex.swift`, GPL header as usual, `import
 Foundation`, `import GRDB`, `import os`.
 
 ```swift
@@ -173,7 +173,7 @@ The actor:
 
 ```swift
 public actor SearchIndex: SearchIndexing {
-    private static let log = Logger(subsystem: "ai.copynest.CopyNest", category: "search")
+    private static let log = Logger(subsystem: "ai.copyfrost.CopyFrost", category: "search")
     /// Per-row cap on indexed characters. Text payloads can be 4 MiB
     /// (maxInlineTextBytes); indexing megabytes per row buys nothing a user would
     /// type a search for and multiplies the in-memory trigram size. 16K characters
@@ -343,7 +343,7 @@ not a crash.
 
 ### Step 2: the populate query in `HistoryQuery` (gates first, like its siblings)
 
-Three edits in `Sources/CopyNestCore/Storage/HistoryQuery.swift`.
+Three edits in `Sources/CopyFrostCore/Storage/HistoryQuery.swift`.
 
 (a) Promote the gate so the capture path can reuse the SAME predicate (the ui-05 rule:
 the predicate family must not fork). `private static func shouldMaskPreview` becomes
@@ -407,7 +407,7 @@ is used exactly per its contract: the mask gate ran first, in this function.
 
 ### Step 3: `ClipStore` returns what it deleted
 
-`Sources/CopyNestCore/Storage/ClipStore.swift`. Both methods keep their semantics and
+`Sources/CopyFrostCore/Storage/ClipStore.swift`. Both methods keep their semantics and
 gain a return value; SELECT-then-DELETE inside the one write transaction (same
 snapshot, no race; RETURNING was considered and skipped to avoid any SQLite-version
 sensitivity for zero benefit here).
@@ -459,7 +459,7 @@ History must also wipe or prune the search index.
 
 ### Step 4: the capture hooks in `CaptureCoordinator`
 
-`Sources/CopyNestCore/Capture/CaptureCoordinator.swift`. New stored `private let
+`Sources/CopyFrostCore/Capture/CaptureCoordinator.swift`. New stored `private let
 indexer: SearchIndexing?`, new defaulted init param `indexer: SearchIndexing? = nil`
 (after `crypto:`, before `onSkip:`; every existing call site compiles unchanged).
 
@@ -502,7 +502,7 @@ byte-for-byte.
 
 ### Step 5: the VM search flow
 
-`Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`. New state and seam, following
+`Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`. New state and seam, following
 the fix-03/ui-05 pattern exactly:
 
 ```swift
@@ -659,7 +659,7 @@ family if ever built.
 
 ### Step 7: `AppDelegate` wiring
 
-`Sources/CopyNestApp/AppDelegate.swift`:
+`Sources/CopyFrostApp/AppDelegate.swift`:
 
 ```swift
 private var searchIndex: SearchIndex?
@@ -869,7 +869,7 @@ shift by a case during implementation; green is the bar.
 - **The trigram tokenizer on the host SQLite**: `swift test` exercises the real FTS5
   + trigram on every dev/CI machine (macOS 15+), so test 5 of `SearchIndexTests`
   doubles as the availability proof.
-- Ask the user before any `copynest-ui-automation` live pass, per the standing
+- Ask the user before any `copyfrost-ui-automation` live pass, per the standing
   preference; nothing here requires one (search rendering rides existing surfaces).
 
 ## Done-criteria checklist
@@ -941,5 +941,5 @@ Restated from `feature-03-fts5-search.md` "Done when", plus the steps it names:
 
 ---
 *Generated: 2026-06-13*
-*Based: docs/plan/feature-03-fts5-search.md, docs/plan/PROGRESS.md (feature-01 mask-before-decrypt + index-in-memory rule, fix-02 notExpiredCondition + purge cadences, fix-03 determinism seams, ui-05 decryptPreviewText contract + predicate family), docs/plan/fix-03-expired-row-ux-detailed.md + ui-05-preview-pane-peek-detailed.md (format model), docs/feature-implementation.md §6, docs/design.md §5.3/§6.4/§7.2, CLAUDE.md §3/§6/§7, source at HEAD 484ea76: Sources/CopyNestCore/Storage/{HistoryQuery.swift,ClipStore.swift}, Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestCore/Models/Settings.swift (maxItems 25, maxInlineTextBytes 4 MiB), Sources/CopyNestUI/Panel/{HistoryPanelViewModel.swift,HistoryPanelView.swift,HistoryRowView.swift}, Sources/CopyNestApp/AppDelegate.swift, Tests/CopyNestCoreTests/{ClipStoreTestCase.swift,HistoryQueryPreviewTests.swift,HistoryQueryExpiryTests.swift,CaptureCoordinatorTests.swift}, Tests/CopyNestUITests/{HistoryPanelViewModelTests.swift,HistoryPanelExpiryReloadTests.swift}; GRDB 7 FTS5 API confirmed via Context7 (/groue/grdb.swift: FTS5 DSL, notIndexed(), FTS5TokenizerDescriptor(components:), in-memory DatabaseQueue, system-SQLite ENABLE_FTS5)*
+*Based: docs/plan/feature-03-fts5-search.md, docs/plan/PROGRESS.md (feature-01 mask-before-decrypt + index-in-memory rule, fix-02 notExpiredCondition + purge cadences, fix-03 determinism seams, ui-05 decryptPreviewText contract + predicate family), docs/plan/fix-03-expired-row-ux-detailed.md + ui-05-preview-pane-peek-detailed.md (format model), docs/feature-implementation.md §6, docs/design.md §5.3/§6.4/§7.2, CLAUDE.md §3/§6/§7, source at HEAD 484ea76: Sources/CopyFrostCore/Storage/{HistoryQuery.swift,ClipStore.swift}, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Models/Settings.swift (maxItems 25, maxInlineTextBytes 4 MiB), Sources/CopyFrostUI/Panel/{HistoryPanelViewModel.swift,HistoryPanelView.swift,HistoryRowView.swift}, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/{ClipStoreTestCase.swift,HistoryQueryPreviewTests.swift,HistoryQueryExpiryTests.swift,CaptureCoordinatorTests.swift}, Tests/CopyFrostUITests/{HistoryPanelViewModelTests.swift,HistoryPanelExpiryReloadTests.swift}; GRDB 7 FTS5 API confirmed via Context7 (/groue/grdb.swift: FTS5 DSL, notIndexed(), FTS5TokenizerDescriptor(components:), in-memory DatabaseQueue, system-SQLite ENABLE_FTS5)*
 *Prompt: Expand the feature-03 light plan into an implementation-ready plan: a SearchIndex actor over an in-memory GRDB DatabaseQueue holding one trigram FTS5 table (text + UNINDEXED id, temp_store=MEMORY), populated through a new gate-first HistoryQuery.indexableEntries(now:) (notExpiredCondition + shouldMaskPreview before any decrypt) and incrementally from capture (gated add) and purge/capacity/delete (returned-id removal), queried from the VM as an id set that narrows allRows (never adds) unioned with the existing source-app metadata predicate, with all-terms->=3 trigram qualification + preview-substring fallback, client-side in-preview term highlighting, live matched-set pill counts, wipe() on lockNow, fix-03-style determinism seams (injected SearchIndexing, awaitable searchTask), and a 36-case test plan growing the suite from 188 to ≈224.*

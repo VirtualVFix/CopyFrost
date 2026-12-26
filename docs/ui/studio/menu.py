@@ -1,5 +1,5 @@
-# CopyNest: secure clipboard manager for macOS.
-# Copyright (C) 2026 CopyNest.
+# CopyFrost: secure clipboard manager for macOS.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """The status menu: one alert block for several notices, the setup detail that matches the setup state and a gear that reads as a gear."""
 

@@ -14,7 +14,7 @@ The [reference gallery](copyfrost.html) keeps the artwork studies for comparison
 
 [Pin a photo](activities.html#match-pinned) keeps the original tilted pushpin in its trailing 22 × 23 point button. The 13-point outline fills amber when pinned. The photo keeps number 4 as it moves below the pinned note. Clicking the same button unpins it. The separate menu bar animation retains its blue mark.
 
-The [History search header](activities.html#cf-history-search) remains free of an app icon. With side preview on, [empty History](activities.html#cf-history-empty) shows Ice Fold and explains where the first record will appear. After a search with no results, the action clears search and filters. The divider remains available. The [About window](activities.html#cf-about) uses the current name and version, explains local encryption and Keychain protection and keeps all seven actions. Website and Source still lead to the CopyNest repository.
+The [History search header](activities.html#cf-history-search) remains free of an app icon. With side preview on, [empty History](activities.html#cf-history-empty) shows Ice Fold and explains where the first record will appear. After a search with no results, the action clears search and filters. The divider remains available. The [About window](activities.html#cf-about) uses the current name and version, explains local encryption and Keychain protection and keeps all seven actions. Website and Source still lead to the CopyFrost repository.
 
 ## Menu bar symbols
 

@@ -43,17 +43,17 @@ What exists at HEAD that this plan builds on:
   won't become key otherwise). The What's New window reuses this exact shape.
 - `AppSettings` (`Settings.swift`) is the established field-addition pattern: append to the
   memberwise init WITH a default, decode via `decodeIfPresent ?? fallback`, add to `.default`.
-  `SettingsStore` JSON-encodes `AppSettings` to UserDefaults under `ai.copynest.settings.v1`.
+  `SettingsStore` JSON-encodes `AppSettings` to UserDefaults under `ai.copyfrost.settings.v1`.
   `lastSeenVersion` does NOT belong in `AppSettings` (decision 1): it is app-version state the app
   writes for itself, not a preference the user tunes, and mixing it in would have the settings
   round-trip tests assert on a value that changes every release. It gets its own one-key
   `UpdateNotesStore` (the same UserDefaults-string shape as the `.v1` settings key).
 - ui-09 made Settings a `NavigationSplitView`; `GeneralTab` (`SettingsView.swift:123`) is the
   General section. The `showUpdateNotesOnLaunch` toggle + "Never show update notes again" go here
-  (decision 4), next to "Launch CopyNest at login".
-- `CopyNestCore` has NO `resources:` block today (`Package.swift`), so adding
+  (decision 4), next to "Launch CopyFrost at login".
+- `CopyFrostCore` has NO `resources:` block today (`Package.swift`), so adding
   `release-notes.json` there is the clean path: SPM generates a `Bundle.module` for the target,
-  and `project.yml` already pulls `CopyNestCore` as a PACKAGE PRODUCT, so the resource bundle
+  and `project.yml` already pulls `CopyFrostCore` as a PACKAGE PRODUCT, so the resource bundle
   travels into the signable `.app` automatically (decision 2, the critical bundling subtlety).
 - `Info.plist` sets `CFBundleShortVersionString = 0.1.0` / `CFBundleVersion = 1`. No code reads
   either today; the decision reads `Bundle.main.infoDictionary?["CFBundleShortVersionString"]`.
@@ -81,7 +81,7 @@ The binding rules this plan inherits:
    iCloud later (feature-12 syncs `AppSettings`) for no reason, and (c) conflate "what the user
    chose" with "where the app last left off". `UpdateNotesStore` mirrors `SettingsStore`'s shape
    exactly: a `UserDefaults`-injectable struct with `lastSeenVersion: String?` get/set under
-   `ai.copynest.lastSeenVersion.v1` (the `.v1` suffix is the same future-bump hedge). The
+   `ai.copyfrost.lastSeenVersion.v1` (the `.v1` suffix is the same future-bump hedge). The
    `showUpdateNotesOnLaunch` BOOL, by contrast, IS a user preference and DOES go in `AppSettings`
    (decision 4) -- the split is "preference in AppSettings, app-version bookkeeping in its own
    key". Rejected: a second key inside the settings JSON blob (couples bookkeeping to the
@@ -171,22 +171,22 @@ The binding rules this plan inherits:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Updates/ReleaseNotes.swift` **(new)** | `ReleaseNotes` Codable (version -> `{ features: [String], fixes: [String] }`) + `ReleaseNotesLoader` with `init(data:)` for tests and a `Bundle.module` convenience for production; `notes(for:)` lookup; malformed-JSON-degrades-to-empty |
-| `Sources/CopyNestCore/Updates/UpdateNotesDecision.swift` **(new)** | the pure `Version.compare` + `UpdateNotesDecision.evaluate(...) -> Outcome`: THE unit-tested core |
-| `Sources/CopyNestCore/Storage/UpdateNotesStore.swift` **(new)** | the tiny `lastSeenVersion` UserDefaults store (the `SettingsStore` shape, key `ai.copynest.lastSeenVersion.v1`) |
-| `Sources/CopyNestCore/Resources/release-notes.json` **(new)** | the bundled notes (the v0.1 first entry; decision 2) |
-| `Sources/CopyNestCore/Models/Settings.swift` | `showUpdateNotesOnLaunch: Bool` (default true) via the field-addition pattern (init param + `decodeIfPresent` + `.default`) |
-| `Sources/CopyNestUI/Updates/WhatsNewView.swift` **(new)** | the SwiftUI What's New window body (ux #13 form A): title + version line, New features ABOVE Fixes, the opt-out checkbox, a Continue/close button; renders from a passed `ReleaseNotes.Entry` value |
-| `Sources/CopyNestUI/MenuBar/MenuBarController.swift` | `updateState` gains `updateAvailable: Bool` (stored to the existing stub field, fed to `resolve`); `MenuBarPopoverModel` gains `updateAvailable`; `MenuBarPopoverContent` renders the "What's New" row when set; new `Action.whatsNew` |
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | `GeneralTab` gains an "Updates" section with the "Never show update notes again" checkbox bound to `!settings.showUpdateNotesOnLaunch` |
-| `Sources/CopyNestApp/AppDelegate.swift` | an `UpdateNotesController` value (or inline) holding the loader + store + current version; `runUpdateNotesCheckAtLaunch()` in the `bootstrap` tail; `showWhatsNew()` (build/retain the window, write `lastSeenVersion` on show, re-feed the menu bar); `refreshMenuBarCount()` passes `updateAvailable: updateNotes.hasUnseenNotes`; the `configureMenuBar` switch gains `case .whatsNew` |
-| `Package.swift` | `CopyNestCore` target gains `resources: [.process("Resources/release-notes.json")]` (the SPM bundle) |
-| `project.yml` | NO `sources` change (the resource rides the `CopyNestCore` package product); a one-line comment noting the notes ship via the package bundle, not a copied app resource |
+| `Sources/CopyFrostCore/Updates/ReleaseNotes.swift` **(new)** | `ReleaseNotes` Codable (version -> `{ features: [String], fixes: [String] }`) + `ReleaseNotesLoader` with `init(data:)` for tests and a `Bundle.module` convenience for production; `notes(for:)` lookup; malformed-JSON-degrades-to-empty |
+| `Sources/CopyFrostCore/Updates/UpdateNotesDecision.swift` **(new)** | the pure `Version.compare` + `UpdateNotesDecision.evaluate(...) -> Outcome`: THE unit-tested core |
+| `Sources/CopyFrostCore/Storage/UpdateNotesStore.swift` **(new)** | the tiny `lastSeenVersion` UserDefaults store (the `SettingsStore` shape, key `ai.copyfrost.lastSeenVersion.v1`) |
+| `Sources/CopyFrostCore/Resources/release-notes.json` **(new)** | the bundled notes (the v0.1 first entry; decision 2) |
+| `Sources/CopyFrostCore/Models/Settings.swift` | `showUpdateNotesOnLaunch: Bool` (default true) via the field-addition pattern (init param + `decodeIfPresent` + `.default`) |
+| `Sources/CopyFrostUI/Updates/WhatsNewView.swift` **(new)** | the SwiftUI What's New window body (ux #13 form A): title + version line, New features ABOVE Fixes, the opt-out checkbox, a Continue/close button; renders from a passed `ReleaseNotes.Entry` value |
+| `Sources/CopyFrostUI/MenuBar/MenuBarController.swift` | `updateState` gains `updateAvailable: Bool` (stored to the existing stub field, fed to `resolve`); `MenuBarPopoverModel` gains `updateAvailable`; `MenuBarPopoverContent` renders the "What's New" row when set; new `Action.whatsNew` |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | `GeneralTab` gains an "Updates" section with the "Never show update notes again" checkbox bound to `!settings.showUpdateNotesOnLaunch` |
+| `Sources/CopyFrostApp/AppDelegate.swift` | an `UpdateNotesController` value (or inline) holding the loader + store + current version; `runUpdateNotesCheckAtLaunch()` in the `bootstrap` tail; `showWhatsNew()` (build/retain the window, write `lastSeenVersion` on show, re-feed the menu bar); `refreshMenuBarCount()` passes `updateAvailable: updateNotes.hasUnseenNotes`; the `configureMenuBar` switch gains `case .whatsNew` |
+| `Package.swift` | `CopyFrostCore` target gains `resources: [.process("Resources/release-notes.json")]` (the SPM bundle) |
+| `project.yml` | NO `sources` change (the resource rides the `CopyFrostCore` package product); a one-line comment noting the notes ship via the package bundle, not a copied app resource |
 | `docs/ui-design.md` §14 / §5.1 | row 13 PLANNED -> SHIPPED (window form; popover/banner deferred); §5.1 update-badge note: now driven by unseen notes, no longer a stub |
 | `docs/feature-implementation.md` §10 / §2 / §9 | "Update notes" rows -> Shipped (window form; B/C deferred); the §9 popover "What's New hidden until ui-10" note flips to "shown when unseen notes exist" |
-| `Tests/CopyNestCoreTests/UpdateNotesDecisionTests.swift` **(new)** | the decision matrix + the `Version.compare` edge cases |
-| `Tests/CopyNestCoreTests/ReleaseNotesTests.swift` **(new)** | the loader with injected data (valid, missing-version, malformed-JSON-degrades), the features-above-fixes shape, and a test loading the REAL bundled file via `Bundle.module` |
-| `Tests/CopyNestCoreTests/UpdateNotesStoreTests.swift` **(new)** | the store round-trip (nil -> set -> read) on an injected `UserDefaults(suiteName:)` |
+| `Tests/CopyFrostCoreTests/UpdateNotesDecisionTests.swift` **(new)** | the decision matrix + the `Version.compare` edge cases |
+| `Tests/CopyFrostCoreTests/ReleaseNotesTests.swift` **(new)** | the loader with injected data (valid, missing-version, malformed-JSON-degrades), the features-above-fixes shape, and a test loading the REAL bundled file via `Bundle.module` |
+| `Tests/CopyFrostCoreTests/UpdateNotesStoreTests.swift` **(new)** | the store round-trip (nil -> set -> read) on an injected `UserDefaults(suiteName:)` |
 
 Untouched on purpose: `MenuBarIconState.swift` (the `updateAvailable` case + sparkle mapping
 already exist from ui-08; this plan only SETS the flag, it does not change the mapping),
@@ -199,7 +199,7 @@ shows no clipboard content, so no capture exclusion is needed -- decision 7).
 
 ### Step 1: `ReleaseNotes.swift` (the model + injectable loader)
 
-`Sources/CopyNestCore/Updates/ReleaseNotes.swift`, GPL header. The model is a plain Codable; the
+`Sources/CopyFrostCore/Updates/ReleaseNotes.swift`, GPL header. The model is a plain Codable; the
 loader is injectable (`init(data:)` for tests, `Bundle.module` for production) so `swift test`
 never touches the real bundle by accident.
 
@@ -242,7 +242,7 @@ public struct ReleaseNotesLoader: Sendable {
             ?? ReleaseNotes(versions: [:])
     }
 
-    /// Production: read `release-notes.json` from the CopyNestCore bundle. A missing
+    /// Production: read `release-notes.json` from the CopyFrostCore bundle. A missing
     /// resource (should never happen once bundled) -> empty notes.
     public init(bundle: Bundle = .module, resource: String = "release-notes", ext: String = "json") {
         guard let url = bundle.url(forResource: resource, withExtension: ext),
@@ -263,7 +263,7 @@ JSON lists them within each array in author order.
 
 ### Step 2: `UpdateNotesDecision.swift` (the pure core + version compare)
 
-`Sources/CopyNestCore/Updates/UpdateNotesDecision.swift`. Everything here is pure and total; this
+`Sources/CopyFrostCore/Updates/UpdateNotesDecision.swift`. Everything here is pure and total; this
 is the seam the matrix test pins.
 
 ```swift
@@ -339,7 +339,7 @@ matrix test drives it as a plain bool. The downgrade branch intentionally return
 
 ### Step 3: `UpdateNotesStore.swift` (the lastSeenVersion home)
 
-`Sources/CopyNestCore/Storage/UpdateNotesStore.swift`, mirroring `SettingsStore` exactly.
+`Sources/CopyFrostCore/Storage/UpdateNotesStore.swift`, mirroring `SettingsStore` exactly.
 
 ```swift
 import Foundation
@@ -353,7 +353,7 @@ public struct UpdateNotesStore {
     private let defaults: UserDefaults
     private let key: String
 
-    public init(defaults: UserDefaults = .standard, key: String = "ai.copynest.lastSeenVersion.v1") {
+    public init(defaults: UserDefaults = .standard, key: String = "ai.copyfrost.lastSeenVersion.v1") {
         self.defaults = defaults
         self.key = key
     }
@@ -397,7 +397,7 @@ pattern.
 
 ### Step 5: `WhatsNewView.swift` (the window body, ux #13 form A)
 
-`Sources/CopyNestUI/Updates/WhatsNewView.swift`. A plain SwiftUI view rendering one
+`Sources/CopyFrostUI/Updates/WhatsNewView.swift`. A plain SwiftUI view rendering one
 `ReleaseNotes.Entry`: features ABOVE fixes, the version line, the opt-out checkbox, a dismiss
 button. It owns no decision logic; the app hands it the entry to show and the binding for the
 checkbox.
@@ -405,7 +405,7 @@ checkbox.
 ```swift
 #if canImport(SwiftUI)
 import SwiftUI
-import CopyNestCore
+import CopyFrostCore
 
 /// The What's New window (ux #13 form A): the default auto-popup and the menu-triggered form.
 /// Renders ONE release entry, features first then fixes. Shows no clipboard content -- only
@@ -548,21 +548,21 @@ if model.updateAvailable {
 ### Step 8: bundling -- `Package.swift` + `project.yml` (the critical part)
 
 The notes JSON must ship in BOTH the SPM bundle (for `swift run` / `swift test`) and the signed
-`.app`. Because the loader lives in `CopyNestCore` and reads `Bundle.module`, the resource goes on
-the `CopyNestCore` SPM target, and it then travels into the `.app` automatically because
-`project.yml` already pulls `CopyNestCore` as a PACKAGE PRODUCT (XcodeGen/SPM produce the
-`CopyNestCore_CopyNestCore.bundle` inside the app).
+`.app`. Because the loader lives in `CopyFrostCore` and reads `Bundle.module`, the resource goes on
+the `CopyFrostCore` SPM target, and it then travels into the `.app` automatically because
+`project.yml` already pulls `CopyFrostCore` as a PACKAGE PRODUCT (XcodeGen/SPM produce the
+`CopyFrostCore_CopyFrostCore.bundle` inside the app).
 
-**`Package.swift`** -- add a `resources:` block to the `CopyNestCore` target (it has none today):
+**`Package.swift`** -- add a `resources:` block to the `CopyFrostCore` target (it has none today):
 
 ```swift
 .target(
-    name: "CopyNestCore",
+    name: "CopyFrostCore",
     dependencies: [
         .product(name: "GRDB", package: "GRDB.swift"),
         "CJSCPrivate"
     ],
-    path: "Sources/CopyNestCore",
+    path: "Sources/CopyFrostCore",
     resources: [
         // `.process` is correct for a single JSON read by path-less Bundle.module lookup:
         // SPM copies it into the target's resource bundle (flattened), which is exactly what
@@ -573,15 +573,15 @@ the `CopyNestCore` SPM target, and it then travels into the `.app` automatically
 )
 ```
 
-**`project.yml`** -- NO `sources` entry for the JSON. The XcodeGen `CopyNest` target's `sources`
-lists only `Sources/CopyNestApp`; the notes resource belongs to `CopyNestCore`, which the app gets
-via `- package: CopyNest / product: CopyNestCore`. Adding the JSON to the app target's `sources`
+**`project.yml`** -- NO `sources` entry for the JSON. The XcodeGen `CopyFrost` target's `sources`
+lists only `Sources/CopyFrostApp`; the notes resource belongs to `CopyFrostCore`, which the app gets
+via `- package: CopyFrost / product: CopyFrostCore`. Adding the JSON to the app target's `sources`
 would double-bundle it (in the app's own resources AND the package bundle) and break the
 `Bundle.module` lookup. Add a one-line comment so a future editor doesn't "helpfully" add it:
 
 ```yaml
-# NOTE: release-notes.json ships via the CopyNestCore package product's resource bundle
-# (Package.swift `resources:` on CopyNestCore + Bundle.module in ReleaseNotesLoader). Do NOT
+# NOTE: release-notes.json ships via the CopyFrostCore package product's resource bundle
+# (Package.swift `resources:` on CopyFrostCore + Bundle.module in ReleaseNotesLoader). Do NOT
 # add it to this target's `sources` -- that would double-bundle it and break Bundle.module.
 ```
 
@@ -614,7 +614,7 @@ false and nothing ever shows. Example:
 ```
 
 (If the project owner would rather ship a placeholder until a release is cut, a single
-`"features": ["First public build of CopyNest."], "fixes": []` entry under `0.1.0` is fine -- the
+`"features": ["First public build of CopyFrost."], "fixes": []` entry under `0.1.0` is fine -- the
 point is the key matches and the file decodes. Decide at implementation; the loader + decision
 don't care about the contents.)
 
@@ -712,7 +712,7 @@ private func showWhatsNew() {
         [weak self] in self?.whatsNewWindow?.close()
     }
     let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-    window.title = "What's New in CopyNest"
+    window.title = "What's New in CopyFrost"
     window.styleMask = [.titled, .closable]
     window.isReleasedWhenClosed = false
     window.center()
@@ -876,16 +876,16 @@ one parameter (`updateAvailable`), but it is never constructed under `swift test
 ## UI-verification note
 
 This loop runs **no live automation** (the standing preference: for UI plans, ask before running
-the `copynest-ui-automation` live pass; the user often verifies the UI themselves). Hand the
+the `copyfrost-ui-automation` live pass; the user often verifies the UI themselves). Hand the
 visual What's New window to the user. The headless surfaces (the decision matrix, the version
 compare, the loader, the store) are fully unit-covered above; the visual/impure edges below need
 the live app.
 
 **User live checklist:**
 
-1. First-ever launch (or after clearing `ai.copynest.lastSeenVersion.v1`): NO What's New window
+1. First-ever launch (or after clearing `ai.copyfrost.lastSeenVersion.v1`): NO What's New window
    pops; the menu-bar icon has no sparkle. (The marker is silently set to the current version.)
-2. Simulate an upgrade: set `ai.copynest.lastSeenVersion.v1` to an older string (e.g. `0.0.9`) in
+2. Simulate an upgrade: set `ai.copyfrost.lastSeenVersion.v1` to an older string (e.g. `0.0.9`) in
    the app's defaults domain, relaunch -> the What's New window pops once, showing the current
    version's New features ABOVE Fixes; the menu-bar icon shows the indigo sparkle and the popover
    gains a "What's New" entry.
@@ -936,7 +936,7 @@ Restated from `ui-10-update-notes.md` "Done when":
 4. **`Bundle.module` under `swift run` (unbundled).** The SPM resource bundle is produced for
    `swift run` and `swift test` alike, so `make run`'s unbundled smoke build finds the notes. The
    signed `.app` gets them via the package product. The one path that would NOT have them is a
-   hand-rolled build that links `CopyNestCore` sources without its resource bundle -- not a path
+   hand-rolled build that links `CopyFrostCore` sources without its resource bundle -- not a path
    this repo uses. Noted for completeness.
 5. **The launch check timing.** `runUpdateNotesCheckAtLaunch` runs at the end of `bootstrap()`,
    @MainActor, after the store/menu are up. The loader read is a small synchronous file read
@@ -951,5 +951,5 @@ Restated from `ui-10-update-notes.md` "Done when":
 
 ---
 *Generated: 2026-06-13*
-*Based: docs/plan/ui-10-update-notes.md, docs/plan/PROGRESS.md (ui-08 updateAvailable-modeled-never-set + the hidden What's New + updateState feed + the ScreenCapturePolicy/pure-seam discipline; ui-01/infra-01/feature-02 the AppSettings field-addition pattern + SettingsStore; ui-09 the NavigationSplitView Settings + GeneralTab; the ui-07 hidden-not-disabled rule), docs/feature-implementation.md §10 + §2 + §9, docs/ui-design.md §14 + §5.1, docs/ui/ux-design.html #13 (the three forms: window A default, popover B, panel banner C; New features above Fixes; the Never-show checkbox suppresses only the auto-popup; the badged icon + menu item persist until viewed), CLAUDE.md §5/§6/§7, source at HEAD 9a216e3: Sources/CopyNestUI/MenuBar/MenuBarController.swift (the updateAvailable stub field + MenuBarPopoverModel + the hidden What's New + updateState + Action), Sources/CopyNestUI/MenuBar/MenuBarIconState.swift (the .updateAvailable case + sparkle mapping, already shipped by ui-08), Sources/CopyNestApp/AppDelegate.swift (bootstrap tail + refreshMenuBarCount + showAbout/openSettings window pattern + restoreAccessoryPolicyWhenSettingsCloses + configureMenuBar action switch), Sources/CopyNestCore/Models/Settings.swift (the field-addition pattern) + Sources/CopyNestCore/Storage/SettingsStore.swift (the UserDefaults persistence pattern), Sources/CopyNestUI/Settings/SettingsView.swift (GeneralTab post-ui-09), Sources/CopyNestUI/Onboarding/OnboardingView.swift (a bundled SwiftUI view; the window presentation mirrors openSettings, as Onboarding is not yet wired), Sources/CopyNestApp/CopyNestApp.swift (SettingsRoot), Sources/CopyNestApp/Resources/Info.plist (CFBundleShortVersionString 0.1.0), Package.swift (CopyNestCore has no resources block today; CopyNestApp uses .process for Assets) + project.yml (CopyNestCore pulled as a package product, sources lists only CopyNestApp); format model: docs/plan/ui-08-menubar-icon-popover-detailed.md and docs/plan/feature-05-lock-touchid-panic-detailed.md*
-*Prompt: Expand the ui-10 light plan into an implementation-ready plan for a low-security-surface feature: a pure UpdateNotesDecision (Version.compare numeric dotted compare; fresh-install no-pop + silent-store, advance-with-notes-and-flag pops once, flag-off badges-but-no-pop, equal/downgrade nothing) as the unit-tested core; a ReleaseNotes Codable (version -> {features, fixes}) with an injectable ReleaseNotesLoader (init(data:) for tests, Bundle.module for production, malformed-degrades-to-empty); a tiny UpdateNotesStore holding lastSeenVersion OUTSIDE AppSettings; AppSettings.showUpdateNotesOnLaunch (default true) with a General-tab Never-show opt-out; the WhatsNewView window (form A, features above fixes) as both the auto-popup and the menu-triggered surface, with popover B and banner C deferred; the viewed transition writing lastSeenVersion on show; ui-08 activation via updateState(updateAvailable:) feeding the existing resolve + un-hiding the popover What's New row; resource bundling in BOTH Package.swift (.process on CopyNestCore) and project.yml (no sources change, rides the package product); and a ~25-case test plan growing the suite from 405 to ≈430.*
+*Based: docs/plan/ui-10-update-notes.md, docs/plan/PROGRESS.md (ui-08 updateAvailable-modeled-never-set + the hidden What's New + updateState feed + the ScreenCapturePolicy/pure-seam discipline; ui-01/infra-01/feature-02 the AppSettings field-addition pattern + SettingsStore; ui-09 the NavigationSplitView Settings + GeneralTab; the ui-07 hidden-not-disabled rule), docs/feature-implementation.md §10 + §2 + §9, docs/ui-design.md §14 + §5.1, docs/ui/ux-design.html #13 (the three forms: window A default, popover B, panel banner C; New features above Fixes; the Never-show checkbox suppresses only the auto-popup; the badged icon + menu item persist until viewed), CLAUDE.md §5/§6/§7, source at HEAD 9a216e3: Sources/CopyFrostUI/MenuBar/MenuBarController.swift (the updateAvailable stub field + MenuBarPopoverModel + the hidden What's New + updateState + Action), Sources/CopyFrostUI/MenuBar/MenuBarIconState.swift (the .updateAvailable case + sparkle mapping, already shipped by ui-08), Sources/CopyFrostApp/AppDelegate.swift (bootstrap tail + refreshMenuBarCount + showAbout/openSettings window pattern + restoreAccessoryPolicyWhenSettingsCloses + configureMenuBar action switch), Sources/CopyFrostCore/Models/Settings.swift (the field-addition pattern) + Sources/CopyFrostCore/Storage/SettingsStore.swift (the UserDefaults persistence pattern), Sources/CopyFrostUI/Settings/SettingsView.swift (GeneralTab post-ui-09), Sources/CopyFrostUI/Onboarding/OnboardingView.swift (a bundled SwiftUI view; the window presentation mirrors openSettings, as Onboarding is not yet wired), Sources/CopyFrostApp/CopyFrostApp.swift (SettingsRoot), Sources/CopyFrostApp/Resources/Info.plist (CFBundleShortVersionString 0.1.0), Package.swift (CopyFrostCore has no resources block today; CopyFrostApp uses .process for Assets) + project.yml (CopyFrostCore pulled as a package product, sources lists only CopyFrostApp); format model: docs/plan/ui-08-menubar-icon-popover-detailed.md and docs/plan/feature-05-lock-touchid-panic-detailed.md*
+*Prompt: Expand the ui-10 light plan into an implementation-ready plan for a low-security-surface feature: a pure UpdateNotesDecision (Version.compare numeric dotted compare; fresh-install no-pop + silent-store, advance-with-notes-and-flag pops once, flag-off badges-but-no-pop, equal/downgrade nothing) as the unit-tested core; a ReleaseNotes Codable (version -> {features, fixes}) with an injectable ReleaseNotesLoader (init(data:) for tests, Bundle.module for production, malformed-degrades-to-empty); a tiny UpdateNotesStore holding lastSeenVersion OUTSIDE AppSettings; AppSettings.showUpdateNotesOnLaunch (default true) with a General-tab Never-show opt-out; the WhatsNewView window (form A, features above fixes) as both the auto-popup and the menu-triggered surface, with popover B and banner C deferred; the viewed transition writing lastSeenVersion on show; ui-08 activation via updateState(updateAvailable:) feeding the existing resolve + un-hiding the popover What's New row; resource bundling in BOTH Package.swift (.process on CopyFrostCore) and project.yml (no sources change, rides the package product); and a ~25-case test plan growing the suite from 405 to ≈430.*

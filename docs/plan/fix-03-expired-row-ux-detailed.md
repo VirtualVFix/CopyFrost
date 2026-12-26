@@ -53,19 +53,19 @@ Three facts shape the design and answer the open questions in the light plan:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | Inject the clock (`now: @MainActor () -> Date`, default `{ Date() }`) and the scheduler (`scheduleReload: ExpiryReloadScheduler`, default `systemExpiryScheduler`) as new defaulted init params after `settings:` (the established non-breaking pattern). `reload()` passes `now()` into `recent` and ends with `scheduleExpiryReload()`. New private `scheduleExpiryReload()` (cancel + re-derive), new public `panelDidHide()` (cancel), new `expiryReloadHandle: AnyCancellable?`, the `ExpiryReloadScheduler` typealias, the static `systemExpiryScheduler`, and the internal `expiryReloadSlack` constant. |
-| `Sources/CopyNestUI/Panel/PanelWindow.swift` | Add `public var onHide: (() -> Void)?`, invoked at the end of `hide()`. Covers all four hide paths, including the resignKey click-away the app never sees. |
-| `Sources/CopyNestApp/AppDelegate.swift` | (a) Wire the hide hook in the build-once branch of `openPanel()`: `window.onHide = { [weak self] in self?.panelVM?.panelDidHide() }`. (b) In `paste(rowID:asPlainText:)`, the nil-`pasteRequest` guard calls `await self?.refreshPanelIfNeeded()` before returning, keeping the panel open. (c) `import os`, a static `Logger(subsystem: "ai.copynest.CopyNest", category: "maintenance")`, and a do/catch in `purgeExpiredClips()` that logs the error TYPE only. |
-| `Tests/CopyNestUITests/HistoryPanelExpiryReloadTests.swift` **(new)** | The expiry-schedule contract: 7 cases over an in-memory store with a mutable clock and a scheduler spy, no real sleeps. (See Test plan.) |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | Inject the clock (`now: @MainActor () -> Date`, default `{ Date() }`) and the scheduler (`scheduleReload: ExpiryReloadScheduler`, default `systemExpiryScheduler`) as new defaulted init params after `settings:` (the established non-breaking pattern). `reload()` passes `now()` into `recent` and ends with `scheduleExpiryReload()`. New private `scheduleExpiryReload()` (cancel + re-derive), new public `panelDidHide()` (cancel), new `expiryReloadHandle: AnyCancellable?`, the `ExpiryReloadScheduler` typealias, the static `systemExpiryScheduler`, and the internal `expiryReloadSlack` constant. |
+| `Sources/CopyFrostUI/Panel/PanelWindow.swift` | Add `public var onHide: (() -> Void)?`, invoked at the end of `hide()`. Covers all four hide paths, including the resignKey click-away the app never sees. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | (a) Wire the hide hook in the build-once branch of `openPanel()`: `window.onHide = { [weak self] in self?.panelVM?.panelDidHide() }`. (b) In `paste(rowID:asPlainText:)`, the nil-`pasteRequest` guard calls `await self?.refreshPanelIfNeeded()` before returning, keeping the panel open. (c) `import os`, a static `Logger(subsystem: "ai.copyfrost.CopyFrost", category: "maintenance")`, and a do/catch in `purgeExpiredClips()` that logs the error TYPE only. |
+| `Tests/CopyFrostUITests/HistoryPanelExpiryReloadTests.swift` **(new)** | The expiry-schedule contract: 7 cases over an in-memory store with a mutable clock and a scheduler spy, no real sleeps. (See Test plan.) |
 
-No changes in `CopyNestCore`. `HistoryRow`, `recent(now:)`, `pasteRequest(for:now:)`,
+No changes in `CopyFrostCore`. `HistoryRow`, `recent(now:)`, `pasteRequest(for:now:)`,
 and `purgeExpired(now:)` are used exactly as fix-02 shipped them.
 
 ## Implementation steps
 
 ### Step 1: the scheduler seam on `HistoryPanelViewModel`
 
-In `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`, add the typealias (nested
+In `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`, add the typealias (nested
 in the class so it reads `HistoryPanelViewModel.ExpiryReloadScheduler`), the two
 stored seams, the handle, and the slack constant:
 
@@ -214,7 +214,7 @@ in the init doc comment so nobody injects one without the other.
 
 ### Step 4: the hide hook
 
-`Sources/CopyNestUI/Panel/PanelWindow.swift`:
+`Sources/CopyFrostUI/Panel/PanelWindow.swift`:
 
 ```swift
 /// Fired after the panel orders out, whatever initiated the hide: the X/⎋ close
@@ -229,7 +229,7 @@ public func hide() {
 }
 ```
 
-`Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`:
+`Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`:
 
 ```swift
 /// The app calls this when the panel window hides. Cancels the pending expiry
@@ -240,7 +240,7 @@ public func panelDidHide() {
 }
 ```
 
-`Sources/CopyNestApp/AppDelegate.swift`, in the build-once branch of `openPanel()`
+`Sources/CopyFrostApp/AppDelegate.swift`, in the build-once branch of `openPanel()`
 right after `self.panel = window`:
 
 ```swift
@@ -261,7 +261,7 @@ callback redundantly; `panelDidHide()` is a nil assignment, so that is harmless.
 
 ### Step 5: paste feedback for a just-expired row
 
-`Sources/CopyNestApp/AppDelegate.swift`, in `paste(rowID:asPlainText:)`, the existing
+`Sources/CopyFrostApp/AppDelegate.swift`, in `paste(rowID:asPlainText:)`, the existing
 guard grows an else body (this is the whole change):
 
 ```swift
@@ -289,7 +289,7 @@ not hide on this path; only a successful paste hides it. Two notes:
 
 ### Step 6: purge observability
 
-`Sources/CopyNestApp/AppDelegate.swift`. Add `import os` and a logger matching
+`Sources/CopyFrostApp/AppDelegate.swift`. Add `import os` and a logger matching
 `CaptureCoordinator`'s pattern (`CaptureCoordinator.swift:48`): a private static
 `Logger` on the same subsystem, its own category:
 
@@ -297,7 +297,7 @@ not hide on this path; only a successful paste hides it. Two notes:
 /// Maintenance logging (the panel-open purge cadence). Same discipline as the
 /// capture logger: error TYPE only, never content or localizedDescription
 /// (CLAUDE.md §6 telemetry rule; a GRDB description can embed SQL and bound args).
-private static let log = Logger(subsystem: "ai.copynest.CopyNest", category: "maintenance")
+private static let log = Logger(subsystem: "ai.copyfrost.CopyFrost", category: "maintenance")
 ```
 
 Category choice: `capture` belongs to the coordinator's cadence (which already logs
@@ -369,7 +369,7 @@ cannot carry clipboard content, SQL, or bound arguments. Do not add
 ## Test plan
 
 XCTest, no real sleeps anywhere. New file
-`Tests/CopyNestUITests/HistoryPanelExpiryReloadTests.swift`, `@MainActor`, over an
+`Tests/CopyFrostUITests/HistoryPanelExpiryReloadTests.swift`, `@MainActor`, over an
 in-memory `ClipStore` + `HistoryQuery` like `HistoryPanelViewModelTests`. It carries
 its own slim harness (that file's helpers are private, and the Core
 `ClipStoreTestCase` is not importable from the UI test target; duplicating the insert
@@ -458,14 +458,14 @@ Suite count: 159 → 166.
   `testPasteRequestReturnsNilForExpiredUnpinnedRow` /
   `testPasteRequestStillWorksForExpiredPinnedRow`; this plan adds no decrypt path.
 - **The purge log line**: confirm once manually with
-  `log stream --predicate 'subsystem == "ai.copynest.CopyNest" AND category == "maintenance"'`
+  `log stream --predicate 'subsystem == "ai.copyfrost.CopyFrost" AND category == "maintenance"'`
   (a forced failure is awkward to stage; the structural guarantee is that the
   interpolation contains only the type name). Reviewer should re-read the line for
   any content-bearing interpolation.
 - **The live disappearance** (a 60 s credential vanishing from an open panel) is a
   nice-to-see in the next live pass but the behavior is fully covered by tests 4-5
   with the injected clock; do not block on it. Ask the user before running the
-  `copynest-ui-automation` live pass, per the standing preference.
+  `copyfrost-ui-automation` live pass, per the standing preference.
 
 ## Done-criteria checklist
 
@@ -513,5 +513,5 @@ Restated from `fix-03-expired-row-ux.md` "Done when", each with its verification
 
 ---
 *Generated: 2026-06-13*
-*Based: docs/plan/fix-03-expired-row-ux.md, docs/plan/PROGRESS.md (fix-02 invariants: notExpiredCondition, purge cadences, pinned-survive-TTL; fix-01 logging precedent), docs/plan/ui-06-quick-strip-mode-detailed.md + ui-05-preview-pane-peek-detailed.md (format model), CLAUDE.md §6/§7, Sources/CopyNestUI/Panel/{HistoryPanelViewModel.swift,HistoryPanelView.swift,PanelWindow.swift}, Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestCore/Storage/HistoryQuery.swift, Sources/CopyNestCore/Capture/CaptureCoordinator.swift (logger pattern), Tests/CopyNestCoreTests/{HistoryQueryExpiryTests.swift,ClipStoreTestCase.swift}, Tests/CopyNestUITests/HistoryPanelViewModelTests.swift*
-*Prompt: Expand the fix-03 light plan into an implementation-ready plan: a one-shot expiry reload scheduled at the earliest unpinned expiresAt after every reload (clock + scheduler closures injected into HistoryPanelViewModel, AnyCancellable token, 0.1 s boundary slack, cancel on hide via a new PanelWindow.onHide -> panelDidHide hook), the nil-pasteRequest refresh in AppDelegate.paste keeping the panel open, and type-only purge-failure logging on a new ai.copynest.CopyNest/maintenance os.Logger, with a 7-case sleep-free VM test plan, fix-02 invariants, and non-goals.*
+*Based: docs/plan/fix-03-expired-row-ux.md, docs/plan/PROGRESS.md (fix-02 invariants: notExpiredCondition, purge cadences, pinned-survive-TTL; fix-01 logging precedent), docs/plan/ui-06-quick-strip-mode-detailed.md + ui-05-preview-pane-peek-detailed.md (format model), CLAUDE.md §6/§7, Sources/CopyFrostUI/Panel/{HistoryPanelViewModel.swift,HistoryPanelView.swift,PanelWindow.swift}, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (logger pattern), Tests/CopyFrostCoreTests/{HistoryQueryExpiryTests.swift,ClipStoreTestCase.swift}, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift*
+*Prompt: Expand the fix-03 light plan into an implementation-ready plan: a one-shot expiry reload scheduled at the earliest unpinned expiresAt after every reload (clock + scheduler closures injected into HistoryPanelViewModel, AnyCancellable token, 0.1 s boundary slack, cancel on hide via a new PanelWindow.onHide -> panelDidHide hook), the nil-pasteRequest refresh in AppDelegate.paste keeping the panel open, and type-only purge-failure logging on a new ai.copyfrost.CopyFrost/maintenance os.Logger, with a 7-case sleep-free VM test plan, fix-02 invariants, and non-goals.*

@@ -1,10 +1,10 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import json
 import sys
 
-BUNDLE = "CopyNestNativeUITests"
+BUNDLE = "CopyFrostNativeUITests"
 DEFAULT = ("testKeyboardSearchAndEscape",)
 EXTENDED = DEFAULT + (
     "testClickPeekTransfersAndCollapses",

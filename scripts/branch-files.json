@@ -1,7 +1,7 @@
 {
   "dev": [
     ".agents/", ".claude/agents/", ".claude/skills/", ".codex/agents/", ".codex/config.toml", ".vscode/",
-    ".env.example", "env.example", ".gitignore", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "CopyNest.code-workspace",
+    ".env.example", "env.example", ".gitignore", "AGENTS.md", "CLAUDE.md", "CONTRIBUTING.md", "CopyFrost.code-workspace", "CopyNest.code-workspace",
     "LICENSE", "LICENSE-APPSTORE.md", "Makefile", "NOTICE", "PRIVACY.md",
     "Package.resolved", "Package.swift", "README.md", "SUPPORT.md", "TODO.md", "project.yml",
     "Sources/", "Tests/", "UITestHost/", "UITests/", "scripts/",

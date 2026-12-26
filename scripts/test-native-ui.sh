@@ -1,12 +1,12 @@
 #!/bin/bash
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 set -euo pipefail
 
-guest=${TEST_RUNNER_COPYNEST_UI_GUEST:-}
-if [[ ( "$guest" != copynest-mac-test && "$guest" != copynest-mac-ui ) ||
+guest=${TEST_RUNNER_COPYFROST_UI_GUEST:-}
+if [[ ( "$guest" != copyfrost-mac-test && "$guest" != copyfrost-mac-ui ) ||
       $(/usr/sbin/sysctl -n hw.model) != VirtualMac* ]]; then
-    echo "Native UI testing requires explicit opt-in inside the isolated CopyNest guest." >&2
+    echo "Native UI testing requires explicit opt-in inside the isolated CopyFrost guest." >&2
     exit 1
 fi
 if [[ $# -lt 1 || $# -gt 2 || $1 != /* || ! -d $1 || ( $# == 2 && $2 != --extended && $2 != --paper ) ]]; then
@@ -14,13 +14,13 @@ if [[ $# -lt 1 || $# -gt 2 || $1 != /* || ! -d $1 || ( $# == 2 && $2 != --extend
     exit 1
 fi
 
-if /usr/bin/pgrep -x CopyNest >/dev/null || /usr/bin/pgrep -x CopyFrost >/dev/null ||
-   /usr/bin/pgrep -x CopyNestUITestHost >/dev/null; then
+if /usr/bin/pgrep -x CopyFrost >/dev/null ||
+   /usr/bin/pgrep -x CopyFrostUITestHost >/dev/null; then
     echo "Quit the product and any earlier fixture before running native tests." >&2
     exit 1
 fi
 
-project=CopyNest.xcodeproj
+project=CopyFrost.xcodeproj
 if [[ ! -r scripts/native_ui_result.py ]]; then
     echo "Stage scripts/native_ui_result.py alongside the native UI runner." >&2
     exit 1
@@ -29,7 +29,7 @@ cmp Package.resolved "$project/project.xcworkspace/xcshareddata/swiftpm/Package.
 receipt=$(mktemp -d "$1/native.XXXXXX")
 result="$receipt/Panel.xcresult"
 echo "Guest result bundle at $result"
-selection=(-only-testing:CopyNestNativeUITests/HistoryPanelSmokeTests/testKeyboardSearchAndEscape)
+selection=(-only-testing:CopyFrostNativeUITests/HistoryPanelSmokeTests/testKeyboardSearchAndEscape)
 if [[ $# == 2 ]]; then
     suite=--list-extended
     [[ $2 != --paper ]] || suite=--list-paper
@@ -44,7 +44,7 @@ if [[ $# == 2 ]]; then
 fi
 job=$1
 shift
-xcodebuild test -project "$project" -scheme CopyNest -configuration Debug \
+xcodebuild test -project "$project" -scheme CopyFrost -configuration Debug \
     -destination 'platform=macOS,arch=arm64' -derivedDataPath "$job/dd" \
     -scmProvider system -disableAutomaticPackageResolution \
     -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates -jobs 2 \

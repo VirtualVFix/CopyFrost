@@ -2,7 +2,7 @@
 # Create and TRUST a stable self-signed Code Signing identity for `make run-signed`.
 #
 # Why: the unbundled dev binary is ad-hoc signed, so its code hash changes every build.
-# The master key (ai.copynest.MasterKey) lives in the login keychain with an ACL bound to
+# The master key (ai.copyfrost.MasterKey) lives in the login keychain with an ACL bound to
 # the calling binary, so each rebuild re-prompts. Signing with a FIXED identity gives a
 # stable `identifier + leaf cert` requirement -- BUT the keychain only honors a
 # `certificate leaf` ACL rule when the signing cert is TRUSTED for code signing. A
@@ -13,7 +13,7 @@
 # Idempotent: re-run any time. If the identity exists but is untrusted, it just trusts it.
 set -euo pipefail
 
-NAME="${DEV_SIGN_ID:-CopyNest Dev}"
+NAME="${DEV_SIGN_ID:-CopyFrost Dev}"
 KEYCHAIN="${HOME}/Library/Keychains/login.keychain-db"
 
 # `-v` = valid identities only: lists the cert only when it exists AND is trusted for code
@@ -48,7 +48,7 @@ EOF
 
   # Throwaway transport password: an empty-password p12 MAC from LibreSSL fails
   # `security import` ("MAC verification failed"), so wrap it with a temp password.
-  P12PASS="copynest-dev-transport"
+  P12PASS="copyfrost-dev-transport"
   openssl pkcs12 -export -inkey "$TMP/key.pem" -in "$TMP/cert.pem" \
     -name "$NAME" -out "$TMP/identity.p12" -passout "pass:$P12PASS" >/dev/null 2>&1
 

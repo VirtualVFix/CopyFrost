@@ -52,13 +52,13 @@ full-content decryption happens only on paste and the auth-gated reveal.
 ## Find the detail
 
 - docs/plan/feature-17-secret-mask-options.md (R6-R7: the surface being removed)
-- `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` (`secretMaskSpec`,
+- `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` (`secretMaskSpec`,
   `secretCharCountLine`, `detailRealCount`, both shims),
   `DetailPaneView.swift`, `MenuBarPopoverContent.swift`,
   `MenuBar/MenuBarController.swift`, `Settings/SettingsView.swift`,
-  `Sources/CopyNestApp/AppDelegate.swift`
-- `Sources/CopyNestCore/Models/Settings.swift`,
-  `Sources/CopyNestCore/Storage/HistoryQuery.swift` (`previewCharBudget`)
+  `Sources/CopyFrostApp/AppDelegate.swift`
+- `Sources/CopyFrostCore/Models/Settings.swift`,
+  `Sources/CopyFrostCore/Storage/HistoryQuery.swift` (`previewCharBudget`)
 - Tests: `SecretMaskSpecTests`, `MenuBarPopoverModelTests`,
   `HistoryPanelLockTests`, `HistoryPanelViewModelTests`,
   `AppSettingsSecretMaskTests`, `AppSettingsChangeMessagesTests`

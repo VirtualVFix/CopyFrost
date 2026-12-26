@@ -14,7 +14,7 @@ design's own §6.2 note all flagged.
 
 A throwaway-worktree spike (2026-06-14, on macOS 15.7.7 / SDK 26.2 / Swift 6.2.4 / Apple
 Silicon) proved this works under GRDB 7 + SPM with a real 3-part ciphertext test:
-1. Open a fresh DB, `PRAGMA key`, insert `COPYNEST_CANARY_PLAINTEXT`, close → on-disk file
+1. Open a fresh DB, `PRAGMA key`, insert `COPYFROST_CANARY_PLAINTEXT`, close → on-disk file
    has NEITHER the canary string NOR the `SQLite format 3` header (independently confirmed
    with `xxd`/`grep`, not just an in-process scan).
 2. Negative control: the stock system-SQLite build leaves the canary + header in plaintext
@@ -52,7 +52,7 @@ upgrades are deliberate.
 ## Decision-independent implementation (ready once A/B/C is chosen)
 
 1. **Package.swift / GRDB:** apply the chosen fork strategy (A/B/C). The fork keeps the `GRDB`
-   product name, so the `CopyNestCore` target's `.product(name: "GRDB", package:)` reference is
+   product name, so the `CopyFrostCore` target's `.product(name: "GRDB", package:)` reference is
    unchanged. Bump `swift-tools-version` to 6.1 (the fork is tools-6.1). Verify `project.yml` /
    XcodeGen carries the `SQLCipher.xcframework` rpath into the signed `.app` (nested-code signing
    under your Developer ID at archive time is standard for a bundled, already-Zetetic-signed
@@ -115,5 +115,5 @@ upgrades are deliberate.
 
 ---
 *Generated: 2026-06-14*
-*Based: docs/plan/feature-10-sqlcipher.md; a throwaway-worktree feasibility spike that proved SQLCipher under GRDB 7 + SPM with a 3-part ciphertext test (official sqlcipher/SQLCipher.swift 4.16.0 XCFramework, raw-key PRAGMA, CommonCrypto, Universal, FTS5 retained, BSD-3-Clause license); code at HEAD: Sources/CopyNestCore/Storage/ClipStore.swift (the no-op prepareDatabase seam + commented PRAGMA key), HistoryQuery.swift + SearchIndex.swift (shared/in-memory queues), Package.swift (groue/GRDB.swift 7.0.0); format model: feature-07/ui-11 detailed plans*
+*Based: docs/plan/feature-10-sqlcipher.md; a throwaway-worktree feasibility spike that proved SQLCipher under GRDB 7 + SPM with a 3-part ciphertext test (official sqlcipher/SQLCipher.swift 4.16.0 XCFramework, raw-key PRAGMA, CommonCrypto, Universal, FTS5 retained, BSD-3-Clause license); code at HEAD: Sources/CopyFrostCore/Storage/ClipStore.swift (the no-op prepareDatabase seam + commented PRAGMA key), HistoryQuery.swift + SearchIndex.swift (shared/in-memory queues), Package.swift (groue/GRDB.swift 7.0.0); format model: feature-07/ui-11 detailed plans*
 *Prompt: Capture the proven SQLCipher feasibility spike as a build-ready, decision-gated feature-10 plan: the 3-part ciphertext proof, the A/B/C fork-strategy decision (recommend B, your own fork) as the one gate, and the decision-independent implementation (Package.swift fork wiring, raw-key PRAGMA in prepareDatabase, in-memory SearchIndex unaffected, the one-time plaintext→keyed migration via sqlcipher_export, SQLCipher BSD license bundling), security, risks, and the CI-vs-manual done-criteria.*

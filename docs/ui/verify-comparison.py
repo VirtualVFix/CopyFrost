@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Check the local design, app comparison and icon review without launching an app or a browser."""
 
@@ -138,14 +138,14 @@ def activity_proposal(directory, gallery, pairs, assets):
     for guard in ("default-src 'none'", "connect-src 'none'", "img-src data:", 'href="activity-design.md"'):
         require(guard in header, "Missing proposal guard or notes link " + guard)
     # Website and Source are explicit user actions. No network resources load with the page.
-    source = "https://github.com/VirtualVFix/CopyNest"
+    source = "https://github.com/VirtualVFix/CopyFrost"
     external = re.findall(r'(?:src|href)\s*=\s*["\']((?:https?:|//|file:)[^"\']*)', header + body, re.I)
     require(sorted(external) == [source, source + "#readme"], "Unexpected external navigation")
     require(all(f'<a class="btn" href="{link}"' in body for link in external), "Only About links may leave the page")
     require("const notices=" in body, "Missing license reader")
     notices = json.JSONDecoder().raw_decode(body.split("const notices=", 1)[1])[0]
-    resources = directory.parent.parent / "Sources/CopyNestCore/Resources"
-    for key, file in (("copy", "copynest-gpl"), ("grdb", "grdb-license"), ("shortcuts", "keyboardshortcuts-license")):
+    resources = directory.parent.parent / "Sources/CopyFrostCore/Resources"
+    for key, file in (("copy", "copyfrost-gpl"), ("grdb", "grdb-license"), ("shortcuts", "keyboardshortcuts-license")):
         require(notices[key] == (resources / (file + ".txt")).read_text(encoding="utf-8"), "Changed notice " + key)
     scenes = gallery.split("  const scenes = [", 1)[1].split("  const changeGroups =", 1)[0].strip()
     require(scenes in body, "Approved examples differ from the gallery")
@@ -461,7 +461,7 @@ def design_comparison(directory, gallery, pairs, assets, proposal):
     marker = "const setupTranslations="
     require(proposal.count(marker) == 1, "Missing setup translations")
     terms, _ = json.JSONDecoder().raw_decode(proposal.split(marker, 1)[1].lstrip())
-    required_titles = {"Set Up CopyNest", "Language for setup", "What do you use CopyNest for?",
+    required_titles = {"Set Up CopyFrost", "Language for setup", "What do you use CopyFrost for?",
                        "Choose your History filters", "Pin your favorite transforms", "How should History look?",
                        "Capture and delivery", "Privacy and locking", "Review your setup",
                        "Continue", "Skip setup", "Finish setup", "Step {0} of 7"}
@@ -579,7 +579,7 @@ def design_comparison(directory, gallery, pairs, assets, proposal):
                             and 1 <= int(rest[0]) <= max(len(case["left"]), len(case["right"]))
                             and rest[2] in {"pair", "audit", "slider"}, "Unknown page in " + path)
     encoded, dimensions = {}, {}
-    open_tag = '/* CopyNest gallery. Bundled WebP screenshots. */\nwindow.copyNestFrames('
+    open_tag = '/* CopyFrost gallery. Bundled WebP screenshots. */\nwindow.copyFrostFrames('
     require(set(p.stem for p in (directory / "design-frames").glob("*.js")) == set(data["packs"]),
             "Unexpected or missing screenshot pack")
     for name, pack in data["packs"].items():
@@ -751,7 +751,7 @@ def native_receipts(directory, evidence, data, subjects):
                 and all(v == ["en"] for v in observation["bundles"].values()), "Resource scope differs " + lang)
         words = observation["screenWords"]
         require({"row buttons", "move to secrets", "go to folder", "paste on click"} <= set(words["view"])
-                and {"set up copynest", "skip setup", "continue", "what do you use copynest for"} <= set(words["guide"]),
+                and {"set up copyfrost", "skip setup", "continue", "what do you use copyfrost for"} <= set(words["guide"]),
                 "Missing visible English controls " + lang)
         for surface in ("view", "guide"):
             filename = "language-" + lang.lower() + "-" + surface + ".png"
@@ -882,7 +882,7 @@ def current_native(directory, gallery, earlier, evidence=None):
         raw = path.read_bytes()
         require(hashlib.sha256(raw).hexdigest() == pack["sha256"] and len(raw) == pack["bytes"],
                 "Changed asset " + name)
-        prefix = '/* CopyNest gallery. Bundled WebP screenshots. */\nwindow.copyNestFrames(' + json.dumps(name) + ','
+        prefix = '/* CopyFrost gallery. Bundled WebP screenshots. */\nwindow.copyFrostFrames(' + json.dumps(name) + ','
         text = raw.decode("ascii")
         require(text.startswith(prefix) and text.endswith(");\n"), "Unsafe screenshot pack " + name)
         assets = json.loads(text[len(prefix):-3])
@@ -1139,7 +1139,7 @@ if __name__ == "__main__":
             require((current / "summary.json").exists() or (current / "receipt.json").exists()
                     or (current / "verification.json").exists(), "Missing comparison evidence")
             earlier, current = current, None
-        print("Checking the dated CopyNest and Paper Nest archives.")
+        print("Checking the dated CopyFrost and Paper Nest archives.")
         check(base, args.evidence, earlier)
         runpy.run_path(str(base / "frost/verify.py"))["check"](base, size, current)
     except (OSError, ValueError, LookupError, TypeError, StopIteration, AssertionError, struct.error) as error:

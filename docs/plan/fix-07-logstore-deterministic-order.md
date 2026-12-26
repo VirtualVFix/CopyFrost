@@ -19,12 +19,12 @@ report state correctly every time.
 
 There is no monotonic insertion-order column on `app_log`. The "newest" determination
 tiebreaks on the random `id`:
-- `Sources/CopyNestCore/Logging/LogStore.swift` — fetch `ORDER BY timestamp DESC, id DESC`
+- `Sources/CopyFrostCore/Logging/LogStore.swift` — fetch `ORDER BY timestamp DESC, id DESC`
   (~line 103) and the purge `ORDER BY timestamp DESC, id DESC` (~line 120); `id` is the
   random `LogEntry.id` UUID.
-- `Sources/CopyNestUI/Settings/LogsViewModel.swift` — `buildTimeline` (~line 173-176) and
+- `Sources/CopyFrostUI/Settings/LogsViewModel.swift` — `buildTimeline` (~line 173-176) and
   `newestEntry` (~line 278-282) tiebreak on `id.uuidString`.
-- `LogEntry.id` defaults to `UUID()` (`Sources/CopyNestCore/Logging/LogEntry.swift:14,26`),
+- `LogEntry.id` defaults to `UUID()` (`Sources/CopyFrostCore/Logging/LogEntry.swift:14,26`),
   so it carries no insertion order.
 
 ## Change (recommended: rowid tiebreak, no migration)
@@ -66,8 +66,8 @@ is stored or shown. No new surface.
 
 ## Find the detail
 
-- code: `Sources/CopyNestCore/Logging/LogStore.swift` (fetch + purge SQL, `makeEntry`),
-  `Sources/CopyNestCore/Logging/LogEntry.swift` (fetch-only rowid),
-  `Sources/CopyNestUI/Settings/LogsViewModel.swift` (`buildTimeline`, `newestEntry`).
+- code: `Sources/CopyFrostCore/Logging/LogStore.swift` (fetch + purge SQL, `makeEntry`),
+  `Sources/CopyFrostCore/Logging/LogEntry.swift` (fetch-only rowid),
+  `Sources/CopyFrostUI/Settings/LogsViewModel.swift` (`buildTimeline`, `newestEntry`).
 - plans: fix-06, feature-16, ui-19. The fix-06 review (2026-06-28) for the full trace.
 - `CLAUDE.md` §6 (metadata-only logs).

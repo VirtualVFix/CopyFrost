@@ -1,6 +1,6 @@
-# CopyNest Swift verification · 20 December 2026
+# CopyFrost Swift verification · 20 December 2026
 
-[Design vs. native app](../ui/compare.html) · [Screen ledger](ui-comparison.md) · [Interactive design](../ui/gallery.html#swift-review) · [Device verification](copynest-device-checks.md)
+[Design vs. native app](../ui/compare.html) · [Screen ledger](ui-comparison.md) · [Interactive design](../ui/gallery.html#swift-review) · [Device verification](copyfrost-device-checks.md)
 
 License wording in this record names the license the app ships now, GPL v3 or later. The run itself checked the license text bundled at that time.
 
@@ -26,10 +26,10 @@ Debug covered 1,118 Core and 551 UI library cases. Release covered 1,106 Core an
 
 - Local source commit `ec28e2c2f6fed712817ec5c758512d8325afdadf`, tree `b211d8394e52fec6a4073accf6108dc28915b785`. The branch is based on the Swift main lineage through `0aa726d`.
 - Reviewed and tested snapshot `cn44` contains 349 build, resource, verification and test inputs. Manifest SHA-256 `017bce31f11d432ea469268cae782312f8525232146e28b900aa51b2df868f6d`. Recreate with `python3 -I -B scripts/stage-guest.py | shasum -a 256`. Documentation and local receipts are outside this manifest.
-- Headless `copynest-mac-test` on macOS 15.7.7 (arm64), Xcode 26.3, SDK 26.2, Apple Swift version 6.2.4, XcodeGen 2.46.0. Desktop 1,024 × 768 points at 2×. The manager checked the guest identity, console, display, lack of host shares and absence of default routes.
+- Headless `copyfrost-mac-test` on macOS 15.7.7 (arm64), Xcode 26.3, SDK 26.2, Apple Swift version 6.2.4, XcodeGen 2.46.0. Desktop 1,024 × 768 points at 2×. The manager checked the guest identity, console, display, lack of host shares and absence of default routes.
 - Release executable SHA-256 `86db3413135faa7fb9e4794aeb4a4207bd1a9d4efc8b8339510c6af272ebb5b0`. Release worker SHA-256 `45a5cf2a398f0917ef35284fc12d2bd9310787927a65ed437c57d70e48ef9fbd`.
 - The Swift build and both package test logs had no compiler warnings. Xcode skipped App Intents metadata extraction because the targets do not link that framework.
-- The [Tart runbook](copynest-tart.md) and [native test guide](copynest-tests.md) describe the checks. The guest validated both pinned package revisions. The same manifest was checked after execution.
+- The [Tart runbook](copyfrost-tart.md) and [native test guide](copyfrost-tests.md) describe the checks. The guest validated both pinned package revisions. The same manifest was checked after execution.
 
 ## What failed before the fix
 
@@ -109,8 +109,8 @@ These cases run against [HistoryPanelSmokeTests](../../UITests/HistoryPanelSmoke
 
 ## Review and scope
 
-The manager coordinated four isolated Swift worktrees through four unfocused CopyNest Herdr tabs, using the local Codex API for assignments, review and corrections. Each curator used GPT-6.3 Astra at high effort. All four handed back changes and reviewed another area. The manager verified the idle session and file identities before closing those tabs. The existing tabs and all worktrees were preserved.
+The manager coordinated four isolated Swift worktrees through four unfocused CopyFrost Herdr tabs, using the local Codex API for assignments, review and corrections. Each curator used GPT-6.3 Astra at high effort. All four handed back changes and reviewed another area. The manager verified the idle session and file identities before closing those tabs. The existing tabs and all worktrees were preserved.
 
 Independent correctness and privacy reviews passed for the new UI delta through `cn44`. An intermediate review identified a gap in the masked test. The final test uses a six-secret fixture and checks the active preview while the text, lifetime and origin stay hidden. The pass concerns this correction cycle, including the two test refinements and the final filename presentation change. The independent visual reviewer checked the earlier Light contact sheets, then confirmed the corrected row and complete file extension across the final three missing-original states and the menu. The manager also inspected Dark evidence. Earlier held work remains recorded in the [December 19 baseline](native-verification-2026-12-19.md).
 
-The manager verified that the product and test host were closed, no persistent capture override was set and the CopyNest guest had stopped. No signing identity, distribution, real-vault migration, new system permission grants or deployment actions were part of the proof. [Remaining device checks](copynest-device-checks.md) include a signed installation and upgrade, the actual worker connection, Keychain and hardware authentication, login items, real clipboard and target-app delivery, file access and Finder, recorder behavior, VoiceOver and the supported macOS matrix. A second architecture in a universal build does not verify execution on Intel hardware.
+The manager verified that the product and test host were closed, no persistent capture override was set and the CopyFrost guest had stopped. No signing identity, distribution, real-vault migration, new system permission grants or deployment actions were part of the proof. [Remaining device checks](copyfrost-device-checks.md) include a signed installation and upgrade, the actual worker connection, Keychain and hardware authentication, login items, real clipboard and target-app delivery, file access and Finder, recorder behavior, VoiceOver and the supported macOS matrix. A second architecture in a universal build does not verify execution on Intel hardware.

@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Keep private data, keys, AI trailers and other licenses out of the public branches.
 

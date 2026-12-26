@@ -27,26 +27,26 @@ defects, all on the credential/secret path:
 
 ## Root cause (confirmed)
 - **(1)** `MaskedBlocks` renders `String(repeating: "▓", count:)` —
-  `Sources/CopyNestUI/Panel/RowAppearance.swift:63`. Every masked surface (panel
+  `Sources/CopyFrostUI/Panel/RowAppearance.swift:63`. Every masked surface (panel
   row, detail pane, menu-bar popover) routes through this one view, so a single
   glyph change covers all of them.
-- **(2)** `inlineActionCluster` in `Sources/CopyNestUI/Panel/HistoryRowView.swift:82-116`:
+- **(2)** `inlineActionCluster` in `Sources/CopyFrostUI/Panel/HistoryRowView.swift:82-116`:
   the `eye` is emitted first under `if isSecretShaped(row)`, but `lock.shield` is
   emitted under `if !isSecretShaped(row)` *after* the Paste and Pin buttons.
 - **(3)** `LAContext.evaluatePolicy` (via `SystemAuthGate`) presents a system sheet
   that becomes `NSApp.keyWindow`. `PanelWindow.resignKey()`
-  (`Sources/CopyNestUI/Panel/PanelWindow.swift:86-94`) defers a check and, because
+  (`Sources/CopyFrostUI/Panel/PanelWindow.swift:86-94`) defers a check and, because
   the auth sheet is not a panel child, calls `hide()` → `panelDidHide()`
   (`HistoryPanelViewModel.swift:789-800`) which runs `revealedContent = [:]` and
   `revealTask?.cancel()`. The reveal Task then sees `Task.isCancelled` and returns
   before storing the plaintext (`HistoryPanelViewModel.swift:413-428`).
 - **(4)** `HistoryPanelViewModel.swift:424` does `self.revealedContent[id] = text`
   (additive), never clearing other entries.
-- **(5)** `AppDelegate.moveToSecure` (`Sources/CopyNestApp/AppDelegate.swift:961`)
+- **(5)** `AppDelegate.moveToSecure` (`Sources/CopyFrostApp/AppDelegate.swift:961`)
   passes `credentialExpiresAt = now + categoryTTLs[.credential].ttl()`, and
-  `ClipStore.reclassifyAsCredential` (`Sources/CopyNestCore/Storage/ClipStore.swift:328-346`)
+  `ClipStore.reclassifyAsCredential` (`Sources/CopyFrostCore/Storage/ClipStore.swift:328-346`)
   overwrites `expires_at` for unpinned rows with it. The credential default is
-  `.seconds(60)` (`Sources/CopyNestCore/Models/Settings.swift:213`).
+  `.seconds(60)` (`Sources/CopyFrostCore/Models/Settings.swift:213`).
 
 ## Steps
 1. **Mask glyph.** Change `MaskedBlocks` to render `•` (U+2022) instead of `▓`.
@@ -89,13 +89,13 @@ defects, all on the credential/secret path:
   `SystemAuthGate`, `reclassifyAsCredential`.
 
 ## Find the detail
-- `Sources/CopyNestUI/Panel/RowAppearance.swift:54-68` (MaskedBlocks)
-- `Sources/CopyNestUI/Panel/HistoryRowView.swift:81-133` (inline action cluster)
-- `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift:33,398-429,786-800` (reveal, panelDidHide)
-- `Sources/CopyNestUI/Panel/PanelWindow.swift:76-102` (hide, resignKey, keyWindowBelongsToPanel)
-- `Sources/CopyNestApp/AppDelegate.swift:746-790,959-969` (panel wiring, moveToSecure)
-- `Sources/CopyNestCore/Storage/ClipStore.swift:328-350` (reclassifyAsCredential)
-- `Sources/CopyNestCore/Models/Settings.swift:208-213` (credential TTL default)
+- `Sources/CopyFrostUI/Panel/RowAppearance.swift:54-68` (MaskedBlocks)
+- `Sources/CopyFrostUI/Panel/HistoryRowView.swift:81-133` (inline action cluster)
+- `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift:33,398-429,786-800` (reveal, panelDidHide)
+- `Sources/CopyFrostUI/Panel/PanelWindow.swift:76-102` (hide, resignKey, keyWindowBelongsToPanel)
+- `Sources/CopyFrostApp/AppDelegate.swift:746-790,959-969` (panel wiring, moveToSecure)
+- `Sources/CopyFrostCore/Storage/ClipStore.swift:328-350` (reclassifyAsCredential)
+- `Sources/CopyFrostCore/Models/Settings.swift:208-213` (credential TTL default)
 - Tests: `HistoryPanelLockTests.swift` (reveal/auth), `HistoryPanelViewModelTests.swift`
   (masking), feature-14 / ClipStore tests (reclassify TTL).
 

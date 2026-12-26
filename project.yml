@@ -4,10 +4,10 @@
 #
 # SwiftPM owns the libraries and unit tests. Xcode owns the shipping app.
 
-name: CopyNest
+name: CopyFrost
 
 options:
-  bundleIdPrefix: ai.copynest
+  bundleIdPrefix: ai.copyfrost
   deploymentTarget:
     macOS: "15.0"
   createIntermediateGroups: true
@@ -52,9 +52,9 @@ settings:
 
 # <<< dev only
 packages:
-  # The repo itself, as a local Swift package. Vends CopyNestCore + CopyNestUI
-  # (and pulls KeyboardShortcuts transitively via CopyNestUI).
-  CopyNest:
+  # The repo itself, as a local Swift package. Vends CopyFrostCore + CopyFrostUI
+  # (and pulls KeyboardShortcuts transitively via CopyFrostUI).
+  CopyFrost:
     path: .
   # GRDB is referenced directly by AppDelegate (DatabaseQueue), so the app target
   # needs it explicitly. Same URL/version as Package.swift, so SPM resolves once.
@@ -63,41 +63,41 @@ packages:
     from: 7.0.0
 
 targets:
-  CopyNest:
+  CopyFrost:
     type: application
     productName: CopyFrost
     platform: macOS
     sources:
-      - path: Sources/CopyNestApp
+      - path: Sources/CopyFrostApp
         excludes:
           - "Resources/Info.plist"
-          - "Resources/CopyNest.entitlements"
+          - "Resources/CopyFrost.entitlements"
           - "Resources/PrivacyInfo.xcprivacy"
-      - path: Sources/CopyNestApp/Resources/PrivacyInfo.xcprivacy
+      - path: Sources/CopyFrostApp/Resources/PrivacyInfo.xcprivacy
         buildPhase: resources
     dependencies:
-      - target: CopyNestTransformService
+      - target: CopyFrostTransformService
         embed: true
-      # CopyNestCore carries release-notes.json AND the About-window license texts (copynest-gpl,
+      # CopyFrostCore carries release-notes.json AND the About-window license texts (copyfrost-gpl,
       # grdb-license, keyboardshortcuts-license .txt) as SPM resources (.process). Pulling it as a
       # package product makes those bundles travel into the .app automatically. Do NOT add any of
       # them to this target's `sources`: that would double-bundle and break the Bundle.module path
       # the loaders read (ui-10/ui-11). Real-bundle canary tests guard this.
-      - package: CopyNest
-        product: CopyNestCore
-      - package: CopyNest
-        product: CopyNestUI
+      - package: CopyFrost
+        product: CopyFrostCore
+      - package: CopyFrost
+        product: CopyFrostUI
       - package: GRDB
         product: GRDB
     settings:
       base:
         ALWAYS_SEARCH_USER_PATHS: NO
         PRODUCT_NAME: CopyFrost
-        PRODUCT_MODULE_NAME: CopyNest
-        PRODUCT_BUNDLE_IDENTIFIER: ai.copynest.CopyNest
+        PRODUCT_MODULE_NAME: CopyFrost
+        PRODUCT_BUNDLE_IDENTIFIER: ai.copyfrost.CopyFrost
         GENERATE_INFOPLIST_FILE: "NO"
-        INFOPLIST_FILE: Sources/CopyNestApp/Resources/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Sources/CopyNestApp/Resources/CopyNest.entitlements
+        INFOPLIST_FILE: Sources/CopyFrostApp/Resources/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/CopyFrostApp/Resources/CopyFrost.entitlements
         CODE_SIGN_STYLE: Automatic
         # The signing team must provision the existing Keychain access group.
         DEVELOPMENT_TEAM: ""
@@ -106,24 +106,24 @@ targets:
         ASSETCATALOG_COMPILER_GLOBAL_ACCENT_COLOR_NAME: AccentColor
         ENABLE_HARDENED_RUNTIME: "YES"
 
-  CopyNestTransformService:
+  CopyFrostTransformService:
     type: xpc-service
     platform: macOS
     sources:
-      - path: Sources/CopyNestTransformService/Service.swift
-      - path: Sources/CopyNestTransformService/Runtime
-      - path: Sources/CopyNestCore/Transform/TransformWorkerProtocol.swift
-      - path: Sources/CopyNestCore/Transform/TransformColor.swift
+      - path: Sources/CopyFrostTransformService/Service.swift
+      - path: Sources/CopyFrostTransformService/Runtime
+      - path: Sources/CopyFrostCore/Transform/TransformWorkerProtocol.swift
+      - path: Sources/CopyFrostCore/Transform/TransformColor.swift
     settings:
       base:
-        PRODUCT_NAME: CopyNestTransformService
-        PRODUCT_BUNDLE_IDENTIFIER: ai.copynest.CopyNest.TransformService
+        PRODUCT_NAME: CopyFrostTransformService
+        PRODUCT_BUNDLE_IDENTIFIER: ai.copyfrost.CopyFrost.TransformService
         MACOSX_DEPLOYMENT_TARGET: "15.0"
         SWIFT_VERSION: "6.0"
-        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) COPYNEST_TRANSFORM_SERVICE"
+        SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(inherited) TRANSFORM_SERVICE"
         GENERATE_INFOPLIST_FILE: "NO"
-        INFOPLIST_FILE: Sources/CopyNestTransformService/Info.plist
-        CODE_SIGN_ENTITLEMENTS: Sources/CopyNestTransformService/CopyNestTransformService.entitlements
+        INFOPLIST_FILE: Sources/CopyFrostTransformService/Info.plist
+        CODE_SIGN_ENTITLEMENTS: Sources/CopyFrostTransformService/CopyFrostTransformService.entitlements
         CODE_SIGN_INJECT_BASE_ENTITLEMENTS: NO
         CODE_SIGN_STYLE: Automatic
         ENABLE_APP_SANDBOX: YES
@@ -131,60 +131,60 @@ targets:
         SKIP_INSTALL: YES
 
   # dev only >>>
-  CopyNestUITestHost:
+  CopyFrostUITestHost:
     type: application
     platform: macOS
     sources:
       - path: UITestHost
-      - path: Sources/CopyNestApp/Resources/Assets.xcassets
+      - path: Sources/CopyFrostApp/Resources/Assets.xcassets
         buildPhase: resources
     dependencies:
-      - package: CopyNest
-        product: CopyNestCore
-      - package: CopyNest
-        product: CopyNestUI
+      - package: CopyFrost
+        product: CopyFrostCore
+      - package: CopyFrost
+        product: CopyFrostUI
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ai.copynest.CopyNest.UITestHost
+        PRODUCT_BUNDLE_IDENTIFIER: ai.copyfrost.CopyFrost.UITestHost
         ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
         GENERATE_INFOPLIST_FILE: "YES"
         SKIP_INSTALL: "YES"
         SWIFT_VERSION: "6.0"
 
-  CopyNestNativeUITests:
+  CopyFrostNativeUITests:
     type: bundle.ui-testing
     platform: macOS
     sources:
       - UITests
       - UITestHost/Guest.swift
     dependencies:
-      - target: CopyNestUITestHost
+      - target: CopyFrostUITestHost
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: ai.copynest.CopyNest.NativeUITests
+        PRODUCT_BUNDLE_IDENTIFIER: ai.copyfrost.CopyFrost.NativeUITests
         GENERATE_INFOPLIST_FILE: "YES"
-        TEST_TARGET_NAME: CopyNestUITestHost
+        TEST_TARGET_NAME: CopyFrostUITestHost
         SKIP_INSTALL: "YES"
         SWIFT_VERSION: "6.0"
 
   # <<< dev only
 schemes:
-  CopyNest:
+  CopyFrost:
     build:
       targets:
         # RealAppTests launches the built app itself. # dev only
-        CopyNest: [run, test, profile, analyze, archive]
-        CopyNestUITestHost: [test] # dev only
-        CopyNestNativeUITests: [test] # dev only
+        CopyFrost: [run, test, profile, analyze, archive]
+        CopyFrostUITestHost: [test] # dev only
+        CopyFrostNativeUITests: [test] # dev only
     run:
       config: Debug
     # dev only >>>
     test:
       config: Debug
-      macroExpansion: CopyNestUITestHost
+      macroExpansion: CopyFrostUITestHost
       captureScreenshotsAutomatically: false
       targets:
-        - CopyNestNativeUITests
+        - CopyFrostNativeUITests
     # <<< dev only
     archive:
       config: Release

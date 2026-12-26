@@ -41,7 +41,7 @@ are still current. Two precision notes for the ledger follow the list.
 - `MasterKeyStoreFactoryTests.swift:56-60` - finding 3 confirmed: the
   `reopened` store omits the `legacy:` override, so its steady-state
   `try? legacy.deleteRaw()` runs against the production
-  `ai.copynest.MasterKey`/`primary` item on the developer's real login
+  `ai.copyfrost.MasterKey`/`primary` item on the developer's real login
   keychain, every `swift test` run. (The first store at lines 43-48 does
   override; only the reopen misses it.)
 - Finding 4 confirmed: `kSecUseDataProtectionKeychain` appears nowhere in
@@ -91,8 +91,8 @@ are still current. Two precision notes for the ledger follow the list.
 `MasterKeyStoreFactory.make()` inspects committed Keychain state BEFORE any
 capability probe. Presence checks are metadata-only reads (no `kSecReturnData`,
 the factory never touches key bytes) through the injected Keychain client (E),
-one per item coordinate: the wrapped service `ai.copynest.MasterKey.wrapped`
-and the raw service `ai.copynest.MasterKey`, each resolved across both
+one per item coordinate: the wrapped service `ai.copyfrost.MasterKey.wrapped`
+and the raw service `ai.copyfrost.MasterKey`, each resolved across both
 keychain domains once C lands (data-protection first, legacy file second, plus
 the C tombstone). Each check returns present / absent / error(OSStatus).
 
@@ -497,7 +497,7 @@ with UUID-suffixed services and guarded teardown (H, test 32).
    PROGRESS.md.
 
 Each step is a separately reviewable commit; steps 3-7 follow the
-copynest-tdd red-green loop with their H tests written first.
+copyfrost-tdd red-green loop with their H tests written first.
 
 ## H. Test-first list (the red step)
 
@@ -667,5 +667,5 @@ keychain helpers survive only for test 32.
 
 ---
 *Generated: 2026-07-24 00:00:00*
-*Based: docs/plan/fix-20-master-key-store-hardening.md; code at HEAD on dev (1092bb7): Sources/CopyNestCore/Security/MasterKeyStoreFactory.swift, MasterKeyStore.swift, SecureEnclaveMasterKeyStore.swift, SecureEnclaveKeyWrap.swift, CryptoBox.swift, Sources/CopyNestApp/AppDelegate.swift (bootstrap), Sources/CopyNestCore/Storage/ClipStore.swift (AAD), Tests/CopyNestCoreTests/MasterKeyStoreFactoryTests.swift, SecureEnclaveMasterKeyStoreTests.swift, SecureEnclaveTestSupport.swift; docs/design.md §6; docs/plan/fix-21-decrypt-failure-surfacing.md (boundary); format model: docs/plan/fix-16-dedupe-bump-correctness-detailed.md*
+*Based: docs/plan/fix-20-master-key-store-hardening.md; code at HEAD on dev (1092bb7): Sources/CopyFrostCore/Security/MasterKeyStoreFactory.swift, MasterKeyStore.swift, SecureEnclaveMasterKeyStore.swift, SecureEnclaveKeyWrap.swift, CryptoBox.swift, Sources/CopyFrostApp/AppDelegate.swift (bootstrap), Sources/CopyFrostCore/Storage/ClipStore.swift (AAD), Tests/CopyFrostCoreTests/MasterKeyStoreFactoryTests.swift, SecureEnclaveMasterKeyStoreTests.swift, SecureEnclaveTestSupport.swift; docs/design.md §6; docs/plan/fix-21-decrypt-failure-surfacing.md (boundary); format model: docs/plan/fix-16-dedupe-bump-correctness-detailed.md*
 *Prompt: Detail fix-20 (master key store hardening) for the plan loop: verify the five audit findings against HEAD, then decide the factory's committed-state precedence table, race-safe first creation and the fate of rotate(), the data-protection-keychain migration matrix with rollback and swift-test/manual fencing, the corruptItem error design, the injected-seam and production-service-guard test design, and the scope fences; produce the ordered implementation list and the numbered red-first test list, flagging stale or imprecise audit premises for the ledger.*

@@ -17,7 +17,7 @@ Persist `AppSettings` across launches so every setting sticks.
 
 ## Steps (done)
 
-1. `Sources/CopyNestCore/Storage/SettingsStore.swift`: a small store that JSON-encodes
+1. `Sources/CopyFrostCore/Storage/SettingsStore.swift`: a small store that JSON-encodes
    `AppSettings` into UserDefaults (`save`) and decodes it back (`load`), degrading to
    `.default` on a missing or corrupt blob. The key carries a `.v1` schema suffix.
 2. `AppDelegate.bootstrap()`: load persisted settings as the first step, before the

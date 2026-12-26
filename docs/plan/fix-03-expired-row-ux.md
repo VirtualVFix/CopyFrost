@@ -38,7 +38,7 @@ entry; neither is a leak, both are tracked polish):
 3. **Purge observability.** Log a purge failure in `purgeExpiredClips()` —
    error TYPE only, never content or `localizedDescription` (CLAUDE.md §6
    telemetry rule; same rationale as the coordinator's catch). Needs a small
-   `os.Logger` on `AppDelegate` (subsystem `ai.copynest.CopyNest`).
+   `os.Logger` on `AppDelegate` (subsystem `ai.copyfrost.CopyFrost`).
 
 Non-goals: no schema change, no background timer while the panel is hidden
 (the capture and panel-open purge cadences from fix-02 stay as they are), no

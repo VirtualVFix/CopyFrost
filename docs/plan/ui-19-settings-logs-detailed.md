@@ -20,7 +20,7 @@ ui-18's `notice.actions` loop with a per-action enabled/disabled overlay and a l
 
 What exists at HEAD that this plan reads (do not re-build any of it):
 
-- **`LogStore`** (`Sources/CopyNestCore/Logging/LogStore.swift`) exposes exactly the seam ui-19
+- **`LogStore`** (`Sources/CopyFrostCore/Logging/LogStore.swift`) exposes exactly the seam ui-19
   consumes: `recent(limit:source:minLevel:) async -> [LogEntry]` (newest-first, `ORDER BY
   timestamp DESC, id DESC`), `clear() async` (empties the table, adds NO "cleared" marker), and
   `export() async -> Data` (pretty-printed, sorted-keys, ISO-8601 JSON of `recent(limit:
@@ -35,28 +35,28 @@ What exists at HEAD that this plan reads (do not re-build any of it):
   `.debug` (~2,000 / 90 days / floor `.debug`), `.release` (~500 / 30 days / floor `.info`),
   and `.current` (the only place that reads `#if DEBUG`). The footer chip + retention line read
   this.
-- **ui-18 rendering** (`Sources/CopyNestUI/Notifications/UserNoticeView.swift`): the
+- **ui-18 rendering** (`Sources/CopyFrostUI/Notifications/UserNoticeView.swift`): the
   `NoticeActionButtons` view loops `ForEach(notice.actions)` and styles each by
   `noticeActionStyle(for: descriptor.role)` (`.prominent`/`.bordered`/`.destructive`/
   `.deemphasized`). This is the loop ui-19 reuses. The file also has `NoticeSurfaceDensity`, a
   private `StatePill` (Snoozed/Closed only), and `UserNotice.iconName`/`.accent` (kind-only, so
   metadata-safe).
-- **The action-as-data model** (`Sources/CopyNestCore/Notifications/`): `NoticeAction` (+ its
+- **The action-as-data model** (`Sources/CopyFrostCore/Notifications/`): `NoticeAction` (+ its
   stable `logToken`/`init?(logToken:)`), `NoticeActionDescriptor` (`id`+`title`+`role`),
   `NoticeActionRole`, `NoticeTransition` (the 8 cases the log records), `NoticeLifecycleState`
   (live: `.active`/`.snoozed`/`.closed`; note `.resolved` is deliberately NOT a live state),
   and `UserNotice.actions` (the per-kind action list, computed from `kind` + `detail`).
-- **The dispatch contract** (`Sources/CopyNestApp/AppDelegate.swift`):
+- **The dispatch contract** (`Sources/CopyFrostApp/AppDelegate.swift`):
   `handleNoticeAction(_ action: NoticeAction, on notice: UserNotice)` maps a `(action, notice)`
   pair to a `NoticeCenter` transition or a folder/settings action, reading `folderID(from:notice)`
   off `notice.detail`. The panel banner and the menu-bar surfaces already dispatch through it; the
   Logs reuse it verbatim.
-- **The Settings host** (`Sources/CopyNestUI/Settings/SettingsView.swift`): the `SettingsSection`
+- **The Settings host** (`Sources/CopyFrostUI/Settings/SettingsView.swift`): the `SettingsSection`
   enum (`general, view, capture, security, sync, keyboard`) drives a `NavigationSplitView`; the
   `detail(for:)` switch renders one body per case; `@AppStorage("settings.selectedSection")`
-  persists the selection. `Tests/CopyNestUITests/SettingsSectionTests.swift` is the existing
+  persists the selection. `Tests/CopyFrostUITests/SettingsSectionTests.swift` is the existing
   stability guard. `SettingsView` is constructed in exactly ONE place: `SettingsRoot(delegate:)`
-  in `CopyNestApp.swift`, which the hand-hosted Settings `NSWindow` (`AppDelegate.openSettings`)
+  in `CopyFrostApp.swift`, which the hand-hosted Settings `NSWindow` (`AppDelegate.openSettings`)
   also uses.
 
 ### What the shipped code does NOT carry (the design constraints this plan must solve)
@@ -141,15 +141,15 @@ below is shaped around them; they are restated in **Risks** and the summary.
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Append `case logs` LAST to `SettingsSection`; add its `title` ("Logs") + `systemImage` ("list.bullet.rectangle"); add the `.logs` case to `detail(for:)` rendering `LogsTab(viewModel:)`. Thread an injected `LogsViewModel` factory into `SettingsView.init` (see step 1/2). |
-| `Sources/CopyNestUI/Settings/LogsTab.swift` **(new)** | The Timeline view: toolbar (search + source segment + level segment), the `List` of timeline items (app row / notice thread row), and the footer (build chip + retention line + Export… + Clear all…). Owns the `@StateObject LogsViewModel`. Pure rendering + the NSSavePanel + the Clear confirm. |
-| `Sources/CopyNestUI/Settings/LogsViewModel.swift` **(new)** | The headless seam: `@MainActor ObservableObject`. Loads `[LogEntry]`, holds the filters, exposes the filtered + grouped `[LogTimelineItem]`, the footer text, and `clear()`/`exportData()`. Plus the pure helpers (`NoticeThread`, the parser, the pill/used-action derivations, the footer text) so they unit-test without a view or a store. |
-| `Sources/CopyNestCore/Logging/LogStore.swift` | Add `LogReading` protocol conformance (the read seam the VM injects): `protocol LogReading: Sendable { func recent(limit:source:minLevel:) async -> [LogEntry]; func clear() async; func export() async -> Data }`, with `extension LogStore: LogReading {}`. No behaviour change; the methods already exist with these exact signatures. (Protocol declared in a small `LogReading.swift` or alongside `LogStore`.) |
-| `Sources/CopyNestUI/Notifications/UserNoticeView.swift` | EXTEND `NoticeActionButtons` with `var actionState: (NoticeAction) -> NoticeActionState = { _ in .enabled }`; in `actionButton`, apply `.disabled` and swap the label for a `.used`/`.notApplicable` state. The live card/banner pass nothing (default = today's behaviour). Add the public `NoticeActionState` enum + the pure `noticeActionPastTenseLabel(for:)`. |
-| `Sources/CopyNestApp/AppDelegate.swift` | Add an internal factory `makeLogsViewModel() -> LogsViewModel?` (nil before bootstrap) that wires `logStore` (as `LogReading`), `live: { [weak self] in self?.noticeCenter?.inbox ?? [] }`, `onNoticeAction: { [weak self] in self?.handleNoticeAction($0, on: $1) }`, and `policy: .current`. No engine change; this only exposes the already-owned pieces. |
-| `Sources/CopyNestApp/CopyNestApp.swift` | `SettingsRoot` passes `makeLogsViewModel: { delegate.makeLogsViewModel() }` into `SettingsView`. |
-| `Tests/CopyNestUITests/SettingsSectionTests.swift` | Extend: `.logs` is `allCases.last`, title "Logs", non-empty symbol, `rawValue == "logs"` round-trips, AND the first six raw values + order are unchanged (the append-LAST stability guard). |
-| `Tests/CopyNestUITests/LogsViewModelTests.swift` **(new)** | The headless contract: filter (level floor / source / search), grouping (app pass-through, notice collapse, folder-name threading), pill derivation, used-action overlay, debug-only level filter/badge, footer text from both policies, clear/export. See Test plan. |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Append `case logs` LAST to `SettingsSection`; add its `title` ("Logs") + `systemImage` ("list.bullet.rectangle"); add the `.logs` case to `detail(for:)` rendering `LogsTab(viewModel:)`. Thread an injected `LogsViewModel` factory into `SettingsView.init` (see step 1/2). |
+| `Sources/CopyFrostUI/Settings/LogsTab.swift` **(new)** | The Timeline view: toolbar (search + source segment + level segment), the `List` of timeline items (app row / notice thread row), and the footer (build chip + retention line + Export… + Clear all…). Owns the `@StateObject LogsViewModel`. Pure rendering + the NSSavePanel + the Clear confirm. |
+| `Sources/CopyFrostUI/Settings/LogsViewModel.swift` **(new)** | The headless seam: `@MainActor ObservableObject`. Loads `[LogEntry]`, holds the filters, exposes the filtered + grouped `[LogTimelineItem]`, the footer text, and `clear()`/`exportData()`. Plus the pure helpers (`NoticeThread`, the parser, the pill/used-action derivations, the footer text) so they unit-test without a view or a store. |
+| `Sources/CopyFrostCore/Logging/LogStore.swift` | Add `LogReading` protocol conformance (the read seam the VM injects): `protocol LogReading: Sendable { func recent(limit:source:minLevel:) async -> [LogEntry]; func clear() async; func export() async -> Data }`, with `extension LogStore: LogReading {}`. No behaviour change; the methods already exist with these exact signatures. (Protocol declared in a small `LogReading.swift` or alongside `LogStore`.) |
+| `Sources/CopyFrostUI/Notifications/UserNoticeView.swift` | EXTEND `NoticeActionButtons` with `var actionState: (NoticeAction) -> NoticeActionState = { _ in .enabled }`; in `actionButton`, apply `.disabled` and swap the label for a `.used`/`.notApplicable` state. The live card/banner pass nothing (default = today's behaviour). Add the public `NoticeActionState` enum + the pure `noticeActionPastTenseLabel(for:)`. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | Add an internal factory `makeLogsViewModel() -> LogsViewModel?` (nil before bootstrap) that wires `logStore` (as `LogReading`), `live: { [weak self] in self?.noticeCenter?.inbox ?? [] }`, `onNoticeAction: { [weak self] in self?.handleNoticeAction($0, on: $1) }`, and `policy: .current`. No engine change; this only exposes the already-owned pieces. |
+| `Sources/CopyFrostApp/CopyFrostApp.swift` | `SettingsRoot` passes `makeLogsViewModel: { delegate.makeLogsViewModel() }` into `SettingsView`. |
+| `Tests/CopyFrostUITests/SettingsSectionTests.swift` | Extend: `.logs` is `allCases.last`, title "Logs", non-empty symbol, `rawValue == "logs"` round-trips, AND the first six raw values + order are unchanged (the append-LAST stability guard). |
+| `Tests/CopyFrostUITests/LogsViewModelTests.swift` **(new)** | The headless contract: filter (level floor / source / search), grouping (app pass-through, notice collapse, folder-name threading), pill derivation, used-action overlay, debug-only level filter/badge, footer text from both policies, clear/export. See Test plan. |
 | `docs/feature-implementation.md` | The "Settings ▸ Logs (ui-19)" row Planned → Shipped; note it reads feature-16 and reuses ui-18. |
 | `docs/ui-design.md` §16 | The Logs subsection status PLANNED → SHIPPED; keep the mockup. Fix the stale "`notice_log` table" wording to the shipped single `app_log` table. |
 | `docs/components/logging-arch.md` | The "ui-19 (planned)" lines → shipped; add the message-name threading limitation + the `notice_id`-column follow-up. |
@@ -481,7 +481,7 @@ view; the VM only supplies the bytes.
 private func presentExportPanel() {
     let panel = NSSavePanel()
     panel.allowedContentTypes = [.json]
-    panel.nameFieldStringValue = "CopyNest-activity-log-\(Self.fileDateStamp()).json"
+    panel.nameFieldStringValue = "CopyFrost-activity-log-\(Self.fileDateStamp()).json"
     panel.title = "Export Activity Log"
     guard panel.runModal() == .OK, let url = panel.url else { return }
     Task {
@@ -653,10 +653,10 @@ Restated from `ui-19-settings-logs.md` "Done when", each with how it's verified.
    shows in the live pass, an in-place thread update is a later optimization, not a correctness
    issue.
 5. **No live automation this loop.** The render, the save panel, the confirm dialog, and a live
-   dispatch are the user's checks (the standing preference: ask before any `copynest-ui-automation`
+   dispatch are the user's checks (the standing preference: ask before any `copyfrost-ui-automation`
    pass). The headless logic (the only unit-testable part) is fully covered.
 
 ---
 *Generated: 2026-06-27*
-*Based: docs/plan/ui-19-settings-logs.md, docs/plan/ui-09-settings-sidebar-nav-detailed.md + ui-05-preview-pane-peek-detailed.md (format/depth model), docs/components/logging-arch.md (feature-16 contract + message catalog + onLog→LogEntry mapping), docs/ui/ux-design.html §16 (the chosen Timeline) + gallery.html #logs, docs/ui-design.md §16, CLAUDE.md §6, source at HEAD e3a5a0a: Sources/CopyNestCore/Logging/{LogStore,LogEntry,LogLevel,LogRetentionPolicy,AppLog}.swift, Sources/CopyNestCore/Notifications/{NoticeAction,NoticeLifecycle,UserNotice}.swift, Sources/CopyNestUI/Notifications/UserNoticeView.swift, Sources/CopyNestUI/Settings/SettingsView.swift, Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift (the VM test-seam pattern), Sources/CopyNestApp/{AppDelegate,CopyNestApp}.swift, Tests/CopyNestUITests/SettingsSectionTests.swift, Tests/CopyNestCoreTests/ClipStoreTestCase.swift, docs/plan/PROGRESS.md (641 baseline)*
+*Based: docs/plan/ui-19-settings-logs.md, docs/plan/ui-09-settings-sidebar-nav-detailed.md + ui-05-preview-pane-peek-detailed.md (format/depth model), docs/components/logging-arch.md (feature-16 contract + message catalog + onLog→LogEntry mapping), docs/ui/ux-design.html §16 (the chosen Timeline) + gallery.html #logs, docs/ui-design.md §16, CLAUDE.md §6, source at HEAD e3a5a0a: Sources/CopyFrostCore/Logging/{LogStore,LogEntry,LogLevel,LogRetentionPolicy,AppLog}.swift, Sources/CopyFrostCore/Notifications/{NoticeAction,NoticeLifecycle,UserNotice}.swift, Sources/CopyFrostUI/Notifications/UserNoticeView.swift, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift (the VM test-seam pattern), Sources/CopyFrostApp/{AppDelegate,CopyFrostApp}.swift, Tests/CopyFrostUITests/SettingsSectionTests.swift, Tests/CopyFrostCoreTests/ClipStoreTestCase.swift, docs/plan/PROGRESS.md (641 baseline)*
 *Prompt: Expand the ui-19 light plan into an implementation-ready plan for the Settings ▸ Logs Timeline: SettingsSection.logs appended LAST (enum-stability guard), a headless LogsViewModel (injected LogReading store + live NoticeCenter snapshot + handleNoticeAction dispatch + policy + now) that loads [LogEntry] newest-first and groups .notice rows into per-notice threads, app rows as one line and notice rows reusing ui-18's notice.actions loop with a per-action enabled/disabled overlay + a four-state lifecycle pill, client-side level/source/search filtering, NSSavePanel export + confirm-dialog clear, a policy-derived footer, and the headless-first test plan; metadata-only throughout, surfacing the feature-16/ui-18 gaps (no notice-id column, no per-action disable hook, @AppStorage not @SceneStorage, .resolved not a live state).*

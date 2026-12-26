@@ -43,8 +43,8 @@ as such.
 
 ## Find the detail
 
-- `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift:362-379, 789-800`
-- `Sources/CopyNestUI/MenuBar/MenuBarController.swift:52, 105-118, 213-215`
+- `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift:362-379, 789-800`
+- `Sources/CopyFrostUI/MenuBar/MenuBarController.swift:52, 105-118, 213-215`
 - fix-09 step 3 (auth keeps panel open; interacts with hide semantics)
 
 ## Done when
@@ -219,7 +219,7 @@ Binding decisions. Each is executable as written; deviations need a plan change.
     `cachedThumbnail == nil` after hide); hide KEEPS rows (pins decision 5);
     recording start clears `revealedContent` and cancels an in-flight reveal
     (`BlockingAuthGate`, flip the flag while parked, release, assert empty).
-    `PopoverLockPolicyTests` (CopyNestCoreTests) gains the
+    `PopoverLockPolicyTests` (CopyFrostCoreTests) gains the
     visible-by-locked limit matrix. `MenuBarController.popoverDidClose` is not
     constructible under `swift test` (the window-server abort documented in
     MenuBarPopoverModelTests), so its two-line wipe is review + live-pass

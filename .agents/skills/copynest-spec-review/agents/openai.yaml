@@ -1,4 +1,0 @@
-interface:
-  display_name: "CopyNest specification review"
-  short_description: "Audit app behavior, studio flows and missing evidence"
-  default_prompt: "Use $copynest-spec-review to audit the affected design decisions, app behavior, and test coverage."

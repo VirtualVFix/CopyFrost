@@ -13,17 +13,17 @@ re-laid; the mask gate that keeps secrets off-screen stays exactly where it is.
 
 ui-01 already added `settings.rowDensity` (`{compact, comfortable, rich}`,
 default `.comfortable`) and `settings.typeIndicator` (`{chip, bar}`, default
-`.chip`) to `AppSettings` (`Sources/CopyNestCore/Models/Settings.swift:169-177`),
+`.chip`) to `AppSettings` (`Sources/CopyFrostCore/Models/Settings.swift:169-177`),
 persisted and synced, and wired `rowDensity` to **row vertical padding only** via
 a `private extension RowDensity { var verticalPadding }` in
 `HistoryRowView.swift:139-150`. The panel reads `settings.rowDensity` reactively
 (`HistoryPanelView.rowList`, `HistoryPanelView.swift:155-161`). The picker for
 both fields is live in `ViewSettingsControls`
-(`Sources/CopyNestUI/Settings/SettingsView.swift:49-63`), but the type-indicator
+(`Sources/CopyFrostUI/Settings/SettingsView.swift:49-63`), but the type-indicator
 control is still inside the `.disabled(true)` group because the bar variant
 doesn't render yet. **Do not re-add any of those fields or settings controls.**
 
-ui-04 does three things, all inside `CopyNestUI`:
+ui-04 does three things, all inside `CopyFrostUI`:
 
 1. Turn the single `verticalPadding` density knob into a **full per-mode metrics
    model** (padding, preview font size, line limit, type-slot size, single-line
@@ -40,7 +40,7 @@ Two facts shape the design:
 
 - **Testability is the binding constraint.** SwiftUI `View` bodies don't unit-test
   well. So the per-mode numbers and the color map are pulled **out** of the view
-  body into plain Swift the tests reach via `@testable import CopyNestUI`. The view
+  body into plain Swift the tests reach via `@testable import CopyFrostUI`. The view
   becomes a thin consumer of those values. Tests assert the metrics differ
   correctly across modes and that all 8 `PrimaryType` cases resolve to a color from
   one source.
@@ -56,11 +56,11 @@ Two facts shape the design:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Panel/RowAppearance.swift` **(new)** | Home for the two extracted helpers: `RowDensityMetrics` (per-mode numbers) and the shared `PrimaryType` color map. Small, no UI views, internal access so tests reach it. |
-| `Sources/CopyNestUI/Panel/HistoryRowView.swift` | Add a `typeIndicator` property; replace the local `RowDensity.verticalPadding` extension and the `PrimaryType.iconColor`/`iconName` extensions with reads from `RowAppearance.swift`; apply the full metrics (font, line limit, slot size) in the body; add the leading color-bar element gated on `typeIndicator == .bar`. |
-| `Sources/CopyNestUI/Panel/HistoryPanelView.swift` | Pass `typeIndicator: viewModel.settings.typeIndicator` into `HistoryRowView` in `rowList`, alongside the existing `density:`. |
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Move the **Type indicator** `Picker` out of the `.disabled(true)` group in `ViewSettingsControls` so it's usable (it now drives a real render). Leave the still-unshipped toggles disabled. |
-| `Tests/CopyNestUITests/RowAppearanceTests.swift` **(new)** | Unit tests for `RowDensityMetrics` and the color map. |
+| `Sources/CopyFrostUI/Panel/RowAppearance.swift` **(new)** | Home for the two extracted helpers: `RowDensityMetrics` (per-mode numbers) and the shared `PrimaryType` color map. Small, no UI views, internal access so tests reach it. |
+| `Sources/CopyFrostUI/Panel/HistoryRowView.swift` | Add a `typeIndicator` property; replace the local `RowDensity.verticalPadding` extension and the `PrimaryType.iconColor`/`iconName` extensions with reads from `RowAppearance.swift`; apply the full metrics (font, line limit, slot size) in the body; add the leading color-bar element gated on `typeIndicator == .bar`. |
+| `Sources/CopyFrostUI/Panel/HistoryPanelView.swift` | Pass `typeIndicator: viewModel.settings.typeIndicator` into `HistoryRowView` in `rowList`, alongside the existing `density:`. |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Move the **Type indicator** `Picker` out of the `.disabled(true)` group in `ViewSettingsControls` so it's usable (it now drives a real render). Leave the still-unshipped toggles disabled. |
+| `Tests/CopyFrostUITests/RowAppearanceTests.swift` **(new)** | Unit tests for `RowDensityMetrics` and the color map. |
 
 **Why a new `RowAppearance.swift` and not `CategoryPill.swift`.** The light plan
 points at `Components/CategoryPill.swift` as the color-map home, but that file has
@@ -82,8 +82,8 @@ current values at `HistoryRowView.swift:32,78,79` and `verticalPadding` case
 `.comfortable: 10` at line 147), so the default panel is visually unchanged.
 
 ```swift
-// Sources/CopyNestUI/Panel/RowAppearance.swift
-import CopyNestCore
+// Sources/CopyFrostUI/Panel/RowAppearance.swift
+import CopyFrostCore
 import CoreGraphics
 
 /// Per-density layout numbers, pulled out of the SwiftUI body so they are unit-testable.
@@ -164,7 +164,7 @@ Move the existing color map verbatim into `RowAppearance.swift` and make it
 symbol and belongs with the type's appearance):
 
 ```swift
-// Sources/CopyNestUI/Panel/RowAppearance.swift  (same file)
+// Sources/CopyFrostUI/Panel/RowAppearance.swift  (same file)
 import SwiftUI
 
 extension PrimaryType {
@@ -319,15 +319,15 @@ not-yet-wired list.
 
 ## Test plan
 
-XCTest (matches the suite; `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift`
-uses `@testable import CopyNestUI` / `@testable import CopyNestCore`). The
+XCTest (matches the suite; `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift`
+uses `@testable import CopyFrostUI` / `@testable import CopyFrostCore`). The
 extracted helpers are plain values, so they test without instantiating a SwiftUI
-view. New file `Tests/CopyNestUITests/RowAppearanceTests.swift`, GPL header copied
+view. New file `Tests/CopyFrostUITests/RowAppearanceTests.swift`, GPL header copied
 from `HistoryPanelViewModelTests.swift:1-4`, wrapped in `#if canImport(SwiftUI)`
 to match the target's other files.
 
 `RowDensityMetrics` and `indicatorColor` are `internal`, reachable via
-`@testable import CopyNestUI`. `Color` equality across two reads of the same enum
+`@testable import CopyFrostUI`. `Color` equality across two reads of the same enum
 is reliable for the **same** `PrimaryType` value (both call sites return the same
 `Color` case), so the "chip and bar share the source" assertion is just
 `PrimaryType.x.indicatorColor == PrimaryType.x.indicatorColor` plus a code-level
@@ -394,7 +394,7 @@ it's verified:
 - [ ] **Type-indicator picker is usable in Settings + popover.** Picker pulled out
       of the `.disabled(true)` group. *Verify:* live UI — the control is enabled and
       switching it changes the rows.
-- [ ] **Helpers reachable from `Tests/CopyNestUITests` via `@testable`.**
+- [ ] **Helpers reachable from `Tests/CopyFrostUITests` via `@testable`.**
       `RowDensityMetrics` and `indicatorColor` are `internal`, not `public`/`private`.
       *Verify:* the new test file compiles and runs.
 - [ ] **`swift build` and `swift test` green.**
@@ -437,5 +437,5 @@ it's verified:
 
 ---
 *Generated: 2026-06-09*
-*Based: docs/plan/ui-04-row-density-type-indicator.md, docs/feature-implementation.md §7, docs/ui-design.md §6.1/§11/§12, docs/plan/PROGRESS.md (ui-01/ui-02/infra-02), CLAUDE.md §5-§7, Sources/CopyNestUI/Panel/{HistoryRowView.swift,HistoryPanelView.swift,HistoryPanelViewModel.swift}, Sources/CopyNestUI/Settings/SettingsView.swift, Sources/CopyNestUI/Components/CategoryPill.swift, Sources/CopyNestCore/Models/{Settings.swift,ClipItem.swift}, Sources/CopyNestCore/Storage/HistoryQuery.swift, Tests/CopyNestUITests/HistoryPanelViewModelTests.swift*
+*Based: docs/plan/ui-04-row-density-type-indicator.md, docs/feature-implementation.md §7, docs/ui-design.md §6.1/§11/§12, docs/plan/PROGRESS.md (ui-01/ui-02/infra-02), CLAUDE.md §5-§7, Sources/CopyFrostUI/Panel/{HistoryRowView.swift,HistoryPanelView.swift,HistoryPanelViewModel.swift}, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostUI/Components/CategoryPill.swift, Sources/CopyFrostCore/Models/{Settings.swift,ClipItem.swift}, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift*
 *Prompt: Expand the ui-04 light plan into an implementation-ready plan: density metrics model with concrete numbers, the color-bar indicator sharing the chip's color map, extracted testable helpers, a security-preserving (mask gate + no image read) design, and a unit + live-UI test plan.*

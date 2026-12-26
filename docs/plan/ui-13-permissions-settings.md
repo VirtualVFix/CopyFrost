@@ -4,7 +4,7 @@
 
 ## Goal
 
-One Settings section that lists every permission and capability CopyNest uses, shows
+One Settings section that lists every permission and capability CopyFrost uses, shows
 each one's live status, and lets the user grant or revoke what the app actually
 controls. For the permissions macOS owns (Accessibility, clipboard access), the app
 can't grant or revoke in-process, so the row shows status and deep-links to the right

@@ -6,7 +6,7 @@ pure classifier seam: `Classifier` / `ClassifierProtocol` / `ClassificationOutco
 `CaptureCoordinator.handle` label→`PrimaryType`→category-TTL consumption path)
 **Companion to:** `docs/plan/feature-08-natural-language-pii.md` (scope + done-criteria)
 
-This is the implementation-ready plan against HEAD. One sentence frames the design: **CopyNest adds
+This is the implementation-ready plan against HEAD. One sentence frames the design: **CopyFrost adds
 a NEW classifier stage that runs AFTER the entropy layer and BEFORE `.none`, tagging person names
 (via `NLTagger` `.nameType`) and phone numbers + postal addresses (via Foundation's `NSDataDetector`)
 into the ALREADY-EXISTING `ClassifierLabel` cases (`.personName` / `.phoneNumber` / `.postalAddress`)
@@ -116,7 +116,7 @@ The binding rules this plan inherits:
    - **`NLTagger` with `.nameType` scheme** yields `.personalName` / `.placeName` /
      `.organizationName` tags. It does **NOT** detect phone numbers or postal addresses. Map
      `NLTag.personalName` → `ClassifierLabel.personName`. **`.placeName` / `.organizationName` are
-     OUT of scope for v1** (decision 6 / open question): a place or org name is not PII in CopyNest's
+     OUT of scope for v1** (decision 6 / open question): a place or org name is not PII in CopyFrost's
      "contains a person's identity/contact" sense, and `NLTagger`'s place/org recall is the noisiest
      of the three (it tags "London", "Apple", "Monday-ish" tokens), so tagging them would produce
      low-value, high-false-positive `.personalInfo` rows. v1 emits `.personName` from `NLTagger`
@@ -256,26 +256,26 @@ The binding rules this plan inherits:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Classifier/PIITagging.swift` **(new)** | The `PIITagging` protocol (`func labels(in text: String) -> Set<ClassifierLabel>`) + the real `SystemPIITagger` wrapping `NLTagger` (`.nameType` → `.personName`, EN-gated) and a cached `NSDataDetector` (`.phoneNumber` → `.phoneNumber`, `.address` → `.postalAddress`). Imports `NaturalLanguage` + `Foundation`. The ONLY place that touches the OS models — the impure edge, mirroring `ScreenRecordingDetector.detect()`. No new label, no UI. |
-| `Sources/CopyNestCore/Classifier/Classifier.swift` | Add a defaulted `pii: PIITagging = SystemPIITagger()` init param (source-compatible). Insert the PII stage between `entropyMatch` and the final `.none`: cap the text to 8 KB, call `pii.labels(in:)`, and if non-empty return `ClassificationOutcome(labels:, rule: .tag, reason: "pii:…")`. `classify`'s signature is unchanged (still synchronous, still the `ClassifierProtocol` method). |
-| `Sources/CopyNestCore/Models/ClassifierLabel.swift` | Add a computed `var isPII: Bool` (`.personName / .postalAddress / .phoneNumber / .email` → true; else false), the PII counterpart of `isCredentialShape`. No new cases. |
-| `Sources/CopyNestCore/Models/ClipItem.swift` | Add `case personalInfo` to `PrimaryType` (between `.credential` and `.other`). One line; `CaseIterable` picks it up. |
-| `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` | At `:197`, extend the `primaryType` derivation to map a PII-labelled (non-credential) clip to `.personalInfo` (credential precedence preserved). No other change — the TTL switch at `:185`–`:193` already reads `categoryTTLs[primary]` for `.tag`, so `.personalInfo` rows get their category TTL automatically. |
-| `Sources/CopyNestCore/Models/Settings.swift` | Add `.personalInfo: .days(7)` to the `categoryTTLs` `.default` map (`:153`). (Decoding tolerates a missing key already — `decodeIfPresent ?? fallback`.) |
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | Add `case personalInfo` to `CategoryFilter` (`:844`), its `label` ("Personal", `:848`), and its `primaryType` mapping (`→ .personalInfo`, `:859`). The `apply`/`count(for:)` filter machinery then handles it unchanged. |
-| `Sources/CopyNestUI/Panel/RowAppearance.swift` | Add `.personalInfo` to `PrimaryType.indicatorColor` (e.g. `.teal`) and `.iconName` (e.g. `"person.text.rectangle"`) so the new category renders a chip/bar like the others (the `switch`es are exhaustive — they MUST gain the case to compile). |
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Add one `CategoryTTLRow(label: "Personal Info", binding: ttlBinding(for: .personalInfo))` to the "Per-category retention (TTL)" section (`:251`). |
-| `Sources/CopyNestCore/Classifier/FormatMatcher.swift` | No code change — documented here as the email owner. (Optional one-line comment noting `.email` is FormatMatcher's, not the PII stage's, to forestall a future double-emit.) |
+| `Sources/CopyFrostCore/Classifier/PIITagging.swift` **(new)** | The `PIITagging` protocol (`func labels(in text: String) -> Set<ClassifierLabel>`) + the real `SystemPIITagger` wrapping `NLTagger` (`.nameType` → `.personName`, EN-gated) and a cached `NSDataDetector` (`.phoneNumber` → `.phoneNumber`, `.address` → `.postalAddress`). Imports `NaturalLanguage` + `Foundation`. The ONLY place that touches the OS models — the impure edge, mirroring `ScreenRecordingDetector.detect()`. No new label, no UI. |
+| `Sources/CopyFrostCore/Classifier/Classifier.swift` | Add a defaulted `pii: PIITagging = SystemPIITagger()` init param (source-compatible). Insert the PII stage between `entropyMatch` and the final `.none`: cap the text to 8 KB, call `pii.labels(in:)`, and if non-empty return `ClassificationOutcome(labels:, rule: .tag, reason: "pii:…")`. `classify`'s signature is unchanged (still synchronous, still the `ClassifierProtocol` method). |
+| `Sources/CopyFrostCore/Models/ClassifierLabel.swift` | Add a computed `var isPII: Bool` (`.personName / .postalAddress / .phoneNumber / .email` → true; else false), the PII counterpart of `isCredentialShape`. No new cases. |
+| `Sources/CopyFrostCore/Models/ClipItem.swift` | Add `case personalInfo` to `PrimaryType` (between `.credential` and `.other`). One line; `CaseIterable` picks it up. |
+| `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` | At `:197`, extend the `primaryType` derivation to map a PII-labelled (non-credential) clip to `.personalInfo` (credential precedence preserved). No other change — the TTL switch at `:185`–`:193` already reads `categoryTTLs[primary]` for `.tag`, so `.personalInfo` rows get their category TTL automatically. |
+| `Sources/CopyFrostCore/Models/Settings.swift` | Add `.personalInfo: .days(7)` to the `categoryTTLs` `.default` map (`:153`). (Decoding tolerates a missing key already — `decodeIfPresent ?? fallback`.) |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | Add `case personalInfo` to `CategoryFilter` (`:844`), its `label` ("Personal", `:848`), and its `primaryType` mapping (`→ .personalInfo`, `:859`). The `apply`/`count(for:)` filter machinery then handles it unchanged. |
+| `Sources/CopyFrostUI/Panel/RowAppearance.swift` | Add `.personalInfo` to `PrimaryType.indicatorColor` (e.g. `.teal`) and `.iconName` (e.g. `"person.text.rectangle"`) so the new category renders a chip/bar like the others (the `switch`es are exhaustive — they MUST gain the case to compile). |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Add one `CategoryTTLRow(label: "Personal Info", binding: ttlBinding(for: .personalInfo))` to the "Per-category retention (TTL)" section (`:251`). |
+| `Sources/CopyFrostCore/Classifier/FormatMatcher.swift` | No code change — documented here as the email owner. (Optional one-line comment noting `.email` is FormatMatcher's, not the PII stage's, to forestall a future double-emit.) |
 | `docs/design.md` §6.3 (layer 5) | Correct the framework note: person names via `NLTagger`, phone + postal address via `NSDataDetector` (not "NLTagger detects … phone numbers"); EN v1, RU/ES/DE/FR v1.1; `.placeName`/`.organizationName` out of v1 scope. |
 | `docs/feature-implementation.md` §2 (PII row) / §5 | PII row Planned → Shipped; §5 "Add an `NLTagger` stage" → "`NLTagger` (names) + `NSDataDetector` (phone/address) stage behind a `PIITagging` seam; tags `.personalInfo`; EN v1." |
 | `CLAUDE.md` §6 (classifier reference) | Note the NL+NSDataDetector PII layer shipped: tag-only, `.personalInfo` category, EN v1, on-device, no permission. |
-| `Tests/CopyNestCoreTests/ClassifierPIITests.swift` **(new)** | The fake-tagger headless suite: stage ordering, `.tag` rule, no-double-emit with FormatMatcher, label→`.personalInfo`, no auto-drop, length-cap. Uses `StubPIITagger`. |
-| `Tests/CopyNestCoreTests/SystemPIITaggerTests.swift` **(new)** | The real-tagger suite: unambiguous EN inputs (name/phone/address) + a negative; `contains`-only assertions, model-drift-tolerant. Uses the real `SystemPIITagger`. |
+| `Tests/CopyFrostCoreTests/ClassifierPIITests.swift` **(new)** | The fake-tagger headless suite: stage ordering, `.tag` rule, no-double-emit with FormatMatcher, label→`.personalInfo`, no auto-drop, length-cap. Uses `StubPIITagger`. |
+| `Tests/CopyFrostCoreTests/SystemPIITaggerTests.swift` **(new)** | The real-tagger suite: unambiguous EN inputs (name/phone/address) + a negative; `contains`-only assertions, model-drift-tolerant. Uses the real `SystemPIITagger`. |
 
 Untouched on purpose: `FormatMatcher`'s patterns (email stays here; the PII stage adds no regex),
 `ShannonEntropy`, the crypto/store/index/OCR layers (a PII row is a normal stored row), the
 `PasteboardSnapshotting` seam and `CaptureCoordinator`'s read order (no new read), `Info.plist` /
-`CopyNest.entitlements` (no permission, no entitlement), `Package.swift` / `project.yml` (no
+`CopyFrost.entitlements` (no permission, no entitlement), `Package.swift` / `project.yml` (no
 resource, no dependency, no deployment-target change — `NaturalLanguage` is a system framework, no
 `#available` needed).
 
@@ -283,7 +283,7 @@ resource, no dependency, no deployment-target change — `NaturalLanguage` is a 
 
 ### Step 1: `PIITagging.swift` (the seam + the real NL + NSDataDetector impl)
 
-`Sources/CopyNestCore/Classifier/PIITagging.swift`, GPL header. The protocol keeps the classifier
+`Sources/CopyFrostCore/Classifier/PIITagging.swift`, GPL header. The protocol keeps the classifier
 testable; the `SystemPIITagger` is the ONLY OS-touching code, mirroring `ScreenRecordingDetector`'s
 live `detect()` edge.
 
@@ -369,7 +369,7 @@ tests.
 
 ### Step 2: the `PrimaryType.personalInfo` category + the `isPII` label flag
 
-`Sources/CopyNestCore/Models/ClipItem.swift` — add the category (one case; `CaseIterable` and the
+`Sources/CopyFrostCore/Models/ClipItem.swift` — add the category (one case; `CaseIterable` and the
 `Codable` raw-string mapping pick it up automatically):
 
 ```swift
@@ -386,7 +386,7 @@ public enum PrimaryType: String, Codable, Hashable, Sendable, CaseIterable {
 }
 ```
 
-`Sources/CopyNestCore/Models/ClassifierLabel.swift` — add the PII counterpart of `isCredentialShape`
+`Sources/CopyFrostCore/Models/ClassifierLabel.swift` — add the PII counterpart of `isCredentialShape`
 (no new cases):
 
 ```swift
@@ -406,7 +406,7 @@ public var isPII: Bool {
 
 ### Step 3: the new `Classifier` stage + injection
 
-`Sources/CopyNestCore/Classifier/Classifier.swift` — add the defaulted `pii` dependency (keeps
+`Sources/CopyFrostCore/Classifier/Classifier.swift` — add the defaulted `pii` dependency (keeps
 `Classifier()` source-compatible) and insert the stage AFTER entropy, BEFORE `.none`:
 
 ```swift
@@ -474,7 +474,7 @@ public struct Classifier: ClassifierProtocol {
 
 ### Step 4: capture-path category derivation (the filter signal)
 
-`Sources/CopyNestCore/Capture/CaptureCoordinator.swift`, the `ClipItem` build at `:195`–`:207`.
+`Sources/CopyFrostCore/Capture/CaptureCoordinator.swift`, the `ClipItem` build at `:195`–`:207`.
 ONE line changes — the `primaryType` derivation — preserving credential precedence:
 
 ```swift
@@ -575,7 +575,7 @@ PII tagging is NOT a redaction feature — it is metadata. State the invariants 
 All three are long-available system APIs, well below the macOS 15.0 deployment floor (`Package.swift`
 `.macOS(.v15)` + `project.yml` `15.0`). **No `if #available` gate is required** — unlike feature-07's
 `accessBehavior` (15.4) and the deferred async detect APIs. The feature runs identically on 15.0–15.3,
-15.4+, and 26 Tahoe (it is unrelated to the pasteboard-privacy boundary — it runs on text CopyNest
+15.4+, and 26 Tahoe (it is unrelated to the pasteboard-privacy boundary — it runs on text CopyFrost
 already holds in memory, not on a pasteboard read). Universal (arm64 + x86_64) is unaffected; both
 frameworks are present on Intel.
 
@@ -723,7 +723,7 @@ the format layer already labeled the item", locale EN/RU/ES/DE/FR for v1) + §7.
 framework); docs/feature-implementation.md §2 (PII row Planned, absent feature-08) + §5 ("Add an
 NLTagger stage after the entropy layer … tags names/addresses/phones for filtering and category-TTL,
 not auto-redaction; framework only, no permission; location Classifier/Classifier.swift"); source at
-HEAD: Sources/CopyNestCore/Classifier/Classifier.swift (the staged pipeline marker→drop /
+HEAD: Sources/CopyFrostCore/Classifier/Classifier.swift (the staged pipeline marker→drop /
 FormatMatcher.allMatches→.shortTTL|.tag / entropyMatch→.shortTTL / .none; classify(text:types:)
 synchronous, ClassifierProtocol) + Classifier/FormatMatcher.swift (the 12 regex patterns incl. .email
 at :18, no phone/address regex) + Models/ClassifierLabel.swift (the PII cases .personName/.postalAddress/
@@ -739,7 +739,7 @@ Panel/HistoryPanelViewModel.swift (CategoryFilter at :844 → PrimaryType?, appl
 row.primaryType) + Panel/RowAppearance.swift (PrimaryType.indicatorColor/.iconName exhaustive
 switches) + Settings/SettingsView.swift (Per-category TTL rows, ttlBinding) + Components/CategoryPill.swift;
 AppDelegate.swift:132 (let classifier = Classifier() — zero-arg, the injection must default);
-Tests/CopyNestCoreTests/ClassifierTests.swift (Classifier() zero-arg, testEmailIsTaggedNotShortTTL,
+Tests/CopyFrostCoreTests/ClassifierTests.swift (Classifier() zero-arg, testEmailIsTaggedNotShortTTL,
 testPlainProseIsNotFlagged) + CaptureCoordinatorTests.swift (FakeStore / ContentReadRecordingPasteboard
 fakes); CLAUDE.md §5 (15.0 floor pinned in two places, #available discipline, NLTagger/NSDataDetector
 far below floor → no gate) + §6 (concealed-by-default, no plaintext logging); Package.swift (.macOS(.v15))

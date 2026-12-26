@@ -43,9 +43,9 @@ detail phase.
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Capture/PasteboardPoller.swift:73, 101-128`
-- `Sources/CopyNestApp/AppDelegate.swift:1076-1086`
-- `Sources/CopyNestCore/Capture/ScreenshotWatcher.swift:204-235`
+- `Sources/CopyFrostCore/Capture/PasteboardPoller.swift:73, 101-128`
+- `Sources/CopyFrostApp/AppDelegate.swift:1076-1086`
+- `Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift:204-235`
 - fix-22 (watcher disable race), the owner's notes "New issue" item 7
 
 ## Done when

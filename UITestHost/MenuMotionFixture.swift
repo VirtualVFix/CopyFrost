@@ -1,12 +1,12 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
 import AppKit
 import SwiftUI
-import CopyNestCore
-import CopyNestUI
+import CopyFrostCore
+import CopyFrostUI
 
 /// A deterministic contact sheet for the offline gallery. These are native images from the
 /// status-item renderer, without a clipboard, a capture loop or commands that change real items.

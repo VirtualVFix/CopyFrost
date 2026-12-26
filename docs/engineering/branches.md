@@ -2,7 +2,7 @@
 
 **Related**:
 
-> [Delivery](copynest-delivery.md): how a package gets into dev
+> [Delivery](copyfrost-delivery.md): how a package gets into dev
 > [Build features](build-features.md): the flags that decide what a Release build has
 > [Signed build](signed-build.md): how to build and archive the app
 

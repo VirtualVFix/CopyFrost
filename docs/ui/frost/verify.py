@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Validate the latest CopyFrost pages and optional synthetic guest receipts without opening windows."""
 import ast
@@ -68,8 +68,8 @@ def links(ui, name, page):
     parsed.feed(page)
     for url in set(parsed.values):
         target = urlsplit(url)
-        if name == "copyfrost.html" and url in ("https://github.com/VirtualVFix/CopyNest",
-                                                "https://github.com/VirtualVFix/CopyNest#readme"):
+        if name == "copyfrost.html" and url in ("https://github.com/VirtualVFix/CopyFrost",
+                                                "https://github.com/VirtualVFix/CopyFrost#readme"):
             continue
         require(not target.scheme and not target.netloc and not target.path.startswith("/"),
                 "Unexpected external or absolute resource on " + name)
@@ -85,8 +85,8 @@ def notes(ui, design, app):
     root = ui.parent.parent
     files = ("README.md", "docs/ui-design.md", "docs/ui/frost/README.md", "docs/ui/copyfrost-notes.md",
              "docs/ui/activity-design.md", "docs/ui/copyfrost-corrections.md", "docs/ui/design-comparison.md", "docs/ui/design-refresh.md",
-             "docs/ui/ui-tech-spec.md", "docs/ui/swift-review-notes.md", "docs/engineering/copynest-tests.md",
-             "docs/engineering/copynest-tart.md", "docs/engineering/copyfrost-plan.md",
+             "docs/ui/ui-tech-spec.md", "docs/ui/swift-review-notes.md", "docs/engineering/copyfrost-tests.md",
+             "docs/engineering/copyfrost-tart.md", "docs/engineering/copyfrost-plan.md",
              "docs/engineering/copyfrost-verification.md", "docs/engineering/native-verification.md",
              "docs/engineering/signed-build.md")
     native_paths = {e["id"] for e in app["entries"]} | app["aliases"].keys() | app["routes"].keys()
@@ -136,7 +136,7 @@ def art(ui, media):
         source = ui / "frost/accepted" / (Path(relative).name + ".txt") if relative in originals else root / relative
         require(sha(read(source)) == digest, "Changed reference input " + relative)
     require(originals <= seen, "Incomplete original concept sources")
-    folder = root / "Sources/CopyNestApp/Resources/Assets.xcassets"
+    folder = root / "Sources/CopyFrostApp/Resources/Assets.xcassets"
     sizes = set()
     for entry in load(folder / "AppIcon.appiconset/Contents.json")["images"]:
         width = int(entry["size"].split("x")[0])
@@ -175,8 +175,7 @@ def packs(ui, boards, size):
             paths.add(relative)
             blob = read(ui / relative)
             require(len(blob) == metadata["bytes"] and sha(blob) == metadata["sha256"], "Changed pack " + name)
-            brand = "CopyFrost" if "/frost/" in relative else "CopyNest"
-            prefix = f'/* {brand} gallery. Bundled WebP screenshots. */\nwindow.copyNestFrames("{name}",'.encode()
+            prefix = f'/* CopyFrost gallery. Bundled WebP screenshots. */\nwindow.copyFrostFrames("{name}",'.encode()
             require(blob.startswith(prefix) and blob.endswith(b");\n"), "Unrecognized frame script " + name)
             values = json.loads(blob[len(prefix):-3])
             require(len(values) == metadata["count"] and values, "Missing image in " + name)
@@ -426,7 +425,7 @@ def verify_desktop_selections(report, record, family, manifest, host, executable
         item = load(report / "rechecks" / ("xcresult-" + identifier + ".json"))
         require(item["id"] == identifier and item["manifest"] == manifest and
                 item["family"] == family and item["system"] is (family == "system") and
-                item["bundle"] == "CopyNestNativeUITests" and
+                item["bundle"] == "CopyFrostNativeUITests" and
                 item["host"] == host and item["executable"] == executable,
                 "Unexpected desktop selection, bundle or fixture")
         methods = item["cases"]
@@ -485,14 +484,14 @@ def evidence_checks(ui, report, data, design, subjects):
         for family in ("SetupCommitTests", "CN81AppearanceTests", "CFGlyphTests", "CFRevisionTests",
                        "CFDraftTests", "CFMenuBarTests", "CFUpgradeTests"):
             require(any(k.endswith("." + family) for k in detail["suites"]), "Missing " + family)
-        pin_tests = detail["suites"].get("CopyNestUITests.CN81HistoryControlsTests", [])
+        pin_tests = detail["suites"].get("CopyFrostUITests.CN81HistoryControlsTests", [])
         require("testRecordPinMatchesTheOriginalTiltedOutline" in pin_tests,
                 "The original row pin regression did not run in " + mode)
     app = load(report / "built-artwork.json")
     require(app["manifest"] == manifest and set(app["bundles"]) == {"Debug", "Release"}, "Build proof is incomplete")
     for name, bundle in app["bundles"].items():
         fields = bundle["fields"]
-        require(fields["CFBundleIdentifier"] == "ai.copynest.CopyNest" and
+        require(fields["CFBundleIdentifier"] == "ai.copyfrost.CopyFrost" and
                 all(fields[k] == "CopyFrost" for k in ("CFBundleName", "CFBundleDisplayName", "CFBundleExecutable")),
                 "Incorrect packaged app identity")
         require(bundle["icon"] == package["bundle"][name]["AppIcon.icns"], "App icon mismatch")
@@ -537,7 +536,7 @@ def evidence_checks(ui, report, data, design, subjects):
         require(frame["host"] == data["fixtureBundle"] and frame["executable"] == data["fixtureExecutable"],
                 "Unexpected UI fixture " + name)
         if "case" in metadata:
-            case = re.sub(r"^CopyNestNativeUITests[/\.]", "", metadata["case"]).removesuffix("()")
+            case = re.sub(r"^CopyFrostNativeUITests[/\.]", "", metadata["case"]).removesuffix("()")
             case = case.replace(".test", "/test")
             family = frame["suite"]
             require(family in passing and case in passing[family], "No passing case for " + name)
@@ -741,9 +740,9 @@ def check(ui, webp_size, evidence=None):
     require(all(marker in shell for marker in ("rotate(39 12 12)", "[data-do=pin-row][aria-pressed=true]",
             "action==='pin-row'?attrs('aria-pressed',!!r.pinned)", "--cf-pin-ink:#ffb13a", "--cf-pin-ink:#ad5800")),
             "Missing pin state, shape or appearance")
-    require(not any(term in shell for term in ("<b>C</b>opy", "Paper Nest in Light", "Q29weU5lc3Q=")),
+    require(not any(term in shell for term in ("<b>C</b>opy", "Paper Nest in Light")),
             "Out-of-date prototype identity")
-    require(shell.count("github.com/VirtualVFix/CopyNest") == 8,
+    require(shell.count("github.com/VirtualVFix/CopyFrost") == 8,
             "The repository URL changed during the product rename")
     links(ui, "activities", shell)
     archive = read(ui / "activities-2026-12-23.html").decode()
@@ -751,8 +750,7 @@ def check(ui, webp_size, evidence=None):
         return json.JSONDecoder().raw_decode(page.split("const setupTranslations=")[1].lstrip())[0]
     prior = translations(archive)
     updated = translations(shell)
-    rename = lambda v: v.replace("CopyNest", "CopyFrost")
-    require(len(prior) == 609 and updated == {rename(k): [rename(v) for v in values] for k, values in prior.items()},
+    require(len(prior) == 609 and updated == prior,
             "The eight-language prototype lost an existing phrase")
     del archive, proposal, shell, media, gallery
     cards = {r[0] for r in load(ui / "frost/examples.json")}

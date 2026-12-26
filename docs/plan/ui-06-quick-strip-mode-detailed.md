@@ -21,7 +21,7 @@ compact cell view, a `@Published displayMode` enum, the hotkey toggle, and a win
 ## Overview
 
 ui-01 added `settings.quickStripMode` to `AppSettings`
-(`Sources/CopyNestCore/Models/Settings.swift:35`, default `false` at `:162`),
+(`Sources/CopyFrostCore/Models/Settings.swift:35`, default `false` at `:162`),
 persisted and synced, with the toggle present in `ViewSettingsControls` but inside
 the `.disabled(true)` group (`SettingsView.swift:62`). **Do not re-add the field.**
 
@@ -53,7 +53,7 @@ button → `viewModel.close()`, click-away, and the menu). There is **no ⌥⌘V
 no ⎋ handler** today; `openPanel()` builds the panel once and a second call just
 re-shows it (`AppDelegate.swift:143-148`).
 
-ui-06 does five things, across `CopyNestUI` and `CopyNestApp`:
+ui-06 does five things, across `CopyFrostUI` and `CopyFrostApp`:
 
 1. **VM:** add a `@Published displayMode: PanelDisplayMode` (`.strip` / `.full`), the
    pure helper `openModeForCurrentSettings()`, the strip-mode toggle entry point
@@ -87,7 +87,7 @@ Two facts shape the design, the same way they shaped ui-03/ui-04:
 - **Testability lives in the VM, not the view body.** The mode decision
   (`openModeForCurrentSettings`), the toggle transitions (`requestOpen` /
   `expandToFull` / `resetForClose`), and the strip row selection (`stripRows`) are
-  pure-ish VM logic reachable via `@testable import CopyNestUI`. The cell view and the
+  pure-ish VM logic reachable via `@testable import CopyFrostUI`. The cell view and the
   window resize are **live UI** (below), like ui-04's bar render. The mask-in-cell
   decision is factored into a tiny shared helper so it *is* unit-tested (see Security).
 
@@ -95,13 +95,13 @@ Two facts shape the design, the same way they shaped ui-03/ui-04:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | Add `@Published var displayMode: PanelDisplayMode = .full`. Add `openModeForCurrentSettings() -> PanelDisplayMode` (`.strip` iff `settings.quickStripMode`). Add `requestOpen()` (sets `displayMode = openModeForCurrentSettings()`; the open-from-closed entry), `expandToFull()` (sets `.full`), `resetForClose()` (called on hide so next open starts at the open-default). Add `var stripRows: [HistoryRow] { Array(rows.prefix(QuickStripView.cellCount)) }` (or a free `stripCellCount` constant to avoid a view dependency in the VM, see note). Add the shared `maskedDisplay(for:isMasked:)` helper used by both the row and the strip cell. Keep `@MainActor`; the new published value is `Sendable`-clean. |
-| `Sources/CopyNestUI/Panel/QuickStripView.swift` **(new)** | The compact horizontal strip: a `ScrollView(.horizontal)` of up to `cellCount` `StripCell`s over `viewModel.stripRows`, each with its quick-number badge, type color/icon from `RowAppearance`, a 2-line truncated **masked** preview, and `source · time` meta. Tap → `viewModel.pasteRow(at: index, asPlainText: false)`. A header line ("Recent clips · ⌥⌘V again for the full list"). Holds the `static let cellCount = 9` and `static let stripSize`/`fullSize` constants the resize reads. No content read beyond the same `row.preview` the list uses. |
-| `Sources/CopyNestUI/Panel/HistoryPanelView.swift` | Branch `body` on `viewModel.displayMode`: `.strip` renders `QuickStripView(viewModel:)` at the strip frame; `.full` renders today's `VStack` content at `.frame(width: 520, height: 560)`. Keep `installKeyMonitor()` / `removeKeyMonitor()` and `onAppear`/`onDisappear` at the top level so both modes share the key monitor and the reload. The frame size per mode mirrors the window `displaySize` so the hosting content matches the window. |
-| `Sources/CopyNestUI/Panel/PanelWindow.swift` | Add `func setContentSize(_ size: NSSize, anchoredTopLeft: Bool = true)` that resizes the panel in place, keeping the top-left corner fixed (so the strip appears where the panel's top would be) and re-clamping onto the active `NSScreen.visibleFrame` (multi-monitor safe, mirroring `center()`/`show(near:)`). Optionally take the initial `contentRect` from a passed size so the first show can be strip-sized. |
-| `Sources/CopyNestApp/AppDelegate.swift` | In `openPanel()`: set `vm.displayMode = vm.openModeForCurrentSettings()` and size the window to the mode **before** `window.show()`. Subscribe to `vm.$displayMode` (a stored `AnyCancellable`) to call `panel?.setContentSize(...)` whenever the mode flips. Replace the hotkey/menu's bare `openPanel()` for the ⌥⌘V path with `showOrToggleStrip()` implementing the matrix; on `hide()` call `panelVM?.resetForClose()`. |
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Move the **Quick-strip mode** `Toggle` out of the `.disabled(true)` group in `ViewSettingsControls` so it's interactive (it now drives a real open mode). Update the comment at `:44-49` to record that quick-strip ships in ui-06; leave preview-pane + paste-on-select disabled (ui-05). |
-| `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift` | Add the VM-contract tests: `openModeForCurrentSettings` strip-iff-quickStrip; the `requestOpen` / `expandToFull` / `resetForClose` matrix; `stripRows` picks the first ≤ N rows; strip-mode quick-number paste still routes through `onPaste`; `maskedDisplay` masks a credential/redacted row. (See Test plan.) |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | Add `@Published var displayMode: PanelDisplayMode = .full`. Add `openModeForCurrentSettings() -> PanelDisplayMode` (`.strip` iff `settings.quickStripMode`). Add `requestOpen()` (sets `displayMode = openModeForCurrentSettings()`; the open-from-closed entry), `expandToFull()` (sets `.full`), `resetForClose()` (called on hide so next open starts at the open-default). Add `var stripRows: [HistoryRow] { Array(rows.prefix(QuickStripView.cellCount)) }` (or a free `stripCellCount` constant to avoid a view dependency in the VM, see note). Add the shared `maskedDisplay(for:isMasked:)` helper used by both the row and the strip cell. Keep `@MainActor`; the new published value is `Sendable`-clean. |
+| `Sources/CopyFrostUI/Panel/QuickStripView.swift` **(new)** | The compact horizontal strip: a `ScrollView(.horizontal)` of up to `cellCount` `StripCell`s over `viewModel.stripRows`, each with its quick-number badge, type color/icon from `RowAppearance`, a 2-line truncated **masked** preview, and `source · time` meta. Tap → `viewModel.pasteRow(at: index, asPlainText: false)`. A header line ("Recent clips · ⌥⌘V again for the full list"). Holds the `static let cellCount = 9` and `static let stripSize`/`fullSize` constants the resize reads. No content read beyond the same `row.preview` the list uses. |
+| `Sources/CopyFrostUI/Panel/HistoryPanelView.swift` | Branch `body` on `viewModel.displayMode`: `.strip` renders `QuickStripView(viewModel:)` at the strip frame; `.full` renders today's `VStack` content at `.frame(width: 520, height: 560)`. Keep `installKeyMonitor()` / `removeKeyMonitor()` and `onAppear`/`onDisappear` at the top level so both modes share the key monitor and the reload. The frame size per mode mirrors the window `displaySize` so the hosting content matches the window. |
+| `Sources/CopyFrostUI/Panel/PanelWindow.swift` | Add `func setContentSize(_ size: NSSize, anchoredTopLeft: Bool = true)` that resizes the panel in place, keeping the top-left corner fixed (so the strip appears where the panel's top would be) and re-clamping onto the active `NSScreen.visibleFrame` (multi-monitor safe, mirroring `center()`/`show(near:)`). Optionally take the initial `contentRect` from a passed size so the first show can be strip-sized. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | In `openPanel()`: set `vm.displayMode = vm.openModeForCurrentSettings()` and size the window to the mode **before** `window.show()`. Subscribe to `vm.$displayMode` (a stored `AnyCancellable`) to call `panel?.setContentSize(...)` whenever the mode flips. Replace the hotkey/menu's bare `openPanel()` for the ⌥⌘V path with `showOrToggleStrip()` implementing the matrix; on `hide()` call `panelVM?.resetForClose()`. |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Move the **Quick-strip mode** `Toggle` out of the `.disabled(true)` group in `ViewSettingsControls` so it's interactive (it now drives a real open mode). Update the comment at `:44-49` to record that quick-strip ships in ui-06; leave preview-pane + paste-on-select disabled (ui-05). |
+| `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift` | Add the VM-contract tests: `openModeForCurrentSettings` strip-iff-quickStrip; the `requestOpen` / `expandToFull` / `resetForClose` matrix; `stripRows` picks the first ≤ N rows; strip-mode quick-number paste still routes through `onPaste`; `maskedDisplay` masks a credential/redacted row. (See Test plan.) |
 
 **Why a new `QuickStripView.swift` and not a branch inside `HistoryPanelView.body`.**
 The panel body's type-check budget is already tight: ui-01/ui-04 split the inline
@@ -529,7 +529,7 @@ flips, that's a small addition: have the AppDelegate's settings push also call
 ## Test plan
 
 XCTest, matching the suite. VM-contract tests go in
-`Tests/CopyNestUITests/HistoryPanelViewModelTests.swift` (extends the existing
+`Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift` (extends the existing
 `makeViewModel` / `makeViewModelWithStore` over an in-memory `ClipStore` +
 `HistoryQuery`, `:26-68`, and the `insertTextItem` helper at `:74-90`). The mode
 decision and transitions are pure VM logic, `stripRows` is a pure slice, and
@@ -566,7 +566,7 @@ the strongest single guard in this plan.
 quick-number badge, the color chip), the **window resize** (strip 560×96 ↔ full
 520×560, top-left anchored, on the active screen), and the ⌥⌘V matrix through the real
 `PanelWindow`/`AppDelegate` have no headless assertion surface; they're **live UI**
-(below), driven by the `copynest-ui-automation` skill. The VM tests cover the logic the
+(below), driven by the `copyfrost-ui-automation` skill. The VM tests cover the logic the
 view and the resize subscription call into.
 
 Run with `swift test` (or `make test`). The suite is currently 90 green
@@ -609,7 +609,7 @@ Restated from `ui-06-quick-strip-mode.md` "Done when", each with how it's verifi
 - [ ] **Quick-strip toggle is usable in Settings + popover.** Pulled out of the
       `.disabled(true)` group; the comment records it ships in ui-06 and that it takes
       effect on the next open, not mid-session. *Verify:* code review + live UI.
-- [ ] **Helpers reachable from `Tests/CopyNestUITests` via `@testable`.**
+- [ ] **Helpers reachable from `Tests/CopyFrostUITests` via `@testable`.**
       `PanelDisplayMode`, `openModeForCurrentSettings`, `requestOpen`/`expandToFull`/
       `resetForClose`, `stripRows`, `maskedDisplay`, `RowDisplayText` are `public`/
       `internal`, not `private`. *Verify:* the new tests compile and run.
@@ -662,5 +662,5 @@ Restated from `ui-06-quick-strip-mode.md` "Done when", each with how it's verifi
 
 ---
 *Generated: 2026-06-09*
-*Based: docs/plan/ui-06-quick-strip-mode.md, docs/plan/ui-03-inline-actions-paste-on-select-detailed.md + ui-04-row-density-type-indicator-detailed.md (format model), docs/feature-implementation.md §7 (panel-options table, Quick strip row), docs/ui-design.md §6/§12, docs/ui/ux-design.html #2/#3 (strip mockup + .strip-card CSS), docs/plan/PROGRESS.md (ui-01/ui-02/infra-02/ui-04/ui-03), CLAUDE.md §5/§6/§7, Sources/CopyNestUI/Panel/{PanelWindow.swift,HistoryPanelView.swift,HistoryPanelViewModel.swift,HistoryRowView.swift,RowAppearance.swift}, Sources/CopyNestUI/Settings/SettingsView.swift, Sources/CopyNestUI/Hotkey/GlobalHotkey.swift, Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestCore/Models/Settings.swift, Sources/CopyNestCore/Storage/HistoryQuery.swift, Tests/CopyNestUITests/HistoryPanelViewModelTests.swift*
+*Based: docs/plan/ui-06-quick-strip-mode.md, docs/plan/ui-03-inline-actions-paste-on-select-detailed.md + ui-04-row-density-type-indicator-detailed.md (format model), docs/feature-implementation.md §7 (panel-options table, Quick strip row), docs/ui-design.md §6/§12, docs/ui/ux-design.html #2/#3 (strip mockup + .strip-card CSS), docs/plan/PROGRESS.md (ui-01/ui-02/infra-02/ui-04/ui-03), CLAUDE.md §5/§6/§7, Sources/CopyFrostUI/Panel/{PanelWindow.swift,HistoryPanelView.swift,HistoryPanelViewModel.swift,HistoryRowView.swift,RowAppearance.swift}, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostUI/Hotkey/GlobalHotkey.swift, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Models/Settings.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift*
 *Prompt: Expand the ui-06 light plan into an implementation-ready plan: a separate QuickStripView over the shared HistoryPanelViewModel, a @Published displayMode enum on the VM, the precise ⌥⌘V matrix, the concrete window-resize mechanism (AppDelegate observes $displayMode → PanelWindow.setContentSize, top-left anchored, multi-monitor clamped) with strip/full size constants, the shared mask gate reused in strip cells, the key-monitor carry, the Settings enable, and a VM-level test plan.*

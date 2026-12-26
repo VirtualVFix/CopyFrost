@@ -1,5 +1,5 @@
 # Settings shell and the Permissions pane
-#copynest/ui-settings #arch
+#copyfrost/ui-settings #arch
 
 **Related**:
 
@@ -14,13 +14,13 @@
 The Settings window is a `NavigationSplitView` sidebar (ui-09): a `SettingsSection` enum drives a
 left list, and the selected section renders its `Form` in the detail pane. This doc covers the
 shell (the section enum and the persisted-selection deep-link seam), the **Permissions pane**
-(ui-13, the read-only home for every grant CopyNest depends on), and the **capture-animation
+(ui-13, the read-only home for every grant CopyFrost depends on), and the **capture-animation
 category checklist** (ui-14, the General-tab per-category pulse toggles plus the pure predicate and
 the capture-hook seam that drive the menu-bar icon pulse). The Logs section that rides the same
 shell is documented in [[logging-arch]].
 
 The Permissions pane is honest by construction. It groups grants by **who actually controls
-them**: CopyNest can flip its own capabilities, but the OS owns the TCC grants, so the pane
+them**: CopyFrost can flip its own capabilities, but the OS owns the TCC grants, so the pane
 reflects those and deep-links to System Settings rather than pretending it can grant them in
 process. Every row carries metadata only (a fixed label, a status pip, and a deep-link URL or a
 count), never clipboard content, so the window keeps its default `sharingType` (no screen-capture
@@ -33,20 +33,20 @@ exclusion needed).
 
 **Internal**:
 
-- Sources/CopyNestUI/Settings/SettingsView.swift (the `SettingsSection` enum + `selectionDefaultsKey`; the General-tab checklist + `categoryToggleBinding`)
-- Sources/CopyNestUI/Settings/CaptureAnimationCategoryList.swift (the shared category labels + `controlsEnabled`)
-- Sources/CopyNestUI/Settings/PermissionsViewModel.swift (the headless view model + pure row builders)
-- Sources/CopyNestUI/Settings/PermissionsTab.swift (the dumb view + `StatusPip`)
-- Sources/CopyNestCore/Models/Settings.swift (`captureAnimationCategories` + the pure `shouldAnimateCapture(for:)`)
-- Sources/CopyNestCore/Capture/CaptureCoordinator.swift (the `onCapture` seam carrying the escalated committed `PrimaryType`)
-- Sources/CopyNestApp/AppDelegate.swift (`makePermissionsViewModel`, `watchedFolderHealth`, `openSettings(to:)`, `handleCaptureCommitted(category:)`)
-- Sources/CopyNestApp/CopyNestApp.swift (`SettingsRoot` injects the factory)
-- Sources/CopyNestCore/Capture/PasteboardAccess.swift (`PasteboardAccess`, the 15.4-gated clipboard state)
-- Sources/CopyNestCore/Security/AccessibilityPermission.swift (`isGranted` / `prompt()`)
-- Tests/CopyNestUITests/PermissionsViewModelTests.swift
-- Tests/CopyNestUITests/SettingsSectionTests.swift
-- Tests/CopyNestUITests/MenuBarIconStateTests.swift (the capturing-visual-is-fixed guard)
-- Tests/CopyNestCoreTests/{SettingsStoreTests,AppSettingsChangeMessagesTests,CaptureCoordinatorTests}.swift
+- Sources/CopyFrostUI/Settings/SettingsView.swift (the `SettingsSection` enum + `selectionDefaultsKey`; the General-tab checklist + `categoryToggleBinding`)
+- Sources/CopyFrostUI/Settings/CaptureAnimationCategoryList.swift (the shared category labels + `controlsEnabled`)
+- Sources/CopyFrostUI/Settings/PermissionsViewModel.swift (the headless view model + pure row builders)
+- Sources/CopyFrostUI/Settings/PermissionsTab.swift (the dumb view + `StatusPip`)
+- Sources/CopyFrostCore/Models/Settings.swift (`captureAnimationCategories` + the pure `shouldAnimateCapture(for:)`)
+- Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (the `onCapture` seam carrying the escalated committed `PrimaryType`)
+- Sources/CopyFrostApp/AppDelegate.swift (`makePermissionsViewModel`, `watchedFolderHealth`, `openSettings(to:)`, `handleCaptureCommitted(category:)`)
+- Sources/CopyFrostApp/CopyFrostApp.swift (`SettingsRoot` injects the factory)
+- Sources/CopyFrostCore/Capture/PasteboardAccess.swift (`PasteboardAccess`, the 15.4-gated clipboard state)
+- Sources/CopyFrostCore/Security/AccessibilityPermission.swift (`isGranted` / `prompt()`)
+- Tests/CopyFrostUITests/PermissionsViewModelTests.swift
+- Tests/CopyFrostUITests/SettingsSectionTests.swift
+- Tests/CopyFrostUITests/MenuBarIconStateTests.swift (the capturing-visual-is-fixed guard)
+- Tests/CopyFrostCoreTests/{SettingsStoreTests,AppSettingsChangeMessagesTests,CaptureCoordinatorTests}.swift
 - docs/plan/ui-13-permissions-settings-detailed.md
 - docs/plan/ui-14-capture-animation-by-category-detailed.md
 
@@ -58,14 +58,14 @@ were implicit. The Permissions pane pulls them together: the app-managed capabil
 flip here, the OS-managed grants the app can only reflect and deep-link, the always-on guarantees
 that have no toggle, and the entitlements that are declared but inactive until sync ships.
 
-The split is the load-bearing honesty. CopyNest cannot grant a TCC permission in process (the OS
+The split is the load-bearing honesty. CopyFrost cannot grant a TCC permission in process (the OS
 owns Accessibility and the macOS 15.4+ pasteboard-access choice), so the pane never shows a fake
 "Allow" button for those. It shows the live status and opens the right System Settings page.
 
 ## Type inventory
 
 The shell enum lives in `SettingsView.swift`; everything else is in the two ui-13 files under
-`Sources/CopyNestUI/Settings/`. The view model is `@MainActor` and headless (no view), so the whole
+`Sources/CopyFrostUI/Settings/`. The view model is `@MainActor` and headless (no view), so the whole
 row surface unit-tests with injected fakes.
 
 | Type | File | Role |
@@ -133,7 +133,7 @@ claim a registration the OS doesn't have. The toggle bindings route through the 
 login item reconciles, with no new persisted field and no second log line from the pane.
 
 **A new install starts with the switch on, and macOS gets the item only when setup ends.** `LoginItemOffer`
-(CopyNestCore) opens on the very first launch and keeps the choice in the settings. Until it closes, the switch
+(CopyFrostCore) opens on the very first launch and keeps the choice in the settings. Until it closes, the switch
 shows that choice and `AppDelegate` leaves the login item alone. Ending setup closes it for good. An update, a
 reset, missing or damaged settings and an item removed in System Settings never open it again.
 Only Finish adds the item. After Skip the switch shows the real state, which is off (`SetupEnding.addsLoginItem`).
@@ -334,15 +334,15 @@ live greying are verified by hand in the running app.
 
 ---
 *Generated: 2026-06-27*
-*Based: Sources/CopyNestUI/Settings/{PermissionsViewModel,PermissionsTab,SettingsView}.swift, Sources/CopyNestApp/{AppDelegate,CopyNestApp}.swift, Sources/CopyNestCore/Capture/PasteboardAccess.swift, Sources/CopyNestCore/Security/AccessibilityPermission.swift, Tests/CopyNestUITests/{PermissionsViewModelTests,SettingsSectionTests}.swift, docs/plan/ui-13-permissions-settings-detailed.md*
+*Based: Sources/CopyFrostUI/Settings/{PermissionsViewModel,PermissionsTab,SettingsView}.swift, Sources/CopyFrostApp/{AppDelegate,CopyFrostApp}.swift, Sources/CopyFrostCore/Capture/PasteboardAccess.swift, Sources/CopyFrostCore/Security/AccessibilityPermission.swift, Tests/CopyFrostUITests/{PermissionsViewModelTests,SettingsSectionTests}.swift, docs/plan/ui-13-permissions-settings-detailed.md*
 *Prompt: Document ui-13 (Settings ▸ Permissions pane) as shipped: the SettingsSection shell + selectionDefaultsKey deep-link seam, the headless PermissionsViewModel (probes → published → pure section builders), the four permission groups and who controls each grant, the PermissionsTab controls, the two metadata-only log lines, and the metadata-only security invariants.*
 
 *Updated: 2026-06-28*
-*Based: Sources/CopyNestCore/Models/Settings.swift (captureAnimationCategories + shouldAnimateCapture), Sources/CopyNestCore/Capture/CaptureCoordinator.swift (the onCapture PrimaryType seam + escalated committedType), Sources/CopyNestApp/AppDelegate.swift (handleCaptureCommitted(category:)), Sources/CopyNestUI/Settings/{SettingsView,CaptureAnimationCategoryList}.swift, Tests/CopyNestCoreTests/{SettingsStoreTests,AppSettingsChangeMessagesTests,CaptureCoordinatorTests}.swift, Tests/CopyNestUITests/MenuBarIconStateTests.swift, docs/plan/ui-14-capture-animation-by-category-detailed.md*
+*Based: Sources/CopyFrostCore/Models/Settings.swift (captureAnimationCategories + shouldAnimateCapture), Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (the onCapture PrimaryType seam + escalated committedType), Sources/CopyFrostApp/AppDelegate.swift (handleCaptureCommitted(category:)), Sources/CopyFrostUI/Settings/{SettingsView,CaptureAnimationCategoryList}.swift, Tests/CopyFrostCoreTests/{SettingsStoreTests,AppSettingsChangeMessagesTests,CaptureCoordinatorTests}.swift, Tests/CopyFrostUITests/MenuBarIconStateTests.swift, docs/plan/ui-14-capture-animation-by-category-detailed.md*
 *Prompt: Document ui-14 (capture-animation by category) as shipped: the captureAnimationCategories Set<PrimaryType> field (all-on default, additive decode) under the master toggle, the pure shouldAnimateCapture(for:) gate, the General-tab per-category checklist + shared CaptureAnimationCategoryList label/enabled helpers + categoryToggleBinding, the onCapture seam carrying the escalated committed PrimaryType, and the same-visual security rule (category never reaches MenuBarController).*
 
 *Updated: 2026-07-19*
-*Based: Sources/CopyNestUI/Settings/PermissionsViewModel.swift (clipboardStatus/clipboardDetail/clipboardLogPhrase), Sources/CopyNestCore/Capture/PasteboardAccess.swift, docs/plan/fix-12-pasteboard-access-default-mapping.md*
+*Based: Sources/CopyFrostUI/Settings/PermissionsViewModel.swift (clipboardStatus/clipboardDetail/clipboardLogPhrase), Sources/CopyFrostCore/Capture/PasteboardAccess.swift, docs/plan/fix-12-pasteboard-access-default-mapping.md*
 *Prompt: fix-12 added a fifth PasteboardAccess case, systemDefault, and the clipboard row's three exhaustive switches gained a case for it. Added the missing row to the pip/detail mapping table, which only covered the four cases that existed when this doc was generated.*
 
 *Updated: 2026-07-24*

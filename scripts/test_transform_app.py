@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """Exercise the bundle checks with synthetic files and simulated signing results."""
@@ -18,17 +18,17 @@ checker = runpy.run_path(str(Path(__file__).with_name("check-transform-app.py"))
 guest = runpy.run_path(str(Path(__file__).with_name("verify-guest.py")))
 check = checker["check_app"]
 team = "A1B2C3D4E5"
-application = "ai.copynest.CopyNest"
+application = "ai.copyfrost.CopyFrost"
 sandbox = "com.apple.security.app-sandbox"
 project = Path(__file__).resolve().parents[1]
-notices = ("copynest-gpl.txt", "grdb-license.txt", "keyboardshortcuts-license.txt")
+notices = ("copyfrost-gpl.txt", "grdb-license.txt", "keyboardshortcuts-license.txt")
 
 
 def install_notices(contents):
-    core = contents / "Resources/CopyNest_CopyNestCore.bundle/Contents/Resources"
+    core = contents / "Resources/CopyFrost_CopyFrostCore.bundle/Contents/Resources"
     core.mkdir(parents=True)
     for name in notices:
-        shutil.copyfile(project / "Sources/CopyNestCore/Resources" / name, core / name)
+        shutil.copyfile(project / "Sources/CopyFrostCore/Resources" / name, core / name)
     return core
 
 
@@ -57,7 +57,7 @@ class BundledLicenseTests(unittest.TestCase):
                 bundled.write_bytes(original)
 
     def test_old_application_license_and_duplicate_rejected(self):
-        for name in ("copynest-old-license.txt", "copynest-gpl.txt"):
+        for name in ("copyfrost-old-license.txt", "copyfrost-gpl.txt"):
             with self.subTest(notice=name):
                 stale = self.contents / "Resources" / name
                 stale.write_bytes(b"earlier resource")
@@ -72,11 +72,11 @@ class TransformBundleTests(unittest.TestCase):
         self.addCleanup(folder.cleanup)
         self.root = Path(folder.name)
         self.app = self.root / "dd/Build/Products/Debug/CopyFrost.app"
-        self.worker = self.app / "Contents" / "XPCServices" / "CopyNestTransformService.xpc"
+        self.worker = self.app / "Contents" / "XPCServices" / "CopyFrostTransformService.xpc"
         self.app_rights = {sandbox: True, "keychain-access-groups": [team + "." + application]}
         self.worker_rights = {sandbox: True}
         for bundle, name, suffix, kind in [(self.app, "CopyFrost", "", "APPL"),
-                                           (self.worker, "CopyNestTransformService", ".TransformService", "XPC!")]:
+                                           (self.worker, "CopyFrostTransformService", ".TransformService", "XPC!")]:
             macos = bundle / "Contents" / "MacOS"
             macos.mkdir(parents=True)
             (macos / name).touch(mode=0o755)
@@ -159,16 +159,16 @@ class TransformBundleTests(unittest.TestCase):
         install_notices(contents)
         resources = contents / "Resources"
         catalog = self.install_artwork()
-        privacy = project / "Sources/CopyNestApp/Resources/PrivacyInfo.xcprivacy"
+        privacy = project / "Sources/CopyFrostApp/Resources/PrivacyInfo.xcprivacy"
         shutil.copyfile(privacy, resources / privacy.name)
         def simulate(args, **kwargs):
             return json.dumps(catalog) if args[:2] == ("xcrun", "assetutil") else "arm64 x86_64"
 
         with patch("subprocess.check_output", side_effect=simulate) as tool:
             guest["check_product"](self.root, "Debug")
-            for path in (contents / "MacOS/CopyFrost", self.worker / "Contents/MacOS/CopyNestTransformService"):
+            for path in (contents / "MacOS/CopyFrost", self.worker / "Contents/MacOS/CopyFrostTransformService"):
                 tool.assert_any_call(("lipo", str(path), "-verify_arch", "arm64", "x86_64"), text=True)
-            (resources / "copynest-gpl.txt").write_bytes(b"duplicate")
+            (resources / "copyfrost-gpl.txt").write_bytes(b"duplicate")
             with self.assertRaisesRegex(SystemExit, "Stale application license"):
                 guest["check_product"](self.root, "Debug")
 
@@ -182,21 +182,21 @@ class TransformBundleTests(unittest.TestCase):
     def test_guest_rejects_stale_clipboard_permission_text(self):
         path = self.app / "Contents/Info.plist"
         info = plistlib.loads(path.read_bytes())
-        info["NSPasteboardUsageDescription"] = "CopyNest reads the clipboard."
+        info["NSPasteboardUsageDescription"] = "OtherApp reads the clipboard."
         path.write_bytes(plistlib.dumps(info))
         with self.assertRaisesRegex(SystemExit, "clipboard permission"):
             guest["check_product"](self.root, "Debug")
 
     def test_incorrect_app_and_service_metadata_rejected(self):
         for bundle, key, wrong in (
-            (self.app, "CFBundleName", "CopyNest"),
-            (self.app, "CFBundleDisplayName", "CopyNest"),
-            (self.app, "CFBundleExecutable", "CopyNest"),
-            (self.app, "CFBundleIdentifier", "ai.copynest.CopyFrost"),
+            (self.app, "CFBundleName", "OtherApp"),
+            (self.app, "CFBundleDisplayName", "OtherApp"),
+            (self.app, "CFBundleExecutable", "OtherApp"),
+            (self.app, "CFBundleIdentifier", "ai.example.OtherApp"),
             (self.app, "CFBundlePackageType", "XPC!"),
-            (self.worker, "CFBundleName", "CopyFrostTransformService"),
-            (self.worker, "CFBundleExecutable", "CopyFrostTransformService"),
-            (self.worker, "CFBundleIdentifier", "ai.copynest.CopyFrost.TransformService"),
+            (self.worker, "CFBundleName", "OtherService"),
+            (self.worker, "CFBundleExecutable", "OtherService"),
+            (self.worker, "CFBundleIdentifier", "ai.example.OtherApp.TransformService"),
             (self.worker, "CFBundlePackageType", "APPL"),
         ):
             with self.subTest(bundle=bundle.name, key=key):
@@ -210,8 +210,8 @@ class TransformBundleTests(unittest.TestCase):
                 finally:
                     path.write_bytes(original)
 
-    def test_old_wrapper_rejected_even_with_new_metadata(self):
-        self.app = self.app.rename(self.app.with_name("CopyNest.app"))
+    def test_other_app_name_rejected_even_with_right_metadata(self):
+        self.app = self.app.rename(self.app.with_name("OtherApp.app"))
         self.assert_layout_rejected("complete CopyFrost.app")
 
     def test_extra_service_rejected_anywhere_in_app(self):
@@ -230,7 +230,7 @@ class TransformBundleTests(unittest.TestCase):
         self.assert_layout_rejected("missing")
 
     def test_missing_executable_permission(self):
-        for root, name in [(self.app, "CopyFrost"), (self.worker, "CopyNestTransformService")]:
+        for root, name in [(self.app, "CopyFrost"), (self.worker, "CopyFrostTransformService")]:
             binary = root / "Contents" / "MacOS" / name
             binary.chmod(0o644)
             self.assert_layout_rejected("executable")
@@ -295,7 +295,7 @@ class TransformBundleTests(unittest.TestCase):
         check(self.app, team)
 
     def test_app_needs_the_expected_keychain_group(self):
-        self.app_rights["keychain-access-groups"] = [team + ".ai.copynest.Other"]
+        self.app_rights["keychain-access-groups"] = [team + ".ai.copyfrost.Other"]
         with self.assertRaisesRegex(ValueError, "Keychain group"):
             check(self.app, team)
 

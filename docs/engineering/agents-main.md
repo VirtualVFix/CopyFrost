@@ -8,13 +8,13 @@ CopyFrost is a clipboard history manager for macOS 15 and later, written in Swif
 - `make app-release`: generate the Xcode project with XcodeGen and build the app.
 - `make app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID`: build and check the signed, sandboxed app.
 
-Edit `project.yml`, never the generated `CopyNest.xcodeproj`. Keep the macOS 15.0 target the same in `Package.swift` and `project.yml`.
+Edit `project.yml`, never the generated `CopyFrost.xcodeproj`. Keep the macOS 15.0 target the same in `Package.swift` and `project.yml`.
 
 ## Layout
-- `Sources/CopyNestCore`: capture, classification, storage, encryption and transforms. No UI imports.
-- `Sources/CopyNestUI`: the panel, menu bar, Settings and previews.
-- `Sources/CopyNestApp`: startup, menus and window coordination.
-- `Sources/CopyNestTransformService`: the sandboxed service that runs custom transforms.
+- `Sources/CopyFrostCore`: capture, classification, storage, encryption and transforms. No UI imports.
+- `Sources/CopyFrostUI`: the panel, menu bar, Settings and previews.
+- `Sources/CopyFrostApp`: startup, menus and window coordination.
+- `Sources/CopyFrostTransformService`: the sandboxed service that runs custom transforms.
 - `Tests`: package tests.
 
 ## Rules

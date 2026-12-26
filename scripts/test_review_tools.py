@@ -99,8 +99,8 @@ class ReviewChecks(unittest.TestCase):
 
 class UnitSkips(unittest.TestCase):
     """A unit run passes only when every skipped test is one we expect. The VM is replaced by its output."""
-    listed = "CopyNestCoreTests.SecureEnclaveKeyWrapTests testWrappedBlobIsExpectedSize"
-    other = "CopyNestCoreTests.LuhnTests testValidNumber"
+    listed = "CopyFrostCoreTests.SecureEnclaveKeyWrapTests testWrappedBlobIsExpectedSize"
+    other = "CopyFrostCoreTests.LuhnTests testValidNumber"
 
     def run_unit(self, output, filter=""):
         args = types.SimpleNamespace(command="unit", filter=filter, release=False, tree=None, lines=40)
@@ -157,9 +157,9 @@ class FreshBuild(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             build = Path(folder) / "work/.build"
             debug = build / "arm64-apple-macosx/debug"
-            gone = [debug / "CopyNestCore.build/Info.plist", debug / "description.json",
+            gone = [debug / "CopyFrostCore.build/Info.plist", debug / "description.json",
                     debug / "plugin-tools-description.json", build / "debug.yaml", build / "plugin-tools.yaml",
-                    Path(folder) / "dd/Build/Intermediates.noindex/CopyNest.build/state"]
+                    Path(folder) / "dd/Build/Intermediates.noindex/CopyFrost.build/state"]
             kept = [debug / "GRDB.build/GRDB.o", build / "workspace-state.json"]
             for path in gone + kept:
                 path.parent.mkdir(parents=True, exist_ok=True)

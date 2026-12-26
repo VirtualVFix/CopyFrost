@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
@@ -12,8 +12,8 @@ final class CopyFrostTests: XCTestCase {
     private let presets = ["fox", "paws", "clipboard"]
     private let actions = ["capture", "pin", "paste", "copy", "unpin", "delete",
                            "lock", "unlock", "pause", "resume", "warning"]
-    private var review: Bool { ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" }
-    private var system: Bool { ProcessInfo.processInfo.environment["COPYNEST_UI_SYSTEM"] == "1" }
+    private var review: Bool { ProcessInfo.processInfo.environment["COPYFROST_NATIVE_REVIEW"] == "1" }
+    private var system: Bool { ProcessInfo.processInfo.environment["COPYFROST_UI_SYSTEM"] == "1" }
 
     private func launch(_ scene: String, _ appearance: String, arguments: [String] = []) throws -> XCUIApplication {
         continueAfterFailure = false

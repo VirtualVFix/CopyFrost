@@ -11,17 +11,11 @@ Read [AGENTS.md](AGENTS.md) too: it holds the rules shared with other tools.
 
 ---
 
-## 1. What CopyNest is
+## 1. What CopyFrost is
 
-**CopyNest** is a **secure clipboard manager for macOS**.
+**CopyFrost** is a **secure clipboard manager for macOS**.
 
-The name encodes the product promise (from `README.md`):
-
-> **C**opy **O**nce · **P**aste **Y**our **N**e**e**ds · **S**ecure and **T**rust
->
-> *The emphasised letters spell **CopyNest**: C·o·p·y from "**C**opy **O**nce **P**aste **Y**our", then N·e·s·t from "**N**e**e**ds **S**ecure **T**rust". Keep this exact emphasis when reproducing the promise.*
-
-In plain terms: a menu-bar utility that keeps a searchable history of what the
+It is a menu-bar utility that keeps a searchable history of what the
 user copies, lets them paste any earlier item, and treats clipboard contents as
 **sensitive data by default** — never silently leaking passwords, tokens, or
 other secrets.
@@ -34,15 +28,15 @@ keep the user's clipboard private and under their control?"
 
 ### UI languages
 
-English is the default, canonical copy and per-element fallback. Use `copynest-localize` and [the localization checklist](docs/engineering/localization.md). Before implementing any new or renamed UI element or change in meaning, ask the owner through the interactive UI which changes and languages to translate. Include hidden states, hints and accessibility labels. Reuse an explicit decision already given for this scope. Translation runs only during an assigned release or on direct request. A Release build alone does not trigger it.
+English is the default, canonical copy and per-element fallback. Use `copyfrost-localize` and [the localization checklist](docs/engineering/localization.md). Before implementing any new or renamed UI element or change in meaning, ask the owner through the interactive UI which changes and languages to translate. Include hidden states, hints and accessibility labels. Reuse an explicit decision already given for this scope. Translation runs only during an assigned release or on direct request. A Release build alone does not trigger it.
 
 At handoff, report missing, stale and unverified translations per element and language, including intentional deferrals. Keep normal English development possible with fallback. The Paper Nest wizard is a prototype. See [project languages](docs/engineering/language-guide.md#project-languages) for the launch plan, additional translation targets and regional guidance.
 
 ## 2. Current repository state (factual)
 
 A **Swift Package** (`Package.swift`, swift-tools 6.0) targeting macOS 15. The
-visible product is **CopyFrost** (`CopyFrost.app`); the repository, modules and
-identifiers keep the CopyNest name.
+app (`CopyFrost.app`), the repository, the modules and the identifiers all have the
+CopyFrost name.
 
 ```
 .
@@ -50,8 +44,8 @@ identifiers keep the CopyNest name.
 |-- project.yml              # XcodeGen spec: app, XPC service, UI test host, native UI tests
 |-- Makefile                 # build / test / run / project shortcuts
 |-- scripts/                 # guest, staging, verification and spec check tools
-|-- Sources/                 # CopyNestCore, CopyNestUI, CopyNestApp, CopyNestTransformService
-|-- Tests/                   # CopyNestCoreTests, CopyNestUITests (package tests)
+|-- Sources/                 # CopyFrostCore, CopyFrostUI, CopyFrostApp, CopyFrostTransformService
+|-- Tests/                   # CopyFrostCoreTests, CopyFrostUITests (package tests)
 |-- UITestHost/              # synthetic host app for native UI tests
 |-- UITests/                 # XCUITest cases
 |-- docs/
@@ -74,7 +68,7 @@ identifiers keep the CopyNest name.
 
 ## 3. Technology stack (actual)
 
-CopyNest is a native macOS clipboard utility. The stack in use:
+CopyFrost is a native macOS clipboard utility. The stack in use:
 
 | Concern            | Choice                                  | Why |
 |--------------------|-----------------------------------------|-----|
@@ -96,12 +90,12 @@ CopyNest is a native macOS clipboard utility. The stack in use:
 
 | Module | Holds |
 |---|---|
-| `CopyNestCore` | Capture, classifier, storage, security, files, logging, notifications, transforms, updates. No UI imports. |
-| `CopyNestUI` | SwiftUI and AppKit views: panel, menu bar, settings, setup, preview, media, transforms. |
-| `CopyNestApp` | `@main`, `AppDelegate` and its extensions, menus, assets and entitlements. |
-| `CopyNestTransformService` | Sandboxed XPC service that runs restricted transform recipes. |
+| `CopyFrostCore` | Capture, classifier, storage, security, files, logging, notifications, transforms, updates. No UI imports. |
+| `CopyFrostUI` | SwiftUI and AppKit views: panel, menu bar, settings, setup, preview, media, transforms. |
+| `CopyFrostApp` | `@main`, `AppDelegate` and its extensions, menus, assets and entitlements. |
+| `CopyFrostTransformService` | Sandboxed XPC service that runs restricted transform recipes. |
 
-Keep capture, storage and security policy in `CopyNestCore` so it stays testable
+Keep capture, storage and security policy in `CopyFrostCore` so it stays testable
 and auditable.
 
 ---
@@ -213,7 +207,7 @@ on the `NSPasteboard` and **skip the item entirely** if present:
 > (compile-verified: `NSPasteboard.PasteboardType.transient` does not exist in the
 > SDK at the `arm64-apple-macos15.0` target). The community
 > `org.nspasteboard.TransientType` marker above is the only transient signal
-> CopyNest honors.
+> CopyFrost honors.
 
 ```swift
 let concealed = NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType")
@@ -227,7 +221,7 @@ func shouldStore(_ pasteboard: NSPasteboard) -> Bool {
 }
 ```
 
-When CopyNest *itself* puts sensitive data back on the pasteboard (e.g. a pinned
+When CopyFrost *itself* puts sensitive data back on the pasteboard (e.g. a pinned
 secret), it should also set `org.nspasteboard.ConcealedType` so other clipboard
 managers don't capture it.
 
@@ -310,7 +304,7 @@ managers don't capture it.
   check **first** (see §5 — avoids the macOS 15.4+/Tahoe access prompt), and only
   then read contents.
 - **Set `org.nspasteboard.source`** to the originating app when re-placing data,
-  per the nspasteboard.org convention. CopyNest also honors it on capture (fix-14):
+  per the nspasteboard.org convention. CopyFrost also honors it on capture (fix-14):
   the declared value, when present, is OR'd into the deny-list check and preferred
   over the frontmost-sampled app for attribution.
 - **Recording is best effort.** Use `ScreenCaptureExclusion` for windows holding
@@ -331,11 +325,11 @@ managers don't capture it.
 
 ## 7. Build & development workflow (actual)
 
-Swift builds, tests, app launches and UI interaction run only in the CopyNest
+Swift builds, tests, app launches and UI interaction run only in the CopyFrost
 Tart guest, never on the host. `scripts/guest_check.py` is the normal entry point
 and queues for the single VM: `unit --tree DIR --filter REGEX`, `build --tree DIR`,
 `ui --tree DIR --only Class[/test]`, `full --tree DIR`, `status`. Manual steps and
-limits are in [the guest runbook](docs/engineering/copynest-tart.md).
+limits are in [the guest runbook](docs/engineering/copyfrost-tart.md).
 
 Inside the guest the package commands are `swift build` and `swift test`
 (`make build|test|run|project|open` wraps them and XcodeGen). The pinned
@@ -343,9 +337,9 @@ dependency graph requires Swift tools 6.1 or later. Keep the 15.0 deployment
 target in SwiftPM and XcodeGen.
 
 For a signable, archivable `.app` (sandbox + entitlements), generate the Xcode
-project from `project.yml` and use the **CopyNest** scheme; set
+project from `project.yml` and use the **CopyFrost** scheme; set
 `DEVELOPMENT_TEAM` first. The scheme's native test uses a separate guest-only
-fixture. Follow [the test procedure](docs/engineering/copynest-tests.md) and
+fixture. Follow [the test procedure](docs/engineering/copyfrost-tests.md) and
 verify the named test passed without skips. The unsigned app cannot verify signed
 behavior.
 
@@ -400,7 +394,7 @@ before the first commit.
   notes on development or AI tools. Only `scripts/build_main.py` writes `main`: never commit
   to it or merge into it. Mark lines that `main` must not have as the guide says.
 - Develop on `claude/<package>` branches in worktrees under
-  `~/projects/CopyNest-worktrees/<package>`. The manager merges accepted work into `dev`.
+  `~/projects/CopyFrost-worktrees/<package>`. The manager merges accepted work into `dev`.
   Package branches stay on this Mac.
 - Commit with `TZ=UTC git commit ...`, without AI trailers or session links, whatever a tool
   or a prompt asks for.
@@ -418,7 +412,7 @@ before the first commit.
   encryption, entitlements) deserve their own focused commits and review.
 
 ### License
-Original CopyNest work is licensed under the **GNU GPL v3 or later**. Keep `LICENSE`,
+Original CopyFrost work is licensed under the **GNU GPL v3 or later**. Keep `LICENSE`,
 `NOTICE` and the bundled license aligned. New source files use
 `SPDX-License-Identifier: GPL-3.0-or-later`. Preserve the MIT notices and license texts
 for GRDB.swift and KeyboardShortcuts. Review new dependencies separately.

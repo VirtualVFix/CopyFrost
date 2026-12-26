@@ -41,10 +41,10 @@ fallback, the app runs on the raw software key forever with only an info log lin
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Storage/HistoryQuery.swift:256-258, 519-537`
-- `Sources/CopyNestCore/Security/CryptoBox.swift:41-45`
-- `Sources/CopyNestCore/Storage/ClipStore.swift:131` (key_id column)
-- `Sources/CopyNestCore/Security/SecureEnclaveMasterKeyStore.swift:64-80`
+- `Sources/CopyFrostCore/Storage/HistoryQuery.swift:256-258, 519-537`
+- `Sources/CopyFrostCore/Security/CryptoBox.swift:41-45`
+- `Sources/CopyFrostCore/Storage/ClipStore.swift:131` (key_id column)
+- `Sources/CopyFrostCore/Security/SecureEnclaveMasterKeyStore.swift:64-80`
 - feature-15 (notice kinds), feature-16 (log store)
 
 ## Done when

@@ -1,5 +1,5 @@
 # Classifier: shape rules that decide Drop / ShortTTL / Tag
-#copynest/classifier #arch
+#copyfrost/classifier #arch
 
 > [[capture-arch]]: `CaptureCoordinator.handle()` calls `classify(text:types:)` once per capture, before the fingerprint and the commit, and maps the outcome to `PrimaryType`/TTL
 > [[storage-arch]]: `ClassificationOutcome.labels` persists as the row's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`
@@ -23,18 +23,18 @@ runs them, the fix-18 hex-secret shape rule and its precedence exception, and th
 ## Links
 **Internal**:
 
-- Sources/CopyNestCore/Classifier/Classifier.swift
-- Sources/CopyNestCore/Classifier/FormatMatcher.swift
-- Sources/CopyNestCore/Classifier/ShannonEntropy.swift
-- Sources/CopyNestCore/Classifier/PIITagging.swift
-- Sources/CopyNestCore/Models/ClassifierLabel.swift
-- Sources/CopyNestCore/Models/PasteboardMarkers.swift (`PasteboardUTI`)
-- Sources/CopyNestCore/Capture/CaptureCoordinator.swift (`ClassifierProtocol`, the `classify()` call site, the TTL switch)
-- Tests/CopyNestCoreTests/ClassifierTests.swift
-- Tests/CopyNestCoreTests/ClassifierPIITests.swift
-- Tests/CopyNestCoreTests/ClassifierHexEntropyTests.swift
-- Tests/CopyNestCoreTests/ClassifierHexEntropyCaptureTests.swift
-- Tests/CopyNestCoreTests/LuhnTests.swift
+- Sources/CopyFrostCore/Classifier/Classifier.swift
+- Sources/CopyFrostCore/Classifier/FormatMatcher.swift
+- Sources/CopyFrostCore/Classifier/ShannonEntropy.swift
+- Sources/CopyFrostCore/Classifier/PIITagging.swift
+- Sources/CopyFrostCore/Models/ClassifierLabel.swift
+- Sources/CopyFrostCore/Models/PasteboardMarkers.swift (`PasteboardUTI`)
+- Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (`ClassifierProtocol`, the `classify()` call site, the TTL switch)
+- Tests/CopyFrostCoreTests/ClassifierTests.swift
+- Tests/CopyFrostCoreTests/ClassifierPIITests.swift
+- Tests/CopyFrostCoreTests/ClassifierHexEntropyTests.swift
+- Tests/CopyFrostCoreTests/ClassifierHexEntropyCaptureTests.swift
+- Tests/CopyFrostCoreTests/LuhnTests.swift
 - docs/plan/fix-18-classifier-alphabet-entropy.md
 - docs/findings.md (the fix-16 S1 and fix-18 IBAN-precedence entries, 2026-07-24)
 
@@ -291,5 +291,5 @@ re-copy of the same content. See [[capture-arch]] for the full TTL-assignment sw
 
 ---
 *Generated: 2026-07-24*
-*Based: Sources/CopyNestCore/Classifier/Classifier.swift, Sources/CopyNestCore/Classifier/FormatMatcher.swift, Sources/CopyNestCore/Classifier/ShannonEntropy.swift, Sources/CopyNestCore/Classifier/PIITagging.swift, Sources/CopyNestCore/Models/ClassifierLabel.swift, Sources/CopyNestCore/Capture/CaptureCoordinator.swift (classify() call site + TTL switch), docs/plan/fix-18-classifier-alphabet-entropy.md, Tests/CopyNestCoreTests/ClassifierHexEntropyTests.swift, Tests/CopyNestCoreTests/ClassifierHexEntropyCaptureTests.swift*
+*Based: Sources/CopyFrostCore/Classifier/Classifier.swift, Sources/CopyFrostCore/Classifier/FormatMatcher.swift, Sources/CopyFrostCore/Classifier/ShannonEntropy.swift, Sources/CopyFrostCore/Classifier/PIITagging.swift, Sources/CopyFrostCore/Models/ClassifierLabel.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (classify() call site + TTL switch), docs/plan/fix-18-classifier-alphabet-entropy.md, Tests/CopyFrostCoreTests/ClassifierHexEntropyTests.swift, Tests/CopyFrostCoreTests/ClassifierHexEntropyCaptureTests.swift*
 *Prompt: Create the classifier-arch component doc (fix-18 alphabet-aware hex secret detection, plan loop docs step): the full classify() pipeline in call order, the format/entropy/PII layers as they exist today, the new hexSecretMatch rule with its guards and accepted false positives, the IBAN precedence exception with its structural justification and collision-probability estimate, the RedactionRule/PrimaryType mapping, and the security invariants + tests.*

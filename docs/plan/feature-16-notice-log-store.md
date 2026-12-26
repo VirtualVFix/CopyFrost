@@ -103,14 +103,14 @@ free. The suppress guard is unaffected (recording an action is not suppression).
 
 ## Find the detail
 
-- code (new): `CopyNestCore/Logging/{LogEntry,LogStore,AppLog,LogRetentionPolicy}.swift`
-- code (edit): `CopyNestCore/Notifications/NoticeCenter.swift` (emit on
+- code (new): `CopyFrostCore/Logging/{LogEntry,LogStore,AppLog,LogRetentionPolicy}.swift`
+- code (edit): `CopyFrostCore/Notifications/NoticeCenter.swift` (emit on
   post/transition via `onLog`); the capture/paste paths
-  `CopyNestCore/Capture/{CaptureCoordinator,ScreenshotWatcher}.swift` (the stored /
+  `CopyFrostCore/Capture/{CaptureCoordinator,ScreenshotWatcher}.swift` (the stored /
   skipped / pasted metadata line); the security paths (lock/unlock, panic, reveal,
   move-to-secure, key unwrap); behavior-changing settings writes; startup +
-  version in `CopyNestApp/AppDelegate.swift` (`maintenance`,
-  `folder-access`/`grant`); the GRDB migration pattern in `CopyNestCore/Storage/`
+  version in `CopyFrostApp/AppDelegate.swift` (`maintenance`,
+  `folder-access`/`grant`); the GRDB migration pattern in `CopyFrostCore/Storage/`
 - `docs/design.md` §7.7 (the in-app activity-log note), `docs/ui/ux-design.html`
   §16 (the chosen Timeline), `docs/feature-implementation.md`
 

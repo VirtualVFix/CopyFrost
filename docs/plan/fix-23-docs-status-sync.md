@@ -48,7 +48,7 @@ reading them would mistrust shipped security features:
 ## Needs
 
 - Docs only, no code. Follow the repo markdown rules and humanize style; use the
-  copynest-docs skill. Security framing matters: docs must not promise a
+  copyfrost-docs skill. Security framing matters: docs must not promise a
   guarantee code doesn't deliver (CLAUDE.md §9 "security is the spec").
 
 ## Find the detail

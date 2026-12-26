@@ -4,7 +4,7 @@
 
 ## Goal
 
-Make the menu bar show what CopyNest is doing, and replace the plain menu with a
+Make the menu bar show what CopyFrost is doing, and replace the plain menu with a
 richer popover. Today the icon is a static `doc.on.clipboard` and only the menu
 text changes.
 

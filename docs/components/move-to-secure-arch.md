@@ -1,5 +1,5 @@
 # Move to Secrets: in-place reclassify (feature-14)
-#copynest/storage #arch
+#copyfrost/storage #arch
 
 > [[logging-arch]]: the one metadata-only `security` line a reclassify emits, and the no-content log invariant
 > [[ui-settings-arch]]: the credential category TTL (`AppSettings.categoryTTLs[.credential]`) a freshly captured credential still gets (Move to Secrets applies the same duration)
@@ -28,26 +28,26 @@ those columns are still NULL (see "The char_count + mask fragment backfill" belo
 ## Links
 **Internal**:
 
-- Sources/CopyNestCore/Storage/ClipStore.swift (`reclassifyAsCredential(id:style:now:)`)
-- Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift (`moveToSecure(rowID:)` + `onMoveToSecure` + the Secrets-filter follow)
-- Sources/CopyNestUI/Panel/HistoryRowView.swift (the `checkmark.shield` inline button, ui-17)
-- Sources/CopyNestUI/Panel/RowMenuModel.swift (the `move-to-secure` entry, ui-17)
-- Sources/CopyNestApp/AppDelegate.swift (`moveToSecure(rowID:)` wiring)
-- Sources/CopyNestCore/Storage/SearchIndex.swift (`remove(ids:)`)
-- Sources/CopyNestCore/Storage/HistoryQuery.swift (`shouldMaskPreview`, `pasteRequest`)
-- Tests/CopyNestCoreTests/ClipStoreReclassifyTests.swift
-- Tests/CopyNestUITests/HistoryPanelViewModelTests.swift
-- Tests/CopyNestUITests/RowMenuModelTests.swift (ui-17 entry matrix)
+- Sources/CopyFrostCore/Storage/ClipStore.swift (`reclassifyAsCredential(id:style:now:)`)
+- Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift (`moveToSecure(rowID:)` + `onMoveToSecure` + the Secrets-filter follow)
+- Sources/CopyFrostUI/Panel/HistoryRowView.swift (the `checkmark.shield` inline button, ui-17)
+- Sources/CopyFrostUI/Panel/RowMenuModel.swift (the `move-to-secure` entry, ui-17)
+- Sources/CopyFrostApp/AppDelegate.swift (`moveToSecure(rowID:)` wiring)
+- Sources/CopyFrostCore/Storage/SearchIndex.swift (`remove(ids:)`)
+- Sources/CopyFrostCore/Storage/HistoryQuery.swift (`shouldMaskPreview`, `pasteRequest`)
+- Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift
+- Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift
+- Tests/CopyFrostUITests/RowMenuModelTests.swift (ui-17 entry matrix)
 - docs/plan/feature-14-move-to-secure-reclassify.md (scope + done-criteria)
 - docs/plan/feature-14-move-to-secure-reclassify-detailed.md (implementation plan)
 - docs/plan/ui-17-inline-move-to-secure.md (the UI consumer)
 - docs/plan/fix-09-secrets-reveal-ux.md (dropped the `expires_at` recompute, see below)
 - docs/plan/feature-17-secret-mask-options.md (the `char_count` column, the v5 `mask_head`/`mask_tail`
   columns added by the 2026-07-05 revision, and the reclassify backfill for both)
-- Sources/CopyNestCore/Security/SecretMaskPolicy.swift (`storedFragments`, the capture/backfill-side
+- Sources/CopyFrostCore/Security/SecretMaskPolicy.swift (`storedFragments`, the capture/backfill-side
   write policy; `renderFragments`, the display-side derive that never decrypts)
-- Tests/CopyNestCoreTests/ClipStoreCharCountTests.swift (v4 migration, insert round-trip, char_count backfill)
-- Tests/CopyNestCoreTests/ClipStoreMaskFragmentsTests.swift (v5 migration, insert/`touchLastSeen`
+- Tests/CopyFrostCoreTests/ClipStoreCharCountTests.swift (v4 migration, insert round-trip, char_count backfill)
+- Tests/CopyFrostCoreTests/ClipStoreMaskFragmentsTests.swift (v5 migration, insert/`touchLastSeen`
   round-trip, `clearMaskFragments`, the panic-wipe pin)
 
 ## The seam
@@ -69,7 +69,7 @@ CLAUDE.md §6 already made for `setExpiry` / `setPinned`.
 
 ```mermaid
 flowchart TD
-    subgraph UI["CopyNestUI (the VM intent; ui-17 surfaces call it)"]
+    subgraph UI["CopyFrostUI (the VM intent; ui-17 surfaces call it)"]
         direction TB
         Surface["checkmark.shield button + RowMenu/⌘. entry (ui-17, non-secret rows)"]
         Intent["HistoryPanelViewModel.moveToSecure(rowID:)"]
@@ -77,14 +77,14 @@ flowchart TD
         Surface --> Intent --> Guards
     end
 
-    subgraph App["CopyNestApp"]
+    subgraph App["CopyFrostApp"]
         direction TB
         Wire["AppDelegate.moveToSecure(rowID:)"]
         OnChange["on changed: searchIndex.remove · appLog.info security · refreshPanelIfNeeded"]
         Wire --> OnChange
     end
 
-    subgraph Core["CopyNestCore · Storage"]
+    subgraph Core["CopyFrostCore · Storage"]
         direction TB
         Store["ClipStore.reclassifyAsCredential (one write txn)"]
         OneWay["guard: gone -> false · already .credential -> false"]
@@ -128,7 +128,7 @@ Since fix-09, the inline cluster renders straight off
 `.moveToSecure`, then Paste · Pin · Delete. Before fix-09 the eye rendered first and the
 shield rendered third (after Paste and Pin), so the control jumped position as a row's
 secret shape changed; the shared ordering function fixed that and is unit-tested
-directly (`Tests/CopyNestUITests/HistoryRowViewTests.swift`) without a view inspector.
+directly (`Tests/CopyFrostUITests/HistoryRowViewTests.swift`) without a view inspector.
 
 ### The Secrets-filter follow
 
@@ -209,7 +209,7 @@ single-call scenario, not a repeat call on an already-`.credential` row. `.hideA
 never writes fragments even when it decrypts for `char_count`.
 Detail: `docs/plan/feature-17-secret-mask-options.md` R2-R3 (the 2026-07-05 revision;
 Decision 1 covers the original `char_count`-only shape); render-side consumer:
-`Sources/CopyNestCore/Security/SecretMaskPolicy.renderFragments`.
+`Sources/CopyFrostCore/Security/SecretMaskPolicy.renderFragments`.
 
 ## The search-index drop
 
@@ -300,21 +300,21 @@ and reclassify only ever backfills a value already NULL.
 
 ---
 *Generated: 2026-06-28*
-*Based: Sources/CopyNestCore/Storage/ClipStore.swift, Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift, Sources/CopyNestApp/AppDelegate.swift, Tests/CopyNestCoreTests/ClipStoreReclassifyTests.swift, docs/plan/feature-14-move-to-secure-reclassify(-detailed).md*
+*Based: Sources/CopyFrostCore/Storage/ClipStore.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift, docs/plan/feature-14-move-to-secure-reclassify(-detailed).md*
 *Prompt: Document the feature-14 Move to Secure in-place reclassify flow: the VM intent -> closure -> AppDelegate -> ClipStore seam, the no-re-encrypt rationale (AAD/HMAC/keyID), the search-index drop, the credential-TTL recompute, the one-way guard, and the metadata-only log line.*
 
 *Updated: 2026-06-28*
-*Based: ui-17 (HistoryRowView lock.shield button, RowMenuModel move-to-secure entry, HistoryPanelViewModel.moveToSecure filter-follow), Tests/CopyNestUITests/{HistoryPanelViewModelTests,RowMenuModelTests}.swift*
+*Based: ui-17 (HistoryRowView lock.shield button, RowMenuModel move-to-secure entry, HistoryPanelViewModel.moveToSecure filter-follow), Tests/CopyFrostUITests/{HistoryPanelViewModelTests,RowMenuModelTests}.swift*
 *Prompt: Add the ui-17 UI layer to the feature-14 arch doc: the two trigger surfaces (inline lock.shield + ⌘./context-menu entry, both non-secret rows only) and the Secrets-filter follow, noting they converge on the one VM intent (so still one security log line).*
 
 *Updated: 2026-07-04*
-*Based: fix-09 (ClipStore.reclassifyAsCredential(id:now:), AppDelegate.moveToSecure, HistoryRowView.InlineRowAction/inlineActionOrder), Tests/CopyNestCoreTests/ClipStoreReclassifyTests.swift, Tests/CopyNestUITests/HistoryRowViewTests.swift, docs/plan/fix-09-secrets-reveal-ux.md*
+*Based: fix-09 (ClipStore.reclassifyAsCredential(id:now:), AppDelegate.moveToSecure, HistoryRowView.InlineRowAction/inlineActionOrder), Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift, Tests/CopyFrostUITests/HistoryRowViewTests.swift, docs/plan/fix-09-secrets-reveal-ux.md*
 *Prompt: Correct the doc for fix-09: reclassify no longer recomputes `expires_at` from the credential TTL, it leaves the row's original expiry untouched (pinned or not) as a deliberate relaxation; and the inline lock.shield/reveal button now renders off the single `inlineActionOrder` ordering so it never swaps position with the eye.*
 
 *Updated: 2026-07-05*
-*Based: feature-17 (ClipStore.reclassifyAsCredential's char_count backfill, the v4 migration, HistoryQuery.decryptPreviewText promoted to internal), Tests/CopyNestCoreTests/ClipStoreReclassifyTests.swift, Tests/CopyNestCoreTests/ClipStoreCharCountTests.swift, docs/plan/feature-17-secret-mask-options.md*
+*Based: feature-17 (ClipStore.reclassifyAsCredential's char_count backfill, the v4 migration, HistoryQuery.decryptPreviewText promoted to internal), Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift, Tests/CopyFrostCoreTests/ClipStoreCharCountTests.swift, docs/plan/feature-17-secret-mask-options.md*
 *Prompt: Add the feature-17 char_count backfill exception to the move-to-secure doc: reclassify now decrypts once (inside the same write transaction) when char_count is still NULL, why that one transient decrypt does not violate the feature-01 never-decrypt-to-render invariant, and the new column in the no-re-encryption table and the no-migration section.*
 
 *Updated: 2026-07-05*
-*Based: feature-17 "fragments as stored metadata" revision (`docs/plan/feature-17-secret-mask-options.md` R1-R9), ClipStore.reclassifyAsCredential(id:style:now:), the v5 migration, Tests/CopyNestCoreTests/ClipStoreReclassifyTests.swift, Tests/CopyNestCoreTests/ClipStoreMaskFragmentsTests.swift*
+*Based: feature-17 "fragments as stored metadata" revision (`docs/plan/feature-17-secret-mask-options.md` R1-R9), ClipStore.reclassifyAsCredential(id:style:now:), the v5 migration, Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift, Tests/CopyFrostCoreTests/ClipStoreMaskFragmentsTests.swift*
 *Prompt: Re-sync the char_count backfill section for the mid-flight revision: reclassifyAsCredential now takes a style parameter and backfills mask_head/mask_tail from the SAME transient decrypt as char_count, fill-only-when-NULL per column independently; add the v5 migration to the no-migration section, the mask columns to the no-re-encryption table, and the mask-fragment tests to the Store row and the Tests table.*

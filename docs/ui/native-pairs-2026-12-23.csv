@@ -148,7 +148,7 @@ settings-keyboard-before,1,Keyboard settings,Global,now-preferences-keyboard-key
 settings-keyboard-before,2,Keyboard settings,Numbered,extra-numbered,settings-keyboard-settings1
 settings-keyboard-before,3,Keyboard settings,Editor,now-preferences-keyboard-panel,settings-keyboard-settings2
 settings-permissions-before,1,Permissions settings,macOS,now-preferences-permissions-macos,settings-permissions-settings0
-settings-permissions-before,2,Permissions settings,CopyNest,now-preferences-permissions-app,settings-permissions-settings1
+settings-permissions-before,2,Permissions settings,CopyFrost,now-preferences-permissions-app,settings-permissions-settings1
 settings-permissions-before,3,Permissions settings,Protection,now-preferences-permissions-protection,settings-permissions-settings2
 settings-logs-before,1,Logs,Recent,now-logs,settings-logs-settings0
 settings-logs-before,2,Logs,Earlier,extra-logs-older,settings-logs-settings1
@@ -177,4 +177,4 @@ slide-4,1,What’s New · Choose your view,,now-slide-4,slide-4
 slide-5,1,What’s New · Paper Nest in Light and Dark,,now-slide-5,slide-5
 setup-reminder,1,Resume setup · Menu,,now-reminder-menu,menu-skip
 setup-skipped,1,Resume setup · History,,now-skipped,history-skip
-about-before,1,About CopyNest,,now-about,about-before
+about-before,1,About CopyFrost,,now-about,about-before

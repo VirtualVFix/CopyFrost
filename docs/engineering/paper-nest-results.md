@@ -2,7 +2,7 @@
 
 [Open the gallery](../ui/gallery.html) · [Compare design and app](../ui/compare.html) · [Compare both designs](../ui/design-compare.html) · [Verification report](paper-nest-verification.md) · [Accepted scope](paper-nest-plan.md)
 
-This update keeps the native Swift application, macOS 15 minimum and existing History store. The desktop comparison pairs the interactive Paper Nest design with the production views hosted by CopyNest’s test application on a headless Mac. It also labels states with no exact native capture. The [December 20 comparison](../ui/compare-2026-12-20.html) remains available separately.
+This update keeps the native Swift application, macOS 15 minimum and existing History store. The desktop comparison pairs the interactive Paper Nest design with the production views hosted by CopyFrost’s test application on a headless Mac. It also labels states with no exact native capture. The [December 20 comparison](../ui/compare-2026-12-20.html) remains available separately.
 
 ## Changes in everyday use
 
@@ -39,7 +39,7 @@ The Transform menu gives compatible pins priority and keeps the full library rea
 
 Choose Save to File from an eligible record, the details view or the File menu. The shortcut is ⇧⌘S. Existing shortcuts that conflict with it are remapped without resetting the rest of the profile. General settings holds the default folder and text preference. The system save panel chooses the destination and representation.
 
-An exported file is independent of History. Expiring or deleting the record does not delete the exported copy. Protected exports require an explicit warning. For file-backed records CopyNest checks the original at preparation, during copying and at commit. A changed source, cancellation or revoked selection prevents replacement of the existing destination. The gallery captures the [warning for an unprotected copy](../ui/compare.html#compare/dark-export-warning) and keeps the system file browser out of screenshots.
+An exported file is independent of History. Expiring or deleting the record does not delete the exported copy. Protected exports require an explicit warning. For file-backed records CopyFrost checks the original at preparation, during copying and at commit. A changed source, cancellation or revoked selection prevents replacement of the existing destination. The gallery captures the [warning for an unprotected copy](../ui/compare.html#compare/dark-export-warning) and keeps the system file browser out of screenshots.
 
 ### Clean Up History
 
@@ -55,5 +55,5 @@ Video controls and metadata now appear independently of the first frame. Play re
 
 - Release keeps ordinary filter conditions and transform steps. User code editing and testing carry a Debug badge and stay out of Release. The Debug filter code editor evaluates a sample only. It cannot save a program that would run on clipboard contents. Debug telemetry starts off and stays out of Release.
 - The [interactive wizard](../ui/activities.html#setup) retains English, German, Japanese, French, Spanish, Simplified Chinese, Korean and Russian. New native work is in English. The design’s language menu covers those eight languages. Translation and validation of the new controls are deferred for the seven non-English wizard locales and the four additional [project languages](language-guide.md#project-languages).
-- The current working tree retains the owner’s pending GPL v3 or later notices and the two MIT dependency notices. The bundle check rejects a stale or duplicate CopyNest license resource.
+- The current working tree retains the owner’s pending GPL v3 or later notices and the two MIT dependency notices. The bundle check rejects a stale or duplicate CopyFrost license resource.
 - The test guest uses synthetic data. Native captures are evidence of the rendered controls and the tested actions. [Signing and device checks](signed-build.md) remain necessary for real helper execution, system grants and vault continuity.

@@ -36,7 +36,7 @@ gap. The item asks two questions; answer them, then fix.
 
 ## Root cause
 
-`Sources/CopyNestCore/Notifications/NoticeCenter.swift`:
+`Sources/CopyFrostCore/Notifications/NoticeCenter.swift`:
 - `disableClipboardImageCapture()` → `removeAndLog(where: { $0.kind == .oversizedImageSkipped || ... }, as: .action(.disableCapture))`
 - `disableFolderWatching()` → `removeAndLog(where: { $0.kind == .watchedFolderAccessLost }, as: .action(.disableFolderWatching))`
 - `removeAndLog(...)` emits the single `.action` transition and removes the entry; it
@@ -82,9 +82,9 @@ Red before green:
 
 ## Find the detail
 
-- code: `Sources/CopyNestCore/Notifications/NoticeCenter.swift`
+- code: `Sources/CopyFrostCore/Notifications/NoticeCenter.swift`
   (`disableFolderWatching`, `disableClipboardImageCapture`, `removeAndLog`, `emit`,
-  `resolve`), `Sources/CopyNestUI/Settings/LogsViewModel.swift` (`pill(for:)`,
+  `resolve`), `Sources/CopyFrostUI/Settings/LogsViewModel.swift` (`pill(for:)`,
   `state(for:in:)` — read; change only for the optional tightening).
 - plans: fix-04 (the grant-resolution half), feature-15, feature-16, ui-19.
 - `CLAUDE.md` §6 (metadata-only notices/logs; permission kinds never suppressed).

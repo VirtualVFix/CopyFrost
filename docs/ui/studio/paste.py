@@ -92,6 +92,6 @@ def apply(source, replace):
     edit("['setup-delivery','Capture · Save and copy for ⌘V',", "['setup-delivery','Capture · Paste into active app',")
 
     # The App Store asks for a privacy policy that people can open from the app.
-    edit('<a class="btn" href="https://github.com/VirtualVFix/CopyNest" ', '<a class="btn" href="${projectPage}" ')
+    edit('<a class="btn" href="https://github.com/VirtualVFix/CopyFrost" ', '<a class="btn" href="${projectPage}" ')
     edit("${dot}${link('Acknowledgements','licenses','copy')}</div>", "${dot}${link('Acknowledgements','licenses','copy')}${dot}${link('Privacy Policy','help-action','privacy')}</div>")
     return source

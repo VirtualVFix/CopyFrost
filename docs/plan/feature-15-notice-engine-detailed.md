@@ -43,7 +43,7 @@ without a live view?" If no, it is probably ui-18.
 
 The ui-12 / extra-04 notice subsystem (`PROGRESS.md` entries) at HEAD:
 
-- **Core (`CopyNestCore/Notifications/`).**
+- **Core (`CopyFrostCore/Notifications/`).**
   - `UserNotice.swift`: `NoticeSeverity` (`.advisory` / `.permission`, `:9`), `NoticeKind`
     (`oversizedImageSkipped` / `clipboardCaptureFailed` / `watchedFolderAccessLost`, `:19`)
     with `severity` (`:27`) and `isSuppressible` (`:35`), `CaptureFailureReason` (`:43`),
@@ -61,19 +61,19 @@ The ui-12 / extra-04 notice subsystem (`PROGRESS.md` entries) at HEAD:
     today the single hide path that doubles as Later and ✕), `dismissCurrent` (`:109`),
     `resolve`/`resolvePermission` (`:119`/`:125`), `disableClipboardImageCapture` (`:134`),
     `disableFolderWatching` (`:144`).
-- **UI (`CopyNestUI/Notifications/UserNoticeView.swift`).** `NoticeAction` is declared
+- **UI (`CopyFrostUI/Notifications/UserNoticeView.swift`).** `NoticeAction` is declared
   HERE (`:12`), in the UI layer. `NoticeActionButtons` (`:43`) is the per-kind `switch`
   this plan turns into data. `NoticeDismissButton` (`:73`) is the ✕ that emits `.dismiss`.
   `UserNoticeView` (the popover card, `:86`) and `NoticeBanner` (the panel banner, `:118`)
   both render `NoticeActionButtons` + `NoticeDismissButton`.
-- **Badge (`CopyNestUI/MenuBar/MenuBarIconState.swift`).** `resolve(... notice:
+- **Badge (`CopyFrostUI/MenuBar/MenuBarIconState.swift`).** `resolve(... notice:
   NoticeSeverity? ...)` (`:26`) picks `noticeAdvisory` / `noticePermission`. The *source*
   is the conflated "current notice": `AppDelegate.refreshMenuBarCount()` passes
   `notice: noticeCenter.map { $0.permission ?? $0.advisory }` (`AppDelegate.swift:323`),
   and `MenuBarController.updateState` maps it with `notice: notice?.severity`
   (`MenuBarController.swift:197`). The same `notice` value drives the badge AND the
   popover card AND the fallback-menu row (`:94`, `:167`).
-- **App (`CopyNestApp/AppDelegate.swift`).** Owns one `NoticeCenter` (`:148`). The fan-out
+- **App (`CopyFrostApp/AppDelegate.swift`).** Owns one `NoticeCenter` (`:148`). The fan-out
   observer subscribes to `$advisory.combineLatest($permissionNotices)` (`:160`) and on
   every change sets `panelVM?.notice = permissionNotices.last ?? advisory` (`:164`) and
   re-badges. `handleNoticeAction(_:)` (`:345`) is the one dispatch `switch` over
@@ -99,10 +99,10 @@ Two structural limits, both named in the light plan:
 1. **`NoticeAction` moves to Core; it stays the dispatch contract.** `UserNotice.actions`
    is computed in Core, so `NoticeAction`, `NoticeActionRole`, and `NoticeActionDescriptor`
    must live in Core. `NoticeAction` moves out of `UserNoticeView.swift` into
-   `CopyNestCore/Notifications/NoticeAction.swift`. It keeps its exact cases (the stable
+   `CopyFrostCore/Notifications/NoticeAction.swift`. It keeps its exact cases (the stable
    contract `AppDelegate.handleNoticeAction` switches on), gains a `.later` case, and
    becomes `Hashable` (so it can be a descriptor's `Identifiable.id`). The UI already
-   `import CopyNestCore`, so no UI call site changes except deleting the local declaration.
+   `import CopyFrostCore`, so no UI call site changes except deleting the local declaration.
 2. **Actions are data, `.later` is universal, ✕ is chrome.** `UserNotice.actions:
    [NoticeActionDescriptor]` returns the ordered affirmative buttons for a notice, computed
    purely from `kind` + `detail`, with `.later` appended to **every** notice (role
@@ -134,18 +134,18 @@ Two structural limits, both named in the light plan:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Notifications/NoticeAction.swift` **(new)** | Move `NoticeAction` here from the UI (add `.later`, make it `Hashable`). Add `NoticeActionRole` and `NoticeActionDescriptor`. No SwiftUI. |
-| `Sources/CopyNestCore/Notifications/UserNotice.swift` | Add `var actions: [NoticeActionDescriptor]` computed from `kind` + `detail`. No other change (the no-content shape is untouched). |
-| `Sources/CopyNestCore/Notifications/NoticeLifecycle.swift` **(new)** | `NoticeLifecycleState`, `NoticeEntry`, `NoticeTransition`, `NoticeLogEvent`. |
-| `Sources/CopyNestCore/Notifications/NoticeDecision.swift` | Rework over `[NoticeEntry]`: `active` / `listed` / `inbox` slice functions, `badge(for entries:)` (Active-only), keep a `badge(forActive:)` precedence helper. `shouldPresent` unchanged. |
-| `Sources/CopyNestCore/Notifications/NoticeCenter.swift` | Replace `advisory` / `permissionNotices` with one `@Published private(set) var entries: [NoticeEntry]`; add `snooze` / `dismiss`(now ✕→closed) / `resolve` (remove) and keep `suppress`; the slice accessors (`badgeSeverity`, `badgeNotice`, `listed`, `inbox`, `primaryListedNotice`); the `onLog` seam; re-trigger re-arm in `post`; adapt the cross-cutting actions. |
-| `Sources/CopyNestUI/Notifications/UserNoticeView.swift` | Delete the local `NoticeAction` declaration (it now comes from Core). **No other change in this plan** (the data-driven button loop is ui-18). |
-| `Sources/CopyNestUI/MenuBar/MenuBarController.swift` | `updateState` gains `badgeSeverity: NoticeSeverity?`, fed to `MenuBarIconState.resolve(notice:)`; the existing `notice: UserNotice?` stays for the card + fallback row. |
-| `Sources/CopyNestApp/AppDelegate.swift` | Fan-out observer moves to `$entries`; feed `panelVM?.notice = noticeCenter.primaryListedNotice` and the badge from `noticeCenter.badgeSeverity`; `handleNoticeAction` routes `.later`→`snooze`, `.dismiss`→close; wire `onLog` to a no-op stub (feature-16 replaces it). |
-| `Tests/CopyNestCoreTests/NoticeActionsTests.swift` **(new)** | The actions-as-data contract (per-kind tables + the universal `.later` + the "no view needed" proof). |
-| `Tests/CopyNestCoreTests/NoticeCenterTests.swift` | Migrate to the entries model; add the lifecycle, slice, re-trigger, and `onLog` cases; keep the suppress-guard release-blocker test green. |
-| `Tests/CopyNestCoreTests/NoticeDecisionTests.swift` | Migrate `badge` to the Active-slice form; add the slice-partition cases. |
-| `Tests/CopyNestUITests/MenuBarIconStateTests.swift` | Confirm the badge reads the Active-only severity input (no resolve() logic change; the source change is asserted at the center/decision level). |
+| `Sources/CopyFrostCore/Notifications/NoticeAction.swift` **(new)** | Move `NoticeAction` here from the UI (add `.later`, make it `Hashable`). Add `NoticeActionRole` and `NoticeActionDescriptor`. No SwiftUI. |
+| `Sources/CopyFrostCore/Notifications/UserNotice.swift` | Add `var actions: [NoticeActionDescriptor]` computed from `kind` + `detail`. No other change (the no-content shape is untouched). |
+| `Sources/CopyFrostCore/Notifications/NoticeLifecycle.swift` **(new)** | `NoticeLifecycleState`, `NoticeEntry`, `NoticeTransition`, `NoticeLogEvent`. |
+| `Sources/CopyFrostCore/Notifications/NoticeDecision.swift` | Rework over `[NoticeEntry]`: `active` / `listed` / `inbox` slice functions, `badge(for entries:)` (Active-only), keep a `badge(forActive:)` precedence helper. `shouldPresent` unchanged. |
+| `Sources/CopyFrostCore/Notifications/NoticeCenter.swift` | Replace `advisory` / `permissionNotices` with one `@Published private(set) var entries: [NoticeEntry]`; add `snooze` / `dismiss`(now ✕→closed) / `resolve` (remove) and keep `suppress`; the slice accessors (`badgeSeverity`, `badgeNotice`, `listed`, `inbox`, `primaryListedNotice`); the `onLog` seam; re-trigger re-arm in `post`; adapt the cross-cutting actions. |
+| `Sources/CopyFrostUI/Notifications/UserNoticeView.swift` | Delete the local `NoticeAction` declaration (it now comes from Core). **No other change in this plan** (the data-driven button loop is ui-18). |
+| `Sources/CopyFrostUI/MenuBar/MenuBarController.swift` | `updateState` gains `badgeSeverity: NoticeSeverity?`, fed to `MenuBarIconState.resolve(notice:)`; the existing `notice: UserNotice?` stays for the card + fallback row. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | Fan-out observer moves to `$entries`; feed `panelVM?.notice = noticeCenter.primaryListedNotice` and the badge from `noticeCenter.badgeSeverity`; `handleNoticeAction` routes `.later`→`snooze`, `.dismiss`→close; wire `onLog` to a no-op stub (feature-16 replaces it). |
+| `Tests/CopyFrostCoreTests/NoticeActionsTests.swift` **(new)** | The actions-as-data contract (per-kind tables + the universal `.later` + the "no view needed" proof). |
+| `Tests/CopyFrostCoreTests/NoticeCenterTests.swift` | Migrate to the entries model; add the lifecycle, slice, re-trigger, and `onLog` cases; keep the suppress-guard release-blocker test green. |
+| `Tests/CopyFrostCoreTests/NoticeDecisionTests.swift` | Migrate `badge` to the Active-slice form; add the slice-partition cases. |
+| `Tests/CopyFrostUITests/MenuBarIconStateTests.swift` | Confirm the badge reads the Active-only severity input (no resolve() logic change; the source change is asserted at the center/decision level). |
 
 `MenuBarIconState.swift`, `NoticeBanner`, `UserNoticeView`'s body, and the panel banner
 view are untouched here on purpose: the badge state machine takes a `NoticeSeverity?` and
@@ -161,7 +161,7 @@ import Foundation
 /// A user choice on a notice, dispatched by AppDelegate.handleNoticeAction. THE stable
 /// dispatch contract: surfaces emit a case, the app maps it to a NoticeCenter transition
 /// or a folder/settings action. Moved here from the UI so UserNotice.actions can be
-/// computed in Core; UI references it via `import CopyNestCore`. Hashable so it can be a
+/// computed in Core; UI references it via `import CopyFrostCore`. Hashable so it can be a
 /// NoticeActionDescriptor's Identifiable id.
 public enum NoticeAction: Sendable, Hashable {
     case raiseLimit            // open Settings ▸ Capture to raise the image size cap
@@ -635,11 +635,11 @@ a ui-18 live check; feature-15 proves the slice logic headlessly.
 
 ## 6. Migration / back-compat notes
 
-- **`NoticeAction` relocation.** It moves from `CopyNestUI/Notifications/UserNoticeView.swift`
-  (`:12`) to `CopyNestCore/Notifications/NoticeAction.swift`. The cases are unchanged plus
+- **`NoticeAction` relocation.** It moves from `CopyFrostUI/Notifications/UserNoticeView.swift`
+  (`:12`) to `CopyFrostCore/Notifications/NoticeAction.swift`. The cases are unchanged plus
   `.later`; it gains `Hashable`. Every existing reference (`UserNoticeView`, `NoticeBanner`,
   `MenuBarController.onNoticeAction`, `HistoryPanelViewModel.onNoticeAction`,
-  `AppDelegate.handleNoticeAction`) resolves it through `import CopyNestCore` with no code
+  `AppDelegate.handleNoticeAction`) resolves it through `import CopyFrostCore` with no code
   change. `AppDelegate.handleNoticeAction` stays the one dispatch `switch` and **remains the
   stable contract**; it gains a `.later` case (→ `snooze`) and its `.dismiss` case changes
   meaning (→ close, `dismiss(_:)`).
@@ -710,5 +710,5 @@ a ui-18 live check; feature-15 proves the slice logic headlessly.
 
 ---
 *Generated: 2026-06-27*
-*Based: docs/plan/feature-15-notice-engine.md, docs/plan/ui-12-user-notifications-detailed.md, docs/plan/feature-16-notice-log-store.md, docs/plan/ui-18-notice-rendering.md, docs/plan/PROGRESS.md (ui-12 + extra-04 entries, the notice-rebuild section), CLAUDE.md §6, source at HEAD bfa5a5e: Sources/CopyNestCore/Notifications/{UserNotice,NoticeDecision,NoticeCenter}.swift, Sources/CopyNestUI/Notifications/UserNoticeView.swift, Sources/CopyNestUI/MenuBar/{MenuBarIconState,MenuBarController}.swift, Sources/CopyNestApp/AppDelegate.swift, Tests/CopyNestCoreTests/{NoticeCenterTests,NoticeDecisionTests,UserNoticeTests}.swift, Tests/CopyNestUITests/MenuBarIconStateTests.swift*
+*Based: docs/plan/feature-15-notice-engine.md, docs/plan/ui-12-user-notifications-detailed.md, docs/plan/feature-16-notice-log-store.md, docs/plan/ui-18-notice-rendering.md, docs/plan/PROGRESS.md (ui-12 + extra-04 entries, the notice-rebuild section), CLAUDE.md §6, source at HEAD bfa5a5e: Sources/CopyFrostCore/Notifications/{UserNotice,NoticeDecision,NoticeCenter}.swift, Sources/CopyFrostUI/Notifications/UserNoticeView.swift, Sources/CopyFrostUI/MenuBar/{MenuBarIconState,MenuBarController}.swift, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/{NoticeCenterTests,NoticeDecisionTests,UserNoticeTests}.swift, Tests/CopyFrostUITests/MenuBarIconStateTests.swift*
 *Prompt: Expand the feature-15 light plan into an implementation-ready plan: NoticeActionDescriptor + NoticeActionRole + the moved/.later-extended NoticeAction, UserNotice.actions as data, the active/snoozed/closed lifecycle in NoticeCenter with snooze/dismiss/suppress/resolve transitions, the three slices + Active-only badge in NoticeDecision, the onLog seam for feature-16, the TDD test order (security first), and the migration/back-compat + scope boundary vs ui-18/feature-16.*

@@ -1,5 +1,5 @@
 # Security: master-key stores and the Keychain item engine (fix-20)
-#copynest/security #arch
+#copyfrost/security #arch
 
 > [[storage-arch]]: `CryptoBox`/AAD (item id + UTI) is the layer that actually seals rows under the key this doc manages; keyID, not key material, rides in `ClipStore`'s `key_id` column
 > [[ui-settings-arch]]: the Permissions pane lists the Keychain + Secure Enclave wrap among the "always-on guarantees" this doc backs
@@ -21,26 +21,26 @@ lives in [[storage-arch]]; this doc stops at "how the key gets into a `Symmetric
 ## Links
 **Internal**:
 
-- Sources/CopyNestCore/Security/KeychainItemClient.swift
-- Sources/CopyNestCore/Security/KeychainItemEngine.swift
-- Sources/CopyNestCore/Security/MasterKeyStore.swift
-- Sources/CopyNestCore/Security/MasterKeyStoreFactory.swift
-- Sources/CopyNestCore/Security/SecureEnclaveMasterKeyStore.swift
-- Sources/CopyNestCore/Security/SecureEnclaveKeyWrap.swift
-- Sources/CopyNestCore/Security/CryptoBox.swift
-- Sources/CopyNestCore/Security/DecryptFailure.swift (fix-21: the pure classification taxonomy; `HistoryQuery` composes it, see [[storage-arch]])
-- Sources/CopyNestApp/AppDelegate.swift (`bootstrap()`, now the one production `loadOrCreateReporting()` call site)
-- Tests/CopyNestCoreTests/FakeKeychainItemClient.swift
-- Tests/CopyNestCoreTests/KeychainItemEngineUnitTests.swift
-- Tests/CopyNestCoreTests/KeychainClientIntegrationTests.swift
-- Tests/CopyNestCoreTests/KeychainGuardTruthTableTests.swift
-- Tests/CopyNestCoreTests/MasterKeyStoreFactoryPrecedenceTests.swift
-- Tests/CopyNestCoreTests/MasterKeyCreationRaceTests.swift
-- Tests/CopyNestCoreTests/MasterKeyCorruptItemTests.swift
-- Tests/CopyNestCoreTests/MasterKeyDataProtectionMigrationTests.swift
-- Tests/CopyNestCoreTests/MasterKeySecretSweepTests.swift
-- Tests/CopyNestCoreTests/MasterKeyReportingTests.swift
-- Tests/CopyNestCoreTests/MasterKeyReportingParityTests.swift
+- Sources/CopyFrostCore/Security/KeychainItemClient.swift
+- Sources/CopyFrostCore/Security/KeychainItemEngine.swift
+- Sources/CopyFrostCore/Security/MasterKeyStore.swift
+- Sources/CopyFrostCore/Security/MasterKeyStoreFactory.swift
+- Sources/CopyFrostCore/Security/SecureEnclaveMasterKeyStore.swift
+- Sources/CopyFrostCore/Security/SecureEnclaveKeyWrap.swift
+- Sources/CopyFrostCore/Security/CryptoBox.swift
+- Sources/CopyFrostCore/Security/DecryptFailure.swift (fix-21: the pure classification taxonomy; `HistoryQuery` composes it, see [[storage-arch]])
+- Sources/CopyFrostApp/AppDelegate.swift (`bootstrap()`, now the one production `loadOrCreateReporting()` call site)
+- Tests/CopyFrostCoreTests/FakeKeychainItemClient.swift
+- Tests/CopyFrostCoreTests/KeychainItemEngineUnitTests.swift
+- Tests/CopyFrostCoreTests/KeychainClientIntegrationTests.swift
+- Tests/CopyFrostCoreTests/KeychainGuardTruthTableTests.swift
+- Tests/CopyFrostCoreTests/MasterKeyStoreFactoryPrecedenceTests.swift
+- Tests/CopyFrostCoreTests/MasterKeyCreationRaceTests.swift
+- Tests/CopyFrostCoreTests/MasterKeyCorruptItemTests.swift
+- Tests/CopyFrostCoreTests/MasterKeyDataProtectionMigrationTests.swift
+- Tests/CopyFrostCoreTests/MasterKeySecretSweepTests.swift
+- Tests/CopyFrostCoreTests/MasterKeyReportingTests.swift
+- Tests/CopyFrostCoreTests/MasterKeyReportingParityTests.swift
 - docs/plan/fix-20-master-key-store-hardening.md (audit findings F1-F4, F9; done-criteria)
 - docs/plan/fix-20-master-key-store-hardening-detailed.md (the decisions this doc describes)
 - docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (F6, the provenance-reporting seam and the tombstone error case)
@@ -292,7 +292,7 @@ per-operation status queue and an operation log, which is what makes the precede
 the duplicate-creation arm, the migration ordering, and the corruption fixtures
 deterministic unit tests instead of real-keychain integration tests.
 
-Production Keychain identifiers (`ai.copynest.MasterKey`, `ai.copynest.MasterKey.wrapped`,
+Production Keychain identifiers (`ai.copyfrost.MasterKey`, `ai.copyfrost.MasterKey.wrapped`,
 account `primary`) exist in exactly one place: `MasterKeyStoreFactory`. Both stores'
 production-identifier inits (`service:`/`account:`) have no defaults, so a call site that
 omits a coordinate is a compile error, not a silent "production" default (the bug class
@@ -404,7 +404,7 @@ flowchart TD
 - **Logging discipline unchanged.** Every failure path logs the error TYPE or the
   corruption field NAME only; never key bytes, blob bytes, or lengths of key material.
 - **No entitlement changed.** `keychain-access-groups` already covers the data-protection
-  keychain; nothing new was added to `CopyNest.entitlements`.
+  keychain; nothing new was added to `CopyFrost.entitlements`.
 - **Provenance is truthful, never inferred from a store's concrete type.** F's
   `loadOrCreateReporting()` reports which arm actually ran; the old "the factory picked an SE
   store, so it must have unwrapped via SE" inference is gone, closing a launch where a
@@ -444,9 +444,9 @@ flowchart TD
 
 ---
 *Generated: 2026-07-24*
-*Based: Sources/CopyNestCore/Security/KeychainItemClient.swift, KeychainItemEngine.swift, MasterKeyStore.swift, MasterKeyStoreFactory.swift, SecureEnclaveMasterKeyStore.swift, SecureEnclaveKeyWrap.swift; docs/plan/fix-20-master-key-store-hardening-detailed.md; docs/plan/fix-20-master-key-store-hardening.md; Tests/CopyNestCoreTests/ (the fix-20 suites listed above)*
+*Based: Sources/CopyFrostCore/Security/KeychainItemClient.swift, KeychainItemEngine.swift, MasterKeyStore.swift, MasterKeyStoreFactory.swift, SecureEnclaveMasterKeyStore.swift, SecureEnclaveKeyWrap.swift; docs/plan/fix-20-master-key-store-hardening-detailed.md; docs/plan/fix-20-master-key-store-hardening.md; Tests/CopyFrostCoreTests/ (the fix-20 suites listed above)*
 *Prompt: Create the security-arch component doc (fix-20 master-key store hardening, docs step): the KeychainItemClient/KeychainItemEngine seam, the factory's committed-state precedence table, race-safe creation and the removal of rotate(), the data-protection-keychain migration matrix and rollback story, the corruptItem error, the test seam and production-service guard, the security invariants, and the test inventory.*
 
 *Updated: 2026-07-25*
-*Based: Sources/CopyNestCore/Security/{MasterKeyStore,KeychainItemEngine,SecureEnclaveMasterKeyStore,SecureEnclaveKeyWrap}.swift, Sources/CopyNestApp/AppDelegate.swift (bootstrap), docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (sections C3-C5, D, F), Tests/CopyNestCoreTests/{MasterKeyReportingTests,MasterKeyReportingParityTests}.swift*
+*Based: Sources/CopyFrostCore/Security/{MasterKeyStore,KeychainItemEngine,SecureEnclaveMasterKeyStore,SecureEnclaveKeyWrap}.swift, Sources/CopyFrostApp/AppDelegate.swift (bootstrap), docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (sections C3-C5, D, F), Tests/CopyFrostCoreTests/{MasterKeyReportingTests,MasterKeyReportingParityTests}.swift*
 *Prompt: Add fix-21 section F (truthful provenance and the reporting seam): KeyProvenance/KeyStoreEvent/MasterKeyLoadReport, loadOrCreateReporting() and its protocol-extension default, the KeychainItemEngine.onEvent/role seam and the dpMigrationDeferred event, the AppDelegate provenance-log + release-armed secureEnclaveFallback-notice wiring, and the tombstone error case replacing the synthesized errSecMissingEntitlement. New invariants and test-file rows.*

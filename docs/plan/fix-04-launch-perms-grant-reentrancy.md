@@ -8,7 +8,7 @@ Three of the "Issues fix details" items, plus three correctness/security bugs th
 review agent found alongside them, are **already implemented in the working tree**
 (uncommitted at the time this plan was written). This plan does NOT re-write that
 code. It brings the in-flight batch into the loop properly: confirm tests, add the
-missing security/invariant coverage, simplify, run the CopyNest security review over
+missing security/invariant coverage, simplify, run the CopyFrost security review over
 the diff, then commit it as focused, scoped commits.
 
 Issues covered (from the owner's notes "Issues fix details"):
@@ -40,7 +40,7 @@ lingering in the in-memory cache.
 - **Issue 2 — screen-capture grant.** The `.openScreenRecordingSettings` action only
   opened the System Settings deep-link. The app never called
   `CGRequestScreenCaptureAccess()`, so macOS never showed the dialog and never listed
-  CopyNest in Privacy ▸ Screen Recording (nothing to toggle). **Fix in tree:**
+  CopyFrost in Privacy ▸ Screen Recording (nothing to toggle). **Fix in tree:**
   `ScreenRecordingDetector.requestAccess()` wraps `CGRequestScreenCaptureAccess()`
   (injectable seam, Core owns the CG call). The notice action now
   `requestOrOpenScreenRecording()`: request first (shows the prompt + registers the
@@ -72,14 +72,14 @@ lingering in the in-memory cache.
 
 ## Changes (already in the working tree — verify, don't rewrite)
 
-- `Sources/CopyNestCore/Models/Settings.swift` — opt-in folder-watch defaults + decode fallbacks.
-- `Sources/CopyNestCore/Security/ScreenRecordingDetector.swift` — `request:` seam + `requestAccess()`.
-- `Sources/CopyNestApp/AppDelegate.swift` — `requestOrOpenScreenRecording()`, `applicationDidBecomeActive`, mask-off resolve.
-- `Sources/CopyNestCore/Notifications/UserNotice.swift` — "Grant access…" retitle (action id unchanged).
-- `Sources/CopyNestUI/Settings/LogsViewModel.swift` — deferred reload in `dispatch`.
-- `Sources/CopyNestUI/Settings/PermissionsTab.swift` — `.task` + deferred refresh.
-- `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` — capture-failure scoping + committed-type TTL.
-- `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` — thumbnail eviction on secure + test seam.
+- `Sources/CopyFrostCore/Models/Settings.swift` — opt-in folder-watch defaults + decode fallbacks.
+- `Sources/CopyFrostCore/Security/ScreenRecordingDetector.swift` — `request:` seam + `requestAccess()`.
+- `Sources/CopyFrostApp/AppDelegate.swift` — `requestOrOpenScreenRecording()`, `applicationDidBecomeActive`, mask-off resolve.
+- `Sources/CopyFrostCore/Notifications/UserNotice.swift` — "Grant access…" retitle (action id unchanged).
+- `Sources/CopyFrostUI/Settings/LogsViewModel.swift` — deferred reload in `dispatch`.
+- `Sources/CopyFrostUI/Settings/PermissionsTab.swift` — `.task` + deferred refresh.
+- `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` — capture-failure scoping + committed-type TTL.
+- `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` — thumbnail eviction on secure + test seam.
 - Tests already updated: `ScreenRecordingDetectorTests`, `NoticeActionsTests`,
   `CaptureCoordinatorTests`, `SettingsStoreTests`, `ClassifierPIITests`, `HistoryPanelViewModelTests`.
 
@@ -93,7 +93,7 @@ lingering in the in-memory cache.
   branch: grant → detector start + notice resolve; deny → deep-link fallback. The
   `requestAccess()` forwarding is already tested; the AppDelegate branch is the seam to check.
 - Confirm `swift test` is green, run `/simplify` over the diff, then the
-  `copynest-review-changes` security pass (the grant path, the launch defaults, and the
+  `copyfrost-review-changes` security pass (the grant path, the launch defaults, and the
   capture-failure scoping all touch security-relevant flows and deserve the hard look).
 - **Commit as focused, scoped commits** (CLAUDE.md §8), not one blob: (a) opt-in
   folder-watch defaults [Issue 1]; (b) screen-capture in-process grant [Issue 2];
@@ -118,7 +118,7 @@ lingering in the in-memory cache.
 - A fresh launch (default settings, signed sandbox) shows NO system permission dialog
   of any kind; folder-watch is off until the user enables it in Settings.
 - "Grant access…" on the screen-recording notice surfaces the real macOS dialog on
-  first use and registers CopyNest in Privacy ▸ Screen Recording; on already-denied it
+  first use and registers CopyFrost in Privacy ▸ Screen Recording; on already-denied it
   opens the deep-link; returning from Settings clears the notice.
 - Interacting with the Logs notice actions logs no reentrant-NSTableView warning.
 - A maintenance throw after a successful insert never posts "capture failed".

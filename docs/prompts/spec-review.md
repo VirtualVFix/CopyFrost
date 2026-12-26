@@ -14,11 +14,11 @@ An unanswered question leaves the additional review optional. Complete the autho
 
 ## Specification reviewer
 
-Use `$copynest-spec-review` for [candidate and scope]. Reconstruct user intent from the latest decisions. Compare exact specification records, studio controls, workflows, Swift handlers and tests. Check whether current behavior is represented accurately even when the target differs. Follow linked settings into Setup, Reset, cancellation and re-entry. Use synthetic data for adverse cases. Report findings without editing files.
+Use `$copyfrost-spec-review` for [candidate and scope]. Reconstruct user intent from the latest decisions. Compare exact specification records, studio controls, workflows, Swift handlers and tests. Check whether current behavior is represented accurately even when the target differs. Follow linked settings into Setup, Reset, cancellation and re-entry. Use synthetic data for adverse cases. Report findings without editing files.
 
 ## Real-app comparison
 
-Use `$copynest-native-review` to [prepare a comparison / inspect supplied evidence / run the actual product in the dedicated guest] for [candidate, scene IDs, macOS, appearance and language]. Follow the [product review guide](../engineering/native-design-review.md). Record the same starting state and the actual keyboard or pointer action on each side. Compare resulting content, geometry, focus and privacy. Report mismatches and evidence gaps separately. Include specification review automatically when reviewing the app.
+Use `$copyfrost-native-review` to [prepare a comparison / inspect supplied evidence / run the actual product in the dedicated guest] for [candidate, scene IDs, macOS, appearance and language]. Follow the [product review guide](../engineering/native-design-review.md). Record the same starting state and the actual keyboard or pointer action on each side. Compare resulting content, geometry, focus and privacy. Report mismatches and evidence gaps separately. Include specification review automatically when reviewing the app.
 
 ## Review result
 
@@ -28,4 +28,4 @@ Use `$copynest-native-review` to [prepare a comparison / inspect supplied eviden
 - Actual checks and counts, linked scene coverage and outstanding gaps
 - Native app versus test-host evidence, exposure controls, accessibility, English fallback, translations and device holds
 
-Keep personal paths, real clipboard content, raw session logs and private screenshots out of project reports. Delegate the independent read-only passes to `copynest-spec-reviewer` and `copynest-native-reviewer` only when authorized. Never claim independence for a self-review.
+Keep personal paths, real clipboard content, raw session logs and private screenshots out of project reports. Delegate the independent read-only passes to `copyfrost-spec-reviewer` and `copyfrost-native-reviewer` only when authorized. Never claim independence for a self-review.

@@ -9,7 +9,7 @@ target exists in the repo today.
 
 ## Steps
 
-1. Add an iOS target reusing `CopyNestCore` and the CloudKit container + E2EE wrap.
+1. Add an iOS target reusing `CopyFrostCore` and the CloudKit container + E2EE wrap.
 2. Read-mostly UI: display synced history, write a selected item to
    `UIPasteboard.general` per user action.
 3. Add a Share extension ("Send to clipboard history") and a keyboard extension for
@@ -25,12 +25,12 @@ Keyboard extension needs "Allow Full Access" (disclosed).
 
 - `docs/feature-implementation.md` §11 (iOS companion)
 - `docs/design.md` §8.3 (iOS companion), §10 (build order step 9)
-- code: new iOS target; shares `Sources/CopyNestCore/`
+- code: new iOS target; shares `Sources/CopyFrostCore/`
 
 ## Logging (feature-16)
 
 - The iOS app would carry its own equivalent activity log built on the shared
-  `CopyNestCore` logging types; the shared rule holds: metadata only, never
+  `CopyFrostCore` logging types; the shared rule holds: metadata only, never
   clipboard content or synced plaintext.
 
 ## Done when

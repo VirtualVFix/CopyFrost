@@ -74,6 +74,6 @@ Check a silent clip, then a clip with changing volume. The second waveform shoul
 
 The photo in the current comparison uses the same 960 × 540 JPEG as the Swift sample. The earlier illustrative PNG remains part of the archived design. The two History alert examples show the folder-access notice first, use a single line of filters and distinguish an advisory from an issue that needs attention.
 
-The browser prototype supplies the design images. On the Swift side, CopyNestUITestHost displays the app’s production views with synthetic records in an isolated macOS desktop. The test host uses its own app identity and storage. The images establish how these views render for the chosen samples. First-launch consent and installed-app behavior require a separate CopyFrost.app run.
+The browser prototype supplies the design images. On the Swift side, CopyFrostUITestHost displays the app’s production views with synthetic records in an isolated macOS desktop. The test host uses its own app identity and storage. The images establish how these views render for the chosen samples. First-launch consent and installed-app behavior require a separate CopyFrost.app run.
 
 Compare corresponding records, appearance and position. A difference in generated file metadata, native window chrome or sample data is identified in the comparison. A **Design only** entry has no equivalent native image. Real file writes, an existing personal vault, signed permissions and third-party paste recipients are outside the synthetic desktop demonstration.

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 import re
@@ -13,7 +13,7 @@ class NativeUIResultTests(unittest.TestCase):
         self.summary = dict(totalTestCount=1, passedTests=1, failedTests=0, skippedTests=0)
         self.case = dict(nodeType="Test Case", result="Passed",
                          nodeIdentifier="HistoryPanelSmokeTests/testKeyboardSearchAndEscape()")
-        self.bundle = dict(nodeType="UI test bundle", name="CopyNestNativeUITests",
+        self.bundle = dict(nodeType="UI test bundle", name="CopyFrostNativeUITests",
                            children=[self.case])
         self.tests = {"testNodes": [{"nodeType": "Test Plan", "children": [self.bundle]}]}
 
@@ -57,7 +57,7 @@ class NativeUIResultTests(unittest.TestCase):
             self.bundle["children"] = bad
             self.assertFalse(passed(summary, self.tests, extended=True))
         self.bundle["children"] = cases
-        self.bundle["name"] = "CopyNestUITests"
+        self.bundle["name"] = "CopyFrostUITests"
         self.assertFalse(passed(summary, self.tests, extended=True))
 
     def test_rejects_malformed_and_contradictory_evidence(self):
@@ -89,9 +89,9 @@ class NativeUIResultTests(unittest.TestCase):
             self.assertFalse(passed(self.summary, self.tests))
 
     def test_wrong_bundle_or_case(self):
-        self.bundle["name"] = "CopyNestUITests"
+        self.bundle["name"] = "CopyFrostUITests"
         self.assertFalse(passed(self.summary, self.tests))
-        self.bundle["name"] = "CopyNestNativeUITests"
+        self.bundle["name"] = "CopyFrostNativeUITests"
         self.case["nodeIdentifier"] = "AnotherClass/testKeyboardSearchAndEscape()"
         self.assertFalse(passed(self.summary, self.tests))
 

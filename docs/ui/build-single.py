@@ -109,7 +109,7 @@ html = (
     "<!doctype html>\n<html lang=\"en\">\n<head>\n"
     "<meta charset=\"utf-8\">\n"
     "<meta name=\"viewport\" content=\"width=device-width, initial-scale=1\">\n"
-    "<title>CopyNest — UI Gallery</title>\n"
+    "<title>CopyFrost — UI Gallery</title>\n"
     f"<style data-inlined=\"styles.css\">\n{shared_css}\n</style>\n"
     "<style data-merged=\"page-local\">\n"
     ".page{display:none}\n.page.active{display:block}\n"

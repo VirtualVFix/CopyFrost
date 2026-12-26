@@ -6,7 +6,7 @@
 
 The five UI items from "Issues fix details" are **already implemented in the working
 tree** (uncommitted, alongside fix-04's batch). Like fix-04, this plan does NOT
-re-write that code: it adds the missing UI/model coverage, runs the CopyNest review
+re-write that code: it adds the missing UI/model coverage, runs the CopyFrost review
 over the diff, and commits it as focused, scoped commits.
 
 Issues covered:
@@ -69,10 +69,10 @@ font-size:11px; }` (same in `menubar.html` / `gallery.html`).
 
 ## Changes (already in the working tree — verify, don't rewrite)
 
-- `Sources/CopyNestUI/Settings/SettingsView.swift` — fixed sidebar width (3); deny-list empty-state + Add app (9).
-- `Sources/CopyNestUI/Settings/LogsTab.swift` — search field min-width + priority (5).
-- `Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift` — master toggle label (6), native switch (7), `quickButton` (8).
-- `Sources/CopyNestApp/AppDelegate.swift` — `toggleScreenshotCapture` flips both gates (6); model fed combined state.
+- `Sources/CopyFrostUI/Settings/SettingsView.swift` — fixed sidebar width (3); deny-list empty-state + Add app (9).
+- `Sources/CopyFrostUI/Settings/LogsTab.swift` — search field min-width + priority (5).
+- `Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift` — master toggle label (6), native switch (7), `quickButton` (8).
+- `Sources/CopyFrostApp/AppDelegate.swift` — `toggleScreenshotCapture` flips both gates (6); model fed combined state.
 - docs: `docs/ui-design.md`, `docs/feature-implementation.md` already touched by the agent.
 
 ## Loop work to do (review-and-land, not red-green rewrite)
@@ -87,7 +87,7 @@ font-size:11px; }` (same in `menubar.html` / `gallery.html`).
   cover the insert-into-`deniedBundleIDs` path through the settings model.
 - The other four are SwiftUI-body layout changes (review-verified, not unit-tested) —
   confirm no regression and that `swift test` stays green.
-- Run `/simplify` over the diff, then the `copynest-review-changes` pass (Issue 6 is
+- Run `/simplify` over the diff, then the `copyfrost-review-changes` pass (Issue 6 is
   security-relevant: it widens what the popover can switch off — confirm it can only
   REDUCE capture from the popover, never silently enable folder-watch).
 - **Commit as focused commits** (CLAUDE.md §8): (a) menu-bar master capture toggle +

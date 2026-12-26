@@ -2,7 +2,7 @@
 
 [CopyFrost changes](copyfrost-notes.md) · [Verified build](../engineering/copyfrost-verification.md) · [Interactive design](activities.html) · [Design changes](design-compare.html)
 
-## Previous CopyNest design update
+## Previous CopyFrost design update
 
 22 December 2026 · English changes · [Compare the design with Swift](compare.html)
 

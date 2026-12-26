@@ -5,15 +5,15 @@
 
 This is the implementation-ready plan. It names the exact files, functions,
 SQL, AAD bytes, and the skip-preview predicate so the build can happen with no
-guesswork. Everything stays in `CopyNestCore`; no UI imports leak in.
+guesswork. Everything stays in `CopyFrostCore`; no UI imports leak in.
 
 ## Overview
 
 `HistoryQuery.recent(...)` builds each `HistoryRow` with `preview: ""` (see
-`Sources/CopyNestCore/Storage/HistoryQuery.swift:78`, the `TODO(v0.2)`). The
+`Sources/CopyFrostCore/Storage/HistoryQuery.swift:78`, the `TODO(v0.2)`). The
 panel therefore renders metadata only and the view-model's substring search over
 `row.preview` (`HistoryPanelViewModel.refilter`,
-`Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift:74-77`) has nothing to
+`Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift:74-77`) has nothing to
 match. This feature decrypts a short, single-line, ~140-char text snippet per
 row **in memory at fetch time** and never persists it in cleartext.
 
@@ -28,7 +28,7 @@ Two load-bearing facts from the code that shape the design:
 
 1. **Credential rows DO have a decryptable text payload.** In
    `CaptureCoordinator.handle`
-   (`Sources/CopyNestCore/Capture/CaptureCoordinator.swift:109-126`), the
+   (`Sources/CopyFrostCore/Capture/CaptureCoordinator.swift:109-126`), the
    payload-sealing loop runs for every accepted item regardless of rule.
    A credential (classifier `.shortTTL`, e.g. a `ghp_…` token) is stored inline
    and encrypted, with `primaryType` forced to `.credential`
@@ -40,7 +40,7 @@ Two load-bearing facts from the code that shape the design:
 2. **`redacted` is effectively always `false` from the live pipeline today.**
    `redacted` is set only when `outcome.rule == .storeMasked`
    (`CaptureCoordinator.swift:165`), and `Classifier.classify`
-   (`Sources/CopyNestCore/Classifier/Classifier.swift`) never returns
+   (`Sources/CopyFrostCore/Classifier/Classifier.swift`) never returns
    `.storeMasked` — it returns `.drop`, `.shortTTL`, or `.tag`. We still honor
    `redacted` in the predicate (the column exists, `HistoryRowView` already masks
    on it, and a future `.storeMasked` policy or a synced/imported row could set
@@ -49,7 +49,7 @@ Two load-bearing facts from the code that shape the design:
 
 ## Exact change sites
 
-### 1. `Sources/CopyNestCore/Storage/HistoryQuery.swift` — `HistoryQuery.recent`
+### 1. `Sources/CopyFrostCore/Storage/HistoryQuery.swift` — `HistoryQuery.recent`
 
 This is the core change site. Today the closure passed to `dbQueue.read` fetches
 only `items` columns and hard-codes `preview: ""`. After this change it also
@@ -67,10 +67,10 @@ Concretely:
   ```
 
   `PasteboardUTI.utf8PlainText` is defined in
-  `Sources/CopyNestCore/Models/PasteboardMarkers.swift:25` as
+  `Sources/CopyFrostCore/Models/PasteboardMarkers.swift:25` as
   `"public.utf8-plain-text"`. This is the exact UTI `CaptureCoordinator` reads
   text under (`CaptureCoordinator.handle`,
-  `Sources/CopyNestCore/Capture/CaptureCoordinator.swift:97`:
+  `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift:97`:
   `snapshot.string(forType: PasteboardUTI.utf8PlainText)`), and a normal text
   copy is stored as a `payloads` row whose `uti` column equals this string.
   Selecting on it guarantees we read the right payload and never an image/file
@@ -102,7 +102,7 @@ Concretely:
   (`HistoryQuery.crypto`, `HistoryQuery.swift:25`) and is passed into the
   `init` (`HistoryQuery.swift:27-30`); it is wired from `AppDelegate.openPanel`
   with the same `CryptoBox` the store sealed with
-  (`Sources/CopyNestApp/AppDelegate.swift:121`,
+  (`Sources/CopyFrostApp/AppDelegate.swift:121`,
   `HistoryQuery(dbQueue: dbQueue, crypto: crypto)`), and `dbQueue` is the store's
   own configured queue (`AppDelegate.swift:63`). So decryption uses the correct
   key with no extra plumbing.
@@ -164,7 +164,7 @@ Body, in order:
      ```
      For a `.blob` payload these three are `NULL`
      (`ClipStore.insert` `.blob` branch,
-     `Sources/CopyNestCore/Storage/ClipStore.swift:110-123`, inserts
+     `Sources/CopyFrostCore/Storage/ClipStore.swift:110-123`, inserts
      `ciphertext NULL, nonce NULL, tag NULL`), so the guard fails → `""`. We never
      touch `blob_path` and never read external blob bytes. (Today
      `CaptureCoordinator` emits only `.inline` refs, so a text payload always has
@@ -173,7 +173,7 @@ Body, in order:
 
 3. **Reconstruct AAD exactly and decrypt.** The seal-time AAD is fixed by
    `ClipStore.insert` `.inline` branch
-   (`Sources/CopyNestCore/Storage/ClipStore.swift:97`):
+   (`Sources/CopyFrostCore/Storage/ClipStore.swift:97`):
    ```swift
    let aad = Data(item.id.uuidString.utf8) + Data(ref.uti.utf8)
    ```
@@ -187,7 +187,7 @@ Body, in order:
    uppercase form), and `previewUTI` is byte-for-byte the `ref.uti` that was
    sealed (`"public.utf8-plain-text"`). AAD must match exactly or
    `AES.GCM.open` throws (proven by `CryptoBoxTests.testWrongAADFailsOpen`,
-   `Tests/CopyNestCoreTests/CryptoBoxTests.swift:21`).
+   `Tests/CopyFrostCoreTests/CryptoBoxTests.swift:21`).
 
    Then:
    ```swift
@@ -197,7 +197,7 @@ Body, in order:
    else { return "" }
    ```
    `SealedPayload(ciphertext:nonce:tag:keyID:)` is the public memberwise init
-   (`Sources/CopyNestCore/Security/CryptoBox.swift` via `SealedPayload` in
+   (`Sources/CopyFrostCore/Security/CryptoBox.swift` via `SealedPayload` in
    `CaptureCoordinator.swift:31-43`). `open(_:aad:)` is
    `CryptoBox.open` (`CryptoBox.swift:41-45`). `keyID` on the `SealedPayload` is
    not consulted by `open` (it authenticates via the box's key + AAD), so passing
@@ -223,7 +223,7 @@ Body, in order:
    `prefix` is grapheme-cluster safe (operates on `Character`s), so the cap never
    splits an emoji or combining sequence. Using `.whitespacesAndNewlines` for the
    split guarantees the snippet is single-line, which is what `HistoryRowView`'s
-   2-line `Text` wants (`Sources/CopyNestUI/Panel/HistoryRowView.swift:56-59`).
+   2-line `Text` wants (`Sources/CopyFrostUI/Panel/HistoryRowView.swift:56-59`).
 
 No new column, no new table, no logging of `text`/`plaintext`/`collapsed`
 anywhere. The decrypted string lives only as a `HistoryRow.preview` value held by
@@ -248,7 +248,7 @@ from id+UTI (must match seal time or `open` throws). No narration of the SQL.
 ### 4. No UI changes required
 
 `HistoryRowView.content`
-(`Sources/CopyNestUI/Panel/HistoryRowView.swift:50-61`) already does the right
+(`Sources/CopyFrostUI/Panel/HistoryRowView.swift:50-61`) already does the right
 thing: it renders `▓` when `isMasked || row.redacted`, otherwise shows
 `row.preview` (falling back to `"(empty)"` when the preview is blank). Because
 credential rows return `""` from the helper AND carry `primaryType ==
@@ -260,7 +260,7 @@ polish could mask credential previews with a fixed-width bar, but that's out of
 scope and not a security gap — `""` leaks nothing.)
 
 `HistoryPanelViewModel.refilter`
-(`Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift:67-86`) already filters on
+(`Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift:67-86`) already filters on
 `row.preview.lowercased().contains(needle)`; once previews are populated, search
 starts matching content for non-credential rows automatically. No view-model edit
 needed.
@@ -309,7 +309,7 @@ Justification against the security spec (`CLAUDE.md §6`, hard-requirement #2):
   service accounts, SSH private blocks, credit cards, GitHub PATs, Slack tokens,
   `.env` lines, bearer tokens, and high-entropy secrets
   (`ClassifierLabel.isCredentialShape`,
-  `Sources/CopyNestCore/Models/ClassifierLabel.swift:29-38`). These are exactly
+  `Sources/CopyFrostCore/Models/ClassifierLabel.swift:29-38`). These are exactly
   the rows whose plaintext must never reach the panel. The
   `CategoryFilter.credential` "Secrets" filter
   (`HistoryPanelViewModel.swift:104-113`) maps to this same `PrimaryType`.
@@ -361,9 +361,9 @@ belongs in feature-08 (NaturalLanguage PII), not here.
 ## Test plan
 
 All tests are **XCTest** (the suite has no Swift Testing usage; matches
-`Tests/CopyNestCoreTests/CryptoBoxTests.swift`, `ClassifierTests.swift`,
+`Tests/CopyFrostCoreTests/CryptoBoxTests.swift`, `ClassifierTests.swift`,
 `CaptureCoordinatorTests.swift`). New file:
-`Tests/CopyNestCoreTests/HistoryQueryPreviewTests.swift`, with the standard GPL
+`Tests/CopyFrostCoreTests/HistoryQueryPreviewTests.swift`, with the standard GPL
 header (copy from `CryptoBoxTests.swift:1-4`).
 
 **Harness.** There is no existing `HistoryQuery`/`ClipStore` integration test, so
@@ -374,7 +374,7 @@ correctness needs the real seal→store→open round-trip):
   `DatabaseQueue()` (no path) for an in-memory database, but `ClipStore.init`
   takes a `databasePath` (`ClipStore.swift:15`). Use a unique temp-file path
   per test under `NSTemporaryDirectory()` (e.g.
-  `…/copynest-test-\(UUID()).sqlite`) and delete it in `tearDown`; or pass
+  `…/copyfrost-test-\(UUID()).sqlite`) and delete it in `tearDown`; or pass
   `":memory:"` as the path, which GRDB treats as an in-memory DB and which
   `DatabaseQueue(path:)` accepts. Prefer `":memory:"` for speed and zero disk
   residue (no plaintext ever hits disk in the test).
@@ -408,7 +408,7 @@ Tests 2, 3, 4, 5, 7 are the required set from the plan brief (credential/redacte
 9 round out the behavioral contract; 10, 11 guard against over/under-masking.
 
 Run with `swift test` (per `CLAUDE.md §7`). No UI/XCUITest needed — the entire
-change is in `CopyNestCore` and is verifiable headless.
+change is in `CopyFrostCore` and is verifiable headless.
 
 ## Done-criteria checklist (mirrors `feature-01-decrypted-row-preview.md`)
 
@@ -432,10 +432,10 @@ change is in `CopyNestCore` and is verifiable headless.
 - [ ] **AAD reconstructed exactly** as `Data(id.uuidString.utf8) +
       Data("public.utf8-plain-text".utf8)`; decrypt failures degrade to `""`
       (tests 5–9 prove cap, normalization, and no-crash).
-- [ ] **All in `CopyNestCore`, no UI imports**; `swift build` and `swift test`
+- [ ] **All in `CopyFrostCore`, no UI imports**; `swift build` and `swift test`
       green.
 
 ---
 *Generated: 2026-06-09*
-*Based: docs/plan/feature-01-decrypted-row-preview.md, docs/feature-implementation.md §6, docs/design.md §5.3/§6.2/§6.3, CLAUDE.md §6-§7, Sources/CopyNestCore/{Storage/HistoryQuery.swift,Storage/ClipStore.swift,Security/CryptoBox.swift,Capture/CaptureCoordinator.swift,Models/{ClipItem.swift,ClassifierLabel.swift,PasteboardMarkers.swift},Classifier/Classifier.swift}, Sources/CopyNestUI/Panel/{HistoryRowView.swift,HistoryPanelViewModel.swift}, Sources/CopyNestApp/AppDelegate.swift, Tests/CopyNestCoreTests/**
+*Based: docs/plan/feature-01-decrypted-row-preview.md, docs/feature-implementation.md §6, docs/design.md §5.3/§6.2/§6.3, CLAUDE.md §6-§7, Sources/CopyFrostCore/{Storage/HistoryQuery.swift,Storage/ClipStore.swift,Security/CryptoBox.swift,Capture/CaptureCoordinator.swift,Models/{ClipItem.swift,ClassifierLabel.swift,PasteboardMarkers.swift},Classifier/Classifier.swift}, Sources/CopyFrostUI/Panel/{HistoryRowView.swift,HistoryPanelViewModel.swift}, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/**
 *Prompt: Write a concrete, implementation-ready plan for feature-01 "Decrypted row preview": exact change sites, decrypt/AAD/snippet strategy, skip-preview predicate, edge cases, and a security-focused test plan.*

@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Keep the original Swift examples available under their dated gallery section."""
 import json
@@ -23,17 +23,17 @@ def build(ui: Path):
     themes = len(design["sets"]["colors"])
     changes = len(design["sets"]["frost"])
     without_pair = len(app["entries"]) - screens
-    change("<title>CopyNest — UI Gallery</title>", "<title>CopyFrost · Design gallery</title>")
-    change("CopyNest · macOS 15 Sequoia · Dark</div>", "CopyFrost · macOS 15 and later</div>")
+    change("<title>CopyFrost — UI Gallery</title>", "<title>CopyFrost · Design gallery</title>")
+    change("CopyFrost · macOS 15 Sequoia · Dark</div>", "CopyFrost · macOS 15 and later</div>")
     change("<h1>UI Design Gallery</h1>", "<h1>CopyFrost design gallery</h1>")
     change('href="design-refresh.md">Latest corrections and cleanup notes',
            'href="copyfrost-notes.md">Design and implementation notes')
     change("Review the original and proposed screens, then open the", "Explore the current design or revisit the original")
     change("if(!location.hash||location.hash==='#swift-review'||", "if(location.hash==='#swift-review'||")
-    change("document.title='CopyNest · UI gallery'", "document.title='CopyFrost · Design gallery'")
-    change("document.title='CopyNest · Complete design'", "document.title='CopyNest · Swift archive · December 2026'")
-    change("<h1>CopyNest</h1><p>Swift design review</p>", "<h1>CopyNest</h1><p>Swift archive · 20 Dec 2026</p>")
-    change("<h3>CopyNest · Corrected Swift design</h3>", "<h3>CopyNest · Original Swift design</h3>")
+    change("document.title='CopyFrost · UI gallery'", "document.title='CopyFrost · Design gallery'")
+    change("document.title='CopyFrost · Complete design'", "document.title='CopyFrost · Swift archive · December 2026'")
+    change("<h1>CopyFrost</h1><p>Swift design review</p>", "<h1>CopyFrost</h1><p>Swift archive · 20 Dec 2026</p>")
+    change("<h3>CopyFrost · Corrected Swift design</h3>", "<h3>CopyFrost · Original Swift design</h3>")
     change('id="cr-compare-link" href="compare.html">Compare <span>158</span>',
            f'id="cr-compare-link" href="compare.html">Compare <span>{screens}</span>')
     # Put current work first. The accepted reference remains available, including alternative artwork.
@@ -102,7 +102,7 @@ def build(ui: Path):
     marker = '    <a class="card-link" id="cr-home-cleanup"'
     change(marker, hero + links + cards["design-compare"] + cards["compare"] + corrections + cards["copyfrost"] + earlier + marker)
     change("Paper Nest is the selected concept. Browse the original proposals, star favorites across all three sets and compare them at Dock size.",
-           "Browse the original CopyNest icon proposals and compare favorites at Dock size. The current app uses Ice Fold.")
+           "Browse the original CopyFrost icon proposals and compare favorites at Dock size. The current app uses Ice Fold.")
     change("document.getElementById('cr-home-design-compare').href='design-compare.html#diff/'+theme+'/swift/history';",
            """document.getElementById('cr-home-design-compare').href='design-compare.html#diff/'+theme+'/frost/cf-history';
     document.getElementById('cr-home-photo').href='compare.html#compare/'+theme+'-history-after';

@@ -66,7 +66,7 @@ For each screenshot of Settings, retain the document height, viewport height, of
 
 ## New evidence
 
-Follow the [headless guest procedure](../../engineering/copynest-tart.md) and [suite selection](../../engineering/copynest-tests.md). Use one frozen Swift manifest and only reviewed synthetic fixture windows. Collect the four appearance states, record frame bounds and verify the actual selected record. The two sides of every pair must show the same task. The [pair list](../native-pairs.csv) assigns each position in a scrolling view. New states without a reliable counterpart remain labeled **Design only**.
+Follow the [headless guest procedure](../../engineering/copyfrost-tart.md) and [suite selection](../../engineering/copyfrost-tests.md). Use one frozen Swift manifest and only reviewed synthetic fixture windows. Collect the four appearance states, record frame bounds and verify the actual selected record. The two sides of every pair must show the same task. The [pair list](../native-pairs.csv) assigns each position in a scrolling view. New states without a reliable counterpart remain labeled **Design only**.
 
 Keep a local report with the input manifest, bundle and executable hashes, case receipts, per-window digests, original PNGs, WebKit configuration and measurements. Store the new board indexes with those receipts. Each frame has a SHA-256 digest for its original and a display key derived from the first twenty hexadecimal characters of its WebP digest. Preserve the older dated pages and raw evidence when refreshing a snapshot.
 

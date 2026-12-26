@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyFrost native UI review"
+  short_description: "Compare real app windows against the approved design"
+  default_prompt: "Use $copyfrost-native-review to compare the requested CopyFrost app states and their design references."

@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
@@ -18,7 +18,7 @@ final class CopyFrostSupportTests: XCTestCase {
         guard app.state == .notRunning else { throw Failure.alreadyRunning }
         app.launchEnvironment[Guest.variable] = Guest.name
         app.launchArguments = Guest.fixtureArguments("history", appearance) + ["--paper-flow", "support"]
-        if ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" {
+        if ProcessInfo.processInfo.environment["COPYFROST_NATIVE_REVIEW"] == "1" {
             app.launchArguments.append("--debug-allow-screen-capture")
         }
         app.launch()
@@ -54,7 +54,7 @@ final class CopyFrostSupportTests: XCTestCase {
     }
 
     private func capture(_ name: String, _ window: XCUIElement) {
-        guard ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" else { return }
+        guard ProcessInfo.processInfo.environment["COPYFROST_NATIVE_REVIEW"] == "1" else { return }
         let attachment = XCTAttachment(screenshot: window.screenshot())
         attachment.name = "CopyFrost-support-" + name
         attachment.lifetime = .keepAlways

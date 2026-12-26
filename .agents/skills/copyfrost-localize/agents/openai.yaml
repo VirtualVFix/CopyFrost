@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyFrost localization"
+  short_description: "Review English, scope translations and test native layouts"
+  default_prompt: "Use $copyfrost-localize to check this CopyFrost change for UI text, localization needs and verification gaps."

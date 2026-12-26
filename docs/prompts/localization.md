@@ -1,4 +1,4 @@
-# CopyNest localization prompts and handoff
+# CopyFrost localization prompts and handoff
 
 Use with [the checklist](../engineering/localization.md) and [language guide](../engineering/language-guide.md). Fill in the bracketed fields from the actual assignment. Only the lead asks the owner. These prompts do not grant delegation, publishing, testing or translation authority.
 
@@ -23,13 +23,13 @@ Use the answer as the scope. A custom answer such as “German for Copy link onl
 
 > Read the current Swift checkout, English baseline, release scope and [audit](../engineering/english-copy-audit.md). For [screen and states], follow each label to the action and each notice to its cause. Compare inputs, visible and spoken results, cancellation and related control families. Flag grammar, boilerplate, mistranslation risks, conflicting terms, inaccessible text, hard-coded strings and tests that lock in mistakes. Return ranked findings with path, suggested copy and test impact. Keep this pass read-only.
 
-## Brief for copynest-translator
+## Brief for copyfrost-translator
 
 > Work only on [locale, surface, stable IDs, assigned paths] at [base and snapshot]. The owner selected [scope] for [release or explicit request]. Review the relevant language guide with [design and native references]. For each control, verify the actual action, object, state, alternative outcomes and placement. Draft the phrase a native Mac user would expect, then check it against the English contract, other occurrences and known constraints. Preserve approved placeholders, shortcuts and privacy boundaries. Submit the proposed strings or edit only the assigned resources, as specified by [assignment]. Surface any ambiguity before committing to a meaning. Include singular/plural and failure examples with synthetic arguments and expected spoken text. Report missing keys, fallback and peer fit risks. Keep all other changes intact.
 
 For parallel language work on one catalog, each translator returns proposals and a single assigned integrator edits the file. Recheck the integrated result for lost translations and stale values.
 
-## Brief for copynest-language-reviewer
+## Brief for copyfrost-language-reviewer
 
 > Read [locale and screen] in [immutable candidate] in context, first without the source text. Predict the result of each action. Then compare with the current English, actual handler, tests and a matching localized Mac control. Check punctuation, grammar, register, natural wording, action versus state, quantities, shortcuts, accessible names, clipped qualifiers and repeated boilerplate. Test ambiguous pairs such as Copy/Paste and Lock/Mask. Supply a correction and the reason for each finding. Report the exact terms compared, language confidence, unresolved native-speaker questions and evidence gaps. Keep this pass read-only.
 
@@ -54,7 +54,7 @@ For parallel language work on one catalog, each translator returns proposals and
 
 ## Handoff
 
-Attach to the [delivery receipt](copynest-delivery.md). Group identical cases when the keys and language sets are explicit.
+Attach to the [delivery receipt](copyfrost-delivery.md). Group identical cases when the keys and language sets are explicit.
 
 ```text
 Base and candidate identity

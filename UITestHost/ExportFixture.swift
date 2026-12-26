@@ -1,11 +1,11 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
 import AppKit
-import CopyNestCore
-import CopyNestUI
+import CopyFrostCore
+import CopyFrostUI
 import CryptoKit
 import Darwin
 import os
@@ -144,7 +144,7 @@ final class ExportFixture: NSViewController {
         guard Guest.isEnabled, Bundle.main.bundleIdentifier == Guest.hostID,
               !presenter.isPresenting, selection == nil, let revision = row.revision else { return }
         let folder = FileManager.default.temporaryDirectory
-            .appendingPathComponent("CopyNest-Export-" + UUID().uuidString, isDirectory: true)
+            .appendingPathComponent("CopyFrost-Export-" + UUID().uuidString, isDirectory: true)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false,
                                                     attributes: [.posixPermissions: 0o700])

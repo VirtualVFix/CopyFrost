@@ -24,12 +24,12 @@ What exists at HEAD that this plan builds on:
   `NSMenu` on every `updateState`. The button image is a static `doc.on.clipboard` template.
   `updateState(itemCount:paused:syncStatus:)` exists and stores all three, but the icon never
   changes and the count is wrong (see below). `ClosureMenuItem` lives in this file and is
-  SHARED with ui-07's `RowMenuPresenter` (`Sources/CopyNestUI/Panel/RowMenuPresenter.swift:106`):
+  SHARED with ui-07's `RowMenuPresenter` (`Sources/CopyFrostUI/Panel/RowMenuPresenter.swift:106`):
   it must not be removed or renamed.
 - **The stale-count gap (this plan's cross-cutting fix).** `MenuBarController.updateState` is
   called exactly once, from `AppDelegate.togglePause`, always with `itemCount: 0`. Nothing
   feeds the real history count on launch or after a capture, so the header reads
-  "CopyNest · 0 items" against a populated DB (PROGRESS "Discovered cross-cutting gaps" →
+  "CopyFrost · 0 items" against a populated DB (PROGRESS "Discovered cross-cutting gaps" →
   "Menu-bar header count is stale", flagged "natural fix lands with ui-08"). THIS PLAN FIXES IT.
 - `AppDelegate` already holds every wire this plan needs: `panelVM` (with `isLocked`,
   `cloudStatusText`, `deliverGated`, `copyRow`, `availableTransforms`), `historyQuery`
@@ -188,16 +188,16 @@ The binding rules this plan inherits:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/MenuBar/MenuBarIconState.swift` **(new)** | `MenuBarIconState` enum + `BadgeSpec` + the pure `resolve(paused:locked:capturing:syncBusy:updateAvailable:)` and `symbol` mapping: the unit-tested icon model |
-| `Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift` **(new)** | the SwiftUI popover body (last clip via `maskedDisplay`, one-tap Paste, quick row, count header, command list); a small `MenuBarPopoverModel` value (last `HistoryRow?` + `isMaskedForRecording` + `paused` + `isLocked` + `itemCount` + `cloudStatusText`) it renders from |
-| `Sources/CopyNestUI/MenuBar/MenuBarController.swift` | icon-state composition + `pulseCapture()` + the injected `ButtonPulseScheduler`; the click-model switch (`button.action`, left = popover toggle, right = fallback menu); host/show the `NSPopover`, set its window `sharingType` via `ScreenCapturePolicy` in the delegate; new `Action` cases (`pasteLastClip`); `updateState` gains the popover-model fields; KEEP `ClosureMenuItem` |
-| `Sources/CopyNestCore/Storage/HistoryQuery.swift` | `count(now:)`: one `SELECT COUNT(*)` carrying `notExpiredCondition`, metadata-only |
-| `Sources/CopyNestApp/AppDelegate.swift` | `refreshMenuBarCount()` (read `count` + `updateState`), call it in `bootstrap` tail, in the `startPolling` poll callback, and on popover-open; `pasteLastClip()` (resolve newest row id → `paste(rowID:)`); feed `panelVM?.isLocked` / `cloudStatusText` / the recording flag and the last row into `updateState`; the menu-bar `onAction` switch gains `.pasteLastClip`; correct `togglePause` to pass the real count |
+| `Sources/CopyFrostUI/MenuBar/MenuBarIconState.swift` **(new)** | `MenuBarIconState` enum + `BadgeSpec` + the pure `resolve(paused:locked:capturing:syncBusy:updateAvailable:)` and `symbol` mapping: the unit-tested icon model |
+| `Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift` **(new)** | the SwiftUI popover body (last clip via `maskedDisplay`, one-tap Paste, quick row, count header, command list); a small `MenuBarPopoverModel` value (last `HistoryRow?` + `isMaskedForRecording` + `paused` + `isLocked` + `itemCount` + `cloudStatusText`) it renders from |
+| `Sources/CopyFrostUI/MenuBar/MenuBarController.swift` | icon-state composition + `pulseCapture()` + the injected `ButtonPulseScheduler`; the click-model switch (`button.action`, left = popover toggle, right = fallback menu); host/show the `NSPopover`, set its window `sharingType` via `ScreenCapturePolicy` in the delegate; new `Action` cases (`pasteLastClip`); `updateState` gains the popover-model fields; KEEP `ClosureMenuItem` |
+| `Sources/CopyFrostCore/Storage/HistoryQuery.swift` | `count(now:)`: one `SELECT COUNT(*)` carrying `notExpiredCondition`, metadata-only |
+| `Sources/CopyFrostApp/AppDelegate.swift` | `refreshMenuBarCount()` (read `count` + `updateState`), call it in `bootstrap` tail, in the `startPolling` poll callback, and on popover-open; `pasteLastClip()` (resolve newest row id → `paste(rowID:)`); feed `panelVM?.isLocked` / `cloudStatusText` / the recording flag and the last row into `updateState`; the menu-bar `onAction` switch gains `.pasteLastClip`; correct `togglePause` to pass the real count |
 | `docs/ui-design.md` §5.1 / §5.2 | §5.1 PLANNED → SHIPPED (partial): icon states wired (idle/capturing/locked), sync/update stubbed; §5.2 note the popover replaces the menu, count is live |
 | `docs/feature-implementation.md` §9 / §2 area E | "Icon state overlays" + "Rich popover" rows → Shipped (partial: capturing/locked live, sync/update stubbed; What's New hidden until ui-10) |
-| `Tests/CopyNestUITests/MenuBarIconStateTests.swift` **(new)** | the icon-state resolve + symbol matrix (precedence, pulse, stubs) |
-| `Tests/CopyNestUITests/MenuBarPopoverModelTests.swift` **(new)** | the popover model's last-clip masking (credential → masked, recording → masked, empty → hidden) + quick-row state reflection, reusing the VM mask helpers |
-| `Tests/CopyNestCoreTests/HistoryQueryCountTests.swift` **(new)** | `count(now:)` against the expiry gate (excludes expired-unpinned, counts pinned past TTL, metadata-only) |
+| `Tests/CopyFrostUITests/MenuBarIconStateTests.swift` **(new)** | the icon-state resolve + symbol matrix (precedence, pulse, stubs) |
+| `Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift` **(new)** | the popover model's last-clip masking (credential → masked, recording → masked, empty → hidden) + quick-row state reflection, reusing the VM mask helpers |
+| `Tests/CopyFrostCoreTests/HistoryQueryCountTests.swift` **(new)** | `count(now:)` against the expiry gate (excludes expired-unpinned, counts pinned past TTL, metadata-only) |
 
 Untouched on purpose: `RowMenuPresenter.swift` and `RowMenuModel.swift` (the row menu is
 unrelated; `ClosureMenuItem` stays put and stays used), `HistoryPanelViewModel.swift` (the
@@ -209,7 +209,7 @@ capture/store/crypto layers (the count is metadata-only; the paste path is the s
 
 ### Step 1: `MenuBarIconState.swift` (the pure icon model)
 
-`Sources/CopyNestUI/MenuBar/MenuBarIconState.swift`, GPL header as usual. Everything that can
+`Sources/CopyFrostUI/MenuBar/MenuBarIconState.swift`, GPL header as usual. Everything that can
 be pure is pure, so the matrix unit-tests without AppKit image composition.
 
 ```swift
@@ -276,7 +276,7 @@ Contrast (CLAUDE.md §5: don't hard-code pre-Tahoe colors).
 
 ### Step 2: `HistoryQuery.count(now:)` (the count source)
 
-`Sources/CopyNestCore/Storage/HistoryQuery.swift`, after `isPinned`:
+`Sources/CopyFrostCore/Storage/HistoryQuery.swift`, after `isPinned`:
 
 ```swift
 /// The count of VISIBLE rows for the menu-bar header. Carries notExpiredCondition (the
@@ -301,7 +301,7 @@ reads no payload at all.
 
 ### Step 3: `MenuBarPopoverContent.swift` (the SwiftUI popover body)
 
-`Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift`. The popover renders from a small value
+`Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift`. The popover renders from a small value
 the controller hands in, NOT from a live VM. The last-clip preview goes through the EXISTING
 `maskedDisplay` shim, so a secret masks exactly as in a row.
 
@@ -331,7 +331,7 @@ struct MenuBarPopoverContent: View {
             }
             quickRow                        // Pause · Lock · Settings (only here)
             Divider()
-            Text("CopyNest · \(model.itemCount) items")
+            Text("CopyFrost · \(model.itemCount) items")
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             commandRow("Open history…", systemImage: "clock", action: .openHistory)
             Divider()
@@ -341,7 +341,7 @@ struct MenuBarPopoverContent: View {
                 .font(.system(size: 11)).foregroundStyle(.secondary)
             // NOTE: "What's New" is intentionally ABSENT (hidden, not disabled): ui-10 and
             // `lastSeenVersion` don't exist yet (the ui-07 hidden-not-disabled precedent).
-            commandRow("About CopyNest", systemImage: "info.circle", action: .about)
+            commandRow("About CopyFrost", systemImage: "info.circle", action: .about)
             commandRow("Quit", systemImage: "power", action: .quit)
         }
         .padding(12)
@@ -386,7 +386,7 @@ struct MenuBarPopoverContent: View {
 ```
 
 Notes: the popover reuses `maskedDisplay` and `RowAppearance`'s `indicatorColor`/`iconName`
-(both already `internal` in `CopyNestUI`, same module). It carries NO paste/decrypt logic; every
+(both already `internal` in `CopyFrostUI`, same module). It carries NO paste/decrypt logic; every
 button sends a `MenuBarController.Action` up. `MaskedBlocks` is the existing `▓` rendering
 factored out of `HistoryRowView` if not already shared (a small extract; if the row's mask glyph
 is inline, lift it to a tiny shared `View` so the popover and the row can't draw masks
@@ -394,7 +394,7 @@ differently). The What's New omission is a comment, not a disabled control, by t
 
 ### Step 4: `MenuBarController.swift` (icon composition, pulse, click model, popover host)
 
-`Sources/CopyNestUI/MenuBar/MenuBarController.swift`. KEEP `ClosureMenuItem` exactly as is
+`Sources/CopyFrostUI/MenuBar/MenuBarController.swift`. KEEP `ClosureMenuItem` exactly as is
 (ui-07 depends on it). New seam + state:
 
 ```swift
@@ -436,7 +436,7 @@ public init(
 
 private func configureButton() {
     guard let button = statusItem.button else { return }
-    button.toolTip = "CopyNest (⌥⌘V)"
+    button.toolTip = "CopyFrost (⌥⌘V)"
     // Off statusItem.menu (which fired actions during menu tracking, fix-01/ui-06) and onto
     // a button action: left-click toggles the popover, right-click pops the fallback menu.
     button.target = self
@@ -764,7 +764,7 @@ init's new defaulted `pulse:` param and the widened `updateState` break nothing.
 ## UI-verification note
 
 This loop runs **no live automation** (the standing preference: for UI plans, ask before running
-the `copynest-ui-automation` live pass; the user often verifies the UI themselves). Hand the
+the `copyfrost-ui-automation` live pass; the user often verifies the UI themselves). Hand the
 visual popover + icon-state check to the user. The headless surfaces (icon-state model, popover
 model masking, the count query) are fully unit-covered above; the visual/impure edges below need
 the live menu bar.
@@ -775,10 +775,10 @@ the live menu bar.
    badge on a real commit; nothing pulses on a duplicate/skipped copy.
 2. Left-click the icon → the rich popover drops under it: the last clip (masked if it is a
    credential or while a recording is live) with a one-tap Paste, the Pause · Lock · Settings
-   quick row, the "CopyNest · N items" header with the REAL count, Open history, the iCloud
+   quick row, the "CopyFrost · N items" header with the REAL count, Open history, the iCloud
    "Synced" line, About, Quit. No What's New entry yet.
 3. Paste on the last clip → it pastes into the previously focused app and the popover closes; a
-   credential last clip prompts for Touch ID first and is re-placed ConcealedType (CopyNest does
+   credential last clip prompts for Touch ID first and is re-placed ConcealedType (CopyFrost does
    not re-capture it).
 4. Lock from the quick row (or ⌃⌥⌘L) → the icon gains a gray lock badge; reopen the popover →
    reflects locked; unlocking clears the badge.
@@ -846,5 +846,5 @@ Restated from `ui-08-menubar-icon-popover.md` "Done when":
 
 ---
 *Generated: 2026-06-13 00:00:00*
-*Based: docs/plan/ui-08-menubar-icon-popover.md, docs/plan/PROGRESS.md (the "Discovered cross-cutting gaps" → stale menu-bar count flagged for ui-08; feature-05 isLocked/lockNow/deliverGated/panic + the menu-bar-icon Non-goal deferring the locked icon here; ui-07 ClosureMenuItem shared with RowMenuPresenter + the hidden-not-disabled rule; infra-02/ui-07 ConcealedType + poller-skip + copyToClipboard; ui-06 PanelWindow + ScreenCapturePolicy screen-capture exclusion; fix-01 the during-menu-tracking action firing + the capture-observability poll callback; fix-03 injected-scheduler determinism), docs/ui-design.md §5, docs/feature-implementation.md §9 + §2 area E, docs/ui/ux-design.html #1 (the popover mock: last clip + Paste, Pause·Lock·Settings quick row, count header, Open history, iCloud line, What's New NEW badge, About, Quit; the icon badges green/gray/accent/indigo), CLAUDE.md §5/§6/§7, source at HEAD bb0f405: Sources/CopyNestUI/MenuBar/MenuBarController.swift (NSStatusItem + NSMenu + updateState + ClosureMenuItem), Sources/CopyNestApp/AppDelegate.swift (copy/setTTL/paste/lockNow/togglePause/openSettings/showOrToggleStrip/showAbout + the poll callback + bootstrap), Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift (isLocked, cloudStatusText, deliverGated, copyRow, maskedDisplay, isSecretShaped, availableTransforms), Sources/CopyNestCore/Storage/HistoryQuery.swift (recent/pasteRequest/fullPreview, notExpiredCondition, no count() exists), Sources/CopyNestUI/Panel/PanelWindow.swift + Sources/CopyNestCore/Security/ScreenCapturePolicy.swift (the sharingType .none protection), Sources/CopyNestCore/Models/PasteboardMarkers.swift (ConcealedType/source), Sources/CopyNestUI/Panel/RowMenuPresenter.swift (the ClosureMenuItem dependency), Tests/CopyNestUITests/ (no MenuBar tests yet; RowMenu*/HistoryPanel* harnesses); format model: docs/plan/ui-07-row-action-menu-detailed.md and docs/plan/feature-05-lock-touchid-panic-detailed.md*
+*Based: docs/plan/ui-08-menubar-icon-popover.md, docs/plan/PROGRESS.md (the "Discovered cross-cutting gaps" → stale menu-bar count flagged for ui-08; feature-05 isLocked/lockNow/deliverGated/panic + the menu-bar-icon Non-goal deferring the locked icon here; ui-07 ClosureMenuItem shared with RowMenuPresenter + the hidden-not-disabled rule; infra-02/ui-07 ConcealedType + poller-skip + copyToClipboard; ui-06 PanelWindow + ScreenCapturePolicy screen-capture exclusion; fix-01 the during-menu-tracking action firing + the capture-observability poll callback; fix-03 injected-scheduler determinism), docs/ui-design.md §5, docs/feature-implementation.md §9 + §2 area E, docs/ui/ux-design.html #1 (the popover mock: last clip + Paste, Pause·Lock·Settings quick row, count header, Open history, iCloud line, What's New NEW badge, About, Quit; the icon badges green/gray/accent/indigo), CLAUDE.md §5/§6/§7, source at HEAD bb0f405: Sources/CopyFrostUI/MenuBar/MenuBarController.swift (NSStatusItem + NSMenu + updateState + ClosureMenuItem), Sources/CopyFrostApp/AppDelegate.swift (copy/setTTL/paste/lockNow/togglePause/openSettings/showOrToggleStrip/showAbout + the poll callback + bootstrap), Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift (isLocked, cloudStatusText, deliverGated, copyRow, maskedDisplay, isSecretShaped, availableTransforms), Sources/CopyFrostCore/Storage/HistoryQuery.swift (recent/pasteRequest/fullPreview, notExpiredCondition, no count() exists), Sources/CopyFrostUI/Panel/PanelWindow.swift + Sources/CopyFrostCore/Security/ScreenCapturePolicy.swift (the sharingType .none protection), Sources/CopyFrostCore/Models/PasteboardMarkers.swift (ConcealedType/source), Sources/CopyFrostUI/Panel/RowMenuPresenter.swift (the ClosureMenuItem dependency), Tests/CopyFrostUITests/ (no MenuBar tests yet; RowMenu*/HistoryPanel* harnesses); format model: docs/plan/ui-07-row-action-menu-detailed.md and docs/plan/feature-05-lock-touchid-panic-detailed.md*
 *Prompt: Expand the ui-08 light plan into an implementation-ready plan: a pure MenuBarIconState enum (idle/capturing/locked/syncBusy/updateAvailable, locked>capturing>sync>update precedence) mapped to a layered SF Symbol image with a ~150ms capture pulse via an injected scheduler seam (state pure-testable, animation not); an NSPopover hosting a SwiftUI MenuBarPopoverContent that renders the last clip through the existing maskedDisplay gate (credential/recording masked, no new decrypt), a one-tap Paste routed through the shipped deliverGated->onPaste->PasteCoordinator.paste funnel (Touch ID + ConcealedType for secrets), a quick row (Pause·Lock·Settings), the live count header, Open history, the iCloud stub line, About, Quit, with What's New hidden until ui-10; the popover's backing window screen-capture-excluded through ScreenCapturePolicy exactly like PanelWindow; the stale-count fix via a metadata-only HistoryQuery.count(now:) fed on launch/capture/popover-open; the click-model switch from statusItem.menu to statusItem.button.action (left=popover, right=minimal fallback menu using the shared ClosureMenuItem); and a ~21-case test plan growing the suite from 372 to ≈393.*

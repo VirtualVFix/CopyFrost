@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Reconstruct local CopyFrost display packs from reviewed PNGs and their frozen indexes."""
 
@@ -97,7 +97,7 @@ def repack(report, write=False):
     total = 0
     with ThreadPoolExecutor(max_workers=2) as workers:
         for name, selected in sorted(groups.items()):
-            header = "/* CopyFrost gallery. Bundled WebP screenshots. */\nwindow.copyNestFrames("
+            header = "/* CopyFrost gallery. Bundled WebP screenshots. */\nwindow.copyFrostFrames("
             payload = header + json.dumps(name) + ",{\n"
             payload += ",\n".join(workers.map(convert, sorted(selected.items()))) + "\n});\n"
             data, record = payload.encode("ascii"), metadata[name]

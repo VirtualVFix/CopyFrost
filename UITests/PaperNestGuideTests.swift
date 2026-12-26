@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
@@ -99,7 +99,7 @@ final class PaperNestGuideTests: XCTestCase {
         }
         guard fitsWindow else { throw Failure.unsafeCapture }
         let attachment = XCTAttachment(screenshot: shot)
-        attachment.name = "CopyNestReview-" + name
+        attachment.name = "CopyFrostReview-" + name
         attachment.lifetime = .keepAlways
         add(attachment)
     }
@@ -505,7 +505,7 @@ final class PaperNestGuideTests: XCTestCase {
         XCTAssertTrue(hint.waitForNonExistence(timeout: 5))
         try click(element(app, "setup.step.7"))
         // The layout change must preserve the fixture's explicit app preference.
-        let followsSystem = ProcessInfo.processInfo.environment["COPYNEST_UI_SYSTEM"] == "1"
+        let followsSystem = ProcessInfo.processInfo.environment["COPYFROST_UI_SYSTEM"] == "1"
         try checkReview(app, "layout", "Space peek")
         try checkReview(app, "appearance", followsSystem ? "System" : "Light")
         try click(element(app, "setup.continue"))

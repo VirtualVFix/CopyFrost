@@ -1,6 +1,6 @@
 # Build CopyFrost with the local transform service
 
-The Release editor offers **Steps**. The **Code** editor and its tests are available only in Debug. Custom transform execution uses a separate sandboxed process. The app asks macOS to start it on demand for Run test or for an eligible custom transform. The helper can disappear between runs. It is local to the Mac running CopyNest. It has no server, launch agent, network permission or separate installer. See [Apple’s XPC overview](https://developer.apple.com/documentation/XPC).
+The Release editor offers **Steps**. The **Code** editor and its tests are available only in Debug. Custom transform execution uses a separate sandboxed process. The app asks macOS to start it on demand for Run test or for an eligible custom transform. The helper can disappear between runs. It is local to the Mac running CopyFrost. It has no server, launch agent, network permission or separate installer. See [Apple’s XPC overview](https://developer.apple.com/documentation/XPC).
 
 ## Which build supports custom recipes?
 
@@ -11,7 +11,7 @@ The Release editor offers **Steps**. The **Code** editor and its tests are avail
 | `make app-signed` | The Xcode Release app, checked against the selected Apple team. | Requires valid signing, the expected entitlements and a successful service connection. |
 | `make run-app-signed` | The same build, followed by opening the checked bundle. | Verify with a sample below. |
 | `make archive` | The signed Release archive for App Store Connect, with the same checks. | Same as `make app-signed`. |
-| CopyNestUITestHost | Synthetic interface fixtures with a separate bundle identifier. | The missing-service example is intentional. |
+| CopyFrostUITestHost | Synthetic interface fixtures with a separate bundle identifier. | The missing-service example is intentional. |
 
 Built-in transforms such as Trim whitespace and URL decode run locally in the app. A service failure keeps a custom draft open, clears the current test result and prevents saving untested changes. The interpreter is never loaded into the main app as a fallback.
 
@@ -21,7 +21,7 @@ Use a development Mac provisioned for both identifiers. Keep the existing signin
 
 1. Install Xcode, its command-line tools and XcodeGen. Select the Xcode installation and add the Apple Developer account to Xcode.
 2. Use the same team for the application and service. The team must be able to sign the existing identifiers and the app’s Keychain group. For Xcode setup, see [assigning targets to a team](https://developer.apple.com/documentation/xcode/preparing-your-app-for-distribution).
-3. Quit any standalone CopyNestApp process and earlier copies of CopyFrost. From the project folder run this command, replacing the placeholder with your ten-character team ID.
+3. Quit any standalone CopyFrostApp process and earlier copies of CopyFrost. From the project folder run this command, replacing the placeholder with your ten-character team ID.
 
 ```sh
 make run-app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID
@@ -32,20 +32,20 @@ For a build without launching, use `make app-signed DEVELOPMENT_TEAM=YOUR_TEAM_I
 The target regenerates the Xcode project, builds and checks this product.
 
 ```text
-.build/CopyNestSigned/Build/Products/Release/CopyFrost.app
+.build/CopyFrostSigned/Build/Products/Release/CopyFrost.app
 └── Contents
     └── XPCServices
-        └── CopyNestTransformService.xpc
+        └── CopyFrostTransformService.xpc
 ```
 
-In VS Code, choose **Tasks → Run Task → make: run-app-signed** after setting the local team. For the manual Xcode route, run `make project`, open `CopyNest.xcodeproj`, and choose the same Team under **Signing & Capabilities** on **CopyNest** and **CopyNestTransformService**. Select the **CopyNest** scheme and **My Mac**, then use **Product → Run**. Regenerating the project replaces manual project edits. The make targets pass the team as a build setting.
+In VS Code, choose **Tasks → Run Task → make: run-app-signed** after setting the local team. For the manual Xcode route, run `make project`, open `CopyFrost.xcodeproj`, and choose the same Team under **Signing & Capabilities** on **CopyFrost** and **CopyFrostTransformService**. Select the **CopyFrost** scheme and **My Mac**, then use **Product → Run**. Regenerating the project replaces manual project edits. The make targets pass the team as a build setting.
 
 ## Archive for the App Store
 
 Archive with `make archive`, not with **Product → Archive**. Xcode does not read `.env`, so its archive would contain the default features and not the ones you chose.
 
 1. Set `DEVELOPMENT_TEAM` and the feature flags in `.env`. See [build features](build-features.md).
-2. Run `make archive`. It writes `.build/CopyNestArchive/CopyFrost.xcarchive`.
+2. Run `make archive`. It writes `.build/CopyFrostArchive/CopyFrost.xcarchive`.
 3. Read the last line. It names the optional features inside the archive.
 4. Open the archive in Xcode's Organizer and choose **Distribute App**.
 
@@ -71,4 +71,4 @@ The static checker verifies the package layout, executable permissions and both 
 | Helper did not respond | Try the same sample once after reopening the checked app. If it persists, record the app version, architecture, macOS version and error category. Omit clipboard contents, recipe source and signing credentials. |
 | Recipe error with a line number | Review the indicated step or code. Changing the sample or source requires another successful test. |
 
-Both peers enforce [XPC code signing requirements](https://developer.apple.com/documentation/foundation/nsxpcconnection/setcodesigningrequirement%28_%3A%29) before exchanging a recipe. A static pass cannot prove a real invocation. A signed-device run must still verify execution, timeout, cancellation, recovery and vault continuity. See the [device checklist](copynest-device-checks.md).
+Both peers enforce [XPC code signing requirements](https://developer.apple.com/documentation/foundation/nsxpcconnection/setcodesigningrequirement%28_%3A%29) before exchanging a recipe. A static pass cannot prove a real invocation. A signed-device run must still verify execution, timeout, cancellation, recovery and vault continuity. See the [device checklist](copyfrost-device-checks.md).

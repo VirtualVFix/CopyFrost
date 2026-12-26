@@ -1,19 +1,19 @@
 // swift-tools-version: 6.0
-// Copyright (C) 2026 CopyNest.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import PackageDescription
 
 let package = Package(
-    name: "CopyNest",
+    name: "CopyFrost",
     defaultLocalization: "en",
     platforms: [
         .macOS(.v15)
     ],
     products: [
-        .library(name: "CopyNestCore", targets: ["CopyNestCore"]),
-        .library(name: "CopyNestUI", targets: ["CopyNestUI"]),
-        .executable(name: "CopyNestApp", targets: ["CopyNestApp"])
+        .library(name: "CopyFrostCore", targets: ["CopyFrostCore"]),
+        .library(name: "CopyFrostUI", targets: ["CopyFrostUI"]),
+        .executable(name: "CopyFrostApp", targets: ["CopyFrostApp"])
     ],
     dependencies: [
         .package(url: "https://github.com/groue/GRDB.swift.git", from: "7.0.0"),
@@ -21,55 +21,55 @@ let package = Package(
     ],
     targets: [
         .target(
-            name: "CopyNestCore",
+            name: "CopyFrostCore",
             dependencies: [
                 .product(name: "GRDB", package: "GRDB.swift")
             ],
-            path: "Sources/CopyNestCore",
+            path: "Sources/CopyFrostCore",
             resources: [
                 // The bundled update notes (ui-10), read via Bundle.module in ReleaseNotesLoader.
                 // `.process` copies it flat into the target's resource bundle, which is exactly
                 // what bundle.url(forResource:withExtension:) expects. The signable .app gets it
-                // for free because project.yml pulls CopyNestCore as a package product, so this
+                // for free because project.yml pulls CopyFrostCore as a package product, so this
                 // resource bundle travels in -- do NOT also list it in project.yml's app sources.
                 .process("Resources/release-notes.json"),
-                .process("Resources/copynest-gpl.txt"),
+                .process("Resources/copyfrost-gpl.txt"),
                 .process("Resources/grdb-license.txt"),
                 .process("Resources/keyboardshortcuts-license.txt")
             ]
         ),
         .target(
-            name: "CopyNestUI",
+            name: "CopyFrostUI",
             dependencies: [
-                "CopyNestCore",
+                "CopyFrostCore",
                 .product(name: "KeyboardShortcuts", package: "KeyboardShortcuts")
             ],
-            path: "Sources/CopyNestUI"
+            path: "Sources/CopyFrostUI"
         ),
         .executableTarget(
-            name: "CopyNestApp",
-            dependencies: ["CopyNestCore", "CopyNestUI"],
-            path: "Sources/CopyNestApp",
-            exclude: ["Resources/Info.plist", "Resources/CopyNest.entitlements", "Resources/PrivacyInfo.xcprivacy"],
+            name: "CopyFrostApp",
+            dependencies: ["CopyFrostCore", "CopyFrostUI"],
+            path: "Sources/CopyFrostApp",
+            exclude: ["Resources/Info.plist", "Resources/CopyFrost.entitlements", "Resources/PrivacyInfo.xcprivacy"],
             resources: [
                 .process("Resources/Assets.xcassets")
             ]
         ),
         // The interpreter belongs to the standalone XPC service. Only its unit tests link it here.
         .target(
-            name: "CopyNestTransformRuntime",
-            dependencies: ["CopyNestCore"],
-            path: "Sources/CopyNestTransformService/Runtime"
+            name: "CopyFrostTransformRuntime",
+            dependencies: ["CopyFrostCore"],
+            path: "Sources/CopyFrostTransformService/Runtime"
         ),
         .testTarget(
-            name: "CopyNestCoreTests",
-            dependencies: ["CopyNestCore", "CopyNestTransformRuntime"],
-            path: "Tests/CopyNestCoreTests"
+            name: "CopyFrostCoreTests",
+            dependencies: ["CopyFrostCore", "CopyFrostTransformRuntime"],
+            path: "Tests/CopyFrostCoreTests"
         ),
         .testTarget(
-            name: "CopyNestUITests",
-            dependencies: ["CopyNestUI", "CopyNestTransformRuntime"],
-            path: "Tests/CopyNestUITests"
+            name: "CopyFrostUITests",
+            dependencies: ["CopyFrostUI", "CopyFrostTransformRuntime"],
+            path: "Tests/CopyFrostUITests"
         )
     ]
 )
@@ -98,7 +98,7 @@ let features: [SwiftSetting] = [
     }
 }
 
-for target in package.targets where target.name != "CopyNestTransformRuntime" {
+for target in package.targets where target.name != "CopyFrostTransformRuntime" {
     target.swiftSettings = features
 }
 // <<< dev only

@@ -39,7 +39,7 @@ def apply(source, replace):
     edit("let index=commands.indexOf(target);", "let index=commands.indexOf(target);if(index===-1&&key==='ArrowUp')index=0;")
     edit("if(S.page==='setup')localizeSetup(target.firstElementChild);", "if(S.page==='setup'&&n!=='support')localizeSetup(target.firstElementChild);")
     # Keep About's Website action consistent with the new Help menu.
-    span('  <a class="btn" href="https://github.com/VirtualVFix/CopyNest#readme"', '  <a class="btn" href="https://github.com/VirtualVFix/CopyNest"',
+    span('  <a class="btn" href="https://github.com/VirtualVFix/CopyFrost#readme"', '  <a class="btn" href="https://github.com/VirtualVFix/CopyFrost"',
          """  ${btn('Website','help-action','website')}
 """)
     edit("window.addEventListener('resize',()=>{applyWindowFrame();stripEdges();scaleMinis();closePopup()});",

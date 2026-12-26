@@ -13,7 +13,7 @@ This is a local Swift update based on the integrated Paper Nest candidate from 2
 
 ## Gates
 
-- Use isolated curator worktrees and one manager-owned headless CopyNest guest. Keep the primary checkout intact until review.
+- Use isolated curator worktrees and one manager-owned headless CopyFrost guest. Keep the primary checkout intact until review.
 - Record intended failing cases and passing controls before production changes. Stage a verified manifest for each candidate.
 - Run the selected regressions, complete Swift Debug and Release suites, app and embedded helper builds, packaging and native desktop suites. Include audio waveform updates, Details and More placement. Recheck changes against the same source snapshot.
 - Review product behavior, clipboard privacy, English text and the visible results. Preserve the first-run permission boundary, pasteboard exclusions, protected metadata and existing licensing.

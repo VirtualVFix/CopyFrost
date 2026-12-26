@@ -106,7 +106,7 @@ What's New opens as a tour of six slides:
 
 ## 3. Interaction model & smart-paste
 
-CopyNest is keyboard-first: open with ⌥⌘V, move with arrows, act with a single
+CopyFrost is keyboard-first: open with ⌥⌘V, move with arrows, act with a single
 key. The defining behavior is **smart-paste** — picking an item both updates the
 system clipboard and, if you turn that on, pastes it for you.
 

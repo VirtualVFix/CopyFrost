@@ -24,7 +24,7 @@ migration ordering are sound; the edges are not:
 3. **A unit test targets the production Keychain item.**
    `MasterKeyStoreFactoryTests.swift:56-60` omits the `legacy:` service override,
    so the suite's steady-state path runs `deleteRaw()` against
-   `ai.copynest.MasterKey`/`primary` on the developer's real login keychain.
+   `ai.copyfrost.MasterKey`/`primary` on the developer's real login keychain.
 4. **Accessibility class not actually enforced.** No
    `kSecUseDataProtectionKeychain` anywhere, so the generic-password items land in
    the legacy file keychain where `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`
@@ -64,11 +64,11 @@ migration ordering are sound; the edges are not:
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Security/MasterKeyStoreFactory.swift`
-- `Sources/CopyNestCore/Security/MasterKeyStore.swift:25-35, 49-57, 81-98`
-- `Sources/CopyNestCore/Security/SecureEnclaveMasterKeyStore.swift:39-68, 125-159`
-- `Sources/CopyNestCore/Security/SecureEnclaveKeyWrap.swift:124-142`
-- `Tests/CopyNestCoreTests/MasterKeyStoreFactoryTests.swift`,
+- `Sources/CopyFrostCore/Security/MasterKeyStoreFactory.swift`
+- `Sources/CopyFrostCore/Security/MasterKeyStore.swift:25-35, 49-57, 81-98`
+- `Sources/CopyFrostCore/Security/SecureEnclaveMasterKeyStore.swift:39-68, 125-159`
+- `Sources/CopyFrostCore/Security/SecureEnclaveKeyWrap.swift:124-142`
+- `Tests/CopyFrostCoreTests/MasterKeyStoreFactoryTests.swift`,
   `SecureEnclaveMasterKeyStoreTests.swift`
 
 ## Done when

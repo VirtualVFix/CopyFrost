@@ -96,8 +96,8 @@
         <p>Private clipboard history for your Mac.</p>
         <div class="trust"><svg aria-hidden="true"><use href="#i-lock"/></svg>Saved content is encrypted on this Mac. Keychain protects the encryption key.</div>
         <div class="actions">
-          <a class="action" href="https://github.com/VirtualVFix/CopyNest#readme" target="_blank" rel="noreferrer">Website</a>
-          <a class="action" href="https://github.com/VirtualVFix/CopyNest" target="_blank" rel="noreferrer">Source</a>
+          <a class="action" href="https://github.com/VirtualVFix/CopyFrost#readme" target="_blank" rel="noreferrer">Website</a>
+          <a class="action" href="https://github.com/VirtualVFix/CopyFrost" target="_blank" rel="noreferrer">Source</a>
           <a class="action" href="../../LICENSE">License</a>
         </div>
         <div><a href="activities.html#updates">What’s New</a> · <a href="activities.html#acknowledgements">Acknowledgements</a></div>

@@ -1,10 +1,10 @@
 # Capture: CaptureCoordinator, the detect-before-read pipeline
-#copynest/capture #arch
+#copyfrost/capture #arch
 
 > [[storage-arch]]: `ClipStore.insertOrBump`, the fingerprint v2 framing detail, and the recency sort key this pipeline feeds
 > [[classifier-arch]]: the `classify()` rule stages this pipeline calls at Phase 1 (format, entropy, fix-18 hex-secret, PII) and the `RedactionRule` this section's TTL switch reads
 > [[permission-deferral-arch]]: the `.accessUndecided`/`.alwaysDeny` gates this pipeline runs before any content read
-> [[paste-delivery-arch]]: the self-write skip (`PasteboardPoller.beginSelfWrite`/`endSelfWrite`) that keeps CopyNest's own paste from re-entering this pipeline
+> [[paste-delivery-arch]]: the self-write skip (`PasteboardPoller.beginSelfWrite`/`endSelfWrite`) that keeps CopyFrost's own paste from re-entering this pipeline
 > [[notifications-arch]]: the `.storeWriteFailed`/`clipboardCaptureFailed` notice a capture failure posts, and the `oversizedTextSkipped` kind the fix-19 policy below posts
 > [[settings-arch]]: the `categoryTTLs` backfill guarantee behind the credential-TTL read below, and the per-field decode resilience that makes the "absent key" fallback arm unreachable in practice
 > [[findings]]: the fix-19 empty-refs ordering decision and the ui-12 gate-divergence finding it surfaced; the fix-22 level-triggered disable-recheck writeup and the os_log allowlist decision
@@ -26,19 +26,19 @@ detailed in the linked docs above.
 ## Links
 **Internal**:
 
-- Sources/CopyNestCore/Capture/CaptureCoordinator.swift
-- Sources/CopyNestCore/Capture/PasteboardPoller.swift
-- Sources/CopyNestCore/Capture/ScreenshotWatcher.swift
-- Sources/CopyNestCore/Storage/ClipStore.swift (`insertOrBump`, `InsertOutcome`)
-- Sources/CopyNestCore/Storage/HistoryQuery.swift (`shouldMaskPreview`, reused for the index gate)
-- Sources/CopyNestCore/Storage/SearchIndex.swift
-- Sources/CopyNestCore/Security/CryptoBox.swift (`mac`, keyed HMAC)
-- Sources/CopyNestCore/Models/Settings.swift (`categoryTTLs`, `TTLOption.ttl()`)
-- Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift
-- Tests/CopyNestCoreTests/FingerprintV2Tests.swift
-- Tests/CopyNestCoreTests/CaptureCoordinatorLogRedactionTests.swift (fix-22)
-- Tests/CopyNestCoreTests/ScreenshotWatcherSizeGateTests.swift (fix-22)
-- Tests/CopyNestCoreTests/ScreenshotWatcherDisableTests.swift (fix-22)
+- Sources/CopyFrostCore/Capture/CaptureCoordinator.swift
+- Sources/CopyFrostCore/Capture/PasteboardPoller.swift
+- Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift
+- Sources/CopyFrostCore/Storage/ClipStore.swift (`insertOrBump`, `InsertOutcome`)
+- Sources/CopyFrostCore/Storage/HistoryQuery.swift (`shouldMaskPreview`, reused for the index gate)
+- Sources/CopyFrostCore/Storage/SearchIndex.swift
+- Sources/CopyFrostCore/Security/CryptoBox.swift (`mac`, keyed HMAC)
+- Sources/CopyFrostCore/Models/Settings.swift (`categoryTTLs`, `TTLOption.ttl()`)
+- Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift
+- Tests/CopyFrostCoreTests/FingerprintV2Tests.swift
+- Tests/CopyFrostCoreTests/CaptureCoordinatorLogRedactionTests.swift (fix-22)
+- Tests/CopyFrostCoreTests/ScreenshotWatcherSizeGateTests.swift (fix-22)
+- Tests/CopyFrostCoreTests/ScreenshotWatcherDisableTests.swift (fix-22)
 - docs/plan/fix-16-dedupe-bump-correctness.md, docs/plan/fix-16-dedupe-bump-correctness-detailed.md
 - docs/plan/fix-13-capture-single-read-toctou.md (the pinned-`changeCount` read discipline this pipeline builds on)
 - docs/plan/fix-14-deny-list-source-attribution.md (the declared-source deny check + attribution)
@@ -119,7 +119,7 @@ any app can register a custom reverse-DNS UTI, and a crafted one can embed an
 identifying value (a token, a UUID, a path fragment). Before fix-22, `noteSkip`/
 `noteFailure`'s `os.Logger` lines interpolated the full `types.joined(separator: ",")`
 with `privacy: .public`, so a custom UTI rode straight into the unified log --
-readable by anyone with `log show` access to the device, not just CopyNest. The
+readable by anyone with `log show` access to the device, not just CopyFrost. The
 metadata-only app-log path (`LogMessage.skip`) already omitted types entirely; os_log
 had not been brought in line with it.
 
@@ -136,8 +136,8 @@ static func loggableTypes(_ types: [String]) -> LoggableTypes {
 
 `knownLoggableUTIs` is a `Set<String>` seeded with the `PasteboardUTI` constants
 (`utf8PlainText`, `rtf`, `html`, `png`, `tiff`, `fileURL`, `url`, and the
-CopyNest-internal `ocrText`), every `PasteboardMarker` raw value (the
-nspasteboard.org convention strings), and four image-UTI literals CopyNest itself
+CopyFrost-internal `ocrText`), every `PasteboardMarker` raw value (the
+nspasteboard.org convention strings), and four image-UTI literals CopyFrost itself
 synthesizes in `ScreenshotWatcher.uti(forExtension:)` (`public.jpeg`,
 `public.heic`, `com.compuserve.gif`, `public.image`; literals because no
 `PasteboardUTI` constants exist for them, pinned by
@@ -264,7 +264,7 @@ path is `.inline`) and hashes a framed encoding:
 
 ```swift
 static func fingerprintInput(_ pairs: [(uti: String, payload: Data)]) -> Data {
-    var input = Data("copynest.fp.v2".utf8)
+    var input = Data("copyfrost.fp.v2".utf8)
     for pair in pairs {
         let utiBytes = Data(pair.uti.utf8)
         input.append(be64(UInt64(utiBytes.count)))
@@ -365,7 +365,7 @@ covered by fix-26's launch reconcile (`SecretMaskPolicy.reconcileStoredFragments
 ## `CaptureTransitions`: who may capture
 
 `CaptureTransitions` is the only owner of lock, unlock, pause and the end of setup. The
-`HistorySession` methods behind them are internal to `CopyNestCore`, so the app cannot
+`HistorySession` methods behind them are internal to `CopyFrostCore`, so the app cannot
 change the session and leave a capture path running. Each transition invalidates captures
 in flight, suspends the coordinator, pauses the pasteboard poller and the folder watcher,
 updates their settings and resumes them only if the session and the History limit allow
@@ -474,11 +474,11 @@ earlier flag-based recheck is described in [[findings]] as history.
 
 ---
 *Generated: 2026-07-24*
-*Based: Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestCore/Storage/ClipStore.swift (ClipStoring/InsertOutcome), docs/plan/fix-16-dedupe-bump-correctness(-detailed).md, docs/plan/fix-13-capture-single-read-toctou.md, docs/plan/fix-14-deny-list-source-attribution.md, Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift, Tests/CopyNestCoreTests/FingerprintV2Tests.swift*
+*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Storage/ClipStore.swift (ClipStoring/InsertOutcome), docs/plan/fix-16-dedupe-bump-correctness(-detailed).md, docs/plan/fix-13-capture-single-read-toctou.md, docs/plan/fix-14-deny-list-source-attribution.md, Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift, Tests/CopyFrostCoreTests/FingerprintV2Tests.swift*
 *Prompt: Create the capture-arch component doc (fix-16 dedupe correctness plan loop, docs step): the handle() gate pipeline with the detect-before-read ordering made explicit, the v2 fingerprint framing, the insertOrBump commit and its two outcomes, the ClipStoring protocol seam post-fix-16, the F2b window tightening, and the security invariants + tests.*
 
 *Updated: 2026-07-24*
-*Based: Sources/CopyNestCore/Capture/CaptureCoordinator.swift (the `.shortTTL` credential-TTL read), Sources/CopyNestCore/Models/Settings.swift, docs/plan/fix-17-ttl-settings-resilience.md, Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift (credential-TTL section)*
+*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (the `.shortTTL` credential-TTL read), Sources/CopyFrostCore/Models/Settings.swift, docs/plan/fix-17-ttl-settings-resilience.md, Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift (credential-TTL section)*
 *Prompt: fix-17. Add the TTL assignment section: capture's `.shortTTL` branch now reads the live `categoryTTLs[.credential]` instead of a hardcoded 60s constant, the fix-16 dedupe-bump interaction that keeps a fresh insert and a bump agreeing on one number, and a cross-link to the new settings-arch doc for the decode-side backfill that makes the literal-absence fallback unreachable in production.*
 
 *Updated: 2026-07-24*
@@ -486,9 +486,9 @@ earlier flag-based recheck is described in [[findings]] as history.
 *Prompt: Cross-link the new classifier-arch component doc from the TOC (the `classify()` stage this pipeline's Phase 1 calls).*
 
 *Updated: 2026-07-24*
-*Based: Sources/CopyNestCore/Capture/CaptureCoordinator.swift (phase-2 payload loop, empty-refs arms), Sources/CopyNestApp/AppDelegate.swift (postOversizedTextNotice), Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift (fix-19 section)*
+*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (phase-2 payload loop, empty-refs arms), Sources/CopyFrostApp/AppDelegate.swift (postOversizedTextNotice), Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift (fix-19 section)*
 *Prompt: fix-19. Document the uniform oversized-sibling policy: non-image representations now accumulate into `oversizedNonImageTypes` and the loop continues instead of aborting, mirroring the existing image handling; the pipeline diagram and SkipReason table now show the nothing-fits arm order (`.oversizedImage` > `.unreadableImage` > `.oversizedText` > `.empty`); a new "Oversized-sibling policy" section covers the policy, the deliberate arm order, the AppDelegate notice mapping, and the untouched `captureClipboardImages`-off gate; cross-linked to the new findings.md entries.*
 
 *Updated: 2026-07-25*
-*Based: Sources/CopyNestCore/Capture/CaptureCoordinator.swift (LoggableTypes, loggableTypes, knownLoggableUTIs), Sources/CopyNestCore/Capture/ScreenshotWatcher.swift (shouldReadBytes, attributeSize, captureEnabledSinceLastUpdate, ingest), docs/plan/fix-22-low-priority-hardening.md, Tests/CopyNestCoreTests/{CaptureCoordinatorLogRedactionTests,ScreenshotWatcherSizeGateTests,ScreenshotWatcherDisableTests}.swift*
+*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (LoggableTypes, loggableTypes, knownLoggableUTIs), Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift (shouldReadBytes, attributeSize, captureEnabledSinceLastUpdate, ingest), docs/plan/fix-22-low-priority-hardening.md, Tests/CopyFrostCoreTests/{CaptureCoordinatorLogRedactionTests,ScreenshotWatcherSizeGateTests,ScreenshotWatcherDisableTests}.swift*
 *Prompt: fix-22. Add the "os_log UTI allowlist" section (count + exact-match known-UTI allowlist replacing the raw joined type list on the two os_log lines) and the "ScreenshotWatcher: folder-watch ingest gates" section (the attribute-size read-before-read gate, and the disable recheck sharing fix-15's single recheck point, level-triggered semantics, and the directURL-seam rationale for the flag's permissive default). New security invariants and the three fix-22 test-file rows.*

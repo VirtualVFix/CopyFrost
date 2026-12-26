@@ -10,7 +10,7 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [docs/ui/studio/updates.md](docs/ui/studio/updates.md)
 
 ## Before the first release
-- [ ] Set the Apple team, make a signed archive and run the [device checks](docs/engineering/copynest-device-checks.md) on it
+- [ ] Set the Apple team, make a signed archive and run the [device checks](docs/engineering/copyfrost-device-checks.md) on it
 - [ ] Prepare the App Store upload: build number rule, export compliance key, reviewer notes ([plan](docs/plan/infra-05-appstore-submission-prep.md))
 - [ ] Turn automatic paste off by default in the app and add Support and Privacy Policy to Help ([plan](docs/plan/infra-06-paste-opt-in-store-pages.md))
 - [ ] Publish the source on GitHub, point the About link at the CopyFrost repository and make the first release
@@ -52,7 +52,6 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [ ] Ordinary long links are hidden as Secrets. Proposal: hide a link only when one of its parts looks like a token
 - [ ] The app pastes a hidden secret after authentication without showing it, the design asks to reveal it first
 - [ ] A History search by app name also finds protected records. Proposal: skip them
-- [ ] `NOTICE` says CopyNest while About says CopyFrost
 - [ ] Translate the sample records in Setup or keep them in English
 
 ## Manual verification checklist

@@ -1,13 +1,13 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
 
 #if DEBUG
 import Combine
-import CopyNestCore
-import CopyNestUI
+import CopyFrostCore
+import CopyFrostUI
 
 @MainActor
 final class FixtureDelegate: NSObject, NSApplicationDelegate {

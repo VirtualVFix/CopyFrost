@@ -22,8 +22,8 @@ shipped capture seam: `PasteboardSnapshotting` / `SystemPasteboardSnapshot` / `P
 > (`API_AVAILABLE(macos(15.4))` on every symbol) — NOT `26.0`.
 
 This is the implementation-ready plan against HEAD (`cdbe0b3`). One sentence frames the design:
-**CopyNest reflects the OS-owned per-app pasteboard choice by adding a synchronous, read-only
-`pasteboardAccess` member to the `PasteboardSnapshotting` seam — a CopyNest-owned `PasteboardAccess`
+**CopyFrost reflects the OS-owned per-app pasteboard choice by adding a synchronous, read-only
+`pasteboardAccess` member to the `PasteboardSnapshotting` seam — a CopyFrost-owned `PasteboardAccess`
 enum mapped from `NSPasteboard.accessBehavior` behind `if #available(macOS 15.4, *)` (`.unknown`
 below) — and `CaptureCoordinator.handle` gains an `accessDenied` skip that short-circuits BEFORE
 any content read when the behavior is `.alwaysDeny`, while the existing synchronous `types()`
@@ -32,7 +32,7 @@ shape without reading storable bytes and without alerting; the whole change is u
 headless because the test fakes supply a canned `pasteboardAccess` exactly the way they supply
 `types()` today, and the async pattern/metadata detect APIs are deferred with their exact
 signatures recorded for a follow-on.** This is a SECURITY feature: it exists to honor the user's
-per-app choice (`.alwaysDeny` is the hardest stop — no read at all) and to keep CopyNest on the
+per-app choice (`.alwaysDeny` is the hardest stop — no read at all) and to keep CopyFrost on the
 no-alert side of the Tahoe privacy boundary. The shippable, CI-testable work is the seam + the
 `15.4` availability gate + the `accessBehavior` reflection + the `accessDenied` decision branch +
 unit tests; the ≤50-LOC on-device prototype that confirms the no-byte-read path actually avoids the
@@ -85,7 +85,7 @@ What exists at HEAD that this plan builds on:
   `coordinator.handle(snapshot:sourceBundleID:sourceAppName:)`. NOTHING in this path changes: the
   reflection is entirely inside `handle` and inside the snapshot impl, so the poller, the own-write
   logic, and the AppDelegate wiring are untouched.
-- **`NSPasteboardUsageDescription` already ships** (`Info.plist`): "CopyNest reads the clipboard to
+- **`NSPasteboardUsageDescription` already ships** (`Info.plist`): "CopyFrost reads the clipboard to
   keep an encrypted history you can search and paste with ⌥⌘V." Onboarding screen 2
   (`docs/ui-design.md` §7.2; `OnboardingView.swift` "Choose **Always Allow**") already frames the
   per-app permission. This plan reads `accessBehavior` to REFLECT that choice; it requests no new
@@ -121,7 +121,7 @@ The binding rules this plan inherits:
    ```
    (Swift: `NSPasteboard.accessBehavior: NSPasteboard.AccessBehavior`.) Reading it does NOT read
    pasteboard contents and does NOT alert — it reflects the choice the user made in the system
-   prompt. CopyNest does NOT set it (read-only; the OS owns it). The enum
+   prompt. CopyFrost does NOT set it (read-only; the OS owns it). The enum
    `NSPasteboardAccessBehavior` (Swift `NSPasteboard.AccessBehavior`) has exactly these cases (from
    the header, verbatim):
    - `NSPasteboardAccessBehaviorDefault = 0` → Swift `.default`
@@ -129,7 +129,7 @@ The binding rules this plan inherits:
    - `NSPasteboardAccessBehaviorAlwaysAllow = 2` → Swift `.alwaysAllow`
    - `NSPasteboardAccessBehaviorAlwaysDeny = 3` → Swift `.alwaysDeny`
 
-   CopyNest models this as its own `enum PasteboardAccess { case allow, ask, deny, unknown }` (named
+   CopyFrost models this as its own `enum PasteboardAccess { case allow, ask, deny, unknown }` (named
    for what the app DOES, not the AppKit label, so the seam stays version-agnostic and the fake can
    inject any value). The mapper (`15.4`-gated):
    - `.alwaysDeny` → `.deny` (the hardest stop)
@@ -141,7 +141,7 @@ The binding rules this plan inherits:
      `.deny`, so an unrecognized value can never stop capture)
 
    `handle` short-circuits ONLY on `.deny`: `noteSkip(.accessDenied, types)` and return BEFORE any
-   content read. `.allow` / `.ask` / `.default(→.ask)` / `.unknown` all PROCEED — **CopyNest does
+   content read. `.allow` / `.ask` / `.default(→.ask)` / `.unknown` all PROCEED — **CopyFrost does
    not try to suppress the OS ask prompt; the OS owns it.** On `.ask` the app attempts the read and
    the OS mediates; detect-first (the existing `types()` funnel) keeps the number of gated reads to
    the minimum (one per stored item).
@@ -154,7 +154,7 @@ The binding rules this plan inherits:
    keeps"): the funnel learns shape from the UTI list, and the only storable-byte read is the
    `data(forType:)` loop that runs solely for an item being inserted. The one acknowledged pre-store
    read — the classifier's single `snapshot.string(forType: utf8PlainText)` (`:121`) — exists today,
-   is the SAME read CopyNest already makes, and is kept AS-IS (it is skipped entirely on the
+   is the SAME read CopyFrost already makes, and is kept AS-IS (it is skipped entirely on the
    `.deny` path). **This plan adds NO new read and does NOT swap the source of the type list.** The
    prior draft's `detectedTypes()` "richer synchronous type list" abstraction is removed entirely:
    there is no synchronous detect-API type list in the SDK — the detect APIs are async and
@@ -243,29 +243,29 @@ The binding rules this plan inherits:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Capture/PasteboardAccess.swift` **(new)** | The CopyNest-owned `enum PasteboardAccess { case allow, ask, deny, unknown }` (`Sendable, Equatable`), plus a `15.4`-gated `init(_ behavior: NSPasteboard.AccessBehavior)` mapper with the REAL cases (`.alwaysAllow→.allow`, `.ask→.ask`, `.alwaysDeny→.deny`, `.default→.ask`, `@unknown default→.unknown`). Small, pure, no UI; the AppKit type never leaks past Core's edge. |
-| `Sources/CopyNestCore/Capture/PasteboardPoller.swift` | Add `var pasteboardAccess: PasteboardAccess { get }` to the `PasteboardSnapshotting` protocol; add a protocol extension with the default `{ .unknown }` so existing conformers need no edit; implement it in `SystemPasteboardSnapshot` behind `if #available(macOS 15.4, *)` (`PasteboardAccess(NSPasteboard.general.accessBehavior)`), `.unknown` below. `types()` / `data()` / `string()` unchanged. |
-| `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` | In `handle`: (a) add `case accessDenied` to `SkipReason`; (b) read `snapshot.pasteboardAccess` first and, if `.deny`, `noteSkip(.accessDenied, snapshot.types())` and return BEFORE any content read. NO other change — `let types = snapshot.types()` stays (decision 2); the markers/denied/classifier funnel and the `data(forType:)` storable-bytes loop are untouched. |
-| `Sources/CopyNestCore/Capture/InMemoryPasteboardSnapshot.swift` | Add `pasteboardAccess` (stored, default `.unknown`) with an optional init param, so `ScreenshotWatcher`'s synthesized snapshots are source-compatible and unchanged, and tests can inject a value. |
-| `Sources/CopyNestApp/AppDelegate.swift` | (Optional, thin, deferrable) read `SystemPasteboardSnapshot().pasteboardAccess` at launch / after an `accessDenied` skip and, when `.deny`, surface the "Always Allow required" state per `ui-design.md` §7.2. No capture-path change here — the `accessDenied` skip already lives in the coordinator. Verified live, not a headless gate. |
+| `Sources/CopyFrostCore/Capture/PasteboardAccess.swift` **(new)** | The CopyFrost-owned `enum PasteboardAccess { case allow, ask, deny, unknown }` (`Sendable, Equatable`), plus a `15.4`-gated `init(_ behavior: NSPasteboard.AccessBehavior)` mapper with the REAL cases (`.alwaysAllow→.allow`, `.ask→.ask`, `.alwaysDeny→.deny`, `.default→.ask`, `@unknown default→.unknown`). Small, pure, no UI; the AppKit type never leaks past Core's edge. |
+| `Sources/CopyFrostCore/Capture/PasteboardPoller.swift` | Add `var pasteboardAccess: PasteboardAccess { get }` to the `PasteboardSnapshotting` protocol; add a protocol extension with the default `{ .unknown }` so existing conformers need no edit; implement it in `SystemPasteboardSnapshot` behind `if #available(macOS 15.4, *)` (`PasteboardAccess(NSPasteboard.general.accessBehavior)`), `.unknown` below. `types()` / `data()` / `string()` unchanged. |
+| `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` | In `handle`: (a) add `case accessDenied` to `SkipReason`; (b) read `snapshot.pasteboardAccess` first and, if `.deny`, `noteSkip(.accessDenied, snapshot.types())` and return BEFORE any content read. NO other change — `let types = snapshot.types()` stays (decision 2); the markers/denied/classifier funnel and the `data(forType:)` storable-bytes loop are untouched. |
+| `Sources/CopyFrostCore/Capture/InMemoryPasteboardSnapshot.swift` | Add `pasteboardAccess` (stored, default `.unknown`) with an optional init param, so `ScreenshotWatcher`'s synthesized snapshots are source-compatible and unchanged, and tests can inject a value. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | (Optional, thin, deferrable) read `SystemPasteboardSnapshot().pasteboardAccess` at launch / after an `accessDenied` skip and, when `.deny`, surface the "Always Allow required" state per `ui-design.md` §7.2. No capture-path change here — the `accessDenied` skip already lives in the coordinator. Verified live, not a headless gate. |
 | `docs/design.md` §0 / §0.5 / §2.3 / §5.4 | Correct the gate `26.0` → `15.4` (adopt where available; 26 is enforcement). §0.5 "macOS 26 detect APIs / `accessBehavior` … Not called" → "`accessBehavior` reflected via `pasteboardAccess` on `PasteboardSnapshotting`, gated `15.4+`; `.alwaysDeny` short-circuits as `accessDenied`; async detect APIs deferred (feature-07b)." §2.3: correct the `accessBehavior` case list to `default / ask / alwaysAllow / alwaysDeny`. |
 | `docs/feature-implementation.md` §2 (row 73) / §5 (line 241) | Row 73 `accessBehavior` Planned → Shipped (gated `15.4+`, no new entitlement); `detectPatterns/detectValues/detectMetadata` → Deferred (feature-07b). §5 "Fork the read … behind `if #available(macOS 26.0, *)`" → reflect `accessBehavior` behind `macOS 15.4`; the no-read shape-learning is the existing `types()` funnel; async detect deferred. |
 | `CLAUDE.md` §5 (status line, 163–167) | Update "Adopting the 15.4 `detectPatterns`/`detectValues` APIs is a tracked enhancement, not yet wired" → `accessBehavior` is now reflected via the `pasteboardAccess` seam (gated `15.4+`), with an `accessDenied` skip for `.alwaysDeny`; the `types()` funnel is the no-read shape-learning channel; the async `detectPatterns`/`detectMetadata`/`detectValues` APIs remain deferred (feature-07b). |
-| `Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift` | Extend `ContentReadRecordingPasteboard` (and where needed `FakePasteboard`) with an optional `pasteboardAccess` init param (default `.unknown`); add the `accessDenied` short-circuit cases (see Test plan). Existing call sites compile unchanged (defaulted). |
-| `Tests/CopyNestCoreTests/PasteboardAccessTests.swift` **(new)** | The `PasteboardAccess` mapper: each `NSPasteboard.AccessBehavior` case maps to the right CopyNest case under `15.4`; `.unknown` fallback never becomes `.deny`. (~3 cases.) |
+| `Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift` | Extend `ContentReadRecordingPasteboard` (and where needed `FakePasteboard`) with an optional `pasteboardAccess` init param (default `.unknown`); add the `accessDenied` short-circuit cases (see Test plan). Existing call sites compile unchanged (defaulted). |
+| `Tests/CopyFrostCoreTests/PasteboardAccessTests.swift` **(new)** | The `PasteboardAccess` mapper: each `NSPasteboard.AccessBehavior` case maps to the right CopyFrost case under `15.4`; `.unknown` fallback never becomes `.deny`. (~3 cases.) |
 
 Untouched on purpose: `PasteboardPoller`'s own-write/`changeCount` logic (the reflection is inside
 `handle` and the snapshot impl, not the poll loop), `Models/PasteboardMarkers.swift` (markers reused
 verbatim), the store/crypto/index/OCR layers (the storable-bytes read path and everything after it
-is unchanged), `Info.plist` / `CopyNest.entitlements` (`NSPasteboardUsageDescription` already ships;
+is unchanged), `Info.plist` / `CopyFrost.entitlements` (`NSPasteboardUsageDescription` already ships;
 no new entitlement), `project.yml` / `Package.swift` (no resource, no dependency, no
 deployment-target change; the `15.4` gate is a runtime `#available`, the floor stays `15.0`).
 
 ## Implementation steps
 
-### Step 1: `PasteboardAccess.swift` (the CopyNest-owned access enum + the real 15.4 mapper)
+### Step 1: `PasteboardAccess.swift` (the CopyFrost-owned access enum + the real 15.4 mapper)
 
-`Sources/CopyNestCore/Capture/PasteboardAccess.swift`, GPL header. A small, pure value so the AppKit
+`Sources/CopyFrostCore/Capture/PasteboardAccess.swift`, GPL header. A small, pure value so the AppKit
 `NSPasteboard.AccessBehavior` type never leaks past Core's edge and the fake can inject any value
 headless.
 
@@ -274,7 +274,7 @@ headless.
 import AppKit
 
 /// The user's per-app pasteboard-read choice, reflected from `NSPasteboard.accessBehavior`
-/// (read-only; the OS owns it, CopyNest never sets it). Named for what CopyNest DOES with the
+/// (read-only; the OS owns it, CopyFrost never sets it). Named for what CopyFrost DOES with the
 /// value — not the AppKit label — so the capture seam stays version-agnostic and the test fakes
 /// can inject any value with no OS dependency. `.unknown` is the pre-15.4 / unavailable case,
 /// treated as "proceed" because those OS versions have no privacy alert to honor.
@@ -319,7 +319,7 @@ public protocol PasteboardSnapshotting: Sendable {
     var changeCount: Int { get }
     func types() -> [String]
     /// The user's per-app read choice, reflected from `NSPasteboard.accessBehavior` (15.4+),
-    /// `.unknown` below. Synchronous, read-only, no byte read, no alert. CopyNest never writes it.
+    /// `.unknown` below. Synchronous, read-only, no byte read, no alert. CopyFrost never writes it.
     var pasteboardAccess: PasteboardAccess { get }
     func data(forType type: String) -> Data?
     func string(forType type: String) -> String?
@@ -353,7 +353,7 @@ the mapper it delegates to (Step 1) IS unit-tested.
 
 ### Step 3: `CaptureCoordinator.handle` — the `.deny` short-circuit (one new SkipReason)
 
-`Sources/CopyNestCore/Capture/CaptureCoordinator.swift`. ONE surgical addition at the TOP of
+`Sources/CopyFrostCore/Capture/CaptureCoordinator.swift`. ONE surgical addition at the TOP of
 `handle`, plus one new `SkipReason`. Everything from the existing `types()` read down is unchanged.
 
 ```swift
@@ -362,7 +362,7 @@ public enum SkipReason: String, Sendable {
     case transientMarker
     case autoGeneratedMarker
     case deniedSource
-    case accessDenied        // NEW: the user set accessBehavior = .alwaysDeny for CopyNest
+    case accessDenied        // NEW: the user set accessBehavior = .alwaysDeny for CopyFrost
     case oversizedImage
     case oversizedText
     case empty
@@ -413,7 +413,7 @@ preserved exactly, so all existing `CaptureCoordinatorTests` still pass (their f
 
 ### Step 4: `InMemoryPasteboardSnapshot` — canned access for the fake
 
-`Sources/CopyNestCore/Capture/InMemoryPasteboardSnapshot.swift`. Add the one member with an
+`Sources/CopyFrostCore/Capture/InMemoryPasteboardSnapshot.swift`. Add the one member with an
 overridable default so `ScreenshotWatcher` is unaffected and tests can inject a value.
 
 ```swift
@@ -453,7 +453,7 @@ edit — it inherits the `.unknown` extension default.
 
 ### Step 5: AppDelegate (optional, thin, deferrable) — reflect `.deny` in the UI
 
-`Sources/CopyNestApp/AppDelegate.swift`. The capture-path behavior (the `accessDenied` skip) is
+`Sources/CopyFrostApp/AppDelegate.swift`. The capture-path behavior (the `accessDenied` skip) is
 already complete in the coordinator. This step only REFLECTS the state to the user, per
 `ui-design.md` §7.2: read `SystemPasteboardSnapshot().pasteboardAccess` at launch (and optionally on
 an `accessDenied` skip via the existing `onSkip` hook) and, when `.deny`, surface a banner /
@@ -485,10 +485,10 @@ Per the light plan's "Done when" and design.md §12.550, the user runs this on r
 alert and that `.alwaysDeny` is honored. Exact setup:
 
 ```bash
-# Enable the developer preview of the privacy alert for CopyNest's bundle id (15.4+):
-defaults write ai.copynest.CopyNest EnablePasteboardPrivacyDeveloperPreview -bool yes
+# Enable the developer preview of the privacy alert for CopyFrost's bundle id (15.4+):
+defaults write ai.copyfrost.CopyFrost EnablePasteboardPrivacyDeveloperPreview -bool yes
 # (Reset the per-app TCC choice between runs if needed:)
-#   tccutil reset Pasteboard ai.copynest.CopyNest
+#   tccutil reset Pasteboard ai.copyfrost.CopyFrost
 ```
 
 Then, in a disposable ≤50-LOC harness (or a temporary debug menu item), exercise:
@@ -504,7 +504,7 @@ This is a FEASIBILITY check, disposable, hand-run; it does not ship and is not p
 
 ## Security / invariants note
 
-This IS a security feature — it honors the user's per-app choice and keeps CopyNest on the
+This IS a security feature — it honors the user's per-app choice and keeps CopyFrost on the
 no-alert side of the Tahoe privacy boundary. State the invariant plainly:
 
 - **THE INVARIANT: reflect/detect first, read storable contents only for an item being stored, never
@@ -519,7 +519,7 @@ no-alert side of the Tahoe privacy boundary. State the invariant plainly:
 - **`.alwaysDeny` is the hardest stop.** When the user told the OS "Never," the fork returns before
   any read — including the classifier's text read. The app reflects the choice; it never overrides
   it and never writes `accessBehavior`. `.ask` / `.default` / `.allow` / `.unknown` all proceed; the
-  OS owns the ask prompt and CopyNest does not try to suppress it.
+  OS owns the ask prompt and CopyFrost does not try to suppress it.
 - **Reflection adds no exposure.** `pasteboardAccess` is a synchronous property read on 15.4+ (no
   byte read, no alert) and collapses to `.unknown` below 15.4. The existing `types()` funnel is
   unchanged. Skip logs remain reason + UTI types only (`CaptureCoordinator.swift:238`) — never
@@ -533,13 +533,13 @@ no-alert side of the Tahoe privacy boundary. State the invariant plainly:
   (no-string-read) classify — possibly using the deferred async `detectMetadata`/`detectPatterns` —
   is out of scope (feature-07b) and could only further reduce reads.
 - **The deferred async detect APIs do not weaken anything by being deferred.** `detectValues` READS
-  and ALERTS, so it must never be on the shape-learning path; deferring it keeps CopyNest strictly on
+  and ALERTS, so it must never be on the shape-learning path; deferring it keeps CopyFrost strictly on
   the no-read/no-alert channel (`types()` + `accessBehavior`). When/if `detectPatterns` is adopted in
   feature-07b, it is no-read/no-alert and additive.
 
 ## The macOS version matrix (kept in sync with CLAUDE.md §5)
 
-| macOS | Privacy alert | CopyNest path | Why |
+| macOS | Privacy alert | CopyFrost path | Why |
 |---|---|---|---|
 | 15.0 – 15.3 (Sequoia) | None (legacy) | `pasteboardAccess` → `.unknown` (proceed); `types()` funnel unchanged | No `accessBehavior` API and no alert; the existing `types()` funnel already satisfies detect-before-read. |
 | 15.4 – 15.x (Sequoia, dev preview) | Dev-preview only, opt-in via `EnablePasteboardPrivacyDeveloperPreview` | `#available(macOS 15.4, *)` → mapped `accessBehavior`; `.alwaysDeny`→`accessDenied` skip | The API EXISTS here (`API_AVAILABLE(macos(15.4))`). This is why the gate is 15.4, not 26. |
@@ -672,7 +672,7 @@ Restated from `feature-07-macos26-detect-apis.md` "Done when", split CI-verifiab
    readonly, four cases) and the *availability* (`macos(15.4)`), so the code compiles and the mapper
    is fully unit-tested. What the OS actually returns for a given user choice, and whether a
    `.alwaysDeny` read attempt fails vs returns nil, is confirmed by the Step 7 prototype, not by CI.
-   The `.deny` short-circuit means CopyNest never *attempts* the read under deny regardless.
+   The `.deny` short-circuit means CopyFrost never *attempts* the read under deny regardless.
 3. **The classifier's pre-store string read remains** (`:121`) — unchanged from today, skipped on the
    `.deny` path. It is the one acknowledged pre-store read. Tightening `classify` to run off the
    deferred async `detectMetadata`/`detectPatterns` (no string read) would reduce reads further and is
@@ -680,7 +680,7 @@ Restated from `feature-07-macos26-detect-apis.md` "Done when", split CI-verifiab
    regression.
 4. **`.ask` / `.default` behavior is the OS's, not the app's.** On ask the app proceeds and the OS may
    prompt on the gated storable read; detect-first only minimizes the count (one per stored item).
-   CopyNest cannot suppress or pre-empt the prompt, and does not try. Mitigation if the cadence feels
+   CopyFrost cannot suppress or pre-empt the prompt, and does not try. Mitigation if the cadence feels
    heavy: onboarding nudges toward "Always Allow" (already screen 2), not a code change.
 5. **ScreenshotWatcher / synthesized snapshots.** `InMemoryPasteboardSnapshot.pasteboardAccess`
    defaults to `.unknown`, so the file-ingestion path always proceeds — no behavior change. That
@@ -688,5 +688,5 @@ Restated from `feature-07-macos26-detect-apis.md` "Done when", split CI-verifiab
 
 ---
 *Generated: 2026-06-14 (SDK-revised)*
-*Based: docs/plan/feature-07-macos26-detect-apis.md (the 4 steps + done-criteria incl. the ≤50-LOC prototype); the macOS 26.2 SDK headers NSPasteboard.h / NSPasteboardItem.h (authoritative — accessBehavior is a synchronous readonly property API_AVAILABLE(macos(15.4)) with cases Default/Ask/AlwaysAllow/AlwaysDeny; detectPatterns/detectMetadata/detectValues are NS_REFINED_FOR_SWIFT async throws, detectValues reads+alerts, the others do not; DetectionPattern has 11 cases none of which is a secret; MetadataType.contentType→UTType); CLAUDE.md §5 (pasteboard-privacy: detect-then-read, 15.4 API / 26 enforcement, EnablePasteboardPrivacyDeveloperPreview, the 15.0 floor pinned in two places, the tracked-but-not-wired status) + §6 (nspasteboard skip markers, detect-then-read polling note); docs/design.md §0 (version table) + §2.3 (accessBehavior + detect model; case list corrected) + §3 + §5.4 + §6.5 + §12.550 (the disposable ≤50-LOC feasibility prototype); docs/feature-implementation.md §2 row 73 + §3 + §5 (the planned fork, no new entitlement, risk low); docs/ui-design.md §7.2 (the onboarding accessBehavior re-prompt); source at HEAD cdbe0b3: Sources/CopyNestCore/Capture/PasteboardPoller.swift (the PasteboardSnapshotting protocol changeCount/types/data/string; SystemPasteboardSnapshot; the own-write/poll loop) + CaptureCoordinator.swift (handle: types()→markerSkipReason→deniedBundleIDs→classifier→data(forType:) loop; SkipReason; noteSkip logs reason+UTI only at :238) + InMemoryPasteboardSnapshot.swift (the ScreenshotWatcher fake) + Models/PasteboardMarkers.swift (PasteboardMarker + PasteboardUTI) + Security/ScreenRecordingDetector.swift (the OS-gated AppKit seam split into a live edge + a pure unit-tested decision); Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift (ContentReadRecordingPasteboard zero-content-read fake at :539 + FakePasteboard at :562 + FakeStore) + PasteboardPollerTests.swift (MutableSnapshot at :49; no-sleep style); Package.swift (.macOS(.v15)) + project.yml (deploymentTarget 15.0); format model: docs/plan/ui-10-update-notes-detailed.md + docs/plan/ui-11-about-window-detailed.md*
-*Prompt: REVISE the feature-07 detailed plan against the real macOS 26.2 SDK. Replace the wrong central abstraction (synchronous detectedTypes() drop-in + invented PasteboardAccess cases) with the SDK truth: synchronous accessBehavior reflection (cases Default/Ask/AlwaysAllow/AlwaysDeny) as the must-ship core via a CopyNest PasteboardAccess enum + mapper on the PasteboardSnapshotting seam (read-only member, protocol-extension default so existing fakes compile unedited, real SystemPasteboardSnapshot reads it behind #available(macOS 15.4, *), .unknown below); a new accessDenied SkipReason short-circuiting handle BEFORE any read when .alwaysDeny (always/ask/default/unknown proceed); KEEP the existing synchronous types() no-read funnel as-is (it already learns shape without reading bytes / reads contents only for kept items); DEFER the async detectPatterns/detectMetadata/detectValues with their exact async throws signatures + the no-alert(detectPatterns/detectMetadata) vs read+alert(detectValues) distinction recorded for feature-07b; gate 15.4 not 26.0 (confirmed against the SDK) with a doc-sync step; a smaller headless test matrix (~8) extending the ContentReadRecordingPasteboard zero-content-read proof for the .deny short-circuit + the mapper.*
+*Based: docs/plan/feature-07-macos26-detect-apis.md (the 4 steps + done-criteria incl. the ≤50-LOC prototype); the macOS 26.2 SDK headers NSPasteboard.h / NSPasteboardItem.h (authoritative — accessBehavior is a synchronous readonly property API_AVAILABLE(macos(15.4)) with cases Default/Ask/AlwaysAllow/AlwaysDeny; detectPatterns/detectMetadata/detectValues are NS_REFINED_FOR_SWIFT async throws, detectValues reads+alerts, the others do not; DetectionPattern has 11 cases none of which is a secret; MetadataType.contentType→UTType); CLAUDE.md §5 (pasteboard-privacy: detect-then-read, 15.4 API / 26 enforcement, EnablePasteboardPrivacyDeveloperPreview, the 15.0 floor pinned in two places, the tracked-but-not-wired status) + §6 (nspasteboard skip markers, detect-then-read polling note); docs/design.md §0 (version table) + §2.3 (accessBehavior + detect model; case list corrected) + §3 + §5.4 + §6.5 + §12.550 (the disposable ≤50-LOC feasibility prototype); docs/feature-implementation.md §2 row 73 + §3 + §5 (the planned fork, no new entitlement, risk low); docs/ui-design.md §7.2 (the onboarding accessBehavior re-prompt); source at HEAD cdbe0b3: Sources/CopyFrostCore/Capture/PasteboardPoller.swift (the PasteboardSnapshotting protocol changeCount/types/data/string; SystemPasteboardSnapshot; the own-write/poll loop) + CaptureCoordinator.swift (handle: types()→markerSkipReason→deniedBundleIDs→classifier→data(forType:) loop; SkipReason; noteSkip logs reason+UTI only at :238) + InMemoryPasteboardSnapshot.swift (the ScreenshotWatcher fake) + Models/PasteboardMarkers.swift (PasteboardMarker + PasteboardUTI) + Security/ScreenRecordingDetector.swift (the OS-gated AppKit seam split into a live edge + a pure unit-tested decision); Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift (ContentReadRecordingPasteboard zero-content-read fake at :539 + FakePasteboard at :562 + FakeStore) + PasteboardPollerTests.swift (MutableSnapshot at :49; no-sleep style); Package.swift (.macOS(.v15)) + project.yml (deploymentTarget 15.0); format model: docs/plan/ui-10-update-notes-detailed.md + docs/plan/ui-11-about-window-detailed.md*
+*Prompt: REVISE the feature-07 detailed plan against the real macOS 26.2 SDK. Replace the wrong central abstraction (synchronous detectedTypes() drop-in + invented PasteboardAccess cases) with the SDK truth: synchronous accessBehavior reflection (cases Default/Ask/AlwaysAllow/AlwaysDeny) as the must-ship core via a CopyFrost PasteboardAccess enum + mapper on the PasteboardSnapshotting seam (read-only member, protocol-extension default so existing fakes compile unedited, real SystemPasteboardSnapshot reads it behind #available(macOS 15.4, *), .unknown below); a new accessDenied SkipReason short-circuiting handle BEFORE any read when .alwaysDeny (always/ask/default/unknown proceed); KEEP the existing synchronous types() no-read funnel as-is (it already learns shape without reading bytes / reads contents only for kept items); DEFER the async detectPatterns/detectMetadata/detectValues with their exact async throws signatures + the no-alert(detectPatterns/detectMetadata) vs read+alert(detectValues) distinction recorded for feature-07b; gate 15.4 not 26.0 (confirmed against the SDK) with a doc-sync step; a smaller headless test matrix (~8) extending the ContentReadRecordingPasteboard zero-content-read proof for the .deny short-circuit + the mapper.*

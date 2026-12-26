@@ -1,7 +1,9 @@
 # UI 11 · Custom About + Acknowledgements: detailed implementation plan
 
-**Track:** UI  **Order:** 18  **Status:** Done* (2026-06-14; user live pass pending)  **Depends on:** ui-08 (the `MenuBarController.Action.about` case + the popover's About row + `AppDelegate.showAbout`), ui-10 (the `showWhatsNew` window pattern + its OWN `whatsNewCloseObserver` / `restoreAccessoryPolicyWhenWhatsNewCloses`; the `Bundle.module`-on-CopyNestCore `.process` resource bundling with NO project.yml sources entry; the injectable-loader + real-bundle-canary shape from `ReleaseNotesLoader` / `ReleaseNotesTests`)
+**Track:** UI  **Order:** 18  **Status:** Done* (2026-06-14; user live pass pending)  **Depends on:** ui-08 (the `MenuBarController.Action.about` case + the popover's About row + `AppDelegate.showAbout`), ui-10 (the `showWhatsNew` window pattern + its OWN `whatsNewCloseObserver` / `restoreAccessoryPolicyWhenWhatsNewCloses`; the `Bundle.module`-on-CopyFrostCore `.process` resource bundling with NO project.yml sources entry; the injectable-loader + real-bundle-canary shape from `ReleaseNotesLoader` / `ReleaseNotesTests`)
 **Companion to:** `docs/plan/ui-11-about-window.md` (scope + done-criteria)
+
+The promise quoted here spelled the app's earlier name letter by letter. The app no longer shows it, so the letters below don't match the current name.
 
 This is the implementation-ready plan against HEAD (64fc669). It names the exact files, the
 pure testable seams (the acronym `AttributedString` builder, the version-string formatter, the
@@ -9,16 +11,16 @@ pure testable seams (the acronym `AttributedString` builder, the version-string 
 window mirroring `showWhatsNew`, and the button actions. One sentence frames the design: **a new
 `AboutView` (a retained `NSWindow` hosting SwiftUI, built once with its OWN close observer
 `aboutCloseObserver`, exactly like `showWhatsNew`) replaces `orderFrontStandardAboutPanel`, shows
-the icon / name / version+build / tagline / the exact CopyNest acronym / a one-line security
+the icon / name / version+build / tagline / the exact CopyFrost acronym / a one-line security
 statement / copyright + GPL v3, and its buttons open the website + source repo, the bundled GPL
 text, the existing What's New window, and an `AcknowledgementsView` that lists GRDB +
 KeyboardShortcuts (both MIT) with their FULL bundled license texts plus the app's own GPL v3 -- the
-license texts ride `Bundle.module` on CopyNestCore via `.process`, read through an injectable
+license texts ride `Bundle.module` on CopyFrostCore via `.process`, read through an injectable
 loader, proven shipped by a real-bundle canary.** This is the lowest-security-surface plan in the
 set: no clipboard content, no crypto, no Keychain, no network, no new entitlement. The only real
 care is **GPL compliance** (bundle the dependency licenses + display the app's own GPL), the
 **own-close-observer** (don't clobber the Settings or What's New restorer), and reproducing the
-**CopyNest acronym letter-for-letter**.
+**CopyFrost acronym letter-for-letter**.
 
 ## Overview
 
@@ -53,11 +55,11 @@ What exists at HEAD that this plan builds on:
 - **`currentVersion` already reads the bundle** (`AppDelegate.swift:647`):
   `Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "0.0.0"`. The About
   window adds a build read (`CFBundleVersion`) the same way. `Info.plist` ships
-  `CFBundleShortVersionString = 0.1.0` / `CFBundleVersion = 1` / `CFBundleName = CopyNest`.
-- **The `Bundle.module`-on-CopyNestCore bundling is established by ui-10.** `CopyNestCore` already
+  `CFBundleShortVersionString = 0.1.0` / `CFBundleVersion = 1` / `CFBundleName = CopyFrost`.
+- **The `Bundle.module`-on-CopyFrostCore bundling is established by ui-10.** `CopyFrostCore` already
   has a `resources: [.process("Resources/release-notes.json")]` block (`Package.swift:37`) and a
-  `Sources/CopyNestCore/Resources/` directory. The dependency license texts are MORE resources in
-  that SAME directory, added to the SAME `.process` list. `project.yml` already pulls CopyNestCore
+  `Sources/CopyFrostCore/Resources/` directory. The dependency license texts are MORE resources in
+  that SAME directory, added to the SAME `.process` list. `project.yml` already pulls CopyFrostCore
   as a PACKAGE PRODUCT with a guard comment ("Do NOT add the JSON to this target's `sources`");
   the license texts ride that same product bundle, so project.yml needs NO change (the guard
   comment already covers the principle; this plan widens it to "resources" in passing).
@@ -79,7 +81,7 @@ The binding rules this plan inherits:
   `willCloseNotification` observer property; never share one (the Dock-icon-clobber bug). The
   About window adds `aboutCloseObserver`.
 - **ui-10 bundling discipline:** a resource read by Core code rides `Bundle.module` on the
-  CopyNestCore SPM target via `.process`; never add it to the app target's project.yml `sources`
+  CopyFrostCore SPM target via `.process`; never add it to the app target's project.yml `sources`
   (the double-bundle trap that breaks `Bundle.module`). A real-bundle canary test proves it ships.
 - **ui-08 pure-seam discipline:** `MenuBarController` can't be constructed under `swift test` (a
   real `NSStatusItem`), and an `NSWindow`/`NSHostingController` can't either. So all the testable
@@ -104,9 +106,9 @@ The binding rules this plan inherits:
    + the security line; the height holds icon + name + version + tagline + the two-line acronym +
    the security pill + two button rows + copyright). `styleMask = [.titled, .closable]` (fixed,
    not resizable, like What's New). Content (top to bottom, all centered per the ux #14 mockup):
-   the app icon, "CopyNest", "Version 0.1.0 (build 1)" from `CFBundleShortVersionString` /
+   the app icon, "CopyFrost", "Version 0.1.0 (build 1)" from `CFBundleShortVersionString` /
    `CFBundleVersion`, the tagline "A private clipboard history for your Mac.", the acronym line
-   (decision 2), a one-line security statement, the button rows (decision 3), and "© 2026 CopyNest
+   (decision 2), a one-line security statement, the button rows (decision 3), and "© 2026 CopyFrost
    · GNU GPL v3". Rejected: the SwiftUI `.aboutCommand` / a `Settings`-style scene (an `.accessory`
    app's standard windows don't reliably surface -- the same reason `openSettings` hosts its own
    `NSWindow`, `AppDelegate.swift:594`).
@@ -117,13 +119,13 @@ The binding rules this plan inherits:
 
    > **C**opy **O**nce · **P**aste **Y**our **N**e**e**ds · **S**ecure and **T**rust
 
-   The emphasized letters spell **CopyNest**: `C·o·p·y` from "**C**opy **O**nce **P**aste **Y**our",
+   The emphasized letters spell **CopyFrost**: `C·o·p·y` from "**C**opy **O**nce **P**aste **Y**our",
    then `N·e·s·t` from "**N**e**e**ds **S**ecure **T**rust". The bold characters, in order, are:
    **C** (Copy), **O** (Once), **P** (Paste), **Y** (Your), **N** (Needs), the second **e** in
    "N**e**eds" (Ne**e**ds), **S** (Secure), **T** (Trust). Reproducing the literal characters of
    the promise, that is `C, O, P, Y, N, e, S, T` (the sixth is LOWERCASE, the literal `e` of
-   "Needs"), so the bold-run concatenation is the literal string `COPYNeST`, which case-insensitively
-   reads as the product name "CopyNest". The plain (non-bold) text is "opy ", "nce · ", "aste ",
+   "Needs"), so the bold-run concatenation is the literal string `COPYFROST`, which case-insensitively
+   reads as the product name "CopyFrost". The plain (non-bold) text is "opy ", "nce · ", "aste ",
    "our ", "N" + the FIRST "e" of Needs ... to avoid any ambiguity, the rendering is built from an
    explicit ordered list of `(text, isBold)` runs, NOT by guessing which letters to embolden. The
    canonical run list (this is the source of truth the implementer copies verbatim into the builder
@@ -138,14 +140,14 @@ The binding rules this plan inherits:
 
    Concatenating the run texts yields exactly:
    `Copy Once · Paste Your Needs · Secure and Trust`
-   and concatenating only the bold runs yields exactly the literal string `COPYNeST` (the sixth
+   and concatenating only the bold runs yields exactly the literal string `COPYFROST` (the sixth
    emphasized character is the LOWERCASE `e` from "Ne**e**ds" -- the bold runs reproduce the literal
-   characters of the promise, which case-insensitively spell the product name "CopyNest"; do NOT
-   "correct" the test to `COPYNEST`, the lowercase `e` is the real sixth bold character). The
+   characters of the promise, which case-insensitively spell the product name "CopyFrost"; do NOT
+   "correct" the test to `COPYFROST`, the lowercase `e` is the real sixth bold character). The
    builder is a pure function `AboutCopy.acronymAttributed() -> AttributedString` that walks this
    run list, appending each run with `.inlinePresentationIntent = .stronglyEmphasized` on the bold
    runs. Two tests pin it: the plain-text concatenation equals the promise string, and the bold-run
-   concatenation equals the literal `COPYNeST` (decision drives correctness through these).
+   concatenation equals the literal `COPYFROST` (decision drives correctness through these).
    Rejected: a single
    `Text("**C**opy **O**nce…")` markdown literal (SwiftUI's markdown is fine for display but is NOT
    unit-testable for "are exactly these letters bold", and a stray edit could silently change the
@@ -158,7 +160,7 @@ The binding rules this plan inherits:
      - **Source** -> `NSWorkspace.shared.open(AboutLinks.sourceRepo)`.
      - **License** -> opens the app's own GPL v3 text. It reuses the `AcknowledgementsView`'s
        full-text reader rather than a second sheet: License opens the Acknowledgements window
-       scrolled to (or pre-selecting) the **CopyNest -- GNU GPL v3** entry. (One reader, two entry
+       scrolled to (or pre-selecting) the **CopyFrost -- GNU GPL v3** entry. (One reader, two entry
        points: License and Acknowledgements both open the same window; License just makes the GPL
        entry the focus. Simpler than two sheets and keeps the GPL text in one place.)
    - **Row 2 (plain):** **What's New**, **Acknowledgements**.
@@ -183,15 +185,15 @@ The binding rules this plan inherits:
    ```swift
    public enum AboutLinks {
        // TODO(ship): replace with the real public repo/site before release.
-       public static let website = URL(string: "https://copynest.ai")!
-       public static let sourceRepo = URL(string: "https://github.com/copynest/CopyNest")!
+       public static let website = URL(string: "https://copyfrost.ai")!
+       public static let sourceRepo = URL(string: "https://github.com/copyfrost/CopyFrost")!
    }
    ```
 
-   These are placeholders (the bundle id is `ai.copynest.CopyNest`, so `copynest.ai` /
-   `github.com/copynest/CopyNest` are the natural guesses); the implementer confirms or replaces
+   These are placeholders (the bundle id is `ai.copyfrost.CopyFrost`, so `copyfrost.ai` /
+   `github.com/copyfrost/CopyFrost` are the natural guesses); the implementer confirms or replaces
    the literals. They are NOT a network call -- `NSWorkspace.open` hands the URL to the default
-   browser; the app itself makes no request. `AboutLinks` lives in `CopyNestUI` next to `AboutView`
+   browser; the app itself makes no request. `AboutLinks` lives in `CopyFrostUI` next to `AboutView`
    (no Core dependency needed; they're UI-only constants). A force-unwrapped static `URL(string:)`
    on a compile-time literal is the established repo idiom; the values are constant and valid.
 
@@ -214,7 +216,7 @@ The binding rules this plan inherits:
    ```
 
    The three entries (the order the view renders), as a static list:
-   - **CopyNest** -- "This application" -- **GNU GPL v3** -- resource `copynest-gpl` (the repo
+   - **CopyFrost** -- "This application" -- **GNU GPL v3** -- resource `copyfrost-gpl` (the repo
      `LICENSE`, copied into Resources). Listed FIRST: the GPL compliance point is "show the app's
      own license", and the License button focuses this entry.
    - **GRDB.swift** -- "Encrypted SQLite history store" -- **MIT** -- resource `grdb-license` (from
@@ -232,9 +234,9 @@ The binding rules this plan inherits:
    (unreadable, corruption-prone, and they'd bloat the binary's `__TEXT` for no benefit over a
    bundled resource).
 
-5. **The license texts ride `Bundle.module` on CopyNestCore via `.process`, read through an
+5. **The license texts ride `Bundle.module` on CopyFrostCore via `.process`, read through an
    injectable `LicenseTextLoader` that mirrors `ReleaseNotesLoader`; a real-bundle canary proves
-   all three ship.** The three `.txt` files go in `Sources/CopyNestCore/Resources/` (alongside the
+   all three ship.** The three `.txt` files go in `Sources/CopyFrostCore/Resources/` (alongside the
    existing `release-notes.json`) and are added to the SAME `.process` list in `Package.swift`.
    The loader:
 
@@ -257,7 +259,7 @@ The binding rules this plan inherits:
            }
        }
 
-       /// Production convenience: read the texts shipped in the CopyNestCore resource bundle.
+       /// Production convenience: read the texts shipped in the CopyFrostCore resource bundle.
        public init() { self.init(bundle: .module) }
 
        /// The full license text for an acknowledgement, or a short fallback string if the
@@ -298,21 +300,21 @@ The binding rules this plan inherits:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/About/AboutCopy.swift` **(new)** | the PURE seam: `AboutCopy.acronymAttributed()` (the run-list `AttributedString` builder, decision 2) + `AboutCopy.versionLine(short:build:)` (the version formatter); GPL header |
-| `Sources/CopyNestCore/About/Acknowledgements.swift` **(new)** | the `Acknowledgement` model (name/blurb/licenseName/licenseResource) + `Acknowledgement.all` static list (CopyNest GPL, GRDB MIT, KeyboardShortcuts MIT) + the injectable `LicenseTextLoader` (mirrors `ReleaseNotesLoader`: `init(read:)` test seam, `init(bundle:)`, parameterless `init()` resolving `Bundle.module`, `text(for:)` with a missing-file fallback) |
-| `Sources/CopyNestUI/About/AboutView.swift` **(new)** | the SwiftUI About body (ux #14): icon, "CopyNest", the version line, tagline, the acronym (renders `AboutCopy.acronymAttributed()`), the one-line security statement, the two button rows (Website/Source/License · What's New/Acknowledgements), copyright + GPL v3. Takes closures for the button actions (`onWebsite`, `onSource`, `onLicense`, `onWhatsNew`, `onAcknowledgements`) so the view stays window-free and testable-adjacent |
-| `Sources/CopyNestUI/About/AcknowledgementsView.swift` **(new)** | the bundled-license reader (ux #14 sheet): lists `Acknowledgement.all` (name · blurb · license short-name), shows the selected entry's full text via `LicenseTextLoader.text(for:)` in a scrollable selectable `Text`; an optional `focus: Acknowledgement?` so the License button opens it on the GPL entry |
-| `Sources/CopyNestUI/About/AboutLinks.swift` **(new)** | `AboutLinks.website` / `AboutLinks.sourceRepo` URL constants (placeholders with a `TODO(ship)`); UI-only |
-| `Sources/CopyNestCore/Resources/copynest-gpl.txt` **(new)** | the repo `LICENSE` (GPL v3) copied here, bundled for the in-app reader (`.process`) |
-| `Sources/CopyNestCore/Resources/grdb-license.txt` **(new)** | GRDB's MIT text copied from `.build/checkouts/GRDB.swift/LICENSE` (`.process`) |
-| `Sources/CopyNestCore/Resources/keyboardshortcuts-license.txt` **(new)** | KeyboardShortcuts' MIT text copied from `.build/checkouts/KeyboardShortcuts/license` (`.process`) |
-| `Sources/CopyNestApp/AppDelegate.swift` | rewrite `showAbout()` to build/retain the `AboutView` window (mirroring `showWhatsNew`) with its OWN `aboutWindow` + `aboutCloseObserver` + `restoreAccessoryPolicyWhenAboutCloses`; add `showAcknowledgements(focus:)` (same window shape, own `acknowledgementsWindow` + `acknowledgementsCloseObserver`); wire the About buttons (Website/Source → `NSWorkspace.open`; License → `showAcknowledgements(focus: .copyNestGPL)`; What's New → `showWhatsNew()`; Acknowledgements → `showAcknowledgements(focus: nil)`) |
-| `Package.swift` | add the three `.txt` files to the `CopyNestCore` target's existing `resources:` `.process` list (next to `release-notes.json`) |
-| `project.yml` | NO `sources` change (the license texts ride the CopyNestCore package product, like `release-notes.json`); widen the existing guard comment from "the JSON" to "the JSON + license texts" so a future editor doesn't add them to the app target |
+| `Sources/CopyFrostUI/About/AboutCopy.swift` **(new)** | the PURE seam: `AboutCopy.acronymAttributed()` (the run-list `AttributedString` builder, decision 2) + `AboutCopy.versionLine(short:build:)` (the version formatter); GPL header |
+| `Sources/CopyFrostCore/About/Acknowledgements.swift` **(new)** | the `Acknowledgement` model (name/blurb/licenseName/licenseResource) + `Acknowledgement.all` static list (CopyFrost GPL, GRDB MIT, KeyboardShortcuts MIT) + the injectable `LicenseTextLoader` (mirrors `ReleaseNotesLoader`: `init(read:)` test seam, `init(bundle:)`, parameterless `init()` resolving `Bundle.module`, `text(for:)` with a missing-file fallback) |
+| `Sources/CopyFrostUI/About/AboutView.swift` **(new)** | the SwiftUI About body (ux #14): icon, "CopyFrost", the version line, tagline, the acronym (renders `AboutCopy.acronymAttributed()`), the one-line security statement, the two button rows (Website/Source/License · What's New/Acknowledgements), copyright + GPL v3. Takes closures for the button actions (`onWebsite`, `onSource`, `onLicense`, `onWhatsNew`, `onAcknowledgements`) so the view stays window-free and testable-adjacent |
+| `Sources/CopyFrostUI/About/AcknowledgementsView.swift` **(new)** | the bundled-license reader (ux #14 sheet): lists `Acknowledgement.all` (name · blurb · license short-name), shows the selected entry's full text via `LicenseTextLoader.text(for:)` in a scrollable selectable `Text`; an optional `focus: Acknowledgement?` so the License button opens it on the GPL entry |
+| `Sources/CopyFrostUI/About/AboutLinks.swift` **(new)** | `AboutLinks.website` / `AboutLinks.sourceRepo` URL constants (placeholders with a `TODO(ship)`); UI-only |
+| `Sources/CopyFrostCore/Resources/copyfrost-gpl.txt` **(new)** | the repo `LICENSE` (GPL v3) copied here, bundled for the in-app reader (`.process`) |
+| `Sources/CopyFrostCore/Resources/grdb-license.txt` **(new)** | GRDB's MIT text copied from `.build/checkouts/GRDB.swift/LICENSE` (`.process`) |
+| `Sources/CopyFrostCore/Resources/keyboardshortcuts-license.txt` **(new)** | KeyboardShortcuts' MIT text copied from `.build/checkouts/KeyboardShortcuts/license` (`.process`) |
+| `Sources/CopyFrostApp/AppDelegate.swift` | rewrite `showAbout()` to build/retain the `AboutView` window (mirroring `showWhatsNew`) with its OWN `aboutWindow` + `aboutCloseObserver` + `restoreAccessoryPolicyWhenAboutCloses`; add `showAcknowledgements(focus:)` (same window shape, own `acknowledgementsWindow` + `acknowledgementsCloseObserver`); wire the About buttons (Website/Source → `NSWorkspace.open`; License → `showAcknowledgements(focus: .copyFrostGPL)`; What's New → `showWhatsNew()`; Acknowledgements → `showAcknowledgements(focus: nil)`) |
+| `Package.swift` | add the three `.txt` files to the `CopyFrostCore` target's existing `resources:` `.process` list (next to `release-notes.json`) |
+| `project.yml` | NO `sources` change (the license texts ride the CopyFrostCore package product, like `release-notes.json`); widen the existing guard comment from "the JSON" to "the JSON + license texts" so a future editor doesn't add them to the app target |
 | `docs/ui-design.md` §15 | PARTIAL → SHIPPED; note the "Check for Updates" button was intentionally dropped (no network updater) in favor of "What's New"; the acronym renders via `AboutCopy.acronymAttributed()` |
 | `docs/feature-implementation.md` §10 | "About window" + "Acknowledgements sheet" rows → Shipped; note Check-for-Updates omitted (honest: no Sparkle) |
-| `Tests/CopyNestUITests/AboutCopyTests.swift` **(new)** | the acronym builder (plain-text concat == the promise string; bold-run concat == the literal `COPYNeST`) + the version formatter (full, missing-build, missing-short) |
-| `Tests/CopyNestCoreTests/AcknowledgementsTests.swift` **(new)** | the static-list shape (3 entries; CopyNest is GPL v3 and first; both deps MIT) + the loader with an injected `read` (hit, miss-fallback) + the real-bundle canary (all three `.txt` load via `LicenseTextLoader()` and contain their signature substrings) |
+| `Tests/CopyFrostUITests/AboutCopyTests.swift` **(new)** | the acronym builder (plain-text concat == the promise string; bold-run concat == the literal `COPYFROST`) + the version formatter (full, missing-build, missing-short) |
+| `Tests/CopyFrostCoreTests/AcknowledgementsTests.swift` **(new)** | the static-list shape (3 entries; CopyFrost is GPL v3 and first; both deps MIT) + the loader with an injected `read` (hit, miss-fallback) + the real-bundle canary (all three `.txt` load via `LicenseTextLoader()` and contain their signature substrings) |
 
 Untouched on purpose: `MenuBarController.swift` (the `.about` / `.whatsNew` Action cases + the
 popover's About row + the `configureMenuBar` switch already exist from ui-08/ui-10; this plan only
@@ -326,25 +328,25 @@ the same call ui-10 made for the What's New window).
 
 ### Step 1: `AboutCopy.swift` (the pure seam: acronym + version formatter)
 
-`Sources/CopyNestUI/About/AboutCopy.swift`, GPL header. Pure, no AppKit, no bundle reads -- the
+`Sources/CopyFrostUI/About/AboutCopy.swift`, GPL header. Pure, no AppKit, no bundle reads -- the
 two functions a unit test pins.
 
 ```swift
 #if canImport(SwiftUI)
 import SwiftUI
 
-/// Pure About-window copy builders: the CopyNest acronym (with the exact C-O-P-Y-N-E-S-T
+/// Pure About-window copy builders: the CopyFrost acronym (with the exact C-O-P-Y-N-E-S-T
 /// emphasis from CLAUDE.md §1) and the version line. No bundle reads, no AppKit -- the testable
 /// seam (the window/NSWorkspace calls are the impure edge).
 public enum AboutCopy {
     /// The promise string, emphasized letter-for-letter per CLAUDE.md §1 / README.md / ux #14.
     /// The bold runs, in order, are the literal promise characters C O P Y N e S T (the 6th is
-    /// the LOWERCASE e of Ne[e]ds), case-insensitively spelling the product name CopyNest. Built
+    /// the LOWERCASE e of Ne[e]ds), case-insensitively spelling the product name CopyFrost. Built
     /// from an explicit ordered run list so the emphasis can't drift silently; two tests pin
-    /// (plain concat == the promise; bold concat == the literal "COPYNeST").
+    /// (plain concat == the promise; bold concat == the literal "COPYFROST").
     public static func acronymAttributed() -> AttributedString {
         // (text, isBold). Concatenating .0 yields "Copy Once · Paste Your Needs · Secure and
-        // Trust"; concatenating the bold .0 yields the literal "COPYNeST" (lowercase 6th e). DO
+        // Trust"; concatenating the bold .0 yields the literal "COPYFROST" (lowercase 6th e). DO
         // NOT reorder or re-letter (or "fix" the e to uppercase) without updating AboutCopyTests
         // -- the emphasis is the product promise.
         let runs: [(String, Bool)] = [
@@ -380,7 +382,7 @@ public enum AboutCopy {
 ```
 
 Notes the implementer should not re-litigate: the run list is the source of truth; the two tests
-(Step 6) reconstruct the promise string and the literal `COPYNeST` from it, so a wrong edit fails
+(Step 6) reconstruct the promise string and the literal `COPYFROST` from it, so a wrong edit fails
 the build.
 `.inlinePresentationIntent = .stronglyEmphasized` is the AttributedString way to mark bold without
 hard-coding a font (it respects Dynamic Type + the system bold weight, CLAUDE.md §5 Dark
@@ -388,7 +390,7 @@ Mode/contrast). The view renders it with a plain `Text(AboutCopy.acronymAttribut
 
 ### Step 2: `Acknowledgements.swift` (the model + the static list + the injectable loader)
 
-`Sources/CopyNestCore/About/Acknowledgements.swift`, GPL header. In CopyNestCore (no UI), so the
+`Sources/CopyFrostCore/About/Acknowledgements.swift`, GPL header. In CopyFrostCore (no UI), so the
 model + loader are pure and the loader can resolve `Bundle.module` (the Core bundle that carries
 the texts). Mirrors `ReleaseNotesLoader` exactly.
 
@@ -402,7 +404,7 @@ public struct Acknowledgement: Equatable, Sendable {
     public let name: String
     public let blurb: String
     public let licenseName: String
-    /// The bundled resource base-name (a .txt in CopyNestCore Resources), e.g. "grdb-license".
+    /// The bundled resource base-name (a .txt in CopyFrostCore Resources), e.g. "grdb-license".
     public let licenseResource: String
 
     public init(name: String, blurb: String, licenseName: String, licenseResource: String) {
@@ -415,14 +417,14 @@ public struct Acknowledgement: Equatable, Sendable {
 
 public extension Acknowledgement {
     /// The app's own GPL v3 entry (listed first; the About "License" button focuses it).
-    static let copyNestGPL = Acknowledgement(
-        name: "CopyNest", blurb: "This application",
-        licenseName: "GNU GPL v3", licenseResource: "copynest-gpl"
+    static let copyFrostGPL = Acknowledgement(
+        name: "CopyFrost", blurb: "This application",
+        licenseName: "GNU GPL v3", licenseResource: "copyfrost-gpl"
     )
 
     /// The rendered list, in order: the app's GPL first, then the MIT dependencies.
     static let all: [Acknowledgement] = [
-        copyNestGPL,
+        copyFrostGPL,
         Acknowledgement(name: "GRDB.swift", blurb: "Encrypted SQLite history store",
                         licenseName: "MIT", licenseResource: "grdb-license"),
         Acknowledgement(name: "KeyboardShortcuts", blurb: "Global ⌥⌘V hotkey",
@@ -450,7 +452,7 @@ public struct LicenseTextLoader: Sendable {
         }
     }
 
-    /// Production convenience: read the texts shipped in the CopyNestCore resource bundle.
+    /// Production convenience: read the texts shipped in the CopyFrostCore resource bundle.
     public init() { self.init(bundle: .module) }
 
     public func text(for ack: Acknowledgement) -> String {
@@ -466,14 +468,14 @@ covered by an injected `read` (hit + miss) and a real-bundle canary (Step 6).
 
 ### Step 3: bundle the license texts -- `Package.swift` + the three `.txt` files
 
-The three license texts go in `Sources/CopyNestCore/Resources/` (the directory already exists from
+The three license texts go in `Sources/CopyFrostCore/Resources/` (the directory already exists from
 ui-10's `release-notes.json`) and are added to the SAME `.process` list. **Copy the texts from
 their sources** (do this as a file copy, not by hand-typing):
 
-- `Sources/CopyNestCore/Resources/copynest-gpl.txt` ← the repo root `LICENSE` (the full GPL v3).
-- `Sources/CopyNestCore/Resources/grdb-license.txt` ← `.build/checkouts/GRDB.swift/LICENSE` (MIT,
+- `Sources/CopyFrostCore/Resources/copyfrost-gpl.txt` ← the repo root `LICENSE` (the full GPL v3).
+- `Sources/CopyFrostCore/Resources/grdb-license.txt` ← `.build/checkouts/GRDB.swift/LICENSE` (MIT,
   "Copyright (C) 2015-2025 Gwendal Roué").
-- `Sources/CopyNestCore/Resources/keyboardshortcuts-license.txt` ←
+- `Sources/CopyFrostCore/Resources/keyboardshortcuts-license.txt` ←
   `.build/checkouts/KeyboardShortcuts/license` (MIT, "Copyright (c) Sindre Sorhus").
 
 (The `.build/checkouts/` paths are the resolved SPM dependency sources; their license files are
@@ -481,16 +483,16 @@ the canonical texts. If `.build` is clean, run `swift build` first to populate t
 copy the same texts from the dependencies' GitHub repos -- they're identical. The texts are
 committed into the repo as the bundled resources; they don't read from `.build` at runtime.)
 
-**`Package.swift`** -- add the three files to the existing `CopyNestCore` `resources:` block:
+**`Package.swift`** -- add the three files to the existing `CopyFrostCore` `resources:` block:
 
 ```swift
 .target(
-    name: "CopyNestCore",
+    name: "CopyFrostCore",
     dependencies: [
         .product(name: "GRDB", package: "GRDB.swift"),
         "CJSCPrivate"
     ],
-    path: "Sources/CopyNestCore",
+    path: "Sources/CopyFrostCore",
     resources: [
         .process("Resources/release-notes.json"),
         // The About window's Acknowledgements reader (ui-11). The app's own GPL v3 plus the
@@ -498,8 +500,8 @@ committed into the repo as the bundled resources; they don't read from `.build` 
         // Bundle.module in LicenseTextLoader. Bundling the dependency licenses + showing the
         // app's GPL is the GPL-compliance point. `.process` copies each flat into the resource
         // bundle, which is what bundle.url(forResource:withExtension:"txt") expects. They ride
-        // into the signed .app via the CopyNestCore package product (no project.yml change).
-        .process("Resources/copynest-gpl.txt"),
+        // into the signed .app via the CopyFrostCore package product (no project.yml change).
+        .process("Resources/copyfrost-gpl.txt"),
         .process("Resources/grdb-license.txt"),
         .process("Resources/keyboardshortcuts-license.txt")
     ]
@@ -510,7 +512,7 @@ committed into the repo as the bundled resources; they don't read from `.build` 
 names the license texts too:
 
 ```yaml
-# CopyNestCore carries release-notes.json AND the About-window license texts (copynest-gpl,
+# CopyFrostCore carries release-notes.json AND the About-window license texts (copyfrost-gpl,
 # grdb-license, keyboardshortcuts-license .txt) as SPM resources (.process). Pulling it as a
 # package product makes those bundles travel into the .app automatically. Do NOT add any of
 # them to this target's `sources`: that would double-bundle and break the Bundle.module path
@@ -519,14 +521,14 @@ names the license texts too:
 
 ### Step 4: `AboutView.swift` + `AcknowledgementsView.swift` + `AboutLinks.swift` (the SwiftUI bodies)
 
-`Sources/CopyNestUI/About/AboutView.swift` -- a plain SwiftUI view rendering the pure outputs; it
+`Sources/CopyFrostUI/About/AboutView.swift` -- a plain SwiftUI view rendering the pure outputs; it
 owns NO window logic and NO `NSWorkspace` calls (those are closures the app supplies), so it stays
 a dumb renderer.
 
 ```swift
 #if canImport(SwiftUI)
 import SwiftUI
-import CopyNestCore
+import CopyFrostCore
 
 /// The custom About window (ux #14): the app's identity card, tuned to the security story.
 /// Renders the pure AboutCopy outputs; the buttons call closures the app wires to NSWorkspace /
@@ -557,7 +559,7 @@ public struct AboutView: View {
             appIcon
                 .frame(width: 84, height: 84)
                 .padding(.bottom, 6)
-            Text("CopyNest").font(.system(size: 22, weight: .bold))
+            Text("CopyFrost").font(.system(size: 22, weight: .bold))
             Text(versionLine).font(.caption).foregroundStyle(.secondary)
             Text("A private clipboard history for your Mac.")
                 .font(.callout).padding(.top, 6)
@@ -577,7 +579,7 @@ public struct AboutView: View {
                 Button("What's New", action: onWhatsNew).buttonStyle(.link)
                 Button("Acknowledgements", action: onAcknowledgements).buttonStyle(.link)
             }.padding(.top, 4)
-            Text("© 2026 CopyNest · GNU GPL v3")
+            Text("© 2026 CopyFrost · GNU GPL v3")
                 .font(.caption2).foregroundStyle(.tertiary).padding(.top, 12)
         }
         .padding(28)
@@ -592,7 +594,7 @@ public struct AboutView: View {
     }
 
     private var appIcon: some View {
-        // AppIcon lives in the app's asset catalog (CopyNestApp), not this SPM module; fall back
+        // AppIcon lives in the app's asset catalog (CopyFrostApp), not this SPM module; fall back
         // to a tinted SF Symbol so `swift run` and previews still render something sensible.
         if let nsImage = NSImage(named: "AppIcon") {
             return AnyView(Image(nsImage: nsImage).resizable())
@@ -606,13 +608,13 @@ public struct AboutView: View {
 #endif
 ```
 
-`Sources/CopyNestUI/About/AcknowledgementsView.swift` -- the bundled-license reader (ux #14
+`Sources/CopyFrostUI/About/AcknowledgementsView.swift` -- the bundled-license reader (ux #14
 sheet). Lists `Acknowledgement.all`, shows the selected entry's full text scrollably.
 
 ```swift
 #if canImport(SwiftUI)
 import SwiftUI
-import CopyNestCore
+import CopyFrostCore
 
 /// The Acknowledgements window (ux #14 sheet): the app's GPL + the bundled dependency licenses.
 /// Listing each dependency and showing its full bundled text is the GPL-compliance surface.
@@ -621,7 +623,7 @@ public struct AcknowledgementsView: View {
     private let loader: LicenseTextLoader
     @State private var selected: Acknowledgement
 
-    /// `focus` pre-selects an entry (the About "License" button passes .copyNestGPL); nil starts
+    /// `focus` pre-selects an entry (the About "License" button passes .copyFrostGPL); nil starts
     /// on the first entry. `loader` defaults to the real bundle; tests inject one.
     public init(focus: Acknowledgement? = nil, loader: LicenseTextLoader = LicenseTextLoader()) {
         self.loader = loader
@@ -631,7 +633,7 @@ public struct AcknowledgementsView: View {
     public var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Text("Open-source components").font(.headline)
-            Text("CopyNest is GPL v3. These libraries ship inside it.")
+            Text("CopyFrost is GPL v3. These libraries ship inside it.")
                 .font(.callout).foregroundStyle(.secondary)
             ForEach(Acknowledgement.all, id: \.name) { ack in
                 Button { selected = ack } label: {
@@ -665,7 +667,7 @@ public struct AcknowledgementsView: View {
 #endif
 ```
 
-`Sources/CopyNestUI/About/AboutLinks.swift` -- the URL constants (decision 3):
+`Sources/CopyFrostUI/About/AboutLinks.swift` -- the URL constants (decision 3):
 
 ```swift
 import Foundation
@@ -675,8 +677,8 @@ import Foundation
 /// real public repo/site is confirmed.
 public enum AboutLinks {
     // TODO(ship): confirm or replace with the real public site/repo before release.
-    public static let website = URL(string: "https://copynest.ai")!
-    public static let sourceRepo = URL(string: "https://github.com/copynest/CopyNest")!
+    public static let website = URL(string: "https://copyfrost.ai")!
+    public static let sourceRepo = URL(string: "https://github.com/copyfrost/CopyFrost")!
 }
 ```
 
@@ -717,12 +719,12 @@ private func showAbout() {
         versionLine: version,
         onWebsite: { NSWorkspace.shared.open(AboutLinks.website) },
         onSource: { NSWorkspace.shared.open(AboutLinks.sourceRepo) },
-        onLicense: { [weak self] in self?.showAcknowledgements(focus: .copyNestGPL) },
+        onLicense: { [weak self] in self?.showAcknowledgements(focus: .copyFrostGPL) },
         onWhatsNew: { [weak self] in self?.showWhatsNew() },
         onAcknowledgements: { [weak self] in self?.showAcknowledgements(focus: nil) }
     )
     let window = NSWindow(contentViewController: NSHostingController(rootView: view))
-    window.title = "About CopyNest"
+    window.title = "About CopyFrost"
     window.styleMask = [.titled, .closable]
     window.isReleasedWhenClosed = false
     window.center()
@@ -747,7 +749,7 @@ window + observer):
 
 ```swift
 /// Present the Acknowledgements window (the bundled-license reader). `focus` pre-selects an
-/// entry: the About "License" button passes `.copyNestGPL` so it opens on the app's own GPL;
+/// entry: the About "License" button passes `.copyFrostGPL` so it opens on the app's own GPL;
 /// the "Acknowledgements" button passes nil (starts on the first entry). Same window pattern as
 /// About/What's New, own retained window + observer. No clipboard content.
 private func showAcknowledgements(focus: Acknowledgement?) {
@@ -793,7 +795,7 @@ dispatches the menu/popover About action to this rewritten method; no Action cas
   is unit-pinned).
 - `docs/feature-implementation.md` §10: "About window (#14)" → Shipped (custom panel replaces
   `orderFrontStandardAboutPanel`); "Acknowledgements sheet (#14)" → Shipped (GRDB + KeyboardShortcuts
-  MIT + the app's GPL v3, full texts bundled on CopyNestCore, read via `LicenseTextLoader`). Note
+  MIT + the app's GPL v3, full texts bundled on CopyFrostCore, read via `LicenseTextLoader`). Note
   Check-for-Updates omitted (honest: no remote update mechanism).
 
 ## Security / invariants note
@@ -815,7 +817,7 @@ isn't there:
   content or metadata is logged.
 - **GPL compliance is the one substantive correctness point.** The app is GNU GPL v3 (CLAUDE.md §8;
   `LICENSE`). Compliance here means (a) the app DISPLAYS its own GPL v3 (the About "License" button
-  → the Acknowledgements reader focused on the CopyNest/GPL entry), and (b) it BUNDLES and shows the
+  → the Acknowledgements reader focused on the CopyFrost/GPL entry), and (b) it BUNDLES and shows the
   full license texts of its dependencies (GRDB MIT, KeyboardShortcuts MIT -- both MIT requires the
   copyright notice + permission text ship with the binary). The bundled `.txt` resources + the
   real-bundle canary test are what make this real; if the canary fails, a license isn't shipping
@@ -827,7 +829,7 @@ isn't there:
   overwrite another's restore, leaving a lingering Dock icon (the exact ui-10 review finding).
 - **The acronym must stay exact.** The C·O·P·Y·N·e·S·T emphasis is the product promise (CLAUDE.md
   §1; the 6th bold character is the lowercase `e` of "Needs"); the run-list builder + the two
-  assertions (plain concat == the promise string, bold concat == the literal `COPYNeST`) make a
+  assertions (plain concat == the promise string, bold concat == the literal `COPYFROST`) make a
   wrong emphasis a test failure, not a silent regression.
 
 ## Non-goals
@@ -863,7 +865,7 @@ The acronym + version formatter (the pure copy seam):
 | # | Test | Locks in |
 |---|---|---|
 | 1 | `testAcronymPlainTextEqualsThePromiseString` | the run-list's plain-text concatenation == `"Copy Once · Paste Your Needs · Secure and Trust"` (== `AboutCopy.promiseText`) -- the promise is reproduced letter-for-letter |
-| 2 | `testAcronymBoldRunsSpellCopyNest` | concatenating only the emphasized (`.stronglyEmphasized`) runs == the literal `"COPYNeST"` (the 6th bold character is the LOWERCASE `e` of "Needs"; case-insensitively it spells the product name "CopyNest") -- the EXACT emphasis (the second `e` of "Needs" is bold, the first is not) |
+| 2 | `testAcronymBoldRunsSpellCopyFrost` | concatenating only the emphasized (`.stronglyEmphasized`) runs == the literal `"COPYFROST"` (the 6th bold character is the LOWERCASE `e` of "Needs"; case-insensitively it spells the product name "CopyFrost") -- the EXACT emphasis (the second `e` of "Needs" is bold, the first is not) |
 | 3 | `testAcronymHasExactlyEightEmphasizedRuns` | there are exactly 8 bold runs (C,O,P,Y,N,E,S,T) -- a guard that no extra/missing letter is emphasized |
 | 4 | `testVersionLineFull` | `versionLine(short: "0.1.0", build: "1")` == `"Version 0.1.0 (build 1)"` |
 | 5 | `testVersionLineMissingBuildDropsSuffix` | `versionLine(short: "0.1.0", build: nil)` == `"Version 0.1.0"` (no "(build )") |
@@ -879,12 +881,12 @@ The model + the loader with injected data, plus the real-bundle canary:
 
 | # | Test | Locks in |
 |---|---|---|
-| 1 | `testAllListsThreeEntriesGPLFirst` | `Acknowledgement.all` has 3 entries; `all.first == .copyNestGPL` and its `licenseName == "GNU GPL v3"` (the app's own license is shown and first) |
+| 1 | `testAllListsThreeEntriesGPLFirst` | `Acknowledgement.all` has 3 entries; `all.first == .copyFrostGPL` and its `licenseName == "GNU GPL v3"` (the app's own license is shown and first) |
 | 2 | `testDependenciesAreGRDBAndKeyboardShortcutsBothMIT` | the other two are GRDB.swift + KeyboardShortcuts, both `licenseName == "MIT"`, with the expected `licenseResource` base-names |
 | 3 | `testLoaderReadsInjectedText` | `LicenseTextLoader(read: { _ in "MIT TEXT" }).text(for: someAck) == "MIT TEXT"` (the injected lookup wins) |
 | 4 | `testLoaderMissingResourceDegradesToFallback` | `LicenseTextLoader(read: { _ in nil }).text(for: grdb)` returns the fallback string (mentions the name, never crashes) -- a missing file can't break the window |
 | 5 | `testRealBundledLicenseTextsShip` | the CANARY: `LicenseTextLoader()` (real `Bundle.module`) returns non-empty text for ALL THREE entries -- proves the `.process` resources are wired and the files copied (the GPL-compliance guarantee) |
-| 6 | `testRealBundledGPLContainsSignature` | the real `copynest-gpl` text contains `"GNU GENERAL PUBLIC LICENSE"` -- the right file was copied (not an empty/placeholder) |
+| 6 | `testRealBundledGPLContainsSignature` | the real `copyfrost-gpl` text contains `"GNU GENERAL PUBLIC LICENSE"` -- the right file was copied (not an empty/placeholder) |
 | 7 | `testRealBundledMITTextsContainPermissionGrant` | the real `grdb-license` and `keyboardshortcuts-license` texts each contain `"Permission is hereby granted"` (the MIT signature) -- both dep licenses ship verbatim |
 
 Tests 5-7 are the GPL-compliance canaries (mirroring `ReleaseNotesTests`'s real-bundle canary):
@@ -906,7 +908,7 @@ AppDelegate method not constructed under `swift test`, so its rewrite breaks not
   `NSWorkspace.open`; live confirms the browser opens); License opens the Acknowledgements reader on
   the GPL entry; What's New opens the existing ui-10 window; Acknowledgements opens the reader.
 - **The Acknowledgements reader shows the full bundled texts:** the real-bundle canary proves the
-  texts SHIP (headless); live confirms selecting GRDB / KeyboardShortcuts / CopyNest shows each
+  texts SHIP (headless); live confirms selecting GRDB / KeyboardShortcuts / CopyFrost shows each
   full scrollable license.
 - **The own-close-observer is correct:** review confirms `aboutCloseObserver` /
   `acknowledgementsCloseObserver` are SEPARATE properties from `settingsCloseObserver` /
@@ -919,24 +921,24 @@ AppDelegate method not constructed under `swift test`, so its rewrite breaks not
 ## UI-verification note
 
 This loop runs **no live automation** (the standing preference: for UI plans, ask before running
-the `copynest-ui-automation` live pass; the user often verifies the UI themselves). Hand the visual
+the `copyfrost-ui-automation` live pass; the user often verifies the UI themselves). Hand the visual
 About + Acknowledgements windows to the user. The headless surfaces (the acronym emphasis, the
 version formatter, the acknowledgements model + the real-bundle license canary) are fully
 unit-covered above; the visual/impure edges below need the live app.
 
 **User live checklist:**
 
-1. Menu-bar popover (or the standard app menu) → **About CopyNest** opens the custom window (NOT
-   the system about panel): icon, "CopyNest", "Version 0.1.0 (build 1)", the tagline, the acronym
+1. Menu-bar popover (or the standard app menu) → **About CopyFrost** opens the custom window (NOT
+   the system about panel): icon, "CopyFrost", "Version 0.1.0 (build 1)", the tagline, the acronym
    line with **C·O·P·Y·N·E·S·T** rendered bold (the second `e` of "Needs" bold, the first not),
-   the lock security line, the two button rows, "© 2026 CopyNest · GNU GPL v3".
+   the lock security line, the two button rows, "© 2026 CopyFrost · GNU GPL v3".
 2. **Website** and **Source** each open the default browser to the configured URL (confirm the
    `AboutLinks` placeholders were replaced with the real repo/site, or note they're still
    placeholders).
-3. **License** opens the Acknowledgements window scrolled to / selecting the **CopyNest · GNU GPL
+3. **License** opens the Acknowledgements window scrolled to / selecting the **CopyFrost · GNU GPL
    v3** entry; its full GPL text is shown and scrollable.
 4. **What's New** opens the existing ui-10 What's New window (same as the menu/badge path).
-5. **Acknowledgements** opens the reader listing CopyNest (GPL v3), GRDB.swift (MIT),
+5. **Acknowledgements** opens the reader listing CopyFrost (GPL v3), GRDB.swift (MIT),
    KeyboardShortcuts (MIT); selecting each shows its FULL license text, scrollable and selectable.
 6. Open About + Settings + What's New together, close them in different orders → the app always
    drops back to a menu-bar-only app (no Dock icon lingers). This is the own-close-observer proof.
@@ -947,11 +949,11 @@ unit-covered above; the visual/impure edges below need the live app.
 
 Restated from `ui-11-about-window.md` "Done when":
 
-- [ ] **About CopyNest opens the custom panel.** *Verify:* `showAbout` builds the `AboutView`
+- [ ] **About CopyFrost opens the custom panel.** *Verify:* `showAbout` builds the `AboutView`
       window (review, replacing `orderFrontStandardAboutPanel`); `AboutCopyTests` pin the acronym
       emphasis + the version line; live check 1.
-- [ ] **The acronym is reproduced letter-for-letter (the bold runs spell CopyNest).** *Verify:*
-      `AboutCopyTests` 1-3 (plain concat == the promise; bold concat == the literal `COPYNeST`;
+- [ ] **The acronym is reproduced letter-for-letter (the bold runs spell CopyFrost).** *Verify:*
+      `AboutCopyTests` 1-3 (plain concat == the promise; bold concat == the literal `COPYFROST`;
       exactly 8 bold runs); live
       check 1.
 - [ ] **Acknowledgements lists the bundled licenses, full texts shown.** *Verify:*
@@ -959,7 +961,7 @@ Restated from `ui-11-about-window.md` "Done when":
       `.txt` ship with their signature substrings); the `Package.swift` `.process` resources + the
       `project.yml` no-`sources` note; live checks 3 + 5.
 - [ ] **GPL compliance: the app shows its own GPL v3 and bundles the dependency licenses.**
-      *Verify:* `Acknowledgement.copyNestGPL` first + `testRealBundledGPLContainsSignature` +
+      *Verify:* `Acknowledgement.copyFrostGPL` first + `testRealBundledGPLContainsSignature` +
       `testRealBundledMITTextsContainPermissionGrant`; the License button focuses the GPL entry
       (review); live checks 3 + 5.
 - [ ] **The About/Acknowledgements windows have their OWN close observers (no Dock-icon clobber).**
@@ -969,8 +971,8 @@ Restated from `ui-11-about-window.md` "Done when":
 
 ## Risks / open questions
 
-1. **The placeholder URLs.** `AboutLinks.website` / `.sourceRepo` are guesses (`copynest.ai` /
-   `github.com/copynest/CopyNest`, from the `ai.copynest.CopyNest` bundle id). The implementer must
+1. **The placeholder URLs.** `AboutLinks.website` / `.sourceRepo` are guesses (`copyfrost.ai` /
+   `github.com/copyfrost/CopyFrost`, from the `ai.copyfrost.CopyFrost` bundle id). The implementer must
    confirm or replace them with the real public site/repo before shipping (a release-checklist
    item; the `TODO(ship)` marks them). Not a functional risk -- a wrong URL just opens the wrong
    page; no app behavior depends on it.
@@ -988,8 +990,8 @@ Restated from `ui-11-about-window.md` "Done when":
    with whatever was last selected. Acceptable for v1 (both entry points open the same reader). If
    per-open focus matters later: drop the retain (rebuild each open) or push focus through a
    `@Binding`. Noted, not built.
-5. **The app icon under `swift run` vs the signed `.app`.** `AppIcon` lives in the CopyNestApp asset
-   catalog, not the CopyNestUI SPM module, so `NSImage(named: "AppIcon")` resolves in the signed
+5. **The app icon under `swift run` vs the signed `.app`.** `AppIcon` lives in the CopyFrostApp asset
+   catalog, not the CopyFrostUI SPM module, so `NSImage(named: "AppIcon")` resolves in the signed
    `.app` but not under unbundled `swift run`; `AboutView.appIcon` falls back to an SF Symbol so
    the window still renders sensibly in `make run` / previews. Cosmetic; the real icon shows in the
    shipped app.
@@ -1003,5 +1005,5 @@ Restated from `ui-11-about-window.md` "Done when":
 
 ---
 *Generated: 2026-06-13*
-*Based: docs/plan/ui-11-about-window.md (the 3 steps + done-criteria), docs/plan/PROGRESS.md (ui-08 the .about/.whatsNew Action cases + the popover About row + showAbout dispatch; ui-10 the showWhatsNew window pattern + its OWN whatsNewCloseObserver/restoreAccessoryPolicyWhenWhatsNewCloses, the Bundle.module-on-CopyNestCore .process bundling with NO project.yml sources entry, the injectable-loader + real-bundle-canary shape), docs/feature-implementation.md §10 (About window #14 + Acknowledgements sheet #14), docs/ui-design.md §15 (the ASCII mockup + the bold-letters-spell-CopyNest note), docs/ui/ux-design.html #14 (the about-icon/name/version/tagline/acronym/security-line/two-button-rows/copyright layout, the <b>C</b>opy <b>O</b>nce markup, and the Acknowledgements sheet listing GRDB + KeyboardShortcuts MIT), CLAUDE.md §1 (the CopyNest acronym/promise: "Copy Once · Paste Your Needs · Secure and Trust", bold letters spell C·o·p·y then N·e·s·t) + §8 (GNU GPL v3), source at HEAD 64fc669: Sources/CopyNestApp/AppDelegate.swift (showAbout stub at :638, the showWhatsNew window pattern at :695 + restoreAccessoryPolicyWhenWhatsNewCloses at :735 + whatsNewCloseObserver at :687, currentVersion at :647, openSettings at :594 + settingsCloseObserver, the configureMenuBar action switch with case .about/.whatsNew), Sources/CopyNestUI/MenuBar/MenuBarController.swift (the Action enum with .about/.whatsNew already present), Sources/CopyNestUI/Updates/WhatsNewView.swift (the SwiftUI window-body pattern to mirror), Sources/CopyNestCore/Updates/ReleaseNotes.swift (the ReleaseNotesLoader three-init shape: init(data:)/init(bundle:)/init() resolving Bundle.module, the internal-module-accessor subtlety), Tests/CopyNestCoreTests/ReleaseNotesTests.swift (the real-bundle canary pattern), Package.swift (CopyNestCore already has resources: [.process("Resources/release-notes.json")]; the license texts add to that list) + project.yml (CopyNestCore pulled as a package product with the guard comment, sources lists only CopyNestApp), Sources/CopyNestApp/Resources/Info.plist (CFBundleShortVersionString 0.1.0 / CFBundleVersion 1 / CFBundleName CopyNest), LICENSE (the repo's full GPL v3 text), .build/checkouts/GRDB.swift/LICENSE (MIT, Gwendal Roué) + .build/checkouts/KeyboardShortcuts/license (MIT, Sindre Sorhus); format model: docs/plan/ui-10-update-notes-detailed.md (the closest sibling: bundled-resource + reused-window patterns)*
-*Prompt: Expand the ui-11 light plan into an implementation-ready plan for the lowest-security-surface feature in the set: a custom SwiftUI About window replacing orderFrontStandardAboutPanel (mirroring ui-10's showWhatsNew with its OWN aboutCloseObserver, NOT a shared one), showing icon/name/version+build/tagline/the exact CopyNest acronym (an AttributedString built from an explicit C-O-P-Y-N-E-S-T run list, two tests pinning plain-concat==the-promise and bold-concat==the-literal-COPYNeST)/a one-line security statement/copyright+GPL v3; six buttons with Check-for-Updates DROPPED (honest: no network/Sparkle updater) in favor of What's New (calls the existing showWhatsNew); an Acknowledgement static-list model + an injectable LicenseTextLoader (mirroring ReleaseNotesLoader: init(read:)/init(bundle:)/init() resolving Bundle.module, missing-file fallback) loading the dependency licenses (GRDB MIT, KeyboardShortcuts MIT) + the app's own GPL v3 as bundled .txt resources on CopyNestCore via .process (NO project.yml sources change); an AcknowledgementsView reader showing the full scrollable texts; a real-bundle canary proving all three license texts ship (the GPL-compliance guarantee); a ~13-case test plan growing the suite from 438 to ≈451.*
+*Based: docs/plan/ui-11-about-window.md (the 3 steps + done-criteria), docs/plan/PROGRESS.md (ui-08 the .about/.whatsNew Action cases + the popover About row + showAbout dispatch; ui-10 the showWhatsNew window pattern + its OWN whatsNewCloseObserver/restoreAccessoryPolicyWhenWhatsNewCloses, the Bundle.module-on-CopyFrostCore .process bundling with NO project.yml sources entry, the injectable-loader + real-bundle-canary shape), docs/feature-implementation.md §10 (About window #14 + Acknowledgements sheet #14), docs/ui-design.md §15 (the ASCII mockup + the bold-letters-spell-CopyFrost note), docs/ui/ux-design.html #14 (the about-icon/name/version/tagline/acronym/security-line/two-button-rows/copyright layout, the <b>C</b>opy <b>O</b>nce markup, and the Acknowledgements sheet listing GRDB + KeyboardShortcuts MIT), CLAUDE.md §1 (the CopyFrost acronym/promise: "Copy Once · Paste Your Needs · Secure and Trust", bold letters spell C·o·p·y then N·e·s·t) + §8 (GNU GPL v3), source at HEAD 64fc669: Sources/CopyFrostApp/AppDelegate.swift (showAbout stub at :638, the showWhatsNew window pattern at :695 + restoreAccessoryPolicyWhenWhatsNewCloses at :735 + whatsNewCloseObserver at :687, currentVersion at :647, openSettings at :594 + settingsCloseObserver, the configureMenuBar action switch with case .about/.whatsNew), Sources/CopyFrostUI/MenuBar/MenuBarController.swift (the Action enum with .about/.whatsNew already present), Sources/CopyFrostUI/Updates/WhatsNewView.swift (the SwiftUI window-body pattern to mirror), Sources/CopyFrostCore/Updates/ReleaseNotes.swift (the ReleaseNotesLoader three-init shape: init(data:)/init(bundle:)/init() resolving Bundle.module, the internal-module-accessor subtlety), Tests/CopyFrostCoreTests/ReleaseNotesTests.swift (the real-bundle canary pattern), Package.swift (CopyFrostCore already has resources: [.process("Resources/release-notes.json")]; the license texts add to that list) + project.yml (CopyFrostCore pulled as a package product with the guard comment, sources lists only CopyFrostApp), Sources/CopyFrostApp/Resources/Info.plist (CFBundleShortVersionString 0.1.0 / CFBundleVersion 1 / CFBundleName CopyFrost), LICENSE (the repo's full GPL v3 text), .build/checkouts/GRDB.swift/LICENSE (MIT, Gwendal Roué) + .build/checkouts/KeyboardShortcuts/license (MIT, Sindre Sorhus); format model: docs/plan/ui-10-update-notes-detailed.md (the closest sibling: bundled-resource + reused-window patterns)*
+*Prompt: Expand the ui-11 light plan into an implementation-ready plan for the lowest-security-surface feature in the set: a custom SwiftUI About window replacing orderFrontStandardAboutPanel (mirroring ui-10's showWhatsNew with its OWN aboutCloseObserver, NOT a shared one), showing icon/name/version+build/tagline/the exact CopyFrost acronym (an AttributedString built from an explicit C-O-P-Y-N-E-S-T run list, two tests pinning plain-concat==the-promise and bold-concat==the-literal-COPYFROST)/a one-line security statement/copyright+GPL v3; six buttons with Check-for-Updates DROPPED (honest: no network/Sparkle updater) in favor of What's New (calls the existing showWhatsNew); an Acknowledgement static-list model + an injectable LicenseTextLoader (mirroring ReleaseNotesLoader: init(read:)/init(bundle:)/init() resolving Bundle.module, missing-file fallback) loading the dependency licenses (GRDB MIT, KeyboardShortcuts MIT) + the app's own GPL v3 as bundled .txt resources on CopyFrostCore via .process (NO project.yml sources change); an AcknowledgementsView reader showing the full scrollable texts; a real-bundle canary proving all three license texts ship (the GPL-compliance guarantee); a ~13-case test plan growing the suite from 438 to ≈451.*

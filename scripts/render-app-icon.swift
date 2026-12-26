@@ -1,4 +1,4 @@
-// Copyright (C) 2026 CopyNest.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import CoreGraphics
@@ -17,7 +17,7 @@ enum ArtworkError: Error { case unreadable, invalidSize, invalidPath, failedWrit
 
 let root = URL(fileURLWithPath: FileManager.default.currentDirectoryPath)
 let approved = root.appendingPathComponent("docs/ui/copyfrost")
-let catalog = root.appendingPathComponent("Sources/CopyNestApp/Resources/Assets.xcassets")
+let catalog = root.appendingPathComponent("Sources/CopyFrostApp/Resources/Assets.xcassets")
 let slots = catalog.appendingPathComponent("AppIcon.appiconset")
 let inventory = try JSONDecoder().decode(Inventory.self,
     from: Data(contentsOf: slots.appendingPathComponent("Contents.json")))

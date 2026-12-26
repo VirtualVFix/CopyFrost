@@ -1,5 +1,5 @@
 # Storage: ClipStore, HistoryQuery, and dedupe (fix-16)
-#copynest/storage #arch
+#copyfrost/storage #arch
 
 > [[capture-arch]]: the capture pipeline that builds each `ClipItem` and calls `insertOrBump`
 > [[classifier-arch]]: `ClassificationOutcome.labels` is what persists as this table's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`
@@ -18,7 +18,7 @@
 `ClipStore` owns the encrypted SQLite history table (via GRDB) and every write to it;
 `HistoryQuery` is the read-only companion actor that turns rows back into
 `HistoryRow`/`ItemDetail` view models, gated by expiry and the secret mask. Together
-they are the storage layer CopyNest's clipboard history sits on. This doc covers the
+they are the storage layer CopyFrost's clipboard history sits on. This doc covers the
 schema and its migrations, the dedupe/bump model fix-16 rebuilt, and the recency sort
 key fix-16 introduced; `SearchIndex` (the in-memory FTS5 layer these two feed) is
 covered inline where it matters and referenced by file until it gets its own doc.
@@ -26,26 +26,26 @@ covered inline where it matters and referenced by file until it gets its own doc
 ## Links
 **Internal**:
 
-- Sources/CopyNestCore/Storage/ClipStore.swift
-- Sources/CopyNestCore/Storage/HistoryQuery.swift
-- Sources/CopyNestCore/Storage/SearchIndex.swift
-- Sources/CopyNestCore/Security/DecryptFailure.swift (fix-21: `DecryptFailureClass`/`Event`/`Ledger`/`Summary`, composed by `HistoryQuery` below)
-- Sources/CopyNestCore/Capture/CaptureCoordinator.swift (`ClipStoring`, `InsertOutcome`, `fingerprintInput`)
-- Sources/CopyNestCore/Security/CryptoBox.swift (`mac`, `seal`/`open`)
-- Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift (`RowDisplayText.unreadable`, `maskedDisplay`)
-- Sources/CopyNestUI/Panel/{HistoryRowView,QuickStripView,DetailPaneView}.swift, Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift (the unreadable-caption render arms)
-- Sources/CopyNestApp/AppDelegate.swift (`setFailureSink` wiring, the `decryptFailure` log + notice post)
-- Tests/CopyNestCoreTests/ClipStoreInsertOrBumpTests.swift
-- Tests/CopyNestCoreTests/ClipStoreDedupeRedTests.swift
-- Tests/CopyNestCoreTests/FingerprintV2Tests.swift
-- Tests/CopyNestCoreTests/ClipStoreMaskFragmentsTests.swift
-- Tests/CopyNestCoreTests/ClipStoreReclassifyTests.swift
-- Tests/CopyNestCoreTests/DecryptFailureClassifierTests.swift
-- Tests/CopyNestCoreTests/HistoryQueryDecryptFailureTests.swift
-- Tests/CopyNestCoreTests/DecryptFailureSweepTests.swift
-- Tests/CopyNestCoreTests/HistoryQuerySearchEscapingTests.swift (fix-22)
+- Sources/CopyFrostCore/Storage/ClipStore.swift
+- Sources/CopyFrostCore/Storage/HistoryQuery.swift
+- Sources/CopyFrostCore/Storage/SearchIndex.swift
+- Sources/CopyFrostCore/Security/DecryptFailure.swift (fix-21: `DecryptFailureClass`/`Event`/`Ledger`/`Summary`, composed by `HistoryQuery` below)
+- Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (`ClipStoring`, `InsertOutcome`, `fingerprintInput`)
+- Sources/CopyFrostCore/Security/CryptoBox.swift (`mac`, `seal`/`open`)
+- Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift (`RowDisplayText.unreadable`, `maskedDisplay`)
+- Sources/CopyFrostUI/Panel/{HistoryRowView,QuickStripView,DetailPaneView}.swift, Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift (the unreadable-caption render arms)
+- Sources/CopyFrostApp/AppDelegate.swift (`setFailureSink` wiring, the `decryptFailure` log + notice post)
+- Tests/CopyFrostCoreTests/ClipStoreInsertOrBumpTests.swift
+- Tests/CopyFrostCoreTests/ClipStoreDedupeRedTests.swift
+- Tests/CopyFrostCoreTests/FingerprintV2Tests.swift
+- Tests/CopyFrostCoreTests/ClipStoreMaskFragmentsTests.swift
+- Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift
+- Tests/CopyFrostCoreTests/DecryptFailureClassifierTests.swift
+- Tests/CopyFrostCoreTests/HistoryQueryDecryptFailureTests.swift
+- Tests/CopyFrostCoreTests/DecryptFailureSweepTests.swift
+- Tests/CopyFrostCoreTests/HistoryQuerySearchEscapingTests.swift (fix-22)
 - docs/plan/fix-22-low-priority-hardening.md (audit item 1, done-criteria)
-- Tests/CopyNestUITests/UnreadableRowDisplayTests.swift
+- Tests/CopyFrostUITests/UnreadableRowDisplayTests.swift
 - docs/plan/fix-16-dedupe-bump-correctness.md (scope + done-criteria)
 - docs/plan/fix-16-dedupe-bump-correctness-detailed.md (implementation plan, the source for the byte layout and the transaction body below)
 - docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (F5, the taxonomy/debounce/signal decisions, the `key_id` mismatch semantics)
@@ -155,7 +155,7 @@ flowchart TD
 
 ## Fingerprint v2 framing (fix-16 A)
 
-The dedupe fingerprint stays a keyed HMAC (`CryptoBox.mac`, under the HKDF `"CopyNest-
+The dedupe fingerprint stays a keyed HMAC (`CryptoBox.mac`, under the HKDF `"CopyFrost-
 dedupe-hmac"` subkey, unchanged) so the on-disk `content_hash` still cannot be used to
 confirm a guessed clipboard value. What changed is the byte layout `mac` runs over,
 built by `CaptureCoordinator.fingerprintInput` (see [[capture-arch]] for the call
@@ -163,7 +163,7 @@ site):
 
 ```
 input  := tag || pair_1 || ... || pair_n
-tag    := "copynest.fp.v2"                       (14 ASCII bytes, fixed)
+tag    := "copyfrost.fp.v2"                       (15 ASCII bytes, fixed)
 pair_i := be64(len(uti_i)) || utf8(uti_i) || be64(len(payload_i)) || payload_i
 ```
 
@@ -176,7 +176,7 @@ big-endian length: no varint continuation-bit state, negligible cost at clip siz
 and an explicit wire order so the digest is a property of the format, not of host
 memory order.
 
-**One-time dedupe amnesty.** The `"copynest.fp.v2"` tag domain-separates every v2
+**One-time dedupe amnesty.** The `"copyfrost.fp.v2"` tag domain-separates every v2
 digest from the pre-fix unframed-concatenation scheme. Existing rows keep their v1
 digest; nothing is re-hashed and no plaintext is ever recomputed. The first re-copy of
 pre-fix content after upgrade will not match its old row (`insertOrBump` sees no twin):
@@ -184,7 +184,7 @@ it inserts a fresh v2 row beside the old one, which then ages out through its ow
 eviction, or manual delete. One-time, per-row, self-healing; the only user-visible
 effect is a possible transient duplicate pair in history. Pinned end-to-end by
 `testRecopyOfSeededV1RowInsertsFreshRowAndLeavesOldUntouched`
-(`Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift`) and at the pure-function level
+(`Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift`) and at the pure-function level
 by `testV1DigestNeverMatchesV2DigestForSameContent` (`FingerprintV2Tests.swift`).
 
 ## Recency: `captured_at` is immutable, `last_seen_at` is the sort key (fix-16 C)
@@ -469,13 +469,13 @@ caller exists yet).
 | `ClipStoreMaskFragmentsTests.swift` | v5 migration; insert -> `recent()` round-trips `maskHead`/`maskTail`; `clearMaskFragments` purges every row; `deleteAll` destroys rows carrying fragments (the panic-wipe pin) |
 | `DecryptFailureClassifierTests.swift` | fix-21 taxonomy + ledger, pure: the classification matrix across error shapes and `key_id` pairs, the ledger's per-`(itemID, class)` debounce (including a changed class re-reporting), an anomaly-only pass builds no summary |
 | `HistoryQueryDecryptFailureTests.swift` | fix-21 end to end through every read path: fail-soft + exactly-once signal, debounce across reloads and across a fresh instance (restart), `key_id` never gates the decrypt, the mask gate holds, `indexableEntries` skips the broken row with no ghost, `pasteRequest`/`imagePayload`/`fullPreview`/`revealContentBypassingMask` on a broken row, the stale-`key_id` anomaly's own per-item debounce |
-| `Tests/CopyNestUITests/UnreadableRowDisplayTests.swift` | `RowDisplayText.unreadable` renders the caption, not bullets, not blank |
+| `Tests/CopyFrostUITests/UnreadableRowDisplayTests.swift` | `RowDisplayText.unreadable` renders the caption, not bullets, not blank |
 | `DecryptFailureSweepTests.swift` | fix-21 §6 sentinel sweep: seeds sentinel plaintext, forces every failure class plus the anomaly, asserts the sentinel/ciphertext/base64 never appear anywhere in the new signal path |
 | `HistoryQuerySearchEscapingTests.swift` | fix-22: `%`/`_` match literally in both searched columns, the backslash-first escape ordering (`escapeLikeNeedle`), a bare `%`/`_` needle matches only literal-metachar rows (not every row), a stored literal backslash stays findable, mixed backslash+wildcard sequences are matched independently, and a whitespace-only needle still skips the clause entirely |
 
 ---
 *Generated: 2026-07-24*
-*Based: Sources/CopyNestCore/Storage/ClipStore.swift, Sources/CopyNestCore/Storage/HistoryQuery.swift, Sources/CopyNestCore/Storage/SearchIndex.swift, Sources/CopyNestCore/Capture/CaptureCoordinator.swift (ClipStoring/InsertOutcome/fingerprintInput), docs/plan/fix-16-dedupe-bump-correctness(-detailed).md, Tests/CopyNestCoreTests/ClipStoreInsertOrBumpTests.swift, Tests/CopyNestCoreTests/ClipStoreDedupeRedTests.swift, Tests/CopyNestCoreTests/FingerprintV2Tests.swift*
+*Based: Sources/CopyFrostCore/Storage/ClipStore.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostCore/Storage/SearchIndex.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (ClipStoring/InsertOutcome/fingerprintInput), docs/plan/fix-16-dedupe-bump-correctness(-detailed).md, Tests/CopyFrostCoreTests/ClipStoreInsertOrBumpTests.swift, Tests/CopyFrostCoreTests/ClipStoreDedupeRedTests.swift, Tests/CopyFrostCoreTests/FingerprintV2Tests.swift*
 *Prompt: Create the storage-arch component doc (fix-16 dedupe correctness plan loop, docs step): the schema and migrations through v6, the insertOrBump bump/purge/insert transaction replacing recentHash/touchLastSeen/OR REPLACE, the v2 framed fingerprint and its one-time amnesty, the last_seen_at recency decision, the HistoryQuery read surface, the other ClipStore write methods, the search-index ghost audit, and the security invariants + tests.*
 
 *Updated: 2026-07-24*
@@ -487,9 +487,9 @@ caller exists yet).
 *Prompt: Cross-link the new security-arch component doc from the TOC: the master key it hardens is what CryptoBox seals payloads under, unchanged by fix-20 (no AAD/HMAC/ClipStore change).*
 
 *Updated: 2026-07-25*
-*Based: Sources/CopyNestCore/Security/DecryptFailure.swift, Sources/CopyNestCore/Storage/HistoryQuery.swift, Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift (RowDisplayText/maskedDisplay), Sources/CopyNestUI/Panel/{HistoryRowView,QuickStripView,DetailPaneView}.swift, Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift, Sources/CopyNestApp/AppDelegate.swift, docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (sections A, B, E)*
+*Based: Sources/CopyFrostCore/Security/DecryptFailure.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift (RowDisplayText/maskedDisplay), Sources/CopyFrostUI/Panel/{HistoryRowView,QuickStripView,DetailPaneView}.swift, Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift, Sources/CopyFrostApp/AppDelegate.swift, docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (sections A, B, E)*
 *Prompt: Add the "Decrypt-failure surfacing (fix-21)" section: the DecryptFailureClass taxonomy and the attemptOpen choke point, the key_id-never-gates rule and the log-only staleKeyIDMetadata anomaly, per-pass collection + per-session ledger debounce + the setFailureSink data-out seam, key_id joining every content SELECT, the HistoryRow.unreadable / RowDisplayText.unreadable row rendering (listed, never masked, never absent) and the accepted detail-pane residual, plus new security invariants and the fix-21 test-file rows.*
 
 *Updated: 2026-07-25*
-*Based: Sources/CopyNestCore/Storage/HistoryQuery.swift (escapeLikeNeedle, recent()), docs/plan/fix-22-low-priority-hardening.md (audit item 1), Tests/CopyNestCoreTests/HistoryQuerySearchEscapingTests.swift*
+*Based: Sources/CopyFrostCore/Storage/HistoryQuery.swift (escapeLikeNeedle, recent()), docs/plan/fix-22-low-priority-hardening.md (audit item 1), Tests/CopyFrostCoreTests/HistoryQuerySearchEscapingTests.swift*
 *Prompt: Add the "Metadata search: LIKE needle escaping (fix-22)" section: escapeLikeNeedle and the ESCAPE '\' clause on both searched metadata columns, the backslash-first ordering rationale, and the whitespace-only-needle short circuit staying upstream of escaping. New security invariant and the fix-22 test-file row.*

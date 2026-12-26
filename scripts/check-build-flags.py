@@ -1,4 +1,4 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
 """Prove which optional CopyFrost features a build contains.
@@ -26,7 +26,7 @@ FORMS = ("COPYFROST_FEEDBACK", "COPYFROST_BUG_REPORT", "COPYFROST_FEATURE_REQUES
 OPTIONAL = ("COPYFROST_NEW_FILTER", "COPYFROST_NEW_TRANSFORM") + FORMS + ("COPYFROST_LOGS",)
 DEBUG_ONLY = ("COPYFROST_TELEMETRY", "COPYFROST_CODE_TOOLS")
 FEATURES = OPTIONAL + DEBUG_ONLY
-MODULES = ("CopyNestCore", "CopyNestUI", "CopyNestApp")
+MODULES = ("CopyFrostCore", "CopyFrostUI", "CopyFrostApp")
 
 # Text and symbol names that exist only inside each feature's own code. Swift keeps
 # literals of up to 15 bytes out of the string table, so every marker is longer.
@@ -39,7 +39,7 @@ MARKERS = {
                                    b"Describe the change you would like to see."), ()),
     "COPYFROST_LOGS": ((b"Notices, actions and app events. Clipboard contents stay out of the log.",
                         b"activity events notices source level timeline"), ("LogsTab", "LogsViewModel")),
-    "COPYFROST_TELEMETRY": ((b"Collect usage statistics", b"ai.copynest.debug.usage."),
+    "COPYFROST_TELEMETRY": ((b"Collect usage statistics", b"ai.copyfrost.debug.usage."),
                             ("DebugUsage", "UsageReportSheet")),
     "COPYFROST_CODE_TOOLS": ((b"Write one `def transform(text):` function", b"Code is available in Debug builds only"),
                              ("TransformMethodPicker", "ActivityFilterPredicate")),
@@ -99,7 +99,7 @@ def manifest():
             run = dump_package(flags, scratch)
             require(run.returncode == 0, "Package.swift was rejected for " + case + ": " + run.stderr[-600:])
             targets = {target["name"]: target for target in json.loads(run.stdout)["targets"]}
-            for module in MODULES + ("CopyNestCoreTests", "CopyNestUITests"):
+            for module in MODULES + ("CopyFrostCoreTests", "CopyFrostUITests"):
                 found = set()
                 for setting in targets[module]["settings"]:
                     condition = (setting.get("condition") or {}).get("config")
@@ -128,7 +128,7 @@ def check_plan(text, configuration, expected):
         words = json.loads(line.removeprefix("args:")) if line.startswith("args:") else line.split()
         module = words[words.index("-module-name") + 1]
         if "-c" in words or "-emit-module" in words:
-            seen.setdefault({"CopyNest": "CopyNestApp"}.get(module, module), []).append(conditions(words))
+            seen.setdefault({"CopyFrost": "CopyFrostApp"}.get(module, module), []).append(conditions(words))
     for module in MODULES:
         require(module in seen, "no compiler command for " + module)
         for found in seen[module]:
@@ -185,14 +185,14 @@ def build(system, folder, configuration, flags):
     log = folder / "build.log"
     if system == "swiftpm":
         command = ["/usr/bin/swift", "build", "--package-path", str(ROOT), "--scratch-path", str(folder / "swiftpm"),
-                   "--disable-automatic-resolution", "--jobs", "2", "-c", configuration, "--product", "CopyNestApp"]
+                   "--disable-automatic-resolution", "--jobs", "2", "-c", configuration, "--product", "CopyFrostApp"]
         # The source guards must hold even if someone passes the condition to the compiler directly.
         if configuration == "release":
             for name in forced(flags):
                 command += ["-Xswiftc", "-D" + name]
     else:
-        project = ROOT / "CopyNest.xcodeproj"
-        command = ["/usr/bin/xcodebuild", "build", "-project", str(project), "-scheme", "CopyNest",
+        project = ROOT / "CopyFrost.xcodeproj"
+        command = ["/usr/bin/xcodebuild", "build", "-project", str(project), "-scheme", "CopyFrost",
                    "-configuration", configuration.capitalize(), "-derivedDataPath", str(folder / "xcode"),
                    "-scmProvider", "system", "-disableAutomaticPackageResolution",
                    "-onlyUsePackageVersionsFromResolvedFile", "-skipPackageUpdates", "-jobs", "2",
@@ -204,7 +204,7 @@ def build(system, folder, configuration, flags):
     require(code == 0, "the build failed:\n" + "\n".join(line for line in text.splitlines() if "error:" in line)[-1500:])
     if system == "swiftpm":
         products = folder / "swiftpm" / configuration
-        return products / "CopyNestApp", (folder / "swiftpm" / (configuration + ".yaml")).read_text()
+        return products / "CopyFrostApp", (folder / "swiftpm" / (configuration + ".yaml")).read_text()
     return folder / "xcode/Build/Products" / configuration.capitalize() / "CopyFrost.app", text
 
 
@@ -214,7 +214,7 @@ def matrix(folder, systems, only):
     for system in systems:
         if system == "xcode":
             subprocess.run(["xcodegen", "generate", "--quiet"], cwd=ROOT, check=True)
-            pins = ROOT / "CopyNest.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
+            pins = ROOT / "CopyFrost.xcodeproj/project.xcworkspace/xcshareddata/swiftpm"
             pins.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(ROOT / "Package.resolved", pins / "Package.resolved")
         for case, configuration, flags, expected in cases():

@@ -1,4 +1,4 @@
-// Copyright (C) 2026 CopyNest. SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 CopyFrost. SPDX-License-Identifier: GPL-3.0-or-later
 // User interactions and sample states share the same in-memory settings and setup draft.
 const cfPresets=['fox','paws','clipboard'];
 const cfEvents=['capture','paste','copy','pin','unpin','delete','lock','unlock','pause','resume','warning'];

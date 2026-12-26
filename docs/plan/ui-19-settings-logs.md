@@ -52,9 +52,9 @@ so it needs no screen-capture exclusion (no `.none` change).
 
 ## Find the detail
 
-- code: `CopyNestUI/Settings/SettingsView.swift` (`SettingsSection`,
-  `detail(for:)`, new `LogsTab`), `CopyNestCore/Logging/LogStore.swift` (F16),
-  `CopyNestUI/Notifications/UserNoticeView.swift` (reuse the action buttons; render
+- code: `CopyFrostUI/Settings/SettingsView.swift` (`SettingsSection`,
+  `detail(for:)`, new `LogsTab`), `CopyFrostCore/Logging/LogStore.swift` (F16),
+  `CopyFrostUI/Notifications/UserNoticeView.swift` (reuse the action buttons; render
   used actions disabled), `AppDelegate.handleNoticeAction` (dispatch)
 - `docs/ui/ux-design.html` §16 (the chosen Timeline) + `docs/ui/gallery.html`
   (`#logs`, all three variants), `docs/ui-design.md` §16 (the Logs subsection),
@@ -74,4 +74,4 @@ so it needs no screen-capture exclusion (no `.none` change).
 - Adding the section did not reset the persisted Settings selection (the
   enum-stability test stays green).
 - `swift build` and `swift test` green; the live pass is handed to the user, or run
-  via `copynest-ui-automation` if the user opted in.
+  via `copyfrost-ui-automation` if the user opted in.

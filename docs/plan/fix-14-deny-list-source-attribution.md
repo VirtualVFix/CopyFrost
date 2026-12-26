@@ -39,9 +39,9 @@ frontmost, or the user Cmd-Tabs inside the poll latency. The clip passes the
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Capture/CaptureCoordinator.swift:170-173`
-- `Sources/CopyNestApp/AppDelegate.swift:1029-1043, 864`
-- `Sources/CopyNestCore/Models/Settings.swift:72-79` (default deny list)
+- `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift:170-173`
+- `Sources/CopyFrostApp/AppDelegate.swift:1029-1043, 864`
+- `Sources/CopyFrostCore/Models/Settings.swift:72-79` (default deny list)
 - nspasteboard.org convention (CLAUDE.md §6); fix-13 snapshot
 
 ## Done when

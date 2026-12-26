@@ -1,14 +1,14 @@
-# CopyNest UI Tech Spec
+# CopyFrost UI Tech Spec
 
-These earlier screen specifications use the original name. See the [current CopyFrost interface](copyfrost-notes.md) and [native comparison](compare.html) for the updated artwork and control states.
-#copynest/ui #design #reference
+These screen specifications are older than the current design. See the [current CopyFrost interface](copyfrost-notes.md) and [native comparison](compare.html) for the updated artwork and control states.
+#copyfrost/ui #design #reference
 
 **Companion docs**:
 
 > [[ui-design]]: ASCII screen inventory, interaction / smart-paste model, shipped-vs-planned per surface. These HTML mockups supersede its sketches visually.
 > [[design]]: architecture, security, storage, sync, platform targeting.
 
-This document maps the high-fidelity HTML mockups in `docs/ui/` to the real SwiftUI / AppKit code in `Sources/CopyNestUI/`. For each surface it gives the recommended variant, the Swift type that owns it today, what is net-new versus already shipped, and the native materials, SF Symbols, and macOS 15 APIs to use. The mockups are the visual target; this is the build sheet.
+This document maps the high-fidelity HTML mockups in `docs/ui/` to the real SwiftUI / AppKit code in `Sources/CopyFrostUI/`. For each surface it gives the recommended variant, the Swift type that owns it today, what is net-new versus already shipped, and the native materials, SF Symbols, and macOS 15 APIs to use. The mockups are the visual target; this is the build sheet.
 
 Targeting: **macOS 15 (Sequoia)**, dark mode first. Gate any newer-than-15 API behind `if #available`. See [[design]] §0 for the version matrix.
 
@@ -22,14 +22,14 @@ Targeting: **macOS 15 (Sequoia)**, dark mode first. Gate any newer-than-15 API b
 
 - docs/ui/index.html — the mockup gallery (open this first)
 - docs/ui/assets/styles.css — design tokens mirrored below
-- Sources/CopyNestUI/Panel/HistoryPanelView.swift
-- Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift
-- Sources/CopyNestUI/Panel/HistoryRowView.swift
-- Sources/CopyNestUI/Panel/PanelWindow.swift
-- Sources/CopyNestUI/MenuBar/MenuBarController.swift
-- Sources/CopyNestUI/Settings/SettingsView.swift
-- Sources/CopyNestUI/Onboarding/OnboardingView.swift
-- Sources/CopyNestUI/Components/CategoryPill.swift
+- Sources/CopyFrostUI/Panel/HistoryPanelView.swift
+- Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift
+- Sources/CopyFrostUI/Panel/HistoryRowView.swift
+- Sources/CopyFrostUI/Panel/PanelWindow.swift
+- Sources/CopyFrostUI/MenuBar/MenuBarController.swift
+- Sources/CopyFrostUI/Settings/SettingsView.swift
+- Sources/CopyFrostUI/Onboarding/OnboardingView.swift
+- Sources/CopyFrostUI/Components/CategoryPill.swift
 
 ## How to read this
 
@@ -240,5 +240,5 @@ flowchart TD
 
 ---
 *Generated: 2026-06-07*
-*Based: docs/ui/ mockups, Sources/CopyNestUI/ source map, docs/ui-design.md, docs/design.md*
-*Prompt: Write a tech spec mapping the CopyNest HTML UI mockups to the SwiftUI/AppKit implementation.*
+*Based: docs/ui/ mockups, Sources/CopyFrostUI/ source map, docs/ui-design.md, docs/design.md*
+*Prompt: Write a tech spec mapping the CopyFrost HTML UI mockups to the SwiftUI/AppKit implementation.*

@@ -10,7 +10,7 @@ to the security story, plus an Acknowledgements sheet for GPL compliance.
 ## Steps
 
 1. Build an About panel: icon, name, version + build (`CFBundleShortVersionString` /
-   `CFBundleVersion`), tagline, the CopyNest acronym line, a one-line security
+   `CFBundleVersion`), tagline, the CopyFrost acronym line, a one-line security
    statement, copyright + GPL v3.
 2. Buttons: Website, Source, License, What's New (opens U10), Check for Updates,
    Acknowledgements.
@@ -30,4 +30,4 @@ No permission.
 
 ## Done when
 
-- About CopyNest opens the custom panel; Acknowledgements lists the bundled licenses.
+- About CopyFrost opens the custom panel; Acknowledgements lists the bundled licenses.

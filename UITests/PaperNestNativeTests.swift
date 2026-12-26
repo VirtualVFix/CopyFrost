@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
@@ -77,7 +77,7 @@ extension XCUIApplication {
 @MainActor
 final class PaperNestNativeTests: XCTestCase {
     private enum Failure: Error { case unauthorized, alreadyRunning, missingControl, timeout, invalidSwitch }
-    private var captureRequested: Bool { ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" }
+    private var captureRequested: Bool { ProcessInfo.processInfo.environment["COPYFROST_NATIVE_REVIEW"] == "1" }
 
     private func launch(_ scene: String, _ appearance: String = "light",
                         extra: [String] = []) throws -> XCUIApplication {

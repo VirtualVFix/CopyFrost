@@ -1,12 +1,12 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
 import AppKit
 import Combine
-import CopyNestCore
-import CopyNestUI
+import CopyFrostCore
+import CopyFrostUI
 
 /// Lets the app's own detector find a recorder three seconds after a menu opens. The recorder leaves again shortly
 /// after the menu closes, so one launch can try several menus. Nothing is recorded.

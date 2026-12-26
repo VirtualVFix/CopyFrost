@@ -157,21 +157,21 @@ The light plan was written before feature-15 shipped. The ground truth ui-18 bui
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Notifications/UserNoticeView.swift` | Delete `NoticeActionButtons`' per-kind `switch`; replace with `ForEach(notice.actions)` styled by `noticeActionStyle(for:)`, taking `compact: Bool` (truncate + `.help`) and `onAction: (NoticeAction, UserNotice) -> Void`. Add the pure `NoticeActionStyle` enum + `noticeActionStyle(for:)` map. `NoticeDismissButton` stays, now emits `(.dismiss, notice)`. `UserNoticeView` gains a `state: NoticeLifecycleState` (snoozed/closed styling: a pill + dimming) and an `onOpen` hook; `NoticeBanner` gains `compact: true`, a body-tap `onOpen`, and the widened action closure. |
-| `Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift` | `MenuBarPopoverModel`: replace `notice: UserNotice?` with `inbox: [NoticeEntry]` + `focusedNoticeID: String?`. Render the Inbox: a `ScrollViewReader` over `ForEach(model.inbox)` of `UserNoticeView(entry:...)`, scrolled+highlighted to `focusedNoticeID`, snoozed/closed styled distinctly. Widen `onNoticeAction` to `(NoticeAction, UserNotice)`; add `onNoticeOpen`. |
-| `Sources/CopyNestUI/MenuBar/MenuBarController.swift` | `updateState`: replace `notice:` with `listedNotices: [UserNotice]` + `inbox: [NoticeEntry]` (keep `badgeSeverity:`). Store both. `showFallbackMenu`: render one section per `listedNotices` entry (title truncated by AppKit + `.toolTip` full; selecting the title opens the popover focused → `onNoticeOpen`; a submenu/indented rows carry `notice.actions` + Dismiss). Add `func openPopover(focusing: String?)` and thread `focusedNoticeID` into the model. Widen `onNoticeAction`; add `onNoticeOpen`. |
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | Replace `@Published var notice: UserNotice?` with `@Published var listedNotices: [UserNotice] = []`. Widen `onNoticeAction` to `(NoticeAction, UserNotice) -> Void`; add `var onNoticeOpen: ((UserNotice) -> Void)?`. |
-| `Sources/CopyNestUI/Panel/HistoryPanelView.swift` | `fullBody`: replace `if let notice = viewModel.notice { NoticeBanner(...) }` with `ForEach(viewModel.listedNotices) { NoticeBanner(notice: $0, compact: true, onOpen: ..., onAction: ...) }`. Wire each banner's action closure to `(action, notice)` and body-tap to `onNoticeOpen`. |
-| `Sources/CopyNestCore/Notifications/NoticeCenter.swift` | Add `public func noteOpened(_ notice: UserNotice)` that calls `emit(notice, .opened)` and does NOT touch `entries` (no state change, slices unchanged). |
-| `Sources/CopyNestApp/AppDelegate.swift` | `noticeObserver`: set `panelVM?.listedNotices = noticeCenter.listed` (array) + `refreshMenuBarCount`. `refreshMenuBarCount`/`updateState` call: feed `listedNotices: noticeCenter.listed`, `inbox: noticeCenter.inbox`, keep `badgeSeverity`. `handleNoticeAction(_:)` → `handleNoticeAction(_:on:)` (per-notice: `.later`→`snooze(notice)`, `.dismiss`→`dismiss(notice)`, `.suppressAdvisory`→`suppress(notice.kind)`, folder actions take the notice's folderID). Add `handleNoticeOpen(_:)` = `noteOpened` + `menuBar?.openPopover(focusing:)`. Wire `panelVM.onNoticeOpen`/`menuBar.onNoticeOpen` + the widened `onNoticeAction`. |
+| `Sources/CopyFrostUI/Notifications/UserNoticeView.swift` | Delete `NoticeActionButtons`' per-kind `switch`; replace with `ForEach(notice.actions)` styled by `noticeActionStyle(for:)`, taking `compact: Bool` (truncate + `.help`) and `onAction: (NoticeAction, UserNotice) -> Void`. Add the pure `NoticeActionStyle` enum + `noticeActionStyle(for:)` map. `NoticeDismissButton` stays, now emits `(.dismiss, notice)`. `UserNoticeView` gains a `state: NoticeLifecycleState` (snoozed/closed styling: a pill + dimming) and an `onOpen` hook; `NoticeBanner` gains `compact: true`, a body-tap `onOpen`, and the widened action closure. |
+| `Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift` | `MenuBarPopoverModel`: replace `notice: UserNotice?` with `inbox: [NoticeEntry]` + `focusedNoticeID: String?`. Render the Inbox: a `ScrollViewReader` over `ForEach(model.inbox)` of `UserNoticeView(entry:...)`, scrolled+highlighted to `focusedNoticeID`, snoozed/closed styled distinctly. Widen `onNoticeAction` to `(NoticeAction, UserNotice)`; add `onNoticeOpen`. |
+| `Sources/CopyFrostUI/MenuBar/MenuBarController.swift` | `updateState`: replace `notice:` with `listedNotices: [UserNotice]` + `inbox: [NoticeEntry]` (keep `badgeSeverity:`). Store both. `showFallbackMenu`: render one section per `listedNotices` entry (title truncated by AppKit + `.toolTip` full; selecting the title opens the popover focused → `onNoticeOpen`; a submenu/indented rows carry `notice.actions` + Dismiss). Add `func openPopover(focusing: String?)` and thread `focusedNoticeID` into the model. Widen `onNoticeAction`; add `onNoticeOpen`. |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | Replace `@Published var notice: UserNotice?` with `@Published var listedNotices: [UserNotice] = []`. Widen `onNoticeAction` to `(NoticeAction, UserNotice) -> Void`; add `var onNoticeOpen: ((UserNotice) -> Void)?`. |
+| `Sources/CopyFrostUI/Panel/HistoryPanelView.swift` | `fullBody`: replace `if let notice = viewModel.notice { NoticeBanner(...) }` with `ForEach(viewModel.listedNotices) { NoticeBanner(notice: $0, compact: true, onOpen: ..., onAction: ...) }`. Wire each banner's action closure to `(action, notice)` and body-tap to `onNoticeOpen`. |
+| `Sources/CopyFrostCore/Notifications/NoticeCenter.swift` | Add `public func noteOpened(_ notice: UserNotice)` that calls `emit(notice, .opened)` and does NOT touch `entries` (no state change, slices unchanged). |
+| `Sources/CopyFrostApp/AppDelegate.swift` | `noticeObserver`: set `panelVM?.listedNotices = noticeCenter.listed` (array) + `refreshMenuBarCount`. `refreshMenuBarCount`/`updateState` call: feed `listedNotices: noticeCenter.listed`, `inbox: noticeCenter.inbox`, keep `badgeSeverity`. `handleNoticeAction(_:)` → `handleNoticeAction(_:on:)` (per-notice: `.later`→`snooze(notice)`, `.dismiss`→`dismiss(notice)`, `.suppressAdvisory`→`suppress(notice.kind)`, folder actions take the notice's folderID). Add `handleNoticeOpen(_:)` = `noteOpened` + `menuBar?.openPopover(focusing:)`. Wire `panelVM.onNoticeOpen`/`menuBar.onNoticeOpen` + the widened `onNoticeAction`. |
 | `docs/ui/gallery.html` (`#notifications`) | Hand-maintained. Add the "Later" button to the advisory notice mock (the popover card foot), matching the permission card's de-emphasized Later. No new visual language. |
 | `docs/ui/build-design.py` (`ntf_adv_pop`) | Add the "Later" button to the advisory card string, then re-run `python3 build-design.py` to regenerate `ux-design.html` §16. Edit the BUILDER, never the generated file. |
 | `docs/ui-design.md` §16 | Flip the "Same actions everywhere, truncated" + "Click opens / Later snoozes / ✕ closes" bullets from (planned) to shipped; note the popover Inbox renders the slice. |
 | `docs/feature-implementation.md` §10 | The ui-18 row → Shipped (rendering across surfaces; the log store/logs view stay feature-16/ui-19). |
-| `Tests/CopyNestUITests/NoticeActionStyleTests.swift` **(new)** | The pure role→style table + the compact truncation decision. |
-| `Tests/CopyNestCoreTests/NoticeCenterTests.swift` | Add `noteOpened` cases (fires one `.opened`, no state/slice change). |
-| `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift` | The slice→VM mapping (`listedNotices` reflects what's fed) + per-notice dispatch (snoozing B leaves A active). |
-| `Tests/CopyNestUITests/MenuBarPopoverModelTests.swift` | The popover model carries the Inbox slice (active/snoozed/closed entries present with state) + the focused id. |
+| `Tests/CopyFrostUITests/NoticeActionStyleTests.swift` **(new)** | The pure role→style table + the compact truncation decision. |
+| `Tests/CopyFrostCoreTests/NoticeCenterTests.swift` | Add `noteOpened` cases (fires one `.opened`, no state/slice change). |
+| `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift` | The slice→VM mapping (`listedNotices` reflects what's fed) + per-notice dispatch (snoozing B leaves A active). |
+| `Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift` | The popover model carries the Inbox slice (active/snoozed/closed entries present with state) + the focused id. |
 
 Untouched on purpose: the feature-15 Core types/slices/lifecycle (shipped), `MenuBarIconState`
 (the badge source is already Active-only), `ScreenCapturePolicy`/`PanelWindow` (no content on
@@ -181,7 +181,7 @@ these surfaces), the capture/store/crypto layers.
 
 ### Step 1: the generic action-button view (delete the switch)
 
-`Sources/CopyNestUI/Notifications/UserNoticeView.swift`. Replace the per-kind `switch` body of
+`Sources/CopyFrostUI/Notifications/UserNoticeView.swift`. Replace the per-kind `switch` body of
 `NoticeActionButtons` with one loop over the data, styled by a pure role map:
 
 ```swift
@@ -288,7 +288,7 @@ list reads long; flat is the v1 default since there is usually 0-1 notice.)
 
 ### Step 3: click → popover focused, no auto-dismiss (`noteOpened`)
 
-**Core: the new emitter.** `Sources/CopyNestCore/Notifications/NoticeCenter.swift`, next to
+**Core: the new emitter.** `Sources/CopyFrostCore/Notifications/NoticeCenter.swift`, next to
 `noteAction`:
 
 ```swift
@@ -309,7 +309,7 @@ gets `.onTapGesture { onOpen?() }` (the action buttons and ✕ consume their own
 button press never reads as an open). A nil `onOpen` (the inbox entries, already inside the
 popover) makes the body inert.
 
-**App: the wiring.** `Sources/CopyNestApp/AppDelegate.swift`:
+**App: the wiring.** `Sources/CopyFrostApp/AppDelegate.swift`:
 
 ```swift
 /// A click on a notice (menu row or panel banner) opens the popover focused on it WITHOUT
@@ -593,7 +593,7 @@ the array/inbox shape; the `updateState` call has one caller (`AppDelegate`), up
 ## UI-verification note
 
 This loop runs **no live automation** (the standing preference: for UI plans, ask before the
-`copynest-ui-automation` live pass; the user often verifies the UI themselves). Hand the visual
+`copyfrost-ui-automation` live pass; the user often verifies the UI themselves). Hand the visual
 notice rendering to the user; the slice logic, the role→style map, the truncation decision, the
 `noteOpened` emit, and the per-notice dispatch are unit-covered above.
 
@@ -671,5 +671,5 @@ Restated from `ui-18-notice-rendering.md` "Done when", each made checkable:
 
 ---
 *Generated: 2026-06-27*
-*Based: docs/plan/ui-18-notice-rendering.md (the light plan's 5 steps + done-criteria), docs/plan/feature-15-notice-engine-detailed.md + the SHIPPED feature-15 code (Sources/CopyNestCore/Notifications/{NoticeAction,UserNotice,NoticeLifecycle,NoticeCenter,NoticeDecision}.swift), the surfaces ui-18 reworks (Sources/CopyNestUI/Notifications/UserNoticeView.swift, Sources/CopyNestUI/MenuBar/{MenuBarController,MenuBarIconState,MenuBarPopoverContent}.swift, Sources/CopyNestUI/Panel/{HistoryPanelView,HistoryPanelViewModel}.swift, Sources/CopyNestApp/AppDelegate.swift), docs/plan/PROGRESS.md (ui-08 + ui-12 + feature-15 entries: the `.opened` defined-but-unfired note, the slice consumers staged for ui-18, badgeNotice(for:) public-but-unused), docs/ui-design.md §16, docs/ui/gallery.html #notifications + docs/ui/build-design.py (ntf_adv_pop), CLAUDE.md §6, format model docs/plan/ui-08-menubar-icon-popover-detailed.md + ui-05-preview-pane-peek-detailed.md*
+*Based: docs/plan/ui-18-notice-rendering.md (the light plan's 5 steps + done-criteria), docs/plan/feature-15-notice-engine-detailed.md + the SHIPPED feature-15 code (Sources/CopyFrostCore/Notifications/{NoticeAction,UserNotice,NoticeLifecycle,NoticeCenter,NoticeDecision}.swift), the surfaces ui-18 reworks (Sources/CopyFrostUI/Notifications/UserNoticeView.swift, Sources/CopyFrostUI/MenuBar/{MenuBarController,MenuBarIconState,MenuBarPopoverContent}.swift, Sources/CopyFrostUI/Panel/{HistoryPanelView,HistoryPanelViewModel}.swift, Sources/CopyFrostApp/AppDelegate.swift), docs/plan/PROGRESS.md (ui-08 + ui-12 + feature-15 entries: the `.opened` defined-but-unfired note, the slice consumers staged for ui-18, badgeNotice(for:) public-but-unused), docs/ui-design.md §16, docs/ui/gallery.html #notifications + docs/ui/build-design.py (ntf_adv_pop), CLAUDE.md §6, format model docs/plan/ui-08-menubar-icon-popover-detailed.md + ui-05-preview-pane-peek-detailed.md*
 *Prompt: Expand the ui-18 light plan into an implementation-ready plan against the SHIPPED feature-15 engine: the generic ForEach(notice.actions) button view with a pure role→style map (.primary→prominent / .standard→bordered / .destructive→destructive / .cancel→deemphasized) and the ✕ chrome kept separate; truncation + tooltip on compact surfaces (.lineLimit(1)+.truncationMode(.tail)+.help, density decision); click→popover focused with no state change via a new NoticeCenter.noteOpened firing the unfired .opened transition; each surface reading its slice (badge=Active, menu rows+banner=Listed, popover=Inbox) with the per-notice dispatch widening onNoticeAction to (NoticeAction, UserNotice); the popover Inbox rendering active/snoozed/closed distinctly; the HTML mock Later-button touch (gallery.html hand-edit + build-design.py regen); and the headless-vs-live test split (role→style, truncation decision, slice→VM mapping, noteOpened emit, no-suppress-for-permission headless; badge/click/tooltip live).*

@@ -93,7 +93,7 @@ and the checklist are unbuilt.
 
 2. **The pulse decision is one pure predicate in Core: `AppSettings.shouldAnimateCapture(for:)`.** It is
    `captureAnimationEnabled && captureAnimationCategories.contains(category)`. Living on `AppSettings`
-   keeps it pure, UI-free, and unit-testable in `CopyNestCoreTests` without a menu bar. The master `&&`
+   keeps it pure, UI-free, and unit-testable in `CopyFrostCoreTests` without a menu bar. The master `&&`
    first means master-off → false for EVERY category regardless of the set, so muting the master is the
    single authoritative off switch (and is what makes the checklist inert, decision 5). The
    `AppDelegate` gate becomes `if settings.shouldAnimateCapture(for: category) { menuBar?.pulseCapture() }`.
@@ -126,7 +126,7 @@ and the checklist are unbuilt.
    the `shouldAnimateCapture` predicate test.
 
 6. **The checklist and the TTL/Sync lists share one `PrimaryType` → settings-label helper.** A single
-   pure `CaptureAnimationCategoryList.settingsLabel(for:)` (in `CopyNestUI`) returns the settings-facing
+   pure `CaptureAnimationCategoryList.settingsLabel(for:)` (in `CopyFrostUI`) returns the settings-facing
    name for each of the nine cases. The new checklist, the Security-tab TTL list, and the Sync-tab list
    all call it, so the labels stop being typed out three times (light-plan step 4). The panel-facing
    `CategoryFilter.label` is intentionally separate.
@@ -135,22 +135,22 @@ and the checklist are unbuilt.
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Models/Settings.swift` | Add `public var captureAnimationCategories: Set<PrimaryType>`. Append it (defaulted `= Set(PrimaryType.allCases)`) to the positional init; assign in the init body; decode with `decodeIfPresent(Set<PrimaryType>.self, forKey:) ?? fallback.captureAnimationCategories`; add it to `.default` as `Set(PrimaryType.allCases)`. Add the pure `func shouldAnimateCapture(for category: PrimaryType) -> Bool { captureAnimationEnabled && captureAnimationCategories.contains(category) }`. Add a `changeMessages` line (count form, mirroring `syncedCategories`). |
-| `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` | Change `CaptureHandler` from `@Sendable () -> Void` to `@Sendable (PrimaryType) -> Void`; update the doc comment to say it carries the committed category (metadata only, no content). In `handle(...)`, compute `let committedType: PrimaryType = …` (the escalated expression) once after `hasPlainText` and before the dedup check; reuse it as the item's `primaryType`; pass it to both `onCapture?(committedType)` calls. |
-| `Sources/CopyNestApp/AppDelegate.swift` | Change the `onCapture:` closure to `{ [weak self] category in Task { @MainActor in await self?.handleCaptureCommitted(category: category) } }`; change `handleCaptureCommitted()` to `handleCaptureCommitted(category: PrimaryType)` and its body's pulse line to `if settings.shouldAnimateCapture(for: category) { menuBar?.pulseCapture() }` (the log-purge + panel/count refresh stay unconditional). |
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Add the shared `CaptureAnimationCategoryList` helper (`settingsLabel(for:)` + `controlsEnabled(_:)` + the ordered case list). In `GeneralTab`, under the "Animate menu-bar icon on copy" toggle, add a "Pulse for these categories" sub-section: a `Toggle` per `PrimaryType` (label from the helper, bound get/set over `captureAnimationCategories`, like the Sync list), the whole sub-section `.disabled(!settings.captureAnimationEnabled)`. Route the TTL list labels and the Sync list labels through `settingsLabel(for:)`. |
-| `Tests/CopyNestCoreTests/AppSettingsChangeMessagesTests.swift` | Add `assertOneLine({ $0.captureAnimationCategories.remove(.text) }, "captureAnimationCategories")` to `testChangeMessagesCoversEveryField`; bump the field-count tripwire `29 → 30`; add the readable-shape assertion for "Animated categories +0 -1". |
-| `Tests/CopyNestCoreTests/SettingsStoreTests.swift` | Add `testCaptureAnimationCategoriesRoundTripAndBackCompatAllOn` (subset round-trips; a pre-feature blob loads all nine). |
-| `Tests/CopyNestCoreTests/AppSettingsCaptureAnimationTests.swift` **(new)** | The pure `shouldAnimateCapture(for:)` predicate matrix (§8): master-off, master-on+muted, master-on+enabled, the credential-muted case, and the default-all-on case. |
-| `Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift` | Update the three existing `onCapture` tests to the new `(PrimaryType) -> Void` signature; add the carries-the-right-category cases (text, image, credential fresh insert; credential dedup-bump). |
-| `Tests/CopyNestCoreTests/TestSupport.swift` | Extend `CaptureRecorder` to record the carried `PrimaryType` (a thread-safe `[PrimaryType]`), keeping `commits` (the count) for the existing assertions. |
-| `Tests/CopyNestUITests/MenuBarIconStateTests.swift` | Add `testCapturingVisualIsFixedAndCarriesNoCategory` (the same-visual security pin, §8). |
-| `Tests/CopyNestUITests/CaptureAnimationCategoryListTests.swift` **(new)** | The shared helper: a label for every `PrimaryType` (non-empty + spot-checks), and `controlsEnabled` false when master off / true when on. |
+| `Sources/CopyFrostCore/Models/Settings.swift` | Add `public var captureAnimationCategories: Set<PrimaryType>`. Append it (defaulted `= Set(PrimaryType.allCases)`) to the positional init; assign in the init body; decode with `decodeIfPresent(Set<PrimaryType>.self, forKey:) ?? fallback.captureAnimationCategories`; add it to `.default` as `Set(PrimaryType.allCases)`. Add the pure `func shouldAnimateCapture(for category: PrimaryType) -> Bool { captureAnimationEnabled && captureAnimationCategories.contains(category) }`. Add a `changeMessages` line (count form, mirroring `syncedCategories`). |
+| `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` | Change `CaptureHandler` from `@Sendable () -> Void` to `@Sendable (PrimaryType) -> Void`; update the doc comment to say it carries the committed category (metadata only, no content). In `handle(...)`, compute `let committedType: PrimaryType = …` (the escalated expression) once after `hasPlainText` and before the dedup check; reuse it as the item's `primaryType`; pass it to both `onCapture?(committedType)` calls. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | Change the `onCapture:` closure to `{ [weak self] category in Task { @MainActor in await self?.handleCaptureCommitted(category: category) } }`; change `handleCaptureCommitted()` to `handleCaptureCommitted(category: PrimaryType)` and its body's pulse line to `if settings.shouldAnimateCapture(for: category) { menuBar?.pulseCapture() }` (the log-purge + panel/count refresh stay unconditional). |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Add the shared `CaptureAnimationCategoryList` helper (`settingsLabel(for:)` + `controlsEnabled(_:)` + the ordered case list). In `GeneralTab`, under the "Animate menu-bar icon on copy" toggle, add a "Pulse for these categories" sub-section: a `Toggle` per `PrimaryType` (label from the helper, bound get/set over `captureAnimationCategories`, like the Sync list), the whole sub-section `.disabled(!settings.captureAnimationEnabled)`. Route the TTL list labels and the Sync list labels through `settingsLabel(for:)`. |
+| `Tests/CopyFrostCoreTests/AppSettingsChangeMessagesTests.swift` | Add `assertOneLine({ $0.captureAnimationCategories.remove(.text) }, "captureAnimationCategories")` to `testChangeMessagesCoversEveryField`; bump the field-count tripwire `29 → 30`; add the readable-shape assertion for "Animated categories +0 -1". |
+| `Tests/CopyFrostCoreTests/SettingsStoreTests.swift` | Add `testCaptureAnimationCategoriesRoundTripAndBackCompatAllOn` (subset round-trips; a pre-feature blob loads all nine). |
+| `Tests/CopyFrostCoreTests/AppSettingsCaptureAnimationTests.swift` **(new)** | The pure `shouldAnimateCapture(for:)` predicate matrix (§8): master-off, master-on+muted, master-on+enabled, the credential-muted case, and the default-all-on case. |
+| `Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift` | Update the three existing `onCapture` tests to the new `(PrimaryType) -> Void` signature; add the carries-the-right-category cases (text, image, credential fresh insert; credential dedup-bump). |
+| `Tests/CopyFrostCoreTests/TestSupport.swift` | Extend `CaptureRecorder` to record the carried `PrimaryType` (a thread-safe `[PrimaryType]`), keeping `commits` (the count) for the existing assertions. |
+| `Tests/CopyFrostUITests/MenuBarIconStateTests.swift` | Add `testCapturingVisualIsFixedAndCarriesNoCategory` (the same-visual security pin, §8). |
+| `Tests/CopyFrostUITests/CaptureAnimationCategoryListTests.swift` **(new)** | The shared helper: a label for every `PrimaryType` (non-empty + spot-checks), and `controlsEnabled` false when master off / true when on. |
 | `docs/feature-implementation.md` | The ui-14 row Planned → Shipped; note no new permission/entitlement/schema, one new persisted field. |
 | `docs/ui-design.md` | The menu-bar icon section + §8 Settings ▸ General: note the per-category animation checklist under the master toggle; restate the same-visual security rule. |
 | `docs/plan/PROGRESS.md` | Add the ui-14 entry + the new test count. |
 
-**Untouched on purpose:** `MenuBarController.pulseCapture()` / `bounceButton()` / `MenuBarIconState.capturing` (the pulse visual is unchanged, decision 4), the panel/count refresh path (only the animation is gated), the capture skip/classify path, `ClipStore` and the schema (no new column), `CategoryFilter` (its panel-facing labels stay), `CopyNest.entitlements`.
+**Untouched on purpose:** `MenuBarController.pulseCapture()` / `bounceButton()` / `MenuBarIconState.capturing` (the pulse visual is unchanged, decision 4), the panel/count refresh path (only the animation is gated), the capture skip/classify path, `ClipStore` and the schema (no new column), `CategoryFilter` (its panel-facing labels stay), `CopyFrost.entitlements`.
 
 ## 1. The settings model (the new field + the predicate)
 
@@ -194,7 +194,7 @@ This is the only logic the gate needs; `AppDelegate` calls it and nothing else d
 
 ### The shared label helper (light-plan step 4)
 
-A pure helper in `CopyNestUI` (no Core dependency on UI; the label strings are presentation, so they
+A pure helper in `CopyFrostUI` (no Core dependency on UI; the label strings are presentation, so they
 live where `CategoryFilter.label` already does):
 
 ```swift
@@ -232,7 +232,7 @@ In `GeneralTab`, replace the lone master toggle's section with the master + the 
 
 ```swift
 Section {
-    Toggle("Launch CopyNest at login", isOn: $settings.launchAtLogin)
+    Toggle("Launch CopyFrost at login", isOn: $settings.launchAtLogin)
     Toggle("Animate menu-bar icon on copy", isOn: $settings.captureAnimationEnabled)
 }
 Section("Pulse for these categories") {
@@ -468,8 +468,8 @@ manual step.
   changeMessages line is a count; no clip content reaches the icon or any log. Pinned by tests 5, 16.
 - **No silent behavior change on upgrade.** A pre-feature blob loads all categories on, identical to the
   shipped master-on behavior. Pinned by test 6.
-- **Core stays UI-free.** The predicate and the field live in `CopyNestCore` (Foundation only); the
-  label/disabled helper and the checklist live in `CopyNestUI`; the menu bar never learns the category.
+- **Core stays UI-free.** The predicate and the field live in `CopyFrostCore` (Foundation only); the
+  label/disabled helper and the checklist live in `CopyFrostUI`; the menu bar never learns the category.
 
 ## Risks / open questions (recommendation first; act, don't block)
 
@@ -487,10 +487,10 @@ manual step.
    a pure relocation with no new read; the item still gets the identical category. Stated so a reviewer
    does not read it as a behavior change.
 4. **No live automation this loop.** The pulse render, the greying, and a live muted-credential copy are
-   the user's checks (the standing preference: ask before any `copynest-ui-automation` pass). The pulse
+   the user's checks (the standing preference: ask before any `copyfrost-ui-automation` pass). The pulse
    DECISION, the seam, the persistence, and the labels (the unit-testable parts) are fully covered.
 
 ---
 *Generated: 2026-06-28*
-*Based: docs/plan/ui-14-capture-animation-by-category.md (source light plan), docs/plan/ui-13-permissions-settings-detailed.md + docs/plan/feature-14-move-to-secure-reclassify-detailed.md (format/depth/voice model), CLAUDE.md §5-§7, source at HEAD feb9651: Sources/CopyNestCore/Models/{Settings,ClipItem,ClassifierLabel}.swift, Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestUI/MenuBar/{MenuBarIconState,MenuBarController}.swift, Sources/CopyNestUI/Settings/SettingsView.swift, Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift (CategoryFilter.label), Sources/CopyNestApp/AppDelegate.swift (onCapture wiring + handleCaptureCommitted), Tests/CopyNestCoreTests/{AppSettingsChangeMessagesTests,SettingsStoreTests,CaptureCoordinatorTests,TestSupport}.swift, Tests/CopyNestUITests/MenuBarIconStateTests.swift, docs/plan/PROGRESS.md (suite 742)*
+*Based: docs/plan/ui-14-capture-animation-by-category.md (source light plan), docs/plan/ui-13-permissions-settings-detailed.md + docs/plan/feature-14-move-to-secure-reclassify-detailed.md (format/depth/voice model), CLAUDE.md §5-§7, source at HEAD feb9651: Sources/CopyFrostCore/Models/{Settings,ClipItem,ClassifierLabel}.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostUI/MenuBar/{MenuBarIconState,MenuBarController}.swift, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift (CategoryFilter.label), Sources/CopyFrostApp/AppDelegate.swift (onCapture wiring + handleCaptureCommitted), Tests/CopyFrostCoreTests/{AppSettingsChangeMessagesTests,SettingsStoreTests,CaptureCoordinatorTests,TestSupport}.swift, Tests/CopyFrostUITests/MenuBarIconStateTests.swift, docs/plan/PROGRESS.md (suite 742)*
 *Prompt: Expand the ui-14 light plan into an implementation-ready TDD plan: the captureAnimationCategories Set<PrimaryType> field (default all-on, additive decode), the pure AppSettings.shouldAnimateCapture(for:) gate, the CaptureCoordinator.CaptureHandler -> (PrimaryType) signature carrying the ESCALATED committed category at both onCapture sites (the security correction to passing raw `primary`), the same-visual-regardless-of-category security rule (category never reaches the menu bar; pulseCapture stays parameterless), the General-tab per-category checklist + shared label helper, the feature-16 changeMessages line + field-count tripwire bump, and the security-first test plan with the security-relevant cases flagged.*

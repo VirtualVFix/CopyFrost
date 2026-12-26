@@ -1,4 +1,4 @@
-// Copyright (C) 2026 CopyNest.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 const cfSymbols = (() => {
   const cfPresets = ['fox', 'paws', 'clipboard'];

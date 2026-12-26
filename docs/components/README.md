@@ -1,7 +1,7 @@
-# CopyNest component docs
-#copynest/index #overview
+# CopyFrost component docs
+#copyfrost/index #overview
 
-Per-component architecture docs for CopyNest, one doc per `Sources/` component. Each covers
+Per-component architecture docs for CopyFrost, one doc per `Sources/` component. Each covers
 the component's purpose, its key types, the data flow, the security invariants it upholds,
 its public seams, and the plans and tests that own it. The two big docs stay the overview:
 [[design]] for architecture / security / storage / platform, and [[ui-design]] for the UI
@@ -24,7 +24,7 @@ spec. These component docs are the detail.
 
 ---
 *Generated: 2026-06-27*
-*Based: docs/components/notifications-arch.md, the copynest-docs skill component taxonomy*
+*Based: docs/components/notifications-arch.md, the copyfrost-docs skill component taxonomy*
 *Prompt: Create the components index alongside the feature-15 notice-engine component doc.*
 
 *Updated: 2026-06-27*

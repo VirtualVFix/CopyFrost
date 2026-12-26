@@ -1,5 +1,5 @@
 # Notifications (notice engine)
-#copynest/notifications #arch
+#copyfrost/notifications #arch
 
 **Section Label**:
 
@@ -13,7 +13,7 @@
 > [[security-arch]]: `MasterKeyLoadReport.provenance` + `secureEnclaveFallbackNoticeShouldPost` drive the fix-21 `secureEnclaveFallback` kind below
 > [[README]]: components index
 
-The notice engine is the Core subsystem that decides what to tell the user when CopyNest
+The notice engine is the Core subsystem that decides what to tell the user when CopyFrost
 skips a capture, hits a capture failure, or loses access to a watched folder. It holds the
 live notices, a per-notice presentation lifecycle, and the data that surfaces render, and
 it does all of this without importing AppKit, SwiftUI, the settings store, or the log
@@ -33,28 +33,28 @@ then the ui-18 rendering layer.
 
 **Internal**:
 
-- Sources/CopyNestCore/Notifications/NoticeAction.swift
-- Sources/CopyNestCore/Notifications/UserNotice.swift
-- Sources/CopyNestCore/Notifications/NoticeLifecycle.swift
-- Sources/CopyNestCore/Notifications/NoticeDecision.swift
-- Sources/CopyNestCore/Notifications/NoticeCenter.swift
-- Sources/CopyNestUI/Notifications/UserNoticeView.swift
-- Sources/CopyNestUI/MenuBar/MenuBarController.swift
-- Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift
-- Sources/CopyNestUI/Panel/HistoryPanelView.swift
-- Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift
-- Sources/CopyNestApp/AppDelegate.swift
-- Sources/CopyNestCore/Security/MasterKeyStore.swift (`secureEnclaveFallbackNoticeShouldPost`)
-- Sources/CopyNestCore/Logging/LogStore.swift (the two new kinds' log rendering)
-- Tests/CopyNestCoreTests/NoticeActionsTests.swift
-- Tests/CopyNestCoreTests/NoticeCenterTests.swift
-- Tests/CopyNestCoreTests/NoticeDecisionTests.swift
-- Tests/CopyNestCoreTests/DecryptFailureNoticeTests.swift
-- Tests/CopyNestCoreTests/MasterKeyReportingTests.swift (the release-vs-DEBUG post decision)
-- Tests/CopyNestUITests/NoticeActionStyleTests.swift
-- Tests/CopyNestUITests/MenuBarPopoverModelTests.swift
-- Tests/CopyNestUITests/HistoryPanelViewModelTests.swift
-- Tests/CopyNestUITests/UnreadableRowDisplayTests.swift (`testNewKindsHaveIcons`, `testHistoricalThreadReconstructsForNewKinds`)
+- Sources/CopyFrostCore/Notifications/NoticeAction.swift
+- Sources/CopyFrostCore/Notifications/UserNotice.swift
+- Sources/CopyFrostCore/Notifications/NoticeLifecycle.swift
+- Sources/CopyFrostCore/Notifications/NoticeDecision.swift
+- Sources/CopyFrostCore/Notifications/NoticeCenter.swift
+- Sources/CopyFrostUI/Notifications/UserNoticeView.swift
+- Sources/CopyFrostUI/MenuBar/MenuBarController.swift
+- Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift
+- Sources/CopyFrostUI/Panel/HistoryPanelView.swift
+- Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift
+- Sources/CopyFrostApp/AppDelegate.swift
+- Sources/CopyFrostCore/Security/MasterKeyStore.swift (`secureEnclaveFallbackNoticeShouldPost`)
+- Sources/CopyFrostCore/Logging/LogStore.swift (the two new kinds' log rendering)
+- Tests/CopyFrostCoreTests/NoticeActionsTests.swift
+- Tests/CopyFrostCoreTests/NoticeCenterTests.swift
+- Tests/CopyFrostCoreTests/NoticeDecisionTests.swift
+- Tests/CopyFrostCoreTests/DecryptFailureNoticeTests.swift
+- Tests/CopyFrostCoreTests/MasterKeyReportingTests.swift (the release-vs-DEBUG post decision)
+- Tests/CopyFrostUITests/NoticeActionStyleTests.swift
+- Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift
+- Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift
+- Tests/CopyFrostUITests/UnreadableRowDisplayTests.swift (`testNewKindsHaveIcons`, `testHistoricalThreadReconstructsForNewKinds`)
 - docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (section C, the two new kinds and the `isSuppressible` override)
 
 ## Architecture
@@ -66,7 +66,7 @@ will consume.
 
 ```mermaid
 flowchart TD
-    subgraph Triggers["Trigger sources (CopyNestCore/Capture)"]
+    subgraph Triggers["Trigger sources (CopyFrostCore/Capture)"]
         direction TB
         T1[CaptureCoordinator onSkip / onFailure]
         T2[ScreenshotWatcher onNotice / onResolveNotice]
@@ -93,7 +93,7 @@ flowchart TD
 ## Types
 The whole engine is Foundation-only. `NoticeAction` moved from the UI into Core in
 feature-15 so `UserNotice.actions` can be computed in Core; the UI now references it through
-`import CopyNestCore`.
+`import CopyFrostCore`.
 
 | Type | File | Role |
 |------|------|------|
@@ -270,7 +270,7 @@ Both post from outside the usual capture-time trigger, and both illustrate a dif
 of the engine than anything before them.
 
 `decryptFailure` posts from `HistoryQuery.setFailureSink`, wired once in
-`AppDelegate.bootstrap()`: `HistoryQuery` (an actor, in `CopyNestCore/Storage`) never imports
+`AppDelegate.bootstrap()`: `HistoryQuery` (an actor, in `CopyFrostCore/Storage`) never imports
 the notice center or the log store, so the sink is a `@Sendable (DecryptFailureSummary) ->
 Void` closure that hops to the main actor and does exactly two things, feature-16's standard
 shape -- one `appLog.error` line (fires every pass, muted or not: the audit trail is not
@@ -294,7 +294,7 @@ persisted `suppressedNotices` raw strings stable across a build).
 
 ## Rendering across surfaces (ui-18)
 feature-15 landed the data and the slices; ui-18 is the rendering consumer that ships them
-to the live surfaces. The whole layer lives in `CopyNestUI` (the views) plus the slice
+to the live surfaces. The whole layer lives in `CopyFrostUI` (the views) plus the slice
 wiring in `AppDelegate`; Core stays UI-free. The one Core addition is
 `NoticeCenter.noteOpened`, the only emitter of the `.opened` transition.
 
@@ -431,60 +431,60 @@ forwards.
   because it ALSO shows the last clip, and the Inbox adds no content to it.
 
 ## Tests
-- `Tests/CopyNestCoreTests/NoticeActionsTests.swift`: the actions-as-data contract (per-kind
+- `Tests/CopyFrostCoreTests/NoticeActionsTests.swift`: the actions-as-data contract (per-kind
   tables, the universal `.later`, the metadata-only titles, and the "a new kind surfaces its
   actions with no view edit" proof run entirely on the Core model).
-- `Tests/CopyNestCoreTests/NoticeCenterTests.swift`: the entries model, the four transitions,
+- `Tests/CopyFrostCoreTests/NoticeCenterTests.swift`: the entries model, the four transitions,
   the re-trigger re-arm, the slices, the advisory coalesce-survives-rearm, the per-folder
   dedupe, the `onLog` sequence, the suppress-guard release blocker, and (ui-18) `noteOpened`
   firing exactly one `.opened` with no state/slice change (including on a snoozed entry).
-- `Tests/CopyNestCoreTests/NoticeDecisionTests.swift`: the Active-only badge, the slice
+- `Tests/CopyFrostCoreTests/NoticeDecisionTests.swift`: the Active-only badge, the slice
   partition, the precedence helper, and the raw-value stability.
-- `Tests/CopyNestUITests/MenuBarIconStateTests.swift`: the badge reads the Active severity
+- `Tests/CopyFrostUITests/MenuBarIconStateTests.swift`: the badge reads the Active severity
   input (the source being Active-only is proven at the center / decision level).
-- `Tests/CopyNestUITests/NoticeActionStyleTests.swift` (ui-18): the pure role→style table
+- `Tests/CopyFrostUITests/NoticeActionStyleTests.swift` (ui-18): the pure role→style table
   (each `NoticeActionRole` maps to a style, none unstyled) and the `NoticeSurfaceDensity`
   truncation decision (`.compact` truncates, `.popover` does not).
-- `Tests/CopyNestUITests/MenuBarPopoverModelTests.swift` (ui-18): the popover model carries
+- `Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift` (ui-18): the popover model carries
   the Inbox slice (active/snoozed/closed entries present with their state) and the
   `focusedNoticeID` from a click→popover.
-- `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift` (ui-18): `listedNotices` reflects
+- `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift` (ui-18): `listedNotices` reflects
   the fed slice, and per-notice dispatch carries the clicked notice (snoozing B leaves A).
-- `Tests/CopyNestCoreTests/DecryptFailureNoticeTests.swift` (fix-21): `secureEnclaveFallback` is
+- `Tests/CopyFrostCoreTests/DecryptFailureNoticeTests.swift` (fix-21): `secureEnclaveFallback` is
   advisory severity but `isSuppressible == false` (suppress writes/removes nothing, `shouldPresent`
   stays true even with the raw value seeded into the muted set, `actions` has no
   `.suppressAdvisory`); `decryptFailure` coalesces count across repeat posts and stays
   suppressible; a suppressed `decryptFailure` still logs; the notice's title/message/actions
   carry the count only, never an id or keyID; both new kinds are the exactly-two members of
   `coalescesCount`.
-- `Tests/CopyNestCoreTests/MasterKeyReportingTests.swift` (fix-21, `testFallbackNoticeDecisionIsReleaseArmedOnly`):
+- `Tests/CopyFrostCoreTests/MasterKeyReportingTests.swift` (fix-21, `testFallbackNoticeDecisionIsReleaseArmedOnly`):
   `secureEnclaveFallbackNoticeShouldPost` posts only for `(.softwareFallback, isDebugBuild:
   false)`.
-- `Tests/CopyNestUITests/UnreadableRowDisplayTests.swift` (fix-21, `testNewKindsHaveIcons`,
+- `Tests/CopyFrostUITests/UnreadableRowDisplayTests.swift` (fix-21, `testNewKindsHaveIcons`,
   `testHistoricalThreadReconstructsForNewKinds`): both new kinds render an icon and reconstruct
   correctly in the Settings ▸ Logs Timeline.
 
 ---
 *Generated: 2026-06-27*
-*Based: Sources/CopyNestCore/Notifications/{NoticeAction,UserNotice,NoticeLifecycle,NoticeDecision,NoticeCenter}.swift, Sources/CopyNestUI/{Notifications/UserNoticeView,MenuBar/MenuBarController}.swift, Sources/CopyNestApp/AppDelegate.swift, docs/plan/feature-15-notice-engine-detailed.md*
+*Based: Sources/CopyFrostCore/Notifications/{NoticeAction,UserNotice,NoticeLifecycle,NoticeDecision,NoticeCenter}.swift, Sources/CopyFrostUI/{Notifications/UserNoticeView,MenuBar/MenuBarController}.swift, Sources/CopyFrostApp/AppDelegate.swift, docs/plan/feature-15-notice-engine-detailed.md*
 *Prompt: Document the feature-15 generic notice engine (actions as data, four-state lifecycle, slices + Active-only badge, onLog seam) as shipped; mark cross-surface rendering as ui-18 (planned).*
 
 *Updated: 2026-06-27*
-*Based: Sources/CopyNestUI/Notifications/UserNoticeView.swift, Sources/CopyNestUI/MenuBar/{MenuBarController,MenuBarPopoverContent}.swift, Sources/CopyNestUI/Panel/{HistoryPanelView,HistoryPanelViewModel}.swift, Sources/CopyNestCore/Notifications/NoticeCenter.swift (noteOpened), Sources/CopyNestApp/AppDelegate.swift, docs/plan/ui-18-notice-rendering-detailed.md, Tests/CopyNestUITests/{NoticeActionStyleTests,MenuBarPopoverModelTests,HistoryPanelViewModelTests}.swift*
+*Based: Sources/CopyFrostUI/Notifications/UserNoticeView.swift, Sources/CopyFrostUI/MenuBar/{MenuBarController,MenuBarPopoverContent}.swift, Sources/CopyFrostUI/Panel/{HistoryPanelView,HistoryPanelViewModel}.swift, Sources/CopyFrostCore/Notifications/NoticeCenter.swift (noteOpened), Sources/CopyFrostApp/AppDelegate.swift, docs/plan/ui-18-notice-rendering-detailed.md, Tests/CopyFrostUITests/{NoticeActionStyleTests,MenuBarPopoverModelTests,HistoryPanelViewModelTests}.swift*
 *Prompt: Flip ui-18 from planned to shipped and add the "Rendering across surfaces" section: the data-driven ForEach(notice.actions) loop, the role→style map table, compact truncation + tooltip, the slice→surface routing table + mermaid, click→popover via noteOpened/.opened, the popover Inbox lifecycle styling, and the per-notice (NoticeAction, UserNotice) dispatch.*
 
 *Updated: 2026-06-28*
-*Based: Sources/CopyNestUI/Notifications/UserNoticeView.swift (NoticeBanner local card popover), Sources/CopyNestApp/AppDelegate.swift (buildPanelIfNeeded onNoticeOpen log-only vs handleNoticeOpen)*
+*Based: Sources/CopyFrostUI/Notifications/UserNoticeView.swift (NoticeBanner local card popover), Sources/CopyFrostApp/AppDelegate.swift (buildPanelIfNeeded onNoticeOpen log-only vs handleNoticeOpen)*
 *Prompt: fix-08. The history-panel banner tap now shows the notice card in a local popover anchored to the banner (riding PanelWindow.keyWindowBelongsToPanel, so the panel stays put) and its onNoticeOpen is log-only; the menu-bar icon popover and right-click fallback menu still open the menu-bar popover via handleNoticeOpen. Updated the Wiring and Click-to-popover sections.*
 
 *Updated: 2026-07-24*
-*Based: Sources/CopyNestCore/Notifications/{UserNotice,SettingsResetNotice}.swift, Sources/CopyNestApp/AppDelegate.swift (bootstrap), docs/plan/fix-17-ttl-settings-resilience.md*
+*Based: Sources/CopyFrostCore/Notifications/{UserNotice,SettingsResetNotice}.swift, Sources/CopyFrostApp/AppDelegate.swift (bootstrap), docs/plan/fix-17-ttl-settings-resilience.md*
 *Prompt: fix-17 added a sixth NoticeKind, settingsReset (advisory, suppressible): a security-relevant settings-decode fallback maps to one notice + one log line via the pure SettingsResetNotice.mapping, called once from AppDelegate.bootstrap(). Added the kind to the NoticeKind row and the actions table, a new "The settingsReset advisory" subsection under Wiring, and a settings-arch cross-link.*
 
 *Updated: 2026-07-24*
-*Based: Sources/CopyNestCore/Notifications/UserNotice.swift (oversizedTextSkipped), Sources/CopyNestApp/AppDelegate.swift (postOversizedTextNotice), Sources/CopyNestCore/Logging/LogStore.swift, Sources/CopyNestUI/{Notifications/UserNoticeView,Settings/LogsViewModel}.swift, docs/components/capture-arch.md (fix-19 oversized-sibling policy)*
+*Based: Sources/CopyFrostCore/Notifications/UserNotice.swift (oversizedTextSkipped), Sources/CopyFrostApp/AppDelegate.swift (postOversizedTextNotice), Sources/CopyFrostCore/Logging/LogStore.swift, Sources/CopyFrostUI/{Notifications/UserNoticeView,Settings/LogsViewModel}.swift, docs/components/capture-arch.md (fix-19 oversized-sibling policy)*
 *Prompt: fix-19 added a seventh NoticeKind, oversizedTextSkipped (advisory, suppressible): the non-image twin of oversizedImageSkipped, keyed off maxInlineTextBytes, no "Disable capture" action. Added the kind to the NoticeKind row, a new actions-table row, a paragraph on how it differs from oversizedImageSkipped and the one-advisory-per-capture precedence, and a capture-arch cross-link both ways.*
 
 *Updated: 2026-07-25*
-*Based: Sources/CopyNestCore/Notifications/{UserNotice,NoticeCenter}.swift, Sources/CopyNestCore/Security/MasterKeyStore.swift (secureEnclaveFallbackNoticeShouldPost), Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestCore/Logging/LogStore.swift, docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (section C), Tests/CopyNestCoreTests/DecryptFailureNoticeTests.swift*
+*Based: Sources/CopyFrostCore/Notifications/{UserNotice,NoticeCenter}.swift, Sources/CopyFrostCore/Security/MasterKeyStore.swift (secureEnclaveFallbackNoticeShouldPost), Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Logging/LogStore.swift, docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (section C), Tests/CopyFrostCoreTests/DecryptFailureNoticeTests.swift*
 *Prompt: fix-21 added two NoticeKinds: decryptFailure (advisory, suppressible, count-coalescing via the new coalescesCount property) and secureEnclaveFallback (advisory SEVERITY but the first non-suppressible advisory, via a per-kind isSuppressible override rather than a pure severity derivation). Updated the NoticeKind row, the actions table, added a "decryptFailure and secureEnclaveFallback" wiring subsection (the setFailureSink sink and the release-vs-DEBUG post gate), generalized the ui-12 no-mute invariant from "permission kind" to "non-isSuppressible kind", and added the new test files.*

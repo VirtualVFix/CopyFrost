@@ -34,7 +34,7 @@ produced or uploaded, independent of code quality:
 
 ## Steps
 
-1. Strip the four unused entitlements from `CopyNest.entitlements` (keep sandbox,
+1. Strip the four unused entitlements from `CopyFrost.entitlements` (keep sandbox,
    user-selected files, bookmarks, keychain-access-groups). Re-adding for
    feature-12 is a one-commit change; note it in the entitlements comment block
    and `docs/design.md` §7.5.
@@ -69,8 +69,8 @@ produced or uploaded, independent of code quality:
 
 ## Find the detail
 
-- `project.yml`, `Sources/CopyNestApp/Resources/CopyNest.entitlements`,
-  `Sources/CopyNestApp/Resources/Info.plist`, `Makefile`, `scripts/`
+- `project.yml`, `Sources/CopyFrostApp/Resources/CopyFrost.entitlements`,
+  `Sources/CopyFrostApp/Resources/Info.plist`, `Makefile`, `scripts/`
 - `docs/design.md` §7.5 (entitlement table, reviewer-notes contingency),
   `docs/feature-implementation.md` (App Store risk column)
 - Audit report (2026-07-04) App Store section for the full evidence list

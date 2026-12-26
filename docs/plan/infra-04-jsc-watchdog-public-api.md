@@ -45,10 +45,10 @@ symbol must go.
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Transform/TransformEngine.swift:80-100`
+- `Sources/CopyFrostCore/Transform/TransformEngine.swift:80-100`
 - `Sources/CJSCPrivate/include/CJSCPrivate.h`, `Package.swift`
 - `docs/feature-implementation.md:234`, `docs/design.md` §7.5
-- `Tests/CopyNestCoreTests/TransformEngineSandboxTests.swift`
+- `Tests/CopyFrostCoreTests/TransformEngineSandboxTests.swift`
 
 ## Done when
 

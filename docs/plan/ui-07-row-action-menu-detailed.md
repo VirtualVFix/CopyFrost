@@ -87,7 +87,7 @@ The binding rules this plan inherits:
    light plan explicitly allows "stub or hide"; the done criterion's "clearly
    pending" is satisfied by the doc sync (step 8) marking the five entries and their
    owning plans, plus the model test that locks the hidden set.
-2. **The menu model: `RowMenuModel` (new, pure, `CopyNestUI/Panel`).**
+2. **The menu model: `RowMenuModel` (new, pure, `CopyFrostUI/Panel`).**
    `sections(for row: HistoryRow, isLocked: Bool) -> [[RowMenuEntry]]` returns the
    menu as data: sections (rendered with separators between them) of entries carrying
    a stable `id`, `title`, `systemImage`, `isDestructive`, a display-only `keyHint`,
@@ -206,19 +206,19 @@ polish, named in Non-goals).
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Panel/RowMenuModel.swift` **(new)** | `RowMenuAction`, `RowMenuTTL`, `RowMenuEntry`, `RowMenuModel.sections(for:isLocked:)`: the pure menu-as-data model |
-| `Sources/CopyNestUI/Panel/RowMenuPresenter.swift` **(new)** | `RowContextMenuContent` (SwiftUI renderer for `.contextMenu`) + `RowMenuPresenter` / `ActionMenuItem` (AppKit `NSMenu` renderer for ⌘.) |
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | `deliverGated` refactor of `requestPaste`; new `copyRow`, `setTTL`, `neverCaptureFrom`, `showDetails`, `openLinkRow`, `openableURL`, `performMenuAction`; new defaulted init params `onCopy:`, `onSetTTL:`, `urlOpener:`; `openURLTask` handle cancelled in `wipeInMemoryPlaintext` and `panelDidHide` |
-| `Sources/CopyNestUI/Panel/HistoryPanelView.swift` | `.contextMenu` on the row; selected-row frame `PreferenceKey`; ⌘. in the key monitor + `presentActionMenu(in:)` |
-| `Sources/CopyNestCore/Security/PasteCoordinator.swift` | `copyToClipboard(_:)`: write + markers + poller skip, no activation, no ⌘V |
-| `Sources/CopyNestCore/Storage/ClipStore.swift` | `setExpiry(_:id:)`: one UPDATE, concrete class only |
-| `Sources/CopyNestApp/AppDelegate.swift` | `copy(rowID:)`, `setTTL(rowID:interval:)`, wire `onCopy`/`onSetTTL` into the VM construction |
+| `Sources/CopyFrostUI/Panel/RowMenuModel.swift` **(new)** | `RowMenuAction`, `RowMenuTTL`, `RowMenuEntry`, `RowMenuModel.sections(for:isLocked:)`: the pure menu-as-data model |
+| `Sources/CopyFrostUI/Panel/RowMenuPresenter.swift` **(new)** | `RowContextMenuContent` (SwiftUI renderer for `.contextMenu`) + `RowMenuPresenter` / `ActionMenuItem` (AppKit `NSMenu` renderer for ⌘.) |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | `deliverGated` refactor of `requestPaste`; new `copyRow`, `setTTL`, `neverCaptureFrom`, `showDetails`, `openLinkRow`, `openableURL`, `performMenuAction`; new defaulted init params `onCopy:`, `onSetTTL:`, `urlOpener:`; `openURLTask` handle cancelled in `wipeInMemoryPlaintext` and `panelDidHide` |
+| `Sources/CopyFrostUI/Panel/HistoryPanelView.swift` | `.contextMenu` on the row; selected-row frame `PreferenceKey`; ⌘. in the key monitor + `presentActionMenu(in:)` |
+| `Sources/CopyFrostCore/Security/PasteCoordinator.swift` | `copyToClipboard(_:)`: write + markers + poller skip, no activation, no ⌘V |
+| `Sources/CopyFrostCore/Storage/ClipStore.swift` | `setExpiry(_:id:)`: one UPDATE, concrete class only |
+| `Sources/CopyFrostApp/AppDelegate.swift` | `copy(rowID:)`, `setTTL(rowID:interval:)`, wire `onCopy`/`onSetTTL` into the VM construction |
 | `docs/ui-design.md` §6.4 | status PLANNED → SHIPPED-PARTIAL; list wired vs pending entries |
 | `docs/feature-implementation.md` | "Row action context menu (⌘.)" status row → Shipped (partial: 9 of 14 entries) |
-| `Tests/CopyNestUITests/RowMenuModelTests.swift` **(new)** | the entry matrix (12 cases) |
-| `Tests/CopyNestUITests/RowMenuActionTests.swift` **(new)** | routing + the new VM actions (18 cases) |
-| `Tests/CopyNestCoreTests/PasteCoordinatorTests.swift` | `copyToClipboard` contract (3 cases) |
-| `Tests/CopyNestCoreTests/ClipStoreExpiryTests.swift` **(new)** | `setExpiry` semantics against the query gate and purge (4 cases) |
+| `Tests/CopyFrostUITests/RowMenuModelTests.swift` **(new)** | the entry matrix (12 cases) |
+| `Tests/CopyFrostUITests/RowMenuActionTests.swift` **(new)** | routing + the new VM actions (18 cases) |
+| `Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift` | `copyToClipboard` contract (3 cases) |
+| `Tests/CopyFrostCoreTests/ClipStoreExpiryTests.swift` **(new)** | `setExpiry` semantics against the query gate and purge (4 cases) |
 
 Untouched on purpose: `QuickStripView.swift` (no menu in the strip, see Non-goals),
 `HistoryRowView.swift` (the `.contextMenu` attaches in `rowList`, where the VM is in
@@ -230,7 +230,7 @@ already there and now becomes true).
 
 ### Step 1: `RowMenuModel.swift` (the pure model)
 
-`Sources/CopyNestUI/Panel/RowMenuModel.swift`, GPL header as usual. Everything
+`Sources/CopyFrostUI/Panel/RowMenuModel.swift`, GPL header as usual. Everything
 `internal` (the `RowAppearance` precedent; the panel is the only client and tests use
 `@testable`).
 
@@ -371,7 +371,7 @@ so each renderer maps it to its native form.
 
 ### Step 2: the VM: shared gate funnel, new actions, one dispatch
 
-`Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift`. The file gains
+`Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift`. The file gains
 `import AppKit` (for the `NSWorkspace` default below; the file is already
 `#if canImport(SwiftUI)`).
 
@@ -538,7 +538,7 @@ invariant ("locked implies no plaintext and no in-flight decrypt") stays whole.
 
 ### Step 3: `PasteCoordinator.copyToClipboard`
 
-`Sources/CopyNestCore/Security/PasteCoordinator.swift`, after `paste(_:mode:autoPasteEnabled:)`:
+`Sources/CopyFrostCore/Security/PasteCoordinator.swift`, after `paste(_:mode:autoPasteEnabled:)`:
 
 ```swift
 /// Copy-without-pasting (ui-07): place the request on the pasteboard with the same
@@ -559,7 +559,7 @@ user asks.
 
 ### Step 4: `ClipStore.setExpiry`
 
-`Sources/CopyNestCore/Storage/ClipStore.swift`, next to `setPinned`:
+`Sources/CopyFrostCore/Storage/ClipStore.swift`, next to `setPinned`:
 
 ```swift
 /// Set or clear one row's TTL (ui-07 Set TTL). nil = keep forever, the same
@@ -579,7 +579,7 @@ public func setExpiry(_ expiresAt: Date?, id: UUID) async throws {
 
 ### Step 5: `RowMenuPresenter.swift` (the two renderers)
 
-`Sources/CopyNestUI/Panel/RowMenuPresenter.swift` (own file: HistoryPanelView and
+`Sources/CopyFrostUI/Panel/RowMenuPresenter.swift` (own file: HistoryPanelView and
 HistoryRowView have both hit the type-checker budget before; ui-01's lesson).
 
 **The SwiftUI renderer** (⌃click / right-click):
@@ -995,7 +995,7 @@ byte for byte, which the existing funnel tests prove for free).
 - **⌃click does not trigger the tap gesture** (so paste-on-select cannot fire from a
   right-click): SwiftUI routes secondary clicks to `.contextMenu`, confirmed live.
 - **User live checklist** (per the standing preference, ask before running any
-  `copynest-ui-automation` pass; the user often verifies live UI themselves):
+  `copyfrost-ui-automation` pass; the user often verifies live UI themselves):
   1. Right-click a text row: the menu shows the nine wired entries with separators;
      Paste pastes into the previously focused app.
   2. ⌘. with a row selected pops the same menu near the row; ⎋ dismisses it.
@@ -1062,5 +1062,5 @@ Restated from `ui-07-row-action-menu.md` "Done when":
 
 ---
 *Generated: 2026-06-13 00:00:00*
-*Based: docs/plan/ui-07-row-action-menu.md, docs/plan/PROGRESS.md (ui-03 VM-method reuse + single-writer pattern, infra-02 ConcealedType + poller-skip rules, feature-05 requestPaste funnel + isLocked/isSecretShaped + wipe list, ui-05 detail/peek seams, fix-02/fix-03 expiry machinery, ui-02 no-dead-hints rule), docs/ui-design.md §6.4, docs/feature-implementation.md §2/§7, docs/ui/ux-design.html #6, CLAUDE.md §6/§7, source at HEAD 12373c6: Sources/CopyNestUI/Panel/{HistoryRowView,HistoryPanelView,HistoryPanelViewModel,DetailPaneView,PanelWindow}.swift, Sources/CopyNestCore/{Models/Settings.swift,Storage/ClipStore.swift,Storage/HistoryQuery.swift,Security/PasteCoordinator.swift,Capture/CaptureCoordinator.swift}, Sources/CopyNestApp/AppDelegate.swift, Tests/CopyNestUITests/{HistoryPanelViewModelTests,HistoryPanelLockTests}.swift (harness patterns); format model: feature-05-lock-touchid-panic-detailed.md and feature-03-fts5-search-detailed.md*
+*Based: docs/plan/ui-07-row-action-menu.md, docs/plan/PROGRESS.md (ui-03 VM-method reuse + single-writer pattern, infra-02 ConcealedType + poller-skip rules, feature-05 requestPaste funnel + isLocked/isSecretShaped + wipe list, ui-05 detail/peek seams, fix-02/fix-03 expiry machinery, ui-02 no-dead-hints rule), docs/ui-design.md §6.4, docs/feature-implementation.md §2/§7, docs/ui/ux-design.html #6, CLAUDE.md §6/§7, source at HEAD 12373c6: Sources/CopyFrostUI/Panel/{HistoryRowView,HistoryPanelView,HistoryPanelViewModel,DetailPaneView,PanelWindow}.swift, Sources/CopyFrostCore/{Models/Settings.swift,Storage/ClipStore.swift,Storage/HistoryQuery.swift,Security/PasteCoordinator.swift,Capture/CaptureCoordinator.swift}, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostUITests/{HistoryPanelViewModelTests,HistoryPanelLockTests}.swift (harness patterns); format model: feature-05-lock-touchid-panic-detailed.md and feature-03-fts5-search-detailed.md*
 *Prompt: Expand the ui-07 light plan into an implementation-ready plan: a pure RowMenuModel (sections of entries with visibility per row state, unit-tested as a matrix) rendered by both SwiftUI .contextMenu (⌃click/right-click) and an AppKit NSMenu popped from the key monitor (⌘.), nine entries wired (Paste/Paste-plain through the feature-05 requestPaste funnel generalized to deliverGated, Copy-without-pasting via a new PasteCoordinator.copyToClipboard that stamps ConcealedType and consults the same gate, Pin, a Set TTL submenu over a new thin ClipStore.setExpiry counted from now, Open URL for non-secret link rows via the gated fullPreview restricted to http/https, Never-capture via setSettings into deniedBundleIDs, Show details as select+peek, Delete) and five hidden (tags, secure store, edit, transform, save-to-file), locked/recording behavior pinned down, with a 37-case test plan growing the suite from 292 to ≈329.*

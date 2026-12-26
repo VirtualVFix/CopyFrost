@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // Print the id and frame of the fixture host's largest window above the desktop, or fail when it is off screen.
@@ -9,7 +9,7 @@ import CoreGraphics
 import Foundation
 
 guard CommandLine.arguments.count == 2, let pid = Int32(CommandLine.arguments[1]), pid > 0,
-      let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == "ai.copynest.CopyNest.UITestHost",
+      let app = NSRunningApplication(processIdentifier: pid), app.bundleIdentifier == "ai.copyfrost.CopyFrost.UITestHost",
       let windows = CGWindowListCopyWindowInfo([.optionOnScreenOnly,.excludeDesktopElements], kCGNullWindowID) as? [[String:Any]]
 else { exit(2) }
 // The list runs front to back.

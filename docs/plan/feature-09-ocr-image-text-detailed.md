@@ -36,7 +36,7 @@ still only narrow the rows the gated `recent(now:)` already returned.
 | Asked (light plan) | Delivered | How |
 |---|---|---|
 | Run Vision on image clips, incl. screenshot relays | **Yes** | `RecognizeTextRequest` (the macOS 15 Swift Vision API; the light plan's `VNRecognizeTextRequest` is its pre-Swift-6 spelling, see decision 7) on the capture-time in-memory bytes. Relays already funnel through `CaptureCoordinator.handle` (`ScreenshotWatcher.ingest`, `ScreenshotWatcher.swift:143`), so one hook covers both |
-| Store recognized text encrypted like any payload | **Yes** | a second `payloads` row under `ai.copynest.ocr-text`, sealed with the standard AAD (`id + uti`), FK-cascaded on delete |
+| Store recognized text encrypted like any payload | **Yes** | a second `payloads` row under `ai.copyfrost.ocr-text`, sealed with the standard AAD (`id + uti`), FK-cascaded on delete |
 | Feed it into the FTS5 index | **Yes** | capture side: `indexer.add` after the attach succeeds; rebuild side: `indexableEntries` falls back to the OCR payload when a row has no plain text |
 | Opt-in setting | **Yes** | `AppSettings.ocrImageText`, default false, Capture tab toggle |
 | OCR text visible in the row/preview/detail | **No (v1)** | search-only; the image row keeps rendering exactly as today (decision 2) |
@@ -45,7 +45,7 @@ still only narrow the rows the gated `recent(now:)` already returned.
 ### The ten decisions, locked
 
 1. **Storage shape: a second `payloads` row under a private UTI.** New constant
-   `PasteboardUTI.ocrText = "ai.copynest.ocr-text"` (matching the `ai.copynest.*`
+   `PasteboardUTI.ocrText = "ai.copyfrost.ocr-text"` (matching the `ai.copyfrost.*`
    namespace of the log subsystem and settings key). The recognized text is sealed
    with `CryptoBox.seal` under the standard AAD `Data(id.uuidString.utf8) +
    Data(uti.utf8)`, byte-identical to `ClipStore.insert`'s discipline, and inserted
@@ -60,7 +60,7 @@ still only narrow the rows the gated `recent(now:)` already returned.
    construction.** `previewText`/`fullText` read only `previewUTI`, so the row keeps
    showing `"(empty)"` and the detail pane keeps its empty body, with no code change.
    Two reads DO see all payload rows and get an explicit exclusion: `pasteRequest`
-   must not place an `ai.copynest.ocr-text` string on the pasteboard (paste reproduces
+   must not place an `ai.copyfrost.ocr-text` string on the pasteboard (paste reproduces
    the original clip, not our derivative), and `fullPreview`'s format list must not
    advertise the internal payload (it is not a pasteboard format the user copied).
    Rendering OCR text in the preview is rejected for v1: it would be a new
@@ -79,7 +79,7 @@ still only narrow the rows the gated `recent(now:)` already returned.
 4. **OCR eligibility, one pure predicate:** the setting is on AND an extractor is
    wired AND `primaryType == .image` AND the item has no `utf8-plain-text` content
    ref AND `shouldMaskPreview` says not masked. The mask check runs BEFORE any
-   recognition: CopyNest does not extract text from a secret-shaped capture, period.
+   recognition: CopyFrost does not extract text from a secret-shaped capture, period.
    (Today an image-only capture cannot actually be masked, because the classifier
    only fires on text and denied-source apps are skipped earlier; the gate is cheap,
    future-proofs the `storeMasked` rule, and is locked by a test on the pure
@@ -154,21 +154,21 @@ still only narrow the rows the gated `recent(now:)` already returned.
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Models/PasteboardMarkers.swift` | `PasteboardUTI.ocrText = "ai.copynest.ocr-text"` with a doc comment (internal derivative payload: never pasted, never listed as a format, read only by `indexableEntries`). |
-| `Sources/CopyNestCore/Models/Settings.swift` | `ocrImageText: Bool` via the three-touch-point field pattern (memberwise init default `false`, `decodeIfPresent ?? fallback`, `.default` entry with the consent-first comment). |
-| `Sources/CopyNestCore/Capture/OCRExtractor.swift` **(new)** | `OCRExtracting` protocol (unguarded, Foundation only) + `VisionOCRExtractor` (`#if canImport(Vision)`), the decision-7 configuration. |
-| `Sources/CopyNestCore/Capture/CaptureCoordinator.swift` | `ClipStoring` gains `attachOCRText(itemID:text:now:) -> Bool`. New stored `ocr: OCRExtracting?` + defaulted init param. `isImageUTI`/`derivePrimaryType` become `static` (pure already; the eligibility predicate needs them). New pure `static ocrCandidate(item:hasPlainText:ocrEnabled:) -> Data?` and `scheduleOCR(...)`; internal awaitable `ocrTask`. Hook at the end of the insert success branch. |
-| `Sources/CopyNestCore/Storage/ClipStore.swift` | `attachOCRText(itemID:text:now:)`: existence + `notExpiredCondition` guard, seal with the standard AAD, `INSERT OR REPLACE` into `payloads`, returns whether it stored. |
-| `Sources/CopyNestCore/Storage/HistoryQuery.swift` | `notExpiredCondition` promoted to internal `static`. `decryptPreviewText` generalized into `decryptPayloadText(db:itemID:uti:crypto:)` with `decryptPreviewText` as its previewUTI wrapper (drop the `previewUTIBytes` micro-cache; build the AAD from the uti param). `indexableEntries` falls back to the OCR payload. `pasteRequest` payload SELECT and `fullPreview` formats SELECT add `AND uti <> ?` excluding `PasteboardUTI.ocrText`. |
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Capture tab: new "Image text" section with the toggle + help text. |
-| `Sources/CopyNestApp/AppDelegate.swift` | Pass `ocr: VisionOCRExtractor()` into the `CaptureCoordinator` init. One line. |
-| `Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift` | `FakeStore`/`ThrowingStore`/`ReportingStore` gain the new `ClipStoring` requirement; new `FakeOCRExtractor`; attach-recording on `FakeStore`; +10 cases (table below). |
-| `Tests/CopyNestCoreTests/ClipStoreOCRTests.swift` **(new)** | The attach contract over `ClipStoreTestCase` (6 cases incl. ciphertext-at-rest proof). |
-| `Tests/CopyNestCoreTests/HistoryQueryIndexableEntriesTests.swift` | +4: OCR fallback, plain-text preference, masked-row exclusion, the end-to-end screenshot-word-through-real-index proof. |
-| `Tests/CopyNestCoreTests/HistoryQueryPasteRequestTests.swift` | +1: paste excludes the OCR payload. |
-| `Tests/CopyNestCoreTests/HistoryQueryFullPreviewTests.swift` | +1: detail formats exclude the OCR payload. |
-| `Tests/CopyNestCoreTests/ScreenshotWatcherTests.swift` | `FakeStore` ripple; +1: a relayed screenshot file runs OCR through the same capture path. |
-| `Tests/CopyNestCoreTests/SettingsStoreTests.swift` | +1: `ocrImageText` round-trip + absent-key back-compat (loads false). |
+| `Sources/CopyFrostCore/Models/PasteboardMarkers.swift` | `PasteboardUTI.ocrText = "ai.copyfrost.ocr-text"` with a doc comment (internal derivative payload: never pasted, never listed as a format, read only by `indexableEntries`). |
+| `Sources/CopyFrostCore/Models/Settings.swift` | `ocrImageText: Bool` via the three-touch-point field pattern (memberwise init default `false`, `decodeIfPresent ?? fallback`, `.default` entry with the consent-first comment). |
+| `Sources/CopyFrostCore/Capture/OCRExtractor.swift` **(new)** | `OCRExtracting` protocol (unguarded, Foundation only) + `VisionOCRExtractor` (`#if canImport(Vision)`), the decision-7 configuration. |
+| `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift` | `ClipStoring` gains `attachOCRText(itemID:text:now:) -> Bool`. New stored `ocr: OCRExtracting?` + defaulted init param. `isImageUTI`/`derivePrimaryType` become `static` (pure already; the eligibility predicate needs them). New pure `static ocrCandidate(item:hasPlainText:ocrEnabled:) -> Data?` and `scheduleOCR(...)`; internal awaitable `ocrTask`. Hook at the end of the insert success branch. |
+| `Sources/CopyFrostCore/Storage/ClipStore.swift` | `attachOCRText(itemID:text:now:)`: existence + `notExpiredCondition` guard, seal with the standard AAD, `INSERT OR REPLACE` into `payloads`, returns whether it stored. |
+| `Sources/CopyFrostCore/Storage/HistoryQuery.swift` | `notExpiredCondition` promoted to internal `static`. `decryptPreviewText` generalized into `decryptPayloadText(db:itemID:uti:crypto:)` with `decryptPreviewText` as its previewUTI wrapper (drop the `previewUTIBytes` micro-cache; build the AAD from the uti param). `indexableEntries` falls back to the OCR payload. `pasteRequest` payload SELECT and `fullPreview` formats SELECT add `AND uti <> ?` excluding `PasteboardUTI.ocrText`. |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Capture tab: new "Image text" section with the toggle + help text. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | Pass `ocr: VisionOCRExtractor()` into the `CaptureCoordinator` init. One line. |
+| `Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift` | `FakeStore`/`ThrowingStore`/`ReportingStore` gain the new `ClipStoring` requirement; new `FakeOCRExtractor`; attach-recording on `FakeStore`; +10 cases (table below). |
+| `Tests/CopyFrostCoreTests/ClipStoreOCRTests.swift` **(new)** | The attach contract over `ClipStoreTestCase` (6 cases incl. ciphertext-at-rest proof). |
+| `Tests/CopyFrostCoreTests/HistoryQueryIndexableEntriesTests.swift` | +4: OCR fallback, plain-text preference, masked-row exclusion, the end-to-end screenshot-word-through-real-index proof. |
+| `Tests/CopyFrostCoreTests/HistoryQueryPasteRequestTests.swift` | +1: paste excludes the OCR payload. |
+| `Tests/CopyFrostCoreTests/HistoryQueryFullPreviewTests.swift` | +1: detail formats exclude the OCR payload. |
+| `Tests/CopyFrostCoreTests/ScreenshotWatcherTests.swift` | `FakeStore` ripple; +1: a relayed screenshot file runs OCR through the same capture path. |
+| `Tests/CopyFrostCoreTests/SettingsStoreTests.swift` | +1: `ocrImageText` round-trip + absent-key back-compat (loads false). |
 
 No `Package.swift` change (Vision is a system framework, auto-linked by the import).
 No `project.yml` / entitlement / Info.plist change.
@@ -182,11 +182,11 @@ No `project.yml` / entitlement / Info.plist change.
 ```swift
 public enum PasteboardUTI {
     // ... existing constants unchanged ...
-    /// CopyNest-internal derivative payload: the OCR'd text of an image clip
+    /// CopyFrost-internal derivative payload: the OCR'd text of an image clip
     /// (feature-09). Encrypted like any payload, but never placed on the
     /// pasteboard, never listed in a detail's formats, and read only by
     /// indexableEntries. Not a real pasteboard type.
-    public static let ocrText = "ai.copynest.ocr-text"
+    public static let ocrText = "ai.copyfrost.ocr-text"
 }
 ```
 
@@ -210,7 +210,7 @@ ocrImageText: false
 
 ### Step 2: `OCRExtractor.swift` (the new Core type)
 
-`Sources/CopyNestCore/Capture/OCRExtractor.swift`, GPL header as usual.
+`Sources/CopyFrostCore/Capture/OCRExtractor.swift`, GPL header as usual.
 
 ```swift
 import Foundation
@@ -623,7 +623,7 @@ elsewhere; the compiler finds any conformer this list misses). New
 
 | # | Test | Locks in |
 |---|---|---|
-| 1 | `testAttachStoresEncryptedPayloadUnderOCRUTI` | attach to a live image row, then read the raw `payloads` row via `store.dbQueue`: uti is `ai.copynest.ocr-text`, ciphertext does NOT contain the plaintext bytes, nonce/tag present, and `crypto.open` with the `id + uti` AAD round-trips the exact text. The encrypted-at-rest proof. |
+| 1 | `testAttachStoresEncryptedPayloadUnderOCRUTI` | attach to a live image row, then read the raw `payloads` row via `store.dbQueue`: uti is `ai.copyfrost.ocr-text`, ciphertext does NOT contain the plaintext bytes, nonce/tag present, and `crypto.open` with the `id + uti` AAD round-trips the exact text. The encrypted-at-rest proof. |
 | 2 | `testAttachReturnsFalseForMissingRow` | a random UUID: false, and the payloads table stays empty. |
 | 3 | `testAttachReturnsFalseForExpiredUnpinnedRow` | `expiresAt: now - 60`, fixed `now` passed in: false, nothing stored. The fifth-carrier proof. |
 | 4 | `testAttachSucceedsForExpiredPinnedRow` | pin is the explicit keep, everywhere; the attach honors it like every other carrier. |
@@ -643,7 +643,7 @@ elsewhere; the compiler finds any conformer this list misses). New
 
 | # | Test | Locks in |
 |---|---|---|
-| 1 | `testPasteRequestExcludesOCRPayload` | an image row with OCR text attached: `pasteRequest` formats contain the image UTI only; no `ai.copynest.ocr-text` format, and no format's data decodes to the recognized text. Paste fidelity. |
+| 1 | `testPasteRequestExcludesOCRPayload` | an image row with OCR text attached: `pasteRequest` formats contain the image UTI only; no `ai.copyfrost.ocr-text` format, and no format's data decodes to the recognized text. Paste fidelity. |
 
 ### `HistoryQueryFullPreviewTests.swift` (+1)
 
@@ -672,7 +672,7 @@ may shift by a case during implementation; green is the bar.
   the toggle on, take a screenshot of visible text (⌘⇧⌃4 lands it on the clipboard),
   open the panel, search a word from the screenshot, confirm the image row surfaces.
   Then toggle off, copy another screenshot, confirm it does NOT surface by content.
-  Per the standing preference, ask the user before any `copynest-ui-automation` live
+  Per the standing preference, ask the user before any `copyfrost-ui-automation` live
   pass; this checklist is user-runnable.
 - **The AppDelegate one-liner and the Settings section render**: review-verified,
   matching the feature-03 wiring precedent.
@@ -744,5 +744,5 @@ Restated from `feature-09-ocr-image-text.md` "Done when", plus the steps it name
 
 ---
 *Generated: 2026-06-13*
-*Based: docs/plan/feature-09-ocr-image-text.md, docs/plan/feature-03-fts5-search-detailed.md (format model + the no-second-populate-path / narrows-never-adds invariants), docs/plan/PROGRESS.md (feature-01 mask-before-decrypt, fix-02 notExpiredCondition carriers, fix-03 determinism seams, ui-05 predicate family, feature-02/infra-01 AppSettings field pattern, feature-03 ledger), docs/feature-implementation.md §5, docs/design.md §5.3/§5.4/§7.1/§11, CLAUDE.md §5/§6/§7, source at HEAD 788abd5: Sources/CopyNestCore/Capture/{CaptureCoordinator.swift,ScreenshotWatcher.swift}, Sources/CopyNestCore/Storage/{ClipStore.swift,HistoryQuery.swift,SearchIndex.swift}, Sources/CopyNestCore/Models/{Settings.swift,ClipItem.swift,ClassifierLabel.swift,PasteboardMarkers.swift}, Sources/CopyNestCore/Classifier/Classifier.swift, Sources/CopyNestUI/Settings/SettingsView.swift, Sources/CopyNestApp/AppDelegate.swift, Tests/CopyNestCoreTests/{CaptureCoordinatorTests.swift,ScreenshotWatcherTests.swift,HistoryQueryIndexableEntriesTests.swift,ClipStoreTestCase.swift,SettingsStoreTests.swift}; Vision RecognizeTextRequest API (macOS 15 Swift Vision: async perform(on: Data), automaticallyDetectsLanguage, usesLanguageCorrection, recognitionLevel) confirmed via web docs (createwithswift.com, danielsaidi.com Vision articles)*
-*Prompt: Expand the feature-09 light plan into an implementation-ready plan: opt-in (AppSettings.ocrImageText, default false) post-insert OCR of image-only captures via a new OCRExtracting seam (VisionOCRExtractor over macOS 15 RecognizeTextRequest, accurate + automatic language), reusing the capture-time in-memory bytes (no decrypt), re-classifying the recognized text and dropping credential-shaped output, sealing the survivor as a second payloads row under ai.copynest.ocr-text with the standard AAD via ClipStore.attachOCRText (fifth notExpiredCondition carrier, returns liveness), feeding the index only through the existing gated indexer.add + an indexableEntries prefer-plain-else-OCR fallback (decryptPayloadText generalization), excluding the OCR UTI from pasteRequest and fullPreview formats, a Capture-tab toggle with no-backfill help text, and a 24-case test plan growing the suite from 226 to ≈250.*
+*Based: docs/plan/feature-09-ocr-image-text.md, docs/plan/feature-03-fts5-search-detailed.md (format model + the no-second-populate-path / narrows-never-adds invariants), docs/plan/PROGRESS.md (feature-01 mask-before-decrypt, fix-02 notExpiredCondition carriers, fix-03 determinism seams, ui-05 predicate family, feature-02/infra-01 AppSettings field pattern, feature-03 ledger), docs/feature-implementation.md §5, docs/design.md §5.3/§5.4/§7.1/§11, CLAUDE.md §5/§6/§7, source at HEAD 788abd5: Sources/CopyFrostCore/Capture/{CaptureCoordinator.swift,ScreenshotWatcher.swift}, Sources/CopyFrostCore/Storage/{ClipStore.swift,HistoryQuery.swift,SearchIndex.swift}, Sources/CopyFrostCore/Models/{Settings.swift,ClipItem.swift,ClassifierLabel.swift,PasteboardMarkers.swift}, Sources/CopyFrostCore/Classifier/Classifier.swift, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/{CaptureCoordinatorTests.swift,ScreenshotWatcherTests.swift,HistoryQueryIndexableEntriesTests.swift,ClipStoreTestCase.swift,SettingsStoreTests.swift}; Vision RecognizeTextRequest API (macOS 15 Swift Vision: async perform(on: Data), automaticallyDetectsLanguage, usesLanguageCorrection, recognitionLevel) confirmed via web docs (createwithswift.com, danielsaidi.com Vision articles)*
+*Prompt: Expand the feature-09 light plan into an implementation-ready plan: opt-in (AppSettings.ocrImageText, default false) post-insert OCR of image-only captures via a new OCRExtracting seam (VisionOCRExtractor over macOS 15 RecognizeTextRequest, accurate + automatic language), reusing the capture-time in-memory bytes (no decrypt), re-classifying the recognized text and dropping credential-shaped output, sealing the survivor as a second payloads row under ai.copyfrost.ocr-text with the standard AAD via ClipStore.attachOCRText (fifth notExpiredCondition carrier, returns liveness), feeding the index only through the existing gated indexer.add + an indexableEntries prefer-plain-else-OCR fallback (decryptPayloadText generalization), excluding the OCR UTI from pasteRequest and fullPreview formats, a Capture-tab toggle with no-backfill help text, and a 24-case test plan growing the suite from 226 to ≈250.*

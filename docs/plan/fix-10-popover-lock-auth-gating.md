@@ -48,7 +48,7 @@ The recent-clips popover (commit 76cc448) bypasses the lock model in four ways
 ## Needs
 
 - No new permissions. Security-critical (CLAUDE.md §6): this is a lock-bypass fix.
-- Test-first (copynest-tdd, red before green):
+- Test-first (copyfrost-tdd, red before green):
   - locked/`mustAuthenticateOnOpen`/`requireTouchIDOnOpen`-unsatisfied popover model
     carries empty recent clips and zero preview decrypts (count reads on a spy).
   - `pasteClip` against a never-built VM with either auth setting fails closed.
@@ -58,9 +58,9 @@ The recent-clips popover (commit 76cc448) bypasses the lock model in four ways
 
 ## Find the detail
 
-- `Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift:60-65, 110`
-- `Sources/CopyNestApp/AppDelegate.swift:335-340, 416-441, 640-652, 705, 745-779, 1073`
-- `Sources/CopyNestCore/Security/ScreenRecordingDetector.swift:45-58`
+- `Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift:60-65, 110`
+- `Sources/CopyFrostApp/AppDelegate.swift:335-340, 416-441, 640-652, 705, 745-779, 1073`
+- `Sources/CopyFrostCore/Security/ScreenRecordingDetector.swift:45-58`
 - Tests: `MenuBarPopoverModelTests.swift` (tests 1-3, 6, 8-12), `HistoryPanelLockTests.swift`
 - fix-09 (reveal/auth UX on the panel side), feature-04/-05 ledger entries
 
@@ -110,7 +110,7 @@ Verified at HEAD (1c05479, after fix-09). All four root causes hold; some lines 
   previews stay (today's behavior). Idle lock (`forceReauthOnNextOpen: false`, 773,
   1062-1065) is covered by the VM term; it re-clears on the next panel open, and the
   popover re-evaluates on its own next open (`onPopoverWillShow`, 394-397).
-- Home: a new pure `PopoverLockPolicy` enum in `Sources/CopyNestCore/Security/` with two
+- Home: a new pure `PopoverLockPolicy` enum in `Sources/CopyFrostCore/Security/` with two
   statics: `isLocked(vmIsLocked:mustAuthenticateOnOpen:requireTouchIDOnOpen:)` and
   `recentFetchLimit(isLocked:configured:)` (0 when locked; a 0 limit is already the cheap
   `LIMIT 0` path, comment at `AppDelegate.swift:422`). AppDelegate is not constructible

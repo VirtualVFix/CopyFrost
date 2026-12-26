@@ -9,12 +9,12 @@ License wording in this record names the license the app ships now, GPL v3 or la
 - Snapshot `cn24` contains 338 package, app, script and test inputs. Manifest SHA-256 `8f758963ffc713b6ba7be585dc83ee5ef96f8eab28cb39f5725593743e42cffb`.
 - Local source commit `23dd2d34a20407a3bfef86b37facbd8a5428699c`, tree `bce1e147413858d145cb5495b5a2202099f8d35f`. All build input digests matched their committed blobs.
 - Regenerate the input list from this tree using `python3 -I -B scripts/stage-guest.py | shasum -a 256`. The command inventories build inputs. Explanatory documentation and private receipts are outside that hash.
-- Offline headless `copynest-mac-test` running macOS 15.7.7 on arm64, Xcode 26.3, Swift 6.2.4, SDK 26.2, XcodeGen 2.46.0. The virtual display was 1,024 × 768 points at 2×. The manager verified the console account, absence of host shares and default routes, and both dependency revisions and the SQLite submodule.
+- Offline headless `copyfrost-mac-test` running macOS 15.7.7 on arm64, Xcode 26.3, Swift 6.2.4, SDK 26.2, XcodeGen 2.46.0. The virtual display was 1,024 × 768 points at 2×. The manager verified the console account, absence of host shares and default routes, and both dependency revisions and the SQLite submodule.
 - Release app executable SHA-256 `77e253cbfa1b616811fa492a7b1368ecfa93a41f9240d42666b6eb44d17136cf`. Embedded transform service SHA-256 `7cee65834f68140cc88040b42fcf71f25fc3d25e1f31003cf42c159fa5935405`.
 
 ## Measured results
 
-All steps below finished with exit 0. The [guest runbook](copynest-tart.md) defines the staged inputs and offline configuration. Run the package steps with `--disable-automatic-resolution --jobs 2`.
+All steps below finished with exit 0. The [guest runbook](copyfrost-tart.md) defines the staged inputs and offline configuration. Run the package steps with `--disable-automatic-resolution --jobs 2`.
 
 | Gate | Result |
 |---|---|
@@ -39,7 +39,7 @@ Debug ran 1,114 Core and 523 UI library cases. Release ran 1,102 Core and 520 UI
 
 ## Desktop checks
 
-The [native fixture](copynest-tests.md) has its own identity, a test-only store and synthetic media. The selection, panel, controls, rendering and editor views are native. The numbered case verifies the exact delivery callbacks without writing to the clipboard. The Bin example uses a controlled availability state. A failed worker test checks safe handling of a missing service.
+The [native fixture](copyfrost-tests.md) has its own identity, a test-only store and synthetic media. The selection, panel, controls, rendering and editor views are native. The numbered case verifies the exact delivery callbacks without writing to the clipboard. The Bin example uses a controlled availability state. A failed worker test checks safe handling of a missing service.
 
 | Native case | Observed behavior |
 |---|---|
@@ -64,8 +64,8 @@ The existing guest profiles and their keys were preserved. The clean-profile pro
 
 ## Ownership and open evidence
 
-The manager integrated the four worktrees for capture, storage, presentation and verification. The local Codex API carried the assignments. Each of the four unfocused CopyNest Herdr tabs used GPT-6.3 Astra at high effort and was closed after an idle handoff. Pre-existing tabs were preserved.
+The manager integrated the four worktrees for capture, storage, presentation and verification. The local Codex API carried the assignments. Each of the four unfocused CopyFrost Herdr tabs used GPT-6.3 Astra at high effort and was closed after an idle handoff. Pre-existing tabs were preserved.
 
 Two completed cross-reviews covered their assigned correctness and privacy findings through `cn04`, manifest `5a09e1ea9c21d9cd16430bdbab42ee678e3d50f84bb4cef89adbb2f4b28ccc46`. Two other review turns received provider policy notices. Those verdicts remain unavailable. Distinct permitted implementation tasks continued. The manager subsequently corrected compilation, integration, view and test failures. The earlier reviews are not independent approval of this later snapshot.
 
-The [device checklist](copynest-device-checks.md) remains open for effective entitlements, signed worker authorization, upgrades with the same signing identity, hardware authentication, login items, granted paste permissions, real recording software, additional OS versions and Intel execution. A capture exclusion request cannot guarantee invisibility to every recorder. Custom recipes need the authorized XPC worker. No signing identity was installed and nothing was published.
+The [device checklist](copyfrost-device-checks.md) remains open for effective entitlements, signed worker authorization, upgrades with the same signing identity, hardware authentication, login items, granted paste permissions, real recording software, additional OS versions and Intel execution. A capture exclusion request cannot guarantee invisibility to every recorder. Custom recipes need the authorized XPC worker. No signing identity was installed and nothing was published.

@@ -50,11 +50,11 @@ never un-mark), and it logs no content.
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Storage/ClipStore.swift` | Add `reclassifyAsCredential(id:credentialExpiresAt:) async throws -> Bool`: one write transaction, the one-way guard, the `primary_type` UPDATE, and the unpinned-only `expires_at` recompute. Not on `ClipStoring` (that protocol is the capture seam, same call CLAUDE.md made for `setExpiry`/`setPinned`). |
-| `Sources/CopyNestUI/Panel/HistoryPanelViewModel.swift` | Add the `onMoveToSecure: (UUID) -> Void` closure (defaulted no-op) + the `moveToSecure(rowID:)` intent that guards and forwards. No new mask path. |
-| `Sources/CopyNestApp/AppDelegate.swift` | Wire `onMoveToSecure:` in `buildPanelIfNeeded`; add `private func moveToSecure(rowID:)` that computes the credential TTL from `settings`, calls the store, drops the id from the search index, emits the one `security` line, and refreshes the panel. |
-| `Tests/CopyNestCoreTests/ClipStoreReclassifyTests.swift` **(new)** | The store-level cases (§7). Rides `ClipStoreTestCase` (real in-memory `ClipStore` + `HistoryQuery` + one shared `CryptoBox`). |
-| `Tests/CopyNestUITests/HistoryPanelViewModelTests.swift` | The VM intent + the store-backed security integration cases (§7). |
+| `Sources/CopyFrostCore/Storage/ClipStore.swift` | Add `reclassifyAsCredential(id:credentialExpiresAt:) async throws -> Bool`: one write transaction, the one-way guard, the `primary_type` UPDATE, and the unpinned-only `expires_at` recompute. Not on `ClipStoring` (that protocol is the capture seam, same call CLAUDE.md made for `setExpiry`/`setPinned`). |
+| `Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift` | Add the `onMoveToSecure: (UUID) -> Void` closure (defaulted no-op) + the `moveToSecure(rowID:)` intent that guards and forwards. No new mask path. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | Wire `onMoveToSecure:` in `buildPanelIfNeeded`; add `private func moveToSecure(rowID:)` that computes the credential TTL from `settings`, calls the store, drops the id from the search index, emits the one `security` line, and refreshes the panel. |
+| `Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift` **(new)** | The store-level cases (§7). Rides `ClipStoreTestCase` (real in-memory `ClipStore` + `HistoryQuery` + one shared `CryptoBox`). |
+| `Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift` | The VM intent + the store-backed security integration cases (§7). |
 
 `CryptoBox`, `PasteCoordinator`, `RowMenuModel`, `HistoryRowView`, `HistoryQuery`, and the classifier
 are **untouched**: the security properties fall out of the existing `primary_type`-keyed gates, and
@@ -224,7 +224,7 @@ appLog?.info("security", "Reclassified a clip to Secret")
 
 ## 7. The view-model intent + the app wiring
 
-### `HistoryPanelViewModel` (CopyNestUI)
+### `HistoryPanelViewModel` (CopyFrostUI)
 
 Add the closure next to `onPin` / `onDelete` (defaulted no-op so every existing test compiles), and the
 thin guarded intent:
@@ -251,7 +251,7 @@ public func moveToSecure(rowID: UUID) {
 ui-17 later adds a `.moveToSecure` `RowMenuAction` case that routes here through `performMenuAction`;
 feature-14 does not touch `performMenuAction`.
 
-### `AppDelegate` (CopyNestApp)
+### `AppDelegate` (CopyFrostApp)
 
 Wire the closure in `buildPanelIfNeeded` (alongside `onPin:` / `onSetTTL:`):
 
@@ -367,5 +367,5 @@ expect **~724**. Green is the bar; the exact figure may shift by a case or two d
 
 ---
 *Generated: 2026-06-28*
-*Based: docs/plan/feature-14-move-to-secure-reclassify.md, docs/plan/ui-17-inline-move-to-secure.md, docs/plan/feature-16-notice-log-store-detailed.md (format), docs/design.md §6.3/§6.1, CLAUDE.md §6, docs/plan/PROGRESS.md (suite 710), source at HEAD bfa5a5e: Sources/CopyNestCore/Storage/{ClipStore,HistoryQuery,SearchIndex}.swift, Sources/CopyNestCore/Models/{ClipItem,ClassifierLabel,Settings}.swift, Sources/CopyNestCore/Classifier/Classifier.swift, Sources/CopyNestCore/Security/{CryptoBox,PasteCoordinator}.swift, Sources/CopyNestCore/Logging/LogMessage.swift, Sources/CopyNestUI/Panel/{HistoryPanelViewModel,RowMenuModel}.swift, Sources/CopyNestApp/AppDelegate.swift, Tests/CopyNestCoreTests/{ClipStoreExpiryTests,ClipStoreTestCase}.swift*
+*Based: docs/plan/feature-14-move-to-secure-reclassify.md, docs/plan/ui-17-inline-move-to-secure.md, docs/plan/feature-16-notice-log-store-detailed.md (format), docs/design.md §6.3/§6.1, CLAUDE.md §6, docs/plan/PROGRESS.md (suite 710), source at HEAD bfa5a5e: Sources/CopyFrostCore/Storage/{ClipStore,HistoryQuery,SearchIndex}.swift, Sources/CopyFrostCore/Models/{ClipItem,ClassifierLabel,Settings}.swift, Sources/CopyFrostCore/Classifier/Classifier.swift, Sources/CopyFrostCore/Security/{CryptoBox,PasteCoordinator}.swift, Sources/CopyFrostCore/Logging/LogMessage.swift, Sources/CopyFrostUI/Panel/{HistoryPanelViewModel,RowMenuModel}.swift, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/{ClipStoreExpiryTests,ClipStoreTestCase}.swift*
 *Prompt: Expand the feature-14 light plan into an implementation-ready TDD plan: the atomic ClipStore.reclassifyAsCredential store method (columns changed, no re-seal, one-way), the security consequences that follow from the primary_type-keyed gates vs the two that need wiring (TTL recompute + search-index drop), the keyed-HMAC dedupe being unaffected, no migration, the single metadata-only security log line, the moveToSecure VM intent + onMoveToSecure closure + AppDelegate wiring, and the security-first test order with the security-relevant cases flagged.*

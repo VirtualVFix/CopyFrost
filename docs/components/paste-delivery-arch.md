@@ -1,5 +1,5 @@
 # Paste delivery: clipboard write and the synthesized ⌘V
-#copynest/security #arch
+#copyfrost/security #arch
 
 **Related**:
 
@@ -16,27 +16,27 @@ keystroke). fix-09 S2 added the one ordering rule this doc exists to pin: the hi
 panel must be hidden BEFORE the keystroke is posted, or the paste lands in the panel
 instead of the target app. fix-13 added a second ordering rule: the poller must know
 about a self-write BEFORE it happens, not just after, or a poll tick can land in the
-gap and re-capture CopyNest's own paste as a new history row.
+gap and re-capture CopyFrost's own paste as a new history row.
 
 ## Links
 - [nspasteboard.org](http://nspasteboard.org/) (the ConcealedType / source marker conventions)
 
 **Internal**:
 
-- Sources/CopyNestCore/Security/PasteCoordinator.swift
-- Sources/CopyNestCore/Security/AutoPaster.swift
-- Sources/CopyNestCore/Security/AccessibilityPermission.swift
-- Sources/CopyNestCore/Capture/PasteboardPoller.swift (`beginSelfWrite`/`endSelfWrite`, the fix-13 self-write counter)
-- Sources/CopyNestApp/AppDelegate.swift (`paste(rowID:)`, the `onBeforeKeystroke` wiring)
-- Tests/CopyNestCoreTests/PasteCoordinatorTests.swift
-- Tests/CopyNestCoreTests/PasteboardPollerTests.swift
+- Sources/CopyFrostCore/Security/PasteCoordinator.swift
+- Sources/CopyFrostCore/Security/AutoPaster.swift
+- Sources/CopyFrostCore/Security/AccessibilityPermission.swift
+- Sources/CopyFrostCore/Capture/PasteboardPoller.swift (`beginSelfWrite`/`endSelfWrite`, the fix-13 self-write counter)
+- Sources/CopyFrostApp/AppDelegate.swift (`paste(rowID:)`, the `onBeforeKeystroke` wiring)
+- Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift
+- Tests/CopyFrostCoreTests/PasteboardPollerTests.swift
 
 ## Key types
 
 | Type | Role |
 |------|------|
 | `PasteRequest` | The decrypted payload (formats + plain text) plus the `concealed` flag and source bundle id. Built by `HistoryQuery.pasteRequest(for:)`; UI-free. |
-| `DeliveryCheck` | The app's recheck before a record leaves History. It refuses when the session ended, History or the panel was replaced, the panel is locked or masked, or an editor is open, and when the History revision, the transforms, auto-paste or the Touch ID setting differ from what was approved. The stored row must keep its revision and protection, stay readable and not be expired. UI-free, in `CopyNestCore`. |
+| `DeliveryCheck` | The app's recheck before a record leaves History. It refuses when the session ended, History or the panel was replaced, the panel is locked or masked, or an editor is open, and when the History revision, the transforms, auto-paste or the Touch ID setting differ from what was approved. The stored row must keep its revision and protection, stay readable and not be expired. UI-free, in `CopyFrostCore`. |
 | `PasteCoordinator` | `@MainActor`. Registers the self-write with the poller BEFORE the write (`onBeforePasteboardWrite`, fix-13), writes the request to the pasteboard (stamping markers), confirms the written changeCount with the poller (`onPasteboardWrite`), remembers/restores the target app, and drives the keystroke ordering. |
 | `PasteboardPoller` | `actor`. Owns `selfWritesInFlight` (fix-13): `beginSelfWrite()` increments it and makes the poll loop refuse to tick at all until it drops back to zero via `endSelfWrite(_:)`, which also records the written changeCount in `skipChangeCounts` so the tick the write eventually produces is recognized and skipped, not re-captured. |
 | `AutoPaster` | `sendCommandV()`: checks the Accessibility grant, then posts ⌘V key-down/up via `CGEventPost` to the session HID tap. Returns `AutoPasteResult`. |
@@ -70,7 +70,7 @@ flowchart TD
 ## The fix-09 S2 ordering rule
 
 The history panel is a nonactivating `NSPanel`: it takes key focus without making
-CopyNest the active app. Re-activating the target app is therefore usually a no-op
+CopyFrost the active app. Re-activating the target app is therefore usually a no-op
 (the target never stopped being active), so nothing forced the panel to give the
 keyboard back, and a ⌘V posted while the panel was still up landed in the panel (the
 system "can't do that" beep) instead of the target. The fix is an ordering contract
@@ -95,7 +95,7 @@ Reporting the self-write to the poller only AFTER the pasteboard write left a ga
 synchronous write happens on the main actor, but registering it with `PasteboardPoller`
 requires an actor hop, and the poller's own timer loop runs concurrently on that actor.
 A poll tick could wake in exactly that gap, read the live `changeCount`, find no skip
-entry yet, and re-capture CopyNest's own re-placed clip as a brand-new history row (worse,
+entry yet, and re-capture CopyFrost's own re-placed clip as a brand-new history row (worse,
 a pasted OLDER clip would then dedupe only against the current top row and reappear as a
 "new" duplicate).
 
@@ -121,7 +121,7 @@ Cost: capture is deferred by at most the duration of one paste write. A real use
 lands after the write still ticks normally, because it bumps `changeCount` past the registered
 value once the window closes. Two alternatives were considered and rejected: registering
 `changeCount + 1` before the write (assumes the write is exactly one increment and no other
-writer interleaves) and stamping a CopyNest-specific pasteboard type as a self-write signal
+writer interleaves) and stamping a CopyFrost-specific pasteboard type as a self-write signal
 (adds a nonstandard type visible to every other app, when the existing poller seam already
 reaches the right place). See [[fix-13-capture-single-read-toctou]] D5 for the full rationale.
 
@@ -153,9 +153,9 @@ pre-hook behavior.
 
 ---
 *Generated: 2026-07-05*
-*Based: Sources/CopyNestCore/Security/PasteCoordinator.swift, AutoPaster.swift, AccessibilityPermission.swift, AppDelegate.paste, PasteCoordinatorTests.swift*
+*Based: Sources/CopyFrostCore/Security/PasteCoordinator.swift, AutoPaster.swift, AccessibilityPermission.swift, AppDelegate.paste, PasteCoordinatorTests.swift*
 *Prompt: Document the paste delivery pipeline after fix-09 S2 (hide the panel before the synthesized ⌘V; grant checked upfront so .notPermitted keeps the panel open).*
 
 *Updated: 2026-07-19*
-*Based: Sources/CopyNestCore/Security/PasteCoordinator.swift, Sources/CopyNestCore/Capture/PasteboardPoller.swift, Tests/CopyNestCoreTests/{PasteCoordinatorTests,PasteboardPollerTests}.swift, docs/plan/fix-13-capture-single-read-toctou.md*
+*Based: Sources/CopyFrostCore/Security/PasteCoordinator.swift, Sources/CopyFrostCore/Capture/PasteboardPoller.swift, Tests/CopyFrostCoreTests/{PasteCoordinatorTests,PasteboardPollerTests}.swift, docs/plan/fix-13-capture-single-read-toctou.md*
 *Prompt: fix-13 D5 closed the self-write race: PasteCoordinator now calls onBeforePasteboardWrite (wired to poller.beginSelfWrite()) BEFORE the synchronous pasteboard write, not just onPasteboardWrite (poller.endSelfWrite) after it, so a poll tick can no longer land in the actor-hop gap between the write and the old after-write-only registration. Added the fix-13 section, the Begin diagram node, the onBeforePasteboardWrite seam, the PasteboardPollerTests row, and corrected the "Our own write is never re-captured" invariant to name the pre-registration mechanism.*

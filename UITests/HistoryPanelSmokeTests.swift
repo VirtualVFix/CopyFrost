@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import AppKit
@@ -1939,7 +1939,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
                     throw Failure.missingControl
                 }
                 let result = XCTAttachment(screenshot: shot)
-                result.name = "CopyNestReview-" + name
+                result.name = "CopyFrostReview-" + name
                 result.lifetime = .keepAlways
                 add(result)
                 print("Fixture window", name, Int(frame.minX), Int(frame.minY), Int(frame.width),

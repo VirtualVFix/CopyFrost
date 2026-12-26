@@ -21,12 +21,12 @@ key seam: `MasterKeyStoring` / `KeychainMasterKeyStore`, which `CryptoBox` consu
 >    the kernel **SIGKILL** the process (exit 137). **Conclusion that reshapes the prompt's
 >    assumption:** the *permanent*-SE-key path is **NOT** headless/CI-testable — it requires the
 >    properly-signed, provisioned `.app` (the `keychain-access-groups` group is
->    `$(AppIdentifierPrefix)ai.copynest.CopyNest`, which only resolves under real signing). The
+>    `$(AppIdentifierPrefix)ai.copyfrost.CopyFrost`, which only resolves under real signing). The
 >    **transient**-key crypto IS headless-testable. The plan splits the tests on exactly this line
 >    (decision 6): the wrap/unwrap *logic* and the migration/fallback *logic* are headless via a
 >    transient-key (or fake) seam; the *permanent persisted* SE key is a **MANUAL, signed-app** gate.
 
-This is the implementation-ready plan against HEAD. One sentence frames the design: **CopyNest binds
+This is the implementation-ready plan against HEAD. One sentence frames the design: **CopyFrost binds
 the master key to device hardware by adding a `SecureEnclaveMasterKeyStore` that conforms to the
 existing `MasterKeyStoring` protocol — it creates/looks-up a permanent non-extractable Secure-Enclave
 P-256 key (`.privateKeyUsage` only, NO biometric), wraps the 256-bit master key with that key's
@@ -52,7 +52,7 @@ What exists at HEAD that this plan builds on:
   source-compatible. (Decision 4 picks "new conformer" over "decorator", justified there.)
 - **`KeychainMasterKeyStore` is BOTH the software fallback AND the migration source.**
   (`MasterKeyStore.swift:16`.) Today it stores the **raw 256-bit key** as `kSecValueData` in a
-  generic-password item (`service = "ai.copynest.MasterKey"`, `account = "primary"`), the `keyID`
+  generic-password item (`service = "ai.copyfrost.MasterKey"`, `account = "primary"`), the `keyID`
   UUID string in `kSecAttrGeneric`, accessibility `kSecAttrAccessibleWhenUnlockedThisDeviceOnly`
   (`:69`–`:78`). The SE store reuses this storage *shape* for the wrapped blob and reuses
   `KeychainMasterKeyStore` verbatim as the Intel fallback. Its `fetch()` (`:37`) is also exactly the
@@ -79,9 +79,9 @@ What exists at HEAD that this plan builds on:
   testable surface is the ECIES round-trip over an *injectable key provider* and the
   migration/fallback *decisions*, which a transient-key (headless) and a fake provider drive without a
   permanent SE key.
-- **`CopyNest.entitlements` already ships `keychain-access-groups`.**
-  (`Sources/CopyNestApp/Resources/CopyNest.entitlements:38`–`42`,
-  `$(AppIdentifierPrefix)ai.copynest.CopyNest`, commented "Used: Keychain master-key storage".) **This
+- **`CopyFrost.entitlements` already ships `keychain-access-groups`.**
+  (`Sources/CopyFrostApp/Resources/CopyFrost.entitlements:38`–`42`,
+  `$(AppIdentifierPrefix)ai.copyfrost.CopyFrost`, commented "Used: Keychain master-key storage".) **This
   is the entitlement the permanent SE key needs.** No NEW entitlement is required — but the probe shows
   it is precisely this group (and the real signing/provisioning behind `$(AppIdentifierPrefix)`) that
   unblocks the permanent-key create (`-34018` without it). This is the one signed-app verification
@@ -111,7 +111,7 @@ The binding rules this plan inherits:
    `.eciesEncryptionCofactorVariableIVX963SHA256AESGCM` — chosen over ECDH-derive-KEK.** The probe
    proved this is **one call each way** and round-trips a 32-byte master key exactly (→ 113-byte
    wrapped blob). ECIES with this algorithm internally does the ECDH cofactor agreement + X9.63 KDF
-   (SHA-256) + AES-GCM with a per-operation ephemeral key and a variable IV, so CopyNest writes **no**
+   (SHA-256) + AES-GCM with a per-operation ephemeral key and a variable IV, so CopyFrost writes **no**
    key-agreement, KDF, nonce, or AES-GCM code of its own.
    - **Wrap (anywhere):** `SecKeyCopyPublicKey(seKey)` → `SecKeyCreateEncryptedData(pub, algo,
      masterKeyData)`. The public key can wrap with the private key never leaving the enclave.
@@ -143,7 +143,7 @@ The binding rules this plan inherits:
    `.privateKeyUsage` only.** (Justification restated in the Security note as a non-goal.)
 
 3. **Permanent SE key storage + identity.** Create with `kSecAttrIsPermanent: true` and a stable
-   `kSecAttrApplicationTag` (`Data("ai.copynest.enclave.masterwrap".utf8)`); the private key material
+   `kSecAttrApplicationTag` (`Data("ai.copyfrost.enclave.masterwrap".utf8)`); the private key material
    stays in the enclave and only a token reference persists in the Keychain. Lookup on launch is by
    that tag. The attrs:
    - **Create** (`kSecPrivateKeyAttrs`): `kSecAttrIsPermanent: true`, `kSecAttrApplicationTag: tag`,
@@ -154,7 +154,7 @@ The binding rules this plan inherits:
      `kSecAttrApplicationTag: tag`, `kSecAttrTokenID: kSecAttrTokenIDSecureEnclave`,
      `kSecReturnRef: true`.
    - **Access group under the sandbox:** the create/lookup inherit the app's
-     `keychain-access-groups` (`$(AppIdentifierPrefix)ai.copynest.CopyNest`, already shipped). The
+     `keychain-access-groups` (`$(AppIdentifierPrefix)ai.copyfrost.CopyFrost`, already shipped). The
      implementer should NOT set `kSecAttrAccessGroup` explicitly unless the signed-app verification
      shows the default group is wrong — leaving it unset lets the entitlement's first group apply,
      which is the documented behavior. **THE ONE SIGNED-APP UNKNOWN (probe-confirmed):** the permanent
@@ -227,9 +227,9 @@ The binding rules this plan inherits:
    **Storage layout (explicit):**
    | Lives where | Class | service / account / tag | Contents |
    |---|---|---|---|
-   | SE private key | `kSecClassKey` | `applicationTag = ai.copynest.enclave.masterwrap` | enclave token ref (no extractable material) |
-   | Wrapped master key + keyID | `kSecClassGenericPassword` | `service = ai.copynest.MasterKey.wrapped`, `account = primary` | `kSecValueData = <113-byte ECIES blob>`, `kSecAttrGeneric = <keyID utf8>` |
-   | (legacy, deleted on migrate) | `kSecClassGenericPassword` | `service = ai.copynest.MasterKey`, `account = primary` | the old RAW key — removed after migration |
+   | SE private key | `kSecClassKey` | `applicationTag = ai.copyfrost.enclave.masterwrap` | enclave token ref (no extractable material) |
+   | Wrapped master key + keyID | `kSecClassGenericPassword` | `service = ai.copyfrost.MasterKey.wrapped`, `account = primary` | `kSecValueData = <113-byte ECIES blob>`, `kSecAttrGeneric = <keyID utf8>` |
+   | (legacy, deleted on migrate) | `kSecClassGenericPassword` | `service = ai.copyfrost.MasterKey`, `account = primary` | the old RAW key — removed after migration |
    The wrapped generic-password item uses a **distinct service** (`…MasterKey.wrapped`) so the
    migration can tell "raw present" from "wrapped present" by which service returns a hit, and so a
    half-migrated state is unambiguous.
@@ -272,18 +272,18 @@ The binding rules this plan inherits:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestCore/Security/SecureEnclaveKeyWrap.swift` **(new)** | The impure SE edge behind a `KeyWrapping` protocol (`func wrap(_:) throws -> Data`, `func unwrap(_:) throws -> SymmetricKey`, plus key create/lookup), and the real `SecureEnclaveKeyWrap` conformer: permanent-key create/lookup by `applicationTag` (decision 3 attrs), `SecKeyCopyPublicKey` + `SecKeyCreateEncryptedData`/`SecKeyCreateDecryptedData` with `.eciesEncryptionCofactorVariableIVX963SHA256AESGCM` (decision 1), the `.privateKeyUsage`-only access control (decision 2), and a static `transientKeyCreatable()` used by availability detection. The ONLY place that touches `SecKey…` — mirrors `ScreenRecordingDetector.detect()` as the live edge. |
-| `Sources/CopyNestCore/Security/SecureEnclaveMasterKeyStore.swift` **(new)** | `final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sendable`. `loadOrCreate()` runs the migration/resolution order (decision 5); `rotate()` mints a new master key + `keyID`, wraps, stores (replacing the wrapped item), returns. Holds a `KeyWrapping` (default real, injectable fake) + the Keychain read/write of the wrapped generic-password item (reuses `KeychainMasterKeyStore`'s item shape but a distinct `service`). `static func isAvailable() -> Bool` (the transient-key probe + `SecKeyIsAlgorithmSupported`). |
-| `Sources/CopyNestCore/Security/MasterKeyStoreFactory.swift` **(new)** | `enum MasterKeyStoreFactory { static func make() -> MasterKeyStoring }` — SE store on `SecureEnclaveMasterKeyStore.isAvailable()`, else `KeychainMasterKeyStore()` (decision 4). The single decision point the app calls. |
-| `Sources/CopyNestCore/Security/MasterKeyStore.swift` | No protocol change. Add ONE non-breaking affordance: expose a way for the SE store to read the legacy raw item + its `keyID` for migration WITHOUT duplicating the query — either a `KeychainMasterKeyStore.fetchRaw() -> (SymmetricKey, UUID)?` (a thin internal accessor wrapping the existing private `fetch()`) and a `deleteRaw()`, OR keep `fetch()`/the delete query as `internal` so the SE store reuses them. (The existing `store`/`fetch` logic is otherwise untouched; `KeychainMasterKeyStore` stays the software fallback verbatim.) |
-| `Sources/CopyNestApp/AppDelegate.swift` | Line 111 only: `let keyStore = KeychainMasterKeyStore()` → `let keyStore = MasterKeyStoreFactory.make()`. Lines 112–113 (`loadOrCreate()` → `CryptoBox(key:keyID:)`) UNCHANGED — the factory returns a `MasterKeyStoring`. (Optional: a one-line OSLog "key store: secure-enclave|software" at info, no key material.) |
-| `Sources/CopyNestApp/Resources/CopyNest.entitlements` | **No change** — `keychain-access-groups` already ships and is the entitlement the permanent SE key needs (decision 3/7). Listed here only to assert "verified, not edited." |
+| `Sources/CopyFrostCore/Security/SecureEnclaveKeyWrap.swift` **(new)** | The impure SE edge behind a `KeyWrapping` protocol (`func wrap(_:) throws -> Data`, `func unwrap(_:) throws -> SymmetricKey`, plus key create/lookup), and the real `SecureEnclaveKeyWrap` conformer: permanent-key create/lookup by `applicationTag` (decision 3 attrs), `SecKeyCopyPublicKey` + `SecKeyCreateEncryptedData`/`SecKeyCreateDecryptedData` with `.eciesEncryptionCofactorVariableIVX963SHA256AESGCM` (decision 1), the `.privateKeyUsage`-only access control (decision 2), and a static `transientKeyCreatable()` used by availability detection. The ONLY place that touches `SecKey…` — mirrors `ScreenRecordingDetector.detect()` as the live edge. |
+| `Sources/CopyFrostCore/Security/SecureEnclaveMasterKeyStore.swift` **(new)** | `final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sendable`. `loadOrCreate()` runs the migration/resolution order (decision 5); `rotate()` mints a new master key + `keyID`, wraps, stores (replacing the wrapped item), returns. Holds a `KeyWrapping` (default real, injectable fake) + the Keychain read/write of the wrapped generic-password item (reuses `KeychainMasterKeyStore`'s item shape but a distinct `service`). `static func isAvailable() -> Bool` (the transient-key probe + `SecKeyIsAlgorithmSupported`). |
+| `Sources/CopyFrostCore/Security/MasterKeyStoreFactory.swift` **(new)** | `enum MasterKeyStoreFactory { static func make() -> MasterKeyStoring }` — SE store on `SecureEnclaveMasterKeyStore.isAvailable()`, else `KeychainMasterKeyStore()` (decision 4). The single decision point the app calls. |
+| `Sources/CopyFrostCore/Security/MasterKeyStore.swift` | No protocol change. Add ONE non-breaking affordance: expose a way for the SE store to read the legacy raw item + its `keyID` for migration WITHOUT duplicating the query — either a `KeychainMasterKeyStore.fetchRaw() -> (SymmetricKey, UUID)?` (a thin internal accessor wrapping the existing private `fetch()`) and a `deleteRaw()`, OR keep `fetch()`/the delete query as `internal` so the SE store reuses them. (The existing `store`/`fetch` logic is otherwise untouched; `KeychainMasterKeyStore` stays the software fallback verbatim.) |
+| `Sources/CopyFrostApp/AppDelegate.swift` | Line 111 only: `let keyStore = KeychainMasterKeyStore()` → `let keyStore = MasterKeyStoreFactory.make()`. Lines 112–113 (`loadOrCreate()` → `CryptoBox(key:keyID:)`) UNCHANGED — the factory returns a `MasterKeyStoring`. (Optional: a one-line OSLog "key store: secure-enclave|software" at info, no key material.) |
+| `Sources/CopyFrostApp/Resources/CopyFrost.entitlements` | **No change** — `keychain-access-groups` already ships and is the entitlement the permanent SE key needs (decision 3/7). Listed here only to assert "verified, not edited." |
 | `docs/design.md` §6.2 | Update the "Implementation status (v0.1)" paragraph: the Secure Enclave key wrap is now SHIPPED on SE hardware (ECIES wrap of the master key under a permanent `.privateKeyUsage`-only SE P-256 key; software fallback on non-SE Intel; the wrapped blob + `keyID` replace the raw Keychain key; `keyID`/AAD unchanged). Note the manual signed-app verification of the permanent key. |
 | `docs/feature-implementation.md` §2 (row 89) / §6 | Row 89 "Secure Enclave key wrap | Planned | absent" → Shipped, `Security/SecureEnclaveMasterKeyStore.swift` + `SecureEnclaveKeyWrap.swift` + `MasterKeyStoreFactory.swift`. §6 "Secure Enclave key wrap: Planned…" → Shipped: ECIES, `.privateKeyUsage` only, migration, software fallback, no new entitlement. |
 | `CLAUDE.md` §6 (encryption reference) | Note the SE wrap shipped: master key is hardware-wrapped (ECIES) under a non-extractable SE key on Apple-silicon/T2; software fallback on older Intel; silent unwrap (NOT the Touch-ID lock); `keyID`/AAD preserved across migration. |
-| `Tests/CopyNestCoreTests/SecureEnclaveKeyWrapTests.swift` **(new)** | The **availability-gated transient-SE** round-trip suite (`XCTSkipUnless(SecureEnclaveMasterKeyStore.isAvailable())`): transient SE key wraps→unwraps a 32-byte key exactly, 113-byte blob, `SecKeyIsAlgorithmSupported` true. No residue (transient). ~3 cases. |
-| `Tests/CopyNestCoreTests/SecureEnclaveMasterKeyStoreTests.swift` **(new)** | The **headless fake-provider** suite: migration ordering + idempotency + `keyID`-preservation + raw→wrapped→delete + fresh-install + rotate, over a `FakeKeyWrap` + in-memory fake Keychain. Deterministic, no SE. ~7 cases. |
-| `Tests/CopyNestCoreTests/MasterKeyStoreFactoryTests.swift` **(new)** | Factory selection (SE-available → SE store; unavailable → software store, via an injectable availability flag) + a `keyID`-preservation cross-check that a wrapped→unwrapped key still opens a `CryptoBox` payload sealed under the original `keyID`. ~2 cases. |
+| `Tests/CopyFrostCoreTests/SecureEnclaveKeyWrapTests.swift` **(new)** | The **availability-gated transient-SE** round-trip suite (`XCTSkipUnless(SecureEnclaveMasterKeyStore.isAvailable())`): transient SE key wraps→unwraps a 32-byte key exactly, 113-byte blob, `SecKeyIsAlgorithmSupported` true. No residue (transient). ~3 cases. |
+| `Tests/CopyFrostCoreTests/SecureEnclaveMasterKeyStoreTests.swift` **(new)** | The **headless fake-provider** suite: migration ordering + idempotency + `keyID`-preservation + raw→wrapped→delete + fresh-install + rotate, over a `FakeKeyWrap` + in-memory fake Keychain. Deterministic, no SE. ~7 cases. |
+| `Tests/CopyFrostCoreTests/MasterKeyStoreFactoryTests.swift` **(new)** | Factory selection (SE-available → SE store; unavailable → software store, via an injectable availability flag) + a `keyID`-preservation cross-check that a wrapped→unwrapped key still opens a `CryptoBox` payload sealed under the original `keyID`. ~2 cases. |
 
 Untouched on purpose: `CryptoBox.swift` (consumes `(SymmetricKey, keyID)` exactly as before — the
 unwrapped key is byte-identical), `ClipStore` / `HistoryQuery` / the index / OCR (the per-item crypto,
@@ -295,7 +295,7 @@ capture/classifier/UI surface (the key layer is invisible to them).
 
 ### Step 1: `SecureEnclaveKeyWrap.swift` (the impure SE edge behind a `KeyWrapping` seam)
 
-`Sources/CopyNestCore/Security/SecureEnclaveKeyWrap.swift`, GPL header. The protocol keeps the store
+`Sources/CopyFrostCore/Security/SecureEnclaveKeyWrap.swift`, GPL header. The protocol keeps the store
 testable; the real conformer is the ONLY `SecKey…`-touching code, mirroring
 `ScreenRecordingDetector.detect()`.
 
@@ -324,7 +324,7 @@ public struct SecureEnclaveKeyWrap: KeyWrapping {
     private let applicationTag: Data
     private static let algorithm: SecKeyAlgorithm = .eciesEncryptionCofactorVariableIVX963SHA256AESGCM
 
-    public init(tag: String = "ai.copynest.enclave.masterwrap") {
+    public init(tag: String = "ai.copyfrost.enclave.masterwrap") {
         self.applicationTag = Data(tag.utf8)
     }
 
@@ -441,7 +441,7 @@ so it is the transient-SE-gated + manual-signed-app surface, NOT the headless-fa
 
 ### Step 2: `SecureEnclaveMasterKeyStore.swift` (the conformer + migration)
 
-`Sources/CopyNestCore/Security/SecureEnclaveMasterKeyStore.swift`, GPL header. Conforms to the
+`Sources/CopyFrostCore/Security/SecureEnclaveMasterKeyStore.swift`, GPL header. Conforms to the
 existing `MasterKeyStoring`; takes an injectable `KeyWrapping` (real by default, fake for tests) and an
 injectable Keychain accessor (real by default, in-memory fake for tests).
 
@@ -453,12 +453,12 @@ import CryptoKit
 
 public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sendable {
     private let wrap: KeyWrapping
-    private let wrappedService: String   // "ai.copynest.MasterKey.wrapped"
+    private let wrappedService: String   // "ai.copyfrost.MasterKey.wrapped"
     private let account: String          // "primary"
     private let legacy: KeychainMasterKeyStore  // the raw item reader/deleter (migration source + SW fallback shape)
 
     public init(wrap: KeyWrapping = SecureEnclaveKeyWrap(),
-                wrappedService: String = "ai.copynest.MasterKey.wrapped",
+                wrappedService: String = "ai.copyfrost.MasterKey.wrapped",
                 account: String = "primary",
                 legacy: KeychainMasterKeyStore = KeychainMasterKeyStore()) {
         self.wrap = wrap
@@ -544,7 +544,7 @@ thin accessors. `KeychainMasterKeyStore` remains the unmodified software fallbac
 
 ### Step 5: `AppDelegate.swift` — the one-line factory swap
 
-`Sources/CopyNestApp/AppDelegate.swift:111`:
+`Sources/CopyFrostApp/AppDelegate.swift:111`:
 ```swift
 let keyStore = MasterKeyStoreFactory.make()   // was: KeychainMasterKeyStore()
 let (key, keyID) = try keyStore.loadOrCreate() // UNCHANGED
@@ -577,7 +577,7 @@ end-to-end permanent path is verified by hand:
    relaunch (silent — no Touch-ID prompt at the key layer).
 2. **Migration:** install the PRE-feature build (raw key present), copy a few items, then upgrade to
    this build; confirm history still opens (keyID preserved), the wrapped item appears, and the raw
-   `ai.copynest.MasterKey` item is GONE.
+   `ai.copyfrost.MasterKey` item is GONE.
 3. **Persistence:** quit + relaunch; confirm the SE key is looked up (not recreated) and unwrap
    succeeds — i.e. the permanent key truly persisted across launches under the sandbox/access-group.
 4. **Software fallback:** on a non-SE Intel Mac (or by forcing `isAvailable()==false`), confirm
@@ -611,7 +611,7 @@ This IS the hardening that turns a plaintext key at rest into a hardware-bound o
 
 ## The macOS version matrix
 
-| Hardware / OS | SE present? | CopyNest store | Why |
+| Hardware / OS | SE present? | CopyFrost store | Why |
 |---|---|---|---|
 | Apple silicon (M-series), any supported macOS | Yes | `SecureEnclaveMasterKeyStore` (ECIES wrap) | `isAvailable()` mints a transient SE key → SE path |
 | Intel with T2 chip | Yes | `SecureEnclaveMasterKeyStore` | T2 exposes the Secure Enclave to `kSecAttrTokenIDSecureEnclave` |
@@ -762,5 +762,5 @@ Restated from `feature-11-secure-enclave-key-wrap.md` "Done when", split CI-veri
 
 ---
 *Generated: 2026-06-14 (probe-revised)*
-*Based: docs/plan/feature-11-secure-enclave-key-wrap.md (the 4 steps + "Done when": SE wrap on Apple silicon, software fallback on Intel, unwrap on launch + rotation); a LIVE Secure Enclave probe on the build host (Apple silicon, macOS 15.7.7, SDK 26.2, Swift 6.2) — TRANSIENT SE key + ECIES (.eciesEncryptionCofactorVariableIVX963SHA256AESGCM) wrap of a 32-byte key → 113 bytes, exact round-trip, unsigned; PERMANENT SE key (isPermanent:true) FAILS -34018 errSecMissingEntitlement unsigned AND ad-hoc-signed, and an ad-hoc keychain-access-groups entitlement SIGKILLs the process (exit 137) — so the permanent path is signed-app-only, the transient/crypto path is headless; docs/design.md §5.3 (storage layout) + §6.2 (cryptography: AES-256-GCM per item, AAD = item id + UTI list, key from Keychain; SE wrap status v0.1) + §7.1 (Security framework); docs/feature-implementation.md §2 row 89 (Secure Enclave key wrap Planned, absent) + §6 (Storage/encryption: SE wrap Planned, no permission, location Security/MasterKeyStore.swift); source at HEAD: Sources/CopyNestCore/Security/MasterKeyStore.swift (MasterKeyStoring protocol loadOrCreate()/rotate() -> (SymmetricKey, UUID); KeychainMasterKeyStore stores RAW key as kSecValueData, keyID in kSecAttrGeneric, kSecAttrAccessibleWhenUnlockedThisDeviceOnly; private fetch()/store()) + Security/CryptoBox.swift (init(key:keyID:), keyID rides in SealedPayload and is the identity — must survive wrapping unchanged) + Security/ScreenRecordingDetector.swift (the live-edge detect() / pure detect(windows:) split this plan mirrors for the SE edge vs the testable decision); Sources/CopyNestApp/AppDelegate.swift:111-113 (the SINGLE construction: KeychainMasterKeyStore() → loadOrCreate() → CryptoBox) + Resources/CopyNest.entitlements:38-42 (keychain-access-groups $(AppIdentifierPrefix)ai.copynest.CopyNest already shipped — the entitlement the permanent SE key needs); Tests/CopyNestCoreTests/CryptoBoxTests.swift (CryptoBox round-trip / AAD); project.yml (CODE_SIGN_ENTITLEMENTS, DEVELOPMENT_TEAM empty → CODE_SIGNING_ALLOWED=NO for compile-check) + Package.swift (.macOS(.v15)); current suite baseline 481; format model: docs/plan/feature-07-macos26-detect-apis-detailed.md + docs/plan/feature-08-natural-language-pii-detailed.md*
+*Based: docs/plan/feature-11-secure-enclave-key-wrap.md (the 4 steps + "Done when": SE wrap on Apple silicon, software fallback on Intel, unwrap on launch + rotation); a LIVE Secure Enclave probe on the build host (Apple silicon, macOS 15.7.7, SDK 26.2, Swift 6.2) — TRANSIENT SE key + ECIES (.eciesEncryptionCofactorVariableIVX963SHA256AESGCM) wrap of a 32-byte key → 113 bytes, exact round-trip, unsigned; PERMANENT SE key (isPermanent:true) FAILS -34018 errSecMissingEntitlement unsigned AND ad-hoc-signed, and an ad-hoc keychain-access-groups entitlement SIGKILLs the process (exit 137) — so the permanent path is signed-app-only, the transient/crypto path is headless; docs/design.md §5.3 (storage layout) + §6.2 (cryptography: AES-256-GCM per item, AAD = item id + UTI list, key from Keychain; SE wrap status v0.1) + §7.1 (Security framework); docs/feature-implementation.md §2 row 89 (Secure Enclave key wrap Planned, absent) + §6 (Storage/encryption: SE wrap Planned, no permission, location Security/MasterKeyStore.swift); source at HEAD: Sources/CopyFrostCore/Security/MasterKeyStore.swift (MasterKeyStoring protocol loadOrCreate()/rotate() -> (SymmetricKey, UUID); KeychainMasterKeyStore stores RAW key as kSecValueData, keyID in kSecAttrGeneric, kSecAttrAccessibleWhenUnlockedThisDeviceOnly; private fetch()/store()) + Security/CryptoBox.swift (init(key:keyID:), keyID rides in SealedPayload and is the identity — must survive wrapping unchanged) + Security/ScreenRecordingDetector.swift (the live-edge detect() / pure detect(windows:) split this plan mirrors for the SE edge vs the testable decision); Sources/CopyFrostApp/AppDelegate.swift:111-113 (the SINGLE construction: KeychainMasterKeyStore() → loadOrCreate() → CryptoBox) + Resources/CopyFrost.entitlements:38-42 (keychain-access-groups $(AppIdentifierPrefix)ai.copyfrost.CopyFrost already shipped — the entitlement the permanent SE key needs); Tests/CopyFrostCoreTests/CryptoBoxTests.swift (CryptoBox round-trip / AAD); project.yml (CODE_SIGN_ENTITLEMENTS, DEVELOPMENT_TEAM empty → CODE_SIGNING_ALLOWED=NO for compile-check) + Package.swift (.macOS(.v15)); current suite baseline 481; format model: docs/plan/feature-07-macos26-detect-apis-detailed.md + docs/plan/feature-08-natural-language-pii-detailed.md*
 *Prompt: turn the light feature-11 plan into an implementation-ready plan matching the feature-07/08 detailed format. Resolve: ECIES (SecKeyCreateEncryptedData/DecryptedData, .eciesEncryptionCofactorVariableIVX963SHA256AESGCM) over ECDH-derive-KEK (proven, one call); .privateKeyUsage-only SE access control (NO biometric — silent unwrap; the Touch-ID lock is feature-05); permanent SE key (isPermanent:true + stable applicationTag, WhenUnlockedThisDeviceOnly) with the keychain-access-groups already shipped (flag the signed-app/sandbox permanent-key verification as the one unknown — probe: -34018 unsigned); a MasterKeyStoreFactory returning a NEW SecureEnclaveMasterKeyStore conformer on SE hardware else the existing KeychainMasterKeyStore (functional isAvailable() detection via a transient key); idempotent keyID-preserving migration raw→wrap→store→delete-raw; a test split — headless fake-provider migration/fallback/store logic + an availability-gated transient-SE ECIES round-trip (no residue), with the permanent persisted SE key as a MANUAL signed-app gate (probe proved it cannot be created under swift test); security (raw key at rest → hardware-bound non-extractable SE key, exfiltrated Keychain item is just ciphertext; explicit non-goal: NOT the Touch-ID lock); risks (signed-app sandbox unknown, SE-key-loss = data-loss rotation/recovery, test residue); done-criteria split CI vs manual; metadata footer.*

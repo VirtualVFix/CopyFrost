@@ -37,7 +37,7 @@ Line numbers below are current; the light plan's citations drifted (its
   only, posts the `.storeWriteFailed` notice. Reused unchanged by B's conflict
   behavior.
 - `CryptoBox.swift:32-39` - `mac(_:)`: HMAC-SHA256 under the HKDF subkey
-  (info `"CopyNest-dedupe-hmac"`). Untouched by this fix.
+  (info `"CopyFrost-dedupe-hmac"`). Untouched by this fix.
 - `HistoryQuery.swift:167` - `notExpiredCondition` (the shared liveness
   predicate); `HistoryQuery.swift:206` - `ORDER BY pinned DESC, captured_at
   DESC`.
@@ -61,7 +61,7 @@ static func fingerprintInput(_ pairs: [(uti: String, payload: Data)]) -> Data
 
 ```
 input  := tag || pair_1 || ... || pair_n
-tag    := "copynest.fp.v2"                (14 ASCII bytes, fixed)
+tag    := "copyfrost.fp.v2"                (15 ASCII bytes, fixed)
 pair_i := be64(len(uti_i)) || utf8(uti_i) || be64(len(payload_i)) || payload_i
 ```
 
@@ -84,7 +84,7 @@ pair_i := be64(len(uti_i)) || utf8(uti_i) || be64(len(payload_i)) || payload_i
 
 ### Versioning: domain tag inside the MAC input (chosen) vs a version column (rejected)
 
-Chosen: the fixed `"copynest.fp.v2"` tag as the first bytes of the MAC input.
+Chosen: the fixed `"copyfrost.fp.v2"` tag as the first bytes of the MAC input.
 `CryptoBox.mac` and its HKDF subkey stay byte-for-byte unchanged, so no crypto
 change and no plaintext recompute of old rows, ever. A v1 digest (MAC over the
 raw unframed concatenation) can only equal a v2 digest if the old row's raw
@@ -417,5 +417,5 @@ as "fragments passed to `insertOrBump` reflect the style at call time"),
 
 ---
 *Generated: 2026-07-23 00:00:00*
-*Based: docs/plan/fix-16-dedupe-bump-correctness.md; code at HEAD on dev: Sources/CopyNestCore/Storage/ClipStore.swift, Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestCore/Security/CryptoBox.swift, Sources/CopyNestCore/Storage/SearchIndex.swift, Sources/CopyNestCore/Storage/HistoryQuery.swift, Sources/CopyNestApp/AppDelegate.swift (delete/moveToSecure/purge paths), Sources/CopyNestUI/Panel/HistoryRowView.swift + QuickStripView.swift + DetailPaneView.swift (age display); docs/plan/PROGRESS.md rows 43-46; format model: docs/plan/feature-10-sqlcipher-detailed.md*
+*Based: docs/plan/fix-16-dedupe-bump-correctness.md; code at HEAD on dev: Sources/CopyFrostCore/Storage/ClipStore.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Security/CryptoBox.swift, Sources/CopyFrostCore/Storage/SearchIndex.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostApp/AppDelegate.swift (delete/moveToSecure/purge paths), Sources/CopyFrostUI/Panel/HistoryRowView.swift + QuickStripView.swift + DetailPaneView.swift (age display); docs/plan/PROGRESS.md rows 43-46; format model: docs/plan/feature-10-sqlcipher-detailed.md*
 *Prompt: Detail fix-16 (dedupe correctness) for the plan loop: concretize the light plan's three steps - framed v2 fingerprint with exact byte layout and versioning/amnesty, the one-transaction insertOrBump replacing recentHash/touchLastSeen/OR REPLACE with live-bump / expired-purge-insert / loud-conflict arms, the recency-sort decision (captured_at vs last_seen_at) including eviction and UI age, the search-index ghost audit, the test-first list with security pins, and scope fences.*

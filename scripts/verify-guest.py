@@ -1,7 +1,7 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""On-demand checks for a reviewed CopyNest source snapshot in the offline test VM."""
+"""On-demand checks for a reviewed CopyFrost source snapshot in the offline test VM."""
 
 import argparse
 import hashlib
@@ -27,9 +27,9 @@ def output(*args):
 
 
 def require_guest(root):
-    guest = os.environ.get("TEST_RUNNER_COPYNEST_UI_GUEST")
-    require(guest in ("copynest-mac-test", "copynest-mac-ui"),
-            "Set the explicit opt-in to the verified CopyNest guest name.")
+    guest = os.environ.get("TEST_RUNNER_COPYFROST_UI_GUEST")
+    require(guest in ("copyfrost-mac-test", "copyfrost-mac-ui"),
+            "Set the explicit opt-in to the verified CopyFrost guest name.")
     require(output("/usr/sbin/sysctl", "-n", "hw.model").startswith("VirtualMac"),
             "A virtual Mac is required.")
     require(root.is_absolute() and root.is_dir() and root.resolve() in Path.cwd().parents,
@@ -70,18 +70,18 @@ def check_tests(log):
 
 
 def check_licenses(contents):
-    core = contents / "Resources/CopyNest_CopyNestCore.bundle/Contents/Resources"
+    core = contents / "Resources/CopyFrost_CopyFrostCore.bundle/Contents/Resources"
     project = Path(__file__).resolve().parents[1]
-    require((project / "Sources/CopyNestCore/Resources/copynest-gpl.txt").read_bytes() ==
+    require((project / "Sources/CopyFrostCore/Resources/copyfrost-gpl.txt").read_bytes() ==
             (project / "LICENSE").read_bytes(), "The GPL resource differs from LICENSE.")
-    for name in ("copynest-gpl.txt", "grdb-license.txt", "keyboardshortcuts-license.txt"):
-        source = Path("LICENSE") if name.startswith("copynest-") else Path("Sources/CopyNestCore/Resources") / name
+    for name in ("copyfrost-gpl.txt", "grdb-license.txt", "keyboardshortcuts-license.txt"):
+        source = Path("LICENSE") if name.startswith("copyfrost-") else Path("Sources/CopyFrostCore/Resources") / name
         bundled = core / name
         require(bundled.is_file() and not bundled.is_symlink() and bundled.read_bytes() == (project / source).read_bytes(),
                 "Unexpected license text in " + name)
     # The source and About window use GPL. Reject any other application license and
     # duplicate app grants in any location, including nested service bundles.
-    require(list(contents.rglob("copynest-*.txt")) == [core / "copynest-gpl.txt"],
+    require(list(contents.rglob("copyfrost-*.txt")) == [core / "copyfrost-gpl.txt"],
             "Stale application license.")
 
 
@@ -120,19 +120,19 @@ def check_product(root, configuration):
     info = plistlib.loads((contents / "Info.plist").read_bytes())
     require(info.get("LSUIElement") is True and info.get("LSMinimumSystemVersion") == "15.0",
             "Unexpected app activation policy or deployment target.")
-    source_info = plistlib.loads((project / "Sources/CopyNestApp/Resources/Info.plist").read_bytes())
+    source_info = plistlib.loads((project / "Sources/CopyFrostApp/Resources/Info.plist").read_bytes())
     require(info.get("NSPasteboardUsageDescription") == source_info["NSPasteboardUsageDescription"],
             "The bundled clipboard permission text differs from the reviewed copy.")
     output("lipo", str(executable), "-verify_arch", "arm64", "x86_64")
     output("lipo", str(service), "-verify_arch", "arm64", "x86_64")
     require(b"RecipeWorker" not in executable.read_bytes(), "Transform evaluator must stay out of the host.")
-    rights = project / "Sources/CopyNestTransformService/CopyNestTransformService.entitlements"
+    rights = project / "Sources/CopyFrostTransformService/CopyFrostTransformService.entitlements"
     require(plistlib.loads(rights.read_bytes()) == {"com.apple.security.app-sandbox": True},
             "Unexpected requested service entitlements.")
     resources = contents / "Resources"
     catalog = json.loads(output("xcrun", "assetutil", "--info", str(resources / "Assets.car")))
     check_artwork(info, resources, catalog)
-    privacy = project / "Sources/CopyNestApp/Resources/PrivacyInfo.xcprivacy"
+    privacy = project / "Sources/CopyFrostApp/Resources/PrivacyInfo.xcprivacy"
     require(plistlib.loads((resources / privacy.name).read_bytes()) == plistlib.loads(privacy.read_bytes()),
             "The bundled privacy manifest differs from the reviewed copy.")
     check_licenses(contents)
@@ -143,15 +143,15 @@ def check_product(root, configuration):
             symbols = output("nm", "-arch", arch, "-u", str(executable)) + output("nm", "-arch", arch, "-u", str(service))
             require("JSContextGroupSetExecutionTimeLimit" not in symbols, "Private watchdog found in " + arch)
         data = executable.read_bytes() + service.read_bytes()
-        for marker in (b"DebugUsage", b"UsageReportSheet", b"ai.copynest.debug.usage.",
+        for marker in (b"DebugUsage", b"UsageReportSheet", b"ai.copyfrost.debug.usage.",
                        b"Collect usage statistics", b"copies_by_type", b"feature_uses",
                        b"Telemetry", b"Share a usage report?", b"Share once"):
             require(marker not in data, "Debug usage implementation found in Release.")
         require(not [path for path in contents.rglob("*")
                      if any(token in path.name.lower() for token in ("telemetry", "debugusage", "usagereport"))],
                 "Debug usage resource found in Release.")
-        for marker in (b"CopyNestDebugAllowScreenCapture", b"COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE",
-                       b"--debug-allow-screen-capture", b"COPYNEST_UI_GUEST", b"COPYNEST_UI_SCENE",
+        for marker in (b"CopyFrostDebugAllowScreenCapture", b"DEBUG_ALLOW_SCREEN_CAPTURE",
+                       b"--debug-allow-screen-capture", b"COPYFROST_UI_GUEST", b"COPYFROST_UI_SCENE",
                        b"transformAnswer"):
             require(marker not in data, "Debug activation flag found in Release.")
     print(configuration, "verified", output("lipo", "-archs", str(executable)),
@@ -194,12 +194,12 @@ def main():
         run("transform-app-checker", "/usr/bin/python3", "-I", "-B", "scripts/test_transform_app.py")
     if args.full or args.products:
         run("generate", "xcodegen", "generate")
-        project = Path("CopyNest.xcodeproj")
+        project = Path("CopyFrost.xcodeproj")
         pins = project / "project.xcworkspace/xcshareddata/swiftpm"
         pins.mkdir(exist_ok=True, parents=True)
         shutil.copyfile("Package.resolved", pins / "Package.resolved")
         for configuration in ("Debug", "Release"):
-            run(configuration, "xcodebuild", "-project", project, "-scheme", "CopyNest",
+            run(configuration, "xcodebuild", "-project", project, "-scheme", "CopyFrost",
                 "-derivedDataPath", root / "dd", "-scmProvider", "system",
                 "-disableAutomaticPackageResolution", "-onlyUsePackageVersionsFromResolvedFile",
                 "-skipPackageUpdates", "-jobs", "2", "-destination", "generic/platform=macOS",

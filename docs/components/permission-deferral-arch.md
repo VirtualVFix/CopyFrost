@@ -1,5 +1,5 @@
 # Permission deferral (no launch prompts)
-#copynest/permissions #arch
+#copyfrost/permissions #arch
 
 **Spec**:
 
@@ -17,7 +17,7 @@
 > [[ui-settings-arch]]: the ui-13 Permissions pane the "Review permissions…" action deep-links to
 > [[README]]: components index
 
-ui-15 makes CopyNest launch into a usable menu-bar state and pop NO macOS permission dialog
+ui-15 makes CopyFrost launch into a usable menu-bar state and pop NO macOS permission dialog
 on first start. Two paths used to trip a system prompt on or just after
 `applicationDidFinishLaunching`: the screen-recording detector probed the window list at
 launch, and the capture path read pasteboard contents while the per-app access choice was
@@ -40,22 +40,22 @@ pieces fit.
 
 **Internal**:
 
-- Sources/CopyNestCore/Capture/CaptureCoordinator.swift
-- Sources/CopyNestCore/Capture/PasteboardAccess.swift
-- Sources/CopyNestCore/Security/ScreenRecordingDetector.swift
-- Sources/CopyNestCore/Notifications/UserNotice.swift
-- Sources/CopyNestCore/Notifications/NoticeAction.swift
-- Sources/CopyNestCore/Notifications/NoticeCenter.swift
-- Sources/CopyNestCore/Logging/LogMessage.swift
-- Sources/CopyNestCore/Logging/LogStore.swift
-- Sources/CopyNestApp/AppDelegate.swift
-- Sources/CopyNestUI/Settings/PermissionsViewModel.swift
-- Sources/CopyNestUI/Notifications/UserNoticeView.swift
-- Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift
-- Tests/CopyNestCoreTests/ScreenRecordingDetectorTests.swift
-- Tests/CopyNestCoreTests/NoticeActionsTests.swift
-- Tests/CopyNestCoreTests/NoticeCenterTests.swift
-- Tests/CopyNestCoreTests/NoticeDecisionTests.swift
+- Sources/CopyFrostCore/Capture/CaptureCoordinator.swift
+- Sources/CopyFrostCore/Capture/PasteboardAccess.swift
+- Sources/CopyFrostCore/Security/ScreenRecordingDetector.swift
+- Sources/CopyFrostCore/Notifications/UserNotice.swift
+- Sources/CopyFrostCore/Notifications/NoticeAction.swift
+- Sources/CopyFrostCore/Notifications/NoticeCenter.swift
+- Sources/CopyFrostCore/Logging/LogMessage.swift
+- Sources/CopyFrostCore/Logging/LogStore.swift
+- Sources/CopyFrostApp/AppDelegate.swift
+- Sources/CopyFrostUI/Settings/PermissionsViewModel.swift
+- Sources/CopyFrostUI/Notifications/UserNoticeView.swift
+- Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift
+- Tests/CopyFrostCoreTests/ScreenRecordingDetectorTests.swift
+- Tests/CopyFrostCoreTests/NoticeActionsTests.swift
+- Tests/CopyFrostCoreTests/NoticeCenterTests.swift
+- Tests/CopyFrostCoreTests/NoticeDecisionTests.swift
 
 ## The launch invariant
 A macOS app cannot grant a TCC permission in process. It can read status, trigger the system
@@ -84,7 +84,7 @@ side effects (open Settings, open System Settings) so Core stays UI-free.
 | `PasteboardAccess` | `Capture/PasteboardAccess.swift` | The version-agnostic `.allow` / `.ask` / `.deny` / `.systemDefault` / `.unknown` reflection of `NSPasteboard.accessBehavior` the gate reads. `.default` maps to `.systemDefault` and proceeds (fix-12; it used to map to `.ask` and left capture dead behind a stuck notice on a fresh, non-enforcement 15.4+ install). The coordinator gained no new branch for it: `.systemDefault` falls through to proceed exactly like `.allow` and `.unknown`. |
 | `ScreenRecordingDetector` | `Security/ScreenRecordingDetector.swift` | The injectable `preflight` + `windowListProvider`; `start() -> Bool` that refuses to probe when ungranted; `isScreenRecordingGranted()`. |
 | `NoticeKind` / `Detail` / `NoticeAction` | `Notifications/UserNotice.swift`, `NoticeAction.swift` | The two `.permission` kinds, the metadata-only `.permissionNeeded(capability:)` detail, and the three deep-link actions. |
-| `AppDelegate` | `CopyNestApp/AppDelegate.swift` | Wires `onSkip`/`onClipboardAccessResolved` to the notice center, defers the detector to `openPanel`, performs the three actions, logs the dormant/grant lines. |
+| `AppDelegate` | `CopyFrostApp/AppDelegate.swift` | Wires `onSkip`/`onClipboardAccessResolved` to the notice center, defers the detector to `openPanel`, performs the three actions, logs the dormant/grant lines. |
 
 ```mermaid
 flowchart TD
@@ -186,7 +186,7 @@ public func start(interval: TimeInterval = 2.0) -> Bool {
 ```
 
 The timer covers the common run loop modes and updates in place, so a recording is also seen while
-a menu is open. `OpenMenus` (`Sources/CopyNestUI/Security/OpenMenus.swift`) then closes that menu.
+a menu is open. `OpenMenus` (`Sources/CopyFrostUI/Security/OpenMenus.swift`) then closes that menu.
 It does the same for a lock and for a hidden History panel.
 
 When the preflight is denied, `start()` returns `false` WITHOUT touching the window list, so
@@ -360,11 +360,11 @@ channel ui-13 logs on.
 - **The app states OS truth, never optimism.** Status is read live (`CGPreflightScreenCaptureAccess`,
   `pasteboardAccess`) and a notice resolves only when the next read shows the grant landed.
 - **No new entitlement, no new TCC permission, no debug-only weakening.** The preflight and
-  `accessBehavior` are read-only status checks; the deep-links open System Settings. `CopyNest.entitlements` is unchanged,
+  `accessBehavior` are read-only status checks; the deep-links open System Settings. `CopyFrost.entitlements` is unchanged,
   and the only capture-protection override stays the `#if DEBUG` `ScreenCapturePolicy`.
 
 ## Tests
-- `Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift`: the headline defer
+- `Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift`: the headline defer
   (`testAskDefersWithoutContentRead` records zero content reads under `.ask`), the resolve seam
   (`testAskThenAllowResolvesOnce`), the edge-trigger (`testAskIsEdgeTriggered`), below-15.4
   unchanged (`testUnknownProceedsAndNeverResolves`), feature-07 intact
@@ -379,7 +379,7 @@ channel ui-13 logs on.
   swaps in a marker or swaps content mid-read, asserting zero inserts/index-adds/failures and
   a last skip of `.staleRead`) and the read-count invariant tests; see
   [[fix-13-capture-single-read-toctou]] for the full list.
-- `Tests/CopyNestCoreTests/ScreenRecordingDetectorTests.swift`: the preflight gate
+- `Tests/CopyFrostCoreTests/ScreenRecordingDetectorTests.swift`: the preflight gate
   (`testPreflightDeniedDoesNotProbeWindowList` asserts the provider call count is 0),
   `testPreflightGrantedStartsAndDetects`, and `testStartIsIdempotentWhenRunning`; the five pure
   `detect(windows:)` cases are unchanged. fix-10 added the `stop()` reset
@@ -387,31 +387,31 @@ channel ui-13 logs on.
   `probeNow()` one-shot refresh (`testProbeNowWithDeniedPreflightDoesNotProbeWindowList`,
   `testProbeNowWithGrantedPreflightProbesOnceAndUpdates`, `testProbeNowWorksWithoutStartHavingRun`,
   `testProbeNowClearsStaleRecordingWhenRecorderEnded`).
-- `Tests/CopyNestCoreTests/NoticeActionsTests.swift`: the two new per-kind action tables
+- `Tests/CopyFrostCoreTests/NoticeActionsTests.swift`: the two new per-kind action tables
   (`testClipboardAccessNeededActionsAreData`, `testScreenRecordingNeededActionsAreData`); the
   representative-notice extension carries the two kinds through the generic guard tests.
-- `Tests/CopyNestCoreTests/NoticeDecisionTests.swift`: the updated `allCases` raw-value array
+- `Tests/CopyFrostCoreTests/NoticeDecisionTests.swift`: the updated `allCases` raw-value array
   and the two invariant tests (`testNewPermissionKindsNotSuppressible`,
   `testNewPermissionKindsAlwaysPresentEvenIfMuted`).
-- `Tests/CopyNestCoreTests/NoticeCenterTests.swift`: the suppress-rejected release blocker
+- `Tests/CopyFrostCoreTests/NoticeCenterTests.swift`: the suppress-rejected release blocker
   (`testSuppressRejectsNewPermissionKinds`) and the post/resolve-clears tests for both kinds.
-- `Tests/CopyNestCoreTests/{LogMessageTests,NoticeLogMappingTests,NoticeActionLogTokenTests}.swift`:
+- `Tests/CopyFrostCoreTests/{LogMessageTests,NoticeLogMappingTests,NoticeActionLogTokenTests}.swift`:
   the `.accessUndecided` skip phrase, the posted-message + `.warning` level for the new kinds,
   the three new action messages, and the action log-token round-trip.
 
 ---
 *Generated: 2026-06-28*
-*Based: Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestCore/Security/ScreenRecordingDetector.swift, Sources/CopyNestCore/Notifications/{UserNotice,NoticeAction,NoticeCenter}.swift, Sources/CopyNestCore/Logging/{LogMessage,LogStore}.swift, Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestUI/Settings/PermissionsViewModel.swift, Sources/CopyNestUI/Notifications/UserNoticeView.swift, docs/plan/ui-15-defer-launch-permission-prompts{,-detailed}.md*
+*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Security/ScreenRecordingDetector.swift, Sources/CopyFrostCore/Notifications/{UserNotice,NoticeAction,NoticeCenter}.swift, Sources/CopyFrostCore/Logging/{LogMessage,LogStore}.swift, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostUI/Settings/PermissionsViewModel.swift, Sources/CopyFrostUI/Notifications/UserNoticeView.swift, docs/plan/ui-15-defer-launch-permission-prompts{,-detailed}.md*
 *Prompt: Document the just-shipped ui-15 permission-deferral flow: the detect-first funnel, the .accessUndecided gate position, the ScreenRecordingDetector preflight seam, and the notice -> deep-link -> resolve loop, with mermaid diagrams and cross-links to notifications-arch, logging-arch, ui-settings-arch, design, ui-design, and the ui-15 plan.*
 
 *Updated: 2026-07-05*
-*Based: Sources/CopyNestCore/Security/ScreenRecordingDetector.swift, Sources/CopyNestApp/AppDelegate.swift, docs/plan/fix-10-popover-lock-auth-gating.md*
+*Based: Sources/CopyFrostCore/Security/ScreenRecordingDetector.swift, Sources/CopyFrostApp/AppDelegate.swift, docs/plan/fix-10-popover-lock-auth-gating.md*
 *Prompt: fix-10 (root cause F4): stop() now resets isRecording, and a one-shot probeNow() runs right before the menu-bar popover shows, so the recording mask is no longer dead for a popover-only session. Corrected the "mask only matters while the panel is visible" claim and added the probeNow() flow.*
 
 *Updated: 2026-07-19*
-*Based: Sources/CopyNestCore/Capture/PasteboardAccess.swift, Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestUI/Settings/PermissionsViewModel.swift, docs/plan/fix-12-pasteboard-access-default-mapping.md*
+*Based: Sources/CopyFrostCore/Capture/PasteboardAccess.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostUI/Settings/PermissionsViewModel.swift, docs/plan/fix-12-pasteboard-access-default-mapping.md*
 *Prompt: fix-12: `.default` used to map to the same internal state as `.ask` and got swallowed by the ui-15 defer gate, leaving capture dead behind a stuck notice on a fresh, non-enforcement 15.4+ install. It now maps to a new `systemDefault` case that proceeds like `.allow`. Corrected the "unchanged mapping" claim on the `PasteboardAccess` architecture row, the diagram edge label, and the reached-here comment; added the two new pinning tests.*
 
 *Updated: 2026-07-19*
-*Based: Sources/CopyNestCore/Capture/CaptureCoordinator.swift, Sources/CopyNestCore/Capture/PasteboardPoller.swift, docs/plan/fix-13-capture-single-read-toctou.md*
+*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Capture/PasteboardPoller.swift, docs/plan/fix-13-capture-single-read-toctou.md*
 *Prompt: fix-13 closed the capture TOCTOU (single-read snapshot + changeCount recheck, discarding a mid-capture mutation as SkipReason.staleRead) and moved the clipboardImageDisabled gate to the no-read block. Corrected the stale diagram node ("string() / data(): FIRST content read", now inaccurate because the capture path no longer calls string(forType:)) and the matching security-invariant line, added the ImgGate node and the staleRead recheck to the diagram and prose, and cross-linked the fix-13 plan.*

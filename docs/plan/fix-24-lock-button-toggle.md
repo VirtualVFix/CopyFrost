@@ -40,12 +40,12 @@ popover-local auth path.
 
 ## Find the detail
 
-- `Sources/CopyNestUI/MenuBar/MenuBarPopoverContent.swift` (quick buttons,
+- `Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift` (quick buttons,
   `RecentBlockState`, action enum), `MenuBarController.swift` (fallback menu,
-  if it carries a lock item), `Sources/CopyNestApp/AppDelegate.swift`
+  if it carries a lock item), `Sources/CopyFrostApp/AppDelegate.swift`
   (action dispatch, `lockNow`, `openPanel`)
 - fix-10 Detail section (locked placeholder routing), feature-05 (unlock flow)
-- Tests: `Tests/CopyNestUITests/MenuBarPopoverModelTests.swift`
+- Tests: `Tests/CopyFrostUITests/MenuBarPopoverModelTests.swift`
 
 ## Done when
 

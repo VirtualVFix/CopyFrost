@@ -34,7 +34,7 @@ byId('linked').onclick=()=>{
 };
 let tone='dark',base='paired',mode='pair',side=0,active,entries=[],matching=[],ratio=50,session=0,lastFocus=null;
 const packs=new Map(),pending=new Map();
-window.copyNestFrames=(id,records)=>{
+window.copyFrostFrames=(id,records)=>{
  if(!Object.hasOwn(data.packs,id)||Object.keys(records).length!==data.packs[id].count)throw Error('Incorrect local screenshot pack');
  packs.set(id,records)
 };

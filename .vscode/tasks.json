@@ -1,5 +1,5 @@
 {
-  // CopyNest tasks. The Makefile is the single build entry point; every task just
+  // CopyFrost tasks. The Makefile is the single build entry point; every task just
   // calls `make <target>` so VS Code, CI, and the CLI stay in sync. The $swiftc
   // problem matcher still parses compiler output into the Problems panel.
   // The feature flags and developer-only variables live in `.env`, which make reads.
@@ -141,7 +141,7 @@
     // {
     //   "type": "shell",
     //   "label": "make: project (generate .xcodeproj)",
-    //   "detail": "make project -- regenerate CopyNest.xcodeproj from project.yml",
+    //   "detail": "make project -- regenerate CopyFrost.xcodeproj from project.yml",
     //   "command": "make",
     //   "args": ["project"],
     //   "problemMatcher": []

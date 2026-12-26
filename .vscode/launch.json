@@ -1,5 +1,5 @@
 {
-  // Debug/run configs for CopyNest. Requires swiftlang.swift-vscode, which
+  // Debug/run configs for CopyFrost. Requires swiftlang.swift-vscode, which
   // pulls in the LLDB DAP debugger and points it at the toolchain's lldb.
   //
   // Note: these launch the *unbundled* SwiftPM binary (.build/...). It has no
@@ -14,7 +14,7 @@
       "type": "swift",
       "request": "launch",
       "name": "Run (Debug, standalone · no transform service)",
-      "program": "${workspaceFolder}/.build/debug/CopyNestApp",
+      "program": "${workspaceFolder}/.build/debug/CopyFrostApp",
       "args": [],
       "cwd": "${workspaceFolder}",
       // build-signed (not the stock swift build) so the binary carries the stable
@@ -26,7 +26,7 @@
       "type": "swift",
       "request": "launch",
       "name": "Run (Release, standalone · no transform service)",
-      "program": "${workspaceFolder}/.build/release/CopyNestApp",
+      "program": "${workspaceFolder}/.build/release/CopyFrostApp",
       "args": [],
       "cwd": "${workspaceFolder}",
       "preLaunchTask": "swift: Build Release"

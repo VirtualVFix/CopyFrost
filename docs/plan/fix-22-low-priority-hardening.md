@@ -65,11 +65,11 @@ until the owner says so at this plan's triage step:
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Storage/HistoryQuery.swift:171-174`
-- `Sources/CopyNestCore/Capture/CaptureCoordinator.swift:382, 396`
-- `Sources/CopyNestCore/Capture/ScreenshotWatcher.swift:204-235`
-- `Sources/CopyNestUI/MenuBar/MenuBarController.swift:202-209`
-- `Sources/CopyNestCore/Security/ScreenCapturePolicy.swift`
+- `Sources/CopyFrostCore/Storage/HistoryQuery.swift:171-174`
+- `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift:382, 396`
+- `Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift:204-235`
+- `Sources/CopyFrostUI/MenuBar/MenuBarController.swift:202-209`
+- `Sources/CopyFrostCore/Security/ScreenCapturePolicy.swift`
 
 ## Done when
 

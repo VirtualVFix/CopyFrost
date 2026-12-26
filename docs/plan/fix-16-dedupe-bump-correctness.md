@@ -63,10 +63,10 @@ delete-and-reinsert.
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Storage/ClipStore.swift:47, 113, 215-228, 242`
-- `Sources/CopyNestCore/Capture/CaptureCoordinator.swift:239, 282-289, 356-358`
-- `Sources/CopyNestCore/Security/CryptoBox.swift:32-39`
-- `Sources/CopyNestCore/Storage/SearchIndex.swift` (remove path)
+- `Sources/CopyFrostCore/Storage/ClipStore.swift:47, 113, 215-228, 242`
+- `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift:239, 282-289, 356-358`
+- `Sources/CopyFrostCore/Security/CryptoBox.swift:32-39`
+- `Sources/CopyFrostCore/Storage/SearchIndex.swift` (remove path)
 
 ## Done when
 

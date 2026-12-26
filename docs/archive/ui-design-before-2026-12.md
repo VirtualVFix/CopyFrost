@@ -4,7 +4,7 @@ History: the screen inventory and sketches of earlier versions, not the current 
 
 ## Earlier screen inventory
 
-This is the UI design spec for CopyNest. It covers the screen inventory, the
+This is the UI design spec for CopyFrost. It covers the screen inventory, the
 interaction / smart-paste model, and ASCII mockups for every surface, with a
 **shipped vs. planned** marker on each one.
 
@@ -39,8 +39,8 @@ Each surface below is tagged with one of:
 
 `design.md` §0.5 ("Implementation Status") is the authoritative source-of-truth
 table; **when this doc and the code disagree, the code wins** and both should be
-updated. The status notes here were checked against `Sources/CopyNestUI/` and
-`Sources/CopyNestCore/`.
+updated. The status notes here were checked against `Sources/CopyFrostUI/` and
+`Sources/CopyFrostCore/`.
 
 **⌥⌘V is a true system-wide hotkey** (feature-02): `KeyboardShortcuts` drives it
 and it's rebindable in Settings ▸ Keyboard. A `SMAppService` login item ships
@@ -75,8 +75,8 @@ For permissions and full build requirements per row, see
 | 11 | Settings: View tab + sidebar nav | ⌘, | **SHIPPED** (ui-01 View tab, ui-09 sidebar) | `NavigationSplitView` sidebar, `Settings/SettingsView.swift` |
 | 12 | Paste transforms | Row menu | **SHIPPED** | Built-ins plus Debug-only scripts. |
 | 13 | Scrollable update notes | About or launch after version change | **SHIPPED** | `Updates/WhatsNewView.swift` |
-| 14 | About and Acknowledgements | About CopyNest | **SHIPPED** | GNU GPL v3 or later and both dependency notices. |
-| 15 | User notifications (advisory size-cap skip / permission folder access) | (automatic) + menu rows | **SHIPPED** (ui-12 + feature-15 engine + ui-18 rendering + ui-19 Settings ▸ Logs) | popover + panel banner + fallback menu; `Notifications/UserNoticeView.swift`, `MenuBar/MenuBarPopoverContent.swift`, `Panel/HistoryPanelView.swift`, `CopyNestCore/Notifications/`, `Settings/{LogsViewModel,LogsTab}.swift`; detail `components/notifications-arch.md`, `components/logging-arch.md` |
+| 14 | About and Acknowledgements | About CopyFrost | **SHIPPED** | GNU GPL v3 or later and both dependency notices. |
+| 15 | User notifications (advisory size-cap skip / permission folder access) | (automatic) + menu rows | **SHIPPED** (ui-12 + feature-15 engine + ui-18 rendering + ui-19 Settings ▸ Logs) | popover + panel banner + fallback menu; `Notifications/UserNoticeView.swift`, `MenuBar/MenuBarPopoverContent.swift`, `Panel/HistoryPanelView.swift`, `CopyFrostCore/Notifications/`, `Settings/{LogsViewModel,LogsTab}.swift`; detail `components/notifications-arch.md`, `components/logging-arch.md` |
 | — | Screenshot relay (watched folders) | Settings → Capture | **SHIPPED** | `Capture/ScreenshotWatcher.swift`, `Security/FolderAccess.swift`, `Settings/WatchedFoldersList.swift` |
 | — | iOS companion | — | **PLANNED** | (no iOS code in repo) |
 
@@ -128,7 +128,7 @@ on both the fresh-insert and dedup-bump paths. The filled glyph is the one
 deliberate break from the otherwise-stable base, since a corner dot alone was too easy to
 miss), **locked** (a gray lock badge from the
 fed `isLocked`; fix-10 unified this with the popover's own lock check, one `PopoverLockPolicy`
-predicate in `CopyNestCore/Security` that ORs a locked panel VM, a pending re-auth, and
+predicate in `CopyFrostCore/Security` that ORs a locked panel VM, a pending re-auth, and
 `requireTouchIDOnOpen` itself, so the badge no longer misses the Touch-ID-on-open case; while
 "Require Touch ID on open" is enabled, the badge stays lit even through an authenticated
 session, since the popover feed itself stays locked by policy), and
@@ -172,7 +172,7 @@ panel's auth prompt. The panel itself still uses ⌥⌘V.
 
 **Security:** the popover lists the most recent clips (clipboard content on a new
 on-screen surface), so its backing window is screen-capture-excluded exactly like
-the panel, through the one `ScreenCaptureExclusion` choke point (`CopyNestUI`,
+the panel, through the one `ScreenCaptureExclusion` choke point (`CopyFrostUI`,
 fix-22): a hosting-controller `viewWillAppear` override applies it as soon as the
 popover's window exists, ahead of the `popoverDidShow` notification that used to be
 the only application point (still fires too, as a harmless backstop). Both derive
@@ -216,7 +216,7 @@ state.
 
 **Locked (fix-10):** the recent-clips block honors the same lock model as the
 panel, through one pure predicate, `PopoverLockPolicy.isLocked` in
-`CopyNestCore/Security`: locked whenever the panel VM is locked, a re-auth is
+`CopyFrostCore/Security`: locked whenever the panel VM is locked, a re-auth is
 pending (`mustAuthenticateOnOpen`), or `requireTouchIDOnOpen` is on (that last
 term is the raw setting, not a per-session flag, since `openPanel` re-locks on
 every open while it's set). While it holds, `refreshMenuBarCount` collapses the
@@ -291,7 +291,7 @@ The TTL countdown renders from the stored expiry.
 │ [T]  "Hey team. Pushed the fix for the rate-limiter…"    │  ← SELECTED (background tint)
 │      Slack          ·  2m ago           ·  324 B  ·  ↩ │
 ├──────────────────────────────────────────────────────────┤
-│ [L]  https://github.com/virtualvfix/CopyNest/pull/42     │
+│ [L]  https://github.com/virtualvfix/CopyFrost/pull/42     │
 │      Firefox        ·  4m ago           ·  48 B          │
 ├──────────────────────────────────────────────────────────┤
 │ [I]  ┌──────┐                                            │
@@ -406,7 +406,7 @@ Press **Space** on any row to expand a preview without leaving the panel:
 │  ┌────────────────────────────────────────────────────┐  │
 │  │  Hey team. Pushed the fix for the rate-limiter     │  │
 │  │  retry storm. PR is up:                            │  │
-│  │  https://github.com/virtualvfix/CopyNest/pull/42   │  │
+│  │  https://github.com/virtualvfix/CopyFrost/pull/42   │  │
 │  │  Reviews welcome before EOD.                       │  │
 │  │                                                    │  │
 │  │  Maxim                                             │  │
@@ -532,7 +532,7 @@ A new install saves nothing until setup is finished or skipped. The item on the 
 │                                                          │
 │                      [CN]                                │
 │                                                          │
-│             Welcome to CopyNest                          │
+│             Welcome to CopyFrost                          │
 │                                                          │
 │   A private clipboard history for your Mac.              │
 │   Press ⌥⌘V anywhere to open it.                         │
@@ -557,7 +557,7 @@ A new install saves nothing until setup is finished or skipped. The item on the 
 │                                                          │
 │                      [CN]+OK                             │
 │                                                          │
-│         Allow CopyNest to read your clipboard            │
+│         Allow CopyFrost to read your clipboard            │
 │                                                          │
 │   macOS will ask for permission to read the clipboard.   │
 │   This is the only way a clipboard manager can work.     │
@@ -565,7 +565,7 @@ A new install saves nothing until setup is finished or skipped. The item on the 
 │   Choose **Always Allow** in the prompt that             │
 │   appears next.                                          │
 │                                                          │
-│   CopyNest does not read the clipboard unless you        │
+│   CopyFrost does not read the clipboard unless you        │
 │   copy something. The OS enforces this.                  │
 │                                                          │
 │                              ┌───────────────┐           │
@@ -590,7 +590,7 @@ try again" re-prompt screen.
 │         Enable one-key paste                             │
 │         (recommended)                                    │
 │                                                          │
-│   Pick an item from CopyNest and it pastes into the     │
+│   Pick an item from CopyFrost and it pastes into the     │
 │   active app, matching Windows ⊞-V behavior.            │
 │                                                          │
 │   Requires the **Accessibility** permission in System    │
@@ -626,7 +626,7 @@ in Settings".
 │           Sync to iPhone, iPad, and other Macs           │
 │                                                          │
 │   End-to-end encrypted through your iCloud account.      │
-│   The contents are unreadable to CopyNest, to Apple,     │
+│   The contents are unreadable to CopyFrost, to Apple,     │
 │   and to anyone but you.                                 │
 │                                                          │
 │   A sync passphrase is set next, which never leaves      │
@@ -672,7 +672,7 @@ seam.
 │                                                          │
 │   General                                                │
 │                                                          │
-│   ☑  Launch CopyNest at login                            │
+│   ☑  Launch CopyFrost at login                            │
 │   ☑  Show menu-bar icon                                  │
 │   ☑  Start panel in search-focused mode                  │
 │                                                          │
@@ -847,7 +847,7 @@ value degrades to hide-all rather than resetting the rest of the settings blob.
 ## 10. iOS companion (sketch)
 
 **Status: PLANNED.** No iOS code exists in the repo; the only targets are
-`CopyNestApp`, `CopyNestCore`, `CopyNestUI` (all AppKit/SwiftUI).
+`CopyFrostApp`, `CopyFrostCore`, `CopyFrostUI` (all AppKit/SwiftUI).
 
 iPhone, portrait, share-sheet-style modal launched from the keyboard extension
 or from the app icon:
@@ -856,7 +856,7 @@ or from the app icon:
 ┌────────────────────────┐
 │ ▔▔▔▔▔                  │   ← handle
 │                        │
-│  CopyNest              │
+│  CopyFrost              │
 │  ──────────────        │
 │  Search…               │
 │  ──────────────        │
@@ -938,7 +938,7 @@ horizontal 9-cell bar and ⌥⌘V expands it to the full panel.
 │  [search]  Search history…                       ⌥⌘V X   │
 ├──────────────────────────────────────────────────────────┤
 │ 1  [T]  "Hey team. Pushed the fix for the rate-limiter…" │  ← 1–9 index on first nine rows
-│ 2  [L]  github.com/virtualvfix/CopyNest/pull/42          │
+│ 2  [L]  github.com/virtualvfix/CopyFrost/pull/42          │
 │ 3  [C]  `git rebase -i HEAD~5`                           │
 └──────────────────────────────────────────────────────────┘
 │  ↩ paste · ⌘1-9 paste Nth                    ⌘. more     │
@@ -974,11 +974,11 @@ items are skipped. Build detail and the App Store note (guideline 2.5.2) are in
 
 **Status: SHIPPED (window form; ui-10).** After an update the user sees what changed:
 new features first, then fixes. On launch the app compares a stored `lastSeenVersion`
-(its own `UpdateNotesStore`, key `ai.copynest.lastSeenVersion.v1`) to
+(its own `UpdateNotesStore`, key `ai.copyfrost.lastSeenVersion.v1`) to
 `CFBundleShortVersionString`; if it advanced and the auto-popup is on, the notes show
 once. A pure `UpdateNotesDecision` answers "auto-show?" / "badge?" / "store silently?",
 and a fresh install (`lastSeenVersion == nil`) is NOT greeted with a changelog (it just
-records the marker). Notes ship in the CopyNestCore bundle (`release-notes.json`, read
+records the marker). Notes ship in the CopyFrostCore bundle (`release-notes.json`, read
 via an injectable `ReleaseNotesLoader`). The window (form A) is reused as both the launch
 auto-popup and the menu's What's New target; the in-popover card (B) and the panel banner
 (C) are deferred.
@@ -1013,7 +1013,7 @@ no new permission.
 ## 15. About (ux-design.html #14)
 
 **Status: SHIPPED (ui-11).** `AppDelegate.showAbout` builds a custom SwiftUI About
-window (`CopyNestUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPanel`.
+window (`CopyFrostUI/About/AboutView.swift`) instead of `orderFrontStandardAboutPanel`.
 It mirrors the What's New window (a retained `NSWindow`, `.regular` while up) with its own
 `aboutCloseObserver`.
 
@@ -1040,7 +1040,7 @@ button faking one would be dishonest; **What's New** carries the changelog need
 instead. An
 **Acknowledgements** window (`AcknowledgementsView`) has a tab for the app's own GNU GPL v3 or
 later license and one for each SPM dependency (GRDB, KeyboardShortcuts, both MIT), and shows
-the chosen full license text, selectable and scrolling. Done and Escape close it. The texts ride `Bundle.module` on CopyNestCore (`.process`
+the chosen full license text, selectable and scrolling. Done and Escape close it. The texts ride `Bundle.module` on CopyFrostCore (`.process`
 resources), read through an injectable `LicenseTextLoader`; a real-bundle canary test
 proves all three ship (the license guarantee).
 
@@ -1081,7 +1081,7 @@ Inline reveal for a single credential row (panel itself stays unlocked):
 
 **Status: SHIPPED.** The notice surfaces are SHIPPED (ui-12 forms, feature-15 engine,
 ui-18 cross-surface rendering), the activity-log store is SHIPPED (feature-16), and the
-Settings ▸ Logs Timeline that reads it is SHIPPED (ui-19, the single `app_log` table). In-app notices that tell the user when CopyNest skipped
+Settings ▸ Logs Timeline that reads it is SHIPPED (ui-19, the single `app_log` table). In-app notices that tell the user when CopyFrost skipped
 something or needs a decision, without ever showing clipboard content. Two kinds, one
 visual language (the What's New card from §14). An **advisory** is informational and
 suppressible; a **permission** notice is action-required and never suppressible. The
@@ -1121,7 +1121,7 @@ muting it would silently disable a feature the user turned on.
 │  📁  Folder access needed                     │
 │      Screenshot relay paused                  │
 │                                              │
-│  CopyNest can't read ~/Pictures/Screenshots,  │
+│  CopyFrost can't read ~/Pictures/Screenshots,  │
 │  so new screenshots there aren't captured.    │
 │                                              │
 │  [ Later ]        Stop watching  Grant Access…│
@@ -1139,7 +1139,7 @@ cosmetic-only fallback (row density, say) stays silent: no notice, no log line.
 ┌──────────────────────────────────────────────┐
 │  ↺  Some settings were reset                  │
 │                                                │
-│  CopyNest couldn't read part of your saved    │
+│  CopyFrost couldn't read part of your saved    │
 │  settings and reset those to safe defaults.   │
 │  Check Settings to confirm your preferences.  │
 │                                                │
@@ -1209,7 +1209,7 @@ fallback shape there); it is provable only from a release-configured build.
 ┌──────────────────────────────────────────────┐
 │  🔓  History encryption downgraded            │
 │                                                │
-│  CopyNest could not use this Mac's Secure     │
+│  CopyFrost could not use this Mac's Secure     │
 │  Enclave to protect your clipboard history    │
 │  and fell back to software encryption. Verify │
 │  the app is signed and installed normally to  │

@@ -42,10 +42,10 @@ ask-equivalent state keeps the defer gate.
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Capture/PasteboardAccess.swift`
-- `Sources/CopyNestCore/Capture/CaptureCoordinator.swift:151-188`
-- `Sources/CopyNestApp/AppDelegate.swift:518-522`
-- `Tests/CopyNestCoreTests/PasteboardAccessTests.swift`
+- `Sources/CopyFrostCore/Capture/PasteboardAccess.swift`
+- `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift:151-188`
+- `Sources/CopyFrostApp/AppDelegate.swift:518-522`
+- `Tests/CopyFrostCoreTests/PasteboardAccessTests.swift`
 - CLAUDE.md §5 (pasteboard privacy), ui-15 ledger entry
 
 ## Done when
@@ -117,7 +117,7 @@ at `:298-310`).
 Bind the display values: `clipboardStatus(.systemDefault)` returns `.ask` (the
 existing pip; `PermissionsTab` switches on `PermissionStatus`, so it needs no
 change); `clipboardDetail(.systemDefault)` returns "No choice yet. macOS may ask
-when CopyNest first reads the clipboard."; `clipboardLogPhrase(.systemDefault)`
+when CopyFrost first reads the clipboard."; `clipboardLogPhrase(.systemDefault)`
 returns "not set (system default)".
 
 ### 3. Comments and existing tests to reconcile
@@ -139,7 +139,7 @@ Comments, bind exact intent (implementer words it, one tight sentence each):
 - `AppDelegate.swift:344` stays `== .ask` (the "Started dormant" launch log is
   for a genuine ask state only); no change.
 
-Tests, bind exact assertions (`Tests/CopyNestCoreTests/PasteboardAccessTests.swift`):
+Tests, bind exact assertions (`Tests/CopyFrostCoreTests/PasteboardAccessTests.swift`):
 - `testMapsAllFourBehaviors`: `.alwaysAllow` gives `.allow`, `.ask` gives
   `.ask`, `.alwaysDeny` gives `.deny`, `.default` gives `.systemDefault`.
 - Replace `testDefaultProceedsNotDeny` with
@@ -192,9 +192,9 @@ this table only records which case reality hits.
 | 3 |                    | macOS 26, if available                   |                         |                           |
 
 ### 7. Required tests, all headless
-- `Tests/CopyNestCoreTests/PasteboardAccessTests.swift`: the mapping matrix and
+- `Tests/CopyFrostCoreTests/PasteboardAccessTests.swift`: the mapping matrix and
   distinctness pins from section 3.
-- `Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift`, add:
+- `Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift`, add:
   - `testAccessStateActionMatrix`: parameterized over all five internal states,
     fresh coordinator and `FakeStore` per state; `.allow`, `.systemDefault`,
     `.unknown` store one item with no skip; `.ask` skips as `.accessUndecided`;
@@ -209,10 +209,10 @@ this table only records which case reality hits.
     (`:724`), `testConcealedUnderAskSkipsForMarkerNotPermission` (`:788`),
     `testDenyFlipResolvesPendingClipboardBlock` (`:809`), and
     `testAccessUnknownProceeds` (`:644`, the sub-15.4 / protocol-default pin).
-- `Tests/CopyNestUITests/PermissionsViewModelTests.swift`: extend
+- `Tests/CopyFrostUITests/PermissionsViewModelTests.swift`: extend
   `testClipboardStatusMapsEachPasteboardAccess` (`:114`) with `.systemDefault`
   giving `PermissionStatus.ask`; add `testSystemDefaultDetailAndLogPhrase`
   pinning the two strings from section 2.
-- `Tests/CopyNestCoreTests/NoticeCenterTests.swift`: no change;
+- `Tests/CopyFrostCoreTests/NoticeCenterTests.swift`: no change;
   `testPostThenResolveClipboardAccessNeededClears` (`:118`) already pins the
   center side of section 4.

@@ -77,14 +77,14 @@ hold; `snooze` and `dismiss` are dismissal, not suppression.
 
 ## Find the detail
 
-- code: `CopyNestCore/Notifications/{UserNotice,NoticeCenter,NoticeDecision}.swift`
+- code: `CopyFrostCore/Notifications/{UserNotice,NoticeCenter,NoticeDecision}.swift`
   (model + state; today `NoticeCenter.dismiss` is the single hide-and-re-post path
   for both Later and ✕, and `badgeSeverity` reads all live notices — both change);
-  the badge in `CopyNestUI/MenuBar/MenuBarIconState.swift` (driven from the Active
+  the badge in `CopyFrostUI/MenuBar/MenuBarIconState.swift` (driven from the Active
   slice); the per-kind switch in
-  `CopyNestUI/Notifications/UserNoticeView.swift` (`NoticeAction`,
+  `CopyFrostUI/Notifications/UserNoticeView.swift` (`NoticeAction`,
   `NoticeActionButtons`, `NoticeDismissButton`); dispatch in
-  `CopyNestApp/AppDelegate.swift` (`handleNoticeAction`, the notice fan-out
+  `CopyFrostApp/AppDelegate.swift` (`handleNoticeAction`, the notice fan-out
   observer)
 - `docs/design.md` §6 (the user-notifications bullet, being rebuilt),
   `docs/ui-design.md` §16

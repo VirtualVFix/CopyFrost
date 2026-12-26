@@ -1,5 +1,5 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
@@ -19,7 +19,7 @@ final class PaperNestExportTests: XCTestCase {
         else { throw Failure.alreadyRunning }
         app.launchEnvironment[Guest.variable] = Guest.name
         app.launchArguments = Guest.fixtureArguments("history", appearance) + ["--paper-flow", "export"]
-        if ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" {
+        if ProcessInfo.processInfo.environment["COPYFROST_NATIVE_REVIEW"] == "1" {
             app.launchArguments.append("--debug-allow-screen-capture")
         }
         app.launch()
@@ -133,7 +133,7 @@ final class PaperNestExportTests: XCTestCase {
         let confirm = app.buttons["Save unprotected copy"]
         XCTAssertTrue(confirm.waitForExistence(timeout: 5))
         XCTAssertTrue(app.staticTexts["Save an unprotected copy?"].exists)
-        if ProcessInfo.processInfo.environment["COPYNEST_NATIVE_REVIEW"] == "1" {
+        if ProcessInfo.processInfo.environment["COPYFROST_NATIVE_REVIEW"] == "1" {
             // Capture only the app's static warning. Never capture the system file browser.
             let warnings = [app.dialogs, app.alerts, app.windows].flatMap { $0.allElementsBoundByIndex }
             guard Guest.isEnabled, app.state == .runningForeground,

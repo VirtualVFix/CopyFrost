@@ -1,5 +1,5 @@
 # Settings: AppSettings persistence and per-field decode resilience (fix-17)
-#copynest/settings #arch
+#copyfrost/settings #arch
 
 > [[capture-arch]]: the `categoryTTLs[.credential]` read this layer feeds at capture time
 > [[storage-arch]]: `ClipStore`/`HistoryQuery`, the encrypted clip-history store this settings layer is deliberately separate from (plain JSON in UserDefaults, no clipboard content)
@@ -15,7 +15,7 @@
 > [[feature-implementation]]: the settings-persistence and per-category-TTL build-sheet rows
 
 `AppSettings` is the one JSON blob (`SettingsStore`, UserDefaults key
-`ai.copynest.settings.v1`) every user-facing preference and every retention rule lives
+`ai.copyfrost.settings.v1`) every user-facing preference and every retention rule lives
 in: auth gates, capture toggles, the deny list, category TTLs, notice suppression. Before
 fix-17 a decode failure anywhere in that blob -- one unknown enum case, one wrong JSON
 type -- threw away the whole thing and fell back to `.default` in total silence,
@@ -28,17 +28,17 @@ capture-time credential TTL read the same fix unified is documented in [[capture
 ## Links
 **Internal**:
 
-- Sources/CopyNestCore/Models/Settings.swift (`AppSettings.init(from:)`, `decodeOrDefault`, `decodeCategoryTTLs`, `decodeSuppressedNotices`)
-- Sources/CopyNestCore/Models/SettingsFallbackReport.swift (`SettingsFallbackReport`, `SettingsFallbackBox`, `SettingsCodingUserInfo`)
-- Sources/CopyNestCore/Storage/SettingsStore.swift (`loadReporting()`, `load()`, `SettingsLoadResult`)
-- Sources/CopyNestCore/Notifications/SettingsResetNotice.swift (`SettingsResetNotice.mapping`)
-- Sources/CopyNestCore/Notifications/UserNotice.swift (`NoticeKind.settingsReset`, `.settingsReset` detail/factory)
-- Sources/CopyNestApp/AppDelegate.swift (`bootstrap()`, the `loadReporting()` call and the mapping caller)
-- Sources/CopyNestCore/Capture/CaptureCoordinator.swift (the `.shortTTL` branch reading `categoryTTLs[.credential]`)
-- Tests/CopyNestCoreTests/SettingsResilienceTests.swift
-- Tests/CopyNestCoreTests/SettingsResetNoticeTests.swift
-- Tests/CopyNestCoreTests/SettingsStoreTests.swift
-- Tests/CopyNestCoreTests/CaptureCoordinatorTests.swift (credential-TTL section)
+- Sources/CopyFrostCore/Models/Settings.swift (`AppSettings.init(from:)`, `decodeOrDefault`, `decodeCategoryTTLs`, `decodeSuppressedNotices`)
+- Sources/CopyFrostCore/Models/SettingsFallbackReport.swift (`SettingsFallbackReport`, `SettingsFallbackBox`, `SettingsCodingUserInfo`)
+- Sources/CopyFrostCore/Storage/SettingsStore.swift (`loadReporting()`, `load()`, `SettingsLoadResult`)
+- Sources/CopyFrostCore/Notifications/SettingsResetNotice.swift (`SettingsResetNotice.mapping`)
+- Sources/CopyFrostCore/Notifications/UserNotice.swift (`NoticeKind.settingsReset`, `.settingsReset` detail/factory)
+- Sources/CopyFrostApp/AppDelegate.swift (`bootstrap()`, the `loadReporting()` call and the mapping caller)
+- Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (the `.shortTTL` branch reading `categoryTTLs[.credential]`)
+- Tests/CopyFrostCoreTests/SettingsResilienceTests.swift
+- Tests/CopyFrostCoreTests/SettingsResetNoticeTests.swift
+- Tests/CopyFrostCoreTests/SettingsStoreTests.swift
+- Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift (credential-TTL section)
 - docs/plan/fix-17-ttl-settings-resilience.md
 - docs/findings.md (2026-07-24 entries: the plan-premise correction on Move to Secrets, and the odd-length `categoryTTLs` dangling-key reporting fix)
 
@@ -222,7 +222,7 @@ if let (notice, logMessage) = SettingsResetNotice.mapping(for: settingsLoad.repo
 `NoticeKind.settingsReset` is `.advisory` (unlike the two ui-15 permission kinds), so it
 IS suppressible: the user can mute "some settings were reset" the ordinary way, and the
 never-suppressible guard in `NoticeCenter.suppress` is untouched (it still rejects every
-`.permission` kind). Title "Some settings were reset", message "CopyNest couldn't read
+`.permission` kind). Title "Some settings were reset", message "CopyFrost couldn't read
 part of your saved settings and reset those to safe defaults. Check Settings to confirm
 your preferences.", one action besides the universal Later: "Don't show again". The
 `LogsViewModel` reconstruction and the `UserNoticeView` icon
@@ -260,7 +260,7 @@ remaining lifetime to it. Detail: [[move-to-secure-arch]].
 `AppSettings.reset(from:awaitingSetup:limitRemovesRecords:)` builds what the reset writes: the
 fresh defaults, with launch at login kept, an unfinished setup kept pending, and the previous
 History limit kept when the default one would remove records. It is pure, so the package tests
-cover it (`Tests/CopyNestCoreTests/ApprovedSettingsTests.swift`).
+cover it (`Tests/CopyFrostCoreTests/ApprovedSettingsTests.swift`).
 
 ## Security invariants
 
@@ -305,5 +305,5 @@ cover it (`Tests/CopyNestCoreTests/ApprovedSettingsTests.swift`).
 
 ---
 *Generated: 2026-07-24*
-*Based: Sources/CopyNestCore/Models/Settings.swift, Sources/CopyNestCore/Models/SettingsFallbackReport.swift, Sources/CopyNestCore/Storage/SettingsStore.swift, Sources/CopyNestCore/Notifications/SettingsResetNotice.swift, Sources/CopyNestCore/Notifications/UserNotice.swift, Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestCore/Capture/CaptureCoordinator.swift, docs/plan/fix-17-ttl-settings-resilience.md, Tests/CopyNestCoreTests/{SettingsResilienceTests,SettingsResetNoticeTests,SettingsStoreTests,CaptureCoordinatorTests}.swift*
+*Based: Sources/CopyFrostCore/Models/Settings.swift, Sources/CopyFrostCore/Models/SettingsFallbackReport.swift, Sources/CopyFrostCore/Storage/SettingsStore.swift, Sources/CopyFrostCore/Notifications/SettingsResetNotice.swift, Sources/CopyFrostCore/Notifications/UserNotice.swift, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, docs/plan/fix-17-ttl-settings-resilience.md, Tests/CopyFrostCoreTests/{SettingsResilienceTests,SettingsResetNoticeTests,SettingsStoreTests,CaptureCoordinatorTests}.swift*
 *Prompt: Create the settings-arch component doc (fix-17 plan loop, docs step): the per-field tolerant decode replacing whole-blob-or-default, the two corruption tiers, the categoryTTLs backfill-vs-report distinction (including the odd-length observability gap), the suppressedNotices write-side sanitize, the metadata-only SettingsFallbackReport, the SettingsResetNotice mapping and its one AppDelegate call site, the credential-TTL unification at capture and how it differs from Move to Secure's deliberate non-read (fix-09), the security invariants, and the tests.*

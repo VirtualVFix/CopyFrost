@@ -4,7 +4,7 @@
 **Companion to:** `docs/plan/ui-13-permissions-settings.md` (scope + done-criteria).
 
 This expands the ui-13 light plan into a build-ready plan against HEAD (`2d57b5a`). ui-13 is a UI
-consolidation: one Settings section that inventories every permission and capability CopyNest
+consolidation: one Settings section that inventories every permission and capability CopyFrost
 touches, shows each one's live status, and lets the user grant or revoke what the app actually
 controls. For the permissions macOS owns (Accessibility, clipboard read), the app cannot grant or
 revoke in-process, so the row shows status and deep-links to the right System Settings pane. It adds
@@ -83,7 +83,7 @@ UI must be honest about which kind each row is:
 
 | Class | Who owns the grant | What the row offers | Examples |
 |---|---|---|---|
-| **App-managed** | CopyNest | A real toggle / add / remove that takes effect immediately | Launch at login, watched folders, auto-paste preference, image capture, Touch-ID reveal, per-app ignore |
+| **App-managed** | CopyFrost | A real toggle / add / remove that takes effect immediately | Launch at login, watched folders, auto-paste preference, image capture, Touch-ID reveal, per-app ignore |
 | **System-managed** | macOS (TCC) | Live status + "Open System Settings…" (+ the one-time request for Accessibility) | Accessibility, clipboard access |
 | **Always-on** | Built into the app | Read-only "on" with one line of why; no toggle | Sandbox, Keychain + Secure Enclave, screen-capture protection, recording-mask detection |
 | **Not in use yet** | Forward-declared | Read-only "inactive, enables iCloud sync later"; no toggle | network.client, CloudKit, iCloud container, app groups |
@@ -95,7 +95,7 @@ reflects the OS truth on every read, never a local optimistic flag.
 
 | Capability | Class | Status today | Code seam |
 |---|---|---|---|
-| App Sandbox | Always-on | Shipped | `CopyNest.entitlements` (`com.apple.security.app-sandbox`) |
+| App Sandbox | Always-on | Shipped | `CopyFrost.entitlements` (`com.apple.security.app-sandbox`) |
 | Clipboard access (`accessBehavior`, 15.4+) | System-managed | Shipped (F7) | `Capture/PasteboardAccess.swift`, `PasteboardSnapshotting.pasteboardAccess` |
 | Accessibility (gates auto-paste ⌘V) | System-managed | Shipped (F2 / fix-01) | `Security/AccessibilityPermission.swift`, `Security/AutoPaster.swift` |
 | Launch at login (`SMAppService`) | App-managed | Shipped (F2) | `LoginItem/LoginItemController.swift`, `AppSettings.launchAtLogin` |
@@ -109,9 +109,9 @@ reflects the OS truth on every read, never a local optimistic flag.
 | Screen-capture protection | Always-on | Shipped | `Security/ScreenCapturePolicy.swift`, `Panel/PanelWindow.swift` |
 | Screen-recording detection (no permission) | Always-on | Shipped (fix-02) | `Security/ScreenRecordingDetector.swift` (CGWindowList; no Screen Recording TCC) |
 | Global hotkey ⌥⌘V (no permission) | Always-on (rebind in Keyboard tab) | Shipped (F2) | `KeyboardShortcuts`, the Keyboard tab |
-| network.client | Not in use yet | Forward-declared (F12 blocked) | `CopyNest.entitlements` |
-| CloudKit / iCloud container | Not in use yet | Forward-declared (F12 blocked) | `CopyNest.entitlements` |
-| application-groups | Not in use yet | Forward-declared | `CopyNest.entitlements` |
+| network.client | Not in use yet | Forward-declared (F12 blocked) | `CopyFrost.entitlements` |
+| CloudKit / iCloud container | Not in use yet | Forward-declared (F12 blocked) | `CopyFrost.entitlements` |
+| application-groups | Not in use yet | Forward-declared | `CopyFrost.entitlements` |
 
 Notes that matter for the UI copy:
 
@@ -120,7 +120,7 @@ Notes that matter for the UI copy:
   permission row (non-goals).
 - **Screen-recording detection needs no permission** - it reads `CGWindowList` owner names only,
   never window contents, specifically to avoid the Screen Recording TCC prompt. The row says "on, no
-  permission needed." CopyNest never requests Screen Recording, so there is no actionable Screen
+  permission needed." CopyFrost never requests Screen Recording, so there is no actionable Screen
   Recording row (the URL is listed in the deep-link table only for completeness).
 - **Keychain / Secure Enclave / sandbox** have no user-facing toggle by design; they are
   informational transparency rows.
@@ -183,13 +183,13 @@ Notes that matter for the UI copy:
 
 | File | Change |
 |---|---|
-| `Sources/CopyNestUI/Settings/SettingsView.swift` | Insert `case permissions` at index 6 (`general, view, capture, security, sync, keyboard, permissions, logs`); add its `title` ("Permissions") + `systemImage` ("checkmark.shield"); add a `static let selectionDefaultsKey = "settings.selectedSection"` and use it in `@AppStorage`; add the `.permissions` case to `detail(for:)` rendering `PermissionsTab(viewModel:)` with a `ContentUnavailableView` fallback; thread an injected `makePermissionsViewModel: @MainActor () -> PermissionsViewModel?` into `SettingsView.init` (defaulted `{ nil }`). Remove the Accessibility status block from `GeneralTab` (step 5), leaving the auto-paste radio + a one-line pointer to Permissions. |
-| `Sources/CopyNestUI/Settings/PermissionsViewModel.swift` **(new)** | The headless seam: `@MainActor ObservableObject`. The injected probes, the `@Published` live statuses, `onAppear()`/`refresh()`/`requestAccessibility()`/`openSystemSettings(for:)`, and the pure static builders (`buildGroups`, the per-row status maps, the deep-link URL constants + `systemSettingsURL(for:)`, the clipboard log phrase, `FolderAccessSummary`). Plus the row model enums/structs (`PermissionGroup`, `PermissionRowID`, `PermissionStatus`, `PermissionControl`, `PermissionRow`, `PermissionGroupSection`, `WatchedFolderHealth`). |
-| `Sources/CopyNestUI/Settings/PermissionsTab.swift` **(new)** | The dumb view: a grouped `Form`, one `Section` per `PermissionGroup`, rendering each `PermissionRow` by its `control` (toggle bound to `$settings.<field>` via a `row.id` switch; the system-settings deep-link button; the Accessibility Request… button; the folder-health summary + Re-grant + Manage…; the ignore-count + Edit…; the read-only rows). Owns the `@StateObject PermissionsViewModel`; calls `viewModel.onAppear()` and re-reads on `NSApplication.didBecomeActiveNotification`. |
-| `Sources/CopyNestApp/AppDelegate.swift` | Add `func makePermissionsViewModel() -> PermissionsViewModel?` (nil before bootstrap, like `makeLogsViewModel`) wiring the real probes: `accessibilityGranted: { AccessibilityPermission.isGranted }`, `clipboardAccess` (the 15.4-gated `NSPasteboard.general.accessBehavior` read, the default already does this), `loginItemEnabled: { [weak self] in self?.loginItems.isEnabled ?? false }`, `folderStatuses: { [weak self] in self?.watchedFolderHealth() ?? [] }`, `settingsSnapshot: { [weak self] in self?.settings ?? .default }`, `log: self.appLog ?? NoopAppLog()`. Add `func openSettings(to section: SettingsSection)` that writes `SettingsSection.selectionDefaultsKey` then calls `openSettings()`. Add a small `watchedFolderHealth()` helper mapping `settings.watchedFolders` through `FolderAccess.isAccessible(bookmark:)`. |
-| `Sources/CopyNestApp/CopyNestApp.swift` | `SettingsRoot` passes `makePermissionsViewModel: { delegate.makePermissionsViewModel() }` into `SettingsView`. |
-| `Tests/CopyNestUITests/SettingsSectionTests.swift` | Extend: add `.permissions` to `testAllCasesInSpecOrder` (new exact array), to `testEveryCaseHasNonEmptyTitle` ("Permissions"), `testEveryCaseHasSystemImage` ("checkmark.shield"), `testRawValuesAreStableForAppStorage` ("permissions"); confirm `testLogsIsLastCase` and the `prefix(6)` guard still hold; add `testSelectionDefaultsKeyMatchesAppStorage`. |
-| `Tests/CopyNestUITests/PermissionsViewModelTests.swift` **(new)** | The headless contract: the four groups' rows, the live-status maps from injected fakes, the deep-link targets, refresh-on-appear recompute, the first-read-no-log + detected-change-logs-once behavior, the open-deep-link log, the request-then-refresh, and the no-content security guard. See Test plan. |
+| `Sources/CopyFrostUI/Settings/SettingsView.swift` | Insert `case permissions` at index 6 (`general, view, capture, security, sync, keyboard, permissions, logs`); add its `title` ("Permissions") + `systemImage` ("checkmark.shield"); add a `static let selectionDefaultsKey = "settings.selectedSection"` and use it in `@AppStorage`; add the `.permissions` case to `detail(for:)` rendering `PermissionsTab(viewModel:)` with a `ContentUnavailableView` fallback; thread an injected `makePermissionsViewModel: @MainActor () -> PermissionsViewModel?` into `SettingsView.init` (defaulted `{ nil }`). Remove the Accessibility status block from `GeneralTab` (step 5), leaving the auto-paste radio + a one-line pointer to Permissions. |
+| `Sources/CopyFrostUI/Settings/PermissionsViewModel.swift` **(new)** | The headless seam: `@MainActor ObservableObject`. The injected probes, the `@Published` live statuses, `onAppear()`/`refresh()`/`requestAccessibility()`/`openSystemSettings(for:)`, and the pure static builders (`buildGroups`, the per-row status maps, the deep-link URL constants + `systemSettingsURL(for:)`, the clipboard log phrase, `FolderAccessSummary`). Plus the row model enums/structs (`PermissionGroup`, `PermissionRowID`, `PermissionStatus`, `PermissionControl`, `PermissionRow`, `PermissionGroupSection`, `WatchedFolderHealth`). |
+| `Sources/CopyFrostUI/Settings/PermissionsTab.swift` **(new)** | The dumb view: a grouped `Form`, one `Section` per `PermissionGroup`, rendering each `PermissionRow` by its `control` (toggle bound to `$settings.<field>` via a `row.id` switch; the system-settings deep-link button; the Accessibility Request… button; the folder-health summary + Re-grant + Manage…; the ignore-count + Edit…; the read-only rows). Owns the `@StateObject PermissionsViewModel`; calls `viewModel.onAppear()` and re-reads on `NSApplication.didBecomeActiveNotification`. |
+| `Sources/CopyFrostApp/AppDelegate.swift` | Add `func makePermissionsViewModel() -> PermissionsViewModel?` (nil before bootstrap, like `makeLogsViewModel`) wiring the real probes: `accessibilityGranted: { AccessibilityPermission.isGranted }`, `clipboardAccess` (the 15.4-gated `NSPasteboard.general.accessBehavior` read, the default already does this), `loginItemEnabled: { [weak self] in self?.loginItems.isEnabled ?? false }`, `folderStatuses: { [weak self] in self?.watchedFolderHealth() ?? [] }`, `settingsSnapshot: { [weak self] in self?.settings ?? .default }`, `log: self.appLog ?? NoopAppLog()`. Add `func openSettings(to section: SettingsSection)` that writes `SettingsSection.selectionDefaultsKey` then calls `openSettings()`. Add a small `watchedFolderHealth()` helper mapping `settings.watchedFolders` through `FolderAccess.isAccessible(bookmark:)`. |
+| `Sources/CopyFrostApp/CopyFrostApp.swift` | `SettingsRoot` passes `makePermissionsViewModel: { delegate.makePermissionsViewModel() }` into `SettingsView`. |
+| `Tests/CopyFrostUITests/SettingsSectionTests.swift` | Extend: add `.permissions` to `testAllCasesInSpecOrder` (new exact array), to `testEveryCaseHasNonEmptyTitle` ("Permissions"), `testEveryCaseHasSystemImage` ("checkmark.shield"), `testRawValuesAreStableForAppStorage` ("permissions"); confirm `testLogsIsLastCase` and the `prefix(6)` guard still hold; add `testSelectionDefaultsKeyMatchesAppStorage`. |
+| `Tests/CopyFrostUITests/PermissionsViewModelTests.swift` **(new)** | The headless contract: the four groups' rows, the live-status maps from injected fakes, the deep-link targets, refresh-on-appear recompute, the first-read-no-log + detected-change-logs-once behavior, the open-deep-link log, the request-then-refresh, and the no-content security guard. See Test plan. |
 | `docs/feature-implementation.md` | The Permissions row Planned → Shipped; note it consolidates existing seams, adds no entitlement/TCC. |
 | `docs/ui-design.md` §8 | Add a Settings ▸ Permissions subsection (status SHIPPED) with the grouped mockup; note the Accessibility block moved out of General. |
 | `docs/design.md` §7.5 | Cross-reference: the entitlement status table is what the Permissions pane surfaces to the user. |
@@ -197,7 +197,7 @@ Notes that matter for the UI copy:
 
 **Untouched on purpose:** `WatchedFoldersList` (the single folder editor; Permissions links to it, does
 not duplicate it), the capture/skip path, `NoticeCenter` (this pane reads no notice state in v1; the
-ui-12 folder-access notice will later call `openSettings(to: .permissions)`), `CopyNest.entitlements`
+ui-12 folder-access notice will later call `openSettings(to: .permissions)`), `CopyFrost.entitlements`
 (no new entitlement), the other six tab bodies (General only loses its Accessibility block).
 
 ## Step 1 · `SettingsSection.permissions`, inserted at index 6
@@ -255,7 +255,7 @@ public enum PermissionGroup: Int, CaseIterable, Identifiable {
     public var id: Int { rawValue }
     public var title: String {
         switch self {
-        case .appManaged:    return "Managed by CopyNest"
+        case .appManaged:    return "Managed by CopyFrost"
         case .systemManaged: return "Managed by macOS"
         case .alwaysOn:      return "Always on"
         case .notInUse:      return "Not in use yet"
@@ -407,7 +407,7 @@ where noted):
 
 | Row | Title | Status source | Control | Detail |
 |---|---|---|---|---|
-| `launchAtLogin` | "Launch at login" | `loginItemOn` (OS state, NOT the flag) → `.on`/`.off` | `.toggle` (binds `$settings.launchAtLogin`) | "Start CopyNest when you log in." |
+| `launchAtLogin` | "Launch at login" | `loginItemOn` (OS state, NOT the flag) → `.on`/`.off` | `.toggle` (binds `$settings.launchAtLogin`) | "Start CopyFrost when you log in." |
 | `autoPaste` | "Auto-paste into the active app" | `settings.autoPasteEnabled` → `.on`/`.off` | `.toggle` (binds `$settings.autoPasteEnabled`) | "Needs Accessibility (see below)." |
 | `captureImages` | "Capture clipboard images" | `settings.captureClipboardImages` | `.toggle` | "Screenshots and copied images." |
 | `watchFolders` | "Watch folders for screenshots" | `settings.screenshotAutoCaptureEnabled` | `.folderHealth(folderSummary)` | "N folders · M need access." |
@@ -454,7 +454,7 @@ static let clipboardURL = privacyRootURL
 |---|---|---|
 | Accessibility | `…?Privacy_Accessibility` | Verified (already used in GeneralTab) |
 | Clipboard / pasteboard | `…?Privacy` (root) shipped; `…?Privacy_Pasteboard` candidate | Root verified; pane anchor UNVERIFIED, live-check before use |
-| Screen Recording | `…?Privacy_ScreenCapture` | Listed for completeness; CopyNest requests no Screen Recording, so no actionable row |
+| Screen Recording | `…?Privacy_ScreenCapture` | Listed for completeness; CopyFrost requests no Screen Recording, so no actionable row |
 
 **`clipboardLogPhrase(_:)`** (for the detected-change line, metadata only):
 `.allow → "set to always allow"`, `.ask → "set to ask"`, `.deny → "set to never allow"`,
@@ -573,7 +573,7 @@ Per the light plan's "Logging (feature-16)" section:
 
 ## Non-goals (explicit)
 
-- **No OS notification permission.** CopyNest's notices are in-app by design (ui-12); this section adds
+- **No OS notification permission.** CopyFrost's notices are in-app by design (ui-12); this section adds
   no `UNUserNotificationCenter`.
 - **No new capability.** Touch-ID reveal, login item, folder watch, image capture, sync all keep their
   current behavior; this is a consolidated view + controls, not a feature expansion.
@@ -663,7 +663,7 @@ step.
       auto-paste radio + a pointer. *Verify:* code review + the live General/Permissions check.
 - [ ] **No new entitlement, no new TCC permission, nothing logged with content; the suppress invariant
       untouched; the window keeps its default `sharingType`.** *Verify:* VM test 19 + the Security
-      section + `CopyNest.entitlements` unchanged.
+      section + `CopyFrost.entitlements` unchanged.
 - [ ] **`swift build` (0 warnings) and `swift test` green (~690).**
 
 ## Risks / open questions (recommendation first; act, don't block)
@@ -688,9 +688,9 @@ step.
    app; a missed injection would show launch-at-login always off (caught by the live pass).
 5. **No live automation this loop.** The render, the system prompt, the deep-link open, and a live
    grant/revoke are the user's checks (the standing preference: ask before any
-   `copynest-ui-automation` pass). The headless logic (the only unit-testable part) is fully covered.
+   `copyfrost-ui-automation` pass). The headless logic (the only unit-testable part) is fully covered.
 
 ---
 *Generated: 2026-06-27*
-*Based: docs/plan/ui-13-permissions-settings.md (source light plan), docs/plan/ui-19-settings-logs-detailed.md (format/depth/voice model), docs/design.md §6/§6.5/§7.5, docs/ui-design.md §8, CLAUDE.md §5-§7, source at HEAD 2d57b5a: Sources/CopyNestUI/Settings/{SettingsView,LogsViewModel,LogsTab,WatchedFoldersList}.swift, Sources/CopyNestUI/LoginItem/{LoginItemController,LoginItemManaging}.swift, Sources/CopyNestCore/Security/{AccessibilityPermission,FolderAccess}.swift, Sources/CopyNestCore/Capture/PasteboardAccess.swift, Sources/CopyNestCore/Models/Settings.swift, Sources/CopyNestCore/Logging/{AppLog,LogReading}.swift, Sources/CopyNestCore/Notifications/{NoticeCenter,NoticeAction,UserNotice}.swift, Sources/CopyNestApp/AppDelegate.swift (makeLogsViewModel/handleNoticeAction/update(settings:)/openSettings/grantWatchedFolderAccess), Tests/CopyNestUITests/SettingsSectionTests.swift, commit 168327a (confirmed: no permissions UI landed)*
+*Based: docs/plan/ui-13-permissions-settings.md (source light plan), docs/plan/ui-19-settings-logs-detailed.md (format/depth/voice model), docs/design.md §6/§6.5/§7.5, docs/ui-design.md §8, CLAUDE.md §5-§7, source at HEAD 2d57b5a: Sources/CopyFrostUI/Settings/{SettingsView,LogsViewModel,LogsTab,WatchedFoldersList}.swift, Sources/CopyFrostUI/LoginItem/{LoginItemController,LoginItemManaging}.swift, Sources/CopyFrostCore/Security/{AccessibilityPermission,FolderAccess}.swift, Sources/CopyFrostCore/Capture/PasteboardAccess.swift, Sources/CopyFrostCore/Models/Settings.swift, Sources/CopyFrostCore/Logging/{AppLog,LogReading}.swift, Sources/CopyFrostCore/Notifications/{NoticeCenter,NoticeAction,UserNotice}.swift, Sources/CopyFrostApp/AppDelegate.swift (makeLogsViewModel/handleNoticeAction/update(settings:)/openSettings/grantWatchedFolderAccess), Tests/CopyFrostUITests/SettingsSectionTests.swift, commit 168327a (confirmed: no permissions UI landed)*
 *Prompt: Expand the ui-13 light plan into an implementation-ready plan: SettingsSection.permissions inserted at index 6 (keeping the .logs-is-last + first-six-unchanged guards), a headless PermissionsViewModel mirroring LogsViewModel (injected accessibility/clipboard/login-item/folder-health probes + AppLogging) that re-reads on appear/activation and builds four grouped row sets (app-managed toggles / system-managed status+deep-link / always-on informational / not-in-use), moving the Accessibility block out of GeneralTab, two metadata-only AppLog lines (deep-link opened + detected grant/revoke), the selectedSection deep-link helper, and a headless-first test plan; no new entitlement/TCC/persisted setting, metadata only.*

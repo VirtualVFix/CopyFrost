@@ -205,7 +205,7 @@ if(process.argv.includes('--all')){
    assert.ok(get('#stage').children.length);
    for(const root of [get('#desktop'),get('.approved-surface')?.shadowRoot].filter(Boolean)){
     const visibleCopy=[...root.querySelectorAll('h1,h2,h3,.titlebar,button,[aria-label]')].map(el=>el.textContent+' '+el.getAttribute('aria-label')).join(' ');
-    const stale=visibleCopy.replaceAll('github.com/VirtualVFix/CopyNest','repository').match(/.{0,30}(?:CopyNest|CopyNext|Paper Nest|Use as Custom|Enable clipboard capture|Enable capture|Capture off|Capture is off).{0,30}/);
+    const stale=visibleCopy.match(/.{0,30}(?:CopyNext|Paper Nest|Use as Custom|Enable clipboard capture|Enable capture|Capture off|Capture is off).{0,30}/);
     assert.ok(!stale,'Outdated label '+stale?.[0])
    }
    assert.deepEqual(errors,[])

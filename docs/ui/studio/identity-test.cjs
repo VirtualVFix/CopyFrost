@@ -3,7 +3,7 @@ module.exports=({show,get,d,f,assert})=>{
  for(const id of ['setup','setup-4','setup-6','about','updates','settings','match-history','setup-strip','review-strip','updates-strip']){
   show(id);
   assert.match(get('#menubar').textContent,/CopyFrost/);
-  assert.doesNotMatch(get('#stage').textContent,/CopyNest|CopyNext|Paper Nest/);
+  assert.doesNotMatch(get('#stage').textContent,/CopyNext|Paper Nest/);
   if(id.endsWith('-strip'))assert.ok(get('.mini-window .strip'),id)
  }
  show('about');
@@ -99,6 +99,6 @@ module.exports=({show,get,d,f,assert})=>{
   show('setup-4');
   change(get('[data-change=setup-language]'),code);
   assert.match(get('#stage').textContent,/starts saving when you finish or skip setup/);
-  assert.doesNotMatch(get('#stage').textContent,/CopyNest|CopyNext|Enable clipboard capture/);
+  assert.doesNotMatch(get('#stage').textContent,/CopyNext|Enable clipboard capture/);
  }
 };

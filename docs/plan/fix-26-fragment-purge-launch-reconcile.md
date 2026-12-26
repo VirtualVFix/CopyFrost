@@ -32,9 +32,9 @@ self-heal.
 
 ## Find the detail
 
-- `Sources/CopyNestApp/AppDelegate.swift` (`applyStyleChange` flow, bootstrap)
-- `Sources/CopyNestCore/Storage/ClipStore.swift` (`clearMaskFragments`)
-- `Sources/CopyNestCore/Security/SecretMaskPolicy.swift` (`applyStyleChange`,
+- `Sources/CopyFrostApp/AppDelegate.swift` (`applyStyleChange` flow, bootstrap)
+- `Sources/CopyFrostCore/Storage/ClipStore.swift` (`clearMaskFragments`)
+- `Sources/CopyFrostCore/Security/SecretMaskPolicy.swift` (`applyStyleChange`,
   `purgesStoredFragments`)
 - Tests: `ClipStoreMaskFragmentsTests`
 

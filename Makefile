@@ -37,10 +37,10 @@ IN_RELEASE := $(strip $(foreach name,$(RELEASE_FEATURES),$(if $(filter 1,$($(nam
 SHOW_DEBUG := @echo 'Optional features in this Debug build: $(or $(IN_DEBUG),none)'
 SHOW_RELEASE := @echo '$(if $(IN_RELEASE),WARNING: this Release build adds features that are left out by default: $(IN_RELEASE),Optional features in this Release build: none)'
 
-XCODEBUILD := xcodebuild -project CopyNest.xcodeproj -scheme CopyNest \
+XCODEBUILD := xcodebuild -project CopyFrost.xcodeproj -scheme CopyFrost \
 	$(foreach name,$(FEATURES),$(if $($(name)),$(name)=$($(name))))
 # <<< dev only
-# main only: XCODEBUILD := xcodebuild -project CopyNest.xcodeproj -scheme CopyNest
+# main only: XCODEBUILD := xcodebuild -project CopyFrost.xcodeproj -scheme CopyFrost
 
 .PHONY: help build build-release build-tests test project open app app-release app-signed run-app-signed archive clean
 .PHONY: run run-capture build-signed run-signed dev-cert dev-cert-remove xcbuild # dev only
@@ -51,7 +51,7 @@ help: ## List the available targets
 
 # --- SwiftPM: libraries + executable -----------------------------------------
 
-build: ## Debug build of the libs + CopyNestApp (swift build)
+build: ## Debug build of the libs + CopyFrostApp (swift build)
 	swift build
 
 build-release: ## Optimized release build (swift build -c release)
@@ -66,14 +66,14 @@ test: ## Run the full test suite (swift test)
 # dev only >>>
 # --- Unbundled smoke run: debug, no Info.plist / entitlements / LSUIElement ---
 
-run: ## Run CopyNestApp unbundled; signs with DEV_SIGN_ID when that cert exists (else ad-hoc). Honors .env
+run: ## Run CopyFrostApp unbundled; signs with DEV_SIGN_ID when that cert exists (else ad-hoc). Honors .env
 	swift build
 	@$(SIGN_IF_PRESENT)
 	"$(DEV_BIN)"
 
 # The history panel is screenshot-excluded by default (security, design 6.5). This
 # passes the DEBUG-only opt-in flag explicitly so UI automation can capture it; the
-# same is achieved by COPYNEST_DEBUG_ALLOW_SCREEN_CAPTURE=1 in .env (then `make run`).
+# same is achieved by DEBUG_ALLOW_SCREEN_CAPTURE=1 in .env (then `make run`).
 # A release build ignores the flag entirely.
 run-capture: ## Run with the history panel made screenshot-able (DEBUG only); signs when DEV_SIGN_ID exists
 	swift build
@@ -81,7 +81,7 @@ run-capture: ## Run with the history panel made screenshot-able (DEBUG only); si
 	"$(DEV_BIN)" --debug-allow-screen-capture
 
 # The plain `make run` binary is ad-hoc signed, so its code hash changes on every
-# build. The master key (ai.copynest.MasterKey) lives in the login keychain with an
+# build. The master key (ai.copyfrost.MasterKey) lives in the login keychain with an
 # ACL bound to the creating binary, so after a rebuild macOS no longer recognizes the
 # caller and re-prompts ("enter login keychain password / Always Allow") each launch.
 # Signing the binary with a STABLE self-signed identity fixes that: after one Always
@@ -89,10 +89,10 @@ run-capture: ## Run with the history panel made screenshot-able (DEBUG only); si
 #
 # One-time setup: create a self-signed Code Signing certificate named like DEV_SIGN_ID.
 #   Keychain Access > Certificate Assistant > Create a Certificate
-#   Name: CopyNest Dev   Identity Type: Self Signed Root   Certificate Type: Code Signing
+#   Name: CopyFrost Dev   Identity Type: Self Signed Root   Certificate Type: Code Signing
 # Override the name with DEV_SIGN_ID in .env if you used a different one.
-DEV_SIGN_ID ?= CopyNest Dev
-DEV_BIN := .build/debug/CopyNestApp
+DEV_SIGN_ID ?= CopyFrost Dev
+DEV_BIN := .build/debug/CopyFrostApp
 DEV_ENTITLEMENTS := scripts/dev-codesign.entitlements
 
 # The one codesign invocation shared by every signed path (SIGN_IF_PRESENT and build-signed), so the
@@ -144,11 +144,11 @@ dev-cert-remove: ## Remove (revoke) the self-signed DEV_SIGN_ID cert + key + tru
 # <<< dev only
 # --- Signed .app via the generated Xcode project -----------------------------
 
-project: ## Generate CopyNest.xcodeproj from project.yml (needs: brew install xcodegen)
+project: ## Generate CopyFrost.xcodeproj from project.yml (needs: brew install xcodegen)
 	./scripts/generate-project.sh
 
 open: project ## Generate the project and open it in Xcode
-	open CopyNest.xcodeproj
+	open CopyFrost.xcodeproj
 
 app: project ## Build the .app (Debug). Signed if DEVELOPMENT_TEAM is set in .env, else unsigned
 	$(XCODEBUILD) -configuration Debug $(SIGN) build
@@ -160,7 +160,7 @@ app-release: project ## Build the .app (Release). Signed if DEVELOPMENT_TEAM is 
 
 # A fixed path keeps the signed Release product separate from the SwiftPM
 # executable, unsigned compile checks and older copies in DerivedData.
-SIGNED_BUILD_ROOT := $(CURDIR)/.build/CopyNestSigned
+SIGNED_BUILD_ROOT := $(CURDIR)/.build/CopyFrostSigned
 SIGNED_APP := $(SIGNED_BUILD_ROOT)/Build/Products/Release/CopyFrost.app
 
 REQUIRE_TEAM = @printf '%s\n' "$$DEVELOPMENT_TEAM" | /usr/bin/grep -Eq '^[A-Z0-9]{10}$$' || { \
@@ -179,7 +179,7 @@ app-signed: ## Build the sandboxed Release app with its signed custom-transform 
 run-app-signed: app-signed ## Launch the verified app bundle with custom transform support
 	/usr/bin/open "$(SIGNED_APP)"
 
-ARCHIVE := $(CURDIR)/.build/CopyNestArchive/CopyFrost.xcarchive
+ARCHIVE := $(CURDIR)/.build/CopyFrostArchive/CopyFrost.xcarchive
 
 # Archive here and not in Xcode: Xcode does not read .env and would use the default features. # dev only
 archive: ## Archive the signed Release app for App Store Connect
@@ -192,8 +192,8 @@ archive: ## Archive the signed Release app for App Store Connect
 	$(SHOW_RELEASE) # dev only
 
 # dev only >>>
-xcbuild: app ## Alias for `app` (kept for the copynest-ui-automation skill)
+xcbuild: app ## Alias for `app` (kept for the copyfrost-ui-automation skill)
 
 # <<< dev only
 clean: ## Remove .build and the generated Xcode project
-	rm -rf .build CopyNest.xcodeproj
+	rm -rf .build CopyFrost.xcodeproj

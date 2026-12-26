@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Make the release branch from the development branch, on this Mac only.
 
@@ -216,7 +216,7 @@ def commit(files, ref):
     if before and git("rev-parse", before + "^{tree}").decode().strip() == tree:
         print("main already has these files.")
         return 0
-    info = plistlib.loads(git("show", ref + ":Sources/CopyNestApp/Resources/Info.plist"))
+    info = plistlib.loads(git("show", ref + ":Sources/CopyFrostApp/Resources/Info.plist"))
     message = "CopyFrost %s (%s)\n" % (info["CFBundleShortVersionString"], info["CFBundleVersion"])
     new = subprocess.run(["git", "commit-tree", tree, *(["-p", before] if before else [])], input=message.encode(),
                          env={**os.environ, "TZ": "UTC"}, stdout=subprocess.PIPE, check=True).stdout.decode().strip()

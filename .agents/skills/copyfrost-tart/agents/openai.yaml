@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyFrost in Tart"
+  short_description: "Verify a Swift candidate on the headless test Mac"
+  default_prompt: "Use $copyfrost-tart to verify this reviewed build in the CopyFrost guest."

@@ -9,16 +9,16 @@
     "scenes": ["sets", "filters", "transforms", "setup-0", "setup-1", "setup-2", "setup-mix", "setup-custom", "setup-custom-transforms", "history-custom", "guide-0", "updates-mix", "slide-0", "slide-1", "slide-2", "set-basic", "set-code", "set-ai", "set-docs", "set-writing", "set-data", "set-design", "set-video", "set-audio", "set-media"],
     "related": ["ui.setup.custom", "app.filters.assignment", "ui.transforms.actions"],
     "source": [
-      ["Sources/CopyNestUI/Setup/SetupActivitySelection.swift", "func applying(_ action: Action, to snapshot: SetupSnapshot)"],
-      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func chooseFilterSet(_ id: String)"],
-      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func chooseTransformSet(_ id: String)"],
+      ["Sources/CopyFrostUI/Setup/SetupActivitySelection.swift", "func applying(_ action: Action, to snapshot: SetupSnapshot)"],
+      ["Sources/CopyFrostUI/Panel/HistoryFilterListPicker.swift", "func chooseFilterSet(_ id: String)"],
+      ["Sources/CopyFrostUI/Panel/HistoryFilterListPicker.swift", "func chooseTransformSet(_ id: String)"],
       ["docs/ui/studio/custom.py", "function editWizardPins"]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/SetupActivitySelectionTests.swift", "testActivityPreviewAndUnknownCardDoNotWriteAndBothListsCommitTogether"],
-      ["Tests/CopyNestUITests/SetupActivitySelectionTests.swift", "testFiltersOnlyUsesRecommendationsAndPreservesSavedCustomAndTransformOrder"],
-      ["Tests/CopyNestUITests/SetupActivitySelectionTests.swift", "testTransformsOnlyPreservesAnIntentionallyEmptyCustomListAndActiveFilters"],
-      ["Tests/CopyNestUITests/SetupReviewStepTests.swift", "testTheReviewSaysWhenSeveralActivitiesReplaceASavedCustomList"],
+      ["Tests/CopyFrostUITests/SetupActivitySelectionTests.swift", "testActivityPreviewAndUnknownCardDoNotWriteAndBothListsCommitTogether"],
+      ["Tests/CopyFrostUITests/SetupActivitySelectionTests.swift", "testFiltersOnlyUsesRecommendationsAndPreservesSavedCustomAndTransformOrder"],
+      ["Tests/CopyFrostUITests/SetupActivitySelectionTests.swift", "testTransformsOnlyPreservesAnIntentionallyEmptyCustomListAndActiveFilters"],
+      ["Tests/CopyFrostUITests/SetupReviewStepTests.swift", "testTheReviewSaysWhenSeveralActivitiesReplaceASavedCustomList"],
       ["docs/ui/studio/custom-test.cjs", "assert.deepEqual(pins(),moved)"]
     ]
   },
@@ -32,17 +32,17 @@
     "scenes": ["multi-match", "only-best", "all-filters", "filters", "guide-1", "match-proxy-filter", "match-search", "match-no-match", "match-code-samples", "match-data-samples", "match-swift", "match-python", "match-html", "match-code", "match-yaml", "match-xml"],
     "related": ["ui.activities.presets", "ui.filters.editor"],
     "source": [
-      ["Sources/CopyNestCore/Models/ActivityFilterCatalog.swift", "public enum ActivityFilterCatalog"],
-      ["Sources/CopyNestCore/Models/ActivityFilterContext.swift", "priority = ranked(context.orderedIDs) + ranked(catalog)"],
-      ["Sources/CopyNestCore/Models/ActivityFilterContext.swift", "func assignments(for sample:"],
-      ["Sources/CopyNestUI/Panel/HistoryFilterListPicker.swift", "func activityContext(for category:"]
+      ["Sources/CopyFrostCore/Models/ActivityFilterCatalog.swift", "public enum ActivityFilterCatalog"],
+      ["Sources/CopyFrostCore/Models/ActivityFilterContext.swift", "priority = ranked(context.orderedIDs) + ranked(catalog)"],
+      ["Sources/CopyFrostCore/Models/ActivityFilterContext.swift", "func assignments(for sample:"],
+      ["Sources/CopyFrostUI/Panel/HistoryFilterListPicker.swift", "func activityContext(for category:"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testJSONSelectedBeforeOffsetAndLimitWithCountsAcrossAllMatches"],
-      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testSingleWinnerUsesActiveListThenCatalogAndNeverDuplicatesTemporarySelection"],
-      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testPrivateFieldsCannotParticipateInCustomRulesOrRecordingCounts"],
-      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testLastHourTracksCaptureTimeAndReevaluatesAtBoundary"],
-      ["Tests/CopyNestCoreTests/CN84ActivityFilterPageTests.swift", "testProxyUsesCapturedBasenameAndNeverTreatsTheReferenceAsText"]
+      ["Tests/CopyFrostCoreTests/CN84ActivityFilterPageTests.swift", "testJSONSelectedBeforeOffsetAndLimitWithCountsAcrossAllMatches"],
+      ["Tests/CopyFrostCoreTests/CN84ActivityFilterPageTests.swift", "testSingleWinnerUsesActiveListThenCatalogAndNeverDuplicatesTemporarySelection"],
+      ["Tests/CopyFrostCoreTests/CN84ActivityFilterPageTests.swift", "testPrivateFieldsCannotParticipateInCustomRulesOrRecordingCounts"],
+      ["Tests/CopyFrostCoreTests/CN84ActivityFilterPageTests.swift", "testLastHourTracksCaptureTimeAndReevaluatesAtBoundary"],
+      ["Tests/CopyFrostCoreTests/CN84ActivityFilterPageTests.swift", "testProxyUsesCapturedBasenameAndNeverTreatsTheReferenceAsText"]
     ]
   },
   {
@@ -55,18 +55,18 @@
     "scenes": ["filter-builder", "filter-code", "filter-limit", "filter-wildcards", "guide-1", "filters", "all-filters", "slide-1"],
     "related": ["app.filters.assignment", "ui.activities.presets"],
     "source": [
-      ["Sources/CopyNestCore/Models/ActivityFilterRule.swift", "(1...16).contains(rule.conditions.count)"],
-      ["Sources/CopyNestUI/Settings/ActivityFilterDraft.swift", "func validatedRule(excluding names:"],
-      ["Sources/CopyNestUI/Settings/ActivityFilterPredicate.swift", "struct ActivityFilterPredicate"],
-      ["Sources/CopyNestUI/Settings/ActivityFilterEditor.swift", "struct ActivityFilterEditor"],
-      ["Sources/CopyNestUI/Components/EditorSheet.swift", "struct EditorSheet<"],
-      ["Sources/CopyNestUI/Settings/SettingsPart.swift", "static func opensEditor("]
+      ["Sources/CopyFrostCore/Models/ActivityFilterRule.swift", "(1...16).contains(rule.conditions.count)"],
+      ["Sources/CopyFrostUI/Settings/ActivityFilterDraft.swift", "func validatedRule(excluding names:"],
+      ["Sources/CopyFrostUI/Settings/ActivityFilterPredicate.swift", "struct ActivityFilterPredicate"],
+      ["Sources/CopyFrostUI/Settings/ActivityFilterEditor.swift", "struct ActivityFilterEditor"],
+      ["Sources/CopyFrostUI/Components/EditorSheet.swift", "struct EditorSheet<"],
+      ["Sources/CopyFrostUI/Settings/SettingsPart.swift", "static func opensEditor("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/CN84ActivityFilterRuleTests.swift", "testMalformedOrOversizedConditionsCannotBroadenAnyGroup"],
-      ["Tests/CopyNestUITests/CN84ActivityFilterEditorTests.swift", "testMatchAndNoMatchBothRequireCurrentTestAndUniqueName"],
-      ["Tests/CopyNestUITests/CN84ActivityFilterEditorTests.swift", "testCodeAcceptsOnlyFixedSampleExamplesAndNeverProducesASavableRule"],
-      ["Tests/CopyNestUITests/SettingsRouteTests.swift", "testCreationRoutesOpenTheEditorOnceAndNeverWhileSettingsAreHidden"]
+      ["Tests/CopyFrostCoreTests/CN84ActivityFilterRuleTests.swift", "testMalformedOrOversizedConditionsCannotBroadenAnyGroup"],
+      ["Tests/CopyFrostUITests/CN84ActivityFilterEditorTests.swift", "testMatchAndNoMatchBothRequireCurrentTestAndUniqueName"],
+      ["Tests/CopyFrostUITests/CN84ActivityFilterEditorTests.swift", "testCodeAcceptsOnlyFixedSampleExamplesAndNeverProducesASavableRule"],
+      ["Tests/CopyFrostUITests/SettingsRouteTests.swift", "testCreationRoutesOpenTheEditorOnceAndNeverWhileSettingsAreHidden"]
     ]
   },
   {
@@ -79,15 +79,15 @@
     "scenes": ["tools-basic", "tools-code", "tools-ai", "tools-docs", "tools-writing", "tools-data", "tools-design", "tools-video", "tools-audio", "tools-media", "transforms", "all-transforms", "match-transform", "preferences-transforms-builtins", "preferences-transforms-recipes", "feature-settings-transforms", "guide-2", "slide-2"],
     "related": ["ui.activities.presets", "app.transforms.builtins", "ui.transforms.review", "app.transforms.media"],
     "source": [
-      ["Sources/CopyNestCore/Transform/Transform.swift", "public static let basic: [BuiltinTransform]"],
-      ["Sources/CopyNestCore/Storage/TransformStore.swift", "public func availableTransforms()"],
-      ["Sources/CopyNestUI/Components/TransformReviewContainer.swift", "static func orderedTransforms("],
-      ["Sources/CopyNestUI/Transforms/TransformsSettingsPane.swift", "static func sample(for example:"]
+      ["Sources/CopyFrostCore/Transform/Transform.swift", "public static let basic: [BuiltinTransform]"],
+      ["Sources/CopyFrostCore/Storage/TransformStore.swift", "public func availableTransforms()"],
+      ["Sources/CopyFrostUI/Components/TransformReviewContainer.swift", "static func orderedTransforms("],
+      ["Sources/CopyFrostUI/Transforms/TransformsSettingsPane.swift", "static func sample(for example:"]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testPinsOrderOnlyUniqueEligibleChoicesAndPreserveUnpinnedOrder"],
-      ["Tests/CopyNestCoreTests/CN83ActivityConfigTests.swift", "testTextCatalogResolvesByStableIDAndExcludesMediaOnlyActions"],
-      ["Tests/CopyNestUITests/TransformControlTests.swift", "testEverySettingsExampleProducesAResult"],
+      ["Tests/CopyFrostUITests/CN83TransformTests.swift", "testPinsOrderOnlyUniqueEligibleChoicesAndPreserveUnpinnedOrder"],
+      ["Tests/CopyFrostCoreTests/CN83ActivityConfigTests.swift", "testTextCatalogResolvesByStableIDAndExcludesMediaOnlyActions"],
+      ["Tests/CopyFrostUITests/TransformControlTests.swift", "testEverySettingsExampleProducesAResult"],
       ["docs/ui/studio/settings-layout-test.cjs", "mark('pretty'),mark('minify')"]
     ]
   },
@@ -101,17 +101,17 @@
     "scenes": ["match-pretty", "match-quotes", "feature-invalid", "preferences-transforms-recipes", "preferences-transforms-builtins", "match-code-samples", "match-data-samples", "tools-code", "tools-ai", "tools-docs", "tools-writing", "tools-data", "tools-audio", "tools-video"],
     "related": ["ui.transforms.actions", "ui.transforms.review", "app.transforms.terminal", "app.transforms.color"],
     "source": [
-      ["Sources/CopyNestCore/Transform/TransformEngine.swift", "private func permitsOutput"],
-      ["Sources/CopyNestCore/Transform/Transform.swift", "static func reformatJSON("],
-      ["Sources/CopyNestCore/Transform/ActivityTransformText.swift", "static func table("],
-      ["Sources/CopyNestCore/Transform/ActivityTransformCaptions.swift", "static func convert("],
-      ["Sources/CopyNestCore/Transform/ActivityTransformReferences.swift", "static func markdownLink("]
+      ["Sources/CopyFrostCore/Transform/TransformEngine.swift", "private func permitsOutput"],
+      ["Sources/CopyFrostCore/Transform/Transform.swift", "static func reformatJSON("],
+      ["Sources/CopyFrostCore/Transform/ActivityTransformText.swift", "static func table("],
+      ["Sources/CopyFrostCore/Transform/ActivityTransformCaptions.swift", "static func convert("],
+      ["Sources/CopyFrostCore/Transform/ActivityTransformReferences.swift", "static func markdownLink("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/TransformBuiltinTests.swift", "testJSONPrettyThrowsOnInvalid"],
-      ["Tests/CopyNestCoreTests/TransformBuiltinTests.swift", "testStoredDecodingRejectsProtectedOutputAndKeepsOrdinaryConversions"],
-      ["Tests/CopyNestCoreTests/CN83ActivityTransformTests.swift", "testCaptionsConvertCueTimesWithoutRewritingDialogue"],
-      ["Tests/CopyNestCoreTests/TransformEngineConcealedTests.swift", "testLiveTransformFailureDoesNotReturnOriginalForDelivery"]
+      ["Tests/CopyFrostCoreTests/TransformBuiltinTests.swift", "testJSONPrettyThrowsOnInvalid"],
+      ["Tests/CopyFrostCoreTests/TransformBuiltinTests.swift", "testStoredDecodingRejectsProtectedOutputAndKeepsOrdinaryConversions"],
+      ["Tests/CopyFrostCoreTests/CN83ActivityTransformTests.swift", "testCaptionsConvertCueTimesWithoutRewritingDialogue"],
+      ["Tests/CopyFrostCoreTests/TransformEngineConcealedTests.swift", "testLiveTransformFailureDoesNotReturnOriginalForDelivery"]
     ]
   },
   {
@@ -124,19 +124,19 @@
     "scenes": ["match-transform", "match-replace-item", "match-terminal-replace", "match-terminal", "match-pretty", "match-quotes", "match-color-format", "feature-invalid", "match-document", "record-more"],
     "related": ["ui.transforms.actions", "app.transforms.builtins", "app.transforms.media"],
     "source": [
-      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func reviewTransform("],
-      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func finish(_ decision: ReviewChoice)"],
-      ["Sources/CopyNestUI/Transforms/TransformPreviewPane.swift", "struct TransformReview: Equatable"],
-      ["Sources/CopyNestCore/Transform/TransformEngine.swift", "public func preparePaste("]
+      ["Sources/CopyFrostApp/AppDelegate+Editing.swift", "func reviewTransform("],
+      ["Sources/CopyFrostApp/AppDelegate+Editing.swift", "func finish(_ decision: ReviewChoice)"],
+      ["Sources/CopyFrostUI/Transforms/TransformPreviewPane.swift", "struct TransformReview: Equatable"],
+      ["Sources/CopyFrostCore/Transform/TransformEngine.swift", "public func preparePaste("]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/TransformReviewTests.swift", "testReplacementReviewBindsExactBytesChoiceAndOptions"],
-      ["Tests/CopyNestUITests/TransformReviewTests.swift", "testUnchangedAndEmptyResultsCannotBeConfirmed"],
-      ["Tests/CopyNestUITests/CN91TransformSelectionTests.swift", "testReplacementCannotReuseApprovalAfterSelectionChangesAndReturns"],
-      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testStackedReviewBudgetReservesBothFieldsWithOptionsOrConfirmation"],
+      ["Tests/CopyFrostUITests/TransformReviewTests.swift", "testReplacementReviewBindsExactBytesChoiceAndOptions"],
+      ["Tests/CopyFrostUITests/TransformReviewTests.swift", "testUnchangedAndEmptyResultsCannotBeConfirmed"],
+      ["Tests/CopyFrostUITests/CN91TransformSelectionTests.swift", "testReplacementCannotReuseApprovalAfterSelectionChangesAndReturns"],
+      ["Tests/CopyFrostUITests/CN83TransformTests.swift", "testStackedReviewBudgetReservesBothFieldsWithOptionsOrConfirmation"],
       ["docs/ui/studio/transforms-test.cjs", "Every transform window links to the other transforms"],
-      ["Tests/CopyNestUITests/PolishTransformsTests.swift", "testAFailedReviewIsAsTallAsItsContent"],
-      ["Tests/CopyNestUITests/FilesPreviewTests.swift", "testEveryFailureNamesTheProblemAndNeverQuotesTheText"],
+      ["Tests/CopyFrostUITests/PolishTransformsTests.swift", "testAFailedReviewIsAsTallAsItsContent"],
+      ["Tests/CopyFrostUITests/FilesPreviewTests.swift", "testEveryFailureNamesTheProblemAndNeverQuotesTheText"],
       ["UITests/HistoryPanelSmokeTests.swift", "testTransformReviewsLinkToTheirSettings"]
     ]
   },
@@ -150,22 +150,22 @@
     "scenes": ["transform-builder", "transform-code", "feature-new-transform", "feature-program", "feature-program-denied", "feature-program-budget", "feature-recipe-limits", "feature-recipe-error", "feature-recipe-limit", "feature-service-error", "feature-color-recipe", "preferences-transforms-recipes", "guide-2"],
     "related": ["app.transforms.worker", "app.transforms.rules", "ui.transforms.actions"],
     "source": [
-      ["Sources/CopyNestUI/Transforms/TransformEditor.swift", "struct TransformEditor: View"],
-      ["Sources/CopyNestUI/Transforms/TransformSteps.swift", "static func rows(from source:"],
-      ["Sources/CopyNestUI/Components/EditorSheet.swift", "struct EditorSheet<"],
-      ["Sources/CopyNestUI/Transforms/TransformEditorSession.swift", "static func allows(_ mode: RecipeMode)"],
-      ["Sources/CopyNestUI/Transforms/TransformEditorSession.swift", "mutating func finishTest("],
-      ["Sources/CopyNestUI/Transforms/TransformSourceHighlight.swift", "static func apply(to editor:"],
-      ["Sources/CopyNestCore/Storage/TransformStore.swift", "guard draft.output != nil"]
+      ["Sources/CopyFrostUI/Transforms/TransformEditor.swift", "struct TransformEditor: View"],
+      ["Sources/CopyFrostUI/Transforms/TransformSteps.swift", "static func rows(from source:"],
+      ["Sources/CopyFrostUI/Components/EditorSheet.swift", "struct EditorSheet<"],
+      ["Sources/CopyFrostUI/Transforms/TransformEditorSession.swift", "static func allows(_ mode: RecipeMode)"],
+      ["Sources/CopyFrostUI/Transforms/TransformEditorSession.swift", "mutating func finishTest("],
+      ["Sources/CopyFrostUI/Transforms/TransformSourceHighlight.swift", "static func apply(to editor:"],
+      ["Sources/CopyFrostCore/Storage/TransformStore.swift", "guard draft.output != nil"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/TransformRecipeTests.swift", "testEditingInvalidatesPassEvenIfSampleIsRestored"],
-      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testChangingExamplesDropsLateDiagnosticsAndKeepsTheDraftEditable"],
-      ["Tests/CopyNestUITests/TransformStepTests.swift", "testRowsShowEverySavedStepAndKeepItsTextUntilOneIsEdited"],
-      ["Tests/CopyNestUITests/TransformStepTests.swift", "testRecipesThatRowsCannotShowStayAsText"],
-      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testReopeningSavedCodeOnlyOffersEditableSourceAndSampleInDebug"],
-      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testOnlyNewEnabledRecipesOfferToPinOnSuccessfulSave"],
-      ["Tests/CopyNestCoreTests/TransformEngineSandboxTests.swift", "testLegacyProgramsNeverExecuteEvenInDebug"]
+      ["Tests/CopyFrostCoreTests/TransformRecipeTests.swift", "testEditingInvalidatesPassEvenIfSampleIsRestored"],
+      ["Tests/CopyFrostUITests/CN83TransformTests.swift", "testChangingExamplesDropsLateDiagnosticsAndKeepsTheDraftEditable"],
+      ["Tests/CopyFrostUITests/TransformStepTests.swift", "testRowsShowEverySavedStepAndKeepItsTextUntilOneIsEdited"],
+      ["Tests/CopyFrostUITests/TransformStepTests.swift", "testRecipesThatRowsCannotShowStayAsText"],
+      ["Tests/CopyFrostUITests/CN83TransformTests.swift", "testReopeningSavedCodeOnlyOffersEditableSourceAndSampleInDebug"],
+      ["Tests/CopyFrostUITests/CN83TransformTests.swift", "testOnlyNewEnabledRecipesOfferToPinOnSuccessfulSave"],
+      ["Tests/CopyFrostCoreTests/TransformEngineSandboxTests.swift", "testLegacyProgramsNeverExecuteEvenInDebug"]
     ]
   },
   {
@@ -178,22 +178,22 @@
     "scenes": ["feature-service-error", "feature-program", "feature-program-denied", "feature-program-budget", "feature-recipe-limits", "feature-recipe-limit", "feature-recipe-error", "transform-code", "transform-builder"],
     "related": ["ui.transforms.recipes", "ui.transforms.review"],
     "source": [
-      ["Sources/CopyNestCore/Transform/TransformWorkerClient.swift", "timeout = .seconds(2)"],
-      ["Sources/CopyNestCore/Transform/TransformWorkerProtocol.swift", "func validatedOutput()"],
-      ["Sources/CopyNestCore/Transform/TransformEngine.swift", "func executeRecipe("],
-      ["Sources/CopyNestTransformService/Service.swift", "Self.slot.wait(timeout: .now()) == .success"],
-      ["Sources/CopyNestTransformService/Service.swift", "connection.setCodeSigningRequirement(requirement)"],
-      ["Sources/CopyNestTransformService/Runtime/RecipeWorker.swift", "enum RecipeProcessLimits"],
-      ["Sources/CopyNestTransformService/Runtime/RecipeParser.swift", "let limit = mode == .steps ? 16 : 100"],
-      ["Sources/CopyNestTransformService/Runtime/RecipeProgram.swift", "private var iterations = 1_000"],
-      ["Sources/CopyNestTransformService/Runtime/RecipePattern.swift", "func replacing(in text: String"]
+      ["Sources/CopyFrostCore/Transform/TransformWorkerClient.swift", "timeout = .seconds(2)"],
+      ["Sources/CopyFrostCore/Transform/TransformWorkerProtocol.swift", "func validatedOutput()"],
+      ["Sources/CopyFrostCore/Transform/TransformEngine.swift", "func executeRecipe("],
+      ["Sources/CopyFrostTransformService/Service.swift", "Self.slot.wait(timeout: .now()) == .success"],
+      ["Sources/CopyFrostTransformService/Service.swift", "connection.setCodeSigningRequirement(requirement)"],
+      ["Sources/CopyFrostTransformService/Runtime/RecipeWorker.swift", "enum RecipeProcessLimits"],
+      ["Sources/CopyFrostTransformService/Runtime/RecipeParser.swift", "let limit = mode == .steps ? 16 : 100"],
+      ["Sources/CopyFrostTransformService/Runtime/RecipeProgram.swift", "private var iterations = 1_000"],
+      ["Sources/CopyFrostTransformService/Runtime/RecipePattern.swift", "func replacing(in text: String"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/TransformWorkerTests.swift", "testPackageHostCannotSilentlyEvaluateLocally"],
-      ["Tests/CopyNestCoreTests/TransformWorkerTests.swift", "testWorkerProcessBudgetRejectsMissingUsageDeadlineAndExcessMemory"],
-      ["Tests/CopyNestCoreTests/TransformWorkerTests.swift", "testHostRejectsCorruptOversizedAndInconsistentReplies"],
-      ["Tests/CopyNestCoreTests/TransformWorkerTests.swift", "testCancellationInFlightClosesOnceAndRejectsLateSuccess"],
-      ["Tests/CopyNestCoreTests/TransformRecipeTests.swift", "testLimitsAndInvalidPatternsFailClosed"]
+      ["Tests/CopyFrostCoreTests/TransformWorkerTests.swift", "testPackageHostCannotSilentlyEvaluateLocally"],
+      ["Tests/CopyFrostCoreTests/TransformWorkerTests.swift", "testWorkerProcessBudgetRejectsMissingUsageDeadlineAndExcessMemory"],
+      ["Tests/CopyFrostCoreTests/TransformWorkerTests.swift", "testHostRejectsCorruptOversizedAndInconsistentReplies"],
+      ["Tests/CopyFrostCoreTests/TransformWorkerTests.swift", "testCancellationInFlightClosesOnceAndRejectsLateSuccess"],
+      ["Tests/CopyFrostCoreTests/TransformRecipeTests.swift", "testLimitsAndInvalidPatternsFailClosed"]
     ],
     "testGap": "A signed, sandboxed application and its embedded XPC service require separate runtime evidence for launch, peer validation and watchdog recovery."
   },
@@ -207,15 +207,15 @@
     "scenes": ["preferences-transforms-rules", "feature-transform-rule", "preferences-transforms-builtins", "feature-settings-transforms", "feature-reset-all", "preferences-settings-reset"],
     "related": ["ui.transforms.recipes", "ui.transforms.actions"],
     "source": [
-      ["Sources/CopyNestCore/Storage/TransformStore.swift", "public func resolve(explicit id:"],
-      ["Sources/CopyNestCore/Storage/TransformStore.swift", "public mutating func removeRecipe("],
-      ["Sources/CopyNestCore/Storage/TransformStore.swift", "public mutating func restoreDefaults()"]
+      ["Sources/CopyFrostCore/Storage/TransformStore.swift", "public func resolve(explicit id:"],
+      ["Sources/CopyFrostCore/Storage/TransformStore.swift", "public mutating func removeRecipe("],
+      ["Sources/CopyFrostCore/Storage/TransformStore.swift", "public mutating func restoreDefaults()"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/TransformStoreTests.swift", "testResolveExplicitWinsOverRuleThenFallsThrough"],
-      ["Tests/CopyNestCoreTests/TransformStoreTests.swift", "testDisabledBuiltinPausesRuleAndDefaultsKeepRecipes"],
-      ["Tests/CopyNestCoreTests/TransformStoreTests.swift", "testResetRetainsRecipesDisabledAcrossRelaunchUntilExplicitlyEnabled"],
-      ["Tests/CopyNestCoreTests/TransformStoreTests.swift", "testDegradesToEmptyOnCorruptData"]
+      ["Tests/CopyFrostCoreTests/TransformStoreTests.swift", "testResolveExplicitWinsOverRuleThenFallsThrough"],
+      ["Tests/CopyFrostCoreTests/TransformStoreTests.swift", "testDisabledBuiltinPausesRuleAndDefaultsKeepRecipes"],
+      ["Tests/CopyFrostCoreTests/TransformStoreTests.swift", "testResetRetainsRecipesDisabledAcrossRelaunchUntilExplicitlyEnabled"],
+      ["Tests/CopyFrostCoreTests/TransformStoreTests.swift", "testDegradesToEmptyOnCorruptData"]
     ]
   },
   {
@@ -228,15 +228,15 @@
     "scenes": ["record-terminal", "match-terminal", "match-terminal-replace", "feature-terminal-clean", "feature-terminal-width", "feature-terminal-settings", "preferences-transforms-format", "tools-code"],
     "related": ["app.transforms.builtins", "ui.transforms.review", "app.transforms.rules"],
     "source": [
-      ["Sources/CopyNestCore/Transform/TerminalLayout.swift", "func restoredTerminalText("],
-      ["Sources/CopyNestCore/Transform/TerminalLayout.swift", "static func restore("],
-      ["Sources/CopyNestUI/Transforms/TransformControls.swift", "struct TerminalWidthPicker"],
-      ["Sources/CopyNestApp/AppDelegate+Editing.swift", "func reviewTerminal()"]
+      ["Sources/CopyFrostCore/Transform/TerminalLayout.swift", "func restoredTerminalText("],
+      ["Sources/CopyFrostCore/Transform/TerminalLayout.swift", "static func restore("],
+      ["Sources/CopyFrostUI/Transforms/TransformControls.swift", "struct TerminalWidthPicker"],
+      ["Sources/CopyFrostApp/AppDelegate+Editing.swift", "func reviewTerminal()"]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/TerminalLayoutTests.swift", "testAutomaticRestorationRequiresOptInAndEligibleSourceAndEnabledBuiltin"],
-      ["Tests/CopyNestCoreTests/TerminalLayoutTests.swift", "testCommandsAndStructuredTextStayByteIdentical"],
-      ["Tests/CopyNestCoreTests/TerminalLayoutTests.swift", "testCustomWidthPreservesLongWordsAndNeverWritesDefault"]
+      ["Tests/CopyFrostCoreTests/TerminalLayoutTests.swift", "testAutomaticRestorationRequiresOptInAndEligibleSourceAndEnabledBuiltin"],
+      ["Tests/CopyFrostCoreTests/TerminalLayoutTests.swift", "testCommandsAndStructuredTextStayByteIdentical"],
+      ["Tests/CopyFrostCoreTests/TerminalLayoutTests.swift", "testCustomWidthPreservesLongWordsAndNeverWritesDefault"]
     ]
   },
   {
@@ -249,14 +249,14 @@
     "scenes": ["record-color", "match-color", "match-color-format", "feature-color-recipe", "preferences-transforms-format", "tools-design"],
     "related": ["app.transforms.builtins", "ui.transforms.review", "ui.transforms.recipes"],
     "source": [
-      ["Sources/CopyNestCore/Transform/TransformColor.swift", "public enum TransformColorFormat"],
-      ["Sources/CopyNestCore/Transform/Transform.swift", "return try options.colorFormat.convert(input)"],
-      ["Sources/CopyNestUI/Transforms/TransformPreviewPane.swift", "private func isCurrent("]
+      ["Sources/CopyFrostCore/Transform/TransformColor.swift", "public enum TransformColorFormat"],
+      ["Sources/CopyFrostCore/Transform/Transform.swift", "return try options.colorFormat.convert(input)"],
+      ["Sources/CopyFrostUI/Transforms/TransformPreviewPane.swift", "private func isCurrent("]
     ],
     "tests": [
-      ["Tests/CopyNestCoreTests/ColorTransformTests.swift", "testEquivalentFormatsKeepAlpha"],
-      ["Tests/CopyNestCoreTests/ColorTransformTests.swift", "testMalformedAndOutOfRangeChannelsFail"],
-      ["Tests/CopyNestUITests/CN83TransformTests.swift", "testChangingColorFormatInvalidatesTheReviewedReplacement"]
+      ["Tests/CopyFrostCoreTests/ColorTransformTests.swift", "testEquivalentFormatsKeepAlpha"],
+      ["Tests/CopyFrostCoreTests/ColorTransformTests.swift", "testMalformedAndOutOfRangeChannelsFail"],
+      ["Tests/CopyFrostUITests/CN83TransformTests.swift", "testChangingColorFormatInvalidatesTheReviewedReplacement"]
     ]
   },
   {
@@ -269,16 +269,16 @@
     "scenes": ["tools-design", "tools-video", "tools-audio", "tools-media", "record-movie", "record-sound", "match-document", "feature-edit-file", "match-photo", "match-video", "match-music", "match-mixed", "match-proxy-missing"],
     "related": ["ui.transforms.actions", "ui.transforms.review", "ui.capture.media"],
     "source": [
-      ["Sources/CopyNestApp/AppDelegate+ActivityMedia.swift", "func reviewActivityMedia("],
-      ["Sources/CopyNestApp/AppDelegate+FileTransform.swift", "func reviewFileTransform("],
-      ["Sources/CopyNestUI/Media/ActivityMediaActions.swift", "public static func framePNG("],
-      ["Sources/CopyNestUI/Media/ActivityMediaReview.swift", "public func matches(_ fresh:"]
+      ["Sources/CopyFrostApp/AppDelegate+ActivityMedia.swift", "func reviewActivityMedia("],
+      ["Sources/CopyFrostApp/AppDelegate+FileTransform.swift", "func reviewFileTransform("],
+      ["Sources/CopyFrostUI/Media/ActivityMediaActions.swift", "public static func framePNG("],
+      ["Sources/CopyFrostUI/Media/ActivityMediaReview.swift", "public func matches(_ fresh:"]
     ],
     "tests": [
-      ["Tests/CopyNestUITests/CN83MediaReviewTests.swift", "testMovieTimeAndSummaryProduceTextWhileChosenFrameProducesOnlyPNG"],
-      ["Tests/CopyNestUITests/CN83MediaReviewTests.swift", "testProtectedStaleOrUnavailableItemsHaveNoEntryPoint"],
-      ["Tests/CopyNestUITests/FileTransformSourceTests.swift", "testOriginalAndProxyUseCompleteDecodedTextAndPreserveTheOriginalBytes"],
-      ["Tests/CopyNestUITests/FileTransformSourceTests.swift", "testLateSourceChangeAbortsPublicationAfterPasteboardPreparation"]
+      ["Tests/CopyFrostUITests/CN83MediaReviewTests.swift", "testMovieTimeAndSummaryProduceTextWhileChosenFrameProducesOnlyPNG"],
+      ["Tests/CopyFrostUITests/CN83MediaReviewTests.swift", "testProtectedStaleOrUnavailableItemsHaveNoEntryPoint"],
+      ["Tests/CopyFrostUITests/FileTransformSourceTests.swift", "testOriginalAndProxyUseCompleteDecodedTextAndPreserveTheOriginalBytes"],
+      ["Tests/CopyFrostUITests/FileTransformSourceTests.swift", "testLateSourceChangeAbortsPublicationAfterPasteboardPreparation"]
     ]
   }
 ]

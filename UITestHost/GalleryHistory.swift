@@ -1,9 +1,9 @@
-// CopyNest: secure clipboard manager for macOS.
-// Copyright (C) 2026 CopyNest.
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if DEBUG
-import CopyNestCore
+import CopyFrostCore
 import Foundation
 
 /// Shared with the design's synthetic examples. These values enter through the normal

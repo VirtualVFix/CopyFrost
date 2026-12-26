@@ -1,7 +1,7 @@
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 
-"""Package only CopyNest build and verification inputs. This never starts a guest."""
+"""Package only CopyFrost build and verification inputs. This never starts a guest."""
 
 import argparse
 import hashlib

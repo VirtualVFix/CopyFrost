@@ -50,10 +50,10 @@ settings-integrity defects:
 
 ## Find the detail
 
-- `Sources/CopyNestCore/Models/Settings.swift:99, 124, 208-213, 230-231`
-- `Sources/CopyNestCore/Storage/SettingsStore.swift:31-37`
-- `Sources/CopyNestCore/Capture/CaptureCoordinator.swift:294-302`
-- `Sources/CopyNestCore/Notifications/NoticeDecision.swift:16-18`
+- `Sources/CopyFrostCore/Models/Settings.swift:99, 124, 208-213, 230-231`
+- `Sources/CopyFrostCore/Storage/SettingsStore.swift:31-37`
+- `Sources/CopyFrostCore/Capture/CaptureCoordinator.swift:294-302`
+- `Sources/CopyFrostCore/Notifications/NoticeDecision.swift:16-18`
 - feature-15 (notice engine) for the advisory kind
 
 ## Done when

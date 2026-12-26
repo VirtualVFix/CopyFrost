@@ -49,7 +49,7 @@ What exists at HEAD that this plan builds on:
   The popover renders conditional rows: `if model.updateAvailable { commandRow("What's New", …) }`
   (`MenuBar/MenuBarPopoverContent.swift:44-49`), the "hide an entry whose feature doesn't exist"
   convention. This plan adds two tints and two conditional rows.
-- **The card + window/observer template is ui-10.** `CopyNestUI/Updates/WhatsNewView.swift`
+- **The card + window/observer template is ui-10.** `CopyFrostUI/Updates/WhatsNewView.swift`
   is a SwiftUI card (460×420, an opt-out checkbox at `:45`). `AppDelegate.showWhatsNew()`
   (`App/AppDelegate.swift:816-852`) is the build-once `NSWindow(contentViewController:
   NSHostingController(rootView:))` pattern with the `.regular`↔`.accessory` activation flip
@@ -65,9 +65,9 @@ What exists at HEAD that this plan builds on:
 - **`AppSettings` is the established field-addition pattern.** `Models/Settings.swift`: declare
   the field, add `decodeIfPresent(...) ?? fallback.field` in `init(from:)`, add a defaulted
   memberwise-init parameter, assign it, and add it to `.default`. `SettingsStore` JSON-encodes
-  `AppSettings` under `ai.copynest.settings.v1` (`Storage/SettingsStore.swift:26`). `suppressedNotices`
+  `AppSettings` under `ai.copyfrost.settings.v1` (`Storage/SettingsStore.swift:26`). `suppressedNotices`
   is a real user preference (unlike `lastSeenVersion`, which got its own store), so it belongs here.
-- **The pure-decision test pattern is `UpdateNotesDecisionTests`** (`Tests/CopyNestCoreTests/`):
+- **The pure-decision test pattern is `UpdateNotesDecisionTests`** (`Tests/CopyFrostCoreTests/`):
   a matrix of inputs → asserted `Outcome` fields, no mocks. `SettingsStoreTests` shows round-trip
   + missing-key back-compat. `NoticeDecision` and the `suppressedNotices` persistence mirror both.
 
@@ -79,7 +79,7 @@ What exists at HEAD that this plan builds on:
    `.permission`) and `var isSuppressible: Bool { severity == .advisory }`. Suppression stores
    raw `String`s, so an unknown future raw value in an old blob decodes-and-ignores rather than
    crashing.
-2. **`NoticeCenter` is a `@MainActor` `ObservableObject` in CopyNestCore, but the branching is a
+2. **`NoticeCenter` is a `@MainActor` `ObservableObject` in CopyFrostCore, but the branching is a
    separate pure `NoticeDecision`.** `ObservableObject`/`@Published` need only Combine/Foundation,
    not UI, so Core stays UI-free. `NoticeDecision` is a pure `struct`/`enum` with static functions
    (`shouldPresent(kind:suppressed:) -> Bool`, `badge(for: [UserNotice]) -> NoticeSeverity?`) so the
@@ -112,27 +112,27 @@ What exists at HEAD that this plan builds on:
 
 ## Files to change
 
-New (CopyNestCore):
+New (CopyFrostCore):
 - `Notifications/UserNotice.swift`, `NoticeKind`, `NoticeSeverity`, `UserNotice` (kind + payload + Identifiable), the user-facing `title`/`message` computed from metadata only.
 - `Notifications/NoticeDecision.swift`, pure `shouldPresent` + `badge(for:)` precedence.
 - `Notifications/NoticeCenter.swift`, `@MainActor ObservableObject`: `post`, `suppress`, `dismiss`, `resolve`, published `advisory`/`permission` state; reads `suppressedNotices`, writes through a settings-mutation closure.
 
-New (CopyNestUI):
+New (CopyFrostUI):
 - `Notifications/UserNoticeView.swift`, the popover card (advisory variant with the "Don't show this again" checkbox; permission variant with Grant / Stop watching / Later, no checkbox).
 - `Panel/NoticeBanner.swift` (or inline in `HistoryPanelView`), the panel banner, amber/red.
 
-Edit (CopyNestCore):
+Edit (CopyFrostCore):
 - `Models/Settings.swift`, add `suppressedNotices: Set<String>` (field-addition pattern).
 - `Capture/ScreenshotWatcher.swift`, add `onNotice` callback; post on stale/denied bookmark (`:83-97`) and on the oversized watched image (`:132-135`).
 
-Edit (CopyNestUI):
+Edit (CopyFrostUI):
 - `MenuBar/MenuBarIconState.swift`, extend the state + `BadgeSpec.Tint` for advisory (amber) + permission (red); add to `resolve(...)` precedence.
 - `MenuBar/MenuBarController.swift`, add a notice signal to `updateState(...)`; map it to the icon state.
 - `MenuBar/MenuBarPopoverContent.swift`, two conditional rows (advisory / permission) that open the popover card.
 - `Settings/SettingsView.swift`, General-tab "Show all notifications again" reset (clears `suppressedNotices`).
 - `Settings/WatchedFoldersList.swift`, expose a re-grant entry point reused by the permission card's "Grant Access…".
 
-Edit (CopyNestApp):
+Edit (CopyFrostApp):
 - `App/AppDelegate.swift`, own the `NoticeCenter`; wire `CaptureCoordinator.onSkip` and `ScreenshotWatcher.onNotice` to it; feed the notice signal into `refreshMenuBarCount()` → `updateState(...)`; bridge the center's published state to the panel VM; present the popover from the status item on a row click / badge click.
 
 ## Implementation steps
@@ -143,7 +143,7 @@ Edit (CopyNestApp):
 kind and a small payload: advisory → `(byteCount: Int, sourceApp: String?)`; permission →
 `(folderID: UUID, folderDisplayName: String)`. `title`/`message` are computed from that
 metadata only ("Screenshot not saved" / "Over the 10 MB capture limit"; "Folder access needed"
-/ "CopyNest can't read \(folderDisplayName)"). No content field exists, by construction.
+/ "CopyFrost can't read \(folderDisplayName)"). No content field exists, by construction.
 
 ### Step 2: `NoticeDecision.swift` (the pure core)
 `static func shouldPresent(kind: NoticeKind, suppressed: Set<String>) -> Bool` →
@@ -284,7 +284,7 @@ Mark the surfaces SHIPPED in `ui-design.md` §2/§5.1/§16, `feature-implementat
 
 ## UI-verification note
 
-Drive via the `copynest-ui-automation` skill (with the user's go-ahead): force an oversized image
+Drive via the `copyfrost-ui-automation` skill (with the user's go-ahead): force an oversized image
 skip and confirm the amber badge + menu row + popover + banner, and that "Don't show this again"
 survives relaunch; remove a watched folder's access and confirm the red badge + non-mutable
 permission notice + Grant/Stop/Later. Screenshot each and read back.

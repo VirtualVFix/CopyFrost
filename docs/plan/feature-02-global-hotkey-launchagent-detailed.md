@@ -15,9 +15,9 @@ steps. Verified against the code on this branch:
 
 | Step | State | Evidence |
 |---|---|---|
-| 1. Register ⌥⌘V system-wide, route to panel-open | **Done** | `Sources/CopyNestUI/Hotkey/GlobalHotkey.swift` declares `KeyboardShortcuts.Name.showHistory` (default `.v` + `[.option, .command]`) and `GlobalHotkey.registerShowHistory(_:)` wires `KeyboardShortcuts.onKeyDown`. `AppDelegate.configureMenuBar()` calls `GlobalHotkey.registerShowHistory { [weak self] in self?.openPanel() }` (`Sources/CopyNestApp/AppDelegate.swift:111`). |
-| 2. Register background lifecycle as a login item via `SMAppService` | **Gap — this plan** | No `SMAppService` / `ServiceManagement` reference exists anywhere under `Sources/`. `LSUIElement` is `true` in `Sources/CopyNestApp/Resources/Info.plist`; the app runs `.accessory` (`AppDelegate.applicationDidFinishLaunching`, line 34). |
-| 3. Make the shortcut user-rebindable | **Deferred — evidence below** | The Keyboard tab (`Sources/CopyNestUI/Settings/SettingsView.swift`, `KeyboardTab`, lines 205–226) only renders read-only `LabeledRow` rows. No `KeyboardShortcuts.Recorder` anywhere. See §7. |
+| 1. Register ⌥⌘V system-wide, route to panel-open | **Done** | `Sources/CopyFrostUI/Hotkey/GlobalHotkey.swift` declares `KeyboardShortcuts.Name.showHistory` (default `.v` + `[.option, .command]`) and `GlobalHotkey.registerShowHistory(_:)` wires `KeyboardShortcuts.onKeyDown`. `AppDelegate.configureMenuBar()` calls `GlobalHotkey.registerShowHistory { [weak self] in self?.openPanel() }` (`Sources/CopyFrostApp/AppDelegate.swift:111`). |
+| 2. Register background lifecycle as a login item via `SMAppService` | **Gap — this plan** | No `SMAppService` / `ServiceManagement` reference exists anywhere under `Sources/`. `LSUIElement` is `true` in `Sources/CopyFrostApp/Resources/Info.plist`; the app runs `.accessory` (`AppDelegate.applicationDidFinishLaunching`, line 34). |
+| 3. Make the shortcut user-rebindable | **Deferred — evidence below** | The Keyboard tab (`Sources/CopyFrostUI/Settings/SettingsView.swift`, `KeyboardTab`, lines 205–226) only renders read-only `LabeledRow` rows. No `KeyboardShortcuts.Recorder` anywhere. See §7. |
 
 So the whole of this feature reduces to **step 2: login-item registration**, plus
 the small surrounding wiring (a settings field, a General-tab toggle, and a
@@ -36,26 +36,26 @@ explicitly **out of scope** here; note it as a future option, do not build it.
 
 ## 2. Module placement (decision)
 
-**Put the login-item code in `CopyNestUI`, in a new `LoginItem/` group**, alongside
+**Put the login-item code in `CopyFrostUI`, in a new `LoginItem/` group**, alongside
 `Hotkey/GlobalHotkey.swift`.
 
 Rationale:
-- `ServiceManagement` is a platform (AppKit-era) framework. `CopyNestCore` is the
+- `ServiceManagement` is a platform (AppKit-era) framework. `CopyFrostCore` is the
   testable, UI-free, platform-lifecycle-free layer (its types compile without
   AppKit; see `Settings.swift`, `ScreenCapturePolicy.swift`). Putting an
   `SMAppService` import in Core breaks that boundary.
 - `GlobalHotkey.swift` is the established precedent for "a small `@MainActor`
-  CopyNestUI lifecycle helper the app layer calls at launch." Login-item
+  CopyFrostUI lifecycle helper the app layer calls at launch." Login-item
   registration is the same shape, and the two are the same feature.
 - The **pure decision logic** (`LoginItemController`) and the **fake manager** used
-  to test it also live in `CopyNestUI` so the CopyNestUITests target can `@testable
-  import CopyNestUI` them — matching where the prompt says these tests belong
-  (`Tests/CopyNestUITests/`). `CopyNestUI` already imports cleanly into that target
-  (`HistoryPanelViewModelTests.swift` does `@testable import CopyNestUI`).
+  to test it also live in `CopyFrostUI` so the CopyFrostUITests target can `@testable
+  import CopyFrostUI` them — matching where the prompt says these tests belong
+  (`Tests/CopyFrostUITests/`). `CopyFrostUI` already imports cleanly into that target
+  (`HistoryPanelViewModelTests.swift` does `@testable import CopyFrostUI`).
 
 New files (all GPL-headered, matching every existing source file's 4-line header):
-- `Sources/CopyNestUI/LoginItem/LoginItemManaging.swift` — protocol + concrete `SMAppService` impl.
-- `Sources/CopyNestUI/LoginItem/LoginItemController.swift` — pure reconcile logic.
+- `Sources/CopyFrostUI/LoginItem/LoginItemManaging.swift` — protocol + concrete `SMAppService` impl.
+- `Sources/CopyFrostUI/LoginItem/LoginItemController.swift` — pure reconcile logic.
 
 (Two files keeps the OS-touching impl visually separate from the pure logic, the
 same split `ScreenCapturePolicy` uses inside one file; two files is cleaner here
@@ -81,11 +81,11 @@ real, signed `.app` bundle; under `swift test` (unbundled) it throws
 the *decision logic* is a pure type tested with a fake. This mirrors
 `ScreenCapturePolicy` exactly: a pure `resolve(...)` unit-tested deterministically,
 with the OS-touching read (`ProcessInfo`/`UserDefaults`) kept thin and out of the
-tested path. The test precedent is `Tests/CopyNestCoreTests/ScreenCapturePolicyTests.swift`.
+tested path. The test precedent is `Tests/CopyFrostCoreTests/ScreenCapturePolicyTests.swift`.
 
 ### 4.1 Protocol — `LoginItemManaging`
 
-`Sources/CopyNestUI/LoginItem/LoginItemManaging.swift`
+`Sources/CopyFrostUI/LoginItem/LoginItemManaging.swift`
 
 ```swift
 import Foundation
@@ -132,7 +132,7 @@ import OSLog
 public struct SMAppServiceLoginItemManager: LoginItemManaging {
     // Subsystem = bundle id, category names the area. No clipboard content is ever
     // logged here (there is none on this path); only registration outcomes.
-    private static let log = Logger(subsystem: "ai.copynest.CopyNest", category: "login-item")
+    private static let log = Logger(subsystem: "ai.copyfrost.CopyFrost", category: "login-item")
 
     public init() {}
 
@@ -164,7 +164,7 @@ public struct SMAppServiceLoginItemManager: LoginItemManaging {
 
 ### 4.3 Pure logic — `LoginItemController`
 
-`Sources/CopyNestUI/LoginItem/LoginItemController.swift`. No `ServiceManagement`
+`Sources/CopyFrostUI/LoginItem/LoginItemController.swift`. No `ServiceManagement`
 import; depends only on the protocol, so it compiles and tests anywhere.
 
 ```swift
@@ -174,11 +174,11 @@ import OSLog
 /// Reconciles the desired "launch at login" flag against the OS login-item state.
 /// Pure decision logic over a `LoginItemManaging`; tolerates a throwing manager
 /// (unbundled/unsigned `swift test`, or a denied/managed login item) without
-/// crashing. Unit-tested with a fake manager in CopyNestUITests.
+/// crashing. Unit-tested with a fake manager in CopyFrostUITests.
 @MainActor
 public struct LoginItemController {
     private let manager: LoginItemManaging
-    private static let log = Logger(subsystem: "ai.copynest.CopyNest", category: "login-item")
+    private static let log = Logger(subsystem: "ai.copyfrost.CopyFrost", category: "login-item")
 
     public init(manager: LoginItemManaging) {
         self.manager = manager
@@ -219,7 +219,7 @@ Behaviour table (this is exactly what the tests below assert):
 ## 5. `AppSettings.launchAtLogin` — the three sites + default
 
 Add `public var launchAtLogin: Bool` to `AppSettings`
-(`Sources/CopyNestCore/Models/Settings.swift`). The type's no-default memberwise
+(`Sources/CopyFrostCore/Models/Settings.swift`). The type's no-default memberwise
 init means the addition must stay non-breaking exactly as the existing fields do.
 Three edits, in field order, place it next to the other lifecycle/UX flags (put it
 right after `autoPasteEnabled`, or at the end of the property list — pick one and be
@@ -307,26 +307,26 @@ style ("explain the *why*").
 
 ### 6.1 General-tab toggle (replace the disabled placeholder)
 
-`Sources/CopyNestUI/Settings/SettingsView.swift`, `GeneralTab` (lines 35–71).
+`Sources/CopyFrostUI/Settings/SettingsView.swift`, `GeneralTab` (lines 35–71).
 Today the first `Section` is a dead placeholder: three toggles bound to
 `.constant(true)` inside a `.disabled(true)` section with the footer "Not yet
-configurable." **Pull "Launch CopyNest at login" out of the disabled block and bind
+configurable." **Pull "Launch CopyFrost at login" out of the disabled block and bind
 it to the real setting:**
 
-- Change `Toggle("Launch CopyNest at login", isOn: .constant(true))` →
-  `Toggle("Launch CopyNest at login", isOn: $settings.launchAtLogin)` and move it
+- Change `Toggle("Launch CopyFrost at login", isOn: .constant(true))` →
+  `Toggle("Launch CopyFrost at login", isOn: $settings.launchAtLogin)` and move it
   above / outside the `.disabled(true)` section (leave the other two placeholders —
   "Show menu-bar icon", "Start panel in search-focused mode" — disabled, since they
   are still unbacked; adjust the footer so it only describes the still-disabled rows).
 
 Because `SettingsView` writes through the `Binding` that `SettingsRoot`
-(`Sources/CopyNestApp/CopyNestApp.swift:27`) maps to `delegate.update(settings:)`,
+(`Sources/CopyFrostApp/CopyFrostApp.swift:27`) maps to `delegate.update(settings:)`,
 flipping the toggle calls `AppDelegate.update(settings:)`. That method must drive the
 controller (next).
 
 ### 6.2 `AppDelegate.update(settings:)` — call the controller on change
 
-`Sources/CopyNestApp/AppDelegate.swift`, `update(settings:)` (lines 43–48). It
+`Sources/CopyFrostApp/AppDelegate.swift`, `update(settings:)` (lines 43–48). It
 currently fans the new settings to the poller/coordinator/watcher. Add: when
 `launchAtLogin` changed, reconcile.
 
@@ -341,7 +341,7 @@ currently fans the new settings to the poller/coordinator/watcher. Add: when
 
 ### 6.3 `AppDelegate.bootstrap()` — reconcile on launch
 
-`Sources/CopyNestApp/AppDelegate.swift`, end of `bootstrap()` (after
+`Sources/CopyFrostApp/AppDelegate.swift`, end of `bootstrap()` (after
 `configureMenuBar()`, ~line 94). On every launch, make the OS login-item state match
 the persisted flag:
 
@@ -369,7 +369,7 @@ Step 3 of the light plan ("make the shortcut user-rebindable") is **not satisfie
 and is deferred, not built, in this feature.
 
 Evidence:
-- `Sources/CopyNestUI/Settings/SettingsView.swift`, `KeyboardTab` (lines 205–226)
+- `Sources/CopyFrostUI/Settings/SettingsView.swift`, `KeyboardTab` (lines 205–226)
   renders only static `LabeledRow("Open history panel", value: "⌥⌘V")` rows —
   read-only text, no control.
 - There is **no `KeyboardShortcuts.Recorder`** anywhere in `Sources/` (the
@@ -387,11 +387,11 @@ Recommendation: record a one-line follow-up ("Keyboard tab: replace the static
 this feature focused on the login item. Rebinding is a UI-only follow-up with no
 security surface.
 
-## 8. Test plan (CopyNestUITests, fake manager)
+## 8. Test plan (CopyFrostUITests, fake manager)
 
-Tests live in `Tests/CopyNestUITests/` (the target that `@testable import
-CopyNestUI`; precedent `HistoryPanelViewModelTests.swift`). Add a new file
-`Tests/CopyNestUITests/LoginItemControllerTests.swift` (GPL header, `@MainActor`
+Tests live in `Tests/CopyFrostUITests/` (the target that `@testable import
+CopyFrostUI`; precedent `HistoryPanelViewModelTests.swift`). Add a new file
+`Tests/CopyFrostUITests/LoginItemControllerTests.swift` (GPL header, `@MainActor`
 `XCTestCase`, mirroring `ScreenCapturePolicyTests` structure). No OS call is exercised
 — a fake `LoginItemManaging` records calls and can be told to throw.
 
@@ -440,8 +440,8 @@ the throwing-manager tolerance the unbundled `swift test` path depends on. This 
 the security-relevant coverage: the app must never crash because a login item could
 not be set, and must not register when the user did not ask.
 
-**`AppSettings.launchAtLogin` coverage** (CopyNestCoreTests is fine for these, since
-they touch only `CopyNestCore`; or fold into an existing settings test if one is
+**`AppSettings.launchAtLogin` coverage** (CopyFrostCoreTests is fine for these, since
+they touch only `CopyFrostCore`; or fold into an existing settings test if one is
 added): a round-trip `Codable` test proving (a) encoding then decoding preserves
 `launchAtLogin`, and (b) decoding a JSON blob that **omits** `launchAtLogin` yields
 `AppSettings.default.launchAtLogin` (`false`) — i.e. the `decodeIfPresent ?? fallback`
@@ -460,7 +460,7 @@ Run: `swift test` (or `make test`); for just this area
 - Baseline stays green: `swift build` + `swift test` both pass (build confirmed green
   on this branch before the change).
 
-**Needs UI automation (the `copynest-ui-automation` skill / a signed run):**
+**Needs UI automation (the `copyfrost-ui-automation` skill / a signed run):**
 - The **hotkey-from-another-app** done-criterion ("⌥⌘V opens the panel while any app
   is frontmost"). This is *step 1*, already implemented; verify it still holds by
   building/launching the app, focusing a different app, pressing ⌥⌘V, and screenshotting
@@ -475,8 +475,8 @@ Run: `swift test` (or `make test`); for just this area
   `SMAppService.mainApp.register()` only takes effect in a properly signed, bundled
   `.app`; under `swift test` and `make run` (unbundled) it throws/no-ops by design.
   The true acceptance step is: build the signed app via the Xcode project (`make
-  project` → CopyNest scheme, `DEVELOPMENT_TEAM` set), enable "Launch at login",
-  **log out and back in**, and confirm CopyNest relaunches as a menu-bar item. Record
+  project` → CopyFrost scheme, `DEVELOPMENT_TEAM` set), enable "Launch at login",
+  **log out and back in**, and confirm CopyFrost relaunches as a menu-bar item. Record
   this as a **manual acceptance step** in the PR/test notes — it is the one
   done-criterion no automated harness in this repo can assert.
 - Optional sanity: with the signed app registered, toggling the setting off and
@@ -489,7 +489,7 @@ Run: `swift test` (or `make test`); for just this area
       `.default`); default is **`false`** with an inline one-line rationale.
 - [ ] Old settings JSON without the key still decodes (covered by a round-trip test).
 - [ ] `LoginItemManaging` protocol + `SMAppServiceLoginItemManager` concrete impl in
-      `Sources/CopyNestUI/LoginItem/`, `#if canImport(ServiceManagement)`-guarded, no
+      `Sources/CopyFrostUI/LoginItem/`, `#if canImport(ServiceManagement)`-guarded, no
       `if #available` gate (with the one-line "13+, floor is 15" comment), OSLog with
       no clip content.
 - [ ] `LoginItemController.reconcile(enabled:)` is pure over the protocol, idempotent,
@@ -498,12 +498,12 @@ Run: `swift test` (or `make test`); for just this area
       pulled out of the `.disabled(true)` placeholder block.
 - [ ] `AppDelegate.update(settings:)` reconciles on a change to the flag;
       `AppDelegate.bootstrap()` reconciles once on launch.
-- [ ] CopyNestUITests: §8 cases 1–6 with the fake manager all pass.
+- [ ] CopyFrostUITests: §8 cases 1–6 with the fake manager all pass.
 - [ ] `swift build` and `swift test` green.
 - [ ] Keyboard-tab rebinding explicitly **deferred** with a recorded follow-up (not
       built); evidence in §7.
 - [ ] Manual acceptance noted in the PR: signed bundle, toggle on, logout/login →
-      CopyNest relaunches at login (the one criterion that is manual-only).
+      CopyFrost relaunches at login (the one criterion that is manual-only).
 - [ ] New files carry the GPL-3.0-or-later header (4-line block matching existing
       sources); commit scoped to this feature, message explains the *why* (§8 of
       `CLAUDE.md`); no debug-only escape hatch introduced (none needed here).
@@ -511,5 +511,5 @@ Run: `swift test` (or `make test`); for just this area
 ---
 
 *Generated: 2026-06-09*
-*Based: feature-02-global-hotkey-launchagent.md, docs/feature-implementation.md §7, docs/design.md §7.4, CLAUDE.md §5/§6/§7/§8, Sources/CopyNestApp/AppDelegate.swift, Sources/CopyNestApp/CopyNestApp.swift, Sources/CopyNestUI/Hotkey/GlobalHotkey.swift, Sources/CopyNestUI/Settings/SettingsView.swift, Sources/CopyNestUI/MenuBar/MenuBarController.swift, Sources/CopyNestCore/Models/Settings.swift, Sources/CopyNestCore/Security/ScreenCapturePolicy.swift, Tests/CopyNestCoreTests/ScreenCapturePolicyTests.swift, Tests/CopyNestUITests/HistoryPanelViewModelTests.swift, Package.swift, Info.plist*
+*Based: feature-02-global-hotkey-launchagent.md, docs/feature-implementation.md §7, docs/design.md §7.4, CLAUDE.md §5/§6/§7/§8, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostApp/CopyFrostApp.swift, Sources/CopyFrostUI/Hotkey/GlobalHotkey.swift, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostUI/MenuBar/MenuBarController.swift, Sources/CopyFrostCore/Models/Settings.swift, Sources/CopyFrostCore/Security/ScreenCapturePolicy.swift, Tests/CopyFrostCoreTests/ScreenCapturePolicyTests.swift, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift, Package.swift, Info.plist*
 *Prompt: Write a detailed, implementation-ready plan for feature-02 (global hotkey + LaunchAgent) — the SMAppService login-item gap, testable via a LoginItemManaging seam + pure LoginItemController, with the launchAtLogin settings addition, General-tab toggle, test plan, and verification plan. Plan only, no source changes.*

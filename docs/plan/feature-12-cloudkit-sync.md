@@ -21,7 +21,7 @@ no-op today; the Sync tab flips flags that move no data.
 
 The four forward-declared entitlements: `network.client`, `icloud-services`
 (CloudKit), `icloud-container-identifiers`, `application-groups`. Already in
-`CopyNest.entitlements`.
+`CopyFrost.entitlements`.
 
 ## Find the detail
 

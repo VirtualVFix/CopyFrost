@@ -14,7 +14,7 @@ Three user-reported regressions after the ui-03..ui-06 panel work:
 ## Root causes
 
 - **Panel ghosting (1, and most of 2).** `PanelWindow.hidesOnDeactivate` was `true`.
-  CopyNest is an `.accessory` app showing a `.nonactivatingPanel`, so it's almost
+  CopyFrost is an `.accessory` app showing a `.nonactivatingPanel`, so it's almost
   always "inactive". Once anything activates the app (Settings/About set `.regular` +
   `NSApp.activate`) and it deactivates, AppKit drops the visible panel into its
   hide-on-deactivate set; `makeKeyAndOrderFront` while inactive no longer surfaces it,
@@ -38,7 +38,7 @@ Three user-reported regressions after the ui-03..ui-06 panel work:
   paste; every visible invocation re-raises the window. `showOrToggleStrip` interprets it.
 - `openPanel` re-show branch refreshes the Accessibility hint each open.
 - `PasteCoordinator.rememberActiveApp`: injectable `frontmost`; ignores our own process so
-  CopyNest-frontmost (Settings up) doesn't clobber the real target.
+  CopyFrost-frontmost (Settings up) doesn't clobber the real target.
 - `HistoryPanelViewModel.notePasteResult` + `AppDelegate.paste`: surface the result —
   `.notPermitted` keeps the panel open with the hint and prompts for Accessibility once per
   session; otherwise hide as before.

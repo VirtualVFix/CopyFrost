@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-# Copyright (C) 2026 CopyNest.
+# Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
 """Compose the current offline prototype from the frozen, full Paper Nest design and reviewed additions."""
 import argparse
@@ -12,7 +12,7 @@ import re
 UI = Path(__file__).resolve().parent
 MODULES = UI / "frost"
 SOURCE = UI / "activities-2026-12-23.html"
-SOURCE_HASH = "4d38cb5328128a4216da3ec40c805f07e07b1c94741cf5af3c163f60f2c5eef0"
+SOURCE_HASH = "ae1c01b0be15cc40d628f8b89a62d2fd10282876e289ac1a19804d5b5368e375"
 ASSETS = '<script id="assets" type="application/json">'
 JS_START = '\n<script>\n(() => {\n"use strict";\n'
 
@@ -37,25 +37,12 @@ def once(body, before, after):
     return body.replace(before, after)
 
 
-def branded(text):
-    # Only the two display regions of this pinned document are processed. Keep the eight
-    # actual repository destinations, the license payloads, and all state and route keys.
-    def name(match):
-        if text.endswith("github.com/VirtualVFix/", 0, match.start()):
-            return match.group()
-        return "CopyFrost"
-    return re.sub("CopyNest", name, text)
-
-
 def interface(shell, body):
     # The body begins with the original GPL and two MIT license texts.
     head, rest = body.split("const notices=", 1)
     _, end = json.JSONDecoder().raw_decode(rest)
     notices, controls = rest[:end], rest[end:]
-    assert controls.count("github.com/VirtualVFix/CopyNest") == 8
-    controls = branded(controls)
-    assert controls.count("CopyNest") == 8
-    shell = branded(shell)
+    assert controls.count("github.com/VirtualVFix/CopyFrost") == 8
     shell = shell.replace("Paper Nest dark colors", "the System dark colors")
     shell = shell.replace("dark mode keeps Paper Nest", "dark mode keeps the System colors")
     shell = shell.replace("Paper Nest keeps", "CopyFrost keeps")
@@ -64,7 +51,6 @@ def interface(shell, body):
     body = head + "const notices=" + notices + controls
     body = once(body, JS_START, JS_START + source("symbols.js") + "\n" + source("product.js") + "\n")
     # The transform fixtures display both the encoded bytes and the decoded sample.
-    body = body.replace("Q29weU5lc3Q=", "Q29weUZyb3N0")
     # Selected artwork, About and licenses. No brand art is added to the History toolbar.
     body = body.replace("Paper Nest in Light and Dark", "CopyFrost in Light and Dark")
     body = body.replace("Currently using Paper Nest dark colors.", "Currently using the System dark colors.")
@@ -85,7 +71,7 @@ def interface(shell, body):
     body = once(body, "<h1>CopyFrost</h1><small>Version 0.1.0 (build 1)</small>",
                 '<div class="cf-version"><h1>CopyFrost</h1><small>Version 0.1.0 (build 1)</small></div>')
     body = once(body, "<h3>${selected[1]} · ${selected[2]}</h3>",
-                "<h3>${selected[1]} · ${selected[2]}</h3>${selected[0]==='copy'?'<p>Copyright 2026 CopyNest contributors</p>':''}")
+                "<h3>${selected[1]} · ${selected[2]}</h3>${selected[0]==='copy'?'<p>Copyright 2026 CopyFrost contributors</p>':''}")
     body = once(body, "${artSamples()}\n <div class=\"dock-card card\">",
                 "${artSamples()}${cfReviewLinks()}\n <div class=\"dock-card card\">")
     body = once(body, "${side&&rows.length?'<div class=\"divider\"",
@@ -411,7 +397,7 @@ def screens(media, original):
             assert path.resolve() == path and path.is_relative_to(UI) and not path.is_symlink()
             data = path.read_bytes()
             assert hashlib.sha256(data).hexdigest() == metadata["sha256"]
-            prefix = 'window.copyNestFrames(' + json.dumps(name) + ','
+            prefix = 'window.copyFrostFrames(' + json.dumps(name) + ','
             rendered[name] = json.JSONDecoder().raw_decode(data.decode("ascii").split(prefix, 1)[1])[0]
         return "data:image/webp;base64," + rendered[name][digest]
 
@@ -449,7 +435,7 @@ def compose(capture=False):
         raise ValueError("Check the verified evening photo and its details in both galleries.")
     for mode in ("light", "dark"):
         name = "IceFold" + mode.title()
-        catalog = UI.parents[1] / "Sources/CopyNestApp/Resources/Assets.xcassets"
+        catalog = UI.parents[1] / "Sources/CopyFrostApp/Resources/Assets.xcassets"
         media[mode + "-app-icon"] = png(catalog / (name + ".imageset"), name + ".png")
         media[mode + "-paper-fox"] = png(UI / "copyfrost", "folded-tail-" + mode + ".png")
     media["original-icon"] = png(UI / "copyfrost", "ice-fold-light.png")

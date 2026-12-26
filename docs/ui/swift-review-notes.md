@@ -1,4 +1,4 @@
-# CopyNest Swift implementation notes
+# CopyFrost Swift implementation notes
 
 These dated notes accompany the earlier Swift and Paper Nest designs. Use the [CopyFrost changes](copyfrost-notes.md) and [verification record](../engineering/copyfrost-verification.md) for the current candidate.
 
@@ -84,7 +84,7 @@ The original PNGs remain in the local review report. Read the [screen-by-screen 
 
 ## Recording, notices and menus
 
-1. Default to requesting exclusion of all CopyNest windows, menus, popovers and sheets from compatible recorders. Keep the local UI interactive. A visible warning in Menu and History must survive detection. Do not claim that exclusion works with every recorder.
+1. Default to requesting exclusion of all CopyFrost windows, menus, popovers and sheets from compatible recorders. Keep the local UI interactive. A visible warning in Menu and History must survive detection. Do not claim that exclusion works with every recorder.
 2. Manual masking starts on even without detection, including external-camera scenarios. Put **Mask records** directly below **Save images and videos**. Keep it accessible when switched off. When masking is unavailable, omit the switch.
 3. Combined mode requests exclusion and starts masking on each detection. Keep recording warnings distinct from masking status. Detection alone must never lock, pause or dismiss the app.
 4. Use the same icon-only eye control in masked History, preview, menu and Quick strip, with a helpful tooltip and accessibility label. Suppress content, thumbnails, syntax, media playback, identifying metadata and accessible payloads until explicit reveal. Hide the previous item when selection changes.
@@ -116,22 +116,22 @@ The owner requested **references instead of duplicate copies** for large files a
 ### Finding and tracking originals
 
 - Add a separate [Proxies filter](gallery.html#swift-review/proxy-filter) immediately after All when references are available. Show only the label and count, without an icon. Search within the filter. Keep ordinary type membership and the same shortcut number. Do not double-count All or change expiration. Suppress the filter and identifying information when concealed.
-- Click **Proxy** in the side preview or Space peek, the folder icon on the [clipboard menu row](gallery.html#swift-review/proxy-menu), **Go to Folder** in item actions or **File → Show in Finder**. Check selection, protection, access and file identity, then use [NSWorkspace.activateFileViewerSelecting](https://developer.apple.com/documentation/appkit/nsworkspace/activatefileviewerselecting%28_%3A%29) with the original file URL. The [Finder handoff](gallery.html#swift-review/proxy-folder) illustrates a separate macOS window with the original selected. CopyNest must not present a folder browser, enumerate siblings, open the file, paste, reorder or renew it. Finder controls its own recording visibility.
+- Click **Proxy** in the side preview or Space peek, the folder icon on the [clipboard menu row](gallery.html#swift-review/proxy-menu), **Go to Folder** in item actions or **File → Show in Finder**. Check selection, protection, access and file identity, then use [NSWorkspace.activateFileViewerSelecting](https://developer.apple.com/documentation/appkit/nsworkspace/activatefileviewerselecting%28_%3A%29) with the original file URL. The [Finder handoff](gallery.html#swift-review/proxy-folder) illustrates a separate macOS window with the original selected. CopyFrost must not present a folder browser, enumerate siblings, open the file, paste, reorder or renew it. Finder controls its own recording visibility.
 - Track the original while access is authorized and reconcile changes at launch, on foregrounding and before use. Display **In Bin**, **Deleted** or **Unavailable** on [History](gallery.html#swift-review/proxy-tracking), [Menu](gallery.html#swift-review/proxy-state-menu), [Quick strip](gallery.html#swift-review/proxy-state-strip) and in details. Keep affected references by default. Suppress stale previews, playback, Finder actions and paste until verified restoration or relinking. Never infer confirmed deletion from a missing path alone, lost permission, provider failure, volume ejection, offline storage or a changed identity.
 - [Proxy cleanup](gallery.html#swift-review/proxy-cleanup) in Capture has two independent, default-off switches for new moves to Bin and confirmed deletion. Proposed safeguards preserve pins and temporarily unavailable records, apply cleanup only to future confirmed events, and remove only the reference. Ordinary History retention and explicit user deletion remain independent. Check the original's identity before clearing a marker. A file under the old name is insufficient. Verify cancel, restore, delete, restart and all four combinations of switches.
 
 ## macOS application menus
 
-Follow the [macOS menu bar conventions](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar). When a normal CopyNest window is active, provide the following menus. The nonactivating shortcut palette and Quick strip keep the previous app in control. Preserve the prior paste destination. Keep the status item available independently.
+Follow the [macOS menu bar conventions](https://developer.apple.com/design/human-interface-guidelines/the-menu-bar). When a normal CopyFrost window is active, provide the following menus. The nonactivating shortcut palette and Quick strip keep the previous app in control. Preserve the prior paste destination. Keep the status item available independently.
 
 | Menu | Expected behavior |
 |---|---|
-| [CopyNest](gallery.html#swift-review/mac-menu) | About CopyNest, Settings, What’s New, Hide and Quit. |
+| [CopyFrost](gallery.html#swift-review/mac-menu) | About CopyFrost, Settings, What’s New, Hide and Quit. |
 | [File](gallery.html#swift-review/mac-file) | History, Quick Strip, Show in Finder, Item Details, Save Changes or Save File and Close Window. Confirm file changes. |
 | [Edit](gallery.html#swift-review/mac-edit) | Undo and Redo for the active draft, Edit Item, Transform Text, Copy Without Pasting and Find in History. Preserve normal text editing commands. |
 | [View](gallery.html#swift-review/mac-view) | Preview Pane, Space Peek, Image Thumbnails, Proxies Only and View Options. Show current checks. |
 | [Window](gallery.html#swift-review/mac-window) | Full History, Quick Strip, Settings, Logs and Restore History Size. |
-| [Help](gallery.html#swift-review/mac-help) | CopyNest Help, Keyboard Shortcuts, Privacy and Recording, What’s New, Acknowledgements and About. |
+| [Help](gallery.html#swift-review/mac-help) | CopyFrost Help, Keyboard Shortcuts, Privacy and Recording, What’s New, Acknowledgements and About. |
 
 Use the same commands and user-configured shortcuts throughout. Revalidate availability at invocation and disable irrelevant operations, including file actions on a covered item. Preserve a dirty draft and existing authorization checks. Test keyboard operation, menu switching, Escape, activation and focus restoration. Menu overflow in a narrow browser is only a way to exercise the design.
 
@@ -179,8 +179,8 @@ In Debug tests, insert synthetic markers into each prohibited field and ensure t
 
 ## About and menu paths
 
-- [Clipboard status icon](gallery.html#swift-review/status-about) → About CopyNest, near the bottom of the menu. Keep this available when another Mac app owns the application menu.
-- With Settings in front, [CopyNest → About CopyNest](gallery.html#swift-review/mac-menu) opens the [same About window](gallery.html#swift-review/about). Check the activation policy when the last regular window closes. The normal clipboard utility remains a menu bar app.
+- [Clipboard status icon](gallery.html#swift-review/status-about) → About CopyFrost, near the bottom of the menu. Keep this available when another Mac app owns the application menu.
+- With Settings in front, [CopyFrost → About CopyFrost](gallery.html#swift-review/mac-menu) opens the [same About window](gallery.html#swift-review/about). Check the activation policy when the last regular window closes. The normal clipboard utility remains a menu bar app.
 - Read the icon and version/build from the actual bundle. Keep the brand line, website, source, update notes, GNU GPL v3 or later license and acknowledgements for both MIT dependencies. Do not copy the demo’s fixed version string into production.
 
 ## Assumptions to verify during implementation
@@ -196,8 +196,8 @@ These are design choices where the owner did not prescribe exact mechanics.
 ## Swift handoff and checks
 
 - Treat 15, the 10–256 slider, the typed range of 5–5,000, Never for no expiry, and Never for idle lock as the latest defaults and ranges. Migrate stored values without changing existing choices or shortening deadlines. Preserve the older dated audit and comparison as historical evidence.
-- Start the UI work in `CopyNestUI/Panel`, `MenuBar`, `Settings`, `About` and `Notifications`. Review the corresponding `CopyNestCore/Models/Settings.swift`, `Security/HistorySession.swift`, `Security/AuthGate.swift`, `Security/PasteCoordinator.swift`, storage and transform code. Use `CopyNestApp/AppDelegate.swift` for macOS lifecycle and window ownership. The native telemetry store and transform worker are proposed components.
-- Start with the [Swift delivery guide](../engineering/copynest-delivery.md), [task brief](../prompts/copynest-delivery.md) and [headless Tart procedure](../engineering/copynest-tart.md). Use the authorized manager and curator process for implementation work. The manager owns integration, evidence and the guest queue.
-- Place capture, retention, authorization, script limits and aggregate-count policies in CopyNestCore. Keep presentation in CopyNestUI and lifecycle, status item, hotkeys and XPC wiring in CopyNestApp. Preserve all three community exclusion markers, protected metadata and current-device-only writes. Never log clipboard contents.
+- Start the UI work in `CopyFrostUI/Panel`, `MenuBar`, `Settings`, `About` and `Notifications`. Review the corresponding `CopyFrostCore/Models/Settings.swift`, `Security/HistorySession.swift`, `Security/AuthGate.swift`, `Security/PasteCoordinator.swift`, storage and transform code. Use `CopyFrostApp/AppDelegate.swift` for macOS lifecycle and window ownership. The native telemetry store and transform worker are proposed components.
+- Start with the [Swift delivery guide](../engineering/copyfrost-delivery.md), [task brief](../prompts/copyfrost-delivery.md) and [headless Tart procedure](../engineering/copyfrost-tart.md). Use the authorized manager and curator process for implementation work. The manager owns integration, evidence and the guest queue.
+- Place capture, retention, authorization, script limits and aggregate-count policies in CopyFrostCore. Keep presentation in CopyFrostUI and lifecycle, status item, hotkeys and XPC wiring in CopyFrostApp. Preserve all three community exclusion markers, protected metadata and current-device-only writes. Never log clipboard contents.
 - Use focused tests for unpin-at-capacity, shortcut identities, stale delivery, hidden previews, editable-file changes, expiration migration, lock and failed authentication, script limits and consent. Test upgrades from older limits and verify that cancelled actions cause no loss.
-- Check the real app in a headless CopyNest guest in light and dark modes. Use synthetic data, compare with the gallery and record package test counts and desktop evidence for the same candidate. Verify signed access, hardware-backed keys, accessibility, clipboard scope and actual recording exclusions separately. The browser evidence is design evidence only.
+- Check the real app in a headless CopyFrost guest in light and dark modes. Use synthetic data, compare with the gallery and record package test counts and desktop evidence for the same candidate. Verify signed access, hardware-backed keys, accessibility, clipboard scope and actual recording exclusions separately. The browser evidence is design evidence only.
