@@ -691,7 +691,7 @@ final class FixtureHistory {
     }
 
     func togglePin(_ id: UUID) async throws {
-        guard let pinned = try await query.isPinned(id), try await store.setPinned(!pinned, id: id)
+        guard let pinned = try await query.deliveryRow(for: id)?.pinned, try await store.setPinned(!pinned, id: id)
         else { throw FixtureConfiguration.Failure.inconsistentSeed }
     }
 }

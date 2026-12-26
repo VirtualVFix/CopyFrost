@@ -121,8 +121,7 @@ store's delete paths forward removals to it (capture purge/capacity via
 `wipe()`), but **`ClipStore.deleteAll` (Clear History) does not** — it has zero
 call sites today, so nothing is wrong yet. Whoever wires Clear History MUST also
 `wipe()` the index (or forward the ids), or freshly-cleared content stays
-content-searchable in memory until the next lock or relaunch. There's an inline
-doc comment on `deleteAll`; this entry is the second tripwire.
+content-searchable in memory until the next lock or relaunch. `deleteAll` was removed on 2026-12-26, still without a caller.
 
 General rule this locks in: the index is a cache of gated reads, never an
 authority (FTS ids only ever FILTER the gated `recent(now:)` rows), so a stale
@@ -385,7 +384,9 @@ whole in-memory index outright. Either is fine; silently deleting rows without
 pruning the index would leave every cleared row's plaintext still matchable by
 search until the next lock.
 
-Files: `Sources/CopyFrostCore/Storage/ClipStore.swift` (`deleteAll`).
+Update 2026-12-26: `deleteAll` was removed. Clean Up History returns the ids that it deleted.
+
+Files: `Sources/CopyFrostCore/Storage/ClipStore.swift`.
 
 Security: informational, forward-looking. Not a live leak today (no caller), but a
 trap for whichever plan wires Clear History.

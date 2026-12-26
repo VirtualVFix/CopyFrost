@@ -537,24 +537,23 @@ final class HistoryPanelViewModelTests: XCTestCase {
         XCTAssertNil(vm.selectedID)
     }
 
-    // 9. (integration) The pin handler's read-then-negate round-trip: isPinned reflects
-    // setPinned, and a missing row reads back nil.
-    func testIsPinnedReflectsSetPinnedRoundTrip() async throws {
+    // 9. (integration) The pin handler toggles what the loaded row says.
+    func testALoadedRowReflectsSetPinnedRoundTrip() async throws {
         let (_, store, query, crypto) = try makeViewModelWithStore()
         let id = try await insertTextItem("pin me", into: store, crypto: crypto)
 
-        let initial = try await query.isPinned(id)
+        let initial = try await query.deliveryRow(for: id)?.pinned
         XCTAssertEqual(initial, false)
 
         try await store.setPinned(true, id: id)
-        let afterPin = try await query.isPinned(id)
+        let afterPin = try await query.deliveryRow(for: id)?.pinned
         XCTAssertEqual(afterPin, true)
 
         try await store.setPinned(false, id: id)
-        let afterUnpin = try await query.isPinned(id)
+        let afterUnpin = try await query.deliveryRow(for: id)?.pinned
         XCTAssertEqual(afterUnpin, false)
 
-        let missing = try await query.isPinned(UUID())
+        let missing = try await query.deliveryRow(for: UUID())?.pinned
         XCTAssertNil(missing)
     }
 

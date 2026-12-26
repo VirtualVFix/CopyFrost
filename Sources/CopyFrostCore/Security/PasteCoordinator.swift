@@ -216,15 +216,6 @@ public final class PasteCoordinator {
         return (.copied, count)
     }
 
-    @discardableResult
-    func writeToPasteboard(_ request: PasteRequest, mode: Mode) -> Int? {
-        let access: FilePreviewAccess?
-        do { access = try fileAccess(for: request, mode: mode) } catch { return nil }
-        defer { access?.close() }
-        guard let item = preparedItem(request, mode: mode, access: access) else { return nil }
-        return publish(item, request.concealed ? .currentHostOnly : [])
-    }
-
     private func fileAccess(for request: PasteRequest, mode: Mode) throws -> FilePreviewAccess? {
         // Never reconstruct identity from a legacy path or forward an internal format.
         guard !request.formats.contains(where: {

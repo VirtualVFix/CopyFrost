@@ -955,15 +955,6 @@ public actor HistoryQuery: RevealBypassing {
         }
     }
 
-    /// Verify the current pin policy before offering a toggle.
-    public func isPinned(_ id: UUID) async throws -> Bool? {
-        try await dbQueue.read { db in
-            guard let row = try Row.fetchOne(db, sql: "SELECT * FROM items WHERE id = ?", arguments: [id.uuidString]) else { return nil }
-            try StoredPolicy.verify(row, crypto: crypto)
-            return row["pinned"] as Bool
-        }
-    }
-
     /// The count of VISIBLE rows for the menu-bar header. Carries notExpiredCondition (the
     /// SAME visibility gate recent() uses), so the header counts exactly what the panel would
     /// show: expired unpinned rows are excluded, pinned rows past TTL still count. Metadata

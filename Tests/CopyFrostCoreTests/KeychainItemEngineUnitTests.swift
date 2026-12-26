@@ -4,7 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 // fix-20 coverage (thin spots 7 + 9): the KeychainItemEngine directly, at the unit level -
-// cleanupAcrossBothDomains partial-failure and presence-gating semantics, validate() mapping every
+// cleanupMatching partial-failure and presence-gating semantics, validate() mapping every
 // KeyItemCorruption shape, and peekAcrossDomains when the two domains disagree (no migration side
 // effect, decision C6). Plus the value-type equality that the migration verify gate actually depends on.
 
@@ -30,20 +30,28 @@ final class KeychainItemEngineUnitTests: XCTestCase {
         KeyItemRecord(value: MasterKeyFixture.keyBytes, generic: MasterKeyFixture.keyIDGeneric)
     }
 
-    // MARK: - cleanupAcrossBothDomains: presence-gated, partial-failure tolerant.
+    // MARK: - cleanupMatching: presence-gated, partial-failure tolerant.
 
     func testCleanupIssuesNoDeleteWhenNothingIsPresent() {
-        engine.cleanupAcrossBothDomains()
+        engine.cleanupMatching(valid())
         XCTAssertTrue(client.ops(.delete).isEmpty, "the cleanup is presence-gated: no item, no delete op")
     }
 
     func testCleanupDeletesOnlyThePresentDomain() {
         client.seed(valid(), coords, domain: .legacyFile)
-        engine.cleanupAcrossBothDomains()
+        engine.cleanupMatching(valid())
         let deletes = client.ops(.delete)
         XCTAssertEqual(deletes.count, 1, "only the populated domain is deleted")
         XCTAssertEqual(deletes.first?.domain, .legacyFile)
         XCTAssertNil(client.peek(coords, domain: .legacyFile))
+    }
+
+    func testCleanupKeepsAKeyItDoesNotKnow() {
+        let other = KeyItemRecord(value: MasterKeyFixture.keyBytes, generic: Data(UUID().uuidString.utf8))
+        client.seed(other, coords, domain: .legacyFile)
+        engine.cleanupMatching(valid())
+        XCTAssertTrue(client.ops(.delete).isEmpty)
+        XCTAssertEqual(client.peek(coords, domain: .legacyFile), other)
     }
 
     func testCleanupToleratesAPartialFailureAndStillClearsTheOtherDomain() {
@@ -52,7 +60,7 @@ final class KeychainItemEngineUnitTests: XCTestCase {
         // The DP delete faults; the best-effort cleanup must still clear the legacy domain.
         client.scriptDeleteStatus(errSecInteractionNotAllowed, coords, domain: .dataProtection)
 
-        engine.cleanupAcrossBothDomains()
+        engine.cleanupMatching(valid())
 
         XCTAssertNotNil(client.peek(coords, domain: .dataProtection), "the faulted DP delete left its item")
         XCTAssertNil(client.peek(coords, domain: .legacyFile), "the other domain is still cleared despite the partial failure")

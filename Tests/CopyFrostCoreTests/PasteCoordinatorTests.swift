@@ -181,9 +181,9 @@ final class PasteCoordinatorTests: XCTestCase {
         XCTAssertTrue(events.events.isEmpty)
     }
 
-    func testFullFormatsWritesEachUTI() {
+    func testFullFormatsWritesEachUTI() async {
         let pb = makePasteboard()
-        PasteCoordinator(pasteboard: pb).writeToPasteboard(
+        _ = await PasteCoordinator(pasteboard: pb).copyToClipboard(
             request(
                 formats: [
                     .init(uti: PasteboardUTI.utf8PlainText, data: Data("hello".utf8)),
@@ -191,67 +191,63 @@ final class PasteCoordinatorTests: XCTestCase {
                 ],
                 plainText: "hello",
                 concealed: false
-            ),
-            mode: .fullFormats
+            )
         )
         XCTAssertEqual(pb.data(forType: .init(PasteboardUTI.utf8PlainText)), Data("hello".utf8))
         XCTAssertEqual(pb.data(forType: .init(PasteboardUTI.rtf)), Data("rtf-bytes".utf8))
     }
 
-    func testPlainTextOnlyWritesStringAndDropsRichFormats() {
+    func testPlainTextOnlyWritesStringAndDropsRichFormats() async {
         let pb = makePasteboard()
         // rtf is the "rich" format that must be dropped; .string IS public.utf8-plain-text,
         // so the plain text legitimately lands under that UTI.
-        PasteCoordinator(pasteboard: pb).writeToPasteboard(
+        _ = await PasteCoordinator(pasteboard: pb).paste(
             request(
                 formats: [.init(uti: PasteboardUTI.rtf, data: Data("rtf".utf8))],
                 plainText: "just text",
                 concealed: false
             ),
-            mode: .plainTextOnly
+            mode: .plainTextOnly, autoPasteEnabled: false
         )
         XCTAssertEqual(pb.string(forType: .string), "just text")
         XCTAssertNil(pb.data(forType: .init(PasteboardUTI.rtf)), "plain-text mode must not write rich formats")
     }
 
-    func testConcealedRequestStampsConcealedMarker() {
+    func testConcealedRequestStampsConcealedMarker() async {
         let pb = makePasteboard()
-        PasteCoordinator(pasteboard: pb).writeToPasteboard(
+        _ = await PasteCoordinator(pasteboard: pb).copyToClipboard(
             request(
                 formats: [.init(uti: PasteboardUTI.utf8PlainText, data: Data("secret".utf8))],
                 plainText: "secret",
                 concealed: true
-            ),
-            mode: .fullFormats
+            )
         )
         let concealed = NSPasteboard.PasteboardType(PasteboardMarker.concealed.rawValue)
         XCTAssertEqual(pb.types?.contains(concealed), true, "a re-placed secret must carry ConcealedType")
     }
 
-    func testNonConcealedRequestDoesNotStampMarker() {
+    func testNonConcealedRequestDoesNotStampMarker() async {
         let pb = makePasteboard()
-        PasteCoordinator(pasteboard: pb).writeToPasteboard(
+        _ = await PasteCoordinator(pasteboard: pb).copyToClipboard(
             request(
                 formats: [.init(uti: PasteboardUTI.utf8PlainText, data: Data("public".utf8))],
                 plainText: "public",
                 concealed: false
-            ),
-            mode: .fullFormats
+            )
         )
         let concealed = NSPasteboard.PasteboardType(PasteboardMarker.concealed.rawValue)
         XCTAssertEqual(pb.types?.contains(concealed), false)
     }
 
-    func testSourceMarkerWrittenWhenPresent() {
+    func testSourceMarkerWrittenWhenPresent() async {
         let pb = makePasteboard()
-        PasteCoordinator(pasteboard: pb).writeToPasteboard(
+        _ = await PasteCoordinator(pasteboard: pb).copyToClipboard(
             request(
                 formats: [.init(uti: PasteboardUTI.utf8PlainText, data: Data("x".utf8))],
                 plainText: "x",
                 concealed: false,
                 sourceBundleID: "com.example.app"
-            ),
-            mode: .fullFormats
+            )
         )
         let source = NSPasteboard.PasteboardType(PasteboardMarker.source.rawValue)
         XCTAssertEqual(pb.string(forType: source), "com.example.app")
@@ -316,7 +312,7 @@ final class PasteCoordinatorTests: XCTestCase {
     }
 
     // 1. copyToClipboard writes the full formats and stamps the source marker, exactly
-    // like a paste write (it shares writeToPasteboard), with no ⌘V.
+    // like a paste write (it shares place), with no ⌘V.
     func testCopyToClipboardWritesFormatsAndSourceMarker() async {
         let pb = makePasteboard()
         await PasteCoordinator(pasteboard: pb).copyToClipboard(

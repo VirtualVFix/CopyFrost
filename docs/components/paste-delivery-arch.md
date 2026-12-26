@@ -50,7 +50,7 @@ flowchart TD
     Gate["HistoryPanelViewModel.deliverGated (Touch ID for secret-shaped rows)"]
     Decrypt["HistoryQuery.pasteRequest: decrypt to PasteRequest"]
     Begin["onBeforePasteboardWrite: poller.beginSelfWrite() -- BEFORE the write (fix-13)"]
-    Write["writeToPasteboard: formats + ConcealedType (secrets) + org.nspasteboard.source"]
+    Write["preparedItem + publish: formats + ConcealedType (secrets) + org.nspasteboard.source"]
     Skip["onPasteboardWrite: poller.endSelfWrite(count) -- confirms + closes the window"]
     AutoQ{"auto-paste on?"}
     GrantQ{"Accessibility granted?"}
@@ -102,7 +102,7 @@ a pasted OLDER clip would then dedupe only against the current top row and reapp
 The fix is pre-registration, not a faster confirm:
 
 1. `PasteCoordinator.paste` and `copyToClipboard` both call `await onBeforePasteboardWrite()`
-   BEFORE `writeToPasteboard`, which the app wires to `poller.beginSelfWrite()`.
+   BEFORE the write, which the app wires to `poller.beginSelfWrite()`.
 2. `PasteboardPoller` tracks `selfWritesInFlight` as a counter, not a `Bool`: the poll loop's
    very first check after waking is `if selfWritesInFlight > 0 { continue }`, before it even
    reads `changeCount`, so it cannot tick into the window at all. A counter (rather than a
@@ -129,8 +129,8 @@ reaches the right place). See [[fix-13-capture-single-read-toctou]] D5 for the f
 
 | Invariant | Where held |
 |-----------|------------|
-| A re-placed secret carries `org.nspasteboard.ConcealedType`, so other managers and our own poller skip it | `writeToPasteboard` |
-| The originating app is attributed via `org.nspasteboard.source` | `writeToPasteboard` |
+| A re-placed secret carries `org.nspasteboard.ConcealedType`, so other managers and our own poller skip it | `preparedItem` |
+| The originating app is attributed via `org.nspasteboard.source` | `preparedItem` |
 | The clipboard is written for every result, including `.notPermitted` (the user can always ⌘V manually) | `paste()` writes before any guard |
 | `.notPermitted` never hides the panel: the Accessibility hint needs a visible panel | upfront grant guard before the hook |
 | Our own write is never re-captured as a new history row, even across the actor hop between the write and the poller registration | `beginSelfWrite()` before the write, `endSelfWrite(count)` after (fix-13); the poll loop refuses to tick at all while `selfWritesInFlight > 0` |

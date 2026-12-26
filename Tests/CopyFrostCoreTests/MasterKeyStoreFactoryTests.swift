@@ -84,7 +84,7 @@ final class MasterKeyStoreFactoryTests: XCTestCase {
 
         // Reopen the store: this unwraps the stored blob back to the same key + keyID.
         // The reopen MUST carry the same test-scoped `legacy` service; its steady-state
-        // `rawEngine.cleanupAcrossBothDomains()` call would otherwise run against the production
+        // `cleanupMatching` call on the raw key would otherwise run against the production
         // ai.copyfrost.MasterKey/primary item on the developer's real keychain (finding 3).
         let reopened = SecureEnclaveMasterKeyStore(
             wrap: wrap,

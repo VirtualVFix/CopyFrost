@@ -227,7 +227,6 @@ redacted / credential-shaped label) before any ciphertext SELECT for a secret ro
 | `revealContentBypassingMask(for:now:)` | `String?` | the one sanctioned mask bypass (feature-05 reveal); single sanctioned caller, see the doc comment in the source. fix-21: same fail-soft-plus-signal contract as every other read. |
 | `imagePayload(for:now:)` | `Data?` | decrypted best-image payload for the row/detail thumbnail. fix-21: every attempted image UTI's failure is collected (deduped by the ledger, so a broken PNG tried before a working TIFF counts once). |
 | `indexableEntries(now:)` | `[SearchIndexEntry]` | everything the in-memory search index may hold: expiry- and mask-gated, one entry per visible non-secret row. fix-21: a row with no decryptable text is skipped (no ghost entry) and its failure is still counted. |
-| `isPinned(_:)` | `Bool?` | metadata only |
 | `count(now:)` | `Int` | visible-row count for the menu-bar header, same gate as `recent()` |
 
 `ClipStore.attachOCRText` and `reclassifyAsCredential` reuse `HistoryQuery`'s static
@@ -397,7 +396,6 @@ none of these are things a fresh capture does.
 | `clearMaskFragments()` | feature-17 R4: NULLs every stored `mask_head`/`mask_tail` (style switch back to hide-all); `@discardableResult Int` = changed-row count, backs fix-26's launch reconcile | n/a |
 | `enforceCapacity(maxItems:)` | evicts `ORDER BY last_seen_at ASC` past the cap (fix-16 C); capture passes `keeping:` so the record it just inserted is never the one evicted | yes, `[UUID]` |
 | `purgeExpired(now:)` | deletes expired unpinned rows whose policy signature verifies; reports the others through `setFailureSink` and leaves them | yes, `[UUID]` |
-| `deleteAll(preservePinned:)` | Clear History primitive; **no call sites today** | no -- see `docs/findings.md` (2026-07-24), whichever plan wires Clear History must fix this |
 | `deleteDamaged(id:)` | deletes one record only while it fails its signature check, in one transaction; a record that verifies stays | n/a |
 | `delete(id:)`, `setPinned(_:id:)`, `setExpiry(_:id:)` | row-menu actions (ui-03/ui-07) | n/a |
 | `reclassifyAsCredential(id:style:now:)` | Move to Secrets (feature-14); see [[move-to-secure-arch]] | n/a (search-index drop is the caller's job, same as here) |
@@ -412,8 +410,7 @@ forwarding the expired-twin id from `insertOrBump`'s purge arm (see [[capture-ar
 for where the coordinator calls `indexer.remove(ids:)`, BEFORE the fresh row's index
 add). Every other removal path already forwarded ids correctly (`CaptureCoordinator`
 maintenance, `AppDelegate.delete`/`moveToSecure`/`purgeExpiredClips`) and needed no
-change. `deleteAll` is the one open gap, tracked as a finding, not fixed here (no
-caller exists yet).
+change.
 
 ## Security invariants
 
@@ -466,7 +463,7 @@ caller exists yet).
 | `ClipStoreDedupeRedTests.swift` | the two hardest security pins in isolation: insert conflict throws and destroys nothing; eviction picks least-recently-seen, not first-captured |
 | `FingerprintV2Tests.swift` | the pure `fingerprintInput` framing: pair-boundary separation, UTI inclusion, the domain tag, v1-vs-v2 non-collision, empty-payload/empty-UTI edge injectivity, pair-order sensitivity, the 8-byte big-endian length encoding |
 | `CaptureCoordinatorTests.swift` (dedupe section) | end-to-end: v1-seed re-copy inserts fresh and leaves the old row untouched, expired-twin purge forwards its id to the index before the new add, a bump adds no index entry and leaves no ghost, a bump still pulses `onCapture` and logs `.duplicate`, a throwing store surfaces `.storeWriteFailed` with no `onCapture`, a bump runs no purge/capacity/OCR maintenance, mask-column refresh under partial/hide-all styles at `insertOrBump` call time |
-| `ClipStoreMaskFragmentsTests.swift` | v5 migration; insert -> `recent()` round-trips `maskHead`/`maskTail`; `clearMaskFragments` purges every row; `deleteAll` destroys rows carrying fragments (the panic-wipe pin) |
+| `ClipStoreMaskFragmentsTests.swift` | v5 migration; insert -> `recent()` round-trips `maskHead`/`maskTail`; `clearMaskFragments` purges every row; delete, expiry and capacity destroy the fragments with the row |
 | `DecryptFailureClassifierTests.swift` | fix-21 taxonomy + ledger, pure: the classification matrix across error shapes and `key_id` pairs, the ledger's per-`(itemID, class)` debounce (including a changed class re-reporting), an anomaly-only pass builds no summary |
 | `HistoryQueryDecryptFailureTests.swift` | fix-21 end to end through every read path: fail-soft + exactly-once signal, debounce across reloads and across a fresh instance (restart), `key_id` never gates the decrypt, the mask gate holds, `indexableEntries` skips the broken row with no ghost, `pasteRequest`/`imagePayload`/`fullPreview`/`revealContentBypassingMask` on a broken row, the stale-`key_id` anomaly's own per-item debounce |
 | `Tests/CopyFrostUITests/UnreadableRowDisplayTests.swift` | `RowDisplayText.unreadable` renders the caption, not bullets, not blank |

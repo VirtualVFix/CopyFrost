@@ -68,7 +68,7 @@ flowchart TD
         direction TB
         Resolve[".resolve() / .peekAcrossDomains()"]
         Create[".create()"]
-        Cleanup[".cleanupAcrossBothDomains()"]
+        Cleanup[".cleanupMatching()"]
         Validate[".validate()"]
         Resolve ~~~ Create ~~~ Cleanup ~~~ Validate
     end

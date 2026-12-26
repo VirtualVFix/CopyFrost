@@ -267,8 +267,6 @@ final class TransformBuiltinTests: XCTestCase {
             XCTAssertTrue(error.localizedDescription == "This result cannot be used.")
         }
         await XCTAssertThrowsErrorAsync(try await engine.preparePaste(request, transform: .builtin(.urlDecode)))
-        let rejected = await engine.transformedPaste(request, transform: .builtin(.urlDecode))
-        XCTAssertTrue(rejected.formats.isEmpty && rejected.plainText == nil)
         let structured = #"{"password": "aaaaaaaaaaaaaaaaaaaa"}"#
         await XCTAssertThrowsErrorAsync(try await engine.apply(.builtin(.jsonMinify), to: structured))
         let protected = String(repeating: "a", count: 32)

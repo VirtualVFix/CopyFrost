@@ -151,15 +151,6 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
 
     // MARK: - Panic wipe: fragments live on items, so a full delete destroys them with the row
 
-    func testDeleteAllDestroysRowsCarryingFragments() async throws {
-        try await insertItem("1234567890123456", charCount: 16, maskHead: "1234", maskTail: "3456")
-
-        try await store.deleteAll(preservePinned: false)
-
-        let rows = try await query.recent()
-        XCTAssertTrue(rows.isEmpty, "deleteAll destroys every row, fragments included")
-    }
-
     func testDeleteSingleRowDestroysItsFragments() async throws {
         let id = try await insertItem("1234567890123456", charCount: 16, maskHead: "1234", maskTail: "3456")
 
@@ -169,7 +160,7 @@ final class ClipStoreMaskFragmentsTests: ClipStoreTestCase {
         XCTAssertFalse(rows.contains { $0.id == id })
     }
 
-    // R8.3 lists purgeExpired and enforceCapacity alongside deleteAll/delete as the wipe paths
+    // R8.3 lists purgeExpired and enforceCapacity alongside delete as the wipe paths
     // that destroy fragments with the row. A fragment must never outlive its item.
 
     // An expired unpinned secret row is purged whole: the item row (mask columns included) AND its
