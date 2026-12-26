@@ -169,11 +169,12 @@ def send(name, body):
 
 
 # Swift's incremental build trusts what a failed one left behind, and then links or runs old code. Our own modules are
-# rebuilt from nothing when the last build in the folder did not finish, and always for the full check.
+# rebuilt from nothing when the last build in the folder did not finish, and always for the full check. The marker of
+# an unfinished build lies in the build folder, so it goes along when the folder is put away, taken back or cloned.
 # SwiftPM's saved plan goes too, because it writes each module's Info.plist only while planning.
 FRESH = ('rm -rf "$G"/work/.build/arm64-apple-macosx/*/CopyFrost*.build "$G"/dd/Build/Intermediates.noindex/CopyFrost.build'
          ' "$G"/work/.build/*.yaml "$G"/work/.build/arm64-apple-macosx/*/*description.json')
-BUILT = r"""if grep -qE "Build complete!|Testing started|TEST BUILD SUCCEEDED" "$R/log"; then rm -f "$G/unfinished"; fi"""
+BUILT = r"""if grep -qE "Build complete!|Testing started|TEST BUILD SUCCEEDED" "$R/log"; then rm -f "$G/work/unfinished"; fi"""
 
 # Each worktree keeps its own sources and build output, so switching between packages doesn't rebuild everything.
 # They are swapped into the same path because SwiftPM and Xcode start over when the path changes. A new worktree
@@ -201,8 +202,8 @@ if [ "$last" != "$tree" ]; then
   rm -rf "trees/$tree"; touch "trees/$last"
   mkdir -p work
   echo "$tree" > current
-  if [ -e unfinished ]; then """ + FRESH + r"""; fi
 fi
+if [ -e work/unfinished ]; then """ + FRESH + r"""; fi
 room
 """
 
@@ -238,13 +239,13 @@ cd work; shasum -a 256 -c inputs.sha256 --quiet
     return manifest, (commit, dirty)
 
 
-def start_script(name, manifest):
+def start_script(name, manifest, builds_here=True):
     return ISOLATED + CLAIM + f"""
 cd "$G/work"
 test "$(shasum -a 256 inputs.sha256 | cut -d' ' -f1)" = {manifest}
 R="$G/results/{name}"; mkdir -p "$R"
 ls -1dt "$G"/results/*/ | tail -n +7 | while read -r old; do rm -rf "$old"; done
-touch "$G/unfinished"
+{"touch unfinished" if builds_here else ""}
 if [ ! -d .build/checkouts/GRDB.swift ]; then swift package resolve --force-resolved-versions > "$R/resolve.log" 2>&1 || {{ tail -20 "$R/resolve.log"; exit 1; }}; fi
 """
 
@@ -352,6 +353,22 @@ def ui_tests(tree, system):
     return found
 
 
+def not_run(only, tests):
+    """The classes and tests that were asked for but aren't in the results. xcodebuild ignores a name it doesn't know."""
+    ran = set()
+
+    def collect(node):
+        if node.get("nodeType") == "Test Case":
+            test = node.get("nodeIdentifier", "").removesuffix("()")
+            ran.update((test, test.split("/")[0]))
+        for child in node.get("children", []):
+            collect(child)
+
+    for node in tests.get("testNodes", []):
+        collect(node)
+    return [item for item in only if item not in ran]
+
+
 def run_ui(out, name, manifest, only, system, timeout=21600):
     """Run the named tests once. Returns whether all passed, the counts and the problem lines."""
     selection = " ".join(f"-only-testing:{BUNDLE}/{item}" for item in only)
@@ -397,8 +414,10 @@ exit $code""", timeout=timeout)
     counts = dict(total=s.get("totalTestCount", 0), passed=s.get("passedTests", 0), failed=s.get("failedTests", 0), skipped=s.get("skippedTests", 0))
     for f in s.get("testFailures", []):
         lines.append(f"{f.get('testIdentifierString', f.get('testName'))}: {f.get('failureText', '')[:500]}")
-    wanted = len(only) if all("/" in item for item in only) else counts["passed"]
-    return r.returncode == 0 and counts["passed"] == counts["total"] == wanted > 0, counts, lines
+    tests = out / "tests.json"
+    missing = not_run(only, json.loads(tests.read_text()) if tests.is_file() and tests.stat().st_size else {})
+    lines = [f"Asked for but did not run: {item}" for item in missing] + lines
+    return r.returncode == 0 and counts["passed"] == counts["total"] > 0 and not missing, counts, lines
 
 
 def desktop(args, out, name):
@@ -485,7 +504,7 @@ for c in "$G"/checks.*; do [ -d "$c" ] && rm -rf "$c"; done
 """ + FRESH + r"""
 code=0; python3 -I -B scripts/verify-guest.py "$G" --""" + args.command + r""" > "$R/log" 2>&1 || code=$?
 cat "$R/log"; if [ $code -ne 0 ]; then for f in "$G"/checks.*/*.log; do echo "== $f"; grep -E ': error: |failed \(|^error:' "$f" | head -30; done; fi
-[ $code -ne 0 ] || rm -f "$G/unfinished"
+[ $code -ne 0 ] || rm -f "$G/work/unfinished"
 exit $code""", timeout=14400)
     text = (r.stdout + r.stderr).decode(errors="replace")
     (out / "log.txt").write_text(text)
@@ -504,12 +523,11 @@ def flags(args, out, name):
         fail("Use a case name from scripts/check-build-flags.py")
     started = time.time()
     manifest, state = stage(args.tree)
-    r = guest(start_script(name, manifest) + f"""
+    r = guest(start_script(name, manifest, builds_here=False) + f"""
 while [ "$(df -m /System/Volumes/Data | awk 'END{{print $4}}')" -lt 4500 ]; do
   old=$(ls -1tr "$G/trees" 2>/dev/null | head -1); [ -n "$old" ] || break; rm -rf "$G/trees/$old"
 done
 rm -rf "$G/flags"; mkdir "$G/flags"
-rm -f "$G/unfinished"
 code=0; python3 -I -B scripts/check-build-flags.py matrix "$G/flags" --system {args.system} --case {args.case} > "$R/log" 2>&1 || code=$?
 cat "$R/log"; rm -rf "$G/flags"
 exit $code""", timeout=7200)
