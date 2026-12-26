@@ -1509,9 +1509,14 @@ public final class HistoryPanelViewModel: ObservableObject {
         return displayMode == .full && settings.previewPaneEnabled
     }
 
+    /// The button and the key ask the same question.
+    var canTogglePeek: Bool {
+        guard allowsPeek, let id = selectedID, canActOnRow(id), let row = row(for: id) else { return false }
+        return row.isAvailable || peeksStatus(row)
+    }
+
     public func togglePeek() {
-        guard allowsPeek, let id = selectedID, canActOnRow(id), let row = row(for: id),
-              row.isAvailable || peeksStatus(row) else { return }
+        guard canTogglePeek, let id = selectedID else { return }
         if peekedID == id {
             closePeek()
             return

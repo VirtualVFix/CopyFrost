@@ -140,6 +140,41 @@ final class SpacePeekTests: XCTestCase {
         }
     }
 
+    func testSpaceOpensAndClosesTheStatusOfAMissingOriginalInTheStrip() async throws {
+        func space(_ vm: HistoryPanelViewModel, _ row: HistoryRow) -> PanelKeyCommand? {
+            vm.rows = [row]
+            vm.selectedID = row.id
+            return .resolve(key: 49, characters: " ", flags: [], mode: vm.displayMode, editing: false,
+                            locked: vm.isLocked, peekEnabled: vm.canTogglePeek)
+        }
+        let strip = try await model(strip: true, text: "One line")
+        defer { strip.panelDidHide() }
+        let text = try XCTUnwrap(strip.rows.first)
+        strip.closePeek()
+        XCTAssertEqual(space(strip, text), .peek)
+        for status in [FileAvailability.inBin, .deleted, .unavailable] {
+            let row = missingProxy(status)
+            XCTAssertEqual(space(strip, row), .peek, "\(status)")
+            strip.togglePeek()
+            XCTAssertEqual(strip.peekedID, row.id)
+            XCTAssertNil(strip.detailTask, "Nothing is read for it")
+            XCTAssertEqual(space(strip, row), .peek, "A second Space closes it")
+            strip.togglePeek()
+            XCTAssertNil(strip.peekedID)
+        }
+        let damaged = HistoryRow(id: UUID(), primaryType: .text, sourceBundleID: nil, sourceAppName: nil,
+                                 capturedAt: .distantPast, expiresAt: nil, pinned: false, redacted: false, byteSize: 0,
+                                 preview: "", labels: [], unreadable: true, revision: UUID(), isDamaged: true)
+        XCTAssertNil(space(strip, damaged))
+        XCTAssertNil(space(strip, missingProxy(.deleted, expiresAt: .distantPast)))
+        strip.isMaskedForRecording = true
+        XCTAssertNil(space(strip, missingProxy(.deleted)))
+
+        let list = try await model(strip: false, text: "One line")
+        defer { list.panelDidHide() }
+        XCTAssertNil(space(list, missingProxy(.deleted)), "A list row shows its status without Peek")
+    }
+
     func testStripMissingProxyDetailsLoseAccessOnExpiryMaskOrLock() async throws {
         for lock in [false, true] {
             let vm = try await model(strip: true, text: "One line")

@@ -538,7 +538,7 @@ public struct HistoryPanelView: View {
                         editing: editor != nil || searchFocused, locked: viewModel.isLocked,
                         preferences: viewModel.settings.shortcuts, filterFocused: categoryFocus != nil,
                         emptySearch: searchFocused && viewModel.searchText.isEmpty && editor?.string.isEmpty != false,
-                        peekEnabled: viewModel.allowsPeek && viewModel.hasCurrentResults && selectedRow?.isAvailable == true,
+                        peekEnabled: viewModel.canTogglePeek,
                         stripColumns: viewModel.stripLayout?.verticalStep(width: window.frame.width) ?? 1,
                         stripControlFocused: stripFocus != nil,
                         previewControlFocused: stripFocus?.isPreview == true
