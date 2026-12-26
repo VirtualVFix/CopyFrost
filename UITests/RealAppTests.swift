@@ -258,8 +258,8 @@ final class RealAppTests: XCTestCase {
         try lockWithTheMouse(app, over: question, "question")
     }
 
-    func testLockWorksWithTheMouseBehindAFilePanel() throws {
-        let app = try launchPastSetup()
+    /// History with one record whose original file is gone, and the button that locates it.
+    private func missingOriginal(_ app: XCUIApplication) throws -> (panel: XCUIElement, locate: XCUIElement) {
         // A repetitive name: a path with random-looking text is kept as a secret, which can't be located again.
         let file = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent("seeds-seeds-seeds.png")
         let dot = try XCTUnwrap(NSBitmapImageRep(
@@ -275,10 +275,30 @@ final class RealAppTests: XCTestCase {
         // The app looks at its originals every five seconds.
         let locate = panel.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Locate original'")).firstMatch
         XCTAssertTrue(locate.waitForExistence(timeout: 20), "The missing original can be located")
-        locate.click()
+        return (panel, locate)
+    }
+
+    func testLockWorksWithTheMouseBehindAFilePanel() throws {
+        let app = try launchPastSetup()
+        try missingOriginal(app).locate.click()
         let picker = app.dialogs.containing(.button, identifier: "Use Original").firstMatch
         try control(picker)
         try lockWithTheMouse(app, over: picker, "picker")
+    }
+
+    /// The status menu would close this question before its Lock command runs. The shortcut locks while it is open.
+    func testTheLockShortcutLocksBehindASaveQuestion() throws {
+        let app = try launchPastSetup()
+        let panel = try missingOriginal(app).panel
+        app.typeKey("s", modifierFlags: [.command, .shift])
+        let question = app.dialogs.containing(.button, identifier: "Locate original…").firstMatch
+        try control(question)
+        capture("save-question")
+        continueAfterFailure = true
+        app.typeKey("l", modifierFlags: [.control, .option, .command])
+        XCTAssertTrue(question.waitForNonExistence(timeout: 5), "Lock leaves the question open")
+        XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Lock leaves History open")
+        try checkLocked(app, "save-question")
     }
 
     /// Opening the status menu ends the save panel of a record, so its commands are live again.

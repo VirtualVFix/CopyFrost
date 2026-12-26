@@ -4,7 +4,9 @@
 
 #if canImport(AppKit)
 import AppKit
+import CryptoKit
 import XCTest
+@testable import CopyFrostCore
 @testable import CopyFrostUI
 
 /// Real modal loops. A timer ends a loop that a broken rule leaves open, so a failure can't hold the test run.
@@ -146,12 +148,149 @@ final class ContentDialogTests: XCTestCase {
         XCTAssertEqual(response, .alertSecondButtonReturn)
     }
 
+    // MARK: - Save to File
+
+    /// The questions that come up without an answer of the save panel, which has no URL until it is on screen.
+    private enum ExportQuestion: String, CaseIterable {
+        case defaultFolder = "Default folder unavailable"
+        case expired = "Couldn’t save the file"
+        case original = "Original file unavailable"
+    }
+
+    @MainActor
+    private final class ExportRun {
+        let folder: URL
+        let presenter = HistoryExportPanel()
+        var finished: [URL?] = []
+
+        init() throws {
+            folder = FileManager.default.temporaryDirectory
+                .appendingPathComponent("export-question-" + UUID().uuidString, isDirectory: true)
+            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: false)
+        }
+
+        var files: [String] { (try? FileManager.default.contentsOfDirectory(atPath: folder.path)) ?? [] }
+    }
+
+    private struct ApprovingGate: AuthGating {
+        func authenticate(reason: String) async -> Bool { true }
+    }
+
+    /// Starts a save that stops at `question`.
+    private func export(stoppingAt question: ExportQuestion) async throws -> ExportRun {
+        let run = try ExportRun()
+        let folder = run.folder
+        addTeardownBlock { try? FileManager.default.removeItem(at: folder) }
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+        let query = HistoryQuery(dbQueue: store.dbQueue, crypto: crypto)
+        let bytes = Data("Synthetic note".utf8)
+        let item = ClipItem(
+            contentRefs: [ContentRef(uti: PasteboardUTI.utf8PlainText, storage: .inline(bytes), byteSize: bytes.count)],
+            primaryType: .text, redacted: false,
+            byteSize: bytes.count, contentHash: crypto.mac(bytes), encryption: EncryptionMetadata(keyID: crypto.keyID)
+        )
+        try await store.insert(item)
+        let stored = try await query.deliveryRow(for: item.id)
+        let live = try XCTUnwrap(stored)
+        let row = HistoryRow(
+            id: live.id, primaryType: live.primaryType, sourceBundleID: nil, sourceAppName: nil,
+            capturedAt: live.capturedAt, expiresAt: question == .expired ? .distantPast : nil, pinned: false,
+            redacted: live.redacted, byteSize: live.byteSize, preview: "", labels: live.labels, hasPlainText: true,
+            revision: live.revision, fileAvailability: question == .original ? .unavailable : nil
+        )
+        run.presenter.runPanel = { _ in .cancel }
+        run.presenter.present(
+            row: row, query: query,
+            defaultFolder: question == .defaultFolder ? folder.appendingPathComponent("gone") : folder,
+            textFormat: .matchContent,
+            access: .requiringAuthentication(
+                id: row.id, revision: try XCTUnwrap(row.revision), gate: ApprovingGate(), ifCurrent: { true },
+                isSelected: { true }, willCommit: { _ in false }
+            ),
+            locateOriginal: { _, _ in XCTFail("Nobody chose to locate") },
+            openSettings: { XCTFail("Nobody chose Settings") },
+            completion: { run.finished.append($0) }
+        )
+        return run
+    }
+
+    private static func names(_ title: String, in view: NSView?) -> Bool {
+        guard let view else { return false }
+        return (view as? NSTextField)?.stringValue == title || view.subviews.contains { names(title, in: $0) }
+    }
+
+    /// Lock, masking and dismissal all cancel the export first. What they do next must run.
+    /// The timer acts inside the modal loop, where the main queue may be held.
+    func testCancelClosesAnExportQuestionAndTheCallerGoesOn() async throws {
+        for question in ExportQuestion.allCases {
+            let run = try await export(stoppingAt: question)
+            var seen: NSWindow?, wentOn = false
+            let done = expectation(description: question.rawValue)
+            let lock = Timer(timeInterval: 0.02, repeats: true) { _ in
+                MainActor.assumeIsolated {
+                    guard seen == nil, let window = NSApp.modalWindow,
+                          Self.names(question.rawValue, in: window.contentView) else { return }
+                    seen = window
+                    done.fulfill()
+                    run.presenter.cancel()
+                    wentOn = true
+                }
+            }
+            RunLoop.main.add(lock, forMode: .common)
+            await fulfillment(of: [done], timeout: 10)
+            lock.invalidate()
+            defer { run.presenter.cancel() }
+            guard let seen, await reachedTestGate({ NSApp.modalWindow == nil }) else { continue }
+            XCTAssertTrue(wentOn, "\(question): the rest of the lock was skipped")
+            XCTAssertFalse(seen.isVisible, "\(question)")
+            XCTAssertFalse(run.presenter.isPresenting, "\(question)")
+            XCTAssertEqual(run.finished, [nil], "\(question)")
+            XCTAssertEqual(run.files, [], "\(question)")
+        }
+        XCTAssertEqual(rescue.count, 0)
+    }
+
+    func testCancelReachesAnExportQuestionBehindAnotherDialog() async throws {
+        let run = try await export(stoppingAt: .defaultFolder), front = question()
+        guard await reachedTestGate({ Self.names(ExportQuestion.defaultFolder.rawValue, in: NSApp.modalWindow?.contentView) })
+        else { return }
+        let behind = try XCTUnwrap(NSApp.modalWindow)
+        let other = Task { await ContentDialog.modal { front.runModal() } }
+        guard await reachedTestGate({ NSApp.modalWindow === front.window }) else { return }
+        run.presenter.cancel()
+        XCTAssertFalse(behind.isVisible)
+        XCTAssertTrue(NSApp.modalWindow === front.window)
+        front.buttons[0].performClick(nil)
+        _ = await other.value
+        guard await reachedTestGate({ NSApp.modalWindow == nil }) else { return }
+        XCTAssertEqual(run.finished, [nil])
+        XCTAssertEqual(run.files, [])
+        XCTAssertEqual(rescue.count, 0)
+    }
+
     // MARK: - The app's own calls. The package tests cannot import the executable.
 
+    private func sources(_ module: String) -> URL {
+        URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/" + module, isDirectory: true)
+    }
+
+    func testNothingAbortsAModalLoop() throws {
+        var read = 0
+        for module in ["CopyFrostUI", "CopyFrostApp"] {
+            let files = try XCTUnwrap(FileManager.default.enumerator(at: sources(module), includingPropertiesForKeys: nil))
+            for case let file as URL in files where file.pathExtension == "swift" {
+                read += 1
+                XCTAssertFalse(try String(contentsOf: file, encoding: .utf8).contains("abortModal("),
+                               "\(file.lastPathComponent): it is documented to raise, which would skip the rest of a lock")
+            }
+        }
+        XCTAssertGreaterThan(read, 100)
+    }
+
     private func appSources() throws -> [String: String] {
-        let folder = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
-            .deletingLastPathComponent().appendingPathComponent("Sources/CopyFrostApp", isDirectory: true)
-        let files = try FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)
+        let files = try FileManager.default.contentsOfDirectory(at: sources("CopyFrostApp"), includingPropertiesForKeys: nil)
         return try Dictionary(uniqueKeysWithValues: files.filter { $0.pathExtension == "swift" }.map {
             ($0.deletingPathExtension().lastPathComponent, try String(contentsOf: $0, encoding: .utf8))
         })

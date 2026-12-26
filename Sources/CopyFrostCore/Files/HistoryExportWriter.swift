@@ -10,8 +10,8 @@ public enum HistoryExportCollision: Sendable { case keepBoth, replace, cancel }
 public enum HistoryExportWriter {
     public static func write(
         _ source: HistoryExportSource, format: HistoryExportFormat, to destination: URL,
-        collision: @MainActor @Sendable () -> HistoryExportCollision,
-        confirmUnprotected: @MainActor @Sendable () -> Bool,
+        collision: @MainActor @Sendable () async -> HistoryExportCollision,
+        confirmUnprotected: @MainActor @Sendable () async -> Bool,
         progress: @MainActor @Sendable (Double) -> Void = { _ in }
     ) async throws {
         do {
@@ -34,8 +34,8 @@ public enum HistoryExportWriter {
 
     private static func perform(
         _ source: HistoryExportSource, format: HistoryExportFormat, to destination: URL,
-        collision: @MainActor @Sendable () -> HistoryExportCollision,
-        confirmUnprotected: @MainActor @Sendable () -> Bool,
+        collision: @MainActor @Sendable () async -> HistoryExportCollision,
+        confirmUnprotected: @MainActor @Sendable () async -> Bool,
         progress: @MainActor @Sendable (Double) -> Void
     ) async throws {
         guard source.formats.contains(format) else { throw HistoryExportError.unsupported }
