@@ -501,7 +501,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         maxItems: 25,
         maxImageBytes: 10 * 1024 * 1024,
         maxInlineTextBytes: 4 * 1024 * 1024,
-        autoPasteEnabled: true,
+        // Opt-in. Damaged or missing settings land here too, so they never press a key.
+        autoPasteEnabled: false,
         requireTouchIDOnOpen: false,
         requireTouchIDForCredentials: true,
         maskWhileRecording: false,
@@ -583,6 +584,21 @@ public struct AppSettings: Codable, Hashable, Sendable {
 }
 
 public extension AppSettings {
+    /// False in a build without automatic paste, where nothing may offer it.
+    static var offersAutoPaste: Bool {
+        #if COPYFROST_AUTO_PASTE
+        true
+        #else
+        false
+        #endif
+    }
+
+    /// What using an item does right now. Until macOS allows the key press CopyFrost only copies, so
+    /// labels and icons follow this and not the saved choice.
+    func pastes(allowed: Bool) -> Bool {
+        Self.offersAutoPaste && autoPasteEnabled && allowed
+    }
+
     mutating func restoreRowButtons() {
         historyRowButtons = Self.default.historyRowButtons
         menuRowButtons = Self.default.menuRowButtons

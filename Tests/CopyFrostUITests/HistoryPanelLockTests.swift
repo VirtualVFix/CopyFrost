@@ -1773,12 +1773,14 @@ final class HistoryPanelLockTests: XCTestCase {
     }
 
     // 21. A credential paste with the gate on fires onPaste only after a passing auth.
+    #if COPYFROST_AUTO_PASTE
     func testCredentialPasteGatePassFiresOnPaste() async throws {
         let gate = FakeAuthGate(result: true)
         var pasted: [(UUID, Bool)] = []
         let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, onPaste: { pasted.append(($0, $1)) })
         let id = try await insertCredentialItem("ghp_pastethissecret0000000000000000000", into: store, crypto: crypto)
         await vm.reload()
+        vm.settings.autoPasteEnabled = true
 
         vm.pasteRow(id: id, asPlainText: false)
         await vm.pasteGateTask?.value
@@ -1787,6 +1789,32 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(pasted.first?.0, id)
         XCTAssertEqual(gate.reasons, ["paste a stored credential"], "one prompt, the paste reason")
     }
+
+    /// The prompt named one action. A permission that changes while it is open must not swap it.
+    func testThePermissionCannotChangeWhatThePromptNamed() async throws {
+        for allowedFirst in [false, true] {
+            let gate = BlockingAuthGate(result: true)
+            weak var model: HistoryPanelViewModel?
+            var approved: [Bool?] = []
+            let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, onPaste: { _, _ in
+                approved.append(model?.deliveryApproval?.pastes)
+            })
+            model = vm
+            let id = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+            await vm.reload()
+            vm.settings.autoPasteEnabled = true
+            vm.showsAccessibilityHint = !allowedFirst
+
+            vm.pasteRow(id: id, asPlainText: false)
+            guard await reachedTestGate({ gate.isWaiting }) else { return }
+            vm.showsAccessibilityHint = allowedFirst
+            gate.release()
+            await vm.pasteGateTask?.value
+
+            XCTAssertEqual(approved, [allowedFirst])
+        }
+    }
+    #endif
 
     // 22. A credential paste with a failing gate never reaches onPaste.
     func testCredentialPasteGateFailDoesNotPaste() async throws {

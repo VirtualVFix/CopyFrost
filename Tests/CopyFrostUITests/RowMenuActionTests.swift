@@ -326,6 +326,7 @@ final class RowMenuActionTests: XCTestCase {
         }
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testCredentialPromptMatchesHistoryPopoverAndExplicitCopy() async throws {
         for (automatic, reason) in [(true, "paste a stored credential"), (false, "copy a stored credential")] {
             var settings = gateSettings()
@@ -349,6 +350,22 @@ final class RowMenuActionTests: XCTestCase {
             XCTAssertEqual(primary, [id, id])
             XCTAssertEqual(copied, [id])
         }
+    }
+    #endif
+
+    func testASecretPromptSaysCopyWhilePasteIsNotAllowed() async throws {
+        var settings = gateSettings()
+        settings.autoPasteEnabled = true
+        let gate = FakeAuthGate(result: false)
+        let (vm, store, _, crypto, _) = try makeVM(gate: gate, settings: settings)
+        let id = try await insertCredentialItem("sample", into: store, crypto: crypto)
+        await vm.reload()
+        vm.showsAccessibilityHint = true
+
+        vm.performMenuAction(.paste, rowID: id)
+        await vm.pasteGateTask?.value
+
+        XCTAssertEqual(gate.reasons, ["copy a stored credential"])
     }
 
     func testPopoverOriginalRequiresCurrentRevisionAndCopyAuthorization() async throws {
@@ -699,12 +716,14 @@ final class RowMenuActionTests: XCTestCase {
     // 21. The credential gate STILL runs before a transform paste: a secret-shaped row with
     // the gate on fires onPaste only after a passing auth (the transform never bypasses the
     // gate). This is belt-and-braces alongside the menu hiding the entry for secret rows.
+    #if COPYFROST_AUTO_PASTE
     func testPasteWithTransformSecretRowGatesFirst() async throws {
         let gate = FakeAuthGate(result: true)
         var pasted: [(UUID, Bool, TransformID?)] = []
         let (vm, store, _, crypto, _) = try makeVM(gate: gate, onPaste: { pasted.append(($0, $1, $2)) })
         let id = try await insertCredentialItem("ghp_transformasecret00000000000000000", into: store, crypto: crypto)
         await vm.reload()
+        vm.settings.autoPasteEnabled = true
 
         vm.pasteWithTransform(rowID: id, transform: BuiltinTransform.trimWhitespace.id)
         XCTAssertTrue(pasted.isEmpty, "the paste is deferred behind the auth gate, not fired synchronously")
@@ -714,6 +733,7 @@ final class RowMenuActionTests: XCTestCase {
         XCTAssertEqual(pasted.first?.2, BuiltinTransform.trimWhitespace.id, "the transform id still rides through")
         XCTAssertEqual(gate.reasons, ["paste a stored credential"], "the credential gate ran before the transform paste")
     }
+    #endif
 
     // 21b. A failing gate on a secret transform paste never reaches onPaste (fail closed):
     // the transform cannot smuggle a credential past the gate.

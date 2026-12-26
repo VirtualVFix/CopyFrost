@@ -400,11 +400,13 @@ final class MenuBarPopoverModelTests: XCTestCase {
     // 8. A credential last clip's one-tap Paste consults the gate and fires onPaste only
     // after a PASSING auth (the popover cannot leak a credential without Touch ID). This is
     // the same funnel `pasteLastClip()` drives.
+    #if COPYFROST_AUTO_PASTE
     func testOneTapPasteCredentialGatePassFires() async throws {
         let gate = FakeAuthGate(result: true)
         var pasted: [(UUID, Bool)] = []
         let (vm, store, crypto) = try makeVM(gate: gate, onPaste: { pasted.append(($0, $1)) })
         let id = try await insertCredential("ghp_pastelastclip00000000000000000000", into: store, crypto: crypto)
+        vm.settings.autoPasteEnabled = true
         vm.markNeverOpened()
         XCTAssertTrue(vm.rows.isEmpty)
         await vm.pasteFromPopover(id: id)
@@ -413,6 +415,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
         XCTAssertEqual(pasted.map(\.0), [id], "the last clip pastes once, only after the gate passes")
         XCTAssertEqual(gate.reasons, ["paste a stored credential"], "the credential paste consulted the gate")
     }
+    #endif
 
     // 9. A credential last clip's one-tap Paste with a FAILING gate never reaches onPaste:
     // a denied Touch ID means the popover delivers nothing.

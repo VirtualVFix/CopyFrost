@@ -73,10 +73,18 @@ final class PermissionsViewModelTests: XCTestCase {
         }
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testDeliverySwitchIsNamedForTheActiveApp() {
         let vm = makeVM()
         vm.onAppear()
         XCTAssertEqual(row(vm, .autoPaste)?.title, "Paste into active app")
+    }
+    #endif
+
+    private var pasteOn: AppSettings {
+        var settings = AppSettings.default
+        settings.autoPasteEnabled = true
+        return settings
     }
 
     private func row(_ vm: PermissionsViewModel, _ id: PermissionRowID) -> PermissionRow? {
@@ -88,9 +96,10 @@ final class PermissionsViewModelTests: XCTestCase {
     func testAppManagedGroupRows() {
         let vm = makeVM()
         vm.onAppear()
+        let paste: [PermissionRowID] = AppSettings.offersAutoPaste ? [.autoPaste] : []
         XCTAssertEqual(
             section(vm, .appManaged)?.rows.map(\.id),
-            [.launchAtLogin, .autoPaste, .captureImages, .captureVideos, .watchFolders, .touchIDReveal, .ignoredApps]
+            [.launchAtLogin] + paste + [.captureImages, .captureVideos, .watchFolders, .touchIDReveal, .ignoredApps]
         )
     }
 
@@ -127,7 +136,8 @@ final class PermissionsViewModelTests: XCTestCase {
     func testSystemManagedGroupRows() {
         let vm = makeVM()
         vm.onAppear()
-        XCTAssertEqual(section(vm, .systemManaged)?.rows.map(\.id), [.accessibility, .clipboard])
+        XCTAssertEqual(section(vm, .systemManaged)?.rows.map(\.id),
+                       AppSettings.offersAutoPaste ? [.accessibility, .clipboard] : [.clipboard])
     }
 
     func testAlwaysOnExcludesRecordingMaskAndCaptureGuarantees() {
@@ -152,20 +162,64 @@ final class PermissionsViewModelTests: XCTestCase {
 
     // MARK: - 5-6. System-managed status maps (security: OS truth, never optimism)
 
+    #if COPYFROST_AUTO_PASTE
     func testAccessibilityStatusFromProbe() {
-        let granted = makeVM(accessibility: { true })
-        granted.onAppear()
-        XCTAssertEqual(row(granted, .accessibility)?.status, .on)
-        XCTAssertEqual(row(granted, .accessibility)?.control, .requestAndSystemSettings)
-
-        let denied = makeVM(accessibility: { false })
-        denied.onAppear()
-        XCTAssertEqual(row(denied, .accessibility)?.status, .attention)
-        XCTAssertEqual(row(granted, .accessibility)?.detail, "Enables automatic paste into the intended application.")
-        XCTAssertEqual(row(denied, .accessibility)?.detail,
-                       "Enables automatic paste into the intended application. "
-                       + "While it is off, CopyFrost copies the item and you press ⌘V to paste.")
+        for paste in [false, true] {
+            var settings = AppSettings.default
+            settings.autoPasteEnabled = paste
+            let granted = makeVM(accessibility: { true }, settings: { settings })
+            granted.onAppear()
+            XCTAssertEqual(row(granted, .accessibility)?.status, .on, "a grant reads as on, paste \(paste)")
+            XCTAssertEqual(row(granted, .accessibility)?.control, .requestAndSystemSettings)
+            XCTAssertEqual(row(granted, .accessibility)?.canRequest, false)
+        }
     }
+
+    func testAMissingGrantNeedsAttentionOnlyWhilePasteIsOn() {
+        let on = makeVM(settings: { self.pasteOn })
+        on.onAppear()
+        XCTAssertEqual(row(on, .accessibility)?.status, .attention)
+        XCTAssertEqual(row(on, .accessibility)?.badge, "Not granted")
+        XCTAssertEqual(row(on, .accessibility)?.canRequest, true)
+
+        let off = makeVM()
+        off.onAppear()
+        XCTAssertEqual(row(off, .accessibility)?.status, .notNeeded)
+        XCTAssertNil(row(off, .accessibility)?.badge)
+        XCTAssertEqual(row(off, .accessibility)?.canRequest, false)
+    }
+
+    func testTheAccessibilityDetailFollowsTheSwitch() {
+        let on = "Lets CopyFrost press ⌘V in the app you used last. Until you allow it, press ⌘V yourself."
+        let off = "Only Paste into active app needs it. macOS asks when you turn that on."
+        XCTAssertEqual(PermissionsViewModel.accessibilityDetail(pastes: true), on)
+        XCTAssertEqual(PermissionsViewModel.accessibilityDetail(pastes: false), off)
+        let vm = makeVM()
+        vm.onAppear()
+        for (settings, detail) in [(AppSettings.default, off), (pasteOn, on)] {
+            let rows = vm.sections(for: settings).flatMap(\.rows)
+            XCTAssertEqual(rows.first { $0.id == .accessibility }?.detail, detail)
+        }
+    }
+
+    func testSectionsForGivenSettingsDoNotWaitForTheSnapshot() {
+        let vm = makeVM()
+        vm.onAppear()
+        let status = { (settings: AppSettings) -> PermissionStatus? in
+            vm.sections(for: settings).flatMap(\.rows).first { $0.id == .accessibility }?.status
+        }
+        XCTAssertEqual(status(pasteOn), .attention)
+        XCTAssertEqual(status(.default), .notNeeded)
+        XCTAssertEqual(row(vm, .accessibility)?.status, .notNeeded, "sections still reads the snapshot")
+    }
+
+    func testThePasteRowSaysItIsOffByDefault() {
+        let vm = makeVM()
+        vm.onAppear()
+        XCTAssertEqual(row(vm, .autoPaste)?.detail, "Off by default. CopyFrost presses ⌘V for you and needs "
+                       + "Accessibility. Choose which rows paste on click in View.")
+    }
+    #endif
 
     func testUndecidedAndBlockedClipboardSayThatNothingIsRead() {
         for (access, detail) in [
@@ -316,12 +370,14 @@ final class PermissionsViewModelTests: XCTestCase {
 
     // MARK: - 9-10. Deep-link targets
 
+    #if COPYFROST_AUTO_PASTE
     func testAccessibilityDeepLinkTarget() {
         let vm = makeVM()
         vm.onAppear()
         XCTAssertEqual(row(vm, .accessibility)?.systemSettingsURL,
                        "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
     }
+    #endif
 
     func testClipboardDeepLinkTarget() {
         let vm = makeVM()
@@ -334,15 +390,17 @@ final class PermissionsViewModelTests: XCTestCase {
 
     // MARK: - 11. Refresh recomputes statuses
 
+    #if COPYFROST_AUTO_PASTE
     func testRefreshRecomputesStatuses() {
         var granted = false
-        let vm = makeVM(accessibility: { granted })
+        let vm = makeVM(accessibility: { granted }, settings: { self.pasteOn })
         vm.onAppear()
         XCTAssertEqual(row(vm, .accessibility)?.status, .attention)
         granted = true
         vm.refresh()
         XCTAssertEqual(row(vm, .accessibility)?.status, .on)
     }
+    #endif
 
     // MARK: - 12. The first read is the baseline, never a detected change (security)
 
@@ -392,6 +450,7 @@ final class PermissionsViewModelTests: XCTestCase {
 
     // MARK: - 16. Opening a deep-link opens the URL and logs once, metadata only (security)
 
+    #if COPYFROST_AUTO_PASTE
     func testOpenSystemSettingsOpensURLAndLogs() {
         var opened: [URL] = []
         let spy = PermissionsLogSpy()
@@ -403,13 +462,15 @@ final class PermissionsViewModelTests: XCTestCase {
                        ["x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"])
         XCTAssertEqual(spy.messages, ["Opened System Settings: Accessibility"])
     }
+    #endif
 
     // MARK: - 17. Request triggers the prompt, then re-reads status
 
+    #if COPYFROST_AUTO_PASTE
     func testRequestAccessibilityCallsPromptThenRefreshes() {
         var promptCalls = 0
         var granted = false
-        let vm = makeVM(accessibility: { granted }, requestPrompt: {
+        let vm = makeVM(accessibility: { granted }, settings: { self.pasteOn }, requestPrompt: {
             promptCalls += 1; granted = true; return true
         })
         vm.onAppear()
@@ -418,6 +479,7 @@ final class PermissionsViewModelTests: XCTestCase {
         XCTAssertEqual(promptCalls, 1)
         XCTAssertEqual(row(vm, .accessibility)?.status, .on, "status re-reads after the prompt")
     }
+    #endif
 
     // MARK: - 18. Ignored-apps count from settings (metadata only, never the bundle ids)
 

@@ -76,9 +76,10 @@ let package = Package(
 
 // dev only >>>
 /// Optional features. The environment chooses for each one: `debug` or nothing puts it in Debug
-/// builds, `1` also in Release and `0` in neither. make reads the choices from .env. This file
-/// doesn't, because SwiftPM caches the manifest and would keep old choices. project.yml repeats
-/// these names because the app target is built by Xcode.
+/// builds, `1` also in Release and `0` in neither. Automatic paste stays in Release without a
+/// value too: its flag exists only in case App Review rejects the key press. make reads the
+/// choices from .env. This file doesn't, because SwiftPM caches the manifest and would keep old
+/// choices. project.yml repeats these names because the app target is built by Xcode.
 let features: [SwiftSetting] = [
     "COPYFROST_NEW_FILTER", "COPYFROST_NEW_TRANSFORM", "COPYFROST_FEEDBACK", "COPYFROST_BUG_REPORT",
     "COPYFROST_FEATURE_REQUEST", "COPYFROST_LOGS"
@@ -87,6 +88,13 @@ let features: [SwiftSetting] = [
     case "", "debug": .define(name, .when(configuration: .debug))
     case "0": nil
     case "1": .define(name)
+    default: fatalError("Set \(name) to debug, 1 or 0.")
+    }
+} + ["COPYFROST_AUTO_PASTE"].compactMap { name -> SwiftSetting? in
+    switch Context.environment[name] ?? "" {
+    case "", "1": .define(name)
+    case "debug": .define(name, .when(configuration: .debug))
+    case "0": nil
     default: fatalError("Set \(name) to debug, 1 or 0.")
     }
 } + ["COPYFROST_TELEMETRY", "COPYFROST_CODE_TOOLS"].compactMap { name -> SwiftSetting? in

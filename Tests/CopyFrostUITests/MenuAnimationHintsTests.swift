@@ -12,9 +12,10 @@ import XCTest
 final class MenuAnimationHintsTests: XCTestCase {
     func testEveryActivityHasALabeledReplayAndProductionBadge() throws {
         let examples = MenuAnimationExample.all
-        XCTAssertEqual(examples.map(\.activity), MenuBarController.Activity.allCases)
+        let paste = AppSettings.offersAutoPaste
+        XCTAssertEqual(examples.map(\.activity), MenuBarController.Activity.allCases.filter { paste || $0 != .paste })
         let names = ["capture", "paste", "copy", "pin", "unpin", "delete",
-                     "lock", "unlock", "pause", "resume", "warning"]
+                     "lock", "unlock", "pause", "resume", "warning"].filter { paste || $0 != "paste" }
         XCTAssertEqual(examples.map(\.id), names.map { "animation.example." + $0 })
         XCTAssertEqual(examples.map(\.title), names.map { $0.capitalized })
         XCTAssertEqual(MenuAnimationExample.capture.hint(for: .fox),

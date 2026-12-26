@@ -1,6 +1,6 @@
 # Infra 06 · Paste as a choice, privacy policy and support page
 
-**Track:** Infra  **Order:** 56  **Status:** Design done, Swift planned  **Depends on:** nothing open
+**Track:** Infra  **Order:** 56  **Status:** Design and Swift done 2026-12-26, signed app checks open  **Depends on:** nothing open
 
 > [infra-05](infra-05-appstore-submission-prep.md): The rest of the App Store preparation
 > [paste-delivery-arch](../components/paste-delivery-arch.md): How paste works in the app

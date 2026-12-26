@@ -138,6 +138,7 @@ struct ViewRowPreview: View {
 
 struct ViewStripPreview: View {
     let settings: AppSettings
+    var canPaste = true
     let onOpenQuickStrip: (() -> Void)?
     @State private var enlarged = false
 
@@ -157,12 +158,13 @@ struct ViewStripPreview: View {
                 }
             }
             SampleStripWindow(settings: settings, columns: 4, rows: rows,
-                              scale: min(0.85, 200 / (CGFloat(rows) * (StripLayout.card.height + StripLayout.spacing))))
+                              scale: min(0.85, 200 / (CGFloat(rows) * (StripLayout.card.height + StripLayout.spacing))),
+                              canPaste: canPaste)
                 .padding(15)
                 .frame(maxWidth: .infinity)
                 .samplePreviewGround(label: "Enlarge Quick strip", identifier: "view.strip.enlarge") { enlarged = true }
                 .popover(isPresented: $enlarged) {
-                    SampleStripWindow(settings: settings, columns: 4, rows: rows).padding(14)
+                    SampleStripWindow(settings: settings, columns: 4, rows: rows, canPaste: canPaste).padding(14)
                 }
         }
     }
@@ -219,7 +221,7 @@ struct SampleStripWindow: View {
                     Text("Masked")
                 } else {
                     Text(keys[.numbered].label)
-                    hint(keys[.paste].label, settings.autoPasteEnabled && canPaste ? "Paste" : "Copy")
+                    hint(keys[.paste].label, settings.pastes(allowed: canPaste) ? "Paste" : "Copy")
                 }
                 hint(keys[.peek].label, "Peek")
                 // A window that wraps Full history keeps the row count beside the title.
@@ -245,7 +247,7 @@ struct SampleStripWindow: View {
         let shape = RoundedRectangle(cornerRadius: 6)
         return HStack(spacing: 5) {
             Image(systemName: "slider.horizontal.3")
-            Text(StripOption.rows(rows).title(in: settings))
+            Text(StripOption.rows(rows).title(pastes: settings.pastes(allowed: canPaste)))
         }
         .padding(.horizontal, 8).frame(height: 23)
         .background(palette.panel, in: shape)

@@ -725,7 +725,7 @@ public struct HistoryPanelView: View {
 
     private var viewOptionsPopover: some View {
         let binding = viewModel.settingsBinding
-        let controls = ViewSettingsControls(settings: binding)
+        let controls = ViewSettingsControls(settings: binding, canPaste: !viewModel.showsAccessibilityHint)
         let fontWidth: CGFloat = 108
         let sizeWidth: CGFloat = 71
         let fontGap: CGFloat = 5
@@ -746,7 +746,8 @@ public struct HistoryPanelView: View {
             .padding(.bottom, 9)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    HistoryLayoutChoices(settings: binding, showingFullHistory: true) { choice in
+                    HistoryLayoutChoices(settings: binding, showingFullHistory: true,
+                                         canPaste: !viewModel.showsAccessibilityHint) { choice in
                         showViewOptions = false
                         // Selecting the strip again after a temporary expansion leaves its preference unchanged.
                         if choice == .strip { viewModel.displayMode = .strip }
@@ -754,7 +755,7 @@ public struct HistoryPanelView: View {
                     .padding(.bottom, 2)
                     controls.appearanceRows(pickerWidth: 141).modifier(PopoverRow())
                     controls.clickSwitch.modifier(PopoverRow())
-                    ViewRowButtonControls(settings: binding).historyTools
+                    ViewRowButtonControls(settings: binding, canPaste: !viewModel.showsAccessibilityHint).historyTools
                         .padding(.vertical, 3)
                         .modifier(PopoverRow())
                     SettingsRow("Markdown") { controls.markdownPicker }.modifier(PopoverRow())
@@ -849,7 +850,7 @@ public struct HistoryPanelView: View {
             thumbnailGeneration: viewModel.thumbnailGeneration,
             thumbnails: viewModel.settings.showImageThumbnails,
             pasteOnClick: viewModel.tapAction() == .paste,
-            autoPasteEnabled: viewModel.settings.autoPasteEnabled,
+            autoPasteEnabled: viewModel.pastes,
             recordingMaskEnabled: viewModel.isMaskedForRecording,
             revealed: viewModel.isRevealed(row.id),
             onShowInFinder: { if acceptsAction() { viewModel.showInFinder(rowID: row.id) } },
@@ -1015,8 +1016,9 @@ public struct HistoryPanelView: View {
             } else {
                 Spacer()
             }
+            #if COPYFROST_AUTO_PASTE
             // Without automatic paste nothing is missing, so there is nothing to point at.
-            if viewModel.showsAccessibilityHint && viewModel.settings.autoPasteEnabled {
+            if viewModel.settings.autoPasteEnabled && !viewModel.pastes {
                 let hint = Text("Enable one-key paste in Settings")
                 ViewThatFits(in: .horizontal) {
                     hint.fixedSize()
@@ -1025,6 +1027,7 @@ public struct HistoryPanelView: View {
                 .foregroundStyle(.orange)
                 .layoutPriority(-1)
             }
+            #endif
         }
         .font(.system(size: 11))
         .lineLimit(1)
@@ -1075,7 +1078,7 @@ public struct HistoryPanelView: View {
     private func shortcuts(for row: HistoryRow, layout: FooterLayout) -> some View {
         let keys = viewModel.settings.shortcuts
         let target = viewModel.actionTarget(for: row)
-        let verb = viewModel.settings.autoPasteEnabled ? "Paste" : "Copy"
+        let verb = viewModel.pastes ? "Paste" : "Copy"
         let canDeliver = row.isAvailable && !viewModel.isMaskedForRecording
         let spacing: CGFloat = layout == .full ? (paneOn ? 12 : 6) : 4
         return HStack(spacing: spacing) {
@@ -1113,7 +1116,7 @@ public struct HistoryPanelView: View {
                 }
             }
             if canDeliver {
-                let title = viewModel.settings.autoPasteEnabled ? "Numbered paste shortcuts" : "Numbered copy shortcuts"
+                let title = viewModel.pastes ? "Numbered paste shortcuts" : "Numbered copy shortcuts"
                 footerLink(title, for: row)
                     .accessibilityIdentifier("history.numberedShortcuts")
             }

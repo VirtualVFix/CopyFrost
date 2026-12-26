@@ -480,12 +480,14 @@ struct SettingsChoice<Value: Hashable & Sendable>: Sendable {
 }
 
 enum SettingsChoices {
+    #if COPYFROST_AUTO_PASTE
     static let delivery: [SettingsChoice<Bool>] = [
         .init(value: true, identifier: "general.delivery.paste", title: "Paste into active app",
               note: "Send Paste actions to the previous app. Requires Accessibility. If unavailable, press ⌘V after copying."),
         .init(value: false, identifier: "general.delivery.copy", title: "Copy to the clipboard",
               note: "I’ll press ⌘V myself.")
     ]
+    #endif
 
     static let reveal: [SettingsChoice<CredentialRevealPolicy>] = [
         .init(value: .onceUntilLock, identifier: "security.reveal.once", title: "Once until locked",

@@ -15,15 +15,17 @@ from unittest import mock
 
 ROOT = Path(__file__).resolve().parents[1]
 RELEASE = {"COPYFROST_" + name for name in
-           ("NEW_FILTER", "NEW_TRANSFORM", "FEEDBACK", "BUG_REPORT", "FEATURE_REQUEST", "LOGS")}
+           ("NEW_FILTER", "NEW_TRANSFORM", "FEEDBACK", "BUG_REPORT", "FEATURE_REQUEST", "LOGS", "AUTO_PASTE")}
+# In Release without a value too.
+DEFAULT = {"COPYFROST_AUTO_PASTE"}
 DEBUG_ONLY = {"COPYFROST_TELEMETRY", "COPYFROST_CODE_TOOLS"}
 FLAGS = RELEASE | DEBUG_ONLY
 LOGS = {"COPYFROST_LOGS"}
 
 DEBUG_LINE = "Optional features in this Debug build"
 RELEASE_LINE = "Optional features in this Release build"
-WARNING = "WARNING: this Release build adds features that are left out by default"
-REPORT = re.compile(f"({WARNING}|{DEBUG_LINE}|{RELEASE_LINE}): ([^\"'\n]*)")
+WARNING = "WARNING: not the default Release build"
+REPORT = re.compile(f"(?:({WARNING}): ([^.]*)\\. )?({DEBUG_LINE}|{RELEASE_LINE}): ([^\"'\n]*)")
 TARGETS = ("app", "app-release", "app-signed", "archive")
 
 
@@ -89,11 +91,13 @@ class ListChecks(unittest.TestCase):
         def table(forbidden):
             return {re.search(r"COPYFROST_\w+", row)[0] for row in rows if ("Forbidden" in row) == forbidden}
 
+        manifest = [set(re.findall(r"COPYFROST_\w+", literal)) for literal in literals]
+        self.assertEqual(len(manifest), 3)
         lists = {
-            "Package.swift": [set(re.findall(r"COPYFROST_\w+", literal)) for literal in literals],
+            "Package.swift": [manifest[0] | manifest[1], manifest[2]],
             "project.yml": [included("base"), included("Debug")],
             "Makefile": [make_list("RELEASE_FEATURES"), make_list("DEBUG_FEATURES")],
-            "check-build-flags.py": [set(checker.OPTIONAL), set(checker.DEBUG_ONLY)],
+            "check-build-flags.py": [set(checker.OPTIONAL + checker.DEFAULT), set(checker.DEBUG_ONLY)],
             "build-flags.json": [{item["condition"] for item in studio if item["release"] is release}
                                  for release in (True, False)],
             "build-features.md": [table(False), table(True)],
@@ -102,6 +106,19 @@ class ListChecks(unittest.TestCase):
             with self.subTest(source=source):
                 self.assertEqual(found, [RELEASE, DEBUG_ONLY])
         self.assertEqual(set(checker.FEATURES), FLAGS)
+
+        defaults = {
+            "Package.swift": manifest[1],
+            "project.yml": {value for key, value in scopes["base"].items() if re.fullmatch(r"INCLUDE_\w+_", key)},
+            "Makefile": make_list("DEFAULT_FEATURES"),
+            "check-build-flags.py": set(checker.DEFAULT),
+            "build-flags.json": {item["condition"] for item in studio if item.get("releaseDefault", False)},
+            "build-features.md": {re.search(r"COPYFROST_\w+", row)[0] for row in rows
+                                  if row.split("|")[3].strip() == "Included"},
+        }
+        for source, found in defaults.items():
+            with self.subTest(source=source, list="in Release by default"):
+                self.assertEqual(found, DEFAULT)
 
     def test_source_conditions_use_known_flags(self):
         used = {}
@@ -118,7 +135,9 @@ class ListChecks(unittest.TestCase):
         text = read(".env.example")
         assigned = re.findall(r"(?m)^[ \t]*(?:export[ \t]+)?(\w+)[ \t]*[:?+]?=(.*)$", text)
         self.assertEqual(sorted(name for name, _ in assigned), sorted(FLAGS))
-        self.assertEqual({value.split("#")[0].strip() for _, value in assigned}, {"debug"})
+        for name, value in assigned:
+            with self.subTest(name=name):
+                self.assertEqual(value.split("#")[0].strip(), "1" if name in DEFAULT else "debug")
         team_ids = set(re.findall(r"\b(?=[A-Z]*\d)[A-Z0-9]{10}\b", text))
         self.assertEqual(team_ids - {"ABCDE12345", "XXXXXXXXXX"}, set())
         self.assertRegex(text, r"(?m)^#\s*DEVELOPMENT_TEAM=")
@@ -165,11 +184,21 @@ class MakeChecks(unittest.TestCase):
         self.assertEqual(len(REPORT.findall(output)), 1, output)
         found = REPORT.search(output.strip().splitlines()[-1])
         self.assertIsNotNone(found, "the report is not the last line:\n" + output)
-        tail = found[2].strip()
-        names = {flag for flag in FLAGS if flag.removeprefix("COPYFROST_") in tail}
-        if not names:
-            self.assertEqual(tail, "none")
-        return found[1], names
+        names = set(found[4].split())
+        if names == {"none"}:
+            names = set()
+        self.assertLessEqual(names, FLAGS, output)
+        if found[3] == RELEASE_LINE:
+            changes = " ".join(part for part in (
+                " ".join(["added", *self.ordered(names - DEFAULT)]) if names - DEFAULT else "",
+                " ".join(["left out", *self.ordered(DEFAULT - names)]) if DEFAULT - names else "") if part)
+            self.assertEqual(found[2] or "", changes)
+        else:
+            self.assertIsNone(found[1], output)
+        return found[3], names
+
+    def ordered(self, names):
+        return [name for name in load("check-build-flags").FEATURES if name in names]
 
     def xcodebuild(self, output):
         lines = [line for line in output.splitlines() if re.match(r"\s*(?:\S*/)?xcodebuild\s", line)]
@@ -179,7 +208,7 @@ class MakeChecks(unittest.TestCase):
     def test_example_file_parses_for_every_target(self):
         for target in TARGETS:
             with self.subTest(target=target):
-                expected = (DEBUG_LINE, FLAGS) if target == "app" else (RELEASE_LINE, set())
+                expected = (DEBUG_LINE, FLAGS) if target == "app" else (RELEASE_LINE, DEFAULT)
                 self.assertEqual(self.report(self.dry(target)), expected)
         with self.subTest(target="build"):
             self.assertIsNone(REPORT.search(self.dry("build")))
@@ -187,19 +216,21 @@ class MakeChecks(unittest.TestCase):
     def test_printed_line(self):
         rows = (
             ("", "app", DEBUG_LINE, FLAGS),
-            ("", "app-release", RELEASE_LINE, set()),
+            ("", "app-release", RELEASE_LINE, DEFAULT),
             (assignments(FLAGS, ""), "app", DEBUG_LINE, FLAGS),
-            (assignments(FLAGS, ""), "app-release", RELEASE_LINE, set()),
+            (assignments(FLAGS, ""), "app-release", RELEASE_LINE, DEFAULT),
             (assignments(FLAGS, "0"), "app", DEBUG_LINE, set()),
+            (assignments(FLAGS, "0"), "app-release", RELEASE_LINE, set()),
+            (assignments(FLAGS, "debug"), "archive", RELEASE_LINE, set()),
             (assignments(LOGS, "0"), "app", DEBUG_LINE, FLAGS - LOGS),
             (assignments(FLAGS, "1"), "app", DEBUG_LINE, FLAGS),
-            (assignments(FLAGS, "1"), "app-release", WARNING, RELEASE),
-            (assignments(FLAGS, "1"), "app-signed", WARNING, RELEASE),
-            (assignments(FLAGS, "1"), "archive", WARNING, RELEASE),
-            (assignments(DEBUG_ONLY, "1"), "app-release", RELEASE_LINE, set()),
-            (assignments(DEBUG_ONLY, "1"), "archive", RELEASE_LINE, set()),
-            ("COPYFROST_LOGS=1 # note\n", "app-release", WARNING, LOGS),
-            ("COPYFROST_LOGS=1   \n", "archive", WARNING, LOGS),
+            (assignments(FLAGS, "1"), "app-release", RELEASE_LINE, RELEASE),
+            (assignments(FLAGS, "1"), "app-signed", RELEASE_LINE, RELEASE),
+            (assignments(FLAGS, "1"), "archive", RELEASE_LINE, RELEASE),
+            (assignments(DEBUG_ONLY, "1"), "app-release", RELEASE_LINE, DEFAULT),
+            (assignments(DEBUG_ONLY, "1"), "archive", RELEASE_LINE, DEFAULT),
+            ("COPYFROST_LOGS=1 # note\n", "app-release", RELEASE_LINE, LOGS | DEFAULT),
+            ("COPYFROST_LOGS=1   \n", "archive", RELEASE_LINE, LOGS | DEFAULT),
         )
         for settings, target, line, names in rows:
             with self.subTest(settings=settings, target=target):
@@ -225,10 +256,10 @@ class MakeChecks(unittest.TestCase):
                     self.assertRegex(done.stderr, r"\bCOPYFROST_LOG\b")
 
     def test_command_line_wins_over_the_file(self):
-        for stored, given, line, names in (("0", "1", WARNING, LOGS), ("1", "0", RELEASE_LINE, set())):
+        for stored, given, names in (("0", "1", LOGS | DEFAULT), ("1", "0", DEFAULT)):
             with self.subTest(stored=stored, given=given):
                 output = self.dry("app-release", "COPYFROST_LOGS=" + given, settings=assignments(LOGS, stored))
-                self.assertEqual(self.report(output), (line, names))
+                self.assertEqual(self.report(output), (RELEASE_LINE, names))
                 self.assertIn("COPYFROST_LOGS=" + given, self.xcodebuild(output))
 
     def test_xcodebuild_gets_the_stripped_value(self):

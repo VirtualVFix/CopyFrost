@@ -114,11 +114,12 @@ When the user invokes ⌥⌘V and chooses an entry:
 
 1. The app writes that entry's payload back to `NSPasteboard.general`. A
    **subsequent ⌘V will paste the same item**, matching Windows 11 behavior.
-2. **Auto-paste** (**Paste into active app** in setup and Settings): off by default since
-   26 December 2026, but still on in the Swift build until [infra-06](plan/infra-06-paste-opt-in-store-pages.md)
-   is done. The app sends a ⌘V keystroke to the previously focused application. It needs the
-   **Accessibility** permission, and macOS asks for it only after the person turns the switch on. Without it, step 1 still happens, the user presses
-   ⌘V, and the panel shows "Enable one-key paste in Settings".
+2. **Auto-paste** (**Paste into active app** in setup and Settings): off by default. The app
+   sends a ⌘V keystroke to the previously focused application. It needs the **Accessibility**
+   permission, and macOS asks for it only after the person turns the switch on: right away in
+   Settings, after Finish in setup. While the switch is off or the permission is missing, step 1
+   still happens, the user presses ⌘V, and every label, icon and hint says Copy. With the switch on
+   and no permission the panel also shows "Enable one-key paste in Settings".
 3. **Format preservation**: when the row is selected with Return, all original
    UTIs are restored to the pasteboard (RTF, HTML, plain text, image). With
    ⌥Return, only `public.utf8-plain-text` is written.

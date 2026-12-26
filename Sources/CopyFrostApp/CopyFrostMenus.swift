@@ -76,7 +76,7 @@ final class CopyFrostMenus: NSObject, NSMenuDelegate, NSMenuItemValidation {
         transforms.delegate = self
         let command = edit.addItem(withTitle: "Transform Text", action: nil, keyEquivalent: "")
         command.submenu = transforms
-        add(edit, "Copy Without Pasting", "copy")
+        add(edit, AppSettings.offersAutoPaste ? "Copy Without Pasting" : "Copy", "copy")
         edit.addItem(.separator())
         add(edit, "Find in History…", "find")
 

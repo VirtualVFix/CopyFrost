@@ -504,6 +504,7 @@ final class PasteCoordinatorTests: XCTestCase {
         XCTAssertEqual(result, .unsupportedFormat)
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testMissingGrantLeavesMixedPayloadAndProtectionOnOneItem() async throws {
         let pb = makePasteboard()
         let events = EventRecorder()
@@ -529,6 +530,7 @@ final class PasteCoordinatorTests: XCTestCase {
         XCTAssertTrue(item.types.contains(.init(PasteboardMarker.concealed.rawValue)))
         XCTAssertEqual(item.string(forType: .init(PasteboardMarker.source.rawValue)), "com.example.editor")
     }
+    #endif
 
     func testAlreadyCancelledCopyNeverBeginsSelfWrite() async {
         let pb = makePasteboard()
@@ -578,6 +580,7 @@ final class PasteCoordinatorTests: XCTestCase {
         XCTAssertEqual(result, .cancelled)
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testCancellationAfterPanelHidePreventsKeystroke() async {
         let pb = makePasteboard()
         let events = EventRecorder()
@@ -643,6 +646,7 @@ final class PasteCoordinatorTests: XCTestCase {
         XCTAssertEqual(result, .targetUnavailable)
         XCTAssertEqual(events.events, ["begin", "write", "hide"])
     }
+    #endif
 
     func testFailedPublicationReceivesCompleteLocalItemAndAbortsRegistration() async {
         let pb = makePasteboard()
@@ -670,6 +674,7 @@ final class PasteCoordinatorTests: XCTestCase {
         XCTAssertEqual(events.events, ["begin", "publish", "abort"])
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testActivationFailureAndFocusLossPreventDispatch() async {
         for activates in [false, true] {
             let pb = makePasteboard()
@@ -685,6 +690,7 @@ final class PasteCoordinatorTests: XCTestCase {
             XCTAssertEqual(events.events, ["begin", "write", "hide", "activate"])
         }
     }
+    #endif
 
     func testInvalidatedSessionCannotPublishOrSend() async {
         let pb = makePasteboard()
@@ -705,6 +711,7 @@ final class PasteCoordinatorTests: XCTestCase {
 
     // MARK: - Hide ordering and manual fallback
 
+    #if COPYFROST_AUTO_PASTE
     // 4. THE S2 regression pin: the panel-hide hook fires after the clipboard write and BEFORE
     // the synthesized ⌘V. The history panel is a nonactivating KEY window; a keystroke posted
     // while it is still up lands in the panel (system beep), never the target app. fix-13 D5:
@@ -727,8 +734,8 @@ final class PasteCoordinatorTests: XCTestCase {
                        "begin precedes the write, hide is released after the write and before the ⌘V")
     }
 
-    // 5. Missing Accessibility grant: checked UPFRONT, so the hide hook never fires (the panel
-    // must stay open to show the hint), no keystroke is attempted, the result is .notPermitted,
+    // 5. Missing Accessibility grant: checked UPFRONT, so the hide hook never fires (the app closes
+    // the panel afterwards, as for any copy), no keystroke is attempted, the result is .notPermitted,
     // and the clipboard is still written (the user can ⌘V manually). "begin" still fires: the
     // self-write registration is unconditional, ahead of the grant check.
     func testMissingGrantSkipsHideAndKeystrokeButWritesClipboard() async {
@@ -744,7 +751,7 @@ final class PasteCoordinatorTests: XCTestCase {
 
         XCTAssertEqual(result, .notPermitted)
         XCTAssertEqual(events.events, ["begin", "write"],
-                       "no hide (the panel stays open for the Accessibility hint) and no keystroke attempt")
+                       "no hide and no keystroke attempt")
         XCTAssertEqual(pb.string(forType: .string), "clip", "the clipboard is written regardless")
     }
 
@@ -770,6 +777,26 @@ final class PasteCoordinatorTests: XCTestCase {
         XCTAssertEqual(result, .posted)
         XCTAssertEqual(events.events, ["write", "keystroke"], "an unwired hook is skipped, not fatal")
     }
+    #endif
+
+    #if !COPYFROST_AUTO_PASTE
+    /// A saved "on" from another build changes nothing here.
+    func testABuildWithoutPasteOnlyCopies() async {
+        let pb = makePasteboard()
+        let events = EventRecorder()
+        let coordinator = orderedCoordinator(pasteboard: pb, events: events, granted: true)
+
+        let result = await coordinator.paste(
+            request(formats: [], plainText: "clip", concealed: false),
+            mode: .plainTextOnly,
+            autoPasteEnabled: true
+        )
+
+        XCTAssertEqual(result, .disabled)
+        XCTAssertEqual(events.events, ["begin", "write"])
+        XCTAssertEqual(pb.string(forType: .string), "clip")
+    }
+    #endif
 
     // 6. Auto-paste off: no hide hook, no keystroke, .disabled, clipboard written. The panel's
     // close on this path stays with the app's post-result handling, unchanged.

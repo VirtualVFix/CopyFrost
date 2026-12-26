@@ -32,8 +32,9 @@ public enum AutoPasteResult: Sendable {
     }
 }
 
+#if COPYFROST_AUTO_PASTE
 public enum AutoPaster {
-    /// Synthesizes a ⌘V keystroke into the active app. Requires Accessibility permission.
+    /// Synthesizes a ⌘V keystroke into the active app. Requires the permission to send key presses.
     /// Steps mirror §4.5 of the design: clipboard write happens elsewhere; this only sends the keystroke.
     @MainActor
     public static func sendCommandV(validate: @MainActor () -> AutoPasteResult? = { nil }) -> AutoPasteResult {
@@ -51,4 +52,5 @@ public enum AutoPaster {
         return .posted
     }
 }
+#endif
 #endif

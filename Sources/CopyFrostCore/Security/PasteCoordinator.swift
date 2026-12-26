@@ -140,6 +140,7 @@ public final class PasteCoordinator {
         }
         if let failure = invalidation() { return failure }
         guard autoPasteEnabled else { return .disabled }
+        #if COPYFROST_AUTO_PASTE
         guard accessibilityGranted() else { return .notPermitted }
         guard let expected, target?.id == expected.id, expected.isFrontmost() else { return .targetUnavailable }
 
@@ -160,6 +161,9 @@ public final class PasteCoordinator {
         }
         if let failure = dispatchFailure() { return failure }
         return sendKeystroke?() ?? AutoPaster.sendCommandV(validate: dispatchFailure)
+        #else
+        return .disabled
+        #endif
     }
 
     @discardableResult

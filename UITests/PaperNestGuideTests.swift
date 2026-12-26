@@ -67,6 +67,11 @@ final class PaperNestGuideTests: XCTestCase {
         item.click()
     }
 
+    private func isOn(_ item: XCUIElement) throws -> Bool {
+        if let number = item.value as? NSNumber { return number.boolValue }
+        return try XCTUnwrap(item.value as? String) == "1"
+    }
+
     private func text(_ app: XCUIApplication, _ fragment: String) -> XCUIElement {
         let predicate = NSPredicate(format: "label CONTAINS %@ OR value CONTAINS %@", fragment, fragment)
         return app.staticTexts.matching(predicate).firstMatch
@@ -240,6 +245,15 @@ final class PaperNestGuideTests: XCTestCase {
             case 4:
                 try require(app.staticTexts["Automatic history"])
                 XCTAssertFalse(element(app, "setup.capture.consent").exists)
+                let paste = try require(element(guide, "setup.capture.delivery"))
+                XCTAssertFalse(try isOn(paste), "A new install only copies")
+                XCTAssertLessThan(paste.frame.maxY, try require(guide.staticTexts["Clipboard"]).frame.minY)
+                try require(text(app, "CopyFrost copies the item. You press ⌘V to paste it."))
+                paste.click()
+                try require(text(app, "CopyFrost presses ⌘V for you in the app you used last."))
+                XCTAssertTrue(try isOn(paste))
+                paste.click()
+                try require(text(app, "CopyFrost copies the item. You press ⌘V to paste it."))
             case 5:
                 try click(element(guide, "setup.privacy.testLock"))
                 try require(guide.staticTexts["You’re back on your Mac"])
@@ -261,11 +275,19 @@ final class PaperNestGuideTests: XCTestCase {
             case 6:
                 try checkReview(guide, "filters", "Code")
                 try checkReview(guide, "layout", "Quick strip")
+                try checkReview(guide, "delivery", "Copy for ⌘V")
                 try checkReview(guide, "capture", "25 unpinned")
+                XCTAssertLessThan(element(guide, "setup.review.delivery").frame.midY,
+                                  element(guide, "setup.review.capture").frame.midY)
+                let login = try require(element(guide, "setup.review.login"))
+                XCTAssertTrue(try isOn(login), "The first setup offers the login item")
+                login.click()
+                XCTAssertFalse(try isOn(login))
                 try click(link(guide, id: "setup.review.edit.capture", label: "Edit History limit"))
                 try require(guide.staticTexts["Automatic history"])
                 try click(element(guide, "setup.step.7"))
                 try require(guide.staticTexts[heading])
+                XCTAssertFalse(try isOn(require(element(guide, "setup.review.login"))), "The choice is saved at once")
             default: break
             }
             try capture(app, windowID: first, anchor: "setup.continue", name: "\(appearance)-setup-\(index)")
@@ -449,6 +471,7 @@ final class PaperNestGuideTests: XCTestCase {
         try click(element(app, "setup.step.7"))
         try checkReview(app, "filters", "Code")
         try checkReview(app, "capture", "25 unpinned")
+        XCTAssertFalse(element(app, "setup.review.login").exists, "Settings owns the switch after the first setup")
         try click(element(app, "setup.continue"))
         try require(element(app, "fixture.guide.finished.code.side"))
         XCTAssertFalse(element(app, "fixture.guide.resume").exists)

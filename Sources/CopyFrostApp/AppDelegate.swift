@@ -140,9 +140,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     private(set) var hidingForDelivery = false
     /// Row revisions, only while the clipboard menu is visible.
     var menuFeed: [UUID: UUID] = [:]
-    /// Set once we've shown the Accessibility prompt this launch, so a string of failed
-    /// auto-pastes doesn't pop the system dialog repeatedly.
-    private var promptedAccessibilityThisSession: Bool = false
+    let pasteAccess = PasteAccessQuestion()
     let loginItems = LoginItemController(manager: SMAppServiceLoginItemManager())
     let loginItemOffer = LoginItemOffer()
     private let settingsStore = SettingsStore()
@@ -300,6 +298,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         if settings.launchAtLogin != previousLaunchAtLogin && !loginItemOffer.isOpen {
             loginItems.reconcile(enabled: settings.launchAtLogin)
         }
+        pasteAccess.settingsChanged(from: previous, to: settings)
         scheduleCaptureTransition(rebaseline: settings.changesCapturePolicy(from: previous)) { [weak self] in
             guard let self else { return }
 
@@ -336,6 +335,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         reconcileProxies()
         // The user may come back from allowing Accessibility in System Settings.
         SetupView.refreshStatus(in: setupWindow)
+        panelVM?.showsAccessibilityHint = !AccessibilityPermission.isGranted
         guard noticeCenter?.contains(kind: .screenRecordingNeeded) == true,
               recordingDetector?.isScreenRecordingGranted() == true else { return }
         resolveScreenRecordingGranted(log: "Screen recording granted")
@@ -617,7 +617,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // fix-09 S2: hide the panel just before the synthesized ⌘V. The nonactivating panel
         // holds key focus without activating CopyFrost, so a keystroke posted while it is up
         // lands in the panel (beep), not the target app. The coordinator fires this only when
-        // a keystroke will actually be sent, so the .notPermitted hint keeps the panel open.
+        // a keystroke will actually be sent.
         // The isVisible guard keeps a popover-initiated paste (panel built but hidden) from
         // re-running panelDidHide and re-arming the idle lock for nothing.
         self.pasteCoordinator?.onBeforeKeystroke = { [weak self] in
@@ -852,7 +852,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             listedNotices: noticeCenter?.listed ?? [], inbox: noticeCenter?.inbox ?? [],
             badgeSeverity: noticeCenter?.badgeSeverity,
             menuRecentItemCount: settings.menuRecentItemCount, menuPasteOnSelect: settings.menuPasteOnSelect,
-            autoPasteEnabled: settings.autoPasteEnabled,
+            autoPasteEnabled: pastes,
             showImageThumbnails: settings.showImageThumbnails, isRecordingDetected: recording.isDetected,
             maskRecords: settings.recordingMode.supportsMasking && !popoverIsLocked ? masked : nil,
             manualMenuOrder: menuOrderIsManual, selectedClipID: menuSelection, revealedClipID: shownID,
@@ -1097,9 +1097,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // Re-derive the mode from settings on every open-from-hidden, then size the
         // window to it BEFORE show so a quick-strip user sees the strip each fresh open
         // (the panel is built once and retained, so this re-show branch must re-pick).
-        // Re-check Accessibility each open: a dev rebuild can revoke it (TCC identity
-        // churn), so the one-key-paste hint must reflect the current grant, not the
-        // value captured when the panel was first built.
+        // The grant can change in System Settings, and a dev rebuild can revoke it (TCC identity
+        // churn), so every open reads it again. Paste or Copy on every label follows it.
         vm.showsAccessibilityHint = !AccessibilityPermission.isGranted
         vm.setLocked(opensLocked, sessionLocked: session.isLocked)
         vm.requestOpen()
@@ -1185,9 +1184,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             onIdleLock: { [weak self] in self?.lockNow(reason: .idle) },
             appLog: appLog
         )
-        // showsAccessibilityHint / requestOpen() are per-open state; openPanel sets them
-        // before every show. The builder only constructs, so a build-via-paste (the popover's
-        // gated path) doesn't touch hint/mode on a panel it never shows.
+        // The popover can deliver through this model before the panel was ever shown, and its
+        // prompts name Paste or Copy from the hint. openPanel refreshes it before every show.
+        vm.showsAccessibilityHint = !AccessibilityPermission.isGranted
         self.panelVM = vm
         observeCleanupProtection()
         // fix-11 re-review MINOR: seed the fresh VM as never-opened. pasteClip can reach
@@ -1277,7 +1276,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         delivery?.cancel()
         let ticket = session.generation
         let config = transformConfig
-        let autoPaste = settings.autoPasteEnabled
+        let pasting = approval.pastes
         let original = accessTicket()
         let context = approval.isCurrent
         let selection: @Sendable () -> Bool = { original() && context() }
@@ -1307,7 +1306,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 if transform != nil && !eligible { return }
                 if eligible {
                     switch config.resolve(explicit: transform, bundleID: request.sourceBundleID,
-                                          for: live, autoPasteEnabled: autoPaste) {
+                                          for: live, autoPasteEnabled: pasting) {
                     case .noRule:
                         break
                     case .cancel:
@@ -1329,7 +1328,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                             proposed.colorFormat = format
                         }
                         let decision = await self.reviewTransform(
-                            choice, row: live, input: text, options: proposed,
+                            choice, row: live, input: text, options: proposed, canPaste: pasting,
                             textIsCurrent: valid
                         )
                         guard valid(),
@@ -1353,7 +1352,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                             guard valid(), self.transformConfig == config, let output = result.plainText,
                                   output.utf8.elementsEqual(approved.utf8) else { return }
                             if result.concealed && self.settings.requireTouchIDForCredentials {
-                                let reason = DeliveryWording(autoPasteEnabled: autoPaste).protectedConversionReason
+                                let reason = DeliveryWording(autoPasteEnabled: pasting).protectedConversionReason
                                 guard await SystemAuthGate().authenticate(reason: reason),
                                       valid(), self.transformConfig == config else { return }
                             }
@@ -1387,7 +1386,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 let result: AutoPasteResult
                 if let mode {
                     result = await pasteCoordinator.paste(
-                        request, mode: mode, autoPasteEnabled: autoPaste,
+                        request, mode: mode, autoPasteEnabled: pasting,
                         intent: intent, isCurrent: canDispatch
                     )
                 } else {
@@ -1427,11 +1426,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                 case .copied, .disabled, .notPermitted:
                     self.pulse(.copy)
                     self.appLog?.info("paste", LogMessage.copyToClipboard(request: request))
-                    if result == .notPermitted {
-                        self.promptForAccessibilityOnce()
-                    } else {
-                        self.panel?.hide()
-                    }
+                    self.panel?.hide()
                 case .eventCreationFailed, .targetUnavailable:
                     await self.reportFailure("Copied to the clipboard. Press ⌘V in the intended app.")
                 case .unsupportedFormat, .writeFailed:
@@ -1457,14 +1452,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         _ = await ContentDialog.modal { alert.runModal() }
     }
 
-    /// Show the system Accessibility prompt at most once per launch. Auto-paste needs the
-    /// grant to synthesize ⌘V; we ask the first time it's actually missing rather than
-    /// nagging at launch.
-    private func promptForAccessibilityOnce() {
-        guard !promptedAccessibilityThisSession else { return }
-        promptedAccessibilityThisSession = true
-        AccessibilityPermission.prompt()
-    }
+    /// Whether using an item pastes it right now.
+    var pastes: Bool { settings.pastes(allowed: AccessibilityPermission.isGranted) }
 
     func menuRefreshDidClose() {
         invalidateMenuOnDismissal()

@@ -118,6 +118,7 @@ final class CFMenuBarTests: XCTestCase {
         }
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testPasteFeedbackDescribesTheCommandTheAppActuallySent() throws {
         try withButton { menu, button, _ in
             feed(menu)
@@ -127,6 +128,7 @@ final class CFMenuBarTests: XCTestCase {
         let example = try XCTUnwrap(MenuAnimationExample.all.first { $0.activity == .paste })
         XCTAssertEqual(example.hint(for: .fox), "The return arrow means CopyFrost sent the Paste command.")
     }
+    #endif
 
     // Compare the image actually installed by applyIcon against an independently selected
     // renderer request. Artwork geometry and colors are covered by the renderer's tests.

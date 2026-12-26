@@ -1234,16 +1234,16 @@ private struct PreviewWorkspace: View {
                 vm.pasteRow(id: row.id, asPlainText: false)
             } label: {
                 HStack(spacing: 5) {
-                    if vm.settings.autoPasteEnabled {
+                    if vm.pastes {
                         Image(systemName: "return").font(.system(size: 9, weight: .medium))
                     } else {
                         Image(systemName: "doc.on.doc")
                     }
-                    Text(vm.settings.autoPasteEnabled ? "Paste" : "Copy")
+                    Text(vm.pastes ? "Paste" : "Copy")
                 }
                 .font(.system(size: 12, weight: .medium))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(vm.settings.autoPasteEnabled ? "Paste" : "Copy")
+                .accessibilityLabel(vm.pastes ? "Paste" : "Copy")
             }
             .buttonStyle(ReviewButtonStyle.previewDelivery)
             .disabled(vm.isMaskedForRecording || !current)
@@ -1255,7 +1255,7 @@ private struct PreviewWorkspace: View {
                 guard current, !vm.isMaskedForRecording else { return }
                 vm.pasteRow(id: row.id, asPlainText: true)
             } label: {
-                Text(vm.settings.autoPasteEnabled ? "Paste as text" : "Copy as text")
+                Text(vm.pastes ? "Paste as text" : "Copy as text")
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(ReviewButtonStyle.previewPlain)
@@ -1380,7 +1380,7 @@ private struct PreviewWorkspace: View {
             let sections = PreviewMoreMenu.sections(
                 row: row, locked: vm.isLocked, recording: recording, revealed: wasRevealed && !concealed,
                 canEdit: canEdit, file: isTextFile, customExpiration: controller.onExpiration != nil,
-                autoPasteEnabled: vm.settings.autoPasteEnabled, choices: choices
+                autoPasteEnabled: vm.pastes, choices: choices
             )
             RowMenuPresenter.popUp(sections: sections, at: frame, in: window,
                                    preferences: vm.settings.shortcuts,

@@ -25,7 +25,7 @@ extension AppDelegate {
         let version = historyRevision.current
         let selection = accessTicket()
         let config = transformConfig
-        let autoPaste = settings.autoPasteEnabled
+        let autoPaste = settings.autoPasteEnabled, pasting = pastes
         let requireAuthentication = settings.requireTouchIDForCredentials
         let authorized = { @MainActor [weak self] in
             guard let self else { return false }
@@ -48,6 +48,7 @@ extension AppDelegate {
                 guard visible(), let live = try await query.deliveryRow(for: row.id),
                       visible(), source.matches(media, row: live) else { return }
                 let decision = await reviewTransform(choice, row: live, input: source.text, options: config.options,
+                                                     canPaste: pasting,
                                                      fileIsCurrent: { visible() && source.isUnchanged() })
                 guard case .use(let selected, let approved, let options) = decision,
                       visible(), activeSheet == nil, config.transform(withID: selected.id) == selected,
@@ -61,7 +62,7 @@ extension AppDelegate {
                 if result.concealed && requireAuthentication {
                     modalDepth += 1
                     defer { modalDepth -= 1 }
-                    let reason = DeliveryWording(autoPasteEnabled: autoPaste).protectedConversionReason
+                    let reason = DeliveryWording(autoPasteEnabled: pasting).protectedConversionReason
                     guard await SystemAuthGate().authenticate(reason: reason),
                           visible() else { return }
                 }
@@ -87,7 +88,7 @@ extension AppDelegate {
                     return hiddenContext?() == true
                 }
                 activePresentation = nil
-                let status = await coordinator.paste(result, mode: .fullFormats, autoPasteEnabled: autoPaste,
+                let status = await coordinator.paste(result, mode: .fullFormats, autoPasteEnabled: pasting,
                                                      intent: intent, isCurrent: {
                     deliveryIsCurrent() && source.isUnchanged() && deliveryIsCurrent()
                 })
@@ -105,11 +106,9 @@ extension AppDelegate {
                             scheduleExpiry()
                         }
                     }
-                case .disabled, .copied:
+                case .disabled, .copied, .notPermitted:
                     pulse(.copy)
                     panel.hide()
-                case .notPermitted:
-                    pulse(.copy)
                 case .eventCreationFailed, .targetUnavailable:
                     await reportFailure("Copied to the clipboard. Press ⌘V in the intended app.")
                 case .unsupportedFormat, .writeFailed:

@@ -178,6 +178,7 @@ run_case(){
     setupstrip) flag=(--paper-flow setup --paper-guide-step 4 --paper-guide-layout strip --paper-guide-rows 1) ;;
     setuprows) flag=(--paper-flow setup --paper-guide-step 4 --paper-guide-layout strip --paper-guide-rows 4) ;;
     setupcustom) flag=(--paper-flow setup --paper-guide-step 2 --paper-guide-custom-rule) ;;
+    setuppaste) flag=(--paper-flow setup --paper-guide-step 5 --paper-guide-paste) ;;
     setuphidden) flag=(--paper-flow setup --paper-guide-step 2 --paper-guide-custom-rule --paper-guide-names-hidden) ;;
     setuppaused) flag=(--paper-flow setup --paper-guide-step 5 --paper-guide-paused) ;;
     setupreview) flag=(--paper-flow setup --paper-guide-step 7 --paper-guide-custom-rule --paper-guide-paused) ;;

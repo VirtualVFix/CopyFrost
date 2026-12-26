@@ -17,7 +17,7 @@ final class BuildFlagsTests: XCTestCase {
     func testEveryFlagChoiceReachesTheRightTargets() throws {
         let result = try check(["manifest"])
         XCTAssertEqual(result.code, 0, result.output)
-        XCTAssertEqual(result.output.components(separatedBy: "\n").filter { $0.hasPrefix("manifest ") }.count, 20)
+        XCTAssertEqual(result.output.components(separatedBy: "\n").filter { $0.hasPrefix("manifest ") }.count, 22)
     }
 
     func testThisBuildContainsOnlyItsFeatures() throws {
@@ -25,8 +25,12 @@ final class BuildFlagsTests: XCTestCase {
         let products = Bundle(for: Self.self).bundleURL.deletingLastPathComponent()
         let plan = products.deletingLastPathComponent().deletingLastPathComponent()
             .appending(path: Self.configuration + ".yaml")
-        let result = try check(["product", products.appending(path: "CopyFrostApp").path,
-                                "--configuration", Self.configuration, "--plan", plan.path])
+        var arguments = ["product", products.appending(path: "CopyFrostApp").path,
+                         "--configuration", Self.configuration, "--plan", plan.path]
+        #if !COPYFROST_AUTO_PASTE
+        arguments += ["--without", "COPYFROST_AUTO_PASTE"]
+        #endif
+        let result = try check(arguments)
         XCTAssertEqual(result.code, 0, result.output)
         XCTAssertTrue(result.output.contains("compiled conditions"), result.output)
     }

@@ -144,8 +144,8 @@ This historical inventory uses the earlier design. Refer to the [acceptance map]
 | Feature | Status | Location |
 |---|---|---|
 | Smart-paste (rewrite `NSPasteboard.general`); self-write registered with the poller BEFORE the write, not just after (fix-13 race close) | Shipped | `Security/PasteCoordinator.swift`, `Capture/PasteboardPoller.swift` |
-| Auto-paste (synthesized ⌘V via `CGEventPost`) | Shipped | `Security/AutoPaster.swift` |
-| Accessibility gate (`AXIsProcessTrusted`) | Shipped | `Security/AccessibilityPermission.swift` |
+| Auto-paste (synthesized ⌘V via `CGEventPost`), off by default | Shipped | `Security/AutoPaster.swift` |
+| Accessibility gate (`CGPreflightPostEventAccess`) | Shipped | `Security/AccessibilityPermission.swift` |
 | Format preservation (all UTIs vs plain text) | Shipped | `PasteCoordinator.Mode` |
 | Paste transform | Implemented | Release supports built-ins. Only Debug exposes user scripts. Failed conversion stops delivery. |
 
@@ -199,7 +199,7 @@ string.
 | `NSPasteboardUsageDescription` | Info.plist string | capture | unused on 15.0–15.3; dev-preview opt-in on 15.4 | shown to the user with `accessBehavior` | Present |
 | `accessBehavior` (reflected via `pasteboardAccess`) | AppKit API (no entitlement) | capture | reflected on 15.4+, `.unknown` below | reflected; `.alwaysDeny` short-circuits | Shipped (feature-07) |
 | `detectPatterns` / `detectMetadata` / `detectValues` | AppKit API (no entitlement) | capture | available 15.4+ | no-read shape via `types()`; async detect deferred | Deferred (feature-07b) |
-| Accessibility (`AXIsProcessTrusted`) | TCC runtime grant, **not** an entitlement | auto-paste | one-time prompt | one-time prompt | Used, gated |
+| Accessibility (`CGRequestPostEventAccess`) | TCC runtime grant, **not** an entitlement | auto-paste | asked when the switch is turned on | asked when the switch is turned on | Used, gated |
 | `keychain-access-groups` | Entitlement | master key | yes | yes | Used |
 | `com.apple.security.files.user-selected.read-only` | Sandbox entitlement | `NSOpenPanel` folder pick | yes | yes | Used |
 | `com.apple.security.files.bookmarks.app-scope` | Sandbox entitlement | persisted watched-folder access | yes | yes | Used |
@@ -243,7 +243,7 @@ are ordered by how likely they are to draw a reviewer question.
 
 | Feature | Risk | Why | Mitigation |
 |---|---|---|---|
-| Auto-paste (synthesized ⌘V) | **Moderate–high** | Simulating keystrokes into another app reads as automation; reviewers may ask what it is for. | Reviewer notes + 30-second demo. Accessibility is a runtime grant, not review-gated. Fallback: default the toggle **off** and present it as advanced (a one-line change). See design §7.5. |
+| Auto-paste (synthesized ⌘V) | **Moderate–high** | Simulating keystrokes into another app reads as automation; reviewers may ask what it is for. | Reviewer notes + 30-second demo. Accessibility is a runtime grant, not review-gated. The switch is off by default, and `COPYFROST_AUTO_PASTE=0` leaves the code out. |
 | Pasteboard read | Permission dependent | Monitoring needs a finished or skipped setup and OS access. | Save nothing before setup ends. Skip the initial board and defer on denied or undecided access. |
 | User scripts | Outside Release | Private watchdog is for Debug only. | Keep built-ins available. Review public bounded execution before restoring scripts. |
 | Release binary | Required check | Declarations alone do not prove which symbols shipped. | Inspect both slices for private symbol references and debug triggers. |

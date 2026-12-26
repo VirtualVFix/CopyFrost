@@ -68,7 +68,7 @@ final class SettingsStoreTests: XCTestCase {
         var settings = AppSettings.default
         settings.maxItems = 999
         settings.launchAtLogin = true
-        settings.autoPasteEnabled = false
+        settings.autoPasteEnabled = true
         settings.deniedBundleIDs = ["com.example.app"]
         settings.watchedFolders = [WatchedFolder(displayName: "Shots", bookmarkData: Data([1, 2, 3, 4]))]
         settings.watchedVideoFolders = [WatchedFolder(displayName: "Clips", bookmarkData: Data([5, 6]))]

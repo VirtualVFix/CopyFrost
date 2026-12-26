@@ -152,21 +152,28 @@ final class SetupReviewStepTests: XCTestCase {
         value.settings.allowMultipleFilterMatches = false
         value.settings.categoryTTLs[.credential] = .forever
         let rows = SetupReview.rows(value, catalog: catalog, canPaste: false)
-        XCTAssertEqual(rows.map(\.id), ["filters", "matching", "transforms", "layout", "appearance", "symbol", "capture",
-                                        "delivery", "lock", "expiration", "recording"])
-        XCTAssertEqual(rows.map(\.step), [.filters, .filters, .transforms, .layout, .layout, .layout, .capture,
-                                          .capture, .privacy, .privacy, .privacy])
+        let paste = AppSettings.offersAutoPaste
+        var ids = ["filters", "matching", "transforms", "layout", "appearance", "symbol",
+                   "capture", "lock", "expiration", "recording"]
+        var steps: [SetupStep] = [.filters, .filters, .transforms, .layout, .layout, .layout,
+                                  .capture, .privacy, .privacy, .privacy]
+        if paste {
+            ids.insert("delivery", at: 6)
+            steps.insert(.capture, at: 6)
+        }
+        XCTAssertEqual(rows.map(\.id), ids)
+        XCTAssertEqual(rows.map(\.step), steps)
         let shown = Dictionary(uniqueKeysWithValues: rows.map { ($0.id, $0.value) })
         XCTAssertEqual(shown["filters"], "Basic · 1")
         XCTAssertEqual(shown["matching"], "One best match")
         XCTAssertEqual(shown["layout"], "Quick strip")
         XCTAssertEqual(shown["capture"], "50 unpinned")
-        XCTAssertEqual(shown["delivery"], "Copy until allowed")
+        XCTAssertEqual(shown["delivery"], paste ? "Copy until allowed" : nil)
         XCTAssertEqual(shown["lock"], "On")
         XCTAssertEqual(shown["expiration"], TTLOption.forever.selectionTitle)
         XCTAssertEqual(shown["recording"], "Exclude + mask")
         XCTAssertEqual(SetupReview.rows(value, catalog: catalog, canPaste: true).first { $0.id == "delivery" }?.value,
-                       "Paste into last app")
+                       paste ? "Paste into active app" : nil)
     }
 
     func testTheCustomNoteSaysWhichListChanges() {

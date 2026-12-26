@@ -12,7 +12,7 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 ## Before the first release
 - [ ] Set the Apple team, make a signed archive and run the [device checks](docs/engineering/copyfrost-device-checks.md) on it
 - [ ] Prepare the App Store upload: export compliance key, reviewer notes ([plan](docs/plan/infra-05-appstore-submission-prep.md))
-- [ ] Turn automatic paste off by default in the app and add Support and Privacy Policy to Help ([plan](docs/plan/infra-06-paste-opt-in-store-pages.md))
+- [ ] Check the paste permission in the signed app: an old Accessibility grant still counts, and System Settings lists CopyFrost ([device checks](docs/engineering/copyfrost-device-checks.md))
 - [ ] Make the first release
 - [ ] Choose a public support email, add it to [SUPPORT.md](SUPPORT.md) and decide if the Help forms ship in Release
 - [ ] Add the Website and App Store addresses to Help and About
@@ -48,7 +48,6 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [ ] Decide when New Filter and New Transform go into Release, then check and enable them
 
 ## Owner decisions
-- [ ] Launch at login is on by default. The App Store asks for consent first. Proposal: a switch on the last setup page, already on
 - [ ] Ordinary long links are hidden as Secrets. Proposal: hide a link only when one of its parts looks like a token
 - [ ] The app pastes a hidden secret after authentication without showing it, the design asks to reveal it first
 - [ ] A History search by app name also finds protected records. Proposal: skip them
@@ -76,7 +75,7 @@ Use sample data only. An open line needs a person. `make run` is enough except f
 ### History window
 - [ ] Open shortcut. How: press Option+Command+V in another app. See: History opens with the search field ready.
 - [x] Search: `%` and `_` are plain characters, `*` and `?` are wildcards. Tests: `testMetadataSearchPercentIsLiteralNotWildcard`, `testMetadataSearchUnderscoreIsLiteralNotWildcard`, `testOneUnicodeCharacterAndEscapedSignsWithLiteralPunctuation`
-- [ ] Paste. How: allow Accessibility, pick a row, press Return. See: the content lands in the previous app. Doc: [paste-delivery-arch](docs/components/paste-delivery-arch.md)
+- [ ] Paste. How: turn on Paste into active app, allow Accessibility, pick a row, press Return. See: the content lands in the previous app. Doc: [paste-delivery-arch](docs/components/paste-delivery-arch.md)
 - [x] Pin and expiry: a pinned row stays after its lifetime, unpinned rows go. Tests: `testExpiredPinnedRowStaysVisible`, `testFireDropsExpiredRowAndSchedulesNothingFurther`
 - [x] Row age is shown as relative text. Test: `testVisibleAgesShortenHoursOnly`
 - [x] Move to Secrets asks first, then the row is protected. Tests: `testEveryRouteAsksAndOnlyTheAnswerActs`, `testReclassifiedRowPastesConcealed`

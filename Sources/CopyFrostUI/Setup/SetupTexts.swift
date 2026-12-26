@@ -17,7 +17,7 @@ extension SetupStep {
         case .filters: "Filters help you find saved copies. Choose which shortcuts appear above the list."
         case .transforms: "A transform makes a new version of a copy, like plain text from a formatted paragraph."
         case .layout: "Choose how to browse saved copies and what happens when you click one."
-        case .capture: "Choose which media to keep and how to paste saved items."
+        case .capture: "Choose which media to keep\(AppSettings.offersAutoPaste ? " and how to paste saved items" : "")."
         case .privacy: "Protect History when you step away, reveal secrets or share your screen."
         case .review: firstRun ? "Choose Edit to revisit a step. Finish setup applies these choices."
             : "Choose Edit to revisit a step. Your current settings stay in place until you apply changes."

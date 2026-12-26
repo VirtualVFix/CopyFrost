@@ -229,6 +229,7 @@ final class VisualFixture {
             onAcknowledgements: { [weak self] in
                 self?.showWindow("Acknowledgements", view: AcknowledgementsView(focus: nil))
             },
+            onPrivacy: {},
             onSetup: { [weak self] in self?.showGuide() }, onSettings: { [weak self] in self?.showSettings() },
             iconAppearance: settings.iconAppearance
         ))
@@ -483,6 +484,8 @@ private struct FixtureSettings: View {
     @State private var transforms: TransformConfig
     let fallbackPanes: Bool
     private let permissions: PermissionsViewModel
+    /// macOS already allows key presses in the scenes that start with paste on.
+    private let pasteAllowed: Bool
     private let logs: LogsViewModel?
     let part: String?
     let blocked: Bool
@@ -514,8 +517,10 @@ private struct FixtureSettings: View {
         _transforms = State(initialValue: config)
         self.fallbackPanes = fallbackPanes
         self.logs = logs
+        let pasteAllowed = initial.autoPasteEnabled
+        self.pasteAllowed = pasteAllowed
         permissions = PermissionsViewModel(
-            accessibilityGranted: { false }, clipboardAccess: { .unknown },
+            accessibilityGranted: { pasteAllowed }, clipboardAccess: { .unknown },
             loginItemEnabled: { initial.launchAtLogin }, settingsSnapshot: { initial },
             requestAccessibilityPrompt: { false }, openURL: { _ in }
         )
@@ -530,6 +535,7 @@ private struct FixtureSettings: View {
             onPreviewFilter: { id in if !blocked { previewHistory?(settings, transforms, id) } },
             onOpenQuickStrip: { signal("strip") },
             recordingAccessGranted: { granted }, onRequestRecordingAccess: { signal("recording") },
+            pasteAccessGranted: { pasteAllowed },
             contentBlocked: blocked, onSetup: { signal("setup") }, onUpdates: { signal("updates") },
             onAbout: fallbackPanes ? nil : { signal("about") },
             cleanup: cleanup, savesCopies: !historyFull, historyFull: historyFull,

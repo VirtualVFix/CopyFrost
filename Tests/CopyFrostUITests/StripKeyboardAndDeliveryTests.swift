@@ -191,6 +191,7 @@ final class StripKeyboardAndDeliveryTests: XCTestCase {
                        .paste(index: nil, plain: false))
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testClickOptionAccessibilityFollowsDeliveryEvenWhenUnchecked() throws {
         let model = try makeModel()
         let option = try XCTUnwrap(StripOption.choices.first { $0.identifier == "strip.pasteOnClick" })
@@ -199,7 +200,7 @@ final class StripKeyboardAndDeliveryTests: XCTestCase {
             model.settings.autoPasteEnabled = automatic
             model.settings.stripPasteOnClick = false
             for checked in [false, true] {
-                XCTAssertEqual(option.title(in: model.settings), expected)
+                XCTAssertEqual(option.title(pastes: model.pastes), expected)
                 XCTAssertEqual(option.checked(in: model.settings), checked)
                 XCTAssertEqual(model.tapAction(), checked ? .paste : .select)
                 option.apply(to: model)
@@ -208,5 +209,6 @@ final class StripKeyboardAndDeliveryTests: XCTestCase {
             XCTAssertEqual(model.tapAction(), .select)
         }
     }
+    #endif
 }
 #endif

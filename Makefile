@@ -19,8 +19,11 @@ SIGN := $(if $(strip $(DEVELOPMENT_TEAM)),CODE_SIGNING_ALLOWED=YES DEVELOPMENT_T
 # Optional features: `debug` puts one in Debug builds, 1 also in Release and 0 in neither.
 # `make app-release COPYFROST_FEEDBACK=1` outranks .env for one build. Package.swift reads the
 # exported variable, the app target gets a build setting. Release never gets DEBUG_FEATURES.
+# A feature in DEFAULT_FEATURES is in Release without a value too, so the last line of a Release
+# build names it when it is left out.
 RELEASE_FEATURES := COPYFROST_NEW_FILTER COPYFROST_NEW_TRANSFORM COPYFROST_FEEDBACK COPYFROST_BUG_REPORT \
-	COPYFROST_FEATURE_REQUEST COPYFROST_LOGS
+	COPYFROST_FEATURE_REQUEST COPYFROST_LOGS COPYFROST_AUTO_PASTE
+DEFAULT_FEATURES := COPYFROST_AUTO_PASTE
 DEBUG_FEATURES := COPYFROST_TELEMETRY COPYFROST_CODE_TOOLS
 FEATURES := $(RELEASE_FEATURES) $(DEBUG_FEATURES)
 
@@ -33,9 +36,13 @@ $(foreach name,$(filter-out $(FEATURES),$(filter COPYFROST_%,$(.VARIABLES))),\
 	$(if $(filter file command,$(origin $(name))),$(error $(name) is not a feature flag)))
 
 IN_DEBUG := $(strip $(foreach name,$(FEATURES),$(if $(filter 0,$($(name))),,$(name))))
-IN_RELEASE := $(strip $(foreach name,$(RELEASE_FEATURES),$(if $(filter 1,$($(name))),$(name))))
+IN_RELEASE := $(strip $(foreach name,$(RELEASE_FEATURES),\
+	$(if $(filter 1,$(or $($(name)),$(if $(filter $(name),$(DEFAULT_FEATURES)),1))),$(name))))
+ADDED := $(filter-out $(DEFAULT_FEATURES),$(IN_RELEASE))
+LEFT_OUT := $(filter-out $(IN_RELEASE),$(DEFAULT_FEATURES))
+CHANGES := $(strip $(if $(ADDED),added $(ADDED)) $(if $(LEFT_OUT),left out $(LEFT_OUT)))
 SHOW_DEBUG := @echo 'Optional features in this Debug build: $(or $(IN_DEBUG),none)'
-SHOW_RELEASE := @echo '$(if $(IN_RELEASE),WARNING: this Release build adds features that are left out by default: $(IN_RELEASE),Optional features in this Release build: none)'
+SHOW_RELEASE := @echo '$(if $(CHANGES),WARNING: not the default Release build: $(CHANGES). )Optional features in this Release build: $(or $(IN_RELEASE),none)'
 
 XCODEBUILD := xcodebuild -project CopyFrost.xcodeproj -scheme CopyFrost \
 	$(foreach name,$(FEATURES),$(if $($(name)),$(name)=$($(name))))
