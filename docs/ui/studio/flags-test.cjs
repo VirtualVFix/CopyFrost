@@ -92,6 +92,7 @@ module.exports=({w,$,f,get,assert})=>{
   off('preferences-permissions-macos');assert.match(nested().textContent,/Clipboard.*Screen Recording/s);
   off('match-history');
   for(const use of get('.history').querySelectorAll('[data-do=paste] use'))assert.equal(use.getAttribute('href'),'#i-copy');
+  assert.ok(get('.history-foot'));assert.equal(get('.paste-hint'),null);
   for(const id of ['setup-delivery','match-click-history','match-click-menu','match-paste-refresh','match-pasted','match-manual-copy']){
    off(id);assert.equal(f.studio.route(),'settings',id)
   }

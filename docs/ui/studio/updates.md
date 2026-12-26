@@ -4,6 +4,8 @@
 
 | Example | What changed |
 | --- | --- |
+| [History · Permission missing](../studio.html#match-manual-copy) | While Paste into active app is on and macOS hasn't allowed it, the footer ends with an amber Accessibility icon. Its tooltip says Allow Accessibility to paste, and a wide window shows the words instead. |
+| [General · Menu bar icon set](../studio.html#preferences-settings-startup) | The icon set has the same gap above it as the other groups. |
 | [Keyboard · Keys in use](../studio.html#feature-bind-global) | A global shortcut refuses the keys of a History shortcut, also Option with an arrow key and Control-Z. The sheet says so in red and the old shortcut stays. |
 | [Setup · Permission question](../studio.html#setup-delivery) | A reopened setup asks macOS for Accessibility only if you turned on Paste into active app there. Otherwise the note under the switch says that CopyFrost copies until you allow Accessibility. A first setup still asks after Finish when the switch is on. |
 | [Build · Automatic paste](../studio.html#preferences-permissions-macos) | Automatic paste has a build flag and is on in Debug and Release. Turn it off in the build preview to see the version for the case that App Review rejects the feature: no switch, no Accessibility row, and every label says Copy. |

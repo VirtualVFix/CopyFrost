@@ -11,6 +11,9 @@ def apply(source, replace):
 #swift-review .cr-settings-page .cr-toggle::after{width:20px;height:20px;left:1px;top:1px}
 #swift-review .cr-settings-page .cr-toggle[aria-checked=true]::after{transform:translateX(16px)}
 #swift-review[data-embed="prefs"] .cr-settings-page>:not([hidden])~[hidden]+:not([hidden]){margin-top:13px}""")
+    # The icon set is no section, so the gap below the settings above it did not reach it.
+    source = replace(source, ".settings-body>.surface-host+section{margin-top:16px}",
+                     ".settings-body>.surface-host+:is(section,.cf-general-symbol){margin-top:16px}")
     # A 21 point popup has no room for the padding of the taller ones.
     source = replace(source, "{width:125px;height:21px;min-height:21px;flex:0 0 125px}",
                      "{width:125px;height:21px;min-height:21px;flex:0 0 125px;padding-block:0}")
