@@ -54,7 +54,7 @@ struct LocalShortcutSettings: View {
             }
         }
         .sheet(item: $changing) { command in
-            ShortcutEditor(command: command, title: wording.shortcutTitle(command), preferences: $preferences)
+            ShortcutEditor(command: command, wording: wording, preferences: $preferences)
         }
         .question(isPresented: $confirmingReset, ask: {
             .question("Restore default shortcuts?",
@@ -121,10 +121,11 @@ private struct ShortcutChangeLabel: View {
 /// A system-wide shortcut as a key cap. The package stores it and records it in the sheet.
 struct GlobalShortcutControl: View {
     let name: KeyboardShortcuts.Name
-    let title: String
     let history: ShortcutPreferences
     @State private var keys = ""
     @State private var recording = false
+
+    private var title: String { GlobalHotkey.title(name) }
 
     static func keys(_ shortcut: KeyboardShortcuts.Shortcut?) -> String {
         shortcut.map { "\($0)" } ?? String(localized: "None")
@@ -178,7 +179,7 @@ private struct GlobalShortcutSheet: View {
     }
 }
 
-/// The package saves a shortcut before it reports it, so one that History uses is taken back.
+/// The package saves a shortcut before it reports it, so one that is in use is taken back.
 @MainActor
 final class GlobalShortcutCheck {
     private let name: KeyboardShortcuts.Name
@@ -193,12 +194,16 @@ final class GlobalShortcutCheck {
 
     /// Why the shortcut was refused, or nil when it stays.
     func recorded(_ shortcut: KeyboardShortcuts.Shortcut?) -> String? {
-        if let shortcut, GlobalHotkey.overlapsHistory(shortcut, history) {
-            KeyboardShortcuts.setShortcut(accepted, for: name)
-            return "A History shortcut already uses these keys."
-        }
-        accepted = shortcut
-        return nil
+        let issue = shortcut.flatMap(refusal)
+        if issue == nil { accepted = shortcut } else { KeyboardShortcuts.setShortcut(accepted, for: name) }
+        GlobalHotkey.registerAll()
+        return issue
+    }
+
+    private func refusal(_ shortcut: KeyboardShortcuts.Shortcut) -> String? {
+        if GlobalHotkey.overlapsHistory(shortcut, history) { return "A History shortcut already uses these keys." }
+        return GlobalHotkey.names.first { $0 != name && KeyboardShortcuts.getShortcut(for: $0) == shortcut }
+            .map { DeliveryWording.inUse(GlobalHotkey.title($0)) }
     }
 }
 
@@ -211,6 +216,7 @@ private struct GlobalShortcutRecorder: NSViewRepresentable {
     @Binding var issue: String?
 
     func makeNSView(context: Context) -> KeyboardShortcuts.RecorderCocoa {
+        _ = GlobalHotkey.recordingObserver
         let check = GlobalShortcutCheck(name: name, history: history)
         let recorder = KeyboardShortcuts.RecorderCocoa(for: name) { issue = check.recorded($0) }
         recorder.setAccessibilityLabel(label)
@@ -275,20 +281,21 @@ struct ShortcutKeycap: View {
 
 private struct ShortcutEditor: View {
     let command: LocalCommand
-    let title: String
+    let wording: DeliveryWording
     @Binding var preferences: ShortcutPreferences
     @State private var draft: LocalShortcut
     @Environment(\.dismiss) private var dismiss
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
 
-    init(command: LocalCommand, title: String, preferences: Binding<ShortcutPreferences>) {
+    init(command: LocalCommand, wording: DeliveryWording, preferences: Binding<ShortcutPreferences>) {
         self.command = command
-        self.title = title
+        self.wording = wording
         _preferences = preferences
         _draft = State(initialValue: preferences.wrappedValue[command])
     }
 
+    private var title: String { wording.shortcutTitle(command) }
     private var recorderLabel: String { String(localized: "Record shortcut for \(title)") }
 
     private var proposed: ShortcutPreferences {
@@ -297,11 +304,7 @@ private struct ShortcutEditor: View {
         return next
     }
 
-    private var issue: String? {
-        if let message = proposed.issue(for: command) { return message }
-        if GlobalHotkey.overlapsGlobal(draft) { return "A global shortcut already uses these keys." }
-        return nil
-    }
+    private var issue: String? { wording.shortcutIssue(proposed, for: command) }
 
     var body: some View {
         if command.usesNumbers {

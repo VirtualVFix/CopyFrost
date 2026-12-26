@@ -31,11 +31,11 @@ def apply(source, replace):
                      "return line(esc(label),btn(kbd(esc(value))+icon('sliders'),'key-binding',id,'cr-bind','Change '+label+' shortcut'),"
                      "id!=='peek'?'':prefs().layout==='side'?'Side preview shows the selected item. Switch to List only or Quick strip to peek.':"
                      "'Use this shortcut in List only, Space peek or Quick strip.');")
-    # A global shortcut would take its keys away from History, also the two that nobody can change there.
+    # A global shortcut would take its keys away from History, also the ones that nobody can change there.
     source = replace(source, "    if(!numbered(id)&&!shortcutKeys.includes(base))return 'Choose a supported key from the list.';",
                      "    const combinations=(key,value)=>numbered(key)?Array.from({length:9},(_,i)=>value+(i+1)):[value];\n"
                      "    const global=key=>['shortcut','panic'].includes(key);\n"
-                     "    if(global(id)&&(['⌥←','⌥→','⌥↑','⌥↓','⌃Z'].includes(value)||keyDefinitions.some(([key])=>!global(key)&&combinations(key,binding(key)).includes(value))))return 'A History shortcut already uses these keys.';\n"
+                     "    if(global(id)&&(['⌥←','⌥→','⌥↑','⌥↓','⌃Z','⌃⇧Z'].includes(value)||keyDefinitions.some(([key])=>!global(key)&&combinations(key,binding(key)).includes(value))))return 'A History shortcut already uses these keys.';\n"
                      "    if(!numbered(id)&&!shortcutKeys.includes(base))return 'Choose a supported key from the list.';")
     source = replace(source, "return 'This shortcut is reserved for the system or editing.';\n"
                      "    const combinations=(key,value)=>numbered(key)?Array.from({length:9},(_,i)=>value+(i+1)):[value];",

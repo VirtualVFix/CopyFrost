@@ -29,7 +29,7 @@ module.exports=function settingsLayout({show,d,f,assert}){
  const old=row('panic').textContent;
  row('panic').click();assert.ok(!save().disabled);
  const option={altKey:true},command={metaKey:true},control={ctrlKey:true};
- for(const [key,mods,code] of [['1',command,'Digit1'],['9',{...option,...command},'Digit9'],['Enter',option],['.',command],['p',command,'KeyP'],['ArrowUp',option],['ArrowLeft',option],['z',control,'KeyZ']]){
+ for(const [key,mods,code] of [['1',command,'Digit1'],['9',{...option,...command},'Digit9'],['Enter',option],['.',command],['p',command,'KeyP'],['ArrowUp',option],['ArrowLeft',option],['z',control,'KeyZ'],['Z',{...control,shiftKey:true},'KeyZ']]){
   press(key,mods,code);
   assert.equal(status().textContent,line,key);assert.ok(status().classList.contains('cr-danger-text'));assert.ok(save().disabled)
  }
