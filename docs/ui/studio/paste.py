@@ -32,9 +32,13 @@ def apply(source, replace):
     edit("return 'Return to the previous app and paste automatically. Requires Accessibility access.'",
          "return 'CopyFrost presses ⌘V for you in the app you used last.'")
     edit("automaticDelivery(c)?'Paste into last app':", "automaticDelivery(c)?'Paste into active app':")
+    # A reopened setup asks only if it turned the switch on.
+    edit("Object.assign(S.prefs,clone(c));S.setup='done';",
+         "const asksPaste=c.delivery==='paste'&&!c.access&&(w.initial||prefs().delivery!=='paste');\n"
+         " Object.assign(S.prefs,clone(c));S.setup='done';")
     edit("notice(S.paused?'Setup complete. Monitoring is still paused.':'Setup complete. New copies are saved automatically.')",
          "notice(S.paused?'Setup complete. Monitoring is still paused.':'Setup complete. New copies are saved automatically.');\n"
-         " if(c.delivery==='paste'&&!c.access)modal('paste-access')")
+         " if(asksPaste)modal('paste-access')")
 
     # Turning it on asks once. Nothing else in the app asks for Accessibility.
     edit("if(t.dataset.radio==='delivery'){cfg().auto=t.value==='auto';render();return;}",

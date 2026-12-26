@@ -52,6 +52,18 @@ module.exports=({show,get,click,d,f,assert})=>{
  turnOn();choose('wiz-step','6');click('finish');click('cancel-modal');
  assert.match(words(useButtons()[0]),/^Copy/);
 
+ // A reopened setup asks only if it turned the switch on.
+ const alert=()=>get('#overlay .mac-alert');
+ const reopen=()=>{menu();click('replay');choose('wiz-step','4')};
+ const finish=()=>{choose('wiz-step','6');click('finish')};
+ reopen();assert.ok(on(choice()));finish();
+ assert.equal(alert(),null);
+ assert.match(words(useButtons()[0]),/^Copy/);
+ reopen();choice().click();finish();assert.equal(alert(),null);
+ reopen();choice().click();assert.ok(on(choice()));finish();
+ assert.match(words(alert()),/accessibility features/);
+ click('cancel-modal');
+
  // Settings shows the same choice and asks when it is turned on there.
  show('preferences-settings-delivery');
  const radio=v=>surface().querySelector(`[data-radio=delivery][value=${v}]`);
@@ -62,4 +74,13 @@ module.exports=({show,get,click,d,f,assert})=>{
  assert.ok(radio('auto').checked);
  menu();choose('route','history');
  assert.match(words(useButtons()[0]),/^Paste/);
+
+ // Turned on in Settings and refused while the first setup is still open: Finish asks once more.
+ show('setup-6');click('close-setup');
+ menu();choose('route','settings');choose('setting-part','delivery');
+ radio('auto').checked=true;radio('auto').dispatchEvent(new f.Event('change',{bubbles:true}));
+ [...surface().querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
+ assert.ok(radio('auto').checked);
+ reopen();assert.ok(on(choice()));finish();
+ assert.match(words(alert()),/accessibility features/);
 };
