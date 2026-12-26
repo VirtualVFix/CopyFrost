@@ -1,6 +1,10 @@
 # Swift local history
+<!-- dev only >>> -->
 
 This guide describes the macOS 15+ Swift implementation candidate. See the [interactive design](../ui/gallery.html#swift-review/latest) and [implementation notes](../ui/swift-review-notes.md) for all review decisions. The [acceptance map](design-acceptance.md) connects every change to source and test files. The [native verification record](native-verification.md) identifies the tested inputs. The [earlier delivery record](delivery-results.md) covers a previous revision.
+
+<!-- <<< dev only -->
+<!-- main only: This guide describes what CopyFrost keeps on this Mac and when it removes it. -->
 
 ## First use
 
@@ -50,7 +54,11 @@ Schema v9 records each row’s revision, manual order, pinned position, original
 
 SQLite still contains metadata, including source information, timestamps, categories and sizes. Policy authentication is not full-database encryption. A migration cannot establish historic metadata authenticity before v7 or erase old disk remnants. Do not promise secure erasure. An explicit lock is an application control, not a way to remove every cryptographic key from process memory.
 
-If the store or key is unavailable, the status item offers **Retry** and **Quit**. Preserve both the history and its Keychain items. Verify the app identity and access before retrying. Do not remove the vault, clear the Keychain or substitute a new key to get past a startup error. The unsigned guest uses software fallback. Signing, permanent Secure Enclave behavior, and migrating in a real sandbox require their own checks.
+If the store or key is unavailable, the status item offers **Retry** and **Quit**. Preserve both the history and its Keychain items. Verify the app identity and access before retrying. Do not remove the vault, clear the Keychain or substitute a new key to get past a startup error. An unsigned build uses software fallback.
+
+<!-- dev only >>> -->
+Signing, permanent Secure Enclave behavior, and migrating in a real sandbox require their own checks.
+<!-- <<< dev only -->
 
 ## Known limits
 
@@ -91,7 +99,7 @@ Fresh settings use Never for auto-lock and a separate switch for locking with th
 
 ## Settings and transforms
 
-General, View, Activity sets, Filters, Transforms, Capture, Clean Up History, Security, Keyboard, Permissions and Logs are the eleven normal panes. Reset All Settings keeps History, pins, existing deadlines, logs and macOS permissions. Older Sync selections fall back to General. Settings, About, Help and the other standard menus are available while a CopyNest window is active. The shortcut palette leaves the foreground application active.
+General, View, Activity sets, Filters, Transforms, Capture, Clean Up History, Security, Keyboard and Permissions are the ten panes of a default Release build. Logs is the eleventh where it's included. Reset All Settings keeps History, pins, existing deadlines, logs and macOS permissions. Older Sync selections fall back to General. Settings, About, Help and the other standard menus are available while a CopyNest window is active. The shortcut palette leaves the foreground application active.
 
 Press **⌘F** in Settings to search the available options. For **Paste on click**, choose **View → Row actions** and set History and Menu independently. General controls delivery to the previous app. A direct link leads to the row choices. The query stays in this window. Settings search uses a fixed list of names, groups and aliases and never inspects clips, files, usage or recipe source.
 
@@ -101,12 +109,20 @@ Use **General → Preview animations** to try all eleven menu icon hints without
 
 Choose **What’s New** from the clipboard menu or About. A build without its own matching entry displays the latest readable notes with their actual version. If the bundle has no readable notes, the window says so. The window is a six-slide tour that saves a choice only when you apply it and reads no History. While History is masked or locked it shows the release notes alone. Turning off automatic notices leaves both entry points available. Reading fallback notes does not mark a different installed version as seen.
 
-Use **Transforms** for built-ins, source rules, color format, JSON and whitespace preferences or Terminal reflow. Choose a format in the color preview to compare the proposed value. CMYK is an estimate without a printer profile. Restore terminal layout estimates likely boundaries. Automatic restoration is opt-in. Open a saved transform, or start one with **New transform** in a build that has it (default Release builds don't), then choose Steps or Code (Code is Debug only). Expand **Allowed operations and limits** in that same editor. Test the sample with **Run test**, Command+Return or Control+Return before saving. Changing a program invalidates its test result. The signed app uses a separate sandboxed XPC service for restricted recipes. A missing or untrusted service prevents the test and keeps Save disabled. Follow the [signed build guide](signed-build.md) to use the embedded service. Legacy JavaScript remains inert. Use **Other transforms** to change the proposal against the same input. A result rejected by the protection policy cannot be pasted or saved. Replacement requires separate confirmation and does not paste. It preserves the pin, order and independent media. Rich text formats can be removed and a newly protected result may expire sooner.
+Use **Transforms** for built-ins, source rules, color format, JSON and whitespace preferences or Terminal reflow. Choose a format in the color preview to compare the proposed value. CMYK is an estimate without a printer profile. Restore terminal layout estimates likely boundaries. Automatic restoration is opt-in. Open a saved transform, or start one with **New transform** in a build that has it (default Release builds don't), then choose its steps. Expand **Allowed operations and limits** in that same editor. Test the sample with **Run test**, Command+Return or Control+Return before saving. Changing a program invalidates its test result. The signed app uses a separate sandboxed XPC service for restricted recipes. A missing or untrusted service prevents the test and keeps Save disabled. `make app-signed` builds the app with the embedded service. Legacy JavaScript remains inert. Use **Other transforms** to change the proposal against the same input. A result rejected by the protection policy cannot be pasted or saved. Replacement requires separate confirmation and does not paste. It preserves the pin, order and independent media. Rich text formats can be removed and a newly protected result may expire sooner.
+
+<!-- dev only >>> -->
+The code editor for transforms is in Debug builds only. See the [signed build guide](signed-build.md).
 
 Logs can preview and save a filtered JSON file with time, severity, category and notice action. This local export leaves out messages, paths, source apps, searches and identifiers.
 
-Debug builds include an optional Telemetry pane. No usage counters are recorded when disabled. After opt-in, local totals expire after 90 days. Reports require explicit one-time sharing and omit copied material and identifying values. Release excludes this feature. CopyNest has no sync transport or reporting endpoint.
+Debug builds include an optional Telemetry pane. No usage counters are recorded when disabled. After opt-in, local totals expire after 90 days. Reports require explicit one-time sharing and omit copied material and identifying values. Release excludes this feature.
 
+<!-- <<< dev only -->
+CopyNest has no sync transport or reporting endpoint.
+
+<!-- dev only >>> -->
 ## Verification
 
 Run the [package, app and desktop checks](copynest-tart.md) in the headless test guest. The [native checks](copynest-tests.md) use a separate, opt-in virtual-Mac fixture. The keyboard case seeds four synthetic rows. Most populated History fixtures use 30 rows. The [comparison page](../ui/compare.html) uses its own synthetic collections. The extended selection exercises 97 interactions in the production views, including all nine paste callbacks, mask and reveal, handling unavailable files, editor undo and redo, PDF zoom, video playback and a failed transform test. Confirm the shipping delegate, system clipboard and permissions, Keychain, signed service, login item and hardware authentication separately.
+<!-- <<< dev only -->

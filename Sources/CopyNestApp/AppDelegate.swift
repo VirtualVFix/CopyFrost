@@ -414,8 +414,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         self.historyQuery = HistoryQuery(store: store)
 
         // feature-16: the metadata-only activity log over the shared queue (the v3 app_log table).
-        // The policy is build-keyed (DEBUG ~2000/90d down to .debug; RELEASE ~500/30d floored at
-        // .info). The AppLog shim forwards each app-action line to the store off the caller's path.
+        // The build picks the policy (LogRetentionPolicy.current). The AppLog shim forwards each app-action line to the store off the caller's path.
         let logStore = LogStore(dbQueue: store.dbQueue, policy: .current)
         self.logStore = logStore
         let appLog = AppLog { entry in Task { await logStore.append(entry) } }
@@ -489,11 +488,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             Task { await logStore.append(entry) }
         }
         // fix-21 D: the non-suppressible standing-downgrade advisory, posted at most once per
-        // launch. `#if DEBUG` at this single site: release posts strictly MORE than DEBUG (the
-        // no-debug-weakening rule is satisfied, not bent), and the DEBUG arm silences only a
-        // notice about the unconditional dev-loop steady state (the permanent SE key always
-        // returns -34018 under swift test/make run) -- the provenance LOG line above still fires
-        // in both configurations.
+        // launch. The provenance LOG line above fires in every build.
         #if DEBUG
         let isDebugBuild = true
         #else
@@ -509,7 +504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // HistoryQuery is an actor; setFailureSink hops there once. historyQuery/noticeCenter/appLog
         // are already set on self by this point, so the closure's lazy self? lookups are safe.
         //
-        // Fable-review FIX C: plan B4 decided the up-to-5 itemIDs and the distinct mismatch keyIDs stay
+        // Review FIX C: plan B4 decided the up-to-5 itemIDs and the distinct mismatch keyIDs stay
         // in the LOG channel (row metadata, not content -- the log is the audit trail); the NOTICE stays
         // count-only (unchanged, no pin weakened). This line renders both so the code matches the plan.
         let reportFailures: @Sendable (DecryptFailureSummary) -> Void = { [weak self] summary in
@@ -696,15 +691,14 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // lastKnownCount set, so no spurious capturing pulse fires for the launch seed.
         refreshMenuBarCount()
 
-        // feature-16 lifecycle: one launch line per session (+ the build), and in DEBUG a line
-        // listing which escape hatches are live, so a debug session records exactly what was enabled.
-        // The two flags: the only #if DEBUG capture-protection opt-in (ScreenCapturePolicy) and the
-        // Apple pasteboard-privacy developer preview (CLAUDE.md §5).
+        // feature-16 lifecycle: one launch line per session (+ the build).
         let versionLine = AboutCopy.versionLine(
             short: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String,
             build: Bundle.main.infoDictionary?["CFBundleVersion"] as? String
         )
         #if DEBUG
+        // And a line with the escape hatches that are live, so a debug session records what was enabled:
+        // the capture-protection opt-in and Apple's pasteboard-privacy developer preview (CLAUDE.md §5).
         appLog.info("lifecycle", "Launched \(versionLine) · debug")
         let captureOptIn = ScreenCapturePolicy.allowsCaptureOfProtectedWindows ? "ON" : "off"
         let pasteboardPreview = UserDefaults.standard.bool(forKey: "EnablePasteboardPrivacyDeveloperPreview") ? "ON" : "off"
@@ -1196,7 +1190,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // gated path) doesn't touch hint/mode on a panel it never shows.
         self.panelVM = vm
         observeCleanupProtection()
-        // fix-11 Fable re-review MINOR: seed the fresh VM as never-opened. pasteClip can reach
+        // fix-11 re-review MINOR: seed the fresh VM as never-opened. pasteClip can reach
         // this builder and call reload() for a popover one-tap paste WITHOUT ever showing the
         // panel; openPanel's own requestOpen()/onAppear() (called right after, on every real
         // show) clear this immediately, so a legitimate open is unaffected.

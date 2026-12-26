@@ -30,11 +30,13 @@ build/
 *.swp
 .idea/
 
+# dev only >>>
 # VS Code: track shared build/run/debug config, ignore per-user settings.
 .vscode/*
 !.vscode/tasks.json
 !.vscode/launch.json
 !.vscode/extensions.json
+# <<< dev only
 .env
 .env.*
 !.env.example
@@ -42,6 +44,7 @@ build/
 # Logs
 *.log
 
+# dev only >>>
 # Claude
 .claude/skills/*-workspace
 
@@ -58,5 +61,6 @@ docs/ui/native-frames/
 
 # Temporary page refresh.py keeps next to the artwork while it renders.
 docs/ui/.refresh-studio.html
+# <<< dev only
 __pycache__/
 *.pyc

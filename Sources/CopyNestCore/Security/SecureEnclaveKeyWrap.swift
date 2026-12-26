@@ -43,7 +43,7 @@ public enum SecureEnclaveWrapError: Error {
     case migratedElsewhere
 }
 
-/// Fable-review FIX D: same remedy as `KeychainMasterKeyStore.KeyError.migratedElsewhere` (both map
+/// Review FIX D: same remedy as `KeychainMasterKeyStore.KeyError.migratedElsewhere` (both map
 /// from the same `KeychainEngineError.tombstoned`), so `NSApp.presentError` shows the truthful
 /// signing/entitlement fact instead of a raw enum name. Metadata only: fixed string, no dynamic values.
 extension SecureEnclaveWrapError: LocalizedError {

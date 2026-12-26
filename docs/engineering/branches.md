@@ -19,7 +19,7 @@ The public repository has two branches. Everything else stays on your Mac.
 | `dev` | The app, tests, design, specs and work notes | Accepted packages are merged into it |
 | `main` | The app as a Release build ships it: no debug code, no code of features that Release leaves out, no notes about development or AI tools | Only `build_main.py` |
 
-`scripts/branch-files.json` lists the files and folders each branch may hold. A new top-level file or `docs/` folder needs a line there, or the commit stops. Package branches (`claude/<package>`) are never pushed.
+`scripts/branch-files.json` lists the files and folders each branch may hold. A new top-level file or `docs/` folder needs a line there, or the commit stops. `.github/` is not on the list, because releases are built on the Mac and GitHub runs nothing. Package branches (`claude/<package>`) are never pushed.
 
 ## Set up a Mac
 1. Use the noreply address of the GitHub account and its exact login name.
@@ -33,7 +33,7 @@ The public repository has two branches. Everything else stays on your Mac.
    ```sh
    python3 scripts/check_commits.py install
    ```
-3. Store the words that must never be public, one on each line: mail addresses, names of clients and other projects. A line with a slash is a path that must never be in the repository. They go into the login Keychain and nowhere else. This replaces the old list.
+3. Store the words that must never be public, one on each line: mail addresses, names of clients and other projects. A line with a slash is a path that must never be in the repository. They go into the login Keychain and nowhere else. A word needs 4 letters or more. This replaces the old list.
 
    ```sh
    python3 scripts/check_commits.py private < list.txt
@@ -46,18 +46,25 @@ Commit with `TZ=UTC git commit ...`. Without it git writes your time zone into t
 |---|---|
 | `git commit`, `git merge` | The files that the commit adds, the author and the time zone. AI trailers are removed from the message. |
 | `dev` or `main` moves | Every new commit in full, also after `--no-verify`, a rebase or a reset |
-| `git push` | Every commit again. Only `dev`, `main` and release tags `v*` may go out. |
+| `git push` | Every commit that GitHub doesn't have yet, again with the private words of today. Only `dev`, `main` and release tags such as `v1.0` may go out. The first push of a branch takes about a minute. |
 
 A commit stops for:
 - a private word or path from the Keychain, the names and home folder of this Mac
 - a mail address that isn't a noreply or example one
 - a key, a token or a file such as `.env`
-- an AI trailer or a link to an AI session
+- an AI trailer, a link to an AI session, or an AI tool as the author
 - an author without the noreply address, or a time zone other than UTC
-- a missing or changed `LICENSE`, or a license tag other than GPL-3.0
+- a missing or changed `LICENSE`, a license tag other than GPL-3.0, or source code with the header of another license
+- the place where a picture or a movie was taken
+- a binary file other than a picture or a movie, such as a zip or a PDF, because nobody can read what is in it
+- a merge of a signed tag, because git copies the author of the tag. Merge the commit instead: `git merge 'v1.0^{commit}'`.
 - a file that `branch-files.json` doesn't list for the branch
 
-The message names the file, the line and the kind of finding, never the value. A made-up key or address in a test passes with `private-data: ok` on its line.
+The message names the file, the line and the kind of finding, never the value. A made-up key, address or home path of somebody else passes with `private-data: ok` on its line. Nothing else passes that way.
+
+Keep old paths in `branch-files.json` when a file goes away. The first push of a branch checks every old commit, and those still have the file.
+
+The check reads text. It can't see words drawn in a screenshot, a value split over two lines, or a name that nobody put on the list. Look at new pictures yourself.
 
 The hooks run on your Mac only. GitHub checks nothing here, so a clone without the hooks isn't covered. Turn on **Push protection** in the repository settings and **Block command line pushes that expose my email** in the account settings as a second net.
 

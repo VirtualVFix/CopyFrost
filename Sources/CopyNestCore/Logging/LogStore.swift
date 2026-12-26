@@ -40,7 +40,7 @@ public final class LogStore: Sendable {
 
     /// Append one entry. The LEVEL FLOOR drop happens HERE, before the INSERT: an entry below
     /// `policy.minLevel` is never persisted (a `.debug` entry under RELEASE simply returns). The
-    /// floor is read from the injected policy, never `#if DEBUG`, so it is testable both ways.
+    /// floor is read from the injected policy, so it is testable both ways.
     /// Non-throwing: a log write must never fail a capture/paste; any GRDB error degrades to a
     /// type-only os.Logger line (never the message), mirroring the capture path's discipline.
     public func append(_ entry: LogEntry) async {

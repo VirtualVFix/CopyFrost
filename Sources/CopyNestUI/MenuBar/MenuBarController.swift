@@ -521,8 +521,7 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
     /// (belt-and-suspenders alongside `ScreenCaptureExcludedHostingController`'s earlier
     /// `viewWillAppear` application below -- redundant application is harmless). The popover shows
     /// clipboard content, so it gets the SAME exclusion as the panel, through the SAME choke point
-    /// (`ScreenCaptureExclusion`, release = .none, debug opt-in = .readOnly). Never hard-code .none
-    /// here: the debug automation path must be able to screenshot it.
+    /// (`ScreenCaptureExclusion`). Never hard-code .none here: the policy decides.
     public func popoverDidShow(_ notification: Notification) {
         let window = popover.contentViewController?.view.window
         if let window { CopyFrostAppearance.prepare(window) }

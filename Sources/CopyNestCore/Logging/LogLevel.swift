@@ -8,7 +8,7 @@ import Foundation
 /// Severity of a log entry. Comparable so the retention floor is a `>=` check
 /// (`entry.level >= policy.minLevel`). String-raw + Codable so the DB column and the
 /// JSON export are stable and human-readable, and an unknown future raw value decodes
-/// to nil rather than crashing. `.debug` is the verbose tier (DEBUG builds only); the
+/// to nil rather than crashing. `.debug` is the verbose tier, which a Release build never stores; the
 /// other three map the codebase's existing os.Logger levels.
 public enum LogLevel: String, Codable, Sendable, CaseIterable, Comparable {
     case debug

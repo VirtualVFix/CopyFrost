@@ -152,7 +152,7 @@ final class HistoryQueryDecryptFailureTests: ClipStoreTestCase {
         XCTAssertEqual(recorder.summaries.count, 1, "the broken row signals once; later passes over it are silent")
     }
 
-    // MARK: - Fable review FIX B (MEDIUM): a pass that runs BEFORE the sink is wired (the bootstrap
+    // MARK: - Review FIX B (MEDIUM): a pass that runs BEFORE the sink is wired (the bootstrap
     // index-rebuild Task can win the race over AppDelegate.setFailureSink) must not silently mark the
     // events "seen" in the ledger and drop the summary forever this session. `reportFailures` must skip
     // ledger recording when `failureSink == nil`, so the events re-collect and surface on the first

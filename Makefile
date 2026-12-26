@@ -1,14 +1,13 @@
 # CopyFrost build entry point.
 #
-# Single source of truth for every build / run / test variant. VS Code tasks
-# (.vscode/tasks.json), CI, and the UI-automation skill all call these targets
-# instead of re-spelling the underlying swift / xcodebuild commands. Run `make`
+# Single source of truth for every build / run / test variant. Run `make`
 # (or `make help`) to list them.
+# VS Code tasks (.vscode/tasks.json) and the UI-automation skill call these targets too. # dev only
 #
 # Local configuration lives in `.env` (gitignored; copy it from `.env.example`). The
-# variables are loaded below and exported into the recipe environment. The feature
-# flags decide what a Release build contains, the other variables only affect local
-# steps. Use plain `KEY=value` lines (Make syntax: no quotes, no spaces around =).
+# variables are loaded below and exported into the recipe environment.
+# The feature flags in it decide what a Release build contains. # dev only
+# Use plain `KEY=value` lines (Make syntax: no quotes, no spaces around =).
 -include .env
 export
 
@@ -16,6 +15,7 @@ export
 # signed with it; otherwise compile-check unsigned so no Apple team is required.
 SIGN := $(if $(strip $(DEVELOPMENT_TEAM)),CODE_SIGNING_ALLOWED=YES DEVELOPMENT_TEAM=$(strip $(DEVELOPMENT_TEAM)),CODE_SIGNING_ALLOWED=NO)
 
+# dev only >>>
 # Optional features: `debug` puts one in Debug builds, 1 also in Release and 0 in neither.
 # `make app-release COPYFROST_FEEDBACK=1` outranks .env for one build. Package.swift reads the
 # exported variable, the app target gets a build setting. Release never gets DEBUG_FEATURES.
@@ -39,8 +39,11 @@ SHOW_RELEASE := @echo '$(if $(IN_RELEASE),WARNING: this Release build adds featu
 
 XCODEBUILD := xcodebuild -project CopyNest.xcodeproj -scheme CopyNest \
 	$(foreach name,$(FEATURES),$(if $($(name)),$(name)=$($(name))))
+# <<< dev only
+# main only: XCODEBUILD := xcodebuild -project CopyNest.xcodeproj -scheme CopyNest
 
-.PHONY: help build build-release build-tests test run run-capture build-signed run-signed dev-cert dev-cert-remove project open app app-release app-signed run-app-signed archive xcbuild clean
+.PHONY: help build build-release build-tests test project open app app-release app-signed run-app-signed archive clean
+.PHONY: run run-capture build-signed run-signed dev-cert dev-cert-remove xcbuild # dev only
 
 help: ## List the available targets
 	@echo "CopyFrost build targets (see .env.example for the .env variables):"
@@ -51,7 +54,7 @@ help: ## List the available targets
 build: ## Debug build of the libs + CopyNestApp (swift build)
 	swift build
 
-build-release: ## Optimized release build, no DEBUG flag (swift build -c release)
+build-release: ## Optimized release build (swift build -c release)
 	swift build -c release
 
 build-tests: ## Compile everything including the test bundles, without running
@@ -60,6 +63,7 @@ build-tests: ## Compile everything including the test bundles, without running
 test: ## Run the full test suite (swift test)
 	swift test
 
+# dev only >>>
 # --- Unbundled smoke run: debug, no Info.plist / entitlements / LSUIElement ---
 
 run: ## Run CopyNestApp unbundled; signs with DEV_SIGN_ID when that cert exists (else ad-hoc). Honors .env
@@ -137,6 +141,7 @@ dev-cert-remove: ## Remove (revoke) the self-signed DEV_SIGN_ID cert + key + tru
 	security delete-identity -c "$(DEV_SIGN_ID)" "$$HOME/Library/Keychains/login.keychain-db"
 	@echo "Removed code signing identity + trust for '$(DEV_SIGN_ID)'. Next 'make run' reverts to ad-hoc signing."
 
+# <<< dev only
 # --- Signed .app via the generated Xcode project -----------------------------
 
 project: ## Generate CopyNest.xcodeproj from project.yml (needs: brew install xcodegen)
@@ -147,11 +152,11 @@ open: project ## Generate the project and open it in Xcode
 
 app: project ## Build the .app (Debug). Signed if DEVELOPMENT_TEAM is set in .env, else unsigned
 	$(XCODEBUILD) -configuration Debug $(SIGN) build
-	$(SHOW_DEBUG)
+	$(SHOW_DEBUG) # dev only
 
 app-release: project ## Build the .app (Release). Signed if DEVELOPMENT_TEAM is set, else unsigned
 	$(XCODEBUILD) -configuration Release $(SIGN) build
-	$(SHOW_RELEASE)
+	$(SHOW_RELEASE) # dev only
 
 # A fixed path keeps the signed Release product separate from the SwiftPM
 # executable, unsigned compile checks and older copies in DerivedData.
@@ -159,7 +164,7 @@ SIGNED_BUILD_ROOT := $(CURDIR)/.build/CopyNestSigned
 SIGNED_APP := $(SIGNED_BUILD_ROOT)/Build/Products/Release/CopyFrost.app
 
 REQUIRE_TEAM = @printf '%s\n' "$$DEVELOPMENT_TEAM" | /usr/bin/grep -Eq '^[A-Z0-9]{10}$$' || { \
-	echo 'Set DEVELOPMENT_TEAM to your ten-character Apple Developer Team ID. See docs/engineering/signed-build.md.' >&2; \
+	echo 'Set DEVELOPMENT_TEAM to your ten-character Apple Developer Team ID.' >&2; \
 	exit 1; }
 
 app-signed: ## Build the sandboxed Release app with its signed custom-transform helper
@@ -169,14 +174,14 @@ app-signed: ## Build the sandboxed Release app with its signed custom-transform 
 		CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES DEVELOPMENT_TEAM="$$DEVELOPMENT_TEAM" build
 	/usr/bin/python3 -I -B scripts/check-transform-app.py "$(SIGNED_APP)" "$$DEVELOPMENT_TEAM"
 	@echo "Verified app bundle at $(SIGNED_APP)"
-	$(SHOW_RELEASE)
+	$(SHOW_RELEASE) # dev only
 
 run-app-signed: app-signed ## Launch the verified app bundle with custom transform support
 	/usr/bin/open "$(SIGNED_APP)"
 
 ARCHIVE := $(CURDIR)/.build/CopyNestArchive/CopyFrost.xcarchive
 
-# Archive here and not in Xcode: Xcode does not read .env and would use the default features.
+# Archive here and not in Xcode: Xcode does not read .env and would use the default features. # dev only
 archive: ## Archive the signed Release app for App Store Connect
 	$(REQUIRE_TEAM)
 	./scripts/generate-project.sh
@@ -184,9 +189,11 @@ archive: ## Archive the signed Release app for App Store Connect
 		CODE_SIGNING_ALLOWED=YES CODE_SIGNING_REQUIRED=YES DEVELOPMENT_TEAM="$$DEVELOPMENT_TEAM" archive
 	/usr/bin/python3 -I -B scripts/check-transform-app.py "$(ARCHIVE)/Products/Applications/CopyFrost.app" "$$DEVELOPMENT_TEAM"
 	@echo "Verified archive at $(ARCHIVE)"
-	$(SHOW_RELEASE)
+	$(SHOW_RELEASE) # dev only
 
+# dev only >>>
 xcbuild: app ## Alias for `app` (kept for the copynest-ui-automation skill)
 
+# <<< dev only
 clean: ## Remove .build and the generated Xcode project
 	rm -rf .build CopyNest.xcodeproj

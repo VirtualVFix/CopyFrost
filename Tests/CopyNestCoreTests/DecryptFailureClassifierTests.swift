@@ -165,7 +165,7 @@ final class DecryptFailureClassifierTests: XCTestCase {
         XCTAssertTrue(ledger.record([mismatch, corrupt]).isEmpty, "and both are debounced on a later pass")
     }
 
-    // MARK: - Fable review FIX F(2): newRowCount is deduped by ITEM, not by raw event count. A single
+    // MARK: - Review FIX F(2): newRowCount is deduped by ITEM, not by raw event count. A single
     // row that fails two DIFFERENT classes in the same pass (e.g. one payload UTI tampered, another
     // sealed under a foreign key -- `pasteRequest`'s per-payload loop can produce exactly this) is one
     // broken row to the user, not two; the user-facing count must not double-count it.

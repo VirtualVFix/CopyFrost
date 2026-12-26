@@ -2,10 +2,12 @@
 
 CopyFrost is a native clipboard history manager for macOS 15 and later. It runs in the menu bar and keeps history on this Mac.
 
+<!-- dev only >>> -->
 Use synthetic data until the [signed sandbox, key migration and device checks](docs/engineering/copynest-tests.md) are complete.
 
+<!-- <<< dev only -->
 > **Under development.** CopyFrost isn't released yet and isn't ready for daily use. Expect breaking changes to the history store and settings between commits.
->
+
 ## First use
 
 1. Finish setup or choose **Skip setup**. On a new install CopyFrost saves nothing before that. Then it starts by itself, and only later copies are eligible. If you close the guide, choose **Continue setup** in the menu bar item. An older install that had saving off, or never chose, starts **Paused**. Choose **Resume** in the menu bar item to save new copies.
@@ -20,7 +22,7 @@ Use synthetic data until the [signed sandbox, key migration and device checks](d
 - Drag a whole record to reorder it. Resize History from any edge, or drag the preview divider. **View** controls density, thumbnails, click behavior and the one-to-four-row Quick strip. **Keyboard** lets you rebind shortcuts.
 - **Capture** starts with a limit of 25 unpinned items. The slider covers 10–512 and the field accepts 5–5,000. Large files use references by default from 10 MB, and image, video and audio files at any size, so deleting such a file also loses its content in History. Find them under **Proxies** and use **Go to Folder** to select the original in Finder. Missing originals stay in History by default.
 - Preview media and PDF pages or edit supported text. Markdown offers Raw and Preview. Use **⌘Z** or **Control-Z** to undo. **Transforms** lets you test a sample, review the result and confirm replacement separately.
-- **General**, **View**, **Activity sets**, **Filters**, **Transforms**, **Capture**, **Clean Up History**, **Security**, **Keyboard**, **Permissions** and **Logs** are the eleven standard panes. Images and videos have separate clipboard switches and folder lists. Folder access and on-device OCR are optional. **Remove unpinned records** in Clean Up History confirms the count and preserves pins and the system clipboard.
+- The panes are **General**, **View**, **Activity sets**, **Filters**, **Transforms**, **Capture**, **Clean Up History**, **Security**, **Keyboard** and **Permissions**. Images and videos have separate clipboard switches and folder lists. Folder access and on-device OCR are optional. **Remove unpinned records** in Clean Up History confirms the count and preserves pins and the system clipboard.
 
 ## Privacy and limitations
 
@@ -32,27 +34,41 @@ CopyFrost collects no data. See the [privacy policy](PRIVACY.md), and [support](
 - CopyFrost requests window exclusion by default. Some recorders may still capture its windows. Use manual masking for external cameras or choose automatic masking on detection. A recording warning leaves the app usable. macOS controls propagation of ordinary system clipboard writes. CopyNest requests current-device-only publication for protected items and has no sync transport.
 - If the history cannot open, the status item offers **Retry** and **Quit**. Preserve the existing store and Keychain entries. Changing the signing identity can prevent a new build from reading an older vault.
 - Built-in transforms run locally. Custom text recipes need the signed, sandboxed transform service. Tests and saves fail safely if that service is unavailable. Legacy JavaScript remains inactive.
-- **Logs** can export a reviewed file containing filtered event metadata. Optional usage statistics and one-time sharing are Debug-only and start off. Release excludes those features.
+<!-- dev only >>> -->
+- Debug builds add the **Logs** pane, new custom filters and transforms, the contact forms and optional usage statistics that start off. **Logs** can export a reviewed file containing filtered event metadata. Release leaves all of these out by default. See [build features](docs/engineering/build-features.md).
+<!-- <<< dev only -->
 
 ## Build and verification
 
-The deployment floor is macOS 15.0. The package uses Swift 6 language mode. The pinned dependencies require Swift tools 6.1 or later. The verified development setup uses Xcode 26.3, Swift 6.2.4 and XcodeGen 2.46.0. Keep `Package.resolved` and the GRDB submodule available.
+The deployment floor is macOS 15.0. The package uses Swift 6 language mode. The pinned dependencies require Swift tools 6.1 or later. The verified development setup uses Xcode 26.3, Swift 6.2.4 and XcodeGen 2.46.0. Keep `Package.resolved`.
 
-Run development commands in a disposable macOS environment with synthetic data. For this workspace use the [headless Tart procedure](docs/engineering/copynest-tart.md). The package owns the libraries and XCTest suites. XcodeGen wraps the executable and the separate native UI fixture.
+The package owns the libraries and XCTest suites. XcodeGen wraps the executable into the app.
 
+<!-- dev only >>> -->
+Run development commands in a disposable macOS environment with synthetic data. For this workspace use the [headless Tart procedure](docs/engineering/copynest-tart.md). XcodeGen also builds the separate native UI fixture.
+
+<!-- <<< dev only -->
 ```sh
 swift package resolve --force-resolved-versions
 swift build --disable-automatic-resolution
 swift test --disable-automatic-resolution
 swift test -c release --disable-automatic-resolution
 make project
+make app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID
 ```
+
+The last command builds and checks the signed app at `.build/CopyNestSigned/Build/Products/Release/CopyFrost.app`. Without a team, `make app-release` builds an unsigned app that can't run custom transforms.
 
 The product is `CopyFrost.app`. Its project, scheme, internal targets and `ai.copynest.CopyNest` identifier retain their earlier names to preserve continuity. Keep the existing Application Support directory and Keychain entries in place.
 
-Generate `CopyNest.xcodeproj` from [project.yml](project.yml). Use the **CopyNest** scheme for the macOS app and the [guest-only XCUITest](docs/engineering/copynest-tests.md). The unbundled SwiftPM executable does not test the signed sandbox. A distribution build requires a provisioning team and a verified Keychain access group.
+Generate `CopyNest.xcodeproj` from [project.yml](project.yml). Use the **CopyNest** scheme. The unbundled SwiftPM executable does not test the signed sandbox. A distribution build requires a provisioning team and a verified Keychain access group.
 
-## Code and design
+<!-- dev only >>> -->
+The scheme's tests are the [guest-only XCUITest](docs/engineering/copynest-tests.md).
+
+<!-- <<< dev only -->
+
+## Code
 
 | Path | Responsibility |
 |---|---|
@@ -60,13 +76,22 @@ Generate `CopyNest.xcodeproj` from [project.yml](project.yml). Use the **CopyNes
 | [CopyNestUI](Sources/CopyNestUI) | Status item, panel, preview, notices, Settings and About |
 | [CopyNestApp](Sources/CopyNestApp) | Lifecycle, Keychain and database startup, permissions, hotkeys and window coordination |
 | [Transform service](Sources/CopyNestTransformService) | Isolated processing for restricted user recipes |
-| [Tests](Tests), [UITestHost](UITestHost), [UITests](UITests) | Package tests and a separate native test host with an in-memory history |
+| [Tests](Tests) | Package tests |
+
+<!-- dev only >>> -->
+## Design and delivery
+
+| Path | Responsibility |
+|---|---|
+| [UITestHost](UITestHost), [UITests](UITests) | A separate native test host with an in-memory history |
 | [Design](docs/design.md), [UI](docs/ui-design.md), [feature sheet](docs/feature-implementation.md) | Architecture, original visual direction and implementation notes |
 | [Interactive design](docs/ui/activities.html), [gallery](docs/ui/gallery.html#home), [comparison with Swift](docs/ui/compare.html) | Current screens, setup and design review |
 | [Design changes](docs/ui/design-compare.html), [earlier Swift acceptance map](docs/engineering/design-acceptance.md) | Changes across the original designs and the current app |
 | [Native verification](docs/engineering/native-verification.md) | Tested inputs, Swift and native results, signing and device checks |
 | [Delivery workflow](docs/engineering/copynest-delivery.md) | Manager and curator responsibilities, ownership and test receipts |
+| [Branches](docs/engineering/branches.md) | What goes on dev and main, and the check of every commit |
 
+<!-- <<< dev only -->
 ## License
 
 Original CopyNest code, documentation and artwork are licensed under the [GNU GPL v3 or later](LICENSE). See [NOTICE](NOTICE). [GRDB.swift](Sources/CopyNestCore/Resources/grdb-license.txt) and [KeyboardShortcuts](Sources/CopyNestCore/Resources/keyboardshortcuts-license.txt) retain their MIT licenses. About → License and Acknowledgements display these texts offline.

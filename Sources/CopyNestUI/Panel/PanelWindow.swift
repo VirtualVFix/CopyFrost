@@ -102,7 +102,7 @@ public final class PanelWindow: NSPanel {
         // panel on every Space (Spotlight-style utility window), so keep only
         // .canJoinAllSpaces.
         self.collectionBehavior = [.canJoinAllSpaces, .fullScreenAuxiliary]
-        // §6.5: excluded from screen capture; the debug-only opt-in flips to .readOnly.
+        // §6.5: excluded from screen capture, see ScreenCapturePolicy.
         CopyFrostAppearance.prepare(self)
 
         let hosting = NSHostingView(rootView: rootView.onPreferenceChange(StripPeekHeight.self) { [weak self] height in

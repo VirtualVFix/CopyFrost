@@ -30,7 +30,7 @@ final class MasterKeyReportingParityTests: XCTestCase {
     }
 
     /// Run both entry points on independent fresh scenarios and assert they agree with each other AND
-    /// with the expected fixture key/keyID. Fable-review FIX A: `build()` returns the `MasterKeyStoring`
+    /// with the expected fixture key/keyID. Review FIX A: `build()` returns the `MasterKeyStoring`
     /// EXISTENTIAL (mirroring `MasterKeyStoreFactory.make()` / `AppDelegate.bootstrap()`'s own call
     /// shape), and `report` is fetched by calling `loadOrCreateReporting()` on THAT existential value --
     /// so asserting on `report.provenance`/`report.events` here is exactly the drift-catcher that would

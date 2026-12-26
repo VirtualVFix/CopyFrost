@@ -251,12 +251,11 @@ struct KeychainItemEngine {
     }
 }
 
-/// The production-service guard (fix-20 section E, layer 2: a DEBUG-only backstop behind the
-/// compile-time removal of defaulted service/account identifiers). Forbidden only when BOTH: the
-/// process runs under XCTest (`XCTestConfigurationFilePath`/`XCTestBundlePath` in the injected
-/// environment) AND the identifiers are one of the production coordinate pairs. `make run` is a DEBUG
-/// build but not XCTest, so it constructs production stores freely; a release build compiles the
-/// check out entirely.
+/// The production-service guard (fix-20 section E, layer 2: a backstop behind the compile-time
+/// removal of defaulted service/account identifiers). Forbidden only when BOTH: the process runs
+/// under XCTest (`XCTestConfigurationFilePath`/`XCTestBundlePath` in the injected environment) AND
+/// the identifiers are one of the production coordinate pairs. The app itself never runs under
+/// XCTest, so it constructs production stores freely.
 public enum KeychainGuard {
     public static func isForbiddenTestConstruction(service: String, account: String,
                                                     environment: [String: String]) -> Bool {

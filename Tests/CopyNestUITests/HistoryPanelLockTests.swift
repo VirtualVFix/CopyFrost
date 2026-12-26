@@ -2579,7 +2579,7 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(vm.detail?.id, id)
     }
 
-    // MARK: - fix-11 Fable re-review MINOR: a never-opened VM must not decrypt on reload()
+    // MARK: - fix-11 re-review MINOR: a never-opened VM must not decrypt on reload()
 
     // 57. AppDelegate.pasteClip headless-builds the panel VM (buildPanelIfNeeded, which now
     // calls markNeverOpened() right after construction) and calls reload() for a popover

@@ -272,7 +272,7 @@ public actor HistoryQuery: RevealBypassing {
     /// new survives, delivers exactly ONE summary for this pass. Called at the end of every public
     /// content-reading method, after its `dbQueue.read` block returns.
     ///
-    /// Fable-review FIX B: a pass with no sink wired yet (e.g. the bootstrap search-index rebuild Task
+    /// Review FIX B: a pass with no sink wired yet (e.g. the bootstrap search-index rebuild Task
     /// can win the race over `AppDelegate.setFailureSink`) must NOT record into the ledger. Recording
     /// unconditionally would mark this pass's pairs "seen" while there is nowhere to deliver the
     /// summary, silencing them forever this session -- the ledger would filter them out as

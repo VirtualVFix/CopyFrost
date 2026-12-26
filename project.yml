@@ -2,8 +2,7 @@
 # Regenerate the .xcodeproj after editing this file or adding source files:
 #   make project          (or: xcodegen generate)
 #
-# SwiftPM owns the libraries and unit tests. Xcode owns the shipping app and
-# the separate native UI test fixture.
+# SwiftPM owns the libraries and unit tests. Xcode owns the shipping app.
 
 name: CopyNest
 
@@ -13,6 +12,7 @@ options:
     macOS: "15.0"
   createIntermediateGroups: true
 
+# dev only >>>
 # Optional features, the same names and values as in Package.swift. `NAME=1`, `NAME=0` or
 # `NAME=debug` picks the matching setting below, and no value picks the one that ends in _.
 # An undefined setting is empty. Xcode can't refuse a wrong value, make and Package.swift do.
@@ -50,6 +50,7 @@ settings:
     Release:
       SWIFT_ACTIVE_COMPILATION_CONDITIONS: "$(COPYFROST_OPTIONAL)"
 
+# <<< dev only
 packages:
   # The repo itself, as a local Swift package. Vends CopyNestCore + CopyNestUI
   # (and pulls KeyboardShortcuts transitively via CopyNestUI).
@@ -129,6 +130,7 @@ targets:
         ENABLE_HARDENED_RUNTIME: YES
         SKIP_INSTALL: YES
 
+  # dev only >>>
   CopyNestUITestHost:
     type: application
     platform: macOS
@@ -165,21 +167,24 @@ targets:
         SKIP_INSTALL: "YES"
         SWIFT_VERSION: "6.0"
 
+  # <<< dev only
 schemes:
   CopyNest:
     build:
       targets:
-        # RealAppTests launches the built app itself.
+        # RealAppTests launches the built app itself. # dev only
         CopyNest: [run, test, profile, analyze, archive]
-        CopyNestUITestHost: [test]
-        CopyNestNativeUITests: [test]
+        CopyNestUITestHost: [test] # dev only
+        CopyNestNativeUITests: [test] # dev only
     run:
       config: Debug
+    # dev only >>>
     test:
       config: Debug
       macroExpansion: CopyNestUITestHost
       captureScreenshotsAutomatically: false
       targets:
         - CopyNestNativeUITests
+    # <<< dev only
     archive:
       config: Release

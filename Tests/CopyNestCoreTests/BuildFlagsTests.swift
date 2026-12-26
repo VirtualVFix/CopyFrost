@@ -2,6 +2,7 @@
 // Copyright (C) 2026 CopyNest.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
+// dev only >>>
 import XCTest
 
 /// Runs scripts/check-build-flags.py on the build these tests belong to. The builds
@@ -45,3 +46,4 @@ final class BuildFlagsTests: XCTestCase {
         return (process.terminationStatus, String(decoding: data, as: UTF8.self))
     }
 }
+// <<< dev only

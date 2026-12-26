@@ -32,14 +32,13 @@ public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sen
     private let rawEngine: KeychainItemEngine
     private let legacy: KeychainMasterKeyStore   // software-fallback store, same raw coordinates
 
-    /// Test/factory seam, same guard posture as `KeychainMasterKeyStore.init(client:coordinates:)`
-    /// (fix-20 audit MEDIUM 3): unguarded for a fake client, DEBUG-only precondition when a REAL
-    /// `SystemKeychainItemClient` meets a production coordinate under XCTest.
+    /// Test/factory seam.
     init(client: KeychainItemClient, wrap: KeyWrapping,
          wrappedCoordinates: ItemCoordinates, rawCoordinates: ItemCoordinates,
          requiresExistingKey: Bool) {
         self.requiresExistingKey = requiresExistingKey
         #if DEBUG
+        // Same guard as `KeychainMasterKeyStore.init(client:coordinates:)` (fix-20 audit MEDIUM 3).
         KeychainGuard.assertNotForbidden(client: client, coordinates: wrappedCoordinates)
         KeychainGuard.assertNotForbidden(client: client, coordinates: rawCoordinates)
         #endif
@@ -105,7 +104,7 @@ public final class SecureEnclaveMasterKeyStore: MasterKeyStoring, @unchecked Sen
                 stored = try mapped({ try wrapped.create(KeyItemRecord(value: blob, generic: Data(keyID.uuidString.utf8))) })
             }
         } catch let error where Self.isSoftwareFallbackError(error) {
-            // Fable-review FIX F(1): `isSoftwareFallbackError(error)` already proved `osStatus(from:)`
+            // Review FIX F(1): `isSoftwareFallbackError(error)` already proved `osStatus(from:)`
             // returns non-nil for this error (it's the same lookup, matched just above), so this guard
             // is unreachable in practice. A loud rethrow of the ORIGINAL error instead of `?? errSecMissingEntitlement`,
             // which would re-synthesize the exact kind of lying OSStatus fix-21 abolished elsewhere

@@ -5,8 +5,8 @@
 
 import Foundation
 
-/// Build-keyed retention + level floor. INJECTED into LogStore (never read from #if DEBUG inside
-/// the store), so the level-floor and ring-buffer tests run identically regardless of how the test
+/// Build-keyed retention + level floor. INJECTED into LogStore (the store never
+/// asks which build it is in), so the level-floor and ring-buffer tests run identically regardless of how the test
 /// process was compiled. `.current` is the only place the build is consulted, and only the app uses
 /// it; tests pass `.debug` / `.release` explicitly.
 public struct LogRetentionPolicy: Sendable, Equatable {
@@ -20,9 +20,9 @@ public struct LogRetentionPolicy: Sendable, Equatable {
         self.minLevel = minLevel
     }
 
-    /// DEBUG: keep ~2,000 entries / 90 days, record every level down to .debug.
+    /// Keep ~2,000 entries / 90 days, record every level down to .debug.
     public static let debug = LogRetentionPolicy(maxEntries: 2_000, maxAge: 90 * 86_400, minLevel: .debug)
-    /// RELEASE: keep ~500 / 30 days, floor at .info (a .debug entry is dropped at write, never persisted).
+    /// Keep ~500 / 30 days, floor at .info (a .debug entry is dropped at write, never persisted).
     public static let release = LogRetentionPolicy(maxEntries: 500, maxAge: 30 * 86_400, minLevel: .info)
 
     public static var current: LogRetentionPolicy {

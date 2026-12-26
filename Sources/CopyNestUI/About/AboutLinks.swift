@@ -6,8 +6,8 @@
 import Foundation
 
 /// Every outside address the app knows. Nil means it is not published yet: a page then opens the
-/// "Link coming soon" window, and the support forms offer Copy and Save only (Debug) or stay
-/// hidden (Release). Only the constant addresses below are ever opened, never one with user text.
+/// "Link coming soon" window, and the support forms, where a build has them, can't send.
+/// Only the constant addresses below are ever opened, never one with user text.
 public enum AboutLinks {
     public static let sourceRepo = URL(string: "https://github.com/VirtualVFix/CopyNest")!
     public static let website: URL? = nil

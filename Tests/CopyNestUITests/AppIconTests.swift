@@ -101,6 +101,7 @@ final class AppIconTests: XCTestCase {
         }
     }
 
+    // dev only >>>
     func testTheAppAndTheTestHostShareOnePlaceThatSetsTheIcon() throws {
         let app = try SwiftSources.files(in: "Sources")
         let host = try SwiftSources.files(in: "UITestHost")
@@ -116,6 +117,7 @@ final class AppIconTests: XCTestCase {
         XCTAssertEqual(setters.count, 1, "the icon is set in \(setters)")
     }
 
+    // <<< dev only
     // MARK: - Helpers
 
     private func theme(_ choice: CopyNestAppearance) {

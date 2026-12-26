@@ -10,7 +10,7 @@ import CryptoKit
 
 public protocol MasterKeyStoring: Sendable {
     func loadOrCreate() throws -> (key: SymmetricKey, keyID: UUID)
-    /// fix-21 C3/F6, hardened by the Fable-review FIX A: a PROTOCOL REQUIREMENT, not just an extension
+    /// fix-21 C3/F6, hardened by the review FIX A: a PROTOCOL REQUIREMENT, not just an extension
     /// method. A call through the `MasterKeyStoring` existential (exactly how `AppDelegate.bootstrap()`
     /// calls it, via `MasterKeyStoreFactory.make() -> MasterKeyStoring`) only dispatches dynamically to a
     /// concrete override -- via the protocol witness table -- when the method is part of the protocol
@@ -76,12 +76,10 @@ public extension MasterKeyStoring {
     }
 }
 
-/// fix-21 D: the release-vs-DEBUG gate for the `secureEnclaveFallback` advisory, as a pure function
-/// of (provenance, isDebugBuild) so it unit-tests without a build-flag-dependent environment. This
-/// direction is release-LOUDER (a release build posts strictly more than DEBUG), so it satisfies
-/// the CLAUDE.md §6 no-debug-weakening rule rather than bending it: the DEBUG arm silences only a
-/// notice about the unconditional dev-loop steady state (the permanent SE key always returns
-/// `-34018` under `swift test`/`make run`), and no release path can turn the notice off.
+/// fix-21 D: the gate for the `secureEnclaveFallback` advisory, as a pure function of (provenance,
+/// isDebugBuild) so it unit-tests without a build-flag-dependent environment. A release build
+/// always posts it. Only a development build stays quiet, because there the permanent SE key
+/// always returns `-34018`.
 public func secureEnclaveFallbackNoticeShouldPost(provenance: KeyProvenance, isDebugBuild: Bool) -> Bool {
     guard case .softwareFallback = provenance else { return false }
     return !isDebugBuild
@@ -96,12 +94,12 @@ public final class KeychainMasterKeyStore: MasterKeyStoring, @unchecked Sendable
     private let requiresExistingKey: Bool
     var coordinates: ItemCoordinates { engine.coordinates }
 
-    /// Production-identifier convenience init: builds a real `SystemKeychainItemClient()`. Guarded
-    /// (DEBUG-only) against being pointed at the production Keychain item from under XCTest (fix-20
-    /// section E; finding 3), the identifiers have no default, so this can never be reached silently.
+    /// Production-identifier convenience init: builds a real `SystemKeychainItemClient()`. The
+    /// identifiers have no default, so this can never be reached silently (fix-20 section E).
     public init(service: String, account: String, requiresExistingKey: Bool) {
         self.requiresExistingKey = requiresExistingKey
         #if DEBUG
+        // Never point a test at the production Keychain item (fix-20 section E; finding 3).
         precondition(!KeychainGuard.isForbiddenTestConstruction(
             service: service, account: account, environment: ProcessInfo.processInfo.environment),
             "KeychainMasterKeyStore constructed with a production Keychain identifier under XCTest")
@@ -110,14 +108,14 @@ public final class KeychainMasterKeyStore: MasterKeyStoring, @unchecked Sendable
                                           coordinates: ItemCoordinates(service: service, account: account))
     }
 
-    /// Test/factory seam: an explicit client + coordinates. A fake client pointed at production-shaped
-    /// coordinates touches nothing real, so this stays unguarded for fakes; the DEBUG-only backstop
-    /// (fix-20 audit MEDIUM 3) fires only when the caller hands in a REAL `SystemKeychainItemClient` at
-    /// production coordinates under XCTest: the bypass the production-convenience init's own guard
-    /// above cannot see, since the factory reaches this init directly.
+    /// Test/factory seam: an explicit client + coordinates.
     init(client: KeychainItemClient, coordinates: ItemCoordinates, requiresExistingKey: Bool) {
         self.requiresExistingKey = requiresExistingKey
         #if DEBUG
+        // A fake client pointed at production-shaped coordinates touches nothing real and passes. This
+        // backstop (fix-20 audit MEDIUM 3) fires only for a REAL `SystemKeychainItemClient` at production
+        // coordinates under XCTest: the bypass the guard in the init above cannot see, since the factory
+        // reaches this init directly.
         KeychainGuard.assertNotForbidden(client: client, coordinates: coordinates)
         #endif
         self.engine = KeychainItemEngine(client: client, coordinates: coordinates)
@@ -178,7 +176,7 @@ public final class KeychainMasterKeyStore: MasterKeyStoring, @unchecked Sendable
     }
 }
 
-/// Fable-review FIX D: `bootstrap()`'s catch is a bare `NSApp.presentError(error)`, so a truthful
+/// Review FIX D: `bootstrap()`'s catch is a bare `NSApp.presentError(error)`, so a truthful
 /// message must live on the error itself. `.migratedElsewhere` is the one arm worth a dedicated
 /// remedy (a signing/entitlement fact the user can act on); the other cases keep `nil` (the default
 /// NSError presentation), unchanged. Metadata only: a fixed string, no OSStatus, no key material.

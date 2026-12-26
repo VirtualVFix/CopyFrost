@@ -42,8 +42,8 @@ final class LogStoreTests: ClipStoreTestCase {
     }
 
     // Test 7 (RELEASE BLOCKER, build-independent): the SAME .debug entry is dropped at write under
-    // the injected .release policy. Runs regardless of the test build because the policy is injected,
-    // not read from #if DEBUG.
+    // the injected .release policy. Runs regardless of the test build because the policy is injected
+    // and not taken from the build.
     func testDebugEntryDroppedUnderReleasePolicy() async {
         let log = LogStore(dbQueue: store.dbQueue, policy: .release)
         await log.append(makeEntry(level: .debug, message: "verbose"))

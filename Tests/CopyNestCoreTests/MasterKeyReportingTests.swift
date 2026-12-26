@@ -50,7 +50,7 @@ final class MasterKeyReportingTests: XCTestCase {
 
     private func tombstone(for coords: ItemCoordinates) -> ItemCoordinates { tombstoneCoordinates(for: coords) }
 
-    // MARK: - Fable review FIX A (CRITICAL): AppDelegate calls `loadOrCreateReporting()` through the
+    // MARK: - Review FIX A (CRITICAL): AppDelegate calls `loadOrCreateReporting()` through the
     // `MasterKeyStoring` EXISTENTIAL (`MasterKeyStoreFactory.make()` returns `MasterKeyStoring`), never
     // the concrete type. Before `loadOrCreateReporting()` was a protocol REQUIREMENT, a call through an
     // existential statically bound to the protocol EXTENSION's default body -- which re-derives
@@ -160,7 +160,7 @@ final class MasterKeyReportingTests: XCTestCase {
         XCTAssertTrue(client.addedServices.isEmpty, "no fresh software key minted over committed-elsewhere state")
     }
 
-    // MARK: - Fable review FIX D (LOW 4): `bootstrap()`'s catch is a bare `NSApp.presentError(error)`, so
+    // MARK: - Review FIX D (LOW 4): `bootstrap()`'s catch is a bare `NSApp.presentError(error)`, so
     // the tombstone error needs its OWN truthful message (security-arch.md §F's claim that bootstrap
     // presents a truthful "migrated elsewhere" message only holds once the error itself carries one).
     // Metadata only: a fixed string, no dynamic values (no OSStatus, no coordinate, no key bytes).
