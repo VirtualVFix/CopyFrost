@@ -413,7 +413,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
         XCTAssertEqual(scrubber.normalizedSliderPosition, 0.25, accuracy: 0.12)
         XCTAssertTrue(play.exists && !pause.exists, "Moving the slider doesn't start the video")
         let summary = metadata.label + " " + (metadata.value as? String ?? "")
-        XCTAssertTrue(summary.contains("FPS") && summary.contains("px"))
+        XCTAssertTrue(summary.contains("0:06") && !summary.contains("FPS"))
         app.buttons["preview.info"].click()
         XCTAssertTrue(app.staticTexts["Item details"].waitForExistence(timeout: 5))
         app.typeKey(.escape, modifierFlags: [])

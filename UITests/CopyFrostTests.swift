@@ -264,7 +264,8 @@ final class CopyFrostTests: XCTestCase {
             for x in 0..<side {
                 guard let color = image.colorAt(x: x, y: y)?.usingColorSpace(.sRGB) else { continue }
                 let r = color.redComponent, g = color.greenComponent, b = color.blueComponent
-                let matches = action == "capture" ? g > r + 0.18 && g > b + 0.1 : b > r + 0.20 && g > r + 0.09
+                // The blue of a selected card can shine through the popover. The pin is far brighter.
+                let matches = action == "capture" ? g > r + 0.18 && g > b + 0.1 : b > 0.45 && b > r + 0.20 && g > r + 0.09
                 if matches {
                     left = min(left, x)
                     right = max(right, x)

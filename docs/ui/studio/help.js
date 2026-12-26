@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Null destinations deliberately leave future links inside the prototype.
+// The public repository is also the support page. It has to exist before a build with these links ships.
+const projectPage='https://github.com/VirtualVFix/CopyFrost';
 const helpTopics={
  start:{label:'Getting Started',icon:'doc',destination:'Website guide',url:null,
   note:'This will open the Getting Started guide on the CopyFrost website.'},
@@ -19,12 +21,14 @@ const helpTopics={
    ['idea','How should it work?','Describe the change you would like to see.',4]]},
  rate:{label:'Rate on the App Store…',icon:'star',destination:'App Store',url:null,
   note:'This will open the CopyFrost app page in the App Store once the listing is available.'},
+ support:{label:'Support',icon:'help',url:projectPage+'/blob/main/SUPPORT.md'},
+ privacy:{label:'Privacy Policy',icon:'hand',url:projectPage+'/blob/main/PRIVACY.md'},
  website:{label:'Website',icon:'link',destination:'CopyFrost website',url:null,
   note:'This will open the CopyFrost website when it is available.'},
- source:{label:'Source Code',icon:'code',url:'https://github.com/VirtualVFix/CopyNest'},
+ source:{label:'Source Code',icon:'code',url:projectPage},
  about:{label:'About CopyFrost',icon:'info'}
 };
-const helpOrder=['start','faq',null,'feedback','bug','feature','rate',null,'website','source','about'];
+const helpOrder=['start','faq',null,'feedback','bug','feature','rate',null,'support','privacy','website','source','about'];
 const helpAvailable=key=>!key||sceneAvailable('help-'+key);
 const helpTitle=topic=>topic.label.replace(/…$/,'');
 function helpCommands(){

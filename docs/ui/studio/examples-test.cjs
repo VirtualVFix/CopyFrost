@@ -67,7 +67,7 @@ module.exports=({show,get,click,d,f,assert})=>{
  assert.ok(all('.chips .chip').every(c=>Number(c.querySelector('span').textContent)>0));
 
  show('match-photo');
- assert.match(text('.history-foot'),/Paste/);
+ assert.match(text('.history-foot'),/Copy/);
  assert.doesNotMatch(text('.history-foot'),/As text/);
 
  show('strip-peek');

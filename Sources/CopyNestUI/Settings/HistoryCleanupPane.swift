@@ -107,6 +107,8 @@ private struct CleanupWorkspace: View {
             CleanupDialogView(model: model, historyFull: historyFull, savesCopies: savesCopies)
         }
         .onChange(of: model.dialog) { old, new in
+            // The links turn off during a deletion. See CleanupSelectionBar.press.
+            if old == nil, focus != .unpinned { focus = nil }
             if old == .receipt, new == nil { focus = .reset }
         }
         .onChange(of: searchTarget?.id, initial: true) { _, id in
@@ -253,8 +255,7 @@ private struct CleanupWorkspace: View {
 
     private var bar: some View {
         CleanupSelectionBar(matched: model.preview?.records.count ?? 0, selected: model.selected.count,
-                            busy: model.busy, focus: $focus, selectMatches: { model.selectMatches($0) },
-                            moveFocus: { focus = $0 })
+                            busy: model.busy, focus: $focus, selectMatches: { model.selectMatches($0) })
     }
 
     @ViewBuilder private func results(short: Bool) -> some View {
@@ -397,8 +398,6 @@ struct CleanupSelectionBar: View {
     let focus: FocusState<CleanupFocus?>.Binding
     /// Checks or clears every match.
     let selectMatches: (Bool) -> Void
-    /// The pressed link turns off, so the focus goes to the other one.
-    let moveFocus: (CleanupFocus) -> Void
 
     var body: some View {
         // Each link stands once. A second copy bound to the same focus value keeps SwiftUI updating for ever.
@@ -426,22 +425,27 @@ struct CleanupSelectionBar: View {
 
     private var links: some View {
         HStack(spacing: 9) {
-            link("Select all", .selectAll, disabled: selected == matched) {
-                selectMatches(true)
-                moveFocus(.deselectAll)
-            }
-            link("Deselect all", .deselectAll, disabled: selected == 0) {
-                selectMatches(false)
-                moveFocus(.selectAll)
-            }
+            link("Select all", .selectAll, disabled: selected == matched)
+            link("Deselect all", .deselectAll, disabled: selected == 0)
         }
         .font(.system(size: 12, weight: .medium))
         .fixedSize()
     }
 
-    private func link(_ title: String, _ target: CleanupFocus, disabled: Bool,
-                      action: @escaping () -> Void) -> some View {
-        Button(action: action) { Text(title).underline(focus.wrappedValue == target) }
+    /// The pressed link turns off, so a keyboard user goes on from the other one. The focus leaves first: AppKit
+    /// answers a focused link that turns off with a hit test in the middle of the layout, and SwiftUI loops.
+    private func press(_ link: CleanupFocus) {
+        let checked = link == .selectAll
+        guard focus.wrappedValue == link else { return selectMatches(checked) }
+        focus.wrappedValue = nil
+        Task { @MainActor in
+            selectMatches(checked)
+            focus.wrappedValue = checked ? .deselectAll : .selectAll
+        }
+    }
+
+    private func link(_ title: String, _ target: CleanupFocus, disabled: Bool) -> some View {
+        Button { press(target) } label: { Text(title).underline(focus.wrappedValue == target) }
             .buttonStyle(.link)
             .focused(focus, equals: target)
             .disabled(disabled || busy)

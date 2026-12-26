@@ -2,6 +2,10 @@
 
 **Track:** Infra  **Order:** 55  **Status:** Planned (partially blocked on user inputs)  **Depends on:** infra-04 (MAS-clean binary); user: team ID, icon artwork, license decision
 
+> [infra-06](infra-06-paste-opt-in-store-pages.md): Paste as a choice, privacy policy, support page and reviewer notes
+
+**Checked against the source on 26 December 2026.** Done: the unused entitlements (step 1), the icon (step 3), the copyright line and `NSAppleEventsUsageDescription` (step 4), the license decision (step 5) and `make archive` (step 7). Open: the team ID (step 2), `ITSAppUsesNonExemptEncryption` (step 4), the build number (step 6), the upload itself (step 7) and a check in the signed app.
+
 ## Why
 
 2026-07-04 audit, App Store findings 1-3, 5-8. Today an archive cannot even be
@@ -43,15 +47,17 @@ produced or uploaded, independent of code quality:
    crypto exemption; record the France note in the doc), delete
    `NSAppleEventsUsageDescription`, align the copyright string with the license
    decision, decide fate of the nonstandard `NSPasteboardUsageDescription` key.
-5. Record the GPL decision (dual-license or MAS exception) in LICENSE/About/docs
-   (blocked-on-user choice; the plan carries the recommendation and evidence).
+5. GPL decision, made by the owner on 26 December 2026: the source stays GPL v3 or
+   later, and the copyright holder publishes the App Store version under Apple's
+   standard license. See [LICENSE-APPSTORE.md](../../LICENSE-APPSTORE.md) and the
+   contributor agreement in [CONTRIBUTING.md](../../CONTRIBUTING.md). About in the
+   App Store version still has to say this.
 6. Build-number policy: derive `CFBundleVersion` from git or a bump target so
    every upload increments.
 7. Add the archive lane: `xcodebuild archive` + export with an
    `ExportOptions.plist` for App Store Connect, as a Makefile target; document in
-   CLAUDE.md §7. Prepare reviewer notes for the CGEvent auto-paste (sanctioned
-   pattern, but keystroke synthesis draws questions; contingency already in
-   `docs/design.md` §7.5).
+   CLAUDE.md §7. The reviewer notes for automatic paste are in
+   [infra-06](infra-06-paste-opt-in-store-pages.md).
 
 ## Needs
 

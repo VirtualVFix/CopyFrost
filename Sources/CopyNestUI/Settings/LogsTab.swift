@@ -352,10 +352,8 @@ private struct NoticeThreadRow: View {
                     if notice.count > 1 { SettingsBadge(text: "×\(notice.count)", color: .blue) }
                     LogPill(pill: thread.pill)
                 }
-                if thread.headline != notice.title {
-                    Text(thread.headline).font(.system(size: 12)).foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+                Text(thread.note).font(.system(size: 12)).foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 7) { actions }.fixedSize()
                     VStack(alignment: .leading, spacing: 7) { actions }

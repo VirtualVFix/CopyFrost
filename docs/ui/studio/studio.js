@@ -171,6 +171,8 @@ function action(el){
  if(['wiz-toggle','toggle'].includes(d.do)&&['images','videos','watch','watchVideo'].includes(media))return 'media-'+media;
  if(d.val==='usage'&&d.do==='toggle')return 'usage-collect';
  if(d.val==='login'&&d.do==='toggle')return 'login-item';
+ if(d.v==='login'&&d.do==='wiz-toggle')return 'login-choice';
+ if(d.v==='delivery'&&d.do==='wiz-toggle')return 'wiz-delivery';
  if(d.set==='usagePeriod')return 'usage-period';
  if(d.set==='secrets')return 'mask-style';
  if(d.set==='indicator'||el.classList.contains('color-bar')||el.classList.contains('cr-type-bar'))return 'type-indicator';

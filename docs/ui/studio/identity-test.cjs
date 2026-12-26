@@ -9,7 +9,7 @@ module.exports=({show,get,d,f,assert})=>{
  show('about');
  assert.equal(get('.about h1').textContent,'CopyFrost');
  assert.match(get('.about img').src,/copyfrost\/ice-fold-dark.png/);
- assert.equal(get('.about-links a').getAttribute('href'),'https://github.com/VirtualVFix/CopyNest');
+ assert.equal(get('.about-links a').getAttribute('href'),'https://github.com/VirtualVFix/CopyFrost');
  assert.ok(get('.about-links [data-v=website]'));
  assert.ok(get('#menubar .menu-icon').dataset.symbol==='fox');
  f.studio.theme('light','polar-cut','drift','paw');
@@ -24,7 +24,6 @@ module.exports=({show,get,d,f,assert})=>{
  assert.match(get('#stage').textContent,/starts saving when you finish or skip setup/);
  assert.equal(get('[data-change=wiz-limit]').value,'25');
  assert.ok(get('[data-change=wiz-limit] option[value="512"]'));
- change(get('[data-change=wiz-delivery]'),'copy');
  get('[data-do=wiz-step][data-v="6"]').click();
  assert.match(get('#stage').textContent,/Copy for ⌘V/);
  get('[data-do=finish]').click();menu();

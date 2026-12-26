@@ -25,7 +25,7 @@
 .strip-entry .strip-poster svg.cr-art { padding:0; background:none }
 .strip-item-actions small .deadline { margin-left:0 }
 /* The app's syntax colors, in rows, cards and editors alike. */
-:root { --key:#1257ae; --str:#17603e; --num:#994105; --kw:#9b1d65; --lit:#6934ad }
+:root,.app-surface[data-tone=light] { --key:#1257ae; --str:#17603e; --num:#994105; --kw:#9b1d65; --lit:#6934ad }
 :root[data-tone=dark],.app-surface[data-tone=dark] { --key:#82c3ff; --str:#a4deb7; --num:#ffbc7b; --kw:#f79dcf; --lit:#d3afff }
 .syn-kw { color:var(--kw) } .syn-lit { color:var(--lit) } .syn-punct { color:var(--dim) }
 .record .row-main>.color-bar { margin-inline:-5px -4px }

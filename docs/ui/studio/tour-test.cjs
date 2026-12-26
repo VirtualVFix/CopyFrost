@@ -32,13 +32,12 @@ module.exports=({show,get,d,f,assert})=>{
  assert.deepEqual(links,['','Build a filter…','Edit pins…','','Open History','']);
  assert.equal(get('.window-foot .news-notes summary').textContent,'Release notes');
  assert.match(get('.window-foot').textContent,/Show after updates.*Version 1\.0/s);
- // Setup: the choices for Quick strip share a line, and the popup for a saved item shows its whole text.
+ // Setup: the choices for Quick strip share a line.
  show('setup-strip');
  const row=get('.wizard .strip-choices');
  assert.equal(f.getComputedStyle(row).gridTemplateColumns,'1fr 1fr');
  assert.deepEqual([...row.querySelectorAll('[data-do=wiz-toggle]')].map(el=>el.dataset.v),['icons','stripPaste','stripPeek']);
  show('setup-3');assert.equal(get('.wizard .strip-choices'),null);
- show('setup-delivery');assert.equal(f.getComputedStyle(get('.delivery-choice select')).minWidth,'160px');
  // Every Setup scene draws the window at one size.
  const rules=[...d.styleSheets].flatMap(sheet=>[...sheet.cssRules]).flatMap(rule=>rule.media?[...rule.cssRules]:[rule]);
  const sizes=rules.filter(rule=>rule.selectorText==='#desktop[data-cf-view^=cf-setup] #stage>.wizard');

@@ -283,6 +283,17 @@ extension EnvironmentValues {
     @Entry var rowThumbnail: LoadedThumbnail? = nil
 }
 
+/// Marks a small picture as a video.
+struct PlayMark: View {
+    var body: some View {
+        Image(systemName: "play.fill")
+            .font(.system(size: 7, weight: .bold))
+            .foregroundStyle(.white)
+            .padding(4)
+            .background(.black.opacity(0.55), in: Circle())
+    }
+}
+
 /// The provider owns authorization and decoding. Never keep a previous revision's image on screen.
 struct ClipThumbnail: View {
     let row: HistoryRow
@@ -307,11 +318,7 @@ struct ClipThumbnail: View {
                         .clipped()
                         .overlay {
                             if row.primaryType == .video {
-                                Image(systemName: "play.fill")
-                                    .font(.system(size: 7, weight: .bold))
-                                    .foregroundStyle(.white)
-                                    .padding(4)
-                                    .background(.black.opacity(0.55), in: Circle())
+                                PlayMark()
                             }
                         }
                 }

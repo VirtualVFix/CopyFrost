@@ -249,6 +249,15 @@ final class LogsViewModelTests: XCTestCase {
                        "the headline uses the posted metadata message verbatim, even when a newer transition exists")
     }
 
+    func testALogLineThatRepeatsTheTitleGivesWayToTheExplanation() {
+        let kind = NoticeKind.clipboardAccessNeeded
+        let repeated = [noticeEntry(kind: kind, noticeID: kind.rawValue, message: "Clipboard access needed")]
+        XCTAssertEqual(firstThread(in: repeated)?.note, UserNotice.clipboardAccessNeeded().message)
+        let folder = [noticeEntry(kind: .watchedFolderAccessLost, noticeID: folderNoticeID(folderID()),
+                                  message: "Watched folder access lost")]
+        XCTAssertEqual(firstThread(in: folder)?.note, "Watched folder access lost")
+    }
+
     // MARK: - 13. Debug level segment/badge is DEBUG-only
 
     func testDebugLevelSegmentVisibleOnlyUnderDebugPolicy() {

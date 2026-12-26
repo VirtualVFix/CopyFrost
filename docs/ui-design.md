@@ -108,15 +108,16 @@ What's New opens as a tour of six slides:
 
 CopyNest is keyboard-first: open with ⌥⌘V, move with arrows, act with a single
 key. The defining behavior is **smart-paste** — picking an item both updates the
-system clipboard and pastes it for you.
+system clipboard and, if you turn that on, pastes it for you.
 
 When the user invokes ⌥⌘V and chooses an entry:
 
 1. The app writes that entry's payload back to `NSPasteboard.general`. A
    **subsequent ⌘V will paste the same item**, matching Windows 11 behavior.
-2. **Auto-paste** (Settings toggle, on by default): the app sends a ⌘V keystroke to the
-   previously focused application. It needs the **Accessibility** permission, which
-   Settings → Permissions can request. Without it, step 1 still happens, the user presses
+2. **Auto-paste** (**Paste into active app** in setup and Settings): off by default since
+   26 December 2026, but still on in the Swift build until [infra-06](plan/infra-06-paste-opt-in-store-pages.md)
+   is done. The app sends a ⌘V keystroke to the previously focused application. It needs the
+   **Accessibility** permission, and macOS asks for it only after the person turns the switch on. Without it, step 1 still happens, the user presses
    ⌘V, and the panel shows "Enable one-key paste in Settings".
 3. **Format preservation**: when the row is selected with Return, all original
    UTIs are restored to the pasteboard (RTF, HTML, plain text, image). With

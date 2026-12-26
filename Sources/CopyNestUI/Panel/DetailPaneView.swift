@@ -709,8 +709,7 @@ private struct PreviewWorkspace: View {
                 .frame(width: 34, height: 28)
                 .overlay {
                     if row.primaryType == .video {
-                        Image(systemName: "play.fill").font(.system(size: 9)).foregroundStyle(.white)
-                            .shadow(radius: 1)
+                        PlayMark()
                     }
                 }
                 .clipShape(RoundedRectangle(cornerRadius: 7))
@@ -829,7 +828,9 @@ private struct PreviewWorkspace: View {
     }
 
     private var bodyInsets: EdgeInsets {
-        EdgeInsets(top: peek ? 12 : 15, leading: 16, bottom: peek ? 0 : 15, trailing: 16)
+        // A picture with a caption needs the last points to keep the pane's width.
+        let captioned = row.primaryType == .image && companion?.isEmpty == false
+        return EdgeInsets(top: peek ? 12 : 15, leading: 16, bottom: peek ? 0 : captioned ? 10 : 15, trailing: 16)
     }
 
     @ViewBuilder private var content: some View {

@@ -145,3 +145,8 @@ body>.review-head, .review-nav, .review-foot, main>:not(#desktop) { display:none
 .sheet.item-dialog.anchored::before{content:'';position:absolute;top:-6px;left:var(--arrow);width:11px;height:11px;margin-left:-6px;background:inherit;border-top:1px solid var(--edge);border-left:1px solid var(--edge);transform:rotate(45deg)}
 /* A copied color is a disc at every tile size. */
 .tile.color-tile { border-radius:50% }
+
+/* Review page of a first setup: the one switch among the summary lines. */
+.wizard .review-grid .login-choice{margin-top:14px}
+.wizard .review-grid .login-choice .form-row>div:first-child{max-width:none}
+.wizard .review-grid .login-choice .form-row>:last-child{margin-left:auto}

@@ -580,7 +580,9 @@ final class CopyFrostPreviewTests: XCTestCase {
 
     func testBasicVideoReviewsMediaSummary() throws {
         let app = try launch("video-preview")
-        XCTAssertTrue(displayed(app.loadedPreview("preview.media.summary")).contains("FPS"))
+        let summary = displayed(app.loadedPreview("preview.media.summary"))
+        XCTAssertTrue(summary.contains("0:06"))
+        XCTAssertFalse(summary.contains("FPS") || summary.contains(" px"), "Item details lists these")
         XCTAssertTrue(control(app, "preview.playback").isEnabled)
         review(app, actions: audioActions + ["Save frame as PNG…"], choose: "Media summary", result: "960 × 540")
     }
@@ -588,7 +590,7 @@ final class CopyFrostPreviewTests: XCTestCase {
     func testMediaSetKeepsVideoPinOrder() throws {
         let app = try launch("history", ["--fixture-match", "setMedia"])
         _ = app.loadedPreview("preview.playback")
-        XCTAssertTrue(displayed(app.loadedPreview("preview.media.summary")).contains("FPS"))
+        XCTAssertTrue(displayed(app.loadedPreview("preview.media.summary")).contains("MP4"))
         control(app, "preview.transform").click()
         let menu = app.menus.containing(.menuItem, identifier: "Switch set…").children(matching: .menuItem)
         XCTAssertTrue(menu["Switch set…"].waitForExistence(timeout: 4))
@@ -910,7 +912,7 @@ final class CopyFrostPreviewTests: XCTestCase {
 
     func testVideoAudioPDFAndFileDetails() throws {
         for (scene, button, label, summary, fields) in [
-            ("video-preview", "preview.video.poster", "Play video", "960 × 540 px",
+            ("video-preview", "preview.video.poster", "Play video", "0:06",
              [("Resolution", "960 × 540 px"), ("Duration", "6.0 s")]),
             ("audio-preview", "preview.playback", "Play", "0:08",
              [("Sample rate", "8000 Hz"), ("Channels", "Mono"), ("Duration", "8.0 s")]),

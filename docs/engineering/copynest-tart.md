@@ -20,8 +20,11 @@ The manual start, staging and verification steps below describe what a run must 
 
 `scripts/copynest-vm` and the commands below call `~/.codex/skills/macos-sandbox/scripts/vm`. Despite the path, Claude sessions use it too. Keep it: it holds the VM slot lock shared with another project.
 
+### When a UI run reports layout cycles
+`ui` counts SwiftUI's "cycle detected" messages and names the launch they came from. The tests can still pass, but a cycle can grow into a freeze. Set `AG_PRINT_CYCLES=3` in the launch environment of the failing test: the app's console then names the views in the loop. A known cause is a `.buttonStyle(.link)` button that turns off while it has the keyboard focus. Take the focus away first, as `CleanupSelectionBar.press` does.
+
 ### When movie tests time out
-After a long uptime the guest's virtual video device can stop answering. Every program that opens a movie then waits 15 seconds, and `CN83MediaActionTests.testChosenMovieTimeProducesOneDecodablePNGAtDisplaySize` fails with "unavailable" after about 30 seconds. Check it with Apple's `avconvert` on any system movie: a `sample` of it stands in `VTParavirtualizationIsRunningInGuest`. Stop the guest, start it again and repeat the test. Don't raise the deadline in the app.
+After a long uptime the guest's virtual video device can stop answering. Every program that opens a movie then waits 15 seconds, and `CN83MediaActionTests.testChosenMovieTimeProducesOneDecodablePNGAtDisplaySize` fails with "unavailable" after about 30 seconds. `HistoryPanelSmokeTests.testProxyMenuRendersPhotoAndMovieThumbnails` fails on the movie row. Check it with Apple's `avconvert` on any system movie: a `sample` of it stands in `VTParavirtualizationIsRunningInGuest`. Stop the guest, start it again and repeat the test. Don't raise the deadline in the app.
 
 ## Recreate the optional UI guest only for first launch
 

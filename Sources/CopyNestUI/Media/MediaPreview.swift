@@ -279,9 +279,9 @@ public struct MediaPreview: View {
                     if !inWorkspace, let name = preview.metadata.fileName {
                         Text(verbatim: name).font(.callout.weight(.medium)).lineLimit(1).truncationMode(.middle)
                     }
-                    content(preview)
                     // A picture starts under the header, and its format line stays at the bottom as for text.
-                    if showsPicture { Spacer(minLength: 0) } else { caption }
+                    content(preview).frame(maxHeight: showsPicture ? .infinity : nil, alignment: .top)
+                    if !showsPicture { caption }
                     if let metadataLine {
                         metadataLine(preview.metadata)
                     } else if inWorkspace {
@@ -486,7 +486,7 @@ public struct MediaPreview: View {
 
     private func audioPlayer(_ metadata: MediaMetadata, duration: Double, peaks: [Float]?) -> some View {
         let title = metadata.fileName ?? displayName ?? metadata.format
-        return VStack(spacing: 12) {
+        return VStack(spacing: 0) {
             HStack(spacing: 15) {
                 ClipCategoryChip(type: .music, size: growing || peek ? 88 : 105)
                 VStack(alignment: .leading, spacing: 5) {
@@ -497,6 +497,7 @@ public struct MediaPreview: View {
                 }
                 Spacer(minLength: 0)
             }
+            .padding(.bottom, 12)
             VStack(spacing: 2) {
                 if let peaks, !peaks.isEmpty {
                     let progress = model.position / duration
@@ -608,13 +609,12 @@ extension MediaMetadata {
     var summary: String { line(dimensions: true) }
 
     /// The preview's bottom line. A picture already shows its pixel size above it.
+    /// Item details lists a recording's pixel size and rates.
     func line(dimensions: Bool, also formats: [String] = []) -> String {
         var parts = [([format] + formats).joined(separator: ", "), PreviewMetadata.size(byteCount)]
         if let duration, duration.isFinite, duration > 0 { parts.append(mediaClock(duration)) }
-        if dimensions, let width, let height { parts.append("\(width) × \(height) px") }
+        if dimensions, duration == nil, let width, let height { parts.append("\(width) × \(height) px") }
         if let pageCount { parts.append(pageCount == 1 ? "1 page" : "\(pageCount) pages") }
-        if let frameRate { parts.append(String(format: "%.2f FPS", frameRate)) }
-        if let sampleRate { parts.append(String(format: "%.0f Hz", sampleRate)) }
         return parts.joined(separator: " · ")
     }
 

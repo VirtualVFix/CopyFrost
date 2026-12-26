@@ -59,7 +59,7 @@ module.exports=({show,get,click,d,f,assert})=>{
  for(const id of ['match-strip','match-strip-multi']){
   show(id);
   click('strip-pick');
-  assert.match(get('#toast').textContent,/Paste preview/);
+  assert.match(get('#toast').textContent,/Copy preview/);
   click('strip-options');click('strip-click');
   click('strip-pick');assert.ok(get('#toast').hidden);
   assert.ok(get('.strip-use'));
@@ -78,10 +78,10 @@ module.exports=({show,get,click,d,f,assert})=>{
   assert.ok(get('#toast').hidden);
   key(' ');assert.equal(get('.strip>.peek'),null);
   key('ArrowLeft');assert.equal(get('.strip>.peek').dataset.peek,first);
-  key('Enter');assert.match(get('#toast').textContent,/Paste preview/);
+  key('Enter');assert.match(get('#toast').textContent,/Copy preview/);
   click('strip-options');click('strip-click');
   assert.equal(get('.strip>.peek'),null);
-  click('strip-pick');assert.match(get('#toast').textContent,/Paste preview/);
+  click('strip-pick');assert.match(get('#toast').textContent,/Copy preview/);
  }
  show('strip-auto-peek');assert.ok(get('.strip>.peek'));
  show('view-strip');
@@ -120,11 +120,11 @@ module.exports=({show,get,click,d,f,assert})=>{
  assert.equal(d.activeElement,get('.strip-entry.selected [data-do=strip-pick]'));
  assert.ok(get('#toast').hidden);
  key('Enter');
- assert.match(get('#toast').textContent,/Paste preview/);
+ assert.match(get('#toast').textContent,/Copy preview/);
  click('strip-options');click('strip-click');
  assert.ok(get('.strip-use'));
  get('.strip-use').click();
- assert.match(get('#toast').textContent,/Paste preview/);
+ assert.match(get('#toast').textContent,/Copy preview/);
  show('strip-narrow');
  for(const limit of [2,3,4]){
   click('strip-options');choose('strip-rows',limit);

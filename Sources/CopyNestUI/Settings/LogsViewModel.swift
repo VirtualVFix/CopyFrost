@@ -40,6 +40,9 @@ public struct NoticeThread: Identifiable, Equatable {
     public let liveNotice: UserNotice?     // matched live entry (real detail/UUID), or nil
     public let displayNotice: UserNotice   // live if matched, else reconstructed from kind (actions+icon)
     public let newestTimestamp: Date       // newest row's time, for ordering in the timeline
+
+    /// The line under the title. A log line that only repeats the title gives way to the notice's explanation.
+    var note: String { headline == displayNotice.title ? displayNotice.message : headline }
 }
 
 @MainActor

@@ -1,0 +1,61 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+module.exports=({show,get,click,d,f,assert})=>{
+ const all=q=>[...d.querySelectorAll(q)];
+ const choose=(action,value)=>get(`[data-do="${action}"][data-v="${value}"]`).click();
+ const choice=()=>get('.wizard [data-do=wiz-toggle][data-v=delivery]');
+ const on=el=>el.getAttribute('aria-checked')==='true';
+ const menu=()=>get('.menu-icon').click();
+ const surface=()=>get('.approved-surface').shadowRoot;
+ const symbol=el=>el.querySelector('use').getAttribute('href');
+ const words=el=>(el.textContent.trim()||el.getAttribute('aria-label')).replace(/\s+/g,' ').trim();
+ const useButtons=()=>all('.history .preview-actions .paste,.history .record.selected [data-do=paste]');
+
+ // A new install copies. No label, icon or hint promises a paste, and nothing asks for Accessibility.
+ show('match-history');
+ assert.ok(useButtons().length);
+ for(const button of useButtons()){assert.match(words(button),/^Copy/);assert.equal(symbol(button),'#i-copy')}
+ get('.history .preview-head [data-do=more]').click();
+ assert.equal(symbol(all('#popover .command').find(b=>b.dataset.do==='paste')),'#i-copy');
+ show('match-strip');click('strip-options');
+ assert.equal(words(get('[data-do=strip-click]')),'Copy on click');
+ show('view-rows');
+ assert.deepEqual([...get('[data-change=row-pasteOnClick]').options].map(o=>o.textContent),['Copy button','Copy on click']);
+ assert.deepEqual([...get('[data-change=row-stripPaste]').options].map(o=>o.textContent),['Select only','Copy on click','Automatic Peek']);
+ assert.ok(get('[data-change=buttons-history-paste][aria-label="Copy in History"]'));
+ show('preferences-permissions-macos');
+ assert.match(words(surface()),/Accessibility Not needed.*Only Paste into active app needs it\. macOS asks when you turn that on\./);
+
+ assert.ok(surface().querySelector('[data-do=ask-permission][data-val=access]').disabled);
+
+ // Setup offers the choice, off, and says what it needs. Finish without it asks for nothing.
+ show('setup-4');
+ assert.ok(!on(choice()));
+ assert.deepEqual(all('.wizard .capture-grid .field-group h2,.wizard .capture-grid .field-group h3,.wizard .capture-grid .field-group h4').map(words),['Using saved items','Clipboard','Storage']);
+ assert.match(words(choice().closest('.form-row')),/^Paste into active app ?CopyFrost copies the item\. You press ⌘V to paste it\.$/);
+ choose('wiz-step','6');assert.match(words(get('.wizard')),/Using saved items ?Copy for ⌘V/);
+ click('finish');assert.equal(get('#overlay .mac-alert'),null);
+
+ // Turned on in setup: macOS asks after Finish, once, and only then the labels say Paste.
+ const turnOn=()=>{show('setup-4');choice().click();assert.ok(on(choice()))};
+ turnOn();
+ assert.match(words(choice().closest('.form-row')),/macOS asks for Accessibility when you finish setup\.$/);
+ choose('wiz-step','6');assert.match(words(get('.wizard')),/Using saved items ?Copy until allowed/);
+ click('finish');
+ assert.match(words(get('#overlay .mac-alert')),/accessibility features/);
+ assert.match(words(useButtons()[0]),/^Copy/);
+ click('paste-access-ok');
+ for(const button of useButtons()){assert.match(words(button),/^Paste/);assert.equal(symbol(button),'#i-return')}
+ turnOn();choose('wiz-step','6');click('finish');click('cancel-modal');
+ assert.match(words(useButtons()[0]),/^Copy/);
+
+ // Settings shows the same choice and asks when it is turned on there.
+ show('preferences-settings-delivery');
+ const radio=v=>surface().querySelector(`[data-radio=delivery][value=${v}]`);
+ assert.ok(radio('copy').checked);
+ radio('auto').checked=true;radio('auto').dispatchEvent(new f.Event('change',{bubbles:true}));
+ assert.match(words(surface()),/macOS would show an access request/);
+ surface().querySelector('[data-do=permission-ok]').click();
+ assert.ok(radio('auto').checked);
+ menu();choose('route','history');
+ assert.match(words(useButtons()[0]),/^Paste/);
+};

@@ -182,6 +182,8 @@ require('./search-test.cjs')(context);
 require('./tour-test.cjs')(context);
 require('./transforms-test.cjs')(context);
 require('./surfaces-test.cjs')(context);
+require('./login-test.cjs')(context);
+require('./paste-test.cjs')(context);
 require('./help-test.cjs')(context);
 require('./media-test.cjs')(context);
 require('./comparison-test.cjs')(context);

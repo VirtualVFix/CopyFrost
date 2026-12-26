@@ -122,6 +122,9 @@ def apply(source, replace):
 
     edit("ib('left','restart-music','Restart track')", "ib('restart','restart-music','Restart track')")
 
+    # The layout popover shows all of its rows and its buttons.
+    edit("max-height:min(598px,calc(100vh - 44px))", "max-height:min(657px,calc(100vh - 44px))")
+
     # Rows: the preview's code colors, search marks in links and sources, file names on files and pictures.
     edit("function metaRow(r){", HELPERS)
     edit("return '<span class=\"link-snippet\">'+esc(excerpt(r).slice(0,130))+'</span>';",

@@ -359,11 +359,15 @@ struct EditorOutcome: View {
     @Environment(\.colorScheme) private var scheme
     @Environment(\.paperNestPalette) private var palette
 
+    /// The system green is too pale for text on the light plate.
+    static func passed(_ scheme: ColorScheme) -> Color {
+        scheme == .dark ? Color(red: 0x51 / 255, green: 0xd8 / 255, blue: 0x84 / 255)
+                        : Color(red: 0x08 / 255, green: 0x78 / 255, blue: 0x45 / 255)
+    }
+
     var body: some View {
         let color = switch kind {
-        // The system green is too pale for text on the light plate.
-        case .pass: scheme == .dark ? Color(red: 0x51 / 255, green: 0xd8 / 255, blue: 0x84 / 255)
-                                    : Color(red: 0x08 / 255, green: 0x78 / 255, blue: 0x45 / 255)
+        case .pass: Self.passed(scheme)
         case .neutral: palette.dim
         case .failure: palette.danger
         }

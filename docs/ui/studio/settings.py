@@ -22,4 +22,14 @@ def apply(source, replace):
                      "'Review opens System Settings. Only macOS can grant these permissions.'")
     source = replace(source, "'Paste on click follows your delivery choice. Arrow keys select without pasting. Masked items allow safe actions only.'",
                      "`${deliveryLabel(c)} on click hides the ${deliveryLabel(c)} button. Arrow keys select without ${automaticDelivery(c)?'pasting':'copying'}. Masked items allow safe actions only. Control-click a row for other actions.`")
-    return replace(source, "could not be verified for this example build.", "could not be verified for this build.")
+    # A recorder and the other windows are not in our hands, and a whole row can be dragged.
+    source = replace(source, "Check its preview. A camera sees everything you reveal.'",
+                     "Check its preview. A camera sees everything you reveal. Other apps control their own windows.'")
+    source = replace(source, "'Drag the item itself or press Option and an arrow key.'",
+                     "'Press Option and an arrow key, or drag the whole row.'")
+    source = replace(source, "return line(esc(label),btn(kbd(esc(value))+icon('sliders'),'key-binding',id,'cr-bind','Change '+label+' shortcut'));",
+                     "return line(esc(label),btn(kbd(esc(value))+icon('sliders'),'key-binding',id,'cr-bind','Change '+label+' shortcut'),"
+                     "id!=='peek'?'':prefs().layout==='side'?'Side preview shows the selected item. Switch to List only or Quick strip to peek.':"
+                     "'Use this shortcut in List only, Space peek or Quick strip.');")
+    return replace(source, "The entitlement could not be verified for this example build.",
+                   "The App Sandbox entitlement could not be verified for this build.")

@@ -488,7 +488,7 @@ struct MenuBarPopoverContent: View {
 
     /// It has no close button: it stays until capture resumes, here or from the quick action.
     private var pauseAlert: some View {
-        NoticeCard(tone: .caution, symbol: "pause", compact: true) {
+        NoticeCard(tone: .caution, symbol: "pause.fill", compact: true) {
             NoticeText {
                 Text("Capture paused")
             } detail: {

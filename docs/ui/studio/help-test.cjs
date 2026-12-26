@@ -9,7 +9,7 @@ module.exports=({show,get,click,d,f,assert})=>{
   field(id).dispatchEvent(new f.Event('input',{bubbles:true}))
  };
  const esc=()=>d.activeElement.dispatchEvent(new f.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
- const titles=['Getting Started','Frequently Asked Questions','Send Feedback…','Report a Bug…','Suggest a Feature…','Rate on the App Store…','Website','Source Code','About CopyFrost'];
+ const titles=['Getting Started','Frequently Asked Questions','Send Feedback…','Report a Bug…','Suggest a Feature…','Rate on the App Store…','Support','Privacy Policy','Website','Source Code','About CopyFrost'];
  const opened=[],open=f.open;
  f.open=(...args)=>opened.push(args);
  show('match-history');menu();
@@ -21,9 +21,12 @@ module.exports=({show,get,click,d,f,assert})=>{
   click('support-done');menu()
  }
  assert.equal(opened.length,0);
- choose('source');
- assert.deepEqual(opened,[['https://github.com/VirtualVFix/CopyNest','_blank','noopener,noreferrer']]);
- menu();choose('about');assert.equal(get('.about h1').textContent,'CopyFrost');
+ // Support and the privacy policy are pages of the public repository. About links to the policy too.
+ const project='https://github.com/VirtualVFix/CopyFrost';
+ for(const id of ['support','privacy','source']){choose(id);menu()}
+ choose('about');assert.equal(get('.about h1').textContent,'CopyFrost');
+ get('.about [data-do=help-action][data-v=privacy]').click();
+ assert.deepEqual(opened.splice(0),[project+'/blob/main/SUPPORT.md',project+'/blob/main/PRIVACY.md',project,project+'/blob/main/PRIVACY.md'].map(url=>[url,'_blank','noopener,noreferrer']));
  for(const [id,names] of [['feedback',['subject','message']],['bug',['subject','steps','expected','actual','email']],['feature',['subject','need','idea']]]){
   show('help-menu');choose(id);
   assert.ok(get('.support-window[role=dialog]'));
@@ -85,6 +88,6 @@ module.exports=({show,get,click,d,f,assert})=>{
   fill('subject','Sample draft');click('support-close');click('support-done');
   assert.ok(overlay().hidden)
  }
- assert.equal(opened.length,1);
+ assert.equal(opened.length,0,'a form opens no page');
  f.open=open;
 };

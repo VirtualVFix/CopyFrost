@@ -12,10 +12,15 @@ module.exports=function settingsLayout({show,d,assert}){
  assert.equal(reviews.length,3);
  assert.deepEqual([...new Set(reviews.map(b=>b.className))],['cr-button cr-small']);
  show('preferences-permissions-protection');
- assert.doesNotMatch(surface().textContent,/this example build/);
+ assert.match(surface().textContent,/The App Sandbox entitlement could not be verified for this build\./);
+ show('preferences-security-recording');
+ assert.match(surface().textContent,/Check its preview\. A camera sees everything you reveal\. Other apps control their own windows\./);
+ show('preferences-keyboard-panel');
+ assert.match(surface().textContent,/Press Option and an arrow key, or drag the whole row\./);
+ assert.match(surface().textContent,/Side preview shows the selected item\. Switch to List only or Quick strip to peek\.|Use this shortcut in List only, Space peek or Quick strip\./);
 
  show('view-rows');
- assert.match(d.querySelector('.settings-grid').textContent,/Paste on click hides the Paste button\. Arrow keys select without pasting\./);
+ assert.match(d.querySelector('.settings-grid').textContent,/Copy on click hides the Copy button\. Arrow keys select without copying\./);
 
  // Lines sit between any two rows of a group, whatever the rows are made of.
  show('preferences-settings-delivery');
@@ -31,6 +36,12 @@ module.exports=function settingsLayout({show,d,assert}){
  const mark=id=>d.querySelector(`.pin-entry[data-pin-row="transforms|${id}"]>.rank+svg use`)?.getAttribute('href');
  assert.deepEqual([mark('pretty'),mark('minify')],['#i-code','#i-code']);
  assert.ok(styles().includes('.pin-entry .pin-grip{width:8px'))
+
+ // Rows, cards and the menu take the preview's code colors in both themes.
+ for(const rule of [':root,.app-surface[data-tone=light] { --key:#1257ae','.app-surface[data-tone=dark] { --key:#82c3ff'])assert.ok(styles().includes(rule),rule)
+
+ // The History layout popover is high enough for its rows and its buttons.
+ assert.ok(styles().includes('#popover[data-placement=views] .win-pop{width:100%;max-height:min(657px,'));
 
  // General carries the gear of the menu.
  assert.equal(d.querySelector('.side-tab svg use')?.getAttribute('href'),'#i-gear')

@@ -548,7 +548,7 @@ struct HistoryRowView: View {
     }
 
     var thumbnailSize: CGSize {
-        if isMenu { return CGSize(width: 32, height: 27) }
+        if isMenu { return row.primaryType == .music ? CGSize(width: 22, height: 22) : CGSize(width: 32, height: 27) }
         if density == .rich { return CGSize(width: 50, height: 44) }
         let side: CGFloat = metrics.isSingleLine ? 22 : 28
         return CGSize(width: side * 1.16, height: side)
@@ -556,8 +556,8 @@ struct HistoryRowView: View {
 
     /// A note or a page stands in the width of a type tile, so its text starts where other rows' text does.
     var thumbnailSlot: CGFloat {
-        let tile = !isMenu && density != .rich && [.music, .file].contains(row.primaryType)
-        return tile ? thumbnailSize.height : thumbnailSize.width
+        guard isMenu || density != .rich, [.music, .file].contains(row.primaryType) else { return thumbnailSize.width }
+        return isMenu ? 22 : thumbnailSize.height
     }
 
     var byteSizePretty: String? {

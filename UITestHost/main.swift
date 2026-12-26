@@ -22,6 +22,9 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
     private var menuRecording: MenuRecordingFixture?
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        // Standard error, so the line stands above the SwiftUI messages of this launch. guest_check.py counts by it.
+        let arguments = CommandLine.arguments.dropFirst().joined(separator: " ")
+        FileHandle.standardError.write(Data("CN_LAUNCH \(arguments.prefix(200))\n".utf8))
         Task {
             do {
                 let options = try FixtureConfiguration()
@@ -409,7 +412,9 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             // against its displayed result and require that exact item to remain current.
             guard Guest.isEnabled, let target else { throw FixtureConfiguration.Failure.inconsistentSeed }
             let row = try await comparisonRow(target, in: window, model: model, comparison: comparison)
-            guard row.isProxy == comparison.usesReferences,
+            // Set scenes link their movie, as the design does.
+            let linkedMovie = options.design && comparison.activity != nil && row.primaryType == .video
+            guard row.isProxy == (comparison.usesReferences || linkedMovie),
                   options.scene != .editableFile || row.primaryType == .file else {
                 throw FixtureConfiguration.Failure.inconsistentSeed
             }

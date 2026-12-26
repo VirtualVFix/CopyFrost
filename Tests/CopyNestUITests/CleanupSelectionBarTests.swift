@@ -13,6 +13,7 @@ import XCTest
     @objc optional func accessibilityChildren() -> [Any]?
     @objc optional func accessibilityIdentifier() -> String?
     @objc optional func accessibilityFrame() -> NSRect
+    @objc optional func accessibilityValue() -> Any?
     @objc optional func isAccessibilityEnabled() -> Bool
     @objc optional func accessibilityPerformPress() -> Bool
 }
@@ -20,13 +21,16 @@ import XCTest
 @MainActor
 final class CleanupSelectionBarTests: XCTestCase {
     private struct Fixture: View {
-        var moved: (CleanupFocus) -> Void = { _ in }
+        var start: CleanupFocus?
+        var moved: (CleanupFocus?) -> Void = { _ in }
         @State private var selected = 1
         @FocusState private var focus: CleanupFocus?
 
         var body: some View {
             CleanupSelectionBar(matched: 3, selected: selected, busy: false, focus: $focus,
-                                selectMatches: { selected = $0 ? 3 : 0 }, moveFocus: moved)
+                                selectMatches: { selected = $0 ? 3 : 0 })
+                .onAppear { focus = start }
+                .onChange(of: focus) { _, new in moved(new) }
         }
     }
 
@@ -75,19 +79,47 @@ final class CleanupSelectionBarTests: XCTestCase {
         }
     }
 
-    func testThePressedLinkHandsTheFocusToTheOneThatStaysEnabled() throws {
-        var moved: [CleanupFocus] = []
+    /// Presses the link and waits for what it does on a later turn of the main actor.
+    private func press(_ identifier: String, in view: LaidOutView) async throws {
+        _ = try only(identifier, in: view).accessibilityPerformPress?()
+        try await Task.sleep(for: .milliseconds(300))
+        view.host.layoutSubtreeIfNeeded()
+    }
+
+    private func expect(_ selected: Int, off: String, on: String, in view: LaidOutView,
+                        file: StaticString = #filePath, line: UInt = #line) throws {
+        let count = try only("cleanup.selected", in: view, file: file, line: line).accessibilityValue?() ?? nil
+        XCTAssertEqual(count as? String, "\(selected) selected", file: file, line: line)
+        XCTAssertEqual(try only(off, in: view).isAccessibilityEnabled?(), false, off, file: file, line: line)
+        XCTAssertEqual(try only(on, in: view).isAccessibilityEnabled?(), true, on, file: file, line: line)
+    }
+
+    func testAPressedLinkWithTheFocusHandsItToTheOneThatStaysEnabled() async throws {
+        var moved: [CleanupFocus?] = []
+        let view = LaidOutView(Fixture(start: .selectAll, moved: { moved.append($0) }),
+                               size: CGSize(width: 375, height: 70))
+        defer { view.close() }
+        try await Task.sleep(for: .milliseconds(300))
+        XCTAssertEqual(moved, [.selectAll], "The start focus did not arrive")
+        guard moved == [.selectAll] else { return }
+
+        try await press("cleanup.selectAll", in: view)
+        try expect(3, off: "cleanup.selectAll", on: "cleanup.deselectAll", in: view)
+        XCTAssertEqual(moved.last, .deselectAll)
+        try await press("cleanup.deselectAll", in: view)
+        try expect(0, off: "cleanup.deselectAll", on: "cleanup.selectAll", in: view)
+        XCTAssertEqual(moved.last, .selectAll)
+    }
+
+    func testAPressedLinkWithoutTheFocusOnlyChangesTheSelection() async throws {
+        var moved: [CleanupFocus?] = []
         let view = LaidOutView(Fixture(moved: { moved.append($0) }), size: CGSize(width: 375, height: 70))
         defer { view.close() }
-        for (pressed, other) in [("cleanup.selectAll", "cleanup.deselectAll"),
-                                 ("cleanup.deselectAll", "cleanup.selectAll")] {
-            _ = try only(pressed, in: view).accessibilityPerformPress?()
-            RunLoop.main.run(until: Date().addingTimeInterval(0.2))
-            view.host.layoutSubtreeIfNeeded()
-            XCTAssertEqual(try only(other, in: view).isAccessibilityEnabled?(), true, other)
-            XCTAssertEqual(try only(pressed, in: view).isAccessibilityEnabled?(), false, pressed)
-        }
-        XCTAssertEqual(moved, [.deselectAll, .selectAll])
+        try await press("cleanup.selectAll", in: view)
+        try expect(3, off: "cleanup.selectAll", on: "cleanup.deselectAll", in: view)
+        try await press("cleanup.deselectAll", in: view)
+        try expect(0, off: "cleanup.deselectAll", on: "cleanup.selectAll", in: view)
+        XCTAssertEqual(moved, [])
     }
 }
 #endif

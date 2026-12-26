@@ -20,6 +20,8 @@ import settings
 import support
 import tour
 import transforms
+import login
+import paste
 import telemetry
 import peek
 import pending
@@ -114,6 +116,8 @@ def runtime():
     source = surfaces.apply(source, replace)
     source = menu.apply(source, replace)
     source = panel.apply(source, replace)
+    source = login.apply(source, replace)
+    source = paste.apply(source, replace)
     source = replace(source, "navigate(location.hash.slice(1)||'setup');\n})();", read('studio/help.js') + read('studio/limit-review.js') + read('studio/pin-order.js') + read('studio/large-cleanup.js') + read('studio/adapter.js') + '\n})();')
     return source
 

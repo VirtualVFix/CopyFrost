@@ -31,6 +31,7 @@ struct TransformEditor: View {
     @Environment(\.transformAnswer) private var answer
     #endif
     @Environment(\.dismiss) private var dismiss
+    @Environment(\.colorScheme) private var scheme
     @Environment(\.paperNestPalette) private var palette
     @State private var session: TransformEditorSession
     @State private var showLimits = false
@@ -241,6 +242,7 @@ struct TransformEditor: View {
     @ViewBuilder private var result: some View {
         if let output = draft.output {
             Text(verbatim: output).font(.system(size: 12, design: .monospaced)).lineSpacing(3)
+                .foregroundStyle(EditorOutcome.passed(scheme))
                 .textSelection(.enabled)
         } else if let error = session.errorText {
             EditorOutcome(kind: .failure, text: error, id: "transform.editor.error")

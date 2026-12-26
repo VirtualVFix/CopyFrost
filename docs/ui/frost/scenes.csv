@@ -14,7 +14,7 @@ history-resize,Resized History,History,match-resize,,resize:after:n,,
 history-expiry,Expiration countdowns,History,feature-countdown,,expiration:before:n,,
 history-large-text,Larger History text,History,match-font-history,,history:large:n,Both use a larger serif; sample records differ.,
 history-color-bar,Color bar type indicator,History,history-color-bar,,,,No fixture seeds the color bar indicator yet.
-history-view-options,View options popover,History,record-options,,history:do-view:n,The Mac places the popover by its button; on the low screen of the photo VM the Appearance row is scrolled out of view.,
+history-view-options,View options popover,History,record-options,,history:do-view:n,The Mac places the popover by its button.,
 history-more,Row menu,History,match-actions,,,,"The design opens a system menu, which is its own window outside the picture."
 history-details,Item details,History,match-details,,history:do-details:n,"The app shows the exact capture date. The Mac centers the popover on its button, so it can pass the window edge.",
 history-details-menu,Item details from the row menu,History,match-details,,history:do-showdetails:n,"The app shows the exact capture date. The Mac centers the popover on its button, so it can pass the window edge.",
@@ -114,7 +114,7 @@ security-2,Security: Expiration,Settings,preferences-security-expiration,,settin
 security-3,Security: Protected items,Settings,preferences-security-history,,settings-security:settings3:0,,
 keyboard-global,Keyboard: Global & numbered,Settings,preferences-keyboard-keys,,settings-keyboard:settings0:0,,
 keyboard-scrolled,"Keyboard: numbered paste, scrolled to the end",Settings,,,settings-keyboard:settings1:20000,No studio example shows this state.,
-keyboard-panel,Keyboard: History & editor,Settings,preferences-keyboard-panel,,settings-keyboard:settings2:0,,
+keyboard-panel,Keyboard: History & editor,Settings,preferences-keyboard-panel,,settings-keyboard:settings2:0,"The samples use different History layouts, so the note under Peek differs.",
 logs,Logs,Settings,logs,,settings-logs:settings0:0,,
 logs-older,"Logs, scrolled to older entries",Settings,,,settings-logs:settings1:20000,No studio example shows this state.,
 search,Settings search results,Settings,feature-search-options,,settings-general:do-search:n,,

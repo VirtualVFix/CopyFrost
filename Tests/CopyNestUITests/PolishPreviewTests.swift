@@ -58,11 +58,12 @@ final class PolishPreviewTests: XCTestCase {
         metadata.width = 640
         metadata.height = 360
         metadata.frameRate = 24
+        metadata.sampleRate = 48_000
         XCTAssertTrue(metadata.summary.contains("640 × 360 px"))
-        XCTAssertTrue(metadata.summary.contains("FPS"))
         XCTAssertFalse(metadata.summary.contains(":"))
         metadata.duration = 67.8
-        XCTAssertTrue(metadata.summary.contains("1:07"))
+        XCTAssertEqual(metadata.summary, "MP4 · 4 KB · 1:07")
+        XCTAssertTrue(metadata.details.contains("640 × 360 px") && metadata.details.contains("24.00 FPS"))
     }
 
     func testDataKeysAndValuesHaveDistinctStylesWithoutChangingSearchOffsets() throws {

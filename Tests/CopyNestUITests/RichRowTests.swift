@@ -55,8 +55,11 @@ final class RichRowTests: XCTestCase {
     func testANoteOrAPageStartsItsTextWhereATileRowDoes() {
         for density in [RowDensity.compact, .comfortable] {
             for type in [PrimaryType.music, .file] {
-                let view = row(type, density: density)
+                var view = row(type, density: density)
                 XCTAssertEqual(view.thumbnailSlot, view.thumbnailSize.height)
+                view.isMenu = true
+                XCTAssertEqual(view.thumbnailSlot, 22, "The menu's type tiles are 22 wide")
+                if type == .music { XCTAssertEqual(view.thumbnailSize, CGSize(width: 22, height: 22)) }
             }
             let picture = row(.image, density: density)
             XCTAssertEqual(picture.thumbnailSlot, picture.thumbnailSize.width)

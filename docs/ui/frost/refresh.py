@@ -357,7 +357,7 @@ class Packs:
         return self.done
 
 
-def page(work, folders, cwebp):
+def page(work, folders, cwebp, app_commit=None):
     rows = scenes()
     design_index = work / "design/index.json"
     designs = json.loads(design_index.read_text()) if design_index.is_file() else {}
@@ -402,7 +402,7 @@ def page(work, folders, cwebp):
     app = sorted({v["commit"] for k, v in trace.items() if k.startswith("right/")})
     design = sorted({v["commit"] for k, v in trace.items() if k.startswith("left/")})
     index = dict(schema=3, product="CopyFrost", date=datetime.date.today().isoformat(),
-                 appCommit=", ".join(app) or "none", designCommit=", ".join(design) or "none",
+                 appCommit=app_commit or ", ".join(app) or "none", designCommit=", ".join(design) or "none",
                  platform="macOS test host in the VM, 2x", entries=entries, frames=frames, packs=packs.finish(),
                  aliases=ALIASES)
     stale = {p for d in ("design-frames", "native-frames") for p in (UI / d / "frost").glob("now-*.js")}
@@ -471,6 +471,7 @@ def main():
     parser.add_argument("--ids", help="comma-separated screen ids for design and shots")
     parser.add_argument("--work", type=Path, default=WORK, help="local images and caches, kept out of git")
     parser.add_argument("--shots", type=Path, action="append", help="guest_check result folder, repeatable; default: all under --work")
+    parser.add_argument("--app-commit", help="one commit for the page header, when later commits change no picture")
     parser.add_argument("--batch", type=int, default=10, help="screens per VM job")
     parser.add_argument("--tree", type=Path, default=ROOT, help="worktree whose app is photographed")
     parser.add_argument("--cwebp", default=shutil.which("cwebp") or "/opt/homebrew/bin/cwebp")
@@ -485,7 +486,7 @@ def main():
     if args.step in ("page", "all") and not args.dry_run:
         folders = [p.resolve() for p in args.shots] if args.shots else sorted(
             (p.parent for p in (work / "shots").glob("*/result.json")), key=lambda p: (p / "result.json").stat().st_mtime)
-        page(work, folders, args.cwebp)
+        page(work, folders, args.cwebp, args.app_commit)
     if args.step in ("gallery", "all") and not args.dry_run:
         gallery()
 

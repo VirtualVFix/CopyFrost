@@ -71,14 +71,14 @@ module.exports=({show,get,click,d,f,assert})=>{
  const commands=()=>[...d.querySelectorAll('#popover button.command')].map(button=>button.querySelector('span').textContent);
  show('match-history');
  get('.history .preview-head [data-do=more]').click();
- assert.deepEqual(commands().slice(0,6),['Show item details','Edit item…','Paste','Paste as text','Copy without pasting','Save to File…']);
+ assert.deepEqual(commands().slice(0,6),['Show item details','Edit item…','Copy','Copy as text','Copy original','Save to File…']);
  assert.ok(commands().indexOf('Move to Secrets…')>commands().indexOf('Set expiration'));
  assert.equal(commands().at(-1),'Delete');
  assert.match(commands().at(-2),/^Never capture from “.+”$/);
  assert.equal(commands().includes('Show details'),false);
  show('match-secret');
  get('.history .preview-head [data-do=more]').click();
- assert.deepEqual(commands(),['Show item details','Copy without pasting','Pin','Set expiration','Delete']);
+ assert.deepEqual(commands(),['Show item details','Copy','Pin','Set expiration','Delete']);
  assert.equal(get('.history .record.selected .row-meta>.meta-kind').textContent,'Protected');
 
  // A revealed secret keeps its source app out of the menu's words.
@@ -105,7 +105,7 @@ module.exports=({show,get,click,d,f,assert})=>{
   ['Marked by you·left 29 days','Marked by you·left 1 day','Marked by you·left 2 hours','Protected·left 5 min','Protected·left 2 min','Protected·left 39 sec']);
  assert.equal(get('.history .preview-name .deadline').dataset.urgency,'soon');
  // Paste keeps the return arrow. Copy has its own icon, on the row and in the preview.
- for(const [scene,symbol] of [['match-history','#i-return'],['match-manual-copy','#i-copy']]){
+ for(const [scene,symbol] of [['match-click-history','#i-return'],['match-history','#i-copy'],['match-manual-copy','#i-copy']]){
   show(scene);
   for(const button of d.querySelectorAll('.history .preview-actions .paste,.history .record.selected [data-do=paste]'))
    assert.equal(button.querySelector('use').getAttribute('href'),symbol,scene);

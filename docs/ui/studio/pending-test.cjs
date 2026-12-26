@@ -99,7 +99,7 @@ module.exports=({show,get,click,d,f,assert})=>{
   const hit=[...d.querySelectorAll('.setting-hit')].find(el=>el.querySelector('b').textContent===title);
   assert.ok(hit,title);hit.click()
  };
- for(const [title,pref] of [['Paste on click','stripPaste'],['Automatic Peek','stripPeek']]){
+ for(const [title,pref] of [['Copy on click','stripPaste'],['Automatic Peek','stripPeek']]){
   open(title,title);
   assert.ok(get('#stage [data-do=pref-toggle][data-v='+pref+']'))
  }

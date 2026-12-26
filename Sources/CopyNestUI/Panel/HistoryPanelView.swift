@@ -802,7 +802,8 @@ public struct HistoryPanelView: View {
         }
         .font(.system(size: 12.5))
         .padding(EdgeInsets(top: 12, leading: 12, bottom: 10, trailing: 12))
-        .frame(width: 360, height: min(598, (windowAnchor.panel?.screen?.visibleFrame.height ?? 700) - 60))
+        // Every row shows. Only a low screen makes them scroll above the buttons.
+        .frame(width: 360, height: min(642, (windowAnchor.panel?.screen?.visibleFrame.height ?? 700) - 44))
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("history.viewOptions.controls")
         // Outside the element, or the fill's overreach widens its frame.

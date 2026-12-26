@@ -4,6 +4,16 @@
 
 | Example | What changed |
 | --- | --- |
+| [Setup · Using saved items](../studio.html#setup-4) | The group now stands at the top of the Capture step, above Clipboard and Storage. The guide and the Review page follow the same order. |
+| [Setup · Paste into active app](../studio.html#setup-delivery) | Automatic paste is off on a new install. CopyFrost copies the item and you press ⌘V. A switch in the Capture step turns automatic paste on, and macOS asks for permission only after that. |
+| [History · Copy by default](../studio.html#match-history) | Buttons, hints and icons say Copy until automatic paste is on. The menus no longer show the return arrow next to Copy, and the click choice is called Copy on click. |
+| [Permissions · Accessibility](../studio.html#preferences-permissions-macos) | The row says Not needed while automatic paste is off, and Request is disabled. |
+| [Help · Support and Privacy Policy](../studio.html#help-menu) | Two new links open the support page and the privacy policy on GitHub. About links to the policy too. |
+| [History · Layout options](../studio.html#record-options) | The popover is high enough for all of its rows and buttons. Only a low screen makes it scroll. |
+| [History · Code colors](../studio.html#match-code) | In Light too, code on rows, in the menu and on cards has the colors of the preview. |
+| [Keyboard · In the panel](../studio.html#preferences-keyboard-panel) | Peek says in which layouts its shortcut works, and the whole row of a focused item can be dragged. |
+| [Security · Screen recording](../studio.html#preferences-security-recording) | The note adds that other apps control their own windows. |
+| [Permissions · App protections](../studio.html#preferences-permissions-protection) | The sandbox row names the App Sandbox entitlement. |
 | [Menu · Missing originals](../studio.html#match-proxy-state-menu) | A row says where the copy came from and when, next to its state, as in History. A missing original has no number, because it can't be pasted. |
 | [Audio · Player](../studio.html#set-audio) | Restart track has the restart symbol. The back arrow looked like a way out of the page. |
 | [Settings · Recipes & examples](../studio.html#preferences-transforms-recipes) | One New transform button, in the list. The page showed the same button in its heading too. |
@@ -54,7 +64,7 @@
 | [Settings · Logs is a Debug feature](../studio.html#logs) | The Logs page has its own build flag and the Debug mark. Release leaves out the page, its search results and the links to it by default. The app still keeps its local log. |
 | [Confirmations · Mac alert](../studio.html#match-menu) | Delete, Move to Secrets, Ignore app, Open link, Discard, Restore, Clear and Reset ask in the standard Mac alert, like the app does. It shows the app icon in the version that matches the theme and names the item. Cancel is blue and is the default. For a draft that button says Keep editing. The Delete button in any row opens one. |
 | [App icon · Round corners](../studio.html#match-empty) | The app icon has the round corners of the real icon in the empty preview, About, Setup, the menu bar, the icon pages and every alert. |
-| [General · Launch at login](../studio.html#preferences-settings-startup) | Launch CopyFrost at login is on by default. New installs add the login item when setup is finished. Skipping setup leaves it off. Updates and Reset All Settings keep the current choice. |
+| [Setup · Launch at login](../studio.html#setup-6) | The Review page of a first setup has the switch Launch CopyFrost at login, on by default. Finish setup adds the login item if the switch is on. Skip setup adds nothing, and [General](../studio.html#preferences-settings-startup) then shows the switch off. Updates and Reset All Settings keep the current choice. |
 | [Help · Suggest a Feature is a Debug feature](../studio.html#help-menu) | Suggest a Feature has its own build flag and the Debug mark, like Send Feedback and Report a Bug. Release leaves it out by default. |
 | [Menu · Capture paused](../studio.html#match-paused) | While capture is paused, an alert at the top of the menu says that new copies aren’t saved and offers Resume. Setup, storage and recording alerts stay above it. A locked menu shows only the lock message. |
 | [Quick strip · Play buttons](../studio.html#match-proxy-strip) | Play sits in the center of the artwork on audio cards too, as on video cards. The music note moved to the lower-left corner. The duration in the lower-right corner is a later step. The bottom row has the same height on every card. |
@@ -134,7 +144,6 @@
 | [Setup · Capture](../studio.html#setup-4) | Saving starts when setup is finished or skipped, never before. There is no separate enable switch. Closing the guide leaves setup pending and saves nothing. Choose which media to keep. |
 | [Setup · Not finished](../studio.html#pending) | Closing a first setup shows no message. History says how to start saving, the menu reads Setup not finished and the reminder offers Continue setup. The draft reopens at the same step. |
 | [Setup · Hidden names](../studio.html#setup-recording) | While History is masked or a recording is detected, custom rules appear as Custom filter and Custom transform. Settings search leaves their names out. |
-| [Setup · Using saved items](../studio.html#setup-delivery) | Automatic paste uses Accessibility to return to the last app. Copy to clipboard leaves the item ready for manual ⌘V. This choice is independent of capture. |
 | [Setup · Review](../studio.html#review-strip) | Show the selected Quick strip layout in the review frame. Review the paste method and see how to pause monitoring. |
 | [What’s New · Quick strip](../studio.html#updates-strip) | The layout slide uses the same compact sizing rules as setup and review. |
 | [Settings · Filter sets](../studio.html#filters) | Custom is selectable before a list exists. The first selection copies the active filters in order. Later selections restore the saved list. |

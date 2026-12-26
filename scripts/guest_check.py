@@ -378,6 +378,7 @@ if [ -d "$R/run.xcresult" ]; then
   xcrun xcresulttool export diagnostics --path "$R/run.xcresult" --output-path "$R/console" >/dev/null 2>&1 || true
   find "$R/console" -name 'StandardOutputAndStandardError*' -exec cat {{}} + > "$R/console.txt" 2>/dev/null || true
   if [ -s "$R/console.txt" ]; then echo "Layout cycles reported by the app: $(grep -c "AttributeGraph: cycle detected" "$R/console.txt" || true)"
+    awk '/^CN_LAUNCH /{{s=$0}} /AttributeGraph: cycle detected/{{n[s]++}} END{{for(k in n) print "Layout cycles by launch: " n[k] " " k}}' "$R/console.txt"
   else echo "Layout cycles not counted, the app's messages could not be read"; fi
   rm -rf "$R/console" "$R/console.txt"
   rm -rf "$R/run.xcresult"
@@ -388,7 +389,7 @@ exit $code""", timeout=timeout)
     fetch(f"results/{name}", out, ["summary.json", "tests.json", "shots"])
     rename_shots(out / "shots")
     lines = [line for line in problems(text) if "warning:" not in line]
-    lines += [line for line in re.findall(r"^Layout cycles (?:reported by the app: [1-9]\d*|not counted.*)$", text, re.MULTILINE)]
+    lines += [line for line in re.findall(r"^Layout cycles (?:reported by the app: [1-9]\d*|by launch: .*|not counted.*)$", text, re.MULTILINE)]
     summary = out / "summary.json"
     if not (summary.is_file() and summary.stat().st_size):
         return False, dict(total=0, passed=0, failed=0, skipped=0), lines + ["No result bundle. " + text[-1200:]]

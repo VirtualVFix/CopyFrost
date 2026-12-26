@@ -7,10 +7,10 @@ module.exports=({show,get,click,d,f,assert})=>{
  const drawn=id=>{for(const use of d.querySelectorAll('.transform-review svg use'))assert.ok(d.querySelector(use.getAttribute('href')),id+' '+use.getAttribute('href'))};
  // Every transform window links to the other transforms. Nothing there is a second push button.
  for(const [id,title,caption,actions] of [
-  ['match-quotes','Smart → straight quotes','Result · Plain text',['Cancel','Replace item…','Paste result']],
-  ['match-pretty','JSON pretty-print','Result · Plain text',['Cancel','Replace item…','Paste result']],
-  ['match-color-format','Color format','Result · CMYK',['Cancel','Replace item…','Paste result']],
-  ['match-terminal','Restore terminal layout',null,['Cancel','Replace stored item…','Paste result']]]){
+  ['match-quotes','Smart → straight quotes','Result · Plain text',['Cancel','Replace item…','Copy result']],
+  ['match-pretty','JSON pretty-print','Result · Plain text',['Cancel','Replace item…','Copy result']],
+  ['match-color-format','Color format','Result · CMYK',['Cancel','Replace item…','Copy result']],
+  ['match-terminal','Restore terminal layout',null,['Cancel','Replace stored item…','Copy result']]]){
   show(id);
   assert.equal(text('#transform-title'),title,id);
   assert.equal(get('[data-do=other-transforms]').className,'link',id);

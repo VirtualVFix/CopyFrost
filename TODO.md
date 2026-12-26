@@ -12,9 +12,11 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 ## Before the first release
 - [ ] Set the Apple team, make a signed archive and run the [device checks](docs/engineering/copynest-device-checks.md) on it
 - [ ] Prepare the App Store upload: build number rule, export compliance key, reviewer notes ([plan](docs/plan/infra-05-appstore-submission-prep.md))
+- [ ] Turn automatic paste off by default in the app and add Support and Privacy Policy to Help ([plan](docs/plan/infra-06-paste-opt-in-store-pages.md))
 - [ ] Publish the source on GitHub, point the About link at the CopyFrost repository and make the first release
-- [ ] Add a support email or web page, so that the Help forms can ship in Release
+- [ ] Choose a public support email, add it to [SUPPORT.md](SUPPORT.md) and decide if the Help forms ship in Release
 - [ ] Add the Website and App Store addresses to Help and About
+- [ ] In the App Store version, let About say that the source code is under GPL and the app is under [separate terms](LICENSE-APPSTORE.md)
 
 ## App
 - [ ] Fix the code style and choose a linter or formatter
@@ -51,7 +53,6 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [ ] The app pastes a hidden secret after authentication without showing it, the design asks to reveal it first
 - [ ] A History search by app name also finds protected records. Proposal: skip them
 - [ ] `NOTICE` says CopyNest while About says CopyFrost
-- [ ] Choose how GPL v3 works with App Store terms
 - [ ] Translate the sample records in Setup or keep them in English
 
 ## Manual verification checklist
@@ -134,4 +135,5 @@ Build it as the [signed build guide](docs/engineering/signed-build.md) says.
 - [x] Quick strip keeps the shape of image previews
 - [x] Secrets: masked display, Reveal button, a new mask style applies to records that have saved ends
 - [x] Notification system, log storage and the Logs page in Settings
+- [x] GPL v3 or later for the source, [separate terms](LICENSE-APPSTORE.md) for the App Store version and a [contributor agreement](CONTRIBUTING.md)
 - [x] Screen capture switch
