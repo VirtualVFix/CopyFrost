@@ -182,6 +182,9 @@ def main():
         return log
 
     run("inputs", "shasum", "-a", "256", "-c", "inputs.sha256", "--quiet")
+    if args.full:
+        run("result-checker", "/usr/bin/python3", "-B", "scripts/test_native_ui_result.py")
+        run("transform-app-checker", "/usr/bin/python3", "-I", "-B", "scripts/test_transform_app.py")
     run("resolve", "swift", "package", "resolve", "--force-resolved-versions")
     check_pins(Path(".build/checkouts"))
     opts = ("--disable-automatic-resolution", "--jobs", "2")
@@ -190,8 +193,6 @@ def main():
         check_tests(run("debug-tests", "swift", "test", *opts))
     if args.full:
         check_tests(run("release-tests", "swift", "test", "-c", "release", *opts))
-        run("result-checker", "/usr/bin/python3", "-B", "scripts/test_native_ui_result.py")
-        run("transform-app-checker", "/usr/bin/python3", "-I", "-B", "scripts/test_transform_app.py")
     if args.full or args.products:
         run("generate", "xcodegen", "generate")
         project = Path("CopyFrost.xcodeproj")
