@@ -85,7 +85,7 @@ The scheme's tests are the [guest-only XCUITest](docs/engineering/copyfrost-test
 |---|---|
 | [UITestHost](UITestHost), [UITests](UITests) | A separate native test host with an in-memory history |
 | [Design](docs/design.md), [UI](docs/ui-design.md), [feature sheet](docs/feature-implementation.md) | Architecture, original visual direction and implementation notes |
-| [Interactive design](docs/ui/activities.html), [gallery](docs/ui/gallery.html#home), [comparison with Swift](docs/ui/compare.html) | Current screens, setup and design review |
+| [Design gallery](docs/ui/gallery.html), [design studio](docs/ui/studio.html), [comparison with Swift](docs/ui/compare.html) | Current design and specification, native comparison, artwork and the initial design |
 | [Design changes](docs/ui/design-compare.html), [earlier Swift acceptance map](docs/engineering/design-acceptance.md) | Changes across the original designs and the current app |
 | [Native verification](docs/engineering/native-verification.md) | Tested inputs, Swift and native results, signing and device checks |
 | [Delivery workflow](docs/engineering/copyfrost-delivery.md) | Manager and curator responsibilities, ownership and test receipts |

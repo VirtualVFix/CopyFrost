@@ -1,7 +1,7 @@
 # Swift local history
 <!-- dev only >>> -->
 
-This guide describes the macOS 15+ Swift implementation candidate. See the [interactive design](../ui/gallery.html#swift-review/latest) and [implementation notes](../ui/swift-review-notes.md) for all review decisions. The [acceptance map](design-acceptance.md) connects every change to source and test files. The [native verification record](native-verification.md) identifies the tested inputs. The [earlier delivery record](delivery-results.md) covers a previous revision.
+This guide describes the macOS 15+ Swift implementation candidate. See the [interactive design](../ui/initial-design.html#swift-review/latest) and [implementation notes](../ui/swift-review-notes.md) for all review decisions. The [acceptance map](design-acceptance.md) connects every change to source and test files. The [native verification record](native-verification.md) identifies the tested inputs. The [earlier delivery record](delivery-results.md) covers a previous revision.
 
 <!-- <<< dev only -->
 <!-- main only: This guide describes what CopyFrost keeps on this Mac and when it removes it. -->

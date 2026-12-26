@@ -1,6 +1,6 @@
 # Clipboard Manager for macOS: Conceptual Design & Technical Stack (v4)
 
-The current build is a local Swift macOS clipboard manager. The [approved Swift design](ui/gallery.html#swift-review/latest) and [native acceptance map](engineering/design-acceptance.md) cover the December 2026 implementation. [Local history](engineering/local-history.md) records shipped behavior and limits. The concept of earlier versions is in the [archive](archive/design-before-2026-12.md). The sections below keep their old numbers.
+The current build is a local Swift macOS clipboard manager. The [approved Swift design](ui/initial-design.html#swift-review/latest) and [native acceptance map](engineering/design-acceptance.md) cover the December 2026 implementation. [Local history](engineering/local-history.md) records shipped behavior and limits. The concept of earlier versions is in the [archive](archive/design-before-2026-12.md). The sections below keep their old numbers.
 
 ## 0. macOS Version Targeting
 

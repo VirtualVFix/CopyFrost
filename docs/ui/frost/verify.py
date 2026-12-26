@@ -722,10 +722,8 @@ def check(ui, webp_size, evidence=None):
     native, design = pages["compare"], pages["design-compare"]
     require(sha(generator["compose"](capture=True)) == design["renderInput"], "The interactive model changed after capture")
     gallery = read(ui / "gallery.html")
-    gallery_builder = runpy.run_path(str(ui / "frost/gallery.py"))
-    require(gallery == gallery_builder["build"](ui), "Stale gallery links or counts")
     links(ui, "gallery", gallery.decode())
-    for item in ("icons.html", "copyfrost.html"):
+    for item in ("initial-design.html", "icons.html", "copyfrost.html"):
         links(ui, item, read(ui / item).decode())
     proposal = read(ui / "activities.html")
     require(proposal == generator["compose"](), "The gallery still contains earlier preview images")

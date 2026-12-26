@@ -2,7 +2,7 @@
 
 ## December 2026 Swift candidate
 
-The [design gallery](ui/gallery.html#swift-review/latest) and [70-change acceptance map](engineering/design-acceptance.md) supersede earlier alternatives for the current Swift implementation. See [local history](engineering/local-history.md) for user behavior and [native verification](engineering/native-verification.md) for measured coverage and holds.
+The [design gallery](ui/initial-design.html#swift-review/latest) and [70-change acceptance map](engineering/design-acceptance.md) supersede earlier alternatives for the current Swift implementation. See [local history](engineering/local-history.md) for user behavior and [native verification](engineering/native-verification.md) for measured coverage and holds.
 
 | Area | Current Swift candidate |
 |---|---|

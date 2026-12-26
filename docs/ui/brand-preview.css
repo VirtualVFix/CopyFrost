@@ -38,6 +38,8 @@ main{width:min(1360px,96%);margin:0 auto 34px}
 nav.segments{justify-self:center}
 .brand{gap:11px}
 .brand img{width:42px}
+.back{display:inline-flex;align-items:center;gap:3px;font-weight:600;padding-right:14px;margin-right:3px;border-right:1px solid var(--edge)}
+.back svg{width:15px;height:15px}
 .app-icon{display:block;aspect-ratio:1;border-radius:22.5%;box-shadow:0 3px 8px #06194326,0 0 0 .5px var(--edge)}
 .controls{justify-self:end;gap:15px}
 .segments{padding:3px;background:var(--well);border-radius:10px;gap:2px}

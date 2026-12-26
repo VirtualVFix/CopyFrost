@@ -436,34 +436,34 @@ def summary(index):
 
 
 def gallery():
-    """Point the gallery's comparison card and links at the current list."""
+    """Bring the counts and dates of the four gallery blocks up to date."""
     text = (UI / "compare.html").read_text(encoding="utf-8")
     index = json.JSONDecoder().raw_decode(text.split('<script id="index" type="application/json">')[1])[0]
     count = {s: sum(e["status"] == s for e in index["entries"]) for s in ("pair", "unpaired", "native", "waiting")}
     path = UI / "gallery.html"
     body = path.read_text(encoding="utf-8")
 
-    def swap(pattern, replacement, expected=1):
+    def swap(pattern, replacement):
         nonlocal body
-        body, found = re.subn(pattern, lambda m: replacement, body, flags=re.S)
-        if expected is not None and found != expected:
-            raise SystemExit(f"gallery.html: expected {expected} of {pattern[:50]!r}, found {found}")
+        body, found = re.subn(pattern, lambda m: m[1] + replacement + m[2], body, flags=re.S)
+        if found != 1:
+            raise SystemExit(f"gallery.html: expected one {pattern[:50]!r}, found {found}")
 
-    start = body.index('id="cr-home-compare"')
-    card = body[start:body.index("</a>", start)]
-    fresh = re.sub(r"(<p[^>]*>).*?(</p>)", lambda m: m[1] + html.escape(
-        "Every screen of the app next to the current design, in Light and Dark.") + m[2], card, count=1, flags=re.S)
-    fresh, found = re.subn(r"(<span[^>]*>)[^<]*(screens|paired|matched)[^<]*(</span>)", lambda m: m[1] + (
-        f"{count['pair']} paired · {count['unpaired']} design only · {count['native']} native only · "
-        f"{count['waiting']} without a native picture") + m[3], fresh)
-    if found != 1:
-        raise SystemExit("gallery.html: the comparison card changed, check its caption")
-    body = body.replace(card, fresh)
-    swap(r'(?<=id="cr-compare-link" href="compare\.html">Compare <span>)\d+', str(count["pair"]), None)
-    # The dated pages and their packs are due to be removed.
-    swap(r'[ \t]*<nav class="frost-shortcuts" aria-label="Earlier Paper Nest evidence">.*?</nav>\n', "", None)
+    def day(iso):
+        date = datetime.date.fromisoformat(iso)
+        return f'datetime="{iso}">{date.day} {date:%b %Y}'
+
+    parts = [f"{count['pair']} screens side by side", f"{count['unpaired']} design only", f"{count['native']} app only"]
+    if count["waiting"]:
+        parts.append(f"{count['waiting']} without a picture of the app")
+    swap(r'(<span id="compare-count">)[^<]*(</span>)', ", ".join(parts))
+    swap(r'(<time id="compare-date" )[^<]*(</time>)', day(index["date"]))
+    for paths in re.findall(r'<time data-paths="([^"]+)"', body):
+        last = subprocess.run(["git", "log", "-1", "--format=%as", "--", *paths.split()], cwd=ROOT,
+                              capture_output=True, text=True, check=True).stdout.strip()
+        swap(f'(<time data-paths="{re.escape(paths)}" )[^<]*(</time>)', day(last))
     path.write_text(body, encoding="utf-8")
-    print(f"gallery.html: {count['pair']} paired, {count['unpaired']} design only, {count['native']} native only")
+    print("gallery.html: " + ", ".join(parts))
 
 
 def main():

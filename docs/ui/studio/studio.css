@@ -14,6 +14,8 @@ svg{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.6;vertic
 header,.switch,footer,.tools,.tabs{display:flex;align-items:center;gap:8px}
 header{height:60px;padding:0 12px;border-bottom:1px solid var(--edge);background:#141a24}
 header b{font-size:15px;letter-spacing:-.3px}
+.back{display:flex;align-items:center;gap:4px;font-weight:600;padding-right:14px;margin-right:4px;border-right:1px solid var(--edge)}
+.back svg{width:15px;height:15px;stroke-width:2}
 header span,footer,small,p,summary{color:var(--dim)}
 .switch{border-radius:10px;padding:3px;gap:2px;background:#0d121a}
 .switch button{padding-inline:19px;font-weight:550}

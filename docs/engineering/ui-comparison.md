@@ -1,6 +1,6 @@
 # CopyFrost design and native UI comparison
 
-[Compare the screens](../ui/compare.html) · [Light overview](../ui/compare.html#compare/light-overview) · [Dark overview](../ui/compare.html#compare/dark-overview) · [Try the gallery](../ui/gallery.html#swift-review) · [Test record](native-verification.md) · [App icon proposals](../ui/icons.html) · [Signed build](signed-build.md)
+[Compare the screens](../ui/compare.html) · [Light overview](../ui/compare.html#compare/light-overview) · [Dark overview](../ui/compare.html#compare/dark-overview) · [Try the gallery](../ui/initial-design.html#swift-review) · [Test record](native-verification.md) · [App icon proposals](../ui/icons.html) · [Signed build](signed-build.md)
 
 The separate comparison page has **79 comparisons** in seven categories. Both appearances include 97 views, with 18 additional scroll positions per theme. The [full pane](../ui/compare.html#compare/light-settings-view-before) shows overlapping whole windows. Use the numbered buttons to inspect a section, drag the slider or jump to its interactive design. The comparison follows the selected theme throughout.
 
@@ -27,7 +27,7 @@ Twenty-one comparisons per theme come from UI test attachments. The tests open t
 | Text size was fixed. | Use four typeface choices and a base size from 11 to 20 pt. Keep code monospaced, action sizes fixed and font reset independent. |
 | Transform choices lacked icons and editing feedback. | Give built-ins leading symbols. Apply temporary syntax colors while editing. If custom transforms are unavailable, explain the required bundle and keep the sample and source editable. |
 | The transform service error was ambiguous. | Custom recipes need the embedded service in a signed, sandboxed CopyFrost.app. The comparison deliberately shows a standalone test host without the service. See the [build and test guide](signed-build.md). |
-| Animation preferences lacked examples. | Preview eleven activities at menu size and 4×. The enlarged example keeps the pin visible after playback. The small example returns to the real resting icon. Use the [interactive preview](../ui/gallery.html#swift-review/animation-hints) to replay the motion. |
+| Animation preferences lacked examples. | Preview eleven activities at menu size and 4×. The enlarged example keeps the pin visible after playback. The small example returns to the real resting icon. Use the [interactive preview](../ui/initial-design.html#swift-review/animation-hints) to replay the motion. |
 | Settings actions varied in size or emphasis. | Use red for Reset All Settings, 125-point duration pickers, a 386-point numbered shortcut sheet and fixed Export and Clear All actions in Logs. |
 | Very rapid theme and screen changes could leave an older link in the address bar. | Render each change immediately and save the final location as soon as the burst ends. Check the theme, displayed assets and return link together. |
 | A short label could shrink an action and a long one could stretch it. | Paste, Paste as text, Transform and More use 80, 104, 120 and 76-point widths. Each is 28 points tall. Narrow toolbars wrap whole buttons. The shared Raw/Preview switch is 108 × 26 in the viewer, editor and View settings. |

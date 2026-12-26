@@ -6,7 +6,7 @@
 
 22 December 2026 · [Swift changes](../engineering/paper-nest-results.md) · [Verification report](../engineering/paper-nest-verification.md) · [Design vs. native app](compare.html)
 
-[Latest corrections](design-refresh.md) · [Earlier review](design-changes.html) · [Open the interactive proposal](activities.html) · [Current design vs. updated design](design-compare.html) · [Feature map](design-compare.html#diff/dark/swift/history/1/1/audit) · [Approved Swift review](gallery.html#swift-review/latest) · [Current native comparison](compare.html) · [Icon masters](paper-nest/prompts.md)
+[Latest corrections](design-refresh.md) · [Earlier review](design-changes.html) · [Open the interactive proposal](activities.html) · [Current design vs. updated design](design-compare.html) · [Feature map](design-compare.html#diff/dark/swift/history/1/1/audit) · [Approved Swift review](initial-design.html#swift-review/latest) · [Current native comparison](compare.html) · [Icon masters](paper-nest/prompts.md)
 
 The owner selected **Paper Nest**. These notes describe the interactive design. See [the implementation report](../engineering/paper-nest-results.md) for what the Swift candidate supports and the [earlier Swift acceptance notes](swift-review-notes.md) for its baseline. The review runs locally, uses invented records and forgets changes when reloaded. Screens marked as native references are earlier, sanitized desktop captures. The gallery includes 138 proposed screens in each appearance. There are also 14 labeled native references per appearance. Select a thumbnail to enlarge it, or use its arrow to try the interaction.
 
@@ -27,7 +27,7 @@ The [design comparison](design-compare.html) pairs the Swift design with Paper N
 
 ## Review of the earlier design
 
-The revised [proposal](activities.html) keeps the [approved gallery](gallery.html#swift-review/all) intact and incorporates its 178 interactive scenarios in [All features](activities.html#features). Search by title, action, format or screen. Each of these scenarios starts independently of the current wizard draft.
+The revised [proposal](activities.html) keeps the [approved gallery](initial-design.html#swift-review/all) intact and incorporates its 178 interactive scenarios in [All features](activities.html#features). Search by title, action, format or screen. Each of these scenarios starts independently of the current wizard draft.
 
 | Area | Restored or changed | Where to try it |
 | --- | --- | --- |

@@ -1,6 +1,6 @@
 # Maintaining the CopyFrost review
 
-[Current gallery](../gallery.html#home) · [Prototype](../activities.html) · [Design changes](../design-compare.html) · [Native app](../compare.html) · [Test record](../../engineering/copyfrost-verification.md)
+[Gallery](../gallery.html) · [Studio](../studio.html) · [Prototype](../activities.html) · [Design changes](../design-compare.html) · [Native app](../compare.html) · [Test record](../../engineering/copyfrost-verification.md)
 
 ## Sources
 
@@ -14,7 +14,7 @@ The [original HTML](accepted/copyfrost.html.txt), [stylesheet](accepted/brand-pr
 | `symbols.js` and `symbols.css` | Side-profile Fox, Paws and Clipboard, both preview sizes and the eleven-action motion sheets |
 | `examples.json` | Stable links for the 28 additional CopyFrost examples |
 | `compare.*` and `design-compare.*` | Page templates, CSS and controllers. Each board loads only the local packs listed in its index. |
-| `gallery.py` | Gallery entry, links, history and live coverage counts |
+| `test_gallery.py` | Checks the four gallery blocks, their dates and links, and the way back from every page |
 | `repack.py` and `verify.py` | Reconstruct the display files from the original screenshots and check the coverage |
 
 ## Refresh design vs native
@@ -30,6 +30,10 @@ python3 -B docs/ui/frost/refresh.py gallery
 
 `all` runs the four steps. `--ids a,b` limits `design` and `shots`, and `--dry-run` prints the VM jobs. Images and caches go to `reports/gallery/`, which git ignores. `page` uses every result folder there, newer images first, so a failed scene can be rerun alone. The page names the app commit, the design commit and the date, and `native-frames/frost/now-index.json` records the run behind each picture. Run `gallery` after a full run only.
 
+## The gallery page
+
+[gallery.html](../gallery.html) is written by hand. It has four blocks: the design studio with the specification, the design vs. native comparison, the CopyFrost artwork and icons, and the initial design. Each block has a date, a short description and a picture from `docs/ui/assets/gallery/`. `refresh.py gallery` fills in the comparison counts and the dates of the blocks from the comparison page and from git. The first CopyFrost screens and the Swift design of 20 December are in [initial-design.html](../initial-design.html), and their old gallery addresses still open there. A new page needs a link back to the gallery. Run `python3 -B docs/ui/frost/test_gallery.py` after a change.
+
 `compare.html` no longer holds the index that `build-copyfrost.py` reads to put thumbnails into `activities.html`. Rebuild that file with `--capture-source`, which the studio accepts. The `--check` commands and `verify-comparison.py` below describe the archived comparison.
 
 ## Rebuild or verify
@@ -41,7 +45,6 @@ python3 -I -B docs/ui/verify-comparison.py
 python3 -I -B docs/ui/verify-comparison.py --native-evidence reports/2026-12-23-copyfrost-corrections
 python3 -I -B docs/ui/build-copyfrost.py --boards --check
 python3 -I -B docs/ui/build-copyfrost.py --check
-python3 -I -B docs/ui/build-copyfrost.py --gallery --check
 ```
 
 Omit `--check` to rebuild those pages in the same order. By default the board builder retains the verified indexes embedded in the current HTML. To restore the exact indexes from local evidence, add `--indexes reports/2026-12-23-copyfrost-corrections/indexes` to `--boards`. The optional command below checks all new display copies against the original PNGs. Use `cwebp` 1.6.0 with libsharpyuv 0.4.2. Add `--write` only when intentionally restoring the verified packs.

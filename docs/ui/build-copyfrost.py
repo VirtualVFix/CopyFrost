@@ -482,10 +482,9 @@ if __name__ == "__main__":
     parser.add_argument("--boards", action="store_true", help="Refresh both comparison pages from their verified indexes")
     parser.add_argument("--indexes", type=Path, help="Local folder with compare.json and design-compare.json")
     parser.add_argument("--capture-source", action="store_true", help="Build just the interactive model for new captures")
-    parser.add_argument("--gallery", action="store_true", help="Refresh the gallery from the two comparison indexes")
     parser.add_argument("--check", action="store_true", help="Compare the built page with the current source")
     args = parser.parse_args()
-    if sum((args.capture_source, args.gallery, args.boards)) > 1 or (args.indexes and not args.boards):
+    if (args.capture_source and args.boards) or (args.indexes and not args.boards):
         parser.error("Choose one output. --indexes requires --boards.")
     if args.boards:
         pages = {name + ".html": board(name, args.indexes) for name in ("design-compare", "compare")}
@@ -499,12 +498,7 @@ if __name__ == "__main__":
             print(name, len(content), hashlib.sha256(content).hexdigest())
         raise SystemExit(0)
     target = UI / "activities.html"
-    if args.gallery:
-        import runpy
-        target = UI / "gallery.html"
-        page = runpy.run_path(str(MODULES / "gallery.py"))["build"](UI)
-    else:
-        page = compose(args.capture_source)
+    page = compose(args.capture_source)
     if args.check:
         if page != target.read_bytes():
             raise SystemExit("The current interactive design must be regenerated.")
