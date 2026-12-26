@@ -41,6 +41,20 @@ final class UpdateNotesStoreTests: XCTestCase {
         XCTAssertEqual(store.lastSeenVersion, "0.2.0")
     }
 
+    /// The first launch shows Setup and no notes check. RealAppTests covers that the app stores its version there.
+    func testTheFirstUpdateOfANewInstallShowsItsNotesOnce() {
+        let store = makeStore()
+        func launch(_ version: String) -> UpdateNotesDecision.Outcome {
+            UpdateNotesDecision.evaluate(currentVersion: version, lastSeenVersion: store.lastSeenVersion,
+                                         showUpdateNotesOnLaunch: true, hasNotesForCurrent: true)
+        }
+        store.lastSeenVersion = "0.9.0"
+        XCTAssertFalse(launch("0.9.0").badge)
+        XCTAssertTrue(launch("0.9.1").autoShow)
+        store.lastSeenVersion = "0.9.1"
+        XCTAssertFalse(launch("0.9.1").autoShow)
+    }
+
     /// Setting nil clears the key, so it reads nil again (removeObject, not an empty string).
     func testSetNilClears() {
         let store = makeStore()

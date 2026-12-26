@@ -37,6 +37,20 @@ private enum RealApp {
     private static let keys = ["ai.copyfrost.MasterKey", "ai.copyfrost.MasterKey.wrapped"]
         .flatMap { [$0, $0 + ".dpMigrated"] }
 
+    /// Read by the system's tool: UserDefaults of this process can keep an old answer.
+    static func preference(_ key: String) throws -> String? {
+        let process = Process(), output = Pipe()
+        process.executableURL = URL(fileURLWithPath: "/usr/bin/defaults")
+        process.arguments = ["read", bundleID, key]
+        process.standardOutput = output
+        process.standardError = FileHandle.nullDevice
+        try process.run()
+        let data = output.fileHandleForReading.readDataToEndOfFile()
+        process.waitUntilExit()
+        guard process.terminationStatus == 0 else { return nil }
+        return String(decoding: data, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+
     @discardableResult
     private static func run(_ tool: String, _ arguments: [String]) throws -> Int32 {
         let process = Process()
@@ -403,6 +417,14 @@ final class RealAppTests: XCTestCase {
         try control(popover().buttons["menu.action.pause.fill"])
         XCTAssertFalse(try resume().exists, "Resume from the alert ends the pause and the alert")
         XCTAssertFalse(element(try popover(), "menu.status").label.contains("Paused"))
+    }
+
+    /// Without it the first update looks like another new install and its notes never show.
+    func testANewInstallStoresItsVersionWhileSetupIsOpen() throws {
+        _ = try launch()
+        let version = Bundle(url: try RealApp.url())?.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String
+        waitUntil("The version is stored") { (try? RealApp.preference("ai.copyfrost.lastSeenVersion.v1")) == version }
+        XCTAssertNotNil(version)
     }
 
     func testAFreshInstallDoesNotAskForRecordingAccess() throws {

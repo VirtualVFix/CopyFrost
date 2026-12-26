@@ -390,7 +390,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         loginItemOffer.resolve(newInstall: session.isNewInstall, awaitingSetup: session.awaitingSetup,
                                hasSavedSettings: settingsStore.hasSavedSettings)
         // Saved now, so settings that are missing later mean a loss and not a first launch.
-        if firstLaunch { settingsStore.save(settings) }
+        if firstLaunch {
+            settingsStore.save(settings)
+            // Setup takes this launch, so the notes of the first update need their starting point now.
+            updateNotesStore.lastSeenVersion = currentVersion
+        }
         let requiresKey = try HistoryOpening.requiresExistingKey(at: dbURL)
         let keyStore = MasterKeyStoreFactory.make(requiresExistingKey: requiresKey)
         Self.log.info("key store: \(String(describing: type(of: keyStore)), privacy: .public)")
