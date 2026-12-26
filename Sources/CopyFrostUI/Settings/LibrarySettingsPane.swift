@@ -1,0 +1,192 @@
+// CopyFrost: secure clipboard manager for macOS.
+// Copyright (C) 2026 CopyFrost.
+// SPDX-License-Identifier: GPL-3.0-or-later
+
+#if canImport(SwiftUI) && canImport(AppKit)
+import AppKit
+import CopyFrostCore
+import SwiftUI
+
+struct LibrarySettingsPane: View {
+    @Binding var settings: AppSettings
+    @Binding var transforms: TransformConfig
+    var mode: ActivitySelectionPane.Mode
+    var onReviewTerminal: (() -> Void)?
+    var onOpenHistory: (() -> Void)?
+    var onPreviewTransforms: (() -> Void)?
+    var onPreviewFilter: (@MainActor (String) -> Void)?
+    /// Set when the window heading shows the note and the New button. It counts that button's clicks.
+    var headingRequest: Int?
+    /// True after a command outside Settings asked for a new filter or transform.
+    var opensEditor: Binding<Bool> = .constant(false)
+    @State private var draft: ActivityFilterRule?
+    @State private var recipe: TransformDraft?
+    @State private var removal: ActivityFilterRule?
+    @Environment(\.settingsPart) private var part
+
+    private var catalog: SetupCatalog {
+        PaperNestCatalog.make(available: transforms.availableTransforms(), custom: settings.userFilterChoices)
+    }
+
+    private func snapshot(using catalog: SetupCatalog) -> Binding<SetupSnapshot> {
+        Binding(get: { catalog.snapshot(settings) }, set: { update in
+            var next = settings
+            next.activitySelections = update.appliedSettings.activitySelections
+            settings = next
+        })
+    }
+
+    var body: some View {
+        VStack(spacing: 0) {
+            if mode != .transforms || part == nil || part == "pinned" {
+                selection
+                    .onChange(of: headingRequest) { _, request in
+                        guard request != nil, recipe == nil, draft == nil,
+                              mode == .filters || mode == .transforms && part == "pinned" else { return }
+                        selection.add()
+                    }
+            }
+            if mode == .transforms && part != "pinned" {
+                TransformsSettingsPane(config: $transforms, onReviewTerminal: onReviewTerminal,
+                                       onOpenHistory: onOpenHistory, onPinNewTransform: pin,
+                                       newTransformRequest: headingRequest,
+                                       repeatKey: TransformsSettingsPane.repeatKey(settings.shortcuts))
+            }
+        }
+        .onChange(of: opensEditor.wrappedValue, initial: true) { _, opens in
+            guard opens else { return }
+            opensEditor.wrappedValue = false
+            if recipe == nil, draft == nil { selection.add() }
+        }
+        .sheet(item: $recipe) { draft in
+            TransformEditor(config: $transforms, initial: draft, onPinNewTransform: pin)
+        }
+        .sheet(item: $draft, content: filterEditor)
+        .question($removal, ask: { _ in
+            .question("Remove this filter?", "The saved copies stay in History.",
+                      choices: ["Remove"], removing: "Remove")
+        }, onConfirm: { filter in
+            var next = settings
+            next.customHistoryFilters.removeAll { $0.id == filter.id }
+            next.activitySelections.customFilters?.removeAll { $0 == filter.id }
+            settings = next
+        })
+    }
+
+    var selection: LibrarySelectionView {
+        let choices = catalog
+        let editable = transforms.recipes.filter { TransformEditorSession.allows($0.mode) }
+        return LibrarySelectionView(
+            mode: mode, snapshot: snapshot(using: choices), selection: SetupActivitySelection(catalog: choices),
+            multipleMatches: $settings.allowMultipleFilterMatches,
+            editableIDs: mode == .filters ? Set(settings.customHistoryFilters.map(\.id))
+                : Set(editable.map { $0.transformID.rawValue }),
+            onPreview: mode == .transforms ? (onPreviewTransforms ?? onOpenHistory) : onOpenHistory,
+            onPreviewFilter: onPreviewFilter,
+            showsIntro: headingRequest == nil || mode == .transforms && part != "pinned",
+            add: {
+                if mode == .filters {
+                } else {
+                }
+            },
+            edit: { id in
+                if mode == .filters {
+                    draft = settings.customHistoryFilters.first { $0.id == id }
+                } else if let current = recipeDraft(for: id) {
+                    recipe = current
+                }
+            }
+        )
+    }
+
+    func recipeDraft(for id: String) -> TransformDraft? {
+        guard case let .recipe(entry)? = transforms.transform(withID: TransformID(id)),
+              TransformEditorSession.allows(entry.mode) else { return nil }
+        return TransformDraft(editing: entry)
+    }
+
+    private func filterEditor(_ filter: ActivityFilterRule) -> some View {
+        let existing = settings.customHistoryFilters.first { $0.id == filter.id }
+        return ActivityFilterEditor(rule: existing, existingNames: settings.customHistoryFilters.map(\.name),
+                                    filterSet: settings.filterSetName, onSave: save, onCancel: { draft = nil },
+                                    onRemove: existing.map { rule in { draft = nil; removal = rule } })
+    }
+
+    private func pin(_ id: TransformID) {
+        var next = settings
+        var item = catalog.snapshot(settings)
+        let key = PaperNestCatalog.key(for: id)
+        if !item.transforms.ids.contains(key) { item.transforms.ids.append(key) }
+        item.transforms.saveCustom()
+        next.activitySelections = item.appliedSettings.activitySelections
+        settings = next
+    }
+
+    private func save(_ filter: ActivityFilterRule) {
+        var next = settings
+        if let index = next.customHistoryFilters.firstIndex(where: { $0.id == filter.id }) {
+            next.customHistoryFilters[index] = filter
+        } else {
+            // The rule was deleted while its editor was open. Only a build with New Filter adds rules.
+            draft = nil
+            return
+        }
+        settings = next
+        draft = nil
+    }
+}
+
+struct ExportSettingsGroup: View {
+    @Binding var settings: AppSettings
+    @Environment(\.paperNestPalette) private var palette
+    @State private var folderError = false
+
+    private var location: String {
+        guard !settings.exportFolderBookmark.isEmpty else { return "Downloads" }
+        guard let resolved = try? FolderAccess.resolve(bookmark: settings.exportFolderBookmark),
+              !resolved.isStale else { return "Choose the folder again" }
+        return resolved.url.lastPathComponent
+    }
+
+    var body: some View {
+        SettingsGroup("Save to File") {
+            SettingsRow("Default folder", note: "Choose a different folder for any individual save.") {
+                Image(systemName: "folder").foregroundStyle(palette.link).accessibilityHidden(true)
+                Text(verbatim: location)
+                    .lineLimit(1).truncationMode(.middle)
+                    .frame(maxWidth: 150)
+                Button("Choose…") { choose() }
+                    .buttonStyle(ReviewButtonStyle(.settingsSmall))
+                    .fixedSize()
+                    .accessibilityIdentifier("general.exportFolder")
+                Button("Reset") { settings.exportFolderBookmark = Data() }
+                    .buttonStyle(.link)
+                    .disabled(settings.exportFolderBookmark.isEmpty)
+            }
+            SettingsRow("Default for text", note: "Use the closest available format.") {
+                MenuField("Default for text", selection: $settings.exportTextPreference,
+                          choices: ExportTextPreference.allCases.map { ($0, $0.title) })
+            }
+            SettingsRow("Save a copy of the selected record") {
+                Button("Keyboard shortcuts…") { SettingsView.reveal("keyboard.global") }
+                    .buttonStyle(.link)
+                    .accessibilityIdentifier("general.keyboard")
+                ShortcutKeycap("⇧⌘S")
+            }
+        }
+        .question(isPresented: $folderError, ask: {
+            .question("Choose a different folder",
+                      "CopyFrost couldn’t save access to this folder. The previous location was kept.",
+                      cancel: "OK", choices: [])
+        }, onConfirm: {})
+    }
+
+    private func choose() {
+        Task { @MainActor in
+            guard let url = await FolderAccess.presentPicker(message: "Choose the starting folder for Save to File.") else { return }
+            do { settings.exportFolderBookmark = try FolderAccess.makeBookmark(for: url) }
+            catch { folderError = true }
+        }
+    }
+}
+#endif

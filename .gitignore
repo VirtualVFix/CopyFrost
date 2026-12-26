@@ -1,0 +1,41 @@
+# Swift Package Manager
+.build/
+.swiftpm/
+*.xcodeproj/xcuserdata/
+*.xcworkspace/xcuserdata/
+
+# Generated Xcode project (XcodeGen). project.yml is the source of truth.
+# Regenerate with: make project
+/CopyFrost.xcodeproj/
+
+# Xcode user data
+xcuserdata/
+*.xcuserstate
+*.xcuserdatad/
+*.xcscmblueprint
+*.xccheckout
+DerivedData/
+
+# macOS
+.DS_Store
+
+# Build artifacts
+*.app
+*.ipa
+*.dSYM.zip
+*.dSYM
+build/
+
+# Editors
+*.swp
+.idea/
+
+.env
+.env.*
+!.env.example
+
+# Logs
+*.log
+
+__pycache__/
+*.pyc

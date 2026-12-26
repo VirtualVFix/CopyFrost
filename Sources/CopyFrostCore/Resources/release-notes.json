@@ -1,0 +1,46 @@
+{
+  "versions": {
+    "0.1.0": {
+      "date": "December 2026",
+      "features": [
+        {
+          "title": "A wider preview",
+          "symbol": "rectangle.split.2x1",
+          "text": "Open History with ⌥⌘V and drag the preview border. Enable Space peek in View to expand a row with Space."
+        },
+        {
+          "title": "Pins stay in place",
+          "symbol": "pin.fill",
+          "text": "Pinning keeps the shortcut number. Drag to reorder, paste with ⌘1–9, or rebind the shortcuts."
+        },
+        {
+          "title": "Privacy while sharing",
+          "symbol": "checkmark.shield",
+          "text": "Choose recording exclusion, manual masking, or both with automatic masking. Nothing is saved while locked."
+        },
+        {
+          "title": "Move out of Secrets",
+          "symbol": "rectangle.portrait.and.arrow.right",
+          "text": "Correct an item’s category after authentication. Unpinned secrets expire after 10 minutes by default."
+        },
+        {
+          "title": "File and image previews",
+          "symbol": "photo",
+          "text": "See thumbnails in Quick strip and every History density. Open the original folder from a proxy."
+        }
+      ],
+      "fixes": [
+        {
+          "title": "Transform settings",
+          "symbol": "wand.and.stars",
+          "text": "Edit text, view Markdown, and test a transform before using the result."
+        },
+        {
+          "title": "Your history limit",
+          "symbol": "clock",
+          "text": "New installs keep 25 unpinned items and start saving when setup is finished or skipped. Choose any limit from 5 to 5,000."
+        }
+      ]
+    }
+  }
+}
