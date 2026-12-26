@@ -68,8 +68,25 @@ The check reads text. It can't see words drawn in a screenshot, a value split ov
 
 The hooks run on your Mac only. GitHub checks nothing here, so a clone without the hooks isn't covered. Turn on **Push protection** in the repository settings and **Block command line pushes that expose my email** in the account settings as a second net.
 
+## Raise the version
+```sh
+make bump PART=patch
+```
+
+| Part | From 0.1.0 (1) |
+|---|---|
+| `patch` | 0.1.1 (2) |
+| `minor` | 0.2.0 (2) |
+| `major` | 1.0.0 (2) |
+| `0.9.1` | 0.9.1 (2), any exact version that is higher |
+| `build` | 0.1.0 (2), for another upload of the same version |
+
+The command changes both `Info.plist` files and adds an empty entry to `release-notes.json`. Write What's New there: the unit tests fail until it has text. The build number never starts again, because App Store Connect takes each number once. Nothing is committed.
+
+`python3 -B scripts/bump_version.py check` says if `dev` is ready. `build_main.py --commit` runs the same check and stops when the two files differ, when What's New is empty or when the version is not newer than the last release tag. Tag the commit on `main` after each release (`v0.9.1`), or the check has nothing to compare with.
+
 ## Make a release branch
-1. Finish the work on `dev`.
+1. Finish the work on `dev` and raise the version, except for the first release.
 2. Look at the files first. This writes them to a new folder.
 
    ```sh

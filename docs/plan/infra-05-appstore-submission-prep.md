@@ -4,7 +4,7 @@
 
 > [infra-06](infra-06-paste-opt-in-store-pages.md): Paste as a choice, privacy policy, support page and reviewer notes
 
-**Checked against the source on 26 December 2026.** Done: the unused entitlements (step 1), the icon (step 3), the copyright line and `NSAppleEventsUsageDescription` (step 4), the license decision (step 5) and `make archive` (step 7). Open: the team ID (step 2), `ITSAppUsesNonExemptEncryption` (step 4), the build number (step 6), the upload itself (step 7) and a check in the signed app.
+**Checked against the source on 26 December 2026.** Done: the unused entitlements (step 1), the icon (step 3), the copyright line and `NSAppleEventsUsageDescription` (step 4), the license decision (step 5), the build number (step 6) and `make archive` (step 7). Open: the team ID (step 2), `ITSAppUsesNonExemptEncryption` (step 4), the upload itself (step 7) and a check in the signed app.
 
 ## Why
 
@@ -52,8 +52,8 @@ produced or uploaded, independent of code quality:
    standard license. See [LICENSE-APPSTORE.md](../../LICENSE-APPSTORE.md) and the
    contributor agreement in [CONTRIBUTING.md](../../CONTRIBUTING.md). About in the
    App Store version still has to say this.
-6. Build-number policy: derive `CFBundleVersion` from git or a bump target so
-   every upload increments.
+6. Build-number policy, done on 26 December 2026: `make bump` raises
+   `CFBundleVersion` by one each time, see [branches](../engineering/branches.md#raise-the-version).
 7. Add the archive lane: `xcodebuild archive` + export with an
    `ExportOptions.plist` for App Store Connect, as a Makefile target; document in
    CLAUDE.md §7. The reviewer notes for automatic paste are in

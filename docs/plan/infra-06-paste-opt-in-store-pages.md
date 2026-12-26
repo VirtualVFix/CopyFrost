@@ -1,6 +1,6 @@
 # Infra 06 · Paste as a choice, privacy policy and support page
 
-**Track:** Infra  **Order:** 56  **Status:** Design done, Swift planned  **Depends on:** the public CopyFrost repository (owner)
+**Track:** Infra  **Order:** 56  **Status:** Design done, Swift planned  **Depends on:** nothing open
 
 > [infra-05](infra-05-appstore-submission-prep.md): The rest of the App Store preparation
 > [paste-delivery-arch](../components/paste-delivery-arch.md): How paste works in the app
@@ -39,7 +39,7 @@ flowchart TD
 4. **Permission.** Use `CGPreflightPostEventAccess` and `CGRequestPostEventAccess` instead of `AXIsProcessTrusted` and `AXIsProcessTrustedWithOptions`. The app only sends ⌘V and reads nothing from other apps. Check in the signed app that an existing Accessibility grant still counts and which list in System Settings shows the app.
 5. **Permissions page.** Show "Not needed" and a disabled Request while the switch is off.
 6. **Labels.** The Row buttons table already says Copy. Use the copy icon there, for Copy in the row menu (`RowMenuModel`) and in the preview button, and "Copy on click" in the Layout step while paste is off.
-7. **Links.** Add Support and Privacy Policy to Help and Privacy Policy to About. Point `AboutLinks` at `https://github.com/VirtualVFix/CopyFrost`. No build flag, because every build needs them.
+7. **Links.** Add Support and Privacy Policy to Help and Privacy Policy to About. `AboutLinks` already points at `https://github.com/VirtualVFix/CopyFrost`. No build flag, because every build needs them.
 8. **Build flag.** Put the paste code behind `COPYFROST_AUTO_PASTE`, included in Debug and Release by default. Without it the app has no switch, no Accessibility row and no key press code. Use it only if review rejects the first upload. Follow the flag rules in [build features](../engineering/build-features.md). The studio gets the flag in the same change.
 9. **Docs.** Update `paste-delivery-arch.md`, `settings-arch.md`, `ui-settings-arch.md` and `ui-design.md` with the code.
 
@@ -47,8 +47,8 @@ Write the tests first for steps 1, 3 and 4: a new install pastes nothing and ask
 
 ## Steps for the owner
 
-1. Create the public `CopyFrost` repository, with `PRIVACY.md` and `SUPPORT.md` on `main`. Until then the new links lead to a page that doesn't exist.
-2. Turn on Issues in that repository.
+1. Done on 26 December 2026: the public `CopyFrost` repository, with `PRIVACY.md` and `SUPPORT.md` on `main`.
+2. Done: Issues are on in that repository.
 3. Choose a public contact email that isn't a private address and add it to `SUPPORT.md`. Issues need a GitHub account, and Apple expects an easy way to contact you.
 4. Read `PRIVACY.md` and confirm that you agree with every sentence. It is a public promise.
 

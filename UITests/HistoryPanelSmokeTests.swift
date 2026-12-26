@@ -2453,7 +2453,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
             updates.click()
             let done = try control(app, "updates.continue")
             let version = try control(app, "updates.version")
-            XCTAssertTrue(displayed(version).contains("0.1.0"))
+            XCTAssertTrue(displayed(version).contains("0.9.1"))
             XCTAssertTrue(app.staticTexts["A wider preview"].exists)
             XCTAssertFalse(app.descendants(matching: .any)["updates.empty"].exists)
             try comparison(theme + "-updates-open", app, containing: done)
@@ -2473,7 +2473,7 @@ final class HistoryPanelSmokeTests: XCTestCase {
                 let done = try control(app, "updates.continue")
                 XCTAssertTrue(done.isHittable)
                 if extra == "--fixture-unversioned" {
-                    XCTAssertTrue(displayed(try control(app, "updates.version")).contains("0.1.0"))
+                    XCTAssertTrue(displayed(try control(app, "updates.version")).contains("0.9.1"))
                     XCTAssertTrue(app.staticTexts["A wider preview"].exists)
                     let automatic = try control(app, "updates.automatic")
                     if pass == 0 {

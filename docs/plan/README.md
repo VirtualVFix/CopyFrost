@@ -96,8 +96,8 @@ tooling; see PROGRESS.md rows 2.5/3.5/4.5 — only infra-01 has a plan file).
 | Order | Plan | Status today | Depends on |
 |---|---|---|---|
 | 54 | [JSC watchdog on public API (drop CJSCPrivate)](infra-04-jsc-watchdog-public-api.md) | The private module is gone from the source | F6 |
-| 55 | [App Store submission prep](infra-05-appstore-submission-prep.md) | Partly done. Open: team ID, build number, export key, upload | infra-04 |
-| 56 | [Paste as a choice, privacy policy and support page](infra-06-paste-opt-in-store-pages.md) | Design and pages done 2026-12-26, Swift planned | public CopyFrost repository |
+| 55 | [App Store submission prep](infra-05-appstore-submission-prep.md) | Partly done. Open: team ID, export key, upload | infra-04 |
+| 56 | [Paste as a choice, privacy policy and support page](infra-06-paste-opt-in-store-pages.md) | Design and pages done 2026-12-26, Swift planned | |
 
 **Audit batch (2026-07-04).** fix-09 (pre-existing) plus fix-10..fix-23 and
 infra-04/infra-05 come from a six-agent audit of the code, plans, and docs at

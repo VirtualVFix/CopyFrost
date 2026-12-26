@@ -504,7 +504,7 @@ final class CopyFrostTests: XCTestCase {
         XCTAssertEqual(setup.label.isEmpty ? setup.title : setup.label, "Set Up CopyFrost…")
         XCTAssertEqual(settings.label.isEmpty ? settings.title : settings.label, "Settings…")
         XCTAssertTrue(displayed(license).contains("GNU GPL v3 or later"))
-        for title in ["CopyFrost", "Version 0.1.0 (build 1)", "Private clipboard history for your Mac.",
+        for title in ["CopyFrost", "Version 0.9.1 (build 2)", "Private clipboard history for your Mac.",
                       "Saved content is encrypted on this Mac. Keychain protects the encryption key."] {
             let item = window.staticTexts[title]
             XCTAssertTrue(item.exists, title)

@@ -25,6 +25,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
+import bump_version
 import check_commits
 from check_commits import git
 
@@ -216,13 +217,17 @@ def commit(files, ref):
     if before and git("rev-parse", before + "^{tree}").decode().strip() == tree:
         print("main already has these files.")
         return 0
+    found = bump_version.problems(ref)
+    if found:
+        sys.exit("\n".join(["Nothing changed on main:", *found]))
     info = plistlib.loads(git("show", ref + ":Sources/CopyFrostApp/Resources/Info.plist"))
-    message = "CopyFrost %s (%s)\n" % (info["CFBundleShortVersionString"], info["CFBundleVersion"])
+    title = "Version " + info["CFBundleShortVersionString"]
+    message = "%s\n\nBuild %s. The history of the work is on the dev branch.\n" % (title, info["CFBundleVersion"])
     new = subprocess.run(["git", "commit-tree", tree, *(["-p", before] if before else [])], input=message.encode(),
                          env={**os.environ, "TZ": "UTC"}, stdout=subprocess.PIPE, check=True).stdout.decode().strip()
     if subprocess.run(["git", "update-ref", "refs/heads/main", new, before]).returncode:
         return 1
-    print("main is at %s, %s" % (new[:9], message.strip()))
+    print("main is at %s, %s, build %s" % (new[:9], title, info["CFBundleVersion"]))
     return 0
 
 

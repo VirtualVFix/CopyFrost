@@ -224,7 +224,7 @@ final class VisualFixture {
 
     private func showAbout() {
         showWindow("About CopyFrost", view: AboutView(
-            versionLine: "Version 0.1.0 (build 1)", onWebsite: {}, onSource: {}, onLicense: {},
+            versionLine: "Version 0.9.1 (build 2)", onWebsite: {}, onSource: {}, onLicense: {},
             onWhatsNew: { [weak self] in self?.showUpdates() },
             onAcknowledgements: { [weak self] in
                 self?.showWindow("Acknowledgements", view: AcknowledgementsView(focus: nil))
@@ -248,8 +248,9 @@ final class VisualFixture {
                                        self?.notesWindow?.setAccessibilityIdentifier(value ? "fixture.updates.off" : "fixture.updates.on")
                                    })
             notesWindow = WhatsNewView.makeWindow(
-                currentVersion: options.unversioned ? nil : "0.1.0",
-                notes: options.missingNotes ? ReleaseNotes(versions: [:]) : ReleaseNotesLoader().notes,
+                currentVersion: options.unversioned ? nil : "0.9.1",
+                notes: options.missingNotes ? ReleaseNotes(versions: [:])
+                    : ReleaseNotes(versions: ReleaseNotesLoader().notes.versions.filter { $0.key == "0.9.1" }),
                 suppressAutoPopup: suppress
             )
         }

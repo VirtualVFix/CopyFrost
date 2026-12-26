@@ -43,7 +43,7 @@ XCODEBUILD := xcodebuild -project CopyFrost.xcodeproj -scheme CopyFrost \
 # main only: XCODEBUILD := xcodebuild -project CopyFrost.xcodeproj -scheme CopyFrost
 
 .PHONY: help build build-release build-tests test project open app app-release app-signed run-app-signed archive clean
-.PHONY: run run-capture build-signed run-signed dev-cert dev-cert-remove xcbuild # dev only
+.PHONY: run run-capture build-signed run-signed dev-cert dev-cert-remove xcbuild bump # dev only
 
 help: ## List the available targets
 	@echo "CopyFrost build targets (see .env.example for the .env variables):"
@@ -193,6 +193,9 @@ archive: ## Archive the signed Release app for App Store Connect
 
 # dev only >>>
 xcbuild: app ## Alias for `app` (kept for the copyfrost-ui-automation skill)
+
+bump: ## Raise the version: make bump PART=patch (or minor, major, build, 1.4.0)
+	@python3 -B scripts/bump_version.py $(PART)
 
 # <<< dev only
 clean: ## Remove .build and the generated Xcode project

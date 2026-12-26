@@ -146,12 +146,15 @@ class CommitTests(unittest.TestCase):
         self.git("config", "user.email", "tester@users.noreply.github.com")
         self.write("scripts/build_main.py", (ROOT / "scripts/build_main.py").read_text())
         self.write("scripts/check_commits.py", (ROOT / "scripts/check_commits.py").read_text())
+        self.write("scripts/bump_version.py", (ROOT / "scripts/bump_version.py").read_text())
         self.write("scripts/branch-files.json", json.dumps({"dev": [""], "main": ["AGENTS.md", "Sources/"]}))
         self.write("docs/engineering/agents-main.md", "# Release\n")
         self.write("AGENTS.md", "# Development\n")
         self.write(".env.example", "COPYFROST_LOGS=1\nCOPYFROST_FEEDBACK=debug\n")
-        self.write("Sources/CopyFrostApp/Resources/Info.plist", "<plist><dict><key>CFBundleShortVersionString</key>"
-                   "<string>1.2</string><key>CFBundleVersion</key><string>7</string></dict></plist>\n")
+        for path in build_main.bump_version.PLISTS:
+            self.write(path, "<plist><dict><key>CFBundleShortVersionString</key>"
+                             "<string>1.2.0</string><key>CFBundleVersion</key><string>7</string></dict></plist>\n")
+        self.write(build_main.bump_version.NOTES, '{"versions": {"1.2.0": {"features": ["New"], "fixes": []}}}\n')
         self.write("Sources/A.swift", "#if COPYFROST_LOGS\nlogs()\n#endif\n#if COPYFROST_FEEDBACK\nfeedback()\n#endif\n")
         self.save()
 
@@ -169,19 +172,20 @@ class CommitTests(unittest.TestCase):
         self.git("add", "-A")
         self.git("commit", "-qm", "Change")
 
-    def build(self):
+    def build(self, code=0):
         done = subprocess.run([sys.executable, "-B", str(self.base / "scripts/build_main.py"), "--commit"], cwd=self.base,
                               capture_output=True, text=True)
-        self.assertEqual(done.returncode, 0, done.stderr)
-        return done.stdout
+        self.assertEqual(done.returncode, code, done.stderr)
+        return done.stdout + done.stderr
 
     def test_main_gets_one_commit_per_release_and_dev_stays(self):
         dev = self.git("rev-parse", "dev")
-        self.assertIn("CopyFrost 1.2 (7)", self.build())
+        self.assertIn("Version 1.2.0, build 7", self.build())
+        self.assertEqual(self.git("log", "-1", "--format=%s", "main"), "Version 1.2.0")
         self.assertEqual(self.git("show", "main:AGENTS.md"), "# Release")
         self.assertEqual(self.git("show", "main:Sources/A.swift"), "logs()")
         self.assertEqual(self.git("ls-tree", "-r", "--name-only", "main").splitlines(),
-                         ["AGENTS.md", "Sources/A.swift", "Sources/CopyFrostApp/Resources/Info.plist"])
+                         ["AGENTS.md", "Sources/A.swift", *sorted((*build_main.bump_version.PLISTS, build_main.bump_version.NOTES))])
         self.assertIn("already", self.build())
         self.write("Sources/B.swift", "let b = 1\n")
         self.save()
@@ -191,6 +195,15 @@ class CommitTests(unittest.TestCase):
         self.assertTrue(self.git("log", "-1", "--format=%ai", "main").endswith("+0000"))
         self.assertEqual(self.git("rev-parse", "dev~1"), dev)
         self.assertEqual(self.git("status", "--porcelain"), "")
+
+    def test_a_released_version_does_not_get_another_commit(self):
+        self.build()
+        self.git("tag", "v1.2.0", "main")
+        self.assertIn("already", self.build())
+        self.write("Sources/B.swift", "let b = 1\n")
+        self.save()
+        self.assertIn("v1.2.0 was already released", self.build(code=1))
+        self.assertEqual(self.git("rev-list", "--count", "main"), "1")
 
 
 if __name__ == "__main__":

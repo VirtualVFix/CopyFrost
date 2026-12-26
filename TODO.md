@@ -11,9 +11,9 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 
 ## Before the first release
 - [ ] Set the Apple team, make a signed archive and run the [device checks](docs/engineering/copyfrost-device-checks.md) on it
-- [ ] Prepare the App Store upload: build number rule, export compliance key, reviewer notes ([plan](docs/plan/infra-05-appstore-submission-prep.md))
+- [ ] Prepare the App Store upload: export compliance key, reviewer notes ([plan](docs/plan/infra-05-appstore-submission-prep.md))
 - [ ] Turn automatic paste off by default in the app and add Support and Privacy Policy to Help ([plan](docs/plan/infra-06-paste-opt-in-store-pages.md))
-- [ ] Publish the source on GitHub, point the About link at the CopyFrost repository and make the first release
+- [ ] Make the first release
 - [ ] Choose a public support email, add it to [SUPPORT.md](SUPPORT.md) and decide if the Help forms ship in Release
 - [ ] Add the Website and App Store addresses to Help and About
 - [ ] In the App Store version, let About say that the source code is under GPL and the app is under [separate terms](LICENSE-APPSTORE.md)
