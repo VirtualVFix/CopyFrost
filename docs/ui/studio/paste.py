@@ -72,7 +72,10 @@ def apply(source, replace):
          "${icon(automaticDelivery(c)?'return':'copy')}<span>${clickLabel(c)}</span>${grow}${toggle(clickLabel(c),strip?")
     edit("command('return','Paste on click','strip-click'", "command(deliveryIcon(),clickLabel(c),'strip-click'")
     edit("[['button','Paste button'],['click','Paste on click']]", "[['button',deliveryLabel(c)+' button'],['click',clickLabel(c)]]")
-    edit("const matrix=viewButtons.map(([id,n,s])=>`", "const matrix=viewButtons.map(row=>row[0]==='paste'&&!automaticDelivery(c)?['paste','Copy','copy']:row).map(([id,n,s])=>`")
+    edit("const viewButtons=[", "const shownButtons=c=>viewButtons.map(row=>row[0]==='paste'&&!automaticDelivery(c)?['paste','Copy','copy']:row);\nconst viewButtons=[")
+    edit("const matrix=viewButtons.map(", "const matrix=shownButtons(c).map(")
+    edit("const buttons=viewButtons.map(", "const buttons=shownButtons(c).map(")
+    edit("ib('return','paste',proxyUnavailable(row)", "ib(pasteLabel==='Paste'?'return':'copy','paste',proxyUnavailable(row)")
     edit("[['button','Select only'],['click','Paste on click'],", "[['button','Select only'],['click',clickLabel(c)],")
     edit("setting('Paste on click','stripPaste'", "setting(clickLabel(c),'stripPaste'")
     edit("This turns off Paste on click.')", "This turns off '+clickLabel(c)+'.')")
@@ -82,6 +85,64 @@ def apply(source, replace):
     edit('"strip-paste","Paste on click","Quick strip","card select only"', '"strip-paste","Paste on click","Quick strip","copy on click card select only"')
 
     edit("btn(`<b>${esc(title)}</b><small>${esc(titleTab(id))} · ", "btn(`<b>${esc(key==='strip-paste'?clickLabel(prefs()):title)}</b><small>${esc(titleTab(id))} · ")
+
+    # The names of shortcuts and settings follow delivery as well.
+    edit("const deliveryIcon=", "const deliveryWords=text=>automaticDelivery(prefs())?text:text.replace(/^Paste/,'Copy').replace(/^Numbered paste/,'Numbered copy');\nconst deliveryIcon=")
+    source = source.replace("'Numbered paste shortcuts')", "deliveryWords('Numbered paste shortcuts'))")
+    edit("masked?'Paste unavailable while masked':", "masked?deliveryLabel(c)+' unavailable while masked':")
+    edit("function keyRow([id,label]){", "function keyRow([id,name]){\n    const label=deliveryWords(name);")
+    edit("keyDefinitions.find(([k])=>k===id)?.[1]||'Shortcut'", "deliveryWords(keyDefinitions.find(([k])=>k===id)?.[1]||'Shortcut')")
+    edit("return 'Already used by “'+title+'”.';", "return 'Already used by “'+deliveryWords(title)+'”.';")
+    edit("group('Numbered paste',", "group(deliveryWords('Numbered paste'),")
+    edit("bare 1–9 also paste. Plain", "bare 1–9 also '+deliveryLabel(prefs()).toLowerCase()+'. Plain")
+    edit("['Global shortcuts','Numbered paste']", "['Global shortcuts','Numbered paste','Numbered copy']")
+    edit("approved.focusGroup('Numbered paste')", "approved.focusGroup(deliveryWords('Numbered paste'))")
+    edit("desc='Paste numbered clips with '", "desc=deliveryWords('Paste numbered clips with ')")
+    edit("'A rule previews the result on Paste. A manual", "'A rule previews the result on '+deliveryLabel(prefs())+'. A manual")
+    edit("rowButtonNames.map(([key,label])=>'<tr>", "rowButtonNames.map(([key,name])=>[key,deliveryWords(name)]).map(([key,label])=>'<tr>")
+    edit("Paste on click hides Paste. Control", "'+clickLabel(prefs())+' hides '+deliveryLabel(prefs())+'. Control")
+    pick = "['Paste button','Paste on click'])"
+    assert source.count(pick) == 3
+    source = source.replace(pick, pick+".replace(/>Paste (button|on click)</g,(_,way)=>'>'+deliveryWords('Paste '+way)+'<')")
+    edit("'Paste button lets you select a row first. Paste on click hides the button and pastes immediately. Pins",
+         "deliveryWords('Paste button')+' lets you select a row first. '+clickLabel(prefs())+' hides the button and '+(automaticDelivery(prefs())?'pastes':'copies')+' immediately. Pins")
+    edit("key==='strip-paste'?clickLabel(prefs()):title", "key==='strip-paste'?clickLabel(prefs()):deliveryWords(title)")
+    edit("<small>${esc(titleTab(id))} · ${esc(group)}</small>", "<small>${esc(titleTab(id))} · ${esc(deliveryWords(group))}</small>")
+
+    # A build without COPYFROST_AUTO_PASTE only copies. It has no switch, no Accessibility row and no Paste command.
+    edit(group, "\n ${canPaste()?group('Using saved items',setting('Paste into active app','delivery',c.delivery==='paste','wiz-toggle',deliveryNote(c))):''}")
+    edit("body=" + guide + "+", "body=(canPaste()?" + guide + ":'')+")
+    edit("summaryLine('Using saved items',automatic", "(!canPaste()?'':summaryLine('Using saved items',automatic")
+    edit("'Copy until allowed':'Copy for ⌘V','wiz-step','4')+", "'Copy until allowed':'Copy for ⌘V','wiz-step','4'))+")
+    edit("const wizardNames=", "const stepName=i=>i===4&&!canPaste()?'Capture':wizardNames[i];\nconst wizardNames=")
+    edit("${wizardNames[S.step]} · Step", "${stepName(S.step)} · Step")
+    edit("'Current step, ':'Go to ')+wizardNames[i]", "'Current step, ':'Go to ')+stepName(i)")
+    edit("'How it works · '+wizardNames[S.step]", "'How it works · '+stepName(S.step)")
+    edit("  ['Clipboard capture and paste','Choose which media to keep and how to paste saved items.'],",
+         "  canPaste()?['Clipboard capture and paste','Choose which media to keep and how to paste saved items.']:['Clipboard capture','Choose which media to keep.'],")
+
+    edit("group('After pasting',setting(", "(!canPaste()?'':group('After pasting',setting(")
+    edit("Pins keep their positions and deadlines.'))+", "Pins keep their positions and deadlines.')))+")
+    edit("choose('delivery','auto',cfg().auto,", "(!canPaste()?'':choose('delivery','auto',cfg().auto,")
+    edit("'Copy to the clipboard','I’ll press ⌘V myself.')+", "'Copy to the clipboard','I’ll press ⌘V myself.'))+")
+    edit("      line('Accessibility '+chip(", "      (!canPaste()?'':line('Accessibility '+chip(")
+    edit("macOS asks when you turn that on.')+", "macOS asks when you turn that on.'))+")
+    edit("group('Managed by CopyFrost',setting('auto',", "group('Managed by CopyFrost',(!canPaste()?'':setting('auto',")
+    edit("Choose which rows paste on click in View.')+", "Choose which rows paste on click in View.'))+")
+    edit("settingTerms.filter(entry=>settingShown(entry[0])&&",
+         "settingTerms.filter(entry=>settingShown(entry[0])&&(canPaste()||!['promote','delivery','accessibility','paste'].includes(entry[1]))&&")
+    edit("'Only the item you choose is shown. Paste and delete", "'Only the item you choose is shown. '+(canPaste()?'Paste':'Copy')+' and delete")
+
+    edit("const examples = cfActions.map(", "const examples = shownActions().map(")
+    edit("const rows = cfActions.map(", "const rows = shownActions().map(")
+    edit("  const cfActions = Object.keys(cfHints);", "  const cfActions = Object.keys(cfHints);\n  const shownActions = () => cfActions.filter(id => id !== 'paste' || canPaste());")
+    source = source.replace("'Copy Without Pasting'", "canPaste()?'Copy Without Pasting':'Copy'")
+    source = source.replace("'Paste or copy keeps the original.", "(canPaste()?'Paste or copy':'Copying')+' keeps the original.")
+    edit("segments=settingsParts[key].map(([value,label])=>[value,label]);",
+         "segments=settingsParts[key].map(([value,label])=>[value,value==='delivery'&&!canPaste()?'Menu':label]);")
+    edit('"Row actions","paste button select row"]', '"Row actions","paste button select row copy on click"]')
+    edit('"Numbered paste","paste items 1–9 as text', '"Numbered paste","paste copy items 1–9 as text')
+    edit("list.filter(([,id])=>approved.entries.has(id))", "list.filter(([,id])=>approved.entries.has(id)&&sceneAvailable('match-'+id))")
 
     # Samples that show automatic paste turn it on themselves.
     edit("case 'click-history':c.historyAction=", "case 'click-history':c.auto=c.access=true;c.historyAction=")

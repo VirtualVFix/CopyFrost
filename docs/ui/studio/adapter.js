@@ -55,6 +55,7 @@ function protectedReview(snap){
 }
 let studioBuild={profile:'debug',flags:{}};
 function featuresForScene(id){
+ if(/^(setup-delivery|(match|feature)-(click-history|click-menu|paste-refresh|pasted|manual-copy))$/.test(id))return ['paste'];
  if(/^(telemetry(?:-off)?|feature-(settings-telemetry|telemetry-.+))$/.test(id))return ['telemetry'];
  if(/^(logs|feature-settings-logs|context-logs-older)$/.test(id))return ['logs'];
  if(['help-feedback','help-bug','help-feature'].includes(id))return [id.slice(5)];
@@ -67,12 +68,15 @@ function featuresForScene(id){
 function studioEnabled(key,build=studioBuild){
  const entry=flagDefinitions[key];
  if(!entry)return false;
- return build.profile==='debug'?build.flags?.[key]!==false:entry.release&&build.flags?.[key]===true
+ if(build.profile==='debug')return build.flags?.[key]!==false;
+ return entry.release&&(build.flags?.[key]??!!entry.releaseDefault)===true
 }
 function sceneAvailable(id,build=studioBuild){
  return featuresForScene(id).every(key=>studioEnabled(key,build))
 }
-function debugScene(id){return featuresForScene(id).length>0}
+// Debug marks what a Release build leaves out. Automatic paste is in both.
+function debugScene(id){return featuresForScene(id).some(key=>!flagDefinitions[key].releaseDefault)}
+function canPaste(){return studioEnabled('paste')}
 const catalog=[];
 function addScene(id,title,group,note=''){
  if(id&&!catalog.some(x=>x.id===id))catalog.push({id,title,group,note,requires:featuresForScene(id)})

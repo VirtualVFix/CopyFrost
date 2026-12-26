@@ -177,7 +177,7 @@ const contracts={
  'clean-page':'Browse 50 matching records at a time. Select all and Deselect all affect every page of the filtered results.',
  'clean-review-page':'Check the selected records without changing the selection. Cancel to edit it.',
  'sim-quit':'Quit CopyFrost and stop monitoring the clipboard. The design studio remains open.',
- 'wiz-delivery':'Off by default: CopyFrost copies the item and you press ⌘V. Turned on, CopyFrost presses ⌘V in the app you used last. macOS asks for Accessibility once, after Finish. Skip setup leaves it off.',
+ 'wiz-delivery':'Off by default: CopyFrost copies the item and you press ⌘V. Turned on, CopyFrost presses ⌘V in the app you used last. macOS asks for Accessibility once, after Finish. Skip setup leaves it off. A build without COPYFROST_AUTO_PASTE has no such switch and only copies.',
  'paste-access-ok':'macOS shows its own request here. CopyFrost asks only after the person turns on Paste into active app, never at launch and never because of a click on a row.',
  'list-choice':'Suggested follows the selected activities. Custom starts with your checked items, then restores your personal list on later visits.',
  'active-filters':'Choose Custom to start with the active filters in order or resume your saved filter list.',

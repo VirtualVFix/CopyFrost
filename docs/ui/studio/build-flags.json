@@ -6,5 +6,6 @@
   "feature": {"label":"Suggest a Feature","condition":"COPYFROST_FEATURE_REQUEST","release":true},
   "logs": {"label":"Logs","condition":"COPYFROST_LOGS","release":true},
   "telemetry": {"label":"Telemetry","condition":"COPYFROST_TELEMETRY","release":false},
-  "code": {"label":"Code editor and tests","condition":"COPYFROST_CODE_TOOLS","release":false}
+  "code": {"label":"Code editor and tests","condition":"COPYFROST_CODE_TOOLS","release":false},
+  "paste": {"label":"Automatic paste","condition":"COPYFROST_AUTO_PASTE","release":true,"releaseDefault":true}
 }

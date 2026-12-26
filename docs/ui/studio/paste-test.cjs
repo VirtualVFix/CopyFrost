@@ -22,6 +22,10 @@ module.exports=({show,get,click,d,f,assert})=>{
  assert.deepEqual([...get('[data-change=row-pasteOnClick]').options].map(o=>o.textContent),['Copy button','Copy on click']);
  assert.deepEqual([...get('[data-change=row-stripPaste]').options].map(o=>o.textContent),['Select only','Copy on click','Automatic Peek']);
  assert.ok(get('[data-change=buttons-history-paste][aria-label="Copy in History"]'));
+ show('preferences-keyboard-keys');
+ assert.match(words(surface()),/Copy items 1–9.*Copy items 1–9 as text/);
+ show('match-strip');assert.equal(get('.strip-numbers').getAttribute('aria-label'),'Numbered copy shortcuts');
+ show('record-options');assert.equal(symbol(get('[data-do=layout-button][data-v=paste]')),'#i-copy');
  show('preferences-permissions-macos');
  assert.match(words(surface()),/Accessibility Not needed.*Only Paste into active app needs it\. macOS asks when you turn that on\./);
 
