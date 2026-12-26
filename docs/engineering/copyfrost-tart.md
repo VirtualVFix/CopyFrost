@@ -8,7 +8,7 @@ Use `scripts/guest_check.py` for builds and tests. It queues for the single VM b
 
 | Command | Use |
 |---|---|
-| `unit --tree DIR --filter REGEX` | Fast package check |
+| `unit --tree DIR --filter REGEX` | Fast package check. `--off COPYFROST_AUTO_PASTE` tests a build without that feature |
 | `build --tree DIR` | Build only |
 | `ui --tree DIR --only Class[/test]` | Selected native tests |
 | `full --tree DIR` | Full check, once per batch |

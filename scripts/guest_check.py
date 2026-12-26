@@ -292,6 +292,12 @@ def unexpected_skips(text):
     return list(dict.fromkeys(name for name in names if name not in ALLOWED_SKIPS))
 
 
+def feature(value):
+    if not re.fullmatch(r"COPYFROST_[A-Z_]+", value) or f'"{value}"' not in (HERE.parent / "Package.swift").read_text():
+        raise argparse.ArgumentTypeError("not a feature in Package.swift")
+    return value
+
+
 def test_filter(value):
     """Refused before the job joins the queue, not when its turn comes."""
     if value and not re.fullmatch(r"[A-Za-z0-9_.|/()+-]+", value):
@@ -309,7 +315,8 @@ def unit(args, out, name):
     elif args.filter:
         command += f" --filter '{args.filter}'"
     limit = 3600 if args.release else 1800
-    r = guest(start_script(name, manifest) + bounded(command, limit), timeout=limit + 300)
+    off = "".join(f"export {feature}=0\n" for feature in args.off)
+    r = guest(start_script(name, manifest) + off + bounded(command, limit), timeout=limit + 300)
     text = (r.stdout + r.stderr).decode(errors="replace")
     (out / "log.txt").write_text(text)
     totals = re.findall(r"Executed (\d+) tests?, with (?:(\d+) tests? skipped and )?(\d+) failures?", text)
@@ -545,6 +552,8 @@ def main():
         if key in ("unit", "build"):
             p.add_argument("--release", action="store_true")
             p.add_argument("--filter", type=test_filter, default="", help="swift test regex, for example 'SettingsTests|LuhnTests'")
+            p.add_argument("--off", type=feature, action="append", default=[],
+                           help="build without this feature, for example COPYFROST_AUTO_PASTE, repeatable")
         if key == "ui":
             which = p.add_mutually_exclusive_group(required=True)
             which.add_argument("--only", action="append", help="Class or Class/testName, repeatable")
