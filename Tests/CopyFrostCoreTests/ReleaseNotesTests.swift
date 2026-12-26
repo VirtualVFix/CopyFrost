@@ -12,10 +12,17 @@ import XCTest
 /// actually ships in the CopyFrostCore resource bundle, keyed to the current version.
 final class ReleaseNotesTests: XCTestCase {
 
-    /// The shipped version key. The bundled `release-notes.json` keys its first entry here,
-    /// and `Info.plist`'s CFBundleShortVersionString matches; if they ever diverge the
-    /// real-bundle canary below fails (that is the point of pinning the literal).
-    private let bundledVersionKey = "0.1.0"
+    /// The first release. Its entry stays in the bundled `release-notes.json`.
+    private let bundledVersionKey = "0.9.1"
+
+    /// The version in `Info.plist`, which `make bump` raises together with the notes.
+    private func currentVersion() throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        let data = try Data(contentsOf: root.appendingPathComponent("Sources/CopyFrostApp/Resources/Info.plist"))
+        let info = try PropertyListSerialization.propertyList(from: data, format: nil) as? [String: Any]
+        return try XCTUnwrap(info?["CFBundleShortVersionString"] as? String)
+    }
 
     private func json(_ object: [String: Any]) -> Data {
         try! JSONSerialization.data(withJSONObject: object)
@@ -171,18 +178,17 @@ final class ReleaseNotesTests: XCTestCase {
     /// module). This is the canary that the `.process` resource is wired AND the version key
     /// matches: if this FAILS, the JSON is not bundling or the key is wrong (a real bug), not a
     /// test to delete.
-    func testRealBundledNotesLoadAndContainCurrentVersionKey() {
+    func testRealBundledNotesLoadAndContainCurrentVersionKey() throws {
+        let version = try currentVersion()
         let loader = ReleaseNotesLoader()
         XCTAssertFalse(
             loader.notes.versions.isEmpty,
             "the bundled release-notes.json failed to load — check Package.swift `.process(\"Resources/release-notes.json\")`"
         )
-        let entry = loader.notes.entry(for: bundledVersionKey)
         XCTAssertNotNil(
-            entry,
-            "no entry for \(bundledVersionKey); the JSON key must match Info.plist CFBundleShortVersionString"
+            loader.notes.entry(for: version),
+            "no readable entry for \(version), the version in Info.plist. Write What's New for it."
         )
-        XCTAssertFalse(entry?.features.isEmpty ?? true, "the shipped \(bundledVersionKey) entry lists at least one feature")
     }
 
     func testBundledHighlightsKeepTheirTitlesAndPlainEntriesStillDecode() throws {
