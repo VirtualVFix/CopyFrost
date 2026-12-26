@@ -130,7 +130,7 @@
     "id": "ui.appearance.symbol",
     "title": "Menu symbol and activity feedback",
     "current": "Swift shares Fox, Paws and Clipboard between General and Setup → Layout under Menu bar icon set. The Fox capture bows 31° around the neck over 560 ms. Copy and resume keep their 9° dip and 5° lift. The Paws action badge is 25% of the artwork. Resting badges are unchanged.",
-    "target": "General applies a symbol immediately. Setup previews it only in the draft until Finish. Fox capture bows 31° around the neck over 560 ms with a green eye. Paws lights the four toes on capture. Center the other marks on the pad at 50% across and 67.5% down with a diameter of 25% of the artwork. Keep the pad visible through the 1.1× animation peak. Clipboard uses a green dot. Eleven activities have a menu-size and enlarged preview. Manager default, owner can change: the group is called \"Menu bar icon set\" in General, Setup, Review and search.",
+    "target": "General applies a symbol immediately. Setup previews it only in the draft until Finish. Fox capture bows 31° around the neck over 560 ms with a green eye. Paws lights the four toes on capture. Center the other marks on the pad at 50% across and 67.5% down with a diameter of 25% of the artwork. Keep the pad visible through the 1.1× animation peak. Clipboard uses a green dot. Eleven activities have a menu-size and enlarged preview. Manager default, owner can change: the group is called \"Menu bar icon set\" in General, Setup, Review and search. In General it stands as far below the group above it as every other group.",
     "invariant": "Keep icon appearance, recording protection and capture preferences independent. Replaying a signal performs no clipboard action. Reduce Motion keeps the signal stationary. A resting lock or pause remains visible.",
     "example": "Select Paws in Setup, preview Capture and close the preview with Escape. Skip to keep Fox. Repeat and finish to apply Paws. In General switch to Clipboard and inspect the same action.",
     "scenes": [
@@ -196,7 +196,8 @@
       [
         "docs/ui/studio/pending-test.cjs",
         "open('icon set','Menu bar icon set')"
-      ]
+      ],
+      ["docs/ui/studio/settings-layout-test.cjs", "The icon set stands as far below the group above it"]
     ]
   },
   {

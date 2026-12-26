@@ -48,3 +48,10 @@
 .record .row-meta:has(>.meta-kind){display:flex;align-items:baseline}
 .row-meta>.meta-kind{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .row-meta>.meta-kind~*{flex:none}
+
+/* What automatic paste still needs. The words show only where they never push a shortcut to a second line. */
+.history-foot{container-type:inline-size}
+.paste-hint{display:inline-flex;align-items:center;flex:none;white-space:nowrap;color:var(--warn)}
+.paste-hint>svg{width:14px;height:14px}
+.paste-hint>span{display:none}
+@container (min-width:780px){.history-foot>.paste-hint>svg{display:none}.history-foot>.paste-hint>span{display:inline}}

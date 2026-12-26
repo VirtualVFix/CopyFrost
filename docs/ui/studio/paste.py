@@ -2,6 +2,11 @@
 """Copy by default. The person turns on automatic paste, and only then macOS asks. Support and the privacy policy are on GitHub."""
 
 
+ACCESS = ('<symbol id="i-access" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8.7" fill="none" stroke="currentColor" stroke-width="1.6"/>'
+          '<circle cx="12" cy="7.7" r="1.3" fill="currentColor"/><path d="M7.7 10.3l4.3.8 4.3-.8M12 11.1v2.7m0 0l-2 3.9m2-3.9l2 3.9" fill="none" '
+          'stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></symbol>\n')
+
+
 def apply(source, replace):
     def edit(old, new):
         nonlocal source
@@ -66,6 +71,19 @@ def apply(source, replace):
          "'Off by default. CopyFrost presses ⌘V for you and needs Accessibility. Choose which rows paste on click in View.'")
 
     edit("'Request '+label,cfg()[key]?' disabled':'')", "'Request '+label,cfg()[key]||(key==='access'&&!cfg().auto)?' disabled':'')")
+
+    # Paste is on and macOS has not allowed it: the footer ends with what is missing, as text or as an icon.
+    folder = '<symbol id="i-folder"'
+    assert folder in source
+    source = source.replace(folder, ACCESS + folder)
+    edit("function historyStatus(c,rows){",
+         "const pasteHint=c=>canPaste()&&c.delivery==='paste'&&!automaticDelivery(c)?"
+         "`<span class=\"paste-hint\" role=\"img\" aria-label=\"${allowPaste}\" title=\"${allowPaste}\">${icon('access')}<span>${allowPaste}</span></span>`:'';\n"
+         "const allowPaste='Allow Accessibility to paste';\n"
+         "function historyStatus(c,rows){\n"
+         " return historyKeys(c,rows).replace('</footer>',pasteHint(c)+'</footer>')\n"
+         "}\n"
+         "function historyKeys(c,rows){")
 
     # The return arrow belongs to Paste. Without automatic paste every menu shows the copy icon.
     source = source.replace("command('return',delivery,'paste',", "command(deliveryIcon(),delivery,'paste',")

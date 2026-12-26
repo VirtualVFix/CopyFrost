@@ -71,6 +71,18 @@ module.exports=({show,get,click,d,f,assert})=>{
  assert.match(words(alert()),/accessibility features/);
  click('cancel-modal');
 
+ // History ends its footer with what is missing, only while paste is on and macOS has not allowed it.
+ const hint=()=>get('.history-foot>.paste-hint');
+ show('match-history');assert.equal(hint(),null);
+ show('match-manual-copy');
+ assert.equal(hint(),get('.history-foot').lastElementChild);
+ assert.equal(hint().textContent.trim(),'Allow Accessibility to paste');
+ assert.equal(hint().title,'Allow Accessibility to paste');assert.equal(hint().getAttribute('aria-label'),hint().title);
+ assert.equal(symbol(hint()),'#i-access');assert.ok(get('#i-access'));
+ get('[data-bind=search]').value='nothing matches this';get('[data-bind=search]').dispatchEvent(new f.Event('input',{bubbles:true}));
+ assert.ok(get('.history-foot.empty-status'));assert.ok(hint());
+ show('match-click-history');assert.match(words(get('.history-foot')),/Paste/);assert.equal(hint(),null);
+
  // Settings shows the same choice and asks when it is turned on there.
  show('preferences-settings-delivery');
  const radio=v=>surface().querySelector(`[data-radio=delivery][value=${v}]`);

@@ -64,6 +64,14 @@ module.exports=function settingsLayout({show,d,f,assert}){
  // The History layout popover is high enough for its rows and its buttons.
  assert.ok(styles().includes('#popover[data-placement=views] .win-pop{width:100%;max-height:min(657px,'));
 
+ // The icon set stands as far below the group above it as every other group added to a page.
+ show('preferences-settings-startup');
+ const icons=d.querySelector('.settings-body>.surface-host+.cf-general-symbol');
+ assert.ok(icons);assert.equal(f.getComputedStyle(icons).marginTop,'16px');
+ show('preferences-keyboard-keys');
+ assert.equal(f.getComputedStyle(d.querySelector('.settings-body>.surface-host+section')).marginTop,'16px');
+ show('preferences-settings-startup');
+
  // General carries the gear of the menu.
  assert.equal(d.querySelector('.side-tab svg use')?.getAttribute('href'),'#i-gear')
 };
