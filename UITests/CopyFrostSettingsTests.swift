@@ -336,6 +336,12 @@ final class CopyFrostSettingsTests: XCTestCase {
             self.restoreShortcuts(window)
         }
         record({ app.typeKey("k", modifierFlags: [.control, .option, .command]) }, showing: "⌃⌥⌘K")
+        cap.click()
+        _ = control(app, "keyboard.global.recorder")
+        app.typeKey("1", modifierFlags: .command)
+        XCTAssertTrue(app.staticTexts["A History shortcut already uses these keys."].waitForExistence(timeout: 4))
+        control(app, "keyboard.global.done").click()
+        waitUntil("the old shortcut stays") { cap.value as? String == "⌃⌥⌘K" }
         record({ app.typeKey(.delete, modifierFlags: []) }, showing: "None")
         restoreShortcuts(window)
         waitUntil("Restore brings the default back") { cap.value as? String == "⌥⌘V" }

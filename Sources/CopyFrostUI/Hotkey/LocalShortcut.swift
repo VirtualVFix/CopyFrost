@@ -91,9 +91,24 @@ public struct DeliveryWording {
 public extension GlobalHotkey {
     static func restoreDefaults() {
         KeyboardShortcuts.reset(.showHistory, .panicLock)
+        // The package unregisters the keys a name gives up, also when the other name has just taken them.
+        KeyboardShortcuts.enable(.showHistory, .panicLock)
     }
 
     static func overlapsGlobal(_ shortcut: LocalShortcut) -> Bool {
+        let global = [KeyboardShortcuts.Name.showHistory, .panicLock].compactMap { KeyboardShortcuts.getShortcut(for: $0) }
+        return globalForms(of: shortcut).contains(where: global.contains)
+    }
+
+    /// The package already refuses the keys of the app's menus.
+    internal static func overlapsHistory(_ shortcut: KeyboardShortcuts.Shortcut, _ preferences: ShortcutPreferences) -> Bool {
+        let arrows: [KeyboardShortcuts.Key] = [.leftArrow, .rightArrow, .upArrow, .downArrow]
+        let fixed = arrows.map { KeyboardShortcuts.Shortcut($0, modifiers: .option) } + [.init(.z, modifiers: .control)]
+        return fixed.contains(shortcut)
+            || LocalCommand.allCases.contains { globalForms(of: preferences[$0]).contains(shortcut) }
+    }
+
+    private static func globalForms(of shortcut: LocalShortcut) -> [KeyboardShortcuts.Shortcut] {
         let letters: [KeyboardShortcuts.Key] = [
             .a, .b, .c, .d, .e, .f, .g, .h, .i, .j, .k, .l, .m,
             .n, .o, .p, .q, .r, .s, .t, .u, .v, .w, .x, .y, .z
@@ -111,10 +126,7 @@ public extension GlobalHotkey {
             ]
             options = other[shortcut.key].map { [$0] } ?? []
         }
-        let global = [KeyboardShortcuts.Name.showHistory, .panicLock].compactMap { KeyboardShortcuts.getShortcut(for: $0) }
-        return options.contains { key in
-            global.contains(KeyboardShortcuts.Shortcut(key, modifiers: shortcut.modifiers.eventFlags))
-        }
+        return options.map { KeyboardShortcuts.Shortcut($0, modifiers: shortcut.modifiers.eventFlags) }
     }
 }
 #endif

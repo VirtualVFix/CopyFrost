@@ -1042,11 +1042,13 @@ private struct KeyboardTab: View {
             if part == nil || part == "keys" {
                 SettingsGroup("Global shortcuts", note: "Select a keycap and press your preferred combination.", compact: true) {
                     SettingsRow("Open history") {
-                        GlobalShortcutControl(name: .showHistory, title: String(localized: "Open history"))
+                        GlobalShortcutControl(name: .showHistory, title: String(localized: "Open history"),
+                                              history: settings.shortcuts)
                             .accessibilityIdentifier("keyboard.showHistory")
                     }
                     SettingsRow("Lock now") {
-                        GlobalShortcutControl(name: .panicLock, title: String(localized: "Lock now"))
+                        GlobalShortcutControl(name: .panicLock, title: String(localized: "Lock now"),
+                                              history: settings.shortcuts)
                             .accessibilityIdentifier("keyboard.panicLock")
                     }
                 }

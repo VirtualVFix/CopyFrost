@@ -122,6 +122,7 @@ private struct ShortcutChangeLabel: View {
 struct GlobalShortcutControl: View {
     let name: KeyboardShortcuts.Name
     let title: String
+    let history: ShortcutPreferences
     @State private var keys = ""
     @State private var recording = false
 
@@ -138,7 +139,9 @@ struct GlobalShortcutControl: View {
             // The package writes to UserDefaults, both from its recorder and from Restore.
             .onReceive(NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
                 .receive(on: RunLoop.main)) { _ in read() }
-            .sheet(isPresented: $recording, onDismiss: read) { GlobalShortcutSheet(name: name, title: title) }
+            .sheet(isPresented: $recording, onDismiss: read) {
+                GlobalShortcutSheet(name: name, title: title, history: history)
+            }
     }
 
     private func read() { keys = Self.keys(KeyboardShortcuts.getShortcut(for: name)) }
@@ -147,14 +150,21 @@ struct GlobalShortcutControl: View {
 private struct GlobalShortcutSheet: View {
     let name: KeyboardShortcuts.Name
     let title: String
+    let history: ShortcutPreferences
+    @State private var issue: String?
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
         VStack(alignment: .leading, spacing: 15) {
             Text(title).font(.headline)
             Text("Press the new shortcut. Delete removes it and Escape stops recording.").preferenceNote()
-            GlobalShortcutRecorder(name: name, label: String(localized: "Record shortcut for \(title)"))
+            GlobalShortcutRecorder(name: name, label: String(localized: "Record shortcut for \(title)"),
+                                   history: history, issue: $issue)
                 .frame(maxWidth: .infinity)
+            if let issue {
+                Text(issue).font(.callout).foregroundStyle(.red)
+                    .accessibilityIdentifier("keyboard.global.issue")
+            }
             HStack {
                 Spacer()
                 Button("Done") { dismiss() }
@@ -168,13 +178,41 @@ private struct GlobalShortcutSheet: View {
     }
 }
 
-/// The package's recorder, already recording when the sheet opens. It checks conflicts and shows its own alerts.
+/// The package saves a shortcut before it reports it, so one that History uses is taken back.
+@MainActor
+final class GlobalShortcutCheck {
+    private let name: KeyboardShortcuts.Name
+    private let history: ShortcutPreferences
+    private var accepted: KeyboardShortcuts.Shortcut?
+
+    init(name: KeyboardShortcuts.Name, history: ShortcutPreferences) {
+        self.name = name
+        self.history = history
+        accepted = KeyboardShortcuts.getShortcut(for: name)
+    }
+
+    /// Why the shortcut was refused, or nil when it stays.
+    func recorded(_ shortcut: KeyboardShortcuts.Shortcut?) -> String? {
+        if let shortcut, GlobalHotkey.overlapsHistory(shortcut, history) {
+            KeyboardShortcuts.setShortcut(accepted, for: name)
+            return "A History shortcut already uses these keys."
+        }
+        accepted = shortcut
+        return nil
+    }
+}
+
+/// The package's recorder, already recording when the sheet opens. It checks the system and the app's menus itself
+/// and shows its own alerts.
 private struct GlobalShortcutRecorder: NSViewRepresentable {
     let name: KeyboardShortcuts.Name
     let label: String
+    let history: ShortcutPreferences
+    @Binding var issue: String?
 
     func makeNSView(context: Context) -> KeyboardShortcuts.RecorderCocoa {
-        let recorder = KeyboardShortcuts.RecorderCocoa(for: name)
+        let check = GlobalShortcutCheck(name: name, history: history)
+        let recorder = KeyboardShortcuts.RecorderCocoa(for: name) { issue = check.recorded($0) }
         recorder.setAccessibilityLabel(label)
         recorder.setAccessibilityIdentifier("keyboard.global.recorder")
         // The recorder refuses initial focus until the run loop turns once after it reaches a window.
