@@ -2,17 +2,21 @@
   {
     "id": "ui.help.menu",
     "title": "Help menu and destinations",
-    "current": "The Swift Help menu has this order. Support and Privacy Policy are missing, and Source Code still opens the CopyFrost repository. Entries whose address is still missing open a short Link coming soon window. Each form has its own build flag and carries the Debug mark in Debug. Quick Help, Keyboard Shortcuts, Privacy and Recording, update notes, setup and acknowledgements moved out of Help and stay reachable from Settings, the CopyFrost menu and About.",
+    "current": "The Swift Help menu has this order. Support and Privacy Policy open their pages in the public GitHub repository in every build, and About links to the policy too. Source Code opens the repository. Entries whose address is still missing open a short Link coming soon window. Each form has its own build flag and carries the Debug mark in Debug. Quick Help, Keyboard Shortcuts, Privacy and Recording, update notes, setup and acknowledgements moved out of Help and stay reachable from Settings, the CopyFrost menu and About.",
     "target": "Group Getting Started and Frequently Asked Questions first. Follow them with Send Feedback, Report a Bug and Suggest a Feature when their independent build flags are enabled, then Rate on the App Store. The last group starts with Support and Privacy Policy. They open SUPPORT.md and PRIVACY.md in the public GitHub repository in every build, and About links to the policy as well. In Debug all three carry the Debug mark. All three forms stay hidden in Release until the owner gives an address. Finish with Website, Source Code and About CopyFrost. Both documentation links and Website await URLs. Rating opens the future App Store app page. Source Code opens the public GitHub repository.",
     "invariant": "Leave unpublished URLs unconfigured. Opening a sample never opens an external page. Only Support, Privacy Policy and Source Code open the repository, each after a click by the user. The repository must be public before a build with these links ships. About stays inside the prototype.",
     "example": "Open Help using the menu bar. Choose Frequently Asked Questions and dismiss the availability notice. Reopen Help and choose About CopyFrost.",
     "scenes": ["help-menu", "match-mac-help", "help-start", "help-faq", "help-rate", "help-website", "about"],
     "related": ["ui.help.forms"],
     "source": [
+      ["Sources/CopyFrostUI/Support/HelpPage.swift", "case .support: AboutLinks.support"],
+      ["Sources/CopyFrostUI/About/AboutLinks.swift", "privacyPolicy"],
       ["Sources/CopyFrostApp/CopyFrostMenus.swift", "let help = menu(\"Help\")"],
       ["docs/ui/studio/help.js", "const helpOrder="]
     ],
-    "tests": [["Tests/CopyFrostUITests/HelpMenuTests.swift", "testEveryFormSitsBetweenTheGuidesAndTheProjectLinks"], ["docs/ui/studio/help-test.cjs", "assert.equal(opened.length,0)"]]
+    "tests": [
+      ["Tests/CopyFrostUITests/SupportReportTests.swift", "testSupportAndPrivacyOpenThePublicPagesOverHTTPS"],
+      ["Tests/CopyFrostUITests/HelpMenuTests.swift", "testEveryFormSitsBetweenTheGuidesAndTheProjectLinks"], ["docs/ui/studio/help-test.cjs", "assert.equal(opened.length,0)"]]
   },
   {
     "id": "ui.help.forms",

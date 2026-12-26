@@ -94,7 +94,7 @@
   {
     "id": "ui.security.permissions",
     "title": "Permissions and recovery",
-    "current": "The permissions model separates macOS-managed access from application settings and always-on protections. Clipboard access and Accessibility have different probes. Accessibility controls automatic paste, independently of reading new clipboard items, and says that ⌘V pastes by hand while it is off. A denied clipboard reads Blocked. Ask carries the approved sentence. Save copied images and Save copied videos are two rows. Watched folders shows both lists with their counts and which switch is off. The delivery switch reads Paste into active app.",
+    "current": "The permissions model separates macOS-managed access from application settings and always-on protections. Clipboard access and Accessibility have different probes. Accessibility controls automatic paste, independently of reading new clipboard items. While Paste into active app is off it reads Not needed and Request is disabled. With the switch on and no grant it reads Not granted and says to press ⌘V. The row checks the permission to send key presses only. A denied clipboard reads Blocked. Ask carries the approved sentence. Save copied images and Save copied videos are two rows. Watched folders shows both lists with their counts and which switch is off. The delivery switch reads Paste into active app.",
     "target": "Show each current status and its scope. Direct the user to the relevant system setting or app preference. Recheck access on return. Accessibility reads \"Not needed\" in gray, with Request disabled, while Paste into active app is off. With the switch on and no grant it reads \"Not granted\" and explains manual paste with ⌘V. Turning the switch on here asks macOS too. Keep a denied clipboard visibly blocked. Manager default, owner can change: when Clipboard is set to Ask, say \"macOS is set to ask, so CopyFrost reads nothing. Choose Allow in System Settings to save new copies.\" The delivery switch is \"Paste into active app\". Paste on click names a row or card click only.",
     "invariant": "Viewing a permission status does not grant access. A user action to review one permission must not authorize any other source or remove a pause. Do not promise recorder exclusion on every platform.",
     "example": "Allow clipboard access and deny Accessibility. Confirm a saved item can be copied for manual paste. Reverse the grants and verify new clipboard captures remain blocked.",
@@ -103,11 +103,13 @@
     "source": [
       ["Sources/CopyFrostUI/Settings/PermissionsViewModel.swift", "private static func systemManagedRows"],
       ["Sources/CopyFrostUI/Settings/PermissionsViewModel.swift", "static func clipboardStatus"],
-      ["Sources/CopyFrostUI/Settings/PermissionsViewModel.swift", "static func accessibilityDetail(granted: Bool)"],
+      ["Sources/CopyFrostUI/Settings/PermissionsViewModel.swift", "static func accessibilityDetail(pastes: Bool)"],
       ["Sources/CopyFrostUI/Settings/PermissionsViewModel.swift", "static func watchedFoldersStatus("],
       ["Sources/CopyFrostCore/Security/AccessibilityPermission.swift", "public static var isGranted"]
     ],
     "tests": [
+      ["Tests/CopyFrostUITests/PermissionsViewModelTests.swift", "testAMissingGrantNeedsAttentionOnlyWhilePasteIsOn"],
+      ["Tests/CopyFrostUITests/PermissionsViewModelTests.swift", "testTheAccessibilityDetailFollowsTheSwitch"],
       ["Tests/CopyFrostUITests/PermissionsViewModelTests.swift", "testClipboardStatusMapsEachPasteboardAccess"],
       ["Tests/CopyFrostUITests/PermissionsViewModelTests.swift", "testAccessibilityStatusFromProbe"],
       ["Tests/CopyFrostUITests/PermissionsViewModelTests.swift", "testWatchedFolderRowCountsBothListsAndSaysWhichSwitchIsOff"],
