@@ -56,11 +56,18 @@ module.exports=({show,get,click,d,f,assert})=>{
  const alert=()=>get('#overlay .mac-alert');
  const reopen=()=>{menu();click('replay');choose('wiz-step','4')};
  const finish=()=>{choose('wiz-step','6');click('finish')};
- reopen();assert.ok(on(choice()));finish();
+ // The note under the switch says what Finish will do.
+ const note=()=>words(choice().closest('.form-row')).replace(/^Paste into active app ?/,'');
+ const copies='CopyFrost copies the item. You press ⌘V to paste it.';
+ const asks='CopyFrost presses ⌘V for you. macOS asks for Accessibility when you finish setup.';
+ const waits='Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V.';
+ reopen();assert.ok(on(choice()));assert.equal(note(),waits);
+ assert.ok(words(get('.wizard')).includes(waits));finish();
  assert.equal(alert(),null);
  assert.match(words(useButtons()[0]),/^Copy/);
- reopen();choice().click();finish();assert.equal(alert(),null);
- reopen();choice().click();assert.ok(on(choice()));finish();
+ reopen();choice().click();assert.equal(note(),copies);choice().click();assert.equal(note(),waits);
+ choice().click();finish();assert.equal(alert(),null);
+ reopen();choice().click();assert.ok(on(choice()));assert.equal(note(),asks);finish();
  assert.match(words(alert()),/accessibility features/);
  click('cancel-modal');
 
@@ -81,6 +88,6 @@ module.exports=({show,get,click,d,f,assert})=>{
  radio('auto').checked=true;radio('auto').dispatchEvent(new f.Event('change',{bubbles:true}));
  [...surface().querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
  assert.ok(radio('auto').checked);
- reopen();assert.ok(on(choice()));finish();
+ reopen();assert.ok(on(choice()));assert.equal(note(),asks);finish();
  assert.match(words(alert()),/accessibility features/);
 };

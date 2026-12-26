@@ -27,14 +27,17 @@ def apply(source, replace):
          "case 'wiz-toggle':if(v==='delivery')draft.delivery=draft.delivery==='paste'?'copy':'paste';else if(v==='pasteOnClick')")
     edit("return 'Copy only. Switch to the destination app and press ⌘V.';",
          "return 'CopyFrost copies the item. You press ⌘V to paste it.';")
+    # Finish and the note use one rule: a reopened setup asks only if it turned the switch on.
     edit("return 'Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V.';",
-         "return 'CopyFrost presses ⌘V for you. macOS asks for Accessibility when you finish setup.';")
+         "return asksForPaste(c)?'CopyFrost presses ⌘V for you. macOS asks for Accessibility when you finish setup.'"
+         ":'Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V.';")
+    edit("function deliveryNote(c){",
+         "const asksForPaste=c=>c.delivery==='paste'&&!c.access&&(S.wiz?.initial||prefs().delivery!=='paste');\nfunction deliveryNote(c){")
     edit("return 'Return to the previous app and paste automatically. Requires Accessibility access.'",
          "return 'CopyFrost presses ⌘V for you in the app you used last.'")
     edit("automaticDelivery(c)?'Paste into last app':", "automaticDelivery(c)?'Paste into active app':")
-    # A reopened setup asks only if it turned the switch on.
     edit("Object.assign(S.prefs,clone(c));S.setup='done';",
-         "const asksPaste=c.delivery==='paste'&&!c.access&&(w.initial||prefs().delivery!=='paste');\n"
+         "const asksPaste=asksForPaste(c);\n"
          " Object.assign(S.prefs,clone(c));S.setup='done';")
     edit("notice(S.paused?'Setup complete. Monitoring is still paused.':'Setup complete. New copies are saved automatically.')",
          "notice(S.paused?'Setup complete. Monitoring is still paused.':'Setup complete. New copies are saved automatically.');\n"
