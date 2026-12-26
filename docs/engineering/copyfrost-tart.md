@@ -8,7 +8,7 @@ Use `scripts/guest_check.py` for builds and tests. It queues for the single VM b
 
 | Command | Use |
 |---|---|
-| `unit --tree DIR --filter REGEX` | Fast package check |
+| `unit --tree DIR --filter REGEX` | Fast package check. `--off COPYFROST_AUTO_PASTE` tests a build without that feature |
 | `build --tree DIR` | Build only |
 | `ui --tree DIR --only Class[/test]` | Selected native tests |
 | `full --tree DIR` | Full check, once per batch |
@@ -25,6 +25,40 @@ The manual start, staging and verification steps below describe what a run must 
 
 ### When movie tests time out
 After a long uptime the guest's virtual video device can stop answering. Every program that opens a movie then waits 15 seconds, and `CN83MediaActionTests.testChosenMovieTimeProducesOneDecodablePNGAtDisplaySize` fails with "unavailable" after about 30 seconds. `HistoryPanelSmokeTests.testProxyMenuRendersPhotoAndMovieThumbnails` fails on the movie row. Check it with Apple's `avconvert` on any system movie: a `sample` of it stands in `VTParavirtualizationIsRunningInGuest`. Stop the guest, start it again and repeat the test. Don't raise the deadline in the app.
+
+## Recreate the test Mac if it is missing
+The guest is the clean base plus one folder, `/Users/admin/copyfrost-job`. A saved copy of that folder is in `~/projects/CopyFrost-archive/test-mac/`: XcodeGen, offline Git copies of the dependencies, their Git configuration and the marker that `guest_check.py` looks for.
+
+1. Check that the base is stopped, the VM slot is free and about 50 GB of disk is left. Then clone it. Without a name, `create` takes the clean base.
+
+   ```sh
+   vm="$HOME/.codex/skills/macos-sandbox/scripts/vm"
+   "$vm" list
+   df -h /System/Volumes/Data
+   "$vm" create copyfrost-mac-test
+   scripts/copyfrost-vm start
+   ```
+2. Copy the folder into the guest. Compare the checksum first.
+
+   ```sh
+   cd ~/projects/CopyFrost-archive/test-mac && shasum -a 256 -c copyfrost-job-deps.sha256
+   tart="$HOME/.local/share/macos-sandbox/tart.app/Contents/MacOS/tart"
+   "$tart" exec -i copyfrost-mac-test /bin/zsh -c 'umask 077; mkdir -p ~/copyfrost-job/work ~/copyfrost-job/trees ~/copyfrost-job/results; tar -xzf - -C ~/copyfrost-job' < copyfrost-job-deps.tar.gz
+   ```
+3. Check the tools. The last working guest had macOS 15.7.7 and Xcode 26.3 with Swift 6.2.4.
+
+   ```sh
+   "$tart" exec copyfrost-mac-test /bin/zsh -c 'sw_vers -productVersion; xcodebuild -version; cat ~/copyfrost-job/marker'
+   ```
+4. Run a small check, then stop the guest. macOS may ask for permission to control the test host on the first UI run. Allow it inside the guest only.
+
+   ```sh
+   cd ~/projects/CopyFrost
+   python3 -B scripts/guest_check.py unit --tree . --filter ReleaseNotesTests
+   scripts/copyfrost-vm stop
+   ```
+
+A new version of GRDB, KeyboardShortcuts or XcodeGen needs new copies in that folder. After such a change, save it again to `test-mac` with a new checksum. If the base is missing too, the macos-sandbox skill says how to get one, and Xcode has to be installed in it before cloning.
 
 ## Recreate the optional UI guest only for first launch
 

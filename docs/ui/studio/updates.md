@@ -4,6 +4,9 @@
 
 | Example | What changed |
 | --- | --- |
+| [Setup · Permission question](../studio.html#setup-delivery) | A reopened setup asks macOS for Accessibility only if you turned on Paste into active app there. Otherwise the note under the switch says that CopyFrost copies until you allow Accessibility. A first setup still asks after Finish when the switch is on. |
+| [Build · Automatic paste](../studio.html#preferences-permissions-macos) | Automatic paste has a build flag and is on in Debug and Release. Turn it off in the build preview to see the version for the case that App Review rejects the feature: no switch, no Accessibility row, and every label says Copy. |
+| [Keyboard · Copy shortcuts](../studio.html#preferences-keyboard-keys) | The numbered shortcuts are called Copy until automatic paste is on, like the buttons in History. |
 | [Setup · Using saved items](../studio.html#setup-4) | The group now stands at the top of the Capture step, above Clipboard and Storage. The guide and the Review page follow the same order. |
 | [Setup · Paste into active app](../studio.html#setup-delivery) | Automatic paste is off on a new install. CopyFrost copies the item and you press ⌘V. A switch in the Capture step turns automatic paste on, and macOS asks for permission only after that. |
 | [History · Copy by default](../studio.html#match-history) | Buttons, hints and icons say Copy until automatic paste is on. The menus no longer show the return arrow next to Copy, and the click choice is called Copy on click. |

@@ -131,9 +131,11 @@ final class SetupLayoutStepTests: XCTestCase {
         }
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testTheHintDescribesTheKeysAndTheClickOfTheChosenLayout() {
         var value = GuideFixture.snapshot
         value.layout = .strip
+        value.settings.autoPasteEnabled = true
         XCTAssertEqual(value.layoutHint(canPaste: true),
                        "Use the arrow keys to select. Space opens or closes the preview. " +
                        "Click or press Return to paste into the last app. Arrows only select.")
@@ -147,6 +149,7 @@ final class SetupLayoutStepTests: XCTestCase {
         XCTAssertEqual(value.layoutHint(canPaste: true),
                        "Drag the divider to adjust the preview. Click to select. Return copies for ⌘V.")
     }
+    #endif
 
     @MainActor
     func testTheAppearanceNoteSaysWhatMacOSDoes() {

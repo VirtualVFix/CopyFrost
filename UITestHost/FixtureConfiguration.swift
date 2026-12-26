@@ -475,7 +475,10 @@ struct FixtureConfiguration {
         if scene == .markdownPreview { settings.renderMarkdown = !after }
         settings.peekOnClick = !listOnly && (scene == .peek || (scene == .view && after) || spacePeek)
         settings.wrapFilters = wrapFilters
-        if comparison == .manualCopy || manualDelivery { settings.autoPasteEnabled = false }
+        // A picture for the design comparison starts like a new install, which only copies. The
+        // interaction tests check Paste unless they ask for Copy.
+        settings.autoPasteEnabled = design ? pasteOnClick || comparison == .manualCopy
+            : comparison != .manualCopy && !manualDelivery
         if fallbackPanes {
             settings.activitySelections.filters = "writing"
             settings.activitySelections.transforms = "docs"

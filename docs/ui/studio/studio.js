@@ -16,10 +16,12 @@ const profiles={debug:{},release:{}};
 let profile='debug',draftProfile,edits;
 const build=()=>({profile,flags:{...profiles[profile]}});
 const options=()=>[...['#theme','#icon','#wall'].map(k=>$(k).value),symbol,build()];
+const debugOnly=scene=>(scene.requires||[]).some(key=>!snapshot.buildFlags[key].releaseDefault);
 const available=scene=>(scene.requires||[]).every(key=>included(profile,key,profiles));
 function included(mode,key,choices){
  const flag=snapshot.buildFlags[key];
- return mode==='debug'?choices.debug[key]!==false:flag.release&&choices.release[key]===true
+ if(mode==='debug')return choices.debug[key]!==false;
+ return flag.release&&(choices.release[key]??!!flag.releaseDefault)===true
 }
 function drawFlags(){
  for(const b of document.querySelectorAll('[data-profile]'))b.setAttribute('aria-pressed',String(b.dataset.profile===draftProfile));
@@ -27,7 +29,7 @@ function drawFlags(){
   const locked=draftProfile==='release'&&!flag.release;
   return `<label title="${flag.condition}"><input type="checkbox" data-flag="${key}" ${included(draftProfile,key,edits)?'checked':''} ${locked?'disabled':''}>${esc(flag.label)}${locked?'<small>Debug only</small>':''}</label>`
  }).join('');
- $('#build-note').textContent=draftProfile==='release'?'All six optional features are excluded by default. Telemetry and code tools cannot ship.':'Debug includes all features by default. Telemetry collection still starts off.'
+ $('#build-note').textContent=draftProfile==='release'?'Automatic paste is included by default, the other optional features are not. Telemetry and code tools cannot ship.':'Debug includes all features by default. Telemetry collection still starts off.'
 }
 const buildOptions=$('#build-options');
 buildOptions.ontoggle=()=>{
@@ -72,12 +74,12 @@ function listing(){
  const q=$('#find').value.trim().toLowerCase(), groups=new Map();
  for(const x of catalog){
   if(!available(x))continue;
-  if(![x.title,x.group,x.id,x.note,x.requires?.length?'debug':''].join(' ').toLowerCase().includes(q))continue;
+  if(![x.title,x.group,x.id,x.note,debugOnly(x)?'debug':''].join(' ').toLowerCase().includes(q))continue;
   if(!groups.has(x.group))groups.set(x.group,[]);
   groups.get(x.group).push(x)
  }
  $('#screens').innerHTML=Array.from(groups,([title,items])=>
-  `<details ${q||title==='Start here'||items.includes(current)?'open':''}><summary>${esc(title)}<small>${items.length}</small></summary>${items.map(x=>`<button title="${esc(x.title)}" data-scene="${esc(x.id)}" aria-current="${x===current}">${esc(x.title)}${profile==='debug'&&x.requires?.length&&!x.title.includes('Debug')?'<small>Debug</small>':''}</button>`).join('')}</details>`).join('')||'<p>No matching screens</p>';
+  `<details ${q||title==='Start here'||items.includes(current)?'open':''}><summary>${esc(title)}<small>${items.length}</small></summary>${items.map(x=>`<button title="${esc(x.title)}" data-scene="${esc(x.id)}" aria-current="${x===current}">${esc(x.title)}${profile==='debug'&&debugOnly(x)&&!x.title.includes('Debug')?'<small>Debug</small>':''}</button>`).join('')}</details>`).join('')||'<p>No matching screens</p>';
  $('#count').textContent=catalog.filter(available).length+' screens';
 }
 $('#find').oninput=listing;

@@ -18,17 +18,24 @@ instead of the target app. fix-13 added a second ordering rule: the poller must 
 about a self-write BEFORE it happens, not just after, or a poll tick can land in the
 gap and re-capture CopyFrost's own paste as a new history row.
 
+Pasting is a choice. A new install only copies, and **Paste into active app** in setup or Settings
+turns the keystroke on. The code behind it is compiled in with `COPYFROST_AUTO_PASTE`, which is on
+in every build unless `.env` says otherwise, see [build features](../engineering/build-features.md).
+
 ## Links
 - [nspasteboard.org](http://nspasteboard.org/) (the ConcealedType / source marker conventions)
+- [CGRequestPostEventAccess](https://developer.apple.com/documentation/coregraphics/cgrequestposteventaccess())
 
 **Internal**:
 
 - Sources/CopyFrostCore/Security/PasteCoordinator.swift
 - Sources/CopyFrostCore/Security/AutoPaster.swift
 - Sources/CopyFrostCore/Security/AccessibilityPermission.swift
+- Sources/CopyFrostCore/Security/PasteAccessQuestion.swift
 - Sources/CopyFrostCore/Capture/PasteboardPoller.swift (`beginSelfWrite`/`endSelfWrite`, the fix-13 self-write counter)
 - Sources/CopyFrostApp/AppDelegate.swift (`paste(rowID:)`, the `onBeforeKeystroke` wiring)
 - Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift
+- Tests/CopyFrostCoreTests/PasteAccessQuestionTests.swift
 - Tests/CopyFrostCoreTests/PasteboardPollerTests.swift
 
 ## Key types
@@ -39,8 +46,10 @@ gap and re-capture CopyFrost's own paste as a new history row.
 | `DeliveryCheck` | The app's recheck before a record leaves History. It refuses when the session ended, History or the panel was replaced, the panel is locked or masked, or an editor is open, and when the History revision, the transforms, auto-paste or the Touch ID setting differ from what was approved. The stored row must keep its revision and protection, stay readable and not be expired. UI-free, in `CopyFrostCore`. |
 | `PasteCoordinator` | `@MainActor`. Registers the self-write with the poller BEFORE the write (`onBeforePasteboardWrite`, fix-13), writes the request to the pasteboard (stamping markers), confirms the written changeCount with the poller (`onPasteboardWrite`), remembers/restores the target app, and drives the keystroke ordering. |
 | `PasteboardPoller` | `actor`. Owns `selfWritesInFlight` (fix-13): `beginSelfWrite()` increments it and makes the poll loop refuse to tick at all until it drops back to zero via `endSelfWrite(_:)`, which also records the written changeCount in `skipChangeCounts` so the tick the write eventually produces is recognized and skipped, not re-captured. |
-| `AutoPaster` | `sendCommandV()`: checks the Accessibility grant, then posts ⌘V key-down/up via `CGEventPost` to the session HID tap. Returns `AutoPasteResult`. |
-| `AccessibilityPermission` | `isGranted` (AXIsProcessTrusted) and the one-shot `prompt()`. |
+| `AutoPaster` | `sendCommandV()`: posts ⌘V key-down/up via `CGEventPost` to the session HID tap. Returns `AutoPasteResult`. |
+| `AccessibilityPermission` | `isGranted` (`CGPreflightPostEventAccess`) and `request()` (`CGRequestPostEventAccess`). This is the permission to send key presses only. macOS lists it under Accessibility. |
+| `PasteAccessQuestion` | The only caller of `request()`. It gets every saved change of the settings and asks when the switch went on, or when a first setup finished with the switch on. A repeated setup that leaves the switch alone asks nothing, and neither does an app that has the permission. |
+| `AppSettings.pastes(allowed:)` | What a pick does right now: the switch is on and macOS allows the key press. Labels, icons and hints say Paste or Copy by it. |
 
 ## The delivery pipeline
 
@@ -58,7 +67,7 @@ flowchart TD
     Activate["restoreActiveApp + 60 ms settle"]
     Key["AutoPaster.sendCommandV -> .posted"]
     Disabled[".disabled: clipboard set, user pastes manually"]
-    NotPermitted[".notPermitted: panel STAYS OPEN with the Accessibility hint"]
+    NotPermitted[".notPermitted: a copy, and the hint shows the next time the panel opens"]
 
     Pick --> Gate --> Decrypt --> Begin --> Write --> Skip --> AutoQ
     AutoQ -- no --> Disabled
@@ -77,9 +86,9 @@ system "can't do that" beep) instead of the target. The fix is an ordering contr
 inside `PasteCoordinator.paste`:
 
 1. Clipboard write and poller skip always happen first, whatever comes next.
-2. `.disabled` and `.notPermitted` return before anything hides or activates. The
-   grant is checked upfront (not inside the keystroke) exactly so the `.notPermitted`
-   panel-stays-open-with-hint behavior survives.
+2. `.disabled` and `.notPermitted` return before the hook and before any app is
+   activated. The grant is checked upfront, so a missing one is a plain copy. Nothing on
+   this path asks macOS for the permission.
 3. `onBeforeKeystroke` fires only when a keystroke will actually be sent. The app
    wires it to hide the panel (guarded on `isVisible`, so a popover-initiated paste
    with a hidden panel does not re-run the hide bookkeeping).
@@ -87,7 +96,10 @@ inside `PasteCoordinator.paste`:
 
 The app-side tail in `AppDelegate.paste` hides the panel after the result only when
 it is still visible, which is now just the no-keystroke paths (`.disabled`,
-`.eventCreationFailed`); a `.posted` paste was already hidden by the hook.
+`.notPermitted`); a `.posted` paste was already hidden by the hook. `.notPermitted` kept
+the panel open until December 2026. The labels say Copy without the permission, so the
+pick now ends like every other copy, and the panel shows "Enable one-key paste in
+Settings" while it is open.
 
 ## The fix-13 self-write race close
 
@@ -132,7 +144,8 @@ reaches the right place). See [[fix-13-capture-single-read-toctou]] D5 for the f
 | A re-placed secret carries `org.nspasteboard.ConcealedType`, so other managers and our own poller skip it | `preparedItem` |
 | The originating app is attributed via `org.nspasteboard.source` | `preparedItem` |
 | The clipboard is written for every result, including `.notPermitted` (the user can always ⌘V manually) | `paste()` writes before any guard |
-| `.notPermitted` never hides the panel: the Accessibility hint needs a visible panel | upfront grant guard before the hook |
+| A pick never asks macOS for a permission | `PasteAccessQuestion` is called only when settings are saved |
+| Damaged, missing or reset settings never press a key | `AppSettings.default` has `autoPasteEnabled` off |
 | Our own write is never re-captured as a new history row, even across the actor hop between the write and the poller registration | `beginSelfWrite()` before the write, `endSelfWrite(count)` after (fix-13); the poll loop refuses to tick at all while `selfWritesInFlight > 0` |
 | The paste log line is metadata only (target app + shape, never content) | `AppDelegate.paste` (feature-16) |
 | An approval ends when anything it was given for changes, also when it changes back | `DeliveryCheck`, `HistoryRevision` |
@@ -148,6 +161,8 @@ pre-hook behavior.
 | Test file | What it pins |
 |-----------|--------------|
 | `PasteCoordinatorTests` | marker stamping (concealed + source), plain-text mode dropping rich formats, target remembering (self/nil never clobber), the begin→write→end→hide→keystroke order (fix-13), `.notPermitted` keeping the hook uncalled with the clipboard written, `.disabled` and a nil hook leaving behavior unchanged, the poller changeCount skip |
+| `PasteAccessQuestionTests` | when macOS is asked: when the switch goes on and after Finish in a first setup, also if it was on before. Never on Skip, on reset, on another setting, in a repeated setup without a change or with a grant |
+| `PasteOptInSettingsTests` | off by default, after a reset and with damaged settings; a saved choice survives an update |
 | `PasteboardPollerTests` | the fix-13 self-write counter: no tick while a self-write is in flight, nested begin/end pairs block until all close, a bare `endSelfWrite` floors at zero without underflow, and an external copy that lands during the self-write window is not lost (it ticks once the window closes) |
 | `HistoryPanelLockTests` | the upstream gate: a secret-shaped row pastes only after auth; a revealed row needs no second prompt; fail-closed on a nil/failed gate |
 

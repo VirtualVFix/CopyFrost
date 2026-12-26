@@ -102,15 +102,16 @@ class UnitSkips(unittest.TestCase):
     listed = "CopyFrostCoreTests.SecureEnclaveKeyWrapTests testWrappedBlobIsExpectedSize"
     other = "CopyFrostCoreTests.LuhnTests testValidNumber"
 
-    def run_unit(self, output, filter=""):
-        args = types.SimpleNamespace(command="unit", filter=filter, release=False, tree=None, lines=40)
+    def run_unit(self, output, filter="", off=()):
+        args = types.SimpleNamespace(command="unit", filter=filter, release=False, tree=None, lines=40, off=off)
         done = subprocess.CompletedProcess([], 0, output.encode(), b"")
         with tempfile.TemporaryDirectory() as folder, \
                 mock.patch.object(guest_check, "stage", return_value=("m" * 64, ("abc", False))), \
                 mock.patch.object(guest_check, "start_script", return_value=""), \
-                mock.patch.object(guest_check, "guest", return_value=done), \
+                mock.patch.object(guest_check, "guest", return_value=done) as guest, \
                 contextlib.redirect_stdout(io.StringIO()) as printed, self.assertRaises(SystemExit) as end:
             guest_check.unit(args, Path(folder), "sample")
+        self.script = guest.call_args.args[0]
         return end.exception.code, printed.getvalue()
 
     @staticmethod
@@ -124,6 +125,16 @@ class UnitSkips(unittest.TestCase):
         for value in ["View.*Tests", "A;ls", "$(ls)", "A B"]:
             with self.assertRaises(argparse.ArgumentTypeError):
                 guest_check.test_filter(value)
+
+    def test_a_feature_can_be_left_out(self):
+        self.run_unit(self.output(), off=["COPYFROST_AUTO_PASTE"])
+        self.assertLess(self.script.index("export COPYFROST_AUTO_PASTE=0\n"), self.script.index("swift test"))
+        self.run_unit(self.output())
+        self.assertNotIn("COPYFROST_", self.script)
+        self.assertEqual(guest_check.feature("COPYFROST_AUTO_PASTE"), "COPYFROST_AUTO_PASTE")
+        for value in ["COPYFROST_AUTO_PAST", "COPYFROST_AUTO_PASTE=1", "PATH", "COPYFROST_MISSING"]:
+            with self.assertRaises(argparse.ArgumentTypeError):
+                guest_check.feature(value)
 
     def test_listed_skip_passes(self):
         code, printed = self.run_unit(self.output(self.listed))

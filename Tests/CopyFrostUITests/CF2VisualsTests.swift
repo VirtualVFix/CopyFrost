@@ -15,7 +15,7 @@ final class CF2VisualsTests: XCTestCase {
     func testAboutWithAllActionsFitsCopyFrostWidthAndWrapsLongVersions() {
         func size(_ version: String) -> CGSize {
             let view = AboutView(versionLine: version, onWebsite: {}, onSource: {}, onLicense: {},
-                                 onWhatsNew: {}, onAcknowledgements: {}, onSetup: {}, onSettings: {})
+                                 onWhatsNew: {}, onAcknowledgements: {}, onPrivacy: {}, onSetup: {}, onSettings: {})
             return NSHostingView(rootView: view).fittingSize
         }
 

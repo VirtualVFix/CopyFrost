@@ -364,13 +364,16 @@
   {
     "id": "app.delivery.paste",
     "title": "Clipboard delivery and the previous app",
-    "current": "The coordinator remembers the external app before History takes focus. Each request binds the target, intent and current revision. Ordinary paste can deliver several formats, while plain-text delivery publishes the string representation only. The copy-only path leaves manual paste to the user. Automatic paste is still on for a new install, and the app asks for Accessibility the first time a paste needs it.",
-    "target": "A new install only copies the picked item. \"Paste into active app\" is off until the person turns it on in setup or Settings, also after a reset or with damaged settings. An existing install keeps its saved choice. Turning it on asks macOS for permission once: right away in Settings, after Finish in setup. Nothing else asks. Until macOS allows it, the item is copied. Ask only for permission to send key presses, not for full Accessibility control. While only copying, every label and icon says Copy, and the click choice is called \"Copy on click\". Use the configured delivery mode after an eligible click, key or menu action. When direct paste cannot proceed after a successful copy, explain manual Command-V. Distinguish cancellation and failed publication from a usable clipboard result.",
+    "current": "The coordinator remembers the external app before History takes focus. Each request binds the target, intent and current revision. Ordinary paste can deliver several formats, while plain-text delivery publishes the string representation only. The copy-only path leaves manual paste to the user. A new install, a reset and damaged settings leave automatic paste off, and a saved \"on\" survives an update. The app asks macOS only for permission to send key presses, right after the switch is turned on in Settings, or after Finish when a first setup ends with it on. A reopened setup asks only if it turned the switch on. Skip, a reset and using an item never ask. Labels and icons say Paste only while the switch is on and macOS allows it. A refused permission still copies and closes the panel.",
+    "target": "A new install only copies the picked item. \"Paste into active app\" is off until the person turns it on in setup or Settings, also after a reset or with damaged settings. An existing install keeps its saved choice. Turning it on asks macOS for permission once: right away in Settings, after Finish in setup. A first setup that finishes with the switch already on asks too. A reopened setup that leaves it on does not. Nothing else asks. Until macOS allows it, the item is copied. Ask only for permission to send key presses, not for full Accessibility control. While only copying, every label and icon says Copy, also the names of the shortcuts in Settings, and the click choice is called \"Copy on click\". A build without COPYFROST_AUTO_PASTE always copies and never asks, whatever is saved. Use the configured delivery mode after an eligible click, key or menu action. When direct paste cannot proceed after a successful copy, explain manual Command-V. Distinguish cancellation and failed publication from a usable clipboard result.",
     "invariant": "Keep protected metadata in the same pasteboard write as its payload. Never publish OCR or internal references. A newer intent, revoked access, lost focus or an invalid source must prevent stale dispatch.",
     "example": "Finish setup without touching the switch, pick a record and check that it is only copied and that macOS asks for nothing. Turn the switch on and check that macOS asks once. Select a mixed record and compare full and plain-text paste. Try manual copy. Then change selection or switch apps during preparation. Verify the original target does not receive a late keystroke.",
     "scenes": ["match-click-history", "match-click-menu", "match-manual-copy", "match-paste-refresh", "match-pasted", "match-mixed", "match-menu", "match-strip", "match-mask-buttons", "match-proxy-menu", "match-mac-edit", "setup-4", "setup-delivery", "preferences-settings-delivery", "preferences-permissions-macos", "view-rows"],
     "related": ["ui.history.keyboard", "app.history.reuse", "app.files.reference", "ui.history.menu"],
     "source": [
+      ["Sources/CopyFrostCore/Security/PasteAccessQuestion.swift", "func settingsChanged("],
+      ["Sources/CopyFrostCore/Security/AccessibilityPermission.swift", "CGPreflightPostEventAccess"],
+      ["Sources/CopyFrostCore/Models/Settings.swift", "func pastes(allowed"],
       ["Sources/CopyFrostCore/Security/PasteCoordinator.swift", "func rememberActiveApp("],
       ["Sources/CopyFrostCore/Security/PasteCoordinator.swift", "func writeToPasteboard("],
       ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func pasteRequest("],
@@ -379,6 +382,12 @@
       ["docs/ui/studio/paste.py", "delivery:'copy',access:false"]
     ],
     "tests": [
+      ["Tests/CopyFrostCoreTests/PasteOptInSettingsTests.swift", "testANewInstallAndTheDefaultsOnlyCopy"],
+      ["Tests/CopyFrostCoreTests/PasteOptInSettingsTests.swift", "testASavedOnSurvivesDecodeAndARoundTrip"],
+      ["Tests/CopyFrostCoreTests/PasteAccessQuestionTests.swift", "testFinishingTheFirstSetupAsksOnceWhenPasteIsOn"],
+      ["Tests/CopyFrostCoreTests/PasteAccessQuestionTests.swift", "testARepeatedSetupAsksOnlyWhenItTurnsPasteOn"],
+      ["Tests/CopyFrostCoreTests/PasteAccessQuestionTests.swift", "testTurningPasteOnInSettingsAsksOnce"],
+      ["Tests/CopyFrostUITests/PasteOptInLabelTests.swift", "testARefusedPermissionReadsCopyInThePanelTheRowMenuAndTheRow"],
       ["Tests/CopyFrostCoreTests/DeliveryCheckTests.swift", "testEveryBlockRefusesByItself"],
       ["Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift", "testPlainTextOnlyWritesStringAndDropsRichFormats"],
       ["Tests/CopyFrostCoreTests/PasteCoordinatorTests.swift", "testConcealedRequestStampsConcealedMarker"],
@@ -386,9 +395,10 @@
       ["Tests/CopyFrostCoreTests/DeliveryIntentTests.swift", "testSelectionCannotInheritANewApplicationTarget"],
       ["Tests/CopyFrostCoreTests/HistoryQueryPasteRequestTests.swift", "testPasteRequestExcludesOCRPayload"],
       ["docs/ui/studio/paste-test.cjs", "A new install copies"],
-      ["docs/ui/studio/paste-test.cjs", "macOS asks after Finish, once"]
+      ["docs/ui/studio/paste-test.cjs", "macOS asks after Finish, once"],
+      ["docs/ui/studio/paste-test.cjs", "A reopened setup asks only if it turned the switch on"]
     ],
-    "testGap": "The default, the question after Finish and the key press permission need Swift tests. The system request itself needs the signed app."
+    "testGap": "The system request, an Accessibility grant from an earlier version and the list in System Settings that shows the app need the signed app."
   },
   {
     "id": "ui.history.menu",

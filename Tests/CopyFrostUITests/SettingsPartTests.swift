@@ -5,6 +5,7 @@
 #if canImport(SwiftUI) && canImport(AppKit)
 import SwiftUI
 import XCTest
+@testable import CopyFrostCore
 @testable import CopyFrostUI
 
 final class SettingsPartTests: XCTestCase {
@@ -50,7 +51,7 @@ final class SettingsPartTests: XCTestCase {
     func testOrderedPartsAndEnglishLabels() {
         let expected: [SettingsSection: [(String, String)]] = [
             .general: [("setup", "Setup & files"), ("startup", "Startup & icons"),
-                       ("delivery", "Menu & paste"), ("reset", "Updates & reset")],
+                       ("delivery", AppSettings.offersAutoPaste ? "Menu & paste" : "Menu"), ("reset", "Updates & reset")],
             .view: [("layout", "Layout"), ("rows", "Row actions"), ("content", "Content"),
                     ("strip", "Quick strip"), ("font", "Font & window")],
             .capture: [("limits", "History & limits"), ("media", "Images, video & audio"),
@@ -88,7 +89,7 @@ final class SettingsPartTests: XCTestCase {
         var expected: [String: [String]] = [
             "setup": ["general.setup", "general.save", "general.updates", "general.whatsNew"],
             "startup": ["general.login", "general.app", "general.animations", "general.symbol"],
-            "delivery": ["general.promote", "general.recent", "general.delivery"],
+            "delivery": ["general.recent"],
             "reset": ["general.muted", "general.reset"],
             "layout": ["view.appearance", "view.icon", "view.wrap", "view.layout"],
             "rows": ["view.actions", "view.buttons", "view.inline"],
@@ -111,10 +112,15 @@ final class SettingsPartTests: XCTestCase {
             "builtins": ["transforms.menu"],
             "keys": ["keyboard.global", "keyboard.numbered", "keyboard.save"],
             "panel": ["keyboard.panel"],
-            "macos": ["permissions.accessibility", "permissions.clipboard", "permissions.recording", "permissions.folders"],
-            "app": ["permissions.paste", "permissions.managed"],
+            "macos": ["permissions.clipboard", "permissions.recording", "permissions.folders"],
+            "app": ["permissions.managed"],
             "protection": ["permissions.protections"]
         ]
+        if AppSettings.offersAutoPaste {
+            expected["delivery"]? += ["general.promote", "general.delivery"]
+            expected["macos"]?.append("permissions.accessibility")
+            expected["app"]?.append("permissions.paste")
+        }
         #if COPYFROST_NEW_TRANSFORM
         expected["recipes"]?.append("transforms.new")
         #endif

@@ -82,6 +82,9 @@ extension HistoryRow {
 struct RowDeliveryLabels {
     let autoPasteEnabled: Bool
 
+    /// The return arrow belongs to Paste.
+    var symbol: String { autoPasteEnabled ? "return" : "doc.on.doc" }
+
     var title: String {
         autoPasteEnabled ? String(localized: "Paste") : String(localized: "Copy")
     }
@@ -148,7 +151,7 @@ enum RowMenuModel {
 
         if row.isAvailable {
             var delivery = [RowMenuEntry(id: "paste", title: labels.title,
-                                         systemImage: "return",
+                                         systemImage: labels.symbol,
                                          keyHint: .returnKey, action: .paste)]
             if row.hasPlainText && !isMasked {
                 delivery.append(RowMenuEntry(id: "paste-plain", title: labels.plainText,

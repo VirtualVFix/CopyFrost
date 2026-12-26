@@ -11,10 +11,11 @@ import XCTest
 
 @MainActor
 final class ViewSettingsPaneTests: XCTestCase {
+    #if COPYFROST_AUTO_PASTE
     func testAutomaticClickControlsKeepPasteLabels() throws {
-        XCTAssertTrue(AppSettings.default.autoPasteEnabled)
         try checkClickControls(automatic: true, verb: "Paste")
     }
+    #endif
 
     func testManualClickControlsDescribeCopyEvenWhenUnchecked() throws {
         try checkClickControls(automatic: false, verb: "Copy")
@@ -30,25 +31,26 @@ final class ViewSettingsPaneTests: XCTestCase {
             controls.historyAction.wrappedValue = immediate
             XCTAssertEqual(settings.pasteOnSelect, immediate)
             XCTAssertEqual(settings.menuPasteOnSelect, !immediate)
-            XCTAssertEqual(settings.rowClickTitle, click)
-            XCTAssertEqual(settings.deferredRowClickTitle(menu: false), verb + " button")
-            XCTAssertEqual(settings.deferredRowClickTitle(menu: true), verb + " button")
+            XCTAssertEqual(settings.rowClickTitle(allowed: true), click)
+            XCTAssertEqual(settings.deferredRowClickTitle(menu: false, allowed: true), verb + " button")
+            XCTAssertEqual(settings.deferredRowClickTitle(menu: true, allowed: true), verb + " button")
             if immediate {
                 XCTAssertEqual(HistoryLayoutChoice.peek.settingsDescription(in: settings),
                                "Turn off \(click) to enable Space peek.")
             }
             settings.menuRowButtons[.paste] = false
-            XCTAssertEqual(settings.deferredRowClickTitle(menu: true), "Select on click")
-            XCTAssertEqual(settings.rowClickTitle, click)
+            XCTAssertEqual(settings.deferredRowClickTitle(menu: true, allowed: true), "Select on click")
+            XCTAssertEqual(settings.rowClickTitle(allowed: true), click)
             XCTAssertTrue(settings.historyRowButtons[.paste])
             settings.menuRowButtons[.paste] = true
             settings.historyRowButtons[.paste] = false
-            XCTAssertEqual(settings.deferredRowClickTitle(menu: false), "Select on click")
-            XCTAssertEqual(settings.deferredRowClickTitle(menu: true), verb + " button")
+            XCTAssertEqual(settings.deferredRowClickTitle(menu: false, allowed: true), "Select on click")
+            XCTAssertEqual(settings.deferredRowClickTitle(menu: true, allowed: true), verb + " button")
             settings.historyRowButtons[.paste] = true
         }
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testClickHintFollowsDeliveryAndTheAssignedPasteKey() {
         var settings = AppSettings.default
         settings.shortcuts.bindings[.paste] = LocalShortcut(key: "p", modifiers: .option)
@@ -58,7 +60,7 @@ final class ViewSettingsPaneTests: XCTestCase {
         controls.historyAction.wrappedValue = true
         XCTAssertEqual(controls.clickHint, "Click or press ⌥P to copy for ⌘V. Arrows only select.")
         settings.autoPasteEnabled = true
-        XCTAssertTrue(controls.clickHint.contains("Without Accessibility, press ⌘V afterward."))
+        XCTAssertEqual(controls.clickHint, "Click or press ⌥P to paste into the last app. Arrows only select.")
         settings.shortcuts.bindings[.paste] = nil
         controls.historyAction.wrappedValue = false
         XCTAssertTrue(controls.clickHint.hasPrefix("Click to select. Return pastes into the last app."))
@@ -68,6 +70,7 @@ final class ViewSettingsPaneTests: XCTestCase {
             XCTAssertTrue(controls.layoutHint.contains("into the last app."))
         }
     }
+    #endif
 
     func testQuickStripHintNamesArrowSelectionAndTheAssignedPeekKey() {
         var settings = AppSettings.default

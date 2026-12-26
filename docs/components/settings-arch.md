@@ -55,7 +55,7 @@ A 2026-07-04 audit found one retention gap and two integrity gaps in the pre-fix
    decode is all-or-nothing: one unknown enum raw value anywhere in the JSON threw, and
    `SettingsStore.load()` caught that throw and returned `.default` with no trace. A
    one-byte corruption could silently turn off `requireTouchIDOnOpen`, re-enable image
-   capture and auto-paste, and wipe a custom deny list.
+   capture and auto-paste (on by default then), and wipe a custom deny list.
 3. **Capture ignored the user's credential TTL.** The `.shortTTL` capture branch hardcoded
    `ttl = 60`, while Move-to-Secure (before fix-09) used to read
    `categoryTTLs[.credential]` -- two numbers for one category. See "Credential TTL

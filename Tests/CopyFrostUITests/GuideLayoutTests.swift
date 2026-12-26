@@ -66,11 +66,13 @@ final class GuideLayoutTests: XCTestCase {
 
     func testEveryStepHasTheDesignHeightAndFitsTheWindow() {
         XCTAssertEqual(preferences(.layout), 405.5, accuracy: 2)
-        XCTAssertEqual(preferences(.capture), 393.7, accuracy: 2)
+        // Without automatic paste the group "Using saved items" and its line in Review are gone.
+        let paste = AppSettings.offersAutoPaste
+        XCTAssertEqual(preferences(.capture), paste ? 364.3 : 286.8, accuracy: 2)
         XCTAssertEqual(preferences(.privacy) { $0.settings.lockOnScreenLock = false }, 356.2, accuracy: 2)
         let review = SetupReview(snapshot: catalog.snapshot(.default), saved: catalog.snapshot(.default),
                                  catalog: catalog, canPaste: true) { _ in }
-        XCTAssertEqual(height(review), 321, accuracy: 2)
+        XCTAssertEqual(height(review), paste ? 321 : 294, accuracy: 2)
     }
 
     /// Asks for less height than the view needs, as a full sample window does.

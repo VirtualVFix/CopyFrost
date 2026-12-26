@@ -38,6 +38,9 @@ final class GuideFixture: NSObject {
             if options.design { settings = .fresh }
             settings.appAppearance = options.settings.appAppearance
         }
+        settings.autoPasteEnabled = CommandLine.arguments.contains("--paper-guide-paste")
+        // The first run of a new install offers the login item.
+        settings.launchAtLogin = true
         settings.watchedFolders = []
         settings.screenshotAutoCaptureEnabled = false
         settings.showUpdateNotesOnLaunch = true
@@ -71,6 +74,8 @@ final class GuideFixture: NSObject {
     private var status: SetupStatus {
         SetupStatus(awaitingSetup: current.settings.setupState == .pending,
                     paused: CommandLine.arguments.contains("--paper-guide-paused"),
+                    canPaste: !CommandLine.arguments.contains("--paper-guide-paste"),
+                    offersLogin: current.settings.setupState == .pending,
                     namesHidden: CommandLine.arguments.contains("--paper-guide-names-hidden"))
     }
 
@@ -122,6 +127,7 @@ final class GuideFixture: NSObject {
     private func makeSetup(firstRun: Bool) -> NSWindow {
         let window = SetupView.makeWindow(
             catalog: catalog, snapshot: { self.current }, status: { self.status }, firstRun: firstRun, resume: pending,
+            onLaunchAtLogin: { self.current.settings.launchAtLogin = $0 },
             onFinish: { value in
                 guard await self.acceptsChange(), await self.confirmsLimit(value.settings.maxItems) else { return false }
                 var settings = value.appliedSettings

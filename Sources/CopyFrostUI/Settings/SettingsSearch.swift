@@ -168,14 +168,23 @@ struct SettingsSearch {
             .init(.keyboard, "panel", "Panel shortcuts", "In the panel", "paste plain repeat transform search history pin actions reveal peek delete restore defaults",
                   synonyms: ["Repeat last transform", "Pin or unpin", "Row actions", "Reveal item", "Peek in list view",
                              "Delete selected item", "Undo an edit", "Move a focused item", "Close the current layer"],
-                  shortcuts: [.paste, .plain]),
-
-            .init(.general, "delivery", "Paste into active app or copy to the clipboard", "When I pick an item",
-                  "delivery manual active app previous application"),
-            .init(.permissions, "accessibility", "Accessibility", "Managed by macOS", "access request review"),
+                  shortcuts: [.paste, .plain])
+        ]
+        #if COPYFROST_AUTO_PASTE
+        items.append(.init(.general, "delivery", "Paste into active app or copy to the clipboard", "When I pick an item",
+                           "delivery manual active app previous application"))
+        items.append(.init(.permissions, "accessibility", "Accessibility", "Managed by macOS", "access request review"))
+        #else
+        items.removeAll { $0.id == "general.promote" }
+        #endif
+        items += [
             .init(.permissions, "clipboard", "Clipboard access", "Managed by macOS", "pasteboard privacy"),
-            .init(.permissions, "recording", "Screen Recording access", "Managed by macOS", "request review"),
-            .init(.permissions, "paste", "Paste into active app", "Managed by CopyFrost", "auto-paste automatic delivery copy"),
+            .init(.permissions, "recording", "Screen Recording access", "Managed by macOS", "request review")
+        ]
+        #if COPYFROST_AUTO_PASTE
+        items.append(.init(.permissions, "paste", "Paste into active app", "Managed by CopyFrost", "auto-paste automatic delivery copy"))
+        #endif
+        items += [
             .init(.permissions, "folders", "Save to File folder access", "Save to File", "destination choose folder grant"),
             .init(.permissions, "managed", "Managed by CopyFrost", "Managed by CopyFrost", "capture images watch folders ignored apps launch login authenticate protected items",
                   synonyms: ["Watched folders", "for"]),

@@ -22,6 +22,10 @@ module.exports=({show,get,click,d,f,assert})=>{
  assert.deepEqual([...get('[data-change=row-pasteOnClick]').options].map(o=>o.textContent),['Copy button','Copy on click']);
  assert.deepEqual([...get('[data-change=row-stripPaste]').options].map(o=>o.textContent),['Select only','Copy on click','Automatic Peek']);
  assert.ok(get('[data-change=buttons-history-paste][aria-label="Copy in History"]'));
+ show('preferences-keyboard-keys');
+ assert.match(words(surface()),/Copy items 1–9.*Copy items 1–9 as text/);
+ show('match-strip');assert.equal(get('.strip-numbers').getAttribute('aria-label'),'Numbered copy shortcuts');
+ show('record-options');assert.equal(symbol(get('[data-do=layout-button][data-v=paste]')),'#i-copy');
  show('preferences-permissions-macos');
  assert.match(words(surface()),/Accessibility Not needed.*Only Paste into active app needs it\. macOS asks when you turn that on\./);
 
@@ -48,6 +52,25 @@ module.exports=({show,get,click,d,f,assert})=>{
  turnOn();choose('wiz-step','6');click('finish');click('cancel-modal');
  assert.match(words(useButtons()[0]),/^Copy/);
 
+ // A reopened setup asks only if it turned the switch on.
+ const alert=()=>get('#overlay .mac-alert');
+ const reopen=()=>{menu();click('replay');choose('wiz-step','4')};
+ const finish=()=>{choose('wiz-step','6');click('finish')};
+ // The note under the switch says what Finish will do.
+ const note=()=>words(choice().closest('.form-row')).replace(/^Paste into active app ?/,'');
+ const copies='CopyFrost copies the item. You press ⌘V to paste it.';
+ const asks='CopyFrost presses ⌘V for you. macOS asks for Accessibility when you finish setup.';
+ const waits='Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V.';
+ reopen();assert.ok(on(choice()));assert.equal(note(),waits);
+ assert.ok(words(get('.wizard')).includes(waits));finish();
+ assert.equal(alert(),null);
+ assert.match(words(useButtons()[0]),/^Copy/);
+ reopen();choice().click();assert.equal(note(),copies);choice().click();assert.equal(note(),waits);
+ choice().click();finish();assert.equal(alert(),null);
+ reopen();choice().click();assert.ok(on(choice()));assert.equal(note(),asks);finish();
+ assert.match(words(alert()),/accessibility features/);
+ click('cancel-modal');
+
  // Settings shows the same choice and asks when it is turned on there.
  show('preferences-settings-delivery');
  const radio=v=>surface().querySelector(`[data-radio=delivery][value=${v}]`);
@@ -58,4 +81,13 @@ module.exports=({show,get,click,d,f,assert})=>{
  assert.ok(radio('auto').checked);
  menu();choose('route','history');
  assert.match(words(useButtons()[0]),/^Paste/);
+
+ // Turned on in Settings and refused while the first setup is still open: Finish asks once more.
+ show('setup-6');click('close-setup');
+ menu();choose('route','settings');choose('setting-part','delivery');
+ radio('auto').checked=true;radio('auto').dispatchEvent(new f.Event('change',{bubbles:true}));
+ [...surface().querySelectorAll('button')].find(b=>b.textContent.trim()==='Cancel').click();
+ assert.ok(radio('auto').checked);
+ reopen();assert.ok(on(choice()));assert.equal(note(),asks);finish();
+ assert.match(words(alert()),/accessibility features/);
 };

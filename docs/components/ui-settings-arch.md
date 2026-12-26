@@ -28,7 +28,7 @@ exclusion needed).
 
 ## Links
 - [NSPasteboard.accessBehavior](https://developer.apple.com/documentation/appkit/nspasteboard/accessbehavior)
-- [AXIsProcessTrusted (Accessibility)](https://developer.apple.com/documentation/applicationservices/1462089-axisprocesstrusted)
+- [CGPreflightPostEventAccess](https://developer.apple.com/documentation/coregraphics/cgpreflightposteventaccess())
 - [System Settings deep-link scheme (x-apple.systempreferences)](https://developer.apple.com/documentation/devicemanagement)
 
 **Internal**:
@@ -42,7 +42,7 @@ exclusion needed).
 - Sources/CopyFrostApp/AppDelegate.swift (`makePermissionsViewModel`, `watchedFolderHealth`, `openSettings(to:)`, `handleCaptureCommitted(category:)`)
 - Sources/CopyFrostApp/CopyFrostApp.swift (`SettingsRoot` injects the factory)
 - Sources/CopyFrostCore/Capture/PasteboardAccess.swift (`PasteboardAccess`, the 15.4-gated clipboard state)
-- Sources/CopyFrostCore/Security/AccessibilityPermission.swift (`isGranted` / `prompt()`)
+- Sources/CopyFrostCore/Security/AccessibilityPermission.swift (`isGranted` / `request()`)
 - Tests/CopyFrostUITests/PermissionsViewModelTests.swift
 - Tests/CopyFrostUITests/SettingsSectionTests.swift
 - Tests/CopyFrostUITests/MenuBarIconStateTests.swift (the capturing-visual-is-fixed guard)
@@ -74,7 +74,7 @@ row surface unit-tests with injected fakes.
 | `SettingsSection.selectionDefaultsKey` | `SettingsView.swift` | One `public` constant, `"settings.selectedSection"`, so the `@AppStorage` selection and the app-module deep-link helper write the SAME string. |
 | `PermissionGroup` | `PermissionsViewModel.swift` | The groups, each with a section title. The pane shows `.systemManaged`, `.appManaged` and `.alwaysOn` in that order; `.notInUse` has no rows. |
 | `PermissionRowID` | `PermissionsViewModel.swift` | Stable id per row (`launchAtLogin`, `autoPaste`, `captureImages`, `watchFolders`, `touchIDReveal`, `ignoredApps`, `accessibility`, `clipboard`, `sandbox`, `encryption`, `recordingMask`, `iCloudSync`). |
-| `PermissionStatus` | `PermissionsViewModel.swift` | The status pip state: `.on` / `.off` / `.attention` / `.ask` / `.unavailable` / `.info`. `.unavailable` is the honest pre-15.4 clipboard state, never rendered as denied. |
+| `PermissionStatus` | `PermissionsViewModel.swift` | The status pip state: `.on` / `.off` / `.attention` / `.ask` / `.unavailable` / `.notNeeded` / `.info`. `.unavailable` is the honest pre-15.4 clipboard state, never rendered as denied. |
 | `PermissionControl` | `PermissionsViewModel.swift` | What the row renders on its right: `.toggle`, `.systemSettings`, `.requestAndSystemSettings`, `.folderHealth(summary)`, `.ignoreCount(n)`, `.readOnly`. |
 | `PermissionRow` / `PermissionGroupSection` | `PermissionsViewModel.swift` | The pure row data (id, group, title, detail, status, control, SF Symbol, deep-link URL, log name) and the grouped section. Both `Equatable` + `Sendable`. |
 | `WatchedFolderHealth` / `FolderAccessSummary` | `PermissionsViewModel.swift` | Folder-health metadata: one display name + a bool per folder, reduced to `total` / `needingAccess` counts. Counts only reach a row, never names. |
@@ -138,9 +138,18 @@ shows that choice and `AppDelegate` leaves the login item alone. Ending setup cl
 reset, missing or damaged settings and an item removed in System Settings never open it again.
 Only Finish adds the item. After Skip the switch shows the real state, which is off (`SetupEnding.addsLoginItem`).
 
-**System-managed rows never fake a grant.** Accessibility maps to `.on` (granted) or `.attention`
-(needed for auto-paste); its control is `.requestAndSystemSettings`, so the user can fire the
-one-time `AccessibilityPermission.prompt()` or jump to the Privacy ▸ Accessibility page. The
+**System-managed rows never fake a grant.** Accessibility follows the switch **Paste into active
+app**, the only feature that needs it. Its control is `.requestAndSystemSettings`: **Request** calls
+`AccessibilityPermission.request()`, the other button opens the Privacy ▸ Accessibility page. Turning
+the switch on in this pane asks macOS too, like the choice in General. The
+
+| Switch | Permission | Badge | Request |
+|---|---|---|---|
+| any | granted | "Allowed" | disabled |
+| on | missing | "Not granted" | enabled |
+| off | missing | "Not needed", gray | disabled |
+
+The Accessibility and paste rows exist only in a build with `COPYFROST_AUTO_PASTE`. The
 clipboard row maps `PasteboardAccess` to a pip and deep-links to the Privacy root.
 
 | `PasteboardAccess` | Status pip | Row detail |
@@ -211,7 +220,7 @@ is logged in exactly one place.
 
 `AppDelegate.makePermissionsViewModel()` builds the view model over the app's real probes
 (`AccessibilityPermission.isGranted`, the login-item controller, `watchedFolderHealth()`, the live
-`settings`, and the shared `AppLog`); the clipboard read and the Accessibility prompt use the view
+`settings`, and the shared `AppLog`); the clipboard read and the Accessibility request use the view
 model's 15.4-gated defaults. It returns nil before bootstrap (same shape as `makeLogsViewModel`);
 `SettingsView` shows a `ContentUnavailableView` placeholder in that case (Settings only opens after
 bootstrap, so in practice it is non-nil). `SettingsRoot` injects the factory into `SettingsView`
@@ -232,7 +241,7 @@ row leaks a settings-derived string and the pane adds no required settings key.
 `SettingsSectionTests` pins the enum-stability guard: the sidebar order with `.logs` last, the
 title and SF Symbol, the stable `rawValue` of every case, and `selectionDefaultsKey` matching the
 `@AppStorage` string. The `PermissionsTab`
-render, the live System Settings deep-link, the real Accessibility prompt, and a live grant are
+render, the live System Settings deep-link, the real Accessibility request, and a live grant are
 verified by hand in the running app.
 
 ## Capture-animation category checklist (ui-14)

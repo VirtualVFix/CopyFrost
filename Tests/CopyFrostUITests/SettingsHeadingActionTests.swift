@@ -34,7 +34,14 @@ extension SettingsHeadingTests {
         settings.shortcuts.bindings[.peek] = LocalShortcut(key: "p", modifiers: .option)
         settings.pasteOnSelect = true
         XCTAssertEqual(HistoryLayoutChoice.peek.settingsDescription(in: settings),
+                       "Turn off Copy on click to enable Space peek.")
+        #if COPYFROST_AUTO_PASTE
+        settings.autoPasteEnabled = true
+        XCTAssertEqual(HistoryLayoutChoice.peek.settingsDescription(in: settings),
                        "Turn off Paste on click to enable Space peek.")
+        XCTAssertEqual(HistoryLayoutChoice.peek.settingsDescription(in: settings, allowed: false),
+                       "Turn off Copy on click to enable Space peek.")
+        #endif
         XCTAssertEqual(HistoryLayoutChoice.list.settingsDescription(in: settings),
                        "Press ⌥P when you want a preview.")
         XCTAssertEqual(HistoryLayoutChoice.strip.settingsDescription(in: settings),

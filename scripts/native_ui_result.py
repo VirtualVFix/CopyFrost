@@ -271,6 +271,7 @@ PANEL_AND_SETTINGS = (
     "CopyFrostPaneTests/testInitialPanesAndSiblingDestinations",
     "CopyFrostPaneTests/testLayoutAndShortcutBindings",
     "CopyFrostRowTests/testClickPreferencesAndHistoryToolsFollowDelivery",
+    "CopyFrostRowTests/testPasteWithoutPermissionReadsCopyAndPointsAtSettings",
     "CopyFrostRowTests/testStatusAndMissingProxyDeliveryButtons",
     "CopyFrostRowTests/testOpenImageLosesTransformWhenOriginalDisappears",
 )

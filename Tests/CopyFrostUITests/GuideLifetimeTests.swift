@@ -116,6 +116,43 @@ final class GuideLifetimeTests: XCTestCase {
         }
     }
 
+    private func sources() throws -> [(name: String, text: String)] {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources")
+        let files = try XCTUnwrap(FileManager.default.enumerator(at: root, includingPropertiesForKeys: nil))
+        return try files.compactMap { $0 as? URL }.filter { $0.pathExtension == "swift" }
+            .map { ($0.lastPathComponent, try String(contentsOf: $0, encoding: .utf8)) }
+    }
+
+    /// PasteAccessQuestionTests proves when it asks. Nothing else may put the request on screen.
+    func testTheAppAsksForKeyPressesOnlyThroughTheQuestion() throws {
+        let allowed: Set = ["AccessibilityPermission.swift", "PasteAccessQuestion.swift", "PermissionsViewModel.swift"]
+        let files = try sources()
+        XCTAssertTrue(allowed.isSubset(of: Set(files.map(\.name))))
+        for file in files {
+            XCTAssertFalse(file.text.contains("AXIsProcessTrusted"), file.name)
+            if !allowed.contains(file.name) {
+                XCTAssertFalse(file.text.contains("AccessibilityPermission.request"), file.name)
+                XCTAssertFalse(file.text.contains("CGRequestPostEventAccess"), file.name)
+            }
+        }
+    }
+
+    /// The question itself decides when to ask, so the app may only pass it saved changes.
+    func testOnlyASavedSettingsChangeCanAskForKeyPresses() throws {
+        let app = try files(of: "CopyFrostApp")
+        XCTAssertEqual(app.components(separatedBy: "pasteAccess.").count - 1, 1)
+        XCTAssertTrue(app.contains("pasteAccess.settingsChanged(from: previous, to: settings)"))
+    }
+
+    private func files(of module: String) throws -> String {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources/" + module)
+        return try FileManager.default.contentsOfDirectory(at: root, includingPropertiesForKeys: nil)
+            .filter { $0.pathExtension == "swift" }
+            .map { try String(contentsOf: $0, encoding: .utf8) }.joined()
+    }
+
     /// The status menu and the menu bar have no History model behind them, so the app closes them itself.
     func testTheAppClosesOpenMenusWhenItBlocksPresentation() throws {
         let app = try appSource("AppDelegate")

@@ -515,12 +515,15 @@ final class CopyFrostTests: XCTestCase {
         )).firstMatch.exists)
         let news = window.buttons["What’s New"]
         let thanks = window.buttons["Acknowledgements"]
+        let privacy = window.buttons["Privacy Policy"]
         let resources = [window.buttons["Website"], window.buttons["Source"], window.buttons["License"]]
-        for item in resources + [news, thanks, setup, settings] {
+        for item in resources + [news, thanks, privacy, setup, settings] {
             XCTAssertTrue(item.isEnabled && item.isHittable && window.frame.contains(item.frame))
         }
         XCTAssertLessThan(resources[0].frame.maxY, news.frame.minY)
         XCTAssertLessThan(news.frame.maxX, thanks.frame.minX)
+        XCTAssertLessThan(thanks.frame.maxX, privacy.frame.minX)
+        XCTAssertEqual(thanks.frame.midY, privacy.frame.midY, accuracy: 1)
         XCTAssertLessThan(thanks.frame.maxY, setup.frame.minY)
         XCTAssertLessThan(setup.frame.maxX, settings.frame.minX)
         XCTAssertLessThan(settings.frame.maxY, license.frame.minY)

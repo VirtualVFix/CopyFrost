@@ -24,8 +24,10 @@ import tempfile
 ROOT = Path(__file__).resolve().parents[1]
 FORMS = ("COPYFROST_FEEDBACK", "COPYFROST_BUG_REPORT", "COPYFROST_FEATURE_REQUEST")
 OPTIONAL = ("COPYFROST_NEW_FILTER", "COPYFROST_NEW_TRANSFORM") + FORMS + ("COPYFROST_LOGS",)
+# In Release too unless the environment says debug or 0.
+DEFAULT = ("COPYFROST_AUTO_PASTE",)
 DEBUG_ONLY = ("COPYFROST_TELEMETRY", "COPYFROST_CODE_TOOLS")
-FEATURES = OPTIONAL + DEBUG_ONLY
+FEATURES = OPTIONAL + DEFAULT + DEBUG_ONLY
 MODULES = ("CopyFrostCore", "CopyFrostUI", "CopyFrostApp")
 
 # Text and symbol names that exist only inside each feature's own code. Swift keeps
@@ -39,6 +41,9 @@ MARKERS = {
                                    b"Describe the change you would like to see."), ()),
     "COPYFROST_LOGS": ((b"Notices, actions and app events. Clipboard contents stay out of the log.",
                         b"activity events notices source level timeline"), ("LogsTab", "LogsViewModel")),
+    # Without the feature the app can't ask for the permission or send a key press.
+    "COPYFROST_AUTO_PASTE": ((b"Only Paste into active app needs it.", b"Enable one-key paste in Settings"),
+                             ("AutoPaster", "CGPreflightPostEventAccess", "CGRequestPostEventAccess", "CGEventPost")),
     "COPYFROST_TELEMETRY": ((b"Collect usage statistics", b"ai.copyfrost.debug.usage."),
                             ("DebugUsage", "UsageReportSheet")),
     "COPYFROST_CODE_TOOLS": ((b"Write one `def transform(text):` function", b"Code is available in Debug builds only"),
@@ -52,11 +57,14 @@ ALWAYS = ((b"Allow multiple matches",), ("TransformEditorSession", "ActivityFilt
 
 def cases():
     """Name, configuration, environment and the features that must be inside."""
-    yield "release", "release", {}, set()
+    usual = set(DEFAULT)
+    yield "release", "release", {}, usual
     for name in OPTIONAL:
-        yield "release+" + short(name), "release", {name: "1"}, {name}
-    yield "release+all", "release", {name: "1" for name in OPTIONAL}, set(OPTIONAL)
-    yield "release+debug-only", "release", {name: "1" for name in DEBUG_ONLY}, set()
+        yield "release+" + short(name), "release", {name: "1"}, usual | {name}
+    for name in DEFAULT:
+        yield "release-" + short(name), "release", {name: "0"}, usual - {name}
+    yield "release+all", "release", {name: "1" for name in OPTIONAL + DEFAULT}, set(OPTIONAL + DEFAULT)
+    yield "release+debug-only", "release", {name: "1" for name in DEBUG_ONLY}, usual
     yield "release+debug-value", "release", {name: "debug" for name in FEATURES}, set()
     yield "debug", "debug", {}, set(FEATURES)
     yield "debug+debug-value", "debug", {name: "debug" for name in FEATURES}, set(FEATURES)
@@ -252,7 +260,7 @@ def main():
     elif args.command == "matrix":
         matrix(args.folder.resolve(), args.system or ["swiftpm", "xcode"], args.case)
     else:
-        expected = set(FEATURES if args.configuration == "debug" else ()) - set(args.removed) | set(args.added)
+        expected = set(FEATURES if args.configuration == "debug" else DEFAULT) - set(args.removed) | set(args.added)
         if args.plan:
             check_plan(args.plan.read_text(errors="replace"), args.configuration, expected)
         check_product(args.path, args.configuration, expected)

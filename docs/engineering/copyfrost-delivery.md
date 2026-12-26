@@ -8,11 +8,29 @@ The [native Swift verification record](native-verification.md) lists the current
 
 The **manager** is the integrating curator. It owns integration, shared files, the issue ledger and the release recommendation. A **curator** owns one scoped outcome. A role is a responsibility, not a continuously running agent. Delegate only when the current task authorizes it. If a distinct review cannot be obtained, mark it pending.
 
-- Each package runs in a worktree at `~/projects/CopyFrost-worktrees/<package>` on branch `claude/<package>`. Never put worktrees in `/private/tmp`. The manager merges accepted packages into `dev`. See [branches](branches.md) for the check of every commit.
+- Each package runs in a worktree at `~/projects/CopyFrost-worktrees/<package>` on branch `claude/<package>`. Never put worktrees in `/private/tmp`. The curator commits there, the manager merges accepted work into `dev` and pushes it. See [branches](branches.md) for the check of every commit.
 - Inspect existing worktrees and local changes first. Leave the Rust worktree, the ignored sandbox repository and other people's branches alone.
 - Give simultaneous writers disjoint paths. Keep one named owner for `AppDelegate.swift`, one for `HistoryPanelViewModel.swift` and one for any schema migration at a time. Agree their contracts before coding.
 - Run at most four curators at once. A full delivery splits into capture (admission, classification, delivery), history (storage, indexing, panel state), UI (other views) and verification (native testing, packaging). Count held assignments as occupied.
 - Keep a private ledger outside the checkout for machine paths, session references and raw evidence locations. Project reports contain only sanitized IDs, decisions, checks and links. Never attach copied content, credentials, Keychain material, raw logs, local accounts or unrestricted screenshots.
+
+## Commits and pushes
+The owner gave a standing go-ahead on 26 December 2026. Nobody asks before a commit, a merge into `dev` or a push of `dev`.
+
+| Who | Does | When |
+|---|---|---|
+| Curator | Commits on `claude/<package>` | Each time a change is finished: it compiles, its tests pass and its docs match. A fix after the review is a new commit. |
+| Spec author | Commits on `claude/spec` | After each finished design change, when the spec checks pass |
+| Manager | Merges into `dev`, commits shared records and pushes `dev` | Each time a change is finished: the review accepted it and its checks pass on the merged tree |
+
+- One commit holds one change with its tests and docs. Capture, encryption, Keychain and entitlement changes get their own commits.
+- Test writers, implementers and reviewers never commit. They hand their work to the curator.
+- Curators and the spec author never push and never touch `dev`.
+- A HOLD, a failed test or a tree that doesn't compile is never merged or pushed. Tell the owner instead.
+- When `dev` moved, merge it into the package and repeat the checks it can affect before the push. Never force a push.
+- The full check still closes a batch. A failure there is fixed at once with a new commit.
+- After a push the manager reports the commit ids and what changed. Curators report their ids in the handoff.
+- `main`, release tags, signing, uploads and pull requests still need the owner's word each time.
 
 ## Roles and models
 
@@ -58,11 +76,11 @@ Before the first implementation or test edit, check the brief for new or renamed
 
 1. **Brief.** List user-visible behavior and exclusions. Identify the comparison commit/tree, ownership, dependent files, prior decisions, user holds, tests and acceptance evidence. A hold pauses the affected operation and dependents. Do not retry or delegate around it.
 2. **Red.** Write a narrowly failing assertion before the change. Establish a positive control. For an existing audit case, reproduce it on the target baseline and align it to the agreed contract. Record the exact tested snapshot and intended failure.
-3. **Green.** Implement the scoped fix. Run the fast check for the package: `scripts/guest_check.py unit --tree DIR --filter REGEX` for the same condition and affected callers, plus `ui --tree DIR --only Class[/test]` for changed controls. Use the existing cleanup skill if available, otherwise manually simplify the diff. Preserve meaningful comments about privacy boundaries or OS behavior. Keep the candidate frozen during tests.
+3. **Green.** Implement the scoped fix. Run the fast check for the package: `scripts/guest_check.py unit --tree DIR --filter REGEX` for the same condition and affected callers, plus `ui --tree DIR --only Class[/test]` for changed controls. Use the existing cleanup skill if available, otherwise manually simplify the diff. Preserve meaningful comments about privacy boundaries or OS behavior. Keep the candidate frozen during tests. When they pass, the curator commits the change on the package branch.
 4. **Review.** Each batch gets one review pass. Reviewers independently check the whole change, new files, settings, dependencies, tests and failure paths. These reviews can overlap named tests on the same frozen tree. Each result names the candidate. A different tree, a textual “done”, a missing verdict or zero tests cannot close a task.
 5. **Resolve.** Fix findings against a numbered criterion. Preserve reasoned disagreements. A CHANGES REQUESTED or UNVERIFIED verdict is a HOLD. Only a HOLD gets a second review pass, on the changed behavior. If it still holds, the manager decides or asks the owner. Defer optional refinements explicitly. Never close with unresolved data loss, privacy failure, broken required behavior or a missing required check.
-6. **Integrate.** The manager reviews the complete delta and combines only accepted work. Run the full check, `scripts/guest_check.py full --tree DIR`, once per batch on the integrated tree. A later change to that tree needs verification again. Require affected desktop checks for changes to user-facing behavior. At a phase close verify Release tests, app builds and relevant cross-feature paths. Final gates include the agreed signing and device matrix.
-7. **Record.** Retain per-criterion evidence and proposed doc updates. Keep the current feature sheet, design status and ledger consistent. Keep old evidence dated. Preserve ownership until a successful handoff. No automatic push, external message, PR, publication, credential installation, migration of a real vault or deletion of a worktree.
+6. **Integrate.** The manager reviews the complete delta, merges only accepted work into `dev` and pushes it when the change is finished. Run the full check, `scripts/guest_check.py full --tree DIR`, once per batch on the integrated tree. A later change to that tree needs verification again. Require affected desktop checks for changes to user-facing behavior. At a phase close verify Release tests, app builds and relevant cross-feature paths. Final gates include the agreed signing and device matrix.
+7. **Record.** Retain per-criterion evidence and proposed doc updates. Keep the current feature sheet, design status and ledger consistent. Keep old evidence dated. Preserve ownership until a successful handoff. No automatic push of `main` or a tag, external message, PR, publication, credential installation, migration of a real vault or deletion of a worktree.
 
 ## Test selection
 

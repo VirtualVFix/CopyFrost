@@ -428,7 +428,7 @@ final class FixtureDelegate: NSObject, NSApplicationDelegate {
             case .personal: row.primaryType == .personalInfo
             case .mixed: row.primaryType == .image && row.hasPlainText
             case .photo: row.primaryType == .image && !row.hasPlainText
-            case .manualCopy: row.primaryType == .text && !model.settings.autoPasteEnabled
+            case .manualCopy: row.primaryType == .text && !model.pastes
             case .json, .yaml, .xml: row.primaryType == .data
             case .swift, .python, .html, .third: row.primaryType == .code
             case .stripPeek: model.peekedID == target && row.primaryType == .image &&

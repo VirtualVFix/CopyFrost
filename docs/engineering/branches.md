@@ -19,7 +19,7 @@ The public repository has two branches. Everything else stays on your Mac.
 | `dev` | The app, tests, design, specs and work notes | Accepted packages are merged into it |
 | `main` | The app as a Release build ships it: no debug code, no code of features that Release leaves out, no notes about development or AI tools | Only `build_main.py` |
 
-`scripts/branch-files.json` lists the files and folders each branch may hold. A new top-level file or `docs/` folder needs a line there, or the commit stops. `.github/` is not on the list, because releases are built on the Mac and GitHub runs nothing. Package branches (`claude/<package>`) are never pushed.
+`scripts/branch-files.json` lists the files and folders each branch may hold. A new top-level file or `docs/` folder needs a line there, or the commit stops. `.github/` is not on the list, because releases are built on the Mac and GitHub runs nothing. Package branches (`claude/<package>`) are never pushed. Curators commit there, and the manager merges each finished change into `dev` and pushes it. [Delivery](copyfrost-delivery.md) has the rules.
 
 ## Set up a Mac
 1. Use the noreply address of the GitHub account and its exact login name.

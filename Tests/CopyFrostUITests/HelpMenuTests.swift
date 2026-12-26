@@ -10,7 +10,7 @@ import XCTest
 
 final class HelpMenuTests: XCTestCase {
     private let withoutForms = ["Getting Started", "Frequently Asked Questions", "", "Rate on the App Store…", "",
-                                "Website", "Source Code", "About CopyFrost"]
+                                "Support", "Privacy Policy", "Website", "Source Code", "About CopyFrost"]
 
     #if COPYFROST_FEEDBACK || COPYFROST_BUG_REPORT || COPYFROST_FEATURE_REQUEST
     func testEveryFormSitsBetweenTheGuidesAndTheProjectLinks() {
@@ -26,7 +26,8 @@ final class HelpMenuTests: XCTestCase {
         forms.append("Suggest a Feature…")
         #endif
         XCTAssertEqual(titles, ["Getting Started", "Frequently Asked Questions", ""] + forms
-            + ["Rate on the App Store…", "", "Website", "Source Code", "About CopyFrost"])
+            + ["Rate on the App Store…", "", "Support", "Privacy Policy", "Website", "Source Code",
+               "About CopyFrost"])
     }
 
     func testThisBuildOffersFormsOnlyInDebugWhileNoAddressExists() {

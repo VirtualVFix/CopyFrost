@@ -67,7 +67,7 @@ enum TransformNotice {
         let prefix = output.hasPrefix("device-cmyk(") ? "Approximate CMYK. No printer profile applied. " : ""
         switch self {
         case .result:
-            return prefix + "Paste or copy keeps the original. Choose Replace item to update history."
+            return prefix + (AppSettings.offersAutoPaste ? "Paste or copy" : "Copying") + " keeps the original. Choose Replace item to update history."
         case .unchanged:
             return prefix + "This result already matches the stored text."
         case .terminal(let canPaste):

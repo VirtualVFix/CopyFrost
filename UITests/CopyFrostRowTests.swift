@@ -199,6 +199,23 @@ final class CopyFrostRowTests: XCTestCase {
         }
     }
 
+    /// The sample Mac has paste turned on but refuses the key press. A new install has it off.
+    func testPasteWithoutPermissionReadsCopyAndPointsAtSettings() throws {
+        for refused in [true, false] {
+            let flags = refused ? ["--fixture-match", "manualCopy"] : []
+            try withFixture("history", ["--fixture-gallery", "--fixture-design"] + flags) { app in
+                control(app, "history.row.1").rightClick()
+                XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: 4))
+                XCTAssertFalse(app.menuItems["Paste"].exists)
+                app.typeKey(.escape, modifierFlags: [])
+                let hint = app.descendants(matching: .any).matching(NSPredicate(
+                    format: "label == %@ OR value == %@", "Enable one-key paste in Settings",
+                    "Enable one-key paste in Settings")).firstMatch
+                XCTAssertEqual(hint.waitForExistence(timeout: 3), refused)
+            }
+        }
+    }
+
     func testStatusAndMissingProxyDeliveryButtons() throws {
         for manual in [false, true] {
             let flags = manual ? ["--fixture-manual-delivery"] : []

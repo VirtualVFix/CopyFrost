@@ -55,6 +55,7 @@ final class RowDeliveryWordingTests: XCTestCase {
         try await checkHistory(automatic: false, title: "Copy")
     }
 
+    #if COPYFROST_AUTO_PASTE
     func testAutomaticHistoryButtonAndExplicitCopyRemainDistinct() async throws {
         try await checkHistory(automatic: true, title: "Paste")
         let entries = RowMenuModel.sections(for: row(), isLocked: false).flatMap { $0 }
@@ -62,5 +63,6 @@ final class RowDeliveryWordingTests: XCTestCase {
         XCTAssertEqual(entries.prefix(3).compactMap(\.action), [.paste, .pastePlainText, .copyWithoutPasting])
         XCTAssertEqual(entries.prefix(3).map(\.keyHint), [.returnKey, .optionReturn, nil])
     }
+    #endif
 }
 #endif

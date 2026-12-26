@@ -74,6 +74,31 @@ module.exports=({w,$,f,get,assert})=>{
  display('logs','release',{logs:true});
  assert.equal(f.studio.route(),'logs');assert.ok(get('.side-tab[data-v=logs]'));
  assert.equal(nested().querySelector('.debug-flag'),null);
+ // Automatic paste is in every build. Without its flag the app only copies and never asks for Accessibility.
+ const said=root=>[...root.querySelectorAll('*')].flatMap(el=>['STYLE','SCRIPT'].includes(el.tagName)?[]:[el.title,el.getAttribute('aria-label'),
+  ...[...el.childNodes].filter(n=>n.nodeType===3).map(n=>n.data),...(el.shadowRoot?said(el.shadowRoot):[])]).filter(Boolean);
+ const automatic=/Accessibility|Using saved items|into active app|\bPaste (button|on click|items|as text|selected)|^Paste$|Numbered paste|& paste|After pasting/;
+ const appSays=q=>said(get(q)).filter(text=>automatic.test(text));
+ const capture=()=>get('.wizard [data-do=wiz-toggle][data-v=delivery]');
+ display('setup-4','release');assert.ok(capture());assert.equal(get('.debug-flag'),null);
+ display('match-click-history','release');assert.equal(f.studio.route(),'match-click-history');
+ for(const profile of ['debug','release']){
+  const off=id=>display(id,profile,{paste:false});
+  for(const id of ['setup-4','setup-6','guide-4','match-history','match-strip','view-rows','record-options','preferences-settings-delivery','preferences-permissions-macos','preferences-permissions-app','preferences-keyboard-keys','preferences-security-lock']){
+   off(id);assert.deepEqual(appSays('#stage'),[],id)
+  }
+  off('setup-4');assert.equal(capture(),null);assert.equal(get('.wiz-heading h1').textContent,'Clipboard capture');
+  assert.equal(get('.step.current').getAttribute('aria-label'),'Current step, Capture');
+  off('preferences-permissions-macos');assert.match(nested().textContent,/Clipboard.*Screen Recording/s);
+  off('match-history');
+  for(const use of get('.history').querySelectorAll('[data-do=paste] use'))assert.equal(use.getAttribute('href'),'#i-copy');
+  for(const id of ['setup-delivery','match-click-history','match-click-menu','match-paste-refresh','match-pasted','match-manual-copy']){
+   off(id);assert.equal(f.studio.route(),'settings',id)
+  }
+  const find=text=>{const q=get('[data-bind=settings-search]');q.value=text;q.dispatchEvent(new f.Event('input',{bubbles:true}));return get('.setting-hit')};
+  for(const text of ['accessibility','paste into active app','move pasted'])assert.equal(find(text),null,text);
+  assert.ok(find('copy on click'))
+ }
  // Exercise the studio controls as well as the child adapter.
  const open=()=>{const el=$('#build-options');el.open=true;el.ontoggle()};
  const choose=id=>{w.location.hash=id;w.onhashchange()};
@@ -83,9 +108,15 @@ module.exports=({w,$,f,get,assert})=>{
   const box=$('[data-flag='+name+']');
   assert.equal(box.checked,false);assert.equal(box.disabled,['telemetry','code'].includes(name))
  }
- $('[data-flag=feedback]').click();$('#build-apply').click();
+ assert.equal($('[data-flag=paste]').checked,true);assert.equal($('[data-flag=paste]').disabled,false);
+ $('[data-flag=feedback]').click();$('[data-flag=paste]').click();$('#build-apply').click();
+ assert.equal($('#screens [data-scene=setup-delivery]'),null);
+ open();assert.equal($('[data-flag=paste]').checked,false);$('[data-flag=paste]').click();$('#build-apply').click();
+ assert.ok($('#screens [data-scene=setup-delivery]'));
  assert.equal(sidebar(),null);assert.equal($('#screens [data-scene=telemetry]'),null);
  choose('help-menu');assert.ok(get('#popover [data-v=feedback]'));assert.equal(get('#popover [data-v=bug]'),null);
  open();$('[data-profile=debug]').click();$('#build-apply').click();
- assert.ok(get('#popover [data-v=bug]'));choose('match-history')
+ assert.ok(get('#popover [data-v=bug]'));choose('match-history');
+ // Only what Release leaves out carries the Debug mark in the list.
+ assert.equal($('#screens [data-scene=setup-delivery] small'),null);assert.ok($('#screens [data-scene=logs] small'))
 };

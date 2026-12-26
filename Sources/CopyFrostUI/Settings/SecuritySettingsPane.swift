@@ -33,7 +33,7 @@ struct SecurityTab: View {
                            isOn: $settings.lockOnScreenLock)
         }
         SettingsGroup("Reveal secrets", note: settings.requireTouchIDForCredentials
-                      ? "Only the item you choose is shown. Paste and delete checks stay separate."
+                      ? "Only the item you choose is shown. \(AppSettings.offersAutoPaste ? "Paste" : "Copy") and delete checks stay separate."
                       : "Turn on authentication for protected items to use these options.") {
             SettingsRadioGroup(title: "Reveal secrets", selection: $settings.credentialRevealPolicy,
                                choices: SettingsChoices.reveal)
@@ -69,7 +69,7 @@ struct SecurityTab: View {
     private var expirationNote: String {
         "Pinned items don’t expire. Never disables expiration for the selected type. New secrets default to 10 minutes. " +
             "Changes apply to new items." +
-            (settings.promoteAfterPaste ? " Pasting renews a saved lifetime when it’s known." : "")
+            (AppSettings.offersAutoPaste && settings.promoteAfterPaste ? " Pasting renews a saved lifetime when it’s known." : "")
     }
 
     private var recording: some View {

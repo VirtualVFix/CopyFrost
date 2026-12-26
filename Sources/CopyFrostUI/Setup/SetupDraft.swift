@@ -23,7 +23,7 @@ enum SetupStep: Int, CaseIterable, Codable, Sendable {
     var longTitle: String {
         switch self {
         case .filters: "History filters"
-        case .capture: "Capture & paste"
+        case .capture where AppSettings.offersAutoPaste: "Capture & paste"
         case .privacy: "Privacy & locking"
         default: title
         }
@@ -35,7 +35,7 @@ enum SetupStep: Int, CaseIterable, Codable, Sendable {
         case .filters: "Choose your History filters"
         case .transforms: "Pin your favorite transforms"
         case .layout: "How should History look?"
-        case .capture: "Clipboard capture and paste"
+        case .capture: AppSettings.offersAutoPaste ? "Clipboard capture and paste" : "Clipboard capture"
         case .privacy: "Privacy and locking"
         case .review: "Review your setup"
         }

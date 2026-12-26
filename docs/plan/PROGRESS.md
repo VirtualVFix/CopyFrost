@@ -94,7 +94,7 @@ honoring every cross-track dependency.
 | 53 | fix-23 Docs status sync (post-audit) | X | after fix-09..fix-22 (code fixes) | todo |
 | 54 | infra-04 JSC watchdog on public API (drop CJSCPrivate) | I | F6 | todo |
 | 55 | infra-05 App Store submission prep | I | infra-04 + user inputs | todo (blocked-on-user: team ID, icon, license decision) |
-| 56 | infra-06 Paste as a choice, privacy policy and support page | I | | design, PRIVACY.md and SUPPORT.md done (2026-12-26). Swift todo |
+| 56 | infra-06 Paste as a choice, privacy policy and support page | I | | done (2026-12-26). Swift steps 1 to 9 and the Launch at login switch in setup are in. Open, needs the signed app: an old Accessibility grant still counts, which System Settings list shows CopyFrost, one request per switch-on, and the key press from the sandbox |
 
 Status values: `todo` / `next` / `in progress` / `done` / `blocked`.
 A `*` suffix means code done but a user live UI pass is still pending; a `†` suffix

@@ -106,13 +106,11 @@ per-plan flow ends at the commit (step 11), and the commit is what makes a plan
 "done". Do NOT mark a plan done, and do NOT begin the next plan, until the current
 one is committed. Never batch or defer commits across plans (that leaves the tree a
 single interleaved blob and makes per-plan commits impossible to reconstruct). The
-commit needs the user's go-ahead (project rule). A standing go-ahead for the run
-("commit each plan when done") counts and is not re-asked per plan; honor any
-exclusions the user named (an excluded plan ends its run uncommitted and the loop
-stops there until the user decides). Without a standing go-ahead the cadence is:
-implement → review → fix → ask for the commit go-ahead → commit → then the next
-plan. If the user has not answered the commit ask, STOP and wait; do not roll ahead
-onto the next plan on an uncommitted tree.
+owner gave a standing go-ahead (2026-12-26): commit each finished plan without
+asking, then the manager merges it into `dev` and pushes `dev`. Honor any plan the
+user excludes from a run: it stays uncommitted and the loop stops there until the
+user decides. The cadence is: implement → review → fix → commit → merge and push →
+then the next plan.
 
 ---
 
@@ -245,12 +243,10 @@ For each selected plan, in dependency order:
     in `docs/fixes.md` / `docs/findings.md` if the change warrants it.
 11. **Commit — mandatory, and the real end of the plan.** A plan is NOT done until
     it is committed. Make ONE focused commit for THIS plan (its code + tests + its
-    docs/ledger changes), only after the user's go-ahead (the project rule is: don't
-    commit without explicit approval; a standing per-run go-ahead counts, honoring
-    any plans the user excluded). Write a scoped message explaining the *why*;
+    docs/ledger changes) once its checks pass and the review accepted it. The owner's
+    go-ahead stands, so don't ask, but leave out any plan the user excluded. Write a scoped message explaining the *why*;
     security-sensitive changes get their own focused commit (`CLAUDE.md` section 8). Don't
-    open a PR unless asked. If you have no go-ahead yet, STOP here and ask for it;
-    do not advance to the next plan on an uncommitted tree. Committing each plan as
+    open a PR unless asked. Do not advance to the next plan on an uncommitted tree. Committing each plan as
     you finish it is also what keeps per-plan commits possible: defer them and the
     files interleave into one blob that cannot be split back apart cleanly.
 
