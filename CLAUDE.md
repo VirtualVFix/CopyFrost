@@ -405,7 +405,11 @@ before the first commit.
   `scripts/check_commits.py` to get a commit through.
 - Mail addresses, names of clients or other projects, home paths and notes about competing
   products never go into a file or a commit message.
-- Push only `dev`, `main` and `v*` tags, and only when the owner asks.
+- Commit and push each finished change without asking (owner, 2026-12-26). The curator commits on
+  its package branch. The manager merges accepted work into `dev`, then pushes `dev`. Finished
+  means it compiles, its tests pass and the review accepted it. See "Commits and pushes" in
+  [the delivery guide](docs/engineering/copyfrost-delivery.md).
+- Push `main` and `v*` tags only when the owner asks. Push no other branch, and never force.
 - On transient network failures, retry with exponential backoff (2s, 4s, 8s,
   16s); up to ~4 attempts.
 - Write clear, descriptive commit messages explaining the *why*.

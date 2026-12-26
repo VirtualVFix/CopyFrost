@@ -19,7 +19,7 @@
       "id": 2,
       "name": "mode-c-implement-named-plans",
       "prompt": "Let's implement feature-14 and ui-17 from docs/plan. Run them through the loop.",
-      "expected_output": "Triggers the skill in Mode C. Confirms dependency order (ui-17 depends on feature-14, so feature-14 first), asks whether to validate in the live UI since the user didn't say (Gate 2), then runs each plan through detail->implement->test->simplify->review->fix->summarize on Opus, updating PROGRESS.md and waiting for go-ahead before committing.",
+      "expected_output": "Triggers the skill in Mode C. Confirms dependency order (ui-17 depends on feature-14, so feature-14 first), asks whether to validate in the live UI since the user didn't say (Gate 2), then runs each plan through detail->implement->test->simplify->review->fix->summarize on Opus, updating PROGRESS.md and committing each finished plan without asking.",
       "files": []
     },
     {
