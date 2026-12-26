@@ -98,8 +98,8 @@ The app-side tail in `AppDelegate.paste` hides the panel after the result only w
 it is still visible, which is now just the no-keystroke paths (`.disabled`,
 `.notPermitted`); a `.posted` paste was already hidden by the hook. `.notPermitted` kept
 the panel open until December 2026. The labels say Copy without the permission, so the
-pick now ends like every other copy, and the panel shows "Enable one-key paste in
-Settings" while it is open.
+pick now ends like every other copy. The panel's footer ends with an Accessibility icon
+while it is open. Its text is "Allow Accessibility to paste", and a wide window spells it out.
 
 ## The fix-13 self-write race close
 

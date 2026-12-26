@@ -21,7 +21,7 @@ extension ReviewButtonStyle.Metrics {
 
 /// Row heights and text sizes of the design, chosen by the settings part.
 enum SettingsFormSpacing {
-    case controls, actions, captioned, list, shortcuts, transforms
+    case controls, actions, captioned, form, list, shortcuts, transforms
 
     init?(part: String?) {
         switch part {
@@ -42,6 +42,7 @@ enum SettingsFormSpacing {
         case .controls, .transforms: 6
         case .actions: 5
         case .captioned: 10
+        case .form: 8
         case .list: 6.5
         case .shortcuts: 2
         }
@@ -51,18 +52,24 @@ enum SettingsFormSpacing {
         switch self {
         case .controls, .actions: 36
         case .captioned: 38
+        case .form: 42
         case .list: 34
         case .transforms: 32
         case .shortcuts: 28
         }
     }
 
-    var labelSize: CGFloat { self == .controls || self == .actions ? 13 : 12.5 }
+    var labelSize: CGFloat {
+        switch self {
+        case .controls, .actions, .form: 13
+        case .captioned, .list, .shortcuts, .transforms: 12.5
+        }
+    }
     var noteWidth: CGFloat? { labelSize == 13 ? 400 : nil }
 
     var titleHeight: CGFloat {
         switch self {
-        case .controls, .actions, .list: 16
+        case .controls, .actions, .form, .list: 16
         case .captioned, .shortcuts, .transforms: 17
         }
     }

@@ -80,6 +80,7 @@ public struct HistoryPanelView: View {
     @State private var windowAnchor = HistoryWindowAnchor()
     @State private var pendingRequest: HistoryPanelRequest?
     @State private var listHeight: CGFloat = 0
+    @State private var footerWidth: CGFloat = 0
     /// The selected row's on-screen frame, fed by SelectedRowFrameKey, used only to
     /// place the ⌘. NSMenu. nil when no row is selected or the selected row is
     /// scrolled out of the lazy list; the presenter falls back to a header-relative point.
@@ -1019,13 +1020,7 @@ public struct HistoryPanelView: View {
             #if COPYFROST_AUTO_PASTE
             // Without automatic paste nothing is missing, so there is nothing to point at.
             if viewModel.settings.autoPasteEnabled && !viewModel.pastes {
-                let hint = Text("Enable one-key paste in Settings")
-                ViewThatFits(in: .horizontal) {
-                    hint.fixedSize()
-                    Image(systemName: "accessibility").accessibilityLabel(hint).help(hint)
-                }
-                .foregroundStyle(.orange)
-                .layoutPriority(-1)
+                PasteHint(spelledOut: footerWidth >= 780)
             }
             #endif
         }
@@ -1034,6 +1029,7 @@ public struct HistoryPanelView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, paneOn ? 10 : 8)
         .frame(height: 34)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { footerWidth = $0 }
         .environment(\.tightShortcutHints, !paneOn)
     }
 
@@ -1149,6 +1145,24 @@ public struct HistoryPanelView: View {
         }
     }
 }
+
+#if COPYFROST_AUTO_PASTE
+/// What automatic paste still needs.
+private struct PasteHint: View {
+    let spelledOut: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let hint = Text("Allow Accessibility to paste")
+        Group {
+            if spelledOut { hint.fixedSize() }
+            else { Image(systemName: "accessibility").accessibilityLabel(hint).help(hint) }
+        }
+        .foregroundStyle(NoticeTone.warning(scheme))
+        .accessibilityIdentifier("history.pasteHint")
+    }
+}
+#endif
 
 private struct HistoryEmptyState<Action: View>: View {
     let icon: String

@@ -119,7 +119,7 @@ When the user invokes ⌥⌘V and chooses an entry:
    permission, and macOS asks for it only after the person turns the switch on: right away in
    Settings, after Finish in setup. While the switch is off or the permission is missing, step 1
    still happens, the user presses ⌘V, and every label, icon and hint says Copy. With the switch on
-   and no permission the panel also shows "Enable one-key paste in Settings".
+   and no permission the panel also shows "Allow Accessibility to paste".
 3. **Format preservation**: when the row is selected with Return, all original
    UTIs are restored to the pasteboard (RTF, HTML, plain text, image). With
    ⌥Return, only `public.utf8-plain-text` is written.

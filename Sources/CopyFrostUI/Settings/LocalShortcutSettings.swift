@@ -47,10 +47,11 @@ struct LocalShortcutSettings: View {
                 .buttonStyle(ReviewButtonStyle())
                 .accessibilityIdentifier("keyboard.reset")
             if part == nil || part == "keys" {
-                SettingsGroup("File", compact: true) {
+                SettingsGroup("File") {
                     SettingsRow("Save to File…", note: "Select an eligible record in History.") { ShortcutKeycap("⇧⌘S") }
                     SettingsRow("Save editor changes") { ShortcutKeycap("⌘S") }
                 }
+                .environment(\.settingsFormSpacing, .form)
             }
         }
         .sheet(item: $changing) { command in

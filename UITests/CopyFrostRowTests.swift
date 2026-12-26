@@ -208,10 +208,17 @@ final class CopyFrostRowTests: XCTestCase {
                 XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: 4))
                 XCTAssertFalse(app.menuItems["Paste"].exists)
                 app.typeKey(.escape, modifierFlags: [])
-                let hint = app.descendants(matching: .any).matching(NSPredicate(
-                    format: "label == %@ OR value == %@", "Enable one-key paste in Settings",
-                    "Enable one-key paste in Settings")).firstMatch
+                let hint = control(app, "history.pasteHint")
                 XCTAssertEqual(hint.waitForExistence(timeout: 3), refused)
+                if refused { XCTAssertEqual(hint.label, "Allow Accessibility to paste") }
+            }
+        }
+        // The usual width has room for the icon only. A wide window spells it out.
+        for wide in [false, true] {
+            let state = ["--fixture-state", wide ? "after" : "before"]
+            try withFixture("resize", ["--fixture-gallery", "--fixture-match", "manualCopy"] + state) { app in
+                XCTAssertTrue(control(app, "history.pasteHint").waitForExistence(timeout: 4))
+                XCTAssertEqual(app.staticTexts["history.pasteHint"].exists, wide)
             }
         }
     }
