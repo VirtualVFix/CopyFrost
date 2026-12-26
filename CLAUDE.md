@@ -296,9 +296,10 @@ managers don't capture it.
 - **Local history.** Never upload history, telemetry containing clipboard data or
   key material. There is no active sync service. Respect system clipboard controls.
   Protected writes require the concealed marker and current-device-only publication.
-- **Sandbox + least privilege.** Keep app sandbox, read-only user-selected folders,
-  app-scoped bookmarks and the original Keychain group. Verify the signed app
-  separately. No reserved cloud, network or App Group entitlements.
+- **Sandbox + least privilege.** Keep app sandbox, app-scoped bookmarks and the
+  original Keychain group. The user-selected files entitlement is read-write, only to
+  save changes to a file the user granted. Folder and proxy bookmarks stay read-only.
+  Verify the signed app separately. No reserved cloud, network or App Group entitlements.
 - **Polling note:** `NSPasteboard` has no change notification; managers poll
   `changeCount`. Poll on a timer, run the **detect** APIs and the sensitivity
   check **first** (see §5 — avoids the macOS 15.4+/Tahoe access prompt), and only
@@ -310,7 +311,8 @@ managers don't capture it.
 - **Recording is best effort.** Use `ScreenCaptureExclusion` for windows holding
   clipboard content. AppKit's `.none` is a hint that some capture APIs ignore.
   The recorder heuristic can miss sessions. Do not promise invisibility.
-  Only Debug has a temporary override, for synthetic guest tests only.
+  The user's Manual mask recording mode turns exclusion off. Debug also has a
+  temporary override, for synthetic guest tests only.
 - **No debug-only capability may reach a release build.** Any developer/diagnostic
   escape hatch that weakens a security guarantee (capture bypass, plaintext dumps,
   disabled markers, test-only stores) must be gated behind `#if DEBUG` *and*
