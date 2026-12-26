@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The settings groups the gallery draws itself carry the lines, switches and words of the rest of the window.
-module.exports=function settingsLayout({show,d,assert}){
+module.exports=function settingsLayout({show,d,f,assert}){
  const surface=()=>[...d.querySelectorAll('*')].find(e=>e.shadowRoot)?.shadowRoot||d;
  const has=(element,text)=>[...element.querySelectorAll('.cr-subhead')].some(h=>h.textContent===text);
  const styles=()=>[...surface().querySelectorAll('style'),...d.querySelectorAll('style')].map(s=>s.textContent).join('\n');
@@ -18,6 +18,27 @@ module.exports=function settingsLayout({show,d,assert}){
  show('preferences-keyboard-panel');
  assert.match(surface().textContent,/Press Option and an arrow key, or drag the whole row\./);
  assert.match(surface().textContent,/Side preview shows the selected item\. Switch to List only or Quick strip to peek\.|Use this shortcut in List only, Space peek or Quick strip\./);
+
+ // A global shortcut refuses the keys of History. The old one stays.
+ const line='A History shortcut already uses these keys.';
+ const status=()=>surface().querySelector('.cr-key-status');
+ const save=()=>surface().querySelector('[data-do=bind-ok]');
+ const row=id=>surface().querySelector(`[data-do=key-binding][data-val=${id}]`);
+ const press=(key,mods,code='')=>surface().querySelector('.cr-recorder').dispatchEvent(new f.KeyboardEvent('keydown',{key,code,...mods,bubbles:true,composed:true,cancelable:true}));
+ show('preferences-keyboard-keys');
+ const old=row('panic').textContent;
+ row('panic').click();assert.ok(!save().disabled);
+ const option={altKey:true},command={metaKey:true},control={ctrlKey:true};
+ for(const [key,mods,code] of [['1',command,'Digit1'],['9',{...option,...command},'Digit9'],['Enter',option],['.',command],['p',command,'KeyP'],['ArrowUp',option],['ArrowLeft',option],['z',control,'KeyZ']]){
+  press(key,mods,code);
+  assert.equal(status().textContent,line,key);assert.ok(status().classList.contains('cr-danger-text'));assert.ok(save().disabled)
+ }
+ press('k',{...option,...command},'KeyK');assert.notEqual(status().textContent,line);assert.ok(!save().disabled);
+ press('1',command,'Digit1');surface().querySelector('.cr-key-editor [data-do=cancel]').click();
+ assert.equal(row('panic').textContent,old);
+ // The other global shortcut and the History shortcuts keep their own words.
+ row('panic').click();press('v',{...option,...command},'KeyV');assert.match(status().textContent,/^Already used by “Open history”/);
+ show('feature-bind-global');assert.equal(status().textContent,line);assert.ok(save().disabled);
 
  show('view-rows');
  assert.match(d.querySelector('.settings-grid').textContent,/Copy on click hides the Copy button\. Arrow keys select without copying\./);

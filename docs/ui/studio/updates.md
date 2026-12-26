@@ -4,6 +4,7 @@
 
 | Example | What changed |
 | --- | --- |
+| [Keyboard · Keys in use](../studio.html#feature-bind-global) | A global shortcut refuses the keys of a History shortcut, also Option with an arrow key and Control-Z. The sheet says so in red and the old shortcut stays. |
 | [Setup · Permission question](../studio.html#setup-delivery) | A reopened setup asks macOS for Accessibility only if you turned on Paste into active app there. Otherwise the note under the switch says that CopyFrost copies until you allow Accessibility. A first setup still asks after Finish when the switch is on. |
 | [Build · Automatic paste](../studio.html#preferences-permissions-macos) | Automatic paste has a build flag and is on in Debug and Release. Turn it off in the build preview to see the version for the case that App Review rejects the feature: no switch, no Accessibility row, and every label says Copy. |
 | [Keyboard · Copy shortcuts](../studio.html#preferences-keyboard-keys) | The numbered shortcuts are called Copy until automatic paste is on, like the buttons in History. |

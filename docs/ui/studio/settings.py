@@ -31,5 +31,21 @@ def apply(source, replace):
                      "return line(esc(label),btn(kbd(esc(value))+icon('sliders'),'key-binding',id,'cr-bind','Change '+label+' shortcut'),"
                      "id!=='peek'?'':prefs().layout==='side'?'Side preview shows the selected item. Switch to List only or Quick strip to peek.':"
                      "'Use this shortcut in List only, Space peek or Quick strip.');")
+    # A global shortcut would take its keys away from History, also the two that nobody can change there.
+    source = replace(source, "    if(!numbered(id)&&!shortcutKeys.includes(base))return 'Choose a supported key from the list.';",
+                     "    const combinations=(key,value)=>numbered(key)?Array.from({length:9},(_,i)=>value+(i+1)):[value];\n"
+                     "    const global=key=>['shortcut','panic'].includes(key);\n"
+                     "    if(global(id)&&(['⌥←','⌥→','⌥↑','⌥↓','⌃Z'].includes(value)||keyDefinitions.some(([key])=>!global(key)&&combinations(key,binding(key)).includes(value))))return 'A History shortcut already uses these keys.';\n"
+                     "    if(!numbered(id)&&!shortcutKeys.includes(base))return 'Choose a supported key from the list.';")
+    source = replace(source, "return 'This shortcut is reserved for the system or editing.';\n"
+                     "    const combinations=(key,value)=>numbered(key)?Array.from({length:9},(_,i)=>value+(i+1)):[value];",
+                     "return 'This shortcut is reserved for the system or editing.';")
+    source = replace(source, "      ['bind-key','keyboard','main','Change shortcut','Record a combination or use the on-screen keys. Conflicts are flagged.'],",
+                     "      ['bind-key','keyboard','main','Change shortcut','Record a combination or use the on-screen keys. Conflicts are flagged.'],\n"
+                     "      ['bind-global','keyboard','main','Global shortcut · Keys in use','Lock now can’t take the keys of a History shortcut. Cancel keeps the old shortcut.'],")
+    source = replace(source, "      case 'bind-key':s.scene='settings';",
+                     "      case 'bind-global':s.scene='settings';s.tab='keyboard';s.popup={type:'binding',key:'panic',draft:'⌘1'};break;\n"
+                     "      case 'bind-key':s.scene='settings';")
+    source = replace(source, "['Numbered paste','bind-key'],", "['Numbered paste','bind-key'],['Keys in use','bind-global'],")
     return replace(source, "The entitlement could not be verified for this example build.",
                    "The App Sandbox entitlement could not be verified for this build.")
