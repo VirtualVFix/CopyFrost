@@ -96,7 +96,7 @@ hides a leak, so the red step (seeing the test fail) is the point, not overhead.
 **Discipline.** One plan at a time (concurrent plans collide). Respect
 dependencies from `README.md` — confirm a plan's deps are done before starting it.
 Work on a `claude/<package>` branch in `~/projects/CopyNest-worktrees/<package>`;
-accepted work merges into `claude/copyfrost-delivery` (`CLAUDE.md` section 8), never into
+accepted work merges into `dev` (`CLAUDE.md` section 8), never into
 `main` or a Rust branch without the owner. Verify before
 claiming done with `scripts/guest_check.py` (`unit` per plan, `full` per batch) and
 read the result. Where this skill says `swift test`, run it that way. Keep `PROGRESS.md` current.

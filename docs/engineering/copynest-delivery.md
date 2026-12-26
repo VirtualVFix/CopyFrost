@@ -8,7 +8,7 @@ The [native Swift verification record](native-verification.md) lists the current
 
 The **manager** is the integrating curator. It owns integration, shared files, the issue ledger and the release recommendation. A **curator** owns one scoped outcome. A role is a responsibility, not a continuously running agent. Delegate only when the current task authorizes it. If a distinct review cannot be obtained, mark it pending.
 
-- Each package runs in a worktree at `~/projects/CopyNest-worktrees/<package>` on branch `claude/<package>`. Never put worktrees in `/private/tmp`. The manager merges accepted packages into `claude/copyfrost-delivery`.
+- Each package runs in a worktree at `~/projects/CopyNest-worktrees/<package>` on branch `claude/<package>`. Never put worktrees in `/private/tmp`. The manager merges accepted packages into `dev`. See [branches](branches.md) for the check of every commit.
 - Inspect existing worktrees and local changes first. Leave the Rust worktree, the ignored sandbox repository and other people's branches alone.
 - Give simultaneous writers disjoint paths. Keep one named owner for `AppDelegate.swift`, one for `HistoryPanelViewModel.swift` and one for any schema migration at a time. Agree their contracts before coding.
 - Run at most four curators at once. A full delivery splits into capture (admission, classification, delivery), history (storage, indexing, panel state), UI (other views) and verification (native testing, packaging). Count held assignments as occupied.

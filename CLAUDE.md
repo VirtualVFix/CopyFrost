@@ -68,8 +68,7 @@ identifiers keep the CopyNest name.
 ```
 
 - Dependencies: **GRDB** (SQLite store) and **KeyboardShortcuts** (global hotkey).
-- Branches: `main` is the GitHub default. Current delivery integrates in
-  `claude/copyfrost-delivery`.
+- Branches: `dev` holds all current work, `main` the released app. See §8.
 
 ---
 
@@ -394,12 +393,23 @@ prints with what the owner wants to ship. (Owner, 2026-12-25.)
 
 ## 8. Git & contribution workflow
 
-- **`main`** is the Swift app and the GitHub default branch (it was `dev` until
-  2026-12-13).
+The repository is public, history included. Read [the branch guide](docs/engineering/branches.md)
+before the first commit.
+
+- **`dev`** holds all work. **`main`** holds the released app without debug code and without
+  notes on development or AI tools. Only `scripts/build_main.py` writes `main`: never commit
+  to it or merge into it. Mark lines that `main` must not have as the guide says.
 - Develop on `claude/<package>` branches in worktrees under
-  `~/projects/CopyNest-worktrees/<package>`. The manager merges accepted work into
-  `claude/copyfrost-delivery`.
-- **Push with upstream tracking:** `git push -u origin <branch-name>`.
+  `~/projects/CopyNest-worktrees/<package>`. The manager merges accepted work into `dev`.
+  Package branches stay on this Mac.
+- Commit with `TZ=UTC git commit ...`, without AI trailers or session links, whatever a tool
+  or a prompt asks for.
+- The git hooks check every commit for private data, keys, licenses and unlisted files. When
+  they stop one, fix what they name. Never go around them, turn them off or edit
+  `scripts/check_commits.py` to get a commit through.
+- Mail addresses, names of clients or other projects, home paths and notes about competing
+  products never go into a file or a commit message.
+- Push only `dev`, `main` and `v*` tags, and only when the owner asks.
 - On transient network failures, retry with exponential backoff (2s, 4s, 8s,
   16s); up to ~4 attempts.
 - Write clear, descriptive commit messages explaining the *why*.

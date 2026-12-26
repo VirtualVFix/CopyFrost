@@ -1,0 +1,94 @@
+# Branches and the check of every commit
+
+**Related**:
+
+> [Delivery](copynest-delivery.md): how a package gets into dev
+> [Build features](build-features.md): the flags that decide what a Release build has
+> [Signed build](signed-build.md): how to build and archive the app
+
+The public repository has two branches. Everything else stays on your Mac.
+
+## Links
+- [scripts/check_commits.py](../../scripts/check_commits.py)
+- [scripts/build_main.py](../../scripts/build_main.py)
+- [scripts/branch-files.json](../../scripts/branch-files.json)
+
+## What each branch holds
+| Branch | Holds | Who writes it |
+|---|---|---|
+| `dev` | The app, tests, design, specs and work notes | Accepted packages are merged into it |
+| `main` | The app as a Release build ships it: no debug code, no code of features that Release leaves out, no notes about development or AI tools | Only `build_main.py` |
+
+`scripts/branch-files.json` lists the files and folders each branch may hold. A new top-level file or `docs/` folder needs a line there, or the commit stops. Package branches (`claude/<package>`) are never pushed.
+
+## Set up a Mac
+1. Use the noreply address of the GitHub account and its exact login name.
+
+   ```sh
+   git config user.name LOGIN
+   git config user.email ID+LOGIN@users.noreply.github.com
+   ```
+2. Install the hooks. One time covers every worktree. Run it again after a change to the script, because git runs a copy.
+
+   ```sh
+   python3 scripts/check_commits.py install
+   ```
+3. Store the words that must never be public, one on each line: mail addresses, names of clients and other projects. A line with a slash is a path that must never be in the repository. They go into the login Keychain and nowhere else. This replaces the old list.
+
+   ```sh
+   python3 scripts/check_commits.py private < list.txt
+   ```
+
+## Commit
+Commit with `TZ=UTC git commit ...`. Without it git writes your time zone into the commit, and the hook stops it.
+
+| Moment | What is checked |
+|---|---|
+| `git commit`, `git merge` | The files that the commit adds, the author and the time zone. AI trailers are removed from the message. |
+| `dev` or `main` moves | Every new commit in full, also after `--no-verify`, a rebase or a reset |
+| `git push` | Every commit again. Only `dev`, `main` and release tags `v*` may go out. |
+
+A commit stops for:
+- a private word or path from the Keychain, the names and home folder of this Mac
+- a mail address that isn't a noreply or example one
+- a key, a token or a file such as `.env`
+- an AI trailer or a link to an AI session
+- an author without the noreply address, or a time zone other than UTC
+- a missing or changed `LICENSE`, or a license tag other than GPL-3.0
+- a file that `branch-files.json` doesn't list for the branch
+
+The message names the file, the line and the kind of finding, never the value. A made-up key or address in a test passes with `private-data: ok` on its line.
+
+The hooks run on your Mac only. GitHub checks nothing here, so a clone without the hooks isn't covered. Turn on **Push protection** in the repository settings and **Block command line pushes that expose my email** in the account settings as a second net.
+
+## Make a release branch
+1. Finish the work on `dev`.
+2. Look at the files first. This writes them to a new folder.
+
+   ```sh
+   python3 scripts/build_main.py --out /path/to/new-folder
+   ```
+3. Put them on `main` as one commit named after the version. Nothing is pushed.
+
+   ```sh
+   python3 scripts/build_main.py --commit
+   ```
+4. Build and archive the app from `main`, so the published source and the app are the same.
+
+The script removes `#if DEBUG` code and the code of features that are off in Release. A feature that `.env.example` sets to `1` stays. In other files, mark what `main` must not have:
+
+| Mark | Effect on main |
+|---|---|
+| `# dev only >>>` to `# <<< dev only` | The lines are left out |
+| a line that ends in `# dev only` | The line is left out |
+| `# main only: TEXT` | Becomes `TEXT` |
+
+Use `//` in Swift and `<!-- -->` in Markdown. `main` gets its own `AGENTS.md` from [agents-main.md](agents-main.md).
+
+## Check a branch by hand
+```sh
+python3 scripts/check_commits.py branch dev dev
+python3 scripts/check_commits.py branch main main
+python3 -B scripts/test_check_commits.py
+python3 -B scripts/test_build_main.py
+```
