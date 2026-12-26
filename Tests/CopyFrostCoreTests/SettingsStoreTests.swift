@@ -244,13 +244,6 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertTrue(loaded.captureAnimationEnabled, "a pre-feature blob defaults the animation on")
     }
 
-    func testDefaultDesktopIsUngrantedSeedEntry() {
-        let desktop = WatchedFolder.defaultDesktop
-        XCTAssertTrue(desktop.isDefault)
-        XCTAssertNil(desktop.bookmarkData)
-        XCTAssertEqual(desktop.displayName, "Desktop")
-    }
-
     // A legacy WatchedFolder blob (non-optional bookmarkData, no isDefault key) still decodes:
     // bookmarkData carries through and isDefault defaults to false.
     func testWatchedFolderDecodesLegacyBlobWithoutIsDefault() throws {

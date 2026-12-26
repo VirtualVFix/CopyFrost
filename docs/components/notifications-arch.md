@@ -195,7 +195,7 @@ from the Active slice alone:
 - **active** (`badge`, `badgeNotice`): just posted or re-triggered. The only slice that
   lights the menu-bar icon, so a snoozed or closed notice is silent on the icon until its
   trigger re-fires.
-- **listed** (`listed`, `badgeNotice(forListed:)`): active ∪ snoozed. The menu row and the
+- **listed** (`listed`): active ∪ snoozed. The menu row and the
   panel banner.
 - **inbox** (`inbox`): every live entry (active ∪ snoozed ∪ closed-this-session), returned
   as entries so ui-18 can style snoozed/closed differently.
@@ -228,8 +228,7 @@ stays store-free. The `$entries` observer fans out the slices on every change: i
 `refreshMenuBarCount`, which feeds `MenuBarController.updateState` the three slices at once,
 `listedNotices: noticeCenter.listed` (fallback-menu rows), `inbox: noticeCenter.inbox`
 (popover Inbox), and `badgeSeverity: noticeCenter.badgeSeverity` (the Active-only icon
-badge). The interim `primaryListedNotice` single-notice accessor is no longer read by any
-surface; each surface reads its own slice (see Rendering across surfaces).
+badge). Each surface reads its own slice (see Rendering across surfaces).
 
 The dispatch carries the specific notice, not a single "current" winner.
 `handleNoticeAction(_:on:)` takes both a `NoticeAction` and the `UserNotice` the button
@@ -335,7 +334,7 @@ title auto-truncates with the full text on hover. A truncated label is still met
 folder display name, a byte cap), never clipboard content.
 
 ### Slice to surface routing
-Each surface reads its own slice; nothing reads the interim `primaryListedNotice` anymore.
+Each surface reads its own slice.
 
 | Slice | Definition | Surface(s) | Source accessor |
 |---|---|---|---|

@@ -319,13 +319,6 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
         UserNotice(kind: .clipboardCaptureFailed, detail: .captureFailed(reason: reason, sourceApp: sourceApp))
     }
 
-    /// True for the image-read failure (vs a content-agnostic store-write failure). Drives the
-    /// image-specific "Disable capture" action; a store write offers no image-only remedy.
-    public var isUnreadableImageFailure: Bool {
-        if case .captureFailed(.unreadable, _) = detail { return true }
-        return false
-    }
-
     public static func watchedFolderAccessLost(folderID: UUID, folderDisplayName: String) -> UserNotice {
         UserNotice(kind: .watchedFolderAccessLost,
                    detail: .watchedFolderAccessLost(folderID: folderID, folderDisplayName: folderDisplayName))

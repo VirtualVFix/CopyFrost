@@ -578,12 +578,5 @@ enum ByteSizeFormat {
         f.countStyle = .file
         return f
     }()
-
-    static let total: ByteCountFormatter = {
-        let f = ByteCountFormatter()
-        f.allowedUnits = [.useKB, .useMB]
-        f.countStyle = .file
-        return f
-    }()
 }
 #endif

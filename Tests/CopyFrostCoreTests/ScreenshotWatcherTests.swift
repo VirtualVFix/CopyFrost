@@ -416,7 +416,7 @@ final class ScreenshotWatcherTests: XCTestCase {
     func testLegacyDesktopRequiresItsOwnExplicitFolderGrant() async {
         var settings = AppSettings.default
         settings.screenshotAutoCaptureEnabled = true
-        settings.watchedFolders = [.defaultDesktop]
+        settings.watchedFolders = [WatchedFolder(displayName: "Desktop", bookmarkData: nil, isDefault: true)]
         let notices = NoticeRecorder()
         let watcher = makeWatcher(settings: settings, onNotice: { notices.record($0) })
         await watcher.start()

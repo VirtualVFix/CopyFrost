@@ -137,10 +137,6 @@ public final class LogsViewModel: ObservableObject {
         scheduleReload(clearing: true)
     }
 
-    public func exportData() async -> Data {
-        (try? ActivityExport.data(from: entries, level: levelFilter, source: sourceFilter, search: searchText)) ?? Data()
-    }
-
     /// Dispatch a still-live notice's action from the Logs, then reload so the thread reflects the
     /// new transition (the button flips to its used state, the pill updates). Acts on the LIVE
     /// notice (real detail/UUID), never a reconstructed historical one.

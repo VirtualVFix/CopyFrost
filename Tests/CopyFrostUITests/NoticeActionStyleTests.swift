@@ -45,8 +45,6 @@ final class NoticeActionStyleTests: XCTestCase {
         let popoverButtons = NoticeActionButtons(notice: notice, density: .popover, onAction: noop)
         XCTAssertFalse(popoverButtons.density.truncatesLabels, "popover buttons show full labels")
 
-        let banner = NoticeBanner(notice: notice, onAction: noop)
-        XCTAssertEqual(banner.density, .compact)
         let card = UserNoticeView(notice: notice, onAction: noop)
         XCTAssertFalse(card.density.truncatesLabels, "the popover card defaults to full labels")
     }

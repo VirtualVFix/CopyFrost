@@ -1216,7 +1216,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // keeps `listedNotices` live after.
         vm.listedNotices = noticeCenter?.listed ?? []
         vm.onNoticeAction = { [weak self] action, notice in self?.handleNoticeAction(action, on: notice) }
-        // The panel surfaces the notice card itself (NoticeBanner's own .popover), so a banner tap
+        // The panel surfaces the notice card itself, so a banner tap
         // only LOGS the open here. It must NOT call handleNoticeOpen, which opens the menu-bar popover
         // anchored at the status item -- away from the panel, and it would dismiss the floating panel.
         // The menu-bar icon + right-click fallback keep handleNoticeOpen (menuBar?.onNoticeOpen).

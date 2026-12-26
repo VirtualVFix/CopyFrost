@@ -131,11 +131,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
         "com.lastpass.LastPass"
     ]
 
-    /// Allowed ranges/steps for the numeric settings, defined once and shared by the decode clamps
+    /// Allowed ranges for the numeric settings, defined once and shared by the decode clamps
     /// (this file) and the Settings controls (SettingsView), so a bound can't drift between them.
     /// These are value bounds; the Settings window's LAYOUT dimensions live in `SettingsLayout`.
     public static let maxItemsRange: ClosedRange<Int> = 5...5000
-    public static let maxItemsStep: Int = 1
     public static let historySliderRange = 10...512
     static let pollingRange = 0.1...60.0
     public static let bytesPerMegabyte = 1024 * 1024

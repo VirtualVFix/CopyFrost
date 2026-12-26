@@ -329,7 +329,7 @@ final class LogsViewModelTests: XCTestCase {
         let vm = makeVM(store: log)
         vm.load()
         await vm.loadTask?.value
-        let data = await vm.exportData()
+        let data = try ActivityExport.data(from: vm.entries, level: nil, source: nil, search: "")
         let blob = String(decoding: data, as: UTF8.self)
         XCTAssertFalse(blob.isEmpty)
         XCTAssertFalse(blob.contains(secret), "the export must never contain a secret/content")

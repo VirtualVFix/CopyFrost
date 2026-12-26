@@ -456,29 +456,6 @@ final class NoticeCenterTests: XCTestCase {
         XCTAssertEqual(center.entries.first?.notice.count, 2, "the advisory still coalesces its count")
     }
 
-    // Test 30: primaryListedNotice / badgeNotice(forListed:) applies permission-first precedence over
-    // the LISTED slice, which includes snoozed entries (unlike the active-only badge).
-    func testPrimaryListedNoticePrecedenceOverMixedListedSlice() {
-        let (center, _) = makeCenter()
-        let advisory = UserNotice.oversizedImage(limitBytes: 10 * 1024 * 1024)
-        let permission = UserNotice.watchedFolderAccessLost(folderID: UUID(), folderDisplayName: "A")
-        center.post(advisory)
-        center.post(permission)
-        center.snooze(advisory)   // a snoozed advisory still sits in the Listed slice
-
-        XCTAssertTrue(isListed(center, advisory), "the snoozed advisory is part of the Listed slice")
-        XCTAssertEqual(center.primaryListedNotice?.id, permission.id,
-                       "permission-first precedence wins over a mixed Listed slice")
-
-        // Snooze the permission too: the active-only badge goes dark, but the Listed precedence
-        // winner still reads the snoozed entries and returns the permission notice.
-        center.snooze(permission)
-        XCTAssertNil(center.badgeSeverity, "no active notice -> no badge")
-        XCTAssertEqual(center.primaryListedNotice?.id, permission.id,
-                       "primaryListedNotice reads the Listed slice, which includes snoozed entries")
-        XCTAssertEqual(NoticeDecision.badgeNotice(forListed: center.entries)?.id, permission.id)
-    }
-
     // Test 26: a post of an already-muted advisory creates no entry and fires nothing.
     func testSuppressedAdvisoryPostEmitsNothing() {
         let (center, box) = makeCenter()

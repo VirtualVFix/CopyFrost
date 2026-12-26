@@ -53,15 +53,7 @@ public enum NoticeDecision {
 
     /// The single Active notice that wins the badge (permission-first, latest), or nil.
     public static func badgeNotice(for entries: [NoticeEntry]) -> UserNotice? {
-        precedenceWinner(active(entries))
-    }
-
-    /// The single Listed notice the interim banner/card shows (permission-first, latest).
-    public static func badgeNotice(forListed entries: [NoticeEntry]) -> UserNotice? {
-        precedenceWinner(listed(entries))
-    }
-
-    private static func precedenceWinner(_ notices: [UserNotice]) -> UserNotice? {
-        notices.last(where: { $0.severity == .permission }) ?? notices.last
+        let notices = active(entries)
+        return notices.last(where: { $0.severity == .permission }) ?? notices.last
     }
 }

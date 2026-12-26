@@ -41,7 +41,7 @@ public enum PermissionGroup: Int, CaseIterable, Identifiable, Sendable {
 public enum PermissionRowID: String, Sendable {
     case launchAtLogin, autoPaste, captureImages, captureVideos, watchFolders, touchIDReveal, ignoredApps   // app-managed
     case accessibility, clipboard                                                            // system-managed
-    case sandbox, encryption, screenCaptureProtection, recordingMask                         // always-on
+    case sandbox, encryption, recordingMask                                                  // always-on
     case iCloudSync                                                                          // not-in-use
 }
 

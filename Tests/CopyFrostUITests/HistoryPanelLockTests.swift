@@ -406,7 +406,7 @@ final class HistoryPanelLockTests: XCTestCase {
 
         XCTAssertTrue(vm.isLocked)
         XCTAssertTrue(vm.rows.isEmpty)
-        XCTAssertNil(vm.newestRowID)
+        XCTAssertTrue(vm.allRows.isEmpty)
         XCTAssertNil(vm.selectedID)
         XCTAssertEqual(vm.count(for: .all), 0)
         XCTAssertFalse(spy.hasPending)
@@ -795,7 +795,7 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(gate.reasons.count, 1)
         XCTAssertTrue(vm.rows.isEmpty)
         XCTAssertNil(vm.detail)
-        XCTAssertNil(vm.newestRowID)
+        XCTAssertTrue(vm.allRows.isEmpty)
         try await store.delete(id: id)
         await vm.pasteFromPopover(id: id)
         vm.pasteRow(id: id, asPlainText: false)
@@ -827,7 +827,7 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(vm.loadState, .failed)
         XCTAssertTrue(vm.rows.isEmpty)
         XCTAssertNil(vm.detail)
-        XCTAssertNil(vm.newestRowID)
+        XCTAssertTrue(vm.allRows.isEmpty)
         try await store.dbQueue.write { db in try db.execute(sql: "ALTER TABLE unavailable RENAME TO items") }
         await vm.reload()
         XCTAssertEqual(vm.loadState, .loaded)
@@ -2271,7 +2271,7 @@ final class HistoryPanelLockTests: XCTestCase {
 
         XCTAssertTrue(vm.rows.isEmpty)
         XCTAssertEqual(vm.count(for: .all), 0)
-        XCTAssertNil(vm.newestRowID)
+        XCTAssertTrue(vm.allRows.isEmpty)
         await vm.reload()
         XCTAssertTrue(vm.rows.isEmpty)
         vm.requestOpen()

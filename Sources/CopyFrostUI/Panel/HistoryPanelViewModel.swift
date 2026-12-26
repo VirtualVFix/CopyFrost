@@ -116,7 +116,8 @@ public final class HistoryPanelViewModel: ObservableObject {
     private var matchedProxyCount = 0
     private var matchedCounts: [PrimaryType: Int] = [:]
     private var activityCounts: [String: Int] = [:]
-    private var allRows: [HistoryRow] { firstPage?.rows ?? [] }
+    /// Internal, so the lock tests can check that nothing is left.
+    var allRows: [HistoryRow] { firstPage?.rows ?? [] }
 
     @Published public var isRecordingDetected = false {
         didSet { if isRecordingDetected != oldValue { conceal() } }
@@ -473,7 +474,6 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// In-flight Open URL read. Internal for tests (fix-03 rule: await, never sleep).
     var openURLTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
-    public var newestRowID: UUID? { allRows.first?.id }
     /// In-flight detail load. Internal, not private, so tests `await detailTask?.value`
     /// for determinism instead of sleeping (the fix-03 rule: no sleeps, no timeouts).
     var detailTask: Task<Void, Never>?
@@ -1710,11 +1710,6 @@ public final class HistoryPanelViewModel: ObservableObject {
         if filter == .proxies { return matchedProxyCount }
         guard let mapped = filter.primaryType else { return matchedCounts.values.reduce(0, +) }
         return matchedCounts[mapped, default: 0]
-    }
-
-    public var totalBytesPretty: String {
-        let total = rows.reduce(0) { $0 + $1.byteSize }
-        return ByteSizeFormat.total.string(fromByteCount: Int64(total))
     }
 
     /// feature-17: resolves a row by id for the mask helpers below (`ItemDetail` itself carries no
