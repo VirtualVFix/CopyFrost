@@ -50,7 +50,10 @@ The picture that ties it together is frost. Copying freezes a thing in place. A 
 - No invented reviews, numbers of users, awards or press. We have none yet. The demo, the public source and exact privacy facts have to earn the trust.
 - Not "all secrets" and not "100 %". The app recognizes secrets by their form and can miss one. Say "what looks like a password".
 - "The contents are encrypted" is true. "Everything is encrypted" is not.
-- macOS has a clipboard history of its own in newer versions. Never write that a Mac can't do this.
+- macOS 26 and later has a clipboard history in Spotlight. Never write that a Mac can't do this. Say what CopyFrost adds, and answer the question in the FAQ.
+- No "never lose a copy" and no "unlimited": History starts with 25 items plus pins. "Gone after 10 minutes" means gone from this history, not from the clipboard.
+- The password question is answered by the second screen, because it stops people from using any clipboard history.
+- The headline stands still. When it is a picture, the line below says plainly that this is a clipboard history for the Mac.
 
 ## The parts
 Each part carries `data-part` with its name, so that the check finds it.
