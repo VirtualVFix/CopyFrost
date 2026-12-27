@@ -4,7 +4,7 @@
 
 **Big docs**:
 
-> [design](../design.md): §6.5 Screen-Capture / Screen-Recording Protection (layer 1: `sharingType`), the debug-only opt-in this doc's policy source implements
+> [design](../design.md): §6.5 Screen-Capture / Screen-Recording Protection (layer 1: `sharingType`), the debug-only opt-in this doc's policy source implements  
 > [feature-implementation](../feature-implementation.md): the panel screen-capture opt-out build-sheet row
 
 Every window that can show clipboard content -- the history panel and the menu-bar

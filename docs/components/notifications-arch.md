@@ -2,14 +2,14 @@
 
 **Section Label**:
 
-> [design](../design.md): architecture, security, storage, and platform targeting
-> [Archived UI design](../archive/ui-design-before-2026-12.md): §16 sketches of the notice surfaces
-> [feature-15-notice-engine-detailed](../plan/feature-15-notice-engine-detailed.md): the engine plan (actions-as-data, lifecycle, slices)
-> [ui-18-notice-rendering-detailed](../plan/ui-18-notice-rendering-detailed.md): the cross-surface rendering plan this layer lands
-> [settings-arch](settings-arch.md): the `SettingsFallbackReport` -> `SettingsResetNotice.mapping` -> this engine's `post` seam that posts the fix-17 `settingsReset` advisory
-> [capture-arch](capture-arch.md): the fix-19 oversized-sibling policy that posts the `oversizedTextSkipped` kind below
-> [storage-arch](storage-arch.md): `HistoryQuery.setFailureSink` feeds the fix-21 `decryptFailure` kind below
-> [security-arch](security-arch.md): `MasterKeyLoadReport.provenance` + `secureEnclaveFallbackNoticeShouldPost` drive the fix-21 `secureEnclaveFallback` kind below
+> [design](../design.md): architecture, security, storage, and platform targeting  
+> [Archived UI design](../archive/ui-design-before-2026-12.md): §16 sketches of the notice surfaces  
+> [feature-15-notice-engine-detailed](../plan/feature-15-notice-engine-detailed.md): the engine plan (actions-as-data, lifecycle, slices)  
+> [ui-18-notice-rendering-detailed](../plan/ui-18-notice-rendering-detailed.md): the cross-surface rendering plan this layer lands  
+> [settings-arch](settings-arch.md): the `SettingsFallbackReport` -> `SettingsResetNotice.mapping` -> this engine's `post` seam that posts the fix-17 `settingsReset` advisory  
+> [capture-arch](capture-arch.md): the fix-19 oversized-sibling policy that posts the `oversizedTextSkipped` kind below  
+> [storage-arch](storage-arch.md): `HistoryQuery.setFailureSink` feeds the fix-21 `decryptFailure` kind below  
+> [security-arch](security-arch.md): `MasterKeyLoadReport.provenance` + `secureEnclaveFallbackNoticeShouldPost` drive the fix-21 `secureEnclaveFallback` kind below  
 > [[README]]: components index
 
 The notice engine is the Core subsystem that decides what to tell the user when CopyFrost

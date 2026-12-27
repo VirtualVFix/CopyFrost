@@ -2,8 +2,8 @@
 
 **Related**:
 
-> [README](../README.md): what CopyFrost is
-> [Local history](engineering/local-history.md): what the app keeps and when it removes it
+> [README](../README.md): what CopyFrost is  
+> [Local history](engineering/local-history.md): what the app keeps and when it removes it  
 > [Developer README](https://github.com/VirtualVFix/CopyFrost/blob/dev/README.md): design, specifications and the development workflow, on the dev branch
 
 You need a Mac and a few free tools to build CopyFrost. An Apple Developer account is only needed for a signed app.

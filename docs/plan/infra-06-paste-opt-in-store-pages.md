@@ -2,9 +2,9 @@
 
 **Track:** Infra  **Order:** 56  **Status:** Design and Swift done 2026-12-26, signed app checks open  **Depends on:** nothing open
 
-> [infra-05](infra-05-appstore-submission-prep.md): The rest of the App Store preparation
-> [paste-delivery-arch](../components/paste-delivery-arch.md): How paste works in the app
-> [PRIVACY.md](../../PRIVACY.md): Privacy policy
+> [infra-05](infra-05-appstore-submission-prep.md): The rest of the App Store preparation  
+> [paste-delivery-arch](../components/paste-delivery-arch.md): How paste works in the app  
+> [PRIVACY.md](../../PRIVACY.md): Privacy policy  
 > [SUPPORT.md](../../SUPPORT.md): Support page
 
 Owner decisions of 26 December 2026: automatic paste is off by default, setup offers it, the app gets a privacy policy, and the GitHub project page is the support page.

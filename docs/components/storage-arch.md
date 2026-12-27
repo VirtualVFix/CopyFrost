@@ -1,17 +1,17 @@
 # Storage: ClipStore, HistoryQuery, and dedupe (fix-16)
 
-> [capture-arch](capture-arch.md): the capture pipeline that builds each `ClipItem` and calls `insertOrBump`
-> [classifier-arch](classifier-arch.md): `ClassificationOutcome.labels` is what persists as this table's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`
-> [move-to-secure-arch](move-to-secure-arch.md): `reclassifyAsCredential`, the other write path on `ClipStore` outside the capture seam
-> [logging-arch](logging-arch.md): the metadata-only `app_log` table, migrated (v3) in the same `ClipStore` migrator
-> [security-arch](security-arch.md): `CryptoBox`'s master key comes from here (`MasterKeyStoring`); the fix-20 `KeychainItemEngine`/data-protection-keychain hardening never touches the AAD or a sealed row; `DecryptFailureClass` (fix-21) is a pure type in `Security/DecryptFailure.swift` that `HistoryQuery` composes, documented in full here
+> [capture-arch](capture-arch.md): the capture pipeline that builds each `ClipItem` and calls `insertOrBump`  
+> [classifier-arch](classifier-arch.md): `ClassificationOutcome.labels` is what persists as this table's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`  
+> [move-to-secure-arch](move-to-secure-arch.md): `reclassifyAsCredential`, the other write path on `ClipStore` outside the capture seam  
+> [logging-arch](logging-arch.md): the metadata-only `app_log` table, migrated (v3) in the same `ClipStore` migrator  
+> [security-arch](security-arch.md): `CryptoBox`'s master key comes from here (`MasterKeyStoring`); the fix-20 `KeychainItemEngine`/data-protection-keychain hardening never touches the AAD or a sealed row; `DecryptFailureClass` (fix-21) is a pure type in `Security/DecryptFailure.swift` that `HistoryQuery` composes, documented in full here  
 > [notifications-arch](notifications-arch.md): the `decryptFailure`/`secureEnclaveFallback` notice kinds fix-21's `HistoryQuery.setFailureSink` and `AppDelegate.bootstrap()` post into
 
 **Big docs**:
 
-> [design](../design.md): §5.4 Capture Pipeline
-> [Archived design](../archive/design-before-2026-12.md): §5.1 entities and §5.3 storage layout
-> [ui-design](../ui-design.md): row age display (last-seen, fix-16 C) and the detail pane's "Captured" field
+> [design](../design.md): §5.4 Capture Pipeline  
+> [Archived design](../archive/design-before-2026-12.md): §5.1 entities and §5.3 storage layout  
+> [ui-design](../ui-design.md): row age display (last-seen, fix-16 C) and the detail pane's "Captured" field  
 > [feature-implementation](../feature-implementation.md): the build-sheet status row for the dedupe fingerprint
 
 `ClipStore` owns the encrypted SQLite history table (via GRDB) and every write to it;

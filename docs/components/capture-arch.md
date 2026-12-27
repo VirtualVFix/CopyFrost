@@ -1,16 +1,16 @@
 # Capture: CaptureCoordinator, the detect-before-read pipeline
 
-> [storage-arch](storage-arch.md): `ClipStore.insertOrBump`, the fingerprint v2 framing detail, and the recency sort key this pipeline feeds
-> [classifier-arch](classifier-arch.md): the `classify()` rule stages this pipeline calls at Phase 1 (format, entropy, fix-18 hex-secret, PII) and the `RedactionRule` this section's TTL switch reads
-> [permission-deferral-arch](permission-deferral-arch.md): the `.accessUndecided`/`.alwaysDeny` gates this pipeline runs before any content read
-> [paste-delivery-arch](paste-delivery-arch.md): the self-write skip (`PasteboardPoller.beginSelfWrite`/`endSelfWrite`) that keeps CopyFrost's own paste from re-entering this pipeline
-> [notifications-arch](notifications-arch.md): the `.storeWriteFailed`/`clipboardCaptureFailed` notice a capture failure posts, and the `oversizedTextSkipped` kind the fix-19 policy below posts
-> [settings-arch](settings-arch.md): the `categoryTTLs` backfill guarantee behind the credential-TTL read below, and the per-field decode resilience that makes the "absent key" fallback arm unreachable in practice
+> [storage-arch](storage-arch.md): `ClipStore.insertOrBump`, the fingerprint v2 framing detail, and the recency sort key this pipeline feeds  
+> [classifier-arch](classifier-arch.md): the `classify()` rule stages this pipeline calls at Phase 1 (format, entropy, fix-18 hex-secret, PII) and the `RedactionRule` this section's TTL switch reads  
+> [permission-deferral-arch](permission-deferral-arch.md): the `.accessUndecided`/`.alwaysDeny` gates this pipeline runs before any content read  
+> [paste-delivery-arch](paste-delivery-arch.md): the self-write skip (`PasteboardPoller.beginSelfWrite`/`endSelfWrite`) that keeps CopyFrost's own paste from re-entering this pipeline  
+> [notifications-arch](notifications-arch.md): the `.storeWriteFailed`/`clipboardCaptureFailed` notice a capture failure posts, and the `oversizedTextSkipped` kind the fix-19 policy below posts  
+> [settings-arch](settings-arch.md): the `categoryTTLs` backfill guarantee behind the credential-TTL read below, and the per-field decode resilience that makes the "absent key" fallback arm unreachable in practice  
 > [findings](../findings.md): the fix-19 empty-refs ordering decision and the ui-12 gate-divergence finding it surfaced; the fix-22 level-triggered disable-recheck writeup and the os_log allowlist decision
 
 **Big docs**:
 
-> [design](../design.md): §5.4 Capture Pipeline, §6.3 Sensitive-Content Detection
+> [design](../design.md): §5.4 Capture Pipeline, §6.3 Sensitive-Content Detection  
 > [feature-implementation](../feature-implementation.md): area A build-sheet rows (capture, markers, deny-list, pause)
 
 `CaptureCoordinator` is the single actor every clipboard/screenshot capture funnels

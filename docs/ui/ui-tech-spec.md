@@ -4,7 +4,7 @@ These screen specifications are older than the current design. See the [current 
 
 **Companion docs**:
 
-> [ui-design](../ui-design.md): ASCII screen inventory, interaction / smart-paste model, shipped-vs-planned per surface. These HTML mockups supersede its sketches visually.
+> [ui-design](../ui-design.md): ASCII screen inventory, interaction / smart-paste model, shipped-vs-planned per surface. These HTML mockups supersede its sketches visually.  
 > [design](../design.md): architecture, security, storage, sync, platform targeting.
 
 This document maps the high-fidelity HTML mockups in `docs/ui/` to the real SwiftUI / AppKit code in `Sources/CopyFrostUI/`. For each surface it gives the recommended variant, the Swift type that owns it today, what is net-new versus already shipped, and the native materials, SF Symbols, and macOS 15 APIs to use. The mockups are the visual target; this is the build sheet.

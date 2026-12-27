@@ -2,8 +2,8 @@
 
 **Process:**
 
-> [copyfrost-delivery](../engineering/copyfrost-delivery.md): ownership, roles, models and checks
-> [copyfrost-tart](../engineering/copyfrost-tart.md): guest runs
+> [copyfrost-delivery](../engineering/copyfrost-delivery.md): ownership, roles, models and checks  
+> [copyfrost-tart](../engineering/copyfrost-tart.md): guest runs  
 > [spec-maintenance](../engineering/spec-maintenance.md): design and app records
 
 Start prompts for the three long-running Claude sessions. Fill in the brackets.

@@ -2,12 +2,12 @@
 
 **Related**:
 
-> [logging-arch](logging-arch.md): the Settings ▸ Logs view (ui-19) that shares this sidebar shell; the activity log the Permissions pane writes its two metadata-only lines into
-> [notifications-arch](notifications-arch.md): ui-12's NoticeCenter, the source of the permission notice that ui-15 will deep-link onto this pane
-> [design](../design.md): §6 security architecture and §7.5 the entitlement status table this pane surfaces read-only
-> [ui-design](../ui-design.md): §8.5 the Permissions grouping
-> [permission-deferral-arch](permission-deferral-arch.md): the ui-15 defer gate `PasteboardAccess` feeds, and fix-12's `.default` to `systemDefault` remap
-> [settings-arch](settings-arch.md): the fix-17 per-field decode resilience behind every field this window reads/writes, and the `settingsReset` advisory a corrupt saved blob can surface
+> [logging-arch](logging-arch.md): the Settings ▸ Logs view (ui-19) that shares this sidebar shell; the activity log the Permissions pane writes its two metadata-only lines into  
+> [notifications-arch](notifications-arch.md): ui-12's NoticeCenter, the source of the permission notice that ui-15 will deep-link onto this pane  
+> [design](../design.md): §6 security architecture and §7.5 the entitlement status table this pane surfaces read-only  
+> [ui-design](../ui-design.md): §8.5 the Permissions grouping  
+> [permission-deferral-arch](permission-deferral-arch.md): the ui-15 defer gate `PasteboardAccess` feeds, and fix-12's `.default` to `systemDefault` remap  
+> [settings-arch](settings-arch.md): the fix-17 per-field decode resilience behind every field this window reads/writes, and the `settingsReset` advisory a corrupt saved blob can surface  
 > [screen-capture-exclusion-arch](screen-capture-exclusion-arch.md): the `ScreenCaptureExclusion` choke point behind the always-on "screen-capture exclusion" row this pane surfaces read-only
 
 The Settings window is a `NavigationSplitView` sidebar (ui-09): a `SettingsSection` enum drives a

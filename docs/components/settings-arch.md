@@ -1,16 +1,16 @@
 # Settings: AppSettings persistence and per-field decode resilience (fix-17)
 
-> [capture-arch](capture-arch.md): the `categoryTTLs[.credential]` read this layer feeds at capture time
-> [storage-arch](storage-arch.md): `ClipStore`/`HistoryQuery`, the encrypted clip-history store this settings layer is deliberately separate from (plain JSON in UserDefaults, no clipboard content)
-> [notifications-arch](notifications-arch.md): the notice engine the `settingsReset` advisory rides, and the `NoticeDecision` read-side suppression guard this doc's write-side sanitize closes
-> [ui-settings-arch](ui-settings-arch.md): the Settings UI shell and Permissions pane that read/write the fields this doc decodes
-> [logging-arch](logging-arch.md): the one metadata-only `security` log line a fallback emits
+> [capture-arch](capture-arch.md): the `categoryTTLs[.credential]` read this layer feeds at capture time  
+> [storage-arch](storage-arch.md): `ClipStore`/`HistoryQuery`, the encrypted clip-history store this settings layer is deliberately separate from (plain JSON in UserDefaults, no clipboard content)  
+> [notifications-arch](notifications-arch.md): the notice engine the `settingsReset` advisory rides, and the `NoticeDecision` read-side suppression guard this doc's write-side sanitize closes  
+> [ui-settings-arch](ui-settings-arch.md): the Settings UI shell and Permissions pane that read/write the fields this doc decodes  
+> [logging-arch](logging-arch.md): the one metadata-only `security` log line a fallback emits  
 > [move-to-secure-arch](move-to-secure-arch.md): how Move to Secrets applies `categoryTTLs[.credential]`, the counterpart of the capture-time read this doc covers
 
 **Big docs**:
 
-> [design](../design.md): §5.4 Capture Pipeline, §6.3 Sensitive-Content Detection, §0.5 Settings persistence
-> [Archived UI design](../archive/ui-design-before-2026-12.md): §16 User notifications (the `settingsReset` advisory)
+> [design](../design.md): §5.4 Capture Pipeline, §6.3 Sensitive-Content Detection, §0.5 Settings persistence  
+> [Archived UI design](../archive/ui-design-before-2026-12.md): §16 User notifications (the `settingsReset` advisory)  
 > [feature-implementation](../feature-implementation.md): the settings-persistence and per-category-TTL build-sheet rows
 
 `AppSettings` is the one JSON blob (`SettingsStore`, UserDefaults key

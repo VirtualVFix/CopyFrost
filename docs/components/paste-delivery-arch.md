@@ -2,10 +2,10 @@
 
 **Related**:
 
-> [design](../design.md): architecture and security model
-> [Archived design](../archive/design-before-2026-12.md): §4.5 the paste flow this doc details
-> [ui-design](../ui-design.md): §3 smart-paste, the panel actions that funnel into this path
-> [move-to-secure-arch](move-to-secure-arch.md): how a row becomes secret-shaped; a secured row pastes concealed through this pipeline
+> [design](../design.md): architecture and security model  
+> [Archived design](../archive/design-before-2026-12.md): §4.5 the paste flow this doc details  
+> [ui-design](../ui-design.md): §3 smart-paste, the panel actions that funnel into this path  
+> [move-to-secure-arch](move-to-secure-arch.md): how a row becomes secret-shaped; a secured row pastes concealed through this pipeline  
 > [fix-13-capture-single-read-toctou](../plan/fix-13-capture-single-read-toctou.md): D5, the self-write race close this doc's fix-13 section details
 
 How a picked history row becomes the system clipboard and (optionally) a synthesized

@@ -10,10 +10,10 @@
 
 **Start here**:
 
-> [Documentation index](docs/README.md): every guide, sorted by topic
-> [Features](docs/features-copyfrost.md): what the app does, with the code and the build flag of each part
-> [Code structure](docs/engineering/code-structure.md): modules, folders and the way of a copy through the app
-> [AI workflow](docs/engineering/ai-workflow.md): sessions, agents and skills, and how a change gets into `dev`
+> [Documentation index](docs/README.md): every guide, sorted by topic  
+> [Features](docs/features-copyfrost.md): what the app does, with the code and the build flag of each part  
+> [Code structure](docs/engineering/code-structure.md): modules, folders and the way of a copy through the app  
+> [AI workflow](docs/engineering/ai-workflow.md): sessions, agents and skills, and how a change gets into `dev`  
 > [Open work](TODO.md): what is left before the first release, and later
 
 **For people who use the app**:

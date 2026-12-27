@@ -2,9 +2,9 @@
 
 **Related**:
 
-> [Code structure](engineering/code-structure.md): modules, folders and the way of a copy through the app
-> [Build features](engineering/build-features.md): how the flags work, and how to add one
-> [ui-design](ui-design.md): how each screen behaves
+> [Code structure](engineering/code-structure.md): modules, folders and the way of a copy through the app  
+> [Build features](engineering/build-features.md): how the flags work, and how to add one  
+> [ui-design](ui-design.md): how each screen behaves  
 > [Tutorial](release/docs/tutorial.md): the same features, explained to users
 
 This is the list of what the app does today, with the place in the code to start reading. What each part has to do is in the [specifications](specs). Planned work is in [TODO](../TODO.md).

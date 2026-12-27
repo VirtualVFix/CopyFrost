@@ -2,8 +2,8 @@
 
 **More help**:
 
-> [Tutorial](tutorial.md): from the first start to your own shortcuts
-> [Support](../SUPPORT.md): how to report a problem
+> [Tutorial](tutorial.md): from the first start to your own shortcuts  
+> [Support](../SUPPORT.md): how to report a problem  
 > [Privacy policy](../PRIVACY.md): what the app keeps and for how long
 
 ## Getting started

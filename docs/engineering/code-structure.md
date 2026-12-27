@@ -2,8 +2,8 @@
 
 **Related**:
 
-> [Features](../features-copyfrost.md): which feature lives where
-> [design](../design.md): platform, capture, security and storage
+> [Features](../features-copyfrost.md): which feature lives where  
+> [design](../design.md): platform, capture, security and storage  
 > [Component docs](../components/README.md): one part in detail
 
 CopyFrost is a Swift package with three libraries and an app. XcodeGen wraps the app into a signed bundle. This page shows where things are and how a copy gets from the clipboard into History and back.

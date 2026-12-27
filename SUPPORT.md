@@ -1,7 +1,7 @@
 # CopyFrost support
 
-> [Tutorial](https://github.com/VirtualVFix/CopyFrost/blob/main/docs/tutorial.md): from the first start to your own shortcuts
-> [Questions and answers](https://github.com/VirtualVFix/CopyFrost/blob/main/docs/faq.md): short answers to common questions
+> [Tutorial](https://github.com/VirtualVFix/CopyFrost/blob/main/docs/tutorial.md): from the first start to your own shortcuts  
+> [Questions and answers](https://github.com/VirtualVFix/CopyFrost/blob/main/docs/faq.md): short answers to common questions  
 > [Privacy policy](PRIVACY.md): what the app keeps and for how long
 
 ## Before you ask

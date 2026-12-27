@@ -66,7 +66,7 @@ The rules for `.md` files are in the owner's Markdown rules, in the version for 
 repository:
 
 - File name `<topic>-<suffix>.md`, lowercase with hyphens. Component pages end in `-arch.md`.
-- After the H1 a block of related pages: `> [storage-arch](storage-arch.md): encrypted history store and queries`. Relative links, grouped under a bold label.
+- After the H1 a block of related pages: `> [storage-arch](storage-arch.md): encrypted history store and queries`. Relative links, grouped under a bold label. End every line but the last with two spaces, or GitHub joins them.
 - No tag lines, no footer with a date or prompt, no `[[links]]`, no `---` between sections and no links to a heading in the same page.
 - One blank line before a header and none after it.
 - A language on every code block.

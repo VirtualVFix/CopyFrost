@@ -1,11 +1,11 @@
 # Security: master-key stores and the Keychain item engine (fix-20)
 
-> [storage-arch](storage-arch.md): `CryptoBox`/AAD (item id + UTI) is the layer that actually seals rows under the key this doc manages; keyID, not key material, rides in `ClipStore`'s `key_id` column
+> [storage-arch](storage-arch.md): `CryptoBox`/AAD (item id + UTI) is the layer that actually seals rows under the key this doc manages; keyID, not key material, rides in `ClipStore`'s `key_id` column  
 > [ui-settings-arch](ui-settings-arch.md): the Permissions pane lists the Keychain + Secure Enclave wrap among the "always-on guarantees" this doc backs
 
 **Big docs**:
 
-> [design](../design.md): §6.2 Cryptography (implementation-status paragraph), §6.4 Auth/Lock (the planned, unbuilt re-key feature)
+> [design](../design.md): §6.2 Cryptography (implementation-status paragraph), §6.4 Auth/Lock (the planned, unbuilt re-key feature)  
 > [feature-implementation](../feature-implementation.md): §6 Storage, encryption, lock, the Secure Enclave key wrap build note
 
 Every sealed row in `clipboard.sqlite` is only as safe, and only as recoverable, as the

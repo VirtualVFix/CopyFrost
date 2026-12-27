@@ -9,9 +9,9 @@
 
 **User guide**:
 
-> [Tutorial](docs/tutorial.md): from the first start to your own shortcuts
-> [Questions and answers](docs/faq.md): short answers to common questions
-> [Support](SUPPORT.md): how to report a problem
+> [Tutorial](docs/tutorial.md): from the first start to your own shortcuts  
+> [Questions and answers](docs/faq.md): short answers to common questions  
+> [Support](SUPPORT.md): how to report a problem  
 > [Privacy policy](PRIVACY.md): what the app keeps and for how long
 
 **Build it yourself**:

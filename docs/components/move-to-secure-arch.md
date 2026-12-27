@@ -1,12 +1,12 @@
 # Move to Secrets: in-place reclassify (feature-14)
 
-> [logging-arch](logging-arch.md): the one metadata-only `security` line a reclassify emits, and the no-content log invariant
+> [logging-arch](logging-arch.md): the one metadata-only `security` line a reclassify emits, and the no-content log invariant  
 > [ui-settings-arch](ui-settings-arch.md): the credential category TTL (`AppSettings.categoryTTLs[.credential]`) a freshly captured credential still gets (Move to Secrets applies the same duration)
 
 **Big docs**:
 
-> [design](../design.md): §6.3 sensitive-content detection
-> [Archived UI design](../archive/ui-design-before-2026-12.md): §6.4 row-action menu; the shield action that ui-17 surfaces
+> [design](../design.md): §6.3 sensitive-content detection  
+> [Archived UI design](../archive/ui-design-before-2026-12.md): §6.4 row-action menu; the shield action that ui-17 surfaces  
 > [feature-implementation](../feature-implementation.md): the build-sheet status row for the reclassify engine
 
 Move to Secrets escalates one already-stored clip to the Secrets category

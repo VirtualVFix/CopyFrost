@@ -1,13 +1,13 @@
 # Classifier: shape rules that decide Drop / ShortTTL / Tag
 
-> [capture-arch](capture-arch.md): `CaptureCoordinator.handle()` calls `classify(text:types:)` once per capture, before the fingerprint and the commit, and maps the outcome to `PrimaryType`/TTL
-> [storage-arch](storage-arch.md): `ClassificationOutcome.labels` persists as the row's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`
-> [move-to-secure-arch](move-to-secure-arch.md): the manual escalation that complements this automatic layer -- a per-row override for whatever the classifier misses
+> [capture-arch](capture-arch.md): `CaptureCoordinator.handle()` calls `classify(text:types:)` once per capture, before the fingerprint and the commit, and maps the outcome to `PrimaryType`/TTL  
+> [storage-arch](storage-arch.md): `ClassificationOutcome.labels` persists as the row's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`  
+> [move-to-secure-arch](move-to-secure-arch.md): the manual escalation that complements this automatic layer -- a per-row override for whatever the classifier misses  
 > [settings-arch](settings-arch.md): `categoryTTLs` supplies the TTL number every `RedactionRule` but `.drop` reads at capture time
 
 **Big docs**:
 
-> [design](../design.md): §6.3 Sensitive-Content Detection (the five-layer model), §0.5 Implementation Status
+> [design](../design.md): §6.3 Sensitive-Content Detection (the five-layer model), §0.5 Implementation Status  
 > [feature-implementation](../feature-implementation.md): area A build-sheet rows (capture & classification)
 
 `Classifier` is the pure, headless decision function CLAUDE.md §6 calls "the classifier

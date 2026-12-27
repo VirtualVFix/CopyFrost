@@ -2,8 +2,8 @@
 
 **More help**:
 
-> [Questions and answers](faq.md): short answers to common questions
-> [README](../README.md): what CopyFrost is, with screenshots
+> [Questions and answers](faq.md): short answers to common questions  
+> [README](../README.md): what CopyFrost is, with screenshots  
 > [Support](../SUPPORT.md): how to report a problem
 
 This guide takes you from the first start to your own shortcuts. It takes about ten minutes. Shortcuts are the defaults, and you can change them in **Settings → Keyboard**.

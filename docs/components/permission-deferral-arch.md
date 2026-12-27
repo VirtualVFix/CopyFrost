@@ -2,18 +2,18 @@
 
 **Spec**:
 
-> [design](../design.md): architecture, security, storage, and platform targeting (§2.3 pasteboard privacy, §5.4 capture pipeline, §6.5 screen-capture protection)
-> [Archived UI design](../archive/ui-design-before-2026-12.md): §7 onboarding, superseded by this model
-> [ui-15-defer-launch-permission-prompts](../plan/ui-15-defer-launch-permission-prompts.md): the light plan (scope + done-criteria)
-> [ui-15-defer-launch-permission-prompts-detailed](../plan/ui-15-defer-launch-permission-prompts-detailed.md): the build-ready plan this doc tracks
-> [fix-12-pasteboard-access-default-mapping](../plan/fix-12-pasteboard-access-default-mapping.md): the `.default` to `systemDefault` remap (proceed, not defer)
+> [design](../design.md): architecture, security, storage, and platform targeting (§2.3 pasteboard privacy, §5.4 capture pipeline, §6.5 screen-capture protection)  
+> [Archived UI design](../archive/ui-design-before-2026-12.md): §7 onboarding, superseded by this model  
+> [ui-15-defer-launch-permission-prompts](../plan/ui-15-defer-launch-permission-prompts.md): the light plan (scope + done-criteria)  
+> [ui-15-defer-launch-permission-prompts-detailed](../plan/ui-15-defer-launch-permission-prompts-detailed.md): the build-ready plan this doc tracks  
+> [fix-12-pasteboard-access-default-mapping](../plan/fix-12-pasteboard-access-default-mapping.md): the `.default` to `systemDefault` remap (proceed, not defer)  
 > [fix-13-capture-single-read-toctou](../plan/fix-13-capture-single-read-toctou.md): the single-read snapshot, `changeCount` recheck, and self-write race close
 
 **Related components**:
 
-> [notifications-arch](notifications-arch.md): the notice engine the two permission kinds plug into (actions-as-data, the never-suppressible permission severity, the resolve transition)
-> [logging-arch](logging-arch.md): where the two dormant-start / grant-resolution lines and the post/resolve transitions land
-> [ui-settings-arch](ui-settings-arch.md): the ui-13 Permissions pane the "Review permissions…" action deep-links to
+> [notifications-arch](notifications-arch.md): the notice engine the two permission kinds plug into (actions-as-data, the never-suppressible permission severity, the resolve transition)  
+> [logging-arch](logging-arch.md): where the two dormant-start / grant-resolution lines and the post/resolve transitions land  
+> [ui-settings-arch](ui-settings-arch.md): the ui-13 Permissions pane the "Review permissions…" action deep-links to  
 > [[README]]: components index
 
 ui-15 makes CopyFrost launch into a usable menu-bar state and pop NO macOS permission dialog

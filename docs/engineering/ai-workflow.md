@@ -2,8 +2,8 @@
 
 **Related**:
 
-> [Delivery](copyfrost-delivery.md): the rules in full, with models, tests and pushes
-> [Branches](branches.md): what goes on `dev` and `main`, and the check of every commit
+> [Delivery](copyfrost-delivery.md): the rules in full, with models, tests and pushes  
+> [Branches](branches.md): what goes on `dev` and `main`, and the check of every commit  
 > [Spec maintenance](spec-maintenance.md): how the design and the specifications change
 
 CopyFrost is built with AI coding tools, mainly Claude Code. The owner decides, sessions with fixed roles do the work, and nothing gets into `dev` without tests and a review. This page explains the setup. The delivery guide has the exact rules and wins when the two differ.

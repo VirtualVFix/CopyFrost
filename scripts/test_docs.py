@@ -69,6 +69,15 @@ class DocumentTests(unittest.TestCase):
                  for match in re.finditer(r"\[\[[a-z0-9-]+\]\]|^#[a-z]+/[a-z-]+.*$|^\*(?:Generated|Prompt): .*$", text, re.M)]
         self.assertEqual(found, [])
 
+    def test_related_pages_stand_on_lines_of_their_own(self):
+        """GitHub joins the lines of a quote unless a line ends in two spaces."""
+        joined = []
+        for path in sorted(self.files):
+            if path.endswith(".md") and not path.startswith("docs/archive/"):
+                text = prose((ROOT / path).read_text(encoding="utf-8"))
+                joined += ["%s: %s" % (path, line) for line in re.findall(r"^(> .*(?<!  ))\n(?=> \[)", text, re.M)]
+        self.assertEqual(joined, [])
+
     def test_the_index_names_every_guide(self):
         index = self.pages["docs/README.md"] + self.pages["docs/components/README.md"]
         for path in ("docs/features-copyfrost.md", "docs/engineering/code-structure.md", "docs/engineering/ai-workflow.md",

@@ -2,8 +2,8 @@
 
 **Overview**:
 
-> [Features](features-copyfrost.md): what the app does, with the code and the build flag of each part
-> [Code structure](engineering/code-structure.md): modules, folders and the way of a copy through the app
+> [Features](features-copyfrost.md): what the app does, with the code and the build flag of each part  
+> [Code structure](engineering/code-structure.md): modules, folders and the way of a copy through the app  
 > [AI workflow](engineering/ai-workflow.md): sessions, agents and skills, and how a change gets into `dev`
 
 This page lists the documents of the `dev` branch. The pages for people who use the app are in [release](release) and end up on [main](https://github.com/VirtualVFix/CopyFrost/blob/main/README.md).

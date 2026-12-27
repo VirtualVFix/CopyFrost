@@ -2,9 +2,9 @@
 
 **Related**:
 
-> [notifications-arch](notifications-arch.md): the notice engine that fires the `onLog` events this store persists
-> [design](../design.md): §7.7 Observability, the product-level statement of the activity log
-> [Archived UI design](../archive/ui-design-before-2026-12.md): §16, the Settings ▸ Logs Timeline surface (ui-19) that reads this store
+> [notifications-arch](notifications-arch.md): the notice engine that fires the `onLog` events this store persists  
+> [design](../design.md): §7.7 Observability, the product-level statement of the activity log  
+> [Archived UI design](../archive/ui-design-before-2026-12.md): §16, the Settings ▸ Logs Timeline surface (ui-19) that reads this store  
 > [findings](../findings.md): the random-UUID tiebreak finding (2026-06-28) that fix-07 resolves
 
 The logging subsystem (feature-16) is a metadata-only activity log. It records the important
