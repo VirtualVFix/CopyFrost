@@ -4,6 +4,7 @@
 
 | Example | What changed |
 | --- | --- |
+| [Keyboard · Key symbols](../studio.html#preferences-keyboard-panel) | Undo shows ⌃Z next to ⌘Z, and the tooltips in the editors use the same symbols. Run test names ⌘↩ only, the one shortcut the app has. |
 | [History · Permission missing](../studio.html#match-manual-copy) | While Paste into active app is on and macOS hasn't allowed it, the footer ends with an amber Accessibility icon. Its tooltip says Allow Accessibility to paste, and a wide window shows the words instead. |
 | [General · Menu bar icon set](../studio.html#preferences-settings-startup) | The icon set has the same gap above it as the other groups. |
 | [Keyboard · Keys in use](../studio.html#feature-bind-global) | A global shortcut refuses the keys of a History shortcut, also Option with an arrow key, Control-Z and Control-Shift-Z. The sheet says so in red and the old shortcut stays. |

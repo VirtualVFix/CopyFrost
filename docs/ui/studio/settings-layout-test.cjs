@@ -64,6 +64,12 @@ module.exports=function settingsLayout({show,d,f,assert}){
  // The History layout popover is high enough for its rows and its buttons.
  assert.ok(styles().includes('#popover[data-placement=views] .win-pop{width:100%;max-height:min(657px,'));
 
+ // Keys are written with their symbols, Control first, on the page and in every tooltip.
+ show('preferences-keyboard-panel');
+ const undo=[...surface().querySelectorAll('.cr-line')].find(row=>/^Undo an edit/.test(row.textContent.trim()));
+ assert.deepEqual([...undo.querySelectorAll('kbd')].map(k=>k.textContent),['⌘Z','⌃Z']);
+ for(const script of d.scripts)assert.ok(!script.textContent.includes('Ctrl'));
+
  // The icon set stands as far below the group above it as every other group added to a page.
  show('preferences-settings-startup');
  const icons=d.querySelector('.settings-body>.surface-host+.cf-general-symbol');
