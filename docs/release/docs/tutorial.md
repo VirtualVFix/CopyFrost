@@ -112,7 +112,7 @@ Your saved item doesn't change unless you choose **Replace item…** and confirm
 Large files, and images, videos and audio files you copy in Finder, are kept as a **proxy**. That is a link to the original, not a second copy. If you delete the original, the item can't be used anymore. **Go to Folder** shows the original in Finder. You can change this in **Settings → Capture → Proxy copy**.
 
 ## 10. Protect secrets
-CopyFrost hides keys, card numbers and long random passwords and puts them under **Secrets**. You see dots, and the last characters if you keep the default mask.
+Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes. You find them under **Secrets**. You see dots, and the last characters if you keep the default mask.
 
 - **⌘R** or the eye shows a hidden item. macOS can ask who you are.
 - The shield, **Move to Secrets**, protects any other item.
@@ -121,7 +121,7 @@ CopyFrost hides keys, card numbers and long random passwords and puts them under
 
 Copies that an app marks as confidential, as password managers do, are never saved. Neither are copies from the apps in **Settings → Capture → Never capture from these apps**. To add an app, choose **+ Add app…** there, or **Never capture from** in the menu of one of its items.
 
-A short password that you made up looks like ordinary text, so CopyFrost doesn't recognize it. Protect it with the shield. Some recorders can still show the windows of CopyFrost. Pause saving, or lock the app, when you need to be sure.
+Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield to protect one. Some recorders can still show the windows of CopyFrost. Pause saving, or lock the app, when you need to be sure.
 
 ## 11. Save new files from a folder
 CopyFrost can watch a folder and add new pictures or videos to your history, for example the folder of your screenshots:

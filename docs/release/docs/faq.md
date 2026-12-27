@@ -78,7 +78,7 @@ CopyFrost recognizes secrets by their form, so a long link or code can look like
 
 **A secret was saved as ordinary text.**
 
-CopyFrost recognizes keys, card numbers and long random passwords. A short password that you made up looks like ordinary text. Delete it, or protect it with **Move to Secrets**. If it comes from an app that you don't want in your history, choose **Never capture from** in the menu of the item.
+Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes. Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield (**Move to Secrets**) to protect one, or delete it. If it comes from an app that you don't want in your history, choose **Never capture from** in the menu of the item.
 
 **Is the history encrypted?**
 
