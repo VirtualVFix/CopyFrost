@@ -23,7 +23,8 @@ extension HistoryRow {
                    byteSize: byteSize, preview: "", labels: labels, unreadable: unreadable, fileName: fileName,
                    lastSeenAt: lastSeenAt, hasPlainText: hasPlainText, quickNumber: quickNumber, revision: revision,
                    fileAvailability: fileAvailability, secretOrigin: secretOrigin, hasFileURL: hasFileURL,
-                   requiresRecopy: requiresRecopy, referenceName: referenceName, isDamaged: isDamaged)
+                   requiresRecopy: requiresRecopy, referenceName: referenceName, isDamaged: isDamaged,
+                   hidesIgnorableApp: hidesIgnorableApp)
     }
 }
 
@@ -131,6 +132,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     private var menuTarget: UUID?
     private var revealExpiry: Task<Void, Never>?
     var correctionTask: Task<Void, Never>?
+    var ignoreTask: Task<Void, Never>?
     public var onMoveRow: (@MainActor (UUID, UUID, [UUID]) -> Void)?
     public var onShowInFinder: (@MainActor (UUID, UUID) -> Void)?
     public var onRelinkProxy: (@MainActor (UUID, UUID) -> Void)?
@@ -1248,7 +1250,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         return switch action {
         case .delete: true
         case .moveToSecrets: readable && row.isAvailable && row.primaryType != .credential
-        case .neverCapture: readable && row.ignorableBundleID != nil
+        case .neverCapture: readable && row.hasIgnorableApp
         }
     }
 
@@ -1290,8 +1292,19 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// persists, and reaches the live CaptureCoordinator via update(settings:), all
     /// existing plumbing. Blocks FUTURE captures only; rows already stored stay.
     func neverCaptureFrom(rowID: UUID) {
-        guard canActOnRow(rowID), let row = row(for: rowID), allows(.neverCapture, on: row),
-              let bundleID = row.ignorableBundleID else { return }
+        guard canActOnRow(rowID), let row = row(for: rowID), allows(.neverCapture, on: row) else { return }
+        if let bundleID = row.ignorableBundleID { return ignore(bundleID) }
+        guard let revision = row.revision else { return }
+        // Only a lock stops it. A refresh must not drop an answer without a word.
+        ignoreTask = Task { [weak self] in
+            guard let self, !self.isLocked,
+                  let bundleID = try? await self.query.ignorableBundleID(for: rowID, revision: revision, now: self.now()),
+                  !self.isLocked else { return }
+            self.ignore(bundleID)
+        }
+    }
+
+    private func ignore(_ bundleID: String) {
         var updated = settings
         updated.deniedBundleIDs.formUnion(IgnoredApp.identifiers(for: bundleID))
         setSettings(updated)

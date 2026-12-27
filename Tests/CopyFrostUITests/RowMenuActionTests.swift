@@ -564,6 +564,93 @@ final class RowMenuActionTests: XCTestCase {
         XCTAssertFalse(propagated)
     }
 
+    private func neverCaptureTitle(_ vm: HistoryPanelViewModel) throws -> String? {
+        let row = try XCTUnwrap(vm.rows.first)
+        return RowMenuModel.sections(for: row, isLocked: false).flatMap { $0 }.first { $0.id == "never-capture" }?.title
+    }
+
+    // The record comes from the store, because the list decides what a protected row may carry.
+    func testNeverCaptureOnAProtectedRecordNeverNamesItsApp() async throws {
+        let app = "com.example.vault"
+        var saved: AppSettings?
+        let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true), onSettingsChange: { saved = $0 })
+        let id = try await insertTextItem("synthetic", primaryType: .credential, sourceBundleID: app,
+                                          sourceAppName: "Example Vault", into: store, crypto: crypto)
+        await vm.reload()
+
+        XCTAssertNil(vm.rows.first?.sourceBundleID)
+        XCTAssertNil(vm.rows.first?.sourceAppName)
+        XCTAssertEqual(try neverCaptureTitle(vm), "Never capture from this app")
+
+        vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+        let question = try XCTUnwrap(vm.pendingConfirmation)
+        XCTAssertEqual(question.title, "Ignore this app?")
+        XCTAssertFalse(question.message.contains("Vault"))
+        XCTAssertNil(saved, "asked first")
+        vm.confirm(question)
+        await vm.ignoreTask?.value
+
+        XCTAssertEqual(saved?.deniedBundleIDs.contains(app), true)
+        XCTAssertEqual(vm.settings.deniedBundleIDs, saved?.deniedBundleIDs)
+    }
+
+    func testNeverCaptureIsNotOfferedForAProtectedRecordWithoutAnApp() async throws {
+        for source in [nil, "file.watcher"] {
+            let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true))
+            let id = try await insertCredentialItem("synthetic", sourceBundleID: source, into: store, crypto: crypto)
+            await vm.reload()
+
+            XCTAssertNil(try neverCaptureTitle(vm), source ?? "no app")
+            vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+            XCTAssertNil(vm.pendingConfirmation, source ?? "no app")
+        }
+    }
+
+    func testNeverCaptureIsNotOfferedForAProtectedRecordWhileMasked() async throws {
+        let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true))
+        let id = try await insertCredentialItem("synthetic", sourceBundleID: "com.example.vault", into: store, crypto: crypto)
+        // Masking reloads the list by itself.
+        vm.isMaskedForRecording = true
+        for _ in 0..<300 where vm.rows.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+
+        XCTAssertNil(try neverCaptureTitle(vm))
+        vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+        XCTAssertNil(vm.pendingConfirmation)
+    }
+
+    func testALockDuringTheLookupIgnoresNothing() async throws {
+        for started in [false, true] {
+            var propagated = false
+            let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true), onSettingsChange: { _ in propagated = true })
+            let before = vm.settings.deniedBundleIDs
+            let id = try await insertCredentialItem("synthetic", sourceBundleID: "com.example.vault", into: store, crypto: crypto)
+            await vm.reload()
+
+            vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+            vm.confirm(try XCTUnwrap(vm.pendingConfirmation))
+            if started { await Task.yield() }
+            vm.setLocked(true)
+            await vm.ignoreTask?.value
+
+            XCTAssertEqual(vm.settings.deniedBundleIDs, before, "started: \(started)")
+            XCTAssertFalse(propagated, "started: \(started)")
+        }
+    }
+
+    func testARefreshDuringTheLookupKeepsTheAnswer() async throws {
+        let app = "com.example.vault"
+        let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true))
+        let id = try await insertCredentialItem("synthetic", sourceBundleID: app, into: store, crypto: crypto)
+        await vm.reload()
+
+        vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+        vm.confirm(try XCTUnwrap(vm.pendingConfirmation))
+        await vm.reload()
+        await vm.ignoreTask?.value
+
+        XCTAssertTrue(vm.settings.deniedBundleIDs.contains(app))
+    }
+
     // MARK: - Show details
 
     // 13. Pane on: Show details just selects; the pane follows selectedID and loads the

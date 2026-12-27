@@ -30,9 +30,15 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     public let secretOrigin: SecretOrigin?
     /// The app that "Never capture from" can ignore. Ignoring the watcher's placeholder would stop
     /// watched folders without a word; they have their own switch.
-    public var ignorableBundleID: String? {
-        sourceBundleID == ScreenshotWatcher.placeholderBundleID ? nil : sourceBundleID
+    public var ignorableBundleID: String? { Self.ignorable(sourceBundleID) }
+    /// A protected row doesn't carry its app. It only says that there is one to ignore.
+    public let hidesIgnorableApp: Bool
+    public var hasIgnorableApp: Bool { hidesIgnorableApp || ignorableBundleID != nil }
+
+    static func ignorable(_ bundleID: String?) -> String? {
+        bundleID == ScreenshotWatcher.placeholderBundleID ? nil : bundleID
     }
+
     public var isAvailable: Bool { !unreadable && !requiresRecopy && (!isProxy || fileAvailability == .available) }
     public var isProtected: Bool {
         HistoryQuery.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
@@ -93,7 +99,8 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
         hasFileURL: Bool = false,
         requiresRecopy: Bool = false,
         referenceName: String? = nil,
-        isDamaged: Bool = false
+        isDamaged: Bool = false,
+        hidesIgnorableApp: Bool = false
     ) {
         self.id = id
         self.primaryType = primaryType
@@ -125,6 +132,7 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
         self.maskHead = maskHead
         self.maskTail = maskTail
         self.lastSeenAt = lastSeenAt
+        self.hidesIgnorableApp = hidesIgnorableApp
     }
 
     public init(damaged id: UUID) {
@@ -568,6 +576,7 @@ public actor HistoryQuery: RevealBypassing {
                 // A file row stores its reference. Its app and the original's size need that reference to open.
                 let app: String? = reference != nil ? row["source_app_name"] : (visible ? source : nil)
                 let bundleID: String? = reference != nil || visible ? row["source_bundle_id"] : nil
+                let hidesApp = includePreviews && protected && HistoryRow.ignorable(row["source_bundle_id"]) != nil
                 let bytes: Int = reference?.revision.size ?? (visible ? row["byte_size"] : 0)
                 rows.append(HistoryRow(
                     id: id, primaryType: type, sourceBundleID: bundleID, sourceAppName: app,
@@ -578,7 +587,8 @@ public actor HistoryQuery: RevealBypassing {
                     hasPlainText: !fileBacked && (row["has_text"] as Bool), quickNumber: number, revision: revision,
                     fileAvailability: availability,
                     secretOrigin: (row["secret_origin"] as String?).flatMap(SecretOrigin.init(rawValue:)),
-                    hasFileURL: original, requiresRecopy: legacy, referenceName: fileLabel
+                    hasFileURL: original, requiresRecopy: legacy, referenceName: fileLabel,
+                    hidesIgnorableApp: hidesApp
                 ))
             }
             // With no field to trust they match no search or filter, so only the whole History lists them.
@@ -598,6 +608,18 @@ public actor HistoryQuery: RevealBypassing {
         reportFailures(result.1, staleKeyIDs: result.2)
         reportDamaged(result.3)
         return result.0
+    }
+
+    /// The app of a confirmed "Never capture from this app". Nil when the record has changed or expired since.
+    public func ignorableBundleID(for id: UUID, revision: UUID, now: Date = Date()) async throws -> String? {
+        try await dbQueue.read { db in
+            guard let row = try Row.fetchOne(
+                db, sql: "SELECT * FROM items WHERE id = ? AND revision = ? AND \(Self.notExpiredCondition)",
+                arguments: [id.uuidString, revision.uuidString, now.timeIntervalSince1970]
+            ) else { return nil }
+            try StoredPolicy.verify(row, crypto: crypto)
+            return HistoryRow.ignorable(row["source_bundle_id"])
+        }
     }
 
     /// Decrypts a row's full content for pasting. Unlike the preview, this returns the
