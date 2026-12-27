@@ -14,6 +14,10 @@ def apply(source, replace):
     # The icon set is no section, so the gap below the settings above it did not reach it.
     source = replace(source, ".settings-body>.surface-host+section{margin-top:16px}",
                      ".settings-body>.surface-host+:is(section,.cf-general-symbol){margin-top:16px}")
+    # Keys use the symbols and the order of the app: Control, Option, Shift, Command. Run test has one shortcut.
+    source = replace(source, "kbd('Ctrl+Z')", "kbd('⌃Z')")
+    source = replace(source, "'Undo (⌘Z or Ctrl+Z)':'Redo (⇧⌘Z or Ctrl+Shift+Z)'", "'Undo (⌘Z or ⌃Z)':'Redo (⇧⌘Z or ⌃⇧Z)'")
+    source = replace(source, "'Run test (⌘↩ or Ctrl+Enter)'", "'Run test (⌘↩)'")
     # A 21 point popup has no room for the padding of the taller ones.
     source = replace(source, "{width:125px;height:21px;min-height:21px;flex:0 0 125px}",
                      "{width:125px;height:21px;min-height:21px;flex:0 0 125px;padding-block:0}")
