@@ -60,6 +60,29 @@
       "problemMatcher": ["$swiftc"],
       "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
     },
+    // @tasks.icon=play
+    // @tasks.detail=Release app without a team, in Applications
+    {
+      "type": "shell",
+      "label": "make: run-app-local",
+      "command": "make",
+      "args": ["run-app-local"],
+      "problemMatcher": ["$swiftc"],
+      "presentation": { "reveal": "always", "panel": "dedicated", "clear": true }
+    },
+    // @tasks.icon=trash
+    // @tasks.detail=Delete history, settings and key, asks first
+    {
+      "type": "shell",
+      "label": "make: reset-app-local",
+      "command": "make",
+      "args": ["reset-app-local"],
+      "options": {
+        "statusbar": { "backgroundColor": "statusBarItem.warningBackground" }
+      },
+      "problemMatcher": [],
+      "presentation": { "reveal": "always", "focus": true, "panel": "dedicated", "clear": true }
+    },
     {
       "type": "shell",
       "label": "make: archive",

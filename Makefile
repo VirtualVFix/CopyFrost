@@ -50,7 +50,7 @@ XCODEBUILD := xcodebuild -project CopyFrost.xcodeproj -scheme CopyFrost \
 # main only: XCODEBUILD := xcodebuild -project CopyFrost.xcodeproj -scheme CopyFrost
 
 .PHONY: help build build-release build-tests test project open app app-release app-signed run-app-signed archive clean
-.PHONY: run run-capture build-signed run-signed dev-cert dev-cert-remove xcbuild bump # dev only
+.PHONY: run run-capture build-signed run-signed dev-cert dev-cert-remove run-app-local reset-app-local xcbuild bump # dev only
 
 help: ## List the available targets
 	@echo "CopyFrost build targets (see .env.example for the .env variables):"
@@ -186,6 +186,47 @@ app-signed: ## Build the sandboxed Release app with its signed custom-transform 
 run-app-signed: app-signed ## Launch the verified app bundle with custom transform support
 	/usr/bin/open "$(SIGNED_APP)"
 
+# dev only >>>
+# --- Release app in /Applications without an Apple team, to try a first start ---
+#
+# No sandbox, no Secure Enclave key and no custom transforms: those need app-signed.
+
+LOCAL_BUILD_ROOT := $(CURDIR)/.build/CopyFrostLocal
+LOCAL_BUILT := $(LOCAL_BUILD_ROOT)/Build/Products/Release/CopyFrost.app
+LOCAL_APP := /Applications/CopyFrost.app
+APP_ID := ai.copyfrost.CopyFrost
+# DEV_SIGN_ID keeps the Accessibility and Keychain permissions across rebuilds. Without it: ad-hoc.
+LOCAL_SIGN = security find-identity -p codesigning | grep -qF "$(DEV_SIGN_ID)" && id="$(DEV_SIGN_ID)" || id=-
+NOT_RUNNING = @! pgrep -x 'CopyFrost|CopyFrostApp' >/dev/null || { echo 'Quit CopyFrost first.' >&2; exit 1; }
+
+run-app-local: ## Build the Release app without a team, install it in /Applications and open it
+	$(NOT_RUNNING)
+	./scripts/generate-project.sh
+	$(XCODEBUILD) -configuration Release -derivedDataPath "$(LOCAL_BUILD_ROOT)" CODE_SIGNING_ALLOWED=NO build
+	@$(LOCAL_SIGN); set -ex; \
+		codesign --force --sign "$$id" "$(LOCAL_BUILT)/Contents/XPCServices/CopyFrostTransformService.xpc"; \
+		codesign --force --sign "$$id" "$(LOCAL_BUILT)"; \
+		codesign --verify --deep --strict "$(LOCAL_BUILT)"
+	$(NOT_RUNNING)
+	rm -rf "$(LOCAL_APP)"
+	ditto "$(LOCAL_BUILT)" "$(LOCAL_APP)"
+	$(SHOW_RELEASE)
+	open "$(LOCAL_APP)"
+
+# `make run` uses the same folder and key. A sandboxed app keeps its data in a container and is left alone.
+reset-app-local: ## Delete the history, settings and key of run-app-local and make run, after a question
+	$(NOT_RUNNING)
+	@[ ! -e "$$HOME/Library/Containers/$(APP_ID)" ] || { \
+		echo 'A signed CopyFrost has data on this Mac. This reset is only for the app without a team.' >&2; exit 1; }
+	@echo 'This deletes the CopyFrost history, settings and encryption key on this Mac. It cannot be undone.'
+	@printf 'Type delete to go on: '; read -r answer; [ "$$answer" = delete ] || { echo 'Nothing was deleted.'; exit 1; }
+	-@for id in $(APP_ID) CopyFrostApp; do defaults delete $$id 2>/dev/null; done; true
+	rm -rf "$$HOME/Library/Application Support/CopyFrost"
+	-@security delete-generic-password -s ai.copyfrost.MasterKey >/dev/null 2>&1
+	-@tccutil reset Accessibility $(APP_ID)
+	@echo 'Done. The next start of CopyFrost is a first start.'
+
+# <<< dev only
 ARCHIVE := $(CURDIR)/.build/CopyFrostArchive/CopyFrost.xcarchive
 
 # Archive here and not in Xcode: Xcode does not read .env and would use the default features. # dev only
