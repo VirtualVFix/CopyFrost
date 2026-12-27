@@ -875,10 +875,3 @@ per-notice lifecycle pill + interactive actions. This plan builds no UI.
   `AppLog` shim keeps the coordinator/watcher/VM from importing the store.
 - **Plaintext at rest is acceptable** (no entry is sensitive), and SQLCipher (feature-10) encrypts
   `app_log` for free because it is the same DB.
-
----
-*Generated: 2026-06-27*
-*Based: docs/plan/feature-16-notice-log-store.md, docs/plan/feature-15-notice-engine-detailed.md, docs/plan/feature-03-fts5-search-detailed.md, docs/plan/ui-19-settings-logs.md, docs/design.md §7.7, CLAUDE.md §6, docs/plan/PROGRESS.md (suite 607 after feature-15 + ui-18), source at HEAD bfa5a5e: Sources/CopyFrostCore/Notifications/{NoticeCenter,NoticeLifecycle,NoticeAction,UserNotice}.swift, Sources/CopyFrostCore/Storage/{ClipStore,SettingsStore}.swift, Sources/CopyFrostCore/Capture/{CaptureCoordinator,ScreenshotWatcher}.swift, Sources/CopyFrostCore/Security/{PasteCoordinator,AuthGate,ScreenCapturePolicy}.swift, Sources/CopyFrostCore/Models/{Settings,ClassifierLabel,ClipItem}.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift, Sources/CopyFrostUI/About/AboutCopy.swift, Sources/CopyFrostApp/AppDelegate.swift*
-*Prompt: Expand the feature-16 light plan into an implementation-ready plan: the LogLevel/LogSource/LogEntry/LogRetentionPolicy/LogStore/AppLog types, the app_log additive v3 migration in ClipStore's single migrator, the onLog->LogEntry mapping for all eight NoticeTransition cases, the app-action instrumentation map (capture/paste/skip/detection/security/settings-diff/lifecycle+DEBUG-flags) with exact call sites and metadata-only message formats, the no-content invariant made concrete, the injection seams (injected policy for the floor, injected clock for retention, AppLog shim mirroring ScreenRecordingDetector/PIITagging), and the security-first TDD test order; flagging where the shipped feature-15 code and the existing storage layer differ from the light plan's assumptions.*
-</content>
-</invoke>

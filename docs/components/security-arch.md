@@ -1,13 +1,12 @@
 # Security: master-key stores and the Keychain item engine (fix-20)
-#copyfrost/security #arch
 
-> [[storage-arch]]: `CryptoBox`/AAD (item id + UTI) is the layer that actually seals rows under the key this doc manages; keyID, not key material, rides in `ClipStore`'s `key_id` column
-> [[ui-settings-arch]]: the Permissions pane lists the Keychain + Secure Enclave wrap among the "always-on guarantees" this doc backs
+> [storage-arch](storage-arch.md): `CryptoBox`/AAD (item id + UTI) is the layer that actually seals rows under the key this doc manages; keyID, not key material, rides in `ClipStore`'s `key_id` column
+> [ui-settings-arch](ui-settings-arch.md): the Permissions pane lists the Keychain + Secure Enclave wrap among the "always-on guarantees" this doc backs
 
 **Big docs**:
 
-> [[design]]: §6.2 Cryptography (implementation-status paragraph), §6.4 Auth/Lock (the planned, unbuilt re-key feature)
-> [[feature-implementation]]: §6 Storage, encryption, lock, the Secure Enclave key wrap build note
+> [design](../design.md): §6.2 Cryptography (implementation-status paragraph), §6.4 Auth/Lock (the planned, unbuilt re-key feature)
+> [feature-implementation](../feature-implementation.md): §6 Storage, encryption, lock, the Secure Enclave key wrap build note
 
 Every sealed row in `clipboard.sqlite` is only as safe, and only as recoverable, as the
 master-key item sitting in the Keychain. This doc covers the two `MasterKeyStoring`
@@ -16,7 +15,7 @@ implementations, the `MasterKeyStoreFactory` that picks between them, and the sh
 factory's committed-state-first store selection, race-safe key creation, the
 data-protection-keychain migration, and the `corruptItem` error that replaced a lying
 `errSecSuccess`. `CryptoBox` (the AES-256-GCM seal/open layer that actually uses the key)
-lives in [[storage-arch]]; this doc stops at "how the key gets into a `SymmetricKey`."
+lives in [storage-arch](storage-arch.md); this doc stops at "how the key gets into a `SymmetricKey`."
 
 ## Links
 **Internal**:
@@ -28,7 +27,7 @@ lives in [[storage-arch]]; this doc stops at "how the key gets into a `Symmetric
 - Sources/CopyFrostCore/Security/SecureEnclaveMasterKeyStore.swift
 - Sources/CopyFrostCore/Security/SecureEnclaveKeyWrap.swift
 - Sources/CopyFrostCore/Security/CryptoBox.swift
-- Sources/CopyFrostCore/Security/DecryptFailure.swift (fix-21: the pure classification taxonomy; `HistoryQuery` composes it, see [[storage-arch]])
+- Sources/CopyFrostCore/Security/DecryptFailure.swift (fix-21: the pure classification taxonomy; `HistoryQuery` composes it, see [storage-arch](storage-arch.md))
 - Sources/CopyFrostApp/AppDelegate.swift (`bootstrap()`, now the one production `loadOrCreateReporting()` call site)
 - Tests/CopyFrostCoreTests/FakeKeychainItemClient.swift
 - Tests/CopyFrostCoreTests/KeychainItemEngineUnitTests.swift
@@ -363,7 +362,7 @@ flowchart TD
   wiring site means a release build posts strictly MORE than DEBUG (the provenance log line and
   the notice both fire in release; DEBUG gets the log line only), satisfying rather than bending
   the CLAUDE.md §6 no-debug-weakening rule -- the DEBUG arm silences a notice about the
-  unconditional dev-loop steady state, and no release path can turn it off. See [[notifications-arch]]
+  unconditional dev-loop steady state, and no release path can turn it off. See [notifications-arch](notifications-arch.md)
   for the notice kind itself (advisory severity, but non-suppressible via a per-kind
   `isSuppressible` override).
 - **Tombstone error case.** `failIfTombstoned()` and `create()`'s legacy-arm guard used to throw
@@ -397,7 +396,7 @@ flowchart TD
   `MasterKeyDataProtectionMigrationTests` (`testTombstonePresentAndDPUnreachableFailsLoud`,
   `testTombstonePresentAndDPAbsentFailsLoud`).
 - **Key material and keyID are byte-preserved through every migration path.** No sealed row
-  is ever rewritten; `CryptoBox`'s AAD (item id + UTI, see [[storage-arch]]) never includes
+  is ever rewritten; `CryptoBox`'s AAD (item id + UTI, see [storage-arch](storage-arch.md)) never includes
   the keyID, so key-material continuity is what opens rows and keyID continuity is what
   keeps the `key_id` column truthful; both are proved separately. See `docs/findings.md`
   (2026-07-24) for the precision note on this distinction.
@@ -418,7 +417,7 @@ flowchart TD
   SECURITY PIN: `MasterKeyReportingTests.testTombstoneBlockThrowsDedicatedCaseNotSynthesizedStatus`.
 - **The `secureEnclaveFallback` advisory can never be muted.** A standing at-rest-key downgrade
   is exactly what "Don't show again" must not be able to bury; `NoticeKind.isSuppressible`'s
-  per-kind override (see [[notifications-arch]]) is a one-line engine change, not a UI
+  per-kind override (see [notifications-arch](notifications-arch.md)) is a one-line engine change, not a UI
   carve-out, so every downstream consumer (`suppress`, `shouldPresent`, the actions list) honors
   it automatically.
 
@@ -441,12 +440,3 @@ flowchart TD
 | `MasterKeySecretSweepTests.swift` | the CLAUDE.md §6 sentinel sweep: no key material leaks across any error path |
 | `MasterKeyReportingTests.swift` | fix-21 F: provenance per arm (SE steady-state, SE fallback, software), the DP-migration-deferred event carries role+status only, the release-vs-DEBUG post decision as a pure function, the tombstone dedicated-case throw, and the sentinel pin that provenance/event strings carry no key material |
 | `MasterKeyReportingParityTests.swift` | fix-21 F: `loadOrCreate()` and `loadOrCreateReporting()` agree on key/keyID on every arm (SE steady-state, SE migration, SE software-fallback, SE corrupt item, software steady-state, software corrupt item, software tombstone) |
-
----
-*Generated: 2026-07-24*
-*Based: Sources/CopyFrostCore/Security/KeychainItemClient.swift, KeychainItemEngine.swift, MasterKeyStore.swift, MasterKeyStoreFactory.swift, SecureEnclaveMasterKeyStore.swift, SecureEnclaveKeyWrap.swift; docs/plan/fix-20-master-key-store-hardening-detailed.md; docs/plan/fix-20-master-key-store-hardening.md; Tests/CopyFrostCoreTests/ (the fix-20 suites listed above)*
-*Prompt: Create the security-arch component doc (fix-20 master-key store hardening, docs step): the KeychainItemClient/KeychainItemEngine seam, the factory's committed-state precedence table, race-safe creation and the removal of rotate(), the data-protection-keychain migration matrix and rollback story, the corruptItem error, the test seam and production-service guard, the security invariants, and the test inventory.*
-
-*Updated: 2026-07-25*
-*Based: Sources/CopyFrostCore/Security/{MasterKeyStore,KeychainItemEngine,SecureEnclaveMasterKeyStore,SecureEnclaveKeyWrap}.swift, Sources/CopyFrostApp/AppDelegate.swift (bootstrap), docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (sections C3-C5, D, F), Tests/CopyFrostCoreTests/{MasterKeyReportingTests,MasterKeyReportingParityTests}.swift*
-*Prompt: Add fix-21 section F (truthful provenance and the reporting seam): KeyProvenance/KeyStoreEvent/MasterKeyLoadReport, loadOrCreateReporting() and its protocol-extension default, the KeychainItemEngine.onEvent/role seam and the dpMigrationDeferred event, the AppDelegate provenance-log + release-armed secureEnclaveFallback-notice wiring, and the tombstone error case replacing the synthesized errSecMissingEntitlement. New invariants and test-file rows.*

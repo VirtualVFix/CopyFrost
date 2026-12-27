@@ -1,18 +1,17 @@
 # Capture: CaptureCoordinator, the detect-before-read pipeline
-#copyfrost/capture #arch
 
-> [[storage-arch]]: `ClipStore.insertOrBump`, the fingerprint v2 framing detail, and the recency sort key this pipeline feeds
-> [[classifier-arch]]: the `classify()` rule stages this pipeline calls at Phase 1 (format, entropy, fix-18 hex-secret, PII) and the `RedactionRule` this section's TTL switch reads
-> [[permission-deferral-arch]]: the `.accessUndecided`/`.alwaysDeny` gates this pipeline runs before any content read
-> [[paste-delivery-arch]]: the self-write skip (`PasteboardPoller.beginSelfWrite`/`endSelfWrite`) that keeps CopyFrost's own paste from re-entering this pipeline
-> [[notifications-arch]]: the `.storeWriteFailed`/`clipboardCaptureFailed` notice a capture failure posts, and the `oversizedTextSkipped` kind the fix-19 policy below posts
-> [[settings-arch]]: the `categoryTTLs` backfill guarantee behind the credential-TTL read below, and the per-field decode resilience that makes the "absent key" fallback arm unreachable in practice
-> [[findings]]: the fix-19 empty-refs ordering decision and the ui-12 gate-divergence finding it surfaced; the fix-22 level-triggered disable-recheck writeup and the os_log allowlist decision
+> [storage-arch](storage-arch.md): `ClipStore.insertOrBump`, the fingerprint v2 framing detail, and the recency sort key this pipeline feeds
+> [classifier-arch](classifier-arch.md): the `classify()` rule stages this pipeline calls at Phase 1 (format, entropy, fix-18 hex-secret, PII) and the `RedactionRule` this section's TTL switch reads
+> [permission-deferral-arch](permission-deferral-arch.md): the `.accessUndecided`/`.alwaysDeny` gates this pipeline runs before any content read
+> [paste-delivery-arch](paste-delivery-arch.md): the self-write skip (`PasteboardPoller.beginSelfWrite`/`endSelfWrite`) that keeps CopyFrost's own paste from re-entering this pipeline
+> [notifications-arch](notifications-arch.md): the `.storeWriteFailed`/`clipboardCaptureFailed` notice a capture failure posts, and the `oversizedTextSkipped` kind the fix-19 policy below posts
+> [settings-arch](settings-arch.md): the `categoryTTLs` backfill guarantee behind the credential-TTL read below, and the per-field decode resilience that makes the "absent key" fallback arm unreachable in practice
+> [findings](../findings.md): the fix-19 empty-refs ordering decision and the ui-12 gate-divergence finding it surfaced; the fix-22 level-triggered disable-recheck writeup and the os_log allowlist decision
 
 **Big docs**:
 
-> [[design]]: §5.4 Capture Pipeline, §6.3 Sensitive-Content Detection
-> [[feature-implementation]]: area A build-sheet rows (capture, markers, deny-list, pause)
+> [design](../design.md): §5.4 Capture Pipeline, §6.3 Sensitive-Content Detection
+> [feature-implementation](../feature-implementation.md): area A build-sheet rows (capture, markers, deny-list, pause)
 
 `CaptureCoordinator` is the single actor every clipboard/screenshot capture funnels
 through: one `handle()` call per pasteboard tick (or folder-watch event) decides
@@ -194,7 +193,7 @@ never suppressible) above the `.oversizedText` advisory (muteable) is a specific
 when both are true at once (an advertised image produced no usable bytes AND a non-image
 sibling was oversized), the louder, non-suppressible notice wins, so the user is told the
 image specifically failed to read rather than left wondering why a copy silently vanished.
-Pinned by `testUnreadableImageWinsOverOversizedNonImageSibling`; see [[findings]] for the
+Pinned by `testUnreadableImageWinsOverOversizedNonImageSibling`; see [findings](../findings.md) for the
 write-up of this decision. Both new skips carry every oversized UTI seen, not just the
 first: a text-only clip with two oversized siblings (say `public.html` and `public.rtf`)
 fires exactly one `.oversizedText` advisory whose type list names both.
@@ -205,13 +204,13 @@ fires exactly one `.oversizedText` advisory whose type list names both.
 `maxImageBytes`). The resulting `oversizedTextSkipped` notice is advisory, suppressible,
 and carries no "Disable capture" action -- there is no text-capture toggle to turn off, so
 Raise limit and Don't show again are the only affirmative moves. Detail:
-[[notifications-arch]].
+[notifications-arch](notifications-arch.md).
 
 One gate sits entirely upstream of this policy and is unaffected by it: when
 `captureClipboardImages` is off, the type-only disable gate (fix-13 D2, before phase 1)
 drops a clip advertising any image type in full, before phase 2 ever runs -- a fitting text
 representation on that same clip is not stored either, since the gate cannot read the text
-to check it fits without giving up its no-read property. See [[findings]] for that
+to check it fits without giving up its no-read property. See [findings](../findings.md) for that
 gate-divergence write-up.
 
 ## TTL assignment: credential TTL is one number everywhere (fix-17)
@@ -242,7 +241,7 @@ in Settings ▸ Security. Now it reads the live `settings.categoryTTLs[.credenti
 capture time -- the same field Settings ▸ Security shows -- so raising the credential
 retention (or setting it to `.forever`) takes effect on the very next credential capture,
 not just on a later Move to Secrets. The `else` arm (a literal 60 s) survives only for a
-directly-constructed `AppSettings` that omits the `.credential` key entirely; [[settings-arch]]'s
+directly-constructed `AppSettings` that omits the `.credential` key entirely; [settings-arch](settings-arch.md)'s
 decode-time backfill makes that key always present for anything that went through
 `SettingsStore`, so the arm is unreachable in production. `.storeMasked`/`.tag` already
 keyed off `categoryTTLs[committedType]`, unchanged by this fix.
@@ -252,7 +251,7 @@ existing row rather than inserting, and the bump refreshes `expires_at` from the
 `insertOrBump` is handed -- which this same branch just computed from the CURRENT
 `categoryTTLs[.credential]`. So a fresh insert and a bump of the same content always
 agree on one retention number; pinned end-to-end by
-`testCredentialCaptureAndDedupeBumpAgreeOnCredentialTTL`. See [[settings-arch]] for the
+`testCredentialCaptureAndDedupeBumpAgreeOnCredentialTTL`. See [settings-arch](settings-arch.md) for the
 decode-side half of this fix (the backfill, the fallback report, and why capture's fix is
 a different decision from Move to Secrets's fix-09 non-read of this same field).
 
@@ -278,7 +277,7 @@ static func fingerprintInput(_ pairs: [(uti: String, payload: Data)]) -> Data {
 
 `be64` is a private fixed-width 8-byte big-endian length prefix. The function is pure
 and static (no crypto key, no I/O), so it is unit-testable with fixed byte literals
-(`FingerprintV2Tests.swift`, see [[storage-arch]] for the byte-layout rationale and the
+(`FingerprintV2Tests.swift`, see [storage-arch](storage-arch.md) for the byte-layout rationale and the
 one-time dedupe amnesty this framing produces). `crypto.mac(Self.fingerprintInput(pairs))`
 is the digest written into `ClipItem.contentHash` and handed to `insertOrBump`. Pairs
 are collected in first-occurrence advertised order, the SAME `seenTypes` discipline
@@ -300,7 +299,7 @@ do {
 
 Only this one call may raise a capture failure; a throw here means the copy was lost,
 and the coordinator never logs `error.localizedDescription` (a GRDB message can embed
-SQL and bound payload bytes), only the error's TYPE. See [[storage-arch]] for what
+SQL and bound payload bytes), only the error's TYPE. See [storage-arch](storage-arch.md) for what
 `insertOrBump` does inside its own transaction (the live-twin bump / expired-twin
 purge-and-insert / no-twin insert branch).
 
@@ -339,7 +338,7 @@ public protocol ClipStoring: Sendable {
 ```
 
 fix-16 removed `insert(_:)`, `recentHash()`, and `touchLastSeen(...)` from this
-protocol; `insertOrBump` is the one commit entry point now (see [[storage-arch]] for
+protocol; `insertOrBump` is the one commit entry point now (see [storage-arch](storage-arch.md) for
 why `insert(_:)` still exists on the concrete `ClipStore`, just not here). Tests
 implement this protocol with a `FakeStore` (`CaptureCoordinatorTests.swift`) to drive
 the coordinator without a real database; the fix-16 red step retired the
@@ -431,7 +430,7 @@ that was settling when the folder was switched off is not imported afterwards.
 Pausing and changing the kinds of a folder call `invalidatePending()`, which also
 assigns a new generation and asks for a new baseline. Pinned by
 `ScreenshotWatcherDisableTests.swift` and `ScreenshotWatcherPauseTests.swift`. The
-earlier flag-based recheck is described in [[findings]] as history.
+earlier flag-based recheck is described in [findings](../findings.md) as history.
 
 ## Security invariants
 
@@ -447,7 +446,7 @@ earlier flag-based recheck is described in [[findings]] as history.
 - **No path may destroy a row as a side effect of a capture.** `insertOrBump` either
   bumps a live twin in place or purges only the dead (expired, unpinned) twin it is
   about to replace; a genuine conflict throws instead of overwriting. See
-  [[storage-arch]] for the transaction detail this coordinator relies on.
+  [storage-arch](storage-arch.md) for the transaction detail this coordinator relies on.
 - **No content in logs, skips, or failures.** `noteSkip`/`noteFailure` carry only a
   reason enum and the UTI type list; the one `os.Logger` line on a store-write failure
   logs `type(of: error)`, never `error.localizedDescription`. fix-22: the skip/failure
@@ -467,28 +466,7 @@ earlier flag-based recheck is described in [[findings]] as history.
 | Test file | Pins |
 |---|---|
 | `CaptureCoordinatorTests.swift` | the full gate ordering (markers before deny, deny before ask, ask before declared-source, declared-source before image-gate, image-gate before text read, classifier-drop before phase 2, stale-read after phase 2); fix-16: `.bumped` still pulses `onCapture` and logs `.duplicate`, `.inserted(twinID)` forwards the twin id to the index before the new add, a throwing store surfaces `.storeWriteFailed` with no `onCapture`, a bump runs no purge/capacity/OCR maintenance, the v1-seed amnesty inserts fresh and leaves the old row untouched, mask-column refresh reflects the style live at `insertOrBump` call time (not a stale pre-suspension read), a duplicate advertised type contributes to the fingerprint once; fix-17: a captured credential honors a custom `categoryTTLs[.credential]` (seconds and days), falls back to 60s only when the entry is genuinely absent, a `.forever` credential TTL never expires, and a dedupe bump of a live credential refreshes `expires_at` from the same TTL the original capture used; fix-19: an oversized non-image sibling is dropped, not whole-capture-aborting (image present or not), the nothing-fits arm order (`.oversizedImage` > `.unreadableImage` > `.oversizedText` > `.empty`), one advisory covers every oversized non-image UTI, the changeCount recheck still outranks the new advisory, and the `captureClipboardImages`-off gate still drops a fitting text sibling in full |
-| `FingerprintV2Tests.swift` | the pure `fingerprintInput` framing in isolation (see [[storage-arch]] for the full list) |
+| `FingerprintV2Tests.swift` | the pure `fingerprintInput` framing in isolation (see [storage-arch](storage-arch.md) for the full list) |
 | `CaptureCoordinatorLogRedactionTests.swift` | fix-22: `loggableTypes` count-always-equals-`types.count`, every allowlisted UTI constant and marker raw value passes by name, near-miss strings (superstring/prefix/case/whitespace variants) are never named, order and duplicates are preserved, no third-party UTI substring survives a joined rendering of `known` |
 | `ScreenshotWatcherSizeGateTests.swift` | fix-22: `shouldReadBytes` boundaries (`>`cap rejects, `==`cap admits, under-cap admits), the zero/negative-size and zero-cap edges, `awaitStableSize` fails closed for a missing/unstatable file |
 | `ScreenshotWatcherDisableTests.swift` | fix-22: a mid-flight capture-disable during the stable-size wait aborts the ingest with no store write; the control proves an enabled watcher genuinely ingests; a disable followed by a re-enable invalidates the old watch, so the settling file isn't imported; an active pause still aborts after watching is switched back on; no new copy is stored once folder-watch is off |
-
----
-*Generated: 2026-07-24*
-*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Storage/ClipStore.swift (ClipStoring/InsertOutcome), docs/plan/fix-16-dedupe-bump-correctness(-detailed).md, docs/plan/fix-13-capture-single-read-toctou.md, docs/plan/fix-14-deny-list-source-attribution.md, Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift, Tests/CopyFrostCoreTests/FingerprintV2Tests.swift*
-*Prompt: Create the capture-arch component doc (fix-16 dedupe correctness plan loop, docs step): the handle() gate pipeline with the detect-before-read ordering made explicit, the v2 fingerprint framing, the insertOrBump commit and its two outcomes, the ClipStoring protocol seam post-fix-16, the F2b window tightening, and the security invariants + tests.*
-
-*Updated: 2026-07-24*
-*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (the `.shortTTL` credential-TTL read), Sources/CopyFrostCore/Models/Settings.swift, docs/plan/fix-17-ttl-settings-resilience.md, Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift (credential-TTL section)*
-*Prompt: fix-17. Add the TTL assignment section: capture's `.shortTTL` branch now reads the live `categoryTTLs[.credential]` instead of a hardcoded 60s constant, the fix-16 dedupe-bump interaction that keeps a fresh insert and a bump agreeing on one number, and a cross-link to the new settings-arch doc for the decode-side backfill that makes the literal-absence fallback unreachable in production.*
-
-*Updated: 2026-07-24*
-*Based: docs/components/classifier-arch.md (fix-18 alphabet-aware hex secret detection)*
-*Prompt: Cross-link the new classifier-arch component doc from the TOC (the `classify()` stage this pipeline's Phase 1 calls).*
-
-*Updated: 2026-07-24*
-*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (phase-2 payload loop, empty-refs arms), Sources/CopyFrostApp/AppDelegate.swift (postOversizedTextNotice), Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift (fix-19 section)*
-*Prompt: fix-19. Document the uniform oversized-sibling policy: non-image representations now accumulate into `oversizedNonImageTypes` and the loop continues instead of aborting, mirroring the existing image handling; the pipeline diagram and SkipReason table now show the nothing-fits arm order (`.oversizedImage` > `.unreadableImage` > `.oversizedText` > `.empty`); a new "Oversized-sibling policy" section covers the policy, the deliberate arm order, the AppDelegate notice mapping, and the untouched `captureClipboardImages`-off gate; cross-linked to the new findings.md entries.*
-
-*Updated: 2026-07-25*
-*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (LoggableTypes, loggableTypes, knownLoggableUTIs), Sources/CopyFrostCore/Capture/ScreenshotWatcher.swift (shouldReadBytes, attributeSize, captureEnabledSinceLastUpdate, ingest), docs/plan/fix-22-low-priority-hardening.md, Tests/CopyFrostCoreTests/{CaptureCoordinatorLogRedactionTests,ScreenshotWatcherSizeGateTests,ScreenshotWatcherDisableTests}.swift*
-*Prompt: fix-22. Add the "os_log UTI allowlist" section (count + exact-match known-UTI allowlist replacing the raw joined type list on the two os_log lines) and the "ScreenshotWatcher: folder-watch ingest gates" section (the attribute-size read-before-read gate, and the disable recheck sharing fix-15's single recheck point, level-triggered semantics, and the directURL-seam rationale for the flag's permissive default). New security invariants and the three fix-22 test-file rows.*

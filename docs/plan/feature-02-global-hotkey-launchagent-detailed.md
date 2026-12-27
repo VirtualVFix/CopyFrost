@@ -507,9 +507,3 @@ Run: `swift test` (or `make test`); for just this area
 - [ ] New files carry the GPL-3.0-or-later header (4-line block matching existing
       sources); commit scoped to this feature, message explains the *why* (§8 of
       `CLAUDE.md`); no debug-only escape hatch introduced (none needed here).
-
----
-
-*Generated: 2026-06-09*
-*Based: feature-02-global-hotkey-launchagent.md, docs/feature-implementation.md §7, docs/design.md §7.4, CLAUDE.md §5/§6/§7/§8, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostApp/CopyFrostApp.swift, Sources/CopyFrostUI/Hotkey/GlobalHotkey.swift, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostUI/MenuBar/MenuBarController.swift, Sources/CopyFrostCore/Models/Settings.swift, Sources/CopyFrostCore/Security/ScreenCapturePolicy.swift, Tests/CopyFrostCoreTests/ScreenCapturePolicyTests.swift, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift, Package.swift, Info.plist*
-*Prompt: Write a detailed, implementation-ready plan for feature-02 (global hotkey + LaunchAgent) — the SMAppService login-item gap, testable via a LoginItemManaging seam + pure LoginItemController, with the launchAtLogin settings addition, General-tab toggle, test plan, and verification plan. Plan only, no source changes.*

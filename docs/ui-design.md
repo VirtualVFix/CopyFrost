@@ -140,7 +140,7 @@ The Capture tab has the groups Images, Videos and Audio. **Save copied images** 
 **Status: SHIPPED** (ui-13). The single home for every grant CopyFrost depends on,
 grouped by who controls it. A headless `PermissionsViewModel` reads the live probes and
 builds the row sets; `PermissionsTab` renders them. The pane carries metadata only (a label,
-a status, and a deep-link or a count per row). Detail: [[ui-settings-arch]].
+a status, and a deep-link or a count per row). Detail: [ui-settings-arch](components/ui-settings-arch.md).
 
 | Group | Rows |
 |---|---|

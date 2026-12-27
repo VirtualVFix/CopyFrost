@@ -1,18 +1,17 @@
 # Settings: AppSettings persistence and per-field decode resilience (fix-17)
-#copyfrost/settings #arch
 
-> [[capture-arch]]: the `categoryTTLs[.credential]` read this layer feeds at capture time
-> [[storage-arch]]: `ClipStore`/`HistoryQuery`, the encrypted clip-history store this settings layer is deliberately separate from (plain JSON in UserDefaults, no clipboard content)
-> [[notifications-arch]]: the notice engine the `settingsReset` advisory rides, and the `NoticeDecision` read-side suppression guard this doc's write-side sanitize closes
-> [[ui-settings-arch]]: the Settings UI shell and Permissions pane that read/write the fields this doc decodes
-> [[logging-arch]]: the one metadata-only `security` log line a fallback emits
-> [[move-to-secure-arch]]: how Move to Secrets applies `categoryTTLs[.credential]`, the counterpart of the capture-time read this doc covers
+> [capture-arch](capture-arch.md): the `categoryTTLs[.credential]` read this layer feeds at capture time
+> [storage-arch](storage-arch.md): `ClipStore`/`HistoryQuery`, the encrypted clip-history store this settings layer is deliberately separate from (plain JSON in UserDefaults, no clipboard content)
+> [notifications-arch](notifications-arch.md): the notice engine the `settingsReset` advisory rides, and the `NoticeDecision` read-side suppression guard this doc's write-side sanitize closes
+> [ui-settings-arch](ui-settings-arch.md): the Settings UI shell and Permissions pane that read/write the fields this doc decodes
+> [logging-arch](logging-arch.md): the one metadata-only `security` log line a fallback emits
+> [move-to-secure-arch](move-to-secure-arch.md): how Move to Secrets applies `categoryTTLs[.credential]`, the counterpart of the capture-time read this doc covers
 
 **Big docs**:
 
-> [[design]]: §5.4 Capture Pipeline, §6.3 Sensitive-Content Detection, §0.5 Settings persistence
+> [design](../design.md): §5.4 Capture Pipeline, §6.3 Sensitive-Content Detection, §0.5 Settings persistence
 > [Archived UI design](../archive/ui-design-before-2026-12.md): §16 User notifications (the `settingsReset` advisory)
-> [[feature-implementation]]: the settings-persistence and per-category-TTL build-sheet rows
+> [feature-implementation](../feature-implementation.md): the settings-persistence and per-category-TTL build-sheet rows
 
 `AppSettings` is the one JSON blob (`SettingsStore`, UserDefaults key
 `ai.copyfrost.settings.v1`) every user-facing preference and every retention rule lives
@@ -23,7 +22,7 @@ including every security-relevant field it carried. fix-17 rebuilt `AppSettings.
 to decode each field independently, added a metadata-only report of what fell back, and
 wired that report to a single advisory notice. This doc covers the decode contract, the
 `categoryTTLs` backfill guarantee, the fallback report, and the notice it drives; the
-capture-time credential TTL read the same fix unified is documented in [[capture-arch]].
+capture-time credential TTL read the same fix unified is documented in [capture-arch](capture-arch.md).
 
 ## Links
 **Internal**:
@@ -157,7 +156,7 @@ already sets, so `hasSecurityRelevantFallback` fires the same way. Pinned by
 `decodeSuppressedNotices` runs the ordinary `decodeOrDefault` first, then filters the
 result: any raw value that maps to a KNOWN, never-suppressible `NoticeKind` is dropped,
 even if the set decoded with no type error. This is the write-side close of
-`NoticeDecision.shouldPresent`'s read-side defense ([[notifications-arch]]) -- belt and
+`NoticeDecision.shouldPresent`'s read-side defense ([notifications-arch](notifications-arch.md)) -- belt and
 suspenders, since the read side already refuses to hide a permission kind even if its raw
 value somehow ends up in the set. An UNRECOGNIZED raw value (a kind a future build
 defines) is left alone: this build can't judge whether it's suppressible, so it neither
@@ -227,7 +226,7 @@ part of your saved settings and reset those to safe defaults. Check Settings to 
 your preferences.", one action besides the universal Later: "Don't show again". The
 `LogsViewModel` reconstruction and the `UserNoticeView` icon
 (`arrow.counterclockwise.circle.fill`) cover it the same way as every other kind, with no
-new per-surface code (see [[notifications-arch]]).
+new per-surface code (see [notifications-arch](notifications-arch.md)).
 
 ## Credential TTL unification at capture (step 3)
 
@@ -249,11 +248,11 @@ in production once the `categoryTTLs` backfill above runs on every decode; it su
 for a test or future caller that builds `AppSettings` without going through
 `SettingsStore`. Detail on the pipeline placement and the fix-16 dedupe-bump interaction
 (a re-copied credential's bump must refresh `expires_at` from the SAME number capture
-used): [[capture-arch]].
+used): [capture-arch](capture-arch.md).
 
 **Move to Secrets reads the same number.** The app passes
 `categoryTTLs[.credential]` to `ClipStore.reclassifyAsCredential`, which cuts the record's
-remaining lifetime to it. Detail: [[move-to-secure-arch]].
+remaining lifetime to it. Detail: [move-to-secure-arch](move-to-secure-arch.md).
 
 ## Reset All Settings
 
@@ -302,8 +301,3 @@ cover it (`Tests/CopyFrostCoreTests/ApprovedSettingsTests.swift`).
 | `SettingsResetNoticeTests.swift` | the pure `mapping` function in isolation: empty/cosmetic-only report maps to nil, a security-relevant field maps to exactly one notice, the message names fields not values, the whole-blob case gets a fixed message not the literal sentinel, a mixed report fires once and names both fields sorted, sub-field identifiers (`categoryTTLs`, `suppressedNotices.sanitized`) are security-relevant |
 | `SettingsStoreTests.swift` | `testLoadWithCorruptDataDegradesToDefaultAndReportsReset` (the flipped contract: `load()` still degrades silently for back-compat call sites, but `loadReporting()` now surfaces the whole-blob report) |
 | `CaptureCoordinatorTests.swift` (credential-TTL section) | capture honors a custom `categoryTTLs[.credential]` (300 s and 2 days), falls back to 60 s only when the entry is genuinely absent, a `.forever` credential TTL never expires, and a fix-16 dedupe bump of a live credential refreshes `expires_at` from the SAME TTL the original capture used |
-
----
-*Generated: 2026-07-24*
-*Based: Sources/CopyFrostCore/Models/Settings.swift, Sources/CopyFrostCore/Models/SettingsFallbackReport.swift, Sources/CopyFrostCore/Storage/SettingsStore.swift, Sources/CopyFrostCore/Notifications/SettingsResetNotice.swift, Sources/CopyFrostCore/Notifications/UserNotice.swift, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, docs/plan/fix-17-ttl-settings-resilience.md, Tests/CopyFrostCoreTests/{SettingsResilienceTests,SettingsResetNoticeTests,SettingsStoreTests,CaptureCoordinatorTests}.swift*
-*Prompt: Create the settings-arch component doc (fix-17 plan loop, docs step): the per-field tolerant decode replacing whole-blob-or-default, the two corruption tiers, the categoryTTLs backfill-vs-report distinction (including the odd-length observability gap), the suppressedNotices write-side sanitize, the metadata-only SettingsFallbackReport, the SettingsResetNotice mapping and its one AppDelegate call site, the credential-TTL unification at capture and how it differs from Move to Secure's deliberate non-read (fix-09), the security invariants, and the tests.*

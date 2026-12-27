@@ -366,8 +366,3 @@ shift by a case or two.
   reads a preview, or logs. The secured row appears under Secrets already masked.
 - **One log line per escalation, no content.** ui-17 adds none; feature-14's single metadata-only
   `security` line stays the whole record, with both surfaces converging on one intent.
-
----
-*Generated: 2026-06-28*
-*Based: docs/plan/ui-17-inline-move-to-secure.md (source light plan), docs/plan/feature-14-move-to-secure-reclassify-detailed.md (the shipped engine), docs/plan/ui-13-permissions-settings-detailed.md (format/voice model), docs/ui-design.md §6.1/§6.4, docs/feature-implementation.md (ui-07 row menu), CLAUDE.md §6, docs/plan/PROGRESS.md (suite 731, feature-14 done), source at HEAD be614e0: Sources/CopyFrostUI/Panel/{HistoryRowView,HistoryPanelView,RowMenuModel,RowMenuPresenter,HistoryPanelViewModel}.swift, Sources/CopyFrostUI/Components/CategoryPill.swift, Sources/CopyFrostApp/AppDelegate.swift (moveToSecure wiring), Tests/CopyFrostUITests/{RowMenuModelTests,HistoryPanelViewModelTests}.swift*
-*Prompt: Expand the ui-17 light plan into an implementation-ready TDD plan: the inline lock.shield button (placement, symbol, gating to non-secret rows, no confirm/undo), the un-hidden RowMenuModel "Move to Secure" entry + RowMenuAction case + performMenuAction route, the Secrets-filter-follow as one guarded activeFilter line inside the shipped moveToSecure intent (trigger, rule, the testable VM seam), the headless predicate/route/transition tests vs the live render, no new store/crypto path, no new log line.*

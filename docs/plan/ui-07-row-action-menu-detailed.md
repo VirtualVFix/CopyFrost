@@ -195,7 +195,7 @@ The binding rules this plan inherits:
 
 Section layout (separators between sections, matching the ux #6 mock minus the hidden
 rows): [Paste, Paste as plain text, Copy without pasting] · [Pin/Unpin, Set TTL ▸] ·
-[Open URL](link rows) · [Never capture from "App", Show details] · [Delete].
+[Open URL] (link rows) · [Never capture from "App", Show details] · [Delete].
 
 Shortcut hints are shown ONLY for keys that really work in the panel today: ↩ on
 Paste and ⌥↩ on Paste as plain text. No ⌘P / ⌫ hints; ui-02 deliberately removed
@@ -1059,8 +1059,3 @@ Restated from `ui-07-row-action-menu.md` "Done when":
    touches row content must route through it (or through an equally gated read) and
    be flagged in review; the model's pure-visibility contract makes the review
    surface small.
-
----
-*Generated: 2026-06-13 00:00:00*
-*Based: docs/plan/ui-07-row-action-menu.md, docs/plan/PROGRESS.md (ui-03 VM-method reuse + single-writer pattern, infra-02 ConcealedType + poller-skip rules, feature-05 requestPaste funnel + isLocked/isSecretShaped + wipe list, ui-05 detail/peek seams, fix-02/fix-03 expiry machinery, ui-02 no-dead-hints rule), docs/ui-design.md §6.4, docs/feature-implementation.md §2/§7, docs/ui/ux-design.html #6, CLAUDE.md §6/§7, source at HEAD 12373c6: Sources/CopyFrostUI/Panel/{HistoryRowView,HistoryPanelView,HistoryPanelViewModel,DetailPaneView,PanelWindow}.swift, Sources/CopyFrostCore/{Models/Settings.swift,Storage/ClipStore.swift,Storage/HistoryQuery.swift,Security/PasteCoordinator.swift,Capture/CaptureCoordinator.swift}, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostUITests/{HistoryPanelViewModelTests,HistoryPanelLockTests}.swift (harness patterns); format model: feature-05-lock-touchid-panic-detailed.md and feature-03-fts5-search-detailed.md*
-*Prompt: Expand the ui-07 light plan into an implementation-ready plan: a pure RowMenuModel (sections of entries with visibility per row state, unit-tested as a matrix) rendered by both SwiftUI .contextMenu (⌃click/right-click) and an AppKit NSMenu popped from the key monitor (⌘.), nine entries wired (Paste/Paste-plain through the feature-05 requestPaste funnel generalized to deliverGated, Copy-without-pasting via a new PasteCoordinator.copyToClipboard that stamps ConcealedType and consults the same gate, Pin, a Set TTL submenu over a new thin ClipStore.setExpiry counted from now, Open URL for non-secret link rows via the gated fullPreview restricted to http/https, Never-capture via setSettings into deniedBundleIDs, Show details as select+peek, Delete) and five hidden (tags, secure store, edit, transform, save-to-file), locked/recording behavior pinned down, with a 37-case test plan growing the suite from 292 to ≈329.*

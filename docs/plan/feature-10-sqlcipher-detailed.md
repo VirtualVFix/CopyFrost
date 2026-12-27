@@ -112,8 +112,3 @@ upgrades are deliberate.
 - **Manual (the acceptance test):** copy `clipboard.sqlite` off-device and confirm it's
   unreadable without the key (no metadata, no hashes), under App Sandbox + Hardened Runtime on
   Apple Silicon and Intel (Tahoe).
-
----
-*Generated: 2026-06-14*
-*Based: docs/plan/feature-10-sqlcipher.md; a throwaway-worktree feasibility spike that proved SQLCipher under GRDB 7 + SPM with a 3-part ciphertext test (official sqlcipher/SQLCipher.swift 4.16.0 XCFramework, raw-key PRAGMA, CommonCrypto, Universal, FTS5 retained, BSD-3-Clause license); code at HEAD: Sources/CopyFrostCore/Storage/ClipStore.swift (the no-op prepareDatabase seam + commented PRAGMA key), HistoryQuery.swift + SearchIndex.swift (shared/in-memory queues), Package.swift (groue/GRDB.swift 7.0.0); format model: feature-07/ui-11 detailed plans*
-*Prompt: Capture the proven SQLCipher feasibility spike as a build-ready, decision-gated feature-10 plan: the 3-part ciphertext proof, the A/B/C fork-strategy decision (recommend B, your own fork) as the one gate, and the decision-independent implementation (Package.swift fork wiring, raw-key PRAGMA in prepareDatabase, in-memory SearchIndex unaffected, the one-time plaintext→keyed migration via sqlcipher_export, SQLCipher BSD license bundling), security, risks, and the CI-vs-manual done-criteria.*

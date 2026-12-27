@@ -1,19 +1,18 @@
 # Storage: ClipStore, HistoryQuery, and dedupe (fix-16)
-#copyfrost/storage #arch
 
-> [[capture-arch]]: the capture pipeline that builds each `ClipItem` and calls `insertOrBump`
-> [[classifier-arch]]: `ClassificationOutcome.labels` is what persists as this table's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`
-> [[move-to-secure-arch]]: `reclassifyAsCredential`, the other write path on `ClipStore` outside the capture seam
-> [[logging-arch]]: the metadata-only `app_log` table, migrated (v3) in the same `ClipStore` migrator
-> [[security-arch]]: `CryptoBox`'s master key comes from here (`MasterKeyStoring`); the fix-20 `KeychainItemEngine`/data-protection-keychain hardening never touches the AAD or a sealed row; `DecryptFailureClass` (fix-21) is a pure type in `Security/DecryptFailure.swift` that `HistoryQuery` composes, documented in full here
-> [[notifications-arch]]: the `decryptFailure`/`secureEnclaveFallback` notice kinds fix-21's `HistoryQuery.setFailureSink` and `AppDelegate.bootstrap()` post into
+> [capture-arch](capture-arch.md): the capture pipeline that builds each `ClipItem` and calls `insertOrBump`
+> [classifier-arch](classifier-arch.md): `ClassificationOutcome.labels` is what persists as this table's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`
+> [move-to-secure-arch](move-to-secure-arch.md): `reclassifyAsCredential`, the other write path on `ClipStore` outside the capture seam
+> [logging-arch](logging-arch.md): the metadata-only `app_log` table, migrated (v3) in the same `ClipStore` migrator
+> [security-arch](security-arch.md): `CryptoBox`'s master key comes from here (`MasterKeyStoring`); the fix-20 `KeychainItemEngine`/data-protection-keychain hardening never touches the AAD or a sealed row; `DecryptFailureClass` (fix-21) is a pure type in `Security/DecryptFailure.swift` that `HistoryQuery` composes, documented in full here
+> [notifications-arch](notifications-arch.md): the `decryptFailure`/`secureEnclaveFallback` notice kinds fix-21's `HistoryQuery.setFailureSink` and `AppDelegate.bootstrap()` post into
 
 **Big docs**:
 
-> [[design]]: §5.4 Capture Pipeline
+> [design](../design.md): §5.4 Capture Pipeline
 > [Archived design](../archive/design-before-2026-12.md): §5.1 entities and §5.3 storage layout
-> [[ui-design]]: row age display (last-seen, fix-16 C) and the detail pane's "Captured" field
-> [[feature-implementation]]: the build-sheet status row for the dedupe fingerprint
+> [ui-design](../ui-design.md): row age display (last-seen, fix-16 C) and the detail pane's "Captured" field
+> [feature-implementation](../feature-implementation.md): the build-sheet status row for the dedupe fingerprint
 
 `ClipStore` owns the encrypted SQLite history table (via GRDB) and every write to it;
 `HistoryQuery` is the read-only companion actor that turns rows back into
@@ -71,7 +70,7 @@ that ran this launch ("Database migrated (vN)").
 | v9 | `revision`, `pin_slot`, `manual_rank`, `retention_seconds`, `retention_rule`, `secret_origin`, `prior_type`, `file_availability`; `history_order` table | revisions, stable order, retention rules, Secret origin and reference availability |
 
 `content_hash` is a `.blob` UNIQUE column holding the keyed-HMAC dedupe fingerprint
-(`CryptoBox.mac`, see [[capture-arch]] for the v2 framed input it now MACs). The
+(`CryptoBox.mac`, see [capture-arch](capture-arch.md) for the v2 framed input it now MACs). The
 UNIQUE constraint is what makes `insertOrBump`'s twin lookup a single indexed SELECT
 returning at most one row.
 
@@ -126,7 +125,7 @@ flowchart TD
   the shared `deleteItems` primitive (payloads cascade) and the fresh row inserted in
   the SAME transaction, so the caller-visible outcome is atomic: never a moment with
   both rows present, or neither. The twin's id is returned so the caller (see
-  [[capture-arch]]) can forward it to `SearchIndexing.remove` before the fresh row's
+  [capture-arch](capture-arch.md)) can forward it to `SearchIndexing.remove` before the fresh row's
   own index add.
 - **No twin -> plain INSERT.** `insertRow(_:in:)` is the shared row+payloads INSERT
   primitive; both `insert(_:)` (the public plain-INSERT test-seeding primitive, kept
@@ -137,7 +136,7 @@ flowchart TD
   cannot race (GRDB's `DatabaseQueue` serializes writers), so a UNIQUE `content_hash`
   conflict now means a logic bug or a negligible cross-format HMAC collision: it
   throws (`DatabaseError`/`SQLITE_CONSTRAINT`) and propagates to the caller instead of
-  silently destroying the existing row. See [[capture-arch]] for how the coordinator
+  silently destroying the existing row. See [capture-arch](capture-arch.md) for how the coordinator
   handles the throw (logs the error TYPE only, posts the non-suppressible
   `.storeWriteFailed` notice, destroys nothing).
 
@@ -158,7 +157,7 @@ flowchart TD
 The dedupe fingerprint stays a keyed HMAC (`CryptoBox.mac`, under the HKDF `"CopyFrost-
 dedupe-hmac"` subkey, unchanged) so the on-disk `content_hash` still cannot be used to
 confirm a guessed clipboard value. What changed is the byte layout `mac` runs over,
-built by `CaptureCoordinator.fingerprintInput` (see [[capture-arch]] for the call
+built by `CaptureCoordinator.fingerprintInput` (see [capture-arch](capture-arch.md) for the call
 site):
 
 ```
@@ -202,7 +201,7 @@ recency key everywhere a row's "how recently did I touch this" position matters:
 - `HistoryRow.lastSeenAt: Date?` (nil default only spares old test fixtures; production
   always populates it from the NOT NULL column) feeds the row-age display in
   `HistoryRowView`/`QuickStripView` via `RelativeAgeText(capturedAt: row.lastSeenAt ??
-  row.capturedAt)`. See [[ui-design]] for the UI-facing consequence: a bumped row reads
+  row.capturedAt)`. See [ui-design](../ui-design.md) for the UI-facing consequence: a bumped row reads
   "just now" and sorts first, matching where it now lands.
 
 Because `insertOrBump` never moves `last_seen_at` backward and `insert` seeds it equal
@@ -330,7 +329,7 @@ every tick. `setFailureSink(_:)` is the data-out seam (mirrors `CaptureCoordinat
 `HistoryQuery` imports neither the log store nor the notice center, `AppDelegate.bootstrap()`
 wires the sink to one `appLog.error` line (unmuteable audit trail) plus one coalescing
 `noticeCenter.post(.decryptFailure(count:))` (dropped by `shouldPresent` if the user suppressed
-the kind, see [[notifications-arch]]). A summary carries counts, up to 5 item ids, the distinct
+the kind, see [notifications-arch](notifications-arch.md)). A summary carries counts, up to 5 item ids, the distinct
 mismatch `key_id`s, and the stale-key-id anomaly count -- never plaintext, ciphertext, or a
 content length.
 
@@ -398,7 +397,7 @@ none of these are things a fresh capture does.
 | `purgeExpired(now:)` | deletes expired unpinned rows whose policy signature verifies; reports the others through `setFailureSink` and leaves them | yes, `[UUID]` |
 | `deleteDamaged(id:)` | deletes one record only while it fails its signature check, in one transaction; a record that verifies stays | n/a |
 | `delete(id:)`, `setPinned(_:id:)`, `setExpiry(_:id:)` | row-menu actions (ui-03/ui-07) | n/a |
-| `reclassifyAsCredential(id:style:now:)` | Move to Secrets (feature-14); see [[move-to-secure-arch]] | n/a (search-index drop is the caller's job, same as here) |
+| `reclassifyAsCredential(id:style:now:)` | Move to Secrets (feature-14); see [move-to-secure-arch](move-to-secure-arch.md) | n/a (search-index drop is the caller's job, same as here) |
 
 ## Search-index ghost audit (fix-16 D)
 
@@ -406,7 +405,7 @@ A "ghost" is a decrypted-text entry lingering in `SearchIndex` for a row that no
 longer exists (or is no longer visible), letting a search confirm content that should
 be gone. The pre-fix `OR REPLACE` at the old `insert` was the one real ghost source:
 the replaced row's id never reached `SearchIndex.remove`. fix-16 closes it by
-forwarding the expired-twin id from `insertOrBump`'s purge arm (see [[capture-arch]]
+forwarding the expired-twin id from `insertOrBump`'s purge arm (see [capture-arch](capture-arch.md)
 for where the coordinator calls `indexer.remove(ids:)`, BEFORE the fresh row's index
 add). Every other removal path already forwarded ids correctly (`CaptureCoordinator`
 maintenance, `AppDelegate.delete`/`moveToSecure`/`purgeExpiredClips`) and needed no
@@ -469,24 +468,3 @@ change.
 | `Tests/CopyFrostUITests/UnreadableRowDisplayTests.swift` | `RowDisplayText.unreadable` renders the caption, not bullets, not blank |
 | `DecryptFailureSweepTests.swift` | fix-21 §6 sentinel sweep: seeds sentinel plaintext, forces every failure class plus the anomaly, asserts the sentinel/ciphertext/base64 never appear anywhere in the new signal path |
 | `HistoryQuerySearchEscapingTests.swift` | fix-22: `%`/`_` match literally in both searched columns, the backslash-first escape ordering (`escapeLikeNeedle`), a bare `%`/`_` needle matches only literal-metachar rows (not every row), a stored literal backslash stays findable, mixed backslash+wildcard sequences are matched independently, and a whitespace-only needle still skips the clause entirely |
-
----
-*Generated: 2026-07-24*
-*Based: Sources/CopyFrostCore/Storage/ClipStore.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostCore/Storage/SearchIndex.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (ClipStoring/InsertOutcome/fingerprintInput), docs/plan/fix-16-dedupe-bump-correctness(-detailed).md, Tests/CopyFrostCoreTests/ClipStoreInsertOrBumpTests.swift, Tests/CopyFrostCoreTests/ClipStoreDedupeRedTests.swift, Tests/CopyFrostCoreTests/FingerprintV2Tests.swift*
-*Prompt: Create the storage-arch component doc (fix-16 dedupe correctness plan loop, docs step): the schema and migrations through v6, the insertOrBump bump/purge/insert transaction replacing recentHash/touchLastSeen/OR REPLACE, the v2 framed fingerprint and its one-time amnesty, the last_seen_at recency decision, the HistoryQuery read surface, the other ClipStore write methods, the search-index ghost audit, and the security invariants + tests.*
-
-*Updated: 2026-07-24*
-*Based: docs/components/classifier-arch.md (fix-18 alphabet-aware hex secret detection)*
-*Prompt: Cross-link the new classifier-arch component doc from the TOC (labels_json is classifier output, persisted here unchanged by fix-18).*
-
-*Updated: 2026-07-24*
-*Based: docs/components/security-arch.md (fix-20 master key store hardening)*
-*Prompt: Cross-link the new security-arch component doc from the TOC: the master key it hardens is what CryptoBox seals payloads under, unchanged by fix-20 (no AAD/HMAC/ClipStore change).*
-
-*Updated: 2026-07-25*
-*Based: Sources/CopyFrostCore/Security/DecryptFailure.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift (RowDisplayText/maskedDisplay), Sources/CopyFrostUI/Panel/{HistoryRowView,QuickStripView,DetailPaneView}.swift, Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift, Sources/CopyFrostApp/AppDelegate.swift, docs/plan/fix-21-decrypt-failure-surfacing-detailed.md (sections A, B, E)*
-*Prompt: Add the "Decrypt-failure surfacing (fix-21)" section: the DecryptFailureClass taxonomy and the attemptOpen choke point, the key_id-never-gates rule and the log-only staleKeyIDMetadata anomaly, per-pass collection + per-session ledger debounce + the setFailureSink data-out seam, key_id joining every content SELECT, the HistoryRow.unreadable / RowDisplayText.unreadable row rendering (listed, never masked, never absent) and the accepted detail-pane residual, plus new security invariants and the fix-21 test-file rows.*
-
-*Updated: 2026-07-25*
-*Based: Sources/CopyFrostCore/Storage/HistoryQuery.swift (escapeLikeNeedle, recent()), docs/plan/fix-22-low-priority-hardening.md (audit item 1), Tests/CopyFrostCoreTests/HistoryQuerySearchEscapingTests.swift*
-*Prompt: Add the "Metadata search: LIKE needle escaping (fix-22)" section: escapeLikeNeedle and the ESCAPE '\' clause on both searched metadata columns, the backslash-first ordering rationale, and the whitespace-only-needle short circuit staying upstream of escaping. New security invariant and the fix-22 test-file row.*

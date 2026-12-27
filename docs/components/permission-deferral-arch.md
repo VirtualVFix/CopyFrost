@@ -1,20 +1,19 @@
 # Permission deferral (no launch prompts)
-#copyfrost/permissions #arch
 
 **Spec**:
 
-> [[design]]: architecture, security, storage, and platform targeting (§2.3 pasteboard privacy, §5.4 capture pipeline, §6.5 screen-capture protection)
+> [design](../design.md): architecture, security, storage, and platform targeting (§2.3 pasteboard privacy, §5.4 capture pipeline, §6.5 screen-capture protection)
 > [Archived UI design](../archive/ui-design-before-2026-12.md): §7 onboarding, superseded by this model
-> [[ui-15-defer-launch-permission-prompts]]: the light plan (scope + done-criteria)
-> [[ui-15-defer-launch-permission-prompts-detailed]]: the build-ready plan this doc tracks
-> [[fix-12-pasteboard-access-default-mapping]]: the `.default` to `systemDefault` remap (proceed, not defer)
-> [[fix-13-capture-single-read-toctou]]: the single-read snapshot, `changeCount` recheck, and self-write race close
+> [ui-15-defer-launch-permission-prompts](../plan/ui-15-defer-launch-permission-prompts.md): the light plan (scope + done-criteria)
+> [ui-15-defer-launch-permission-prompts-detailed](../plan/ui-15-defer-launch-permission-prompts-detailed.md): the build-ready plan this doc tracks
+> [fix-12-pasteboard-access-default-mapping](../plan/fix-12-pasteboard-access-default-mapping.md): the `.default` to `systemDefault` remap (proceed, not defer)
+> [fix-13-capture-single-read-toctou](../plan/fix-13-capture-single-read-toctou.md): the single-read snapshot, `changeCount` recheck, and self-write race close
 
 **Related components**:
 
-> [[notifications-arch]]: the notice engine the two permission kinds plug into (actions-as-data, the never-suppressible permission severity, the resolve transition)
-> [[logging-arch]]: where the two dormant-start / grant-resolution lines and the post/resolve transitions land
-> [[ui-settings-arch]]: the ui-13 Permissions pane the "Review permissions…" action deep-links to
+> [notifications-arch](notifications-arch.md): the notice engine the two permission kinds plug into (actions-as-data, the never-suppressible permission severity, the resolve transition)
+> [logging-arch](logging-arch.md): where the two dormant-start / grant-resolution lines and the post/resolve transitions land
+> [ui-settings-arch](ui-settings-arch.md): the ui-13 Permissions pane the "Review permissions…" action deep-links to
 > [[README]]: components index
 
 ui-15 makes CopyFrost launch into a usable menu-bar state and pop NO macOS permission dialog
@@ -30,7 +29,7 @@ on their own terms; nothing is demanded at launch. No new entitlement, no new TC
 This is a cross-cutting flow: the clipboard gate lives in `CaptureCoordinator` (Capture), the
 detector seam in `ScreenRecordingDetector` (Security), the two notice kinds in the notice
 model (Notifications), and the wiring in `AppDelegate` (App). The notice engine itself is
-documented in [[notifications-arch]]; this doc covers the deferral mechanics and how the four
+documented in [notifications-arch](notifications-arch.md); this doc covers the deferral mechanics and how the four
 pieces fit.
 
 ## Links
@@ -113,7 +112,7 @@ clipboard-permission nag. Only a clip the app would actually read content for re
 `.ask` gate, and only `.allow`, `.systemDefault`, or pre-15.4 `.unknown` reaches the first
 content read. fix-13 added the `clipboardImageDisabled` gate at this same no-read altitude
 (it used to sit after the text read and the classifier) and the `changeCount` recheck that
-closes the read phase: see [[fix-13-capture-single-read-toctou]] and the "single-read
+closes the read phase: see [fix-13-capture-single-read-toctou](../plan/fix-13-capture-single-read-toctou.md) and the "single-read
 snapshot" section below for what happens once `Rest` starts.
 
 ## The clipboard defer gate
@@ -254,7 +253,7 @@ cover them with no new code. They share one metadata-only `Detail` case,
 `.permissionNeeded(capability:)`, where `PermissionCapability` is `.clipboard` /
 `.screenRecording`; the notice carries no folder id, no bytes, no source app, no content.
 
-The actions are data (see [[notifications-arch]] for the actions-as-data model). Three new
+The actions are data (see [notifications-arch](notifications-arch.md) for the actions-as-data model). Three new
 `NoticeAction`s, each honest and actionable, declared in Core and performed in `AppDelegate`:
 
 | Notice (capability) | Actions (in order) | App-side effect |
@@ -318,7 +317,7 @@ Everything is metadata only; nothing carries content. Three channels:
 | `Clipboard access granted, capture started` / `Screen recording granted, detector started` | the resolve seam / `attemptStartRecordingDetector` | `.info` / `permissions` |
 
 The two new notice kinds log their post/resolve for free through `NoticeCenter.onLog` ->
-`LogStore` (see [[logging-arch]]): `logLevel` maps both kinds' posted/reTriggered events to
+`LogStore` (see [logging-arch](logging-arch.md)): `logLevel` maps both kinds' posted/reTriggered events to
 `.warning` (matching `watchedFolderAccessLost`), `postedMessage` renders `.permissionNeeded` as
 "Clipboard access needed" / "Screen recording access needed", and the three new actions get
 `actionMessage` strings ("Opened the Permissions settings", "Requested clipboard access",
@@ -339,7 +338,7 @@ channel ui-13 logs on.
   the read phase and before any `await`. A mismatch discards the entire capture as
   `SkipReason.staleRead` (no store, no index, no notice) rather than storing a partial or
   mis-classified row; the next poll tick sees the new content on its own, clean `changeCount`
-  generation. See [[fix-13-capture-single-read-toctou]] for the full read-count accounting and
+  generation. See [fix-13-capture-single-read-toctou](../plan/fix-13-capture-single-read-toctou.md) for the full read-count accounting and
   residual caveats (a same-owner second `addTypes` that sneaks a marker in late without bumping
   `changeCount`, and a lying lazy-data provider serving different bytes per read).
 - **No launch probe.** `bootstrap()` makes no TCC-triggering call; the detector refuses to read
@@ -378,7 +377,7 @@ channel ui-13 logs on.
   once and the item stores). fix-13 added the stale-read discard pins (a mutating fake that
   swaps in a marker or swaps content mid-read, asserting zero inserts/index-adds/failures and
   a last skip of `.staleRead`) and the read-count invariant tests; see
-  [[fix-13-capture-single-read-toctou]] for the full list.
+  [fix-13-capture-single-read-toctou](../plan/fix-13-capture-single-read-toctou.md) for the full list.
 - `Tests/CopyFrostCoreTests/ScreenRecordingDetectorTests.swift`: the preflight gate
   (`testPreflightDeniedDoesNotProbeWindowList` asserts the provider call count is 0),
   `testPreflightGrantedStartsAndDetects`, and `testStartIsIdempotentWhenRunning`; the five pure
@@ -398,20 +397,3 @@ channel ui-13 logs on.
 - `Tests/CopyFrostCoreTests/{LogMessageTests,NoticeLogMappingTests,NoticeActionLogTokenTests}.swift`:
   the `.accessUndecided` skip phrase, the posted-message + `.warning` level for the new kinds,
   the three new action messages, and the action log-token round-trip.
-
----
-*Generated: 2026-06-28*
-*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Security/ScreenRecordingDetector.swift, Sources/CopyFrostCore/Notifications/{UserNotice,NoticeAction,NoticeCenter}.swift, Sources/CopyFrostCore/Logging/{LogMessage,LogStore}.swift, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostUI/Settings/PermissionsViewModel.swift, Sources/CopyFrostUI/Notifications/UserNoticeView.swift, docs/plan/ui-15-defer-launch-permission-prompts{,-detailed}.md*
-*Prompt: Document the just-shipped ui-15 permission-deferral flow: the detect-first funnel, the .accessUndecided gate position, the ScreenRecordingDetector preflight seam, and the notice -> deep-link -> resolve loop, with mermaid diagrams and cross-links to notifications-arch, logging-arch, ui-settings-arch, design, ui-design, and the ui-15 plan.*
-
-*Updated: 2026-07-05*
-*Based: Sources/CopyFrostCore/Security/ScreenRecordingDetector.swift, Sources/CopyFrostApp/AppDelegate.swift, docs/plan/fix-10-popover-lock-auth-gating.md*
-*Prompt: fix-10 (root cause F4): stop() now resets isRecording, and a one-shot probeNow() runs right before the menu-bar popover shows, so the recording mask is no longer dead for a popover-only session. Corrected the "mask only matters while the panel is visible" claim and added the probeNow() flow.*
-
-*Updated: 2026-07-19*
-*Based: Sources/CopyFrostCore/Capture/PasteboardAccess.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostUI/Settings/PermissionsViewModel.swift, docs/plan/fix-12-pasteboard-access-default-mapping.md*
-*Prompt: fix-12: `.default` used to map to the same internal state as `.ask` and got swallowed by the ui-15 defer gate, leaving capture dead behind a stuck notice on a fresh, non-enforcement 15.4+ install. It now maps to a new `systemDefault` case that proceeds like `.allow`. Corrected the "unchanged mapping" claim on the `PasteboardAccess` architecture row, the diagram edge label, and the reached-here comment; added the two new pinning tests.*
-
-*Updated: 2026-07-19*
-*Based: Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Capture/PasteboardPoller.swift, docs/plan/fix-13-capture-single-read-toctou.md*
-*Prompt: fix-13 closed the capture TOCTOU (single-read snapshot + changeCount recheck, discarding a mid-capture mutation as SkipReason.staleRead) and moved the clipboardImageDisabled gate to the no-read block. Corrected the stale diagram node ("string() / data(): FIRST content read", now inaccurate because the capture path no longer calls string(forType:)) and the matching security-invariant line, added the ImgGate node and the staleRead recheck to the diagram and prose, and cross-linked the fix-13 plan.*

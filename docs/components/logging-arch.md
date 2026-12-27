@@ -1,12 +1,11 @@
 # Logging (activity log store)
-#copyfrost/logging #arch
 
 **Related**:
 
-> [[notifications-arch]]: the notice engine that fires the `onLog` events this store persists
-> [[design]]: §7.7 Observability, the product-level statement of the activity log
+> [notifications-arch](notifications-arch.md): the notice engine that fires the `onLog` events this store persists
+> [design](../design.md): §7.7 Observability, the product-level statement of the activity log
 > [Archived UI design](../archive/ui-design-before-2026-12.md): §16, the Settings ▸ Logs Timeline surface (ui-19) that reads this store
-> [[findings]]: the random-UUID tiebreak finding (2026-06-28) that fix-07 resolves
+> [findings](../findings.md): the random-UUID tiebreak finding (2026-06-28) that fix-07 resolves
 
 The logging subsystem (feature-16) is a metadata-only activity log. It records the important
 app actions (captures, pastes, skips, expiries, security events, behaviour-changing settings,
@@ -110,7 +109,7 @@ removes it. The tiebreak used to be the `id` column, but that is
 a random `UUID()` with no insertion order: two events stamped in the same synchronous call (an
 `.action` then a `.resolved`, back to back) could round to the same stored timestamp and then order
 randomly, which is what let a resolved notice occasionally show as Active (fix-07; see
-[[findings]]). `LogsViewModel.buildTimeline`/`newestEntry` mirror the same rule client-side (a shared
+[findings](../findings.md)). `LogsViewModel.buildTimeline`/`newestEntry` mirror the same rule client-side (a shared
 `isOlder` comparator: timestamp, then `rowid` when both entries carry one, then `id.uuidString` as
 the fallback for in-memory-only entries). The `app_log_timestamp_idx` index serves the age-purge
 `WHERE timestamp < ?`; the newest-first read sorts its rows, which the entry cap keeps few. No payload, no ciphertext, no decrypt:
@@ -453,16 +452,3 @@ sleeping). `SettingsSectionTests` pins the enum-stability guard: `.logs` is `all
 first six raw values are unchanged, and the `rawValue` round-trips, so adding the section cannot
 reset a persisted selection. The `LogsTab` render, the `NSSavePanel`, the confirm dialog, and a
 live dispatch are verified by hand in the running app.
-
----
-*Generated: 2026-06-27*
-*Based: docs/plan/feature-16-notice-log-store-detailed.md, Sources/CopyFrostCore/Logging/{LogLevel,LogEntry,LogRetentionPolicy,AppLog,LogMessage,LogStore}.swift, Sources/CopyFrostCore/Storage/ClipStore.swift (v3 migration), Sources/CopyFrostCore/Models/Settings.swift (changeMessages), Sources/CopyFrostCore/Notifications/{NoticeAction,NoticeLifecycle,UserNotice}.swift, Sources/CopyFrostCore/Capture/{CaptureCoordinator,ScreenshotWatcher}.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift, Sources/CopyFrostApp/AppDelegate.swift*
-*Prompt: Document feature-16 (the metadata-only activity log store) as shipped: type inventory, the app_log schema + v3 migration, build-keyed retention + level-floor-at-write, the two ingress paths (AppLog shim + onLog), the onLog→LogEntry mapping, the app-action message catalog, and the metadata-only security invariant.*
-
-*Updated: 2026-06-27*
-*Based: Sources/CopyFrostUI/Settings/{LogsViewModel,LogsTab,SettingsView}.swift, Sources/CopyFrostCore/Logging/{LogReading,LogEntry,LogStore}.swift, Sources/CopyFrostUI/Notifications/UserNoticeView.swift (NoticeActionState + noticeActionPastTenseLabel), Sources/CopyFrostApp/AppDelegate.swift (makeLogsViewModel), Tests/CopyFrostUITests/{LogsViewModelTests,SettingsSectionTests}.swift, docs/plan/ui-19-settings-logs-detailed.md*
-*Prompt: Document ui-19 (Settings ▸ Logs) as shipped: the Timeline layout, app-row vs notice-row, noticeID grouping + four-state pill, the reused ui-18 loop + the actionState overlay and live-dispatch gating, the level/source/search filter + build-floor rule, Clear/Export, the LogRetentionPolicy.current footer; add the notice_id column; flip ui-19 to shipped. Metadata-only throughout.*
-
-*Updated: 2026-07-23*
-*Based: Sources/CopyFrostCore/Logging/{LogEntry,LogStore}.swift, Sources/CopyFrostUI/Settings/LogsViewModel.swift, docs/plan/fix-07-logstore-deterministic-order.md*
-*Prompt: Document fix-07 (deterministic newest-first ordering): the fetch-only LogEntry.rowid field, the shared LogStore.newestFirstOrder SQL constant (rowid DESC replacing the random id DESC tiebreak) covering both recent() and purge(), and the LogsViewModel isOlder comparator buildTimeline/newestEntry now share.*

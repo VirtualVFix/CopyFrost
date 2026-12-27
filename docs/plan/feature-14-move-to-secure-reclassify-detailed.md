@@ -364,8 +364,3 @@ expect **~724**. Green is the bar; the exact figure may shift by a case or two d
   preview, no byte size, and no row id. Pinned by test 14.
 - **Core stays UI-free.** The store method is Foundation + GRDB only; the VM intent is a thin forwarder
   with no store/crypto reference; the surfaces (shield, menu, filter) are ui-17.
-
----
-*Generated: 2026-06-28*
-*Based: docs/plan/feature-14-move-to-secure-reclassify.md, docs/plan/ui-17-inline-move-to-secure.md, docs/plan/feature-16-notice-log-store-detailed.md (format), docs/design.md §6.3/§6.1, CLAUDE.md §6, docs/plan/PROGRESS.md (suite 710), source at HEAD bfa5a5e: Sources/CopyFrostCore/Storage/{ClipStore,HistoryQuery,SearchIndex}.swift, Sources/CopyFrostCore/Models/{ClipItem,ClassifierLabel,Settings}.swift, Sources/CopyFrostCore/Classifier/Classifier.swift, Sources/CopyFrostCore/Security/{CryptoBox,PasteCoordinator}.swift, Sources/CopyFrostCore/Logging/LogMessage.swift, Sources/CopyFrostUI/Panel/{HistoryPanelViewModel,RowMenuModel}.swift, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/{ClipStoreExpiryTests,ClipStoreTestCase}.swift*
-*Prompt: Expand the feature-14 light plan into an implementation-ready TDD plan: the atomic ClipStore.reclassifyAsCredential store method (columns changed, no re-seal, one-way), the security consequences that follow from the primary_type-keyed gates vs the two that need wiring (TTL recompute + search-index drop), the keyed-HMAC dedupe being unaffected, no migration, the single metadata-only security log line, the moveToSecure VM intent + onMoveToSecure closure + AppDelegate wiring, and the security-first test order with the security-relevant cases flagged.*

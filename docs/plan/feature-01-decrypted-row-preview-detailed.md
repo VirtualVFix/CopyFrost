@@ -434,8 +434,3 @@ change is in `CopyFrostCore` and is verifiable headless.
       (tests 5–9 prove cap, normalization, and no-crash).
 - [ ] **All in `CopyFrostCore`, no UI imports**; `swift build` and `swift test`
       green.
-
----
-*Generated: 2026-06-09*
-*Based: docs/plan/feature-01-decrypted-row-preview.md, docs/feature-implementation.md §6, docs/design.md §5.3/§6.2/§6.3, CLAUDE.md §6-§7, Sources/CopyFrostCore/{Storage/HistoryQuery.swift,Storage/ClipStore.swift,Security/CryptoBox.swift,Capture/CaptureCoordinator.swift,Models/{ClipItem.swift,ClassifierLabel.swift,PasteboardMarkers.swift},Classifier/Classifier.swift}, Sources/CopyFrostUI/Panel/{HistoryRowView.swift,HistoryPanelViewModel.swift}, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/**
-*Prompt: Write a concrete, implementation-ready plan for feature-01 "Decrypted row preview": exact change sites, decrypt/AAD/snippet strategy, skip-preview predicate, edge cases, and a security-focused test plan.*

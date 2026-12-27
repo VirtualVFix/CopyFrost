@@ -510,8 +510,3 @@ Restated from `fix-03-expired-row-ux.md` "Done when", each with its verification
    row now vanishes instead of sitting at 0:00. No badge work is in scope; if a later
    plan wants a "fading" treatment, the schedule seam built here is where it would
    hook.
-
----
-*Generated: 2026-06-13*
-*Based: docs/plan/fix-03-expired-row-ux.md, docs/plan/PROGRESS.md (fix-02 invariants: notExpiredCondition, purge cadences, pinned-survive-TTL; fix-01 logging precedent), docs/plan/ui-06-quick-strip-mode-detailed.md + ui-05-preview-pane-peek-detailed.md (format model), CLAUDE.md §6/§7, Sources/CopyFrostUI/Panel/{HistoryPanelViewModel.swift,HistoryPanelView.swift,PanelWindow.swift}, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (logger pattern), Tests/CopyFrostCoreTests/{HistoryQueryExpiryTests.swift,ClipStoreTestCase.swift}, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift*
-*Prompt: Expand the fix-03 light plan into an implementation-ready plan: a one-shot expiry reload scheduled at the earliest unpinned expiresAt after every reload (clock + scheduler closures injected into HistoryPanelViewModel, AnyCancellable token, 0.1 s boundary slack, cancel on hide via a new PanelWindow.onHide -> panelDidHide hook), the nil-pasteRequest refresh in AppDelegate.paste keeping the panel open, and type-only purge-failure logging on a new ai.copyfrost.CopyFrost/maintenance os.Logger, with a 7-case sleep-free VM test plan, fix-02 invariants, and non-goals.*

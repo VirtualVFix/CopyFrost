@@ -664,8 +664,3 @@ keychain helpers survive only for test 32.
   `keychainFailure(errSecSuccess)`, and never mint.
 - All of H green; `swift build` + `swift test` green; docs and ledger notes
   from G step 8 landed.
-
----
-*Generated: 2026-07-24 00:00:00*
-*Based: docs/plan/fix-20-master-key-store-hardening.md; code at HEAD on dev (1092bb7): Sources/CopyFrostCore/Security/MasterKeyStoreFactory.swift, MasterKeyStore.swift, SecureEnclaveMasterKeyStore.swift, SecureEnclaveKeyWrap.swift, CryptoBox.swift, Sources/CopyFrostApp/AppDelegate.swift (bootstrap), Sources/CopyFrostCore/Storage/ClipStore.swift (AAD), Tests/CopyFrostCoreTests/MasterKeyStoreFactoryTests.swift, SecureEnclaveMasterKeyStoreTests.swift, SecureEnclaveTestSupport.swift; docs/design.md §6; docs/plan/fix-21-decrypt-failure-surfacing.md (boundary); format model: docs/plan/fix-16-dedupe-bump-correctness-detailed.md*
-*Prompt: Detail fix-20 (master key store hardening) for the plan loop: verify the five audit findings against HEAD, then decide the factory's committed-state precedence table, race-safe first creation and the fate of rotate(), the data-protection-keychain migration matrix with rollback and swift-test/manual fencing, the corruptItem error design, the injected-seam and production-service-guard test design, and the scope fences; produce the ordered implementation list and the numbered red-first test list, flagging stale or imprecise audit premises for the ledger.*

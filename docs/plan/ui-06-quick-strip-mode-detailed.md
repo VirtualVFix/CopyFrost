@@ -659,8 +659,3 @@ Restated from `ui-06-quick-strip-mode.md` "Done when", each with how it's verifi
    fallback is to pass the start size into the `PanelWindow` init so it builds at strip
    size directly (one extra init param). Noted so the implementer has a known fix; not
    expected to be needed.
-
----
-*Generated: 2026-06-09*
-*Based: docs/plan/ui-06-quick-strip-mode.md, docs/plan/ui-03-inline-actions-paste-on-select-detailed.md + ui-04-row-density-type-indicator-detailed.md (format model), docs/feature-implementation.md §7 (panel-options table, Quick strip row), docs/ui-design.md §6/§12, docs/ui/ux-design.html #2/#3 (strip mockup + .strip-card CSS), docs/plan/PROGRESS.md (ui-01/ui-02/infra-02/ui-04/ui-03), CLAUDE.md §5/§6/§7, Sources/CopyFrostUI/Panel/{PanelWindow.swift,HistoryPanelView.swift,HistoryPanelViewModel.swift,HistoryRowView.swift,RowAppearance.swift}, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostUI/Hotkey/GlobalHotkey.swift, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Models/Settings.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift*
-*Prompt: Expand the ui-06 light plan into an implementation-ready plan: a separate QuickStripView over the shared HistoryPanelViewModel, a @Published displayMode enum on the VM, the precise ⌥⌘V matrix, the concrete window-resize mechanism (AppDelegate observes $displayMode → PanelWindow.setContentSize, top-left anchored, multi-monitor clamped) with strip/full size constants, the shared mask gate reused in strip cells, the key-monitor carry, the Settings enable, and a VM-level test plan.*

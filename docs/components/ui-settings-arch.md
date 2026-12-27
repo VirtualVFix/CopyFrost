@@ -1,15 +1,14 @@
 # Settings shell and the Permissions pane
-#copyfrost/ui-settings #arch
 
 **Related**:
 
-> [[logging-arch]]: the Settings ▸ Logs view (ui-19) that shares this sidebar shell; the activity log the Permissions pane writes its two metadata-only lines into
-> [[notifications-arch]]: ui-12's NoticeCenter, the source of the permission notice that ui-15 will deep-link onto this pane
-> [[design]]: §6 security architecture and §7.5 the entitlement status table this pane surfaces read-only
-> [[ui-design]]: §8.5 the Permissions grouping
-> [[permission-deferral-arch]]: the ui-15 defer gate `PasteboardAccess` feeds, and fix-12's `.default` to `systemDefault` remap
-> [[settings-arch]]: the fix-17 per-field decode resilience behind every field this window reads/writes, and the `settingsReset` advisory a corrupt saved blob can surface
-> [[screen-capture-exclusion-arch]]: the `ScreenCaptureExclusion` choke point behind the always-on "screen-capture exclusion" row this pane surfaces read-only
+> [logging-arch](logging-arch.md): the Settings ▸ Logs view (ui-19) that shares this sidebar shell; the activity log the Permissions pane writes its two metadata-only lines into
+> [notifications-arch](notifications-arch.md): ui-12's NoticeCenter, the source of the permission notice that ui-15 will deep-link onto this pane
+> [design](../design.md): §6 security architecture and §7.5 the entitlement status table this pane surfaces read-only
+> [ui-design](../ui-design.md): §8.5 the Permissions grouping
+> [permission-deferral-arch](permission-deferral-arch.md): the ui-15 defer gate `PasteboardAccess` feeds, and fix-12's `.default` to `systemDefault` remap
+> [settings-arch](settings-arch.md): the fix-17 per-field decode resilience behind every field this window reads/writes, and the `settingsReset` advisory a corrupt saved blob can surface
+> [screen-capture-exclusion-arch](screen-capture-exclusion-arch.md): the `ScreenCaptureExclusion` choke point behind the always-on "screen-capture exclusion" row this pane surfaces read-only
 
 The Settings window is a `NavigationSplitView` sidebar (ui-09): a `SettingsSection` enum drives a
 left list, and the selected section renders its `Form` in the detail pane. This doc covers the
@@ -17,7 +16,7 @@ shell (the section enum and the persisted-selection deep-link seam), the **Permi
 (ui-13, the read-only home for every grant CopyFrost depends on), and the **capture-animation
 category checklist** (ui-14, the General-tab per-category pulse toggles plus the pure predicate and
 the capture-hook seam that drive the menu-bar icon pulse). The Logs section that rides the same
-shell is documented in [[logging-arch]].
+shell is documented in [logging-arch](logging-arch.md).
 
 The Permissions pane is honest by construction. It groups grants by **who actually controls
 them**: CopyFrost can flip its own capabilities, but the OS owns the TCC grants, so the pane
@@ -185,7 +184,7 @@ underlying data.
 ## Logging: two metadata-only lines
 
 The pane writes through the same injected `AppLog` shim every other app action uses (see
-[[logging-arch]]), category `permissions`, level `.info`:
+[logging-arch](logging-arch.md)), category `permissions`, level `.info`:
 
 - **Deep-link opened**: `Opened System Settings: <row log name>` (for example "Accessibility"),
   emitted by `openSystemSettings(for:)`. The `logName` is a fixed per-row string, never a URL with
@@ -340,24 +339,3 @@ silently dodge the change-logging coverage). `CaptureCoordinatorTests` pins that
 reports the escalated committed type on both the insert and dedup-bump paths.
 `MenuBarIconStateTests` pins the fixed capturing visual. The General-tab checklist render and the
 live greying are verified by hand in the running app.
-
----
-*Generated: 2026-06-27*
-*Based: Sources/CopyFrostUI/Settings/{PermissionsViewModel,PermissionsTab,SettingsView}.swift, Sources/CopyFrostApp/{AppDelegate,CopyFrostApp}.swift, Sources/CopyFrostCore/Capture/PasteboardAccess.swift, Sources/CopyFrostCore/Security/AccessibilityPermission.swift, Tests/CopyFrostUITests/{PermissionsViewModelTests,SettingsSectionTests}.swift, docs/plan/ui-13-permissions-settings-detailed.md*
-*Prompt: Document ui-13 (Settings ▸ Permissions pane) as shipped: the SettingsSection shell + selectionDefaultsKey deep-link seam, the headless PermissionsViewModel (probes → published → pure section builders), the four permission groups and who controls each grant, the PermissionsTab controls, the two metadata-only log lines, and the metadata-only security invariants.*
-
-*Updated: 2026-06-28*
-*Based: Sources/CopyFrostCore/Models/Settings.swift (captureAnimationCategories + shouldAnimateCapture), Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (the onCapture PrimaryType seam + escalated committedType), Sources/CopyFrostApp/AppDelegate.swift (handleCaptureCommitted(category:)), Sources/CopyFrostUI/Settings/{SettingsView,CaptureAnimationCategoryList}.swift, Tests/CopyFrostCoreTests/{SettingsStoreTests,AppSettingsChangeMessagesTests,CaptureCoordinatorTests}.swift, Tests/CopyFrostUITests/MenuBarIconStateTests.swift, docs/plan/ui-14-capture-animation-by-category-detailed.md*
-*Prompt: Document ui-14 (capture-animation by category) as shipped: the captureAnimationCategories Set<PrimaryType> field (all-on default, additive decode) under the master toggle, the pure shouldAnimateCapture(for:) gate, the General-tab per-category checklist + shared CaptureAnimationCategoryList label/enabled helpers + categoryToggleBinding, the onCapture seam carrying the escalated committed PrimaryType, and the same-visual security rule (category never reaches MenuBarController).*
-
-*Updated: 2026-07-19*
-*Based: Sources/CopyFrostUI/Settings/PermissionsViewModel.swift (clipboardStatus/clipboardDetail/clipboardLogPhrase), Sources/CopyFrostCore/Capture/PasteboardAccess.swift, docs/plan/fix-12-pasteboard-access-default-mapping.md*
-*Prompt: fix-12 added a fifth PasteboardAccess case, systemDefault, and the clipboard row's three exhaustive switches gained a case for it. Added the missing row to the pip/detail mapping table, which only covered the four cases that existed when this doc was generated.*
-
-*Updated: 2026-07-24*
-*Based: docs/components/settings-arch.md (new, fix-17)*
-*Prompt: Cross-link the new settings-arch component doc (per-field decode resilience behind the fields this window edits).*
-
-*Updated: 2026-07-25*
-*Based: docs/components/screen-capture-exclusion-arch.md (new, fix-22)*
-*Prompt: Cross-link the new screen-capture-exclusion-arch component doc behind the always-on "screen-capture exclusion" Permissions-pane row.*

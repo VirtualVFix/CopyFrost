@@ -1,13 +1,12 @@
 # Paste delivery: clipboard write and the synthesized ⌘V
-#copyfrost/security #arch
 
 **Related**:
 
-> [[design]]: architecture and security model
+> [design](../design.md): architecture and security model
 > [Archived design](../archive/design-before-2026-12.md): §4.5 the paste flow this doc details
-> [[ui-design]]: §3 smart-paste, the panel actions that funnel into this path
-> [[move-to-secure-arch]]: how a row becomes secret-shaped; a secured row pastes concealed through this pipeline
-> [[fix-13-capture-single-read-toctou]]: D5, the self-write race close this doc's fix-13 section details
+> [ui-design](../ui-design.md): §3 smart-paste, the panel actions that funnel into this path
+> [move-to-secure-arch](move-to-secure-arch.md): how a row becomes secret-shaped; a secured row pastes concealed through this pipeline
+> [fix-13-capture-single-read-toctou](../plan/fix-13-capture-single-read-toctou.md): D5, the self-write race close this doc's fix-13 section details
 
 How a picked history row becomes the system clipboard and (optionally) a synthesized
 ⌘V into the app the user came from. The pipeline is `HistoryQuery.pasteRequest`
@@ -135,7 +134,7 @@ value once the window closes. Two alternatives were considered and rejected: reg
 `changeCount + 1` before the write (assumes the write is exactly one increment and no other
 writer interleaves) and stamping a CopyFrost-specific pasteboard type as a self-write signal
 (adds a nonstandard type visible to every other app, when the existing poller seam already
-reaches the right place). See [[fix-13-capture-single-read-toctou]] D5 for the full rationale.
+reaches the right place). See [fix-13-capture-single-read-toctou](../plan/fix-13-capture-single-read-toctou.md) D5 for the full rationale.
 
 ## Security invariants
 
@@ -165,12 +164,3 @@ pre-hook behavior.
 | `PasteOptInSettingsTests` | off by default, after a reset and with damaged settings; a saved choice survives an update |
 | `PasteboardPollerTests` | the fix-13 self-write counter: no tick while a self-write is in flight, nested begin/end pairs block until all close, a bare `endSelfWrite` floors at zero without underflow, and an external copy that lands during the self-write window is not lost (it ticks once the window closes) |
 | `HistoryPanelLockTests` | the upstream gate: a secret-shaped row pastes only after auth; a revealed row needs no second prompt; fail-closed on a nil/failed gate |
-
----
-*Generated: 2026-07-05*
-*Based: Sources/CopyFrostCore/Security/PasteCoordinator.swift, AutoPaster.swift, AccessibilityPermission.swift, AppDelegate.paste, PasteCoordinatorTests.swift*
-*Prompt: Document the paste delivery pipeline after fix-09 S2 (hide the panel before the synthesized ⌘V; grant checked upfront so .notPermitted keeps the panel open).*
-
-*Updated: 2026-07-19*
-*Based: Sources/CopyFrostCore/Security/PasteCoordinator.swift, Sources/CopyFrostCore/Capture/PasteboardPoller.swift, Tests/CopyFrostCoreTests/{PasteCoordinatorTests,PasteboardPollerTests}.swift, docs/plan/fix-13-capture-single-read-toctou.md*
-*Prompt: fix-13 D5 closed the self-write race: PasteCoordinator now calls onBeforePasteboardWrite (wired to poller.beginSelfWrite()) BEFORE the synchronous pasteboard write, not just onPasteboardWrite (poller.endSelfWrite) after it, so a poll tick can no longer land in the actor-hop gap between the write and the old after-write-only registration. Added the fix-13 section, the Begin diagram node, the onBeforePasteboardWrite seam, the PasteboardPollerTests row, and corrected the "Our own write is never re-captured" invariant to name the pre-registration mechanism.*

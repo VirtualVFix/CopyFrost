@@ -414,8 +414,3 @@ as "fragments passed to `insertOrBump` reflect the style at call time"),
 - Eviction orders by `last_seen_at`; a freshly bumped row is never evicted as
   oldest.
 - All of E green; `swift build` + `swift test` green.
-
----
-*Generated: 2026-07-23 00:00:00*
-*Based: docs/plan/fix-16-dedupe-bump-correctness.md; code at HEAD on dev: Sources/CopyFrostCore/Storage/ClipStore.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift, Sources/CopyFrostCore/Security/CryptoBox.swift, Sources/CopyFrostCore/Storage/SearchIndex.swift, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Sources/CopyFrostApp/AppDelegate.swift (delete/moveToSecure/purge paths), Sources/CopyFrostUI/Panel/HistoryRowView.swift + QuickStripView.swift + DetailPaneView.swift (age display); docs/plan/PROGRESS.md rows 43-46; format model: docs/plan/feature-10-sqlcipher-detailed.md*
-*Prompt: Detail fix-16 (dedupe correctness) for the plan loop: concretize the light plan's three steps - framed v2 fingerprint with exact byte layout and versioning/amnesty, the one-transaction insertOrBump replacing recentHash/touchLastSeen/OR REPLACE with live-bump / expired-purge-insert / loud-conflict arms, the recency-sort decision (captured_at vs last_seen_at) including eviction and UI age, the search-index ghost audit, the test-first list with security pins, and scope fences.*

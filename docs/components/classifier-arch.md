@@ -1,15 +1,14 @@
 # Classifier: shape rules that decide Drop / ShortTTL / Tag
-#copyfrost/classifier #arch
 
-> [[capture-arch]]: `CaptureCoordinator.handle()` calls `classify(text:types:)` once per capture, before the fingerprint and the commit, and maps the outcome to `PrimaryType`/TTL
-> [[storage-arch]]: `ClassificationOutcome.labels` persists as the row's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`
-> [[move-to-secure-arch]]: the manual escalation that complements this automatic layer -- a per-row override for whatever the classifier misses
-> [[settings-arch]]: `categoryTTLs` supplies the TTL number every `RedactionRule` but `.drop` reads at capture time
+> [capture-arch](capture-arch.md): `CaptureCoordinator.handle()` calls `classify(text:types:)` once per capture, before the fingerprint and the commit, and maps the outcome to `PrimaryType`/TTL
+> [storage-arch](storage-arch.md): `ClassificationOutcome.labels` persists as the row's `labels_json`; `isCredentialShape`/`isPII` drive `primary_type`
+> [move-to-secure-arch](move-to-secure-arch.md): the manual escalation that complements this automatic layer -- a per-row override for whatever the classifier misses
+> [settings-arch](settings-arch.md): `categoryTTLs` supplies the TTL number every `RedactionRule` but `.drop` reads at capture time
 
 **Big docs**:
 
-> [[design]]: §6.3 Sensitive-Content Detection (the five-layer model), §0.5 Implementation Status
-> [[feature-implementation]]: area A build-sheet rows (capture & classification)
+> [design](../design.md): §6.3 Sensitive-Content Detection (the five-layer model), §0.5 Implementation Status
+> [feature-implementation](../feature-implementation.md): area A build-sheet rows (capture & classification)
 
 `Classifier` is the pure, headless decision function CLAUDE.md §6 calls "the classifier
 and PII tagging" gate: given a candidate's text and advertised pasteboard types, it
@@ -233,7 +232,7 @@ share the shape at a length no real IBAN reaches.
 
 Runs only when nothing above claimed the candidate. Tags `.personName` (`NLTagger`,
 EN-gated), `.phoneNumber`/`.postalAddress` (`NSDataDetector`), rule `.tag` always --
-never `.drop`, never `.shortTTL`. See [[design]] §6.3 for the full PII-tagging writeup;
+never `.drop`, never `.shortTTL`. See [design](../design.md) §6.3 for the full PII-tagging writeup;
 unaffected by fix-18 (the hex rule returns before this stage runs on any hex hit).
 
 ## `RedactionRule` and `PrimaryType` mapping
@@ -251,7 +250,7 @@ unaffected by fix-18 (the hex rule returns before this stage runs on any hex hit
 `committedType` is computed once in `CaptureCoordinator.handle()` from
 `outcome.labels.contains(where: \.isCredentialShape)` / `\.isPII`, so both the fresh-insert
 path and the fix-16 dedupe-bump path report the same category to `onCapture` for a
-re-copy of the same content. See [[capture-arch]] for the full TTL-assignment switch.
+re-copy of the same content. See [capture-arch](capture-arch.md) for the full TTL-assignment switch.
 
 ## Security invariants
 
@@ -262,7 +261,7 @@ re-copy of the same content. See [[capture-arch]] for the full TTL-assignment sw
   toward `.shortTTL`/masking over `.text`/previewable when the two are close (the
   hex-secret guards, the IBAN precedence exception): a false positive costs one Touch ID
   reveal click; a false negative ships a secret previewable and full-text indexed for its
-  whole TTL. [[move-to-secure-arch]] is the backstop for whatever still slips through.
+  whole TTL. [move-to-secure-arch](move-to-secure-arch.md) is the backstop for whatever still slips through.
 - **No stage double-emits `.email`.** `FormatMatcher` owns it; `SystemPIITagger` only
   runs when the format layer found nothing, so a copied email address is never tagged
   twice under two different labels.
@@ -288,8 +287,3 @@ re-copy of the same content. See [[capture-arch]] for the full TTL-assignment sw
 | `LuhnTests.swift` | the Luhn checksum used by `FormatMatcher.containsLuhnValidCardNumber` |
 | `ClassifierHexEntropyTests.swift` | fix-18: the full hex-secret matrix (32-char floor, both cases, digits-only exclusion, dashed-UUID exclusion, git-SHA/UUID/fullwidth accepted false positives, the IBAN precedence exception and its 22-char regression guard, `.hexSecret` label plumbing) -- 13 tests (+1 end-to-end capture test in `ClassifierHexEntropyCaptureTests.swift`, its own row) |
 | `ClassifierHexEntropyCaptureTests.swift` | fix-18 end-to-end: a captured 64-hex token takes the full credential-shaped storage path (`.credential`, masked head/tail fragments, not indexed, short TTL) through the real `CaptureCoordinator` |
-
----
-*Generated: 2026-07-24*
-*Based: Sources/CopyFrostCore/Classifier/Classifier.swift, Sources/CopyFrostCore/Classifier/FormatMatcher.swift, Sources/CopyFrostCore/Classifier/ShannonEntropy.swift, Sources/CopyFrostCore/Classifier/PIITagging.swift, Sources/CopyFrostCore/Models/ClassifierLabel.swift, Sources/CopyFrostCore/Capture/CaptureCoordinator.swift (classify() call site + TTL switch), docs/plan/fix-18-classifier-alphabet-entropy.md, Tests/CopyFrostCoreTests/ClassifierHexEntropyTests.swift, Tests/CopyFrostCoreTests/ClassifierHexEntropyCaptureTests.swift*
-*Prompt: Create the classifier-arch component doc (fix-18 alphabet-aware hex secret detection, plan loop docs step): the full classify() pipeline in call order, the format/entropy/PII layers as they exist today, the new hexSecretMatch rule with its guards and accepted false positives, the IBAN precedence exception with its structural justification and collision-probability estimate, the RedactionRule/PrimaryType mapping, and the security invariants + tests.*

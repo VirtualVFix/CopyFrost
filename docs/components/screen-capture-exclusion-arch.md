@@ -1,12 +1,11 @@
 # Screen-capture exclusion: the ScreenCaptureExclusion choke point (fix-22)
-#copyfrost/screen-capture #arch
 
-> [[ui-settings-arch]]: the Permissions pane lists screen-capture exclusion among the "always-on guarantees" this doc backs
+> [ui-settings-arch](ui-settings-arch.md): the Permissions pane lists screen-capture exclusion among the "always-on guarantees" this doc backs
 
 **Big docs**:
 
-> [[design]]: §6.5 Screen-Capture / Screen-Recording Protection (layer 1: `sharingType`), the debug-only opt-in this doc's policy source implements
-> [[feature-implementation]]: the panel screen-capture opt-out build-sheet row
+> [design](../design.md): §6.5 Screen-Capture / Screen-Recording Protection (layer 1: `sharingType`), the debug-only opt-in this doc's policy source implements
+> [feature-implementation](../feature-implementation.md): the panel screen-capture opt-out build-sheet row
 
 Every window that can show clipboard content -- the history panel and the menu-bar
 popover today, any future one tomorrow -- must be excluded from screen capture
@@ -20,7 +19,7 @@ early as each window's lifecycle allows.
 **Internal**:
 
 - Sources/CopyFrostUI/Security/ScreenCaptureExclusion.swift
-- Sources/CopyFrostCore/Security/ScreenCapturePolicy.swift (the policy this doc's choke point reads; full debug-opt-in detail lives in [[design]] §6.5)
+- Sources/CopyFrostCore/Security/ScreenCapturePolicy.swift (the policy this doc's choke point reads; full debug-opt-in detail lives in [design](../design.md) §6.5)
 - Sources/CopyFrostUI/Panel/PanelWindow.swift (`init`)
 - Sources/CopyFrostUI/MenuBar/MenuBarController.swift (`makeContentController`, `ScreenCaptureExcludedHostingController`, `popoverDidShow`)
 - Tests/CopyFrostUITests/PopoverCaptureExclusionTests.swift
@@ -116,18 +115,13 @@ criteria.
   turn the debug opt-in on. The user's **Manual mask** recording mode is the one way to
   turn exclusion off: `ScreenCaptureExclusion` then sets `.readOnly`, in Release too. SECURITY PIN:
   `testDebugOptInFlipsSharingTypeElseReleaseStaysProtected` (`#else` arm).
-  Ties back to [[design]] §6.5, which documents the flags themselves.
+  Ties back to [design](../design.md) §6.5, which documents the flags themselves.
 - **A new capture-protected window path must route through `ScreenCaptureExclusion`**
   (`CopyFrostUI`), never a hand-inlined `sharingType` literal -- the one-line rule
-  CLAUDE.md §6 and [[design]] §6.5 both state.
+  CLAUDE.md §6 and [design](../design.md) §6.5 both state.
 
 ## Tests
 
 | Test file | Pins |
 |---|---|
 | `PopoverCaptureExclusionTests.swift` | `sharingType`/`apply(to:)` follow `ScreenCapturePolicy`, never a hard-coded `.none`; the `#if DEBUG` opt-in flips both ways, the `#else` arm pins release to `.none` even with the flag set |
-
----
-*Generated: 2026-07-25*
-*Based: Sources/CopyFrostUI/Security/ScreenCaptureExclusion.swift, Sources/CopyFrostCore/Security/ScreenCapturePolicy.swift, Sources/CopyFrostUI/Panel/PanelWindow.swift, Sources/CopyFrostUI/MenuBar/MenuBarController.swift, docs/plan/fix-22-low-priority-hardening.md, Tests/CopyFrostUITests/PopoverCaptureExclusionTests.swift*
-*Prompt: Create the screen-capture-exclusion-arch component doc (fix-22 audit item 4, docs step): the ScreenCaptureExclusion choke point, the two routing points (PanelWindow.init's immediate apply, and the popover's ScreenCaptureExcludedHostingController.viewWillAppear application ahead of popoverDidShow's redundant backstop), what's unit-pinned versus manual-verify for the AppKit timing claim, and the security invariants + tests.*

@@ -1,16 +1,15 @@
 # CopyFrost UI Tech Spec
 
 These screen specifications are older than the current design. See the [current CopyFrost interface](copyfrost-notes.md) and [native comparison](compare.html) for the updated artwork and control states.
-#copyfrost/ui #design #reference
 
 **Companion docs**:
 
-> [[ui-design]]: ASCII screen inventory, interaction / smart-paste model, shipped-vs-planned per surface. These HTML mockups supersede its sketches visually.
-> [[design]]: architecture, security, storage, sync, platform targeting.
+> [ui-design](../ui-design.md): ASCII screen inventory, interaction / smart-paste model, shipped-vs-planned per surface. These HTML mockups supersede its sketches visually.
+> [design](../design.md): architecture, security, storage, sync, platform targeting.
 
 This document maps the high-fidelity HTML mockups in `docs/ui/` to the real SwiftUI / AppKit code in `Sources/CopyFrostUI/`. For each surface it gives the recommended variant, the Swift type that owns it today, what is net-new versus already shipped, and the native materials, SF Symbols, and macOS 15 APIs to use. The mockups are the visual target; this is the build sheet.
 
-Targeting: **macOS 15 (Sequoia)**, dark mode first. Gate any newer-than-15 API behind `if #available`. See [[design]] §0 for the version matrix.
+Targeting: **macOS 15 (Sequoia)**, dark mode first. Gate any newer-than-15 API behind `if #available`. See [design](../design.md) §0 for the version matrix.
 
 ## Links
 - [Apple HIG — macOS](https://developer.apple.com/design/human-interface-guidelines/designing-for-macos)
@@ -116,7 +115,7 @@ The four block picks:
 - **Footer:** contextual key hints + a quiet right-aligned status line (`itemCount` · bytes · sync). The VM already exposes `cloudStatusText` and `totalBytesPretty`.
 - **Preview pane content** (`panel-preview.html`): bind to the selected `HistoryRow`; show the decrypted body (blocked on the v0.2 `preview` decryption TODO — `HistoryRow.preview` is empty today), formats, source, captured time, and TTL. Image items show a thumbnail with an "EXIF stripped on capture" note.
 
-**APIs / Symbols:** `NSPanel` + `sharingType = .none` (shipped), `NSVisualEffectView` for vibrancy, `NSHostingView`. Search is `Combine` `CombineLatest($searchText.debounce(120ms), $activeFilter)` → `HistoryQuery.recent(limit:filter:search:)`. Match highlighting (`.hl`) needs `AttributedString` ranges; FTS5 + content search is PLANNED (see [[design]] §0.5).
+**APIs / Symbols:** `NSPanel` + `sharingType = .none` (shipped), `NSVisualEffectView` for vibrancy, `NSHostingView`. Search is `Combine` `CombineLatest($searchText.debounce(120ms), $activeFilter)` → `HistoryQuery.recent(limit:filter:search:)`. Match highlighting (`.hl`) needs `AttributedString` ranges; FTS5 + content search is PLANNED (see [design](../design.md) §0.5).
 
 ### Fast-access optimizations
 **Mockup:** `panel-optimized.html`. **Status:** PLANNED (UX proposal). These tune the shipped panel for the high-frequency path (open → grab a top clip → paste) without new surfaces.
@@ -141,7 +140,7 @@ Design rule: surface only the top of the usage curve, bury the rest behind `⌘.
 ### Masked recording mode
 **Mockup:** `masked-mode.html`. **Owns it today:** `Security/ScreenRecordingDetector.swift` (built, exposes `isRecording`), but `HistoryPanelViewModel.isMaskedForRecording` is hardcoded `false`. **Status:** PLANNED (detector exists, not wired).
 
-**Build:** observe the detector → set `isMaskedForRecording`. `HistoryRowView` already renders `.redacted` blocks when `isMasked || row.redacted`. Add the warning banner (`exclamationmark.triangle.fill`) and a "Touch ID to reveal an item" footer. Subscribe to `SCStream` / `CGDisplayStream` lifecycle ([[design]] §6.5). Independent of `sharingType = .none` (the panel never appears in a recording; this protects deliberate screen-sharing).
+**Build:** observe the detector → set `isMaskedForRecording`. `HistoryRowView` already renders `.redacted` blocks when `isMasked || row.redacted`. Add the warning banner (`exclamationmark.triangle.fill`) and a "Touch ID to reveal an item" footer. Subscribe to `SCStream` / `CGDisplayStream` lifecycle ([design](../design.md) §6.5). Independent of `sharingType = .none` (the panel never appears in a recording; this protects deliberate screen-sharing).
 
 ### Credential reveal
 **Mockup:** `credential-reveal.html`. **Owns it today:** `HistoryRowView.swift` renders masked `.dots` / `▓`. **Status:** PARTIAL — masking renders; `⌘R` reveal + Touch ID gate not wired.
@@ -153,7 +152,7 @@ Design rule: surface only the top of the usage curve, bury the rest behind `⌘.
 ### Lock screen
 **Mockup:** `lock.html`. **Owns it today:** `lockNow()` only hides the panel. **Status:** PLANNED.
 
-**Build:** when `AppSettings.requireTouchIDOnOpen` is set, open the panel into a locked state (the `.lock` layout): Touch ID tile + password fallback. On success, decrypt and render. `lockNow()` must also wipe in-memory plaintext + the FTS index ([[design]] §6.4). Panic hotkey `⌃⌥⌘L`.
+**Build:** when `AppSettings.requireTouchIDOnOpen` is set, open the panel into a locked state (the `.lock` layout): Touch ID tile + password fallback. On success, decrypt and render. `lockNow()` must also wipe in-memory plaintext + the FTS index ([design](../design.md) §6.4). Panic hotkey `⌃⌥⌘L`.
 
 ### Onboarding
 **Mockup:** `onboarding.html` (card + step switchers). **Owns it today:** `Onboarding/OnboardingView.swift`, `OnboardingViewModel`, `OnboardingStep` {welcome, pasteboardPermission, accessibilityPermission, syncOptIn}. **Status:** SHIPPED (4 steps, step dots, mandatory pasteboard / skippable accessibility).
@@ -234,11 +233,6 @@ flowchart TD
 6. Menu-bar icon states.
 7. Row context menu + footer key handlers (pin / delete / paste-as-text).
 8. Empty / no-results states + search highlight.
-9. Security surfaces — credential reveal (`LAContext`), masked mode (wire `ScreenRecordingDetector`), lock screen. These pair with the non-UI enforcement in [[design]] §6.4 / §6.5.
+9. Security surfaces — credential reveal (`LAContext`), masked mode (wire `ScreenRecordingDetector`), lock screen. These pair with the non-UI enforcement in [design](../design.md) §6.4 / §6.5.
 10. Screenshot auto-capture switch in the popover quick row (ui-16; reuses the shipped setting + popover, low risk).
 11. Move to Secure — reclassify-in-place core (feature-14) + inline shield action and Secrets-filter follow (ui-17).
-
----
-*Generated: 2026-06-07*
-*Based: docs/ui/ mockups, Sources/CopyFrostUI/ source map, docs/ui-design.md, docs/design.md*
-*Prompt: Write a tech spec mapping the CopyFrost HTML UI mockups to the SwiftUI/AppKit implementation.*

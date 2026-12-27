@@ -1,14 +1,13 @@
 # Move to Secrets: in-place reclassify (feature-14)
-#copyfrost/storage #arch
 
-> [[logging-arch]]: the one metadata-only `security` line a reclassify emits, and the no-content log invariant
-> [[ui-settings-arch]]: the credential category TTL (`AppSettings.categoryTTLs[.credential]`) a freshly captured credential still gets (Move to Secrets applies the same duration)
+> [logging-arch](logging-arch.md): the one metadata-only `security` line a reclassify emits, and the no-content log invariant
+> [ui-settings-arch](ui-settings-arch.md): the credential category TTL (`AppSettings.categoryTTLs[.credential]`) a freshly captured credential still gets (Move to Secrets applies the same duration)
 
 **Big docs**:
 
-> [[design]]: §6.3 sensitive-content detection
+> [design](../design.md): §6.3 sensitive-content detection
 > [Archived UI design](../archive/ui-design-before-2026-12.md): §6.4 row-action menu; the shield action that ui-17 surfaces
-> [[feature-implementation]]: the build-sheet status row for the reclassify engine
+> [feature-implementation](../feature-implementation.md): the build-sheet status row for the reclassify engine
 
 Move to Secrets escalates one already-stored clip to the Secrets category
 (`PrimaryType.credential`) after capture, for the secret the automatic classifier
@@ -120,7 +119,7 @@ to escalate, so neither offers the action. That one predicate keeps the shield a
 menu from ever disagreeing, and it is the same gate the reveal eye reads (so the eye and
 the shield are mutually exclusive on a row). Because both surfaces converge on the one
 `moveToSecure(rowID:)`, all the engine behaviour below holds whichever the user clicks,
-and a real escalation still emits exactly one `security` log line (see [[logging-arch]]).
+and a real escalation still emits exactly one `security` log line (see [logging-arch](logging-arch.md)).
 
 Since fix-09, the inline cluster renders straight off
 `HistoryRowView.inlineActionOrder(isSecretShaped:revealed:pinned:)`, a single ordered
@@ -177,7 +176,7 @@ original plaintext after the flip (`ClipStoreReclassifyTests` pins the crypto co
 byte-for-byte and re-decrypts through `pasteRequest`). This is the deliberate trade-off
 of metadata-in-cleartext storage today: the category column is cleartext, so a secret
 escalated after the fact is masked at every read gate, but its `primary_type` is not
-itself encrypted until SQLCipher whole-DB encryption lands (see [[design]] §6.2).
+itself encrypted until SQLCipher whole-DB encryption lands (see [design](../design.md) §6.2).
 
 ## The char_count + mask fragment backfill (feature-17)
 
@@ -272,7 +271,7 @@ It is a fixed string (`source: .app`, category `security`, level `.info`): no pr
 no decrypted text, no byte size, and not even the row id (a bare id buys nothing and
 could correlate to a known secret). A no-op (row gone or already secret) logs nothing,
 since the line fires only when the store returns `true`. The store UPDATE and the
-search-index drop log nothing further. Detail: [[logging-arch]].
+search-index drop log nothing further. Detail: [logging-arch](logging-arch.md).
 
 ## Move out of Secrets
 
@@ -297,24 +296,3 @@ and reclassify only ever backfills a value already NULL.
 | `ClipStoreMaskFragmentsTests` | v5 migration applies; insert → `recent()` round-trips `maskHead`/`maskTail`; `touchLastSeen` writes and NULLs the columns on a dedupe bump; `clearMaskFragments` purges every row; delete, expiry and capacity destroy the fragments with the row |
 | `HistoryPanelViewModelTests` | the intent forwards the id; no-ops when locked / already credential / gone; clears `revealedContent`; the now-secret content is no longer searchable through a store-backed `SearchIndex`; a real escalation emits exactly one metadata-only `security` line while a no-op emits none; ui-17: the `⌘.`/context-menu route reaches the one intent; the Secrets-filter follow (from a category pill to Secrets; All and Secrets left alone; a no-op never moves the filter) |
 | `RowMenuModelTests` (ui-17) | a non-secret row offers a "Move to Secrets" entry routing to `.moveToSecure`, glyphed `checkmark.shield`; an already-secret (credential or redacted) row hides it (the same `isSecretShaped` gate as the inline shield); the entry sits after Set TTL in the state section; it advertises no key hint |
-
----
-*Generated: 2026-06-28*
-*Based: Sources/CopyFrostCore/Storage/ClipStore.swift, Sources/CopyFrostUI/Panel/HistoryPanelViewModel.swift, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift, docs/plan/feature-14-move-to-secure-reclassify(-detailed).md*
-*Prompt: Document the feature-14 Move to Secure in-place reclassify flow: the VM intent -> closure -> AppDelegate -> ClipStore seam, the no-re-encrypt rationale (AAD/HMAC/keyID), the search-index drop, the credential-TTL recompute, the one-way guard, and the metadata-only log line.*
-
-*Updated: 2026-06-28*
-*Based: ui-17 (HistoryRowView lock.shield button, RowMenuModel move-to-secure entry, HistoryPanelViewModel.moveToSecure filter-follow), Tests/CopyFrostUITests/{HistoryPanelViewModelTests,RowMenuModelTests}.swift*
-*Prompt: Add the ui-17 UI layer to the feature-14 arch doc: the two trigger surfaces (inline lock.shield + ⌘./context-menu entry, both non-secret rows only) and the Secrets-filter follow, noting they converge on the one VM intent (so still one security log line).*
-
-*Updated: 2026-07-04*
-*Based: fix-09 (ClipStore.reclassifyAsCredential(id:now:), AppDelegate.moveToSecure, HistoryRowView.InlineRowAction/inlineActionOrder), Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift, Tests/CopyFrostUITests/HistoryRowViewTests.swift, docs/plan/fix-09-secrets-reveal-ux.md*
-*Prompt: Correct the doc for fix-09: reclassify no longer recomputes `expires_at` from the credential TTL, it leaves the row's original expiry untouched (pinned or not) as a deliberate relaxation; and the inline lock.shield/reveal button now renders off the single `inlineActionOrder` ordering so it never swaps position with the eye.*
-
-*Updated: 2026-07-05*
-*Based: feature-17 (ClipStore.reclassifyAsCredential's char_count backfill, the v4 migration, HistoryQuery.decryptPreviewText promoted to internal), Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift, Tests/CopyFrostCoreTests/ClipStoreCharCountTests.swift, docs/plan/feature-17-secret-mask-options.md*
-*Prompt: Add the feature-17 char_count backfill exception to the move-to-secure doc: reclassify now decrypts once (inside the same write transaction) when char_count is still NULL, why that one transient decrypt does not violate the feature-01 never-decrypt-to-render invariant, and the new column in the no-re-encryption table and the no-migration section.*
-
-*Updated: 2026-07-05*
-*Based: feature-17 "fragments as stored metadata" revision (`docs/plan/feature-17-secret-mask-options.md` R1-R9), ClipStore.reclassifyAsCredential(id:style:now:), the v5 migration, Tests/CopyFrostCoreTests/ClipStoreReclassifyTests.swift, Tests/CopyFrostCoreTests/ClipStoreMaskFragmentsTests.swift*
-*Prompt: Re-sync the char_count backfill section for the mid-flight revision: reclassifyAsCredential now takes a style parameter and backfills mask_head/mask_tail from the SAME transient decrypt as char_count, fill-only-when-NULL per column independently; add the v5 migration to the no-migration section, the mask columns to the no-re-encryption table, and the mask-fragment tests to the Store row and the Tests table.*

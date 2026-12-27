@@ -707,8 +707,3 @@ a ui-18 live check; feature-15 proves the slice logic headlessly.
   role, never a closure or an AppKit type. `NoticeCenter` never imports `LogStore`.
 - **The badge cannot be lit by a dismissed notice.** It reads the Active slice alone, so a
   snoozed/closed notice is silent on the icon until its trigger re-fires.
-
----
-*Generated: 2026-06-27*
-*Based: docs/plan/feature-15-notice-engine.md, docs/plan/ui-12-user-notifications-detailed.md, docs/plan/feature-16-notice-log-store.md, docs/plan/ui-18-notice-rendering.md, docs/plan/PROGRESS.md (ui-12 + extra-04 entries, the notice-rebuild section), CLAUDE.md §6, source at HEAD bfa5a5e: Sources/CopyFrostCore/Notifications/{UserNotice,NoticeDecision,NoticeCenter}.swift, Sources/CopyFrostUI/Notifications/UserNoticeView.swift, Sources/CopyFrostUI/MenuBar/{MenuBarIconState,MenuBarController}.swift, Sources/CopyFrostApp/AppDelegate.swift, Tests/CopyFrostCoreTests/{NoticeCenterTests,NoticeDecisionTests,UserNoticeTests}.swift, Tests/CopyFrostUITests/MenuBarIconStateTests.swift*
-*Prompt: Expand the feature-15 light plan into an implementation-ready plan: NoticeActionDescriptor + NoticeActionRole + the moved/.later-extended NoticeAction, UserNotice.actions as data, the active/snoozed/closed lifecycle in NoticeCenter with snooze/dismiss/suppress/resolve transitions, the three slices + Active-only badge in NoticeDecision, the onLog seam for feature-16, the TDD test order (security first), and the migration/back-compat + scope boundary vs ui-18/feature-16.*

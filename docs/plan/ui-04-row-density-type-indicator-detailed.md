@@ -434,8 +434,3 @@ it's verified:
    mask bar to scale with density for visual consistency, it's a one-line addition,
    but I'd keep the security-sensitive branch as static as possible. Defaulting to
    **leave it fixed** unless you say otherwise.
-
----
-*Generated: 2026-06-09*
-*Based: docs/plan/ui-04-row-density-type-indicator.md, docs/feature-implementation.md §7, docs/ui-design.md §6.1/§11/§12, docs/plan/PROGRESS.md (ui-01/ui-02/infra-02), CLAUDE.md §5-§7, Sources/CopyFrostUI/Panel/{HistoryRowView.swift,HistoryPanelView.swift,HistoryPanelViewModel.swift}, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostUI/Components/CategoryPill.swift, Sources/CopyFrostCore/Models/{Settings.swift,ClipItem.swift}, Sources/CopyFrostCore/Storage/HistoryQuery.swift, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift*
-*Prompt: Expand the ui-04 light plan into an implementation-ready plan: density metrics model with concrete numbers, the color-bar indicator sharing the chip's color map, extracted testable helpers, a security-preserving (mask gate + no image read) design, and a unit + live-UI test plan.*

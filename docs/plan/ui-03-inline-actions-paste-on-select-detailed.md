@@ -598,8 +598,3 @@ it's verified:
    fallback is to attach the body tap to the left/center region (the `primaryColumn` +
    background) **excluding** the trailing cluster, rather than the whole row. Recorded so
    the implementer has a known fix; not expected to be needed.
-
----
-*Generated: 2026-06-09*
-*Based: docs/plan/ui-03-inline-actions-paste-on-select.md, docs/plan/ui-04-row-density-type-indicator-detailed.md (format model), docs/feature-implementation.md §7 (panel-options table), docs/ui-design.md §11/§12, docs/plan/PROGRESS.md (ui-01/infra-02/ui-02/ui-04), CLAUDE.md §6/§7/§8, Sources/CopyFrostUI/Panel/{HistoryPanelViewModel.swift,HistoryPanelView.swift,HistoryRowView.swift}, Sources/CopyFrostUI/Settings/SettingsView.swift, Sources/CopyFrostApp/AppDelegate.swift, Sources/CopyFrostCore/Storage/{ClipStore.swift,HistoryQuery.swift}, Sources/CopyFrostCore/Models/Settings.swift, Tests/CopyFrostUITests/HistoryPanelViewModelTests.swift, Tests/CopyFrostCoreTests/ClipStoreTestCase.swift*
-*Prompt: Expand the ui-03 light plan into an implementation-ready plan: full-ship inline Paste·Pin·Delete (new VM methods + onPin/onDelete callbacks + AppDelegate handlers mirroring paste), the gesture-precedence approach that stops a button tap falling through to the row body, paste-on-select logic wired + tested with the toggles kept dormant pending ui-05, the cascade-delete security fact + forward blob note, and a VM-level test plan.*
