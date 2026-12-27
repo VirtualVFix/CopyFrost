@@ -44,8 +44,35 @@ The user pages of `main` are kept in [docs/release](docs/release). [Branches](do
 3. Set your noreply address and install the hooks, as [Set up a Mac](docs/engineering/branches.md) shows. The hooks stop private data, keys and other licenses before they get into a commit, and a commit with another mail address.
 4. Copy `.env.example` to `.env`. It holds the [feature flags](docs/engineering/build-features.md) and your signing team. Never commit it.
 
+### VS Code
+The repository has tasks, debug settings and recommended extensions in `.vscode`. After the steps above:
+
+1. Open the folder in VS Code and install the recommended **Swift** extension (`swiftlang.swift-vscode`). It brings the LLDB debugger with it.
+2. Create `.vscode/settings.json` with the lines below, so the extension doesn't add debug settings of its own. Git ignores this file.
+
+   ```json
+   {
+     "swift.autoGenerateLaunchConfigurations": false,
+     "swift.buildArguments": ["--build-tests"],
+     "files.exclude": { "**/.build": true, "**/.swiftpm": true }
+   }
+   ```
+3. Run `make dev-cert` once. It creates a local signing certificate. The debugger needs it, and macOS doesn't have to ask for the Keychain again after every build.
+
+| To do this | Use |
+|---|---|
+| Build | **⇧⌘B**, which runs `make build` |
+| Run all tests | **Terminal → Run Task → make: test** |
+| Run or debug one test | The Testing sidebar |
+| Debug the app | **F5** with **Run (Debug, standalone · no transform service)** |
+| Anything else | **Terminal → Run Task** |
+
+The tasks call `make`, so they follow the flags in `.env`. The Testing sidebar builds without `make` and uses the default flags.
+
+All of this runs on the Mac where VS Code is open. The app then reads your real clipboard and keeps a history there, so use a second macOS account. The checks that count for a change run in the virtual Mac, and AI tools use nothing else.
+
 ## Build and test
-Development builds and tests run in a virtual Mac with made-up data, never on the Mac you work on. The scripts queue for it by themselves:
+The checks of a change run in a virtual Mac with made-up data, not on the Mac you work on. The scripts queue for it by themselves:
 
 ```sh
 python3 -B scripts/guest_check.py unit --tree . --filter ClipStoreExpiryTests

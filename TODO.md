@@ -29,6 +29,7 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [ ] Detect person names in more languages than English
 - [ ] Add "Paste as text" for text files
 - [ ] Show the duration on Quick strip audio and video cards
+- [ ] Leave a gap around inline code in the Markdown preview, as the design does. Its box touches the word before it
 - [ ] Mark an image that can't be decrypted before its thumbnail or preview is opened
 - [ ] List a record whose own ID is damaged, and include it in "Remove unpinned"
 - [ ] Open an old database (version 7 or 8) that holds a damaged row instead of stopping with an error

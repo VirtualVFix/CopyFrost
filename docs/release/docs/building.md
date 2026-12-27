@@ -44,6 +44,13 @@ The signed app is at `.build/CopyFrostSigned/Build/Products/Release/CopyFrost.ap
 
 Without a signature the Secure Enclave can't protect the key, so the app keeps it in the Keychain only. Custom transforms, which run in a separate sandboxed service, don't work either. This version has no way to create them, so that matters only if you have some already.
 
+## Use VS Code
+1. Install the **Swift** extension (`swiftlang.swift-vscode`). It brings the LLDB debugger with it.
+2. Open the CopyFrost folder. The extension reads `Package.swift` and shows the tests in the Testing sidebar.
+3. Run the `make` commands from this page in the terminal of VS Code.
+
+The [`dev` branch](https://github.com/VirtualVFix/CopyFrost/blob/dev/README.md) has ready tasks and debug settings for VS Code.
+
 ## Try it safely
 - Use a second macOS account or a virtual machine, and made-up data.
 - Keep the same signing team. A build with another team may not be able to read the history of the one before.
