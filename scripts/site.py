@@ -91,7 +91,7 @@ def convert(text):
             level, words = len(match[1]), inline(match[2])
             headings.append((level, anchor(words), words))
             body.append('<h%d id="%s">%s</h%d>' % (level, anchor(words), words, level))
-        elif len(lines) == 1 and re.fullmatch(r"\*\*.+[?.]\*\*", first):
+        elif len(lines) == 1 and re.fullmatch(r'\*\*.+[?.]"?\*\*', first):
             # A question of the answers page, or a complaint that needs an answer.
             words = inline(first[2:-2])
             headings.append((3, anchor(words), words))

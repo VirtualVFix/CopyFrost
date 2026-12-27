@@ -79,7 +79,7 @@ class SiteTests(unittest.TestCase):
             page, text = (self.site / name).read_text("utf-8"), (ROOT / source).read_text("utf-8")
             self.assertEqual(page.count("<h2 "), len(re.findall("^## ", text, re.M)), name)
             self.assertNotRegex(re.sub("<[^>]+>", "", page), r"\*\*|\]\(|^\||\{\{", name)
-        questions = len(re.findall(r"^\*\*.+[?.]\*\*$", (ROOT / site_tool.PAGES["faq.html"][0]).read_text("utf-8"), re.M))
+        questions = len(re.findall(r"^\*\*.+\*\*$", (ROOT / site_tool.PAGES["faq.html"][0]).read_text("utf-8"), re.M))
         self.assertEqual((self.site / "faq.html").read_text("utf-8").count("<h3 "), questions)
 
     def test_an_unknown_link_stops(self):
