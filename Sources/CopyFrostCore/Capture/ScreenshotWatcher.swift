@@ -12,6 +12,8 @@ import os
 public actor ScreenshotWatcher {
     public static let imageExtensions: Set<String> = ["png", "jpg", "jpeg", "heic", "tiff", "tif", "gif"]
     private static let videoExtensions: Set<String> = ["mov", "qt", "mp4", "m4v", "mpeg", "mpg"]
+    /// Stands in for the source app of a watched file that names none.
+    static let placeholderBundleID = "file.watcher"
 
     /// Folder-access diagnostics: why a folder's notice was posted or resolved. Metadata only
     /// (a folder UUID + a fixed reason string), never a path or content. Pairs with the
@@ -447,7 +449,7 @@ public actor ScreenshotWatcher {
             let resolved = await Self.appName(forBundleID: bundle)
             return (bundle, resolved ?? fallback)
         }
-        return ("file.watcher", fallback)
+        return (Self.placeholderBundleID, fallback)
     }
 
     /// Launch Services lookup. Returns the localized app name (e.g. `Slack`) for a known

@@ -242,7 +242,7 @@ enum RowMenuModel {
         if !convert.isEmpty { sections.append(convert) }
 
         var info: [RowMenuEntry] = []
-        if let bundleID = row.sourceBundleID {
+        if let bundleID = row.ignorableBundleID {
             let appName = row.sourceAppName ?? bundleID
             let title = isMasked || row.isProtected
                 ? "Never capture from this app" : "Never capture from \u{201C}\(appName)\u{201D}"

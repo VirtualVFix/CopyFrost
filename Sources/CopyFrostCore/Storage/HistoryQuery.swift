@@ -28,6 +28,11 @@ public struct HistoryRow: Identifiable, Hashable, Sendable {
     public let fileAvailability: FileAvailability?
     public var isProxy: Bool { fileAvailability != nil }
     public let secretOrigin: SecretOrigin?
+    /// The app that "Never capture from" can ignore. Ignoring the watcher's placeholder would stop
+    /// watched folders without a word; they have their own switch.
+    public var ignorableBundleID: String? {
+        sourceBundleID == ScreenshotWatcher.placeholderBundleID ? nil : sourceBundleID
+    }
     public var isAvailable: Bool { !unreadable && !requiresRecopy && (!isProxy || fileAvailability == .available) }
     public var isProtected: Bool {
         HistoryQuery.shouldMaskPreview(primaryType: primaryType, redacted: redacted, labels: labels)
@@ -562,9 +567,10 @@ public actor HistoryQuery: RevealBypassing {
                 let number = (deliveryID == nil || expectedRevision != nil) && entry.slot < 9 ? entry.slot + 1 : nil
                 // A file row stores its reference. Its app and the original's size need that reference to open.
                 let app: String? = reference != nil ? row["source_app_name"] : (visible ? source : nil)
+                let bundleID: String? = reference != nil || visible ? row["source_bundle_id"] : nil
                 let bytes: Int = reference?.revision.size ?? (visible ? row["byte_size"] : 0)
                 rows.append(HistoryRow(
-                    id: id, primaryType: type, sourceBundleID: visible ? row["source_bundle_id"] : nil, sourceAppName: app,
+                    id: id, primaryType: type, sourceBundleID: bundleID, sourceAppName: app,
                     capturedAt: Date(timeIntervalSince1970: row["captured_at"]), expiresAt: expiry, pinned: pinned,
                     redacted: redacted, byteSize: bytes, preview: preview?.preview ?? "", labels: labels,
                     unreadable: preview?.unreadable ?? false, fileName: visible ? row["file_name"] : nil, charCount: readable ? row["char_count"] : nil,

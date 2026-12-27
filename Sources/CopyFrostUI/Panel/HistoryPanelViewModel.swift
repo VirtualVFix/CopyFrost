@@ -1248,7 +1248,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         return switch action {
         case .delete: true
         case .moveToSecrets: readable && row.isAvailable && row.primaryType != .credential
-        case .neverCapture: readable && row.sourceBundleID != nil
+        case .neverCapture: readable && row.ignorableBundleID != nil
         }
     }
 
@@ -1291,7 +1291,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// existing plumbing. Blocks FUTURE captures only; rows already stored stay.
     func neverCaptureFrom(rowID: UUID) {
         guard canActOnRow(rowID), let row = row(for: rowID), allows(.neverCapture, on: row),
-              let bundleID = row.sourceBundleID else { return }
+              let bundleID = row.ignorableBundleID else { return }
         var updated = settings
         updated.deniedBundleIDs.formUnion(IgnoredApp.identifiers(for: bundleID))
         setSettings(updated)

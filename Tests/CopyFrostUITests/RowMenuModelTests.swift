@@ -168,6 +168,15 @@ final class RowMenuModelTests: XCTestCase {
                        "the bundle id when the app name is nil")
     }
 
+    func testNeverCaptureIsNotOfferedForTheFolderWatcher() {
+        for name in ["Folder watcher", "Screenshot watcher"] {
+            let row = makeRow(primaryType: .image, sourceBundleID: "file.watcher", sourceAppName: name)
+            let sections = RowMenuModel.sections(for: row, isLocked: false)
+            XCTAssertNil(entry(sections, id: "never-capture"), "\(name) is not an app to ignore")
+            XCTAssertNotNil(entry(sections, id: "details"))
+        }
+    }
+
     // 8. While locked the model returns no sections at all: defense in depth on top of
     // the locked panel rendering no rows and the ⌘. handler sitting behind the lock gate.
     func testLockedReturnsEmptySections() {

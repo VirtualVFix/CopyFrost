@@ -549,6 +549,21 @@ final class RowMenuActionTests: XCTestCase {
         XCTAssertFalse(propagated, "no settings write, so no propagation")
     }
 
+    func testNeverCaptureNoopsForTheFolderWatcher() async throws {
+        var propagated = false
+        let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true), onSettingsChange: { _ in propagated = true })
+        let before = vm.settings.deniedBundleIDs
+        let id = try await insertTextItem("watched file", sourceBundleID: "file.watcher", into: store, crypto: crypto)
+        await vm.reload()
+
+        vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+        XCTAssertNil(vm.pendingConfirmation, "the watcher is not an app to ask about")
+        vm.neverCaptureFrom(rowID: id)
+
+        XCTAssertEqual(vm.settings.deniedBundleIDs, before, "ignoring it would stop the watcher without a word")
+        XCTAssertFalse(propagated)
+    }
+
     // MARK: - Show details
 
     // 13. Pane on: Show details just selects; the pane follows selectedID and loads the
