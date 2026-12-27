@@ -57,13 +57,13 @@ class SiteTests(unittest.TestCase):
 
     def test_pictures_and_films(self):
         (self.site / "a.webp").write_bytes(b"1" * 10)
-        for name, size in (("a-loop.mp4", 5_000_000), ("a.mp4", 5_000_000), ("b.mp4", 16_000_000)):
+        for name, size in (("a-loop.mp4", 9_000_000), ("a.mp4", 5_000_000), ("b.mp4", 16_000_000)):
             (self.site / name).write_bytes(b"1" * size)
         self.finds("img without alt", '<img src="a.webp" width="1" height="1">')
         self.finds("without width", '<img src="a.webp" alt="">')
         self.finds("autoplay needs", '<video autoplay poster="a.webp" aria-label="A"></video>')
         video = '<video poster="a.webp" aria-label="A"><source src="%s"></video>'
-        self.finds("a-loop.mp4 has 5000 KB", video % "a-loop.mp4")
+        self.finds("a-loop.mp4 has 9000 KB", video % "a-loop.mp4")
         self.finds("b.mp4 has 16000 KB", video % "b.mp4")
         self.write(video % "a.mp4")
         self.assertEqual(site_tool.check_site(self.site), [])
