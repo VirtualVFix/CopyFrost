@@ -45,6 +45,7 @@ class SiteTests(unittest.TestCase):
         self.finds("loads https", '<img alt="" width="1" height="1" src="https://github.com/a.png">')
         self.finds("loads https", head='<script defer src="https://apps.apple.com/a.js"></script>')
         self.finds("unknown host", '<a href="https://example.org/">a</a>')
+        self.finds("labels need rights", '<a href="https://github.com/VirtualVFix/CopyFrost/issues/new?labels=bug">a</a>')
         self.finds("iframe isn't allowed", '<iframe src="index.html"></iframe>')
 
     def test_words(self):

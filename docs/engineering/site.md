@@ -47,6 +47,7 @@ The picture that ties it together is frost. Copying freezes a thing in place. A 
 - Plain, short, about the person. A feature is told as a moment: "Copy five things, then paste five things."
 - Every statement is true for the Release build. Its source is the tutorial, the answers, the privacy policy or the code. A curator lists the source of each one.
 - No prices, no "free", no "buy". No comparison with other apps and no names of them.
+- No Apple logo and no App Store badge until the app can be downloaded there. Before that the button is plain text.
 - No invented reviews, numbers of users, awards or press. We have none yet. The demo, the public source and exact privacy facts have to earn the trust.
 - Not "all secrets" and not "100 %". The app recognizes secrets by their form and can miss one. Say "what looks like a password".
 - "The contents are encrypted" is true. "Everything is encrypted" is not.
@@ -90,7 +91,7 @@ python3 -B scripts/site.py serve SITE
 - Windows come from the native pictures of the comparison page, cut by `make_shots.py` in the site worktree. Nothing inside a window is changed.
 - An imitation of the app that a visitor can use says so: "Interactive demo with made-up items".
 - Films are made in the tab `cl_media`, see [the prompts](../prompts/site.md). Sources stay out of the branch `site`.
-- Each film has a poster that sells the app on its own, a text description and a way to stop it. With reduced motion the poster stays.
+- Each film has a poster that sells the app on its own, a text description and a way to stop it. With reduced motion the poster stays, also when the browser refuses to play (Low Power Mode does).
 
 ## Technical rules
 | Topic | Rule |
@@ -98,7 +99,8 @@ python3 -B scripts/site.py serve SITE
 | Requests | Nothing is loaded from another server: no fonts, scripts, counters, embedded players. A privacy app can't track its visitors. |
 | Storage | No cookies, no local storage, no access to the visitor's clipboard |
 | Code | Plain HTML, CSS and JavaScript without a build step. It also works when the file is opened directly. |
-| Fonts | At most four `woff2` files with an open license, kept beside them |
+| Fonts | At most four `woff2` files with an open license, kept beside them. San Francisco may come from the system (`system-ui`), never as a file or in a film. |
+| Links to GitHub | No `labels=` or `assignees=`: visitors without rights get a 404. The report form sets its label. |
 | Weight | First view up to 1.8 MB without film, a picture up to 500 KB, a loop up to 4.5 MB, the film up to 15 MB |
 | Access | Keyboard, visible focus, contrast 4.5 to 1, alternative texts, headings in order, reduced motion, works at 200 % zoom |
 | Sizes | Checked at 1728, 1280 and 390 px. It never scrolls sideways. |

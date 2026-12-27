@@ -253,6 +253,8 @@ def check_target(tag, key, target, path, page, pages):
             yield "loads %s" % target
         elif parts.hostname not in HOSTS:
             yield "leads to an unknown host: %s" % target
+        elif re.search(r"(^|&)(labels|assignees|milestone|projects)=", parts.query):
+            yield "labels need rights, GitHub shows visitors a 404: %s" % target
         return
     file = (path.parent / unquote(parts.path)).resolve() if parts.path else path.resolve()
     if file.is_dir():
