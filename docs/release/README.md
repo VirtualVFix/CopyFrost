@@ -7,22 +7,21 @@
 [![Last commit](https://img.shields.io/github/last-commit/VirtualVFix/CopyFrost/main)](https://github.com/VirtualVFix/CopyFrost/commits/main)
 [![Open issues](https://img.shields.io/github/issues/VirtualVFix/CopyFrost)](https://github.com/VirtualVFix/CopyFrost/issues)
 
-**User guide**:
+**Table of contents**:
 
 > [Tutorial](docs/tutorial.md): from the first start to your own shortcuts  
 > [Questions and answers](docs/faq.md): short answers to common questions  
+> [Privacy policy](PRIVACY.md): what the app keeps and for how long  
+> [Local history](docs/engineering/local-history.md): saving, expiry and recovery in detail  
 > [Support](SUPPORT.md): how to report a problem  
-> [Privacy policy](PRIVACY.md): what the app keeps and for how long
-
-**Build it yourself**:
-
-> [Build and test](docs/building.md): what you need, the commands and how to sign the app
+> [Build and test](docs/building.md): what you need, the commands and how to sign the app  
+> [Developer documentation](https://github.com/VirtualVFix/CopyFrost/blob/dev/README.md): features, code, design and workflow, on the `dev` branch
 
 CopyFrost is a clipboard history for your Mac. It lives in the menu bar, keeps what you copy and finds it again when you need it. The history stays on your Mac, its contents are encrypted, and the app makes no network connections.
 
 > **Under development.** CopyFrost isn't released yet and has no download. You can [build it yourself](docs/building.md), but it isn't ready for daily use. The history and the settings can still change between versions.
 
-## Screenshots
+## How it looks
 The menu shows your recent items. You can copy, pin, protect or delete them right there.
 
 <p align="center">

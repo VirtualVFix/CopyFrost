@@ -8,17 +8,18 @@
 [![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](Package.swift)
 [![License](https://img.shields.io/github/license/VirtualVFix/CopyFrost)](LICENSE)
 
-**Start here**:
+**Table of contents**:
 
-> [Documentation index](docs/README.md): every guide, sorted by topic  
 > [Features](docs/features-copyfrost.md): what the app does, with the code and the build flag of each part  
 > [Code structure](docs/engineering/code-structure.md): modules, folders and the way of a copy through the app  
+> [Specifications](docs/specs): what every screen and every part has to do  
 > [AI workflow](docs/engineering/ai-workflow.md): sessions, agents and skills, and how a change gets into `dev`  
-> [Open work](TODO.md): what is left before the first release, and later
-
-**For people who use the app**:
-
-> [README on main](https://github.com/VirtualVFix/CopyFrost/blob/main/README.md): screenshots, tutorial, questions and answers
+> [Branches](docs/engineering/branches.md): what goes on `dev` and `main`, and the check of every commit  
+> [The virtual Mac](docs/engineering/copyfrost-tart.md): where the app is built and tested  
+> [Build features](docs/engineering/build-features.md): the flags, and how to add one  
+> [All documents](docs/README.md): every guide, sorted by topic  
+> [Open work](TODO.md): what is left before the first release, and later  
+> [README on main](https://github.com/VirtualVFix/CopyFrost/blob/main/README.md): the pages for people who use the app
 
 CopyFrost is a clipboard history for macOS 15 and later. It lives in the menu bar, encrypts the contents of what it saves and keeps them on the Mac. This branch holds the work: the app with its debug code, all tests, the design, the specifications and the notes.
 
