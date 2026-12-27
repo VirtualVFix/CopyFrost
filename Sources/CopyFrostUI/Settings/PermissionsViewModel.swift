@@ -41,13 +41,15 @@ public enum PermissionGroup: Int, CaseIterable, Identifiable, Sendable {
 public enum PermissionRowID: String, Sendable {
     case launchAtLogin, autoPaste, captureImages, captureVideos, watchFolders, touchIDReveal, ignoredApps   // app-managed
     case accessibility, clipboard                                                            // system-managed
-    case sandbox, encryption, screenCaptureProtection, recordingMask                         // always-on
+    case sandbox, encryption, recordingMask                                                  // always-on
     case iCloudSync                                                                          // not-in-use
 }
 
 /// What the row's status pip says. `.unavailable` is the honest pre-15.4 clipboard state ("Managed by
 /// macOS 15.4+"), NEVER rendered as denied. `.info` is an always-on / not-in-use row.
-public enum PermissionStatus: Equatable, Sendable { case on, off, attention, ask, blocked, unavailable, info }
+///
+/// `.notNeeded` is a system grant that nothing switched on uses.
+public enum PermissionStatus: Equatable, Sendable { case on, off, attention, ask, blocked, unavailable, notNeeded, info }
 
 public enum PermissionControl: Equatable, Sendable {
     case toggle                              // app-managed; the view binds $settings.<field> by row id
@@ -71,7 +73,10 @@ public struct PermissionRow: Identifiable, Equatable, Sendable {
     public let systemImage: String
     public let systemSettingsURL: String?     // the deep-link for system rows, nil otherwise
     public let logName: String                // metadata-only name for the "Opened System Settings: X" line
-    var badge: String? = nil                  // shown instead of a read-only row's icon
+    var badge: String? = nil                  // replaces a read-only row's icon or the usual status word
+
+    /// Asking makes sense only for a missing grant that something needs.
+    var canRequest: Bool { status == .attention }
 }
 
 public struct PermissionGroupSection: Identifiable, Equatable, Sendable {
@@ -137,7 +142,7 @@ public final class PermissionsViewModel: ObservableObject {
         loginItemEnabled: @escaping () -> Bool = { false },
         folderStatuses: @escaping () -> [WatchedFolderHealth] = { [] },
         settingsSnapshot: @escaping () -> AppSettings = { .default },
-        requestAccessibilityPrompt: @escaping () -> Bool = { AccessibilityPermission.prompt() },
+        requestAccessibilityPrompt: @escaping () -> Bool = { AccessibilityPermission.request() },
         openURL: @escaping (URL) -> Void = { NSWorkspace.shared.open($0) },
         log: AppLogging = NoopAppLog()
     ) {
@@ -196,9 +201,12 @@ public final class PermissionsViewModel: ObservableObject {
 
     /// The grouped row sets the view renders. Pure given the published statuses + the settings
     /// snapshot, so it unit-tests with injected fakes and no view.
-    public var sections: [PermissionGroupSection] {
+    public var sections: [PermissionGroupSection] { sections(for: settingsSnapshot()) }
+
+    /// The page passes the settings it shows, which can be a moment newer than the snapshot.
+    func sections(for settings: AppSettings) -> [PermissionGroupSection] {
         Self.buildSections(accessibility: accessibility, clipboard: clipboard, loginItemOn: loginItemOn,
-                           folderSummary: folderSummary, settings: settingsSnapshot())
+                           folderSummary: folderSummary, settings: settings)
     }
 
     // The 15.4 gate is confined to this default, so the VM body never touches AppKit version checks.
@@ -225,7 +233,7 @@ public final class PermissionsViewModel: ObservableObject {
     ) -> [PermissionGroupSection] {
         [
             PermissionGroupSection(group: .systemManaged, rows: systemManagedRows(
-                accessibility: accessibility, clipboard: clipboard)),
+                accessibility: accessibility, pastes: settings.autoPasteEnabled, clipboard: clipboard)),
             PermissionGroupSection(group: .appManaged, rows: appManagedRows(
                 loginItemOn: loginItemOn, folderSummary: folderSummary, settings: settings)),
             PermissionGroupSection(group: .alwaysOn, rows: alwaysOnRows()),
@@ -238,16 +246,12 @@ public final class PermissionsViewModel: ObservableObject {
     private static func appManagedRows(
         loginItemOn: Bool, folderSummary: FolderAccessSummary, settings: AppSettings
     ) -> [PermissionRow] {
-        [
+        var rows = [
             PermissionRow(id: .launchAtLogin, group: .appManaged, title: "Launch at login",
                           detail: "Start CopyFrost when you log in.",
                           status: launchAtLoginStatus(loginItemOn: loginItemOn, wantsLaunch: settings.launchAtLogin),
                           control: .toggle,
                           systemImage: "power", systemSettingsURL: nil, logName: "Launch at login"),
-            PermissionRow(id: .autoPaste, group: .appManaged, title: "Paste into active app",
-                          detail: "Send all Paste actions to the previous app with Accessibility. Choose which rows paste on click in View.",
-                          status: nil, control: .toggle,
-                          systemImage: "doc.on.clipboard", systemSettingsURL: nil, logName: "Paste into active app"),
             PermissionRow(id: .captureImages, group: .appManaged, title: "Save copied images",
                           detail: "Includes screenshots copied to the clipboard.",
                           status: nil, control: .toggle,
@@ -271,6 +275,11 @@ public final class PermissionsViewModel: ObservableObject {
                           status: .info, control: .ignoreCount(IgnoredApp.count(settings.deniedBundleIDs)),
                           systemImage: "nosign", systemSettingsURL: nil, logName: "Ignored apps"),
         ]
+        rows.insert(PermissionRow(id: .autoPaste, group: .appManaged, title: "Paste into active app",
+                                  detail: "Off by default. CopyFrost presses ⌘V for you and needs Accessibility. Choose which rows paste on click in View.",
+                                  status: nil, control: .toggle,
+                                  systemImage: "doc.on.clipboard", systemSettingsURL: nil, logName: "Paste into active app"), at: 1)
+        return rows
     }
 
     /// Off when neither switch is on. A switched-on list that is empty or holds a folder that can't
@@ -282,25 +291,29 @@ public final class PermissionsViewModel: ObservableObject {
         return empty || summary.needingAccess > 0 ? .attention : .on
     }
 
-    static func accessibilityDetail(granted: Bool) -> String {
-        let purpose = "Enables automatic paste into the intended application."
-        return granted ? purpose : purpose + " While it is off, CopyFrost copies the item and you press ⌘V to paste."
+    static func accessibilityDetail(pastes: Bool) -> String {
+        pastes ? "Lets CopyFrost press ⌘V in the app you used last. Until you allow it, press ⌘V yourself."
+            : "Only Paste into active app needs it. macOS asks when you turn that on."
     }
 
     /// System-managed: the OS owns the grant, so each row shows the live status + a deep-link (and, for
     /// Accessibility, the one-time request). The status is the live read mapped to a pip, never cached.
-    private static func systemManagedRows(accessibility: Bool, clipboard: PasteboardAccess) -> [PermissionRow] {
-        [
-            PermissionRow(id: .accessibility, group: .systemManaged, title: "Accessibility",
-                          detail: accessibilityDetail(granted: accessibility),
-                          status: accessibility ? .on : .attention, control: .requestAndSystemSettings,
-                          systemImage: "accessibility", systemSettingsURL: accessibilityURL,
-                          logName: "Accessibility"),
+    private static func systemManagedRows(accessibility: Bool, pastes: Bool,
+                                          clipboard: PasteboardAccess) -> [PermissionRow] {
+        var rows = [
             PermissionRow(id: .clipboard, group: .systemManaged, title: "Clipboard",
                           detail: clipboardDetail(clipboard), status: clipboardStatus(clipboard),
                           control: .systemSettings, systemImage: "doc.on.clipboard",
-                          systemSettingsURL: clipboardURL, logName: "Clipboard access"),
+                          systemSettingsURL: clipboardURL, logName: "Clipboard access")
         ]
+        let missing = pastes && !accessibility
+        rows.insert(PermissionRow(id: .accessibility, group: .systemManaged, title: "Accessibility",
+                                  detail: accessibilityDetail(pastes: pastes),
+                                  status: accessibility ? .on : missing ? .attention : .notNeeded,
+                                  control: .requestAndSystemSettings,
+                                  systemImage: "accessibility", systemSettingsURL: accessibilityURL,
+                                  logName: "Accessibility", badge: missing ? "Not granted" : nil), at: 0)
+        return rows
     }
 
     private static let hasSandboxEntitlement: Bool = {

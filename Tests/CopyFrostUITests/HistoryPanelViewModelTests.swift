@@ -39,7 +39,7 @@ final class HistoryPanelViewModelTests: XCTestCase {
 
     // Per-notice dispatch: a banner's action carries ITS OWN notice, not a single "current" winner.
     // Snoozing banner B must reach the handler with B's identity, never A's, so two listed notices
-    // can't cross wires (the latent two-folders bug the old primaryListedNotice lookup had).
+    // can't cross wires (the latent two-folders bug of an earlier single-notice lookup).
     func testPerNoticeActionDispatchesTheClickedNotice() throws {
         let vm = try makeViewModel()
         var dispatched: [(action: NoticeAction, id: String)] = []
@@ -537,24 +537,23 @@ final class HistoryPanelViewModelTests: XCTestCase {
         XCTAssertNil(vm.selectedID)
     }
 
-    // 9. (integration) The pin handler's read-then-negate round-trip: isPinned reflects
-    // setPinned, and a missing row reads back nil.
-    func testIsPinnedReflectsSetPinnedRoundTrip() async throws {
+    // 9. (integration) The pin handler toggles what the loaded row says.
+    func testALoadedRowReflectsSetPinnedRoundTrip() async throws {
         let (_, store, query, crypto) = try makeViewModelWithStore()
         let id = try await insertTextItem("pin me", into: store, crypto: crypto)
 
-        let initial = try await query.isPinned(id)
+        let initial = try await query.deliveryRow(for: id)?.pinned
         XCTAssertEqual(initial, false)
 
         try await store.setPinned(true, id: id)
-        let afterPin = try await query.isPinned(id)
+        let afterPin = try await query.deliveryRow(for: id)?.pinned
         XCTAssertEqual(afterPin, true)
 
         try await store.setPinned(false, id: id)
-        let afterUnpin = try await query.isPinned(id)
+        let afterUnpin = try await query.deliveryRow(for: id)?.pinned
         XCTAssertEqual(afterUnpin, false)
 
-        let missing = try await query.isPinned(UUID())
+        let missing = try await query.deliveryRow(for: UUID())?.pinned
         XCTAssertNil(missing)
     }
 
@@ -964,19 +963,6 @@ final class HistoryPanelViewModelTests: XCTestCase {
     func testDetailDisplayShowsTextOtherwise() {
         XCTAssertEqual(detailDisplay(for: detail(body: .text("a\nb")), isMasked: false), .text("a\nb"), "newlines preserved")
         XCTAssertEqual(detailDisplay(for: detail(body: .text("")), isMasked: false), .text("(empty)"), "empty body -> marker")
-    }
-
-    // ui-08: the menu-bar one-tap Paste resolves the last clip through `newestRowID`,
-    // from the same snapshot `reload()` built, so a credential can't slip its paste past
-    // the gate in the gap between two reads (the review's nit-1 fix).
-    func testNewestRowIDIsNilBeforeReloadAndNewestAfter() async throws {
-        let (vm, store, _, crypto) = try makeViewModelWithStore()
-        XCTAssertNil(vm.newestRowID, "no rows loaded yet")
-        _ = try await insertTextItem("older", into: store, crypto: crypto)
-        let newest = try await insertTextItem("newer", into: store, crypto: crypto)
-        await vm.reload()
-        XCTAssertEqual(vm.newestRowID, newest, "resolves the newest row from the reloaded snapshot")
-        XCTAssertEqual(vm.newestRowID, vm.rows.first?.id, "matches the head of the loaded rows")
     }
 
     // MARK: - feature-14: Move to Secure (the VM intent + the app-side composition)

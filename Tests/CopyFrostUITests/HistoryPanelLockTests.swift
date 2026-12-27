@@ -406,7 +406,7 @@ final class HistoryPanelLockTests: XCTestCase {
 
         XCTAssertTrue(vm.isLocked)
         XCTAssertTrue(vm.rows.isEmpty)
-        XCTAssertNil(vm.newestRowID)
+        XCTAssertTrue(vm.allRows.isEmpty)
         XCTAssertNil(vm.selectedID)
         XCTAssertEqual(vm.count(for: .all), 0)
         XCTAssertFalse(spy.hasPending)
@@ -795,7 +795,7 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(gate.reasons.count, 1)
         XCTAssertTrue(vm.rows.isEmpty)
         XCTAssertNil(vm.detail)
-        XCTAssertNil(vm.newestRowID)
+        XCTAssertTrue(vm.allRows.isEmpty)
         try await store.delete(id: id)
         await vm.pasteFromPopover(id: id)
         vm.pasteRow(id: id, asPlainText: false)
@@ -827,7 +827,7 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(vm.loadState, .failed)
         XCTAssertTrue(vm.rows.isEmpty)
         XCTAssertNil(vm.detail)
-        XCTAssertNil(vm.newestRowID)
+        XCTAssertTrue(vm.allRows.isEmpty)
         try await store.dbQueue.write { db in try db.execute(sql: "ALTER TABLE unavailable RENAME TO items") }
         await vm.reload()
         XCTAssertEqual(vm.loadState, .loaded)
@@ -1779,6 +1779,7 @@ final class HistoryPanelLockTests: XCTestCase {
         let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, onPaste: { pasted.append(($0, $1)) })
         let id = try await insertCredentialItem("ghp_pastethissecret0000000000000000000", into: store, crypto: crypto)
         await vm.reload()
+        vm.settings.autoPasteEnabled = true
 
         vm.pasteRow(id: id, asPlainText: false)
         await vm.pasteGateTask?.value
@@ -1786,6 +1787,31 @@ final class HistoryPanelLockTests: XCTestCase {
         XCTAssertEqual(pasted.count, 1, "onPaste fires once on a passing gate")
         XCTAssertEqual(pasted.first?.0, id)
         XCTAssertEqual(gate.reasons, ["paste a stored credential"], "one prompt, the paste reason")
+    }
+
+    /// The prompt named one action. A permission that changes while it is open must not swap it.
+    func testThePermissionCannotChangeWhatThePromptNamed() async throws {
+        for allowedFirst in [false, true] {
+            let gate = BlockingAuthGate(result: true)
+            weak var model: HistoryPanelViewModel?
+            var approved: [Bool?] = []
+            let (vm, store, _, crypto, _, _) = try makeVM(gate: gate, onPaste: { _, _ in
+                approved.append(model?.deliveryApproval?.pastes)
+            })
+            model = vm
+            let id = try await insertCredentialItem("alpha", into: store, crypto: crypto)
+            await vm.reload()
+            vm.settings.autoPasteEnabled = true
+            vm.showsAccessibilityHint = !allowedFirst
+
+            vm.pasteRow(id: id, asPlainText: false)
+            guard await reachedTestGate({ gate.isWaiting }) else { return }
+            vm.showsAccessibilityHint = allowedFirst
+            gate.release()
+            await vm.pasteGateTask?.value
+
+            XCTAssertEqual(approved, [allowedFirst])
+        }
     }
 
     // 22. A credential paste with a failing gate never reaches onPaste.
@@ -2271,7 +2297,7 @@ final class HistoryPanelLockTests: XCTestCase {
 
         XCTAssertTrue(vm.rows.isEmpty)
         XCTAssertEqual(vm.count(for: .all), 0)
-        XCTAssertNil(vm.newestRowID)
+        XCTAssertTrue(vm.allRows.isEmpty)
         await vm.reload()
         XCTAssertTrue(vm.rows.isEmpty)
         vm.requestOpen()

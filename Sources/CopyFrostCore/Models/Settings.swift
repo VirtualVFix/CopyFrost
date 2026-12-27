@@ -131,11 +131,10 @@ public struct AppSettings: Codable, Hashable, Sendable {
         "com.lastpass.LastPass"
     ]
 
-    /// Allowed ranges/steps for the numeric settings, defined once and shared by the decode clamps
+    /// Allowed ranges for the numeric settings, defined once and shared by the decode clamps
     /// (this file) and the Settings controls (SettingsView), so a bound can't drift between them.
     /// These are value bounds; the Settings window's LAYOUT dimensions live in `SettingsLayout`.
     public static let maxItemsRange: ClosedRange<Int> = 5...5000
-    public static let maxItemsStep: Int = 1
     public static let historySliderRange = 10...512
     static let pollingRange = 0.1...60.0
     public static let bytesPerMegabyte = 1024 * 1024
@@ -501,7 +500,8 @@ public struct AppSettings: Codable, Hashable, Sendable {
         maxItems: 25,
         maxImageBytes: 10 * 1024 * 1024,
         maxInlineTextBytes: 4 * 1024 * 1024,
-        autoPasteEnabled: true,
+        // Opt-in. Damaged or missing settings land here too, so they never press a key.
+        autoPasteEnabled: false,
         requireTouchIDOnOpen: false,
         requireTouchIDForCredentials: true,
         maskWhileRecording: false,
@@ -583,6 +583,17 @@ public struct AppSettings: Codable, Hashable, Sendable {
 }
 
 public extension AppSettings {
+    /// False in a build without automatic paste, where nothing may offer it.
+    static var offersAutoPaste: Bool {
+        true
+    }
+
+    /// What using an item does right now. Until macOS allows the key press CopyFrost only copies, so
+    /// labels and icons follow this and not the saved choice.
+    func pastes(allowed: Bool) -> Bool {
+        Self.offersAutoPaste && autoPasteEnabled && allowed
+    }
+
     mutating func restoreRowButtons() {
         historyRowButtons = Self.default.historyRowButtons
         menuRowButtons = Self.default.menuRowButtons

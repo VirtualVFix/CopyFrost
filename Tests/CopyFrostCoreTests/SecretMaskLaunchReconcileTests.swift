@@ -107,7 +107,7 @@ final class SecretMaskLaunchReconcileTests: ClipStoreTestCase {
             XCTAssertEqual(cols.head, "aaaa", "\(style): the stored head survives an untriggered sweep")
             XCTAssertEqual(cols.tail, "dddd", "\(style): the stored tail survives an untriggered sweep")
 
-            try await store.deleteAll(preservePinned: false)   // isolate each style iteration
+            try await store.delete(id: id)   // isolate each style iteration
         }
     }
 

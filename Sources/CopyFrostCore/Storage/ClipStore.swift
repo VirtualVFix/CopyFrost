@@ -721,14 +721,6 @@ public final class ClipStore: ClipStoring {
     public enum ClearFailure: Error { case historyChanged }
 
     @discardableResult
-    public func deleteAll(preservePinned: Bool) async throws -> [UUID] {
-        try await dbQueue.write { db in
-            let sql = preservePinned ? "SELECT id FROM items WHERE pinned = 0" : "SELECT id FROM items"
-            return try self.deleteItems(ids: String.fetchAll(db, sql: sql), in: db)
-        }
-    }
-
-    @discardableResult
     public func delete(
         id: UUID, expectedRevision: UUID? = nil, ifCurrent: @escaping @Sendable () -> Bool = { true }
     ) async throws -> Bool {

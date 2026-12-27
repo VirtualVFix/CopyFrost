@@ -6,42 +6,6 @@
 import SwiftUI
 import CopyFrostCore
 
-struct SetupCards: View {
-    let choices: [SetupChoice]
-    let selected: [String]
-    let choose: (String) -> Void
-
-    var body: some View {
-        LazyVGrid(columns: [GridItem(.adaptive(minimum: 165), spacing: 9)], spacing: 9) {
-            ForEach(choices) { choice in
-                let active = selected.contains(choice.id)
-                Button { choose(choice.id) } label: {
-                    HStack(spacing: 8) {
-                        Image(systemName: choice.symbol)
-                            .foregroundStyle(.white).font(.system(size: 13, weight: .semibold))
-                            .frame(width: 28, height: 28)
-                            .background(Color.accentColor.gradient, in: RoundedRectangle(cornerRadius: 7))
-                        Text(choice.name).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
-                        Spacer(minLength: 0)
-                        Image(systemName: active ? "checkmark.circle.fill" : "circle")
-                            .foregroundStyle(active ? Color.accentColor : .secondary)
-                    }
-                    .padding(9).frame(minHeight: 50)
-                    .background(active ? Color.accentColor.opacity(0.1) : Color.primary.opacity(0.04),
-                                in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10)
-                        .strokeBorder(active ? Color.accentColor : Color(nsColor: .separatorColor)))
-                    .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-                .accessibilityLabel(choice.name)
-                .accessibilityHint(choice.description)
-                .accessibilityAddTraits(active ? .isSelected : [])
-            }
-        }
-    }
-}
-
 enum SetupScene {
     case history, filters, transforms, capture, privacy, save, appearance
 }

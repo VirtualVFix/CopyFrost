@@ -6,13 +6,15 @@ import Foundation
 
 /// The Help entries that lead to a web page.
 public enum HelpPage: String, CaseIterable, Sendable {
-    case guide, faq, rate, website
+    case guide, faq, rate, support, privacy, website
 
     public var menuTitle: String {
         switch self {
         case .guide: "Getting Started"
         case .faq: "Frequently Asked Questions"
         case .rate: "Rate on the App Store…"
+        case .support: "Support"
+        case .privacy: "Privacy Policy"
         case .website: "Website"
         }
     }
@@ -25,6 +27,7 @@ public enum HelpPage: String, CaseIterable, Sendable {
         case .guide: "This will open the Getting Started guide on the CopyFrost website."
         case .faq: "This will open the FAQ on the CopyFrost website."
         case .rate: "This will open the CopyFrost app page in the App Store once the listing is available."
+        case .support, .privacy: "" // Both always have an address.
         case .website: "This will open the CopyFrost website when it is available."
         }
     }
@@ -34,7 +37,7 @@ public enum HelpPage: String, CaseIterable, Sendable {
         case .guide: "doc.text"
         case .faq: "questionmark"
         case .rate: "star"
-        case .website: "link"
+        case .support, .privacy, .website: "link"
         }
     }
 
@@ -43,6 +46,8 @@ public enum HelpPage: String, CaseIterable, Sendable {
         case .guide: AboutLinks.guide
         case .faq: AboutLinks.faq
         case .rate: AboutLinks.appStore
+        case .support: AboutLinks.support
+        case .privacy: AboutLinks.privacyPolicy
         case .website: AboutLinks.website
         }
     }
@@ -67,6 +72,6 @@ public enum HelpMenu {
 
     private static func entries(contact: [Entry]) -> [Entry] {
         [.page(.guide), .page(.faq), .separator] + contact
-            + [.page(.rate), .separator, .page(.website), .source, .about]
+            + [.page(.rate), .separator, .page(.support), .page(.privacy), .page(.website), .source, .about]
     }
 }

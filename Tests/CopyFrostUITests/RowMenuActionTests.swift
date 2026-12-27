@@ -351,6 +351,21 @@ final class RowMenuActionTests: XCTestCase {
         }
     }
 
+    func testASecretPromptSaysCopyWhilePasteIsNotAllowed() async throws {
+        var settings = gateSettings()
+        settings.autoPasteEnabled = true
+        let gate = FakeAuthGate(result: false)
+        let (vm, store, _, crypto, _) = try makeVM(gate: gate, settings: settings)
+        let id = try await insertCredentialItem("sample", into: store, crypto: crypto)
+        await vm.reload()
+        vm.showsAccessibilityHint = true
+
+        vm.performMenuAction(.paste, rowID: id)
+        await vm.pasteGateTask?.value
+
+        XCTAssertEqual(gate.reasons, ["copy a stored credential"])
+    }
+
     func testPopoverOriginalRequiresCurrentRevisionAndCopyAuthorization() async throws {
         for automatic in [true, false] {
             var settings = gateSettings()
@@ -532,6 +547,116 @@ final class RowMenuActionTests: XCTestCase {
         XCTAssertFalse(propagated, "no settings write, so no propagation")
     }
 
+    func testNeverCaptureNoopsForTheFolderWatcher() async throws {
+        var propagated = false
+        let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true), onSettingsChange: { _ in propagated = true })
+        let before = vm.settings.deniedBundleIDs
+        let id = try await insertTextItem("watched file", sourceBundleID: "file.watcher", into: store, crypto: crypto)
+        await vm.reload()
+
+        vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+        XCTAssertNil(vm.pendingConfirmation, "the watcher is not an app to ask about")
+        vm.neverCaptureFrom(rowID: id)
+
+        XCTAssertEqual(vm.settings.deniedBundleIDs, before, "ignoring it would stop the watcher without a word")
+        XCTAssertFalse(propagated)
+    }
+
+    private func neverCaptureTitle(_ vm: HistoryPanelViewModel) throws -> String? {
+        let row = try XCTUnwrap(vm.rows.first)
+        return RowMenuModel.sections(for: row, isLocked: false).flatMap { $0 }.first { $0.id == "never-capture" }?.title
+    }
+
+    // The record comes from the store, because the list decides what a protected row may carry.
+    func testNeverCaptureOnAProtectedRecordNeverNamesItsApp() async throws {
+        let app = "com.example.vault"
+        var saved: AppSettings?
+        let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true), onSettingsChange: { saved = $0 })
+        let id = try await insertTextItem("synthetic", primaryType: .credential, sourceBundleID: app,
+                                          sourceAppName: "Example Vault", into: store, crypto: crypto)
+        await vm.reload()
+
+        XCTAssertNil(vm.rows.first?.sourceBundleID)
+        XCTAssertNil(vm.rows.first?.sourceAppName)
+        XCTAssertEqual(try neverCaptureTitle(vm), "Never capture from this app")
+
+        vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+        let question = try XCTUnwrap(vm.pendingConfirmation)
+        XCTAssertEqual(question.title, "Ignore this app?")
+        XCTAssertFalse(question.message.contains("Vault"))
+        XCTAssertNil(saved, "asked first")
+        vm.confirm(question)
+        await vm.ignoreTask?.value
+
+        XCTAssertEqual(saved?.deniedBundleIDs.contains(app), true)
+        XCTAssertEqual(vm.settings.deniedBundleIDs, saved?.deniedBundleIDs)
+    }
+
+    func testNeverCaptureIsNotOfferedForAProtectedRecordWithoutAnApp() async throws {
+        for source in [nil, "file.watcher"] {
+            let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true))
+            let id = try await insertCredentialItem("synthetic", sourceBundleID: source, into: store, crypto: crypto)
+            await vm.reload()
+
+            XCTAssertNil(try neverCaptureTitle(vm), source ?? "no app")
+            vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+            XCTAssertNil(vm.pendingConfirmation, source ?? "no app")
+        }
+    }
+
+    func testNeverCaptureIsLeftOutWhileMaskedEvenAfterAReveal() async throws {
+        let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true))
+        let app = "com.example.vault"
+        let secret = try await insertCredentialItem("synthetic", sourceBundleID: app, into: store, crypto: crypto)
+        let plain = try await insertTextItem("plain", sourceBundleID: app, into: store, crypto: crypto)
+        vm.isMaskedForRecording = true
+        guard await reachedTestGate({ vm.rows.count == 2 }) else { return }
+        XCTAssertTrue(vm.rows.allSatisfy { !$0.hasIgnorableApp })
+
+        for id in [plain, secret] {
+            vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+            XCTAssertNil(vm.pendingConfirmation, "covered")
+            vm.toggleReveal(rowID: id)
+            await vm.revealTask?.value
+            XCTAssertTrue(vm.isRevealed(id))
+            vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+            XCTAssertNil(vm.pendingConfirmation, "revealed")
+        }
+    }
+
+    func testALockDuringTheLookupIgnoresNothing() async throws {
+        for started in [false, true] {
+            var propagated = false
+            let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true), onSettingsChange: { _ in propagated = true })
+            let before = vm.settings.deniedBundleIDs
+            let id = try await insertCredentialItem("synthetic", sourceBundleID: "com.example.vault", into: store, crypto: crypto)
+            await vm.reload()
+
+            vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+            vm.confirm(try XCTUnwrap(vm.pendingConfirmation))
+            if started { await Task.yield() }
+            vm.setLocked(true)
+            await vm.ignoreTask?.value
+
+            XCTAssertEqual(vm.settings.deniedBundleIDs, before, "started: \(started)")
+            XCTAssertFalse(propagated, "started: \(started)")
+        }
+    }
+
+    func testARefreshDuringTheLookupKeepsTheAnswer() async throws {
+        let app = "com.example.vault"
+        let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true))
+        let id = try await insertCredentialItem("synthetic", sourceBundleID: app, into: store, crypto: crypto)
+        await vm.reload()
+
+        vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+        vm.confirm(try XCTUnwrap(vm.pendingConfirmation))
+        await vm.reload()
+        await vm.ignoreTask?.value
+
+        XCTAssertTrue(vm.settings.deniedBundleIDs.contains(app))
+    }
+
     // MARK: - Show details
 
     // 13. Pane on: Show details just selects; the pane follows selectedID and loads the
@@ -705,6 +830,7 @@ final class RowMenuActionTests: XCTestCase {
         let (vm, store, _, crypto, _) = try makeVM(gate: gate, onPaste: { pasted.append(($0, $1, $2)) })
         let id = try await insertCredentialItem("ghp_transformasecret00000000000000000", into: store, crypto: crypto)
         await vm.reload()
+        vm.settings.autoPasteEnabled = true
 
         vm.pasteWithTransform(rowID: id, transform: BuiltinTransform.trimWhitespace.id)
         XCTAssertTrue(pasted.isEmpty, "the paste is deferred behind the auth gate, not fired synchronously")

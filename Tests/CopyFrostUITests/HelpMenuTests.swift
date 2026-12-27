@@ -10,7 +10,7 @@ import XCTest
 
 final class HelpMenuTests: XCTestCase {
     private let withoutForms = ["Getting Started", "Frequently Asked Questions", "", "Rate on the App Store…", "",
-                                "Website", "Source Code", "About CopyFrost"]
+                                "Support", "Privacy Policy", "Website", "Source Code", "About CopyFrost"]
 
     func testTheMenuHasNoFormsAndNoGapForThem() {
         XCTAssertEqual(HelpMenu.entries().map(\.title), withoutForms)

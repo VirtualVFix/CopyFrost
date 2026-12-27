@@ -19,6 +19,8 @@ struct SetupReview: View {
     let saved: SetupSnapshot
     let catalog: SetupCatalog
     let canPaste: Bool
+    /// The saved choice, only while Finish still decides about the login item.
+    var launchAtLogin: Binding<Bool>?
     let edit: (SetupStep) -> Void
 
     static func rows(_ value: SetupSnapshot, catalog: SetupCatalog, canPaste: Bool) -> [Row] {
@@ -31,7 +33,7 @@ struct SetupReview: View {
         case .manualMask: settings.maskRecords ? "Mask all" : "Manual mask, off"
         case .excludeAndMask: "Exclude + mask"
         }
-        return [
+        var rows = [
             Row(id: "filters", name: "Filters", value: pins(.filters), step: .filters),
             Row(id: "matching", name: "Matching",
                 value: settings.allowMultipleFilterMatches ? "All matches" : "One best match", step: .filters),
@@ -40,13 +42,15 @@ struct SetupReview: View {
             Row(id: "appearance", name: "Appearance", value: settings.appAppearance.setupChoice.name, step: .layout),
             Row(id: "symbol", name: "Menu bar icon set", value: settings.menuIconPreset.title, step: .layout),
             Row(id: "capture", name: "History limit", value: "\(settings.maxItems) unpinned", step: .capture),
-            Row(id: "delivery", name: "Using saved items", value: !settings.autoPasteEnabled ? "Copy for ⌘V" :
-                    canPaste ? "Paste into last app" : "Copy until allowed", step: .capture),
             Row(id: "lock", name: "Lock with macOS", value: settings.lockOnScreenLock ? "On" : "Off", step: .privacy),
             Row(id: "expiration", name: "Secrets",
                 value: (settings.categoryTTLs[.credential] ?? .minutes(10)).selectionTitle, step: .privacy),
             Row(id: "recording", name: "Recording", value: recording, step: .privacy)
         ]
+        let delivery = !settings.autoPasteEnabled ? "Copy for ⌘V" : canPaste ? "Paste into active app" : "Copy until allowed"
+        rows.insert(Row(id: "delivery", name: "Using saved items", value: delivery, step: .capture),
+                    at: rows.firstIndex { $0.id == "capture" } ?? rows.endIndex)
+        return rows
     }
 
     /// Several activities are saved as Custom, so they can replace a list the user built earlier.
@@ -86,6 +90,12 @@ struct SetupReview: View {
                         }.font(.system(size: 12.5)).frame(minHeight: 26)
                     }
                 }.padding(.horizontal, 13).padding(.top, 2).padding(.bottom, 1).modifier(SettingsSurface())
+            }
+            if let launchAtLogin {
+                SettingsGroup("General", compact: true, rows: .init(padding: 5.8)) {
+                    SettingsSwitch("Launch CopyFrost at login", isOn: launchAtLogin)
+                        .accessibilityIdentifier("setup.review.login")
+                }.padding(.top, 5)
             }
             if let note = Self.customNote(snapshot, saved: saved, catalog: catalog) {
                 Text(note).settingsNote().accessibilityIdentifier("setup.review.custom")

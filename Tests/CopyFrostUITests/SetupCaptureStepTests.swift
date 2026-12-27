@@ -25,11 +25,12 @@ final class SetupCaptureStepTests: XCTestCase {
     }
 
     func testProgressSpeaksTheLongStepNames() {
+        let capture = AppSettings.offersAutoPaste ? "Capture & paste" : "Capture"
         XCTAssertEqual(SetupStep.allCases.map(\.longTitle), [
-            "Activities", "History filters", "Transforms", "Layout", "Capture & paste", "Privacy & locking", "Review"
+            "Activities", "History filters", "Transforms", "Layout", capture, "Privacy & locking", "Review"
         ])
         XCTAssertEqual(SetupStepMark.done.label(for: .filters), "Back to History filters")
-        XCTAssertEqual(SetupStepMark.current.label(for: .capture), "Current step, Capture & paste")
+        XCTAssertEqual(SetupStepMark.current.label(for: .capture), "Current step, " + capture)
         XCTAssertEqual(SetupStepMark.next.label(for: .privacy), "Go to Privacy & locking")
         XCTAssertEqual([SetupStepMark.done, .current, .next].map(\.value), ["Finished", "", ""])
     }
@@ -93,21 +94,13 @@ final class SetupCaptureStepTests: XCTestCase {
         XCTAssertEqual(draft.finished(over: current, catalog: GuideFixture.catalog), current)
     }
 
-    func testCaptureNotesFollowTheChoiceAndTheAccessibilityPermission() {
+    func testTheProxyNoteFollowsTheChoice() {
         var policy = ProxyPolicy()
         policy.largeFilesEnabled = true
         policy.thresholdBytes = 10 * ProxyPolicy.bytesPerMB
         XCTAssertEqual(SetupPreferences.proxyNote(policy), "For files of 10 MB or more, keep a link to the original.")
         policy.largeFilesEnabled = false
         XCTAssertEqual(SetupPreferences.proxyNote(policy), "Keep a full copy of eligible files, even large ones.")
-        XCTAssertEqual(SetupPreferences.deliveryNote(pastes: true, canPaste: true),
-                       "Return to the previous app and paste automatically. Requires Accessibility access.")
-        XCTAssertEqual(SetupPreferences.deliveryNote(pastes: true, canPaste: false),
-                       "Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V.")
-        for access in [true, false] {
-            XCTAssertEqual(SetupPreferences.deliveryNote(pastes: false, canPaste: access),
-                           "Copy only. Switch to the destination app and press ⌘V.")
-        }
     }
 
     func testStatusFollowsTheAppWhileTheGuideIsOpen() throws {

@@ -15,12 +15,12 @@ final class UserNoticeTests: XCTestCase {
         XCTAssertEqual(storeWrite.title, "Couldn’t save to history")
         XCTAssertFalse(storeWrite.title.contains("Screenshot"),
                        "a store-write failure can be a text clip; it must not say Screenshot")
-        XCTAssertFalse(storeWrite.isUnreadableImageFailure,
+        XCTAssertFalse(storeWrite.actions.contains { $0.id == .disableCapture },
                        "a store write has no image-only remedy, so no Disable-capture action")
 
         let unreadable = UserNotice.captureFailed(reason: .unreadable)
         XCTAssertEqual(unreadable.title, "Screenshot not captured")
-        XCTAssertTrue(unreadable.isUnreadableImageFailure)
+        XCTAssertTrue(unreadable.actions.contains { $0.id == .disableCapture })
     }
 
     func testCaptureFailedMessageMatchesReason() {

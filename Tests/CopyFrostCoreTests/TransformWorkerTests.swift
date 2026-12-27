@@ -101,6 +101,42 @@ final class TransformWorkerTests: XCTestCase {
         XCTAssertEqual(channel.sends, 0)
     }
 
+    /// Reads the messages from the source, so a new one can't be forgotten in the list.
+    func testEveryMessageOfTheRecipeRuntimeReachesTheApp() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appendingPathComponent("Sources", isDirectory: true)
+        let runtime = root.appendingPathComponent("CopyFrostTransformService/Runtime", isDirectory: true)
+        let files = try FileManager.default.contentsOfDirectory(at: runtime, includingPropertiesForKeys: nil)
+            + [root.appendingPathComponent("CopyFrostCore/Transform/TransformColor.swift")]
+        var reasons: Set<String> = ["Text exceeds 64 KiB.", "The result is empty."]
+        for file in files where file.pathExtension == "swift" {
+            for match in try String(contentsOf: file, encoding: .utf8).matches(of: /(?:TransformFailure|issue)\("([^"]+)"/) {
+                reasons.insert(String(match.1))
+            }
+        }
+        XCTAssertNotNil(reasons.remove(#"Use at most \(limit) instructions."#))
+        reasons.formUnion(["Use at most 16 instructions.", "Use at most 100 instructions."])
+        XCTAssertGreaterThan(reasons.count, 40)
+        for reason in reasons {
+            let failure = TransformFailure(reason, line: 2)
+            XCTAssertThrowsError(try RecipeReply.failure(failure).validatedOutput()) { error in
+                XCTAssertEqual(error as? TransformFailure, failure)
+            }
+        }
+    }
+
+    func testAnEmptyAdditionSaysWhatIsMissing() async throws {
+        let engine = TransformEngine(runner: TestRecipeRunner())
+        for step in ["prefix", "suffix"] {
+            var draft = TransformDraft()
+            draft.source = "\(step)(\"\")"
+            draft.sample = "sample"
+            await XCTAssertThrowsErrorAsync(try await engine.test(draft)) { error in
+                XCTAssertEqual((error as? TransformFailure)?.reason, "Enter the text to add.")
+            }
+        }
+    }
+
     func testServiceRejectsCapabilitiesBeyondSandboxAndSigningIdentity() {
         let sandbox = "com.apple.security.app-sandbox"
         XCTAssertTrue(TransformPeer.permitsServiceEntitlements([sandbox]))

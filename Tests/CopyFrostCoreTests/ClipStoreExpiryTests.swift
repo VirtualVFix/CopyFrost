@@ -116,17 +116,15 @@ final class ClipStoreExpiryTests: ClipStoreTestCase {
         XCTAssertEqual(removed, [id])
     }
 
-    func testMalformedCapacityNeverPrunesAndClearReportsOnlyUnpinned() async throws {
-        let kept = try await insertTextItem("pinned", pinned: true)
-        let removed = try await insertTextItem("ordinary")
+    func testMalformedCapacityNeverPrunes() async throws {
+        let pinned = try await insertTextItem("pinned", pinned: true)
+        let ordinary = try await insertTextItem("ordinary")
         for limit in [0, -1, Int.min] {
             let ids = try await store.enforceCapacity(maxItems: limit)
             XCTAssertTrue(ids.isEmpty)
         }
-        let ids = try await store.deleteAll(preservePinned: true)
-        XCTAssertEqual(ids, [removed])
         let remaining = try await query.recent()
-        XCTAssertEqual(remaining.map(\.id), [kept])
+        XCTAssertEqual(Set(remaining.map(\.id)), [pinned, ordinary])
     }
 
     func testForgedUnpinOnNewerRowCannotEvictOlderValidRow() async throws {

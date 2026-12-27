@@ -41,7 +41,7 @@ extension HistoryPanelViewModel {
         let revealed = isRevealed(row.id)
         if isMaskedForRecording { return RecordingRowMenu.sections(for: row, locked: isLocked, revealed: revealed) }
         return RowMenuModel.sections(for: row, isLocked: isLocked, transforms: rowTextTransforms(for: row),
-                                     revealed: revealed, autoPasteEnabled: settings.autoPasteEnabled,
+                                     revealed: revealed, autoPasteEnabled: pastes,
                                      repeatTransform: lastTransformID,
                                      strip: displayMode == .strip)
     }

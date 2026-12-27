@@ -360,7 +360,7 @@ public struct QuickStripView: View {
     @ViewBuilder private func headerTitle(_ selected: HistoryRow?, hints: Bool, link: Color) -> some View {
         Text("Recent clips").font(.system(size: 13, weight: .semibold)).fixedSize()
         if hints, !viewModel.isMaskedForRecording {
-            let pastes = viewModel.settings.autoPasteEnabled
+            let pastes = viewModel.pastes
             StripHeaderLink(title: viewModel.settings.shortcuts[.numbered].label, binding: nil, link: link) {
                 onNumberedShortcuts?()
             }

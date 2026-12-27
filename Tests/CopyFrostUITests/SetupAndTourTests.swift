@@ -29,7 +29,8 @@ final class SetupAndTourTests: XCTestCase {
         let headings = [
             "What do you use CopyFrost for?", "Choose your History filters",
             "Pin your favorite transforms", "How should History look?",
-            "Clipboard capture and paste", "Privacy and locking", "Review your setup"
+            AppSettings.offersAutoPaste ? "Clipboard capture and paste" : "Clipboard capture",
+            "Privacy and locking", "Review your setup"
         ]
         let actions = ["How it works", "Skip setup", "Finish setup", "Apply changes"]
         XCTAssertEqual(headings.filter { !source.contains($0) }, [], "Missing setup step headings")

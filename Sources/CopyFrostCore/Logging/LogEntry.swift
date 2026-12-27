@@ -6,7 +6,7 @@
 import Foundation
 
 /// One metadata-only activity-log row. There is NO content field, by construction: a capture
-/// line names the SHAPE of a copy (source app, type, image size, filenames), never the payload.
+/// line names the SHAPE of a copy (source app, type, image size), never the payload.
 /// `kind`/`action` are non-nil only for notice rows. Identifiable for ui-19's list; Codable for
 /// export() (the action is encoded via its stable logToken, the kind via its rawValue, so the
 /// JSON and the DB column never drift if the enums are refactored).

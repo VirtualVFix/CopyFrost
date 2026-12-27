@@ -64,6 +64,7 @@ public struct TransformsSettingsPane: View {
     private let newTransformRequest: Int?
     /// The key that repeats a transform, as the built-ins note names it.
     private let repeatKey: String?
+    private let pastes: Bool
     @Environment(\.settingsPart) private var part
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.paperNestPalette) private var palette
@@ -75,13 +76,14 @@ public struct TransformsSettingsPane: View {
 
     public init(config: Binding<TransformConfig>, onReviewTerminal: (() -> Void)? = nil,
                 onOpenHistory: (() -> Void)? = nil, onPinNewTransform: ((TransformID) -> Void)? = nil,
-                newTransformRequest: Int? = nil, repeatKey: String? = nil) {
+                newTransformRequest: Int? = nil, repeatKey: String? = nil, pastes: Bool = false) {
         _config = config
         self.onReviewTerminal = onReviewTerminal
         self.onOpenHistory = onOpenHistory
         self.onPinNewTransform = onPinNewTransform
         self.newTransformRequest = newTransformRequest
         self.repeatKey = repeatKey
+        self.pastes = pastes
     }
 
     private func enabled(_ id: TransformID) -> Binding<Bool> {
@@ -343,7 +345,7 @@ public struct TransformsSettingsPane: View {
 
     private var rules: some View {
         let rows = SourceAppRule.rows(in: config)
-        return SettingsGroup("Rules by source app", note: "A rule previews the result on Paste. A manual choice takes priority. Secrets and items without text are skipped.") {
+        return SettingsGroup("Rules by source app", note: "A rule previews the result on \(pastes ? "Paste" : "Copy"). A manual choice takes priority. Secrets and items without text are skipped.") {
             ForEach(rows) { rule in
                 SettingsRow(rule.name, note: rule.note) {
                     MenuField(title: "Transform for " + rule.name, value: title(of: rule.transform), height: 25,

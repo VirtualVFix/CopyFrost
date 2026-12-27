@@ -199,7 +199,7 @@ final class StripKeyboardAndDeliveryTests: XCTestCase {
             model.settings.autoPasteEnabled = automatic
             model.settings.stripPasteOnClick = false
             for checked in [false, true] {
-                XCTAssertEqual(option.title(in: model.settings), expected)
+                XCTAssertEqual(option.title(pastes: model.pastes), expected)
                 XCTAssertEqual(option.checked(in: model.settings), checked)
                 XCTAssertEqual(model.tapAction(), checked ? .paste : .select)
                 option.apply(to: model)

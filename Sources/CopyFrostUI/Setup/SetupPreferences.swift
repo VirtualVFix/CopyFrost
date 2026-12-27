@@ -97,8 +97,13 @@ struct SetupPreferences: View {
 
     private var tint: Color { SettingsSwitch.tint(scheme, contrast) }
 
+    static func clickOption(pastes: Bool) -> (title: String, symbol: String) {
+        (pastes ? "Paste on click" : "Copy on click", RowDeliveryLabels(autoPasteEnabled: pastes).symbol)
+    }
+
     private var pasteOnClick: some View {
-        option("Paste on click", "return", $value.pasteOnClick, id: "pasteOnClick")
+        let click = Self.clickOption(pastes: value.settings.pastes(allowed: status.canPaste))
+        return option(click.title, click.symbol, $value.pasteOnClick, id: "pasteOnClick")
     }
 
     private var automaticPeek: some View {
@@ -127,9 +132,10 @@ struct SetupPreferences: View {
         return "For files of \(policy.sizeLabel) or more, keep a link to the original."
     }
 
-    nonisolated static func deliveryNote(pastes: Bool, canPaste: Bool) -> String {
-        if !pastes { return "Copy only. Switch to the destination app and press ⌘V." }
-        return canPaste ? "Return to the previous app and paste automatically. Requires Accessibility access."
+    nonisolated static func deliveryNote(pastes: Bool, canPaste: Bool, asks: Bool) -> String {
+        if !pastes { return "CopyFrost copies the item. You press ⌘V to paste it." }
+        if canPaste { return "CopyFrost presses ⌘V for you in the app you used last." }
+        return asks ? "CopyFrost presses ⌘V for you. macOS asks for Accessibility when you finish setup."
             : "Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V."
     }
 
@@ -139,6 +145,13 @@ struct SetupPreferences: View {
 
     @ViewBuilder private var capture: some View {
         let rows = SettingsRowMetrics(padding: 5.8)
+        SettingsGroup("Using saved items", compact: true, rows: rows) {
+            SettingsSwitch("Paste into active app",
+                           note: Self.deliveryNote(pastes: value.settings.autoPasteEnabled, canPaste: status.canPaste,
+                                                   asks: status.asksForPaste),
+                           isOn: $value.settings.autoPasteEnabled)
+                .accessibilityIdentifier("setup.capture.delivery")
+        }
         SettingsGroup("Clipboard", compact: true, rows: rows) {
             SettingsSwitch("Include images", note: "Save images you copy, including screenshots.",
                            isOn: media(\.captureClipboardImages))
@@ -163,21 +176,6 @@ struct SetupPreferences: View {
             SettingsSwitch("Link to large files (proxy)", note: Self.proxyNote(value.settings.proxyPolicy),
                            isOn: $value.settings.proxyPolicy.largeFilesEnabled)
                 .accessibilityIdentifier("setup.capture.proxy")
-        }
-        SettingsGroup("Using saved items", compact: true, rows: rows) {
-            let note = Self.deliveryNote(pastes: value.settings.autoPasteEnabled, canPaste: status.canPaste)
-            VStack(alignment: .leading, spacing: 5) {
-                HStack(spacing: 10) {
-                    Text("Use a saved item").fontWeight(.medium)
-                    Spacer(minLength: 0)
-                    MenuField("How to use a saved item", selection: $value.settings.autoPasteEnabled,
-                              choices: [(true, "Paste into last app"), (false, "Copy to clipboard")])
-                        .frame(width: 160)
-                        .accessibilityHint(note)
-                        .accessibilityIdentifier("setup.capture.delivery")
-                }
-                Text(note).settingsNote()
-            }
         }
     }
 

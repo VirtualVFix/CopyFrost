@@ -160,7 +160,7 @@ extension AppDelegate {
         }
     }
 
-    func reviewTransform(_ choice: Transform, row: HistoryRow, input: String, options: TransformOptions,
+    func reviewTransform(_ choice: Transform, row: HistoryRow, input: String, options: TransformOptions, canPaste: Bool,
                          textIsCurrent: (@MainActor () -> Bool)? = nil,
                          fileIsCurrent: (@MainActor () -> Bool)? = nil) async -> ReviewChoice {
         guard let current = fileIsCurrent ?? textIsCurrent, current(),
@@ -205,7 +205,7 @@ extension AppDelegate {
             }
         }
         let result = await review.present(transform: choice, original: input, options: options,
-                                          available: available, canPaste: settings.autoPasteEnabled,
+                                          available: available, canPaste: canPaste,
                                           allowsReplacement: fileIsCurrent == nil,
                                           parent: panel?.isVisible == true ? panel : nil, isCurrent: valid,
                                           onOpenSettings: { [weak self] route in self?.openSettings(to: route) })

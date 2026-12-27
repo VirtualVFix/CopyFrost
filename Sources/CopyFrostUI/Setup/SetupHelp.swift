@@ -62,13 +62,16 @@ struct SetupHelp {
             ]
         case .capture:
             title = "Saving and reusing copies"; path = "Capture"
-            sections = [
+            var parts: [Section] = [
                 .init(title: "What goes into History", text: (status.awaitingSetup ? "Nothing is saved until you finish or skip setup. After that, CopyFrost" : "CopyFrost") +
                     " saves eligible new copies on this Mac while it runs. Choose Pause in the menu bar to skip new copies and keep using History. Resume saves only future copies. Quit closes CopyFrost."),
                 .init(title: "Example · Copying a meeting link", text: "If you copy a link while monitoring is paused, it stays on the macOS clipboard until replaced. Resuming does not add it to History.", example: true),
-                .init(title: "Media and storage", text: "Images, videos and audio have separate clipboard choices. Choose folders for images and videos independently in Settings → Capture. Keep up to \(settings.maxItems) unpinned items. A proxy stores a link to the original, so a moved or deleted file may need locating."),
-                .init(title: "Using saved items", text: SetupPreferences.deliveryNote(pastes: settings.autoPasteEnabled, canPaste: status.canPaste) + " You can change delivery later in General → Menu & paste.")
+                .init(title: "Media and storage", text: "Images, videos and audio have separate clipboard choices. Choose folders for images and videos independently in Settings → Capture. Keep up to \(settings.maxItems) unpinned items. A proxy stores a link to the original, so a moved or deleted file may need locating.")
             ]
+            parts.insert(.init(title: "Using saved items", text: SetupPreferences.deliveryNote(
+                pastes: settings.autoPasteEnabled, canPaste: status.canPaste, asks: status.asksForPaste) +
+                " You can change delivery later in General → Menu & paste."), at: 0)
+            sections = parts
         case .privacy:
             title = "Protecting your History"; path = "Security"
             sections = [

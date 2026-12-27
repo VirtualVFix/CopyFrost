@@ -147,7 +147,7 @@ struct HistoryRowView: View {
     var pasteEnabled: Bool { row.isAvailable && !isMasked && !recordingMaskEnabled }
     var delivery: RowDeliveryLabels { RowDeliveryLabels(autoPasteEnabled: autoPasteEnabled) }
     private var usesProxyButton: Bool { proxy != nil && (isMenu || !row.isAvailable) }
-    private var deliverySymbol: String { autoPasteEnabled ? "return" : "doc.on.doc" }
+    private var deliverySymbol: String { delivery.symbol }
     var deliveryIdentifier: String { "\(surface).\(usesProxyButton ? "proxy" : "row").paste" }
 
     var deliveryHint: String {
@@ -575,13 +575,6 @@ enum ByteSizeFormat {
     static let row: ByteCountFormatter = {
         let f = ByteCountFormatter()
         f.allowedUnits = [.useBytes, .useKB, .useMB]
-        f.countStyle = .file
-        return f
-    }()
-
-    static let total: ByteCountFormatter = {
-        let f = ByteCountFormatter()
-        f.allowedUnits = [.useKB, .useMB]
         f.countStyle = .file
         return f
     }()

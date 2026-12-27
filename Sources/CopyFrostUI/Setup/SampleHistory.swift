@@ -106,7 +106,7 @@ private struct SampleHistoryWindow: View {
     private static let listWidth: CGFloat = 350
 
     private var side: Bool { scene.layout == .side }
-    private var verb: String { settings.autoPasteEnabled && canPaste ? "Paste" : "Copy" }
+    private var verb: String { settings.pastes(allowed: canPaste) ? "Paste" : "Copy" }
 
     /// A long list scrolls just far enough to show the selected row near its top.
     private var rows: ArraySlice<(offset: Int, element: SampleRecord)> {

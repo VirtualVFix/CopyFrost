@@ -157,8 +157,8 @@ final class StripClickTests: XCTestCase {
         let vm = try model { $0.pasteOnSelect = false }
         let before = vm.settings
         XCTAssertEqual(Array(StripOption.choices.suffix(4)), [.icons, .pasteOnClick, .automaticPeek, .settings])
-        XCTAssertEqual(StripOption.automaticPeek.title(in: vm.settings), "Automatic Peek")
-        XCTAssertEqual(StripOption.automaticPeek.symbol, "eye")
+        XCTAssertEqual(StripOption.automaticPeek.title(pastes: vm.pastes), "Automatic Peek")
+        XCTAssertEqual(StripOption.automaticPeek.symbol(pastes: vm.pastes), "eye")
         XCTAssertEqual(StripOption.automaticPeek.identifier, "strip.automaticPeek")
         XCTAssertTrue(StripOption.pasteOnClick.checked(in: vm.settings))
         XCTAssertFalse(StripOption.automaticPeek.checked(in: vm.settings))
@@ -179,6 +179,7 @@ final class StripClickTests: XCTestCase {
 
     func testSettingsOfferThreeStripChoicesWithALiveHint() {
         var settings = AppSettings.default
+        settings.autoPasteEnabled = true
         let controls = { ViewSettingsControls(settings: Binding(get: { settings }, set: { settings = $0 })) }
         let key = "Return"
         XCTAssertEqual(StripClickChoice(settings), .paste)
@@ -195,7 +196,7 @@ final class StripClickTests: XCTestCase {
 
         settings.autoPasteEnabled = false
         XCTAssertEqual(controls().stripClickHint, "Click to select. \(key) copies for ⌘V.")
-        XCTAssertEqual(StripClickChoice.allCases.map { $0.title(in: settings) },
+        XCTAssertEqual(StripClickChoice.allCases.map { $0.title(in: settings, allowed: true) },
                        ["Select only", "Copy on click", "Automatic Peek"])
         controls().stripAction.wrappedValue = .paste
         XCTAssertEqual(controls().stripClickHint, "Click or press \(key) to copy for ⌘V. Arrows only select.")

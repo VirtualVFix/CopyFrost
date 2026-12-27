@@ -68,7 +68,7 @@ final class SettingsStoreTests: XCTestCase {
         var settings = AppSettings.default
         settings.maxItems = 999
         settings.launchAtLogin = true
-        settings.autoPasteEnabled = false
+        settings.autoPasteEnabled = true
         settings.deniedBundleIDs = ["com.example.app"]
         settings.watchedFolders = [WatchedFolder(displayName: "Shots", bookmarkData: Data([1, 2, 3, 4]))]
         settings.watchedVideoFolders = [WatchedFolder(displayName: "Clips", bookmarkData: Data([5, 6]))]
@@ -242,13 +242,6 @@ final class SettingsStoreTests: XCTestCase {
         XCTAssertFalse(loaded.watchFolderVideos, "upgrade must not silently enable video folder-watch")
         XCTAssertTrue(loaded.watchedVideoFolders.isEmpty)
         XCTAssertTrue(loaded.captureAnimationEnabled, "a pre-feature blob defaults the animation on")
-    }
-
-    func testDefaultDesktopIsUngrantedSeedEntry() {
-        let desktop = WatchedFolder.defaultDesktop
-        XCTAssertTrue(desktop.isDefault)
-        XCTAssertNil(desktop.bookmarkData)
-        XCTAssertEqual(desktop.displayName, "Desktop")
     }
 
     // A legacy WatchedFolder blob (non-optional bookmarkData, no isDefault key) still decodes:

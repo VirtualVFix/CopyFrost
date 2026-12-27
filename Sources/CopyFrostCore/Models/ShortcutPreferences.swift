@@ -60,6 +60,10 @@ public struct LocalShortcut: Codable, Hashable, Sendable {
     public static let choices = ["return", "space", "delete", "."] + Array("abcdefghijklmnopqrstuvwxyz1234567890").map(String.init)
 }
 
+public enum ShortcutIssue: Equatable, Sendable {
+    case unsupportedKey, needsModifier, reserved, usedBy(LocalCommand)
+}
+
 public struct ShortcutPreferences: Hashable, Codable, Sendable {
     public var bindings: [LocalCommand: LocalShortcut] = [:]
     public init() {}
@@ -73,15 +77,15 @@ public struct ShortcutPreferences: Hashable, Codable, Sendable {
         return shortcut.key == key.lowercased()
     }
 
-    public func issue(for command: LocalCommand) -> String? {
+    public func issue(for command: LocalCommand) -> ShortcutIssue? {
         let binding = self[command]
         let modifiers = binding.modifiers
         guard modifiers.isSubset(of: .all),
               command.usesNumbers ? binding.key == "1–9" : LocalShortcut.choices.contains(binding.key)
-        else { return "Choose a supported key." }
+        else { return .unsupportedKey }
         if modifiers.intersection([.command, .control, .option]).isEmpty,
            !["return", "delete", "space"].contains(binding.key) {
-            return "Include Command, Control or Option."
+            return .needsModifier
         }
         let keys = command.usesNumbers ? (1...9).map(String.init) : [binding.key]
         for key in keys {
@@ -89,11 +93,11 @@ public struct ShortcutPreferences: Hashable, Codable, Sendable {
                 || modifiers == [.shift, .command] && ["z", "s"].contains(key)
                 || modifiers == [.control, .option, .command] && key == "l"
                 || modifiers == [.option, .command] && key == "v" {
-                return "This shortcut is reserved for an app or editing command."
+                return .reserved
             }
-            if LocalCommand.allCases.contains(where: {
+            if let other = LocalCommand.allCases.first(where: {
                 $0 != command && matches($0, key: key, modifiers: modifiers)
-            }) { return "Another command uses this shortcut." }
+            }) { return .usedBy(other) }
         }
         return nil
     }

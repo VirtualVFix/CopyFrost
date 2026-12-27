@@ -8,8 +8,11 @@ import CopyFrostCore
 
 struct ViewRowButtonControls: View {
     @Binding var settings: AppSettings
+    var canPaste = true
     @Environment(\.paperNestPalette) private var palette
     @Environment(\.colorScheme) private var scheme
+
+    private var pastes: Bool { settings.pastes(allowed: canPaste) }
 
     var historyTools: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -17,11 +20,11 @@ struct ViewRowButtonControls: View {
             HStack(spacing: 8.6) {
                 ForEach(RowButton.allCases, id: \.self) { button in
                     let enabled = settings.historyRowButtons[button]
-                    let title = button.title(in: settings)
+                    let title = button.title(pastes: pastes)
                     Toggle(isOn: choice(button, in: $settings.historyRowButtons)) {
                         Group {
                             if button == .pin { RecordPinGlyph(filled: false) }
-                            else { Image(systemName: button.symbol) }
+                            else { Image(systemName: button.symbol(pastes: pastes)) }
                         }
                         .font(.system(size: 13))
                         .frame(width: 29, height: 26)
@@ -71,12 +74,12 @@ struct ViewRowButtonControls: View {
                 Divider().gridCellUnsizedAxes(.horizontal)
                 GridRow {
                     HStack(spacing: 8) {
-                        Image(systemName: button.symbol)
+                        Image(systemName: button.symbol(pastes: pastes))
                             .font(.system(size: 11))
                             .frame(width: 14)
                             .foregroundStyle(.secondary)
                             .accessibilityHidden(true)
-                        Text(button.title(in: settings)).fixedSize(horizontal: false, vertical: true)
+                        Text(button.title(pastes: pastes)).fixedSize(horizontal: false, vertical: true)
                     }
                     .frame(maxWidth: .infinity, alignment: .leading)
                     checkbox(button, menu: false, choices: $settings.historyRowButtons)
@@ -89,7 +92,7 @@ struct ViewRowButtonControls: View {
     }
 
     private var note: String {
-        settings.autoPasteEnabled
+        pastes
             ? String(localized: "Paste on click hides the Paste button. Arrow keys select without pasting. Masked items allow safe actions only. Control-click a row for other actions.")
             : String(localized: "Copy on click hides the Copy button. Arrow keys select without copying. Masked items allow safe actions only. Control-click a row for other actions.")
     }
@@ -99,7 +102,7 @@ struct ViewRowButtonControls: View {
     }
 
     private func checkbox(_ button: RowButton, menu: Bool, choices: Binding<RowButtonPreferences>) -> some View {
-        let title = button.title(in: settings)
+        let title = button.title(pastes: pastes)
         let label = menu ? String(localized: "\(title) in Menu") : String(localized: "\(title) in History")
         return Toggle(label, isOn: choice(button, in: choices))
             .toggleStyle(.checkbox)
@@ -127,14 +130,14 @@ private struct RowToolTint: ViewModifier {
     }
 }
 
-private extension RowButton {
-    var symbol: String {
+extension RowButton {
+    func symbol(pastes: Bool) -> String {
         switch self {
         case .transform: "wand.and.stars"
         case .edit: "pencil"
         case .moveToSecrets: "checkmark.shield"
         case .reveal: "eye"
-        case .paste: "return"
+        case .paste: RowDeliveryLabels(autoPasteEnabled: pastes).symbol
         case .pin: "pin"
         case .delete: "trash"
         case .location: "folder"
@@ -142,13 +145,13 @@ private extension RowButton {
         }
     }
 
-    func title(in settings: AppSettings) -> String {
+    func title(pastes: Bool) -> String {
         switch self {
         case .transform: String(localized: "Transform")
         case .edit: String(localized: "Edit")
         case .moveToSecrets: String(localized: "Move to Secrets")
         case .reveal: String(localized: "Reveal")
-        case .paste: settings.autoPasteEnabled ? String(localized: "Paste") : String(localized: "Copy")
+        case .paste: RowDeliveryLabels(autoPasteEnabled: pastes).title
         case .pin: String(localized: "Pin")
         case .delete: String(localized: "Delete")
         case .location: String(localized: "Go to Folder / Locate original")

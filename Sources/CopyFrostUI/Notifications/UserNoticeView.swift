@@ -242,47 +242,4 @@ private struct StatePill: View {
             .background(Capsule().fill(Color.primary.opacity(0.1)))
     }
 }
-
-/// The slim panel form, sitting above the row list (same slot shape as MaskedRecordingBanner). A
-/// title opens the full notice.
-struct NoticeBanner: View {
-    let notice: UserNotice
-    var density: NoticeSurfaceDensity = .compact
-    var onOpen: (() -> Void)? = nil
-    let onAction: (NoticeAction, UserNotice) -> Void
-    @State private var showCard = false
-
-    static func openDetails(isPresented: inout Bool, onOpen: (() -> Void)?) {
-        guard !isPresented else { return }
-        isPresented = true
-        onOpen?()
-    }
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 8) {
-                Button {
-                    Self.openDetails(isPresented: &showCard, onOpen: onOpen)
-                } label: {
-                    Label(notice.title, systemImage: notice.iconName)
-                        .font(.system(size: 12, weight: .semibold))
-                        .foregroundStyle(notice.accent)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
-                .buttonStyle(.plain)
-                .help(notice.message)
-                .popover(isPresented: $showCard, arrowEdge: .top) {
-                    UserNoticeView(notice: notice, onAction: onAction)
-                        .frame(width: 320)
-                }
-                Spacer(minLength: 8)
-                NoticeDismissButton(notice: notice, onAction: onAction)
-            }
-            NoticeActionButtons(notice: notice, density: density, onAction: onAction)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 6)
-        .background(notice.accent.opacity(0.08))
-    }
-}
 #endif

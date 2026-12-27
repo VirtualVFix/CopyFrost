@@ -53,6 +53,12 @@ extension AppDelegate {
         let guide = SetupView.makeWindow(
             catalog: activityCatalog, snapshot: { [weak self] in self?.setupSnapshot ?? initial },
             status: { [weak self] in self?.setupStatus ?? SetupStatus() }, firstRun: first, resume: setupVisit.draft,
+            onLaunchAtLogin: { [weak self] enabled in
+                guard let self, self.loginItemOffer.isOpen else { return }
+                var current = self.settings
+                current.launchAtLogin = enabled
+                self.update(settings: current)
+            },
             onFinish: { [weak self] next in
                 guard let self, await self.applySetup(next, finishing: true) else { return false }
                 self.finishSetupPresentation()
@@ -84,8 +90,13 @@ extension AppDelegate {
     }
 
     private var setupStatus: SetupStatus {
-        SetupStatus(awaitingSetup: session.awaitingSetup, paused: session.paused,
-                    canPaste: AccessibilityPermission.isGranted, namesHidden: guidesRestricted)
+        var finished = settings
+        finished.setupState = .finished
+        finished.autoPasteEnabled = true
+        return SetupStatus(awaitingSetup: session.awaitingSetup, paused: session.paused,
+                           canPaste: AccessibilityPermission.isGranted,
+                           asksForPaste: PasteAccessQuestion.asks(from: settings, to: finished),
+                           offersLogin: loginItemOffer.isOpen, namesHidden: guidesRestricted)
     }
 
     private func showSetupMessage(_ outcome: SetupOutcome?) {

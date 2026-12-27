@@ -100,7 +100,8 @@ public struct RecipeReply: Sendable {
         "Indent the body and use at most eight nested blocks.", "Use for name in values.",
         "Only list append is allowed here.", "Integer is too large.", "Compare whole numbers.",
         "Enter nonempty text to replace.", "Keep all statements inside transform.",
-        "Add at least one operation.", "Expected a variable name."
+        "Add at least one operation.", "Expected a variable name.",
+        "Enter the text to add."
     ]
 
     public static func failure(_ error: TransformFailure) -> Self {

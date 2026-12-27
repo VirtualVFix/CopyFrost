@@ -82,6 +82,9 @@ extension HistoryRow {
 struct RowDeliveryLabels {
     let autoPasteEnabled: Bool
 
+    /// The return arrow belongs to Paste.
+    var symbol: String { autoPasteEnabled ? "return" : "doc.on.doc" }
+
     var title: String {
         autoPasteEnabled ? String(localized: "Paste") : String(localized: "Copy")
     }
@@ -148,7 +151,7 @@ enum RowMenuModel {
 
         if row.isAvailable {
             var delivery = [RowMenuEntry(id: "paste", title: labels.title,
-                                         systemImage: "return",
+                                         systemImage: labels.symbol,
                                          keyHint: .returnKey, action: .paste)]
             if row.hasPlainText && !isMasked {
                 delivery.append(RowMenuEntry(id: "paste-plain", title: labels.plainText,
@@ -239,10 +242,9 @@ enum RowMenuModel {
         if !convert.isEmpty { sections.append(convert) }
 
         var info: [RowMenuEntry] = []
-        if let bundleID = row.sourceBundleID {
-            let appName = row.sourceAppName ?? bundleID
-            let title = isMasked || row.isProtected
-                ? "Never capture from this app" : "Never capture from \u{201C}\(appName)\u{201D}"
+        if !isMasked, row.hasIgnorableApp {
+            let app = row.isProtected ? nil : row.sourceAppName ?? row.sourceBundleID
+            let title = app.map { "Never capture from \u{201C}\($0)\u{201D}" } ?? "Never capture from this app"
             info.append(RowMenuEntry(id: "never-capture", title: title,
                                      systemImage: "nosign", action: .neverCaptureFromApp))
         }

@@ -56,12 +56,12 @@ final class SettingsSearchTests: XCTestCase {
             ("audio", "capture.audio", "Audio"),
             ("animations", "general.animations", "General"),
             ("paste on click", "view.stripPaste", "Quick strip"),
-            ("auto-paste", "permissions.paste", "Managed by CopyFrost"),
             ("terminal width", "transforms.terminal", "Terminal copies"),
             ("keyboard numbered", "keyboard.numbered", "Numbered paste"),
             ("ocr", "capture.ocr", "Images"),
             ("encryption", "permissions.protections", "App protections")
         ]
+        if AppSettings.offersAutoPaste { cases.append(("auto-paste", "permissions.paste", "Managed by CopyFrost")) }
         for (query, key, group) in cases {
             let first = SettingsSearch.matches(query).first
             XCTAssertEqual(first?.id, key, query)
@@ -131,7 +131,8 @@ final class SettingsSearchTests: XCTestCase {
         XCTAssertEqual(search.results.map(\.id), ids)
         XCTAssertEqual(search.selected?.title, "Numbered copy")
         search.update("paste*", autoPasteEnabled: false)
-        XCTAssertEqual(Array(search.results.prefix(4).map(\.id)), ["view.actions", "view.stripPaste", "general.delivery", "permissions.paste"])
+        let paste = AppSettings.offersAutoPaste ? ["general.delivery", "permissions.paste"] : []
+        XCTAssertEqual(Array(search.results.prefix(2 + paste.count).map(\.id)), ["view.actions", "view.stripPaste"] + paste)
     }
 
     func testBuiltInLibraryNamesKeepTheirSectionsDiscoverable() {
@@ -275,7 +276,7 @@ final class SettingsSearchTests: XCTestCase {
 
     func testExactAndLeadingTitlesComeFirst() {
         for (query, expected) in [
-            ("paste into active app", ["permissions.paste", "general.delivery"]),
+            ("paste into active app", AppSettings.offersAutoPaste ? ["permissions.paste", "general.delivery"] : []),
             ("save to file", ["general.save", "keyboard.save"]),
             ("open history", ["view.open", "view.layout"]),
             ("paste on click", ["view.stripPaste", "view.actions"])

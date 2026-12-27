@@ -11,6 +11,7 @@ struct LibrarySettingsPane: View {
     @Binding var settings: AppSettings
     @Binding var transforms: TransformConfig
     var mode: ActivitySelectionPane.Mode
+    var pastes = false
     var onReviewTerminal: (() -> Void)?
     var onOpenHistory: (() -> Void)?
     var onPreviewTransforms: (() -> Void)?
@@ -50,7 +51,7 @@ struct LibrarySettingsPane: View {
                 TransformsSettingsPane(config: $transforms, onReviewTerminal: onReviewTerminal,
                                        onOpenHistory: onOpenHistory, onPinNewTransform: pin,
                                        newTransformRequest: headingRequest,
-                                       repeatKey: TransformsSettingsPane.repeatKey(settings.shortcuts))
+                                       repeatKey: TransformsSettingsPane.repeatKey(settings.shortcuts), pastes: pastes)
             }
         }
         .onChange(of: opensEditor.wrappedValue, initial: true) { _, opens in

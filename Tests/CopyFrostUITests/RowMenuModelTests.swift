@@ -58,10 +58,16 @@ final class RowMenuModelTests: XCTestCase {
     }
 
     func testNeverCaptureDoesNotNameProtectedOrRecordingMaskedSources() {
-        for protected in [false, true] {
-            let row = makeRow(sourceAppName: "Synthetic source", redacted: protected)
-            let sections = RowMenuModel.sections(for: row, isLocked: false, isMasked: !protected)
-            XCTAssertEqual(entry(sections, id: "never-capture")?.title, "Never capture from this app")
+        let protected = makeRow(sourceAppName: "Synthetic source", redacted: true)
+        XCTAssertEqual(entry(RowMenuModel.sections(for: protected, isLocked: false), id: "never-capture")?.title,
+                       "Never capture from this app")
+        // A reveal during a recording shows one row's content and brings no command back.
+        for row in [protected, makeRow(sourceAppName: "Synthetic source")] {
+            for revealed in [false, true] {
+                let sections = RecordingRowMenu.sections(for: row, locked: false, revealed: revealed)
+                XCTAssertNil(entry(sections, id: "never-capture"))
+                XCTAssertNotNil(entry(sections, id: "details"))
+            }
         }
     }
 
@@ -166,6 +172,15 @@ final class RowMenuModelTests: XCTestCase {
         XCTAssertEqual(entry(unnamed, id: "never-capture")?.title,
                        "Never capture from \u{201C}com.tinyspeck.slackmacgap\u{201D}",
                        "the bundle id when the app name is nil")
+    }
+
+    func testNeverCaptureIsNotOfferedForTheFolderWatcher() {
+        for name in ["Folder watcher", "Screenshot watcher"] {
+            let row = makeRow(primaryType: .image, sourceBundleID: "file.watcher", sourceAppName: name)
+            let sections = RowMenuModel.sections(for: row, isLocked: false)
+            XCTAssertNil(entry(sections, id: "never-capture"), "\(name) is not an app to ignore")
+            XCTAssertNotNil(entry(sections, id: "details"))
+        }
     }
 
     // 8. While locked the model returns no sections at all: defense in depth on top of

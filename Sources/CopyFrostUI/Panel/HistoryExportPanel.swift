@@ -11,7 +11,7 @@ public final class HistoryExportPanel: NSObject {
     private var onFinish: (@MainActor (URL?) -> Void)?
     private var token = UUID()
     private var picker: NSSavePanel?
-    private var alert: NSAlert?
+    private let questions = ContentDialog()
     private var progressPanel: NSPanel?
     private var indicator: NSProgressIndicator?
 
@@ -62,12 +62,12 @@ public final class HistoryExportPanel: NSObject {
                     let message = row.fileAvailability == .inBin
                         ? "Restore the original in Finder before saving. Its reference stays in History."
                         : "Reconnect the drive or locate the same original. A different file cannot replace it."
-                    if ask("Original file unavailable", message, choices: ["Locate original…"]) == 1,
+                    if await ask("Original file unavailable", message, choices: ["Locate original…"]) == 1,
                        token == current, !Task.isCancelled {
                         locateOriginal(row.id, revision)
                     }
                 } else if failure != .cancelled {
-                    _ = ask("Couldn’t save the file", Self.message(for: failure), cancel: "Done")
+                    _ = await ask("Couldn’t save the file", Self.message(for: failure), cancel: "Done")
                 }
             }
         }
@@ -81,8 +81,7 @@ public final class HistoryExportPanel: NSObject {
         operation = nil
         picker?.cancel(nil)
         picker = nil
-        if let alert, NSApp.modalWindow === alert.window { NSApp.abortModal() }
-        alert = nil
+        questions.cancel()
         closeProgress()
         let finish = onFinish
         onFinish = nil
@@ -98,7 +97,7 @@ public final class HistoryExportPanel: NSObject {
         var folder = defaultFolder
         var usableDefault = defaultFolder
         if let url = defaultFolder, !Self.availableDirectory(url) {
-            guard ask("Default folder unavailable", "Choose another folder for this copy. Your default will stay the same.",
+            guard await ask("Default folder unavailable", "Choose another folder for this copy. Your default will stay the same.",
                       choices: ["Choose folder…"]) == 1, !Task.isCancelled,
                   let chosen = chooseFolder() else { return nil }
             folder = chosen
@@ -126,9 +125,9 @@ public final class HistoryExportPanel: NSObject {
             folder = destination.deletingLastPathComponent()
             do {
                 try await HistoryExportWriter.write(source, format: format, to: destination, collision: { [weak self] in
-                    self?.collisionChoice() ?? .cancel
+                    await self?.collisionChoice() ?? .cancel
                 }, confirmUnprotected: { [weak self] in
-                    self?.ask("Save an unprotected copy?",
+                    await self?.ask("Save an unprotected copy?",
                               "Anyone with access to this file can read it. Locking CopyFrost or expiring the record won’t remove the file.",
                               choices: ["Save unprotected copy"]) == 1
                 }, progress: { [weak self] fraction in
@@ -145,7 +144,7 @@ public final class HistoryExportPanel: NSObject {
                     // Keep Both needs a grant for the new URL, even if the directory is unchanged.
                     base = Self.nextBase(base)
                 case .destinationUnavailable, .insufficientSpace:
-                    let choice = ask("Couldn’t save the file", Self.message(for: failure),
+                    let choice = await ask("Couldn’t save the file", Self.message(for: failure),
                                      choices: ["Choose folder…", "Try again"])
                     guard choice > 0 else { return nil }
                     if choice == 1 {
@@ -153,7 +152,7 @@ public final class HistoryExportPanel: NSObject {
                         folder = chosen
                     }
                 case .destinationChanged, .sourceDestination, .invalidName:
-                    guard ask("Couldn’t save the file", Self.message(for: failure), choices: ["Try again"]) == 1
+                    guard await ask("Couldn’t save the file", Self.message(for: failure), choices: ["Try again"]) == 1
                     else { return nil }
                     if failure == .invalidName { base = source.suggestedBase }
                 default: throw failure
@@ -198,8 +197,8 @@ public final class HistoryExportPanel: NSObject {
         return pick(panel)
     }
 
-    private func collisionChoice() -> HistoryExportCollision {
-        switch ask("File already exists", "Keep Both suggests a numbered copy. Replace overwrites the existing file.",
+    private func collisionChoice() async -> HistoryExportCollision {
+        switch await ask("File already exists", "Keep Both suggests a numbered copy. Replace overwrites the existing file.",
                    choices: ["Keep Both", "Replace"], removing: "Replace") {
         case 1: return .keepBoth
         case 2: return .replace
@@ -207,15 +206,11 @@ public final class HistoryExportPanel: NSObject {
         }
     }
 
-    /// The chosen button, counted from Cancel at 0.
+    /// The chosen button, counted from Cancel at 0. Negative when a lock, masking or dismissal closed the question.
     private func ask(_ title: String, _ detail: String, cancel: String = "Cancel", choices: [String] = [],
-                     removing: String? = nil) -> Int {
-        guard !Task.isCancelled else { return -1 }
-        let prompt = NSAlert.question(title, detail, cancel: cancel, choices: choices, removing: removing)
-        alert = prompt
-        defer { if alert === prompt { alert = nil } }
-        let result = prompt.runModal().rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
-        return Task.isCancelled ? -1 : result
+                     removing: String? = nil) async -> Int {
+        let answer = await questions.run(.question(title, detail, cancel: cancel, choices: choices, removing: removing))
+        return Task.isCancelled ? -1 : answer.rawValue - NSApplication.ModalResponse.alertFirstButtonReturn.rawValue
     }
 
     private func showProgress(_ fraction: Double) {

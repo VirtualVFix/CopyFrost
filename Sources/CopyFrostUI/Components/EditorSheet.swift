@@ -292,7 +292,7 @@ struct EditorTest<Fields: View, Result: View>: View {
                 }
                 .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 25, minWidth: 86))
                 .keyboardShortcut(.return, modifiers: .command)
-                .help("Run test (⌘Return)")
+                .help("Run test (⌘↩)")
                 .accessibilityLabel("Run test")
                 .accessibilityIdentifier(name + ".run")
                 .disabled(running)
@@ -349,7 +349,7 @@ struct EditorOutcome: View {
         case .failure: palette.danger
         }
         let symbol = switch kind {
-        case .pass: "checkmark.circle"
+        case .pass: "checkmark.circle.fill"
         case .neutral: "info.circle"
         case .failure: "exclamationmark.triangle"
         }

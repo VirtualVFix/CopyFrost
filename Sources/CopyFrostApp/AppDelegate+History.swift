@@ -112,6 +112,7 @@ extension AppDelegate {
             cancelHistoryExport()
             menuValidity.invalidate()
             panelVM?.menuDidShow()
+            panelVM?.showsAccessibilityHint = !AccessibilityPermission.isGranted
             attemptStartRecordingDetector()
             refreshMenuBarCount(popoverOpening: true)
             pasteCoordinator?.rememberActiveApp()

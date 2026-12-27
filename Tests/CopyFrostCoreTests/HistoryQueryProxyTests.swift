@@ -28,6 +28,7 @@ final class HistoryQueryProxyTests: ClipStoreTestCase {
         var items = [try proxy(try fixture()), try ordinaryFile(try fixture())]
         for index in items.indices {
             items[index].sourceAppName = "Finder"
+            items[index].sourceBundleID = "com.apple.finder"
             items[index].charCount = 40
             items[index].maskHead = "head"
             items[index].maskTail = "tail"
@@ -40,6 +41,7 @@ final class HistoryQueryProxyTests: ClipStoreTestCase {
         XCTAssertFalse(rows.isEmpty, file: file, line: line)
         for row in rows {
             XCTAssertNil(row.sourceAppName, file: file, line: line)
+            XCTAssertNil(row.sourceBundleID, file: file, line: line)
             XCTAssertEqual(row.byteSize, 0, file: file, line: line)
             XCTAssertNil(row.charCount, file: file, line: line)
             XCTAssertTrue(row.maskHead == nil && row.maskTail == nil, file: file, line: line)
@@ -55,7 +57,8 @@ final class HistoryQueryProxyTests: ClipStoreTestCase {
                 XCTAssertEqual(row.sourceAppName, "Finder", needle)
                 // The fixture holds seven bytes. The stored reference is far larger.
                 XCTAssertEqual(row.byteSize, 7, needle)
-                XCTAssertNil(row.sourceBundleID)
+                // "Never capture from" needs the identifier.
+                XCTAssertEqual(row.sourceBundleID, "com.apple.finder", needle)
                 XCTAssertNil(row.charCount)
                 XCTAssertTrue(row.maskHead == nil && row.maskTail == nil)
             }

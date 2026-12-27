@@ -133,13 +133,11 @@ struct FilterSetLabel: View {
 /// The glyph of the button at the end of the filter row.
 struct AllFiltersGlyph: View {
     @Environment(\.paperNestPalette) private var palette
-    @Environment(\.isEnabled) private var enabled
 
     var body: some View {
         Image(systemName: "slider.horizontal.3")
             .font(.system(size: 11.5, weight: .medium))
             .foregroundStyle(palette.dim)
-            .opacity(enabled ? 1 : 0.33)
             .frame(width: 26, height: 26).contentShape(Rectangle())
     }
 }

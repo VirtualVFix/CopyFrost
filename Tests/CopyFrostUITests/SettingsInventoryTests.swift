@@ -30,6 +30,7 @@ final class SettingsInventoryTests: XCTestCase {
     /// Visible names search does not have to offer: old headings that still wrap a group so
     /// deep links land, previews, and groups that only link to another pane.
     private static let unlistedGroups = [
+        "general/delivery": AppSettings.offersAutoPaste ? [] : ["When I pick an item"],
         "general/setup": ["Setup & updates", "Activity sets"],
         "view/layout": ["History appearance"],
         "view/rows": ["Row actions"],
@@ -53,14 +54,14 @@ final class SettingsInventoryTests: XCTestCase {
         everything.watchFolderVideos = true
         everything.proxyPolicy.largeFilesEnabled = true
         everything.recordingMode = .manualMask
-        everything.autoPasteEnabled = false
+        everything.autoPasteEnabled = true
         everything.quickStripMode = true
         return [("defaults", plain), ("all options on", everything)]
     }
 
     private func catalog(_ settings: AppSettings) -> [SettingsSearch.Item] {
         SettingsSearch.catalog.map { item in
-            guard item.id == "keyboard.numbered", !settings.autoPasteEnabled else { return item }
+            guard item.id == "keyboard.numbered", !settings.pastes(allowed: true) else { return item }
             return SettingsSearch.Item(.keyboard, "numbered", "Numbered copy", "Numbered copy")
         }
     }
@@ -79,7 +80,7 @@ final class SettingsInventoryTests: XCTestCase {
             settings: .constant(settings), makePermissionsViewModel: { permissions },
             onReset: {}, onRestoreSize: {}, onOpenHistory: {}, onPreviewTransforms: {},
             onPreviewFilter: { _ in }, onOpenQuickStrip: {}, recordingAccessGranted: { false },
-            onRequestRecordingAccess: {}, onSetup: {}, onUpdates: {}, cleanup: cleanup
+            onRequestRecordingAccess: {}, pasteAccessGranted: { true }, onSetup: {}, onUpdates: {}, cleanup: cleanup
         )
         let detail = view.detail(for: section)
         let found = OSAllocatedUnfairLock(initialState: [SettingsDeclaration]())
@@ -157,7 +158,7 @@ final class SettingsInventoryTests: XCTestCase {
                 // A count after the dot is not part of the name.
                 let control = shown.components(separatedBy: " · ")[0]
                 var search = SettingsSearch()
-                search.update(control, autoPasteEnabled: pane.settings.autoPasteEnabled)
+                search.update(control, autoPasteEnabled: pane.settings.pastes(allowed: true))
                 // A control shown on two panes only has to lead to one of them.
                 let found = search.results.contains { item in
                     panes.contains { other in

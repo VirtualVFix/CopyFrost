@@ -43,9 +43,9 @@ enum KeychainEngineError: Error {
 ///   (decision C6). Migrating the raw coordinate itself first would defeat that.
 /// - `create()`: add-only (no delete precedes an add, decision B1), DP-first with legacy fallback on
 ///   any add failure (decision C4), duplicate-refetch convergence on `errSecDuplicateItem`.
-/// - `cleanupAcrossBothDomains()`: best-effort, presence-gated delete (never issues a delete op when
-///   nothing is there, which keeps steady-state paths write-free, per the migration matrix's "already
-///   migrated" cell).
+/// - `cleanupMatching(_:)`: best-effort delete of a copy that equals the expected record (never issues a
+///   delete op when nothing is there, which keeps steady-state paths write-free, per the migration
+///   matrix's "already migrated" cell).
 struct KeychainItemEngine {
     let client: KeychainItemClient
     let coordinates: ItemCoordinates
@@ -213,17 +213,6 @@ struct KeychainItemEngine {
         for domain in domains where client.presence(coordinates, domain: domain) == .present {
             guard let existing = try? client.fetch(coordinates, domain: domain),
                   existing == expected else { continue }
-            try? client.delete(coordinates, domain: domain)
-        }
-    }
-
-    func cleanupAcrossBothDomains() {
-        cleanupIfPresent(in: .dataProtection)
-        cleanupIfPresent(in: .legacyFile)
-    }
-
-    private func cleanupIfPresent(in domain: KeychainDomain) {
-        if client.presence(coordinates, domain: domain) == .present {
             try? client.delete(coordinates, domain: domain)
         }
     }

@@ -55,9 +55,9 @@ final class PolishSettingsTests: XCTestCase {
         model.onAppear()
         let sections = model.sections
         let rows = sections.flatMap(\.rows)
-        XCTAssertEqual(rows.first { $0.id == .accessibility }?.status, .on)
+        XCTAssertEqual(rows.first { $0.id == .accessibility }?.status, AppSettings.offersAutoPaste ? .on : nil)
         XCTAssertEqual(rows.first { $0.id == .clipboard }?.status, .blocked)
-        XCTAssertEqual(rows.first { $0.id == .autoPaste }?.control, .toggle)
+        XCTAssertEqual(rows.first { $0.id == .autoPaste }?.control, AppSettings.offersAutoPaste ? .toggle : nil)
         XCTAssertEqual(sections.map(\.group), [.systemManaged, .appManaged, .alwaysOn])
     }
 

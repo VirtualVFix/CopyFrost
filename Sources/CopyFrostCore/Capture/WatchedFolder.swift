@@ -31,15 +31,3 @@ public struct WatchedFolder: Codable, Hashable, Sendable, Identifiable {
         self.isDefault = try c.decodeIfPresent(Bool.self, forKey: .isDefault) ?? false
     }
 }
-
-public extension WatchedFolder {
-    /// Stable identity of the former default. New installations start with no folders.
-    static var defaultDesktop: WatchedFolder {
-        WatchedFolder(
-            id: UUID(uuidString: "00000000-0000-0000-0000-0000000DE5C0")!,
-            displayName: "Desktop",
-            bookmarkData: nil,
-            isDefault: true
-        )
-    }
-}

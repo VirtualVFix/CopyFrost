@@ -14,23 +14,23 @@ final class HelpPageTests: XCTestCase {
     // MARK: - Help pages and links
 
     func testHelpPagesInMenuOrder() {
-        XCTAssertEqual(HelpPage.allCases, [.guide, .faq, .rate, .website])
+        XCTAssertEqual(HelpPage.allCases, [.guide, .faq, .rate, .support, .privacy, .website])
     }
 
     func testHelpPageMenuTitles() {
         XCTAssertEqual(HelpPage.allCases.map(\.menuTitle), [
-            "Getting Started", "Frequently Asked Questions", "Rate on the App Store…", "Website"
+            "Getting Started", "Frequently Asked Questions", "Rate on the App Store…", "Support", "Privacy Policy", "Website"
         ])
     }
 
     func testHelpPageWindowTitlesDropTheEllipsis() {
         XCTAssertEqual(HelpPage.allCases.map(\.title), [
-            "Getting Started", "Frequently Asked Questions", "Rate on the App Store", "Website"
+            "Getting Started", "Frequently Asked Questions", "Rate on the App Store", "Support", "Privacy Policy", "Website"
         ])
     }
 
     func testHelpPageDetails() {
-        XCTAssertEqual(HelpPage.allCases.map(\.detail), [
+        XCTAssertEqual(HelpPage.allCases.filter { $0.url == nil }.map(\.detail), [
             "This will open the Getting Started guide on the CopyFrost website.",
             "This will open the FAQ on the CopyFrost website.",
             "This will open the CopyFrost app page in the App Store once the listing is available.",
@@ -38,8 +38,15 @@ final class HelpPageTests: XCTestCase {
         ])
     }
 
-    func testNoHelpPageHasAnAddressYet() {
-        for page in HelpPage.allCases {
+    func testSupportAndPrivacyOpenThePublicPagesOverHTTPS() {
+        let base = "https://github.com/VirtualVFix/CopyFrost/blob/main/"
+        XCTAssertEqual(HelpPage.support.url?.absoluteString, base + "SUPPORT.md")
+        XCTAssertEqual(HelpPage.privacy.url?.absoluteString, base + "PRIVACY.md")
+        for page in [HelpPage.support, .privacy] { XCTAssertEqual(page.url?.scheme, "https", page.menuTitle) }
+    }
+
+    func testTheOtherHelpPagesHaveNoAddressYet() {
+        for page in [HelpPage.guide, .faq, .rate, .website] {
             XCTAssertNil(page.url, page.menuTitle)
         }
     }

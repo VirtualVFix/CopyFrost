@@ -52,10 +52,6 @@ public final class NoticeCenter: ObservableObject {
     /// style snoozed/closed differently).
     public var inbox: [NoticeEntry] { NoticeDecision.inbox(entries) }
 
-    /// The interim single "current notice" the banner/card shows until ui-18 renders the whole
-    /// inbox: the precedence winner over the Listed slice. ui-18 supersedes this.
-    public var primaryListedNotice: UserNotice? { NoticeDecision.badgeNotice(forListed: entries) }
-
     /// Whether a notice of `kind` is currently live (Active ∪ Snoozed ∪ Closed-this-session). The
     /// app uses this to gate a re-post and to know a permission notice is pending before resolving it.
     public func contains(kind: NoticeKind) -> Bool {

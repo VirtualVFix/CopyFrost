@@ -134,6 +134,7 @@ final class SetupLayoutStepTests: XCTestCase {
     func testTheHintDescribesTheKeysAndTheClickOfTheChosenLayout() {
         var value = GuideFixture.snapshot
         value.layout = .strip
+        value.settings.autoPasteEnabled = true
         XCTAssertEqual(value.layoutHint(canPaste: true),
                        "Use the arrow keys to select. Space opens or closes the preview. " +
                        "Click or press Return to paste into the last app. Arrows only select.")

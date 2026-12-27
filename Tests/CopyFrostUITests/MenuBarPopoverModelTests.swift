@@ -405,6 +405,7 @@ final class MenuBarPopoverModelTests: XCTestCase {
         var pasted: [(UUID, Bool)] = []
         let (vm, store, crypto) = try makeVM(gate: gate, onPaste: { pasted.append(($0, $1)) })
         let id = try await insertCredential("ghp_pastelastclip00000000000000000000", into: store, crypto: crypto)
+        vm.settings.autoPasteEnabled = true
         vm.markNeverOpened()
         XCTAssertTrue(vm.rows.isEmpty)
         await vm.pasteFromPopover(id: id)

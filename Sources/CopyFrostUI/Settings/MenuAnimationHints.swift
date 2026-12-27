@@ -225,7 +225,8 @@ struct MenuAnimationExamples: View {
 /// A sample event has no category, history item or connection to a status item.
 struct MenuAnimationExample: Identifiable, Sendable {
     static let capture = Self(activity: .capture)
-    static let all = MenuBarController.Activity.allCases.map { Self(activity: $0) }
+    static let all = MenuBarController.Activity.allCases.filter { $0 != .paste || AppSettings.offersAutoPaste }
+        .map { Self(activity: $0) }
     let activity: MenuBarController.Activity
     var id: String { "animation.example." + name }
     var title: String { name.capitalized }

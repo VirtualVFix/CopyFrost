@@ -17,7 +17,6 @@ final class ApprovedSettingsTests: XCTestCase {
         XCTAssertFalse(fresh.maskWhileRecording)
         XCTAssertEqual(AppSettings.maxItemsRange, 5...5_000)
         XCTAssertEqual(AppSettings.historySliderRange, 10...512)
-        XCTAssertEqual(AppSettings.maxItemsStep, 1)
         XCTAssertEqual(AppSettings.menuRecentItemRange, 0...15)
     }
 

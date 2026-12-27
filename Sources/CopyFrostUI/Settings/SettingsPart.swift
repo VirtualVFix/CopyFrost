@@ -73,7 +73,7 @@ struct SettingsPart: Identifiable, Hashable, Sendable {
     private static let all: [Self] = [
         .init(.general, "setup", "Setup & files", "setup", "save", "updates", "whatsNew"),
         .init(.general, "startup", "Startup & icons", "login", "app", "animations", "symbol"),
-        .init(.general, "delivery", "Menu & paste", "promote", "recent", "delivery"),
+        .init(.general, "delivery", AppSettings.offersAutoPaste ? "Menu & paste" : "Menu", "promote", "recent", "delivery"),
         .init(.general, "reset", "Updates & reset", "muted", "reset"),
 
         .init(.view, "layout", "Layout", "appearance", "icon", "wrap", "layout"),

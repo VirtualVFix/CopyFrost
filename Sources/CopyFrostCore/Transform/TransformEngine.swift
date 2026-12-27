@@ -25,15 +25,6 @@ public actor TransformEngine {
         return try reply.validatedOutput()
     }
 
-    /// Only legacy built-in tests use the original-request fallback. Live callers use preparePaste.
-    func transformedPaste(_ request: PasteRequest, transform: Transform) async -> PasteRequest {
-        let rejected = PasteRequest(formats: [], plainText: nil, concealed: request.concealed, sourceBundleID: nil)
-        guard case .builtin = transform else { return rejected }
-        do { return try await preparePaste(request, transform: transform) }
-        catch let failure as TransformFailure where failure == Self.unusableResult { return rejected }
-        catch { return request }
-    }
-
     public func preparePaste(_ request: PasteRequest, transform: Transform,
                              options: TransformOptions = .init()) async throws -> PasteRequest {
         guard !request.concealed, let plain = request.plainText else { throw EngineError.unavailable }

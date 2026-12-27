@@ -7,18 +7,18 @@ import SwiftUI
 import CopyFrostCore
 
 extension AppSettings {
-    var rowClickTitle: String {
-        autoPasteEnabled ? String(localized: "Paste on click") : String(localized: "Copy on click")
+    func rowClickTitle(allowed: Bool) -> String {
+        pastes(allowed: allowed) ? String(localized: "Paste on click") : String(localized: "Copy on click")
     }
 
-    func deferredRowClickTitle(menu: Bool) -> String {
+    func deferredRowClickTitle(menu: Bool, allowed: Bool) -> String {
         guard (menu ? menuRowButtons : historyRowButtons)[.paste] else { return String(localized: "Select on click") }
-        return autoPasteEnabled ? String(localized: "Paste button") : String(localized: "Copy button")
+        return pastes(allowed: allowed) ? String(localized: "Paste button") : String(localized: "Copy button")
     }
 
-    fileprivate var peekRestriction: String {
-        autoPasteEnabled ? String(localized: "Turn off Paste on click to enable Space peek.")
-                         : String(localized: "Turn off Copy on click to enable Space peek.")
+    fileprivate func peekRestriction(allowed: Bool) -> String {
+        pastes(allowed: allowed) ? String(localized: "Turn off Paste on click to enable Space peek.")
+                                 : String(localized: "Turn off Copy on click to enable Space peek.")
     }
 }
 
@@ -30,10 +30,10 @@ enum StripClickChoice: CaseIterable {
         self = settings.stripAutomaticPeek ? .peek : settings.stripPasteOnClick ? .paste : .select
     }
 
-    func title(in settings: AppSettings) -> String {
+    func title(in settings: AppSettings, allowed: Bool) -> String {
         switch self {
         case .select: "Select only"
-        case .paste: settings.rowClickTitle
+        case .paste: settings.rowClickTitle(allowed: allowed)
         case .peek: "Automatic Peek"
         }
     }
@@ -67,10 +67,10 @@ enum HistoryLayoutChoice: String, CaseIterable {
         }
     }
 
-    func settingsDescription(in settings: AppSettings) -> String {
+    func settingsDescription(in settings: AppSettings, allowed: Bool = true) -> String {
         switch self {
         case .side: "Select a row to read it beside the list."
-        case .peek: settings.pasteOnSelect ? settings.peekRestriction :
+        case .peek: settings.pasteOnSelect ? settings.peekRestriction(allowed: allowed) :
             "Click or use ↑ ↓ to expand one item at a time."
         case .list: "Press \(settings.shortcuts[.peek].label) when you want a preview."
         case .strip: "Browse cards and press \(settings.shortcuts[.peek].label) to peek."
@@ -92,6 +92,7 @@ enum HistoryLayoutChoice: String, CaseIterable {
 struct HistoryLayoutChoices: View {
     @Binding var settings: AppSettings
     var showingFullHistory = false
+    var canPaste = true
     var onSelection: ((HistoryLayoutChoice) -> Void)?
 
     private var current: HistoryLayoutChoice {
@@ -125,7 +126,7 @@ struct HistoryLayoutChoices: View {
     }
 
     private var hint: String {
-        if settings.pasteOnSelect { return settings.peekRestriction }
+        if settings.pasteOnSelect { return settings.peekRestriction(allowed: canPaste) }
         switch current {
         case .side: return "Drag the divider to adjust the preview."
         case .peek: return "Click a row or press \(settings.shortcuts[.peek].label) to expand or collapse it."
@@ -162,9 +163,9 @@ struct HistoryLayoutChoices: View {
 
     private func settingsCard(_ choice: HistoryLayoutChoice) -> some View {
         option(choice) {
-            SettingsLayoutCard(choice: choice, selected: current == choice, settings: settings)
+            SettingsLayoutCard(choice: choice, selected: current == choice, settings: settings, canPaste: canPaste)
         }
-        .accessibilityHint(choice.settingsDescription(in: settings))
+        .accessibilityHint(choice.settingsDescription(in: settings, allowed: canPaste))
     }
 
     private func option<Label: View>(_ choice: HistoryLayoutChoice, @ViewBuilder label: () -> Label) -> some View {
@@ -181,6 +182,7 @@ struct SettingsLayoutCard: View {
     let choice: HistoryLayoutChoice
     let selected: Bool
     let settings: AppSettings
+    var canPaste = true
     @Environment(\.colorScheme) private var scheme
     @Environment(\.colorSchemeContrast) private var contrast
     @Environment(\.isEnabled) private var enabled
@@ -197,7 +199,7 @@ struct SettingsLayoutCard: View {
                 .accessibilityHidden(true)
             VStack(alignment: .leading, spacing: 3) {
                 Text(choice.title).font(.system(size: 12.5, weight: .semibold))
-                Text(choice.settingsDescription(in: settings))
+                Text(choice.settingsDescription(in: settings, allowed: canPaste))
                     .font(.system(size: 11))
                     .foregroundStyle(contrast == .increased ? Color.primary : colors.dim)
             }
@@ -368,6 +370,8 @@ private struct AppearanceSegments: View {
 /// Settings and the panel popover commit each interdependent change in one write.
 struct ViewSettingsControls: View {
     @Binding var settings: AppSettings
+    /// macOS allows the key press. Without it every label here says Copy.
+    var canPaste = true
     var onOpenQuickStrip: (() -> Void)? = nil
     @Environment(\.settingsPart) private var part
     @Environment(\.colorScheme) private var scheme
@@ -440,7 +444,7 @@ struct ViewSettingsControls: View {
         // The design gives this single row the taller inset of a captioned one.
         .transformEnvironment(\.settingsFormSpacing) { if $0 != nil { $0 = .captioned } }
         SettingsGroup("Open History in", note: layoutHint, compact: true) {
-            HistoryLayoutChoices(settings: $settings).settingsCards
+            HistoryLayoutChoices(settings: $settings, canPaste: canPaste).settingsCards
                 .padding(.vertical, 5)
             if settings.quickStripMode {
                 HStack {
@@ -452,10 +456,10 @@ struct ViewSettingsControls: View {
             }
             // Each surface owns its click choice. Showing the strip's here must not write History's.
             if settings.quickStripMode {
-                stripClickRow(symbol: "return").accessibilityIdentifier("view.layout.strip-paste")
+                stripClickRow(symbol: deliverySymbol).accessibilityIdentifier("view.layout.strip-paste")
                 automaticPeekSwitch().accessibilityIdentifier("view.layout.strip-peek")
             } else {
-                clickRow(symbol: "return")
+                clickRow(symbol: deliverySymbol)
                     .accessibilityIdentifier("view.layout.paste")
             }
         }
@@ -488,36 +492,35 @@ struct ViewSettingsControls: View {
         case .strip: hint = "Use the arrow keys to select. \(settings.shortcuts[.peek].label) opens or closes the preview."
         }
         if settings.quickStripMode { return hint + " " + stripClickHint }
-        let peekHelp = settings.pasteOnSelect ? " " + settings.peekRestriction : ""
-        return hint + " " + clickNote(manualFallback: false) + peekHelp
+        let peekHelp = settings.pasteOnSelect ? " " + settings.peekRestriction(allowed: canPaste) : ""
+        return hint + " " + clickHint + peekHelp
     }
+
+    private var pastes: Bool { settings.pastes(allowed: canPaste) }
+    private var deliverySymbol: String { RowDeliveryLabels(autoPasteEnabled: pastes).symbol }
 
     var clickSwitch: some View { clickRow(symbol: nil) }
 
     private func clickRow(symbol: String?) -> some View {
-        var row = SettingsSwitch(settings.rowClickTitle, isOn: historyAction)
+        var row = SettingsSwitch(settings.rowClickTitle(allowed: canPaste), isOn: historyAction)
         row.symbol = symbol
         return row.accessibilityHint(clickHint)
     }
 
-    var clickHint: String { clickNote(manualFallback: true) }
-
-    /// Menu & paste already says what to do without Accessibility, so the note under the cards leaves it out.
-    private func clickNote(manualFallback: Bool) -> String {
-        let fallback = manualFallback ? " Without Accessibility, press ⌘V afterward." : ""
+    var clickHint: String {
         let key = pasteKeyName
         if settings.pasteOnSelect {
-            return settings.autoPasteEnabled
-                ? "Click or press \(key) to paste into the last app.\(fallback) Arrows only select."
+            return pastes
+                ? "Click or press \(key) to paste into the last app. Arrows only select."
                 : "Click or press \(key) to copy for ⌘V. Arrows only select."
         }
-        return settings.autoPasteEnabled
-            ? "Click to select. \(key) pastes into the last app.\(fallback)"
+        return pastes
+            ? "Click to select. \(key) pastes into the last app."
             : "Click to select. \(key) copies for ⌘V."
     }
 
     private func stripClickRow(symbol: String?) -> some View {
-        var row = SettingsSwitch(settings.rowClickTitle, isOn: $settings.stripPasteOnClick)
+        var row = SettingsSwitch(settings.rowClickTitle(allowed: canPaste), isOn: $settings.stripPasteOnClick)
         row.symbol = symbol
         return row.accessibilityHint(stripClickHint)
     }
@@ -533,10 +536,10 @@ struct ViewSettingsControls: View {
 
     var stripClickHint: String {
         let key = pasteKeyName
-        let delivery = settings.autoPasteEnabled ? "pastes into the last app." : "copies for ⌘V."
+        let delivery = pastes ? "pastes into the last app." : "copies for ⌘V."
         if settings.stripAutomaticPeek { return "Click or use arrow keys to preview. \(key) \(delivery)" }
         guard settings.stripPasteOnClick else { return "Click to select. \(key) \(delivery)" }
-        return settings.autoPasteEnabled
+        return pastes
             ? "Click or press \(key) to paste into the last app. Arrows only select."
             : "Click or press \(key) to copy for ⌘V. Arrows only select."
     }
@@ -553,21 +556,21 @@ struct ViewSettingsControls: View {
     @ViewBuilder private var rowActions: some View {
         SettingsGroup("On row click", compact: true) {
             actionPicker("History", selection: historyAction,
-                         deferredTitle: settings.deferredRowClickTitle(menu: false), id: "view.history-action")
+                         deferredTitle: settings.deferredRowClickTitle(menu: false, allowed: canPaste), id: "view.history-action")
             SettingsRow("Quick strip") {
                 MenuField("Quick strip click action", selection: stripAction,
-                          choices: StripClickChoice.allCases.map { ($0, $0.title(in: settings)) })
+                          choices: StripClickChoice.allCases.map { ($0, $0.title(in: settings, allowed: canPaste)) })
                     .frame(width: 150)
                     .accessibilityIdentifier("view.strip-action")
             }
             actionPicker("Menu", selection: $settings.menuPasteOnSelect,
-                         deferredTitle: settings.deferredRowClickTitle(menu: true), id: "view.menu-action")
+                         deferredTitle: settings.deferredRowClickTitle(menu: true, allowed: canPaste), id: "view.menu-action")
             SettingsSwitch("Inline actions", note: "Show eligible commands on History rows.", isOn: $settings.inlineActions)
                 .accessibilityIdentifier("view.inline")
                 .modifier(SettingsSearchDestination(heading: "History appearance"))
         }
         .modifier(SettingsSearchDestination(heading: "Row actions"))
-        ViewRowButtonControls(settings: $settings)
+        ViewRowButtonControls(settings: $settings, canPaste: canPaste)
     }
 
     @ViewBuilder private var content: some View {
@@ -591,7 +594,7 @@ struct ViewSettingsControls: View {
     }
 
     private var peekNote: String {
-        if settings.pasteOnSelect { return settings.peekRestriction }
+        if settings.pasteOnSelect { return settings.peekRestriction(allowed: canPaste) }
         return "Click or use ↑ and ↓ to expand a row. Without a side preview, \(settings.shortcuts[.peek].label) opens or closes it."
     }
 
@@ -621,21 +624,21 @@ struct ViewSettingsControls: View {
             SettingsRow("Row limit") {
                 stripRows.accessibilityIdentifier("view.strip.rows")
             }
-            SettingsSwitch(settings.rowClickTitle, note: stripClickHint, isOn: $settings.stripPasteOnClick)
+            SettingsSwitch(settings.rowClickTitle(allowed: canPaste), note: stripClickHint, isOn: $settings.stripPasteOnClick)
                 .accessibilityIdentifier("view.strip.paste")
-            automaticPeekSwitch(note: "Preview a card when you click it or move to it with the arrow keys. This turns off \(settings.rowClickTitle).")
+            automaticPeekSwitch(note: "Preview a card when you click it or move to it with the arrow keys. This turns off \(settings.rowClickTitle(allowed: canPaste)).")
                 .accessibilityIdentifier("view.strip.peek")
             SettingsSwitch("Show item icons", note: "Media previews and numbers remain visible.",
                            isOn: $settings.quickStripShowsIcons)
                 .accessibilityIdentifier("view.strip.icons")
         }
-        ViewStripPreview(settings: settings, onOpenQuickStrip: onOpenQuickStrip)
+        ViewStripPreview(settings: settings, canPaste: canPaste, onOpenQuickStrip: onOpenQuickStrip)
     }
 
     private func actionPicker(_ title: String, selection: Binding<Bool>, deferredTitle: String, id: String) -> some View {
         SettingsRow(title) {
             MenuField(title, selection: selection,
-                      choices: [(false, deferredTitle), (true, settings.rowClickTitle)])
+                      choices: [(false, deferredTitle), (true, settings.rowClickTitle(allowed: canPaste))])
                 .frame(width: 150)
                 .accessibilityIdentifier(id)
         }
@@ -656,11 +659,12 @@ struct ViewTab: View {
     let onRestoreSize: (() -> Void)?
     let onOpenHistory: (() -> Void)?
     var onOpenQuickStrip: (() -> Void)? = nil
+    var canPaste = true
     @Environment(\.settingsPart) private var part
 
     var body: some View {
         SettingsPage {
-            ViewSettingsControls(settings: $settings, onOpenQuickStrip: onOpenQuickStrip)
+            ViewSettingsControls(settings: $settings, canPaste: canPaste, onOpenQuickStrip: onOpenQuickStrip)
             if part == nil || part == "font" {
                 if let onRestoreSize {
                     SettingsGroup("Window layout", compact: true) {

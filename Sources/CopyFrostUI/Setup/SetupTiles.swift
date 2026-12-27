@@ -216,7 +216,7 @@ extension SetupSnapshot {
 
     private func clickHint(canPaste: Bool) -> String {
         let strip = layout == .strip
-        let pastes = settings.autoPasteEnabled && canPaste
+        let pastes = settings.pastes(allowed: canPaste)
         let outcome = pastes ? "Return pastes into the last app." : "Return copies for ⌘V."
         if strip && settings.stripAutomaticPeek { return "Click or use arrow keys to preview. " + outcome }
         guard pasteOnClick else { return "Click to select. " + outcome }

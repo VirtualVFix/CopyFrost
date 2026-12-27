@@ -23,7 +23,8 @@ extension HistoryRow {
                    byteSize: byteSize, preview: "", labels: labels, unreadable: unreadable, fileName: fileName,
                    lastSeenAt: lastSeenAt, hasPlainText: hasPlainText, quickNumber: quickNumber, revision: revision,
                    fileAvailability: fileAvailability, secretOrigin: secretOrigin, hasFileURL: hasFileURL,
-                   requiresRecopy: requiresRecopy, referenceName: referenceName, isDamaged: isDamaged)
+                   requiresRecopy: requiresRecopy, referenceName: referenceName, isDamaged: isDamaged,
+                   hidesIgnorableApp: hidesIgnorableApp)
     }
 }
 
@@ -85,16 +86,17 @@ public final class HistoryPanelViewModel: ObservableObject {
 
     public var beginDelivery: (@MainActor () -> PasteCoordinator.Intent?)?
     public private(set) var deliveryApproval: (
-        id: UUID, isProtected: Bool, intent: PasteCoordinator.Intent?, revision: UUID?, colorFormat: TransformColorFormat?,
-        isCurrent: @Sendable () -> Bool
+        id: UUID, isProtected: Bool, pastes: Bool, intent: PasteCoordinator.Intent?, revision: UUID?,
+        colorFormat: TransformColorFormat?, isCurrent: @Sendable () -> Bool
     )?
 
-    // The delegate must validate this decision again after awaiting storage.
-    private func authorize(_ row: HistoryRow, intent: PasteCoordinator.Intent?,
+    // The delegate must validate this decision again after awaiting storage. `pastes` is what the prompt
+    // named: a permission that arrives while it is open must not turn an approved copy into a paste.
+    private func authorize(_ row: HistoryRow, pastes: Bool, intent: PasteCoordinator.Intent?,
                            isCurrent: @escaping @Sendable () -> Bool,
                            colorFormat: TransformColorFormat? = nil, action: () -> Void) {
         guard isCurrent(), !isLocked, !isMaskedForRecording else { return }
-        deliveryApproval = (row.id, row.isProtected, intent, row.revision, colorFormat, isCurrent)
+        deliveryApproval = (row.id, row.isProtected, pastes, intent, row.revision, colorFormat, isCurrent)
         defer { deliveryApproval = nil }
         action()
     }
@@ -116,7 +118,8 @@ public final class HistoryPanelViewModel: ObservableObject {
     private var matchedProxyCount = 0
     private var matchedCounts: [PrimaryType: Int] = [:]
     private var activityCounts: [String: Int] = [:]
-    private var allRows: [HistoryRow] { firstPage?.rows ?? [] }
+    /// Internal, so the lock tests can check that nothing is left.
+    var allRows: [HistoryRow] { firstPage?.rows ?? [] }
 
     @Published public var isRecordingDetected = false {
         didSet { if isRecordingDetected != oldValue { conceal() } }
@@ -129,6 +132,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     private var menuTarget: UUID?
     private var revealExpiry: Task<Void, Never>?
     var correctionTask: Task<Void, Never>?
+    var ignoreTask: Task<Void, Never>?
     public var onMoveRow: (@MainActor (UUID, UUID, [UUID]) -> Void)?
     public var onShowInFinder: (@MainActor (UUID, UUID) -> Void)?
     public var onRelinkProxy: (@MainActor (UUID, UUID) -> Void)?
@@ -275,6 +279,9 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// notice; empty = no banners. Replaces ui-12's single `notice`.
     @Published public var listedNotices: [UserNotice] = []
     @Published public var showsAccessibilityHint: Bool = false
+
+    /// Paste or Copy, for every label, icon and prompt of the panel.
+    public var pastes: Bool { settings.pastes(allowed: !showsAccessibilityHint) }
     /// ui-18: forwards a SPECIFIC notice's banner action up to the AppDelegate's NoticeCenter
     /// handler (the same handler the menu-bar popover + fallback menu use). The notice is carried so
     /// Later/✕/suppress act per-banner. Set after construction in buildPanelIfNeeded.
@@ -473,7 +480,6 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// In-flight Open URL read. Internal for tests (fix-03 rule: await, never sleep).
     var openURLTask: Task<Void, Never>?
     private var cancellables: Set<AnyCancellable> = []
-    public var newestRowID: UUID? { allRows.first?.id }
     /// In-flight detail load. Internal, not private, so tests `await detailTask?.value`
     /// for determinism instead of sleeping (the fix-03 rule: no sleeps, no timeouts).
     var detailTask: Task<Void, Never>?
@@ -593,8 +599,8 @@ public final class HistoryPanelViewModel: ObservableObject {
         requestPaste(id: id, asPlainText: asPlainText)
     }
 
-    private func deliveryReason(copyWithoutPasting: Bool = false) -> String {
-        settings.autoPasteEnabled && !copyWithoutPasting
+    private func deliveryReason(pasting: Bool) -> String {
+        pasting
             ? String(localized: "paste a stored credential")
             : String(localized: "copy a stored credential")
     }
@@ -606,7 +612,8 @@ public final class HistoryPanelViewModel: ObservableObject {
             guard row.hasPlainText, !row.isProxy, row.allowsRowTextTransform(transform) else { return }
             lastTransformID = transform
         }
-        deliverGated(id: id, reason: deliveryReason(), shortcut: shortcut) { [weak self] in
+        let pasting = pastes
+        deliverGated(id: id, reason: deliveryReason(pasting: pasting), pasting: pasting, shortcut: shortcut) { [weak self] in
             self?.onPaste(id, asPlainText, transform)
         }
     }
@@ -633,7 +640,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// secret-shaped + gate on -> auth first; revealed row -> no second prompt; nil gate
     /// fails closed. The app side stamps ConcealedType via the shared write path.
     public func copyRow(id: UUID) {
-        deliverGated(id: id, reason: deliveryReason(copyWithoutPasting: true)) { [weak self] in
+        deliverGated(id: id, reason: deliveryReason(pasting: false), pasting: false) { [weak self] in
             self?.onCopy(id)
         }
     }
@@ -663,7 +670,7 @@ public final class HistoryPanelViewModel: ObservableObject {
               row.primaryType == .color, row.canTransformText, row.isAvailable,
               availableTransforms.contains(where: { $0.id == transform }) else { return }
         lastTransformID = transform
-        deliverGated(id: id, reason: "review a color", colorFormat: format) { [weak self] in
+        deliverGated(id: id, reason: "review a color", pasting: pastes, colorFormat: format) { [weak self] in
             self?.onPaste(id, false, transform)
         }
     }
@@ -672,14 +679,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// copy). Non-secret rows, gate-off, and already-revealed rows deliver synchronously,
     /// byte-identical to the pre-refactor paste behavior. pasteGateTask is shared by
     /// paste and copy on purpose: one auth prompt in flight at a time.
-    private func deliverGated(id: UUID, reason: String, colorFormat: TransformColorFormat? = nil, shortcut: Int? = nil,
-                              deliver: @escaping @MainActor () -> Void) {
+    private func deliverGated(id: UUID, reason: String, pasting: Bool, colorFormat: TransformColorFormat? = nil,
+                              shortcut: Int? = nil, deliver: @escaping @MainActor () -> Void) {
         guard let row = deliveryTarget(id, shortcut: shortcut) else { return }
         let permission = startDelivery(for: id)
         let intent = beginDelivery?()
         guard permission() else { return }
         guard settings.requireTouchIDForCredentials, row.isProtected, !isRevealed(id) || row.revision != revealedRevision else {
-            authorize(row, intent: intent, isCurrent: permission, colorFormat: colorFormat, action: deliver)
+            authorize(row, pastes: pasting, intent: intent, isCurrent: permission, colorFormat: colorFormat, action: deliver)
             return
         }
         let current = generation
@@ -692,7 +699,7 @@ public final class HistoryPanelViewModel: ObservableObject {
                   live.isProtected, let target = self.deliveryTarget(id, shortcut: shortcut),
                   target.isProtected, target.revision == row.revision
             else { return }
-            self.authorize(live, intent: intent, isCurrent: permission, action: deliver)
+            self.authorize(live, pastes: pasting, intent: intent, isCurrent: permission, action: deliver)
         }
     }
 
@@ -705,6 +712,7 @@ public final class HistoryPanelViewModel: ObservableObject {
     ) async {
         guard !Task.isCancelled, original(), !isLocked, !isMaskedForRecording else { return }
         guard !copyWithoutPasting || (expectedRevision != nil && !asPlainText && transform == nil) else { return }
+        let pasting = pastes && !copyWithoutPasting
         let context = startDelivery(for: id)
         let permission: @Sendable () -> Bool = { original() && context() }
         let intent = selection ?? beginDelivery?()
@@ -720,13 +728,13 @@ public final class HistoryPanelViewModel: ObservableObject {
                   availableTransforms.contains(where: { $0.id == transform }) else { return }
         }
         if live.isProtected && settings.requireTouchIDForCredentials && (!isRevealed(id) || live.revision != revealedRevision) {
-            guard await authenticate(reason: deliveryReason(copyWithoutPasting: copyWithoutPasting)),
+            guard await authenticate(reason: deliveryReason(pasting: pasting)),
                   permission(), current == generation,
                   let checked = try? await query.deliveryRow(for: id, now: now()), checked == live else { return }
         }
         guard permission(), current == generation, !isLocked, live.isLive(at: now()) else { return }
         if let transform { lastTransformID = transform }
-        authorize(live, intent: intent, isCurrent: permission) {
+        authorize(live, pastes: pasting, intent: intent, isCurrent: permission) {
             if copyWithoutPasting { onCopy(id) }
             else { onPaste(id, asPlainText, transform) }
         }
@@ -1242,7 +1250,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         return switch action {
         case .delete: true
         case .moveToSecrets: readable && row.isAvailable && row.primaryType != .credential
-        case .neverCapture: readable && row.sourceBundleID != nil
+        case .neverCapture: !isMaskedForRecording && row.hasIgnorableApp
         }
     }
 
@@ -1284,8 +1292,19 @@ public final class HistoryPanelViewModel: ObservableObject {
     /// persists, and reaches the live CaptureCoordinator via update(settings:), all
     /// existing plumbing. Blocks FUTURE captures only; rows already stored stay.
     func neverCaptureFrom(rowID: UUID) {
-        guard canActOnRow(rowID), let row = row(for: rowID), allows(.neverCapture, on: row),
-              let bundleID = row.sourceBundleID else { return }
+        guard canActOnRow(rowID), let row = row(for: rowID), allows(.neverCapture, on: row) else { return }
+        if let bundleID = row.ignorableBundleID { return ignore(bundleID) }
+        guard let revision = row.revision else { return }
+        // Only a lock stops it. A refresh must not drop an answer without a word.
+        ignoreTask = Task { [weak self] in
+            guard let self, !self.isLocked,
+                  let bundleID = try? await self.query.ignorableBundleID(for: rowID, revision: revision, now: self.now()),
+                  !self.isLocked else { return }
+            self.ignore(bundleID)
+        }
+    }
+
+    private func ignore(_ bundleID: String) {
         var updated = settings
         updated.deniedBundleIDs.formUnion(IgnoredApp.identifiers(for: bundleID))
         setSettings(updated)
@@ -1509,9 +1528,14 @@ public final class HistoryPanelViewModel: ObservableObject {
         return displayMode == .full && settings.previewPaneEnabled
     }
 
+    /// The button and the key ask the same question.
+    var canTogglePeek: Bool {
+        guard allowsPeek, let id = selectedID, canActOnRow(id), let row = row(for: id) else { return false }
+        return row.isAvailable || peeksStatus(row)
+    }
+
     public func togglePeek() {
-        guard allowsPeek, let id = selectedID, canActOnRow(id), let row = row(for: id),
-              row.isAvailable || peeksStatus(row) else { return }
+        guard canTogglePeek, let id = selectedID else { return }
         if peekedID == id {
             closePeek()
             return
@@ -1705,11 +1729,6 @@ public final class HistoryPanelViewModel: ObservableObject {
         if filter == .proxies { return matchedProxyCount }
         guard let mapped = filter.primaryType else { return matchedCounts.values.reduce(0, +) }
         return matchedCounts[mapped, default: 0]
-    }
-
-    public var totalBytesPretty: String {
-        let total = rows.reduce(0) { $0 + $1.byteSize }
-        return ByteSizeFormat.total.string(fromByteCount: Int64(total))
     }
 
     /// feature-17: resolves a row by id for the mask helpers below (`ItemDetail` itself carries no

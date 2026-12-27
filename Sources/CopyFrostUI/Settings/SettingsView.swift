@@ -280,6 +280,8 @@ public struct SettingsView: View {
     @State private var recordingAccess: Bool?
     private let onRequestRecordingAccess: (() -> Void)?
     private let recordingAccessGranted: @MainActor () -> Bool
+    @State private var canPaste: Bool
+    private let pasteAccessGranted: @MainActor () -> Bool
     private let onOpenHistory: (() -> Void)?
     private let onPreviewTransforms: (() -> Void)?
     private let onPreviewFilter: (@MainActor (String) -> Void)?
@@ -321,6 +323,7 @@ public struct SettingsView: View {
                 onOpenQuickStrip: (() -> Void)? = nil,
                 recordingAccessGranted: @escaping @MainActor () -> Bool = { ScreenRecordingDetector().isScreenRecordingGranted() },
                 onRequestRecordingAccess: (() -> Void)? = nil,
+                pasteAccessGranted: @escaping @MainActor () -> Bool = { AccessibilityPermission.isGranted },
                 contentBlocked: Bool = false, onSetup: (() -> Void)? = nil, onUpdates: (() -> Void)? = nil,
                 onAbout: (() -> Void)? = nil,
                 cleanup: HistoryCleanupController? = nil, savesCopies: Bool = false, historyFull: Bool = false,
@@ -338,6 +341,8 @@ public struct SettingsView: View {
         self.hidesCustomNames = hidesCustomNames
         self.onRequestRecordingAccess = onRequestRecordingAccess
         self.recordingAccessGranted = recordingAccessGranted
+        self.pasteAccessGranted = pasteAccessGranted
+        _canPaste = State(initialValue: pasteAccessGranted())
         self.contentBlocked = contentBlocked
         self._transforms = transforms
         self.onLimitChange = onLimitChange
@@ -410,7 +415,7 @@ public struct SettingsView: View {
             }
         }
         .defaultFocus($focusedSection, selection)
-        .onChange(of: settings.autoPasteEnabled) { _, _ in
+        .onChange(of: pastes) { _, _ in
             if search.isSearching { updateSearch(search.query) }
         }
         .onChange(of: searchNames) { _, _ in
@@ -429,9 +434,13 @@ public struct SettingsView: View {
             if destination?.section != section { destination = nil }
             if let focus = section.sidebarFocus(previous: focusedSection) { focusedSection = focus }
         }
-        .task(id: selection) { refreshRecordingAccess() }
+        .task(id: selection) {
+            refreshRecordingAccess()
+            refreshPasteAccess()
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in
             refreshRecordingAccess()
+            refreshPasteAccess()
         }
         .onChange(of: focusRequest.count) { focusedSection = focusRequest.section }
         .onChange(of: focusedSection) { _, section in keyboardFocus = section != nil && Self.pressingKey }
@@ -453,6 +462,12 @@ public struct SettingsView: View {
             onRequestRecordingAccess()
             refreshRecordingAccess()
         }
+    }
+
+    /// The answer can come from System Settings while this window stays open.
+    private func refreshPasteAccess() {
+        let granted = pasteAccessGranted()
+        if granted != canPaste { canPaste = granted }
     }
 
     private func refreshRecordingAccess() {
@@ -551,6 +566,8 @@ public struct SettingsView: View {
         }
     }
 
+    private var pastes: Bool { settings.pastes(allowed: canPaste) }
+
     private func updateSearch(_ text: String) {
         destination = nil
         var unavailable: Set<String> = []
@@ -560,7 +577,7 @@ public struct SettingsView: View {
         }
         if onRestoreSize == nil { unavailable.insert("view.restore") }
         if onOpenHistory == nil { unavailable.insert("view.open") }
-        search.update(text, excluding: unavailable, autoPasteEnabled: settings.autoPasteEnabled,
+        search.update(text, excluding: unavailable, autoPasteEnabled: pastes,
                       names: searchNames)
     }
 
@@ -737,7 +754,7 @@ public struct SettingsView: View {
         case .transforms: mode = .transforms
         default: return nil
         }
-        return LibrarySettingsPane(settings: $settings, transforms: $transforms, mode: mode,
+        return LibrarySettingsPane(settings: $settings, transforms: $transforms, mode: mode, pastes: pastes,
                                    onReviewTerminal: onReviewTerminal, onOpenHistory: onOpenHistory,
                                    onPreviewTransforms: onPreviewTransforms, onPreviewFilter: onPreviewFilter,
                                    headingRequest: headingRequest,
@@ -753,7 +770,7 @@ public struct SettingsView: View {
                        onSetup: onSetup, onUpdates: onUpdates)
         case .view:
             ViewTab(settings: $settings, onRestoreSize: onRestoreSize, onOpenHistory: onOpenHistory,
-                    onOpenQuickStrip: onOpenQuickStrip)
+                    onOpenQuickStrip: onOpenQuickStrip, canPaste: canPaste)
         case .capture:
             CaptureTab(settings: $settings, onLimitChange: onLimitChange,
                        onCleanup: cleanup == nil ? nil : { SettingsRoute.cleanUpHistory.reveal() },
@@ -766,7 +783,7 @@ public struct SettingsView: View {
                 ContentUnavailableView("History unavailable", systemImage: "trash")
             }
         case .security: SecurityTab(settings: $settings, recordingAccess: recordingAccess)
-        case .keyboard: KeyboardTab(settings: $settings)
+        case .keyboard: KeyboardTab(settings: $settings, canPaste: canPaste)
         case .activities, .filters, .transforms:
             if let library = libraryPane(for: section) {
                 library
@@ -917,7 +934,7 @@ struct GeneralTab: View {
         SettingsGroup("When I pick an item") {
             SettingsRadioGroup(title: "When I pick an item", selection: $settings.autoPasteEnabled,
                                choices: SettingsChoices.delivery, titleWeight: .regular)
-            SettingsRow("Clicking a row", note: settings.autoPasteEnabled
+            SettingsRow("Clicking a row", note: settings.pastes(allowed: true)
                         ? String(localized: "Choose Paste button or Paste on click separately for History and the menu.")
                         : String(localized: "Choose Copy button or Copy on click separately for History and the menu.")) {
                 Button("Row actions…") { SettingsView.reveal("view.actions") }
@@ -954,25 +971,26 @@ struct GeneralTab: View {
 
 private struct KeyboardTab: View {
     @Binding var settings: AppSettings
+    let canPaste: Bool
     @Environment(\.settingsPart) private var part
 
     var body: some View {
         SettingsPage {
             if part == nil || part == "keys" {
                 SettingsGroup("Global shortcuts", note: "Select a keycap and press your preferred combination.", compact: true) {
-                    SettingsRow("Open history") {
-                        GlobalShortcutControl(name: .showHistory, title: String(localized: "Open history"))
+                    SettingsRow(GlobalHotkey.title(.showHistory)) {
+                        GlobalShortcutControl(name: .showHistory, history: settings.shortcuts)
                             .accessibilityIdentifier("keyboard.showHistory")
                     }
-                    SettingsRow("Lock now") {
-                        GlobalShortcutControl(name: .panicLock, title: String(localized: "Lock now"))
+                    SettingsRow(GlobalHotkey.title(.panicLock)) {
+                        GlobalShortcutControl(name: .panicLock, history: settings.shortcuts)
                             .accessibilityIdentifier("keyboard.panicLock")
                     }
                 }
             }
             LocalShortcutSettings(preferences: $settings.shortcuts,
                                   peekEnabled: HistoryLayoutChoice(settings) != .side,
-                                  autoPasteEnabled: settings.autoPasteEnabled)
+                                  autoPasteEnabled: settings.pastes(allowed: canPaste))
         }
     }
 }

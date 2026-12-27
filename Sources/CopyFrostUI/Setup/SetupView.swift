@@ -89,11 +89,13 @@ final class SetupSession {
     private(set) var status: SetupStatus
     /// The saved appearance. The draft's choice shows in the sample and applies with Finish.
     private(set) var appearance: AppearanceChoice
+    private let onLaunchAtLogin: @MainActor (Bool) -> Void
     private let onFinish: @MainActor (SetupSnapshot) async -> Bool
     private let onSuccess: @MainActor () -> Void
 
     init(draft: SetupDraft, catalog: SetupCatalog, snapshot: @escaping () -> SetupSnapshot,
          status: @escaping () -> SetupStatus = { SetupStatus() },
+         onLaunchAtLogin: @escaping @MainActor (Bool) -> Void = { _ in },
          onFinish: @escaping @MainActor (SetupSnapshot) async -> Bool,
          onSuccess: @escaping @MainActor () -> Void) {
         self.draft = draft
@@ -102,6 +104,7 @@ final class SetupSession {
         readStatus = status
         self.status = status()
         appearance = snapshot().settings.appAppearance
+        self.onLaunchAtLogin = onLaunchAtLogin
         self.onFinish = onFinish
         self.onSuccess = onSuccess
     }
@@ -134,6 +137,18 @@ final class SetupSession {
     var savedSnapshot: SetupSnapshot {
         _ = reviewRevision
         return snapshot()
+    }
+
+    /// Settings shows the same saved choice, so the draft never holds it. Nil when a login item
+    /// is not up to this setup.
+    var launchAtLogin: Bool? {
+        draft.firstRun && status.offersLogin ? savedSnapshot.settings.launchAtLogin : nil
+    }
+
+    func setLaunchAtLogin(_ enabled: Bool) {
+        guard launchAtLogin != nil, !commit.pending else { return }
+        onLaunchAtLogin(enabled)
+        reviewRevision &+= 1
     }
 
     var displayedSnapshot: SetupSnapshot {
@@ -255,6 +270,7 @@ public struct SetupView: View {
     public static func makeWindow(
         catalog: SetupCatalog, snapshot: @escaping () -> SetupSnapshot,
         status: @escaping () -> SetupStatus = { SetupStatus() }, firstRun: Bool = false, resume: SetupDraft? = nil,
+        onLaunchAtLogin: @escaping @MainActor (Bool) -> Void = { _ in },
         onFinish: @escaping @MainActor (SetupSnapshot) async -> Bool, onSkip: @escaping (SetupDraft) -> Void,
         onCancel: @escaping (SetupDraft?) -> Void = { _ in }
     ) -> NSWindow {
@@ -270,7 +286,7 @@ public struct SetupView: View {
         window.addStepCount()
         window.isReleasedWhenClosed = false
         let session = SetupSession(draft: draft, catalog: catalog, snapshot: snapshot, status: status,
-                                   onFinish: onFinish) {
+                                   onLaunchAtLogin: onLaunchAtLogin, onFinish: onFinish) {
             [weak window] in
             window?.onCancel = nil
             window?.close()
@@ -657,7 +673,11 @@ public struct SetupView: View {
 
     private var review: some View {
         let value = session.displayedSnapshot
-        return SetupReview(snapshot: value, saved: session.savedSnapshot, catalog: catalog, canPaste: session.status.canPaste, edit: visit)
+        let login = session.launchAtLogin.map { shown in
+            Binding(get: { session.launchAtLogin ?? shown }, set: { session.setLaunchAtLogin($0) })
+        }
+        return SetupReview(snapshot: value, saved: session.savedSnapshot, catalog: catalog,
+                           canPaste: session.status.canPaste, launchAtLogin: login, edit: visit)
     }
 
     private var footer: some View {

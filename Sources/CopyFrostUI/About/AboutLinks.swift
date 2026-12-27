@@ -10,6 +10,9 @@ import Foundation
 /// Only the constant addresses below are ever opened, never one with user text.
 public enum AboutLinks {
     public static let sourceRepo = URL(string: "https://github.com/VirtualVFix/CopyFrost")!
+    /// Every build has both pages. App review asks for them.
+    static let support = URL(string: "https://github.com/VirtualVFix/CopyFrost/blob/main/SUPPORT.md")!
+    static let privacyPolicy = URL(string: "https://github.com/VirtualVFix/CopyFrost/blob/main/PRIVACY.md")!
     public static let website: URL? = nil
     static let guide: URL? = nil
     static let faq: URL? = nil

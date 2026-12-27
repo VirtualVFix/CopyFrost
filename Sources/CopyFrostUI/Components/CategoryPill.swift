@@ -151,6 +151,7 @@ struct HistoryFilters: View {
     /// Set while an arrow hands its focus on, so the list stays at the end the user paged to.
     @State private var keepsPosition = false
     @State private var pointerOnEarlier = false
+    @Environment(\.isEnabled) private var enabled
 
     static func visible(active: CategoryFilter, masked: Bool, count: (CategoryFilter) -> Int) -> [CategoryFilter] {
         guard !masked else { return [] }
@@ -275,6 +276,8 @@ struct HistoryFilters: View {
         }
         .padding(.horizontal, 12)
         .padding(.vertical, 6)
+        // macOS already fades held plain buttons to about 48%. This makes it the 35% of the design.
+        .opacity(enabled ? 1 : 0.73)
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Filter history")
     }

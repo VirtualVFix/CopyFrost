@@ -1,70 +1,85 @@
 # CopyFrost
 
-CopyFrost is a native clipboard history manager for macOS 15 and later. It runs in the menu bar and keeps history on this Mac.
+[![Version](https://img.shields.io/badge/dynamic/xml?url=https%3A%2F%2Fraw.githubusercontent.com%2FVirtualVFix%2FCopyFrost%2Fmain%2FSources%2FCopyFrostApp%2FResources%2FInfo.plist&query=%2F%2Fkey%5B.%3D%27CFBundleShortVersionString%27%5D%2Ffollowing-sibling%3A%3Astring%5B1%5D&label=version&color=blue)](Sources/CopyFrostCore/Resources/release-notes.json)
+[![macOS 15 or later](https://img.shields.io/badge/macOS-15%2B-black?logo=apple)](docs/building.md)
+[![Swift 6](https://img.shields.io/badge/Swift-6-F05138?logo=swift&logoColor=white)](Package.swift)
+[![License](https://img.shields.io/github/license/VirtualVFix/CopyFrost)](LICENSE)
+[![Last commit](https://img.shields.io/github/last-commit/VirtualVFix/CopyFrost/main)](https://github.com/VirtualVFix/CopyFrost/commits/main)
+[![Open issues](https://img.shields.io/github/issues/VirtualVFix/CopyFrost)](https://github.com/VirtualVFix/CopyFrost/issues)
 
-> **Under development.** CopyFrost isn't released yet and isn't ready for daily use. Expect breaking changes to the history store and settings between commits.
+**Table of contents**:
 
-## First use
+> [Tutorial](docs/tutorial.md): from the first start to your own shortcuts  
+> [Questions and answers](docs/faq.md): short answers to common questions  
+> [Privacy policy](PRIVACY.md): what the app keeps and for how long  
+> [Local history](docs/engineering/local-history.md): saving, expiry and recovery in detail  
+> [Support](SUPPORT.md): how to report a problem  
+> [Build and test](docs/building.md): what you need, the commands and how to sign the app  
+> [Developer documentation](https://github.com/VirtualVFix/CopyFrost/blob/dev/README.md): features, code, design and workflow, on the `dev` branch
 
-1. Finish setup or choose **Skip setup**. On a new install CopyFrost saves nothing before that. Then it starts by itself, and only later copies are eligible. If you close the guide, choose **Continue setup** in the menu bar item. An older install that had saving off, or never chose, starts **Paused**. Choose **Resume** in the menu bar item to save new copies.
-2. Press **⌥⌘V** and type to search. Select a row with the arrow keys. Use **⌘P** to pin, **⌘F** to return to search and **⌘1–9** to paste a numbered record. Filtering keeps the original numbers. With the side preview off, press **Space** to peek.
-3. Press **Return** to restore an item, or **⌥Return** for plain text when available. Then press **⌘V** in your app. To let CopyFrost press it for you, choose **Paste into active app** in **General → Menu & paste**. This needs the Accessibility permission, a valid target and an unchanged clipboard.
-4. Choose **Pause** to stop new copies or **Lock** to hide history and save nothing until you unlock. The two are independent, so unlocking does not end a pause. Copies made while paused or locked are never added later. **⌃⌥⌘L** locks immediately. Explicit lock survives relaunch and requires macOS authentication. Cancelling leaves the lock in place.
+CopyFrost is a clipboard history for your Mac. It lives in the menu bar, keeps what you copy and finds it again when you need it. The history stays on your Mac, its contents are encrypted, and the app makes no network connections.
 
-## History and Settings
+> **Under development.** CopyFrost isn't released yet and has no download. You can [build it yourself](docs/building.md), but it isn't ready for daily use. The history and the settings can still change between versions.
 
-- **General → Menu bar icon set** offers Fox, Paws and Clipboard. Fox is the default. The same choice is available in **Setup → Layout**. Preview any of the eleven actions with sample feedback. Replaying a preview leaves capture and History alone.
-- **View → Icon appearance** lets Ice Fold follow the app or stay light or dark. Finder uses the packaged light icon. Paper Fox is a decorative layer inside the app. It does not change your desktop picture.
-- Drag a whole record to reorder it. Resize History from any edge, or drag the preview divider. **View** controls density, thumbnails, click behavior and the one-to-four-row Quick strip. **Keyboard** lets you rebind shortcuts.
-- **Capture** starts with a limit of 25 unpinned items. The slider covers 10–512 and the field accepts 5–5,000. Large files use references by default from 10 MB, and image, video and audio files at any size, so deleting such a file also loses its content in History. Find them under **Proxies** and use **Go to Folder** to select the original in Finder. Missing originals stay in History by default.
-- Preview media and PDF pages or edit supported text. Markdown offers Raw and Preview. Use **⌘Z** or **Control-Z** to undo. **Transforms** lets you test a sample, review the result and confirm replacement separately.
-- The panes are **General**, **View**, **Activity sets**, **Filters**, **Transforms**, **Capture**, **Clean Up History**, **Security**, **Keyboard** and **Permissions**. Images and videos have separate clipboard switches and folder lists. Folder access and on-device OCR are optional. **Remove unpinned records** in Clean Up History confirms the count and preserves pins and the system clipboard.
+## How it looks
+The menu shows your recent items. You can copy, pin, protect or delete them right there.
 
-## Privacy and limitations
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/menu-dark.webp">
+    <img src="docs/images/menu-light.webp" width="400" alt="The CopyFrost menu with five recent items, buttons for Pause, Lock and Settings, and the command Open history">
+  </picture>
+</p>
 
-CopyFrost collects no data. See the [privacy policy](PRIVACY.md), and [support](SUPPORT.md) for questions and problems.
+You choose how History opens. On the left it has the preview beside the list, here with Swift code. On the right it's a plain list, and Space opens an item in place, here a Markdown note. At the bottom is the Quick strip, one row of cards.
 
-- Capture checks marker types and ignored sources before reading clip content. Concealed, transient and autogenerated items are skipped. Ordered multi-item copies are skipped. Classification and app attribution are imperfect. Exclude sensitive apps and pause when needed.
-- The Keychain holds the key material. AES-256-GCM protects stored payloads and optional mask fragments. Deduplication uses a keyed fingerprint. SQLite still holds metadata such as category, time, source and size. History uses a volatile search index. Protected text stays out of that index.
-- Unpinned content has a configurable lifetime and capacity. Pins override ordinary cleanup. New Secrets expire after 10 minutes by default. Review [the exact retention and recovery behavior](docs/engineering/local-history.md).
-- CopyFrost requests window exclusion by default. Some recorders may still capture its windows. Use manual masking for external cameras or choose automatic masking on detection. A recording warning leaves the app usable. macOS controls propagation of ordinary system clipboard writes. CopyFrost requests current-device-only publication for protected items and has no sync transport.
-- If the history cannot open, the status item offers **Retry** and **Quit**. Preserve the existing store and Keychain entries. Changing the signing identity can prevent a new build from reading an older vault.
-- Built-in transforms run locally. Custom text recipes need the signed, sandboxed transform service. Tests and saves fail safely if that service is unavailable. Legacy JavaScript remains inactive.
+<p align="center">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/history-dark.webp">
+    <img src="docs/images/history-light.webp" alt="Three views of the same history: the list with Swift code in the preview pane, the list with a Markdown note opened by Space, and the Quick strip with a code card selected">
+  </picture>
+</p>
 
-## Build and verification
+The pictures show the real app with made-up items.
 
-The deployment floor is macOS 15.0. The package uses Swift 6 language mode. The pinned dependencies require Swift tools 6.1 or later. The verified development setup uses Xcode 26.3, Swift 6.2.4 and XcodeGen 2.46.0. Keep `Package.resolved`.
+## What it does
+- **Finds what you copied.** Open History with ⌥⌘V, type a word and press Return. Filters narrow the list to links, images, code and other types.
+- **Shows it first.** Preview text, Markdown, code, colors, images, PDFs, video and audio before you use them.
+- **Keeps what matters.** Pin an item and it stays. Everything else expires after a time you choose.
+- **Protects secrets.** Items it recognizes as passwords or keys are hidden, and they expire after 10 minutes. Copies that a password manager marks as confidential are never saved.
+- **Changes the format.** Turn a copy into plain text, format JSON, sort lines or convert a color. The original stays as it is unless you replace it.
+- **Leaves you in charge.** Pause saving, lock the history with ⌃⌥⌘L or ignore an app.
 
-The package owns the libraries and XCTest suites. XcodeGen wraps the executable into the app.
+## Quick start
+1. Start CopyFrost and go through the setup, or choose **Skip setup**. Nothing is saved before that.
+2. Copy a few things in other apps.
+3. Press **⌥⌘V**, select an item with the arrow keys and press **Return**.
+4. Press **⌘V** where you want it.
 
-```sh
-swift package resolve --force-resolved-versions
-swift build --disable-automatic-resolution
-swift test --disable-automatic-resolution
-swift test -c release --disable-automatic-resolution
-make project
-make app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID
-```
+CopyFrost can press ⌘V for you. That is off until you turn it on. The [tutorial](docs/tutorial.md) shows how, and explains the rest of the app.
 
-The last command builds and checks the signed app at `.build/CopyFrostSigned/Build/Products/Release/CopyFrost.app`. Without a team, `make app-release` builds an unsigned app that can't run custom transforms.
+## Privacy in short
+- No account, no analytics, no ads, no sync.
+- The contents of your copies are encrypted with AES-256-GCM. The key stays in the Keychain of this Mac.
+- Some facts are not encrypted by CopyFrost: the type, time, size and source app of a copy, the file name of some items, the settings and the app's log.
+- Detection isn't perfect. Pause saving, or ignore an app, when you need to be sure.
 
-The product is `CopyFrost.app`. Its project, scheme, targets and the `ai.copyfrost.CopyFrost` identifier have the same name.
+The [privacy policy](PRIVACY.md) has the full list. [Local history](docs/engineering/local-history.md) describes in detail what is kept, when it's removed and what happens when something goes wrong.
 
-Generate `CopyFrost.xcodeproj` from [project.yml](project.yml). Use the **CopyFrost** scheme. The unbundled SwiftPM executable does not test the signed sandbox. A distribution build requires a provisioning team and a verified Keychain access group.
+## For developers
+This branch holds the app as it's released. The work happens on the [`dev` branch](https://github.com/VirtualVFix/CopyFrost/tree/dev). There you find:
 
-
-## Code
-
-| Path | Responsibility |
+| On `dev` | What it has |
 |---|---|
-| [CopyFrostCore](Sources/CopyFrostCore) | Capture, classification, encryption, storage, search, authentication and delivery policies |
-| [CopyFrostUI](Sources/CopyFrostUI) | Status item, panel, preview, notices, Settings and About |
-| [CopyFrostApp](Sources/CopyFrostApp) | Lifecycle, Keychain and database startup, permissions, hotkeys and window coordination |
-| [Transform service](Sources/CopyFrostTransformService) | Isolated processing for restricted user recipes |
-| [Tests](Tests) | Package tests |
+| [Developer README](https://github.com/VirtualVFix/CopyFrost/blob/dev/README.md) | The way in: setup, checks and rules |
+| [Documentation index](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/README.md) | Every guide, sorted by topic |
+| [Features](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/features-copyfrost.md) | Each feature with its code and its build flag |
+| [Code structure](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/engineering/code-structure.md) | Modules, folders and how a copy travels through the app |
+| [Development workflow](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/engineering/ai-workflow.md) | How a change is planned, built and reviewed with AI tools |
+| [Design](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/ui/README.md) | The interactive design studio, with pictures of the main screens |
+| [Specifications](https://github.com/VirtualVFix/CopyFrost/tree/dev/docs/specs) | What each screen and each part has to do |
 
 ## License
+CopyFrost is licensed under the [GNU GPL v3 or later](LICENSE). See [NOTICE](NOTICE) for the two bundled libraries, GRDB.swift and KeyboardShortcuts, which keep their MIT licenses.
 
-Original CopyFrost code, documentation and artwork are licensed under the [GNU GPL v3 or later](LICENSE). See [NOTICE](NOTICE). [GRDB.swift](Sources/CopyFrostCore/Resources/grdb-license.txt) and [KeyboardShortcuts](Sources/CopyFrostCore/Resources/keyboardshortcuts-license.txt) retain their MIT licenses. About → License and Acknowledgements display these texts offline.
-
-The App Store version is published by the copyright holder under [separate terms](LICENSE-APPSTORE.md). Contributors agree to this in [CONTRIBUTING.md](CONTRIBUTING.md).
+The App Store version will be published by the copyright holder under [separate terms](LICENSE-APPSTORE.md).

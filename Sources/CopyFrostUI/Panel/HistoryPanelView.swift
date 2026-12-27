@@ -80,6 +80,7 @@ public struct HistoryPanelView: View {
     @State private var windowAnchor = HistoryWindowAnchor()
     @State private var pendingRequest: HistoryPanelRequest?
     @State private var listHeight: CGFloat = 0
+    @State private var footerWidth: CGFloat = 0
     /// The selected row's on-screen frame, fed by SelectedRowFrameKey, used only to
     /// place the ⌘. NSMenu. nil when no row is selected or the selected row is
     /// scrolled out of the lazy list; the presenter falls back to a header-relative point.
@@ -538,7 +539,7 @@ public struct HistoryPanelView: View {
                         editing: editor != nil || searchFocused, locked: viewModel.isLocked,
                         preferences: viewModel.settings.shortcuts, filterFocused: categoryFocus != nil,
                         emptySearch: searchFocused && viewModel.searchText.isEmpty && editor?.string.isEmpty != false,
-                        peekEnabled: viewModel.allowsPeek && viewModel.hasCurrentResults && selectedRow?.isAvailable == true,
+                        peekEnabled: viewModel.canTogglePeek,
                         stripColumns: viewModel.stripLayout?.verticalStep(width: window.frame.width) ?? 1,
                         stripControlFocused: stripFocus != nil,
                         previewControlFocused: stripFocus?.isPreview == true
@@ -725,7 +726,7 @@ public struct HistoryPanelView: View {
 
     private var viewOptionsPopover: some View {
         let binding = viewModel.settingsBinding
-        let controls = ViewSettingsControls(settings: binding)
+        let controls = ViewSettingsControls(settings: binding, canPaste: !viewModel.showsAccessibilityHint)
         let fontWidth: CGFloat = 108
         let sizeWidth: CGFloat = 71
         let fontGap: CGFloat = 5
@@ -746,7 +747,8 @@ public struct HistoryPanelView: View {
             .padding(.bottom, 9)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
-                    HistoryLayoutChoices(settings: binding, showingFullHistory: true) { choice in
+                    HistoryLayoutChoices(settings: binding, showingFullHistory: true,
+                                         canPaste: !viewModel.showsAccessibilityHint) { choice in
                         showViewOptions = false
                         // Selecting the strip again after a temporary expansion leaves its preference unchanged.
                         if choice == .strip { viewModel.displayMode = .strip }
@@ -754,7 +756,7 @@ public struct HistoryPanelView: View {
                     .padding(.bottom, 2)
                     controls.appearanceRows(pickerWidth: 141).modifier(PopoverRow())
                     controls.clickSwitch.modifier(PopoverRow())
-                    ViewRowButtonControls(settings: binding).historyTools
+                    ViewRowButtonControls(settings: binding, canPaste: !viewModel.showsAccessibilityHint).historyTools
                         .padding(.vertical, 3)
                         .modifier(PopoverRow())
                     SettingsRow("Markdown") { controls.markdownPicker }.modifier(PopoverRow())
@@ -849,7 +851,7 @@ public struct HistoryPanelView: View {
             thumbnailGeneration: viewModel.thumbnailGeneration,
             thumbnails: viewModel.settings.showImageThumbnails,
             pasteOnClick: viewModel.tapAction() == .paste,
-            autoPasteEnabled: viewModel.settings.autoPasteEnabled,
+            autoPasteEnabled: viewModel.pastes,
             recordingMaskEnabled: viewModel.isMaskedForRecording,
             revealed: viewModel.isRevealed(row.id),
             onShowInFinder: { if acceptsAction() { viewModel.showInFinder(rowID: row.id) } },
@@ -1016,14 +1018,8 @@ public struct HistoryPanelView: View {
                 Spacer()
             }
             // Without automatic paste nothing is missing, so there is nothing to point at.
-            if viewModel.showsAccessibilityHint && viewModel.settings.autoPasteEnabled {
-                let hint = Text("Enable one-key paste in Settings")
-                ViewThatFits(in: .horizontal) {
-                    hint.fixedSize()
-                    Image(systemName: "accessibility").accessibilityLabel(hint).help(hint)
-                }
-                .foregroundStyle(.orange)
-                .layoutPriority(-1)
+            if viewModel.settings.autoPasteEnabled && !viewModel.pastes {
+                PasteHint(spelledOut: footerWidth >= 780)
             }
         }
         .font(.system(size: 11))
@@ -1031,6 +1027,7 @@ public struct HistoryPanelView: View {
         .foregroundStyle(.secondary)
         .padding(.horizontal, paneOn ? 10 : 8)
         .frame(height: 34)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { footerWidth = $0 }
         .environment(\.tightShortcutHints, !paneOn)
     }
 
@@ -1075,7 +1072,7 @@ public struct HistoryPanelView: View {
     private func shortcuts(for row: HistoryRow, layout: FooterLayout) -> some View {
         let keys = viewModel.settings.shortcuts
         let target = viewModel.actionTarget(for: row)
-        let verb = viewModel.settings.autoPasteEnabled ? "Paste" : "Copy"
+        let verb = viewModel.pastes ? "Paste" : "Copy"
         let canDeliver = row.isAvailable && !viewModel.isMaskedForRecording
         let spacing: CGFloat = layout == .full ? (paneOn ? 12 : 6) : 4
         return HStack(spacing: spacing) {
@@ -1113,7 +1110,7 @@ public struct HistoryPanelView: View {
                 }
             }
             if canDeliver {
-                let title = viewModel.settings.autoPasteEnabled ? "Numbered paste shortcuts" : "Numbered copy shortcuts"
+                let title = viewModel.pastes ? "Numbered paste shortcuts" : "Numbered copy shortcuts"
                 footerLink(title, for: row)
                     .accessibilityIdentifier("history.numberedShortcuts")
             }
@@ -1144,6 +1141,22 @@ public struct HistoryPanelView: View {
                     .accessibilityIdentifier("history.moreHint")
             }
         }
+    }
+}
+
+/// What automatic paste still needs.
+private struct PasteHint: View {
+    let spelledOut: Bool
+    @Environment(\.colorScheme) private var scheme
+
+    var body: some View {
+        let hint = Text("Allow Accessibility to paste")
+        Group {
+            if spelledOut { hint.fixedSize() }
+            else { Image(systemName: "accessibility").accessibilityLabel(hint).help(hint) }
+        }
+        .foregroundStyle(NoticeTone.warning(scheme))
+        .accessibilityIdentifier("history.pasteHint")
     }
 }
 

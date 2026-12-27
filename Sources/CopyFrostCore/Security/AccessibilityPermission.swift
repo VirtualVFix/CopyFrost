@@ -4,21 +4,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 #if canImport(ApplicationServices)
-import Foundation
 import ApplicationServices
 
+/// The permission to send key presses, which macOS lists under Accessibility. CopyFrost never asks
+/// for the wider one that also reads and controls other apps.
 public enum AccessibilityPermission {
-    public static var isGranted: Bool {
-        AXIsProcessTrusted()
-    }
+    public static var isGranted: Bool { CGPreflightPostEventAccess() }
 
     @discardableResult
-    public static func prompt() -> Bool {
-        // kAXTrustedCheckOptionPrompt is imported as a mutable global var, which
-        // trips Swift 6 concurrency checking. Its value is the stable documented
-        // string "AXTrustedCheckOptionPrompt".
-        let key = "AXTrustedCheckOptionPrompt"
-        return AXIsProcessTrustedWithOptions([key: true] as CFDictionary)
-    }
+    public static func request() -> Bool { CGRequestPostEventAccess() }
 }
 #endif

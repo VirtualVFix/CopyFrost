@@ -98,7 +98,7 @@ struct StripOptionsButton: View {
     @Binding var options: StripOptionsPresentation
 
     var body: some View {
-        let title = StripOption.rows(viewModel.settings.quickStripRows).title(in: viewModel.settings)
+        let title = StripOption.rows(viewModel.settings.quickStripRows).title(pastes: viewModel.pastes)
         Button { options.isPresented.toggle() } label: {
             HStack(spacing: 6) {
                 Image(systemName: "slider.horizontal.3").frame(width: 14)
@@ -138,22 +138,22 @@ enum StripOption: Hashable {
         return choices[(index + (down ? 1 : -1) + choices.count) % choices.count]
     }
 
-    func title(in settings: AppSettings) -> String {
+    func title(pastes: Bool) -> String {
         switch self {
         case .rows(1): "One row"
         case .rows(let count): "Up to \(count) rows"
         case .icons: "Show item icons"
-        case .pasteOnClick: settings.autoPasteEnabled ? "Paste on click" : "Copy on click"
+        case .pasteOnClick: pastes ? "Paste on click" : "Copy on click"
         case .automaticPeek: "Automatic Peek"
         case .settings: "Quick strip settings…"
         }
     }
 
-    var symbol: String {
+    func symbol(pastes: Bool) -> String {
         switch self {
         case .rows: "rectangle.grid.1x2"
         case .icons: "photo"
-        case .pasteOnClick: "return"
+        case .pasteOnClick: RowDeliveryLabels(autoPasteEnabled: pastes).symbol
         case .automaticPeek: "eye"
         case .settings: "gearshape"
         }
@@ -234,14 +234,14 @@ struct StripOptionsPopover: View {
     }
 
     private func command(_ option: StripOption) -> some View {
-        let title = option.title(in: viewModel.settings)
+        let title = option.title(pastes: viewModel.pastes)
         let checked = option.checked(in: viewModel.settings)
         // Return stays with the focused button even while the pointer moves elsewhere.
         let active = (focused ?? hovered) == option
         let hoverFill = hovered == option ? Color.accentColor.opacity(0.16) : .clear
         return Button { choose(option) } label: {
             HStack(spacing: 9) {
-                Image(systemName: option.symbol)
+                Image(systemName: option.symbol(pastes: viewModel.pastes))
                     .foregroundStyle(active ? Color.white : palette.dim)
                     .frame(width: 15)
                 Text(verbatim: title)

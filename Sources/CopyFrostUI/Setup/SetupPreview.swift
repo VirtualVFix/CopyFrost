@@ -345,7 +345,7 @@ private struct SampleWindowContent: View {
             if privacy == nil {
                 Text(SetupSampleWindow.captureFooter(settings))
                 Spacer()
-                button(settings.autoPasteEnabled && status.canPaste ? "Paste" : "Copy", size: 14, height: 31, width: 95)
+                button(settings.pastes(allowed: status.canPaste) ? "Paste" : "Copy", size: 14, height: 31, width: 95)
             } else {
                 Text(!settings.requireTouchIDForCredentials ? "Reveal without verification" :
                         settings.credentialRevealPolicy == .everyTime ? "Verify every reveal" : "Verify once after unlocking")

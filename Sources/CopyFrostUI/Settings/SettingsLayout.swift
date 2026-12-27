@@ -24,10 +24,5 @@ public enum SettingsLayout {
     /// Preserve the compact detail width when the window is resized.
     public static let sidebarWidth: CGFloat = 172
     static let regularSidebarWidth: CGFloat = 178
-
-    /// Leading label-column widths that align a section's rows. Two values because the columns hold
-    /// different content: category names in the TTL list, shortcut names in the Keyboard tab.
-    public static let ttlLabelColumnWidth: CGFloat = 140
-    public static let shortcutLabelColumnWidth: CGFloat = 200
 }
 #endif

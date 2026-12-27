@@ -59,6 +59,19 @@ final class SettingsFormSpacingTests: XCTestCase {
         XCTAssertEqual(row(size, part: "limits"), 55.5, accuracy: 1.5)
     }
 
+    func testFileShortcutsHaveMoreRoomThanTheKeysAboveThem() {
+        let captioned = SettingsRow("Save to File…", note: "One line of guidance.") { ShortcutKeycap("⇧⌘S") }
+        let plain = SettingsRow("Save editor changes") { ShortcutKeycap("⌘S") }
+        XCTAssertEqual(row(captioned, part: "keys"), 40, accuracy: 1)
+        func file(_ content: some View) -> CGFloat {
+            let one = SettingsGroup("File") { content }.environment(\.settingsFormSpacing, .form)
+            let two = SettingsGroup("File") { content; content }.environment(\.settingsFormSpacing, .form)
+            return height(two, part: "keys") - height(one, part: "keys") - 1
+        }
+        XCTAssertEqual(file(captioned), 52, accuracy: 1)
+        XCTAssertEqual(file(plain), 42, accuracy: 1)
+    }
+
     func testTransformPaneRowsTakeTheDesignHeights() {
         let captioned = SettingsSwitch("Title", note: "One line of guidance.", isOn: .constant(true))
         XCTAssertEqual(row(captioned, part: "format"), 47.5, accuracy: 1)

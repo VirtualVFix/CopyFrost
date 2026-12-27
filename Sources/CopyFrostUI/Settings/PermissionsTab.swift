@@ -28,7 +28,7 @@ struct PermissionsTab: View {
 
     var body: some View {
         SettingsPage {
-            ForEach(viewModel.sections.filter { part == nil || part == $0.group.permissionPart }) { section in
+            ForEach(viewModel.sections(for: settings).filter { part == nil || part == $0.group.permissionPart }) { section in
                 SettingsGroup(section.group.title, note: section.group == .systemManaged
                               ? "Review opens System Settings. Only macOS can grant these permissions." : nil) {
                     ForEach(section.displayRows) { row in rowView(row) }
@@ -76,10 +76,10 @@ struct PermissionsTab: View {
                     .accessibilityIdentifier("permissions." + row.id.rawValue)
             }
         case .systemSettings, .requestAndSystemSettings:
-            permissionLine(row.title, status: row.status, detail: row.detail, system: true) {
+            permissionLine(row.title, status: row.status, badge: row.badge, detail: row.detail, system: true) {
                 if row.control == .requestAndSystemSettings {
                     Button("Request…") { viewModel.requestAccessibility() }
-                        .disabled(row.status == .on)
+                        .disabled(!row.canRequest)
                         .accessibilityLabel("Request Accessibility")
                         .accessibilityIdentifier("permissions.request.accessibility")
                 }
@@ -129,7 +129,7 @@ struct PermissionsTab: View {
         }
     }
 
-    private func permissionLine<Controls: View>(_ title: String, status: PermissionStatus?, detail: String,
+    private func permissionLine<Controls: View>(_ title: String, status: PermissionStatus?, badge: String? = nil, detail: String,
                                                system: Bool = false, @ViewBuilder controls: () -> Controls) -> some View {
         HStack(spacing: 12) {
             VStack(alignment: .leading, spacing: 3) {
@@ -137,11 +137,11 @@ struct PermissionsTab: View {
                     ViewThatFits(in: .horizontal) {
                         HStack(spacing: 5) {
                             Text(title)
-                            StatusBadge(status: status, system: system)
+                            StatusBadge(status: status, system: system, text: badge)
                         }.fixedSize()
                         VStack(alignment: .leading, spacing: 3) {
                             Text(title)
-                            StatusBadge(status: status, system: system)
+                            StatusBadge(status: status, system: system, text: badge)
                         }
                     }
                 } else {
@@ -189,16 +189,19 @@ private extension PermissionGroupSection {
 private struct StatusBadge: View {
     let status: PermissionStatus
     let system: Bool
+    /// Replaces the usual word.
+    var text: String?
     @Environment(\.colorScheme) private var scheme
 
     var body: some View {
         switch status {
         case .on: SettingsBadge(text: system ? "Allowed" : "On", color: .green)
         case .off: SettingsBadge(text: "Off", color: .secondary)
-        case .attention: SettingsBadge(text: system ? "Access needed" : "Needs attention", color: NoticeTone.warning(scheme))
+        case .attention: SettingsBadge(text: text ?? (system ? "Access needed" : "Needs attention"), color: NoticeTone.warning(scheme))
         case .ask: SettingsBadge(text: "Ask", color: .blue)
         case .blocked: SettingsBadge(text: "Blocked", color: NoticeTone.warning(scheme))
         case .unavailable: SettingsBadge(text: "Unavailable", color: .secondary)
+        case .notNeeded: SettingsBadge(text: "Not needed", color: .secondary)
         case .info: SettingsBadge(text: "Information", color: .secondary)
         }
     }
