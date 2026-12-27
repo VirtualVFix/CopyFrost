@@ -30,6 +30,15 @@ python3 -B docs/ui/frost/refresh.py gallery
 
 `all` runs the four steps. `--ids a,b` limits `design` and `shots`, and `--dry-run` prints the VM jobs. Images and caches go to `reports/gallery/`, which git ignores. `page` uses every result folder there, newer images first, so a failed scene can be rerun alone. The page names the app commit, the design commit and the date, and `native-frames/frost/now-index.json` records the run behind each picture. Run `gallery` after a full run only.
 
+## Screenshots of the user guide
+
+`readme` puts the pictures for the readme of `main` together: the menu, and one picture with History beside its preview, Space peek and the Quick strip. It uses the newest native shots of `menu`, `history`, `peek-keyboard` and `strip` in Light and Dark, changes nothing inside a window and writes to `docs/release/docs/images/`.
+
+```sh
+python3 -B docs/ui/frost/refresh.py shots --ids menu,history,peek-keyboard,strip
+python3 -B docs/ui/frost/refresh.py readme
+```
+
 ## The gallery page
 
 [gallery.html](../gallery.html) is written by hand. It has four blocks: the design studio with the specification, the design vs. native comparison, the CopyFrost artwork and icons, and the initial design. Each block has a date, a short description and a picture from `docs/ui/assets/gallery/`. `refresh.py gallery` fills in the comparison counts and the dates of the blocks from the comparison page and from git. The first CopyFrost screens and the Swift design of 20 December are in [initial-design.html](../initial-design.html), and their old gallery addresses still open there. A new page needs a link back to the gallery. Run `python3 -B docs/ui/frost/test_gallery.py` after a change.

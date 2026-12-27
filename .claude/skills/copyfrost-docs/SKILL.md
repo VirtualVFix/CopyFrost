@@ -1,154 +1,92 @@
 ---
 name: copyfrost-docs
 description: >-
-  Create and update the CopyFrost documentation under docs/ so it stays in sync
-  with the code: one doc per component, cross-linked, with a table of contents and
-  mermaid diagrams, following the Markdown Generation Rules in ~/.claude/CLAUDE.md
-  and the humanize writing style. Use this whenever code changed and the docs must
-  follow — after implementing or fixing a feature, when the user asks to "document
-  this", "write/update the docs", "create component docs", "add a diagram", "fix
-  the docs", "add cross-links", or as the documentation step of the plan loop
-  (copyfrost-plan-loop, right before review). It splits monolithic docs by component,
-  creates missing component docs, fixes and cross-links existing ones, and adds
-  mermaid diagrams. CopyFrost handles secrets, so docs must never embed real keys,
-  tokens, or clipboard content — only obviously-fake placeholders.
+  Create and update the CopyFrost documentation so it stays in sync with the code,
+  on both branches: the readme, tutorial, answers and screenshots for users on main,
+  and the readme, feature list, code guide, AI workflow and component pages for
+  developers on dev. Use this whenever code changed and the docs must follow: after
+  implementing or fixing a feature, when the user asks to "document this",
+  "write/update the docs", "update the tutorial", "create component docs", "add a
+  diagram", "fix the docs", "add cross-links", or as the documentation step of the
+  plan loop (copyfrost-plan-loop, right before review). CopyFrost handles secrets, so
+  docs must never embed real keys, tokens or clipboard content, only obviously fake
+  placeholders.
 ---
 
 # Documenting CopyFrost
 
-Docs drift the moment code lands. This skill keeps `docs/` true to the code:
-component-split, cross-linked, diagrammed, and written in plain engineer prose.
-Accuracy is the whole point, so read the source you're documenting and describe
-what's actually there. Never invent an API, a flag, or a flow.
+Docs drift the moment code lands. This skill keeps them true to the code, on both
+branches, in plain engineer prose. Accuracy is the whole point, so read the source
+you're documenting and describe what's there. Never invent an API, a flag or a flow.
 
-Security carries over from the product: CopyFrost exists to protect secrets, so a
-doc must never contain a real key, token, master-key value, or real clipboard
-content. Any example secret is an obviously-fake placeholder (`ghp_EXAMPLE…`,
-`sk_live_FAKE…`).
+CopyFrost exists to protect secrets, so a doc never contains a real key, token or
+clipboard content. An example secret is an obviously fake placeholder
+(`ghp_EXAMPLE...`, `sk_live_FAKE...`).
 
-## Step 1 — Find what changed, map it to components
+## Step 1: Pick the reader
+
+| Reader | Pages | Where they end up |
+|---|---|---|
+| Uses the app | `docs/release/README.md`, `docs/release/docs/tutorial.md`, `faq.md`, `building.md` and the pictures beside them, plus the root `SUPPORT.md` and `PRIVACY.md` | `main` |
+| Works on the app | The root `README.md`, `docs/README.md`, `docs/features-copyfrost.md`, `docs/engineering/`, `docs/components/`, `docs/design.md`, `docs/ui-design.md` | `dev` |
+
+A change to what people see or do updates both. `docs/engineering/branches.md` says how
+the pages get to `main`. Pages for users never mention Debug features, AI tools or
+internal names. `docs/engineering/local-history.md` goes to both branches, with marks
+around the parts for developers.
+
+## Step 2: Find what changed
 
 Start from the diff, not from memory:
 
 ```bash
-git diff main...HEAD --stat        # or the working-tree diff / the just-finished plan
+git diff dev...HEAD --stat        # or the working-tree diff of the finished change
 ```
 
-Map each changed source path to its component. One component = one doc. The
-taxonomy follows the `Sources/` tree:
-
-| Source dir | Component doc |
+| Changed | Update |
 |---|---|
-| `CopyFrostCore/Capture` | `docs/components/capture-arch.md` |
-| `CopyFrostCore/Storage` | `docs/components/storage-arch.md` |
-| `CopyFrostCore/Security` | `docs/components/security-arch.md` |
-| `CopyFrostCore/Classifier` | `docs/components/classifier-arch.md` |
-| `CopyFrostCore/Search` *(in Storage today)* | `docs/components/search-arch.md` |
-| `CopyFrostCore/Transform` (+ `CJSCPrivate`) | `docs/components/transform-arch.md` |
-| `CopyFrostCore/Notifications` | `docs/components/notifications-arch.md` |
-| `CopyFrostCore/{Sync,Updates,About,Models}` | one doc each |
-| `CopyFrostUI/Panel` | `docs/components/ui-panel-arch.md` |
-| `CopyFrostUI/MenuBar` | `docs/components/ui-menubar-arch.md` |
-| `CopyFrostUI/Settings` | `docs/components/ui-settings-arch.md` |
-| `CopyFrostUI/{Notifications,LoginItem,Hotkey,Onboarding,Updates,About,Components}` | one doc each |
-| `CopyFrostApp` | `docs/components/app-wiring-arch.md` |
+| A label, default, shortcut or limit | Tutorial and answers, `ui-design.md` or `local-history.md` |
+| What is saved, hidden, removed or sent | The same, plus `PRIVACY.md`. The owner reads its wording first. |
+| A new or removed feature, or a build flag | `features-copyfrost.md`, and `build-features.md` for a flag |
+| A new folder, module or script | `engineering/code-structure.md` |
+| An agent, a skill or a rule of the workflow | `engineering/ai-workflow.md`, and `copyfrost-delivery.md` for the exact rule |
+| A window shown in the readme | New screenshots, see `branches.md` |
+| The inside of one part | Its page in `docs/components/` |
 
-`docs/components/` doesn't exist yet; create it on first run. Document only the
-components the change actually touched (plus any whose doc is missing and is now
-relevant) — don't backfill the whole tree in one pass unless asked.
+The component pages follow `Sources/`. Update the ones the change touched, and create a
+missing one only when it's needed now. Each covers the purpose, the key types, the data
+flow, the security rules it upholds (section 6 of `CLAUDE.md`), what other parts use, and
+its tests. Add a new page to `docs/components/README.md` or `docs/README.md`.
 
-## Step 2 — Create or update the component doc
+Plans, dated records and `docs/archive/` stay as they are. They describe their date.
 
-For each affected component:
-- **Missing** → create the doc.
-- **Exists** → update it for the change and fix anything now wrong (stale type
-  names, removed APIs, changed flows). Don't rewrite what's still correct.
+## Step 3: Format
 
-Cover, per component: its purpose, the key types and their roles, the data flow
-through it, the **security invariants** it upholds (the capture/skip/crypto/mask
-rules from `CLAUDE.md` §6 are the load-bearing part for this app), its public
-surface (the seams other components use), and the plans/tests that own it.
+The rules for `.md` files are in the owner's Markdown rules, in the version for a
+repository:
 
-## Step 3 — Follow the Markdown Generation Rules
+- File name `<topic>-<suffix>.md`, lowercase with hyphens. Component pages end in `-arch.md`.
+- After the H1 a block of related pages: `> [storage-arch](storage-arch.md): encrypted history store and queries`. Relative links, grouped under a bold label.
+- No tag lines, no footer with a date or prompt, no `[[links]]`, no `---` between sections and no links to a heading in the same page.
+- One blank line before a header and none after it.
+- A language on every code block.
+- Tables for reference data.
+- A Mermaid diagram where a structure is easier to see than to read. Prefer `flowchart TD`, and avoid `&` between nodes.
 
-The authority is **"Markdown Generation Rules" in `~/.claude/CLAUDE.md`** — read
-it and apply it. The must-hits:
-- **Filename**: `<topic>-<suffix>.md`, lowercase, hyphen-separated. Component
-  architecture docs use the `<component>-arch.md` form.
-- **H1 then tags**, blank line after the tags. The global tag table
-  (`#im360`, `#imav`, …) is for a different project — adapt to a CopyFrost
-  namespace: `#copyfrost/<component> #arch` (categories: `#arch`, `#overview`,
-  `#research`, `#tests`).
-- **Wiki-link TOC** right after the tags, before the intro:
-  `> [[storage-arch]]: encrypted history store and queries`. No `.md` extension,
-  group with **bold labels** when there are several, never internal anchor links.
-- **`## Links`** after the intro: external URLs, then an **Internal** block with
-  repo file paths (`Sources/CopyFrostCore/Storage/ClipStore.swift`).
-- **Spacing**: one blank line before a header (except right after another header
-  or at the doc start); no blank line after a `##` header; one blank line around
-  bold titles.
-- **Tables** for reference data (type lists, settings, UTIs).
-- **No `---` for content separation** (headers only); the one allowed `---` is
-  above the metadata footer.
-- **Code fences carry a language tag** (`swift`, `bash`, `mermaid`).
-- **Metadata footer** at file end (`*Generated:` / `*Based:` / `*Prompt:`);
-  on later edits append an `*Updated:` block, don't overwrite.
+## Step 4: Prose
 
-## Step 4 — Table of contents and cross-links
+Follow section 7 of `CLAUDE.md`: short sentences, plain words, no em dashes and none of the
+listed filler words. Pages for users say what to do and what happens then, with the labels
+exactly as the app shows them, in bold.
 
-Every doc gets the wiki-link TOC (Step 3) pointing at the related docs. Wire the
-graph both ways:
-- component ↔ component where they share a seam (capture → storage → classifier →
-  search; security underpins storage and the paste/reveal/lock path);
-- component ↔ the big docs (`design.md`, `ui-design.md`) and the owning plan
-  (`docs/plan/<plan>.md`).
-- Keep `docs/components/README.md` as the index: a wiki-link TOC of every
-  component doc, so the set is navigable from one place.
+## Step 5: Verify
 
-Verify each link target exists before finishing (Step 8). A TOC pointing at a
-file that isn't there is worse than no TOC.
+```bash
+python3 -B scripts/test_docs.py
+python3 -B scripts/test_build_main.py
+```
 
-## Step 5 — Mermaid diagrams
-
-Diagram the structure, don't just prose it. Per the global rules, prefer
-`flowchart TD` (top-down); inside subgraphs add `direction TB`, chain siblings
-with invisible links (`~~~`), and avoid the `&` fan-out operator (it forces nodes
-onto one rank). Good defaults:
-- **architecture** per component-arch doc (the types and what calls what);
-- **the capture pipeline** as a flow: poll → detect types → skip markers / denied
-  source / classify → read → seal → store (this is the security-critical path, so
-  the diagram should make the detect-before-read ordering obvious);
-- **`sequenceDiagram`** for interactions (paste with Touch-ID gate, lock/panic
-  wipe, popover one-tap paste).
-
-Every `mermaid` block must be syntactically valid (Step 8).
-
-## Step 6 — Fix the index/monolith docs
-
-Update the existing big docs for accuracy and link them to the new component docs:
-`design.md` (esp. its §0.5 implementation-status list), `feature-implementation.md`
-(status sheet), `ui-design.md` (surface inventory). Fix wrong content and add
-cross-links to `docs/components/`; do NOT reformat the whole legacy doc into the
-component-doc style — that's churn, not value. The component docs are the new
-detail; the monoliths stay the overview.
-
-## Step 7 — Humanize the prose
-
-Same writing style the rest of the repo uses (`CLAUDE.md` §7 and the global
-anti-LLM rules). Plain, direct, engineer-to-engineer. No em dashes — use a comma,
-parentheses, or split the sentence. Drop the AI-tell vocabulary: `delve`,
-`leverage` (verb), `seamless(ly)`, `robust` (outside code), `comprehensive`
-(filler), `crucial`, `pivotal`, `underscore`, `bolster`, `realm`,
-`tapestry`/`landscape` (metaphorical), snappy triads ("fast, safe, and simple"),
-"it's not just X, it's Y", and filler openers ("It's worth noting that…"). State
-the point.
-
-## Step 8 — Verify before done
-
-- **Links resolve**: every wiki-link and Internal path points at a file that
-  exists. List and check them.
-- **Mermaid parses**: blocks are fenced ```mermaid and use valid syntax.
-- **Md rules hold**: filename, tags+blank line, TOC, Links, spacing, metadata
-  footer.
-- **Accuracy**: every type/flow/flag described exists in the code you read. No
-  fabrication, no real secrets in examples.
+They check links on both branches, format, and that the pages name every flag, agent and
+skill. They can't check facts: look up every label, default, type and flow in the code. Look
+at each new picture for private data. Read the pages for `main` once in their final form
+with `python3 scripts/build_main.py --out FOLDER`.

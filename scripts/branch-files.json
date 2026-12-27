@@ -5,13 +5,14 @@
     "LICENSE", "LICENSE-APPSTORE.md", "Makefile", "NOTICE", "PRIVACY.md",
     "Package.resolved", "Package.swift", "README.md", "SUPPORT.md", "TODO.md", "project.yml",
     "Sources/", "Tests/", "UITestHost/", "UITests/", "scripts/",
-    "docs/archive/", "docs/components/", "docs/engineering/", "docs/plan/", "docs/prompts/", "docs/specs/", "docs/ui/",
-    "docs/design.md", "docs/feature-implementation.md", "docs/findings.md", "docs/fixes.md", "docs/ui-design.md"
+    "docs/archive/", "docs/components/", "docs/engineering/", "docs/plan/", "docs/prompts/", "docs/release/", "docs/specs/", "docs/ui/",
+    "docs/README.md", "docs/design.md", "docs/features-copyfrost.md", "docs/feature-implementation.md", "docs/findings.md", "docs/fixes.md", "docs/ui-design.md"
   ],
   "main": [
     ".env.example", ".gitignore", "AGENTS.md", "CONTRIBUTING.md", "LICENSE", "LICENSE-APPSTORE.md", "Makefile", "NOTICE",
     "PRIVACY.md", "Package.resolved", "Package.swift", "README.md", "SUPPORT.md",
     "project.yml", "Sources/", "Tests/", "UITestHost/Samples/", "docs/engineering/local-history.md",
+    "docs/building.md", "docs/faq.md", "docs/tutorial.md", "docs/images/",
     "scripts/check-transform-app.py", "scripts/generate-project.sh"
   ]
 }

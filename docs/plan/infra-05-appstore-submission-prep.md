@@ -49,9 +49,9 @@ produced or uploaded, independent of code quality:
    decision, decide fate of the nonstandard `NSPasteboardUsageDescription` key.
 5. GPL decision, made by the owner on 26 December 2026: the source stays GPL v3 or
    later, and the copyright holder publishes the App Store version under Apple's
-   standard license. See [LICENSE-APPSTORE.md](../../LICENSE-APPSTORE.md) and the
-   contributor agreement in [CONTRIBUTING.md](../../CONTRIBUTING.md). About in the
-   App Store version still has to say this.
+   standard license. See [LICENSE-APPSTORE.md](../../LICENSE-APPSTORE.md).
+   The contributor agreement was removed with its page on 27 December 2026. About in
+   the App Store version still has to say this.
 6. Build-number policy, done on 26 December 2026: `make bump` raises
    `CFBundleVersion` by one each time, see [branches](../engineering/branches.md#raise-the-version).
 7. Add the archive lane: `xcodebuild archive` + export with an

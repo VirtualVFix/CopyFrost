@@ -49,6 +49,9 @@ CopyFrost name.
 |-- UITestHost/              # synthetic host app for native UI tests
 |-- UITests/                 # XCUITest cases
 |-- docs/
+|   |-- README.md            # index of all documents
+|   |-- features-copyfrost.md # features with their code and build flags
+|   |-- release/             # readme, tutorial, answers and screenshots of main
 |   |-- components/          # one doc per component
 |   |-- engineering/         # delivery, guest, localization and verification records
 |   |-- specs/               # app and UI records (JSON)
@@ -395,6 +398,9 @@ before the first commit.
 - **`dev`** holds all work. **`main`** holds the released app without debug code and without
   notes on development or AI tools. Only `scripts/build_main.py` writes `main`: never commit
   to it or merge into it. Mark lines that `main` must not have as the guide says.
+- The root `README.md` is for developers. The pages for users are in `docs/release/` and
+  replace the files of the same name on `main`. A change to what people see or do updates
+  them too. `scripts/test_docs.py` and `scripts/test_build_main.py` check the links.
 - Develop on `claude/<package>` branches in worktrees under
   `~/projects/CopyFrost-worktrees/<package>`. The manager merges accepted work into `dev`.
   Package branches stay on this Mac.

@@ -5,21 +5,21 @@
       "id": 0,
       "name": "document-changed-component",
       "prompt": "I just finished the move-to-secure reclassify feature in CopyFrostCore/Storage and the inline shield in the panel. Update the docs to match.",
-      "expected_output": "Triggers copyfrost-docs. Diffs the change, maps it to storage-arch.md and ui-panel-arch.md under docs/components/ (creating them if missing), documents the new ClipStore mutation + VM intent with security invariants, adds the wiki-link TOC + Links + a mermaid diagram, cross-links the two docs and the owning plan, follows the ~/.claude/CLAUDE.md md rules and humanize style, and verifies links resolve. No real secrets in examples.",
+      "expected_output": "Triggers copyfrost-docs. Diffs the change, maps it to storage-arch.md and ui-panel-arch.md under docs/components/ (creating them if missing), documents the new ClipStore mutation + VM intent with security invariants, adds the block of related pages + a mermaid diagram, cross-links the two docs, updates the tutorial if people see the change, follows the md rules for a repository and humanize style, and runs scripts/test_docs.py. No real secrets in examples.",
       "files": []
     },
     {
       "id": 1,
       "name": "split-monolith-by-component",
       "prompt": "Our docs/design.md is a giant file. Split out per-component architecture docs for capture, storage, and security, with diagrams and cross-links, and keep design.md as the overview.",
-      "expected_output": "Triggers copyfrost-docs. Creates docs/components/{capture,storage,security}-arch.md following the md rules (tags, wiki-TOC, Links, metadata footer), each with a mermaid architecture diagram and the security invariants, cross-links them to each other and back to design.md, adds docs/components/README.md as the index, and updates design.md to link out without wholesale-reformatting it.",
+      "expected_output": "Triggers copyfrost-docs. Creates docs/components/{capture,storage,security}-arch.md following the md rules for a repository (block of related pages with relative links, Links, no tags and no footer), each with a mermaid architecture diagram and the security invariants, cross-links them to each other and back to design.md, adds docs/components/README.md as the index, and updates design.md to link out without wholesale-reformatting it.",
       "files": []
     },
     {
       "id": 2,
       "name": "add-diagram-and-crosslinks",
       "prompt": "Add a mermaid diagram of the capture pipeline (poll -> detect -> skip/classify -> read -> seal -> store) and cross-link it from the storage and security docs.",
-      "expected_output": "Triggers copyfrost-docs. Adds a valid flowchart TD mermaid diagram that makes the detect-before-read ordering explicit, places it in the capture component doc, and adds wiki-links from storage-arch.md and security-arch.md. Verifies the mermaid parses and the links resolve.",
+      "expected_output": "Triggers copyfrost-docs. Adds a valid flowchart TD mermaid diagram that makes the detect-before-read ordering explicit, places it in the capture component doc, and adds relative links from storage-arch.md and security-arch.md. Verifies the mermaid parses and the links resolve.",
       "files": []
     },
     {

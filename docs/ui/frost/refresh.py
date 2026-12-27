@@ -8,6 +8,7 @@ shots   run guest_check.py shots for the native scenes, ten screens per VM job
 page    pack both sets and write compare.html
 gallery bring the counts and links in gallery.html up to date
 all     design, shots, page and gallery
+readme  put the app pictures of the user guide together, from the newest shots
 """
 import argparse
 import base64
@@ -417,6 +418,52 @@ def page(work, folders, cwebp, app_commit=None):
     print("compare.html:", summary(index))
 
 
+# The pictures of the user guide on main: file name to rows of screen ids.
+README = {"menu": [["menu"]], "history": [["history", "peek-keyboard"], ["strip"]]}
+# The desktop of the test Mac, so the pointer of the menu keeps its background.
+DESKTOP = {"light": "rgb(213,229,244)", "dark": "rgb(24,40,57)"}
+
+
+def readme(work, folders, cwebp, out):
+    """Lay whole app windows side by side on the desktop color. Nothing inside a window is changed."""
+    natives = native_images(folders)
+    screens = {row["id"]: row for row in scenes()}
+    out.mkdir(parents=True, exist_ok=True)
+    browser = Browser()
+    try:
+        browser.call("Emulation.setDefaultBackgroundColorOverride", color=dict(r=0, g=0, b=0, a=0))
+        for tone in TONES:
+            for name, lines in README.items():
+                body, commits = "", set()
+                for line in lines:
+                    body += '<div class="line">'
+                    for screen in line:
+                        path, commit, _ = natives[native_names(screens[screen])[tone]]
+                        commits.add(commit)
+                        data = base64.b64encode(path.read_bytes()).decode()
+                        body += f'<div class="{"menu" if screen == "menu" else "window"}"><img src="data:image/png;base64,{data}"></div>'
+                    body += "</div>"
+                shade = ".45" if tone == "dark" else ".22"
+                page = f"""<style>body{{margin:0;display:inline-block}}img{{display:block;zoom:.5}}
+                    #area{{display:inline-block;padding:32px;border-radius:16px;background:{DESKTOP[tone]}}}
+                    .line{{display:flex;justify-content:center;gap:28px}}.line+.line{{margin-top:28px}}
+                    .window{{border-radius:12px;overflow:hidden;box-shadow:0 10px 28px rgba(0,0,0,{shade})}}
+                    .menu{{overflow:hidden;margin-top:-6px;mask:linear-gradient(90deg,#0000,#000 9px calc(100% - 9px),#0000),
+                    linear-gradient(#000 calc(100% - 9px),#0000);mask-composite:intersect}}.menu img{{margin-top:-4px}}</style><div id="area">{body}</div>"""
+                browser.run(f"document.open();document.write({json.dumps(page)});document.close()")
+                browser.run("(async()=>{for(const i of document.images)await i.decode()})()")
+                width, height = browser.run("(()=>{const r=document.querySelector('#area').getBoundingClientRect();"
+                                            "return [Math.ceil(r.width),Math.ceil(r.height)]})()")
+                browser.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=2, mobile=False)
+                shot = work / f"readme-{name}-{tone}.png"
+                shot.write_bytes(base64.b64decode(browser.call("Page.captureScreenshot")["data"]))
+                target = out / f"{name}-{tone}.webp"
+                subprocess.run([cwebp, "-quiet", "-q", "88", "-m", "6", "-sharp_yuv", str(shot), "-o", str(target)], check=True)
+                print(f"{target.name}: {width * 2} x {height * 2}, {target.stat().st_size // 1024} KB, app {', '.join(sorted(commits))}")
+    finally:
+        browser.close()
+
+
 # Links in the gallery and in older notes that used the previous pair names.
 ALIASES = {old: [new, 1] for old, new in {
     "history-after": "history-pinned", "history-layout": "history-view-options", "peek-keyboard": "peek-keyboard",
@@ -468,7 +515,7 @@ def gallery():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("design", "shots", "page", "gallery", "all"))
+    parser.add_argument("step", choices=("design", "shots", "page", "gallery", "all", "readme"))
     parser.add_argument("--ids", help="comma-separated screen ids for design and shots")
     parser.add_argument("--work", type=Path, default=WORK, help="local images and caches, kept out of git")
     parser.add_argument("--shots", type=Path, action="append", help="guest_check result folder, repeatable; default: all under --work")
@@ -484,10 +531,13 @@ def main():
         render(rows, work)
     if args.step in ("shots", "all"):
         shoot(rows, work, args.batch, args.tree.resolve(), args.dry_run)
-    if args.step in ("page", "all") and not args.dry_run:
+    if args.step in ("page", "all", "readme") and not args.dry_run:
         folders = [p.resolve() for p in args.shots] if args.shots else sorted(
             (p.parent for p in (work / "shots").glob("*/result.json")), key=lambda p: (p / "result.json").stat().st_mtime)
-        page(work, folders, args.cwebp, args.app_commit)
+        if args.step == "readme":
+            readme(work, folders, args.cwebp, ROOT / "docs/release/docs/images")
+        else:
+            page(work, folders, args.cwebp, args.app_commit)
     if args.step in ("gallery", "all") and not args.dry_run:
         gallery()
 

@@ -11,6 +11,8 @@ without code for Debug builds and optional features, and without development not
 
 - Swift: DEBUG and the COPYFROST_ flags count as off, and what that turns off is removed. A flag that
   .env.example sets to 1 counts as on, so main always has the features of a Release build.
+- docs/release/ holds the pages for people who use the app. They go to the root of main and replace
+  the file of the same name there, so README.md is another page on each branch.
 - All text: the lines from `dev only >>>` to `<<< dev only` and a line that ends in `# dev only` go,
   `# main only: TEXT` becomes TEXT. The comment sign can also be // or <!-- -->.
 """
@@ -36,7 +38,8 @@ ONLY_MAIN = re.compile(r"^([ \t]*)(?:<!--|//|#) main only: ?(.*?)(?: -->)?$", re
 ONLY_DEV = re.compile(r"^[^\n]*\bdev only >>>[^\n]*\n.*?^[^\n]*<<< dev only[^\n]*\n", re.M | re.S)
 DEV_LINE = re.compile(r"^.*(?:#|//|<!--) dev only(?: -->)?[ \t]*\n", re.M)
 MARKER = re.compile(r"\bdev only >>>|<<< dev only|(?:#|//|<!--) main only:")
-# Files of main that have another name on dev, because dev has its own file there.
+PAGES = "docs/release/"
+# This page is not in PAGES, because coding tools would follow an AGENTS.md there while they work on dev.
 SOURCES = {"AGENTS.md": "docs/engineering/agents-main.md"}
 
 
@@ -182,8 +185,10 @@ def release_files(ref):
         mode, _, blob = details.decode().split()
         entries[os.fsdecode(path)] = (mode, blob)
     on = set(re.findall(r"^(COPYFROST_[A-Z_]+)=1\s*$", git("show", ref + ":.env.example").decode(), re.M))
-    for path in sorted({path for path in entries if check_commits.matches(path, listed)} | set(SOURCES)):
-        mode, blob = entries[SOURCES.get(path, path)]
+    sources = {path: path for path in entries if check_commits.matches(path, listed)}
+    sources.update({path.removeprefix(PAGES): path for path in entries if path.startswith(PAGES)}, **SOURCES)
+    for path in sorted(sources):
+        mode, blob = entries[sources[path]]
         data = git("cat-file", "blob", blob)
         if b"\0" not in data[:8000] and path != "LICENSE":
             text = release_text(path, data.decode("utf-8"), on)

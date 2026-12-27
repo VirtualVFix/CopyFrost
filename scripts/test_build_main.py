@@ -129,11 +129,19 @@ class RepositoryTests(unittest.TestCase):
             found = build_main.check_commits.DEVELOPMENT.search(data.decode())
             self.assertIsNone(found, "%s: %s" % (path, found and found[0]))
             if path.endswith(".md"):
-                for link in build_main.re.findall(r"\]\((?!https?:|#)([^)#]+)", data.decode()):
+                text = data.decode()
+                links = build_main.re.findall(r"\]\((?!https?:|#)([^)#]+)", text)
+                links += build_main.re.findall(r"\b(?:src|srcset|href)=\"(?!https?:|#)([^\"#]+)", text)
+                for link in links:
                     target = os.path.normpath(os.path.join(os.path.dirname(path), link))
                     self.assertTrue(any(file == target or file.startswith(target + "/") for file in files), "%s links to %s" % (path, link))
         for path in ("Package.swift", "project.yml", "Makefile", ".env.example"):
             self.assertNotIn("COPYFROST_", files[path].decode(), path)
+        listed = json.loads((ROOT / "scripts/branch-files.json").read_text())["main"]
+        self.assertEqual([path for path in files if not build_main.check_commits.matches(path, listed)], [])
+        self.assertEqual([path for path in files if path.startswith("docs/release/") or path == "CONTRIBUTING.md"], [])
+        for path in ("README.md", "docs/tutorial.md", "docs/faq.md", "docs/building.md"):
+            self.assertEqual(files[path], (ROOT / "docs/release" / path).read_bytes(), path)
 
 
 class CommitTests(unittest.TestCase):
@@ -147,7 +155,11 @@ class CommitTests(unittest.TestCase):
         self.write("scripts/build_main.py", (ROOT / "scripts/build_main.py").read_text())
         self.write("scripts/check_commits.py", (ROOT / "scripts/check_commits.py").read_text())
         self.write("scripts/bump_version.py", (ROOT / "scripts/bump_version.py").read_text())
-        self.write("scripts/branch-files.json", json.dumps({"dev": [""], "main": ["AGENTS.md", "Sources/"]}))
+        self.write("scripts/branch-files.json", json.dumps({"dev": [""], "main": ["AGENTS.md", "README.md", "docs/guide.md", "Sources/"]}))
+        self.write("README.md", "# For developers\n")
+        self.write("docs/guide.md", "# Development guide\n")
+        self.write("docs/release/README.md", "# For people who use the app\n")
+        self.write("docs/release/docs/guide.md", "# User guide\n")
         self.write("docs/engineering/agents-main.md", "# Release\n")
         self.write("AGENTS.md", "# Development\n")
         self.write(".env.example", "COPYFROST_LOGS=1\nCOPYFROST_FEEDBACK=debug\n")
@@ -183,9 +195,12 @@ class CommitTests(unittest.TestCase):
         self.assertIn("Version 1.2.0, build 7", self.build())
         self.assertEqual(self.git("log", "-1", "--format=%s", "main"), "Version 1.2.0")
         self.assertEqual(self.git("show", "main:AGENTS.md"), "# Release")
+        self.assertEqual(self.git("show", "main:README.md"), "# For people who use the app")
+        self.assertEqual(self.git("show", "main:docs/guide.md"), "# User guide")
         self.assertEqual(self.git("show", "main:Sources/A.swift"), "logs()")
         self.assertEqual(self.git("ls-tree", "-r", "--name-only", "main").splitlines(),
-                         ["AGENTS.md", "Sources/A.swift", *sorted((*build_main.bump_version.PLISTS, build_main.bump_version.NOTES))])
+                         ["AGENTS.md", "README.md", "Sources/A.swift",
+                          *sorted((*build_main.bump_version.PLISTS, build_main.bump_version.NOTES)), "docs/guide.md"])
         self.assertIn("already", self.build())
         self.write("Sources/B.swift", "let b = 1\n")
         self.save()

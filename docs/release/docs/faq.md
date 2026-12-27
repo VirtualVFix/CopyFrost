@@ -1,0 +1,102 @@
+# Questions and answers
+
+**More help**:
+
+> [Tutorial](tutorial.md): from the first start to your own shortcuts
+> [Support](../SUPPORT.md): how to report a problem
+> [Privacy policy](../PRIVACY.md): what the app keeps and for how long
+
+## Getting started
+**Where can I download CopyFrost?**
+
+There is no download yet. The app is planned for the App Store. Until then you can [build it yourself](building.md).
+
+**Which Mac do I need?**
+
+Any Mac with macOS 15 Sequoia or later, with Apple silicon or Intel.
+
+**Which languages does it have?**
+
+English only for now.
+
+**How do I open the history without the menu?**
+
+Press ⌥⌘V in any app. You can choose another shortcut in **Settings → Keyboard**.
+
+## Copying and pasting
+**CopyFrost copies the item but doesn't paste it. Why?**
+
+This is the default. Press ⌘V in the app where you want it. To let CopyFrost press ⌘V for you, turn on **Settings → General → Menu & paste → Paste into active app** and allow CopyFrost in System Settings → Privacy & Security → Accessibility.
+
+**I turned that on and it still only copies.**
+
+macOS hasn't allowed it yet. Open **Settings → Permissions** and check Accessibility. Until it's allowed, History shows "Allow Accessibility to paste".
+
+**How do I paste without the formatting?**
+
+Press ⌥Return instead of Return, or use **Copy as text** in the preview.
+
+**New copies don't appear in History. What can I check?**
+
+1. Setup has to be finished or skipped.
+2. The menu must not say **Paused** or **Locked**.
+3. The app you copy from must not be in **Settings → Capture → Never capture from these apps**.
+4. In System Settings → Privacy & Security, CopyFrost needs permission to read the clipboard.
+5. The copy can be too large. The limits are in **Settings → Capture**.
+
+Copies made while CopyFrost was paused or locked are not added later.
+
+**Why are several files copied at once missing?**
+
+CopyFrost skips a copy that holds several items. It would have to merge them into one, and that could lose something without telling you.
+
+## Items that disappear
+**An item is gone. What happened?**
+
+Items that aren't pinned expire, and when History is full the oldest one makes room for a new one. Pin an item to keep it, or change the times in **Settings → Security** and the number of items in **Settings → Capture**.
+
+**A picture or video says that its original is missing.**
+
+CopyFrost keeps a link to large files and to media files, not a second copy. If the original was moved to another disk, deleted or replaced, the item can't be used. Choose **Locate original…** to look for it. To keep copies of small media files instead, change **Settings → Capture → Proxy copy**.
+
+**How do I delete everything?**
+
+**Settings → Clean Up History** removes the items you choose, or all that aren't pinned. The [privacy policy](../PRIVACY.md) explains how to remove all data of the app.
+
+## Passwords and privacy
+**Does CopyFrost send my data anywhere?**
+
+No. It has no account, no sync and no analytics, and it makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on this Mac.
+
+**Why isn't a password from my password manager in History?**
+
+Password managers mark such copies as confidential, and CopyFrost never saves them. The common password managers are also in the list of ignored apps.
+
+**Something is hidden, but it isn't a secret.**
+
+CopyFrost recognizes secrets by their form, so a long link or code can look like one. Show it with ⌘R, or choose **Move out of Secrets…** in its menu.
+
+**A secret was saved as ordinary text.**
+
+Delete it, or protect it with **Move to Secrets**. If it comes from an app that you don't want in your history, choose **Never capture from** in the menu of the item.
+
+**Is the history encrypted?**
+
+The contents are, with AES-256-GCM and a key in the Keychain of your Mac. The type, time, size and source app of an item are not encrypted by CopyFrost. FileVault protects them while your Mac is off.
+
+**Can other people see my history during a screen share?**
+
+CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that. Lock CopyFrost, or use the masking in **Settings → Security → Screen recording**.
+
+## When something goes wrong
+**The menu says that the history can't be opened.**
+
+Choose **Retry** first. Don't delete the app's files or its entries in the Keychain, because the history can't be read without them. If you built the app yourself, a different signing team can be the reason.
+
+**An item says "Can't read this item".**
+
+Its data is damaged or belongs to another key. You can delete it. The other items are not affected.
+
+**My question isn't here.**
+
+[Support](../SUPPORT.md) explains where to ask. Please never send your own clipboard history.

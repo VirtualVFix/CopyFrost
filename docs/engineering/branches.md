@@ -17,9 +17,27 @@ The public repository has two branches. Everything else stays on your Mac.
 | Branch | Holds | Who writes it |
 |---|---|---|
 | `dev` | The app, tests, design, specs and work notes | Accepted packages are merged into it |
-| `main` | The app as a Release build ships it: no debug code, no code of features that Release leaves out, no notes about development or AI tools | Only `build_main.py` |
+| `main` | The app as a Release build ships it: no debug code, no code of features that Release leaves out, no notes about development or AI tools. Its pages are for people who use the app. | Only `build_main.py` |
 
 `scripts/branch-files.json` lists the files and folders each branch may hold. A new top-level file or `docs/` folder needs a line there, or the commit stops. `.github/` is not on the list, because releases are built on the Mac and GitHub runs nothing. Package branches (`claude/<package>`) are never pushed. Curators commit there, and the manager merges each finished change into `dev` and pushes it. [Delivery](copyfrost-delivery.md) has the rules.
+
+## The documents of each branch
+| Pages | On `dev` | On `main` |
+|---|---|---|
+| Readme | `README.md`, for developers | `README.md`, for users, from `docs/release/README.md` |
+| Tutorial, answers, build guide, screenshots | `docs/release/docs/` | `docs/` |
+| Support, privacy policy, licenses, notice | The same file at the root | The same file at the root |
+| [Local history](local-history.md) | With the parts for developers | Without the marked parts |
+| Design, specifications, plans, guides, AI workflow | `docs/`, see the [index](../README.md) | Only links to `dev` |
+
+Everything in `docs/release/` goes to the root of `main` and replaces the file of the same name there. Links in those pages are written for their place on `main`, so some of them don't work on `dev`. `test_build_main.py` checks them in their final place, and `test_docs.py` checks the pages of `dev`. A new page needs a line for `main` in `branch-files.json`.
+
+The screenshots are put together from pictures of the real app with made-up records. Take new ones when a shown window changes, and look at them before the commit:
+
+```sh
+python3 -B docs/ui/frost/refresh.py shots --ids menu,history,peek-keyboard,strip
+python3 -B docs/ui/frost/refresh.py readme
+```
 
 ## Set up a Mac
 1. Use the noreply address of the GitHub account and its exact login name.
@@ -107,7 +125,7 @@ The script removes `#if DEBUG` code and the code of features that are off in Rel
 | a line that ends in `# dev only` | The line is left out |
 | `# main only: TEXT` | Becomes `TEXT` |
 
-Use `//` in Swift and `<!-- -->` in Markdown. `main` gets its own `AGENTS.md` from [agents-main.md](agents-main.md).
+Use `//` in Swift and `<!-- -->` in Markdown. `main` gets its own `AGENTS.md` from [agents-main.md](agents-main.md). It isn't in `docs/release/`, because AI tools would follow it there while they work on `dev`.
 
 ## Check a branch by hand
 ```sh
@@ -115,4 +133,5 @@ python3 scripts/check_commits.py branch dev dev
 python3 scripts/check_commits.py branch main main
 python3 -B scripts/test_check_commits.py
 python3 -B scripts/test_build_main.py
+python3 -B scripts/test_docs.py
 ```

@@ -52,6 +52,8 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [ ] The app pastes a hidden secret after authentication without showing it, the design asks to reveal it first
 - [ ] A History search by app name also finds protected records. Proposal: skip them
 - [ ] Translate the sample records in Setup or keep them in English
+- [ ] Code from other people: the contributor agreement went away with CONTRIBUTING.md. Without one, a pull request comes in under the GPL only and can't go into the App Store version. Proposal: ask each author for permission before a merge
+- [ ] Help still says "Link coming soon" for Getting Started and Frequently Asked Questions. Proposal: open the [tutorial](docs/release/docs/tutorial.md) and the [answers](docs/release/docs/faq.md) on `main`, and hide Website and Rate until they have an address
 - [ ] Reset All Settings also deletes custom filters and doesn't say so. Proposal: keep them, as it keeps custom transforms, and say so
 - [ ] The privacy policy leaves out what the local log holds: the names of apps you copy from and paste into, up to 500 entries for up to 30 days, not cleared with the records. In Release it can't be saved as a file. Proposal: correct [PRIVACY.md](PRIVACY.md) after the owner has read the wording
 - [ ] Settings and code for a sync that doesn't exist are still in the app. Proposal: remove them, old settings must still load
@@ -137,5 +139,6 @@ Build it as the [signed build guide](docs/engineering/signed-build.md) says.
 - [x] Quick strip keeps the shape of image previews
 - [x] Secrets: masked display, Reveal button, a new mask style applies to records that have saved ends
 - [x] Notification system, log storage and the Logs page in Settings
-- [x] GPL v3 or later for the source, [separate terms](LICENSE-APPSTORE.md) for the App Store version and a [contributor agreement](CONTRIBUTING.md)
+- [x] GPL v3 or later for the source and [separate terms](LICENSE-APPSTORE.md) for the App Store version
+- [x] User pages with a tutorial, answers and screenshots on `main`, [developer pages](docs/README.md) on `dev`
 - [x] Screen capture switch

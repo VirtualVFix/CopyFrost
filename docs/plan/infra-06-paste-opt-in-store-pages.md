@@ -80,7 +80,7 @@ and press Command-V in TextEdit.
 
 ## Open point
 
-Help still has entries that open a "Link coming soon" window: Getting Started, Frequently Asked Questions, Website and Rate on the App Store. Review can reject unfinished content, so a store build needs real pages or no entry. Recommendation: open `README.md` for Getting Started and `SUPPORT.md` for the questions, and hide Website and Rate until they have an address.
+Help still has entries that open a "Link coming soon" window: Getting Started, Frequently Asked Questions, Website and Rate on the App Store. Review can reject unfinished content, so a store build needs real pages or no entry. Recommendation: open `docs/tutorial.md` on `main` for Getting Started and `docs/faq.md` for the questions, and hide Website and Rate until they have an address. Both pages exist since 27 December 2026.
 
 ## Done when
 
