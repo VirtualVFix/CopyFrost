@@ -87,7 +87,17 @@ python3 -B scripts/test_build_main.py
 ```
 
 They check links on both branches, format, and that the pages name every flag, agent and
-skill. They can't check facts: look up every label, default, type and flow in the code. Look
+skill. They can't check facts: look up every label, default, type and flow in the code. These went
+wrong before:
+
+- A label copied from an accessibility name or a spec, while the screen shows a shorter one.
+- "Turn on" for something that is a choice between two options.
+- A key or a click described without its condition, such as the cursor in the search field.
+- A privacy promise that is wider than `PRIVACY.md`, or a list there that isn't complete.
+- A link to the settings row of a feature instead of the file that decides.
+- A command listed for the virtual Mac that needs a signing team.
+
+After larger work, have the facts checked by an agent that didn't write the pages. Look
 at each new picture for private data. After the commit, read the pages for `main` once in
 their final form with `python3 scripts/build_main.py --out FOLDER HEAD`. It takes the files
 of that commit, so edits you haven't committed are not in them.

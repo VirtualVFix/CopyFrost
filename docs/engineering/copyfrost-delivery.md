@@ -48,7 +48,9 @@ The owner approved these models and efforts. Aliases in agent files and Agent to
 | Design against native | `copyfrost-native-reviewer` | Opus 5.6 | medium |
 | Spec review | `copyfrost-spec-reviewer` | Opus 5.6 | high |
 | VM and screenshot checks | `copyfrost-ui` | Sonnet 5.6 | high |
-| Docs, gallery, spec edits | `general-purpose` or `copyfrost-spec-author` with `model: sonnet` | Sonnet 5.6 | medium |
+| Docs for both branches | `copyfrost-docs-writer` | Sonnet 5.6 | medium |
+| Fact check of docs, by another agent | `copyfrost-reviewer` with `model: sonnet` | Sonnet 5.6 | high |
+| Gallery, spec edits | `general-purpose` or `copyfrost-spec-author` with `model: sonnet` | Sonnet 5.6 | medium |
 | Translation and language review | `copyfrost-translator`, `copyfrost-language-reviewer` | Sonnet 5.6 | medium |
 | Inventories, hash checks | `Explore` or `general-purpose` with `model: haiku` | Haiku 5.5 | low |
 

@@ -217,7 +217,7 @@ For each selected plan, in dependency order:
 5. **Simplify.** Run `/simplify` on Sonnet over the diff (quality only, not bug
    hunting), apply fixes, re-run `swift test`. Doing this first keeps the review on
    correctness and security.
-6. **Document.** Spawn a Sonnet subagent that uses `copyfrost-docs` to bring `docs/`
+6. **Document.** Spawn `copyfrost-docs-writer` (Sonnet), which uses `copyfrost-docs`, to bring `docs/`
    in line with the change: per-component docs created/updated under
    `docs/components/`, cross-links + a table of contents, mermaid diagrams, and the
    index/monolith docs (`design.md`, `ui-design.md`, `feature-implementation.md`)

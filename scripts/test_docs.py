@@ -91,6 +91,13 @@ class DocumentTests(unittest.TestCase):
             if name:
                 self.assertIn("`%s`" % (name[1] or name[2]), text)
 
+    def test_every_agent_has_a_model_and_a_codex_twin(self):
+        claude = {Path(path).stem for path in self.files if path.startswith(".claude/agents/")}
+        codex = {Path(path).stem for path in self.files if path.startswith(".codex/agents/")}
+        self.assertEqual(claude, codex)
+        delivery = (ROOT / "docs/engineering/copyfrost-delivery.md").read_text(encoding="utf-8")
+        self.assertEqual([name for name in sorted(claude) if not re.search(r"^\|.*`%s`.*\|$" % name, delivery, re.M)], [])
+
     def test_the_feature_page_names_every_flag(self):
         text = (ROOT / "docs/features-copyfrost.md").read_text(encoding="utf-8")
         defaults = dict(re.findall(r"^(COPYFROST_[A-Z_]+)=(\w*)$", (ROOT / ".env.example").read_text(), re.M))

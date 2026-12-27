@@ -45,7 +45,7 @@ flowchart TD
 2. **Brief.** The manager writes what has to change, what must stay and which tests prove it.
 3. **Test first.** The curator gets a test that fails for the right reason, then the smallest code that makes it pass. Builds and tests run only in the virtual Mac.
 4. **Commit.** The curator commits code, tests and docs together on the package branch.
-5. **Review.** One pass by reviewers who didn't write the change. A HOLD is fixed and looked at once more.
+5. **Review.** One pass by reviewers who didn't write the change. A HOLD is fixed and looked at once more. Larger work on these documents goes to the docs writer, and a reviewer checks its facts the same way.
 6. **Merge and push.** The manager merges accepted work into `dev`, repeats the checks it can affect and pushes `dev`. A full check closes each batch.
 7. **Release.** `main`, version tags, signing and uploads happen only when the owner asks.
 
@@ -63,6 +63,7 @@ Each file in [.claude/agents](../../.claude/agents) is one role. Codex has the s
 | `copyfrost-ui` | Checks windows and screenshots in the virtual Mac |
 | `copyfrost-native-reviewer` | Compares the app with the design |
 | `copyfrost-spec-author`, `copyfrost-spec-reviewer` | Write and check the specifications |
+| `copyfrost-docs-writer` | Writes the pages for users and for developers, and looks up every fact in the code |
 | `copyfrost-translator`, `copyfrost-language-reviewer` | Translate and check wording |
 
 ## Skills
