@@ -42,7 +42,7 @@ enum SettingsFormSpacing {
         case .controls, .transforms: 6
         case .actions: 5
         case .captioned: 10
-        case .form: 8
+        case .form: 8.75
         case .list: 6.5
         case .shortcuts: 2
         }
