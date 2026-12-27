@@ -52,6 +52,10 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [ ] The app pastes a hidden secret after authentication without showing it, the design asks to reveal it first
 - [ ] A History search by app name also finds protected records. Proposal: skip them
 - [ ] Translate the sample records in Setup or keep them in English
+- [ ] Reset All Settings also deletes custom filters and doesn't say so. Proposal: keep them, as it keeps custom transforms, and say so
+- [ ] The privacy policy leaves out what the local log holds: the names of apps you copy from and paste into, up to 500 entries for up to 30 days, not cleared with the records. In Release it can't be saved as a file. Proposal: correct [PRIVACY.md](PRIVACY.md) after the owner has read the wording
+- [ ] Settings and code for a sync that doesn't exist are still in the app. Proposal: remove them, old settings must still load
+- [ ] The sheet for a global shortcut saves at once and has only Done. The design has Use default, Cancel and Save, but no way to remove a shortcut
 
 ## Manual verification checklist
 Use sample data only. An open line needs a person. `make run` is enough except for the last section.
