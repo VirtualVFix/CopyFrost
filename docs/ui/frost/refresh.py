@@ -421,7 +421,7 @@ def page(work, folders, cwebp, app_commit=None):
 
 # The pictures of the user guide on main: file name to rows of shots.sh scenes. The three views select code or Markdown.
 README = {"menu": [["media-menu:before:n"]],
-          "history": [["history:do-pickcode:n", "history:do-peekmarkdown:n"], ["media-strip:do-stripcode:n"]]}
+          "history": [["history:do-pickcode:n", "peek:do-peekmarkdown:n"], ["media-strip:do-stripcode:n"]]}
 # The desktop of the test Mac, so the pointer of the menu keeps its background.
 DESKTOP = {"light": "rgb(213,229,244)", "dark": "rgb(24,40,57)"}
 
