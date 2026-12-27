@@ -61,6 +61,10 @@ open_state(){
     do-save) steps='key:down;key:down;key:down;key:down;menu:preview.more' ;;
     # The system save panel with its format row, opened from the export fixture.
     do-savepanel) before=(--paper-flow export); steps='menu:Save to File…' ;;
+    # The pictures of the user guide: Swift code beside the list, Markdown in Space peek, the code card in the strip.
+    do-pickcode) steps='key:down;key:down;key:down;key:down;key:down;wait:1500' ;;
+    do-peekmarkdown) before=(--fixture-list-only --fixture-space-peek); steps='key:down;key:down;key:down;key:space;wait:1500' ;;
+    do-stripcode) before=(--fixture-strip-count 15); steps='key:right;key:right;key:right;key:right;key:right;wait:1500' ;;
     do-delete) steps='press:history.row.delete' ;;
     do-protect) steps='press:Move to Secrets' ;;
     do-secretdelete) before=(--fixture-match secret); steps='press:history.row.delete' ;;

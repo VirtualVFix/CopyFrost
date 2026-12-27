@@ -44,14 +44,16 @@ class NativePictureTests(unittest.TestCase):
         self.assertFalse(refresh.older_build("d9b34e6"))
 
     def test_the_user_guide_needs_every_picture_from_one_clean_and_recent_build(self):
-        screens = {row["id"]: row for row in refresh.scenes()}
-        names = [refresh.native_names(screens[screen])[tone] for tone in refresh.TONES
-                 for lines in refresh.README.values() for line in lines for screen in line]
+        rows = refresh.readme_rows()
+        names = [refresh.native_names(row)[tone] for row in rows for tone in refresh.TONES]
+        script = (refresh.ROOT / "scripts/guest/shots.sh").read_text()
+        for variant in {row["native"].split(":")[1] for row in rows} - {"before"}:
+            self.assertRegex(script, rf"(?m)^ +{variant}\) ")
         shots = {name: (Path(name + ".png"), "d9b34e6", "run") for name in names}
-        self.assertEqual(refresh.readme_commit(shots, screens), "d9b34e6")
+        self.assertEqual(refresh.readme_commit(shots), "d9b34e6")
         def refused(changes):
             with self.assertRaises(SystemExit) as stop:
-                refresh.readme_commit({name: shot for name, shot in {**shots, **changes}.items() if shot}, screens)
+                refresh.readme_commit({name: shot for name, shot in {**shots, **changes}.items() if shot})
             return str(stop.exception)
         self.assertIn(names[-1], refused({names[-1]: None}))
         self.assertIn("8906e12", refused({names[0]: (Path("x.png"), "8906e12", "run")}))

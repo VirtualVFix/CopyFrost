@@ -8,6 +8,7 @@ shots   run guest_check.py shots for the native scenes, ten screens per VM job
 page    pack both sets and write compare.html
 gallery bring the counts and links in gallery.html up to date
 all     design, shots, page and gallery
+readme-shots  take the app pictures for the user guide in the VM
 readme  put the app pictures of the user guide together, from the newest shots
 """
 import argparse
@@ -418,16 +419,20 @@ def page(work, folders, cwebp, app_commit=None):
     print("compare.html:", summary(index))
 
 
-# The pictures of the user guide on main: file name to rows of screen ids.
-README = {"menu": [["menu"]], "history": [["history", "peek-keyboard"], ["strip"]]}
+# The pictures of the user guide on main: file name to rows of shots.sh scenes. The three views select code or Markdown.
+README = {"menu": [["media-menu:before:n"]],
+          "history": [["history:do-pickcode:n", "history:do-peekmarkdown:n"], ["media-strip:do-stripcode:n"]]}
 # The desktop of the test Mac, so the pointer of the menu keeps its background.
 DESKTOP = {"light": "rgb(213,229,244)", "dark": "rgb(24,40,57)"}
 
 
-def readme_commit(natives, screens):
+def readme_rows():
+    return [dict(native=scene) for lines in README.values() for line in lines for scene in line]
+
+
+def readme_commit(natives):
     """The one app commit of all pictures of the user guide. Users must not see a mix of builds."""
-    names = [native_names(screens[screen])[tone] for tone in TONES
-             for lines in README.values() for line in lines for screen in line]
+    names = [native_names(row)[tone] for tone in TONES for row in readme_rows()]
     missing = [name for name in names if name not in natives]
     if missing:
         raise SystemExit("No app picture for: " + ", ".join(missing))
@@ -444,8 +449,7 @@ def readme_commit(natives, screens):
 def readme(work, folders, cwebp, out):
     """Lay whole app windows side by side on the desktop color. Nothing inside a window is changed."""
     natives = native_images(folders)
-    screens = {row["id"]: row for row in scenes()}
-    commit = readme_commit(natives, screens)
+    commit = readme_commit(natives)
     shots = {}
     browser = Browser()
     try:
@@ -455,10 +459,10 @@ def readme(work, folders, cwebp, out):
                 body = ""
                 for line in lines:
                     body += '<div class="line">'
-                    for screen in line:
-                        path = natives[native_names(screens[screen])[tone]][0]
+                    for scene in line:
+                        path = natives[native_names(dict(native=scene))[tone]][0]
                         data = base64.b64encode(path.read_bytes()).decode()
-                        body += f'<div class="{"menu" if screen == "menu" else "window"}"><img src="data:image/png;base64,{data}"></div>'
+                        body += f'<div class="{"menu" if name == "menu" else "window"}"><img src="data:image/png;base64,{data}"></div>'
                     body += "</div>"
                 shade = ".45" if tone == "dark" else ".22"
                 page = f"""<style>body{{margin:0;display:inline-block}}img{{display:block;zoom:.5}}
@@ -535,7 +539,7 @@ def gallery():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("design", "shots", "page", "gallery", "all", "readme"))
+    parser.add_argument("step", choices=("design", "shots", "page", "gallery", "all", "readme-shots", "readme"))
     parser.add_argument("--ids", help="comma-separated screen ids for design and shots")
     parser.add_argument("--work", type=Path, default=WORK, help="local images and caches, kept out of git")
     parser.add_argument("--shots", type=Path, action="append", help="guest_check result folder, repeatable; default: all under --work")
@@ -549,6 +553,8 @@ def main():
     rows = scenes(args.ids)
     if args.step in ("design", "all"):
         render(rows, work)
+    if args.step == "readme-shots":
+        shoot(readme_rows(), work, args.batch, args.tree.resolve(), args.dry_run)
     if args.step in ("shots", "all"):
         shoot(rows, work, args.batch, args.tree.resolve(), args.dry_run)
     if args.step in ("page", "all", "readme") and not args.dry_run:

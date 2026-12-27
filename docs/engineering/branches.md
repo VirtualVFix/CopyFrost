@@ -35,7 +35,7 @@ Everything in `docs/release/` goes to the root of `main` and replaces the file o
 The screenshots are put together from pictures of the real app with made-up records. Take new ones when a shown window changes, and look at them before the commit:
 
 ```sh
-python3 -B docs/ui/frost/refresh.py shots --ids menu,history,peek-keyboard,strip
+python3 -B docs/ui/frost/refresh.py readme-shots
 python3 -B docs/ui/frost/refresh.py readme
 ```
 

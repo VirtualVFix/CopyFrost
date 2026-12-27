@@ -32,10 +32,10 @@ python3 -B docs/ui/frost/refresh.py gallery
 
 ## Pictures of the user guide
 
-`readme` puts the pictures for the readme of `main` together: the menu, and one picture with History beside its preview, Space peek and the Quick strip. It uses the newest native shots of `menu`, `history`, `peek-keyboard` and `strip` in Light and Dark, changes nothing inside a window and writes to `docs/release/docs/images/`.
+`readme` puts the pictures for the readme of `main` together: the menu, and one picture with History beside its preview, Space peek and the Quick strip. `readme-shots` takes the native pictures for it, in Light and Dark and from one commit. The scenes are in `README` in the script. `readme` changes nothing inside a window and writes to `docs/release/docs/images/`.
 
 ```sh
-python3 -B docs/ui/frost/refresh.py shots --ids menu,history,peek-keyboard,strip
+python3 -B docs/ui/frost/refresh.py readme-shots
 python3 -B docs/ui/frost/refresh.py readme
 ```
 
