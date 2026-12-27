@@ -293,7 +293,7 @@ def weigh(site, pages):
         if size(path) > LIMITS["image"]:
             found.append("%s has %d KB" % (path.name, size(path)))
     for path in kind(".mp4", ".webm"):
-        if size(path) > LIMITS["film" if "film" in path.name else "loop"]:
+        if size(path) > LIMITS["loop" if re.search("hero|loop", path.name) else "film"]:
             found.append("%s has %d KB" % (path.name, size(path)))
     for name, suffixes in (("code", (".css", ".js")), ("fonts", (".woff2",))):
         total = sum(map(size, kind(*suffixes)))
