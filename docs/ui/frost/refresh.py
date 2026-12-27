@@ -167,8 +167,7 @@ def design_step(step):
 
 
 def render(rows, work):
-    if (UI / "activities.html").is_file():
-        subprocess.run([sys.executable, "-B", str(UI / "studio/build.py"), "--check"], check=True)
+    subprocess.run([sys.executable, "-B", str(UI / "studio/build.py"), "--check"], check=True)
     snapshot = (UI / "studio/snapshot.js").read_text(encoding="utf-8")
     app = json.loads(snapshot[snapshot.index("window.snapshot = ") + 18:].rstrip().rstrip(";"))["app"]
     out = work / "design"

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Build a file:// compatible snapshot. Keep the two source galleries untouched."""
+"""Build a file:// compatible snapshot. Keep base.html and copyfrost.html untouched."""
 import sys
 sys.dont_write_bytecode = True
 import argparse
@@ -77,12 +77,8 @@ def comparison_layout(source):
 
 
 def runtime():
-    source = read("activities.html")
-    prefix, data = source.split('<script id="assets" type="application/json">')
-    raw, suffix = data.split('</script>', 1)
-    # The 90 MB thumbnail atlas and native captures stay in their reference pages.
-    assets = {"sample-photo": json.loads(raw)["sample-photo"]}
-    source = prefix + '<script id="assets" type="application/json">' + json.dumps(assets) + '</script>' + suffix
+    # The page that activities.html was, without its 50 MB of older screenshots. sample-photo is the only picture left.
+    source = read("studio/base.html")
     source = replace(source, 'img-src data: blob:', "img-src 'self' file: data: blob:")
     source = replace(source, '</head>', '<style>\n' + read('studio/desktop.css') + read('studio/strip.css') + read('studio/peek.css') + read('studio/help.css') + read('studio/menu.css') + read('studio/panel.css') + '</style></head>')
     source = replace(source, 'function drawAtlas(){', 'function drawAtlas(){return;')

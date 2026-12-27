@@ -1,6 +1,6 @@
 # Maintaining the CopyFrost review
 
-[Gallery](../gallery.html) · [Studio](../studio.html) · [Prototype](../activities.html) · [Design changes](../design-compare.html) · [Native app](../compare.html) · [Test record](../../engineering/copyfrost-verification.md)
+[Gallery](../gallery.html) · [Studio](../studio.html) · [Design changes](../design-compare.html) · [Native app](../compare.html) · [Test record](../../engineering/copyfrost-verification.md)
 
 ## Sources
 
@@ -43,7 +43,7 @@ python3 -B docs/ui/frost/refresh.py readme
 
 [gallery.html](../gallery.html) is written by hand. It has four blocks: the design studio with the specification, the design vs. native comparison, the CopyFrost artwork and icons, and the initial design. Each block has a date, a short description and a picture from `docs/ui/assets/gallery/`. `refresh.py gallery` fills in the comparison counts and the dates of the blocks from the comparison page and from git. The first CopyFrost screens and the Swift design of 20 December are in [initial-design.html](../initial-design.html), and their old gallery addresses still open there. A new page needs a link back to the gallery. Run `python3 -B docs/ui/frost/test_gallery.py` after a change.
 
-`compare.html` no longer holds the index that `build-copyfrost.py` reads to put thumbnails into `activities.html`. Rebuild that file with `--capture-source`, which the studio accepts. The `--check` commands and `verify-comparison.py` below describe the archived comparison.
+`compare.html` no longer holds the index that `build-copyfrost.py` reads to put thumbnails into `activities.html`. Rebuild that file with `--capture-source`. The studio doesn't read it: its source is `docs/ui/studio/base.html`. The `--check` commands and `verify-comparison.py` below describe the archived comparison.
 
 ## Rebuild or verify
 

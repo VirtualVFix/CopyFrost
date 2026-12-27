@@ -240,7 +240,7 @@
         "CopyFrost uses the Ice Fold app icon"
       ],
       [
-        "docs/ui/activities.html",
+        "docs/ui/studio/base.html",
         "function cfEmptyPreview()"
       ]
     ],
