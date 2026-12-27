@@ -315,7 +315,7 @@ struct EditorTest<Fields: View, Result: View>: View {
                 }
                 .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 25, minWidth: 86))
                 .keyboardShortcut(.return, modifiers: .command)
-                .help("Run test (⌘Return)")
+                .help("Run test (⌘↩)")
                 .accessibilityLabel("Run test")
                 .accessibilityIdentifier(name + ".run")
                 .disabled(running)
