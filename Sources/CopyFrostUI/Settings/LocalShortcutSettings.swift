@@ -202,7 +202,7 @@ final class GlobalShortcutCheck {
     }
 
     private func refusal(_ shortcut: KeyboardShortcuts.Shortcut) -> String? {
-        if GlobalHotkey.overlapsHistory(shortcut, history) { return "A History shortcut already uses these keys." }
+        if GlobalHotkey.overlapsHistory(shortcut, history) { return String(localized: "A History shortcut already uses these keys.") }
         return GlobalHotkey.names.first { $0 != name && KeyboardShortcuts.getShortcut(for: $0) == shortcut }
             .map { DeliveryWording.inUse(GlobalHotkey.title($0)) }
     }
