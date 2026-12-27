@@ -17,11 +17,11 @@ CopyFrost opens its setup the first time you start it. It has seven steps:
 | Filters | The filters above your history |
 | Transforms | The format changes you want close at hand |
 | Layout | How History opens, and the icon in the menu bar |
-| Capture & paste | Which media to keep, and if CopyFrost pastes for you |
-| Privacy & locking | When History locks, and how secrets and screen recordings are handled |
-| Review | A summary, and the switch for starting CopyFrost at login |
+| Capture | Which media to keep, and if CopyFrost pastes for you |
+| Privacy | When History locks, and how secrets and screen recordings are handled |
+| Review | A summary, and the switch for starting CopyFrost at login, which is on |
 
-Choose **Finish setup** at the end, or **Skip setup** at any step to start with the basic choices. CopyFrost saves nothing before that. If you close the window instead, choose **Continue setup** in the menu later.
+Choose **Finish setup** at the end. **Skip setup** starts with the default choices instead: it leaves out what you chose in the guide and doesn't start CopyFrost at login. CopyFrost saves nothing before you do one or the other. If you close the window instead, choose **Continue setup** in the menu later.
 
 You can change every choice later in Settings, or open the setup again with **Set Up CopyFrost…** in the menu.
 
@@ -30,7 +30,7 @@ You can change every choice later in Settings, or open the setup again with **Se
 ## 2. Copy something and find it again
 1. Copy a few things in other apps: a sentence, a link, a picture.
 2. Press **⌥⌘V**. History opens with the newest copies. Pinned items come first.
-3. Type a word to search. CopyFrost looks in the text of your items and in app names.
+3. Type a word to search. CopyFrost looks in the text of your items, in file names and in app names.
 4. Select an item with **↑** and **↓**, then press **Return**. The item is on the clipboard again.
 5. Go to your document and press **⌘V**.
 
@@ -44,10 +44,12 @@ You can change every choice later in Settings, or open the setup again with **Se
 
 In a search `*` stands for any text and `?` for one character. A search with one of them has to match the whole text, so use `*invoice*` to find the word anywhere.
 
+Two things a search doesn't find. A hidden item comes up only for the name of its app, and never with `*` or `?`. And when one of your words has just one or two letters, CopyFrost looks only at the beginning of each item.
+
 ## 3. Let CopyFrost paste for you
 CopyFrost only copies the item you choose, and you press ⌘V. To skip that step:
 
-1. Open **Settings → General → Menu & paste** and turn on **Paste into active app**.
+1. Open **Settings → General → Menu & paste**. Under **When I pick an item**, choose **Paste into active app**.
 2. macOS asks for the Accessibility permission. Allow CopyFrost in System Settings.
 
 From now on, choosing an item pastes it into the app you came from. The buttons say **Paste** instead of **Copy**.
@@ -60,12 +62,12 @@ From now on, choosing an item pastes it into the app you came from. The buttons 
 | Side preview | Reading an item beside the list. This is the default. |
 | Space peek | A narrow window. Click an item, or move to it, to open it in place. |
 | List only | A plain list. Press Space when you want to see an item. |
-| Quick strip | Cards in one to four rows. Press Space to look at one, and **Full history** for the list. |
+| Quick strip | Cards in one to four rows. Click a card to copy it, or press Space to look at it first. **Full history** opens the list. |
 
-You can resize the History window from every edge, and drag the line between the list and the preview.
+You can resize the History window from every edge, the Quick strip only from the left or right. The line between the list and the preview moves too.
 
 ## 5. Use the menu
-Click the CopyFrost icon in the menu bar. You see your five newest items with buttons to copy, pin, protect or delete them. **Settings → General → Menu & paste** changes the number, from 0 to 15.
+Click the CopyFrost icon in the menu bar. You see five items, the pinned ones first and then the newest, with buttons to copy, pin, protect or delete them. **Settings → General → Menu & paste** changes the number, from 0 to 15.
 
 Below the items:
 
@@ -81,28 +83,30 @@ Nothing you copy while CopyFrost is paused or locked is added later.
 - **Delete** an item with **⌫**. CopyFrost asks first.
 - **Set expiration** in the menu of an item gives it a time of its own.
 
-Items that aren't pinned expire. Text goes after seven days, links and files after 30 days, images, videos and audio after 24 hours, and secrets after 10 minutes. Change this in **Settings → Security → Expiration by type**.
+While the cursor is in the search field, ⌫ and the ⌥ arrows change your search text. Click the item first.
+
+Items that aren't pinned expire. Text goes after seven days, links and files after 30 days, images, videos and audio after 24 hours, and secrets after 10 minutes. Something that is hidden only to be careful, such as a long link, keeps the time of its own type. Change this in **Settings → Security → Expiration by type**.
 
 History keeps 25 items plus your pins. When it's full, the oldest item makes room for the new one. Change the number in **Settings → Capture → History size**.
 
 To delete many items at once, open **Settings → Clean Up History**. You can filter by time, type, app or text, and you see the list before anything is deleted.
 
 ## 7. Narrow the list with filters
-The filters above the list show one kind of item, such as Links, Images or Code. A filter without a match is hidden while you search.
+The filters above the list show one kind of item, such as Links, Images or Code. A filter with nothing to show is hidden.
 
-The button on the left of the filters switches between **activity sets**. Each one has filters and transforms for one kind of work: Code, AI & prompts, Documents, Writing, Data, Design, Video, Audio, or the Basic set. You can build your own selection in **Settings → Filters**.
+The button on the left of the filters switches between **activity sets**. Each one has filters and transforms for one kind of work: Code, AI & prompts, Documents, Writing, Data, Design, Video, Audio, Media, or the Basic set. You can build your own selection in **Settings → Filters**.
 
 ## 8. Change an item with a transform
 A transform makes a new version of a copy:
 
 1. Select an item and choose **Transform**.
-2. Pick one, for example **Strip rich text**, **JSON pretty-print** or **Sort lines**.
+2. Pick one, for example **Strip rich text (plain text)**, **JSON pretty-print** or **Sort lines**.
 3. Look at the original and the result, then copy or paste the result.
 
 Your saved item doesn't change unless you choose **Replace item…** and confirm it. **⌥⌘Return** repeats the last transform. The transforms are listed in **Settings → Transforms**, where you can also pin the ones you like.
 
 ## 9. Edit an item or save it to a file
-- The pencil in the preview edits text, Markdown and code. ⌘Z undoes a change.
+- The pencil in the preview edits text, Markdown and code. ⌘S saves and ⌘Z undoes a change.
 - **Save to File…** in the menu of an item, or **⇧⌘S**, saves it as a file. Choose the folder and the usual text format in **Settings → General → Save to File**.
 
 Large files, and images, videos and audio files you copy in Finder, are kept as a **proxy**. That is a link to the original, not a second copy. If you delete the original, the item can't be used anymore. **Go to Folder** shows the original in Finder. You can change this in **Settings → Capture → Proxy copy**.
@@ -115,7 +119,7 @@ CopyFrost hides items that look like passwords, keys or card numbers and puts th
 - **Settings → Security** sets the mask, when History locks and what happens during a screen recording.
 - **⌃⌥⌘L** locks CopyFrost at once, from any app.
 
-Copies that an app marks as confidential, as password managers do, are never saved. Neither are copies from the apps in **Settings → Capture → Never capture from these apps**. To add an app, choose **Never capture from** in the menu of one of its items.
+Copies that an app marks as confidential, as password managers do, are never saved. Neither are copies from the apps in **Settings → Capture → Never capture from these apps**. To add an app, choose **+ Add app…** there, or **Never capture from** in the menu of one of its items.
 
 CopyFrost can miss a secret, and some recorders can still show its windows. Pause saving, or lock the app, when you need to be sure.
 
@@ -138,11 +142,11 @@ Files that are already there are not added. **Search text in new images** in the
 | ⌘1 to ⌘9 | Copy or paste a numbered item |
 | ⌥⌘1 to ⌥⌘9 | The same as plain text |
 | ⌥⌘Return | Repeat the last transform |
-| Space | Open or close an item in the list, when the side preview is off |
+| Space | Open or close an item in the list, when the side preview is off and the search field is empty |
 | ⌘F | Search |
 | ⌘P | Pin or unpin |
 | ⌘R | Show a hidden item |
 | ⌘. | Open the menu of the item |
-| ⌥↑ ⌥↓ | Move the item |
-| ⌫ | Delete the item |
+| ⌥↑ ⌥↓ | Move the item, when the cursor isn't in the search field |
+| ⌫ | Delete the item, when the cursor isn't in the search field |
 | ⇧⌘S | Save the item to a file |

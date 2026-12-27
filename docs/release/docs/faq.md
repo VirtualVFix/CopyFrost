@@ -26,11 +26,11 @@ Press ⌥⌘V in any app. You can choose another shortcut in **Settings → Keyb
 ## Copying and pasting
 **CopyFrost copies the item but doesn't paste it. Why?**
 
-This is the default. Press ⌘V in the app where you want it. To let CopyFrost press ⌘V for you, turn on **Settings → General → Menu & paste → Paste into active app** and allow CopyFrost in System Settings → Privacy & Security → Accessibility.
+This is the default. Press ⌘V in the app where you want it. To let CopyFrost press ⌘V for you, open **Settings → General → Menu & paste** and choose **Paste into active app** under **When I pick an item**. Then allow CopyFrost in System Settings → Privacy & Security → Accessibility.
 
 **I turned that on and it still only copies.**
 
-macOS hasn't allowed it yet. Open **Settings → Permissions** and check Accessibility. Until it's allowed, History shows "Allow Accessibility to paste".
+macOS hasn't allowed it yet. Open **Settings → Permissions** and check Accessibility. Until it's allowed, History shows an accessibility sign at the bottom. Point at it to read "Allow Accessibility to paste". A wide window shows the words themselves.
 
 **How do I paste without the formatting?**
 
@@ -41,7 +41,7 @@ Press ⌥Return instead of Return, or use **Copy as text** in the preview.
 1. Setup has to be finished or skipped.
 2. The menu must not say **Paused** or **Locked**.
 3. The app you copy from must not be in **Settings → Capture → Never capture from these apps**.
-4. In System Settings → Privacy & Security, CopyFrost needs permission to read the clipboard.
+4. CopyFrost needs permission to read the clipboard. **Settings → Permissions** shows if it has it, under **Clipboard**.
 5. The copy can be too large. The limits are in **Settings → Capture**.
 
 Copies made while CopyFrost was paused or locked are not added later.
@@ -55,7 +55,7 @@ CopyFrost skips a copy that holds several items. It would have to merge them int
 
 Items that aren't pinned expire, and when History is full the oldest one makes room for a new one. Pin an item to keep it, or change the times in **Settings → Security** and the number of items in **Settings → Capture**.
 
-**A picture or video says that its original is missing.**
+**A picture or video says "Original unavailable".**
 
 CopyFrost keeps a link to large files and to media files, not a second copy. If the original was moved to another disk, deleted or replaced, the item can't be used. Choose **Locate original…** to look for it. To keep copies of small media files instead, change **Settings → Capture → Proxy copy**.
 
@@ -82,14 +82,14 @@ Delete it, or protect it with **Move to Secrets**. If it comes from an app that 
 
 **Is the history encrypted?**
 
-The contents are, with AES-256-GCM and a key in the Keychain of your Mac. The type, time, size and source app of an item are not encrypted by CopyFrost. FileVault protects them while your Mac is off.
+The contents are, with AES-256-GCM and a key in the Keychain of your Mac. Some facts are not encrypted by CopyFrost: the type, time, size and source app of an item, the file name of some items, the settings and the app's log. FileVault protects them while your Mac is off.
 
 **Can other people see my history during a screen share?**
 
 CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that. Lock CopyFrost, or use the masking in **Settings → Security → Screen recording**.
 
 ## When something goes wrong
-**The menu says that the history can't be opened.**
+**The menu says "History unavailable. Capture stopped."**
 
 Choose **Retry** first. Don't delete the app's files or its entries in the Keychain, because the history can't be read without them. If you built the app yourself, a different signing team can be the reason.
 

@@ -18,7 +18,7 @@
 
 > [Build and test](docs/building.md): what you need, the commands and how to sign the app
 
-CopyFrost is a clipboard history for your Mac. It lives in the menu bar, keeps what you copy and finds it again when you need it. Everything stays on your Mac, encrypted, and the app makes no network connections.
+CopyFrost is a clipboard history for your Mac. It lives in the menu bar, keeps what you copy and finds it again when you need it. The history stays on your Mac, its contents are encrypted, and the app makes no network connections.
 
 > **Under development.** CopyFrost isn't released yet and has no download. You can [build it yourself](docs/building.md), but it isn't ready for daily use. The history and the settings can still change between versions.
 
@@ -47,7 +47,7 @@ The pictures show the real app with made-up items.
 - **Finds what you copied.** Open History with ⌥⌘V, type a word and press Return. Filters narrow the list to links, images, code and other types.
 - **Shows it first.** Preview text, Markdown, code, colors, images, PDFs, video and audio before you use them.
 - **Keeps what matters.** Pin an item and it stays. Everything else expires after a time you choose.
-- **Protects secrets.** Items that look like passwords or keys are hidden, and they expire after 10 minutes. Copies that a password manager marks as confidential are never saved.
+- **Protects secrets.** Items it recognizes as passwords or keys are hidden, and they expire after 10 minutes. Copies that a password manager marks as confidential are never saved.
 - **Changes the format.** Turn a copy into plain text, format JSON, sort lines or convert a color. The original stays as it is unless you replace it.
 - **Leaves you in charge.** Pause saving, lock the history with ⌃⌥⌘L or ignore an app.
 
@@ -62,7 +62,7 @@ CopyFrost can press ⌘V for you. That is off until you turn it on. The [tutoria
 ## Privacy in short
 - No account, no analytics, no ads, no sync.
 - The contents of your copies are encrypted with AES-256-GCM. The key stays in the Keychain of this Mac.
-- The type, time, size and source app of a copy are not encrypted by CopyFrost.
+- Some facts are not encrypted by CopyFrost: the type, time, size and source app of a copy, the file name of some items, the settings and the app's log.
 - Detection isn't perfect. Pause saving, or ignore an app, when you need to be sure.
 
 The [privacy policy](PRIVACY.md) has the full list. [Local history](docs/engineering/local-history.md) describes in detail what is kept, when it's removed and what happens when something goes wrong.

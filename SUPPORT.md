@@ -14,6 +14,6 @@ Issues are public. Never include your clipboard history, passwords, private file
 
 For a problem, please include:
 
-- the CopyFrost version from **CopyFrost → About CopyFrost**
+- the CopyFrost version. Click the menu bar icon and choose **About CopyFrost**.
 - the macOS version and whether the Mac has Apple silicon or Intel
 - what you did, what you expected and what happened

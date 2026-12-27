@@ -15,7 +15,7 @@ You need a Mac and a few free tools to build CopyFrost. An Apple Developer accou
 ## What you need
 | Tool | Version |
 |---|---|
-| macOS | 15 or later |
+| macOS | 15.6 or later, because Xcode 26.3 needs it. The app itself runs on macOS 15. |
 | Xcode | 26.3 is the version it's tested with. The packages need Swift tools 6.1 or later. |
 | XcodeGen | 2.46.0 is the version it's tested with. Install it with `brew install xcodegen`. |
 
@@ -35,14 +35,14 @@ The tests use made-up data and a clipboard and database of their own. `make buil
 ## Build the app
 | Command | Result |
 |---|---|
-| `make app-release` | The Release app without a signature. Good for checking that everything compiles. |
+| `make app-release` | The Release app, without a signature unless `.env` has your team ID. Good for checking that everything compiles. |
 | `make app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID` | The signed app in its sandbox |
 | `make run-app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID` | The same, and opens it |
-| `make open` | Creates the Xcode project and opens it. Use the **CopyFrost** scheme. |
+| `make open` | Creates the Xcode project and opens it. Use the **CopyFrost** scheme. To sign there, choose your team under **Signing & Capabilities**. |
 
-The signed app is at `.build/CopyFrostSigned/Build/Products/Release/CopyFrost.app`. To save typing, copy `.env.example` to `.env` and put your team ID there. Git ignores that file.
+The signed app is at `.build/CopyFrostSigned/Build/Products/Release/CopyFrost.app`. To save typing, copy `.env.example` to `.env`, remove the `#` before `DEVELOPMENT_TEAM` and put your team ID there. Git ignores that file.
 
-Two things don't work without a signature: custom transforms, because they run in a separate sandboxed service, and the Secure Enclave protection of the key.
+Without a signature the Secure Enclave can't protect the key, so the app keeps it in the Keychain only. Custom transforms, which run in a separate sandboxed service, don't work either. This version has no way to create them, so that matters only if you have some already.
 
 ## Try it safely
 - Use a second macOS account or a virtual machine, and made-up data.
