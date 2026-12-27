@@ -53,7 +53,7 @@ CopyFrost skips a copy that holds several items. It would have to merge them int
 ## Items that disappear
 **An item is gone. What happened?**
 
-Items that aren't pinned expire, and when History is full the oldest one makes room for a new one. Pin an item to keep it, or change the times in **Settings → Security** and the number of items in **Settings → Capture**.
+Items that aren't pinned expire, except colors, and when History is full the oldest one makes room for a new one. Pin an item to keep it, or change the times in **Settings → Security** and the number of items in **Settings → Capture**.
 
 **A picture or video says "Original unavailable".**
 

@@ -45,7 +45,7 @@ The pictures show the real app with made-up items.
 ## What it does
 - **Finds what you copied.** Open History with ⌥⌘V, type a word and press Return. Filters narrow the list to links, images, code and other types.
 - **Shows it first.** Preview text, Markdown, code, colors, images, PDFs, video and audio before you use them.
-- **Keeps what matters.** Pin an item and it stays. Everything else expires after a time you choose.
+- **Keeps what matters.** Pin an item and it stays. Everything else expires after a time you choose. Only colors have no time limit at first.
 - **Protects secrets.** Items it recognizes as passwords or keys are hidden, and they expire after 10 minutes. Copies that a password manager marks as confidential are never saved.
 - **Changes the format.** Turn a copy into plain text, format JSON, sort lines or convert a color. The original stays as it is unless you replace it.
 - **Leaves you in charge.** Pause saving, lock the history with ⌃⌥⌘L or ignore an app.

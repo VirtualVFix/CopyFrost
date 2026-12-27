@@ -85,7 +85,7 @@ Nothing you copy while CopyFrost is paused or locked is added later.
 
 While the cursor is in the search field, ⌫ and the ⌥ arrows change your search text. Click the item first.
 
-Items that aren't pinned expire. Text goes after seven days, links and files after 30 days, images, videos and audio after 24 hours, and secrets after 10 minutes. Something that is hidden only to be careful, such as a long link, keeps the time of its own type. Change this in **Settings → Security → Expiration by type**.
+Items that aren't pinned expire, except colors. Text, code and data go after seven days, links and files after 30 days, images, videos and audio after 24 hours, and secrets after 10 minutes. Something that is hidden only to be careful, such as a long link, keeps the time of its own type. Change this in **Settings → Security → Expiration by type**.
 
 History keeps 25 items plus your pins. When it's full, the oldest item makes room for the new one. Change the number in **Settings → Capture → History size**.
 
