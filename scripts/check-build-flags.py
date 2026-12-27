@@ -42,7 +42,7 @@ MARKERS = {
     "COPYFROST_LOGS": ((b"Notices, actions and app events. Clipboard contents stay out of the log.",
                         b"activity events notices source level timeline"), ("LogsTab", "LogsViewModel")),
     # Without the feature the app can't ask for the permission or send a key press.
-    "COPYFROST_AUTO_PASTE": ((b"Only Paste into active app needs it.", b"Enable one-key paste in Settings"),
+    "COPYFROST_AUTO_PASTE": ((b"Only Paste into active app needs it.", b"Allow Accessibility to paste"),
                              ("AutoPaster", "CGPreflightPostEventAccess", "CGRequestPostEventAccess", "CGEventPost")),
     "COPYFROST_TELEMETRY": ((b"Collect usage statistics", b"ai.copyfrost.debug.usage."),
                             ("DebugUsage", "UsageReportSheet")),
