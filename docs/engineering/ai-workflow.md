@@ -30,15 +30,15 @@ flowchart TD
     Owner --> Manager
     Manager --> Curator
     Curator --> Helpers
-    Curator --> Review
-    Review --> Manager
+    Curator -- handoff --> Manager
+    Manager --> Review
     Spec --> Manager
     Audit --> Manager
 ```
 
 - **Manager**, **spec** and **audit** are long-running sessions. Their start prompts are in [claude-roles](../prompts/claude-roles.md).
 - A **curator** owns one change from the first failing test to the handoff. It works on the branch `claude/<package>` in its own worktree.
-- **Reviewers** didn't write the code, can't edit it and judge the exact version that was tested.
+- **Reviewers** are started by the manager after the handoff. They didn't write the code, can't edit it and judge the exact version that was tested.
 
 ## The way of a change
 1. **Decide.** The spec session changes the studio, the specification and the list of design updates in one commit. A fix without a design change starts at step 2.
@@ -80,6 +80,7 @@ A skill is a short guide that an AI tool loads for one kind of task. The text of
 | `copyfrost-docs` | Keeping these documents true, on both branches | No |
 | `copyfrost-ui-automation` | Driving the app in the virtual Mac | No |
 | `copyfrost-plan-loop` | Working through plan files | No |
+| `herdr-guard` | Looking at permission requests of other sessions | Codex only |
 
 ## Limits for AI tools
 - No build, test or app start on the Mac of the owner. Everything runs in the virtual Mac, with made-up data.

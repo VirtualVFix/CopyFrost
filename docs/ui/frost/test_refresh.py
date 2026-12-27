@@ -43,6 +43,21 @@ class NativePictureTests(unittest.TestCase):
         self.assertTrue(refresh.older_build("d90a7a0"), "A commit from before the rename")
         self.assertFalse(refresh.older_build("d9b34e6"))
 
+    def test_the_user_guide_needs_every_picture_from_one_clean_and_recent_build(self):
+        screens = {row["id"]: row for row in refresh.scenes()}
+        names = [refresh.native_names(screens[screen])[tone] for tone in refresh.TONES
+                 for lines in refresh.README.values() for line in lines for screen in line]
+        shots = {name: (Path(name + ".png"), "d9b34e6", "run") for name in names}
+        self.assertEqual(refresh.readme_commit(shots, screens), "d9b34e6")
+        def refused(changes):
+            with self.assertRaises(SystemExit) as stop:
+                refresh.readme_commit({name: shot for name, shot in {**shots, **changes}.items() if shot}, screens)
+            return str(stop.exception)
+        self.assertIn(names[-1], refused({names[-1]: None}))
+        self.assertIn("8906e12", refused({names[0]: (Path("x.png"), "8906e12", "run")}))
+        self.assertIn("edits", refused({name: (Path("x.png"), "d9b34e6+edits", "run") for name in names}))
+        self.assertIn("older", refused({name: (Path("x.png"), "7bb4de4", "run") for name in names}))
+
     def test_a_step_clicks_or_fills(self):
         self.assertEqual(refresh.design_step('[data-do="x"]'), ('[data-do="x"]', None))
         self.assertEqual(refresh.design_step('[data-bind="name"] := Row spacing'), ('[data-bind="name"]', "Row spacing"))

@@ -24,9 +24,11 @@ flowchart TD
     Service["CopyFrostTransformService<br/>sandboxed XPC service"]
     Runtime["CopyFrostTransformRuntime<br/>reads and runs recipes"]
     App --> UI
+    App --> Core
     UI --> Core
     Core -. "custom transforms, over XPC" .-> Service
     Service --> Runtime
+    Runtime --> Core
 ```
 
 | Module | Rule |
@@ -71,7 +73,7 @@ GRDB is the only library of the core, and KeyboardShortcuts the only one of the 
 ```mermaid
 flowchart TD
     Poll["PasteboardPoller sees a new change count"]
-    Allowed{"Saving allowed?<br/>setup done, not paused, not locked"}
+    Allowed{"Saving allowed?<br/>setup done, not paused,<br/>not locked, not full"}
     Types{"Marked as confidential,<br/>or from an ignored app?"}
     Read["Read the content once"]
     Classify["Classifier: secret, personal, code, link, ..."]
@@ -94,7 +96,7 @@ flowchart TD
 
 The order matters: types and source are checked before any content is read. [capture-arch](../components/capture-arch.md) has every gate, and [storage-arch](../components/storage-arch.md) what happens to a repeated copy.
 
-On the way back `PasteCoordinator` checks again that History is unlocked and the item still exists, marks protected items as concealed and for this Mac only, and writes the clipboard. `AutoPaster` presses ⌘V only when the person turned that on and macOS allows it. See [paste-delivery-arch](../components/paste-delivery-arch.md).
+On the way back `AppDelegate.deliver` checks again that History is unlocked and the item is still there and unchanged. `PasteCoordinator` then checks that nothing else was copied meanwhile, marks protected items as concealed and for this Mac only, and writes the clipboard. `AutoPaster` presses ⌘V only when the person turned that on and macOS allows it. See [paste-delivery-arch](../components/paste-delivery-arch.md).
 
 ## Tests
 | Path | Holds | Runs with |
@@ -114,5 +116,6 @@ On the way back `PasteCoordinator` checks again that History is unlocked and the
 | `build_main.py` | Makes the release branch from `dev` |
 | `bump_version.py` | Raises the version in every place that holds it |
 | `check_specs.py` | Checks the specifications against the studio and the code |
-| `check-build-flags.py`, `test_build_flags.py` | Check that every list knows the same feature flags |
+| `check-build-flags.py` | Reads the features out of a finished app and compares them with the expected ones |
+| `test_build_flags.py` | Checks that every list knows the same feature flags |
 | `test_docs.py` | Checks links and format of these documents |

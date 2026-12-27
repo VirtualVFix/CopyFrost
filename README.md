@@ -40,14 +40,14 @@ The user pages of `main` are kept in [docs/release](docs/release). [Branches](do
 ## Set up
 1. Install Xcode and XcodeGen (`brew install xcodegen`). The tested versions are Xcode 26.3, Swift 6.2.4 and XcodeGen 2.46.0. The packages need Swift tools 6.1 or later.
 2. Clone the repository and switch to `dev`.
-3. Run `python3 scripts/check_commits.py install`. The hooks stop private data, keys and other licenses before they get into a commit.
+3. Set your noreply address and install the hooks, as [Set up a Mac](docs/engineering/branches.md) shows. The hooks stop private data, keys and other licenses before they get into a commit, and a commit with another mail address.
 4. Copy `.env.example` to `.env`. It holds the [feature flags](docs/engineering/build-features.md) and your signing team. Never commit it.
 
 ## Build and test
 Development builds and tests run in a virtual Mac with made-up data, never on the Mac you work on. The scripts queue for it by themselves:
 
 ```sh
-python3 -B scripts/guest_check.py unit --tree . --filter ClipStoreTests
+python3 -B scripts/guest_check.py unit --tree . --filter ClipStoreExpiryTests
 python3 -B scripts/guest_check.py build --tree .
 python3 -B scripts/guest_check.py ui --tree . --only HistoryPanelSmokeTests
 python3 -B scripts/guest_check.py full --tree .
@@ -60,9 +60,9 @@ python3 -B scripts/guest_check.py full --tree .
 | `make test` | All package tests |
 | `make run` | The app without a bundle, for a quick look |
 | `make app`, `make app-release` | The app in Debug or Release |
-| `make app-signed DEVELOPMENT_TEAM=YOUR_TEAM_ID` | The signed, sandboxed app, needed for custom transforms |
-| `make archive` | The archive for the App Store |
 | `make help` | The full list |
+
+Signed builds need a Mac with your Apple developer team, never the virtual one. `make app-signed` builds the sandboxed app that custom transforms need, and `make archive` the archive for the App Store. [Signed builds](docs/engineering/signed-build.md) has the steps.
 
 The scripts and documents have checks of their own that run anywhere:
 

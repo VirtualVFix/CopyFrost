@@ -424,22 +424,39 @@ README = {"menu": [["menu"]], "history": [["history", "peek-keyboard"], ["strip"
 DESKTOP = {"light": "rgb(213,229,244)", "dark": "rgb(24,40,57)"}
 
 
+def readme_commit(natives, screens):
+    """The one app commit of all pictures of the user guide. Users must not see a mix of builds."""
+    names = [native_names(screens[screen])[tone] for tone in TONES
+             for lines in README.values() for line in lines for screen in line]
+    missing = [name for name in names if name not in natives]
+    if missing:
+        raise SystemExit("No app picture for: " + ", ".join(missing))
+    commits = sorted({natives[name][1] for name in names})
+    if len(commits) > 1:
+        raise SystemExit("The pictures come from different builds: " + ", ".join(commits))
+    if commits[0].endswith("+edits"):
+        raise SystemExit("The pictures come from a tree with edits. Commit first, then take them again.")
+    if older_build(commits[0]):
+        raise SystemExit("The pictures come from an older build: " + commits[0])
+    return commits[0]
+
+
 def readme(work, folders, cwebp, out):
     """Lay whole app windows side by side on the desktop color. Nothing inside a window is changed."""
     natives = native_images(folders)
     screens = {row["id"]: row for row in scenes()}
-    out.mkdir(parents=True, exist_ok=True)
+    commit = readme_commit(natives, screens)
+    shots = {}
     browser = Browser()
     try:
         browser.call("Emulation.setDefaultBackgroundColorOverride", color=dict(r=0, g=0, b=0, a=0))
         for tone in TONES:
             for name, lines in README.items():
-                body, commits = "", set()
+                body = ""
                 for line in lines:
                     body += '<div class="line">'
                     for screen in line:
-                        path, commit, _ = natives[native_names(screens[screen])[tone]]
-                        commits.add(commit)
+                        path = natives[native_names(screens[screen])[tone]][0]
                         data = base64.b64encode(path.read_bytes()).decode()
                         body += f'<div class="{"menu" if screen == "menu" else "window"}"><img src="data:image/png;base64,{data}"></div>'
                     body += "</div>"
@@ -457,11 +474,14 @@ def readme(work, folders, cwebp, out):
                 browser.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=2, mobile=False)
                 shot = work / f"readme-{name}-{tone}.png"
                 shot.write_bytes(base64.b64decode(browser.call("Page.captureScreenshot")["data"]))
-                target = out / f"{name}-{tone}.webp"
-                subprocess.run([cwebp, "-quiet", "-q", "88", "-m", "6", "-sharp_yuv", str(shot), "-o", str(target)], check=True)
-                print(f"{target.name}: {width * 2} x {height * 2}, {target.stat().st_size // 1024} KB, app {', '.join(sorted(commits))}")
+                shots[shot] = (out / f"{name}-{tone}.webp", width * 2, height * 2)
     finally:
         browser.close()
+    # The old pictures stay until all new ones are there.
+    out.mkdir(parents=True, exist_ok=True)
+    for shot, (target, width, height) in shots.items():
+        subprocess.run([cwebp, "-quiet", "-q", "88", "-m", "6", "-sharp_yuv", str(shot), "-o", str(target)], check=True)
+        print(f"{target.name}: {width} x {height}, {target.stat().st_size // 1024} KB, app {commit}")
 
 
 # Links in the gallery and in older notes that used the previous pair names.

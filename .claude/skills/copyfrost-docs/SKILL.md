@@ -88,5 +88,6 @@ python3 -B scripts/test_build_main.py
 
 They check links on both branches, format, and that the pages name every flag, agent and
 skill. They can't check facts: look up every label, default, type and flow in the code. Look
-at each new picture for private data. Read the pages for `main` once in their final form
-with `python3 scripts/build_main.py --out FOLDER`.
+at each new picture for private data. After the commit, read the pages for `main` once in
+their final form with `python3 scripts/build_main.py --out FOLDER HEAD`. It takes the files
+of that commit, so edits you haven't committed are not in them.
