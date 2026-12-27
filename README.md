@@ -26,7 +26,7 @@ CopyFrost is a clipboard history for macOS 15 and later. It lives in the menu ba
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/release/docs/images/history-dark.webp">
-    <img src="docs/release/docs/images/history-light.webp" alt="Three views of the same history: the list with a preview pane, the list with one item opened by Space, and the Quick strip with nine cards">
+    <img src="docs/release/docs/images/history-light.webp" alt="Three views of the same history: the list with Swift code in the preview pane, the list with a Markdown note opened by Space, and the Quick strip with a code card selected">
   </picture>
 </p>
 

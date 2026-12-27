@@ -31,12 +31,12 @@ The menu shows your recent items. You can copy, pin, protect or delete them righ
   </picture>
 </p>
 
-You choose how History opens. On the left it has the preview beside the list. On the right it's a plain list, and Space opens an item in place. At the bottom is the Quick strip, one row of cards.
+You choose how History opens. On the left it has the preview beside the list, here with Swift code. On the right it's a plain list, and Space opens an item in place, here a Markdown note. At the bottom is the Quick strip, one row of cards.
 
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/images/history-dark.webp">
-    <img src="docs/images/history-light.webp" alt="Three views of the same history: the list with a preview pane, the list with one item opened by Space, and the Quick strip with nine cards">
+    <img src="docs/images/history-light.webp" alt="Three views of the same history: the list with Swift code in the preview pane, the list with a Markdown note opened by Space, and the Quick strip with a code card selected">
   </picture>
 </p>
 
