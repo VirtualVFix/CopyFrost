@@ -119,6 +119,8 @@ module.exports=({show,get,click,d,f,assert})=>{
  }
  show('set-data');
  assert.equal(d.querySelectorAll('.history .record.selected .row-title span,.history .preview .source span').length,0,'a table has no code colors');
+ show('match-video');
+ assert.match(get('.history .preview-meta').textContent.replace(/\s+/g,' ').trim(),/^MP4 ?· ?323 KB ?· ?0:06/);
  show('match-details');
  assert.match(get('.item-dl').textContent,/CapturedDec 25, 2026 at 2:28:00 PM/);
  show('feature-alerts-history');

@@ -50,8 +50,8 @@
   {
     "id": "app.capture.exclusions",
     "title": "Ignored sources and attribution",
-    "current": "Core checks both the foreground bundle identifier and the declared source before reading payloads. A denied match on either source wins. Changing the deny list invalidates outstanding capture permissions. The default list holds 1Password, Bitwarden, Dashlane, KeePassXC, Passwords, Keychain Access and LastPass. A stored list is not changed.",
-    "target": "Settings → Capture → Ignored apps and the record menu must update the same list. Keep additions and removals across navigation and an unchanged setup replay. A rejected or cancelled change leaves the list intact. Each row shows the symbol and the app name side by side.",
+    "current": "Core checks both the foreground bundle identifier and the declared source before reading payloads. A denied match on either source wins. Changing the deny list invalidates outstanding capture permissions. The default list holds 1Password, Bitwarden, Dashlane, KeePassXC, Passwords, Keychain Access and LastPass. A stored list is not changed. The record menu offers Never capture for each record that names its app, copied files included. A watched file without a source app reads Folder watcher or Screenshot watcher. That placeholder is not an app, so its menu leaves the command out.",
+    "target": "Settings → Capture → Ignored apps and the record menu must update the same list. Keep additions and removals across navigation and an unchanged setup replay. A rejected or cancelled change leaves the list intact. Each row shows the symbol and the app name side by side. Offer Never capture only for a known app. The folder watcher is not one: watched folders are turned off with their own switches in Settings → Capture.",
     "invariant": "Adding an exclusion applies to subsequent captures. Removing it never imports skipped copies. No source attribution can bypass a denied foreground application.",
     "example": "Ignore Notes, complete setup unchanged, then reopen Ignored apps. Confirm Notes remains listed and that a synthetic copy declared by Notes is skipped even with an allowed foreground app.",
     "scenes": ["preferences-capture-excluded", "match-actions", "setup-6"],
@@ -59,11 +59,14 @@
     "source": [
       ["Sources/CopyFrostCore/Capture/CaptureCoordinator.swift", "if isDenied(sourceBundleID)"],
       ["Sources/CopyFrostCore/Capture/CaptureCoordinator.swift", "guard !isDenied(declaredSource)"],
-      ["Sources/CopyFrostCore/Security/HistorySession.swift", "deniedBundleIDs != old.deniedBundleIDs"]
+      ["Sources/CopyFrostCore/Security/HistorySession.swift", "deniedBundleIDs != old.deniedBundleIDs"],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "public var ignorableBundleID: String?"]
     ],
     "tests": [
       ["Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift", "testDeniedDeclaredSourceSkipsBeforeAnyContentRead"],
       ["Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift", "testDeniedFrontmostStillSkipsWithAllowedDeclaredSource"],
+      ["Tests/CopyFrostUITests/RowMenuModelTests.swift", "testNeverCaptureIsNotOfferedForTheFolderWatcher"],
+      ["Tests/CopyFrostUITests/RowMenuActionTests.swift", "testNeverCaptureNoopsForTheFolderWatcher"],
       ["docs/ui/studio/continuity-test.cjs", "const ignoresNotes="],
       ["docs/ui/studio/examples-test.cjs", "assert.equal(ignored.textContent,'1Password')"]
     ]

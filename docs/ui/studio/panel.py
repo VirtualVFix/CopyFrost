@@ -147,6 +147,8 @@ def apply(source, replace):
          "Object.assign(sampleRows.find(r=>r.id==='json'),{typeName:'JSON data'});\n"
          "Object.assign(sampleRows.find(r=>r.id==='table'),{typeName:'Data'});\n"
          "const list = value => value ? value.split(' ') : [];")
+    # The line under the player names the format as the app does. Finder's Kind column keeps Finder's words.
+    edit("secondsLeft:86400,formats:'MPEG-4 movie'", "secondsLeft:86400,formats:'MP4'")
     edit("approved.syntax(r.text||'',r.lang||r.ext.toUpperCase(),S.query)", "approved.syntax(r.text||'',codeLanguage(r),S.query)")
     edit("if(r.k==='data'||r.k==='code')return highlight(excerpt(r).slice(0,115));",
          "if(codeLanguage(r)&&(r.k==='data'||r.k==='code'))return highlight(excerpt(r).slice(0,115));")
