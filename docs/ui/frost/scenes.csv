@@ -121,6 +121,7 @@ search,Settings search results,Settings,feature-search-options,,settings-general
 search-wildcards,Search by wildcard,Settings,settings-wildcards,,settings-general:do-searchwild:n,,
 reset-all,Reset all settings prompt,Settings,feature-reset-all,,,,The app builds this confirmation; the test host has only the button.
 bind-key,Change a shortcut,Settings,feature-bind-key,,,,No fixture step starts the shortcut recorder yet.
+bind-global,Shortcut already in use,Settings,feature-bind-global,,,,No fixture step starts the shortcut recorder yet.
 permissions-0,Permissions: macOS,Permissions,preferences-permissions-macos,,settings-permissions:settings0:0,,
 permissions-1,Permissions: CopyFrost,Permissions,preferences-permissions-app,,settings-permissions:settings1:0,,
 permissions-2,Permissions: App protections,Permissions,preferences-permissions-protection,,settings-permissions:settings2:0,,
