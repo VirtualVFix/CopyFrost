@@ -4,7 +4,7 @@
 
 | Example | What changed |
 | --- | --- |
-| [History · Row menu](../studio.html#match-secret) | The menu of a row names the app in quotes, Never capture from “Slack”, like the preview's More. A protected record says Never capture from this app and asks Ignore this app?, also after a reveal. |
+| [History · Row menu](../studio.html#match-secret) | The menu of a row names the app in quotes, Never capture from “Slack”, like the preview's More. A protected record says Never capture from this app and asks Ignore this app?, also after a reveal. While History is masked for a recording no menu offers the command, not even on [a revealed row](../studio.html#match-reveal-one). |
 | [History · Video](../studio.html#match-video) | The line under the player and the item details say MP4, as the app does. |
 | [Setup · Review](../studio.html#setup-6) | The list has a line above and below Menu bar icon set, like every other row. |
 | [Keyboard · Key symbols](../studio.html#preferences-keyboard-panel) | Undo shows ⌃Z next to ⌘Z, and the tooltips in the editors use the same symbols. Run test names ⌘↩ only, the one shortcut the app has. |

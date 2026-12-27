@@ -98,8 +98,12 @@ module.exports=({show,get,click,d,f,assert})=>{
   assert.ok(commands().includes('Never capture from this app'),scene);
   assert.equal(question(),'Ignore this app?',scene);
  }
- rowMenu('match-masked','.history .record');
- assert.equal(commands().some(name=>name.startsWith('Never capture')),false);
+ // A reveal during a recording shows the item and adds no command.
+ for(const scene of ['match-masked','match-reveal-one']){
+  rowMenu(scene,'.history .record.selected');
+  assert.ok(commands().includes(scene==='match-masked'?'Reveal…':'Hide again'),scene);
+  assert.equal(commands().some(name=>name.startsWith('Never capture')),false,scene);
+ }
 
  // A masked record: Reveal on every row and in the header, nothing to save and no second eye.
  show('match-masked');

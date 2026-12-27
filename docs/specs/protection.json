@@ -50,17 +50,19 @@
   {
     "id": "app.capture.exclusions",
     "title": "Ignored sources and attribution",
-    "current": "Core checks both the foreground bundle identifier and the declared source before reading payloads. A denied match on either source wins. Changing the deny list invalidates outstanding capture permissions. The default list holds 1Password, Bitwarden, Dashlane, KeePassXC, Passwords, Keychain Access and LastPass. A stored list is not changed. The record menu offers Never capture for each record that names its app, copied files included. A watched file without a source app reads Folder watcher or Screenshot watcher. That placeholder is not an app, so its menu leaves the command out. The menu and the question have words for a protected record that don't name the app, but the History list gives a protected row no app identifier, so the command never shows there.",
-    "target": "Settings → Capture → Ignored apps and the record menu must update the same list. Keep additions and removals across navigation and an unchanged setup replay. A rejected or cancelled change leaves the list intact. Each row shows the symbol and the app name side by side. The command names the app in quotes, Never capture from “Slack”, in the menu of a row and in the preview's More. For a protected record, revealed or not, it reads Never capture from this app and the question is Ignore this app?. Offer Never capture only for a known app. The folder watcher is not one: watched folders are turned off with their own switches in Settings → Capture.",
+    "current": "Core checks both the foreground bundle identifier and the declared source before reading payloads. A denied match on either source wins. Changing the deny list invalidates outstanding capture permissions. The default list holds 1Password, Bitwarden, Dashlane, KeePassXC, Passwords, Keychain Access and LastPass. A stored list is not changed. The record menu offers Never capture for each record that names its app, copied files included. A watched file without a source app reads Folder watcher or Screenshot watcher. That placeholder is not an app, so its menu leaves the command out. A protected row carries no app name or identifier, only a flag that it has an app to ignore. Which app it is gets read after the question is answered, from the unchanged, verified and unexpired record. A lock stops that read, a refresh doesn't. While History is masked no menu offers the command, not even on a revealed row.",
+    "target": "Settings → Capture → Ignored apps and the record menu must update the same list. Keep additions and removals across navigation and an unchanged setup replay. A rejected or cancelled change leaves the list intact. Each row shows the symbol and the app name side by side. The command names the app in quotes, Never capture from “Slack”, in the menu of a row and in the preview's More. For a protected record, revealed or not, it reads Never capture from this app and the question is Ignore this app?. Leave the command out while History is masked for a recording, also on a revealed row: a reveal then shows one item and permits nothing else. Offer Never capture only for a known app. The folder watcher is not one: watched folders are turned off with their own switches in Settings → Capture.",
     "invariant": "Adding an exclusion applies to subsequent captures. Removing it never imports skipped copies. No source attribution can bypass a denied foreground application.",
     "example": "Ignore Notes, complete setup unchanged, then reopen Ignored apps. Confirm Notes remains listed and that a synthetic copy declared by Notes is skipped even with an allowed foreground app.",
-    "scenes": ["preferences-capture-excluded", "match-actions", "match-secret", "setup-6"],
+    "scenes": ["preferences-capture-excluded", "match-actions", "match-secret", "match-reveal-one", "setup-6"],
     "related": ["app.capture.admission", "app.capture.upgrade"],
     "source": [
       ["Sources/CopyFrostCore/Capture/CaptureCoordinator.swift", "if isDenied(sourceBundleID)"],
       ["Sources/CopyFrostCore/Capture/CaptureCoordinator.swift", "guard !isDenied(declaredSource)"],
       ["Sources/CopyFrostCore/Security/HistorySession.swift", "deniedBundleIDs != old.deniedBundleIDs"],
-      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "public var ignorableBundleID: String?"]
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "public var ignorableBundleID: String?"],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "public let hidesIgnorableApp: Bool"],
+      ["Sources/CopyFrostCore/Storage/HistoryQuery.swift", "func ignorableBundleID(for id: UUID, revision: UUID"]
     ],
     "tests": [
       ["Tests/CopyFrostCoreTests/CaptureCoordinatorTests.swift", "testDeniedDeclaredSourceSkipsBeforeAnyContentRead"],
@@ -68,7 +70,14 @@
       ["Tests/CopyFrostUITests/RowMenuModelTests.swift", "testNeverCaptureIsNotOfferedForTheFolderWatcher"],
       ["Tests/CopyFrostUITests/RowMenuActionTests.swift", "testNeverCaptureNoopsForTheFolderWatcher"],
       ["Tests/CopyFrostUITests/RowMenuModelTests.swift", "testNeverCaptureDoesNotNameProtectedOrRecordingMaskedSources"],
+      ["Tests/CopyFrostUITests/RowMenuActionTests.swift", "testNeverCaptureOnAProtectedRecordNeverNamesItsApp"],
+      ["Tests/CopyFrostUITests/RowMenuActionTests.swift", "testNeverCaptureIsLeftOutWhileMaskedEvenAfterAReveal"],
+      ["Tests/CopyFrostUITests/RowMenuActionTests.swift", "testARefreshDuringTheLookupKeepsTheAnswer"],
+      ["Tests/CopyFrostUITests/RowMenuActionTests.swift", "testALockDuringTheLookupIgnoresNothing"],
+      ["Tests/CopyFrostCoreTests/HistoryQueryIgnorableAppTests.swift", "testProtectedRowSaysOnlyThatItHasAnAppToIgnore"],
+      ["Tests/CopyFrostCoreTests/HistoryQueryIgnorableAppTests.swift", "testADamagedRecordNamesNoApp"],
       ["docs/ui/studio/panel-test.cjs", "assert.equal(question(),'Ignore this app?',scene)"],
+      ["docs/ui/studio/panel-test.cjs", "for(const scene of ['match-masked','match-reveal-one'])"],
       ["docs/ui/studio/continuity-test.cjs", "const ignoresNotes="],
       ["docs/ui/studio/examples-test.cjs", "assert.equal(ignored.textContent,'1Password')"]
     ]
