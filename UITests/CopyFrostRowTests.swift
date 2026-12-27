@@ -208,7 +208,7 @@ final class CopyFrostRowTests: XCTestCase {
                 XCTAssertTrue(app.menuItems["Copy"].waitForExistence(timeout: 4))
                 XCTAssertFalse(app.menuItems["Paste"].exists)
                 app.typeKey(.escape, modifierFlags: [])
-                let hint = control(app, "history.pasteHint")
+                let hint = app.descendants(matching: .any)["history.pasteHint"].firstMatch
                 XCTAssertEqual(hint.waitForExistence(timeout: 3), refused)
                 if refused { XCTAssertEqual(hint.label, "Allow Accessibility to paste") }
             }
