@@ -30,7 +30,7 @@ The owner gave a standing go-ahead on 26 December 2026. Nobody asks before a com
 - When `dev` moved, merge it into the package and repeat the checks it can affect before the push. Never force a push.
 - The full check still closes a batch. A failure there is fixed at once with a new commit.
 - After a push the manager reports the commit ids and what changed. Curators report their ids in the handoff.
-- `main`, release tags, signing, uploads and pull requests still need the owner's word each time.
+- `main`, `site`, release tags, signing, uploads and pull requests still need the owner's word each time.
 
 ## Roles and models
 
@@ -50,6 +50,9 @@ The owner approved these models and efforts. Aliases in agent files and Agent to
 | VM and screenshot checks | `copyfrost-ui` | Sonnet 5.6 | high |
 | Docs for both branches | `copyfrost-docs-writer` | Sonnet 5.6 | medium |
 | Fact check of docs, by another agent | `copyfrost-reviewer` with `model: sonnet` | Sonnet 5.6 | high |
+| [Web site](site.md) draft or part, up to four | `copyfrost-site-curator` | Opus 5.6 | high |
+| Web site review | `copyfrost-site-reviewer` | Opus 5.6 | high |
+| Product films | herdr tab `cl_media`, started by the owner | Fable 5.2, helpers on Sonnet or Opus | high |
 | Gallery, spec edits | `general-purpose` or `copyfrost-spec-author` with `model: sonnet` | Sonnet 5.6 | medium |
 | Translation and language review | `copyfrost-translator`, `copyfrost-language-reviewer` | Sonnet 5.6 | medium |
 | Inventories, hash checks | `Explore` or `general-purpose` with `model: haiku` | Haiku 5.5 | low |

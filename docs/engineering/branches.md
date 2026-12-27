@@ -6,7 +6,7 @@
 > [Build features](build-features.md): the flags that decide what a Release build has  
 > [Signed build](signed-build.md): how to build and archive the app
 
-The public repository has two branches. Everything else stays on your Mac.
+The public repository has two branches for the app and one for the web site. Everything else stays on your Mac.
 
 ## Links
 - [scripts/check_commits.py](../../scripts/check_commits.py)
@@ -18,6 +18,7 @@ The public repository has two branches. Everything else stays on your Mac.
 |---|---|---|
 | `dev` | The app, tests, design, specs and work notes | Accepted packages are merged into it |
 | `main` | The app as a Release build ships it: no debug code, no code of features that Release leaves out, no notes about development or AI tools. Its pages are for people who use the app. | Only `build_main.py` |
+| `site` | The finished pages of the [web site](site.md). It shares no history with the other two. A push publishes them. | The site manager, after the owner's word |
 
 `scripts/branch-files.json` lists the files and folders each branch may hold. A new top-level file or `docs/` folder needs a line there, or the commit stops. `.github/` is not on the list, because releases are built on the Mac and GitHub runs nothing. Package branches (`claude/<package>`) are never pushed. Curators commit there, and the manager merges each finished change into `dev` and pushes it. [Delivery](copyfrost-delivery.md) has the rules.
 
@@ -63,8 +64,8 @@ Commit with `TZ=UTC git commit ...`. Without it git writes your time zone into t
 | Moment | What is checked |
 |---|---|
 | `git commit`, `git merge` | The files that the commit adds, the author and the time zone. AI trailers are removed from the message. |
-| `dev` or `main` moves | Every new commit in full, also after `--no-verify`, a rebase or a reset |
-| `git push` | Every commit that GitHub doesn't have yet, again with the private words of today. Only `dev`, `main` and release tags such as `v1.0` may go out. The first push of a branch takes about a minute. |
+| `dev`, `main` or `site` moves | Every new commit in full, also after `--no-verify`, a rebase or a reset |
+| `git push` | Every commit that GitHub doesn't have yet, again with the private words of today. Only `dev`, `main`, `site` and release tags such as `v1.0` may go out. The first push of a branch takes about a minute. |
 
 A commit stops for:
 - a private word or path from the Keychain, the names and home folder of this Mac
@@ -74,9 +75,10 @@ A commit stops for:
 - an author without the noreply address, or a time zone other than UTC
 - a missing or changed `LICENSE`, a license tag other than GPL-3.0, or source code with the header of another license
 - the place where a picture or a movie was taken
-- a binary file other than a picture or a movie, such as a zip or a PDF, because nobody can read what is in it
+- a binary file other than a picture or a movie, such as a zip or a PDF, because nobody can read what is in it. The web site may have fonts that `branch-files.json` names one by one.
 - a merge of a signed tag, because git copies the author of the tag. Merge the commit instead: `git merge 'v1.0^{commit}'`.
 - a file that `branch-files.json` doesn't list for the branch
+- on `main` and `site`, debug code or a note about development or AI tools
 
 The message names the file, the line and the kind of finding, never the value. A made-up key, address or home path of somebody else passes with `private-data: ok` on its line. Nothing else passes that way.
 
@@ -137,6 +139,7 @@ Use `//` in Swift and `<!-- -->` in Markdown. `main` gets its own `AGENTS.md` fr
 ```sh
 python3 scripts/check_commits.py branch dev dev
 python3 scripts/check_commits.py branch main main
+python3 scripts/check_commits.py branch site site
 python3 -B scripts/test_check_commits.py
 python3 -B scripts/test_build_main.py
 python3 -B scripts/test_docs.py

@@ -6,9 +6,9 @@
 install              set up the git hooks for every worktree of this repository
 staged               check what a commit adds (pre-commit, pre-merge-commit)
 message FILE         clean and check a commit message (commit-msg)
-gate                 check every commit before dev or main moves to it (reference-transaction)
-push                 check a push, and allow only dev, main and release tags (pre-push)
-branch dev|main REF  check a branch with its whole history
+gate                 check every commit before dev, main or site moves to it (reference-transaction)
+push                 check a push, and allow only dev, main, site and release tags (pre-push)
+branch NAME REF      check a branch (dev, main or site) with its whole history
 private              read private words and paths from standard input, one on each line, and keep
                      them in the Keychain. A line with a slash is a path. This replaces the old list.
 
@@ -43,11 +43,12 @@ os.environ["GIT_NO_REPLACE_OBJECTS"] = "1"
 
 SCRIPT = "scripts/check_commits.py"
 FILES = "scripts/branch-files.json"
-BRANCHES = {"refs/heads/dev": "dev", "refs/heads/main": "main"}
+BRANCHES = {"refs/heads/dev": "dev", "refs/heads/main": "main", "refs/heads/site": "site"}
 DOCUMENTS = (".md", ".txt")
 MARKER = "private-data: ok"
 KEYCHAIN = ("-s", "CopyFrost commit check", "-a", "private words")
 HOOK_NOTE = "# Installed by scripts/check_commits.py"
+UNREADABLE = "binary file that can't be checked"
 # The GNU GPL version 3 without its line breaks.
 GPL = "972a178adadacfbdddec346b16d45fd4ed9937ec5e4a5bb46d8685ba4e73a0b1"
 PLACEHOLDER_USERS = {"admin", "bob", "dev", "example", "name", "runner", "shared", "user", "username", "x", "you"}
@@ -367,7 +368,7 @@ def binary_problems(data):
     # Random bytes can look like an address, so only the notes are searched for those.
     found = {*problems(strings(data))} - {"email address"} | {*problems(strings(b"\n".join(notes)))}
     if not READABLE_BINARY.match(data):
-        found.add("binary file that can't be checked")
+        found.add(UNREADABLE)
     if has_place(notes, data):
         found.add("place where a picture was taken")
     return sorted(found)
@@ -397,7 +398,7 @@ def content_problems(data, seen):
 
 @functools.lru_cache(maxsize=None)
 def allowed(branch):
-    """The paths of a branch. The list is on dev, so main takes it from there."""
+    """The paths of a branch. The list is on dev, so main and site take it from there."""
     for place in (":", "HEAD:", "refs/heads/dev:", "refs/remotes/origin/dev:"):
         text = output("git", "show", place + FILES)
         if text:
@@ -456,12 +457,16 @@ def blob_problems(entries, branch):
             process.stdin.write(blob.encode() + b"\n")
             process.stdin.flush()
             data = process.stdout.read(int(process.stdout.readline().split()[2]) + 1)[:-1]
-            found += [(path, number, name) for number, name in content_problems(data, lines)]
+            problems_here = content_problems(data, lines)
+            # Nobody can read a font, so the web site may only have those that the list names one by one.
+            if branch == "site" and path.endswith(".woff2") and data[:4] == b"wOF2" and path in (allowed(branch) or ()):
+                problems_here = [entry for entry in problems_here if entry[1] != UNREADABLE]
+            found += [(path, number, name) for number, name in problems_here]
             if re.search(r"(?:^|/)(?:LICENSE|LICENCE|COPYING)[^/]*$", path) and path != STORE_TERMS and not is_gpl(data):
                 found.append((path, 0, "not the GNU GPL version 3"))
             if path.endswith(SOURCE_CODE) and OTHER_LICENSE.search(data[:3000].decode("utf-8", "replace")):
                 found.append((path, 0, "another license"))
-            if branch == "main" and path != "LICENSE" and b"\0" not in data[:8000]:
+            if branch != "dev" and path != "LICENSE" and b"\0" not in data[:8000]:
                 text = data.decode("utf-8", "replace")
                 found += [(path, text.count("\n", 0, match.start()) + 1, "development detail")
                           for match in DEVELOPMENT.finditer(text)]
@@ -667,7 +672,7 @@ def check_push():
         elif re.fullmatch(r"refs/tags/v\d+(?:\.\d+)*(?:-(?:alpha|beta|rc)\.?\d*)?", ref) and git("cat-file", "-t", commit) == b"commit\n":
             found = check_move(commit, "main")
         else:
-            found = [(ref, 0, "only dev, main and plain tags like v1.0 on main are public")]
+            found = [(ref, 0, "only dev, main, site and plain tags like v1.0 on main are public")]
         result |= report(found, "Nothing was pushed:")
     return result
 
@@ -686,7 +691,7 @@ def install():
         "pre-commit": run + "staged", "pre-merge-commit": run + "staged", "commit-msg": run + 'message "$1"',
         "pre-push": run + "push",
         "reference-transaction": '[ "$1" = prepared ] || exit 0\nmoves=$(cat)\ncase "$moves" in\n'
-                                 "*refs/heads/[dD][eE][vV]*|*refs/heads/[mM][aA][iI][nN]*) ;;\n*) exit 0 ;;\nesac\n"
+                                 "*refs/heads/[dD][eE][vV]*|*refs/heads/[mM][aA][iI][nN]*|*refs/heads/[sS][iI][tT][eE]*) ;;\n*) exit 0 ;;\nesac\n"
                                  "printf '%s\\n' \"$moves\" | " + run + "gate"}
     for name in hooks:
         file = folder / name

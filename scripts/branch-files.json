@@ -14,5 +14,9 @@
     "project.yml", "Sources/", "Tests/", "UITestHost/Samples/", "docs/engineering/local-history.md",
     "docs/building.md", "docs/faq.md", "docs/tutorial.md", "docs/images/",
     "scripts/check-transform-app.py", "scripts/generate-project.sh"
+  ],
+  "site": [
+    ".nojekyll", "404.html", "CNAME", "LICENSE", "README.md", "faq.html", "help.template.html", "index.html", "privacy.html",
+    "robots.txt", "site.css", "site.js", "sitemap.xml", "tutorial.html", "fonts/OFL.txt", "media/"
   ]
 }

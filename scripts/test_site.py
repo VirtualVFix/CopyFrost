@@ -1,0 +1,102 @@
+# Copyright (C) 2026 CopyFrost.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""python3 -B scripts/test_site.py tests the tool of the web site."""
+
+import importlib.util
+from pathlib import Path
+import re
+import tempfile
+import threading
+import unittest
+import urllib.request
+
+ROOT = Path(__file__).resolve().parents[1]
+spec = importlib.util.spec_from_file_location("site_tool", ROOT / "scripts/site.py")
+site_tool = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(site_tool)
+
+PARTS = "".join('<section data-part="%s" id="%s"></section>' % (part, part) for part in site_tool.PARTS)
+HEAD = '<html lang="en"><head><title>A</title><meta name="description" content="A"><meta name="viewport" content="width=device-width">%s</head>'
+TEMPLATE = HEAD % "" + "<body><h1>{{title}}</h1>{{contents}}{{body}}</body></html>"
+
+
+class SiteTests(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.site = Path(folder.name).resolve()
+        self.write()
+
+    def write(self, body="", head="", name="index.html"):
+        (self.site / name).write_text(HEAD % head + "<body><h1>Copy now</h1>%s%s</body></html>" % (PARTS, body), "utf-8")
+
+    def finds(self, text, body="", head=""):
+        self.write(body, head)
+        found = site_tool.check_site(self.site)
+        self.assertTrue(any(text in entry for entry in found), "%s not in %s" % (text, found))
+
+    def test_a_small_page_is_clean(self):
+        self.write('<a href="#faq">Questions</a><a href="https://github.com/VirtualVFix/CopyFrost">Source</a>')
+        self.assertEqual(site_tool.check_site(self.site), [])
+
+    def test_links_and_requests(self):
+        self.finds("leads nowhere", '<a href="nothing.html">a</a>')
+        self.finds("no such place", '<a href="#nothing">a</a>')
+        self.finds("loads https", '<img alt="" width="1" height="1" src="https://github.com/a.png">')
+        self.finds("loads https", head='<script defer src="https://apps.apple.com/a.js"></script>')
+        self.finds("unknown host", '<a href="https://example.org/">a</a>')
+        self.finds("iframe isn't allowed", '<iframe src="index.html"></iframe>')
+
+    def test_words(self):
+        for text in ("Only $5", "Our pricing", "Hides all your passwords", "It's 100% safe", "A seamless flow", "Copy — paste"):
+            self.write("<p>%s</p>" % text)
+            self.assertEqual(len(site_tool.check_site(self.site)), 1, text)
+        self.write("<p>Hides what looks like a password. Keeps 5 to 5,000 items. Hands-free.</p>")
+        self.assertEqual(site_tool.check_site(self.site), [])
+
+    def test_pictures_and_films(self):
+        (self.site / "a.webp").write_bytes(b"1" * 10)
+        (self.site / "a.mp4").write_bytes(b"1" * 5_000_000)
+        self.finds("img without alt", '<img src="a.webp" width="1" height="1">')
+        self.finds("without width", '<img src="a.webp" alt="">')
+        self.finds("autoplay needs", '<video autoplay poster="a.webp" aria-label="A"></video>')
+        self.finds("a.mp4 has 5000 KB", '<video poster="a.webp" aria-label="A"><source src="a.mp4"></video>')
+
+    def test_missing_parts_and_motion(self):
+        (self.site / "index.html").write_text(HEAD % "" + "<body><h1>A</h1></body></html>")
+        self.assertIn('index.html has no data-part="faq"', site_tool.check_site(self.site))
+        (self.site / "a.css").write_text("a{transition:color 1s}")
+        self.finds("prefers-reduced-motion", head='<link rel="stylesheet" href="a.css">')
+        (self.site / "a.css").write_text("@import 'b.css';@media (prefers-reduced-motion:reduce){a{transition:none}}")
+        self.finds("from another place", head='<link rel="stylesheet" href="a.css">')
+
+    def test_the_documents_become_pages(self):
+        (self.site / "help.template.html").write_text(TEMPLATE)
+        site_tool.write_pages(self.site)
+        self.assertEqual(site_tool.check_site(self.site), [])
+        for name, (source, _) in site_tool.PAGES.items():
+            page, text = (self.site / name).read_text("utf-8"), (ROOT / source).read_text("utf-8")
+            self.assertEqual(page.count("<h2 "), len(re.findall("^## ", text, re.M)), name)
+            self.assertNotRegex(re.sub("<[^>]+>", "", page), r"\*\*|\]\(|^\||\{\{", name)
+        questions = len(re.findall(r"^\*\*.+[?.]\*\*$", (ROOT / site_tool.PAGES["faq.html"][0]).read_text("utf-8"), re.M))
+        self.assertEqual((self.site / "faq.html").read_text("utf-8").count("<h3 "), questions)
+
+    def test_an_unknown_link_stops(self):
+        with self.assertRaises(SystemExit):
+            site_tool.convert("# A\n\nText\n\n## B\n\n[plan](plan.md)")
+
+    def test_the_server_sends_a_part_of_a_file(self):
+        (self.site / "a.mp4").write_bytes(bytes(range(100)))
+        handler = lambda *arguments: site_tool.Handler(*arguments, directory=str(self.site))
+        server = site_tool.http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        address = "http://127.0.0.1:%d/a.mp4" % server.server_port
+        for ask, status, body in (("bytes=10-19", 206, bytes(range(10, 20))), ("bytes=-5", 206, bytes(range(95, 100))), (None, 200, bytes(range(100)))):
+            with urllib.request.urlopen(urllib.request.Request(address, headers={"Range": ask} if ask else {})) as reply:
+                self.assertEqual((reply.status, reply.read()), (status, body))
+
+
+if __name__ == "__main__":
+    unittest.main()
