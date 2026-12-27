@@ -230,6 +230,35 @@ final class CN81HistoryControlsTests: XCTestCase {
         XCTAssertEqual(model.activeFilter, .personalInfo)
     }
 
+    /// Editing holds the whole bar, and every part of it fades to the same 35% as in the design.
+    func testHeldFilterBarFadesEveryControlAlike() throws {
+        let crypto = CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID())
+        let store = try ClipStore(databasePath: ":memory:", crypto: crypto)
+        let model = HistoryPanelViewModel(query: HistoryQuery(dbQueue: store.dbQueue, crypto: crypto))
+        let size = CGSize(width: 420, height: 43)
+
+        /// The strongest difference from the white background between two positions of the bar.
+        func ink(held: Bool, _ range: Range<Int>) throws -> Double {
+            let view = LaidOutView(FilterFixture(model: model).disabled(held).background(.white), size: size)
+            defer { view.close() }
+            let bitmap = try view.bitmap()
+            var strongest = 0
+            for x in range {
+                for y in 8..<35 {
+                    strongest = max(strongest, try bitmap.rgb(CGFloat(x), CGFloat(y), width: size.width)
+                        .reduce(765, -))
+                }
+            }
+            return Double(strongest)
+        }
+
+        for (name, range) in [("set", 14..<80), ("filter", 104..<140), ("all filters", 384..<406)] {
+            let normal = try ink(held: false, range)
+            XCTAssertGreaterThan(normal, 200, name)
+            XCTAssertEqual(try ink(held: true, range) / normal, 0.35, accuracy: 0.06, name)
+        }
+    }
+
     func testWrappedFiltersTakeTheirOwnHeightUntilTheyHaveToScroll() {
         func height(_ content: CGFloat) -> CGFloat {
             let view = WrappedFilterHeight { ScrollView { Color.clear.frame(height: content) } }
