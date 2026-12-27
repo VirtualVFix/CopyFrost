@@ -58,10 +58,16 @@ final class RowMenuModelTests: XCTestCase {
     }
 
     func testNeverCaptureDoesNotNameProtectedOrRecordingMaskedSources() {
-        for protected in [false, true] {
-            let row = makeRow(sourceAppName: "Synthetic source", redacted: protected)
-            let sections = RowMenuModel.sections(for: row, isLocked: false, isMasked: !protected)
-            XCTAssertEqual(entry(sections, id: "never-capture")?.title, "Never capture from this app")
+        let protected = makeRow(sourceAppName: "Synthetic source", redacted: true)
+        XCTAssertEqual(entry(RowMenuModel.sections(for: protected, isLocked: false), id: "never-capture")?.title,
+                       "Never capture from this app")
+        // A reveal during a recording shows one row's content and brings no command back.
+        for row in [protected, makeRow(sourceAppName: "Synthetic source")] {
+            for revealed in [false, true] {
+                let sections = RecordingRowMenu.sections(for: row, locked: false, revealed: revealed)
+                XCTAssertNil(entry(sections, id: "never-capture"))
+                XCTAssertNotNil(entry(sections, id: "details"))
+            }
         }
     }
 

@@ -606,16 +606,24 @@ final class RowMenuActionTests: XCTestCase {
         }
     }
 
-    func testNeverCaptureIsNotOfferedForAProtectedRecordWhileMasked() async throws {
+    func testNeverCaptureIsLeftOutWhileMaskedEvenAfterAReveal() async throws {
         let (vm, store, _, crypto, _) = try makeVM(gate: FakeAuthGate(result: true))
-        let id = try await insertCredentialItem("synthetic", sourceBundleID: "com.example.vault", into: store, crypto: crypto)
-        // Masking reloads the list by itself.
+        let app = "com.example.vault"
+        let secret = try await insertCredentialItem("synthetic", sourceBundleID: app, into: store, crypto: crypto)
+        let plain = try await insertTextItem("plain", sourceBundleID: app, into: store, crypto: crypto)
         vm.isMaskedForRecording = true
-        for _ in 0..<300 where vm.rows.isEmpty { try await Task.sleep(for: .milliseconds(10)) }
+        guard await reachedTestGate({ vm.rows.count == 2 }) else { return }
+        XCTAssertTrue(vm.rows.allSatisfy { !$0.hasIgnorableApp })
 
-        XCTAssertNil(try neverCaptureTitle(vm))
-        vm.performMenuAction(.neverCaptureFromApp, rowID: id)
-        XCTAssertNil(vm.pendingConfirmation)
+        for id in [plain, secret] {
+            vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+            XCTAssertNil(vm.pendingConfirmation, "covered")
+            vm.toggleReveal(rowID: id)
+            await vm.revealTask?.value
+            XCTAssertTrue(vm.isRevealed(id))
+            vm.performMenuAction(.neverCaptureFromApp, rowID: id)
+            XCTAssertNil(vm.pendingConfirmation, "revealed")
+        }
     }
 
     func testALockDuringTheLookupIgnoresNothing() async throws {

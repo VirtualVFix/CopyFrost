@@ -242,8 +242,8 @@ enum RowMenuModel {
         if !convert.isEmpty { sections.append(convert) }
 
         var info: [RowMenuEntry] = []
-        if row.hasIgnorableApp {
-            let app = isMasked || row.isProtected ? nil : row.sourceAppName ?? row.sourceBundleID
+        if !isMasked, row.hasIgnorableApp {
+            let app = row.isProtected ? nil : row.sourceAppName ?? row.sourceBundleID
             let title = app.map { "Never capture from \u{201C}\($0)\u{201D}" } ?? "Never capture from this app"
             info.append(RowMenuEntry(id: "never-capture", title: title,
                                      systemImage: "nosign", action: .neverCaptureFromApp))

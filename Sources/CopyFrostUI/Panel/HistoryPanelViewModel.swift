@@ -1250,7 +1250,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         return switch action {
         case .delete: true
         case .moveToSecrets: readable && row.isAvailable && row.primaryType != .credential
-        case .neverCapture: readable && row.hasIgnorableApp
+        case .neverCapture: !isMaskedForRecording && row.hasIgnorableApp
         }
     }
 
