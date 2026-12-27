@@ -372,7 +372,7 @@ struct EditorOutcome: View {
         case .failure: palette.danger
         }
         let symbol = switch kind {
-        case .pass: "checkmark.circle"
+        case .pass: "checkmark.circle.fill"
         case .neutral: "info.circle"
         case .failure: "exclamationmark.triangle"
         }
