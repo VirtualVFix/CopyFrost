@@ -14,6 +14,9 @@ def apply(source, replace):
     # The icon set is no section, so the gap below the settings above it did not reach it.
     source = replace(source, ".settings-body>.surface-host+section{margin-top:16px}",
                      ".settings-body>.surface-host+:is(section,.cf-general-symbol){margin-top:16px}")
+    # The icon set of the Review page has a wrapper that keeps its name in every language. The lines go around it too.
+    source = replace(source, ".form-row+.form-row{border-top:1px solid var(--edge)}",
+                     ".form-row+.form-row,.review-grid [translate=no]>.form-row,.review-grid [translate=no]+.form-row{border-top:1px solid var(--edge)}")
     # Keys use the symbols and the order of the app: Control, Option, Shift, Command. Run test has one shortcut.
     source = replace(source, "kbd('Ctrl+Z')", "kbd('⌃Z')")
     source = replace(source, "'Undo (⌘Z or Ctrl+Z)':'Redo (⇧⌘Z or Ctrl+Shift+Z)'", "'Undo (⌘Z or ⌃Z)':'Redo (⇧⌘Z or ⌃⇧Z)'")

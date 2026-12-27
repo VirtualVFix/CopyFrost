@@ -70,6 +70,16 @@ module.exports=function settingsLayout({show,d,f,assert}){
  assert.deepEqual([...undo.querySelectorAll('kbd')].map(k=>k.textContent),['⌘Z','⌃Z']);
  for(const script of d.scripts)assert.ok(!script.textContent.includes('Ctrl'));
 
+ // Review draws a line between any two rows, also around the icon set, which keeps its name in every language.
+ // jsdom does not compute a border with a color variable, so ask which rule draws the line.
+ const lines=[...d.styleSheets].flatMap(sheet=>[...sheet.cssRules]).filter(rule=>rule.selectorText&&/^1px solid/.test(rule.style.getPropertyValue('border-top')));
+ for(const scene of ['setup-6','review-strip']){
+  show(scene);
+  const rows=[...d.querySelector('.review-grid .form-box').querySelectorAll('.form-row')];
+  assert.ok(rows.some(row=>/^Menu bar icon set/.test(row.textContent.trim())));
+  assert.deepEqual(rows.map(row=>lines.some(rule=>row.matches(rule.selectorText))),rows.map((row,i)=>i>0),scene)
+ }
+
  // The icon set stands as far below the group above it as every other group added to a page.
  show('preferences-settings-startup');
  const icons=d.querySelector('.settings-body>.surface-host+.cf-general-symbol');
