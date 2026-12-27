@@ -39,6 +39,14 @@ python3 -B docs/ui/frost/refresh.py readme-shots
 python3 -B docs/ui/frost/refresh.py readme
 ```
 
+## Pictures of the studio
+
+`studio` takes the pictures of [the design page](../README.md): the studio with a control selected, and the screens listed in `STUDIO` in the script. It needs no test Mac and writes to `docs/ui/assets/studio/`. Run it after a visible change to one of these screens.
+
+```sh
+python3 -B docs/ui/frost/refresh.py studio
+```
+
 ## The gallery page
 
 [gallery.html](../gallery.html) is written by hand. It has four blocks: the design studio with the specification, the design vs. native comparison, the CopyFrost artwork and icons, and the initial design. Each block has a date, a short description and a picture from `docs/ui/assets/gallery/`. `refresh.py gallery` fills in the comparison counts and the dates of the blocks from the comparison page and from git. The first CopyFrost screens and the Swift design of 20 December are in [initial-design.html](../initial-design.html), and their old gallery addresses still open there. A new page needs a link back to the gallery. Run `python3 -B docs/ui/frost/test_gallery.py` after a change.

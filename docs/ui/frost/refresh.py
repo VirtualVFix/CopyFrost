@@ -7,6 +7,7 @@ design  render each studio example in headless Chromium (local files, no network
 shots   run guest_check.py shots for the native scenes, ten screens per VM job
 page    pack both sets and write compare.html
 gallery bring the counts and links in gallery.html up to date
+studio  take the pictures of the studio and its screens for docs/ui/README.md
 all     design, shots, page and gallery
 readme-shots  take the app pictures for the user guide in the VM
 readme  put the app pictures of the user guide together, from the newest shots
@@ -488,6 +489,63 @@ def readme(work, folders, cwebp, out):
         print(f"{target.name}: {width} x {height}, {target.stat().st_size // 1024} KB, app {commit}")
 
 
+# The screens on the design page, docs/ui/README.md: file name to studio example.
+STUDIO = {"history": "match-history", "strip": "match-strip", "menu": "match-menu",
+          "settings": "settings", "setup": "setup-1", "transform": "match-transform"}
+# Choose the Transform button, as a click in Inspect does.
+INSPECT = """pick([...doc.querySelectorAll('button')].find(el=>el.innerText.trim()==='Transform'&&el.getClientRects().length))"""
+
+
+def studio(work, cwebp, out):
+    """The studio with a control selected, then only the desktop inside it for each screen."""
+    shots = {}
+    browser = Browser()
+
+    def size(width, height):
+        browser.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=2, mobile=False)
+
+    def show(name):
+        browser.run(f"location.hash={json.dumps(name)}")
+        browser.run(SETTLE)
+        if browser.run("current.id") != name:
+            raise SystemExit("The studio has no example named: " + name)
+
+    def take(name, tone):
+        browser.run(SETTLE.replace("document", "doc"))
+        shot = work / f"studio-{name}-{tone}.png"
+        shot.write_bytes(base64.b64decode(browser.call("Page.captureScreenshot")["data"]))
+        shots[shot] = out / f"{name}-{tone}.webp"
+
+    try:
+        size(1440, 900)
+        browser.call("Page.navigate", url=(UI / "studio.html").as_uri())
+        for _ in range(100):
+            time.sleep(0.1)
+            if browser.run("document.readyState==='complete'&&!!document.querySelector('#count')?.textContent"):
+                break
+        for tone in TONES:
+            browser.run(f"$('#theme').value='{tone}';$('#theme').onchange()")
+            show(STUDIO["history"])
+            browser.run(INSPECT)
+            take("studio", tone)
+            browser.run("setMode(false)")
+        size(*VIEWPORT)
+        browser.run("document.head.insertAdjacentHTML('beforeend','<style>iframe{position:fixed!important;inset:0;"
+                    "transform:none!important;z-index:99}body>*:not(main),aside{visibility:hidden}</style>')")
+        for tone in TONES:
+            browser.run(f"$('#theme').value='{tone}';$('#theme').onchange()")
+            for name, example in STUDIO.items():
+                show(example)
+                take(name, tone)
+    finally:
+        browser.close()
+    out.mkdir(parents=True, exist_ok=True)
+    for shot, target in shots.items():
+        width = 1440 if "studio" in target.name else VIEWPORT[0]
+        subprocess.run([cwebp, "-quiet", "-q", "82", "-m", "6", "-sharp_yuv", "-resize", str(width), "0", str(shot), "-o", str(target)], check=True)
+        print(f"{target.name}: {target.stat().st_size // 1024} KB")
+
+
 # Links in the gallery and in older notes that used the previous pair names.
 ALIASES = {old: [new, 1] for old, new in {
     "history-after": "history-pinned", "history-layout": "history-view-options", "peek-keyboard": "peek-keyboard",
@@ -539,7 +597,7 @@ def gallery():
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("step", choices=("design", "shots", "page", "gallery", "all", "readme-shots", "readme"))
+    parser.add_argument("step", choices=("design", "shots", "page", "gallery", "all", "studio", "readme-shots", "readme"))
     parser.add_argument("--ids", help="comma-separated screen ids for design and shots")
     parser.add_argument("--work", type=Path, default=WORK, help="local images and caches, kept out of git")
     parser.add_argument("--shots", type=Path, action="append", help="guest_check result folder, repeatable; default: all under --work")
@@ -553,6 +611,9 @@ def main():
     rows = scenes(args.ids)
     if args.step in ("design", "all"):
         render(rows, work)
+    if args.step == "studio":
+        work.mkdir(parents=True, exist_ok=True)
+        studio(work, args.cwebp, UI / "assets/studio")
     if args.step == "readme-shots":
         shoot(readme_rows(), work, args.batch, args.tree.resolve(), args.dry_run)
     if args.step in ("shots", "all"):

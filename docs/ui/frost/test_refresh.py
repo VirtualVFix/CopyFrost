@@ -60,6 +60,14 @@ class NativePictureTests(unittest.TestCase):
         self.assertIn("edits", refused({name: (Path("x.png"), "d9b34e6+edits", "run") for name in names}))
         self.assertIn("older", refused({name: (Path("x.png"), "7bb4de4", "run") for name in names}))
 
+    def test_the_design_page_shows_every_studio_picture_with_its_address(self):
+        page = (refresh.UI / "README.md").read_text(encoding="utf-8")
+        pictures = {f"{name}-{tone}.webp" for name in ("studio", *refresh.STUDIO) for tone in refresh.TONES}
+        self.assertEqual({path.name for path in (refresh.UI / "assets/studio").iterdir()}, pictures)
+        self.assertEqual(set(re.findall(r"assets/studio/([\w-]+\.webp)", page)), pictures)
+        cells = re.findall(r"assets/studio/(\w+)-light\.webp\"[^|]*?`#([\w-]+)`", page)
+        self.assertEqual(dict(cells), refresh.STUDIO)
+
     def test_a_step_clicks_or_fills(self):
         self.assertEqual(refresh.design_step('[data-do="x"]'), ('[data-do="x"]', None))
         self.assertEqual(refresh.design_step('[data-bind="name"] := Row spacing'), ('[data-bind="name"]', "Row spacing"))

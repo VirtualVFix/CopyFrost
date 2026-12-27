@@ -4,6 +4,7 @@
 
 > [Features](features-copyfrost.md): what the app does, with the code and the build flag of each part  
 > [Code structure](engineering/code-structure.md): modules, folders and the way of a copy through the app  
+> [Design](ui/README.md): the interactive design studio, the gallery and pictures of the main screens  
 > [AI workflow](engineering/ai-workflow.md): sessions, agents and skills, and how a change gets into `dev`
 
 This page lists the documents of the `dev` branch. The pages for people who use the app are in [release](release) and end up on [main](https://github.com/VirtualVFix/CopyFrost/blob/main/README.md).
@@ -22,8 +23,7 @@ When two documents disagree, the code wins for what the app does today, and the 
 ## Design and specifications
 | Document | Answers |
 |---|---|
-| [ui/gallery.html](ui/gallery.html) | Where each design page is. Open it from your clone. |
-| [ui/studio.html](ui/studio.html) | What every screen looks like |
+| [ui/README.md](ui/README.md) | What the design studio and the gallery show, how to open them, and pictures of the main screens |
 | [ui/studio/updates.md](ui/studio/updates.md) | What changed in the design, and why |
 | [specs](specs) | What each part has to do, its limits, and the code and tests behind it |
 | [engineering/spec-maintenance.md](engineering/spec-maintenance.md) | How to change the studio and the specifications together |

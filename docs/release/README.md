@@ -76,7 +76,8 @@ This branch holds the app as it's released. The work happens on the [`dev` branc
 | [Features](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/features-copyfrost.md) | Each feature with its code and its build flag |
 | [Code structure](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/engineering/code-structure.md) | Modules, folders and how a copy travels through the app |
 | [Development workflow](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/engineering/ai-workflow.md) | How a change is planned, built and reviewed with AI tools |
-| [Design studio](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/ui/studio.html) and [specifications](https://github.com/VirtualVFix/CopyFrost/tree/dev/docs/specs) | Every screen, and what each part has to do |
+| [Design](https://github.com/VirtualVFix/CopyFrost/blob/dev/docs/ui/README.md) | The interactive design studio, with pictures of the main screens |
+| [Specifications](https://github.com/VirtualVFix/CopyFrost/tree/dev/docs/specs) | What each screen and each part has to do |
 
 ## License
 CopyFrost is licensed under the [GNU GPL v3 or later](LICENSE). See [NOTICE](NOTICE) for the two bundled libraries, GRDB.swift and KeyboardShortcuts, which keep their MIT licenses.
