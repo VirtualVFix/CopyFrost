@@ -49,7 +49,7 @@ The picture that ties it together is frost. Copying freezes a thing in place. A 
 - No prices, no "free", no "buy". No comparison with other apps and no names of them.
 - No Apple logo and no App Store badge until the app can be downloaded there. Before that the button is plain text.
 - No invented reviews, numbers of users, awards or press. We have none yet. The demo, the public source and exact privacy facts have to earn the trust.
-- Not "all secrets" and not "100 %". The app recognizes secrets by their form and can miss one. Say "what looks like a password".
+- Not "all secrets" and not "100 %". The app recognizes keys, card numbers and long random strings. A short password that a person made up is saved as ordinary text. So never write "hides your passwords" or "what looks like a password". Write "copies your password manager marks as confidential are never saved" and "keys, card numbers and long random passwords are hidden", and name the limit in the privacy part.
 - "The contents are encrypted" is true. "Everything is encrypted" is not.
 - macOS 26 and later has a clipboard history in Spotlight. Never write that a Mac can't do this. Say what CopyFrost adds, and answer the question in the FAQ.
 - No "never lose a copy" and no "unlimited": History starts with 25 items plus pins. "Gone after 10 minutes" means gone from this history, not from the clipboard.

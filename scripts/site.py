@@ -138,7 +138,7 @@ PARTS = ("hero", "demo", "why", "features", "privacy", "tutorial", "faq", "help"
 WORDS = (
     ("price", r"[$€£]\s?\d|\bpric(?:e|es|ing)\b|\bdiscount|\bfor free\b|\bfree (?:app|download|trial)\b|\bbuy now\b|\bpurchase"),
     ("claim we can't keep", r"\bunhackable|\bmilitary[- ]grade|\bbank[- ](?:level|grade)|\b100 ?%|\bguarantee|\bimpossible\b|\bzero[- ]knowledge"
-                            r"|\b(?:every|all) (?:of )?(?:your )?(?:passwords?|secrets?)\b|\bnever miss|\bcompletely (?:safe|secure|private)"
+                            r"|\blooks? like (?:a )?passwords?|\b(?:every|all) (?:of )?(?:your )?(?:passwords?|secrets?)\b|\bnever miss|\bcompletely (?:safe|secure|private)"
                             r"|\bfully encrypted|\beverything is encrypted"),
     ("word from the banned list", r"\b(?:seamless(?:ly)?|effortless(?:ly)?|supercharge|revolution\w*|game[- ]changer|cutting[- ]edge|unleash"
                                   r"|unlock the|elevate|leverag\w+|robust|delve|empower\w*|next[- ]level|blazing\w*|simply\b)"),

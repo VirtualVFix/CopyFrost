@@ -49,10 +49,10 @@ class SiteTests(unittest.TestCase):
         self.finds("iframe isn't allowed", '<iframe src="index.html"></iframe>')
 
     def test_words(self):
-        for text in ("Only $5", "Our pricing", "Hides all your passwords", "It's 100% safe", "A seamless flow", "Copy — paste"):
+        for text in ("Only $5", "Our pricing", "Hides all your passwords", "Hides what looks like a password", "It's 100% safe", "A seamless flow", "Copy — paste"):
             self.write("<p>%s</p>" % text)
             self.assertEqual(len(site_tool.check_site(self.site)), 1, text)
-        self.write("<p>Hides what looks like a password. Keeps 5 to 5,000 items. Hands-free.</p>")
+        self.write("<p>Hides keys and long random passwords. Keeps 5 to 5,000 items. Hands-free.</p>")
         self.assertEqual(site_tool.check_site(self.site), [])
 
     def test_pictures_and_films(self):
