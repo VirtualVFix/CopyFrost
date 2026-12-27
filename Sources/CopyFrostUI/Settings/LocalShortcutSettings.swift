@@ -47,11 +47,12 @@ struct LocalShortcutSettings: View {
                 .buttonStyle(ReviewButtonStyle())
                 .accessibilityIdentifier("keyboard.reset")
             if part == nil || part == "keys" {
-                SettingsGroup("File") {
+                SettingsGroup("File", compact: true) {
                     SettingsRow("Save to File…", note: "Select an eligible record in History.") { ShortcutKeycap("⇧⌘S") }
                     SettingsRow("Save editor changes") { ShortcutKeycap("⌘S") }
                 }
-                .environment(\.settingsFormSpacing, .form)
+                // A narrow window has no spacing of its own, and its groups stay compact.
+                .transformEnvironment(\.settingsFormSpacing) { if $0 != nil { $0 = .form } }
             }
         }
         .sheet(item: $changing) { command in
