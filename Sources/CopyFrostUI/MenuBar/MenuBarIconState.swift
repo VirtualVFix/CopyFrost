@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import CopyFrostCore
+import Foundation
 
 /// One status shared by all menu bar presets. Transient activity can temporarily
 /// decorate the icon without changing the underlying lock, pause or notice state.
@@ -48,15 +49,15 @@ public enum MenuBarIconState: Equatable, Sendable {
     var spokenStatus: String? {
         switch self {
         case .idle: nil
-        case .paused: "Capture paused"
-        case .recording: "Screen recording detected"
-        case .masked: "Records masked"
-        case .capturing: "Captured"
-        case .locked: "History locked"
-        case .syncBusy: "Syncing"
-        case .updateAvailable: "What’s New available"
-        case .noticeAdvisory: "Notice"
-        case .noticePermission: "Action needed"
+        case .paused: String(localized: "Capture paused")
+        case .recording: String(localized: "Screen recording detected")
+        case .masked: String(localized: "Records masked")
+        case .capturing: String(localized: "Captured")
+        case .locked: String(localized: "History locked")
+        case .syncBusy: String(localized: "Syncing")
+        case .updateAvailable: String(localized: "What’s New available")
+        case .noticeAdvisory: String(localized: "Notice")
+        case .noticePermission: String(localized: "Action needed")
         }
     }
 

@@ -53,10 +53,10 @@ struct TransformPreviewText: View {
 func transformFailureMessage(_ error: Error, for transform: Transform) -> String {
     if let failure = error as? TransformFailure { return failure.presentationMessage }
     return switch transform {
-    case .builtin(.jsonPretty), .builtin(.jsonMinify): "This text isn’t valid JSON."
-    case .builtin(.base64Decode): "This isn’t valid Base64 text."
-    case .builtin(.urlDecode): "This text isn’t valid URL encoding."
-    default: "This transform isn’t available."
+    case .builtin(.jsonPretty), .builtin(.jsonMinify): String(localized: "This text isn’t valid JSON.")
+    case .builtin(.base64Decode): String(localized: "This isn’t valid Base64 text.")
+    case .builtin(.urlDecode): String(localized: "This text isn’t valid URL encoding.")
+    default: String(localized: "This transform isn’t available.")
     }
 }
 
@@ -64,17 +64,21 @@ enum TransformNotice {
     case result, unchanged, terminal(canPaste: Bool), replacement
 
     func text(for output: String) -> String {
-        let prefix = output.hasPrefix("device-cmyk(") ? "Approximate CMYK. No printer profile applied. " : ""
+        let prefix = output.hasPrefix("device-cmyk(")
+            ? String(localized: "Approximate CMYK. No printer profile applied.") + " " : ""
         switch self {
         case .result:
-            return prefix + (AppSettings.offersAutoPaste ? "Paste or copy" : "Copying") + " keeps the original. Choose Replace item to update history."
+            return prefix + (AppSettings.offersAutoPaste
+                ? String(localized: "Paste or copy keeps the original. Choose Replace item to update history.")
+                : String(localized: "Copying keeps the original. Choose Replace item to update history."))
         case .unchanged:
-            return prefix + "This result already matches the stored text."
+            return prefix + String(localized: "This result already matches the stored text.")
         case .terminal(let canPaste):
-            return prefix + (canPaste ? "Paste" : "Copy") +
-                " keeps the original. Replace stored item saves the restored layout to History."
+            return prefix + (canPaste
+                ? String(localized: "Paste keeps the original. Replace stored item saves the restored layout to History.")
+                : String(localized: "Copy keeps the original. Replace stored item saves the restored layout to History."))
         case .replacement:
-            return prefix + "Replaces the text and removes old text formats. Pin, order and media stay. Newly protected results may expire sooner. Nothing will be pasted."
+            return prefix + String(localized: "Replaces the text and removes old text formats. Pin, order and media stay. Newly protected results may expire sooner. Nothing will be pasted.")
         }
     }
 }
@@ -278,7 +282,8 @@ public struct TransformPreviewPane: View {
                 } else {
                     TransformTile(symbol: terminal ? "terminal" : "wand.and.stars")
                 }
-                Text(confirming ? "Replace stored item?" : color ? "Color format" : pane.transform.displayTitle)
+                Text(confirming ? String(localized: "Replace stored item?")
+                     : color ? String(localized: "Color format") : pane.transform.displayTitle)
                     .font(.system(size: 13, weight: .bold)).lineLimit(1)
                     .accessibilityAddTraits(.isHeader)
                     .accessibilityIdentifier("transform.title")
@@ -295,18 +300,19 @@ public struct TransformPreviewPane: View {
         private func article(_ heights: TransformReviewHeights) -> some View {
             VStack(alignment: .leading, spacing: 12) {
                 if !confirming && terminal {
-                    TransformRow(title: "Line width", note: "List breaks are inferred. Check the preview before applying.") {
+                    TransformRow(title: String(localized: "Line width"),
+                                 note: String(localized: "List breaks are inferred. Check the preview before applying.")) {
                         HStack(spacing: 22) {
-                            settingsLink("Terminal settings…")
+                            settingsLink(String(localized: "Terminal settings…"))
                             TerminalWidthPicker(width: $options.terminalWidth, forReview: true)
                         }
                     }
                     .frame(minHeight: 55)
                     .transformSurface(.group, radius: 7)
                 } else if !confirming && color {
-                    TransformRow(title: "Output format") {
+                    TransformRow(title: String(localized: "Output format")) {
                         HStack(spacing: 22) {
-                            settingsLink("Color settings…")
+                            settingsLink(String(localized: "Color settings…"))
                             ColorFormatPicker(format: $options.colorFormat)
                         }
                     }
@@ -342,8 +348,8 @@ public struct TransformPreviewPane: View {
                         Text(failure).font(.system(size: 13, weight: .bold)).foregroundStyle(palette.danger)
                             .frame(minHeight: 18)
                             .accessibilityIdentifier("transform.error")
-                        Text(canChoose ? "Nothing was pasted or saved. Choose a different transform or cancel."
-                                       : "Nothing was pasted or saved.")
+                        Text(canChoose ? String(localized: "Nothing was pasted or saved. Choose a different transform or cancel.")
+                                       : String(localized: "Nothing was pasted or saved."))
                             .foregroundStyle(.secondary)
                             .frame(minHeight: 18)
                     }
@@ -371,7 +377,7 @@ public struct TransformPreviewPane: View {
                 .padding(10).background(.orange.opacity(0.13), in: RoundedRectangle(cornerRadius: 7))
             } else {
                 Text(pane.allowsReplacement ? notice(for: output).text(for: output)
-                     : "Using this result leaves the original file unchanged.")
+                     : String(localized: "Using this result leaves the original file unchanged."))
                     .foregroundStyle(.secondary).lineSpacing(3)
                     .accessibilityIdentifier("transform.note")
             }
@@ -395,7 +401,7 @@ public struct TransformPreviewPane: View {
 
         private func resultLabel(for output: String) -> String {
             if color { return options.colorFormat.rawValue }
-            return terminal ? lineCountLabel(output) : "Plain text"
+            return terminal ? lineCountLabel(output) : String(localized: "Plain text")
         }
 
         private func notice(for output: String) -> TransformNotice {
@@ -467,7 +473,7 @@ public struct TransformPreviewPane: View {
                 .accessibilityIdentifier("transform.confirm")
             } else {
                 if pane.allowsReplacement && (terminal || current != nil) {
-                    Button(terminal ? "Replace stored item…" : "Replace item…") {
+                    Button(terminal ? String(localized: "Replace stored item…") : String(localized: "Replace item…")) {
                         guard !confirming, isCurrent(request, output: output) else { return }
                         comparison = current
                     }
@@ -482,7 +488,7 @@ public struct TransformPreviewPane: View {
                     .disabled(current == nil)
                     .accessibilityIdentifier("transform.replace")
                 }
-                Button(pane.canPaste ? "Paste result" : "Copy result") {
+                Button(pane.canPaste ? String(localized: "Paste result") : String(localized: "Copy result")) {
                     guard !confirming, isCurrent(request, output: output) else { return }
                     submitted = true
                     pane.onUse(output, request.options)

@@ -24,12 +24,15 @@ struct PinnedOrderList: View {
     private var prefix: String { "activity." + library.rawValue }
 
     static func hint(for library: SetupLibrary) -> String {
-        "Drag a row or select it and press ↑ or ↓ to reorder. "
-            + (library == .filters ? "All stays first. " : "") + "Changes save to Custom."
+        library == .filters
+            ? String(localized: "Drag a row or select it and press ↑ or ↓ to reorder. All stays first. Changes save to Custom.")
+            : String(localized: "Drag a row or select it and press ↑ or ↓ to reorder. Changes save to Custom.")
     }
 
     static func rowLabel(_ name: String, index: Int, count: Int) -> String {
-        "\(name), \(index + 1) of \(count)"
+        // A place in a list takes no plural forms, so the numbers go in as text.
+        String(localized: "\(name), \((index + 1).formatted()) of \(count.formatted())",
+               comment: "VoiceOver label of a pinned row: its name and its place in the list")
     }
 
     static func step(for key: KeyEquivalent, modifiers: EventModifiers) -> Int? {
@@ -74,7 +77,7 @@ struct PinnedOrderList: View {
             return .handled
         }
         .accessibilityElement(children: .contain)
-        .accessibilityLabel(library == .filters ? "Pinned filters" : "Pinned transforms")
+        .accessibilityLabel(library == .filters ? String(localized: "Pinned filters") : String(localized: "Pinned transforms"))
     }
 
     private func move(_ id: String, by offset: Int) {
@@ -85,7 +88,7 @@ struct PinnedOrderList: View {
 
     private func row(_ id: String, index: Int) -> some View {
         let item = choices.first { $0.id == id }
-        let name = item?.name ?? "Unavailable shortcut"
+        let name = item?.name ?? String(localized: "Unavailable shortcut")
         return HStack(spacing: 5) {
             HStack(spacing: 5) {
                 PinGrip()
@@ -94,7 +97,7 @@ struct PinnedOrderList: View {
                 if let item { LibraryGlyph(item: item, library: library) }
                 Text(name).lineLimit(1).truncationMode(.tail)
                 if item.map({ LibrarySelectionView.category(for: $0.id, in: library) == "Custom" }) == true {
-                    SettingsBadge(text: "Custom", color: .secondary)
+                    SettingsBadge(text: String(localized: "Custom"), color: .secondary)
                 }
                 Spacer(minLength: 0)
             }
@@ -123,7 +126,7 @@ struct PinnedOrderList: View {
                 RecordPinGlyph(filled: true).foregroundStyle(palette.pin)
             }
             .buttonStyle(ReviewIconStyle(size: Self.unpinWidth))
-            .help("Unpin " + name).accessibilityLabel("Unpin " + name)
+            .help(String(localized: "Unpin \(name)")).accessibilityLabel(String(localized: "Unpin \(name)"))
             .accessibilityIdentifier("\(prefix).unpin.\(id)")
         }
         .font(.system(size: 12))

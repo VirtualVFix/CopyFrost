@@ -18,25 +18,26 @@ struct SetupPinEditor: View {
     private var noun: String { library == .filters ? "filters" : "transforms" }
 
     static func matchNote(_ multiple: Bool) -> String {
-        multiple ? "Show a copy in every matching filter and once in All." :
-            "Show the best match and All. Filter order breaks ties."
+        multiple ? String(localized: "Show a copy in every matching filter and once in All.") :
+            String(localized: "Show the best match and All. Filter order breaks ties.")
     }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
             SettingsSegments(values: [false, true], selection: pins.usesCustom,
-                             label: Text(library == .filters ? "History filter selection" : "Transform selection"),
+                             label: Text(library == .filters ? String(localized: "History filter selection")
+                                          : String(localized: "Transform selection")),
                              focus: listFocus, compact: true, inset: 10, fontSize: 11.5,
                              identifier: { "setup.\(noun).list." + ($0 ? "custom" : "suggested") },
                              choose: { custom in
                 draft.use(custom: custom, for: library, catalog: catalog)
                 example = nil
             }) { custom in
-                Text(custom ? "Custom" : "Suggested")
+                Text(custom ? String(localized: "Custom") : String(localized: "Suggested"))
             }
             .fixedSize()
             if library == .filters {
-                SettingsSwitch("Allow multiple matches",
+                SettingsSwitch(String(localized: "Allow multiple matches"),
                                note: Self.matchNote(draft.value.settings.allowMultipleFilterMatches), titleWeight: .medium,
                                isOn: $draft.value.settings.allowMultipleFilterMatches)
                     .accessibilityIdentifier("setup.filters.multiple")
@@ -46,12 +47,14 @@ struct SetupPinEditor: View {
                 Text("\(pins.ids.count) selected").font(.system(size: 13, weight: .semibold))
                     .accessibilityIdentifier("setup.\(noun).count")
                 Spacer()
-                Button("All \(noun)…") { browsing = true }.buttonStyle(.link)
+                Button(library == .filters ? String(localized: "All filters…") : String(localized: "All transforms…")) {
+                    browsing = true
+                }.buttonStyle(.link)
                     .accessibilityIdentifier("setup.\(noun).browse")
             }.font(.system(size: 12, weight: .medium)).frame(minHeight: 17.5)
             list.padding(.bottom, 2)
             HStack {
-                Button(pins.usesCustom ? "Restore Custom" : "Restore suggestions") {
+                Button(pins.usesCustom ? String(localized: "Restore Custom") : String(localized: "Restore suggestions")) {
                     draft.restorePins(library, catalog: catalog)
                     example = nil
                 }.accessibilityIdentifier("setup.\(noun).restore")
@@ -85,7 +88,8 @@ struct SetupPinEditor: View {
                 if base.isEmpty && added.isEmpty {
                     VStack(spacing: 6) {
                         Text("This set has no shortcuts yet.").foregroundStyle(.secondary)
-                        Button("Browse all \(noun)") { browsing = true }.buttonStyle(.link)
+                        Button(library == .filters ? String(localized: "Browse all filters")
+                               : String(localized: "Browse all transforms")) { browsing = true }.buttonStyle(.link)
                     }.frame(maxWidth: .infinity).padding(28)
                 }
                 ForEach(base) { row($0, first: $0.id == base.first?.id) }
@@ -114,7 +118,7 @@ struct SetupPinEditor: View {
                 }
                 Button { example = item.id } label: { GuideGlyph("info.circle") }
                     .buttonStyle(ReviewIconStyle(size: 23))
-                    .accessibilityLabel("Example for " + item.name)
+                    .accessibilityLabel(String(localized: "Example for \(item.name)"))
             }.padding(.leading, 6).padding(.trailing, 4)
         }
     }

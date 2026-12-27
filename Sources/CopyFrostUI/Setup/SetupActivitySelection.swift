@@ -14,11 +14,14 @@ struct SetupActivitySelection {
         let pins: SetupPins
         let preset: SetupActivity
 
-        var label: String { pins.usesCustom ? "Restore " + preset.choice.name : "Use Basic" }
-        var title: String { "Use " + preset.choice.name + "?" }
+        var label: String {
+            pins.usesCustom ? String(localized: "Restore \(preset.choice.name)") : String(localized: "Use Basic")
+        }
+        var title: String { String(localized: "Use \(preset.choice.name)?") }
         var message: String {
-            let order = "Restore its " + library.rawValue + " in their original order."
-            return pins.custom == nil ? order : order + " You can return to Custom at any time."
+            let order = library == .filters ? String(localized: "Restore its filters in their original order.")
+                : String(localized: "Restore its transforms in their original order.")
+            return pins.custom == nil ? order : order + " " + String(localized: "You can return to Custom at any time.")
         }
     }
 
@@ -82,11 +85,11 @@ struct SetupActivitySelection {
 
     func activeName(_ library: SetupLibrary, in snapshot: SetupSnapshot) -> String {
         let pins = snapshot[library]
-        if pins.usesCustom { return "Custom" }
+        if pins.usesCustom { return String(localized: "Custom") }
         let source = pins.suggestedBy ?? snapshot.activities
         if source.isEmpty { return catalog.basic.choice.name }
         let names = source.compactMap { catalog.activity($0)?.choice.name }
-        return names.isEmpty ? "Unavailable set" : names.joined(separator: " + ")
+        return names.isEmpty ? String(localized: "Unavailable set") : names.joined(separator: " + ")
     }
 
     func available(_ library: SetupLibrary, query: String) -> [SetupChoice] {

@@ -103,7 +103,9 @@ struct PreviewEditor: View {
                     .accessibilityIdentifier("preview.editor.cancel")
                 Spacer(minLength: 0)
                 if controller.isSaving { ProgressView().controlSize(.small) }
-                Button(controller.document == nil ? "Save changes" : "Save file…") { controller.save() }
+                Button(controller.document == nil ? String(localized: "Save changes") : String(localized: "Save file…")) {
+                    controller.save()
+                }
                     .buttonStyle(ReviewButtonStyle(primary: true, width: 106))
                     .disabled(!controller.canSave)
                     .accessibilityIdentifier("preview.editor.save")
@@ -165,27 +167,27 @@ struct PreviewEditor: View {
     }
 
     private var mode: some View {
-        PreviewModePicker(title: "Editor mode", preview: $preview, segmentWidth: 55)
+        PreviewModePicker(title: String(localized: "Editor mode"), preview: $preview, segmentWidth: 55)
             .accessibilityIdentifier("preview.editor.mode")
     }
 
     private var commands: some View {
         HStack(spacing: 7) {
             HStack(spacing: 6) {
-                tool("arrow.uturn.backward", "Undo", filled: false, action: controller.undo)
+                tool("arrow.uturn.backward", String(localized: "Undo"), filled: false, action: controller.undo)
                     .disabled(!controller.canUndo).accessibilityIdentifier("preview.editor.undo")
-                tool("arrow.uturn.forward", "Redo", filled: false, action: controller.redo)
+                tool("arrow.uturn.forward", String(localized: "Redo"), filled: false, action: controller.redo)
                     .disabled(!controller.canRedo).accessibilityIdentifier("preview.editor.redo")
             }
             if Self.allowsMarkdown(row, documentIsMarkdown: controller.document?.isMarkdown) {
                 HistoryRule().frame(height: 18)
                 HStack(spacing: 3) {
-                    tool("bold", "Bold") { formatting.wrap("**", "**") }
+                    tool("bold", String(localized: "Bold")) { formatting.wrap("**", "**") }
                         .accessibilityIdentifier("preview.editor.bold")
-                    tool("italic", "Italic") { formatting.wrap("*", "*") }
-                    tool("chevron.left.forwardslash.chevron.right", "Inline code") { formatting.wrap("`", "`") }
-                    tool("H", "Heading") { formatting.wrap("## ", "") }
-                    tool("list.bullet", "List") { formatting.wrap("- ", "") }
+                    tool("italic", String(localized: "Italic")) { formatting.wrap("*", "*") }
+                    tool("chevron.left.forwardslash.chevron.right", String(localized: "Inline code")) { formatting.wrap("`", "`") }
+                    tool("H", String(localized: "Heading")) { formatting.wrap("## ", "") }
+                    tool("list.bullet", String(localized: "List")) { formatting.wrap("- ", "") }
                 }
                 .disabled(preview || controller.isSaving)
             } else if !row.isProtected {
@@ -197,10 +199,12 @@ struct PreviewEditor: View {
     }
 
     private var hint: String {
-        if controller.document != nil { return "Review the filename and grant access before saving the file." }
-        if row.isProtected { return "Saving keeps this item in Secrets and hides it again." }
-        if row.primaryType == .image { return "Only the attached text changes. The image stays intact." }
-        return "Saving updates the stored text without pasting. Rich formatting is removed."
+        if controller.document != nil {
+            return String(localized: "Review the filename and grant access before saving the file.")
+        }
+        if row.isProtected { return String(localized: "Saving keeps this item in Secrets and hides it again.") }
+        if row.primaryType == .image { return String(localized: "Only the attached text changes. The image stays intact.") }
+        return String(localized: "Saving updates the stored text without pasting. Rich formatting is removed.")
     }
 }
 
@@ -277,7 +281,8 @@ private struct DraftTextView: NSViewRepresentable {
         view.defaultParagraphStyle = paragraph
         view.font = font
         view.sensitive = sensitive
-        view.setAccessibilityLabel(controller.document == nil ? "Edit stored text" : "Edit file contents")
+        view.setAccessibilityLabel(controller.document == nil ? String(localized: "Edit stored text")
+            : String(localized: "Edit file contents"))
         if sensitive { view.setAccessibilityElement(false) }
         view.controller = controller
         view.focusChanged = focusChanged

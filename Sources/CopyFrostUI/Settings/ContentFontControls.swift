@@ -63,16 +63,18 @@ struct ContentFontControls: View {
     @Binding var settings: AppSettings
 
     var body: some View {
-        SettingsGroup("Font and size", note: "Applies to History, the menu, Quick strip, previews and editor text. Code and data stay monospaced.", compact: true) {
-            SettingsRow("Font") {
-                MenuField("Font", selection: $settings.contentFont,
-                          choices: ContentFont.allCases.map { ($0, $0.rawValue.capitalized) })
+        SettingsGroup(String(localized: "Font and size"),
+                      note: String(localized: "Applies to History, the menu, Quick strip, previews and editor text. Code and data stay monospaced."),
+                      compact: true) {
+            SettingsRow(String(localized: "Font")) {
+                MenuField(String(localized: "Font"), selection: $settings.contentFont,
+                          choices: ContentFont.allCases.map { ($0, $0.displayLabel) })
                     .frame(width: 150)
                     .accessibilityIdentifier("view.font")
             }
-            SettingsRow("Size") {
-                MenuField("Size", selection: $settings.contentFontSize,
-                          choices: AppSettings.contentFontSizeRange.map { ($0, "\($0) pt") })
+            SettingsRow(String(localized: "Size")) {
+                MenuField(String(localized: "Size"), selection: $settings.contentFontSize,
+                          choices: AppSettings.contentFontSizeRange.map { ($0, String(localized: "\($0.formatted()) pt")) })
                     .frame(width: 150)
                     .accessibilityIdentifier("view.font.size")
             }
@@ -98,6 +100,17 @@ struct ContentFontControls: View {
         next.contentFont = AppSettings.default.contentFont
         next.contentFontSize = AppSettings.default.contentFontSize
         settings = next
+    }
+}
+
+private extension ContentFont {
+    var displayLabel: String {
+        switch self {
+        case .system: String(localized: "font.system", defaultValue: "System", comment: "Font choice: the system font")
+        case .rounded: String(localized: "Rounded")
+        case .serif: String(localized: "Serif")
+        case .monospaced: String(localized: "Monospaced")
+        }
     }
 }
 #endif

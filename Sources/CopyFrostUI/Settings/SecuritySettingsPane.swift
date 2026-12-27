@@ -21,28 +21,38 @@ struct SecurityTab: View {
     }
 
     @ViewBuilder private var lock: some View {
-        SettingsGroup("Lock and authentication", note: "Changing to a less protective setting requires fresh macOS authentication.") {
-            SettingsSwitch("Require authentication to open history", isOn: $settings.requireTouchIDOnOpen)
-            SettingsSwitch("Require authentication for protected items", isOn: $settings.requireTouchIDForCredentials)
+        SettingsGroup(String(localized: "Lock and authentication"),
+                      note: String(localized: "Changing to a less protective setting requires fresh macOS authentication.")) {
+            SettingsSwitch(String(localized: "Require authentication to open history"), isOn: $settings.requireTouchIDOnOpen)
+            SettingsSwitch(String(localized: "Require authentication for protected items"), isOn: $settings.requireTouchIDForCredentials)
                 .accessibilityIdentifier("security.authenticate")
-            SettingsRow("Auto-lock after", note: SettingsSection.automaticLockNote) {
-                MenuField("Auto-lock after", selection: $settings.idleLockSeconds,
-                          choices: [(60, "1 minute"), (300, "5 minutes"), (900, "15 minutes"), (0, "Never")])
+            SettingsRow(String(localized: "Auto-lock after"), note: SettingsSection.automaticLockNote) {
+                MenuField(String(localized: "Auto-lock after"), selection: $settings.idleLockSeconds,
+                          choices: [(60, TTLOption.minutes(1).selectionTitle), (300, TTLOption.minutes(5).selectionTitle),
+                                    (900, TTLOption.minutes(15).selectionTitle), (0, TTLOption.forever.selectionTitle)])
             }
-            SettingsSwitch("Lock CopyFrost when the screen locks", note: "Works even when Auto-lock after is set to Never.",
+            SettingsSwitch(String(localized: "Lock CopyFrost when the screen locks"),
+                           note: String(localized: "Works even when Auto-lock after is set to Never."),
                            isOn: $settings.lockOnScreenLock)
         }
-        SettingsGroup("Reveal secrets", note: settings.requireTouchIDForCredentials
-                      ? "Only the item you choose is shown. \(AppSettings.offersAutoPaste ? "Paste" : "Copy") and delete checks stay separate."
-                      : "Turn on authentication for protected items to use these options.") {
-            SettingsRadioGroup(title: "Reveal secrets", selection: $settings.credentialRevealPolicy,
+        SettingsGroup(String(localized: "Reveal secrets"), note: revealNote) {
+            SettingsRadioGroup(title: String(localized: "Reveal secrets"), selection: $settings.credentialRevealPolicy,
                                choices: SettingsChoices.reveal)
         }
         .disabled(!settings.requireTouchIDForCredentials)
     }
 
+    private var revealNote: String {
+        guard settings.requireTouchIDForCredentials else {
+            return String(localized: "Turn on authentication for protected items to use these options.")
+        }
+        return AppSettings.offersAutoPaste
+            ? String(localized: "Only the item you choose is shown. Paste and delete checks stay separate.")
+            : String(localized: "Only the item you choose is shown. Copy and delete checks stay separate.")
+    }
+
     private var expiration: some View {
-        SettingsGroup("Expiration by type", note: expirationNote, compact: true) {
+        SettingsGroup(String(localized: "Expiration by type"), note: expirationNote, compact: true) {
             ForEach(CaptureAnimationCategoryList.displayTypes, id: \.self) { type in
                 CategoryTTLRow(label: CaptureAnimationCategoryList.settingsLabel(for: type),
                                binding: ttlBinding(for: type), identifier: "security.expiration." + type.rawValue)
@@ -51,38 +61,42 @@ struct SecurityTab: View {
     }
 
     @ViewBuilder private var history: some View {
-        SettingsGroup("Protected items", note: "Partial masks store encrypted fragments and may show characters before reveal. Hide all starts removing those fragments. Recording masking hides the entire value.") {
-            SettingsRow("Mask style") {
-                MenuField("Secret mask style", selection: $settings.secretMaskStyle,
+        SettingsGroup(String(localized: "Protected items"),
+                      note: String(localized: "Partial masks store encrypted fragments and may show characters before reveal. Hide all starts removing those fragments. Recording masking hides the entire value.")) {
+            SettingsRow(String(localized: "Mask style")) {
+                MenuField(String(localized: "Secret mask style"), selection: $settings.secretMaskStyle,
                           choices: SecretMaskStyle.allCases.map { ($0, $0.displayLabel) })
                     .accessibilityIdentifier("security.maskStyle")
             }
-            SettingsRow("Example") { SecretMaskSampleText(style: settings.secretMaskStyle) }
+            SettingsRow(String(localized: "Example")) { SecretMaskSampleText(style: settings.secretMaskStyle) }
         }
-        SettingsGroup("File export") {
-            SettingsRow("Protected exports", note: "Authenticate, then confirm each unprotected copy.") {
-                SettingsBadge(text: "Always confirm", color: .secondary)
+        SettingsGroup(String(localized: "File export")) {
+            SettingsRow(String(localized: "Protected exports"), note: String(localized: "Authenticate, then confirm each unprotected copy.")) {
+                SettingsBadge(text: String(localized: "Always confirm"), color: .secondary)
             }
         }
     }
 
     private var expirationNote: String {
-        "Pinned items don’t expire. Never disables expiration for the selected type. New secrets default to 10 minutes. " +
-            "Changes apply to new items." +
-            (AppSettings.offersAutoPaste && settings.promoteAfterPaste ? " Pasting renews a saved lifetime when it’s known." : "")
+        AppSettings.offersAutoPaste && settings.promoteAfterPaste
+            ? String(localized: "Pinned items don’t expire. Never disables expiration for the selected type. New secrets default to 10 minutes. Changes apply to new items. Pasting renews a saved lifetime when it’s known.")
+            : String(localized: "Pinned items don’t expire. Never disables expiration for the selected type. New secrets default to 10 minutes. Changes apply to new items.")
     }
 
     private var recording: some View {
-        SettingsGroup("Screen recording", note: "A recorder may still capture CopyFrost. Check its preview. A camera sees everything you reveal. Other apps control their own windows.") {
-            SettingsRadioGroup(title: "Screen recording", selection: $settings.recordingMode,
+        SettingsGroup(String(localized: "Screen recording"),
+                      note: String(localized: "A recorder may still capture CopyFrost. Check its preview. A camera sees everything you reveal. Other apps control their own windows.")) {
+            SettingsRadioGroup(title: String(localized: "Screen recording"), selection: $settings.recordingMode,
                                choices: SettingsChoices.recording)
             if settings.recordingMode == .manualMask {
-                SettingsSwitch("Mask records", note: "Use the eye to reveal one item at a time.", isOn: $settings.maskRecords)
+                SettingsSwitch(String(localized: "Mask records"), note: String(localized: "Use the eye to reveal one item at a time."),
+                               isOn: $settings.maskRecords)
                     .accessibilityIdentifier("security.mask")
             }
-            SettingsRow("Recording detection", note: "A warning appears in the menu and history when a recording is detected. Detection never locks the app or pauses capture.") {
+            SettingsRow(String(localized: "Recording detection"),
+                        note: String(localized: "A warning appears in the menu and history when a recording is detected. Detection never locks the app or pauses capture.")) {
                 if recordingAccess == true {
-                    SettingsBadge(text: "Available", color: .green)
+                    SettingsBadge(text: String(localized: "Available"), color: .green)
                 } else {
                     Button("Review access") { SettingsView.reveal("permissions.recording") }
                         .buttonStyle(.link)
@@ -103,10 +117,10 @@ struct SecurityTab: View {
 private extension SecretMaskStyle {
     var displayLabel: String {
         switch self {
-        case .hideAll: return "Hide all"
-        case .showTail: return "Show tail"
-        case .showHead: return "Show head"
-        case .showEnds: return "Show both ends"
+        case .hideAll: return String(localized: "Hide all")
+        case .showTail: return String(localized: "Show tail")
+        case .showHead: return String(localized: "Show head")
+        case .showEnds: return String(localized: "Show both ends")
         }
     }
 }

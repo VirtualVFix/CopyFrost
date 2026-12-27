@@ -40,20 +40,20 @@ extension HistoryRow {
     /// What one record is, as opposed to the plural name of its filter.
     var displayKind: String {
         let kind = ((referenceName ?? fileName ?? "") as NSString).pathExtension.lowercased()
-        if kind == "pdf" { return "PDF document" }
+        if kind == "pdf" { return String(localized: "PDF document") }
         return switch primaryType {
-        case .text: kind == "md" ? "Markdown" : "Text snippet"
-        case .link: "Web link"
-        case .image: "Image"
-        case .video: "Video"
-        case .music: "Audio"
-        case .file: "File"
-        case .color: "Color"
-        case .code: "Source code"
-        case .data: kind.isEmpty ? "Data" : kind.uppercased()
-        case .personalInfo: "Personal info"
-        case .credential: "Protected item"
-        case .other: "Other"
+        case .text: kind == "md" ? "Markdown" : String(localized: "Text snippet")
+        case .link: String(localized: "Web link")
+        case .image: String(localized: "Image")
+        case .video: String(localized: "Video")
+        case .music: String(localized: "Audio")
+        case .file: String(localized: "File")
+        case .color: String(localized: "Color")
+        case .code: String(localized: "Source code")
+        case .data: kind.isEmpty ? String(localized: "Data") : kind.uppercased()
+        case .personalInfo: String(localized: "Personal info")
+        case .credential: String(localized: "Protected item")
+        case .other: String(localized: "Other")
         }
     }
 
@@ -71,10 +71,18 @@ extension HistoryRow {
     func proxyLabel(masked: Bool) -> String? {
         guard isProxy, !masked, !isProtected, !unreadable else { return nil }
         switch fileAvailability {
-        case .available: return "Proxy"
-        case .inBin: return "In Bin"
-        case .deleted: return "Deleted"
-        case .unavailable, nil: return "Unavailable"
+        case .available: return String(localized: "Proxy")
+        case .inBin: return String(localized: "In Bin")
+        case .deleted: return String(localized: "Deleted")
+        case .unavailable, nil: return String(localized: "Unavailable")
+        }
+    }
+
+    var missingOriginalCaption: String {
+        switch fileAvailability {
+        case .inBin: String(localized: "Original in bin")
+        case .deleted: String(localized: "Original deleted")
+        case .available, .unavailable, nil: String(localized: "Original unavailable")
         }
     }
 
@@ -123,7 +131,7 @@ struct ProxyBadge: View {
                 badge(icon: true, text: true)
             }
         }
-        .accessibilityLabel(unavailable ? "Proxy, \(label)" : label)
+        .accessibilityLabel(unavailable ? String(localized: "Proxy, \(label)") : label)
     }
 
     private func badge(icon: Bool, text: Bool) -> some View {
@@ -195,7 +203,7 @@ struct ClipActionButton: View {
     private static let lightSymbols: Set<String> = ["return", "trash", "eye", "eye.slash"]
 
     static func pin(_ pinned: Bool, action: @escaping () -> Void) -> Self {
-        Self(symbol: pinned ? "pin.fill" : "pin", title: pinned ? "Unpin" : "Pin", emphasized: pinned, action: action)
+        Self(symbol: pinned ? "pin.fill" : "pin", title: pinned ? String(localized: "Unpin") : String(localized: "Pin"), emphasized: pinned, action: action)
     }
 
     static func amber(_ scheme: ColorScheme) -> Color {
@@ -257,7 +265,8 @@ struct RevealButton: View {
 
     var body: some View {
         ClipActionButton(symbol: revealed ? "eye.slash" : "eye",
-                         title: revealed ? "Hide item" : "Reveal item", action: action)
+                         title: revealed ? String(localized: "Hide item") : String(localized: "Reveal item"),
+                         action: action)
     }
 }
 
@@ -409,8 +418,8 @@ struct ClipCaption: View {
                     .font(typography.font(at: fontSize))
                     .lineLimit(nameLines ?? 1)
                     .truncationMode(.middle)
-            } else if row.originalUnavailable, let label = row.proxyLabel(masked: masked) {
-                Text("Original \(label.lowercased())")
+            } else if row.originalUnavailable, row.proxyLabel(masked: masked) != nil {
+                Text(row.missingOriginalCaption)
             } else {
                 caption
             }

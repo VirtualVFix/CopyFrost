@@ -116,7 +116,7 @@ private struct CleanupWorkspace: View {
         }
         .onChange(of: model.selected.count) { _, count in
             guard model.preview != nil, model.dialog == nil else { return }
-            AccessibilityNotification.Announcement(count.formatted() + " selected").post()
+            AccessibilityNotification.Announcement(String(localized: "\(count) selected")).post()
         }
     }
 
@@ -125,10 +125,7 @@ private struct CleanupWorkspace: View {
             VStack(alignment: .leading, spacing: 5) {
                 CleanupTitle()
                 // A blank line keeps the columns in place until the first count.
-                Text(model.totals.map {
-                    CleanupText.items($0.all) + " in History"
-                        + (historyFull ? " · Not enough storage. Saving is paused." : "")
-                } ?? " ")
+                Text(model.totals.map { total($0.all) } ?? " ")
                 .font(.system(size: 12.5))
                 .modifier(PaperNestForeground(role: \.dim))
                 .frame(minHeight: 18)
@@ -142,36 +139,45 @@ private struct CleanupWorkspace: View {
         }
     }
 
+    private func total(_ count: Int) -> String {
+        let saved = String(localized: "\(CleanupText.items(count)) in History")
+        guard historyFull else { return saved }
+        return "\(saved) · \(String(localized: "Not enough storage. Saving is paused."))"
+    }
+
     // MARK: Filters
 
     private var filters: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 11) {
-                SettingsGroup("Filter records") {
+                SettingsGroup(String(localized: "Filter records")) {
                     period
                     if model.filters.period == .range {
-                        SettingsRow("From") { date($model.filters.from, "From") }
-                        SettingsRow("Through") { date($model.filters.through, "Through") }
+                        SettingsRow(String(localized: "From")) { date($model.filters.from, String(localized: "From")) }
+                        SettingsRow(String(localized: "Through")) { date($model.filters.through, String(localized: "Through")) }
                     } else if model.filters.period != .all {
                         age
                     }
-                    SettingsSwitch("Include pinned items", isOn: $model.filters.scope.includePinned)
+                    SettingsSwitch(String(localized: "Include pinned items"), isOn: $model.filters.scope.includePinned)
                         .accessibilityIdentifier("cleanup.pinned")
                 }
                 .overlay(alignment: .topTrailing) {
-                    Button { model.reset() } label: { Text("Reset").underline(focus == .reset) }
+                    Button { model.reset() } label: {
+                        Text(String(localized: "reset.action", defaultValue: "Reset", comment: "Button that restores the default"))
+                            .underline(focus == .reset)
+                    }
                         .buttonStyle(.link)
                         .font(.system(size: 12, weight: .medium))
                         .focused($focus, equals: .reset)
                         .accessibilityLabel("Reset filters")
                         .accessibilityIdentifier("cleanup.reset")
                 }
-                SettingsGroup("Record types") {
+                SettingsGroup(String(localized: "Record types")) {
                     CleanupTypeChips(scope: $model.filters.scope, offersOther: model.offersOther)
                         .padding(.vertical, 4)
                 }
-                SettingsGroup("Search records",
-                              note: #"* matches any number of characters. ? matches one. Use \* or \? for a literal symbol. Example: *review*."#) {
+                SettingsGroup(String(localized: "Search records"), note: String(
+                    localized: #"* matches any number of characters. ? matches one. Use \* or \? for a literal symbol. Example: *review*."#)) {
                     TextField("", text: $model.filters.scope.query)
                         .labelsHidden()
                         .textFieldStyle(.plain)
@@ -191,15 +197,15 @@ private struct CleanupWorkspace: View {
     }
 
     private var period: some View {
-        MenuField("Time period", selection: $model.filters.period,
-                  choices: CleanupFilters.Period.allCases.map { ($0, $0.rawValue) })
+        MenuField(String(localized: "Time period"), selection: $model.filters.period,
+                  choices: CleanupFilters.Period.allCases.map { ($0, $0.title) })
             .accessibilityIdentifier("cleanup.period")
     }
 
     @ViewBuilder private var age: some View {
-        SettingsRow("Age") {
-            MenuField("Age", selection: $model.filters.age,
-                      choices: CleanupFilters.Age.allCases.map { ($0, $0.rawValue) })
+        SettingsRow(String(localized: "Age")) {
+            MenuField(String(localized: "Age"), selection: $model.filters.age,
+                      choices: CleanupFilters.Age.allCases.map { ($0, $0.title) })
                 .accessibilityIdentifier("cleanup.age")
         }
         if model.filters.age == .custom {
@@ -209,8 +215,8 @@ private struct CleanupWorkspace: View {
                     .multilineTextAlignment(.trailing).monospacedDigit()
                     .accessibilityLabel("Custom age")
                     .accessibilityIdentifier("cleanup.amount")
-                MenuField("Age unit", selection: $model.filters.unit,
-                          choices: HistoryCleanupScope.Unit.allCases.map { ($0, $0.rawValue.capitalized) })
+                MenuField(String(localized: "Age unit"), selection: $model.filters.unit,
+                          choices: HistoryCleanupScope.Unit.allCases.map { ($0, $0.title) })
                     .fixedSize()
                     .accessibilityIdentifier("cleanup.unit")
             }
@@ -305,10 +311,10 @@ private struct CleanupWorkspace: View {
 
     @ViewBuilder private var noRecords: some View {
         if let preview = model.preview {
-            empty(preview.total == 0 ? "There are no saved items." : "No matching items",
-                  preview.total == 0 ? nil : "Try a different time, remove a filter or review the exceptions.")
+            empty(preview.total == 0 ? String(localized: "There are no saved items.") : String(localized: "No matching items"),
+                  preview.total == 0 ? nil : String(localized: "Try a different time, remove a filter or review the exceptions."))
         } else if model.invalidPeriod {
-            empty("Check the dates", model.message)
+            empty(String(localized: "Check the dates"), model.message)
         } else if model.message != nil {
             message.padding(12).frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         } else {
@@ -349,14 +355,13 @@ private struct CleanupWorkspace: View {
 
     private var summary: some View {
         VStack(alignment: .leading, spacing: 3) {
-            Text(verbatim: model.selected.isEmpty ? "No items selected" : model.selection.label)
+            Text(verbatim: model.selected.isEmpty ? String(localized: "No items selected") : model.selection.label)
                 .font(.system(size: 12, weight: .semibold))
                 .frame(minHeight: 18)
                 .accessibilityIdentifier("cleanup.summary")
-            Text((model.selection.protectedCount > 0
-                  ? "Protected records are selected. Removing them requires another confirmation."
-                  : "Protected items start unchecked. Their content and sources stay hidden.")
-                 + " Original files stay in place.")
+            Text(model.selection.protectedCount > 0
+                 ? String(localized: "Protected records are selected. Removing them requires another confirmation. Original files stay in place.")
+                 : String(localized: "Protected items start unchecked. Their content and sources stay hidden. Original files stay in place."))
                 .font(.system(size: 11.5))
                 .lineSpacing(3)
                 .padding(.vertical, 1.5)
@@ -372,9 +377,9 @@ private struct CleanupWorkspace: View {
 
     private var unpinned: some View {
         let count = model.totals?.unpinned ?? 0
-        return SettingsGroup("Unpinned records") {
-            SettingsRow("\(CleanupText.items(count)) across all filters",
-                        note: "Review all unpinned records, regardless of the selection above. Pinned records stay in History.") {
+        return SettingsGroup(String(localized: "Unpinned records")) {
+            SettingsRow(String(localized: "\(CleanupText.items(count)) across all filters"),
+                        note: String(localized: "Review all unpinned records, regardless of the selection above. Pinned records stay in History.")) {
                 Button(role: .destructive) { Task { await model.beginUnpinnedReview() } } label: {
                     Text("Remove unpinned records…")
                         .modifier(PaperNestForeground(role: \.danger))
@@ -415,7 +420,7 @@ struct CleanupSelectionBar: View {
             Text("\(CleanupText.items(matched)) matched")
                 .font(.system(size: 12.5, weight: .semibold))
                 .accessibilityIdentifier("cleanup.matched")
-            Text("\(selected.formatted()) selected")
+            Text("\(selected) selected")
                 .font(.system(size: 11.5))
                 .modifier(PaperNestForeground(role: \.dim))
                 .accessibilityIdentifier("cleanup.selected")
@@ -425,8 +430,8 @@ struct CleanupSelectionBar: View {
 
     private var links: some View {
         HStack(spacing: 9) {
-            link("Select all", .selectAll, disabled: selected == matched)
-            link("Deselect all", .deselectAll, disabled: selected == 0)
+            link(String(localized: "Select all"), .selectAll, disabled: selected == matched)
+            link(String(localized: "Deselect all"), .deselectAll, disabled: selected == 0)
         }
         .font(.system(size: 12, weight: .medium))
         .fixedSize()
@@ -449,7 +454,7 @@ struct CleanupSelectionBar: View {
             .buttonStyle(.link)
             .focused(focus, equals: target)
             .disabled(disabled || busy)
-            .accessibilityLabel(title + " matching records")
+            .accessibilityLabel(target == .selectAll ? String(localized: "Select all matching records") : String(localized: "Deselect all matching records"))
             .accessibilityIdentifier(target == .selectAll ? "cleanup.selectAll" : "cleanup.deselectAll")
     }
 }
@@ -488,12 +493,12 @@ private struct CleanupTypeChips: View {
 
     var body: some View {
         FilterFlowLayout(spacing: 5) {
-            chip("All types", scope.types.isEmpty && !scope.proxies) {
+            chip(String(localized: "All types"), id: "All types", scope.types.isEmpty && !scope.proxies) {
                 scope.types.removeAll()
                 scope.proxies = false
             }
             ForEach(CleanupText.chipTypes, id: \.self, content: typeChip)
-            chip("Proxies", scope.proxies) { scope.proxies.toggle() }
+            chip(String(localized: "Proxies"), id: "Proxies", scope.proxies) { scope.proxies.toggle() }
             if offersOther { typeChip(.other) }
         }
         .accessibilityElement(children: .contain)
@@ -501,12 +506,12 @@ private struct CleanupTypeChips: View {
     }
 
     private func typeChip(_ type: PrimaryType) -> some View {
-        chip(CleanupText.typeName(type), scope.types.contains(type)) {
+        chip(CleanupText.typeName(type), id: Self.identifier(for: type), scope.types.contains(type)) {
             if !scope.types.insert(type).inserted { scope.types.remove(type) }
         }
     }
 
-    private func chip(_ title: String, _ selected: Bool, action: @escaping () -> Void) -> some View {
+    private func chip(_ title: String, id: String, _ selected: Bool, action: @escaping () -> Void) -> some View {
         Button(action: action) {
             Text(title)
                 .font(.system(size: 11.5))
@@ -519,7 +524,25 @@ private struct CleanupTypeChips: View {
         }
         .buttonStyle(.plain)
         .accessibilityAddTraits(selected ? .isSelected : [])
-        .accessibilityIdentifier("cleanup.type." + title)
+        .accessibilityIdentifier("cleanup.type." + id)
+    }
+
+    /// The identifiers stay English, whatever the chips show.
+    private static func identifier(for type: PrimaryType) -> String {
+        switch type {
+        case .text: "Text"
+        case .link: "Links"
+        case .image: "Images"
+        case .code: "Code"
+        case .data: "Data"
+        case .credential: "Secrets"
+        case .personalInfo: "Personal"
+        case .file: "Files"
+        case .color: "Colors"
+        case .video: "Video"
+        case .music: "Music"
+        case .other: "Other"
+        }
     }
 }
 

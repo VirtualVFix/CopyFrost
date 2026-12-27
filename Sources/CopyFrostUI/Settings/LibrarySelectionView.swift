@@ -32,7 +32,7 @@ struct LibrarySelectionView: View {
     private var filters: Bool { mode == .filters }
     private var library: SetupLibrary { filters ? .filters : .transforms }
     private var prefix: String { "activity." + library.rawValue }
-    private var heading: String { mode == .activities ? "Activity sets" : library.title }
+    private var heading: String { mode == .activities ? String(localized: "Activity sets") : library.title }
 
     private static let cardHeight: CGFloat = 365
 
@@ -84,7 +84,7 @@ struct LibrarySelectionView: View {
                         Image(systemName: list == .filters ? "slider.horizontal.3" : "wand.and.stars")
                             .font(.system(size: 17)).foregroundStyle(palette.link)
                         VStack(alignment: .leading, spacing: 1) {
-                            Text(list == .filters ? "Filters" : "Transforms").settingsNote()
+                            Text(list == .filters ? String(localized: "Filters") : String(localized: "Transforms")).settingsNote()
                             Text(selection.activeName(list, in: snapshot)).font(.system(size: 13, weight: .semibold))
                         }
                         Spacer(minLength: 0)
@@ -132,7 +132,7 @@ struct LibrarySelectionView: View {
                         .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
-                    .accessibilityLabel("Preview " + activity.choice.name)
+                    .accessibilityLabel(String(localized: "Preview \(activity.choice.name)"))
                     .accessibilityValue(state.value)
                     .accessibilityAddTraits(state.selected ? .isSelected : [])
                     .accessibilityIdentifier("activity.card.\(activity.id)")
@@ -152,10 +152,14 @@ struct LibrarySelectionView: View {
 
     private func activityValue(previewing: Bool, filters: Bool, transforms: Bool) -> String {
         switch (filters, transforms) {
-        case (true, true): previewing ? "Previewing, applied to both lists" : "Applied to both lists"
-        case (true, false): previewing ? "Previewing, applied to filters only" : "Applied to filters only"
-        case (false, true): previewing ? "Previewing, applied to transforms only" : "Applied to transforms only"
-        case (false, false): previewing ? "Previewing, not applied" : "Not applied"
+        case (true, true):
+            previewing ? String(localized: "Previewing, applied to both lists") : String(localized: "Applied to both lists")
+        case (true, false):
+            previewing ? String(localized: "Previewing, applied to filters only") : String(localized: "Applied to filters only")
+        case (false, true):
+            previewing ? String(localized: "Previewing, applied to transforms only") : String(localized: "Applied to transforms only")
+        case (false, false):
+            previewing ? String(localized: "Previewing, not applied") : String(localized: "Not applied")
         }
     }
 
@@ -179,7 +183,7 @@ struct LibrarySelectionView: View {
                 Text(activity.choice.name).font(.system(size: 16, weight: .semibold))
                     .accessibilityIdentifier("activity.preview")
                 Spacer()
-                if activity.id == catalog.basic.id { SettingsBadge(text: "Default", color: .blue) }
+                if activity.id == catalog.basic.id { SettingsBadge(text: String(localized: "Default"), color: .blue) }
             }
             Text(activity.choice.description).foregroundStyle(.secondary)
             recommendations(.filters, activity)
@@ -199,7 +203,7 @@ struct LibrarySelectionView: View {
                 Spacer()
                 Button("Use both lists") { send(.use(activity.id, only: nil)) }
                     .buttonStyle(ReviewButtonStyle(primary: true))
-                    .accessibilityHint("Apply both lists from " + activity.choice.name)
+                    .accessibilityHint(String(localized: "Apply both lists from \(activity.choice.name)"))
                     .accessibilityIdentifier("activity.apply.both")
             }
         }
@@ -208,15 +212,16 @@ struct LibrarySelectionView: View {
 
     private func recommendations(_ list: SetupLibrary, _ activity: SetupActivity) -> some View {
         let names = selection.recommendedNames(list, for: activity)
+        let title = list == .filters ? String(localized: "Filters") : String(localized: "Transforms")
         return VStack(alignment: .leading, spacing: 6) {
             HStack {
-                Text("\(list == .filters ? "Filters" : "Transforms") · \(names.count)").fontWeight(.semibold)
+                Text(verbatim: "\(title) · \(names.count)").fontWeight(.semibold)
                 Spacer()
-                Button(list == .filters ? "Use filters only" : "Use transforms only") {
+                Button(list == .filters ? String(localized: "Use filters only") : String(localized: "Use transforms only")) {
                     send(.use(activity.id, only: list))
                 }
                 .buttonStyle(.link)
-                .accessibilityHint("Apply this list from " + activity.choice.name + " and keep the other list.")
+                .accessibilityHint(String(localized: "Apply this list from \(activity.choice.name) and keep the other list."))
                 .accessibilityIdentifier("activity.apply.\(list.rawValue)")
             }
             if names.isEmpty { Text("No pinned shortcuts").settingsNote() }
@@ -230,10 +235,10 @@ struct LibrarySelectionView: View {
         }
     }
 
-    static let activitiesHint =
-        "Choose a starting point for both lists or change just one. Each list has its own Custom choice."
-    static let filtersHint = "Pinned filters appear in History when they have matches."
-    static let pinnedHint = "Pin built-in or custom actions to put them first in Transform."
+    static let activitiesHint = String(
+        localized: "Choose a starting point for both lists or change just one. Each list has its own Custom choice.")
+    static let filtersHint = String(localized: "Pinned filters appear in History when they have matches.")
+    static let pinnedHint = String(localized: "Pin built-in or custom actions to put them first in Transform.")
 
     @ViewBuilder static func addButton(for library: SetupLibrary, action: @escaping () -> Void) -> some View {
         Group {
@@ -260,12 +265,12 @@ struct LibrarySelectionView: View {
             }
         }
         HStack(spacing: 12) {
-            MenuField(title: filters ? "Active filter set" : "Active transform set",
+            MenuField(title: filters ? String(localized: "Active filter set") : String(localized: "Active transform set"),
                       value: selection.activeName(library, in: snapshot)) {
                 setButton(catalog.basic)
-                Button("Custom") { send(.restore(library)) }
+                Button(String(localized: "Custom")) { send(.restore(library)) }
                     .accessibilityHint(snapshot[library].custom == nil
-                        ? "Start with the current pins." : "Your last ordered selection.")
+                        ? String(localized: "Start with the current pins.") : String(localized: "Your last ordered selection."))
                     .accessibilityIdentifier("\(prefix).restore")
                 ForEach(catalog.activities) { setButton($0) }
             }
@@ -280,15 +285,15 @@ struct LibrarySelectionView: View {
             }
         }
         if filters {
-            SettingsSwitch("Allow multiple matches", note: multipleMatches
-                ? "Show a copy in every matching filter and once in All."
-                : "Show the best match and All. Filter order breaks ties.", isOn: $multipleMatches)
+            SettingsSwitch(String(localized: "Allow multiple matches"), note: multipleMatches
+                ? String(localized: "Show a copy in every matching filter and once in All.")
+                : String(localized: "Show the best match and All. Filter order breaks ties."), isOn: $multipleMatches)
                 .padding(.horizontal, 12).padding(.vertical, 12).modifier(SettingsSurface())
                 .accessibilityIdentifier("filters.multiple")
         }
         lists(compact: compact)
-        Text(filters ? "All shows each record once. Only filters with matches appear in History."
-                     : "Use Built-ins to turn supplied actions on or off. Pinning changes their menu order.")
+        Text(filters ? String(localized: "All shows each record once. Only filters with matches appear in History.")
+                     : String(localized: "Use Built-ins to turn supplied actions on or off. Pinning changes their menu order."))
             .settingsNote()
     }
 
@@ -316,7 +321,7 @@ struct LibrarySelectionView: View {
         return catalog[library].filter { item in
             let group = category(for: item.id)
             guard let matcher, selectedCategory == "All" || selectedCategory == group else { return false }
-            return matcher.matches(group) || matcher.matches(item.name)
+            return matcher.matches(group) || matcher.matches(Self.name(ofCategory: group)) || matcher.matches(item.name)
                 || matcher.matches(item.description) || matcher.matches(item.id)
         }
     }
@@ -328,15 +333,16 @@ struct LibrarySelectionView: View {
         return VStack(spacing: 0) {
             VStack(spacing: 7) {
                 HStack {
-                    Text(filters ? "All filters" : "All transforms").fontWeight(.semibold)
+                    Text(filters ? String(localized: "All filters") : String(localized: "All transforms")).fontWeight(.semibold)
                     Spacer()
                     SettingsBadge(text: String(items.count), color: .secondary)
                 }
                 HStack(spacing: 6) {
                     SettingsSearchField(prompt: filters ? "Search filters…" : "Search transforms…", text: $query)
                         .accessibilityIdentifier("\(prefix).search")
-                    MenuField("Category", selection: $selectedCategory,
-                              choices: (["All"] + categories).map { ($0, $0) }, fontSize: 11.5, fill: \.plate)
+                    MenuField(String(localized: "Category"), selection: $selectedCategory,
+                              choices: (["All"] + categories).map { ($0, Self.name(ofCategory: $0)) },
+                              fontSize: 11.5, fill: \.plate)
                         .frame(width: 107)
                         .accessibilityIdentifier("\(prefix).category")
                 }
@@ -347,7 +353,7 @@ struct LibrarySelectionView: View {
                 LazyVStack(spacing: 0) {
                     if items.isEmpty {
                         VStack(spacing: 4) {
-                            Text(filters ? "No matching filters" : "No matching transforms").fontWeight(.semibold)
+                            Text(filters ? String(localized: "No matching filters") : String(localized: "No matching transforms")).fontWeight(.semibold)
                             Text("Try a different search or category.").settingsNote()
                         }
                         .padding()
@@ -367,7 +373,7 @@ struct LibrarySelectionView: View {
         .popover(item: $example) { item in
             VStack(alignment: .leading, spacing: 8) {
                 if let current = catalog[library].first(where: { $0.id == item.id }) {
-                    Text("Example · " + current.name).font(.headline)
+                    Text(verbatim: "\(String(localized: "Example")) · \(current.name)").font(.headline)
                     Text("This example uses sample data and leaves your pins unchanged.").settingsNote()
                     ScrollView {
                         SetupIllustration(snapshot: snapshot, catalog: catalog,
@@ -387,6 +393,20 @@ struct LibrarySelectionView: View {
     }
 
     private func category(for id: String) -> String { Self.category(for: id, in: library) }
+
+    /// The catalog supplies the filter groups as shown names. The other categories stay English as identities.
+    private static func name(ofCategory category: String) -> String {
+        switch category {
+        case "All": String(localized: "filter.all", defaultValue: "All", comment: "The filter All, which shows every record")
+        case "Custom": String(localized: "Custom")
+        case "Text": String(localized: "Text")
+        case "Design": String(localized: "Design")
+        case "Code & data": String(localized: "Code & data")
+        case "AI & writing": String(localized: "AI & writing")
+        case "Files & media": String(localized: "Files & media")
+        default: category
+        }
+    }
 
     static func category(for id: String, in library: SetupLibrary) -> String {
         if library == .filters {
@@ -412,24 +432,24 @@ struct LibrarySelectionView: View {
 
     func rowAction(for item: SetupChoice) -> RowAction {
         if filters {
-            let label = "Preview " + item.name + " in History"
+            let label = String(localized: "Preview \(item.name) in History")
             guard let onPreviewFilter else {
-                return RowAction(label: label, hint: "History preview is unavailable.", perform: nil)
+                return RowAction(label: label, hint: String(localized: "History preview is unavailable."), perform: nil)
             }
             return RowAction(label: label,
-                             hint: "Clear the History search and show matching records without changing pins.",
+                             hint: String(localized: "Clear the History search and show matching records without changing pins."),
                              perform: { onPreviewFilter(item.id) })
         }
         if category(for: item.id) == "Custom" {
             guard editableIDs.contains(item.id) else {
-                return RowAction(label: "No sample test available for " + item.name, hint: "", perform: nil)
+                return RowAction(label: String(localized: "No sample test available for \(item.name)"), hint: "", perform: nil)
             }
-            return RowAction(label: "Open " + item.name + " in the test editor",
-                             hint: "Choose Run test to try this transform on sample text.",
+            return RowAction(label: String(localized: "Open \(item.name) in the test editor"),
+                             hint: String(localized: "Choose Run test to try this transform on sample text."),
                              perform: { edit(item.id) })
         }
-        return RowAction(label: "Test example for " + item.name,
-                         hint: "Show a sample without running code or changing pins.",
+        return RowAction(label: String(localized: "Test example for \(item.name)"),
+                         hint: String(localized: "Show a sample without running code or changing pins."),
                          perform: { example = item })
     }
 
@@ -446,9 +466,9 @@ struct LibrarySelectionView: View {
                         HStack(spacing: 6) {
                             Text(item.name).fontWeight(.medium).fixedSize(horizontal: false, vertical: true)
                             if custom {
-                                SettingsBadge(text: "Custom", color: .secondary)
+                                SettingsBadge(text: String(localized: "Custom"), color: .secondary)
                             } else if !basic.contains(item.id) {
-                                SettingsBadge(text: "New", color: .blue)
+                                SettingsBadge(text: String(localized: "New"), color: .blue)
                             }
                         }
                         Text(item.description).settingsNote()
@@ -465,9 +485,10 @@ struct LibrarySelectionView: View {
             .accessibilityHint(action.hint)
             .accessibilityIdentifier("\(prefix).example.\(item.id)")
             if editableIDs.contains(item.id) {
-                tool("pencil", "Edit " + item.name, "edit." + item.id) { edit(item.id) }
+                tool("pencil", String(localized: "Edit \(item.name)"), "edit." + item.id) { edit(item.id) }
             }
-            tool(active ? "pin.fill" : "pin", (active ? "Unpin " : "Pin ") + item.name, "pin." + item.id) {
+            tool(active ? "pin.fill" : "pin", active ? String(localized: "Unpin \(item.name)") : String(localized: "Pin \(item.name)"),
+                 "pin." + item.id) {
                 send(active ? .unpin(item.id, in: library) : .pin(item.id, in: library))
             }
         }
@@ -479,7 +500,8 @@ struct LibrarySelectionView: View {
         return VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text("Pinned · " + selection.activeName(library, in: snapshot)).fontWeight(.semibold)
+                    Text(verbatim: "\(String(localized: "Pinned")) · \(selection.activeName(library, in: snapshot))")
+                        .fontWeight(.semibold)
                     Spacer()
                     SettingsBadge(text: String(pins.ids.count), color: .secondary)
                         .accessibilityIdentifier("\(prefix).count")
@@ -493,7 +515,7 @@ struct LibrarySelectionView: View {
             HStack {
                 resetButton
                 Spacer()
-                Button(filters ? "Pin all filters" : "Pin all transforms") { send(.pinAll(library)) }
+                Button(filters ? String(localized: "Pin all filters") : String(localized: "Pin all transforms")) { send(.pinAll(library)) }
                     .disabled(catalog[library].isEmpty)
                     .help("Pin the entire library in its listed order, including shortcuts outside the search results.")
                     .accessibilityHint("Updates Custom with the entire library, including shortcuts outside the search results.")
@@ -516,7 +538,7 @@ struct LibrarySelectionView: View {
         return Button(reset.label) { pendingReset = reset }
             .disabled(!reset.isEnabled)
             .accessibilityIdentifier("\(prefix).basic")
-            .question($pendingReset, ask: { .question($0.title, $0.message, choices: ["Restore"]) },
+            .question($pendingReset, ask: { .question($0.title, $0.message, choices: [String(localized: "Restore")]) },
                       onConfirm: confirmReset)
     }
 

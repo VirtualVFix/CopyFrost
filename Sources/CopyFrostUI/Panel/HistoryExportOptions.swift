@@ -11,17 +11,17 @@ extension HistoryExportFormat {
     var displayTitle: String {
         let name: String
         switch kind {
-        case .original: name = "Original"
-        case .plainText: name = "Plain text · UTF-8"
-        case .caption: name = "Caption only"
+        case .original: name = String(localized: "Original")
+        case .plainText: name = String(localized: "Plain text · UTF-8")
+        case .caption: name = String(localized: "Caption only")
         case .markdown: name = "Markdown"
-        case .formattedText: name = "Formatted text"
-        case .internetLocation: name = "Internet location"
-        case .sourceText: name = "Source text"
-        case .css: name = "CSS color"
-        case .png: name = "PNG image"
-        case .jpeg: name = "JPEG image"
-        case .data: name = "Original data"
+        case .formattedText: name = String(localized: "Formatted text")
+        case .internetLocation: name = String(localized: "Internet location")
+        case .sourceText: name = String(localized: "Source text")
+        case .css: name = String(localized: "CSS color")
+        case .png: name = String(localized: "PNG image")
+        case .jpeg: name = String(localized: "JPEG image")
+        case .data: name = String(localized: "Original data")
         }
         return "\(name) (.\(fileExtension))"
     }
@@ -42,23 +42,25 @@ struct ExportNote: Equatable {
     }
 
     init(isVideoFrame: Bool, isProtected: Bool, isPersonal: Bool, isFile: Bool, hasCaption: Bool) {
-        let readable = "Anyone with access to the saved file can read it. Expiration in CopyFrost will leave the file in place."
+        let readable = String(localized: "Anyone with access to the saved file can read it. Expiration in CopyFrost will leave the file in place.")
         if isVideoFrame {
-            self.init("Video frame", "Save the selected frame as a separate PNG. The original video stays in place.")
+            self.init(String(localized: "Video frame"),
+                      String(localized: "Save the selected frame as a separate PNG. The original video stays in place."))
         } else if isProtected {
-            self.init("Protected item", readable, symbol: "shield", caution: true)
+            self.init(String(localized: "Protected item"), readable, symbol: "shield", caution: true)
         } else if isPersonal {
-            self.init("Contains personal details", readable, symbol: "shield", caution: true)
+            self.init(String(localized: "Contains personal details"), readable, symbol: "shield", caution: true)
         } else if isFile {
-            self.init("Save a copy of the file",
-                      "Copy the verified original. The original file and its History entry stay in place.",
+            self.init(String(localized: "Save a copy of the file"),
+                      String(localized: "Copy the verified original. The original file and its History entry stay in place."),
                       symbol: "folder")
         } else if hasCaption {
-            self.init("Two representations",
-                      "Choose the image or its caption. Each saved file contains only the format you select.",
+            self.init(String(localized: "Two representations"),
+                      String(localized: "Choose the image or its caption. Each saved file contains only the format you select."),
                       symbol: "square.stack")
         } else {
-            self.init("Independent copy", "The History item, its position and its expiration stay unchanged.")
+            self.init(String(localized: "Independent copy"),
+                      String(localized: "The History item, its position and its expiration stay unchanged."))
         }
     }
 }
@@ -100,7 +102,7 @@ final class HistoryExportOptions: NSObject {
 
     static func makePanel() -> NSSavePanel {
         let panel = NSSavePanel()
-        panel.title = "Save to File"
+        panel.title = String(localized: "Save to File")
         panel.canCreateDirectories = true
         panel.canSelectHiddenExtension = false
         panel.isExtensionHidden = false
@@ -128,17 +130,18 @@ final class HistoryExportOptions: NSObject {
         }
         picker.selectItem(at: formats.firstIndex(of: selected) ?? 0)
         picker.isEnabled = formats.count > 1
-        picker.setAccessibilityLabel("File format")
+        picker.setAccessibilityLabel(String(localized: "File format"))
         picker.target = self
         picker.action = #selector(changeFormat)
-        let label = NSTextField(labelWithString: "Format")
+        let label = NSTextField(labelWithString: String(localized: "Format"))
         label.alignment = .right
         label.widthAnchor.constraint(equalToConstant: 74).isActive = true
         picker.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let row = NSStackView(views: [label, picker])
         row.spacing = 12
         if defaultFolder != nil {
-            row.addArrangedSubview(NSButton(title: "Use default folder", target: self, action: #selector(useDefault)))
+            row.addArrangedSubview(NSButton(title: String(localized: "Use default folder"), target: self,
+                                            action: #selector(useDefault)))
         }
         let accessory = NSStackView(views: [row, noteBox, settingsLink()])
         accessory.orientation = .vertical
@@ -153,7 +156,7 @@ final class HistoryExportOptions: NSObject {
     }
 
     private func settingsLink() -> NSButton {
-        let link = NSButton(title: "Save options…", target: self, action: #selector(openSettings))
+        let link = NSButton(title: String(localized: "Save options…"), target: self, action: #selector(openSettings))
         link.isBordered = false
         link.attributedTitle = NSAttributedString(string: link.title, attributes: [
             .font: NSFont.systemFont(ofSize: 12, weight: .medium),
@@ -187,15 +190,16 @@ final class HistoryExportOptions: NSObject {
 
     private func apply() {
         panel?.allowedContentTypes = [UTType(filenameExtension: format.fileExtension) ?? .data]
-        let warning: String
+        let warning: String?
         switch format.kind {
-        case .jpeg: warning = " JPEG compression loses detail and transparency. Only the first frame is saved."
-        case .png where !isVideoFrame: warning = " Only the first frame is saved."
-        case .data: warning = " Opening this file may require the app that created it."
-        default: warning = ""
+        case .jpeg:
+            warning = String(localized: "JPEG compression loses detail and transparency. Only the first frame is saved.")
+        case .png where !isVideoFrame: warning = String(localized: "Only the first frame is saved.")
+        case .data: warning = String(localized: "Opening this file may require the app that created it.")
+        default: warning = nil
         }
         var note = baseNote
-        note.detail += warning
+        if let warning { note.detail += " " + warning }
         noteBox.rootView = ExportNoteView(note: note)
         noteBox.setFrameSize(noteBox.fittingSize)
     }

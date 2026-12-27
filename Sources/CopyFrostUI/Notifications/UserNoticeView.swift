@@ -71,17 +71,17 @@ public enum NoticeActionState: Equatable {
 /// `NoticeAction`, so a new case must add a label here (the map test fails otherwise). Metadata only.
 public func noticeActionPastTenseLabel(for action: NoticeAction) -> String {
     switch action {
-    case .stopWatchingFolder:    return "You stopped watching"
-    case .grantFolderAccess:     return "You granted access"
-    case .disableFolderWatching: return "You turned off folder watching"
-    case .disableCapture:        return "Stopped saving copied images"
-    case .raiseLimit:            return "You raised the limit"
-    case .suppressAdvisory:      return "Muted"
-    case .later:                 return "Snoozed"
-    case .dismiss:               return "Closed"
-    case .reviewPermissions:     return "Opened permissions"
-    case .grantClipboardAccess:  return "Requested access"
-    case .openScreenRecordingSettings: return "Opened settings"
+    case .stopWatchingFolder:    return String(localized: "You stopped watching")
+    case .grantFolderAccess:     return String(localized: "You granted access")
+    case .disableFolderWatching: return String(localized: "You turned off folder watching")
+    case .disableCapture:        return String(localized: "Stopped saving copied images")
+    case .raiseLimit:            return String(localized: "You raised the limit")
+    case .suppressAdvisory:      return String(localized: "Muted")
+    case .later:                 return String(localized: "Snoozed")
+    case .dismiss:               return String(localized: "Closed")
+    case .reviewPermissions:     return String(localized: "Opened permissions")
+    case .grantClipboardAccess:  return String(localized: "Requested access")
+    case .openScreenRecordingSettings: return String(localized: "Opened settings")
     }
 }
 
@@ -147,7 +147,7 @@ struct NoticeActionButtons: View {
     private func usedLabel(_ text: String, at: Date) -> some View {
         HStack(spacing: 3) {
             Image(systemName: "checkmark")
-            Text("\(text) · \(at.formatted(date: .omitted, time: .shortened))")
+            Text(verbatim: "\(text) · \(at.formatted(date: .omitted, time: .shortened))")
                 .lineLimit(density.truncatesLabels ? 1 : nil)
                 .fixedSize(horizontal: false, vertical: true)
         }
@@ -173,8 +173,8 @@ private extension NoticeLifecycleState {
     var pillLabel: String? {
         switch self {
         case .active:  return nil
-        case .snoozed: return "Snoozed"
-        case .closed:  return "Closed"
+        case .snoozed: return String(localized: "Snoozed")
+        case .closed:  return String(localized: "Closed")
         }
     }
 }

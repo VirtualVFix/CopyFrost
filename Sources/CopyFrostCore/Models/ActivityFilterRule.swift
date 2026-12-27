@@ -42,7 +42,7 @@ public struct ActivityFilterRule: Identifiable, Hashable, Codable, Sendable {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.utf8.count <= 256, trimmed.count <= 44,
               trimmed.rangeOfCharacter(from: .controlCharacters) == nil else { return false }
-        let reserved = ["All", "Audio"] + ActivityFilterCatalog.builtIns.map(\.name)
+        let reserved = ["All", "Audio"] + ActivityFilterCatalog.builtIns.map(\.englishName)
         return !(reserved + names).contains {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(trimmed) == .orderedSame
         }

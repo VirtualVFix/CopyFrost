@@ -70,14 +70,17 @@ struct SettingsPart: Identifiable, Hashable, Sendable {
     let section: SettingsSection
     let slug: String
     let title: String
+    /// The title and, in another language, its English form, for search.
+    let titles: [String]
     private let searchIDs: Set<String>
 
     var id: String { "part.\(section.id).\(slug)" }
 
-    private init(_ section: SettingsSection, _ slug: String, _ title: String, _ keys: String...) {
+    private init(_ section: SettingsSection, _ slug: String, _ name: LocalizedStringResource, _ keys: String...) {
         self.section = section
         self.slug = slug
-        self.title = title
+        title = String(localized: name)
+        titles = SettingsSearch.forms(name)
         searchIDs = Set(keys.map { section.id + "." + $0 })
     }
 
@@ -85,7 +88,9 @@ struct SettingsPart: Identifiable, Hashable, Sendable {
     private static let all: [Self] = [
         .init(.general, "setup", "Setup & files", "setup", "save", "updates", "whatsNew"),
         .init(.general, "startup", "Startup & icons", "login", "app", "animations", "symbol"),
-        .init(.general, "delivery", AppSettings.offersAutoPaste ? "Menu & paste" : "Menu", "promote", "recent", "delivery"),
+        .init(.general, "delivery",
+              AppSettings.offersAutoPaste ? LocalizedStringResource("Menu & paste") : LocalizedStringResource("Menu"),
+              "promote", "recent", "delivery"),
         .init(.general, "reset", "Updates & reset", "muted", "reset"),
 
         .init(.view, "layout", "Layout", "appearance", "icon", "wrap", "layout"),

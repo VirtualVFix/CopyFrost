@@ -180,7 +180,8 @@ struct PreviewModePicker: View {
     var onActivate: (() -> Void)? = nil
 
     var body: some View {
-        ModeSegments(title: title, first: "Raw", second: "Preview", segmentWidth: segmentWidth,
+        ModeSegments(title: title, first: String(localized: "Raw"), second: String(localized: "Preview"),
+                     segmentWidth: segmentWidth,
                      secondSelected: $preview, onActivate: onActivate)
     }
 }
@@ -758,7 +759,7 @@ enum MarkdownInline {
             let span = line[range]
             var piece: AttributedString
             if let label = Range(match.range(at: 1), in: line) {
-                let prefix = span.first == "!" ? "Image · " : ""
+                let prefix = span.first == "!" ? String(localized: "Image") + " · " : ""
                 piece = AttributedString(prefix + String(line[label]))
                 piece.foregroundColor = link
                 piece.underlineStyle = Text.LineStyle(pattern: .solid)

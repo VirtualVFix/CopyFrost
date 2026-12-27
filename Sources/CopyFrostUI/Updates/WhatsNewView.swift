@@ -64,7 +64,7 @@ public struct WhatsNewView: View {
             contentRect: NSRect(origin: .zero, size: size),
             styleMask: [.titled, .closable], backing: .buffered, defer: false
         )
-        window.title = "What’s New in CopyFrost"
+        window.title = String(localized: "What’s New in CopyFrost")
         window.isReleasedWhenClosed = false
         var view = WhatsNewView(
             version: shown?.version ?? "",
@@ -138,8 +138,8 @@ public struct WhatsNewView: View {
                     Text("Release notes aren’t available for this build of CopyFrost.")
                         .accessibilityIdentifier("updates.empty")
                 }
-                section("New features", items: entry.featureItems, fallback: "sparkle")
-                section("Fixes & improvements", items: entry.fixItems, fallback: "wrench.and.screwdriver")
+                section(String(localized: "New features"), items: entry.featureItems, fallback: "sparkle")
+                section(String(localized: "Fixes & improvements"), items: entry.fixItems, fallback: "wrench.and.screwdriver")
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -173,10 +173,10 @@ public struct WhatsNewView: View {
     }
 
     private var versionLine: String {
-        var line = "Version \(version)"
-        if let date = entry.date { line += " · \(date)" }
-        if isFallback { line += " · Latest bundled notes" }
-        return line
+        var facts = [String(localized: "Version \(version)")]
+        if let date = entry.date { facts.append(date) }
+        if isFallback { facts.append(String(localized: "Latest bundled notes")) }
+        return facts.joined(separator: " · ")
     }
 
     @ViewBuilder

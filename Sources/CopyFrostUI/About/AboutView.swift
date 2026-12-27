@@ -68,7 +68,8 @@ public struct AboutView: View {
                         Image(systemName: "chevron.left.forwardslash.chevron.right")
                             .font(.system(size: 11, weight: .medium))
                             .accessibilityHidden(true)
-                        Text("Source")
+                        Text(String(localized: "about.source", defaultValue: "Source",
+                                    comment: "About button that opens the source code in the browser"))
                     }
                 }
                 Button("License", action: onLicense)
@@ -94,7 +95,7 @@ public struct AboutView: View {
                             .accessibilityIdentifier("about.setup")
                     }
                     if let onSettings {
-                        Button(action: onSettings) { iconTitle("gearshape", "Settings…") }
+                        Button(action: onSettings) { iconTitle("gearshape", String(localized: "Settings…")) }
                             .accessibilityIdentifier("about.settings")
                     }
                 }

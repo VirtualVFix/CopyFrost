@@ -87,7 +87,7 @@ private struct LicenseSheet: View {
         .background(palette.panel, in: box)
         .overlay { box.strokeBorder(palette.edge).allowsHitTesting(false) }
         .clipShape(box)
-        .accessibilityLabel(Text(verbatim: "\(selected.name) license"))
+        .accessibilityLabel(Text(verbatim: String(localized: "\(selected.name) license")))
         .accessibilityIdentifier("licenses.text")
     }
 

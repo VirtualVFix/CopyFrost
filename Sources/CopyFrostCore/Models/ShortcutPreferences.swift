@@ -53,7 +53,7 @@ public struct LocalShortcut: Codable, Hashable, Sendable {
     }
 
     public var label: String {
-        let special = ["return": "↩", "delete": "⌫", "space": "Space"]
+        let special = ["return": "↩", "delete": "⌫", "space": String(localized: "Space")]
         return modifiers.label + (special[key] ?? key.uppercased())
     }
 

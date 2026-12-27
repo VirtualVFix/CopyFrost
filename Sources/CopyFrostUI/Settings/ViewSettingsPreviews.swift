@@ -132,7 +132,7 @@ struct ViewRowPreview: View {
             }
             .libraryCard()
         }
-        .modifier(SettingsSearchDestination(heading: "Row preview"))
+        .modifier(SettingsSearchDestination(heading: String(localized: "Row preview")))
     }
 }
 
@@ -162,7 +162,7 @@ struct ViewStripPreview: View {
                               canPaste: canPaste)
                 .padding(15)
                 .frame(maxWidth: .infinity)
-                .samplePreviewGround(label: "Enlarge Quick strip", identifier: "view.strip.enlarge") { enlarged = true }
+                .samplePreviewGround(label: String(localized: "Enlarge Quick strip"), identifier: "view.strip.enlarge") { enlarged = true }
                 .popover(isPresented: $enlarged) {
                     SampleStripWindow(settings: settings, columns: 4, rows: rows, canPaste: canPaste).padding(14)
                 }
@@ -221,9 +221,9 @@ struct SampleStripWindow: View {
                     Text("Masked")
                 } else {
                     Text(keys[.numbered].label)
-                    hint(keys[.paste].label, settings.pastes(allowed: canPaste) ? "Paste" : "Copy")
+                    hint(keys[.paste].label, settings.pastes(allowed: canPaste) ? String(localized: "Paste") : String(localized: "Copy"))
                 }
-                hint(keys[.peek].label, "Peek")
+                hint(keys[.peek].label, String(localized: "Peek"))
                 // A window that wraps Full history keeps the row count beside the title.
                 if wide { Spacer(minLength: 0) }
                 options
@@ -350,7 +350,7 @@ struct SampleStrip: View {
     }
 
     private static func title(_ record: SampleRecord) -> String {
-        if record.type == .credential { return "Protected item" }
+        if record.type == .credential { return String(localized: "Protected item") }
         guard let text = record.text else { return record.name }
         return text.split(whereSeparator: \.isWhitespace).joined(separator: " ")
     }

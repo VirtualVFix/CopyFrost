@@ -108,7 +108,8 @@ extension UserNotice {
         case .oversizedText(let bytes, _): safe = .oversizedText(limitBytes: bytes, sourceApp: nil)
         case .captureFailed(let reason, _): safe = .captureFailed(reason: reason, sourceApp: nil)
         case .watchedFolderAccessLost(let id, _):
-            safe = .watchedFolderAccessLost(folderID: id, folderDisplayName: "this folder")
+            let folder = String(localized: "this folder", comment: "Stands where a notice would name the watched folder")
+            safe = .watchedFolderAccessLost(folderID: id, folderDisplayName: folder)
         default: return self
         }
         return UserNotice(kind: kind, detail: safe, count: count)
@@ -138,9 +139,15 @@ struct NoticeSummary: View {
         let count = open.count
         let needed = open.filter { $0.notice.severity == .permission }.count
         let advisory = count - needed
-        var parts = ["\(count) unresolved " + (count == 1 ? "alert" : "alerts")]
-        if needed > 0 { parts.append("\(needed) need" + (needed == 1 ? "s" : "") + " attention") }
-        if advisory > 0 { parts.append("\(advisory) " + (advisory == 1 ? "advisory" : "advisories")) }
+        var parts = [count == 1 ? String(localized: "1 unresolved alert")
+                        : String(localized: "\(count) unresolved alerts")]
+        if needed > 0 {
+            parts.append(needed == 1 ? String(localized: "1 needs attention")
+                            : String(localized: "\(needed) need attention"))
+        }
+        if advisory > 0 {
+            parts.append(advisory == 1 ? String(localized: "1 advisory") : String(localized: "\(advisory) advisories"))
+        }
         return parts.joined(separator: " · ")
     }
 
@@ -233,7 +240,7 @@ struct NoticeSummary: View {
             reviewing = true
         } label: {
             HStack(spacing: 4) {
-                Text(issues.count == 1 ? "Review" : "Review all")
+                Text(issues.count == 1 ? String(localized: "Review") : String(localized: "Review all"))
                 Image(systemName: "chevron.right").font(.system(size: 10))
             }
             .font(.system(size: boxed ? 11.5 : 12, weight: .medium))

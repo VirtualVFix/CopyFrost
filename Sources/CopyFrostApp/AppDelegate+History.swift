@@ -221,7 +221,7 @@ extension AppDelegate {
                   let row = try? await historyQuery?.deliveryRow(for: id),
                   valid(), !Task.isCancelled, row.revision == revision, isVisibleInMenu(id) else { return }
             if row.isProtected && settings.requireTouchIDForCredentials {
-                guard await SystemAuthGate().authenticate(reason: "delete this protected item") else { return }
+                guard await SystemAuthGate().authenticate(reason: String(localized: "delete this protected item")) else { return }
             }
             guard valid(), !Task.isCancelled, !popoverIsLocked,
                   let live = try? await historyQuery?.deliveryRow(for: id), live.revision == revision else { return }

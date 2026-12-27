@@ -51,7 +51,7 @@ struct CategoryPill: View {
         .accessibilityValue(itemCountLabel(count))
         .accessibilityIdentifier("history.filter.\(filter.rawValue)")
         .accessibilityAddTraits(isSelected ? .isSelected : [])
-        .help(filter == .proxies ? "Files stored by reference" : filter.label)
+        .help(filter == .proxies ? String(localized: "Files stored by reference") : filter.label)
     }
 }
 
@@ -289,7 +289,7 @@ struct HistoryFilters: View {
 
     /// A shown arrow with nowhere to go stays as empty room, so the pills don't move under the pointer.
     private func scrollButton(forward: Bool, available: Bool) -> some View {
-        let label = forward ? "Show later categories" : "Show earlier categories"
+        let label = forward ? String(localized: "Show later categories") : String(localized: "Show earlier categories")
         return Button {
             position.scrollTo(x: viewport.page(forward: forward))
         } label: { FilterPageGlyph(forward: forward) }

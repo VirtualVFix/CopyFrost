@@ -56,7 +56,8 @@ struct SetupIllustration: View {
                 case .save:
                     Label(snapshot.textFormat.choice.sample, systemImage: "doc.text")
                         .font(.title2.weight(.semibold))
-                    Text(snapshot.textFormat == .markdown ? "## Review notes" : "Review notes")
+                    Text((snapshot.textFormat == .markdown ? "## " : "")
+                         + String(localized: "Review notes", comment: "Made-up sample record in Setup"))
                         .font(.system(.body, design: .monospaced))
                     Text("Check the illustrations before Friday.")
                     Divider()
@@ -104,7 +105,9 @@ struct SetupIllustration: View {
     nonisolated static func stripHeight(rows: Int) -> CGFloat { rows > 1 ? 214 : 132 }
 
     private var history: some View {
-        let items = ["Review notes", "Harbor.jpg", "Outline.md"]
+        let items = [String(localized: "Review notes", comment: "Made-up sample record in Setup"),
+                     String(localized: "Harbor.jpg", comment: "Made-up sample record in Setup"),
+                     String(localized: "Outline.md", comment: "Made-up sample record in Setup")]
         return VStack(alignment: .leading, spacing: 10) {
             Label(snapshot.layout.choice.name, systemImage: snapshot.layout.choice.symbol).font(.headline)
             if snapshot.layout == .strip {
@@ -149,14 +152,17 @@ struct SetupIllustration: View {
             Text(focus.description).foregroundStyle(.secondary)
         } else { Text("All shows every saved item.") }
         Divider()
-        Text(settings.allowMultipleFilterMatches ? "All matching filters" : "Best match only")
+        Text(settings.allowMultipleFilterMatches ? String(localized: "All matching filters")
+             : String(localized: "Best match only"))
             .font(.caption)
-        Text("\(choices.count) pinned filters · \(snapshot.transforms.ids.count) pinned transforms")
+        Text(String(localized: "\(choices.count) pinned filters") + " · "
+             + String(localized: "\(snapshot.transforms.ids.count) pinned transforms"))
             .font(.caption).foregroundStyle(.secondary)
     }
 
     @ViewBuilder private func chips(_ winners: [SetupChoice]) -> some View {
-        Text(winners.isEmpty ? "All" : "All  1").bold()
+        let all = String(localized: "filter.all", defaultValue: "All", comment: "The filter All, which shows every record")
+        Text(winners.isEmpty ? all : all + "  1").bold()
         ForEach(winners) { choice in
             Text(choice.name + "  1").padding(.horizontal, 9).padding(.vertical, 4)
                 .background(Color.accentColor.opacity(0.16), in: Capsule())
@@ -171,7 +177,7 @@ struct SetupIllustration: View {
             Text(verbatim: focus.sample).font(.system(.body, design: .monospaced))
             Divider()
             Text("Result").font(.caption).foregroundStyle(.secondary)
-            Text(verbatim: focus.result ?? "No sample result available.").font(.system(.body, design: .monospaced))
+            Text(verbatim: focus.result ?? String(localized: "No sample result available.")).font(.system(.body, design: .monospaced))
         } else { Text("Choose a transform to see its example.") }
         if !choices.isEmpty {
             Text(choices.prefix(4).map(\.name).joined(separator: " · ")).font(.caption)

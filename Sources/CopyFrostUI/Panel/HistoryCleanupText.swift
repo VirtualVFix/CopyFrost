@@ -39,19 +39,19 @@ extension HistoryCleanupRecord {
 }
 
 enum CleanupText {
-    static let protectedItem = "Protected item"
-    static let unreadableItem = "Unreadable item"
-    static let protectedRowNote = "Protected"
+    static let protectedItem = String(localized: "Protected item")
+    static let unreadableItem = String(localized: "Unreadable item")
+    static let protectedRowNote = String(localized: "Protected")
 
     static func items(_ count: Int) -> String {
-        count == 1 ? "1 item" : count.formatted() + " items"
+        count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")
     }
 
     /// The order of History's filters. "Other" is added after Proxies, only when there is something to filter.
     static let chipTypes: [PrimaryType] = CategoryFilter.allCases.compactMap(\.primaryType)
 
     static func typeName(_ type: PrimaryType) -> String {
-        CategoryFilter.allCases.first { $0.primaryType == type }?.label ?? "Other"
+        CategoryFilter.allCases.first { $0.primaryType == type }?.label ?? String(localized: "Other")
     }
 
     static func moment(_ date: Date) -> String {
@@ -69,7 +69,7 @@ enum CleanupText {
 
     static func title(_ record: HistoryCleanupRecord) -> String {
         if record.isProtected { return protectedItem }
-        if record.unreadable { return "Can’t read this item" }
+        if record.unreadable { return String(localized: "Can’t read this item") }
         if let file = record.file, !file.isEmpty { return file }
         if let excerpt = record.excerpt, !excerpt.isEmpty { return excerpt }
         return typeName(record.type)
@@ -83,8 +83,8 @@ enum CleanupText {
         if known { fields.append(typeName(record.type)) }
         if known, let app = record.app { fields.append(app) }
         if let date = record.capturedAt { fields.append(exact ? moment(date) : day(date)) }
-        if known && record.isProxy { fields.append("Proxy") }
-        if record.pinned { fields.append("Pinned") }
+        if known && record.isProxy { fields.append(String(localized: "Proxy")) }
+        if record.pinned { fields.append(String(localized: "Pinned")) }
         return fields.joined(separator: " · ")
     }
 
@@ -98,60 +98,96 @@ enum CleanupText {
 
     static func reviewTitle(_ review: HistoryCleanupReview, unpinned: Bool) -> String {
         let n = review.records.count
-        if unpinned { return "Remove \(n.formatted()) unpinned \(n == 1 ? "item" : "items")?" }
-        return n == review.total ? "Delete all \(items(n))?" : "Delete \(items(n))?"
+        if unpinned {
+            return n == 1 ? String(localized: "Remove 1 unpinned item?")
+                : String(localized: "Remove \(n) unpinned items?")
+        }
+        if n == review.total {
+            return n == 1 ? String(localized: "Delete all 1 item?") : String(localized: "Delete all \(n) items?")
+        }
+        return n == 1 ? String(localized: "Delete 1 item?") : String(localized: "Delete \(n) items?")
     }
 
     static func reviewNote(unpinned: Bool) -> String {
-        (unpinned ? "This includes all unpinned records across all filters. Pinned records stay in History."
-            : "Only these History records will be removed.")
-            + " Original files and the current clipboard stay unchanged."
+        unpinned ? String(localized: "This includes all unpinned records across all filters. Pinned records stay in History. Original files and the current clipboard stay unchanged.")
+            : String(localized: "Only these History records will be removed. Original files and the current clipboard stay unchanged.")
     }
 
     static func warning(_ review: HistoryCleanupReview) -> String {
-        (review.pinnedCount > 0 || review.protectedCount > 0
-            ? "This selection includes pinned or protected items. " : "") + "This cannot be undone."
+        review.pinnedCount > 0 || review.protectedCount > 0
+            ? String(localized: "This selection includes pinned or protected items. This cannot be undone.")
+            : String(localized: "This cannot be undone.")
     }
 
     static func protectedNote(_ count: Int) -> String {
-        "Your selection includes \(count.formatted()) protected \(count == 1 ? "record" : "records"). "
-            + "Deleting the selection cannot be undone. Original files and the current clipboard stay unchanged."
+        count == 1
+            ? String(localized: "Your selection includes 1 protected record. Deleting the selection cannot be undone. Original files and the current clipboard stay unchanged.")
+            : String(localized: "Your selection includes \(count) protected records. Deleting the selection cannot be undone. Original files and the current clipboard stay unchanged.")
     }
 
     static func facts(_ review: HistoryCleanupReview) -> [ReviewFact] {
         let dates = review.records.compactMap(\.capturedAt)
+        let n = review.records.count, total = review.total.formatted()
+        let selected = n == 1 ? String(localized: "1 item of \(total)")
+            : String(localized: "\(n) items of \(total)")
         var facts = [
-            ReviewFact("Selected", items(review.records.count) + " of " + review.total.formatted()),
-            ReviewFact("Time", period(review))
+            ReviewFact(String(localized: "Selected"), selected),
+            ReviewFact(String(localized: "Time"), period(review))
         ]
         if let first = dates.min(), let last = dates.max() {
-            facts.append(ReviewFact("Captured", days(from: first, through: last)))
+            facts.append(ReviewFact(String(localized: "Captured"), days(from: first, through: last)))
         }
-        facts.append(ReviewFact("Types", CleanupBreakdown(review.records).label))
+        facts.append(ReviewFact(String(localized: "Types"), CleanupBreakdown(review.records).label))
         if !review.scope.searchText.isEmpty {
-            facts.append(ReviewFact("Search", review.scope.searchText))
-            facts.append(ReviewFact("Match", review.scope.usesPatterns ? "Wildcard in any field" : "Contains in any field"))
+            facts.append(ReviewFact(String(localized: "Search"), review.scope.searchText))
+            facts.append(ReviewFact(String(localized: "Match"), review.scope.usesPatterns
+                ? String(localized: "Wildcard in any field") : String(localized: "Contains in any field")))
         }
-        facts.append(ReviewFact("Included", [review.pinnedCount.formatted() + " pinned",
-                                             review.protectedCount.formatted() + " protected",
-                                             proxies(review.records)].joined(separator: " · ")))
+        facts.append(ReviewFact(String(localized: "Included"), [String(localized: "\(review.pinnedCount) pinned"),
+                                                               String(localized: "\(review.protectedCount) protected"),
+                                                               proxies(review.records)].joined(separator: " · ")))
         return facts
     }
 
     static func proxies(_ records: [HistoryCleanupRecord]) -> String {
         let count = records.count { $0.isProxy && !$0.isProtected && !$0.unreadable }
-        return count == 1 ? "1 proxy" : count.formatted() + " proxies"
+        return count == 1 ? String(localized: "1 proxy") : String(localized: "\(count) proxies")
     }
 
     static func period(_ review: HistoryCleanupReview) -> String {
         switch review.scope.period {
-        case .all: return "All time"
+        case .all: return String(localized: "All time")
         case .range(let start, let end): return days(from: start, through: end)
-        case .olderThan(let n, let unit), .withinLast(let n, let unit):
-            let name = n == 1 ? String(unit.rawValue.dropLast()) : unit.rawValue
-            let date = moment(review.referenceDate)
-            if case .olderThan = review.scope.period { return "Older than \(n.formatted()) \(name) as of \(date)" }
-            return "Within the last \(n.formatted()) \(name) as of \(date)"
+        case .olderThan(let n, let unit): return olderThan(n, unit, asOf: moment(review.referenceDate))
+        case .withinLast(let n, let unit): return withinLast(n, unit, asOf: moment(review.referenceDate))
+        }
+    }
+
+    private static func olderThan(_ n: Int, _ unit: HistoryCleanupScope.Unit, asOf date: String) -> String {
+        switch unit {
+        case .days:
+            n == 1 ? String(localized: "Older than 1 day as of \(date)")
+                : String(localized: "Older than \(n) days as of \(date)")
+        case .weeks:
+            n == 1 ? String(localized: "Older than 1 week as of \(date)")
+                : String(localized: "Older than \(n) weeks as of \(date)")
+        case .months:
+            n == 1 ? String(localized: "Older than 1 month as of \(date)")
+                : String(localized: "Older than \(n) months as of \(date)")
+        }
+    }
+
+    private static func withinLast(_ n: Int, _ unit: HistoryCleanupScope.Unit, asOf date: String) -> String {
+        switch unit {
+        case .days:
+            n == 1 ? String(localized: "Within the last 1 day as of \(date)")
+                : String(localized: "Within the last \(n) days as of \(date)")
+        case .weeks:
+            n == 1 ? String(localized: "Within the last 1 week as of \(date)")
+                : String(localized: "Within the last \(n) weeks as of \(date)")
+        case .months:
+            n == 1 ? String(localized: "Within the last 1 month as of \(date)")
+                : String(localized: "Within the last \(n) months as of \(date)")
         }
     }
 }
@@ -193,15 +229,24 @@ struct HistoryLimitSummary: Equatable {
         removed = plan.removalCount
         unpinnedKept = plan.unpinnedCount - plan.removalCount
         pinned = plan.pinnedCount
-        title = "Reduce History to \(plan.limit.formatted()) unpinned \(plan.limit == 1 ? "item" : "items")?"
-        note = "Remove the \(removed.formatted()) least recently seen unpinned \(removed == 1 ? "item" : "items"). "
-            + "Keep \(unpinnedKept.formatted()) unpinned and \(plan.pinnedCount.formatted()) pinned."
+        title = plan.limit == 1 ? String(localized: "Reduce History to 1 unpinned item?")
+            : String(localized: "Reduce History to \(plan.limit) unpinned items?")
+        let removal = plan.removalCount == 1
+            ? String(localized: "Remove the 1 least recently seen unpinned item.")
+            : String(localized: "Remove the \(plan.removalCount) least recently seen unpinned items.")
+        let others = String(localized: "\(unpinnedKept) unpinned"), pins = String(localized: "\(pinned) pinned")
+        let kept = String(localized: "Keep \(others) and \(pins).",
+                          comment: "Each value is a number with a word, as in: Keep 5 unpinned and 3 pinned.")
+        note = removal + " " + kept
         let dates = plan.victims.map(\.capturedAt)
+        var protectedValue = plan.protectedCount.formatted()
+        if needsAuthentication { protectedValue += " · " + String(localized: "Verification required") }
         facts = [
-            ReviewFact("History limit", saved.formatted() + " → " + plan.limit.formatted()),
-            ReviewFact("Captured", dates.isEmpty ? "" : CleanupText.days(from: dates.min()!, through: dates.max()!)),
-            ReviewFact("Types", CleanupBreakdown(types: plan.victims.map(\.type)).label),
-            ReviewFact("Protected", plan.protectedCount.formatted() + (needsAuthentication ? " · Verification required" : ""))
+            ReviewFact(String(localized: "History limit"), saved.formatted() + " → " + plan.limit.formatted()),
+            ReviewFact(String(localized: "Captured"),
+                       dates.isEmpty ? "" : CleanupText.days(from: dates.min()!, through: dates.max()!)),
+            ReviewFact(String(localized: "Types"), CleanupBreakdown(types: plan.victims.map(\.type)).label),
+            ReviewFact(String(localized: "Protected"), protectedValue)
         ]
         lines = plan.victims.map { victim in
             ReviewLine(id: victim.id, title: victim.type.map(CleanupText.typeName) ?? CleanupText.protectedItem,
@@ -211,7 +256,11 @@ struct HistoryLimitSummary: Equatable {
     }
 
     var receipt: String {
-        "History limit set to \(limit.formatted()). \(CleanupText.items(removed)) removed. "
-            + "\(CleanupText.items(unpinnedKept + pinned)) remaining."
+        let remaining = unpinnedKept + pinned
+        let set = String(localized: "History limit set to \(limit).")
+        let gone = removed == 1 ? String(localized: "1 item removed.") : String(localized: "\(removed) items removed.")
+        let left = remaining == 1 ? String(localized: "1 item remaining.")
+            : String(localized: "\(remaining) items remaining.")
+        return [set, gone, left].joined(separator: " ")
     }
 }

@@ -26,30 +26,31 @@ struct LocalShortcutSettings: View {
                     .accessibilityElement(children: .contain)
             }
             if part == nil || part == "panel" {
-                SettingsGroup("In the panel", note: "When all records are masked, use the eye button on the item.", compact: true) {
+                SettingsGroup(String(localized: "In the panel"),
+                              note: String(localized: "When all records are masked, use the eye button on the item."), compact: true) {
                     shortcutRows(numbered: false)
-                    SettingsRow("Undo an edit", note: "Add Shift to redo.") {
+                    SettingsRow(String(localized: "Undo an edit"), note: String(localized: "Add Shift to redo.")) {
                         HStack(spacing: 12) {
                             ShortcutKeycap("⌘Z", bright: true)
                             ShortcutKeycap("⌃Z", bright: true)
                         }
                     }
-                    SettingsRow("Move a focused item", note: "Press Option and an arrow key, or drag the whole row.") {
+                    SettingsRow(String(localized: "Move a focused item"), note: String(localized: "Press Option and an arrow key, or drag the whole row.")) {
                         HStack(spacing: 12) {
                             ShortcutKeycap("⌥", bright: true)
                             ShortcutKeycap("↑ ↓ ← →", bright: true)
                         }
                     }
-                    SettingsRow("Close the current layer") { ShortcutKeycap("Esc", bright: true) }
+                    SettingsRow(String(localized: "Close the current layer")) { ShortcutKeycap("Esc", bright: true) }
                 }
             }
             Button("Restore default shortcuts…") { confirmingReset = true }
                 .buttonStyle(ReviewButtonStyle())
                 .accessibilityIdentifier("keyboard.reset")
             if part == nil || part == "keys" {
-                SettingsGroup("File", compact: true) {
-                    SettingsRow("Save to File…", note: "Select an eligible record in History.") { ShortcutKeycap("⇧⌘S") }
-                    SettingsRow("Save editor changes") { ShortcutKeycap("⌘S") }
+                SettingsGroup(String(localized: "File"), compact: true) {
+                    SettingsRow(String(localized: "Save to File…"), note: String(localized: "Select an eligible record in History.")) { ShortcutKeycap("⇧⌘S") }
+                    SettingsRow(String(localized: "Save editor changes")) { ShortcutKeycap("⌘S") }
                 }
                 // A narrow window has no spacing of its own, and its groups stay compact.
                 .transformEnvironment(\.settingsFormSpacing) { if $0 != nil { $0 = .form } }
@@ -59,9 +60,9 @@ struct LocalShortcutSettings: View {
             ShortcutEditor(command: command, wording: wording, preferences: $preferences)
         }
         .question(isPresented: $confirmingReset, ask: {
-            .question("Restore default shortcuts?",
-                      "This restores both global shortcuts and all History and Quick strip shortcuts.",
-                      choices: ["Restore Defaults"])
+            .question(String(localized: "Restore default shortcuts?"),
+                      String(localized: "This restores both global shortcuts and all History and Quick strip shortcuts."),
+                      choices: [String(localized: "Restore Defaults")])
         }, onConfirm: {
             preferences = ShortcutPreferences()
             GlobalHotkey.restoreDefaults()
@@ -81,7 +82,7 @@ struct LocalShortcutSettings: View {
                           compact: true, textIdentifier: "keyboard.numbered") {
                 shortcutRows(numbered: true)
             }
-            .modifier(SettingsSearchDestination(heading: "Numbered paste"))
+            .modifier(SettingsSearchDestination(heading: String(localized: "Numbered paste")))
         }
     }
 
@@ -315,7 +316,7 @@ private struct ShortcutEditor: View {
                 Text("Choose the modifier keys for all nine slots.")
                     .foregroundStyle(.secondary).frame(minHeight: 16).padding(.top, 6)
                 NumberedShortcutControls(draft: $draft, recorderLabel: recorderLabel).padding(.top, 17)
-                Text(issue ?? "Applies to history and Quick strip.")
+                Text(issue ?? String(localized: "Applies to history and Quick strip."))
                     .foregroundStyle(issue == nil ? Color.secondary : .red)
                     .fixedSize(horizontal: false, vertical: true)
                     .frame(minHeight: 16).padding(.top, 13)
@@ -352,10 +353,10 @@ private struct ShortcutEditor: View {
                     .frame(minWidth: 38)
                     .tint(draft.modifiers.contains(flag) ? Color.accentColor : Color.gray)
                     .buttonStyle(.borderedProminent)
-                    .accessibilityValue(draft.modifiers.contains(flag) ? "On" : "Off")
+                    .accessibilityValue(draft.modifiers.contains(flag) ? String(localized: "On") : String(localized: "Off"))
                     .accessibilityIdentifier("keyboard.editor.modifier." + flag.label)
                 }
-                MenuField("Key", selection: $draft.key,
+                MenuField(String(localized: "Key"), selection: $draft.key,
                           choices: LocalShortcut.choices.map { ($0, LocalShortcut(key: $0, modifiers: []).label) })
                     .frame(width: 94)
                     .accessibilityIdentifier("keyboard.editor.key")
@@ -400,11 +401,12 @@ private struct ShortcutEditor: View {
 
 struct NumberedShortcutControls: View {
     @Binding var draft: LocalShortcut
-    var recorderLabel = "Record shortcut"
+    var recorderLabel = String(localized: "Record shortcut")
     static let recorderSize = CGSize(width: 344, height: 77)
 
     private let modifiers: [(flag: ShortcutModifiers, name: String)] = [
-        (.control, "Control"), (.option, "Option"), (.shift, "Shift"), (.command, "Command")
+        (.control, String(localized: "Control")), (.option, String(localized: "Option")),
+        (.shift, String(localized: "Shift")), (.command, String(localized: "Command"))
     ]
 
     var body: some View {
@@ -440,7 +442,7 @@ struct NumberedShortcutControls: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(modifier.name)
-                    .accessibilityValue(selected ? "On" : "Off")
+                    .accessibilityValue(selected ? String(localized: "On") : String(localized: "Off"))
                     .accessibilityAddTraits(selected ? .isSelected : [])
                     .accessibilityIdentifier("keyboard.editor.modifier." + modifier.flag.label)
                 }

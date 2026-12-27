@@ -16,34 +16,34 @@ struct SampleSaveWindow: View {
 
     static func fileName(_ format: SetupTextFormat) -> String {
         switch format {
-        case .match: "Review notes.rtf"
-        case .plain: "Review notes.txt"
-        case .markdown: "Review notes.md"
+        case .match: String(localized: "Review notes.rtf", comment: "Made-up sample record in Setup")
+        case .plain: String(localized: "Review notes.txt", comment: "Made-up sample record in Setup")
+        case .markdown: String(localized: "Review notes.md", comment: "Made-up sample record in Setup")
         }
     }
 
     private var formatName: String {
         switch format {
-        case .match: "Formatted text (.rtf)"
-        case .plain: "Plain text (.txt)"
-        case .markdown: "Markdown (.md)"
+        case .match: String(localized: "Formatted text (.rtf)")
+        case .plain: String(localized: "Plain text (.txt)")
+        case .markdown: String(localized: "Markdown (.md)")
         }
     }
 
     var body: some View {
         VStack(spacing: 0) {
-            SampleTitleBar(title: "Save to File", height: 32, inset: 10)
+            SampleTitleBar(title: String(localized: "Save to File"), height: 32, inset: 10)
             VStack(spacing: 12) {
                 SetupTileIcon(activity: "save", symbol: "doc", color: .accentColor, side: 44)
                     .accessibilityHidden(true)
                 Text(Self.fileName(format)).font(.system(size: 17, weight: .semibold)).frame(height: 23)
-                Text(defaultFolder ? "Downloads" : "Your chosen folder")
+                Text(defaultFolder ? String(localized: "Downloads") : String(localized: "Your chosen folder"))
                     .font(.system(size: 13)).foregroundStyle(palette.dim).frame(height: 18, alignment: .top)
                 let shape = RoundedRectangle(cornerRadius: 11)
                 VStack(spacing: 0) {
-                    row("Format", formatName, bold: true)
+                    row(String(localized: "Format"), formatName, bold: true)
                     Divider()
-                    row("Save As", Self.fileName(format))
+                    row(String(localized: "Save As"), Self.fileName(format))
                 }
                 .padding(.horizontal, 16)
                 .background(palette.panel, in: shape)

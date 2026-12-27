@@ -9,9 +9,9 @@ public enum AppearanceChoice: String, CaseIterable, Identifiable, Codable, Hasha
     public var id: String { rawValue }
     public var title: String {
         switch self {
-        case .system: "System"
-        case .light: "Light"
-        case .dark: "Dark"
+        case .system: String(localized: "System")
+        case .light: String(localized: "Light")
+        case .dark: String(localized: "Dark")
         }
     }
 }
@@ -24,9 +24,9 @@ public enum ExportTextPreference: String, CaseIterable, Codable, Hashable, Senda
     case automatic, plain, markdown
     public var title: String {
         switch self {
-        case .automatic: "Match content"
-        case .plain: "Plain text"
-        case .markdown: "Markdown"
+        case .automatic: String(localized: "Match content")
+        case .plain: String(localized: "Plain text")
+        case .markdown: String(localized: "Markdown")
         }
     }
 }

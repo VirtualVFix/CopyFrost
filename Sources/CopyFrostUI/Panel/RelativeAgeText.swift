@@ -38,22 +38,61 @@ struct ClipTimeLabel: Equatable {
     let text: String
     let urgency: Urgency
 
-    /// `compact` is the visible age. Deadlines and accessibility labels keep whole words.
-    static func duration(_ seconds: TimeInterval, compact: Bool = false) -> String {
-        guard seconds.isFinite, seconds > 0 else { return "0 sec" }
-        let whole = max(1, Int(min(seconds, Date.distantFuture.timeIntervalSince1970)))
-        if whole < 60 { return "\(whole) sec" }
-        if whole < 3600 { return "\(whole / 60) min" }
-        if whole < 86400 {
-            if compact { return "\(whole / 3600) hr" }
-            return whole < 7200 ? "1 hour" : "\(whole / 3600) hours"
+    private enum Amount {
+        case seconds(Int), minutes(Int), hours(Int), days(Int)
+
+        init(_ value: TimeInterval) {
+            guard value.isFinite, value > 0 else { self = .seconds(0); return }
+            let whole = max(1, Int(min(value, Date.distantFuture.timeIntervalSince1970)))
+            if whole < 60 { self = .seconds(whole) }
+            else if whole < 3600 { self = .minutes(whole / 60) }
+            else if whole < 86400 { self = .hours(whole / 3600) }
+            else { self = .days(whole / 86400) }
         }
-        return whole < 172800 ? "1 day" : "\(whole / 86400) days"
+    }
+
+    // A duration, an age and the time left are separate whole messages: languages word them differently.
+
+    /// `compact` is the visible form. Accessibility labels keep whole words.
+    static func duration(_ seconds: TimeInterval, compact: Bool = false) -> String {
+        switch Amount(seconds) {
+        case .seconds(let count): String(localized: "\(count) sec")
+        case .minutes(let count): String(localized: "\(count) min")
+        case .hours(let count) where compact: String(localized: "\(count) hr")
+        case .hours(1): String(localized: "1 hour")
+        case .hours(let count): String(localized: "\(count) hours")
+        case .days(1): String(localized: "1 day")
+        case .days(let count): String(localized: "\(count) days")
+        }
+    }
+
+    static func age(_ seconds: TimeInterval, compact: Bool = false) -> String {
+        guard seconds >= 1 else { return String(localized: "now") }
+        return switch Amount(seconds) {
+        case .seconds(let count): String(localized: "\(count) sec ago")
+        case .minutes(let count): String(localized: "\(count) min ago")
+        case .hours(let count) where compact: String(localized: "\(count) hr ago")
+        case .hours(1): String(localized: "1 hour ago")
+        case .hours(let count): String(localized: "\(count) hours ago")
+        case .days(1): String(localized: "1 day ago")
+        case .days(let count): String(localized: "\(count) days ago")
+        }
     }
 
     static func remaining(_ seconds: TimeInterval) -> Self {
         let urgency: Urgency = seconds < 60 ? .urgent : seconds < 300 ? .near : seconds < 3600 ? .soon : .normal
-        return Self(text: seconds > 0 ? "left \(duration(seconds))" : "Expired", urgency: urgency)
+        return Self(text: seconds > 0 ? timeLeft(seconds) : String(localized: "Expired"), urgency: urgency)
+    }
+
+    private static func timeLeft(_ seconds: TimeInterval) -> String {
+        switch Amount(seconds) {
+        case .seconds(let count): String(localized: "left \(count) sec", comment: "Time left before a record expires")
+        case .minutes(let count): String(localized: "left \(count) min", comment: "Time left before a record expires")
+        case .hours(1): String(localized: "left 1 hour", comment: "Time left before a record expires")
+        case .hours(let count): String(localized: "left \(count) hours", comment: "Time left before a record expires")
+        case .days(1): String(localized: "left 1 day", comment: "Time left before a record expires")
+        case .days(let count): String(localized: "left \(count) days", comment: "Time left before a record expires")
+        }
     }
 }
 
@@ -88,9 +127,9 @@ struct RelativeAgeText: View {
     var body: some View {
         TimelineView(AgeTimelineSchedule(capturedAt: capturedAt)) { context in
             let age = context.date.timeIntervalSince(capturedAt)
-            let suffix = short ? "" : " ago"
-            Text(age < 1 ? "now" : ClipTimeLabel.duration(age, compact: true) + suffix)
-                .accessibilityLabel(age < 1 ? "now" : ClipTimeLabel.duration(age) + suffix)
+            let bare = short && age >= 1
+            Text(bare ? ClipTimeLabel.duration(age, compact: true) : ClipTimeLabel.age(age, compact: true))
+                .accessibilityLabel(bare ? ClipTimeLabel.duration(age) : ClipTimeLabel.age(age))
         }
     }
 }

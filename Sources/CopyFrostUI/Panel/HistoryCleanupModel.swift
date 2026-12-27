@@ -8,10 +8,28 @@ import os
 struct CleanupFilters: Equatable {
     enum Period: String, CaseIterable {
         case all = "All time", older = "Older than", recent = "Within the last", range = "Date range"
+
+        var title: String {
+            switch self {
+            case .all: String(localized: "All time")
+            case .older: String(localized: "Older than")
+            case .recent: String(localized: "Within the last")
+            case .range: String(localized: "Date range")
+            }
+        }
     }
 
     enum Age: String, CaseIterable {
         case day = "1 day", week = "1 week", month = "1 month", custom = "Custom…"
+
+        var title: String {
+            switch self {
+            case .day: String(localized: "1 day")
+            case .week: String(localized: "1 week")
+            case .month: String(localized: "1 month")
+            case .custom: String(localized: "Custom…")
+            }
+        }
     }
 
     var period = Period.all
@@ -47,6 +65,16 @@ struct CleanupFilters: Equatable {
     }
 }
 
+extension HistoryCleanupScope.Unit {
+    var title: String {
+        switch self {
+        case .days: String(localized: "Days")
+        case .weeks: String(localized: "Weeks")
+        case .months: String(localized: "Months")
+        }
+    }
+}
+
 /// The authentication prompt cannot retain a filename, query or excerpt.
 public struct HistoryCleanupAuthorization: Sendable {
     public let selectedIDs: Set<UUID>
@@ -76,7 +104,7 @@ struct RecordPage: Equatable {
     var last: Int { max(0, (count - 1) / Self.size) }
     var isPaged: Bool { last > 0 }
     var range: Range<Int> { index * Self.size..<min(count, (index + 1) * Self.size) }
-    var label: String { "\((range.lowerBound + 1).formatted())–\(range.upperBound.formatted()) of \(count.formatted())" }
+    var label: String { String(localized: "\(range.lowerBound + 1)–\(range.upperBound) of \(count)") }
 }
 
 /// The user's filters and checkmarks. Unchecked rows stay unchecked when their record changes, but a
@@ -239,7 +267,7 @@ final class HistoryCleanupModel: ObservableObject {
         if reviewing { message = Self.changedMessage }
     }
 
-    private static let changedMessage = "History changed. Review the current selection again."
+    private static let changedMessage = String(localized: "History changed. Review the current selection again.")
 
     func checkAccess() {
         guard !restricted else { return }
@@ -284,10 +312,10 @@ final class HistoryCleanupModel: ObservableObject {
             if error as? HistoryCleanupError == .invalidPeriod {
                 invalidPeriod = true
                 message = filters.period == .range
-                    ? "Choose a valid start and end date in order."
-                    : "Enter a whole number from 1 to 5,000."
+                    ? String(localized: "Choose a valid start and end date in order.")
+                    : String(localized: "Enter a whole number from 1 to 5,000.")
             } else {
-                message = "Could not load History. Try again."
+                message = String(localized: "Could not load History. Try again.")
             }
         }
     }
@@ -343,7 +371,7 @@ final class HistoryCleanupModel: ObservableObject {
             present(everything, selecting: unpinned, revision: expected, unpinned: true)
         } catch {
             guard ticket == generation, !Task.isCancelled else { return }
-            if access() { message = "Could not load History. Try again." } else { revoke() }
+            if access() { message = String(localized: "Could not load History. Try again.") } else { revoke() }
         }
     }
 
@@ -355,7 +383,7 @@ final class HistoryCleanupModel: ObservableObject {
             confirmingProtected = false
             message = nil
         } catch {
-            if access() { message = "Review the current selection again." } else { revoke() }
+            if access() { message = String(localized: "Review the current selection again.") } else { revoke() }
         }
     }
 
@@ -396,7 +424,7 @@ final class HistoryCleanupModel: ObservableObject {
         guard ticket == generation, !restricted, !Task.isCancelled, let review else { return }
         guard approved else {
             confirmingProtected = false
-            message = "Deletion wasn’t authorized. Nothing was removed."
+            message = String(localized: "Deletion wasn’t authorized. Nothing was removed.")
             return
         }
         committing = true
@@ -418,7 +446,7 @@ final class HistoryCleanupModel: ObservableObject {
             if case ClipStore.ClearFailure.historyChanged = error {
                 message = Self.changedMessage
             } else {
-                message = "Cleanup could not finish. Nothing was removed."
+                message = String(localized: "Cleanup could not finish. Nothing was removed.")
             }
         }
     }

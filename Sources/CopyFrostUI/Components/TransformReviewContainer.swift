@@ -118,7 +118,7 @@ public struct TransformReviewContainer: View {
     /// The view supplies the title and close action. Keep the system window and its accessibility
     /// identity, without reserving a second title bar above the review.
     public static func install(_ view: Self, in window: NSWindow, initial: Transform) {
-        window.title = "Transform"
+        window.title = String(localized: "Transform")
         window.setAccessibilityIdentifier("transform.window")
         window.styleMask.insert(.fullSizeContentView)
         window.titleVisibility = .hidden

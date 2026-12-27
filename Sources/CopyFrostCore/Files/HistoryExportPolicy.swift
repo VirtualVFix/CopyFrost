@@ -28,7 +28,7 @@ extension HistoryExportAccess {
             authorizeReveal: { candidate, version in
                 grant.authenticated = false
                 guard current(candidate, version),
-                      await gate.authenticate(reason: "save a protected item to a file"),
+                      await gate.authenticate(reason: String(localized: "save a protected item to a file")),
                       current(candidate, version) else { return false }
                 grant.authenticated = true
                 return true

@@ -300,7 +300,8 @@ public struct MediaPreview: View {
                 }
             } else if let error = model.error {
                 VStack {
-                    Text(error == .tooLarge ? "Too large to preview" : "Preview unavailable")
+                    Text(error == .tooLarge ? String(localized: "Too large to preview")
+                         : String(localized: "Preview unavailable"))
                         .foregroundStyle(DimInk()).frame(maxWidth: .infinity, maxHeight: .infinity)
                     caption
                     if let metadataLine { metadataLine(nil) }
@@ -535,13 +536,13 @@ public struct MediaPreview: View {
                         .foregroundStyle(Color(nsColor: .windowBackgroundColor))
                         .frame(width: 35, height: 35).background(Color.primary, in: Circle())
                 }
-                .buttonStyle(.plain).accessibilityLabel(model.playing ? "Pause" : "Play")
+                .buttonStyle(.plain).accessibilityLabel(playbackLabel)
                 .accessibilityIdentifier("preview.playback")
                 previewButton(action: model.toggleMute) {
                     Image(systemName: model.muted ? "speaker.slash" : "speaker.wave.2")
                 }
                 .buttonStyle(ReviewIconStyle())
-                .accessibilityLabel(model.muted ? "Unmute track" : "Mute track")
+                .accessibilityLabel(model.muted ? String(localized: "Unmute track") : String(localized: "Mute track"))
                 .accessibilityIdentifier("preview.audio.mute")
             }
         }
@@ -557,8 +558,14 @@ public struct MediaPreview: View {
             // White on the player's own dark bar in both themes. The style's gray is made for the panel.
             Image(systemName: model.playing ? "pause.fill" : "play.fill").foregroundStyle(.white)
         }
-        .accessibilityLabel(model.playing ? "Pause" : "Play")
+        .accessibilityLabel(playbackLabel)
         .accessibilityIdentifier("preview.playback")
+    }
+
+    private var playbackLabel: String {
+        model.playing
+            ? String(localized: "media.pause", defaultValue: "Pause", comment: "Button that pauses a video or audio")
+            : String(localized: "media.play", defaultValue: "Play", comment: "Button that plays a video or audio")
     }
 
     private func scrubber(_ duration: Double) -> some View {
@@ -601,7 +608,7 @@ private struct MediaVideoSurface: NSViewRepresentable {
 extension MediaMetadata {
     var audioSummary: String {
         var parts = [format]
-        if let channels { parts.append(channels == 1 ? "Mono" : channels == 2 ? "Stereo" : "\(channels) channels") }
+        if let channels { parts.append(Self.channelLayout(channels)) }
         if let sampleRate { parts.append(String(format: "%.0f Hz", sampleRate)) }
         return parts.joined(separator: " · ")
     }
@@ -614,36 +621,52 @@ extension MediaMetadata {
         var parts = [([format] + formats).joined(separator: ", "), PreviewMetadata.size(byteCount)]
         if let duration, duration.isFinite, duration > 0 { parts.append(mediaClock(duration)) }
         if dimensions, duration == nil, let width, let height { parts.append("\(width) × \(height) px") }
-        if let pageCount { parts.append(pageCount == 1 ? "1 page" : "\(pageCount) pages") }
+        if let pageCount { parts.append(Self.pages(pageCount)) }
         return parts.joined(separator: " · ")
     }
 
     var details: String { detailFields.map { $0.value }.joined(separator: " · ") }
 
+    private static func pages(_ count: Int) -> String {
+        count == 1 ? String(localized: "1 page") : String(localized: "\(count) pages")
+    }
+
+    private static func channelLayout(_ count: Int) -> String {
+        switch count {
+        case 1: String(localized: "Mono")
+        case 2: String(localized: "Stereo")
+        default: String(localized: "\(count) channels")
+        }
+    }
+
     var detailFields: [(label: String, value: String)] {
-        let sizeLabel = fileName == nil ? "Size" : "Original size"
+        let sizeLabel = fileName == nil ? String(localized: "Size") : String(localized: "Original size")
         let size = PreviewMetadata.size(byteCount)
         let exactSize = byteCount < 1000 ? size : "\(size) (\(byteCount.formatted()) B)"
-        var fields = [("Format", format), (sizeLabel, exactSize)]
+        var fields = [(String(localized: "Format"), format), (sizeLabel, exactSize)]
         if let width, let height, width > 0, height > 0 {
-            fields.append((duration == nil ? "Dimensions" : "Resolution", "\(width) × \(height) px"))
+            fields.append((duration == nil ? String(localized: "Dimensions") : String(localized: "Resolution"),
+                           "\(width) × \(height) px"))
         }
         if let dpiX, let dpiY, dpiX.isFinite, dpiY.isFinite, dpiX > 0, dpiY > 0 {
-            fields.append(("Print resolution", String(format: "%.0f × %.0f dpi", dpiX, dpiY)))
+            fields.append((String(localized: "Print resolution"), String(format: "%.0f × %.0f dpi", dpiX, dpiY)))
         }
-        if let colorSpace { fields.append(("Color space", colorSpace)) }
-        if let hasAlpha { fields.append(("Alpha", hasAlpha ? "Alpha channel" : "Opaque")) }
-        if let frames, frames > 1 { fields.append(("Frames", "\(frames) frames")) }
-        if let pageCount { fields.append(("Pages", pageCount == 1 ? "1 page" : "\(pageCount) pages")) }
-        if let duration { fields.append(("Duration", String(format: "%.1f s", duration))) }
-        if let frameRate { fields.append(("Frame rate", String(format: "%.2f FPS", frameRate))) }
-        if let videoCodec { fields.append(("Video", videoCodec)) }
-        if let audioCodec { fields.append(("Audio", audioCodec)) }
-        if let sampleRate { fields.append(("Sample rate", String(format: "%.0f Hz", sampleRate))) }
-        if let channels {
-            fields.append(("Channels", channels == 1 ? "Mono" : channels == 2 ? "Stereo" : "\(channels) channels"))
+        if let colorSpace { fields.append((String(localized: "Color space"), colorSpace)) }
+        if let hasAlpha {
+            fields.append((String(localized: "Alpha"),
+                           hasAlpha ? String(localized: "Alpha channel") : String(localized: "Opaque")))
         }
-        if hasAudio == false { fields.append(("Audio", "No audio")) }
+        if let frames, frames > 1 {
+            fields.append((String(localized: "Frames"), String(localized: "\(frames) frames")))
+        }
+        if let pageCount { fields.append((String(localized: "Pages"), Self.pages(pageCount))) }
+        if let duration { fields.append((String(localized: "Duration"), String(format: "%.1f s", duration))) }
+        if let frameRate { fields.append((String(localized: "Frame rate"), String(format: "%.2f FPS", frameRate))) }
+        if let videoCodec { fields.append((String(localized: "Video"), videoCodec)) }
+        if let audioCodec { fields.append((String(localized: "Audio"), audioCodec)) }
+        if let sampleRate { fields.append((String(localized: "Sample rate"), String(format: "%.0f Hz", sampleRate))) }
+        if let channels { fields.append((String(localized: "Channels"), Self.channelLayout(channels))) }
+        if hasAudio == false { fields.append((String(localized: "Audio"), String(localized: "No audio"))) }
         return fields
     }
 }

@@ -106,7 +106,8 @@ private struct SampleHistoryWindow: View {
     private static let listWidth: CGFloat = 350
 
     private var side: Bool { scene.layout == .side }
-    private var verb: String { settings.pastes(allowed: canPaste) ? "Paste" : "Copy" }
+    private var pastes: Bool { settings.pastes(allowed: canPaste) }
+    private var verb: String { pastes ? String(localized: "Paste") : String(localized: "Copy") }
 
     /// A long list scrolls just far enough to show the selected row near its top.
     private var rows: ArraySlice<(offset: Int, element: SampleRecord)> {
@@ -210,7 +211,7 @@ private struct SampleHistoryWindow: View {
                                        ImageRenderer(content: SampleArtwork(movie: item.primaryType == .video,
                                                                             play: false)).nsImage
                                    }, thumbnails: settings.showImageThumbnails, pasteOnClick: pasteOnClick,
-                                   autoPasteEnabled: verb == "Paste", recordingMaskEnabled: scene.masked)
+                                   autoPasteEnabled: pastes, recordingMaskEnabled: scene.masked)
                         .background { if selected { PaperNestFill(role: \.selection) } }
                     RowSeparator(continuesLine: peek)
                     if peek {
@@ -255,7 +256,7 @@ private struct SampleHistoryWindow: View {
 
     private func header(_ record: SampleRecord) -> some View {
         let item = row(record)
-        return PreviewHeader(title: scene.masked ? "Masked record" : record.heading) {
+        return PreviewHeader(title: scene.masked ? String(localized: "Masked record") : record.heading) {
             ClipCategoryChip(type: scene.masked ? .credential : record.type, size: 28, hidden: scene.masked)
         } detail: {
             if scene.masked {
@@ -282,12 +283,12 @@ private struct SampleHistoryWindow: View {
     @ViewBuilder private func actions(_ record: SampleRecord, peek: Bool) -> some View {
         HStack(spacing: 8) {
             if !pasteOnClick {
-                Button {} label: { Label(verb, systemImage: verb == "Paste" ? "return" : "doc.on.doc") }
+                Button {} label: { Label(verb, systemImage: pastes ? "return" : "doc.on.doc") }
                     .buttonStyle(ReviewButtonStyle.previewDelivery).disabled(scene.masked)
             }
             if !scene.masked {
                 if record.text != nil {
-                    Button(verb + " as text") {}.buttonStyle(ReviewButtonStyle.previewPlain)
+                    Button(pastes ? String(localized: "Paste as text") : String(localized: "Copy as text")) {}.buttonStyle(ReviewButtonStyle.previewPlain)
                 }
                 Button {} label: { PreviewTransformLabel() }.buttonStyle(ReviewButtonStyle.previewTransform)
             }
@@ -303,19 +304,19 @@ private struct SampleHistoryWindow: View {
         return HStack(spacing: side ? 12 : 6) {
             HStack(spacing: 3) {
                 ShortcutHint(binding: "↑")
-                ShortcutHint(binding: "↓", action: "Select")
+                ShortcutHint(binding: "↓", action: String(localized: "Select"))
             }
             if delivers {
                 ShortcutHint(binding: keys[.paste].label, action: verb)
-                if scene.selected.text != nil { ShortcutHint(binding: keys[.plain].label, action: "As text") }
+                if scene.selected.text != nil { ShortcutHint(binding: keys[.plain].label, action: String(localized: "As text")) }
             }
-            if !side { ShortcutHint(binding: keys[.peek].label, action: "Peek") }
+            if !side { ShortcutHint(binding: keys[.peek].label, action: String(localized: "Peek")) }
             if delivers { ShortcutHint(binding: keys[.numbered].label) }
-            ShortcutHint(binding: keys[.pin].label, action: scene.selected.pinned ? "Unpin" : "Pin")
-            ShortcutHint(binding: keys[.remove].label, action: "Delete")
+            ShortcutHint(binding: keys[.pin].label, action: scene.selected.pinned ? String(localized: "Unpin") : String(localized: "Pin"))
+            ShortcutHint(binding: keys[.remove].label, action: String(localized: "Delete"))
             Spacer(minLength: 0)
             if !scene.masked { Text(itemCountLabel(scene.records.count)).fixedSize() }
-            ShortcutHint(binding: keys[.actions].label, action: "More")
+            ShortcutHint(binding: keys[.actions].label, action: String(localized: "More"))
         }
         .font(.system(size: 11)).foregroundStyle(.secondary)
         .padding(.horizontal, side ? 10 : 8)
@@ -328,12 +329,13 @@ extension SampleRecord {
     /// The title History gives the preview of such a copy.
     var heading: String {
         switch type {
-        case .credential: "Protected item"
-        case .text: "Text snippet"
-        case .color: "Color"
+        case .credential: String(localized: "Protected item")
+        case .text: String(localized: "Text snippet")
+        case .color: String(localized: "Color")
         case .code, .data:
-            text.flatMap(PreviewText.language).map { $0.name + (type == .code ? " code" : " data") }
-                ?? CaptureAnimationCategoryList.settingsLabel(for: type)
+            text.flatMap(PreviewText.language).map {
+                type == .code ? String(localized: "\($0.name) code") : String(localized: "\($0.name) data")
+            } ?? CaptureAnimationCategoryList.settingsLabel(for: type)
         case .image, .video, .music, .file: name
         default: CaptureAnimationCategoryList.settingsLabel(for: type)
         }
@@ -351,11 +353,13 @@ private struct SamplePreview: View {
 
     var body: some View {
         if masked {
-            message("eye.slash", "Record masked", "Only one item can be revealed at a time. A camera or recorder can see what you reveal.", size: 13)
+            message("eye.slash", String(localized: "Record masked"),
+                    String(localized: "Only one item can be revealed at a time. A camera or recorder can see what you reveal."), size: 13)
         } else if record.type == .credential {
-            message("lock", "Protected item", "Reveal it to see what it holds.")
+            message("lock", String(localized: "Protected item"), String(localized: "Reveal it to see what it holds."))
         } else if missing {
-            message("questionmark.folder", "Original unavailable", "Find the file again to use this item.")
+            message("questionmark.folder", String(localized: "Original unavailable"),
+                    String(localized: "Find the file again to use this item."))
         } else {
             VStack(alignment: .leading, spacing: 12) {
                 content
@@ -433,7 +437,7 @@ private struct TransformMenuCard: View {
             Text(title).font(.system(size: 11.5, weight: .semibold)).foregroundStyle(palette.dim)
                 .padding(.horizontal, 8).frame(height: 24)
             if items.isEmpty {
-                line("No pinned transforms", nil).foregroundStyle(palette.dim)
+                line(String(localized: "No pinned transforms"), nil).foregroundStyle(palette.dim)
             }
             ForEach(items) { item in
                 line(item.name, item.symbol)
@@ -442,9 +446,9 @@ private struct TransformMenuCard: View {
                     .background(item.highlighted ? palette.selection : .clear, in: RoundedRectangle(cornerRadius: 6))
             }
             Divider().padding(.vertical, 4)
-            line("All transforms…", "list.bullet")
-            line("Edit pinned transforms…", "pin")
-            line("Switch set…", "square.stack.3d.up")
+            line(String(localized: "All transforms…"), "list.bullet")
+            line(String(localized: "Edit pinned transforms…"), "pin")
+            line(String(localized: "Switch set…"), "square.stack.3d.up")
         }
         .padding(6)
         .frame(width: 262)

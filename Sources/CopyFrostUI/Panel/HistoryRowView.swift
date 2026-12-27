@@ -43,21 +43,21 @@ enum InlineRowAction: Equatable {
 
 func clipAccessibilityLabel(_ row: HistoryRow, masked: Bool, number: Int? = nil) -> String {
     var parts: [String] = []
-    if let number, (1...9).contains(number), row.isAvailable { parts.append("Item \(number)") }
-    if row.pinned { parts.append("Pinned") }
+    if let number, (1...9).contains(number), row.isAvailable { parts.append(String(localized: "Item \(number)")) }
+    if row.pinned { parts.append(String(localized: "Pinned")) }
     if masked || row.isProtected {
-        parts.append("Protected item")
+        parts.append(String(localized: "Protected item"))
     } else if row.unreadable {
-        parts.append("Can’t read this item")
+        parts.append(String(localized: "Can’t read this item"))
     } else {
         parts.append(CaptureAnimationCategoryList.settingsLabel(for: row.primaryType))
-        if row.requiresRecopy { parts.append("Copy the original again") }
+        if row.requiresRecopy { parts.append(String(localized: "Copy the original again")) }
         if let fileName = row.referenceName { parts.append(fileName) }
         if let label = row.proxyLabel(masked: masked) { parts.append(label) }
         if !row.preview.isEmpty, !row.isProxy, ![.image, .file, .video, .music].contains(row.primaryType) {
             parts.append(String(row.preview.prefix(120)))
         }
-        if let source = row.sourceAppName { parts.append(source) }
+        if let source = WatcherSource.shownName(row.sourceAppName) { parts.append(source) }
     }
     return parts.joined(separator: ", ")
 }
@@ -220,7 +220,9 @@ struct HistoryRowView: View {
             .accessibilityAction { selectRow() }
             .accessibilityActions {
                 if pasteEnabled && !pasteOnClick { Button(delivery.title, action: onPasteRow) }
-                if !row.isDamaged { Button(row.pinned ? "Unpin" : "Pin", action: onPinRow) }
+                if !row.isDamaged {
+                    Button(row.pinned ? String(localized: "Unpin") : String(localized: "Pin"), action: onPinRow)
+                }
                 revealCommand
                 if !showEye && canShowMetadata {
                     Button("Move to Secrets", action: onMoveToSecureRow)
@@ -357,40 +359,43 @@ struct HistoryRowView: View {
         switch action {
         case .location:
             if row.originalUnavailable {
-                ClipActionButton(symbol: "folder.badge.questionmark", title: "Locate original", accented: true, action: onRelink)
+                ClipActionButton(symbol: "folder.badge.questionmark", title: String(localized: "Locate original"),
+                                 accented: true, action: onRelink)
                     .accessibilityIdentifier("\(surface).proxy.locate")
             } else {
-                ClipActionButton(symbol: "folder", title: "Go to Folder", accented: true, action: onShowInFinder)
+                ClipActionButton(symbol: "folder", title: String(localized: "Go to Folder"), accented: true,
+                                 action: onShowInFinder)
                     .accessibilityIdentifier("\(surface).proxy.finder")
             }
         case .transform:
             Menu {
                 transformChoices
-            } label: { actionGlyph("wand.and.stars", title: "Transform text") }
+            } label: { actionGlyph("wand.and.stars", title: String(localized: "Transform text")) }
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
             .accessibilityLabel("Transform text")
             .accessibilityIdentifier("\(surface).transform")
             .help("Transform text")
         case .edit:
-            ClipActionButton(symbol: "pencil", title: "Edit item", action: onEdit)
+            ClipActionButton(symbol: "pencil", title: String(localized: "Edit item"), action: onEdit)
                 .accessibilityIdentifier("\(surface).row.edit")
         case .reveal(let visible):
             RevealButton(revealed: visible, action: onToggleReveal)
                 .disabled(!canReveal)
                 .accessibilityIdentifier("\(surface).row.reveal")
         case .moveToSecure:
-            ClipActionButton(symbol: "checkmark.shield", title: "Move to Secrets", action: onMoveToSecureRow)
+            ClipActionButton(symbol: "checkmark.shield", title: String(localized: "Move to Secrets"),
+                             action: onMoveToSecureRow)
                 .disabled(!row.isAvailable)
                 .accessibilityIdentifier("\(surface).row.moveToSecrets")
         case .paste: pasteButton
         case .pin: pinButton
         case .delete:
-            ClipActionButton(symbol: "trash", title: "Delete", action: onDeleteRow)
+            ClipActionButton(symbol: "trash", title: String(localized: "Delete"), action: onDeleteRow)
                 .accessibilityIdentifier("\(surface).row.delete")
         case .more:
             Menu {
                 if offersListMore { listMenu } else { itemCommands }
-            } label: { actionGlyph("ellipsis", title: "Item actions") }
+            } label: { actionGlyph("ellipsis", title: String(localized: "Item actions")) }
             .menuStyle(.button).menuIndicator(.hidden).buttonStyle(.plain).fixedSize()
             .accessibilityLabel("Item actions")
             .accessibilityIdentifier("\(surface).row.more")
@@ -406,7 +411,9 @@ struct HistoryRowView: View {
     }
 
     @ViewBuilder var revealCommand: some View {
-        if canReveal { Button(revealed ? "Hide item" : "Reveal item", action: onToggleReveal) }
+        if canReveal {
+            Button(revealed ? String(localized: "Hide item") : String(localized: "Reveal item"), action: onToggleReveal)
+        }
     }
 
     // The menu's secondary click and masked More button remain independent of inline visibility.
@@ -420,7 +427,9 @@ struct HistoryRowView: View {
             else { Button("Go to Folder", action: onShowInFinder) }
         }
         if !showEye && canShowMetadata { Button("Move to Secrets…", action: onMoveToSecureRow) }
-        if !row.isDamaged { Button(row.pinned ? "Unpin" : "Pin", action: onPinRow) }
+        if !row.isDamaged {
+            Button(row.pinned ? String(localized: "Unpin") : String(localized: "Pin"), action: onPinRow)
+        }
         Divider()
         Button("Delete", role: .destructive, action: onDeleteRow)
     }
@@ -482,7 +491,7 @@ struct HistoryRowView: View {
                            deleted: row.fileAvailability == .deleted, menu: isMenu)
             }
             if row.isProtected {
-                Text(row.secretOrigin == .manual ? "Marked by you" : "Protected")
+                Text(row.secretOrigin == .manual ? String(localized: "Marked by you") : String(localized: "Protected"))
                     .layoutPriority(-1)
             }
             if showsOrigin {
@@ -516,7 +525,7 @@ struct HistoryRowView: View {
     }
 
     /// One fixed line under a masked History row. It takes nothing from the record.
-    var maskedNote: String? { isMasked && !isMenu && !metrics.isSingleLine ? "Masked record" : nil }
+    var maskedNote: String? { isMasked && !isMenu && !metrics.isSingleLine ? String(localized: "Masked record") : nil }
 
     var typeBar: PrimaryType? {
         guard !isMenu, typeIndicator == .bar, !isMasked, !row.isProtected, !row.unreadable else { return nil }
@@ -533,7 +542,7 @@ struct HistoryRowView: View {
         return .chip(row.isProtected ? .credential : row.primaryType)
     }
 
-    var visibleSource: String? { showsOrigin ? row.sourceAppName : nil }
+    var visibleSource: String? { showsOrigin ? WatcherSource.shownName(row.sourceAppName) : nil }
 
     /// The third line of a Rich History row. A covered or unreadable record names neither its type nor its size.
     var detailLine: String? {

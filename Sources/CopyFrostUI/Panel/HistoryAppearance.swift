@@ -164,7 +164,8 @@ struct HistoryNoticeLayout {
 
     /// A setup that is still ahead has no earlier choices to name.
     static func setupDetail(for reminder: SetupReminder) -> String {
-        reminder == .skipped ? "Your earlier choices are ready to review." : "Choose your filters and layout."
+        reminder == .skipped ? String(localized: "Your earlier choices are ready to review.")
+            : String(localized: "Choose your filters and layout.")
     }
 
     /// Includes the gap between each notice and the next strip element.
@@ -391,14 +392,15 @@ struct PeekShortcut: View {
 
     var body: some View {
         Button(action: action) {
-            ShortcutHint(binding: binding, action: "Peek", actionHighlighted: hovered)
+            ShortcutHint(binding: binding, action: String(localized: "Peek"), actionHighlighted: hovered)
         }
         .buttonStyle(.plain)
         .onHover { hovered = $0 }
-        .help(expanded ? "Collapse" : "Peek")
+        .help(expanded ? String(localized: "Collapse") : String(localized: "Peek"))
         .accessibilityLabel("Peek")
-        .accessibilityValue(expanded ? "Expanded" : "Collapsed")
-        .accessibilityHint(expanded ? "Escape also closes the preview" : "Shows a preview of the selected item")
+        .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
+        .accessibilityHint(expanded ? String(localized: "Escape also closes the preview")
+            : String(localized: "Shows a preview of the selected item"))
     }
 }
 #endif

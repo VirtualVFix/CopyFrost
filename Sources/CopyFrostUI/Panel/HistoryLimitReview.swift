@@ -19,7 +19,7 @@ struct HistoryLimitReviewView: View {
             Text(summary.note).reviewNote()
             ReviewImpact(removed: summary.removed, kept: summary.unpinnedKept + summary.pinned)
             ReviewFacts(facts: summary.facts)
-            ReviewRecordList(title: "Records to remove", count: summary.lines.count) { summary.lines[$0] }
+            ReviewRecordList(title: String(localized: "Records to remove"), count: summary.lines.count) { summary.lines[$0] }
             Text("Original files and your clipboard stay unchanged. Removal cannot be undone.")
                 .reviewNote(\.danger)
         } actions: {
@@ -30,7 +30,7 @@ struct HistoryLimitReviewView: View {
                 .safeChoiceRing(!applyFocused)
                 .accessibilityIdentifier("limit.cancel")
             Spacer()
-            Button("Apply and remove \(summary.removed.formatted())", role: .destructive) { answer(true) }
+            Button("Apply and remove \(summary.removed)", role: .destructive) { answer(true) }
                 .buttonStyle(ReviewButtonStyle(primary: true))
                 .focused($applyFocused)
                 .accessibilityIdentifier("limit.apply")

@@ -54,7 +54,8 @@ struct TransformEditor: View {
         do {
             try copy.save(draft)
             return nil
-        } catch { return (error as? TransformFailure)?.reason ?? "Check this transform." }
+        } catch { return (error as? TransformFailure)?.shownReason
+            ?? String(localized: "Check this transform.") }
     }
 
     private var code: Bool {
@@ -99,7 +100,7 @@ struct TransformEditor: View {
         } content: {
             Group {
                 EditorNameRow(name: "transform.editor", placeholder: "Name your transform", text: $session.name,
-                              example: session.selectedExample?.title ?? "Custom", issue: issue,
+                              example: session.selectedExample?.title ?? String(localized: "Custom"), issue: issue,
                               issueID: "transform.editor.nameError", examplesID: "transform.editor.templates") {
                     ForEach(session.examples, id: \.title) { example in
                         Button(example.title) { session.select(example) }
@@ -145,16 +146,17 @@ struct TransformEditor: View {
         #if COPYFROST_NEW_TRANSFORM
         if !session.editing { return "New transform" }
         #endif
-        return "Edit transform"
+        return String(localized: "Edit transform")
     }
 
     @ViewBuilder private var source: some View {
-        EditorSourceHeading(name: "transform.editor", title: code ? "Code" : "Text recipe", limits: $showLimits)
+        EditorSourceHeading(name: "transform.editor", title: code ? String(localized: "Code") : String(localized: "Text recipe"),
+                            limits: $showLimits)
         if let steps = session.steps {
             HStack {
                 Text("Apply in order").font(.system(size: 12.5))
                 Spacer(minLength: 0)
-                EditorLink(title: "Step", symbol: "plus", size: 12, id: "transform.editor.add") {
+                EditorLink(title: String(localized: "Step"), symbol: "plus", size: 12, id: "transform.editor.add") {
                     session.editSteps { $0.append(TransformStep()) }
                 }
                 .accessibilityLabel("Add step")
@@ -175,7 +177,7 @@ struct TransformEditor: View {
                 }
             }
         } else {
-            EditorSourceBox(text: $session.source, label: code ? "Transform code" : "Text recipe",
+            EditorSourceBox(text: $session.source, label: code ? String(localized: "Transform code") : String(localized: "Text recipe"),
                             id: "transform.editor.source", undo: sourceUndo, onRun: run)
                 .padding(.top, 8)
             #if DEBUG && COPYFROST_CODE_TOOLS
@@ -197,7 +199,7 @@ struct TransformEditor: View {
             if session.canShowSteps {
                 Text("One step per line.")
                 Spacer(minLength: 0)
-                EditorLink(title: "Show as steps", id: "transform.editor.showSteps") { session.showSteps() }
+                EditorLink(title: String(localized: "Show as steps"), id: "transform.editor.showSteps") { session.showSteps() }
             } else {
                 Text("One step per line. Rows can’t show all of this recipe, so it stays as text.")
                     .accessibilityIdentifier("transform.editor.textOnly")
@@ -235,7 +237,7 @@ struct TransformEditor: View {
         }
         Text("A failed step stops the test. A failed test can’t change a record.")
         if session.steps != nil {
-            EditorLink(title: "Edit as text", id: "transform.editor.showText") { session.showText() }
+            EditorLink(title: String(localized: "Edit as text"), id: "transform.editor.showText") { session.showText() }
         }
     }
 
@@ -247,7 +249,7 @@ struct TransformEditor: View {
         } else if let error = session.errorText {
             EditorOutcome(kind: .failure, text: error, id: "transform.editor.error")
         } else {
-            EditorHint(text: session.runID == nil ? "Run the test to see the result." : "Running…",
+            EditorHint(text: session.runID == nil ? String(localized: "Run the test to see the result.") : String(localized: "Running…"),
                        id: "transform.editor.hint")
         }
     }
@@ -286,7 +288,7 @@ private struct TransformStepRow: View {
 
     var body: some View {
         EditorRow(index: index) {
-            MenuField("Step \(index + 1)", selection: $step.kind,
+            MenuField(String(localized: "Step \(index + 1)"), selection: $step.kind,
                       choices: TransformStep.Kind.allCases.map { ($0, $0.title) }, fill: \.plate)
                 .frame(width: 150)
                 .accessibilityIdentifier("transform.editor.step.\(index)")
@@ -299,7 +301,7 @@ private struct TransformStepRow: View {
             case .prefix, .suffix:
                 value(width: 227)
             case .color:
-                MenuField("Color format", selection: $step.value,
+                MenuField(String(localized: "Color format"), selection: $step.value,
                           choices: TransformColorFormat.allCases.map { ($0.rawValue, $0.rawValue) }, fill: \.plate)
                     .frame(width: 90)
                     .accessibilityIdentifier("transform.editor.value.\(index)")
@@ -307,9 +309,9 @@ private struct TransformStepRow: View {
                 EmptyView()
             }
             Spacer(minLength: 0)
-            EditorRowButton(symbol: "chevron.up", title: "Move step up", id: "transform.editor.up.\(index)", action: up)
+            EditorRowButton(symbol: "chevron.up", title: String(localized: "Move step up"), id: "transform.editor.up.\(index)", action: up)
                 .disabled(index == 0)
-            EditorRowButton(symbol: "xmark", title: "Remove step", id: "transform.editor.remove.\(index)",
+            EditorRowButton(symbol: "xmark", title: String(localized: "Remove step"), id: "transform.editor.remove.\(index)",
                             action: remove)
                 .disabled(count == 1)
         }

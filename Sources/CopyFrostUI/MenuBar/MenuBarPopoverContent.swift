@@ -228,17 +228,17 @@ struct MenuBarPopoverModel: Equatable {
     }
 
     var lockExplanation: String {
-        if menuOnlyLock { return "Open History to authenticate and view saved items." }
-        return "Nothing is saved while locked."
+        if menuOnlyLock { return String(localized: "Open History to authenticate and view saved items.") }
+        return String(localized: "Nothing is saved while locked.")
     }
 
     var status: String {
-        if menuOnlyLock { return "Menu previews locked" }
-        if isLocked { return "Locked" }
-        if awaitingSetup { return "Setup not finished" }
-        if historyFull { return "History full" }
-        if isMaskedForRecording { return "Masked" }
-        if paused { return "Paused" }
+        if menuOnlyLock { return String(localized: "Menu previews locked") }
+        if isLocked { return String(localized: "Locked") }
+        if awaitingSetup { return String(localized: "Setup not finished") }
+        if historyFull { return String(localized: "History full") }
+        if isMaskedForRecording { return String(localized: "Masked") }
+        if paused { return String(localized: "Paused") }
         return itemCountLabel(itemCount)
     }
 
@@ -257,17 +257,20 @@ struct MenuBarPopoverModel: Equatable {
     }
 
     static let allApplicationCommands = [
-        Command(title: "What’s New", symbol: "sparkle", action: .whatsNew),
-        Command(title: "Set Up CopyFrost…", symbol: "slider.horizontal.3", action: .openSetup),
-        Command(title: "About CopyFrost", symbol: "info.circle", action: .about),
-        Command(title: "Quit CopyFrost", symbol: "power", action: .quit)
+        Command(title: String(localized: "What’s New"), symbol: "sparkle", action: .whatsNew),
+        Command(title: String(localized: "Set Up CopyFrost…"), symbol: "slider.horizontal.3", action: .openSetup),
+        Command(title: String(localized: "About CopyFrost"), symbol: "info.circle", action: .about),
+        Command(title: String(localized: "Quit CopyFrost"), symbol: "power", action: .quit)
     ]
 
     var applicationCommands: [Command] {
         Self.allApplicationCommands.filter { !isLocked || $0.action != .about }
     }
 
-    var captureTitle: String { paused ? "Resume" : "Pause" }
+    var captureTitle: String {
+        paused ? String(localized: "capture.resume", defaultValue: "Resume", comment: "Start saving copies again")
+            : String(localized: "capture.pause", defaultValue: "Pause", comment: "Stop saving copies for now")
+    }
     /// Same order and rules as `AppSettings.mediaSources`: a folder source needs its switch
     /// on and a folder in its list.
     var mediaSources: [CaptureSource] {
@@ -283,7 +286,7 @@ struct MenuBarPopoverModel: Equatable {
     }
     var hasMediaSources: Bool { !mediaSources.isEmpty }
     var screenshotCaptureEnabled: Bool { captureMediaEnabled && hasMediaSources }
-    var mediaCaptureLabel: String { "Capture media" }
+    var mediaCaptureLabel: String { String(localized: "Capture media") }
 
     var mediaSwitchHint: String {
         hasMediaSources
@@ -304,19 +307,24 @@ struct MenuBarPopoverModel: Equatable {
     /// even while a recording is detected.
     var maskNote: String? {
         maskRecords.map { masked in
-            guard masked else { return "Records are visible on screen." }
-            return isRecordingDetected ? "Applies to this recording." : "Use the eye to reveal one item."
+            guard masked else { return String(localized: "Records are visible on screen.") }
+            return isRecordingDetected ? String(localized: "Applies to this recording.")
+                : String(localized: "Use the eye to reveal one item.")
         }
     }
 
     var imageSettingsSummary: String {
-        guard hasMediaSources else { return "Choose sources in Capture settings" }
-        return ((captureMediaEnabled ? [] : ["Off"]) + mediaSources.map(\.menuName)).joined(separator: " · ")
+        guard hasMediaSources else {
+            return String(localized: "menu.media.noSources", defaultValue: "Choose sources in Capture settings",
+                          comment: "Status menu media switch help and spoken hint when no source is chosen.")
+        }
+        let off: [String] = captureMediaEnabled ? [] : [String(localized: "Off")]
+        return (off + mediaSources.map(\.menuName)).joined(separator: " · ")
     }
 }
 
 func itemCountLabel(_ count: Int) -> String {
-    count == 1 ? "1 item" : "\(count) items"
+    count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")
 }
 
 struct MenuBarPopoverContent: View {
@@ -346,10 +354,11 @@ struct MenuBarPopoverContent: View {
 
     static func lockControlSpec(for model: MenuBarPopoverModel) -> LockControlSpec {
         if model.isLocked {
-            return LockControlSpec(title: model.menuOnlyLock ? "Open History" : "Unlock",
+            return LockControlSpec(title: model.menuOnlyLock ? String(localized: "Open History")
+                                       : String(localized: "Unlock"),
                                    systemImage: "lock.open", action: lockedPlaceholderAction)
         }
-        return LockControlSpec(title: "Lock", systemImage: "lock", action: .lockNow)
+        return LockControlSpec(title: String(localized: "Lock"), systemImage: "lock", action: .lockNow)
     }
 
     let model: MenuBarPopoverModel
@@ -433,7 +442,7 @@ struct MenuBarPopoverContent: View {
         MenuStatusLine(status: model.status)
         VStack(spacing: 0) {
             if !model.isLocked {
-                commandRow("Open history…", systemImage: "clock", action: .openHistory,
+                commandRow(String(localized: "Open history…"), systemImage: "clock", action: .openHistory,
                            shortcut: GlobalHotkey.historyLabel)
             }
             Divider().padding(.vertical, 5)
@@ -476,8 +485,8 @@ struct MenuBarPopoverContent: View {
             NoticeText {
                 Text("Not enough storage")
             } detail: {
-                Text(model.canCleanUp ? "Free up space to resume saving clipboard history."
-                     : "Unlock and show History before cleanup.")
+                Text(model.canCleanUp ? String(localized: "Free up space to resume saving clipboard history.")
+                     : String(localized: "Unlock and show History before cleanup."))
             }
         } actions: {
             Button("Clean Up…") { onAction(.cleanUpHistory) }
@@ -495,7 +504,9 @@ struct MenuBarPopoverContent: View {
                 Text("New copies aren’t saved.")
             }
         } actions: {
-            Button("Resume") { onAction(.togglePause) }
+            Button(String(localized: "capture.resume", defaultValue: "Resume", comment: "Start saving copies again")) {
+                onAction(.togglePause)
+            }
                 .buttonStyle(ReviewButtonStyle.notice())
                 .accessibilityLabel("Resume capture")
                 .accessibilityIdentifier("menu.pauseAlert.resume")
@@ -538,12 +549,15 @@ struct MenuBarPopoverContent: View {
         let unlock = Self.lockControlSpec(for: model)
         return NoticeCard(tone: .info, symbol: "lock", topIcon: true) {
             NoticeText {
-                Text(model.menuOnlyLock ? "Menu previews locked" : "History is locked")
+                Text(model.menuOnlyLock ? String(localized: "Menu previews locked")
+                     : String(localized: "History is locked"))
             } detail: {
                 Text(model.lockExplanation)
             }
         } actions: {
-            Button(unlock.title + "…") { onAction(unlock.action) }
+            Button(model.menuOnlyLock ? String(localized: "Open History…") : String(localized: "Unlock…")) {
+                onAction(unlock.action)
+            }
                 .buttonStyle(ReviewButtonStyle())
         }
     }
@@ -637,8 +651,10 @@ struct MenuBarPopoverContent: View {
                 quickButton(lockControl.title, systemImage: lockControl.systemImage, action: lockControl.action,
                             identifier: "lock.fill")
             }
-            quickButton("Settings", systemImage: "gearshape", action: .openSettings)
-            if model.isLocked { quickButton("About", systemImage: "info.circle", action: .about) }
+            quickButton(String(localized: "Settings"), systemImage: "gearshape", action: .openSettings)
+            if model.isLocked {
+                quickButton(String(localized: "About"), systemImage: "info.circle", action: .about)
+            }
         }
     }
 
@@ -719,7 +735,7 @@ private struct MenuStatusLine: View {
 
     var body: some View {
         HStack {
-            Text("CopyFrost · \(status)").font(.system(size: 11.5))
+            Text(verbatim: "CopyFrost · \(status)").font(.system(size: 11.5))
                 .accessibilityIdentifier("menu.status")
             Spacer()
             Text("On this Mac").font(.system(size: 10, weight: .medium))

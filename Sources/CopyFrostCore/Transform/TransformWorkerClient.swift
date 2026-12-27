@@ -21,15 +21,15 @@ extension TransformFailure {
 
     static func serviceGuidance(isApp: Bool, embedded: Bool, trustedHost: Bool) -> String {
         guard isApp else {
-            return "The isolated transform service is unavailable in this build. Open the full, signed CopyFrost.app to use custom transforms."
+            return String(localized: "The isolated transform service is unavailable in this build. Open the full, signed CopyFrost.app to use custom transforms.")
         }
         guard embedded else {
-            return "This copy of CopyFrost is missing its transform helper. Reinstall the complete signed CopyFrost.app."
+            return String(localized: "This copy of CopyFrost is missing its transform helper. Reinstall the complete signed CopyFrost.app.")
         }
         guard trustedHost else {
-            return "This build can’t verify the transform helper. Use a sandboxed CopyFrost.app signed with an Apple Developer team."
+            return String(localized: "This build can’t verify the transform helper. Use a sandboxed CopyFrost.app signed with an Apple Developer team.")
         }
-        return "The transform helper didn’t respond. Try again. If it keeps failing, reopen CopyFrost and check that the app and helper are signed by the same team."
+        return String(localized: "The transform helper didn’t respond. Try again. If it keeps failing, reopen CopyFrost and check that the app and helper are signed by the same team.")
     }
 }
 

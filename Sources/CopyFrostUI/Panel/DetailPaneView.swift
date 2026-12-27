@@ -12,7 +12,8 @@ struct EmptyHistoryPreview: View {
     let iconAppearance: AppearanceChoice
 
     var hint: String {
-        firstItem ? "Your first saved item will appear here." : "Select an item to see it here."
+        firstItem ? String(localized: "Your first saved item will appear here.")
+            : String(localized: "Select an item to see it here.")
     }
 
     var body: some View {
@@ -402,7 +403,8 @@ struct PeekImagePreview: View {
             } else {
                 VStack(spacing: 0) {
                     if let error = model.error {
-                        Text(error == .tooLarge ? "Too large to preview" : "Preview unavailable")
+                        Text(error == .tooLarge ? String(localized: "Too large to preview")
+                             : String(localized: "Preview unavailable"))
                             .foregroundStyle(DimInk())
                     } else {
                         // The strip holds the poster's place, so the window does not jump twice.
@@ -652,12 +654,12 @@ private struct PreviewWorkspace: View {
     }
 
     private var title: String {
-        if covered { return "Masked record" }
-        if row.unreadable { return "Can’t read this item" }
-        if row.isProtected { return "Protected item" }
-        if row.requiresRecopy { return "Copy the original again" }
+        if covered { return String(localized: "Masked record") }
+        if row.unreadable { return String(localized: "Can’t read this item") }
+        if row.isProtected { return String(localized: "Protected item") }
+        if row.requiresRecopy { return String(localized: "Copy the original again") }
         if let name = row.referenceName { return name }
-        if row.originalUnavailable { return "Original unavailable" }
+        if row.originalUnavailable { return String(localized: "Original unavailable") }
         if let name = textFile.preview?.metadata.fileName { return name }
         var text: String?
         if let detail = currentDetail, case .text(let value) = detail.body { text = value }
@@ -774,12 +776,14 @@ private struct PreviewWorkspace: View {
 
     @ViewBuilder private var tools: some View {
         if canEdit {
-            icon("pencil", isTextFile ? "Edit file" : "Edit item") { perform(.editItem) }
+            icon("pencil", isTextFile ? String(localized: "Edit file") : String(localized: "Edit item")) {
+                perform(.editItem)
+            }
                 .accessibilityIdentifier("preview.edit")
         }
         let target = access
         if current, target.canSave, target.isCurrent(in: vm), vm.onRequestExport != nil {
-            icon("square.and.arrow.down", "Save to File…", dims: !controller.showingDetails || vm.isAuthenticating) {
+            icon("square.and.arrow.down", String(localized: "Save to File…"), dims: !controller.showingDetails || vm.isAuthenticating) {
                 target.requestSave(in: vm, controller: controller, fromHeader: true) { item in
                     vm.requestSaveToFile(item.id)
                 }
@@ -788,12 +792,12 @@ private struct PreviewWorkspace: View {
             .accessibilityIdentifier("preview.save")
         } else if current, row.isProtected, row.hasPlainText, !vm.isMaskedForRecording, vm.onRequestExport != nil {
             // A covered secret shows where Save will be. Only Reveal makes it work.
-            icon("square.and.arrow.down", "Save to File…") {}
+            icon("square.and.arrow.down", String(localized: "Save to File…")) {}
                 .disabled(true)
                 .accessibilityIdentifier("preview.save")
         }
         if infoAccess != .hidden {
-            icon("info.circle", "Show item details") { perform(.showDetails) }
+            icon("info.circle", String(localized: "Show item details")) { perform(.showDetails) }
                 .accessibilityIdentifier("preview.info")
                 .popover(isPresented: $controller.showingDetails) { details }
         }
@@ -807,7 +811,8 @@ private struct PreviewWorkspace: View {
     }
 
     private var recordingEye: some View {
-        icon(revealed ? "eye.slash" : "eye", revealed ? "Hide item" : "Reveal item", action: toggleReveal)
+        icon(revealed ? "eye.slash" : "eye",
+             revealed ? String(localized: "Hide item") : String(localized: "Reveal item"), action: toggleReveal)
             .disabled(!row.canRevealInPreview)
             .accessibilityIdentifier("preview.reveal")
     }
@@ -874,7 +879,7 @@ private struct PreviewWorkspace: View {
             } else if textFile.error != nil {
                 unavailable
             } else {
-                loadingView("Opening document…")
+                loadingView(String(localized: "Opening document…"))
             }
         } else if let media, peek, row.primaryType == .image {
             PeekImagePreview(model: mediaModel, media: media, row: row, caption: companion,
@@ -898,7 +903,7 @@ private struct PreviewWorkspace: View {
             .padding(bodyInsets)
         } else if isMedia {
             if loading {
-                loadingView("Loading preview…")
+                loadingView(String(localized: "Loading preview…"))
                     .frame(height: loadingHeight)
             } else if failed {
                 unavailable
@@ -990,7 +995,7 @@ private struct PreviewWorkspace: View {
 
     @ViewBuilder private var secretActions: some View {
         if !vm.isMaskedForRecording {
-            let title = revealed ? "Hide again" : "Reveal…"
+            let title = revealed ? String(localized: "Hide again") : String(localized: "Reveal…")
             previewButton(action: toggleReveal) {
                 HStack(spacing: 5) {
                     Image(systemName: revealed ? "eye.slash" : "eye")
@@ -1027,14 +1032,17 @@ private struct PreviewWorkspace: View {
     private var missingOriginal: some View {
         let inBin = row.fileAvailability == .inBin
         let deleted = row.fileAvailability == .deleted
-        let message = inBin ? "Restore the original in Finder to use it again. The reference stays in History." :
-            deleted ? "The reference stays in History. Locate a restored original to preview or paste again." :
-            "Reconnect the drive, check access or locate the original. This reference stays in History."
+        let message = inBin
+            ? String(localized: "Restore the original in Finder to use it again. The reference stays in History.")
+            : deleted
+            ? String(localized: "The reference stays in History. Locate a restored original to preview or paste again.")
+            : String(localized: "Reconnect the drive, check access or locate the original. This reference stays in History.")
         return VStack(spacing: 10) {
             Image(systemName: inBin ? "trash" : "exclamationmark.triangle")
                 .font(.system(size: 32, weight: .light)).frame(width: 42, height: 42)
                 .foregroundStyle(.secondary).accessibilityHidden(true)
-            Text(inBin ? "Original in Bin" : deleted ? "Original deleted" : "Original file unavailable")
+            Text(inBin ? String(localized: "Original in Bin") : deleted ? String(localized: "Original deleted")
+                 : String(localized: "Original file unavailable"))
                 .font(.system(size: 17, weight: .semibold))
             Text(message)
                 .font(.system(size: 12)).lineSpacing(4).foregroundStyle(.secondary)
@@ -1239,11 +1247,11 @@ private struct PreviewWorkspace: View {
                     } else {
                         Image(systemName: "doc.on.doc")
                     }
-                    Text(vm.pastes ? "Paste" : "Copy")
+                    Text(vm.pastes ? String(localized: "Paste") : String(localized: "Copy"))
                 }
                 .font(.system(size: 12, weight: .medium))
                 .accessibilityElement(children: .ignore)
-                .accessibilityLabel(vm.pastes ? "Paste" : "Copy")
+                .accessibilityLabel(vm.pastes ? String(localized: "Paste") : String(localized: "Copy"))
             }
             .buttonStyle(ReviewButtonStyle.previewDelivery)
             .disabled(vm.isMaskedForRecording || !current)
@@ -1255,7 +1263,7 @@ private struct PreviewWorkspace: View {
                 guard current, !vm.isMaskedForRecording else { return }
                 vm.pasteRow(id: row.id, asPlainText: true)
             } label: {
-                Text(vm.pastes ? "Paste as text" : "Copy as text")
+                Text(vm.pastes ? String(localized: "Paste as text") : String(localized: "Copy as text"))
                     .font(.system(size: 12, weight: .medium))
             }
             .buttonStyle(ReviewButtonStyle.previewPlain)
@@ -1489,8 +1497,9 @@ struct PreviewOrigin: View {
 
     var body: some View {
         HStack(spacing: 5) {
-            if let source = row.sourceAppName {
-                Text(verbatim: "from " + source).lineLimit(1)
+            if let source = WatcherSource.shownName(row.sourceAppName) {
+                Text(verbatim: String(localized: "from \(source)", comment: "The app a record was copied from"))
+                    .lineLimit(1)
                 Text("·")
             }
             RelativeAgeText(capturedAt: row.lastSeenAt ?? row.capturedAt).lineLimit(1).layoutPriority(1)
@@ -1529,12 +1538,13 @@ enum PreviewMoreMenu {
         let target = access.transformTarget(file: file, editable: canEdit)
         var tools: [RowMenuEntry] = []
         if PreviewInfoAccess(row: row, recording: recording, revealed: revealed) != .hidden {
-            tools.append(RowMenuEntry(id: "details", title: "Show item details", systemImage: "info.circle",
-                                      action: .showDetails))
+            tools.append(RowMenuEntry(id: "details", title: String(localized: "Show item details"),
+                                      systemImage: "info.circle", action: .showDetails))
         }
         if !restricted && canEdit && row.revision != nil {
-            tools.append(RowMenuEntry(id: "edit", title: file ? "Edit file" : "Edit item…", systemImage: "pencil",
-                                      action: .editItem))
+            tools.append(RowMenuEntry(id: "edit", title: file ? String(localized: "Edit file")
+                                        : String(localized: "Edit item…"),
+                                      systemImage: "pencil", action: .editItem))
         }
         var result = tools.isEmpty ? [] : [tools]
         if restricted {
@@ -1544,17 +1554,19 @@ enum PreviewMoreMenu {
                 result.append([labels.explicitCopy(alongsidePrimary: false)])
             } else if !recording && !row.isProtected && !row.unreadable && !row.requiresRecopy &&
                         row.originalUnavailable && row.revision != nil {
-                result.append([RowMenuEntry(id: "relink", title: "Locate original…",
+                result.append([RowMenuEntry(id: "relink", title: String(localized: "Locate original…"),
                                             systemImage: "folder.badge.questionmark", action: .relinkProxy)])
             }
             let expiration = RowMenuModel.expirationItems(pinned: row.pinned).filter {
                 !$0.isCustomExpiration || (!recording && customExpiration && row.revision != nil)
             }
             result.append([
-                RowMenuEntry(id: "pin", title: row.pinned ? "Unpin" : "Pin", systemImage: "pin", action: .togglePin),
-                RowMenuEntry(id: "ttl", title: "Set expiration", systemImage: "timer", submenu: expiration)
+                RowMenuEntry(id: "pin", title: row.pinned ? String(localized: "Unpin") : String(localized: "Pin"),
+                             systemImage: "pin", action: .togglePin),
+                RowMenuEntry(id: "ttl", title: String(localized: "Set expiration"), systemImage: "timer",
+                             submenu: expiration)
             ])
-            result.append([RowMenuEntry(id: "delete", title: "Delete", systemImage: "trash",
+            result.append([RowMenuEntry(id: "delete", title: String(localized: "Delete"), systemImage: "trash",
                                         isDestructive: true, action: .delete)])
         } else {
             let ordered = choices.map { $0.pins + $0.unpinned } ?? transforms.map(PreviewTransformChoices.Choice.text)
@@ -1702,8 +1714,9 @@ struct PreviewActionLayout: Layout {
 extension TransformColorFormat {
     /// What a row of the color table does. The CMYK row says that its numbers are approximate.
     func previewHelp(enabled: Bool) -> String {
-        if self == .cmyk { return "CMYK is approximate. No printer profile applied." }
-        return enabled ? "Review \(rawValue) conversion" : "Enable Color format in Transforms"
+        if self == .cmyk { return String(localized: "CMYK is approximate. No printer profile applied.") }
+        return enabled ? String(localized: "Review \(rawValue) conversion")
+            : String(localized: "Enable Color format in Transforms")
     }
 }
 
@@ -1788,10 +1801,10 @@ struct PreviewMetadata: View {
         guard media, row.revision != nil, row.isLive(at: Date()), !row.isProtected,
               !row.unreadable, !row.requiresRecopy else { return nil }
         let kind: String = switch row.primaryType {
-        case .image: "Image"
-        case .video: "Video"
-        case .music: "Audio"
-        default: "File"
+        case .image: String(localized: "Image")
+        case .video: String(localized: "Video")
+        case .music: String(localized: "Audio")
+        default: String(localized: "File")
         }
         // The row has the original's size only where its reference was opened, which also gives the name.
         guard let name = row.referenceName, !name.isEmpty else { return kind }
@@ -1854,9 +1867,9 @@ struct PreviewRetention: View {
 
     static func origin(_ source: SecretOrigin?) -> String {
         switch source {
-        case .manual: "Marked by you"
-        case .automatic: "Detected automatically"
-        case .legacy, nil: "Origin unknown"
+        case .manual: String(localized: "Marked by you")
+        case .automatic: String(localized: "Detected automatically")
+        case .legacy, nil: String(localized: "Origin unknown")
         }
     }
 
@@ -1899,17 +1912,17 @@ private struct ProtectedPreviewInfo: View {
     let save: (() -> Void)?
 
     var body: some View {
-        PreviewInfoSheet(subtitle: "Identifying details are hidden.", save: save) {
-            previewInfoRow("Type") {
+        PreviewInfoSheet(subtitle: String(localized: "Identifying details are hidden."), save: save) {
+            previewInfoRow(String(localized: "Type")) {
                 Text("Protected item").accessibilityIdentifier("preview.info.protected.type")
             }
-            previewInfoRow("Protection") {
+            previewInfoRow(String(localized: "Protection")) {
                 Text(origin).accessibilityIdentifier("preview.info.protected.origin")
             }
-            previewInfoRow("Pinned") {
-                Text(pinned ? "Yes" : "No").accessibilityIdentifier("preview.info.protected.pinned")
+            previewInfoRow(String(localized: "Pinned")) {
+                Text(pinned ? String(localized: "Yes") : String(localized: "No")).accessibilityIdentifier("preview.info.protected.pinned")
             }
-            previewInfoRow("Expiry") {
+            previewInfoRow(String(localized: "Expiry")) {
                 PreviewInfoExpiry(pinned: pinned, expiresAt: expiresAt)
                     .accessibilityIdentifier("preview.info.protected.expiry")
             }
@@ -1938,32 +1951,37 @@ private struct PreviewInfo: View {
         let reference = row.isProxy || row.hasFileURL
         let preview = model.preview
         let fields = preview?.metadata.detailFields ?? []
-        PreviewInfoSheet(subtitle: reference ? "File reference on this Mac." : "Stored on this Mac.", save: save) {
-            field("Type", typeField)
+        let subtitle = reference ? String(localized: "File reference on this Mac.")
+            : String(localized: "Stored on this Mac.")
+        PreviewInfoSheet(subtitle: subtitle, save: save) {
+            field(String(localized: "Type"), typeField)
             if reference {
-                field("Storage", row.isProxy ? "Proxy" : "File reference")
-                if let name = preview?.metadata.fileName { field("Original", name) }
-                if row.isProxy, preview != nil { field("Availability", "Available") }
+                field(String(localized: "Storage"),
+                      row.isProxy ? String(localized: "Proxy") : String(localized: "File reference"))
+                if let name = preview?.metadata.fileName { field(String(localized: "Original"), name) }
+                if row.isProxy, preview != nil {
+                    field(String(localized: "Availability"), String(localized: "Available"))
+                }
             }
-            if let source = detail?.sourceAppName ?? row.sourceAppName { field("Source", source) }
+            if let source = WatcherSource.shownName(detail?.sourceAppName ?? row.sourceAppName) { field(String(localized: "Source"), source) }
             if let format = fields.first {
                 field(format.label, format.value, identifier: "details.media")
             }
             if !reference, let detail {
                 let names = PreviewInfoFormats.names(detail.formats.map(\.uti), verifiedUTI: preview?.source.uti)
-                if !names.isEmpty { field("Formats", names.joined(separator: ", ")) }
+                if !names.isEmpty { field(String(localized: "Formats"), names.joined(separator: ", ")) }
             }
             if fields.count > 1 {
                 field(fields[1].label, fields[1].value)
             } else if !isMedia {
-                field("Size", PreviewMetadata.size(detail?.byteSize ?? row.byteSize))
+                field(String(localized: "Size"), PreviewMetadata.size(detail?.byteSize ?? row.byteSize))
             }
-            field("Captured", row.capturedAt.formatted(date: .abbreviated, time: .standard))
+            field(String(localized: "Captured"), row.capturedAt.formatted(date: .abbreviated, time: .standard))
             ForEach(fields.indices.dropFirst(2), id: \.self) { index in
                 field(fields[index].label, fields[index].value)
             }
-            field("Pinned", row.pinned ? "Yes" : "No")
-            previewInfoRow("Expiry") {
+            field(String(localized: "Pinned"), row.pinned ? String(localized: "Yes") : String(localized: "No"))
+            previewInfoRow(String(localized: "Expiry")) {
                 PreviewInfoExpiry(pinned: row.pinned, expiresAt: row.expiresAt)
             }
         }
@@ -1989,9 +2007,9 @@ private func previewInfoRow<Value: View>(_ label: String, @ViewBuilder value: ()
 enum PreviewInfoFormats {
     static func typeName(_ type: PrimaryType) -> String {
         switch type {
-        case .image: "Image"
-        case .video: "Video"
-        case .file: "File"
+        case .image: String(localized: "Image")
+        case .video: String(localized: "Video")
+        case .file: String(localized: "File")
         default: CaptureAnimationCategoryList.settingsLabel(for: type)
         }
     }
@@ -1999,11 +2017,13 @@ enum PreviewInfoFormats {
     /// The words for a record with no file name of its own.
     static func kindName(_ type: PrimaryType, text: String?) -> String? {
         switch type {
-        case .text: "Text snippet"
-        case .color: "Color"
-        case .link: "Web link"
-        case .personalInfo: "Personal info"
-        case .code, .data: text.flatMap(PreviewText.language).map { $0.name + (type == .code ? " code" : " data") }
+        case .text: String(localized: "Text snippet")
+        case .color: String(localized: "Color")
+        case .link: String(localized: "Web link")
+        case .personalInfo: String(localized: "Personal info")
+        case .code, .data: text.flatMap(PreviewText.language).map {
+            type == .code ? String(localized: "\($0.name) code") : String(localized: "\($0.name) data")
+        }
         default: nil
         }
     }
@@ -2011,7 +2031,7 @@ enum PreviewInfoFormats {
     static func textNames(_ formats: [ItemDetail.Format]) -> [String] {
         formats.compactMap { format in
             switch format.uti {
-            case PasteboardUTI.utf8PlainText: "Text"
+            case PasteboardUTI.utf8PlainText: String(localized: "Text")
             case PasteboardUTI.html: "HTML"
             case PasteboardUTI.rtf: "RTF"
             case PasteboardUTI.url: "URL"
@@ -2023,7 +2043,7 @@ enum PreviewInfoFormats {
     static func names(_ types: [String], verifiedUTI: String?) -> [String] {
         types.filter { $0 != verifiedUTI }.map { uti in
             switch uti {
-            case PasteboardUTI.utf8PlainText: "Text"
+            case PasteboardUTI.utf8PlainText: String(localized: "Text")
             case PasteboardUTI.html: "HTML"
             case PasteboardUTI.rtf: "RTF"
             case PasteboardUTI.url: "URL"

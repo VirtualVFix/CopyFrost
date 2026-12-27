@@ -22,63 +22,96 @@ struct SampleRecord: Identifiable, Equatable, Sendable {
     static let movieBytes = 126_000_000
 
     static let all: [SampleRecord] = [
-        .init(id: "note", type: .text, name: "Review notes", source: "Slack", minutes: 2, bytes: 156,
+        .init(id: "note", type: .text, name: String(localized: "Review notes", comment: "Made-up sample record in Setup"), source: "Slack", minutes: 2, bytes: 156,
               filters: ["todo", "quotes", "notes", "text"], format: "RTF",
-              text: "Hey team. Pushed the fix for the rate-limiter retry storm.\n\nThe pull request is ready for review.\nhttps://example.org/review/42\n\nTODO: Send notes before EOD.", pinned: true),
-        .init(id: "photo", type: .image, name: "Evening sail.jpg", source: "Preview", minutes: 4, bytes: 89_000,
+              text: """
+              \(String(localized: "Hey team. Pushed the fix for the rate-limiter retry storm.", comment: "Made-up sample record in Setup"))
+
+              \(String(localized: "The pull request is ready for review.", comment: "Made-up sample record in Setup"))
+              https://example.org/review/42
+
+              TODO: \(String(localized: "Send notes before EOD.", comment: "Made-up sample record in Setup"))
+              """,
+              pinned: true),
+        .init(id: "photo", type: .image, name: String(localized: "Evening sail.jpg", comment: "Made-up sample record in Setup"), source: "Preview", minutes: 4, bytes: 89_000,
               filters: ["screenshot", "image"], format: "JPEG · 1440 × 900", pinned: true),
-        .init(id: "json", type: .data, name: "Service response", source: "Xcode", minutes: 7, bytes: 82,
-              filters: ["json", "data"], format: "Text",
+        .init(id: "json", type: .data, name: String(localized: "Service response", comment: "Made-up sample record in Setup"), source: "Xcode", minutes: 7, bytes: 82,
+              filters: ["json", "data"], format: String(localized: "Text"),
               text: #"{"region":"west","timeout":30,"retry":{"limit":5,"delay":2},"enabled":true}"#),
-        .init(id: "prompt", type: .text, name: "Release prompt", source: "Notes", minutes: 9, bytes: 142,
+        .init(id: "prompt", type: .text, name: String(localized: "Release prompt", comment: "Made-up sample record in Setup"), source: "Notes", minutes: 9, bytes: 142,
               filters: ["prompt", "markdown", "notes", "text"], format: "Markdown",
-              text: "Prompt: Turn these field notes into a short release summary.\n\n## Context\n- Fix the retry loop\n- Add a status indicator\n\n## Format\nThree bullets."),
-        .init(id: "movie", type: .video, name: "Harbor cut.mp4", source: "Finder", minutes: 11, bytes: movieBytes,
+              text: """
+              Prompt: \(String(localized: "Turn these field notes into a short release summary.", comment: "Made-up sample record in Setup"))
+
+              ## \(String(localized: "Context", comment: "Made-up sample record in Setup"))
+              - \(String(localized: "Fix the retry loop", comment: "Made-up sample record in Setup"))
+              - \(String(localized: "Add a status indicator", comment: "Made-up sample record in Setup"))
+
+              ## \(String(localized: "Format", comment: "Made-up sample record in Setup"))
+              \(String(localized: "Three bullets.", comment: "Made-up sample record in Setup"))
+              """),
+        .init(id: "movie", type: .video, name: String(localized: "Harbor cut.mp4", comment: "Made-up sample record in Setup"), source: "Finder", minutes: 11, bytes: movieBytes,
               filters: ["recordings", "video", "media"], format: "MPEG-4 · 02:14 · 3840 × 2160"),
         .init(id: "swift", type: .code, name: "Selection.swift", source: "Xcode", minutes: 12, bytes: 117,
-              filters: ["code"], format: "Text",
+              filters: ["code"], format: String(localized: "Text"),
               text: "struct Clip {\n    let title: String\n    let pinned: Bool\n}\n\nlet favorites = clips.filter { $0.pinned }"),
-        .init(id: "link", type: .link, name: "Paper study", source: "Safari", minutes: 16, bytes: 58,
+        .init(id: "link", type: .link, name: String(localized: "Paper study", comment: "Made-up sample record in Setup"), source: "Safari", minutes: 16, bytes: 58,
               filters: ["link"], format: "URL", text: "https://example.org/paper%20study?utm_source=notes&v=4"),
-        .init(id: "terminal", type: .text, name: "Build output", source: "Terminal", minutes: 18, bytes: 140,
-              filters: ["trace", "terminal", "text"], format: "Text",
+        .init(id: "terminal", type: .text, name: String(localized: "Build output", comment: "Made-up sample record in Setup"), source: "Terminal", minutes: 18, bytes: 140,
+              filters: ["trace", "terminal", "text"], format: String(localized: "Text"),
               text: "Build notes - Compiling the editor - Linking CopyFrost - Done.\nError: No selection\n  at readPreview (History.swift:42)"),
-        .init(id: "sound", type: .music, name: "Low Tide.wav", source: "Music", minutes: 20, bytes: 1_500_000,
-              filters: ["lossless", "audio", "media"], format: "WAV · 00:08 · Stereo"),
-        .init(id: "pdf", type: .file, name: "Coastlines.pdf", source: "Preview", minutes: 22, bytes: 264_000,
-              filters: ["pdf", "file", "documents"], format: "PDF · 3 pages"),
-        .init(id: "swatch", type: .color, name: "Harbor blue", source: "Figma", minutes: 24, bytes: 7,
-              filters: ["hex", "color"], format: "Text", text: "#0A84FF"),
-        .init(id: "private", type: .credential, name: "Protected item", source: "", minutes: 26, bytes: 0, filters: ["secret"]),
-        .init(id: "deck", type: .file, name: "Launch brief.key", source: "Finder", minutes: 27, bytes: 18_000_000,
+        .init(id: "sound", type: .music, name: String(localized: "Low Tide.wav", comment: "Made-up sample record in Setup"), source: "Music", minutes: 20, bytes: 1_500_000,
+              filters: ["lossless", "audio", "media"], format: "WAV · 00:08 · " + String(localized: "Stereo")),
+        .init(id: "pdf", type: .file, name: String(localized: "Coastlines.pdf", comment: "Made-up sample record in Setup"), source: "Preview", minutes: 22, bytes: 264_000,
+              filters: ["pdf", "file", "documents"], format: "PDF · " + String(localized: "\(3) pages")),
+        .init(id: "swatch", type: .color, name: String(localized: "Harbor blue", comment: "Made-up sample record in Setup"), source: "Figma", minutes: 24, bytes: 7,
+              filters: ["hex", "color"], format: String(localized: "Text"), text: "#0A84FF"),
+        .init(id: "private", type: .credential, name: String(localized: "Protected item"), source: "", minutes: 26, bytes: 0, filters: ["secret"]),
+        .init(id: "deck", type: .file, name: String(localized: "Launch brief.key", comment: "Made-up sample record in Setup"), source: "Finder", minutes: 27, bytes: 18_000_000,
               filters: ["slides", "file", "documents"], format: "Keynote"),
-        .init(id: "cue", type: .text, name: "Interview.srt", source: "Final Cut Pro", minutes: 30, bytes: 116,
-              filters: ["subtitles", "transcript", "timestamps", "text"], format: "Text",
-              text: "1\n00:00:02,400 --> 00:00:06,100\nWelcome to the harbor.\n\n2\n00:00:06,500 --> 00:00:08,100\nThe light is fading."),
+        .init(id: "cue", type: .text, name: String(localized: "Interview.srt", comment: "Made-up sample record in Setup"), source: "Final Cut Pro", minutes: 30, bytes: 116,
+              filters: ["subtitles", "transcript", "timestamps", "text"], format: String(localized: "Text"),
+              text: """
+              1
+              00:00:02,400 --> 00:00:06,100
+              \(String(localized: "Welcome to the harbor.", comment: "Made-up sample record in Setup"))
+
+              2
+              00:00:06,500 --> 00:00:08,100
+              \(String(localized: "The light is fading.", comment: "Made-up sample record in Setup"))
+              """),
         .init(id: "table", type: .data, name: "Bays.tsv", source: "Numbers", minutes: 32, bytes: 43,
-              filters: ["tables", "sheets", "data", "documents"], format: "Text",
+              filters: ["tables", "sheets", "data", "documents"], format: String(localized: "Text"),
               text: "Place\tClips\nHarbor\t14\nShore\t8\nHarbor\t14"),
-        .init(id: "contact", type: .personalInfo, name: "Contact", source: "Contacts", minutes: 34, bytes: 45,
-              filters: ["personal"], format: "Text", text: "Casey Rivers\ncasey@example.org"),
-        .init(id: "reply", type: .text, name: "Draft answer", source: "ChatGPT", minutes: 38, bytes: 118,
+        .init(id: "contact", type: .personalInfo, name: String(localized: "Contact", comment: "Made-up sample record in Setup"), source: "Contacts", minutes: 34, bytes: 45,
+              filters: ["personal"], format: String(localized: "Text"), text: "Casey Rivers\ncasey@example.org"),
+        .init(id: "reply", type: .text, name: String(localized: "Draft answer", comment: "Made-up sample record in Setup"), source: "ChatGPT", minutes: 38, bytes: 118,
               filters: ["response", "fences", "markdown", "text"], format: "Markdown",
-              text: "# Review checklist\n\nA small helper for **pinned** clips.\n\n```swift\nlet saved = clips.filter { $0.pinned }\n```")
+              text: """
+              # \(String(localized: "Review checklist", comment: "Made-up sample record in Setup"))
+
+              \(String(localized: "A small helper for **pinned** clips.", comment: "Made-up sample record in Setup"))
+
+              ```swift
+              let saved = clips.filter { $0.pinned }
+              ```
+              """)
     ]
 
     /// Joins the list only for the filter or transform that has no match above.
     static let extras: [SampleRecord] = [
-        .init(id: "word", type: .file, name: "Coastlines.docx", source: "Finder", minutes: 1, bytes: 48_000,
+        .init(id: "word", type: .file, name: String(localized: "Coastlines.docx", comment: "Made-up sample record in Setup"), source: "Finder", minutes: 1, bytes: 48_000,
               filters: ["word", "file", "documents"], format: "Word"),
         .init(id: "patch", type: .code, name: "Review.diff", source: "Xcode", minutes: 1, bytes: 27,
-              filters: ["patch", "code"], format: "Text", text: "@@ -1 +1 @@\n- old\n+ new"),
+              filters: ["patch", "code"], format: String(localized: "Text"), text: "@@ -1 +1 @@\n- old\n+ new"),
         .init(id: "yaml", type: .data, name: "Export.yaml", source: "Xcode", minutes: 1, bytes: 27,
-              filters: ["yaml", "data"], format: "Text", text: "project: Harbor\nformat: wav"),
+              filters: ["yaml", "data"], format: String(localized: "Text"), text: "project: Harbor\nformat: wav"),
         .init(id: "xml", type: .data, name: "Note.xml", source: "Xcode", minutes: 1, bytes: 19,
-              filters: ["xml", "data"], format: "Text", text: "<clip>Harbor</clip>"),
+              filters: ["xml", "data"], format: String(localized: "Text"), text: "<clip>Harbor</clip>"),
         .init(id: "svg", type: .code, name: "Marker.svg", source: "Figma", minutes: 1, bytes: 57,
-              filters: ["svg", "code"], format: "Text", text: #"<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>"#),
-        .init(id: "unb64", type: .text, name: "Encoded text", source: "Notes", minutes: 1, bytes: 8,
-              filters: ["text"], format: "Text", text: "SGVsbG8=")
+              filters: ["svg", "code"], format: String(localized: "Text"), text: #"<svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/></svg>"#),
+        .init(id: "unb64", type: .text, name: String(localized: "Encoded text", comment: "Made-up sample record in Setup"), source: "Notes", minutes: 1, bytes: 8,
+              filters: ["text"], format: String(localized: "Text"), text: "SGVsbG8=")
     ]
 
     /// Whether a built-in or custom transform has something to work on here.
@@ -229,10 +262,12 @@ struct SampleHistoryScene: Equatable {
         let example = pointed && chosen != nil && pinned(selected) > 0 ? selected : busiest.flatMap { pinned($0) > 1 ? $0 : nil }
         if let example {
             let found = filters(of: example)
-            let names = ["All"] + pins.filter(found.contains).compactMap { id in catalog.filters.first { $0.id == id }?.name }
-            matchNote = example.name + " appears in " + names.dropLast().joined(separator: ", ") + " and " + names[names.count - 1] + "."
+            let all = String(localized: "filter.all", defaultValue: "All", comment: "The filter All, which shows every record")
+            let names = [all] + pins.filter(found.contains).compactMap { id in catalog.filters.first { $0.id == id }?.name }
+            let others = names.dropLast().joined(separator: ", "), last = names[names.count - 1]
+            matchNote = String(localized: "\(example.name) appears in \(others) and \(last).")
         } else {
-            matchNote = "All shows each record once. Only filters with matches appear in History."
+            matchNote = String(localized: "All shows each record once. Only filters with matches appear in History.")
         }
 
         self.layout = layout
@@ -241,7 +276,7 @@ struct SampleHistoryScene: Equatable {
         self.selected = selected
         moviePath = path
         filter = chosen.flatMap(CategoryFilter.init(rawValue:)) ?? .all
-        filterSet = Self.setName(snapshot.filters, catalog: catalog)
+        filterSet = Self.setName(snapshot.filters, catalog: catalog).name
         // History adds the filter on show when it isn't pinned.
         var offered = pins
         if let chosen, !pins.contains(chosen) { offered.append(chosen) }
@@ -264,34 +299,39 @@ struct SampleHistoryScene: Equatable {
             menu = nil
         }
         let set = Self.setName(snapshot.transforms, catalog: catalog)
-        menuTitle = set == catalog.basic.choice.name ? set + " transforms" : "Pinned · " + set
+        menuTitle = set.isBasic ? String(localized: "\(set.name) transforms")
+            : String(localized: "Pinned") + " · " + set.name
 
         let name = switch subject {
-        case .filters: "History"
-        case .transforms: "Transform menu"
+        case .filters: String(localized: "History")
+        case .transforms: String(localized: "Transform menu")
         case .layout: layout.choice.name
         }
-        title = masked ? name + " · Masked" : layout == .strip ? name : name + " · " + filter.label
+        title = masked ? name + " · " + String(localized: "Masked") : layout == .strip ? name : name + " · " + filter.label
     }
 
     /// Finish saves the lists of several activities as Custom.
-    private static func setName(_ pins: SetupPins, catalog: SetupCatalog) -> String {
+    private static func setName(_ pins: SetupPins, catalog: SetupCatalog) -> (name: String, isBasic: Bool) {
         let group = pins.suggestedBy ?? []
-        guard !pins.usesCustom, group.count < 2 else { return "Custom" }
-        return group.first.flatMap { catalog.activity($0)?.choice.name } ?? catalog.basic.choice.name
+        guard !pins.usesCustom, group.count < 2 else { return (String(localized: "Custom"), false) }
+        let choice = group.first.flatMap { catalog.activity($0)?.choice } ?? catalog.basic.choice
+        return (choice.name, choice.id == catalog.basic.choice.id)
     }
 
     /// The whole picture in words.
     var spoken: String {
-        var parts = ["Sample History", title]
+        var parts = [String(localized: "Sample History"), title]
         if layout == .strip {
             return parts.joined(separator: ". ")
         }
         parts.append(itemCountLabel(records.count))
         if masked { return parts.joined(separator: ". ") }
-        parts.append("Selected: " + (selected.type == .credential ? "Protected item" : selected.name + " from " + selected.source))
+        let what = selected.type == .credential ? String(localized: "Protected item")
+            : String(localized: "\(selected.name) from \(selected.source)")
+        parts.append(String(localized: "Selected: \(what)"))
         if let menu {
-            parts.append(menu.isEmpty ? "No pinned transforms" : "Pinned: " + menu.map(\.name).joined(separator: ", "))
+            let list = menu.map(\.name).joined(separator: ", ")
+            parts.append(menu.isEmpty ? String(localized: "No pinned transforms") : String(localized: "Pinned: \(list)"))
         }
         return parts.joined(separator: ". ")
     }

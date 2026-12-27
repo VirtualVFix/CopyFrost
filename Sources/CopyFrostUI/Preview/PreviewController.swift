@@ -79,16 +79,18 @@ struct PreviewDraft {
     }
 
     func problem(for type: PrimaryType, file: Bool, limit: Int) -> String? {
-        guard !text.utf8.contains(0) else { return "Remove the null character before saving." }
-        if file { return text.utf8.count > 1_048_576 ? "File is too large to save." : nil }
-        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return "Enter some text before saving." }
-        guard text.utf8.count <= limit else { return "Text exceeds the current capture limit." }
+        guard !text.utf8.contains(0) else { return String(localized: "Remove the null character before saving.") }
+        if file { return text.utf8.count > 1_048_576 ? String(localized: "File is too large to save.") : nil }
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            return String(localized: "Enter some text before saving.")
+        }
+        guard text.utf8.count <= limit else { return String(localized: "Text exceeds the current capture limit.") }
         if type == .link {
             guard !text.contains(where: \.isWhitespace), let link = URLComponents(string: text),
                   let scheme = link.scheme?.lowercased(), ["https", "http"].contains(scheme),
-                  link.host?.isEmpty == false else { return "Enter a complete HTTP or HTTPS link." }
+                  link.host?.isEmpty == false else { return String(localized: "Enter a complete HTTP or HTTPS link.") }
         }
-        if type == .color, (try? TransformColorFormat.hex.convert(text)) == nil { return "Enter a valid color." }
+        if type == .color, (try? TransformColorFormat.hex.convert(text)) == nil { return String(localized: "Enter a valid color.") }
         return nil
     }
 }
@@ -263,7 +265,7 @@ public final class PreviewController: ObservableObject {
 
     private func failLoading(_ token: UUID) {
         guard generation == token, !Task.isCancelled else { return }
-        issue = "This item can’t be opened for editing. Check its format and access."
+        issue = String(localized: "This item can’t be opened for editing. Check its format and access.")
     }
 
     func replaceDraft(_ value: String) {
@@ -305,7 +307,7 @@ public final class PreviewController: ObservableObject {
                 dismiss()
             } else {
                 isSaving = false
-                issue = "Changes weren’t saved. Your draft is still open."
+                issue = String(localized: "Changes weren’t saved. Your draft is still open.")
             }
         }
     }
