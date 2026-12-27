@@ -84,13 +84,14 @@ python3 -B scripts/site.py serve SITE
 - One strong idea per page, everything around it is quiet.
 - One orchestrated moment when the page opens. After that motion answers what the visitor does. No fade-in on every block.
 - Give each block the layout its content needs. A grid of equal cards is the last choice.
-- Follows the light or dark setting of the Mac only when both are designed. One well-made look beats two weak ones.
+- The site is dark, whatever the Mac is set to, and shows the app in Light and Dark: a switch with System, Light and Dark changes the pictures of the app, never the site. (Owner, 2026-12-27.)
 - On a phone the pictures are cut to the part that matters, because a whole Mac window is unreadable there.
 
 ### Pictures and films
 - Windows come from the native pictures of the comparison page, cut by `make_shots.py` in the site worktree. Nothing inside a window is changed.
 - An imitation of the app that a visitor can use says so: "Interactive demo with made-up items".
 - Films are made in the tab `cl_media`, see [the prompts](../prompts/site.md). Sources stay out of the branch `site`.
+- Films have music and sounds, composed for them in code: no samples, no libraries, no known tunes. A film with sound starts only on a click and can be muted. A loop that starts by itself is silent.
 - Each film has a poster that sells the app on its own, a text description and a way to stop it. With reduced motion the poster stays, also when the browser refuses to play (Low Power Mode does).
 
 ## Technical rules
