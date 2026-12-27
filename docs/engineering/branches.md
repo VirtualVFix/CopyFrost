@@ -110,12 +110,18 @@ The command changes both `Info.plist` files and adds an empty entry to `release-
    ```sh
    python3 scripts/build_main.py --out /path/to/new-folder
    ```
-3. Put them on `main` as one commit named after the version. Nothing is pushed.
+3. Test them in the virtual Mac. `main` has none of the scripts for that, so make a worktree of `dev` and replace `Sources`, `Tests`, `UITestHost`, `Package.swift`, `project.yml` and `Makefile` in it with the new files. Remove what isn't in the new folder.
+
+   ```sh
+   python3 -B scripts/guest_check.py unit --tree /path/to/worktree
+   python3 -B scripts/guest_check.py products --tree /path/to/worktree
+   ```
+4. Put them on `main` as one commit named after the version. Nothing is pushed.
 
    ```sh
    python3 scripts/build_main.py --commit
    ```
-4. Build and archive the app from `main`, so the published source and the app are the same.
+5. Build and archive the app from `main`, so the published source and the app are the same.
 
 The script removes `#if DEBUG` code and the code of features that are off in Release. A feature that `.env.example` sets to `1` stays. In other files, mark what `main` must not have:
 

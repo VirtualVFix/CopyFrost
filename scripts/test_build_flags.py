@@ -321,6 +321,21 @@ class ProductChecks(unittest.TestCase):
                     else:
                         checker.check_product(product, "release", set())
 
+    def test_both_builds_of_the_release_branch_hold_what_release_holds(self):
+        """build_main.py takes the flags and their code out, so a Debug build of main has no more than Release."""
+        checker = load("check-build-flags")
+        rows = ((read("Package.swift"), "debug", FLAGS), (read("Package.swift"), "release", DEFAULT),
+                ("let package = Package()", "debug", DEFAULT), ("let package = Package()", "release", DEFAULT))
+        with tempfile.TemporaryDirectory() as temporary:
+            tree = Path(temporary)
+            for manifest, configuration, expected in rows:
+                with self.subTest(configuration=configuration, expected=sorted(expected)):
+                    (tree / "Package.swift").write_text(manifest)
+                    with mock.patch.object(checker, "ROOT", tree), mock.patch.object(checker, "check_product") as check, \
+                            mock.patch("sys.argv", ["check", "product", "CopyFrost.app", "--configuration", configuration]):
+                        checker.main()
+                    check.assert_called_once_with(Path("CopyFrost.app"), configuration, expected)
+
 
 class StageChecks(unittest.TestCase):
     def test_environment_files_are_never_packed(self):

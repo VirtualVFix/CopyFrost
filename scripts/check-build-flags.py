@@ -260,9 +260,12 @@ def main():
     elif args.command == "matrix":
         matrix(args.folder.resolve(), args.system or ["swiftpm", "xcode"], args.case)
     else:
-        expected = set(FEATURES if args.configuration == "debug" else DEFAULT) - set(args.removed) | set(args.added)
+        # The release branch has no flags left, so its Debug build holds the same features as Release.
+        flags = "COPYFROST_" in (ROOT / "Package.swift").read_text()
+        usual = FEATURES if flags and args.configuration == "debug" else DEFAULT
+        expected = set(usual) - set(args.removed) | set(args.added)
         if args.plan:
-            check_plan(args.plan.read_text(errors="replace"), args.configuration, expected)
+            check_plan(args.plan.read_text(errors="replace"), args.configuration, expected if flags else set())
         check_product(args.path, args.configuration, expected)
 
 
