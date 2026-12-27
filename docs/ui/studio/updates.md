@@ -1,6 +1,6 @@
 # CopyFrost design updates
 
-25 December 2026 · Current prototype. Open a row to try its sample. The studio builds on the current CopyFrost gallery. The notes below identify additional design changes. Native verification is separate.
+27 December 2026 · Current prototype. Open a row to try its sample. The studio builds on the current CopyFrost gallery. The notes below identify additional design changes. Native verification is separate.
 
 | Example | What changed |
 | --- | --- |

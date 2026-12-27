@@ -73,6 +73,7 @@ pre{color:#c1ddfc;background:#090e15;padding:9px;overflow:auto;max-height:300px}
 .change{border-bottom:1px solid var(--edge);padding:10px 0 0}
 .change button{font-weight:600;color:var(--blue);text-align:left;padding:3px 4px;margin-left:-4px}
 .change p{margin:2px 0 10px}
+.change p button{display:inline;font:inherit;padding:0;margin:0}
 #build-options{position:relative;flex:none;z-index:4}
 #build-options>summary{list-style:none;padding:6px 10px;border:1px solid var(--edge);background:#161c26;border-radius:7px;color:var(--blue)}
 #build-options>summary::-webkit-details-marker{display:none}
