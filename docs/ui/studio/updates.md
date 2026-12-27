@@ -4,6 +4,7 @@
 
 | Example | What changed |
 | --- | --- |
+| [History · Row menu](../studio.html#match-secret) | The menu of a row names the app in quotes, Never capture from “Slack”, like the preview's More. A protected record says Never capture from this app and asks Ignore this app?, also after a reveal. |
 | [History · Video](../studio.html#match-video) | The line under the player and the item details say MP4, as the app does. |
 | [Setup · Review](../studio.html#setup-6) | The list has a line above and below Menu bar icon set, like every other row. |
 | [Keyboard · Key symbols](../studio.html#preferences-keyboard-panel) | Undo shows ⌃Z next to ⌘Z, and the tooltips in the editors use the same symbols. Run test names ⌘↩ only, the one shortcut the app has. |
@@ -38,7 +39,7 @@
 | [History · Rows](../studio.html#match-history) | Code and data rows use the preview's colors and fill their line. A search also marks links, code rows and source names. Files and pictures are named by their file name. A pinned row keeps the room of More, so the pin stays in one column. Pictures have no dark frame, and compact rows are one line, 40 high as in the app. |
 | [History · Missing original](../studio.html#match-proxy-tracking) | The preview uses the app's words and one Locate button. The line under it names the file, its size and expiry. Only More stays in the header, and the footer drops numbered paste. |
 | [History · Editor](../studio.html#match-edit-code) | The note under the text says what Save does. The footer names Redo, the list button shows a list, and the filters wait while you edit. |
-| [History · Preview More](../studio.html#match-history) | The preview's More is the app's list: Show item details and Edit item lead, then delivery, organize, transforms, Never capture from a known app and Delete. The folder watcher isn't an app, so its files don't offer Never capture. A covered secret offers details, Copy without pasting, Pin, Set expiration and Delete. The menu of a row is unchanged. |
+| [History · Preview More](../studio.html#match-history) | The preview's More is the app's list: Show item details and Edit item lead, then delivery, organize, transforms, Never capture from a known app and Delete. The folder watcher isn't an app, so its files don't offer Never capture. A covered secret offers details, Copy without pasting, Pin, Set expiration and Delete. |
 | [History · Masked preview](../studio.html#match-masked) | A masked preview has no eye in its body and no Save button, and says that a recorder can see what you reveal. Every masked row keeps Reveal. |
 | [History · Protected row](../studio.html#match-secret) | With its buttons open a protected row shortens Protected and keeps the countdown whole. |
 | [History · Older examples](../studio.html#feature-alerts-history) | The alerts example and the [Markdown file](../studio.html#feature-markdown-file) are the current History window. Full storage and other samples open at 720 × 560. |

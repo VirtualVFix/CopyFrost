@@ -57,7 +57,8 @@ function metaRow(r){"""
 
 
 # The preview's More is its own list in the app: details and edit lead, and a covered record offers little.
-MORE = """function moreMenu(r){return popupOrigin?.closest?.('.preview-head,.preview-actions')?previewMenu(r):recordMenu(r)}
+MORE = """const neverCapture=r=>r.source&&command('ban',r.protected?'Never capture from this app':'Never capture from “'+r.source+'”','ignore-source',r.id);
+function moreMenu(r){return popupOrigin?.closest?.('.preview-head,.preview-actions')?previewMenu(r):recordMenu(r)}
 function previewMenu(r){
  const c=prefs(),keys=c.bindings||{},delivery=deliveryLabel(c),hidden=isHidden(r),missing=unavailable(r);
  const restricted=S.masked||hidden||missing,open=!r.protected;
@@ -88,7 +89,7 @@ function previewMenu(r){
    r.protected&&command('hidden','Hide again','reveal',r.id,keys.reveal||'⌘R')],
   [open&&submenu('wand',r.text&&!isPhoto(r)?delivery+' with transform':'Transform','transform'),
    r.k==='link'&&open&&command('arrow-ur','Open link…','preview-link','1')],
-  [r.source&&command('ban',r.protected?'Never capture from this app':'Never capture from “'+r.source+'”','ignore-source',r.id)],
+  [neverCapture(r)],
   [remove]
  ];
  return groups.map(group).filter(Boolean).join('<hr>')
@@ -134,6 +135,9 @@ def apply(source, replace):
     edit("""${!hidden&&(r.k==='code'||r.k==='data')?'mono':''}">${rowTitle(r)}</span><span class="row-meta">""",
          """${!hidden&&(r.k==='code'||r.k==='data')?'mono':''}">${recordTitle(r)}</span><span class="row-meta">""")
     edit("function moreMenu(r){return recordMenu(r)}", MORE)
+    # The menu of a row has the same command. A protected record never names its app.
+    edit("canEdit&&r.source&&command('ban','Never capture from '+r.source+'…','ignore-source',r.id)", "!S.masked&&neverCapture(r)")
+    edit("mi('ban','Never capture from '+esc(row.source)+'…',", "mi('ban','Never capture from “'+esc(row.source)+'”',")
     # A protected row shortens its kind, never its countdown.
     edit("if(r.protected)return 'Protected'+dot+deadlineMark(age(r));",
          "if(r.protected)return `<span class=\"meta-kind\">${r.userProtected?'Marked by you':'Protected'}</span>`+dot+deadlineMark(age(r));")

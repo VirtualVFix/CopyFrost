@@ -87,6 +87,19 @@ module.exports=({show,get,click,d,f,assert})=>{
  assert.ok(commands().includes('Never capture from this app'));
  assert.ok(commands().includes('Move out of Secrets…'));
  assert.equal(commands().includes('Move to Secrets…'),false);
+ // The menu of a row has the same words. Neither it nor the question names a protected record's app.
+ const rowMenu=(scene,row)=>{show(scene);get(row).dispatchEvent(new f.MouseEvent('contextmenu',{bubbles:true,cancelable:true}))};
+ const question=()=>{get('#popover [data-do=ignore-source]').click();return get('#overlay .mac-alert h2').textContent};
+ rowMenu('match-history','.history .record');
+ assert.ok(commands().includes('Never capture from “Slack”'));
+ assert.equal(question(),'Ignore Slack?');
+ for(const scene of ['match-secret','match-secret-visible']){
+  rowMenu(scene,'.history .record.selected');
+  assert.ok(commands().includes('Never capture from this app'),scene);
+  assert.equal(question(),'Ignore this app?',scene);
+ }
+ rowMenu('match-masked','.history .record');
+ assert.equal(commands().some(name=>name.startsWith('Never capture')),false);
 
  // A masked record: Reveal on every row and in the header, nothing to save and no second eye.
  show('match-masked');

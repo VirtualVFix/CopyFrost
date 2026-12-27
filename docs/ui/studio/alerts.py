@@ -32,7 +32,7 @@ function confirmation(title,caption,action,v,cta,danger=false,{item:name='',extr
          "return confirmation('Remove this item?','This removes the item from History. The original source stays unchanged.','delete-example',m.id,'Remove',true,{item:itemName(getRow(m.id))});")
     edit("return confirmation('Move to Secrets?','The example will be hidden and excluded from custom rules. The original stays in its source app.','protect-example',m.id,'Move to Secrets');",
          "return confirmation('Move to Secrets?','The item will be hidden and left out of text search and custom filters. The expiration for Secrets applies.','protect-example',m.id,'Move to Secrets',false,{item:itemName(getRow(m.id))});")
-    edit("confirmation('Ignore '+getRow(m.id).source+'?',", "confirmation('Ignore '+(isHidden(getRow(m.id))?'this app':getRow(m.id).source)+'?',")
+    edit("confirmation('Ignore '+getRow(m.id).source+'?',", "confirmation('Ignore '+(getRow(m.id).protected||isHidden(getRow(m.id))?'this app':getRow(m.id).source)+'?',")
 
     edit("else $('#overlay .sheet-title button')?.click();return}", "else $('#overlay .sheet-title button,#overlay .mac-alert [data-do=cancel-modal]')?.click();return}")
 
