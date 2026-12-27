@@ -215,8 +215,9 @@ final class CopyFrostRowTests: XCTestCase {
         }
         // The usual width has room for the icon only. A wide window spells it out.
         for wide in [false, true] {
-            let state = ["--fixture-state", wide ? "after" : "before"]
-            try withFixture("resize", ["--fixture-gallery", "--fixture-match", "manualCopy"] + state) { app in
+            let flags = ["--fixture-gallery", "--fixture-design", "--fixture-match", "manualCopy",
+                         "--fixture-state", wide ? "after" : "before"]
+            try withFixture("resize", flags) { app in
                 XCTAssertTrue(control(app, "history.pasteHint").waitForExistence(timeout: 4))
                 XCTAssertEqual(app.staticTexts["history.pasteHint"].exists, wide)
             }
