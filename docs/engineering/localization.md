@@ -34,6 +34,23 @@ rg -n 'Text\(|Button\(|Label\(|Toggle\(|Picker\(|Menu\(|\.help\(|accessibility(L
 - [ ] Preserve product names, file names, user-created labels and payloads verbatim. Keep content out of localization keys, prompts, screenshots, logs and fixtures. Use synthetic stand-ins for dynamic arguments. Never send actual clipboard data to translation services. No safety claims beyond the tested behavior. Keep the three community exclusion markers, protected write metadata, masking and redaction rules for all renderers including VoiceOver.
 - [ ] Check navigation and Settings search by stable destination IDs. Include localized search terms and synonyms. Check previously stored logs and settings after changing language. Review user-facing defaults, help, expiry, date and file-size formatting, menu and keyboard shortcut names, accessibility values, permission strings, status notices, signed-service failures, About and release notes. Keep authoritative third-party licenses intact.
 
+## Texts in the Swift code
+All translations are in one String Catalog, `Sources/CopyFrostApp/Resources/Localizable.xcstrings`. It belongs to the app bundle, where SwiftUI and `String(localized:)` look by default, so every module can use it without naming a bundle. The English text stands in the code and is the key. A text without a translation shows its English, and a changed English text loses its old translations by itself.
+
+| Case | Write |
+|---|---|
+| A literal in `Text`, `Button`, `Toggle`, `.help` or `.accessibilityLabel` | `Text("Open history")`. SwiftUI looks it up. |
+| Text that is passed on as a `String`: a parameter of our own view, a model, a menu item, an alert, an error | `String(localized: "Open history")` |
+| One English word with two meanings, such as Pause for saving and Pause for a video | A key with a dot for each meaning: `String(localized: "media.pause", defaultValue: "Pause", comment: "Button that pauses a video")` |
+| A number and a noun | Keep the English choice and pass the number as an `Int`: `count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")`. The catalog has the plural forms of each language. Only one number in a text can have plural forms, so pass a second one as `total.formatted()`. |
+| A sentence with a value | One whole message: `String(localized: "Removed from \(app)")`. Never join parts of a sentence with `+`. |
+| Separate facts in a row, such as `Safari · 2 min ago` | Translate each fact and join them with the separator |
+| A short or unclear label | Add `comment:` with the place and what it does |
+| What a person copied, named or chose, file names, app names | `Text(verbatim:)` or the plain value |
+| Saved values, raw values of an enum, identifiers, SQL, log lines, keys, code, units in a format | Stay as they are. Give an enum a property for its shown name and never show or compare the shown name as data. |
+
+macOS shows a blank, unreviewed or outdated entry of the catalog as it is, so none may be in there. `python3 -B scripts/check_translations.py code PATH` lists the texts that no translation can reach.
+
 ## Native layout and correction loop
 
 Use the [guest runbook](copyfrost-tart.md) with the manager's single queue and the [native fixture guide](copyfrost-tests.md). Compare English, each requested locale and the widest state in every affected control family. A prototype or a passing view-model assertion supplies no native fit verdict.

@@ -1,0 +1,18 @@
+{
+  "sourceLanguage" : "en",
+  "strings" : {
+    "NSPasteboardUsageDescription" : {
+      "comment" : "The reason macOS shows when CopyFrost asks to read the clipboard",
+      "extractionState" : "manual",
+      "localizations" : {
+        "en" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost reads the clipboard to keep an encrypted history you can search and paste with ⌥⌘V."
+          }
+        }
+      }
+    }
+  },
+  "version" : "1.0"
+}
