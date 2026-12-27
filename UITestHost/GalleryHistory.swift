@@ -299,7 +299,10 @@ extension FixtureHistory {
             let fragments = sample.type == .credential && options.design
                 ? SecretMaskPolicy.storedFragments(text: sample.text, style: options.settings.secretMaskStyle) : nil
             let item = ClipItem(
-                contentRefs: refs, primaryType: sample.type, sourceAppName: sample.source,
+                contentRefs: refs, primaryType: sample.type,
+                // Without an identifier the row menu can't offer "Never capture from".
+                sourceBundleID: "invalid.example." + sample.source.lowercased().replacing(" ", with: "-"),
+                sourceAppName: sample.source,
                 capturedAt: captured, expiresAt: deadline, redacted: sample.type == .credential,
                 byteSize: sample.size ?? refs.reduce(0) { $0 + $1.byteSize },
                 contentHash: sample.media?.reference?.fingerprint(using: crypto) ?? crypto.mac(bytes + Data(sample.text.utf8)),

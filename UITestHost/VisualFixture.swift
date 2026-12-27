@@ -168,7 +168,7 @@ final class VisualFixture {
         let surface = NSWindow(contentRect: .zero, styleMask: [.titled], backing: .buffered, defer: false)
         let review = TransformReviewContainer(
             original: input, initial: initial, options: proposal,
-            transforms: TransformConfig.empty.availableTransforms(), canPaste: true,
+            transforms: TransformConfig.empty.availableTransforms(), canPaste: false,
             onUse: { _, _, _ in NSApp.terminate(nil) }, onReplace: { _, _ in NSApp.terminate(nil) },
             onCancel: { [weak surface] in surface?.orderOut(nil) },
             onResize: { [weak surface] size in
