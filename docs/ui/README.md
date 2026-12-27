@@ -13,7 +13,7 @@ Every screen of CopyFrost exists as a working page before it's built in Swift. T
 <p align="center">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="assets/studio/studio-dark.webp">
-    <img src="assets/studio/studio-light.webp" alt="The design studio: a list of screens on the left, the History window on a desktop in the middle with its Transform button selected, and the behavior, size and colors of that button on the right">
+    <img src="assets/studio/studio-light.webp" alt="The design studio: a list of screens on the left, the History window on a desktop in the middle with its Transform button selected, and the workflow of that button on the right, step by step">
   </picture>
 </p>
 
@@ -62,7 +62,7 @@ The right side explains the screen or the control you selected:
 | **Tree** | Every element on the screen, nested ones included |
 | **Notes** | All design changes, specification records and decisions, with a search |
 
-## Some screens
+## Design examples
 Each screen has an address of its own, so you can link to it. Add the part in the last line of each cell to `studio.html`.
 
 | | |

@@ -497,7 +497,7 @@ INSPECT = """pick([...doc.querySelectorAll('button')].find(el=>el.innerText.trim
 
 
 def studio(work, cwebp, out):
-    """The studio with a control selected, then only the desktop inside it for each screen."""
+    """The studio with the workflow of a selected control, then only the desktop inside it for each screen."""
     shots = {}
     browser = Browser()
 
@@ -527,7 +527,9 @@ def studio(work, cwebp, out):
             browser.run(f"$('#theme').value='{tone}';$('#theme').onchange()")
             show(STUDIO["history"])
             browser.run(INSPECT)
+            browser.run("showTab('Workflow')")
             take("studio", tone)
+            browser.run("showTab('Specification')")
             browser.run("setMode(false)")
         size(*VIEWPORT)
         browser.run("document.head.insertAdjacentHTML('beforeend','<style>iframe{position:fixed!important;inset:0;"

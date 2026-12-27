@@ -119,7 +119,7 @@ The design studio shows every screen of the app as a working page with made-up d
   <a href="docs/ui/README.md">
     <picture>
       <source media="(prefers-color-scheme: dark)" srcset="docs/ui/assets/studio/studio-dark.webp">
-      <img src="docs/ui/assets/studio/studio-light.webp" alt="The design studio: a list of screens on the left, the History window on a desktop in the middle, and the details of its selected Transform button on the right">
+      <img src="docs/ui/assets/studio/studio-light.webp" alt="The design studio: a list of screens on the left, the History window on a desktop in the middle, and the workflow of its selected Transform button on the right">
     </picture>
   </a>
 </p>
