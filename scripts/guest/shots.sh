@@ -290,6 +290,11 @@ run_case(){
       win=$("$G/window" "$pid") && break || true
       sleep .2
     done
+    if [[ "$win" = covered* ]]; then
+      finish_fixture
+      echo "The app is $win. Answer the question in the test Mac first, then take the pictures again."
+      exit 78
+    fi
     testline="";geometry=""
     if [ "$steps" -eq 1 ]; then
       for check in $(seq 1 150); do
