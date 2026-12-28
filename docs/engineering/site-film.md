@@ -6,7 +6,7 @@
 > [Style of the page](site-style.md): the look that the films share  
 > [Prompts for the site](../prompts/site.md): briefs for picture, sound and review
 
-There are two kinds of films. The **opening** runs without sound behind the first words of the page. The **film** has music and sounds and is made for the App Store and for sharing. Both look like the page: one night, one window, one shot. This guide says how they look and sound, and how to change one second without a new film.
+There are three kinds of films. The **opening** runs without sound behind the first words of the page. The **tour film** is the tour of the page itself, filmed: 30 s for the App Store and the whole of it for sharing. The **film** came before it and tells the same story with scenes of its own. All look like the page: one night, one window, one shot. This guide says how they look and sound, and how to change one second without a new film.
 
 ## Links
 **Internal**:
@@ -20,6 +20,8 @@ There are two kinds of films. The **opening** runs without sound behind the firs
 |---|---|---|---|---|
 | `opening.mp4`, `opening.webm` | 2560x1600, 60 fps | 40 to 46 s | 8,000 KB each | None |
 | `opening-small.mp4` | 1280x800, 60 fps | The same | 2,500 KB | None |
+| `tour-short.mp4` | 1920x1080, 30 fps | 29.5 to 29.97 s | 8,000 KB | Yes, after the owner's choice |
+| `tour.mp4`, `tour.webm`, `tour.vtt` | 1920x1080, 30 fps | 76 to 84 s | 15,000 KB each | Yes, after the owner's choice |
 | `film.mp4`, `film.webm`, `film.vtt` | 1920x1080, 30 fps | 55 to 66 s | 15,000 KB each | Yes |
 | `film-short.mp4` | 1920x1080, 30 fps | 15 to 30 s | 8,000 KB | Yes |
 
@@ -41,6 +43,16 @@ Loss, relief, use, calm. A copy is pushed out and falls. Frost holds it, and it 
 
 A new feature of the app gets a place in the middle part only when it can be seen in three seconds without words. Everything else belongs to the page or the tutorial.
 
+## The tour film
+`media-src/tour-film/` opens the real page with a clock that stands still between two pictures, puts a film look over it and takes one picture for each frame. So the film shows exactly what the page shows, and a change of the page needs a new take, not a new scene.
+
+- **Times.** `timeline.cjs` says which scene comes when and how fast it runs. The short one leaves scenes out before it makes them too fast to read: it has no **Transform**. Nothing in it runs faster than 1.75 times the page.
+- **Film look.** The bar, the Play button, Top, Down and the pause button are gone. Each scene has one line of two rows, and it stands for at least 1.9 s.
+- **The eye** turns green once, in the scene of the screenshot. The page also does it in **Edit** and **Key and pin**, and the film look holds it down there.
+- **The end** is the end of the tour: **Finish setup**, the window, "Enjoy!", then the icon and the name.
+
+A change of `TIME`, `PACE`, `HANDS`, `FINISH` or `OPEN` in `take.js` moves the film, and with it the music. Say so before you change one.
+
 ## Sound
 The owner turned down two rounds on 28 December 2026. The first sound had a bell or a click for each small event and no line to follow. The second was calm music that ignored the picture: only 8 of the 24 changes on the screen had a strong moment in it, and it sounded muffled. Since then:
 
@@ -54,6 +66,8 @@ The owner turned down two rounds on 28 December 2026. The first sound had a bell
 - **Level.** -17 to -16 LUFS, true peak under -1.5 dBTP.
 
 Nobody here can listen. So the match with the picture, doubled attacks, jumps in the tempo, wrong notes and the color are measured, and the owner listens before a film is published. The owner chooses among several tracks on a local page that plays each one with the silent film, from the start at every switch.
+
+**One song, several films.** A finished song is cut to another film at its bars: whole passages move, and no passage runs more than 2 percent faster or slower. The original and the film it was written for stay as they are, so the owner can always compare. A cut never plays a song with a film it wasn't cut for. That went wrong once, and nobody can judge the match then.
 
 The score takes its times by name from the timeline of the picture. When a time changes, both follow, and a piece can move to another film.
 
@@ -83,4 +97,4 @@ Three things that cost the most time so far:
 - Level, peak and sync are measured, and the numbers are in the hand-over.
 
 ## App Store
-Apple takes up to three previews for a Mac app: 15 to 30 s, 1920x1080, up to 30 fps, up to 500 MB. Its rules say that a preview may only use recordings of the app itself, with words and sound added. Our films are drawn after the real app, so Apple may refuse them. The short film has the right form. If it's refused, record the same moments from the signed app and lay the words and the score over them.
+Apple takes up to three previews for a Mac app: 15 to 30 s, 1920x1080, up to 30 fps, up to 500 MB. Its rules say that a preview may only use recordings of the app itself, with words and sound added. Our films are drawn after the real app, so Apple may refuse them. `tour-short.mp4` has the right form. If it's refused, record the same moments from the signed app and lay the words and the score over them.
