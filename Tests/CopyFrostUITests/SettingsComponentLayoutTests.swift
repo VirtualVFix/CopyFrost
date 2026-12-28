@@ -284,8 +284,9 @@ final class SettingsComponentLayoutTests: XCTestCase {
     private func frames(_ buttons: [AboutButton], titles: [AboutButton: String],
                         _ language: String) throws -> [AboutButton: CGRect] {
         let row = AboutButtonRow(buttons: buttons, title: { titles[$0] ?? "" }, action: { _ in })
+        // The window is wider than the row's room, so a row that is too long shows its whole length.
         let view = LaidOutView(row.frame(width: AboutButtonRow.room),
-                               size: CGSize(width: AboutButtonRow.room, height: 40))
+                               size: CGSize(width: 3 * AboutButtonRow.room, height: 40))
         defer { view.close() }
         var queue: [AnyObject] = [view.host], seen: Set<ObjectIdentifier> = []
         var found: [String: [CGRect]] = [:]
@@ -340,6 +341,10 @@ final class SettingsComponentLayoutTests: XCTestCase {
                                          "\(language) \(buttons.map(\.rawValue)): row \(whole.width)")
             }
         }
+        let long = try frames([.setup, .settings], titles: [.setup: String(repeating: "CopyFrost ", count: 4),
+                                                            .settings: "Settings…"], "too long")
+        XCTAssertGreaterThan(long.values.reduce(CGRect.null) { $0.union($1) }.width, AboutButtonRow.room + 0.5,
+                             "A row that is too long goes unnoticed")
     }
 
     func testModeSegmentsStayEqualAndGrowWithTheLongerLabel() {
