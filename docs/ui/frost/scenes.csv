@@ -98,6 +98,7 @@ help-bug-review,Report a Bug: review,Help,help-bug,"#support-subject := Preview 
 help-coming-soon,Getting Started: coming soon,Help,help-start,,history:do-soon:n,,
 general-0,General: Setup & files,Settings,settings,,settings-general:settings0:0,,
 general-1,General: Startup & icons,Settings,preferences-settings-startup,,settings-general:settings1:0,,
+general-language,General: Another language chosen,Settings,feature-language,,settings-general:language:0,,
 general-2,General: Menu & paste,Settings,preferences-settings-delivery,,settings-general:settings2:0,,
 general-3,General: Updates & reset,Settings,preferences-settings-reset,,settings-general:settings3:0,,
 view-0,View: Layout,Settings,view-layout,,settings-view:settings0:0,,

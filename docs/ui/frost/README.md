@@ -28,7 +28,7 @@ python3 -B docs/ui/frost/refresh.py page
 python3 -B docs/ui/frost/refresh.py gallery
 ```
 
-`all` runs the four steps. `--ids a,b` limits `design` and `shots`, and `--dry-run` prints the VM jobs. Images and caches go to `reports/gallery/`, which git ignores. `page` uses every result folder there, newer images first, so a failed scene can be rerun alone. The page names the app commit, the design commit and the date, and `native-frames/frost/now-index.json` records the run behind each picture. Run `gallery` after a full run only.
+`all` runs the four steps. `--ids a,b` limits `design` and `shots`, and `--dry-run` prints the VM jobs. The screens in `LANGUAGE_SCREENS` of the script also appear in each language of the app, next to the English design, because the design isn't translated. Each language is a VM job of its own. Take only these with `shots --ids languages`, or one with `--ids de-history`. A new language of the app needs a line in `LANGUAGES`, and `test_refresh.py` compares that list with the catalog. Images and caches go to `reports/gallery/`, which git ignores. `page` uses every result folder there, newer images first, so a failed scene can be rerun alone. The page names the app commit, the design commit and the date, and `native-frames/frost/now-index.json` records the run behind each picture. Run `gallery` after a full run only.
 
 ## Pictures of the user guide
 

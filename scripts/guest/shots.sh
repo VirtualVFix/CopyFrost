@@ -198,7 +198,7 @@ run_case(){
     showsave) flag=(--paper-flow export) ;;
     saved) flag=(--paper-flow saved) ;;
     savedprotected) flag=(--paper-flow saved-protected) ;;
-    settings[0-9]*) ;;
+    settings[0-9]*|language) ;;
     recipes[0-9]*) ;;
     before|after) flag=(--fixture-state "$variant") ;;
     recording) flag=(--fixture-recording) ;;
@@ -222,6 +222,8 @@ run_case(){
   case "$scene:$variant" in
     settings-general:settings0) opt+=(--fixture-part setup) ;;
     settings-general:settings1) opt+=(--fixture-part startup) ;;
+    # The design chooses Deutsch. A German round needs another language, or nothing waits for a restart.
+    settings-general:language) opt+=(--fixture-part startup --fixture-language "$([[ "${COPYFROST_SHOT_LANGUAGE:-}" == de* ]] && echo ja || echo de)") ;;
     settings-general:settings2) opt+=(--fixture-part delivery) ;;
     settings-general:settings3) opt+=(--fixture-part reset) ;;
     settings-view:settings0) opt+=(--fixture-part layout) ;;
