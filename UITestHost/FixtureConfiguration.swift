@@ -137,7 +137,7 @@ struct FixtureConfiguration {
     let legacyMedia: Bool
     enum Comparison: String {
         case allProxies, filterProxies, inBin, deleted, unavailable, stripProxies, stripStatus
-        case mixed, secret, personal, document, plainFile, swift, python, html, yaml, xml, json, tidy
+        case mixed, secret, personal, document, plainFile, swift, python, html, yaml, xml, json
         case stripPeek, later, third, fourth, oneRow, photo, manualCopy
         case setBasic, setCode, setAI, setDocs, setWriting, setData, setDesign, setVideo, setAudio, setMedia
 
@@ -166,7 +166,7 @@ struct FixtureConfiguration {
 
         var sample: Int {
             switch self {
-            case .allProxies, .filterProxies, .stripProxies, .deleted, .json, .tidy: 2
+            case .allProxies, .filterProxies, .stripProxies, .deleted, .json: 2
             case .inBin, .unavailable, .stripStatus, .plainFile: 1
             case .mixed: 8
             case .secret: 6
@@ -226,6 +226,8 @@ struct FixtureConfiguration {
     let autoPaste: Bool
     let smallSettings: Bool
     let restrictedResult: Bool
+    /// Pictures only: the JSON item after Replace item… in JSON pretty-print.
+    let tidy: Bool
     let rowChoices: Bool
     let minimalMaskButtons: Bool
     let unversioned: Bool
@@ -258,7 +260,7 @@ struct FixtureConfiguration {
                  "--fixture-locked", "--fixture-menu-auth", "--fixture-space-peek", "--fixture-gallery", "--fixture-shift-peek",
                  "--fixture-paste-click", "--fixture-auto-paste", "--fixture-small-settings", "--fixture-gate-only",
                  "--fixture-restricted-result", "--fixture-row-buttons", "--fixture-no-thumbnails", "--fixture-mask-pair",
-                 "--fixture-unversioned", "--fixture-missing-notes", "--fixture-reveal-cycle",
+                 "--fixture-unversioned", "--fixture-missing-notes", "--fixture-reveal-cycle", "--fixture-tidy",
                  "--fixture-large-content", "--fixture-legacy-media",
                  "--fixture-manual-delivery", "--fixture-expire-original",
                  "--fixture-library", "--fixture-pane-fallback",
@@ -393,6 +395,7 @@ struct FixtureConfiguration {
         pasteOnClick = flags.contains("--fixture-paste-click")
         smallSettings = flags.contains("--fixture-small-settings")
         restrictedResult = flags.contains("--fixture-restricted-result")
+        tidy = flags.contains("--fixture-tidy")
         if restrictedResult && scene != .terminalReview { throw Failure.invalidLaunch }
         if filtered && (masked || locked || (scene != .history && scene != .resize)) {
             throw Failure.invalidLaunch

@@ -6,7 +6,8 @@ shoot WORK [NAME...]    take the pictures of docs/engineering/site-pictures.csv,
 cut WORK OUT [NAME...]  write them to OUT as NAME-dark.webp and NAME-light.webp
 tutorial WORK           write the pictures that the tutorial names beside it, in Dark
 
-WORK keeps the original PNG files. Give the same folder again, then shoot takes only what is missing.
+WORK keeps the original PNG files, and taken.json in it the commit each of them was taken from. Give the same folder
+again, then shoot takes only what is missing.
 Nothing inside a window is changed. docs/engineering/site.md explains the list.
 """
 
@@ -68,6 +69,22 @@ def taken(scene):
     return "-".join(parts[:3] + parts[4:])
 
 
+def commits(work, new=()):
+    """The commit of the app in each original picture, with the new ones added."""
+    path = work / "taken.json"
+    known = json.loads(path.read_text("utf-8")) if path.is_file() else {}
+    if new:
+        known.update(new)
+        path.write_text(json.dumps(known, indent=1, sort_keys=True) + "\n", "utf-8")
+    return known
+
+
+def stamp():
+    sys.path.insert(0, str(ROOT / "docs/ui/frost"))
+    import refresh
+    return refresh.stamp("Sources", "UITestHost")
+
+
 def shoot(work, wanted):
     rounds = {}
     for row in wanted:
@@ -83,6 +100,7 @@ def shoot(work, wanted):
             out = work / "runs" / f"{len(list((work / 'runs').glob('*'))) + 1:03}"
             command = [sys.executable, "-B", str(ROOT / "scripts/guest_check.py"), "shots", "--tree", str(ROOT), "--out", str(out), *batch]
             command += ["--paste"] * (paste == "on")
+            commit = stamp()
             done = subprocess.run(command, stdout=subprocess.DEVNULL, stderr=subprocess.PIPE, text=True)
             receipt = out / "shots/receipt"
             have = {line.split()[0] for line in receipt.read_text().splitlines()} if receipt.is_file() else set()
@@ -91,6 +109,7 @@ def shoot(work, wanted):
                 if name in have:
                     scenes[scene].parent.mkdir(parents=True, exist_ok=True)
                     shutil.copy2(out / "shots" / (name + ".png"), scenes[scene])
+                    commits(work, {str(scenes[scene].relative_to(work)): commit})
             missing = [scene for scene in batch if taken(scene) not in have]
             log = out / "log.txt"
             if missing and log.is_file() and "The app is covered" in log.read_text("utf-8", "replace"):
@@ -115,7 +134,7 @@ def cut(work, out, wanted, beside_text=False):
     browser = refresh.Browser()
     browser.call("Emulation.setDefaultBackgroundColorOverride", color=dict(r=0, g=0, b=0, a=0))
     out.mkdir(parents=True, exist_ok=True)
-    sources, commit = out / "sources.json", refresh.stamp("Sources", "UITestHost")
+    sources, made = out / "sources.json", commits(work)
     known = json.loads(sources.read_text()) if sources.is_file() else {}
     missing = []
     for row in wanted:
@@ -151,6 +170,7 @@ def cut(work, out, wanted, beside_text=False):
             subprocess.run(["cwebp", "-quiet", "-q", "88", "-m", "6", "-alpha_q", "100", "-sharp_yuv", str(png), "-o", str(png.with_suffix(".webp"))], check=True)
             png.unlink()
             if not beside_text:
+                commit = made.get(str(path.relative_to(work))) or known.get(name, {}).get("commit", "unknown")
                 known[name] = dict(commit=commit, width=width * 2, height=height * 2, scene=row["scene"], paste=row["paste"], language=row["language"])
     browser.close()
     if not beside_text:

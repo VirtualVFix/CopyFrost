@@ -66,8 +66,9 @@ open_state(){
     do-details) steps='wait:1500;press:preview.info;wait:1500;see:preview.info.done' ;;
     do-showdetails) steps='details;wait:1000;see:preview.info.done' ;;
     do-showdetailspeek) before=(--fixture-list-only --fixture-space-peek); steps='details;wait:1000;see:preview.info.done' ;;
-    # The fifth row is the movie; its More button opens the menu with Save to File.
-    do-save) steps='key:down;key:down;key:down;key:down;wait:2500;menu:preview.more' ;;
+    # The fifth row is the movie; its More button opens the menu, and the fourth entry is Save to File.
+    # A key can get lost while the rows load, so the steps look for the movie before they go on.
+    do-save) steps='wait:1500;key:down;key:down;key:down;key:down;wait:2500;see:preview.video.poster;menu:preview.more/4' ;;
     # The system save panel with its format row, opened from the export fixture.
     do-savepanel) before=(--paper-flow export); steps='menu:Save to File…' ;;
     # The pictures of the user guide: Swift code beside the list, Markdown in Space peek, the code card in the strip.
@@ -77,6 +78,8 @@ open_state(){
     # The open menus of the tutorial: the transforms of a text, and the activity sets.
     do-transforms) steps='wait:1500;click:preview.transform' ;;
     do-sets) steps='wait:1500;click:history.filterSet' ;;
+    # The question after Replace item… in a review.
+    do-replace) steps='wait:1000;press:transform.replace;wait:1000;see:transform.confirm' ;;
     do-delete) steps='press:history.row.delete' ;;
     do-protect) steps='press:Move to Secrets' ;;
     do-secretdelete) before=(--fixture-match secret); steps='press:history.row.delete' ;;
@@ -144,6 +147,8 @@ run_case(){
     light|dark) ;;
     *) exit 64;;
   esac
+  # The same scene after Replace item… in JSON pretty-print
+  case "$variant" in tidy-*) variant=${variant#tidy-}; opt+=(--fixture-tidy) ;; esac
   case "$variant" in
     photo) flag=(--fixture-match photo) ;;
     copyonly) flag=(--fixture-match manualCopy) ;;

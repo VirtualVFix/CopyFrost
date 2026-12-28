@@ -17,6 +17,7 @@ The site has one job: a person who has never heard of CopyFrost should want it, 
 - [scripts/site.py](../../scripts/site.py): makes the help pages, checks, takes pictures, shows the site on this Mac
 - [scripts/test_site.py](../../scripts/test_site.py): tests of the tool
 - [scripts/site_pictures.py](../../scripts/site_pictures.py): takes the pictures of the app in the test Mac and cuts them
+- [scripts/test_site_pictures.py](../../scripts/test_site_pictures.py): tests of that tool, without a test Mac
 - [site-pictures.csv](site-pictures.csv): the list of these pictures
 - [PRIVACY.md](../../PRIVACY.md): the limit of every privacy promise
 
@@ -94,7 +95,7 @@ python3 -B scripts/site_pictures.py shoot reports/site-pictures
 python3 -B scripts/site_pictures.py cut reports/site-pictures SITE/shared/app
 ```
 
-The first command queues for the test Mac and takes only what is missing. To take a picture again after a change of the app, delete its original in `reports/site-pictures/` or give a new folder. Both take names, so one picture doesn't need the whole round. A new picture is one line in [the list](site-pictures.csv): its name, the scene, light and dark, with Paste or Copy, and a language if it isn't English. All languages go in one round. The scenes are in `scripts/guest/shots.sh`. A menu that reaches past the window is cut out with it, without the desktop of the test Mac.
+The first command queues for the test Mac and takes only what is missing. To take a picture again after a change of the app, delete its original in `reports/site-pictures/` or give a new folder. Both take names, so one picture doesn't need the whole round. A new picture is one line in [the list](site-pictures.csv): its name, the scene, the tone, with Paste or Copy, and a language if it isn't English. The page is dark, so Light is only for the three pictures of the films that need it. All languages go in one round. The scenes are in `scripts/guest/shots.sh`. A menu that reaches past the window is cut out with it, without the desktop of the test Mac.
 
 Look at every new picture before it goes on the site. The Debug buttons **New filter…** and **New transform…**, a note about full storage and the state of an old macOS in Permissions have been in pictures before.
 
