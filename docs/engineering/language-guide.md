@@ -9,8 +9,7 @@ Use this list for translation choices, assignments and coverage reports. The app
 | Scope | Languages |
 |---|---|
 | Launch plan | English (`en`), German (`de`), Japanese (`ja`), French (`fr`), Spanish (`es`), Simplified Chinese (`zh-Hans`), Korean (`ko`) |
-| Also in the setup prototype | Russian (`ru`) |
-| Additional translation targets | Italian (`it`), Traditional Chinese (`zh-Hant`), Portuguese for Brazil (`pt-BR`), Dutch (`nl`) |
+| Additional translation targets | Russian (`ru`), Italian (`it`), Traditional Chinese (`zh-Hant`), Portuguese for Brazil (`pt-BR`), Dutch (`nl`) |
 
 Current state (2026-12-28): the owner assigned all eleven languages and the app has them. Portuguese is the Brazilian variant (`pt-BR`), which macOS also shows to a reader from Portugal. Each language had one translation, one independent review of every text and one of its screens. No native speaker has read them yet, and nobody has checked them with VoiceOver. Texts that only a Debug build shows stay English.
 

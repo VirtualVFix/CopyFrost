@@ -52,4 +52,23 @@ def apply(source, replace):
  }
  if(id==='animation-hints')return cfScene(""")
     edit("  settings:[['Icon animations','animation-hints'],", "  settings:[['Language','language'],['Icon animations','animation-hints'],")
+
+    # Setup opens in the language of the Mac, like the app. Its old popup and the translations behind it had seven
+    # of the eleven languages, and the app never had that popup.
+    def cut(start, end, new):
+        nonlocal source
+        if source.count(start) != 1:
+            raise ValueError(f"Check changed gallery hook: {start}")
+        first = source.index(start)
+        source = source[:first] + new + source[source.index(end, first):]
+
+    cut("// Only the setup preview is localized.", "function setupText(source){", "")
+    cut("function setupText(source){", "\n// Search without interpreting metacharacters",
+        "const setupText=source=>source;\nfunction localizeSetup(){}\n")
+    cut(" if(key==='setup-language'&&S.page==='setup'", " if(key.startsWith('layout-'))", "")
+    edit("'wizard','close-setup',`${setupLanguagePicker()}", "'wizard','close-setup',`")
+    edit("t.lang=S.page==='setup'?setupLanguage:'en';", "t.lang='en';")
+    edit("dialog.lang=wizard?setupLanguage:'en';", "dialog.lang='en';")
+    edit(" const suffix=/^paper\\/setup-[0-6]$/.test(pair)&&setupLanguage!=='en'?'/1/1/pair/'+setupLanguage:'';\n", "")
+    edit("'/'+pair+suffix+", "'/'+pair+")
     return source

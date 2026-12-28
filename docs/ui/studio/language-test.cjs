@@ -49,4 +49,11 @@ module.exports=({show,get,d,f,assert})=>{
   assert.ok([...d.querySelectorAll('.setting-hit b')].some(el=>el.textContent==='Language'),word)
  }
  show('settings')
+
+ // Setup opens in the language of the Mac, like the app. It has no choice of its own, on no step.
+ for(let step=0;step<7;step++){
+  show('setup-'+step);
+  assert.ok(get('.wizard .step-count').textContent.startsWith('Step '+(step+1)+' of 7'));
+  assert.equal(get('.setup-language,[data-change=setup-language],[aria-label="Language for setup"]'),null);
+ }
 };
