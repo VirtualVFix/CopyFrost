@@ -31,12 +31,13 @@ The opening and the film have a poster that shows the app and works on its own. 
 - **Words.** Red Hat Display 600, white, two short lines, the small ice blue bar above them. One thought at a time. They stand for at least 1.5 s. The opening has no words, because the headline of the page lies over it.
 - **Camera.** Slow, with few moves. It never stops hard. It never comes so close that a picture is larger than its own pixels.
 - **Rest.** After each change the picture rests for at least 1.2 s. When a film gets too full, take a moment out. Don't make it faster.
-- **The eye.** The eye of the fox turns green once, as the last beat, when everything is saved and still. It stays white before that. It holds for about 1.5 s and fades while the opening begins again. (Owner, 2026-12-28.)
+- **The eye.** The eye of the fox turns green once: at the moment the screenshot lands in the list without a copy. It holds for about 2 s, then fades. It stays white before and after that, also at the end. (Owner, 2026-12-28, instead of the end of the film.)
+- **A transform is used, not only shown.** The film clicks **Replace item...**, then **Replace stored item**, and the row in the list holds the result from then on. (Owner, 2026-12-28.)
 - **The app.** Real pictures, or rows set again after them. **Paste into active app** is on, so the buttons say Paste. The key that melts is a made-up one and shows dots from its first frame.
 - **Lists.** Rows have a thin line between them, always, also while they move up, get filtered or make room. This was wrong once and is the first thing to check. (Owner, 2026-12-28.)
 
 ## The story
-Loss, relief, use, calm. A copy is pushed out and falls. Frost holds it, and it becomes a row of History. Then the app does its daily work, one thing after the other. At the end a key melts, the pin stays, and the eye turns green.
+Loss, relief, use, calm. A copy is pushed out and falls. Frost holds it, and it becomes a row of History. Then the app does its daily work, one thing after the other. A screenshot arrives by itself, and the eye turns green. At the end a key melts, and the pin stays.
 
 A new feature of the app gets a place in the middle part only when it can be seen in three seconds without words. Everything else belongs to the page or the tutorial.
 
@@ -77,7 +78,7 @@ Three things that cost the most time so far:
 - The lines between the rows are there in every frame.
 - No Copy button, no Telemetry, no Logs, no real name, no real key.
 - No picture larger than its pixels, no jump of one frame, no text for less than 1.5 s.
-- The eye turns green once, at the end.
+- The eye turns green once, when the screenshot arrives.
 - With the sound off everything is still clear.
 - Level, peak and sync are measured, and the numbers are in the hand-over.
 

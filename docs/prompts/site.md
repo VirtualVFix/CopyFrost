@@ -34,7 +34,7 @@ Fill in the brackets. The rules of the guides apply to each of these and aren't 
 
 ## The opening
 
-> Change the opening: [what]. The rest of it stays as it is, frame by frame. Work in media-src/opening of the site worktree and follow its README. Rendering takes long, so show single frames of the change first and render only the part that changed. The eye turns green once, as the last beat. Check the lines between the rows and the seam of the loop. Deliver the three files, the poster, the text for #loop-text, and the beats with their seconds.
+> Change the opening: [what]. The rest of it stays as it is, frame by frame. Work in media-src/opening of the site worktree and follow its README. Rendering takes long, so show single frames of the change first and render only the part that changed. The eye turns green once, when the screenshot arrives. Check the lines between the rows and the seam of the loop. Deliver the three files, the poster, the text for #loop-text, and the beats with their seconds.
 
 ## The film
 
