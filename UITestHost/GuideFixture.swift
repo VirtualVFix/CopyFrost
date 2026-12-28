@@ -50,6 +50,11 @@ final class GuideFixture: NSObject {
             settings.activitySelections.filters = "custom"
             settings.activitySelections.customFilters = ["fixture-rule", "text", "link", "code"]
         }
+        if let activity = Self.option("--paper-guide-activity") {
+            settings.activitySelections.selectedActivities = [activity]
+            settings.activitySelections.filters = activity
+            settings.activitySelections.transforms = activity
+        }
         let layout = Self.option("--paper-guide-layout").flatMap(SetupLayout.init(rawValue:)) ?? .side
         layout.apply(to: &settings)
         if let rows = Self.option("--paper-guide-rows").flatMap(Int.init) { settings.quickStripRows = rows }
@@ -74,7 +79,8 @@ final class GuideFixture: NSObject {
     private var status: SetupStatus {
         SetupStatus(awaitingSetup: current.settings.setupState == .pending,
                     paused: CommandLine.arguments.contains("--paper-guide-paused"),
-                    canPaste: !CommandLine.arguments.contains("--paper-guide-paste"),
+                    canPaste: CommandLine.arguments.contains("--paper-guide-allowed")
+                        || !CommandLine.arguments.contains("--paper-guide-paste"),
                     offersLogin: current.settings.setupState == .pending,
                     namesHidden: CommandLine.arguments.contains("--paper-guide-names-hidden"))
     }

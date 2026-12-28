@@ -9,7 +9,8 @@ import AppKit
 /// the accessibility tree, so no system permission and no UI test runner is involved.
 /// Steps are separated by ";": `press:Name`, `key:cmd+i`, `type:text`, `wait:milliseconds`, `see:Name`,
 /// `toggle:Name` (one press on a switch, which reports failure even when it flips),
-/// `menu:Name` (a press that opens a menu, only as the last step), `details` ("Show details" of the row menu,
+/// `menu:Name` (a press that opens a menu, only as the last step), `click:Name` (the same with the mouse, for
+/// SwiftUI menus, which ignore a press), `details` ("Show details" of the row menu,
 /// which no step can pick from an open menu), `names` (print every name in the accessibility tree).
 /// A Name is an identifier or the English text, and finds the control in every language of the app.
 /// The accessibility calls the steps need, on whatever object SwiftUI or AppKit puts in the tree.
@@ -53,13 +54,13 @@ enum FixtureSteps {
                     showDetails?()
                     done = showDetails != nil
                 case "toggle": done = toggle(value)
-                case "menu":
+                case "menu", "click":
                     guard index == steps.count - 1, elements().contains(where: { has($0, value) })
                     else { break }
                     // An open menu holds the main actor until it closes, so report before the press.
                     print("CN_STEPS done")
                     fflush(stdout)
-                    _ = press(value)
+                    _ = parts[0] == "menu" ? press(value) : click(value)
                     return
                 case "focus": done = focus(value)
                 case "names":
@@ -122,6 +123,25 @@ enum FixtureSteps {
     private static func press(_ name: String) -> Bool {
         for element in elements() where has(element, name) {
             if unsafeBitCast(element, to: PressableElement.self).accessibilityPerformPress?() == true { return true }
+        }
+        return false
+    }
+
+    private static func click(_ name: String) -> Bool {
+        for element in elements() where has(element, name) {
+            guard let frame = unsafeBitCast(element, to: PressableElement.self).accessibilityFrame?(), !frame.isEmpty
+            else { continue }
+            let center = NSPoint(x: frame.midX, y: frame.midY)
+            guard let window = NSApp.windows.first(where: { $0.isKeyWindow && $0.frame.contains(center) }) else { continue }
+            for type in [NSEvent.EventType.leftMouseDown, .leftMouseUp] {
+                guard let event = NSEvent.mouseEvent(
+                    with: type, location: window.convertPoint(fromScreen: center), modifierFlags: [],
+                    timestamp: ProcessInfo.processInfo.systemUptime, windowNumber: window.windowNumber, context: nil,
+                    eventNumber: 0, clickCount: 1, pressure: type == .leftMouseDown ? 1 : 0
+                ) else { return false }
+                NSApp.postEvent(event, atStart: false)
+            }
+            return true
         }
         return false
     }
