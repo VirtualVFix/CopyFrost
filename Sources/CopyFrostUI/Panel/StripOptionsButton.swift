@@ -201,6 +201,7 @@ struct StripOptionsPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(width: 215, height: 0)
             Text("Quick strip")
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(palette.dim)
@@ -213,8 +214,8 @@ struct StripOptionsPopover: View {
                 command(option)
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
         .padding(5)
-        .frame(width: 225)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("strip.options")
         // Outside the element, or the fill's overreach widens its frame.

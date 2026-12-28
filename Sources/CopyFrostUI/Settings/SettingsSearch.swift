@@ -712,7 +712,8 @@ private struct SettingsQueryField: NSViewRepresentable {
     func updateNSView(_ field: Field, context: Context) {
         field.actions = self
         field.placeholderAttributedString = NSAttributedString(
-            string: String(localized: "Search settings"),
+            string: String(localized: "settings.search", defaultValue: "Search settings",
+                           comment: "Placeholder of the narrow search field in Settings. Use the word for Search alone where the whole text is longer than about 18 letters"),
             attributes: [.foregroundColor: NSColor(MutedInk().resolve(in: context.environment)),
                          .font: NSFont.systemFont(ofSize: 12.5)])
         if field.stringValue != query {

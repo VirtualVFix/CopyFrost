@@ -95,7 +95,7 @@
       ["Sources/CopyFrostCore/Models/Settings.swift", "static let maximumImageBytes = 50 * 1024 * 1024"],
       ["Sources/CopyFrostCore/Models/Settings.swift", "static let maximumTextBytes = 16 * 1024 * 1024"],
       ["Sources/CopyFrostCore/Capture/CaptureCoordinator.swift", "var remainingText = settings.textBudget"],
-      ["Sources/CopyFrostUI/Settings/CaptureSettingsPane.swift", "SizeLimitField(\"Maximum image size\""],
+      ["Sources/CopyFrostUI/Settings/CaptureSettingsPane.swift", "SizeLimitField(String(localized: \"Maximum image size\")"],
       ["docs/ui/studio/history.py", "function editSizeLimit(field,action)"]
     ],
     "tests": [

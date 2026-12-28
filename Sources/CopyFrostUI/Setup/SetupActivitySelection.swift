@@ -21,7 +21,7 @@ struct SetupActivitySelection {
         var message: String {
             let order = library == .filters ? String(localized: "Restore its filters in their original order.")
                 : String(localized: "Restore its transforms in their original order.")
-            return pins.custom == nil ? order : order + " " + String(localized: "You can return to Custom at any time.")
+            return pins.custom == nil ? order : [order, String(localized: "You can return to Custom at any time.")].asSentences
         }
     }
 

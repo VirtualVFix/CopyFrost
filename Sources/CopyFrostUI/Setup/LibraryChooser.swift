@@ -164,9 +164,12 @@ struct ShortcutLabel: View {
             VStack(alignment: .leading, spacing: isTall ? 3 : 1) {
                 Text(item.name).font(.system(size: isTall ? 12.5 : 13, weight: .medium)).lineLimit(1)
                 if !detail.isEmpty {
-                    Text(detail).font(.system(size: isTall ? 11.5 : 11)).foregroundStyle(palette.dim).lineLimit(1)
+                    Text(detail).font(.system(size: isTall ? 11.5 : 11)).foregroundStyle(palette.dim)
+                        .lineLimit(isTall ? 2 : 1)
+                        .fixedSize(horizontal: false, vertical: isTall)
                 }
             }
+            .padding(.vertical, isTall ? 5 : 0)
             Spacer(minLength: 4)
         }.frame(minHeight: isTall ? Self.tall : 34)
     }

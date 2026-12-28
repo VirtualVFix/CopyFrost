@@ -159,7 +159,7 @@ public struct TransformsSettingsPane: View {
     static func builtinsNote(repeatKey: String?) -> String {
         let note = String(localized: "Turn off a transform to hide it and pause its rules.")
         guard let repeatKey else { return note }
-        return note + " " + String(localized: "Use \(repeatKey) to repeat your last successful transform.")
+        return [note, String(localized: "Use \(repeatKey) to repeat your last successful transform.")].asSentences
     }
 
     private var builtins: some View {

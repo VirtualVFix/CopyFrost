@@ -353,7 +353,8 @@ private struct SampleWindowContent: View {
     }
 
     private func badge(_ included: Bool) -> some View {
-        Text(included ? String(localized: "Included") : String(localized: "Skipped")).font(.system(size: 14, weight: .medium))
+        Text(included ? String(localized: "sample.included", defaultValue: "Included", comment: "Badge of a sample copy that History keeps, the other one is Skipped")
+             : String(localized: "Skipped")).font(.system(size: 14, weight: .medium))
             .foregroundStyle(included ? palette.link : palette.dim)
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(included ? Color.accentColor.opacity(scheme == .dark ? 0.208 : 0.086) : palette.subtle,

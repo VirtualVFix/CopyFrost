@@ -41,7 +41,8 @@ struct SetupPinEditor: View {
                                note: Self.matchNote(draft.value.settings.allowMultipleFilterMatches), titleWeight: .medium,
                                isOn: $draft.value.settings.allowMultipleFilterMatches)
                     .accessibilityIdentifier("setup.filters.multiple")
-                    .padding(.horizontal, 11).frame(minHeight: 51).modifier(SettingsSurface())
+                    .padding(.horizontal, 11).padding(.vertical, 7)
+                    .frame(minHeight: 51).modifier(SettingsSurface())
             }
             HStack {
                 Text("\(pins.ids.count) selected").font(.system(size: 13, weight: .semibold))

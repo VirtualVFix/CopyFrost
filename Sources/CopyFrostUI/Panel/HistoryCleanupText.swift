@@ -81,7 +81,7 @@ enum CleanupText {
         var fields: [String] = []
         if record.isProtected { fields.append(protectedRowNote) }
         if known { fields.append(typeName(record.type)) }
-        if known, let app = record.app { fields.append(app) }
+        if known, let app = WatcherSource.shownName(record.app) { fields.append(app) }
         if let date = record.capturedAt { fields.append(exact ? moment(date) : day(date)) }
         if known && record.isProxy { fields.append(String(localized: "Proxy")) }
         if record.pinned { fields.append(String(localized: "Pinned")) }
@@ -93,7 +93,7 @@ enum CleanupText {
     }
 
     static func spoken(_ record: HistoryCleanupRecord) -> String {
-        [title(record), detail(record, exact: true)].filter { !$0.isEmpty }.joined(separator: ", ")
+        [title(record), detail(record, exact: true)].filter { !$0.isEmpty }.asList
     }
 
     static func reviewTitle(_ review: HistoryCleanupReview, unpinned: Bool) -> String {
@@ -102,9 +102,7 @@ enum CleanupText {
             return n == 1 ? String(localized: "Remove 1 unpinned item?")
                 : String(localized: "Remove \(n) unpinned items?")
         }
-        if n == review.total {
-            return n == 1 ? String(localized: "Delete all 1 item?") : String(localized: "Delete all \(n) items?")
-        }
+        if n == review.total, n > 1 { return String(localized: "Delete all \(n) items?") }
         return n == 1 ? String(localized: "Delete 1 item?") : String(localized: "Delete \(n) items?")
     }
 
@@ -140,7 +138,9 @@ enum CleanupText {
         facts.append(ReviewFact(String(localized: "Types"), CleanupBreakdown(review.records).label))
         if !review.scope.searchText.isEmpty {
             facts.append(ReviewFact(String(localized: "Search"), review.scope.searchText))
-            facts.append(ReviewFact(String(localized: "Match"), review.scope.usesPatterns
+            facts.append(ReviewFact(String(localized: "cleanup.match", defaultValue: "Match",
+                                                 comment: "Label for how the search text was used: as a wildcard, or as a part of a field"),
+                                          review.scope.usesPatterns
                 ? String(localized: "Wildcard in any field") : String(localized: "Contains in any field")))
         }
         facts.append(ReviewFact(String(localized: "Included"), [String(localized: "\(review.pinnedCount) pinned"),
@@ -237,7 +237,7 @@ struct HistoryLimitSummary: Equatable {
         let others = String(localized: "\(unpinnedKept) unpinned"), pins = String(localized: "\(pinned) pinned")
         let kept = String(localized: "Keep \(others) and \(pins).",
                           comment: "Each value is a number with a word, as in: Keep 5 unpinned and 3 pinned.")
-        note = removal + " " + kept
+        note = [removal, kept].asSentences
         let dates = plan.victims.map(\.capturedAt)
         var protectedValue = plan.protectedCount.formatted()
         if needsAuthentication { protectedValue += " · " + String(localized: "Verification required") }
@@ -261,6 +261,6 @@ struct HistoryLimitSummary: Equatable {
         let gone = removed == 1 ? String(localized: "1 item removed.") : String(localized: "\(removed) items removed.")
         let left = remaining == 1 ? String(localized: "1 item remaining.")
             : String(localized: "\(remaining) items remaining.")
-        return [set, gone, left].joined(separator: " ")
+        return [set, gone, left].asSentences
     }
 }

@@ -86,7 +86,7 @@ public struct ActivityFilterRule: Identifiable, Hashable, Codable, Sendable {
                     tests.append { sample in
                         let field: String
                         switch condition.field {
-                        case .app: field = sample.app
+                        case .app: return WatcherSource.searchNames(sample.app).contains { !$0.isEmpty && matcher.matches($0) }
                         case .fileName: field = sample.fileName
                         case .fileExtension: field = sample.fileExtension
                         default: field = sample.text

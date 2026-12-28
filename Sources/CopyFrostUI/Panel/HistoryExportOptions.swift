@@ -139,17 +139,30 @@ final class HistoryExportOptions: NSObject {
         picker.setContentHuggingPriority(.defaultLow, for: .horizontal)
         let row = NSStackView(views: [label, picker])
         row.spacing = 12
-        if defaultFolder != nil {
-            row.addArrangedSubview(NSButton(title: String(localized: "Use default folder"), target: self,
-                                            action: #selector(useDefault)))
-        }
         let accessory = NSStackView(views: [row, noteBox, settingsLink()])
         accessory.orientation = .vertical
         accessory.alignment = .leading
         accessory.spacing = 17
+        if defaultFolder != nil {
+            let useFolder = NSButton(title: String(localized: "Use default folder"), target: self,
+                                     action: #selector(useDefault))
+            let needed = 74 + 12 + picker.intrinsicContentSize.width + 12 + useFolder.intrinsicContentSize.width
+            if needed <= ExportNoteView.width {
+                row.addArrangedSubview(useFolder)
+            } else {
+                // The name of the format comes first. The button goes under it.
+                let indent = NSView()
+                indent.widthAnchor.constraint(equalToConstant: 74).isActive = true
+                let second = NSStackView(views: [indent, useFolder])
+                second.spacing = 12
+                accessory.insertArrangedSubview(second, at: 1)
+                accessory.setCustomSpacing(8, after: row)
+            }
+        }
         accessory.setCustomSpacing(10, after: noteBox)
         accessory.edgeInsets = NSEdgeInsets(top: 12, left: 20, bottom: 18, right: 20)
         row.widthAnchor.constraint(equalToConstant: ExportNoteView.width).isActive = true
+        accessory.widthAnchor.constraint(equalToConstant: ExportNoteView.width + 40).isActive = true
         apply()
         accessory.setFrameSize(accessory.fittingSize)
         panel.accessoryView = accessory
@@ -199,7 +212,7 @@ final class HistoryExportOptions: NSObject {
         default: warning = nil
         }
         var note = baseNote
-        if let warning { note.detail += " " + warning }
+        if let warning { note.detail = [note.detail, warning].asSentences }
         noteBox.rootView = ExportNoteView(note: note)
         noteBox.setFrameSize(noteBox.fittingSize)
     }

@@ -52,7 +52,7 @@ public enum MenuBarIconState: Equatable, Sendable {
         case .paused: String(localized: "Capture paused")
         case .recording: String(localized: "Screen recording detected")
         case .masked: String(localized: "Records masked")
-        case .capturing: String(localized: "Captured")
+        case .capturing: String(localized: "status.captured", defaultValue: "Captured", comment: "What the menu bar icon just did, for VoiceOver")
         case .locked: String(localized: "History locked")
         case .syncBusy: String(localized: "Syncing")
         case .updateAvailable: String(localized: "What’s New available")

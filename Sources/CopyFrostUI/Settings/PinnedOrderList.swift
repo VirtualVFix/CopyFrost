@@ -80,6 +80,14 @@ struct PinnedOrderList: View {
         .accessibilityLabel(library == .filters ? String(localized: "Pinned filters") : String(localized: "Pinned transforms"))
     }
 
+    /// The word before the name of the list. Languages with gender need one form for each kind.
+    nonisolated static func heading(for library: SetupLibrary) -> String {
+        switch library {
+        case .filters: String(localized: "list.pinnedFilters", defaultValue: "Pinned", comment: "Heading of the list of pinned filters")
+        case .transforms: String(localized: "list.pinnedTransforms", defaultValue: "Pinned", comment: "Heading of the list of pinned transforms")
+        }
+    }
+
     private func move(_ id: String, by offset: Int) {
         guard let index = ids.firstIndex(of: id), ids.indices.contains(index + offset) else { return }
         moved = id

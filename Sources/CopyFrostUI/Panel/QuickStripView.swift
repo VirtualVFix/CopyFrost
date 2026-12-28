@@ -763,7 +763,7 @@ private struct StripCell: View {
     private var selected: Bool { viewModel.selectedID == row.id }
     private var revealed: Bool { viewModel.isRevealed(row.id) }
     private var masked: Bool { viewModel.isMaskedForRecording && !revealed }
-    private var proxy: String? { row.proxyLabel(masked: masked) }
+    private var proxy: String? { row.proxyLabel(masked: masked, strip: true) }
     private var thumbnail: Bool {
         row.showsThumbnail(enabled: true, masked: masked)
     }
@@ -1041,7 +1041,7 @@ private struct StripCell: View {
         .buttonStyle(.plain)
         .help(title)
         .accessibilityLabel(title)
-        .accessibilityValue(label)
+        .accessibilityValue(row.proxyLabel(masked: masked) ?? label)
         .accessibilityIdentifier("strip.row.proxy")
         .modifier(StripControlFocus())
     }

@@ -397,24 +397,30 @@ struct ViewSettingsControls: View {
         SettingsSwitch(String(localized: "Wrap filters"), isOn: $settings.wrapFilters)
     }
 
-    private func stylePickers(pickerWidth: CGFloat?) -> some View {
-        Group {
+    private func stylePickers(pickerWidth: CGFloat) -> some View {
+        let densities: [(value: RowDensity, name: String)] = [
+            (.compact, String(localized: "Compact")), (.comfortable, String(localized: "Comfortable")), (.rich, String(localized: "Rich"))
+        ]
+        let indicators: [(value: TypeIndicator, name: String)] = [
+            (.chip, String(localized: "Icon chip")), (.bar, String(localized: "Color bar")), (.none, String(localized: "None"))
+        ]
+        return Group {
             SettingsRow(String(localized: "Row density")) {
                 MenuField(String(localized: "Row density"), selection: $settings.rowDensity,
-                          choices: [(.compact, String(localized: "Compact")), (.comfortable, String(localized: "Comfortable")), (.rich, String(localized: "Rich"))])
-                    .frame(width: pickerWidth)
+                          choices: densities, alsoFits: indicators.map(\.name))
+                    .popupWidth(pickerWidth)
                     .accessibilityIdentifier("view.density")
             }
             SettingsRow(String(localized: "Type indicator")) {
                 MenuField(String(localized: "Type indicator"), selection: $settings.typeIndicator,
-                          choices: [(.chip, String(localized: "Icon chip")), (.bar, String(localized: "Color bar")), (.none, String(localized: "None"))])
-                    .frame(width: pickerWidth)
+                          choices: indicators, alsoFits: densities.map(\.name))
+                    .popupWidth(pickerWidth)
                     .accessibilityIdentifier("view.typeIndicator")
             }
         }
     }
 
-    func appearanceRows(pickerWidth: CGFloat? = nil) -> some View {
+    func appearanceRows(pickerWidth: CGFloat) -> some View {
         Group {
             stylePickers(pickerWidth: pickerWidth)
             wrapSwitch.accessibilityIdentifier("view.wrap-filters")
@@ -438,7 +444,7 @@ struct ViewSettingsControls: View {
     @ViewBuilder private var layout: some View {
         SettingsGroup(String(localized: "App appearance"), compact: true) {
             SettingsRow(appearanceNote) {
-                appearancePicker.frame(width: 181)
+                appearancePicker.frame(minWidth: 181).fixedSize(horizontal: true, vertical: false)
             }
         }
         // The design gives this single row the taller inset of a captioned one.
@@ -491,9 +497,9 @@ struct ViewSettingsControls: View {
         case .list: hint = String(localized: "Use ↑ and ↓ to select. \(settings.shortcuts[.peek].label) opens or closes the preview.")
         case .strip: hint = String(localized: "Use the arrow keys to select. \(settings.shortcuts[.peek].label) opens or closes the preview.")
         }
-        if settings.quickStripMode { return hint + " " + stripClickHint }
-        let peekHelp = settings.pasteOnSelect ? " " + settings.peekRestriction(allowed: canPaste) : ""
-        return hint + " " + clickHint + peekHelp
+        if settings.quickStripMode { return [hint, stripClickHint].asSentences }
+        let peekHelp = settings.pasteOnSelect ? [settings.peekRestriction(allowed: canPaste)] : []
+        return ([hint, clickHint] + peekHelp).asSentences
     }
 
     private var pastes: Bool { settings.pastes(allowed: canPaste) }
@@ -568,8 +574,9 @@ struct ViewSettingsControls: View {
                          deferredTitle: settings.deferredRowClickTitle(menu: false, allowed: canPaste), id: "view.history-action")
             SettingsRow(String(localized: "Quick strip")) {
                 MenuField(String(localized: "Quick strip click action"), selection: stripAction,
-                          choices: StripClickChoice.allCases.map { ($0, $0.title(in: settings, allowed: canPaste)) })
-                    .frame(width: 150)
+                          choices: StripClickChoice.allCases.map { ($0, $0.title(in: settings, allowed: canPaste)) },
+                          alsoFits: clickTitles)
+                    .popupWidth(150)
                     .accessibilityIdentifier("view.strip-action")
             }
             actionPicker(String(localized: "Menu"), selection: $settings.menuPasteOnSelect,
@@ -646,11 +653,17 @@ struct ViewSettingsControls: View {
         ViewStripPreview(settings: settings, canPaste: canPaste, onOpenQuickStrip: onOpenQuickStrip)
     }
 
+    private var clickTitles: [String] {
+        StripClickChoice.allCases.map { $0.title(in: settings, allowed: canPaste) }
+            + [false, true].map { settings.deferredRowClickTitle(menu: $0, allowed: canPaste) }
+    }
+
     private func actionPicker(_ title: String, selection: Binding<Bool>, deferredTitle: String, id: String) -> some View {
         SettingsRow(title) {
             MenuField(title, selection: selection,
-                      choices: [(false, deferredTitle), (true, settings.rowClickTitle(allowed: canPaste))])
-                .frame(width: 150)
+                      choices: [(false, deferredTitle), (true, settings.rowClickTitle(allowed: canPaste))],
+                      alsoFits: clickTitles)
+                .popupWidth(150)
                 .accessibilityIdentifier(id)
         }
     }

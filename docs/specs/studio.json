@@ -11,7 +11,7 @@
     "source": [
       ["Sources/CopyFrostCore/Security/HistorySession.swift", "public var canCapture: Bool { resolved && !awaitingSetup && !paused && !isLocked }"],
       ["Sources/CopyFrostApp/AppDelegate+Setup.swift", "captureTransitions.completeSetup(saving: save)"],
-      ["Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift", "if awaitingSetup { return \"Setup not finished\" }"],
+      ["Sources/CopyFrostUI/MenuBar/MenuBarPopoverContent.swift", "if awaitingSetup { return String(localized: \"Setup not finished\") }"],
       ["Sources/CopyFrostUI/Panel/HistoryPanelView.swift", "Finish or skip setup to start saving new copies."],
       ["docs/ui/studio/monitoring.py", "S.paused=!S.paused;"]
     ],

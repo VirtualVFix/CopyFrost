@@ -391,6 +391,8 @@ struct MenuBarPopoverContent: View {
         }
         .padding(8)
         .frame(width: 380)
+        // An open popover doesn't grow when a text starts to wrap, unless the height is fixed.
+        .fixedSize(horizontal: false, vertical: true)
         .background { HistorySurface() }
         .paperNestAppearance(model.appearance)
         .onExitCommand {

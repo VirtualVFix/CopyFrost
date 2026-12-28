@@ -1086,7 +1086,7 @@ private struct PreviewWorkspace: View {
         var formats = PreviewInfoFormats.textNames(detail.formats)
         if markdown { formats.insert("Markdown", at: 0) }
         let size = PreviewMetadata.size(detail.byteSize)
-        return formats.isEmpty ? size : formats.joined(separator: ", ") + " · " + size
+        return formats.isEmpty ? size : formats.asList + " · " + size
     }
 
     private func colorPreview(_ text: String, swatch: Color) -> some View {
@@ -1510,12 +1510,14 @@ struct PreviewOrigin: View {
 
 struct PreviewTransformLabel: View {
     var body: some View {
-        HStack(spacing: 5) {
-            Image(systemName: "wand.and.stars").font(.system(size: 14))
-            Text("Transform").font(.system(size: 12, weight: .medium))
-            Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium))
+        DesignWidth(120) {
+            HStack(spacing: 5) {
+                Image(systemName: "wand.and.stars").font(.system(size: 14))
+                Text("Transform").font(.system(size: 12, weight: .medium))
+                Image(systemName: "chevron.down").font(.system(size: 10, weight: .medium))
+            }
         }
-        .frame(width: ReviewButtonStyle.previewTransform.width, height: 28)
+        .frame(height: 28)
         .contentShape(Rectangle())
     }
 }
@@ -1523,7 +1525,7 @@ struct PreviewTransformLabel: View {
 extension ReviewButtonStyle {
     static var previewDelivery: Self { Self(primary: true, width: 80) }
     static var previewPlain: Self { Self(width: 104) }
-    static var previewTransform: Self { Self(width: 120) }
+    static var previewTransform: Self { filled(minWidth: 120) }
 }
 
 enum PreviewMoreMenu {
@@ -1625,12 +1627,12 @@ struct PreviewMoreButton: View {
                     .accessibilityLabel("More item actions")
             } else {
                 Button(action: present) {
-                    HStack(spacing: 5) { Image(systemName: "ellipsis"); Text("More") }
-                        .frame(width: 76, height: 28)
+                    DesignWidth(76) { HStack(spacing: 5) { Image(systemName: "ellipsis"); Text("More") } }
+                        .frame(height: 28)
                         .accessibilityElement(children: .ignore)
                         .accessibilityLabel("More")
                 }
-                .buttonStyle(ReviewButtonStyle(width: 76))
+                .buttonStyle(ReviewButtonStyle.filled(minWidth: 76))
                 .accessibilityLabel("More")
             }
         }
@@ -1812,7 +1814,7 @@ struct PreviewMetadata: View {
     }
 
     nonisolated static func size(_ bytes: Int) -> String {
-        bytes < 1000 ? "\(bytes) B" : ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
+        bytes < 1000 ? ByteSizeFormat.bytes(bytes) : ByteCountFormatter.string(fromByteCount: Int64(bytes), countStyle: .file)
     }
 
     var body: some View {
@@ -1969,7 +1971,7 @@ private struct PreviewInfo: View {
             }
             if !reference, let detail {
                 let names = PreviewInfoFormats.names(detail.formats.map(\.uti), verifiedUTI: preview?.source.uti)
-                if !names.isEmpty { field(String(localized: "Formats"), names.joined(separator: ", ")) }
+                if !names.isEmpty { field(String(localized: "Formats"), names.asList) }
             }
             if fields.count > 1 {
                 field(fields[1].label, fields[1].value)
@@ -2149,10 +2151,14 @@ private struct PreviewInfoActionLayout: Layout {
             return
         }
         let wide = bounds.width >= 2 * 112 + 8
-        let width = wide ? (bounds.width - 8) / 2 : 112
-        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: width, height: bounds.height))
+        let half = wide ? (bounds.width - 8) / 2 : 112
+        let ideal = subviews.map { $0.sizeThatFits(.unspecified).width }
+        // Two equal buttons, until a long translation needs a part of the other half.
+        let spare = bounds.width - 8 - ideal[1]
+        let first = !wide ? half : ideal[1] > half ? max(min(ideal[0], half), spare) : max(half, min(ideal[0], spare))
+        subviews[0].place(at: bounds.origin, proposal: ProposedViewSize(width: first, height: bounds.height))
         subviews[1].place(at: CGPoint(x: bounds.maxX, y: bounds.minY), anchor: .topTrailing,
-                          proposal: ProposedViewSize(width: wide ? width : 72, height: bounds.height))
+                          proposal: ProposedViewSize(width: wide ? bounds.width - 8 - first : 72, height: bounds.height))
     }
 }
 

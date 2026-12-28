@@ -58,7 +58,7 @@ struct SetupPreferences: View {
                 HStack(spacing: 8) {
                     MenuField(String(localized: "Quick strip rows"), selection: $value.settings.quickStripRows,
                               choices: (1...4).map { ($0, $0 == 1 ? String(localized: "One row") : String(localized: "Up to \($0) rows")) })
-                        .frame(width: 112)
+                        .popupWidth(112)
                         .accessibilityIdentifier("setup.layout.rows")
                     Spacer()
                     Text("Show icons").accessibilityHidden(true)

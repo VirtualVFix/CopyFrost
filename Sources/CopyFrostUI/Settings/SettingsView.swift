@@ -458,7 +458,7 @@ public struct SettingsView: View {
             let compact = geometry.size.height < 540 || geometry.size.width <= 820
             HStack(spacing: 0) {
                 sidebar(compact: compact)
-                    .frame(width: compact ? SettingsLayout.sidebarWidth : SettingsLayout.regularSidebarWidth)
+                    .frame(width: SettingsLayout.sidebar(compact: compact))
                     .background(sidebarColor)
                     .overlay(alignment: .trailing) { Divider() }
                 VStack(alignment: .leading, spacing: 0) {
@@ -756,7 +756,7 @@ public struct SettingsView: View {
                             .shadow(color: .black.opacity(0.12), radius: 1, y: 1)
                             .accessibilityHidden(true)
                         Text(section.title)
-                            .font(.system(size: 13.5, weight: .medium))
+                            .font(.system(size: SettingsLayout.sidebarFontSize, weight: .medium))
                             .underline(focused && !selected)
                     }
                     .padding(.horizontal, 8)

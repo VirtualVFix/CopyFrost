@@ -68,12 +68,19 @@ extension HistoryRow {
         return PreviewText.swatch(preview)
     }
 
-    func proxyLabel(masked: Bool) -> String? {
+    /// A strip card has room for about eleven letters, so its status can use a shorter word.
+    func proxyLabel(masked: Bool, strip: Bool = false) -> String? {
         guard isProxy, !masked, !isProtected, !unreadable else { return nil }
         switch fileAvailability {
         case .available: return String(localized: "Proxy")
+        case .inBin where strip:
+            return String(localized: "strip.inBin", defaultValue: "In Bin",
+                          comment: "Status on a small Quick strip card, room for about eleven letters")
         case .inBin: return String(localized: "In Bin")
         case .deleted: return String(localized: "Deleted")
+        case .unavailable where strip, nil where strip:
+            return String(localized: "strip.unavailable", defaultValue: "Unavailable",
+                          comment: "Status on a small Quick strip card, room for about eleven letters")
         case .unavailable, nil: return String(localized: "Unavailable")
         }
     }

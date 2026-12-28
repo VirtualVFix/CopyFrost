@@ -134,7 +134,8 @@ struct SetupActivityTiles: View {
                 Button { choose(choice.id) } label: {
                     VStack(spacing: 7) {
                         SetupTileIcon(activity: choice.id, symbol: choice.symbol, color: colors[choice.id])
-                        Text(choice.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                        Text(choice.name).font(.system(size: 12, weight: .medium))
+                            .lineLimit(2).multilineTextAlignment(.center).padding(.horizontal, 4)
                     }
                     .frame(maxWidth: .infinity, minHeight: height)
                     .overlay(alignment: .topTrailing) {
@@ -211,7 +212,7 @@ extension SetupSnapshot {
         case .strip: String(localized: "Use the arrow keys to select. \(peek) opens or closes the preview.")
         case .list: String(localized: "Use ↑ ↓ to select. \(peek) opens or closes the preview.")
         }
-        return keys + " " + clickHint(canPaste: canPaste)
+        return [keys, clickHint(canPaste: canPaste)].asSentences
     }
 
     private func clickHint(canPaste: Bool) -> String {
@@ -219,9 +220,9 @@ extension SetupSnapshot {
         let pastes = settings.pastes(allowed: canPaste)
         let outcome = pastes ? String(localized: "Return pastes into the last app.") : String(localized: "Return copies for ⌘V.")
         if strip && settings.stripAutomaticPeek {
-            return String(localized: "Click or use arrow keys to preview.") + " " + outcome
+            return [String(localized: "Click or use arrow keys to preview."), outcome].asSentences
         }
-        guard pasteOnClick else { return String(localized: "Click to select.") + " " + outcome }
+        guard pasteOnClick else { return [String(localized: "Click to select."), outcome].asSentences }
         return pastes ? String(localized: "Click or press Return to paste into the last app. Arrows only select.")
             : String(localized: "Click or press Return to copy for ⌘V. Arrows only select.")
     }

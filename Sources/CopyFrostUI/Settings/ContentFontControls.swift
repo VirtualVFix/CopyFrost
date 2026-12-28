@@ -69,13 +69,13 @@ struct ContentFontControls: View {
             SettingsRow(String(localized: "Font")) {
                 MenuField(String(localized: "Font"), selection: $settings.contentFont,
                           choices: ContentFont.allCases.map { ($0, $0.displayLabel) })
-                    .frame(width: 150)
+                    .popupWidth(150)
                     .accessibilityIdentifier("view.font")
             }
             SettingsRow(String(localized: "Size")) {
                 MenuField(String(localized: "Size"), selection: $settings.contentFontSize,
                           choices: AppSettings.contentFontSizeRange.map { ($0, String(localized: "\($0.formatted()) pt")) })
-                    .frame(width: 150)
+                    .popupWidth(150)
                     .accessibilityIdentifier("view.font.size")
             }
             HStack(spacing: 12) {
@@ -103,7 +103,7 @@ struct ContentFontControls: View {
     }
 }
 
-private extension ContentFont {
+extension ContentFont {
     var displayLabel: String {
         switch self {
         case .system: String(localized: "font.system", defaultValue: "System", comment: "Font choice: the system font")

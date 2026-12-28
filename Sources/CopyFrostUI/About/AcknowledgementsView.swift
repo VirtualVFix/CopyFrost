@@ -43,7 +43,8 @@ private struct LicenseSheet: View {
             VStack(alignment: .leading, spacing: 0) {
                 Text(verbatim: AboutCopy.acknowledgements)
                     .font(.system(size: 13)).foregroundStyle(palette.dim)
-                    .frame(height: 19)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .frame(minHeight: 19)
                 tabs.padding(.vertical, 15)
                 Text(verbatim: "\(selected.name) · \(selected.licenseName)")
                     .font(.system(size: 13, weight: .semibold))

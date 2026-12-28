@@ -48,6 +48,13 @@ enum SetupLibrary: String, CaseIterable {
     case filters, transforms
 
     var title: String { self == .filters ? String(localized: "History filters") : String(localized: "Transforms") }
+
+    /// Two texts, because "pinned" agrees with the noun in many languages.
+    func pinned(_ count: Int) -> String {
+        self == .filters
+            ? String(localized: "filters.pinned", defaultValue: "\(count) pinned", comment: "Number of filters that are pinned")
+            : String(localized: "transforms.pinned", defaultValue: "\(count) pinned", comment: "Number of transforms that are pinned")
+    }
 }
 
 public struct SetupCatalog: Sendable {

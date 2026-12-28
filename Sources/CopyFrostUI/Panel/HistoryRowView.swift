@@ -59,7 +59,7 @@ func clipAccessibilityLabel(_ row: HistoryRow, masked: Bool, number: Int? = nil)
         }
         if let source = WatcherSource.shownName(row.sourceAppName) { parts.append(source) }
     }
-    return parts.joined(separator: ", ")
+    return parts.asList
 }
 
 /// What sits between the number and the caption.
@@ -491,8 +491,13 @@ struct HistoryRowView: View {
                            deleted: row.fileAvailability == .deleted, menu: isMenu)
             }
             if row.isProtected {
-                Text(row.secretOrigin == .manual ? String(localized: "Marked by you") : String(localized: "Protected"))
-                    .layoutPriority(-1)
+                let state = row.secretOrigin == .manual ? String(localized: "Marked by you") : String(localized: "Protected")
+                if let deadline {
+                    // A cut word says nothing, and the lock marks the row already. The time stays.
+                    DeadlineText(expiresAt: deadline, neutral: palette.dim, state: state)
+                } else {
+                    Text(state)
+                }
             }
             if showsOrigin {
                 // A narrow line drops the age before it cuts the app name.
@@ -501,17 +506,23 @@ struct HistoryRowView: View {
                     origin(withAge: visibleSource == nil)
                 }.layoutPriority(-1)
             }
-            if !row.pinned, !row.originalUnavailable, let expiry = row.expiresAt,
-               row.isProtected || expiry.timeIntervalSinceNow <= 600 {
+            if !row.isProtected, let deadline {
                 HStack(spacing: 5) {
                     Text("·").accessibilityHidden(true)
-                    DeadlineText(expiresAt: expiry, neutral: palette.dim)
+                    DeadlineText(expiresAt: deadline, neutral: palette.dim)
                 }.layoutPriority(1)
             }
         }
         .lineLimit(1)
         .font(.system(size: isMenu || metrics.isSingleLine ? 10.5 : 11.5))
         .foregroundStyle(palette.dim)
+    }
+
+    /// A protected row always shows when it goes, any other one only in its last ten minutes.
+    private var deadline: Date? {
+        guard !row.pinned, !row.originalUnavailable, let expiry = row.expiresAt,
+              row.isProtected || expiry.timeIntervalSinceNow <= 600 else { return nil }
+        return expiry
     }
 
     private func origin(withAge: Bool) -> some View {
@@ -553,7 +564,7 @@ struct HistoryRowView: View {
 
     var spokenLabel: String {
         [clipAccessibilityLabel(row, masked: isMasked, number: quickNumber), detailLine]
-            .compactMap { $0 }.joined(separator: ", ")
+            .compactMap { $0 }.asList
     }
 
     var thumbnailSize: CGSize {
@@ -571,7 +582,7 @@ struct HistoryRowView: View {
 
     var byteSizePretty: String? {
         guard canShowMetadata, row.byteSize > 0 else { return nil }
-        if row.byteSize < 1_000 { return "\(row.byteSize) B" }
+        if row.byteSize < 1_000 { return ByteSizeFormat.bytes(row.byteSize) }
         return ByteSizeFormat.row.string(fromByteCount: Int64(row.byteSize))
     }
 }
@@ -587,5 +598,10 @@ enum ByteSizeFormat {
         f.countStyle = .file
         return f
     }()
+
+    /// The exact number. The system formatter writes the whole word for it.
+    nonisolated static func bytes(_ count: Int) -> String {
+        String(localized: "size.bytes", defaultValue: "\(count.formatted()) B", comment: "Number of bytes with the short unit, such as 384 B")
+    }
 }
 #endif

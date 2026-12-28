@@ -732,20 +732,16 @@ public struct HistoryPanelView: View {
         .accessibilityLabel("Close history")
     }
 
+    /// Cancel stands beside it, and some languages have one word for both.
+    private static var undoHint: String {
+        String(localized: "editor.undo", defaultValue: "Undo",
+               comment: "Key hint in the text editor. Cancel is next to it, so use a different word, such as Undo Typing")
+    }
+
     private var compactEditorHints: String {
         let cancel = String(localized: "Cancel")
         let save = String(localized: "Save changes")
-        let undo = String(localized: "Undo")
-        return "Esc \(cancel)   ⌘S \(save)   ⌘Z \(undo)"
-    }
-
-    private static func fontName(_ font: ContentFont) -> String {
-        switch font {
-        case .system: String(localized: "System")
-        case .rounded: String(localized: "Rounded")
-        case .serif: String(localized: "Serif")
-        case .monospaced: String(localized: "Monospaced")
-        }
+        return "Esc \(cancel)   ⌘S \(save)   ⌘Z \(Self.undoHint)"
     }
 
     private var viewOptionsPopover: some View {
@@ -787,11 +783,11 @@ public struct HistoryPanelView: View {
                     SettingsRow(String(localized: "Font and size")) {
                         HStack(spacing: fontGap) {
                             MenuField(String(localized: "Font"), selection: binding.contentFont,
-                                      choices: ContentFont.allCases.map { ($0, Self.fontName($0)) })
+                                      choices: ContentFont.allCases.map { ($0, $0.displayLabel) })
                                 .frame(width: fontWidth)
                                 .accessibilityIdentifier("view.font")
                             MenuField(String(localized: "Size"), selection: binding.contentFontSize,
-                                      choices: AppSettings.contentFontSizeRange.map { ($0, "\($0) pt") })
+                                      choices: AppSettings.contentFontSizeRange.map { ($0, String(localized: "\($0.formatted()) pt")) })
                                 .frame(width: sizeWidth)
                                 .accessibilityIdentifier("view.fontSize")
                         }
@@ -805,7 +801,8 @@ public struct HistoryPanelView: View {
                                 controls.appearancePicker
                             }
                         }
-                        .frame(width: fontWidth + fontGap + sizeWidth)
+                        .frame(minWidth: fontWidth + fontGap + sizeWidth)
+                        .fixedSize(horizontal: true, vertical: false)
                         .font(.system(size: 11.5))
                     }
                     // The footer's line closes the last row.
@@ -815,13 +812,14 @@ public struct HistoryPanelView: View {
                 .padding(.top, 1)
             }
             PaperNestFill(role: \.edge).frame(height: 1)
-            HStack(spacing: 11) {
+            SplitRow(spacing: 11) {
                 Button("Reset font") { ContentFontControls(settings: binding).reset() }.buttonStyle(.link).foregroundStyle(LinkInk())
-                Spacer()
-                Button("Restore size") { windowAnchor.panel?.resetHistorySize() }.buttonStyle(.link).foregroundStyle(LinkInk())
-                Button("Done") { showViewOptions = false }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("history.viewOptions.done")
+                HStack(spacing: 11) {
+                    Button("Restore size") { windowAnchor.panel?.resetHistorySize() }.buttonStyle(.link).foregroundStyle(LinkInk())
+                    Button("Done") { showViewOptions = false }
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("history.viewOptions.done")
+                }
             }
             .padding(.horizontal, 2)
             .padding(.top, 6)
@@ -1019,7 +1017,7 @@ public struct HistoryPanelView: View {
                     HStack(spacing: 10) {
                         ShortcutHint(binding: "Esc", action: String(localized: "Cancel"))
                         ShortcutHint(binding: "⌘S", action: String(localized: "Save changes"))
-                        ShortcutHint(binding: "⌘Z", action: String(localized: "Undo"))
+                        ShortcutHint(binding: "⌘Z", action: Self.undoHint)
                         ShortcutHint(binding: "⇧⌘Z", action: String(localized: "Redo"))
                     }.fixedSize()
                     Text(verbatim: compactEditorHints)

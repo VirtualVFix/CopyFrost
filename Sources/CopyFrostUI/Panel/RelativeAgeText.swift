@@ -140,21 +140,39 @@ struct DeadlineText: View {
     /// The ink while the deadline is not urgent.
     var neutral = Color.secondary
     var icon = true
+    /// A word before the time. It goes when the line has no room for both.
+    var state: String?
 
     var body: some View {
         TimelineView(AgeTimelineSchedule(capturedAt: expiresAt, countdown: true)) { context in
             let label = ClipTimeLabel.remaining(expiresAt.timeIntervalSince(context.date))
-            HStack(spacing: 4) {
-                if icon {
-                    TimerGlyph()
-                        .stroke(style: StrokeStyle(lineWidth: 0.8, lineCap: .round, lineJoin: .round))
-                        .frame(width: 12, height: 12)
-                        .accessibilityHidden(true)
+            if let state {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 5) {
+                        Text(state)
+                        Text("·").accessibilityHidden(true)
+                        // At its exact width the stack offers equal shares, and the time can need more than its own.
+                        time(label).layoutPriority(1)
+                    }
+                    time(label)
                 }
-                Text(label.text).fontWeight(label.urgency.weight).monospacedDigit()
+            } else {
+                time(label)
             }
-            .foregroundStyle(label.urgency.ink(scheme) ?? neutral)
         }
+    }
+
+    private func time(_ label: ClipTimeLabel) -> some View {
+        HStack(spacing: 4) {
+            if icon {
+                TimerGlyph()
+                    .stroke(style: StrokeStyle(lineWidth: 0.8, lineCap: .round, lineJoin: .round))
+                    .frame(width: 12, height: 12)
+                    .accessibilityHidden(true)
+            }
+            Text(label.text).fontWeight(label.urgency.weight).monospacedDigit()
+        }
+        .foregroundStyle(label.urgency.ink(scheme) ?? neutral)
     }
 }
 

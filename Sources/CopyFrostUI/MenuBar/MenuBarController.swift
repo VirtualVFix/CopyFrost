@@ -50,12 +50,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
         fileprivate var spokenStatus: String {
             switch self {
-            case .capture: String(localized: "Captured")
+            case .capture: String(localized: "status.captured", defaultValue: "Captured", comment: "What the menu bar icon just did, for VoiceOver")
             case .paste: String(localized: "Paste command sent")
             case .copy: String(localized: "Copied")
-            case .pin: String(localized: "Pinned")
+            case .pin: String(localized: "status.pinned", defaultValue: "Pinned", comment: "What the menu bar icon just did, for VoiceOver")
             case .unpin: String(localized: "Unpinned")
-            case .delete: String(localized: "Deleted")
+            case .delete: String(localized: "status.deleted", defaultValue: "Deleted", comment: "What the menu bar icon just did, for VoiceOver")
             case .lock: String(localized: "History locked")
             case .unlock: String(localized: "History unlocked")
             case .pause: String(localized: "Capture paused")

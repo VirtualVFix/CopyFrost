@@ -277,7 +277,7 @@ struct UpdateTourView<Footnote: View>: View {
                     SettingsBadge(text: String(localized: "\(draft.preview.filters.ids.count) filters") + " · "
                                   + String(localized: "\(draft.preview.transforms.ids.count) transforms"), color: .accentColor)
                 } else if let library = slide.library {
-                    SettingsBadge(text: String(localized: "\(draft.preview[library].ids.count) pinned"), color: .accentColor)
+                    SettingsBadge(text: library.pinned(draft.preview[library].ids.count), color: .accentColor)
                 }
             }
             .frame(minHeight: 22)

@@ -281,7 +281,7 @@ private struct SampleHistoryWindow: View {
     }
 
     @ViewBuilder private func actions(_ record: SampleRecord, peek: Bool) -> some View {
-        HStack(spacing: 8) {
+        PreviewActionLayout {
             if !pasteOnClick {
                 Button {} label: { Label(verb, systemImage: pastes ? "return" : "doc.on.doc") }
                     .buttonStyle(ReviewButtonStyle.previewDelivery).disabled(scene.masked)
@@ -292,8 +292,9 @@ private struct SampleHistoryWindow: View {
                 }
                 Button {} label: { PreviewTransformLabel() }.buttonStyle(ReviewButtonStyle.previewTransform)
             }
-            Spacer(minLength: 0)
         }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(.horizontal, peek ? 16 : 13)
         .padding(.vertical, 11)
     }
@@ -450,8 +451,8 @@ private struct TransformMenuCard: View {
             line(String(localized: "Edit pinned transforms…"), "pin")
             line(String(localized: "Switch set…"), "square.stack.3d.up")
         }
+        .popupWidth(250, upTo: 340)
         .padding(6)
-        .frame(width: 262)
         .background { palette.plate }
         .clipShape(shape)
         .overlay { shape.strokeBorder(palette.edge) }

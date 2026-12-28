@@ -263,6 +263,7 @@ final class MenuBarConfirmTests: XCTestCase {
     }
 
     private func withOpenMenu(
+        _ popover: NSPopover? = nil,
         _ body: @MainActor (MenuBarController, [HistoryRow]) async throws -> Void
     ) async throws {
         _ = NSApplication.shared
@@ -273,7 +274,7 @@ final class MenuBarConfirmTests: XCTestCase {
         window.isReleasedWhenClosed = false
         defer { window.close() }
         window.orderFrontRegardless()
-        let popover = WindowPopover()
+        let popover = popover as? WindowPopover ?? WindowPopover()
         popover.anchor = window.contentView
         let menu = MenuBarController(
             statusItem: item, pulse: { _, _ in AnyCancellable {} }, uptime: { 0 }, reduceMotion: { true },
@@ -299,6 +300,29 @@ final class MenuBarConfirmTests: XCTestCase {
             throw error
         }
         await shutDown(menu, item)
+    }
+
+    /// Only a shown popover failed here: it kept its height when a text of the same views took a second line.
+    func testTheOpenMenuGrowsWhenATextStartsToWrap() async throws {
+        let popover = WindowPopover()
+        try await withOpenMenu(popover) { menu, rows in
+            // One media source is a short line under the switch. All of them, switched off, take two.
+            @MainActor func show(all: Bool) async throws -> (shown: CGFloat, needed: CGFloat) {
+                menu.updateState(itemCount: rows.count, paused: false, isLocked: false, recentClips: rows,
+                                 isMaskedForRecording: false, captureClipboardImages: true, captureVideo: all,
+                                 watchFolderVideos: all, screenshotAutoCaptureEnabled: all,
+                                 watchedFolderCount: all ? 1 : 0, watchedVideoFolderCount: all ? 1 : 0,
+                                 updateAvailable: false, captureMediaEnabled: !all, captureAudio: all)
+                let view = try XCTUnwrap(popover.contentViewController?.view)
+                try await Task.sleep(for: .milliseconds(500))
+                return (view.frame.height, view.fittingSize.height)
+            }
+            let short = try await show(all: false)
+            XCTAssertEqual(short.shown, short.needed, accuracy: 1)
+            let long = try await show(all: true)
+            XCTAssertGreaterThan(long.needed, short.needed + 5, "The summary did not wrap")
+            XCTAssertEqual(long.shown, long.needed, accuracy: 1)
+        }
     }
 
     private func shutDown(_ menu: MenuBarController, _ item: NSStatusItem) async {

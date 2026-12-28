@@ -48,7 +48,7 @@ struct SourceAppRule: Identifiable, Equatable {
             let note: String? = if known != nil {
                 paused
             } else if let paused {
-                String(localized: "Not installed.") + " " + paused
+                [String(localized: "Not installed."), paused].asSentences
             } else {
                 String(localized: "Not installed")
             }

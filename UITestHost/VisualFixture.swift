@@ -224,7 +224,7 @@ final class VisualFixture {
 
     private func showAbout() {
         showWindow("About CopyFrost", view: AboutView(
-            versionLine: "Version 0.9.1 (build 2)", onWebsite: {}, onSource: {}, onLicense: {},
+            versionLine: AboutCopy.versionLine(short: "0.9.1", build: "2"), onWebsite: {}, onSource: {}, onLicense: {},
             onWhatsNew: { [weak self] in self?.showUpdates() },
             onAcknowledgements: { [weak self] in
                 self?.showWindow("Acknowledgements", view: AcknowledgementsView(focus: nil))

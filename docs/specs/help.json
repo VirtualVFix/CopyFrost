@@ -11,7 +11,7 @@
     "source": [
       ["Sources/CopyFrostUI/Support/HelpPage.swift", "case .support: AboutLinks.support"],
       ["Sources/CopyFrostUI/About/AboutLinks.swift", "privacyPolicy"],
-      ["Sources/CopyFrostApp/CopyFrostMenus.swift", "let help = menu(\"Help\")"],
+      ["Sources/CopyFrostApp/CopyFrostMenus.swift", "let help = menu(String(localized: \"Help\"))"],
       ["docs/ui/studio/help.js", "const helpOrder="]
     ],
     "tests": [

@@ -117,7 +117,7 @@ public struct ActivityFilterEditor: View {
                 (.all, String(localized: "all", comment: "In the sentence: Match all conditions")),
                 (.any, String(localized: "any", comment: "In the sentence: Match any conditions"))
             ], height: 24)
-                .frame(width: 62)
+                .frame(minWidth: 62).fixedSize(horizontal: true, vertical: false)
                 .accessibilityIdentifier("filter.editor.logic")
             Text("conditions", comment: "Last word of the sentence: Match all/any conditions")
             Spacer(minLength: 0)

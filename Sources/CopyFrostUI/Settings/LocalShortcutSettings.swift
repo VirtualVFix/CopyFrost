@@ -358,7 +358,7 @@ private struct ShortcutEditor: View {
                 }
                 MenuField(String(localized: "Key"), selection: $draft.key,
                           choices: LocalShortcut.choices.map { ($0, LocalShortcut(key: $0, modifiers: []).label) })
-                    .frame(width: 94)
+                    .popupWidth(94)
                     .accessibilityIdentifier("keyboard.editor.key")
             }
             if let issue {

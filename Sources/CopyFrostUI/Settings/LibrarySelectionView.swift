@@ -343,7 +343,7 @@ struct LibrarySelectionView: View {
                     MenuField(String(localized: "Category"), selection: $selectedCategory,
                               choices: (["All"] + categories).map { ($0, Self.name(ofCategory: $0)) },
                               fontSize: 11.5, fill: \.plate)
-                        .frame(width: 107)
+                        .popupWidth(107, upTo: 160)
                         .accessibilityIdentifier("\(prefix).category")
                 }
             }
@@ -500,7 +500,7 @@ struct LibrarySelectionView: View {
         return VStack(spacing: 0) {
             VStack(alignment: .leading, spacing: 5) {
                 HStack {
-                    Text(verbatim: "\(String(localized: "Pinned")) · \(selection.activeName(library, in: snapshot))")
+                    Text(verbatim: "\(PinnedOrderList.heading(for: library)) · \(selection.activeName(library, in: snapshot))")
                         .fontWeight(.semibold)
                     Spacer()
                     SettingsBadge(text: String(pins.ids.count), color: .secondary)

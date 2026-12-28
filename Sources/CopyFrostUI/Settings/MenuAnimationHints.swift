@@ -163,7 +163,7 @@ struct MenuAnimationExamples: View {
             .padding(.trailing, 12)
             .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(preset.title + ", " + selected.title + ". " + selected.hint(for: preset))
+            .accessibilityLabel([preset.title, selected.title, selected.hint(for: preset)].asSpokenParts)
             .accessibilityIdentifier("animation.preview")
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                 let examples = MenuAnimationExample.all

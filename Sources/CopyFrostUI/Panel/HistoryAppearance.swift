@@ -88,20 +88,35 @@ struct NoticeCard<Message: View, Actions: View>: View {
     @ViewBuilder let actions: Actions
 
     var body: some View {
-        let gap: CGFloat = quiet ? 8 : compact ? 7 : 9
         let inset: CGFloat = compact ? 9 : 12
-        HStack(spacing: gap) {
-            HStack(alignment: topIcon ? .top : .center, spacing: gap) {
-                NoticeIcon(tone: tone, symbol: symbol)
-                message.frame(maxWidth: .infinity, alignment: .leading)
+        Group {
+            if compact {
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: gap) { text; actions }
+                    // Long labels would squeeze the text into a column of single words.
+                    VStack(alignment: .trailing, spacing: 8) {
+                        text
+                        HStack(spacing: gap) { actions }
+                    }
+                }
+            } else {
+                HStack(spacing: gap) { text; actions }
             }
-            actions
         }
         .padding(.horizontal, inset)
         .padding(.vertical, height == nil ? inset : 0)
         .frame(height: height)
         .frame(minHeight: compact ? nil : HistoryNoticeLayout.height)
         .modifier(NoticeCallout(tone: tone, quiet: quiet))
+    }
+
+    private var gap: CGFloat { quiet ? 8 : compact ? 7 : 9 }
+
+    private var text: some View {
+        HStack(alignment: topIcon ? .top : .center, spacing: gap) {
+            NoticeIcon(tone: tone, symbol: symbol)
+            message.frame(idealWidth: compact ? 138 : nil, maxWidth: .infinity, alignment: .leading)
+        }
     }
 }
 

@@ -155,4 +155,11 @@ public enum WatcherSource: String {
         case nil: saved
         }
     }
+
+    /// What a search or a filter may look for: the saved name and, in another language, the one on screen.
+    static func searchNames(_ saved: String?) -> [String] {
+        guard let saved else { return [] }
+        guard let shown = shownName(saved), shown != saved else { return [saved] }
+        return [saved, shown]
+    }
 }

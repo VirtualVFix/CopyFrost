@@ -75,14 +75,16 @@ public struct AboutView: View {
                 Button("License", action: onLicense)
             }
             .buttonStyle(ReviewButtonStyle(width: 94))
-            HStack(spacing: 9) {
-                Button("What’s New", action: onWhatsNew)
-                    .accessibilityLabel("What’s New")
-                Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
-                Button("Acknowledgements", action: onAcknowledgements)
-                Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
-                Button("Privacy Policy", action: onPrivacy)
-                    .accessibilityIdentifier("about.privacy")
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 9) {
+                    releaseLinks
+                    linkDot
+                    privacyLink
+                }
+                VStack(spacing: 7) {
+                    HStack(spacing: 9) { releaseLinks }
+                    privacyLink
+                }
             }
             .buttonStyle(.plain)
             .foregroundStyle(AboutTrustLine.link(scheme))
@@ -113,6 +115,22 @@ public struct AboutView: View {
         .modifier(PlateWindow())
         .background(ProtectedWindowAttachment())
         .fixedSize(horizontal: false, vertical: true)
+    }
+
+    @ViewBuilder private var releaseLinks: some View {
+        Button("What’s New", action: onWhatsNew)
+            .accessibilityLabel("What’s New")
+        linkDot
+        Button("Acknowledgements", action: onAcknowledgements)
+    }
+
+    private var privacyLink: some View {
+        Button("Privacy Policy", action: onPrivacy)
+            .accessibilityIdentifier("about.privacy")
+    }
+
+    private var linkDot: some View {
+        Text("·").modifier(PaperNestForeground(role: \.dim)).accessibilityHidden(true)
     }
 
     private func iconTitle(_ symbol: String, _ title: String) -> some View {

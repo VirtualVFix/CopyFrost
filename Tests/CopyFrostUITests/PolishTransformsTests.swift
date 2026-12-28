@@ -211,3 +211,52 @@ final class PolishTransformsTests: XCTestCase {
         XCTAssertEqual(width(.steps), 586)
     }
 }
+
+@objc private protocol ReviewElement {
+    @objc optional func accessibilityChildren() -> [Any]?
+    @objc optional func accessibilityIdentifier() -> String?
+    @objc optional func accessibilityPerformPress() -> Bool
+}
+
+/// The window followed the heights of the replacement question and changed its size twice after Back.
+extension PolishTransformsTests {
+    @MainActor private func element(_ identifier: String, in view: LaidOutView) -> ReviewElement? {
+        var queue: [AnyObject] = [view.host], seen: Set<ObjectIdentifier> = []
+        while let next = queue.popLast() {
+            guard seen.insert(ObjectIdentifier(next)).inserted else { continue }
+            let element = unsafeBitCast(next, to: ReviewElement.self)
+            if (element.accessibilityIdentifier?() ?? nil) == identifier { return element }
+            queue += (element.accessibilityChildren?() ?? nil)?.map { $0 as AnyObject } ?? []
+        }
+        return nil
+    }
+
+    @MainActor func testBackFromTheReplacementQuestionAsksForNoNewWindowHeight() throws {
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        var fits: [CGFloat?] = []
+        let color = Transform.builtin(.colorFormat)
+        let view = LaidOutView(TransformPreviewPane(original: "#0A84FF", transform: color, options: TransformOptions(),
+                                                    onUse: { _, _ in }, onReplace: { _ in }, onCancel: {},
+                                                    onFit: { fits.append($0) }),
+                               size: TransformPreviewPane.preferredSize(for: color))
+        defer { view.close() }
+        func settle(until done: () -> Bool = { false }, seconds: TimeInterval = 1) {
+            let end = Date().addingTimeInterval(seconds)
+            while !done(), Date() < end {
+                RunLoop.main.run(until: Date().addingTimeInterval(0.05))
+                view.host.layoutSubtreeIfNeeded()
+            }
+        }
+        settle(until: { element("transform.replace", in: view) != nil }, seconds: 4)
+        settle()
+        fits = []
+        _ = try XCTUnwrap(element("transform.replace", in: view)).accessibilityPerformPress?()
+        settle()
+        _ = try XCTUnwrap(element("transform.back", in: view), "The question did not open").accessibilityPerformPress?()
+        settle()
+        XCTAssertNotNil(element("transform.replace", in: view), "Back did not return to the review")
+        XCTAssertEqual(fits, [])
+    }
+}

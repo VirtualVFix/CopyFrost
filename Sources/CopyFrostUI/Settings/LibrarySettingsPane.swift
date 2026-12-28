@@ -114,7 +114,10 @@ struct LibrarySettingsPane: View {
 
     private func filterEditor(_ filter: ActivityFilterRule) -> some View {
         let existing = settings.customHistoryFilters.first { $0.id == filter.id }
-        return ActivityFilterEditor(rule: existing, existingNames: settings.customHistoryFilters.map(\.name),
+        // The names on screen as well, so that two filters never look the same. A saved filter is only checked against
+        // the English ones: after a change of language it must not become invalid.
+        let taken = settings.customHistoryFilters.map(\.name) + ActivityFilterCatalog.builtIns.map(\.name)
+        return ActivityFilterEditor(rule: existing, existingNames: taken,
                                     filterSet: settings.filterSetName, onSave: save, onCancel: { draft = nil },
                                     onRemove: existing.map { rule in { draft = nil; removal = rule } })
     }
@@ -178,6 +181,7 @@ struct ExportSettingsGroup: View {
                     settings.exportFolderBookmark = Data()
                 }
                     .buttonStyle(.link)
+                    .fixedSize()
                     .disabled(settings.exportFolderBookmark.isEmpty)
             }
             SettingsRow(String(localized: "Default for text"), note: String(localized: "Use the closest available format.")) {

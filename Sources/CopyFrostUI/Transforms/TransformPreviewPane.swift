@@ -64,22 +64,22 @@ enum TransformNotice {
     case result, unchanged, terminal(canPaste: Bool), replacement
 
     func text(for output: String) -> String {
-        let prefix = output.hasPrefix("device-cmyk(")
-            ? String(localized: "Approximate CMYK. No printer profile applied.") + " " : ""
-        switch self {
+        let note = switch self {
         case .result:
-            return prefix + (AppSettings.offersAutoPaste
+            AppSettings.offersAutoPaste
                 ? String(localized: "Paste or copy keeps the original. Choose Replace item to update history.")
-                : String(localized: "Copying keeps the original. Choose Replace item to update history."))
+                : String(localized: "Copying keeps the original. Choose Replace item to update history.")
         case .unchanged:
-            return prefix + String(localized: "This result already matches the stored text.")
+            String(localized: "This result already matches the stored text.")
         case .terminal(let canPaste):
-            return prefix + (canPaste
+            canPaste
                 ? String(localized: "Paste keeps the original. Replace stored item saves the restored layout to History.")
-                : String(localized: "Copy keeps the original. Replace stored item saves the restored layout to History."))
+                : String(localized: "Copy keeps the original. Replace stored item saves the restored layout to History.")
         case .replacement:
-            return prefix + String(localized: "Replaces the text and removes old text formats. Pin, order and media stay. Newly protected results may expire sooner. Nothing will be pasted.")
+            String(localized: "Replaces the text and removes old text formats. Pin, order and media stay. Newly protected results may expire sooner. Nothing will be pasted.")
         }
+        guard output.hasPrefix("device-cmyk(") else { return note }
+        return [String(localized: "Approximate CMYK. No printer profile applied."), note].asSentences
     }
 }
 
@@ -200,8 +200,11 @@ public struct TransformPreviewPane: View {
         @State var comparison: TransformReview? = nil
         @State var submitted = false
         @State var articleHeight: CGFloat = 0
+        @State var footerHeight: CGFloat = 0
+        @State var consequenceHeight: CGFloat = 0
         @State var originalHeight = CGFloat.infinity
-        @State var fitted = false
+        /// The height the window has now. Zero is the usual size.
+        @State var fitted: CGFloat = 0
 
         private var confirming: Bool { comparison != nil }
         private var terminal: Bool { pane.transform == .builtin(.terminalLayout) }
@@ -214,13 +217,20 @@ public struct TransformPreviewPane: View {
         private var failed: Bool { preview?.failure != nil }
         /// Zero asks for the usual size. Nil leaves the window alone while a result is prepared.
         private var fittedHeight: CGFloat? {
-            guard preview != nil else { return nil }
-            guard failed else { return 0 }
-            // The header, the footer and their two dividers surround the article.
-            return articleHeight > 0 ? articleHeight + 53 + 54 + 2 : nil
+            guard preview != nil, !confirming, footerHeight > 0 else { return nil }
+            if failed {
+                // The header, the footer and their two dividers surround the article.
+                return articleHeight > 0 ? articleHeight + 53 + footerHeight + 2 : nil
+            }
+            // Long translations wrap the footer, and the short color window has no room to give up.
+            let wrapped = max(0, footerHeight - 54) + (color ? max(0, consequenceHeight - 60) : 0)
+            return wrapped > 0 ? TransformPreviewPane.preferredSize(for: pane.transform).height + ceil(wrapped) : 0
         }
 
         var body: some View {
+            // Without a result the footer is short, and the replacement question has its own texts.
+            // Neither may change the height that the window returns to.
+            let measures = preview != nil && !confirming
             VStack(spacing: 0) {
                 header
                 Divider()
@@ -240,17 +250,22 @@ public struct TransformPreviewPane: View {
                         .fixedSize(horizontal: false, vertical: true)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .padding(.horizontal, 18).padding(.top, 12).padding(.bottom, 15)
+                        .onGeometryChange(for: CGFloat.self) { measures ? $0.size.height : 0 } action: {
+                            if $0 > 0 { consequenceHeight = $0 }
+                        }
                 }
                 Divider()
-                footer
+                footer.onGeometryChange(for: CGFloat.self) { measures ? $0.size.height : 0 } action: {
+                    if $0 > 0 { footerHeight = $0 }
+                }
             }
             .disabled(submitted)
             .onExitCommand {
                 if confirming { comparison = nil } else { cancel() }
             }
             .onChange(of: fittedHeight) { _, height in
-                guard let height, height > 0 || fitted else { return }
-                fitted = height > 0
+                guard let height, height != fitted else { return }
+                fitted = height
                 pane.onFit?(height > 0 ? height : nil)
             }
             .onDisappear {
@@ -418,35 +433,42 @@ public struct TransformPreviewPane: View {
         }
 
         private var footer: some View {
-            HStack(spacing: 8) {
-                if !confirming, canChoose, let choose = pane.onChooseTransform {
-                    Menu {
-                        ForEach(pane.alternatives, id: \.id) { item in
-                            Button(item.displayTitle) {
-                                guard !submitted, !confirming else { return }
-                                submitted = true
-                                rendered = nil
-                                choose(item.id)
-                            }
-                            .accessibilityIdentifier("transform.choose.\(item.id.rawValue)")
-                        }
-                    } label: {
-                        Text("Other transforms…").foregroundStyle(palette.link)
-                    }
-                    .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(palette.link)
-                    .accessibilityIdentifier("transform.other")
-                }
-                Spacer(minLength: 0)
-                if !confirming {
-                    Button("Cancel", action: cancel)
-                        .buttonStyle(ReviewButtonStyle())
-                        .keyboardShortcut(.cancelAction)
-                        .accessibilityIdentifier("transform.cancel")
-                }
-                if let output = preview?.output { actions(output) }
+            SplitRow {
+                HStack(spacing: 8) { otherTransforms }
+                HStack(spacing: 8) { footerButtons }
             }
-            .padding(.horizontal, 15).frame(height: 54)
+            .padding(.horizontal, 15).padding(.vertical, 12).frame(minHeight: 54)
             .transformSurface(.group)
+        }
+
+        @ViewBuilder private var otherTransforms: some View {
+            if !confirming, canChoose, let choose = pane.onChooseTransform {
+                Menu {
+                    ForEach(pane.alternatives, id: \.id) { item in
+                        Button(item.displayTitle) {
+                            guard !submitted, !confirming else { return }
+                            submitted = true
+                            rendered = nil
+                            choose(item.id)
+                        }
+                        .accessibilityIdentifier("transform.choose.\(item.id.rawValue)")
+                    }
+                } label: {
+                    Text("Other transforms…").foregroundStyle(palette.link)
+                }
+                .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().tint(palette.link)
+                .accessibilityIdentifier("transform.other")
+            }
+        }
+
+        @ViewBuilder private var footerButtons: some View {
+            if !confirming {
+                Button("Cancel", action: cancel)
+                    .buttonStyle(ReviewButtonStyle())
+                    .keyboardShortcut(.cancelAction)
+                    .accessibilityIdentifier("transform.cancel")
+            }
+            if let output = preview?.output { actions(output) }
         }
 
         private func isCurrent(_ request: Input, output: String) -> Bool {

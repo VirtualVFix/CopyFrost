@@ -138,7 +138,7 @@ public enum PaperNestCatalog {
                   symbol: "music.note",
                   sample: String(localized: "Morning notes.m4a", comment: "Made-up sample record in Setup"),
                   matches: ["audio"]),
-        .init(id: "pinned", name: String(localized: "Pinned"), description: rule("pinned"),
+        .init(id: "pinned", name: String(localized: "filterName.pinned", defaultValue: "Pinned", comment: "Name of a filter: the records that are pinned"), description: rule("pinned"),
                   symbol: "pin",
                   sample: String(localized: "Release checklist", comment: "Made-up sample record in Setup"),
                   matches: ["pinned"]),

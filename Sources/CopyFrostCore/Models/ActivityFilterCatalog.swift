@@ -16,10 +16,10 @@ public enum ActivityFilterCatalog {
         let rank: Int
 
         fileprivate init(_ id: String, _ name: LocalizedStringResource, _ group: String,
-                         _ description: LocalizedStringResource, _ rank: Int = 750) {
+                         _ description: LocalizedStringResource, _ rank: Int = 750, english: String? = nil) {
             self.id = id
             self.name = String(localized: name)
-            englishName = name.key
+            englishName = english ?? name.key
             self.group = group
             self.description = String(localized: description)
             self.rank = rank
@@ -58,8 +58,8 @@ public enum ActivityFilterCatalog {
               LocalizedStringResource("Video clips")),
         .init("audio", LocalizedStringResource("Music"), types,
               LocalizedStringResource("Audio clips, including music and recordings")),
-        .init("pinned", LocalizedStringResource("Pinned"), status,
-              LocalizedStringResource("Records you pinned"), 220),
+        .init("pinned", LocalizedStringResource("filterName.pinned", defaultValue: "Pinned", comment: "Name of a filter: the records that are pinned"), status,
+              LocalizedStringResource("Records you pinned"), 220, english: "Pinned"),
         .init("recent", LocalizedStringResource("Last hour"), status,
               LocalizedStringResource("Captured in the last 60 minutes"), 100),
         .init("missing", LocalizedStringResource("Missing originals"), status,

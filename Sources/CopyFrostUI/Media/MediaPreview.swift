@@ -423,7 +423,7 @@ public struct MediaPreview: View {
                 .help("Zoom out").accessibilityIdentifier("preview.pdf.zoomOut")
             previewButton { zoomStep = 0 } label: { Image(systemName: "viewfinder") }
                 .disabled(zoomStep == 0).accessibilityLabel("Fit page")
-                .accessibilityValue("\(100 + zoomStep * 50)%")
+                .accessibilityValue((1 + Double(zoomStep) / 2).formatted(.percent))
                 .help("Fit page").accessibilityIdentifier("preview.pdf.fit")
             previewButton { zoomStep = min(6, zoomStep + 1) } label: { Image(systemName: "plus") }
                 .disabled(zoomStep == 6).accessibilityLabel("Zoom in")
@@ -618,7 +618,7 @@ extension MediaMetadata {
     /// The preview's bottom line. A picture already shows its pixel size above it.
     /// Item details lists a recording's pixel size and rates.
     func line(dimensions: Bool, also formats: [String] = []) -> String {
-        var parts = [([format] + formats).joined(separator: ", "), PreviewMetadata.size(byteCount)]
+        var parts = [([format] + formats).asList, PreviewMetadata.size(byteCount)]
         if let duration, duration.isFinite, duration > 0 { parts.append(mediaClock(duration)) }
         if dimensions, duration == nil, let width, let height { parts.append("\(width) × \(height) px") }
         if let pageCount { parts.append(Self.pages(pageCount)) }
@@ -642,7 +642,7 @@ extension MediaMetadata {
     var detailFields: [(label: String, value: String)] {
         let sizeLabel = fileName == nil ? String(localized: "Size") : String(localized: "Original size")
         let size = PreviewMetadata.size(byteCount)
-        let exactSize = byteCount < 1000 ? size : "\(size) (\(byteCount.formatted()) B)"
+        let exactSize = byteCount < 1000 ? size : "\(size) (\(ByteSizeFormat.bytes(byteCount)))"
         var fields = [(String(localized: "Format"), format), (sizeLabel, exactSize)]
         if let width, let height, width > 0, height > 0 {
             fields.append((duration == nil ? String(localized: "Dimensions") : String(localized: "Resolution"),

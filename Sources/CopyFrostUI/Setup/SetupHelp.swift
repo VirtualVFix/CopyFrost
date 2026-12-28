@@ -57,7 +57,7 @@ struct SetupHelp {
             title = String(localized: "Choosing a History layout"); path = String(localized: "View")
             sections = [
                 .init(title: String(localized: "Two ways to preview"), text: String(localized: "Side preview shows the selected copy beside the list. Space peek expands a row as you click it or use ↑ ↓. In List only, press Space to open or close a preview.")),
-                .init(title: String(localized: "Your layout") + " · " + value.layout.choice.name, text: value.layout.choice.description + " " + value.layoutHint(canPaste: status.canPaste), example: true),
+                .init(title: String(localized: "Your layout") + " · " + value.layout.choice.name, text: [value.layout.choice.description, value.layoutHint(canPaste: status.canPaste)].asSentences, example: true),
                 .init(title: String(localized: "Quick strip"), text: String(localized: "Use arrows to browse cards. Space previews a card. Return uses the selection. Drag the left or right edge to resize. In Full history, every edge and corner works.")),
                 .init(title: String(localized: "Appearance"), text: String(localized: "System follows your Mac. Light and Dark keep CopyFrost in the selected appearance."))
             ]
@@ -71,17 +71,18 @@ struct SetupHelp {
                 .init(title: String(localized: "Media and storage"), text: String(localized: "Images, videos and audio have separate clipboard choices. Choose folders for images and videos independently in Settings → Capture. Keep up to \(settings.maxItems) unpinned items. A proxy stores a link to the original, so a moved or deleted file may need locating."))
             ]
             #if COPYFROST_AUTO_PASTE
-            parts.insert(.init(title: String(localized: "Using saved items"), text: SetupPreferences.deliveryNote(
-                pastes: settings.autoPasteEnabled, canPaste: status.canPaste, asks: status.asksForPaste) +
-                " " + String(localized: "You can change delivery later in General → Menu & paste.")), at: 0)
+            parts.insert(.init(title: String(localized: "Using saved items"), text: [
+                SetupPreferences.deliveryNote(pastes: settings.autoPasteEnabled, canPaste: status.canPaste, asks: status.asksForPaste),
+                String(localized: "You can change delivery later in General → Menu & paste.")].asSentences), at: 0)
             #endif
             sections = parts
         case .privacy:
             title = String(localized: "Protecting your History"); path = String(localized: "Security")
             sections = [
-                .init(title: String(localized: "Locking History"), text: (settings.lockOnScreenLock ? String(localized: "After macOS locks, unlock CopyFrost separately to see saved copies.") :
-                    String(localized: "Locking macOS alone won’t lock CopyFrost. Turn on the switch to require a separate unlock. Your inactivity timer is independent.")) +
-                    " " + String(localized: "Locking CopyFrost stops capture until you unlock it.")),
+                .init(title: String(localized: "Locking History"), text: [
+                    settings.lockOnScreenLock ? String(localized: "After macOS locks, unlock CopyFrost separately to see saved copies.") :
+                        String(localized: "Locking macOS alone won’t lock CopyFrost. Turn on the switch to require a separate unlock. Your inactivity timer is independent."),
+                    String(localized: "Locking CopyFrost stops capture until you unlock it.")].asSentences),
                 .init(title: String(localized: "Try Test Mac lock"), text: String(localized: "The preview shows what you’ll see after unlocking your Mac. It only uses example items and never locks your computer."), example: true),
                 .init(title: String(localized: "Secrets"), text: String(localized: "Secrets stay hidden until you reveal them. Their timer applies to newly saved secrets. Verifying every reveal asks you to confirm your identity each time you look.")),
                 .init(title: String(localized: "Recording and masking"), text: String(localized: "Exclusion asks a compatible recorder to leave CopyFrost out of its video. Masking hides items on your screen. The combined option adds masking when a recording is detected. Some recorders ignore exclusion, and external cameras can escape detection."))
@@ -91,8 +92,9 @@ struct SetupHelp {
             sections = [
                 .init(title: String(localized: "Review before applying"), text: String(localized: "Edit takes you back to that choice. Switch between the sample views to check the effects. Looking at a preview never changes your clipboard.")),
                 .init(title: first ? String(localized: "Finish setup") : String(localized: "Apply changes"), text: String(localized: "Your preferences take effect together. Applying them never ends a pause."), example: true),
-                .init(title: String(localized: "Skip setup"), text: first ? (status.startsSaving ? String(localized: "Keep your current choices and start saving new copies.") : String(localized: "Keep your current choices.")) +
-                    " " + String(localized: "A reminder lets you pick up where you left off.") :
+                .init(title: String(localized: "Skip setup"), text: first ? [
+                    status.startsSaving ? String(localized: "Keep your current choices and start saving new copies.") : String(localized: "Keep your current choices."),
+                    String(localized: "A reminder lets you pick up where you left off.")].asSentences :
                     String(localized: "Close the guide without applying these changes. Your earlier settings stay in place."))
             ]
         }

@@ -250,7 +250,8 @@ extension ClipStore {
                     file = row["file_name"]
                 }
                 let text = kind == nil ? HistoryQuery.decryptPreviewText(db: db, itemID: id, crypto: crypto) : nil
-                if let query, ![app, file, text].contains(where: query.matches) { continue }
+                if let query, ![file, text].contains(where: query.matches),
+                   !WatcherSource.searchNames(app).contains(where: { query.matches($0) }) { continue }
                 if damagedImage {
                     unreadable = true
                 } else if let text {

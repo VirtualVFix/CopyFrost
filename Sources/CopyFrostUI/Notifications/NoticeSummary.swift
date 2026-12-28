@@ -224,11 +224,16 @@ struct NoticeSummary: View {
 
     private func title(_ item: UserNotice) -> some View {
         Text(verbatim: item.title).font(.system(size: 12.5, weight: .semibold)).lineLimit(2)
+            .fixedSize(horizontal: false, vertical: true)
             .accessibilityIdentifier("notices.title")
     }
 
     private var summaryLine: some View {
-        Text(verbatim: Self.summary(issues)).font(.system(size: boxed ? 10.5 : 11)).foregroundStyle(palette.dim)
+        let summary = Self.summary(issues)
+        // A line ends between two counts, never between a number and its word.
+        let parts = summary.components(separatedBy: " · ").map { $0.replacingOccurrences(of: " ", with: "\u{a0}") }
+        return Text(verbatim: parts.joined(separator: " · ")).font(.system(size: boxed ? 10.5 : 11)).foregroundStyle(palette.dim)
+            .accessibilityLabel(summary)
             .fixedSize(horizontal: false, vertical: true)
             .frame(minHeight: boxed ? 14 : nil)
             .accessibilityIdentifier("notices.summary")

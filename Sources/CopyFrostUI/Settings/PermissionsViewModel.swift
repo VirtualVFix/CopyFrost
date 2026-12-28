@@ -263,8 +263,7 @@ public final class PermissionsViewModel: ObservableObject {
                           status: nil, control: .toggle,
                           systemImage: "video", systemSettingsURL: nil, logName: "Save copied videos"),
             PermissionRow(id: .watchFolders, group: .appManaged, title: String(localized: "Watched folders"),
-                          detail: ([settings.watchedFoldersDetail] + [folderSummary.accessNote].compactMap { $0 })
-                              .joined(separator: ". "),
+                          detail: ([settings.watchedFoldersDetail] + [folderSummary.accessNote].compactMap { $0 }).asSpokenParts,
                           status: watchedFoldersStatus(folderSummary, settings: settings),
                           control: .folderHealth(folderSummary),
                           systemImage: "folder", systemSettingsURL: nil, logName: "Watch folders"),

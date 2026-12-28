@@ -64,8 +64,8 @@ struct ViewRowButtonControls: View {
         Grid(horizontalSpacing: 6, verticalSpacing: 0) {
             GridRow {
                 Text("Action").fontWeight(.regular).frame(maxWidth: .infinity, alignment: .leading)
-                Text("History").frame(width: 68)
-                Text("Menu").frame(width: 68)
+                Text("History").fixedSize().frame(minWidth: 68)
+                Text("Menu").fixedSize().frame(minWidth: 68)
             }
             .font(.system(size: 11, weight: .semibold))
             .foregroundStyle(.secondary)
@@ -103,7 +103,8 @@ struct ViewRowButtonControls: View {
 
     private func checkbox(_ button: RowButton, menu: Bool, choices: Binding<RowButtonPreferences>) -> some View {
         let title = button.title(pastes: pastes)
-        let label = menu ? String(localized: "\(title) in Menu") : String(localized: "\(title) in History")
+        let label = menu ? String(localized: "rowButton.menu", defaultValue: "\(title) in Menu", comment: "VoiceOver label of a checkbox: the button, such as Delete, is shown on the rows there")
+            : String(localized: "rowButton.history", defaultValue: "\(title) in History", comment: "VoiceOver label of a checkbox: the button, such as Delete, is shown on the rows there")
         return Toggle(label, isOn: choice(button, in: choices))
             .toggleStyle(.checkbox)
             .labelsHidden()

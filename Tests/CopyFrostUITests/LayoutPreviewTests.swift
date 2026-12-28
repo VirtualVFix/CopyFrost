@@ -166,4 +166,59 @@ extension LayoutPreviewTests {
         }
     }
 }
+
+extension LayoutPreviewTests {
+    func testStripStatusUsesTheUsualEnglishWordsAndStaysHiddenWhileMasked() {
+        for (status, word): (FileAvailability, String) in [(.inBin, "In Bin"), (.unavailable, "Unavailable")] {
+            let proxy = row(availability: status)
+            XCTAssertEqual(proxy.proxyLabel(masked: false), word)
+            XCTAssertEqual(proxy.proxyLabel(masked: false, strip: true), word)
+            XCTAssertNil(proxy.proxyLabel(masked: true, strip: true))
+        }
+        XCTAssertEqual(row(availability: .deleted).proxyLabel(masked: false, strip: true), "Deleted")
+        XCTAssertNil(row(protected: true, availability: .inBin).proxyLabel(masked: false, strip: true))
+    }
+
+    func testProtectedRowDoesNotGrowWhenItIsNarrow() {
+        for origin in [SecretOrigin.manual, .automatic] {
+            let secret = HistoryRow(id: UUID(), primaryType: .text, sourceBundleID: nil,
+                                    sourceAppName: "Synthetic source", capturedAt: Date(),
+                                    expiresAt: Date().addingTimeInterval(3600), pinned: false, redacted: true,
+                                    byteSize: 20, preview: "Synthetic sample", labels: [], revision: UUID(),
+                                    secretOrigin: origin)
+            for menu in [false, true] {
+                func height(_ width: CGFloat) -> CGFloat {
+                    var view = HistoryRowView(row: secret, isSelected: false, isMasked: false)
+                    view.isMenu = menu
+                    return NSHostingView(rootView: view.frame(width: width).fixedSize(horizontal: false, vertical: true))
+                        .fittingSize.height
+                }
+                let wide = height(600)
+                XCTAssertGreaterThan(wide, 0)
+                // The list is at least 266 points wide beside the preview pane, the menu 380.
+                for narrow: CGFloat in [380, 266, 260, 200] {
+                    XCTAssertEqual(height(narrow), wide, accuracy: 0.5, "\(origin) menu \(menu) at \(narrow)")
+                }
+            }
+        }
+    }
+}
+
+/// At exactly its own width the line offered the state and the time equal shares, and the time was cut.
+extension LayoutPreviewTests {
+    func testACountdownAtItsOwnWidthShowsTheWholeTime() throws {
+        for (state, left): (String, TimeInterval) in [("Protected", 581), ("Marked by you", 2_516_400)] {
+            let line = DeadlineText(expiresAt: Date().addingTimeInterval(left), state: state).font(.system(size: 11))
+            let exact = NSHostingView(rootView: line).fittingSize.width
+            let canvas = CGSize(width: exact + 60, height: 20)
+            func picture(_ width: CGFloat) throws -> Data? {
+                let view = LaidOutView(line.frame(width: width, alignment: .leading)
+                    .frame(width: canvas.width, alignment: .leading), size: canvas)
+                defer { view.close() }
+                return try view.bitmap().tiffRepresentation
+            }
+            XCTAssertEqual(try picture(exact), try picture(exact + 40), "\(state) at \(exact)")
+        }
+    }
+}
 #endif

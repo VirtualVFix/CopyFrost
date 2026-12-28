@@ -289,7 +289,7 @@ struct ModeSegments: View {
     @State private var focus = ModeKeyboardTarget.Focus()
 
     var body: some View {
-        HStack(spacing: 0) {
+        EqualSegments(minimum: segmentWidth) {
             segment(first, value: false)
             segment(second, value: true)
         }
@@ -341,7 +341,8 @@ struct ModeSegments: View {
                 .font(.system(size: 12, weight: .medium))
                 .foregroundStyle(selected ? Color.primary : palette.dim)
                 .lineLimit(1)
-                .frame(width: segmentWidth, height: 23)
+                .frame(maxWidth: .infinity)
+                .frame(height: 23)
                 .background {
                     if selected {
                         shape.fill(scheme == .dark ? Color.white.opacity(0.14) : Color.white)
@@ -354,6 +355,28 @@ struct ModeSegments: View {
         .buttonStyle(.plain)
         .focusable(false)
         .accessibilityAddTraits(selected ? .isSelected : [])
+    }
+}
+
+/// Segments of one width: the design's, or that of the longest label when a translation needs more.
+private struct EqualSegments: Layout {
+    let minimum: CGFloat
+
+    private func width(_ subviews: Subviews) -> CGFloat {
+        DesignWidth(minimum, padding: 9).fitting(subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0)
+    }
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        CGSize(width: width(subviews) * CGFloat(subviews.count),
+               height: subviews.map { $0.sizeThatFits(.unspecified).height }.max() ?? 0)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        let width = width(subviews)
+        for (index, segment) in subviews.enumerated() {
+            segment.place(at: CGPoint(x: bounds.minX + CGFloat(index) * width, y: bounds.minY),
+                          proposal: ProposedViewSize(width: width, height: bounds.height))
+        }
     }
 }
 

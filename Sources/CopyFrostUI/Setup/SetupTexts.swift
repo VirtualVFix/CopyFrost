@@ -15,7 +15,7 @@ extension SetupStep {
         case .activities:
             [String(localized: "Choose activities for suggested shortcuts or skip setup to use Basic."),
              status.startsSaving ? String(localized: "CopyFrost starts saving new copies when you finish or skip.") : nil]
-                .compactMap { $0 }.joined(separator: " ")
+                .compactMap { $0 }.asSentences
         case .filters: String(localized: "Filters help you find saved copies. Choose which shortcuts appear above the list.")
         case .transforms: String(localized: "A transform makes a new version of a copy, like plain text from a formatted paragraph.")
         case .layout: String(localized: "Choose how to browse saved copies and what happens when you click one.")
@@ -38,14 +38,14 @@ extension SetupStatus {
         if paused { return String(localized: "Resume from the menu bar to save new copies.") }
         let pause = String(localized: "Choose Pause in the menu bar to stop saving new copies. Your History stays available.")
         guard awaitingSetup else { return pause }
-        return String(localized: "CopyFrost starts saving when you finish or skip setup.") + " " + pause
+        return [String(localized: "CopyFrost starts saving when you finish or skip setup."), pause].asSentences
     }
 
     var finishNote: String {
         if paused { return String(localized: "Monitoring will stay paused. Choose Resume in the menu bar when you’re ready.") }
         let saving = awaitingSetup ? String(localized: "CopyFrost starts saving new copies when you finish.")
             : String(localized: "CopyFrost saves new copies automatically.")
-        return saving + " " + String(localized: "Choose Pause in the menu bar to take a break.")
+        return [saving, String(localized: "Choose Pause in the menu bar to take a break.")].asSentences
     }
 }
 
@@ -58,9 +58,9 @@ public enum SetupOutcome: Equatable, Sendable {
             historyFull ? String(localized: "Not enough storage. Saving is paused.")
             : String(localized: "New copies are saved automatically.")
         switch self {
-        case .finished: return String(localized: "Setup complete.") + " " + saving
-        case .skipped(basic: true): return String(localized: "Basic is active.") + " " + saving
-        case .skipped: return String(localized: "Setup skipped.") + " " + saving
+        case .finished: return [String(localized: "Setup complete."), saving].asSentences
+        case .skipped(basic: true): return [String(localized: "Basic is active."), saving].asSentences
+        case .skipped: return [String(localized: "Setup skipped."), saving].asSentences
         case .closed: return String(localized: "Setup closed. Your earlier choices are intact.")
         }
     }

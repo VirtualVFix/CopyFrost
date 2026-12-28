@@ -8,7 +8,7 @@ import SwiftUI
 import CopyFrostCore
 
 @MainActor
-private final class SetupWindow: NSWindow {
+final class SetupWindow: NSWindow {
     /// Runs once for the red button and for Skip. Finish clears it first.
     var onCancel: (() -> Void)?
     var pendingCommit: GuideCommit?
@@ -34,7 +34,11 @@ private final class SetupWindow: NSWindow {
     }
 
     func showStepCount(_ text: String, color: NSColor) {
-        if stepCount.stringValue != text { stepCount.stringValue = text }
+        if stepCount.stringValue != text {
+            stepCount.stringValue = text
+            // The title bar takes the width from the holder and cuts what is wider.
+            stepCount.superview?.setFrameSize(NSSize(width: max(100, ceil(stepCount.intrinsicContentSize.width) + 13), height: 28))
+        }
         stepCount.textColor = color
     }
 
@@ -336,7 +340,7 @@ public struct SetupView: View {
         .background(WindowChrome(stepCount: stepCount))
         .background(ProtectedWindowAttachment())
         .question(isPresented: $session.needsConfirmation, ask: {
-            .question(String(localized: "Confirm privacy changes"), session.privacyEffects.joined(separator: " "),
+            .question(String(localized: "Confirm privacy changes"), session.privacyEffects.asSentences,
                       choices: [String(localized: "Verify and apply")])
         }, onConfirm: { session.submit(confirmed: true) })
         .sheet(isPresented: $help) {
@@ -599,37 +603,56 @@ public struct SetupView: View {
     }
 
     private var caption: some View {
-        HStack(spacing: 8) {
-            Text(previewTitle).lineLimit(1).accessibilityIdentifier("setup.preview.caption")
-            if draft.step == .activities && draft.value.activities.count > 1 {
-                Spacer(minLength: 0)
-                MenuField(String(localized: "Preview activity"), selection: Binding(get: { activity.id }, set: { example = $0 }),
-                          choices: draft.value.activities.compactMap { id in
-                              catalog.activity(id).map { (id, $0.choice.name) }
-                          }, height: 24)
-                    .fixedSize()
-                    .accessibilityIdentifier("setup.preview.activity")
-            } else if scene == .capture {
-                Spacer(minLength: 0)
-                Text("Example only")
-            } else if scene == .privacy {
-                Spacer(minLength: 0)
-                Button { afterLock.toggle() } label: {
-                    Text(afterLock ? String(localized: "Back to preview") : String(localized: "Test Mac lock")).foregroundStyle(palette.dim)
+        Group {
+            if scene == .privacy {
+                HStack(spacing: 8) {
+                    // The sample carries its own title, so long controls take the room of this one.
+                    ViewThatFits(in: .horizontal) {
+                        captionTitle
+                        Color.clear.frame(width: 0, height: 0)
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    HStack(spacing: 8) { privacyControls }.fixedSize().layoutPriority(1)
                 }
-                    .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 25, minWidth: 96))
-                    .accessibilityIdentifier(afterLock ? "setup.privacy.endTest" : "setup.privacy.testLock")
-                if !afterLock {
-                    Text("Recording").accessibilityHidden(true)
-                    Toggle("Simulate recording detection", isOn: $recording)
-                        .labelsHidden().toggleStyle(.switch).controlSize(.large)
-                        .tint(SettingsSwitch.tint(scheme, contrast))
-                        .accessibilityIdentifier("setup.privacy.recordingExample")
+            } else {
+                HStack(spacing: 8) {
+                    captionTitle
+                    if draft.step == .activities && draft.value.activities.count > 1 {
+                        Spacer(minLength: 0)
+                        MenuField(String(localized: "Preview activity"), selection: Binding(get: { activity.id }, set: { example = $0 }),
+                                  choices: draft.value.activities.compactMap { id in
+                                      catalog.activity(id).map { (id, $0.choice.name) }
+                                  }, height: 24)
+                            .fixedSize()
+                            .accessibilityIdentifier("setup.preview.activity")
+                    } else if scene == .capture {
+                        Spacer(minLength: 0)
+                        Text("Example only")
+                    }
                 }
             }
         }
         .font(.system(size: 12)).foregroundStyle(palette.dim)
         .frame(maxWidth: .infinity, minHeight: 25)
+    }
+
+    private var captionTitle: some View {
+        Text(previewTitle).lineLimit(1).accessibilityIdentifier("setup.preview.caption")
+    }
+
+    @ViewBuilder private var privacyControls: some View {
+        Button { afterLock.toggle() } label: {
+            Text(afterLock ? String(localized: "Back to preview") : String(localized: "Test Mac lock")).foregroundStyle(palette.dim)
+        }
+            .buttonStyle(ReviewButtonStyle(compact: true, rowHeight: 25, minWidth: 96))
+            .accessibilityIdentifier(afterLock ? "setup.privacy.endTest" : "setup.privacy.testLock")
+        if !afterLock {
+            Text("Recording").lineLimit(1).accessibilityHidden(true)
+            Toggle("Simulate recording detection", isOn: $recording)
+                .labelsHidden().toggleStyle(.switch).controlSize(.large)
+                .tint(SettingsSwitch.tint(scheme, contrast))
+                .accessibilityIdentifier("setup.privacy.recordingExample")
+        }
     }
 
     @ViewBuilder private var previewNote: some View {

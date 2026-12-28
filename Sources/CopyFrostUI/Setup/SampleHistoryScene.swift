@@ -264,7 +264,7 @@ struct SampleHistoryScene: Equatable {
             let found = filters(of: example)
             let all = String(localized: "filter.all", defaultValue: "All", comment: "The filter All, which shows every record")
             let names = [all] + pins.filter(found.contains).compactMap { id in catalog.filters.first { $0.id == id }?.name }
-            let others = names.dropLast().joined(separator: ", "), last = names[names.count - 1]
+            let others = names.dropLast().asList, last = names[names.count - 1]
             matchNote = String(localized: "\(example.name) appears in \(others) and \(last).")
         } else {
             matchNote = String(localized: "All shows each record once. Only filters with matches appear in History.")
@@ -300,7 +300,7 @@ struct SampleHistoryScene: Equatable {
         }
         let set = Self.setName(snapshot.transforms, catalog: catalog)
         menuTitle = set.isBasic ? String(localized: "\(set.name) transforms")
-            : String(localized: "Pinned") + " · " + set.name
+            : PinnedOrderList.heading(for: .transforms) + " · " + set.name
 
         let name = switch subject {
         case .filters: String(localized: "History")
@@ -322,18 +322,18 @@ struct SampleHistoryScene: Equatable {
     var spoken: String {
         var parts = [String(localized: "Sample History"), title]
         if layout == .strip {
-            return parts.joined(separator: ". ")
+            return parts.asSpokenParts
         }
         parts.append(itemCountLabel(records.count))
-        if masked { return parts.joined(separator: ". ") }
+        if masked { return parts.asSpokenParts }
         let what = selected.type == .credential ? String(localized: "Protected item")
             : String(localized: "\(selected.name) from \(selected.source)")
         parts.append(String(localized: "Selected: \(what)"))
         if let menu {
-            let list = menu.map(\.name).joined(separator: ", ")
+            let list = menu.map(\.name).asList
             parts.append(menu.isEmpty ? String(localized: "No pinned transforms") : String(localized: "Pinned: \(list)"))
         }
-        return parts.joined(separator: ". ")
+        return parts.asSpokenParts
     }
 }
 #endif

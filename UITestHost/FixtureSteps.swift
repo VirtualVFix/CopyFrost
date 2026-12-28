@@ -10,7 +10,8 @@ import AppKit
 /// Steps are separated by ";": `press:Name`, `key:cmd+i`, `type:text`, `wait:milliseconds`, `see:Name`,
 /// `toggle:Name` (one press on a switch, which reports failure even when it flips),
 /// `menu:Name` (a press that opens a menu, only as the last step), `details` ("Show details" of the row menu,
-/// which no step can pick from an open menu).
+/// which no step can pick from an open menu), `names` (print every name in the accessibility tree).
+/// A Name is an identifier or the English text, and finds the control in every language of the app.
 /// The accessibility calls the steps need, on whatever object SwiftUI or AppKit puts in the tree.
 @objc private protocol PressableElement {
     @objc optional func accessibilityChildren() -> [Any]?
@@ -47,13 +48,13 @@ enum FixtureSteps {
                 case "press": done = press(value)
                 case "key": done = key(value)
                 case "type": done = type(value)
-                case "see": done = elements().contains { texts($0).contains(value) }
+                case "see": done = elements().contains { has($0, value) }
                 case "details":
                     showDetails?()
                     done = showDetails != nil
                 case "toggle": done = toggle(value)
                 case "menu":
-                    guard index == steps.count - 1, elements().contains(where: { texts($0).contains(value) })
+                    guard index == steps.count - 1, elements().contains(where: { has($0, value) })
                     else { break }
                     // An open menu holds the main actor until it closes, so report before the press.
                     print("CN_STEPS done")
@@ -61,6 +62,9 @@ enum FixtureSteps {
                     _ = press(value)
                     return
                 case "focus": done = focus(value)
+                case "names":
+                    for name in names(limit: .max) { print("CN_NAME " + name.replacingOccurrences(of: "\n", with: " ")) }
+                    done = true
                 case "wait":
                     try? await Task.sleep(for: .milliseconds(Int(value) ?? 500))
                     done = true
@@ -70,7 +74,7 @@ enum FixtureSteps {
             }
             guard done else {
                 print("CN_FIXTURE_MISMATCH step \(index + 1)")
-                print("CN_STEPS_SEEN " + names().joined(separator: " | "))
+                print("CN_STEPS_SEEN " + names(limit: 150).joined(separator: " | "))
                 fflush(stdout)
                 return
             }
@@ -106,8 +110,17 @@ enum FixtureSteps {
             .filter { !$0.isEmpty }
     }
 
+    private static func shown(_ name: String) -> String {
+        Bundle.main.localizedString(forKey: name, value: name, table: nil)
+    }
+
+    private static func has(_ element: AnyObject, _ name: String) -> Bool {
+        let own = texts(element)
+        return own.contains(name) || own.contains(shown(name))
+    }
+
     private static func press(_ name: String) -> Bool {
-        for element in elements() where texts(element).contains(name) {
+        for element in elements() where has(element, name) {
             if unsafeBitCast(element, to: PressableElement.self).accessibilityPerformPress?() == true { return true }
         }
         return false
@@ -115,7 +128,7 @@ enum FixtureSteps {
 
     /// Retrying by the press result would flip a switch back and forth.
     private static func toggle(_ name: String) -> Bool {
-        for element in elements() where texts(element).contains(name) {
+        for element in elements() where has(element, name) {
             let item = unsafeBitCast(element, to: PressableElement.self)
             guard (item.accessibilityRole?() ?? nil) == NSAccessibility.Role.checkBox.rawValue else { continue }
             _ = item.accessibilityPerformPress?()
@@ -158,15 +171,15 @@ enum FixtureSteps {
     /// Text fields take no accessibility press. Find one by its placeholder, or by the name of the element
     /// lying over it (SwiftUI keeps the identifier there, not on the field), and give it the keyboard.
     private static func focus(_ name: String) -> Bool {
-        let frames = elements().filter { texts($0).contains(name) }
+        let frames = elements().filter { has($0, name) }
             .compactMap { unsafeBitCast($0, to: PressableElement.self).accessibilityFrame?() }
         var queue = NSApp.windows.filter(\.isVisible).compactMap(\.contentView)
         while let view = queue.popLast() {
             if let field = view as? NSTextField, field.isEditable, let window = field.window {
                 let box = window.convertToScreen(field.convert(field.bounds, to: nil))
                 let center = NSPoint(x: box.midX, y: box.midY)
-                if (field.placeholderString ?? field.placeholderAttributedString?.string) == name ||
-                    frames.contains(where: { $0.contains(center) }) {
+                let placeholder = field.placeholderString ?? field.placeholderAttributedString?.string
+                if placeholder == name || placeholder == shown(name) || frames.contains(where: { $0.contains(center) }) {
                     return window.makeFirstResponder(field)
                 }
             }
@@ -175,8 +188,8 @@ enum FixtureSteps {
         return false
     }
 
-    private static func names() -> [String] {
-        Array(Set(elements().flatMap(texts))).sorted().prefix(150).map { $0 }
+    private static func names(limit: Int) -> [String] {
+        Array(Set(elements().flatMap(texts))).sorted().prefix(limit).map { $0 }
     }
 }
 #endif
