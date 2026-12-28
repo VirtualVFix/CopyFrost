@@ -129,7 +129,8 @@ class RepositoryTests(unittest.TestCase):
             found = build_main.check_commits.DEVELOPMENT.search(data.decode())
             self.assertIsNone(found, "%s: %s" % (path, found and found[0]))
             if path.endswith(".md"):
-                text = data.decode()
+                # An example of Markdown in code marks is not a link.
+                text = build_main.re.sub(r"`[^`\n]+`", "", data.decode())
                 links = build_main.re.findall(r"\]\((?!https?:|#)([^)#\s]+)", text)
                 links += build_main.re.findall(r"\b(?:src|srcset|href)=\"(?!https?:|#)([^\"#]+)", text)
                 for link in links:

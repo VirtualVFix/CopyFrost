@@ -83,7 +83,10 @@ class SiteTests(unittest.TestCase):
         for name, (source, _) in site_tool.PAGES.items():
             page, text = (self.site / name).read_text("utf-8"), (ROOT / source).read_text("utf-8")
             self.assertEqual(page.count("<h2 "), len(re.findall("^## ", text, re.M)), name)
-            self.assertNotRegex(re.sub("<[^>]+>", "", page), r"\*\*|\]\(|^\||\{\{", name)
+            # Code may show Markdown on purpose.
+            words = re.sub("<[^>]+>", "", re.sub("<code>.*?</code>", "", page))
+            left = re.search(r"\*\*|\]\(|^\||\{\{", words)
+            self.assertIsNone(left, name + ": " + words[max(0, left.start() - 60):left.end() + 60] if left else "")
         questions = len(re.findall(r"^\*\*.+\*\*$", (ROOT / site_tool.PAGES["faq.html"][0]).read_text("utf-8"), re.M))
         self.assertEqual((self.site / "faq.html").read_text("utf-8").count("<h3 "), questions)
 
