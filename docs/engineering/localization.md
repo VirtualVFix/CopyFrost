@@ -65,7 +65,7 @@ The widths in the design were measured with English labels. Never give a control
 
 The root view of a popover needs `.fixedSize(horizontal: false, vertical: true)`. Without it the popover keeps its height when a text starts to wrap, and the last rows are cut.
 
-An `HStack` that gets exactly its ideal width still offers each part an equal share, so a text beside a wide part can be cut. Give the text that must stay whole, such as a remaining time, `.layoutPriority(1)`.
+An `HStack` that gets exactly its ideal width still offers each part an equal share, so a text beside a wide part can be cut. Give the text that must stay whole, such as a remaining time, `.layoutPriority(1)`. Buttons that grow in one row need `.fixedSize()` on the row, and a test that the longest translation still fits, as in `testAboutRowsGiveEveryTranslatedButtonItsRoom`.
 
 The left column of the setup window scrolls, so a text that no longer fits is below the edge and nothing looks cut. In pictures of steps 4 and 5, check that the last line is there: the hint under Appearance and the one about large files.
 

@@ -245,7 +245,7 @@
       ],
       [
         "Sources/CopyFrostUI/About/AboutView.swift",
-        "ReviewButtonStyle(width: 168)"
+        "case .setup: 168"
       ]
     ],
     "tests": [
@@ -264,6 +264,10 @@
       [
         "Tests/CopyFrostUITests/SettingsComponentLayoutTests.swift",
         "testEveryEnglishLabelKeepsTheDesignWidth"
+      ],
+      [
+        "Tests/CopyFrostUITests/SettingsComponentLayoutTests.swift",
+        "testAboutRowsGiveEveryTranslatedButtonItsRoom"
       ],
       [
         "docs/ui/studio/identity-test.cjs",

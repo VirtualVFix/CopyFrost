@@ -112,13 +112,13 @@ final class SettingsComponentLayoutTests: XCTestCase {
         XCTAssertGreaterThanOrEqual(long, label + 20, "Cut: \(name)", file: file, line: line)
     }
 
-    func testDesignWidthButtonsKeepTheirWidthInEnglishAndGrowForALongerLabel() {
+    func testDesignWidthButtonsKeepTheirWidthInEnglishAndGrowForALongerLabel() throws {
         assertDesignWidth(168, english: moveOut("Move out of Secrets…"),
                           translated: moveOut("Aus den Geheimnissen verschieben …"), "move out")
         assertDesignWidth(64, english: Text("Cancel"), translated: Text("Abbrechen und schließen"), "cancel")
         assertDesignWidth(106, english: Text("Save changes"), translated: Text("Änderungen sichern"), "save")
-        assertDesignWidth(168, english: setUp("Set Up CopyFrost…"),
-                          translated: setUp("CopyFrost neu einrichten …"), "set up")
+        let german = try catalogText("Set Up CopyFrost…", "de")
+        assertDesignWidth(168, english: setUp("Set Up CopyFrost…"), translated: setUp(german), "set up")
     }
 
     /// The width of a label alone, in the font that the style gives it.
@@ -251,6 +251,11 @@ final class SettingsComponentLayoutTests: XCTestCase {
                    Text(verbatim: "Settings…")
                })
 
+        // The form of a new transform rule.
+        button("add rule", ReviewButtonStyle(primary: true, rowHeight: 30, width: 294), 294,
+               Text(verbatim: "Add rule"))
+        button("rule cancel", ReviewButtonStyle(rowHeight: 30, width: 294), 294, Text(verbatim: "Cancel"))
+
         // DesignWidth used directly.
         XCTAssertEqual(width(PreviewTransformLabel()), 120, accuracy: 0.5, "transform")
         let more = DesignWidth(76) {
@@ -260,6 +265,81 @@ final class SettingsComponentLayoutTests: XCTestCase {
             }
         }
         XCTAssertEqual(width(more.font(.system(size: 12.5, weight: .medium))), 76, accuracy: 0.5, "more")
+    }
+
+    /// Package tests show English, so this reads the catalog from the source tree. English is mostly the key itself.
+    private func catalogText(_ key: String, _ language: String,
+                             file: StaticString = #filePath, line: UInt = #line) throws -> String {
+        let catalog = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().appending(path: "Sources/CopyFrostApp/Resources/Localizable.xcstrings")
+        let json = try JSONSerialization.jsonObject(with: Data(contentsOf: catalog)) as? [String: Any]
+        let entry = (json?["strings"] as? [String: Any])?[key] as? [String: Any]
+        let translation = (entry?["localizations"] as? [String: Any])?[language] as? [String: Any]
+        let value = (translation?["stringUnit"] as? [String: Any])?["value"] as? String
+        if language == "en" { return value ?? key }
+        return try XCTUnwrap(value, "\(language) has no text for \(key)", file: file, line: line)
+    }
+
+    /// The frame of each button as the row places it. A button measured alone never gets less than it asks for.
+    private func frames(_ buttons: [AboutButton], titles: [AboutButton: String],
+                        _ language: String) throws -> [AboutButton: CGRect] {
+        let row = AboutButtonRow(buttons: buttons, title: { titles[$0] ?? "" }, action: { _ in })
+        let view = LaidOutView(row.frame(width: AboutButtonRow.room),
+                               size: CGSize(width: AboutButtonRow.room, height: 40))
+        defer { view.close() }
+        var queue: [AnyObject] = [view.host], seen: Set<ObjectIdentifier> = []
+        var found: [String: [CGRect]] = [:]
+        while let next = queue.popLast() {
+            guard seen.insert(ObjectIdentifier(next)).inserted else { continue }
+            let element = unsafeBitCast(next, to: RowElement.self)
+            if let identifier = element.accessibilityIdentifier?() ?? nil, let frame = element.accessibilityFrame?() {
+                found[identifier, default: []].append(frame)
+            }
+            queue += (element.accessibilityChildren?() ?? nil)?.map { $0 as AnyObject } ?? []
+        }
+        var result: [AboutButton: CGRect] = [:]
+        for button in buttons {
+            let matches = found[button.rawValue] ?? []
+            XCTAssertEqual(matches.count, 1, "\(language) \(button.rawValue)")
+            result[button] = try XCTUnwrap(matches.first, "\(language) \(button.rawValue)")
+        }
+        return result
+    }
+
+    func testAboutRowsGiveEveryTranslatedButtonItsRoom() throws {
+        let enhanced = NSAccessibility.Attribute(rawValue: "AXEnhancedUserInterface")
+        // SwiftUI builds its accessibility tree only once a client asks for it.
+        NSApplication.shared.accessibilitySetValue(true, forAttribute: enhanced)
+        defer { NSApplication.shared.accessibilitySetValue(false, forAttribute: enhanced) }
+        let keys: [AboutButton: String] = [.website: "Website", .source: "about.source", .license: "License",
+                                           .setup: "Set Up CopyFrost…", .settings: "Settings…"]
+        let rows: [[AboutButton]] = [[.website, .source, .license], [.setup, .settings]]
+        for language in ["en", "de", "ja", "fr", "es", "zh-Hans", "ko", "ru", "it", "zh-Hant", "pt-BR", "nl"] {
+            for buttons in rows {
+                var titles: [AboutButton: String] = [:]
+                for button in buttons {
+                    titles[button] = try catalogText(try XCTUnwrap(keys[button]), language)
+                }
+                if language == "en" && buttons.contains(.source) { XCTAssertEqual(titles[.source], "Source") }
+                let placed = try frames(buttons, titles: titles, language)
+                for button in buttons {
+                    let frame = try XCTUnwrap(placed[button])
+                    let label = labelWidth(HStack(spacing: 6) {
+                        button.symbol?
+                            .font(button == .source ? .system(size: 11, weight: .medium) : .system(size: 14))
+                        Text(verbatim: titles[button] ?? "")
+                    }, ReviewButtonStyle(width: button.width))
+                    let name = "\(language) \(button.rawValue): button \(frame.width), label \(label)"
+                    XCTAssertGreaterThanOrEqual(frame.width, label + 15.5, "Cramped: " + name)
+                    if language == "en" {
+                        XCTAssertEqual(frame.width, button.width, accuracy: 0.5, name)
+                    }
+                }
+                let whole = placed.values.reduce(CGRect.null) { $0.union($1) }
+                XCTAssertLessThanOrEqual(whole.width, AboutButtonRow.room + 0.5,
+                                         "\(language) \(buttons.map(\.rawValue)): row \(whole.width)")
+            }
+        }
     }
 
     func testModeSegmentsStayEqualAndGrowWithTheLongerLabel() {
@@ -291,6 +371,13 @@ final class SettingsComponentLayoutTests: XCTestCase {
         XCTAssertEqual(SettingsLayout.sidebar(compact: true), 172)
         XCTAssertEqual(SettingsLayout.sidebar(compact: false), 178)
     }
+}
+
+/// The accessibility calls, on whatever object SwiftUI puts in the tree.
+@objc private protocol RowElement {
+    @objc optional func accessibilityChildren() -> [Any]?
+    @objc optional func accessibilityIdentifier() -> String?
+    @objc optional func accessibilityFrame() -> NSRect
 }
 
 /// The sizes a layout answers with, for proposals that a window never makes.
