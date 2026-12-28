@@ -37,11 +37,11 @@ enum RowMenuTTL: String, CaseIterable, Equatable {
     /// with a duration but no title (or vice versa). `forever` is the nil-interval clear.
     private var spec: (interval: TimeInterval?, title: String) {
         switch self {
-        case .oneHour: return (3600, "1 hour")
-        case .oneDay: return (86_400, "1 day")
-        case .sevenDays: return (7 * 86_400, "7 days")
-        case .thirtyDays: return (30 * 86_400, "30 days")
-        case .forever: return (nil, "Never")
+        case .oneHour: return (3600, String(localized: "1 hour"))
+        case .oneDay: return (86_400, String(localized: "1 day"))
+        case .sevenDays: return (7 * 86_400, String(localized: "7 days"))
+        case .thirtyDays: return (30 * 86_400, String(localized: "30 days"))
+        case .forever: return (nil, String(localized: "Never"))
         }
     }
 
@@ -129,10 +129,10 @@ enum RowMenuModel {
             RowMenuEntry(id: "ttl-\(choice.rawValue)", title: choice.title,
                          systemImage: "timer", action: .setTTL(choice))
         }
-        items.append(RowMenuEntry(id: "ttl-custom", title: "Custom…", systemImage: "calendar",
+        items.append(RowMenuEntry(id: "ttl-custom", title: String(localized: "Custom…"), systemImage: "calendar",
                                   separatorBefore: true))
         if pinned {
-            items.append(RowMenuEntry(id: "ttl-note", title: "A pin keeps the record past its deadline.",
+            items.append(RowMenuEntry(id: "ttl-note", title: String(localized: "A pin keeps the record past its deadline."),
                                       systemImage: ""))
         }
         return items
@@ -161,7 +161,7 @@ enum RowMenuModel {
             // The primary action can apply a source rule even when automatic paste is off.
             delivery.append(labels.explicitCopy(alongsidePrimary: true))
             if !isMasked && row.revision != nil {
-                delivery.append(RowMenuEntry(id: "save-to-file", title: "Save to File…",
+                delivery.append(RowMenuEntry(id: "save-to-file", title: String(localized: "Save to File…"),
                                              systemImage: "square.and.arrow.down",
                                              keyHint: .save, action: .saveToFile))
             }
@@ -170,35 +170,39 @@ enum RowMenuModel {
 
         var stateSection: [RowMenuEntry] = [
             RowMenuEntry(id: "pin",
-                         title: row.pinned ? "Unpin" : "Pin",
+                         title: row.pinned ? String(localized: "Unpin") : String(localized: "Pin"),
                          systemImage: row.pinned ? "pin.slash" : "pin",
                          keyHint: .pin, action: .togglePin)
         ]
         if !isMasked && !row.unreadable {
             if !row.isProtected && row.isProxy {
                 stateSection.append(row.originalUnavailable
-                    ? RowMenuEntry(id: "relink", title: "Locate original…", systemImage: "folder.badge.questionmark", action: .relinkProxy)
-                    : RowMenuEntry(id: "finder", title: "Go to Folder", systemImage: "folder", action: .showInFinder))
+                    ? RowMenuEntry(id: "relink", title: String(localized: "Locate original…"),
+                                   systemImage: "folder.badge.questionmark", action: .relinkProxy)
+                    : RowMenuEntry(id: "finder", title: String(localized: "Go to Folder"), systemImage: "folder",
+                                   action: .showInFinder))
             } else if row.canEditInline && (!row.isProtected || (revealed && !strip)) {
-                stateSection.append(RowMenuEntry(id: "edit", title: "Edit item…", systemImage: "pencil", action: .editItem))
+                stateSection.append(RowMenuEntry(id: "edit", title: String(localized: "Edit item…"),
+                                                 systemImage: "pencil", action: .editItem))
             }
         }
         let expirations = expirationItems(pinned: row.pinned).filter { !isMasked || !$0.isCustomExpiration }
-        stateSection.append(RowMenuEntry(id: "ttl", title: "Set expiration", systemImage: "timer",
+        stateSection.append(RowMenuEntry(id: "ttl", title: String(localized: "Set expiration"), systemImage: "timer",
                                          submenu: expirations))
         // ui-17: escalate to the Secrets category. Offered only for a non-secret row (an
         // already-secret row has nothing to escalate), the same isSecretShaped gate the inline
         // shield reads, so the menu and the cluster never disagree.
         if !isMasked && !row.isProtected && row.isAvailable {
-            stateSection.append(RowMenuEntry(id: "move-to-secure", title: "Move to Secrets…",
+            stateSection.append(RowMenuEntry(id: "move-to-secure", title: String(localized: "Move to Secrets…"),
                                              systemImage: "checkmark.shield", action: .moveToSecure))
         }
         if !isMasked && row.isProtected && row.isAvailable && row.revision != nil {
-            stateSection.append(RowMenuEntry(id: "move-out", title: "Move out of Secrets…",
+            stateSection.append(RowMenuEntry(id: "move-out", title: String(localized: "Move out of Secrets…"),
                                              systemImage: "lock.open", action: .moveOutOfSecrets))
         }
         if row.canRevealInRow(recording: isMasked || revealed) {
-            stateSection.append(RowMenuEntry(id: "reveal", title: revealed ? "Hide again" : "Reveal…",
+            stateSection.append(RowMenuEntry(id: "reveal", title: revealed ? String(localized: "Hide again")
+                                                 : String(localized: "Reveal…"),
                                              systemImage: revealed ? "eye.slash" : "eye",
                                              keyHint: .reveal, action: .reveal))
         }
@@ -229,13 +233,13 @@ enum RowMenuModel {
         // credential-labelled link must not offer a content-reading action. The read
         // itself (fullPreview) still fail-closes if this races a state change.
         if !isMasked, row.primaryType == .link, row.canTransformText {
-            convert.append(RowMenuEntry(id: "open-url", title: "Open link…",
+            convert.append(RowMenuEntry(id: "open-url", title: String(localized: "Open link…"),
                                         systemImage: "arrow.up.right.square", action: .openURL))
         }
 
         if let id = repeatTransform, !row.isProtected, row.isAvailable,
            textTransforms.contains(where: { $0.id == id }) {
-            convert.append(RowMenuEntry(id: "repeat-transform", title: "Repeat transform",
+            convert.append(RowMenuEntry(id: "repeat-transform", title: String(localized: "Repeat transform"),
                                         systemImage: "repeat", keyHint: .optionCommandReturn,
                                         action: .pasteWithTransform(id)))
         }
@@ -244,11 +248,12 @@ enum RowMenuModel {
         var info: [RowMenuEntry] = []
         if !isMasked, row.hasIgnorableApp {
             let app = row.isProtected ? nil : row.sourceAppName ?? row.sourceBundleID
-            let title = app.map { "Never capture from \u{201C}\($0)\u{201D}" } ?? "Never capture from this app"
+            let title = app.map { String(localized: "Never capture from \u{201C}\($0)\u{201D}") }
+                ?? String(localized: "Never capture from this app")
             info.append(RowMenuEntry(id: "never-capture", title: title,
                                      systemImage: "nosign", action: .neverCaptureFromApp))
         }
-        info.append(RowMenuEntry(id: "details", title: "Show details",
+        info.append(RowMenuEntry(id: "details", title: String(localized: "Show details"),
                                  systemImage: "info.circle", action: .showDetails))
         sections.append(info)
 
@@ -257,7 +262,7 @@ enum RowMenuModel {
 
     /// Delete alone. A damaged record offers nothing else, because only its id is known.
     static var damaged: [[RowMenuEntry]] {
-        [[RowMenuEntry(id: "delete", title: "Delete", systemImage: "trash",
+        [[RowMenuEntry(id: "delete", title: String(localized: "Delete"), systemImage: "trash",
                        isDestructive: true, keyHint: .delete, action: .delete)]]
     }
 }

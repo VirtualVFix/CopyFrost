@@ -100,15 +100,15 @@ struct EditorNameRow<Choices: View>: View {
         VStack(alignment: .leading, spacing: 6) {
             HStack(spacing: 12) {
                 VStack(alignment: .leading, spacing: 9) {
-                    EditorLabel("Name")
+                    EditorLabel(String(localized: "Name"))
                     TextField(placeholder, text: $text)
                         .editorField(height: 28, size: 13, raised: true)
                         .accessibilityLabel("Name")
                         .accessibilityIdentifier(name + ".name")
                 }
                 VStack(alignment: .leading, spacing: 9) {
-                    EditorLabel("Start with")
-                    MenuField(title: "Start with", value: example, height: 28, fontSize: 13, content: choices)
+                    EditorLabel(String(localized: "Start with"))
+                    MenuField(title: String(localized: "Start with"), value: example, height: 28, fontSize: 13, content: choices)
                         .accessibilityIdentifier(examplesID)
                 }
                 .frame(width: 244.5)
@@ -170,8 +170,9 @@ struct EditorSourceHeading: View {
         HStack(spacing: 10) {
             Text(title).font(.system(size: 12, weight: .semibold))
             Spacer(minLength: 0)
-            EditorLink(title: limits ? "Hide limits" : "Limits & errors", id: name + ".limits") { limits.toggle() }
-                .accessibilityValue(limits ? "Expanded" : "Collapsed")
+            EditorLink(title: limits ? String(localized: "Hide limits") : String(localized: "Limits & errors"),
+                       id: name + ".limits") { limits.toggle() }
+                .accessibilityValue(limits ? String(localized: "Expanded") : String(localized: "Collapsed"))
         }
         .frame(height: 24)
     }
@@ -305,7 +306,7 @@ struct EditorTest<Fields: View, Result: View>: View {
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: 10) {
                 Text("Test sample").font(.system(size: 12, weight: .semibold))
-                EditorLink(title: "Try another", id: name + ".another", action: onAnother)
+                EditorLink(title: String(localized: "Try another"), id: name + ".another", action: onAnother)
                 Spacer(minLength: 0)
                 Button(action: onRun) {
                     HStack(spacing: 6) {
@@ -322,11 +323,11 @@ struct EditorTest<Fields: View, Result: View>: View {
             }
             .frame(height: 25).padding(.bottom, 8)
             fields()
-            EditorLabel("Input").padding(.bottom, 6)
-            RecipeTextView(text: $sample, label: "Sample text", identifier: name + ".sample", onRun: onRun)
+            EditorLabel(String(localized: "Input")).padding(.bottom, 6)
+            RecipeTextView(text: $sample, label: String(localized: "Sample text"), identifier: name + ".sample", onRun: onRun)
                 .padding(1).frame(height: 86).editorSurface()
-            EditorLabel("Result").padding(.top, 10).padding(.bottom, 6)
-                .accessibilityLabel(status.map { "Result · " + $0 } ?? "Result")
+            EditorLabel(String(localized: "Result")).padding(.top, 10).padding(.bottom, 6)
+                .accessibilityLabel([String(localized: "Result"), status].compactMap { $0 }.joined(separator: " · "))
                 .accessibilityIdentifier(name + ".status")
             ScrollView {
                 result().font(.system(size: 12))

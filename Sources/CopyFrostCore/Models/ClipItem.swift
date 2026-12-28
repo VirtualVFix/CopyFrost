@@ -143,3 +143,23 @@ public struct EncryptionMetadata: Hashable, Sendable, Codable {
         self.keyID = keyID
     }
 }
+
+/// The source of a file from a watched folder. Its raw value is saved in the place of an app name.
+public enum WatcherSource: String {
+    case folder = "Folder watcher", screenshots = "Screenshot watcher"
+
+    public static func shownName(_ saved: String?) -> String? {
+        switch saved.flatMap(Self.init(rawValue:)) {
+        case .folder: String(localized: "Folder watcher", comment: "Shown as the source of a record from a watched folder")
+        case .screenshots: String(localized: "Screenshot watcher", comment: "Shown as the source of a record from the screenshot folder")
+        case nil: saved
+        }
+    }
+
+    /// What a search or a filter may look for: the saved name and, in another language, the one on screen.
+    static func searchNames(_ saved: String?) -> [String] {
+        guard let saved else { return [] }
+        guard let shown = shownName(saved), shown != saved else { return [saved] }
+        return [saved, shown]
+    }
+}

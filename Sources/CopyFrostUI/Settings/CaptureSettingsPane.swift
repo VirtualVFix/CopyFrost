@@ -42,10 +42,10 @@ struct CaptureTab: View {
 
     @ViewBuilder private var limits: some View {
         if let onCleanup {
-            SettingsGroup("History storage", compact: true) {
-                SettingsRow(historyFull ? "Not enough storage" : "Clean Up History",
-                            note: historyFull ? "Free up space to resume saving clipboard history."
-                                : "Review records by age, type, app, text or file name.") {
+            SettingsGroup(String(localized: "History storage"), compact: true) {
+                SettingsRow(historyFull ? String(localized: "Not enough storage") : String(localized: "Clean Up History"),
+                            note: historyFull ? String(localized: "Free up space to resume saving clipboard history.")
+                                : String(localized: "Review records by age, type, app, text or file name.")) {
                     Button("Clean Up History…", action: onCleanup)
                         .buttonStyle(ReviewButtonStyle(.settingsSmall))
                         .disabled(blocked)
@@ -54,57 +54,61 @@ struct CaptureTab: View {
             }
         }
         limitSection
-        SettingsGroup("Capture limits", note: "CopyFrost can keep a supported format that fits when a sibling is oversized.", compact: true) {
-            SizeLimitField("Maximum image size", bytes: $settings.maxImageBytes,
+        SettingsGroup(String(localized: "Capture limits"),
+                      note: String(localized: "CopyFrost can keep a supported format that fits when a sibling is oversized."), compact: true) {
+            SizeLimitField(String(localized: "Maximum image size"), bytes: $settings.maxImageBytes,
                            maximumBytes: AppSettings.maximumImageBytes, identifier: "capture.size.image")
-            SizeLimitField("Maximum text size", bytes: $settings.maxInlineTextBytes,
+            SizeLimitField(String(localized: "Maximum text size"), bytes: $settings.maxInlineTextBytes,
                            maximumBytes: AppSettings.maximumTextBytes, identifier: "capture.size.text")
-            SettingsSwitch("Capture file references", isOn: $settings.captureFiles)
+            SettingsSwitch(String(localized: "Capture file references"), isOn: $settings.captureFiles)
         }
     }
 
     @ViewBuilder private var media: some View {
-        SettingsGroup("Menu bar", compact: true) {
+        SettingsGroup(String(localized: "Menu bar"), compact: true) {
             CaptureMediaSwitch(settings: $settings)
                 // Keep the group's insets but wrap the master caption like the other form controls.
                 .transformEnvironment(\.settingsFormSpacing) { spacing in
                     if spacing == .captioned { spacing = .controls }
                 }
         }
-        SettingsGroup("Images", compact: true) {
-            SettingsSwitch("Save copied images", note: "Includes screenshots copied to the clipboard.",
+        SettingsGroup(String(localized: "Images"), compact: true) {
+            SettingsSwitch(String(localized: "Save copied images"), note: String(localized: "Includes screenshots copied to the clipboard."),
                            isOn: $settings.captureClipboardImages)
                 .accessibilityIdentifier("capture.visualMedia")
-            SettingsSwitch("Watch folders for images",
-                           note: "Save new or changed images from the folders you choose. Existing files are skipped.",
+            SettingsSwitch(String(localized: "Watch folders for images"),
+                           note: String(localized: "Save new or changed images from the folders you choose. Existing files are skipped."),
                            isOn: $settings.screenshotAutoCaptureEnabled)
                 .accessibilityIdentifier("capture.watch")
             if settings.screenshotAutoCaptureEnabled {
                 WatchedFoldersList(settings: $settings, media: .images)
             }
-            SettingsSwitch("Search text in new images", note: "Recognize text on this Mac with OCR. Text that looks like a credential is discarded.",
+            SettingsSwitch(String(localized: "Search text in new images"),
+                           note: String(localized: "Recognize text on this Mac with OCR. Text that looks like a credential is discarded."),
                            isOn: $settings.ocrImageText)
         }
-        SettingsGroup("Videos", compact: true) {
-            SettingsSwitch("Save copied videos", note: "Includes screen recordings copied to the clipboard.",
+        SettingsGroup(String(localized: "Videos"), compact: true) {
+            SettingsSwitch(String(localized: "Save copied videos"), note: String(localized: "Includes screen recordings copied to the clipboard."),
                            isOn: $settings.captureVideo)
                 .accessibilityIdentifier("capture.videos")
-            SettingsSwitch("Watch folders for videos",
-                           note: "Save new or changed videos from the folders you choose. Existing files are skipped.",
+            SettingsSwitch(String(localized: "Watch folders for videos"),
+                           note: String(localized: "Save new or changed videos from the folders you choose. Existing files are skipped."),
                            isOn: $settings.watchFolderVideos)
                 .accessibilityIdentifier("capture.watch.videos")
             if settings.watchFolderVideos {
                 WatchedFoldersList(settings: $settings, media: .videos)
             }
         }
-        SettingsGroup("Audio", compact: true) {
-            SettingsSwitch("Save copied audio", note: "Preview music on this Mac without autoplay.", isOn: $settings.captureAudio)
+        SettingsGroup(String(localized: "Audio"), compact: true) {
+            SettingsSwitch(String(localized: "Save copied audio"), note: String(localized: "Preview music on this Mac without autoplay."),
+                           isOn: $settings.captureAudio)
                 .accessibilityIdentifier("capture.audio")
         }
     }
 
     private var excluded: some View {
-        SettingsGroup("Never capture from these apps", note: "A background app may not identify itself. Exclude sensitive apps and pause when needed.") {
+        SettingsGroup(String(localized: "Never capture from these apps"),
+                      note: String(localized: "A background app may not identify itself. Exclude sensitive apps and pause when needed.")) {
             let apps = IgnoredApp.rows(settings.deniedBundleIDs)
             ForEach(apps) { app in
                 let identifiers = app.identifiers.joined(separator: ", ")
@@ -122,10 +126,10 @@ struct CaptureTab: View {
                         Image(systemName: "minus.circle")
                     }
                     .buttonStyle(ReviewIconStyle())
-                    .accessibilityLabel("Stop ignoring " + app.name)
+                    .accessibilityLabel(String(localized: "Stop ignoring \(app.name)"))
                 }
             }
-            SettingsRow("Ignored apps · \(apps.count)") {
+            SettingsRow("\(String(localized: "Ignored apps")) · \(apps.count)") {
                 Button("+ Add app…", action: addDeniedApp)
                     .buttonStyle(ReviewButtonStyle(.settingsSmall))
                     .accessibilityLabel("Add app…")
@@ -139,7 +143,8 @@ struct CaptureTab: View {
     /// from X" is the other entry point; this is the Settings-side manual add the design calls for.
     private func addDeniedApp() {
         guard let app = SourceApp.choose(
-            prompt: "Add", message: "Choose an app CopyFrost should never capture from.") else { return }
+            prompt: String(localized: "Add"),
+            message: String(localized: "Choose an app CopyFrost should never capture from.")) else { return }
         settings.deniedBundleIDs.formUnion(IgnoredApp.identifiers(for: app.bundleID))
     }
 

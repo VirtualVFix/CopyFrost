@@ -15,8 +15,9 @@ public enum FolderAccess {
         panel.canChooseDirectories = true
         panel.allowsMultipleSelection = false
         panel.canCreateDirectories = false
-        panel.message = message ?? "Allow CopyFrost to read this folder and capture screenshots saved into it."
-        panel.prompt = "Grant Access"
+        panel.message = message
+            ?? String(localized: "Allow CopyFrost to read this folder and capture screenshots saved into it.")
+        panel.prompt = String(localized: "Grant Access")
         if let suggested {
             panel.directoryURL = suggested
         }

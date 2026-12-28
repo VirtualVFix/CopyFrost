@@ -101,9 +101,9 @@ extension AppDelegate {
                         pulse(.copy)
                         panel.hide()
                     case .clipboardChanged:
-                        await reportFailure("The clipboard changed. Review the result again to copy it.")
+                        await reportFailure(localized: "The clipboard changed. Review the result again to copy it.")
                     case .writeFailed, .unsupportedFormat:
-                        await reportFailure("Could not copy this result.")
+                        await reportFailure(localized: "Could not copy this result.")
                     default:
                         break
                     }
@@ -112,7 +112,8 @@ extension AppDelegate {
                 return
             } catch {
                 if current(), activeSheet === window || activeSheet == nil {
-                    await reportFailure(ActivityMediaReview.unavailableMessage)
+                    await reportFailure(ActivityMediaReview.unavailableMessage,
+                                        logged: "This item is unavailable. Check the original and try again.")
                 }
             }
         }

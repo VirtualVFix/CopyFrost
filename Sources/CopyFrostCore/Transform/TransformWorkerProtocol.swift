@@ -11,10 +11,90 @@ public enum RecipeMode: String, Codable, CaseIterable, Sendable {
 
 public struct TransformFailure: LocalizedError, Equatable, Sendable {
     public let line: Int?
+    /// English, because the reply code is looked up by it. Show `shownReason`.
     public let reason: String
     public var errorDescription: String? {
-        line.map { "Line \($0) · \(reason)" } ?? reason
+        line.map { String(localized: "Line \($0)") + " · " + shownReason } ?? shownReason
     }
+
+    public var shownReason: String {
+        (Self.replyReasons + Self.appReasons).first { $0.key == reason }.map { String(localized: $0) } ?? reason
+    }
+
+    /// Append only: the position, counted from 1, is the code on the wire.
+    fileprivate static let replyReasons: [LocalizedStringResource] = [
+        LocalizedStringResource("Check the recipe and its input."),
+        LocalizedStringResource("The isolated transform service is unavailable."),
+        LocalizedStringResource("The result is empty."),
+        LocalizedStringResource("Text exceeds 64 KiB."),
+        LocalizedStringResource("Source exceeds 4 KiB."),
+        LocalizedStringResource("Use at most 16 instructions."),
+        LocalizedStringResource("Use at most 100 instructions."),
+        LocalizedStringResource("Execution exceeded 150 ms."),
+        LocalizedStringResource("Execution limit reached. Simplify the transform."),
+        LocalizedStringResource("Use at most 1,000 loop iterations in total."),
+        LocalizedStringResource("Use at most 1,000 iterations."),
+        LocalizedStringResource("Use a pattern of 1–160 UTF-8 bytes."),
+        LocalizedStringResource("Use literals, anchors, classes, dot and simple quantifiers only."),
+        LocalizedStringResource("A replacement must match at least one character."),
+        LocalizedStringResource("Result exceeds 64 KiB."),
+        LocalizedStringResource("Value exceeds 64 KiB."),
+        LocalizedStringResource("Joined result exceeds 64 KiB."),
+        LocalizedStringResource("List exceeds 1,000 values."),
+        LocalizedStringResource("List size limit reached."),
+        LocalizedStringResource("Nested lists are unavailable."),
+        LocalizedStringResource("Return a single text string."),
+        LocalizedStringResource("Use a HEX, RGB, HSL, HSV or CMYK color with valid channels."),
+        LocalizedStringResource("Unknown variable."),
+        LocalizedStringResource("Unknown list."),
+        LocalizedStringResource("Expected text."),
+        LocalizedStringResource("Expected a list."),
+        LocalizedStringResource("Check the operation and its arguments."),
+        LocalizedStringResource("Check the expression."),
+        LocalizedStringResource("Simplify this expression."),
+        LocalizedStringResource("Align the indentation."),
+        LocalizedStringResource("Start with def transform(text):"),
+        LocalizedStringResource("Unsupported function."),
+        LocalizedStringResource("Unsupported method."),
+        LocalizedStringResource("Unsupported symbol."),
+        LocalizedStringResource("Choose a supported step."),
+        LocalizedStringResource("Close the quoted string."),
+        LocalizedStringResource("Check punctuation."),
+        LocalizedStringResource("Incomplete escape."),
+        LocalizedStringResource("Unsupported escape. Use a raw string for patterns."),
+        LocalizedStringResource("Use quoted text arguments."),
+        LocalizedStringResource("Unexpected text after the expression."),
+        LocalizedStringResource("Indent the body and use at most eight nested blocks."),
+        LocalizedStringResource("Use for name in values."),
+        LocalizedStringResource("Only list append is allowed here."),
+        LocalizedStringResource("Integer is too large."),
+        LocalizedStringResource("Compare whole numbers."),
+        LocalizedStringResource("Enter nonempty text to replace."),
+        LocalizedStringResource("Keep all statements inside transform."),
+        LocalizedStringResource("Add at least one operation."),
+        LocalizedStringResource("Expected a variable name."),
+        LocalizedStringResource("Enter the text to add.")
+    ]
+
+    private static let appReasons: [LocalizedStringResource] = [
+        LocalizedStringResource("Use 1–4,096 UTF-8 bytes of source."),
+        LocalizedStringResource("The transform service timed out."),
+        LocalizedStringResource("Use a timecode such as 00:02.400 or 01:02:03."),
+        LocalizedStringResource("Use a duration in whole seconds or a timecode."),
+        LocalizedStringResource("Check the caption times and text."),
+        LocalizedStringResource("These captions are already WebVTT."),
+        LocalizedStringResource("Use one HTTP or HTTPS link without credentials."),
+        LocalizedStringResource("Use a single file name or path."),
+        LocalizedStringResource("Use an image file name."),
+        LocalizedStringResource("This text contains unsupported terminal controls."),
+        LocalizedStringResource("Use text with complete fenced code blocks."),
+        LocalizedStringResource("Use tab-separated rows with the same number of columns."),
+        LocalizedStringResource("Enter a positive whole number of columns."),
+        LocalizedStringResource("Run a successful test before saving."),
+        LocalizedStringResource("Choose a name of 1–120 UTF-8 bytes on one line."),
+        LocalizedStringResource("Choose a unique transform name."),
+        LocalizedStringResource("This result cannot be used.")
+    ]
 
     public init(_ reason: String, line: Int? = nil) {
         self.line = line
@@ -79,30 +159,8 @@ public struct RecipeReply: Sendable {
     public static let invalid = RecipeReply(code: 1)
     public static let unavailable = RecipeReply(code: 2)
 
-    // Append only. The first entry denotes a successful response.
-    private static let messages = [
-        "", "Check the recipe and its input.", "The isolated transform service is unavailable.",
-        "The result is empty.", "Text exceeds 64 KiB.", "Source exceeds 4 KiB.",
-        "Use at most 16 instructions.", "Use at most 100 instructions.",
-        "Execution exceeded 150 ms.", "Execution limit reached. Simplify the transform.",
-        "Use at most 1,000 loop iterations in total.", "Use at most 1,000 iterations.",
-        "Use a pattern of 1–160 UTF-8 bytes.", "Use literals, anchors, classes, dot and simple quantifiers only.",
-        "A replacement must match at least one character.", "Result exceeds 64 KiB.",
-        "Value exceeds 64 KiB.", "Joined result exceeds 64 KiB.", "List exceeds 1,000 values.",
-        "List size limit reached.", "Nested lists are unavailable.", "Return a single text string.",
-        "Use a HEX, RGB, HSL, HSV or CMYK color with valid channels.", "Unknown variable.", "Unknown list.",
-        "Expected text.", "Expected a list.", "Check the operation and its arguments.",
-        "Check the expression.", "Simplify this expression.", "Align the indentation.",
-        "Start with def transform(text):", "Unsupported function.", "Unsupported method.",
-        "Unsupported symbol.", "Choose a supported step.", "Close the quoted string.",
-        "Check punctuation.", "Incomplete escape.", "Unsupported escape. Use a raw string for patterns.",
-        "Use quoted text arguments.", "Unexpected text after the expression.",
-        "Indent the body and use at most eight nested blocks.", "Use for name in values.",
-        "Only list append is allowed here.", "Integer is too large.", "Compare whole numbers.",
-        "Enter nonempty text to replace.", "Keep all statements inside transform.",
-        "Add at least one operation.", "Expected a variable name.",
-        "Enter the text to add."
-    ]
+    // The first entry denotes a successful response.
+    private static let messages = [""] + TransformFailure.replyReasons.map(\.key)
 
     public static func failure(_ error: TransformFailure) -> Self {
         let index = messages.firstIndex(of: error.reason) ?? invalid.code

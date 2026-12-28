@@ -3,41 +3,44 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import CopyFrostCore
+import Foundation
 
 enum SetupStep: Int, CaseIterable, Codable, Sendable {
     case activities, filters, transforms, layout, capture, privacy, review
 
     var title: String {
         switch self {
-        case .activities: "Activities"
-        case .filters: "Filters"
-        case .transforms: "Transforms"
-        case .layout: "Layout"
-        case .capture: "Capture"
-        case .privacy: "Privacy"
-        case .review: "Review"
+        case .activities: String(localized: "Activities")
+        case .filters: String(localized: "Filters")
+        case .transforms: String(localized: "Transforms")
+        case .layout: String(localized: "Layout")
+        case .capture: String(localized: "Capture")
+        case .privacy: String(localized: "Privacy")
+        case .review: String(localized: "setup.step.review", defaultValue: "Review",
+                              comment: "Name of the last Setup step, under its dot. A noun: checking the choices")
         }
     }
 
     /// Spoken names. The labels under the dots are shorter.
     var longTitle: String {
         switch self {
-        case .filters: "History filters"
-        case .capture where AppSettings.offersAutoPaste: "Capture & paste"
-        case .privacy: "Privacy & locking"
+        case .filters: String(localized: "History filters")
+        case .capture where AppSettings.offersAutoPaste: String(localized: "Capture & paste")
+        case .privacy: String(localized: "Privacy & locking")
         default: title
         }
     }
 
     var heading: String {
         switch self {
-        case .activities: "What do you use CopyFrost for?"
-        case .filters: "Choose your History filters"
-        case .transforms: "Pin your favorite transforms"
-        case .layout: "How should History look?"
-        case .capture: AppSettings.offersAutoPaste ? "Clipboard capture and paste" : "Clipboard capture"
-        case .privacy: "Privacy and locking"
-        case .review: "Review your setup"
+        case .activities: String(localized: "What do you use CopyFrost for?")
+        case .filters: String(localized: "Choose your History filters")
+        case .transforms: String(localized: "Pin your favorite transforms")
+        case .layout: String(localized: "How should History look?")
+        case .capture: AppSettings.offersAutoPaste ? String(localized: "Clipboard capture and paste")
+            : String(localized: "Clipboard capture")
+        case .privacy: String(localized: "Privacy and locking")
+        case .review: String(localized: "Review your setup")
         }
     }
 
@@ -216,16 +219,26 @@ public struct SetupDraft: Codable, Sendable {
     struct Context: Equatable {
         let lead: String
         var name = ""
+        /// Words that a language puts after the name.
+        var tail = ""
 
-        var text: String { lead + name }
+        var text: String { lead + name + tail }
     }
 
     func context(_ library: SetupLibrary, catalog: SetupCatalog) -> Context {
-        if value[library].usesCustom { return Context(lead: "Custom · Your " + library.rawValue) }
+        if value[library].usesCustom {
+            let list = library == .filters ? String(localized: "Your filters") : String(localized: "Your transforms")
+            return Context(lead: String(localized: "Custom") + " · " + list)
+        }
         let ids = value[library].suggestedBy ?? value.activities
         let names = ids.compactMap { catalog.activity($0)?.choice.name }.joined(separator: " + ")
         let shown = names.isEmpty ? catalog.basic.choice.name : names
-        return Context(lead: value.activities.isEmpty && !startsFromBasic ? "Current set · " : "Suggested for ", name: shown)
+        guard !value.activities.isEmpty || startsFromBasic else {
+            return Context(lead: String(localized: "Current set") + " · ", name: shown)
+        }
+        let message = String(localized: "Suggested for \(shown)")
+        guard let place = message.range(of: shown) else { return Context(lead: message) }
+        return Context(lead: String(message[..<place.lowerBound]), name: shown, tail: String(message[place.upperBound...]))
     }
 
     private mutating func mergeAdded(_ library: SetupLibrary) {

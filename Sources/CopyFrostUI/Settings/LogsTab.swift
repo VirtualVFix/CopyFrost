@@ -80,7 +80,7 @@ struct LogsTab: View {
                     filters
                 }
             }
-            .modifier(SettingsSearchDestination(heading: "Logs"))
+            .modifier(SettingsSearchDestination(heading: String(localized: "Logs")))
         }
         .padding(.horizontal, 18).padding(.top, 18).padding(.bottom, 13)
     }

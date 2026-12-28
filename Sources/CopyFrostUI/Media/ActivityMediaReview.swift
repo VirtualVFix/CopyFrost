@@ -47,9 +47,9 @@ public enum ActivityMediaAction: String, Sendable, CaseIterable {
 
     public var title: String {
         switch self {
-        case .dimensions: "Image dimensions"
-        case .mediaInfo: "Media summary"
-        case .frame: "Save frame as PNG…"
+        case .dimensions: String(localized: "Image dimensions")
+        case .mediaInfo: String(localized: "Media summary")
+        case .frame: String(localized: "Save frame as PNG…")
         case .fileName: BuiltinTransform.fileName.title
         case .imageMd: BuiltinTransform.imageMd.title
         case .duration: BuiltinTransform.duration.title
@@ -354,15 +354,15 @@ private struct ActivityMediaReviewView: View {
             .frame(maxWidth: .infinity).frame(height: frame ? 224 : 90)
             .transformSurface(.field, radius: 7)
             .accessibilityIdentifier("activity.media.result")
-            Text(frame ? "Choose where to save a separate PNG. The movie stays unchanged."
-                       : "Only this text will be copied. The original stays unchanged.")
+            Text(frame ? String(localized: "Choose where to save a separate PNG. The movie stays unchanged.")
+                       : String(localized: "Only this text will be copied. The original stays unchanged."))
                 .font(.caption).foregroundStyle(.secondary)
             HStack {
                 Spacer()
                 Button("Cancel") { finish(nil) }
                     .buttonStyle(ReviewButtonStyle()).keyboardShortcut(.cancelAction)
                     .accessibilityIdentifier("activity.media.cancel")
-                Button(frame ? "Save PNG…" : "Copy result") {
+                Button(frame ? String(localized: "Save PNG…") : String(localized: "Copy result")) {
                     guard token == generation, let result, valid() else { return }
                     finish(result)
                 }

@@ -5,6 +5,8 @@
 import json
 import os
 from pathlib import Path
+import re
+import runpy
 import subprocess
 import sys
 import tempfile
@@ -124,6 +126,23 @@ class SelectionTests(unittest.TestCase):
 
     def test_a_class_and_a_test_that_ran_pass(self):
         self.assertEqual(self.run_ui(["PanelTests", "MenuTests/testTwo"], ["PanelTests/testOne", "MenuTests/testTwo"]), (True, []))
+
+
+class StagedScriptTests(unittest.TestCase):
+    """The guest gets a copy of the tree with only the files that stage-guest.py lists."""
+
+    def test_every_script_that_runs_in_the_copied_tree_is_staged(self):
+        used = set()
+        for name in ("guest_check.py", "verify-guest.py"):
+            source = (ROOT / "scripts" / name).read_text(encoding="utf-8")
+            used |= set(re.findall(r"python3 (?:-\w )*(scripts/[\w-]+\.py)", source))
+            used |= set(re.findall(r'(?:"-\w", "|"\./)(scripts/[\w-]+\.(?:py|sh))"', source))
+            used |= {"scripts/" + file for file in re.findall(r'with_name\("([\w-]+\.py)"\)', source)}
+        # One of each way to run or load, so that a changed way of writing it can't empty the list.
+        for name in ("verify-guest.py", "check_translations.py", "test_native_ui_result.py", "test-native-ui.sh"):
+            self.assertIn("scripts/" + name, used)
+        staged = runpy.run_path(str(ROOT / "scripts/stage-guest.py"))["FILES"]
+        self.assertEqual(sorted(used - set(staged)), [])
 
 
 if __name__ == "__main__":

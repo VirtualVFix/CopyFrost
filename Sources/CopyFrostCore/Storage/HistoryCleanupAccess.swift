@@ -23,9 +23,9 @@ public enum HistoryCleanupAccess: Sendable {
         guard !Task.isCancelled, ifCurrent() else { return false }
         guard requiresAuthentication(settings) else { return true }
         let reason = switch self {
-        case .open: "review clipboard history for cleanup"
-        case .delete(true): "delete selected protected items from History"
-        case .delete(false): "delete selected items from History"
+        case .open: String(localized: "review clipboard history for cleanup")
+        case .delete(true): String(localized: "delete selected protected items from History")
+        case .delete(false): String(localized: "delete selected items from History")
         }
         guard await gate.authenticate(reason: reason) else { return false }
         return !Task.isCancelled && ifCurrent()

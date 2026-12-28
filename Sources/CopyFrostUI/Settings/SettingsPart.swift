@@ -70,14 +70,18 @@ struct SettingsPart: Identifiable, Hashable, Sendable {
     let section: SettingsSection
     let slug: String
     let title: String
+    /// The title and, in another language, its English form, for search.
+    let titles: [String]
     private let searchIDs: Set<String>
 
     var id: String { "part.\(section.id).\(slug)" }
 
-    private init(_ section: SettingsSection, _ slug: String, _ title: String, _ keys: String...) {
+    /// `shown` replaces the name where another language needs a form of its own. Search finds both.
+    private init(_ section: SettingsSection, _ slug: String, _ name: LocalizedStringResource, shown: String? = nil, _ keys: String...) {
         self.section = section
         self.slug = slug
-        self.title = title
+        title = shown ?? String(localized: name)
+        titles = [shown].compactMap { $0 } + SettingsSearch.forms(name)
         searchIDs = Set(keys.map { section.id + "." + $0 })
     }
 
@@ -85,7 +89,9 @@ struct SettingsPart: Identifiable, Hashable, Sendable {
     private static let all: [Self] = [
         .init(.general, "setup", "Setup & files", "setup", "save", "updates", "whatsNew"),
         .init(.general, "startup", "Startup & icons", "login", "app", "animations", "symbol"),
-        .init(.general, "delivery", AppSettings.offersAutoPaste ? "Menu & paste" : "Menu", "promote", "recent", "delivery"),
+        .init(.general, "delivery",
+              AppSettings.offersAutoPaste ? LocalizedStringResource("Menu & paste") : LocalizedStringResource("Menu"),
+              "promote", "recent", "delivery"),
         .init(.general, "reset", "Updates & reset", "muted", "reset"),
 
         .init(.view, "layout", "Layout", "appearance", "icon", "wrap", "layout"),
@@ -104,7 +110,7 @@ struct SettingsPart: Identifiable, Hashable, Sendable {
         .init(.security, "expiration", "Expiration", "expiration"),
         .init(.security, "history", "Protected items", "mask", "protect"),
 
-        .init(.transforms, "pinned", "Pinned", "pinned", "selection"),
+        .init(.transforms, "pinned", "Pinned", shown: PinnedOrderList.heading(for: .transforms), "pinned", "selection"),
         .init(.transforms, "recipes", "Recipes & examples", "custom", "new", "examples"),
         .init(.transforms, "format", "Terminal & color", "terminal", "color"),
         .init(.transforms, "rules", "App rules", "rules"),

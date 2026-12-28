@@ -122,7 +122,7 @@ struct SetupActivityTiles: View {
     var columns = 3
     var height: CGFloat = 77
     var identifier = "setup.activity."
-    var group = "Activities"
+    var group = String(localized: "Activities")
     /// Colors by choice ID. The others keep their activity color.
     var colors: [String: Color] = [:]
     let choose: (String) -> Void
@@ -134,7 +134,8 @@ struct SetupActivityTiles: View {
                 Button { choose(choice.id) } label: {
                     VStack(spacing: 7) {
                         SetupTileIcon(activity: choice.id, symbol: choice.symbol, color: colors[choice.id])
-                        Text(choice.name).font(.system(size: 12, weight: .medium)).lineLimit(1)
+                        Text(choice.name).font(.system(size: 12, weight: .medium))
+                            .lineLimit(2).multilineTextAlignment(.center).padding(.horizontal, 4)
                     }
                     .frame(maxWidth: .infinity, minHeight: height)
                     .overlay(alignment: .topTrailing) {
@@ -206,22 +207,24 @@ extension SetupSnapshot {
     func layoutHint(canPaste: Bool) -> String {
         let peek = settings.shortcuts[.peek].label
         let keys = switch layout {
-        case .side: "Drag the divider to adjust the preview."
-        case .peek: "Click or press ↑ ↓ to expand a row. \(peek) opens or closes it."
-        case .strip: "Use the arrow keys to select. \(peek) opens or closes the preview."
-        case .list: "Use ↑ ↓ to select. \(peek) opens or closes the preview."
+        case .side: String(localized: "Drag the divider to adjust the preview.")
+        case .peek: String(localized: "Click or press ↑ ↓ to expand a row. \(peek) opens or closes it.")
+        case .strip: String(localized: "Use the arrow keys to select. \(peek) opens or closes the preview.")
+        case .list: String(localized: "Use ↑ ↓ to select. \(peek) opens or closes the preview.")
         }
-        return keys + " " + clickHint(canPaste: canPaste)
+        return [keys, clickHint(canPaste: canPaste)].asSentences
     }
 
     private func clickHint(canPaste: Bool) -> String {
         let strip = layout == .strip
         let pastes = settings.pastes(allowed: canPaste)
-        let outcome = pastes ? "Return pastes into the last app." : "Return copies for ⌘V."
-        if strip && settings.stripAutomaticPeek { return "Click or use arrow keys to preview. " + outcome }
-        guard pasteOnClick else { return "Click to select. " + outcome }
-        return pastes ? "Click or press Return to paste into the last app. Arrows only select."
-            : "Click or press Return to copy for ⌘V. Arrows only select."
+        let outcome = pastes ? String(localized: "Return pastes into the last app.") : String(localized: "Return copies for ⌘V.")
+        if strip && settings.stripAutomaticPeek {
+            return [String(localized: "Click or use arrow keys to preview."), outcome].asSentences
+        }
+        guard pasteOnClick else { return [String(localized: "Click to select."), outcome].asSentences }
+        return pastes ? String(localized: "Click or press Return to paste into the last app. Arrows only select.")
+            : String(localized: "Click or press Return to copy for ⌘V. Arrows only select.")
     }
 }
 #endif

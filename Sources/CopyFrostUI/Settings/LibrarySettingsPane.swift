@@ -64,8 +64,8 @@ struct LibrarySettingsPane: View {
         }
         .sheet(item: $draft, content: filterEditor)
         .question($removal, ask: { _ in
-            .question("Remove this filter?", "The saved copies stay in History.",
-                      choices: ["Remove"], removing: "Remove")
+            .question(String(localized: "Remove this filter?"), String(localized: "The saved copies stay in History."),
+                      choices: [String(localized: "Remove")], removing: String(localized: "Remove"))
         }, onConfirm: { filter in
             var next = settings
             next.customHistoryFilters.removeAll { $0.id == filter.id }
@@ -114,7 +114,10 @@ struct LibrarySettingsPane: View {
 
     private func filterEditor(_ filter: ActivityFilterRule) -> some View {
         let existing = settings.customHistoryFilters.first { $0.id == filter.id }
-        return ActivityFilterEditor(rule: existing, existingNames: settings.customHistoryFilters.map(\.name),
+        // The names on screen as well, so that two filters never look the same. A saved filter is only checked against
+        // the English ones: after a change of language it must not become invalid.
+        let taken = settings.customHistoryFilters.map(\.name) + ActivityFilterCatalog.builtIns.map(\.name)
+        return ActivityFilterEditor(rule: existing, existingNames: taken,
                                     filterSet: settings.filterSetName, onSave: save, onCancel: { draft = nil },
                                     onRemove: existing.map { rule in { draft = nil; removal = rule } })
     }
@@ -157,15 +160,15 @@ struct ExportSettingsGroup: View {
     @State private var folderError = false
 
     private var location: String {
-        guard !settings.exportFolderBookmark.isEmpty else { return "Downloads" }
+        guard !settings.exportFolderBookmark.isEmpty else { return String(localized: "Downloads") }
         guard let resolved = try? FolderAccess.resolve(bookmark: settings.exportFolderBookmark),
-              !resolved.isStale else { return "Choose the folder again" }
+              !resolved.isStale else { return String(localized: "Choose the folder again") }
         return resolved.url.lastPathComponent
     }
 
     var body: some View {
-        SettingsGroup("Save to File") {
-            SettingsRow("Default folder", note: "Choose a different folder for any individual save.") {
+        SettingsGroup(String(localized: "Save to File")) {
+            SettingsRow(String(localized: "Default folder"), note: String(localized: "Choose a different folder for any individual save.")) {
                 Image(systemName: "folder").foregroundStyle(palette.link).accessibilityHidden(true)
                 Text(verbatim: location)
                     .lineLimit(1).truncationMode(.middle)
@@ -174,15 +177,18 @@ struct ExportSettingsGroup: View {
                     .buttonStyle(ReviewButtonStyle(.settingsSmall))
                     .fixedSize()
                     .accessibilityIdentifier("general.exportFolder")
-                Button("Reset") { settings.exportFolderBookmark = Data() }
+                Button(String(localized: "reset.action", defaultValue: "Reset", comment: "Button that restores the default")) {
+                    settings.exportFolderBookmark = Data()
+                }
                     .buttonStyle(.link)
+                    .fixedSize()
                     .disabled(settings.exportFolderBookmark.isEmpty)
             }
-            SettingsRow("Default for text", note: "Use the closest available format.") {
-                MenuField("Default for text", selection: $settings.exportTextPreference,
+            SettingsRow(String(localized: "Default for text"), note: String(localized: "Use the closest available format.")) {
+                MenuField(String(localized: "Default for text"), selection: $settings.exportTextPreference,
                           choices: ExportTextPreference.allCases.map { ($0, $0.title) })
             }
-            SettingsRow("Save a copy of the selected record") {
+            SettingsRow(String(localized: "Save a copy of the selected record")) {
                 Button("Keyboard shortcuts…") { SettingsView.reveal("keyboard.global") }
                     .buttonStyle(.link)
                     .accessibilityIdentifier("general.keyboard")
@@ -190,15 +196,16 @@ struct ExportSettingsGroup: View {
             }
         }
         .question(isPresented: $folderError, ask: {
-            .question("Choose a different folder",
-                      "CopyFrost couldn’t save access to this folder. The previous location was kept.",
-                      cancel: "OK", choices: [])
+            .question(String(localized: "Choose a different folder"),
+                      String(localized: "CopyFrost couldn’t save access to this folder. The previous location was kept."),
+                      cancel: String(localized: "OK"), choices: [])
         }, onConfirm: {})
     }
 
     private func choose() {
         Task { @MainActor in
-            guard let url = await FolderAccess.presentPicker(message: "Choose the starting folder for Save to File.") else { return }
+            guard let url = await FolderAccess.presentPicker(
+                message: String(localized: "Choose the starting folder for Save to File.")) else { return }
             do { settings.exportFolderBookmark = try FolderAccess.makeBookmark(for: url) }
             catch { folderError = true }
         }

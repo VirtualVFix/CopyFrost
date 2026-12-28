@@ -50,17 +50,17 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
 
         fileprivate var spokenStatus: String {
             switch self {
-            case .capture: "Captured"
-            case .paste: "Paste command sent"
-            case .copy: "Copied"
-            case .pin: "Pinned"
-            case .unpin: "Unpinned"
-            case .delete: "Deleted"
-            case .lock: "History locked"
-            case .unlock: "History unlocked"
-            case .pause: "Capture paused"
-            case .resume: "Capture resumed"
-            case .warning: "Warning"
+            case .capture: String(localized: "status.captured", defaultValue: "Captured", comment: "What the menu bar icon just did, for VoiceOver")
+            case .paste: String(localized: "Paste command sent")
+            case .copy: String(localized: "Copied")
+            case .pin: String(localized: "status.pinned", defaultValue: "Pinned", comment: "What the menu bar icon just did, for VoiceOver")
+            case .unpin: String(localized: "Unpinned")
+            case .delete: String(localized: "status.deleted", defaultValue: "Deleted", comment: "What the menu bar icon just did, for VoiceOver")
+            case .lock: String(localized: "History locked")
+            case .unlock: String(localized: "History unlocked")
+            case .pause: String(localized: "Capture paused")
+            case .resume: String(localized: "Capture resumed")
+            case .warning: String(localized: "Warning")
             }
         }
 
@@ -651,21 +651,22 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         }) {
             menu.addItem(copy)
         }
-        add(row.pinned ? "Unpin" : "Pin", .togglePin(row.id))
+        add(row.pinned ? String(localized: "Unpin") : String(localized: "Pin"), .togglePin(row.id))
         if row.canRevealInRow(recording: popoverModel.isMaskedForRecording) {
-            add(popoverModel.isRevealed(row) ? "Hide item" : "Reveal item", .toggleReveal(row.id))
+            add(popoverModel.isRevealed(row) ? String(localized: "Hide item") : String(localized: "Reveal item"),
+                .toggleReveal(row.id))
         } else if !popoverModel.isMaskedForRecording && !row.isProtected && row.isAvailable {
-            add("Move to Secrets", .moveToSecure(row.id))
+            add(String(localized: "Move to Secrets"), .moveToSecure(row.id))
         }
         if row.proxyLabel(masked: popoverModel.isMaskedForRecording) != nil {
-            if row.originalUnavailable { add("Locate original…", .relinkProxy(row.id)) }
-            else { add("Go to Folder", .showInFinder(row.id)) }
+            if row.originalUnavailable { add(String(localized: "Locate original…"), .relinkProxy(row.id)) }
+            else { add(String(localized: "Go to Folder"), .showInFinder(row.id)) }
         }
         if !popoverModel.isMaskedForRecording && !row.isProtected && row.canEditInline {
-            add("Edit item", .editItem(row.id))
+            add(String(localized: "Edit item"), .editItem(row.id))
         }
         if let revision = row.revision {
-            let choices = NSMenu(title: "Transform")
+            let choices = NSMenu(title: String(localized: "Transform"))
             let id = row.id
             for option in popoverModel.textTransformOptions(for: row, at: Date()) {
                 addItem(choices, title: option.label, keyEquivalent: "") { [weak self] in
@@ -679,12 +680,12 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
             }
         }
         if !popoverModel.isMaskedForRecording && row.isProtected && row.isAvailable {
-            add("Move out of Secrets…", .moveOutOfSecrets(row.id))
+            add(String(localized: "Move out of Secrets…"), .moveOutOfSecrets(row.id))
         }
         if let action = popoverModel.saveAction(for: row, at: Date()) {
-            add("Save to File…", action)
+            add(String(localized: "Save to File…"), action)
         }
-        add("Delete", .delete(row.id))
+        add(String(localized: "Delete"), .delete(row.id))
         menu.popUp(positioning: nil, at: NSPoint(x: 18, y: window.frame.height - 32), in: window.contentView)
     }
 
@@ -727,16 +728,16 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
         if let leading = listedNotices.first {
             let count = Set(listedNotices.map(\.id)).count
             let notice = locked || popoverModel.isMaskedForRecording ? leading.concealedPresentation : leading
-            let title = count == 1 ? notice.title : "\(notice.title) · Review all (\(count))"
+            let title = count == 1 ? notice.title : String(localized: "\(notice.title) · Review all (\(count))")
             addItem(menu, title: title, keyEquivalent: "") { [weak self] in
                 self?.onNoticeOpen?(leading)
             }
             menu.addItem(.separator())
         }
-        addItem(menu, title: "Open history…", keyEquivalent: "") { [weak self] in
+        addItem(menu, title: String(localized: "Open history…"), keyEquivalent: "") { [weak self] in
             self?.onAction(.openHistory)
         }
-        addItem(menu, title: "Settings…", keyEquivalent: ",") { [weak self] in
+        addItem(menu, title: String(localized: "Settings…"), keyEquivalent: ",") { [weak self] in
             self?.onAction(.openSettings)
         }
         menu.addItem(.separator())
@@ -794,8 +795,9 @@ public final class MenuBarController: NSObject, NSPopoverDelegate {
                 reduceMotion: motionOff, dark: dark, size: 22
             )
         }
-        let status = menuOnlyLock ? "Menu previews locked" : (activity?.spokenStatus ?? state.spokenStatus)
-        let label = status.map { "CopyFrost, \($0)" } ?? "CopyFrost"
+        let status = menuOnlyLock ? String(localized: "Menu previews locked")
+            : (activity?.spokenStatus ?? state.spokenStatus)
+        let label = status.map { String(localized: "CopyFrost, \($0)") } ?? "CopyFrost"
         if button.accessibilityLabel() != label { button.setAccessibilityLabel(label) }
     }
 

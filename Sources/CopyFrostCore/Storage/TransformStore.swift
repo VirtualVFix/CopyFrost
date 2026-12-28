@@ -40,7 +40,7 @@ public struct TransformDraft: Identifiable, Sendable {
         enabled = recipe?.enabled ?? true
         mode = recipe?.mode ?? .steps
         source = recipe?.source ?? "trim()\nuppercase()"
-        sample = "  Draft title  "
+        sample = "  " + String(localized: "Draft title", comment: "Made-up sample text for a transform") + "  "
     }
 }
 
@@ -99,7 +99,8 @@ public struct TransformConfig: Codable, Hashable, Sendable {
               !recipe.name.contains(where: \.isNewline) else {
             throw TransformFailure("Choose a name of 1–120 UTF-8 bytes on one line.")
         }
-        let names = BuiltinTransform.allCases.map(\.title) + recipes.filter { $0.id != recipe.id }.map(\.name)
+        let names = BuiltinTransform.allCases.flatMap { [$0.title, $0.englishTitle] }
+            + recipes.filter { $0.id != recipe.id }.map(\.name)
         guard !names.contains(where: { $0.lowercased() == recipe.name.lowercased() }) else {
             throw TransformFailure("Choose a unique transform name.")
         }

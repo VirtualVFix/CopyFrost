@@ -3,6 +3,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import CopyFrostCore
+import Foundation
 
 /// The app commits one explicitly selected action against its current settings.
 public enum TourChange: Equatable, Sendable {
@@ -72,40 +73,36 @@ enum TourSlide: Int, CaseIterable {
 
     var title: String {
         switch self {
-        case .activities: "Activity sets"
-        case .filters: "Favorite filters"
-        case .transforms: "Favorite transforms"
-        case .save: "Save any record to a file"
-        case .layout: "Choose your view"
-        case .appearance: "CopyFrost in Light and Dark"
+        case .activities: String(localized: "Activity sets")
+        case .filters: String(localized: "Favorite filters")
+        case .transforms: String(localized: "Favorite transforms")
+        case .save: String(localized: "Save any record to a file")
+        case .layout: String(localized: "Choose your view")
+        case .appearance: String(localized: "CopyFrost in Light and Dark")
         }
     }
 
     /// The keys in these lines are the ones History answers to.
     func detail(_ settings: AppSettings) -> String {
         switch self {
-        case .activities: "Choose an activity. Combining several updates your two Custom lists when you apply."
-        case .filters: "Choose which filters appear above History. Each set pins the filters that suit one kind of work."
-        case .transforms: "Put often-used actions at the top of Transform. The menu shows compatible pins for the selected item."
-        case .save: "Choose Save to File from an item’s More menu or press "
-            + RowMenuEntry.KeyHint.save.shortcut(in: settings.shortcuts).label
-            + ". Verified proxies save a complete copy of the original."
-        case .layout: "Keep a preview beside the list, expand one item with \(settings.shortcuts[.peek].label), "
-            + "or use compact cards in Quick strip."
-        case .appearance: "Match CopyFrost to macOS or keep it in Light or Dark. "
-            + "The Ice Fold icon follows the app unless you choose a separate look in View."
+        case .activities: String(localized: "Choose an activity. Combining several updates your two Custom lists when you apply.")
+        case .filters: String(localized: "Choose which filters appear above History. Each set pins the filters that suit one kind of work.")
+        case .transforms: String(localized: "Put often-used actions at the top of Transform. The menu shows compatible pins for the selected item.")
+        case .save: String(localized: "Choose Save to File from an item’s More menu or press \(RowMenuEntry.KeyHint.save.shortcut(in: settings.shortcuts).label). Verified proxies save a complete copy of the original.")
+        case .layout: String(localized: "Keep a preview beside the list, expand one item with \(settings.shortcuts[.peek].label), or use compact cards in Quick strip.")
+        case .appearance: String(localized: "Match CopyFrost to macOS or keep it in Light or Dark. The Ice Fold icon follows the app unless you choose a separate look in View.")
         }
     }
 
     /// The name above the choices.
     var label: String {
         switch self {
-        case .activities: "Activity set"
-        case .filters: "Pinned filters"
-        case .transforms: "Pinned transforms"
-        case .save: "Default for text"
-        case .layout: "Open History in"
-        case .appearance: "App appearance"
+        case .activities: String(localized: "Activity set")
+        case .filters: String(localized: "Pinned filters")
+        case .transforms: String(localized: "Pinned transforms")
+        case .save: String(localized: "Default for text")
+        case .layout: String(localized: "Open History in")
+        case .appearance: String(localized: "App appearance")
         }
     }
 
@@ -122,11 +119,11 @@ enum TourSlide: Int, CaseIterable {
 
     var action: String {
         switch self {
-        case .activities: "Use both lists"
-        case .filters, .transforms: "Use these pins"
-        case .save: "Apply format"
-        case .layout: "Use this view"
-        case .appearance: "Apply appearance"
+        case .activities: String(localized: "Use both lists")
+        case .filters, .transforms: String(localized: "Use these pins")
+        case .save: String(localized: "Apply format")
+        case .layout: String(localized: "Use this view")
+        case .appearance: String(localized: "Apply appearance")
         }
     }
 
@@ -149,12 +146,14 @@ enum TourSlide: Int, CaseIterable {
 extension AppearanceChoice {
     var setupChoice: SetupChoice {
         switch self {
-        case .system: .init(id: "system", name: "System",
-                            description: "Follow macOS as it switches between Light and Dark.",
+        case .system: .init(id: "system", name: String(localized: "System"),
+                            description: String(localized: "Follow macOS as it switches between Light and Dark."),
                             symbol: "display", sample: "System")
-        case .light: .init(id: "light", name: "Light", description: "Keep CopyFrost in Light as macOS changes.",
+        case .light: .init(id: "light", name: String(localized: "Light"),
+                           description: String(localized: "Keep CopyFrost in Light as macOS changes."),
                            symbol: "sun.max", sample: "Light")
-        case .dark: .init(id: "dark", name: "Dark", description: "Keep CopyFrost in Dark as macOS changes.",
+        case .dark: .init(id: "dark", name: String(localized: "Dark"),
+                          description: String(localized: "Keep CopyFrost in Dark as macOS changes."),
                           symbol: "moon", sample: "Dark")
         }
     }
@@ -167,11 +166,14 @@ extension SetupTextFormat {
         let sample: String
         switch self {
         case .match:
-            (detail, symbol, sample) = ("Keep the closest available text format.", "square.stack.3d.up", "Review.rtf")
+            (detail, symbol, sample) = (String(localized: "Keep the closest available text format."), "square.stack.3d.up",
+                                        String(localized: "Review.rtf", comment: "Made-up sample record in Setup"))
         case .plain:
-            (detail, symbol, sample) = ("Save just the text in a UTF-8 file.", "textformat", "Review.txt")
+            (detail, symbol, sample) = (String(localized: "Save just the text in a UTF-8 file."), "textformat",
+                                        String(localized: "Review.txt", comment: "Made-up sample record in Setup"))
         case .markdown:
-            (detail, symbol, sample) = ("Use a Markdown file for supported text.", "doc", "Review.md")
+            (detail, symbol, sample) = (String(localized: "Use a Markdown file for supported text."), "doc",
+                                        String(localized: "Review.md", comment: "Made-up sample record in Setup"))
         }
         return .init(id: rawValue, name: title, description: detail, symbol: symbol, sample: sample)
     }

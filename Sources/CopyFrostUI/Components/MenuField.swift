@@ -51,12 +51,13 @@ struct MenuField<Content: View>: View {
 
 extension MenuField {
     /// A single choice from a list. The menu marks the current one.
+    /// Popups under each other pass the names of their peers in `alsoFits`, so that they stay equally wide.
     init<Value: Hashable>(_ title: String, selection: Binding<Value>, choices: [(value: Value, name: String)],
-                          height: CGFloat = 28, fontSize: CGFloat = 12,
+                          alsoFits: [String] = [], height: CGFloat = 28, fontSize: CGFloat = 12,
                           fill: KeyPath<PaperNestPalette, Color> = \.panel)
         where Content == MenuFieldChoices<Value> {
         self.init(title: title, value: choices.first { $0.value == selection.wrappedValue }?.name ?? "",
-                  reserved: choices.map(\.name), height: height, fontSize: fontSize, fill: fill) {
+                  reserved: choices.map(\.name) + alsoFits, height: height, fontSize: fontSize, fill: fill) {
             MenuFieldChoices(selection: selection, choices: choices)
         }
     }
@@ -70,6 +71,27 @@ struct MenuFieldChoices<Value: Hashable>: View {
         ForEach(choices, id: \.value) { choice in
             Toggle(choice.name, isOn: Binding(get: { selection == choice.value }, set: { _ in selection = choice.value }))
         }
+    }
+}
+
+extension View {
+    /// The design's width of a popup or menu, or the width of its longest choice when a translation needs more.
+    func popupWidth(_ width: CGFloat, upTo limit: CGFloat = .infinity) -> some View {
+        PopupWidth(width: width, limit: limit) { self }
+    }
+}
+
+private struct PopupWidth: Layout {
+    let width: CGFloat
+    let limit: CGFloat
+
+    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
+        let ideal = subviews.first?.sizeThatFits(.unspecified) ?? .zero
+        return CGSize(width: max(width, min(ideal.width, limit, proposal.width ?? .infinity)), height: ideal.height)
+    }
+
+    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
+        subviews.first?.place(at: bounds.origin, proposal: ProposedViewSize(bounds.size))
     }
 }
 

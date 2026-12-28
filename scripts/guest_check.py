@@ -30,6 +30,9 @@ JOB = "/Users/admin/copyfrost-job"
 LOCK = Path.home() / ".local/state/copyfrost/guest.lock"
 QUEUE = LOCK.parent / "queue"
 CHECKS = Path.home() / "projects/CopyFrost-archive/work/checks"
+# The languages of the project with the region that sets dates and numbers in a screenshot.
+REGIONS = {"de": "de_DE", "ja": "ja_JP", "fr": "fr_FR", "es": "es_ES", "zh-Hans": "zh-Hans_CN", "ko": "ko_KR", "ru": "ru_RU",
+           "it": "it_IT", "zh-Hant": "zh-Hant_TW", "pt-BR": "pt_BR", "nl": "nl_NL"}
 SLICE = 4 * 1024 * 1024
 BUNDLE = "CopyFrostNativeUITests"
 # Megabytes of messages from the app after which a UI run is stopped. A normal run prints well under one.
@@ -76,7 +79,7 @@ for p in CopyFrost CopyFrostUITestHost; do if /usr/bin/pgrep -x "$p" >/dev/null;
 xcodegen generate --quiet
 pins=CopyFrost.xcodeproj/project.xcworkspace/xcshareddata/swiftpm
 mkdir -p "$pins"; cp Package.resolved "$pins/Package.resolved"
-xc() { xcodebuild "$@" -project CopyFrost.xcodeproj -scheme CopyFrost -configuration Debug -derivedDataPath "$G/dd" \
+xc() { xcodebuild "$@" -project CopyFrost.xcodeproj -scheme CopyFrost -configuration "${CONFIGURATION:-Debug}" -derivedDataPath "$G/dd" \
   -scmProvider system -disableAutomaticPackageResolution -onlyUsePackageVersionsFromResolvedFile -skipPackageUpdates \
   -jobs 2 -destination 'platform=macOS,arch=arm64' CODE_SIGNING_ALLOWED=NO; }
 """
@@ -481,13 +484,20 @@ def shots(args, out, name):
     manifest, state = stage(args.tree)
     send("shots.sh", (HERE / "guest/shots.sh").read_bytes())
     send("window.swift", (HERE / "guest/window.swift").read_bytes())
+    read = ""
+    if args.language:
+        send("read-text.swift", (HERE / "guest/read-text.swift").read_bytes())
+        read = f"""
+if [ ! -x "$G/read-text" ] || [ "$G/read-text.swift" -nt "$G/read-text" ]; then swiftc "$G/read-text.swift" -o "$G/read-text"; fi
+"$G/read-text" {args.language} "$R"/shots/*.png || code=$?"""
     r = guest(start_script(name, manifest) + XCODE + f"""
 code=0; xc build-for-testing > "$R/log" 2>&1 || code=$?
 if [ $code -ne 0 ]; then cat "$R/log"; exit $code; fi
 {BUILT}
 if [ ! -x "$G/window" ] || [ "$G/window.swift" -nt "$G/window" ]; then swiftc "$G/window.swift" -o "$G/window"; fi
 rm -rf "$R/shots"; mkdir "$R/shots"
-bash "$G/shots.sh" "$R/shots" {' '.join(args.scene)}""", timeout=7200)
+COPYFROST_SHOT_LANGUAGE="{f'{args.language} {REGIONS[args.language]}' if args.language else ''}" bash "$G/shots.sh" "$R/shots" {' '.join(args.scene)} || code=$?{read}
+exit $code""", timeout=7200)
     text = (r.stdout + r.stderr).decode(errors="replace")
     (out / "log.txt").write_text(text)
     fetch(f"results/{name}", out, ["shots"])
@@ -499,6 +509,26 @@ bash "$G/shots.sh" "$R/shots" {' '.join(args.scene)}""", timeout=7200)
     if not ok:
         lines.append(text[-900:])
     report(out, name, manifest, state, ok, lines, started)
+
+
+def app_texts(args, out, name):
+    """Every text of the Release app for the translation catalog, as the compiler sees it."""
+    started = time.time()
+    manifest, state = stage(args.tree)
+    r = guest(start_script(name, manifest) + XCODE + r"""
+# A leftover list of the other processor type would bring back texts that are gone.
+rm -rf "$G/dd/Build/Intermediates.noindex/CopyFrost.build/Release"
+code=0; CONFIGURATION=Release xc build ONLY_ACTIVE_ARCH=YES SWIFT_EMIT_LOC_STRINGS=YES > "$R/log" 2>&1 || code=$?
+[ $code -ne 0 ] || rm -f "$G/work/unfinished"
+[ $code -ne 0 ] || python3 -I -B scripts/check_translations.py collect "$G/dd/Build/Intermediates.noindex" > "$R/texts.json" || code=$?
+cat "$R/log"; exit $code""", timeout=3600)
+    text = (r.stdout + r.stderr).decode(errors="replace")
+    (out / "log.txt").write_text(text)
+    fetch(f"results/{name}", out, ["texts.json"])
+    lines = [line for line in problems(text) if "warning:" not in line][:args.lines]
+    if r.returncode == 0:
+        lines.append(f"{len(json.loads((out / 'texts.json').read_text()))} texts in {out / 'texts.json'}")
+    report(out, name, manifest, state, r.returncode == 0, lines, started)
 
 
 def full(args, out, name):
@@ -555,11 +585,12 @@ def status():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
-    texts = dict(unit="package tests", build="build the package and its tests", ui="native UI tests",
+    summaries = dict(unit="package tests", build="build the package and its tests", ui="native UI tests",
                  shots="fixture screenshots", full="all package tests in Debug and Release, universal builds and the smoke test",
+                 texts="list every text of the Release app for check_translations.py sync",
                  products="build and check the Debug and Release apps, no tests, and save them",
                  flags="one feature flag combination, built from an empty folder", status="who is using the VM")
-    for key, text in texts.items():
+    for key, text in summaries.items():
         p = commands.add_parser(key, help=text, description=text)
         if key == "status":
             continue
@@ -582,6 +613,8 @@ def main():
             p.add_argument("--case", required=True, help="case name from scripts/check-build-flags.py, for example release+all")
         if key == "shots":
             p.add_argument("scene", nargs="+", help="appearance:scene:variant:offset")
+            p.add_argument("--language", choices=sorted(REGIONS), default="",
+                           help="show the app in this language and read the text in each picture into a .txt file")
     args = parser.parse_args()
     if args.command == "status":
         return status()
@@ -598,7 +631,7 @@ def main():
         out = CHECKS / name
         out.mkdir()
     with turn(name, args.next):
-        dict(unit=unit, build=unit, ui=desktop, shots=shots, full=full, products=full, flags=flags)[args.command](args, out, name)
+        dict(unit=unit, build=unit, ui=desktop, shots=shots, texts=app_texts, full=full, products=full, flags=flags)[args.command](args, out, name)
 
 
 if __name__ == "__main__":

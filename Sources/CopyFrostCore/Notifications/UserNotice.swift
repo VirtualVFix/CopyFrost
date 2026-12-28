@@ -140,23 +140,23 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
         switch detail {
         case .oversizedWatchedImage:
             list = [
-                .init(id: .raiseLimit, title: "Raise limit", role: .primary),
-                .init(id: .disableFolderWatching, title: "Turn off folder watching", role: .standard),
-                .init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive),
+                .init(id: .raiseLimit, title: String(localized: "Raise limit"), role: .primary),
+                .init(id: .disableFolderWatching, title: String(localized: "Turn off folder watching"), role: .standard),
+                .init(id: .suppressAdvisory, title: String(localized: "Don’t show again"), role: .destructive),
             ]
         case .oversizedImage:
             list = [
-                .init(id: .raiseLimit, title: "Raise limit", role: .primary),
-                .init(id: .disableCapture, title: "Stop saving copied images", role: .standard),
-                .init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive),
+                .init(id: .raiseLimit, title: String(localized: "Raise limit"), role: .primary),
+                .init(id: .disableCapture, title: String(localized: "Stop saving copied images"), role: .standard),
+                .init(id: .suppressAdvisory, title: String(localized: "Don’t show again"), role: .destructive),
             ]
         case .captureFailed(let reason, _):
             switch reason {
             case .originalFileNeeded, .oversizedMedia:
-                list = [.init(id: .raiseLimit, title: "Review capture settings…", role: .primary)]
+                list = [.init(id: .raiseLimit, title: String(localized: "Review capture settings…"), role: .primary)]
             case .unreadable:
                 // "Disable capture" is the only remedy for an unreadable image -> primary.
-                list = [.init(id: .disableCapture, title: "Stop saving copied images", role: .primary)]
+                list = [.init(id: .disableCapture, title: String(localized: "Stop saving copied images"), role: .primary)]
             case .storeWrite:
                 // A store-write failure (disk full / crypto) has no image-only remedy: Later + the
                 // ✕ chrome are the only moves.
@@ -164,17 +164,18 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
             }
         case .watchedFolderAccessLost(_, let folderDisplayName):
             list = [
-                .init(id: .grantFolderAccess, title: "Grant Access…", role: .primary),
+                .init(id: .grantFolderAccess, title: String(localized: "Grant Access…"), role: .primary),
                 // The folder display name is interpolated from detail metadata, never content.
-                .init(id: .stopWatchingFolder, title: "Stop watching \(folderDisplayName)", role: .standard),
-                .init(id: .disableFolderWatching, title: "Turn off folder watching", role: .destructive),
+                .init(id: .stopWatchingFolder, title: String(localized: "Stop watching \(folderDisplayName)"),
+                      role: .standard),
+                .init(id: .disableFolderWatching, title: String(localized: "Turn off folder watching"), role: .destructive),
             ]
         case .permissionNeeded(let capability):
             switch capability {
             case .clipboard:
                 list = [
-                    .init(id: .grantClipboardAccess, title: "Grant access…", role: .primary),
-                    .init(id: .reviewPermissions, title: "Review permissions…", role: .standard),
+                    .init(id: .grantClipboardAccess, title: String(localized: "Grant access…"), role: .primary),
+                    .init(id: .reviewPermissions, title: String(localized: "Review permissions…"), role: .standard),
                 ]
             case .screenRecording:
                 // Primary action triggers the in-process grant (CGRequestScreenCaptureAccess shows the
@@ -182,29 +183,29 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
                 // the prompt can't grant. The action id stays `.openScreenRecordingSettings` (its
                 // on-disk log token), but the behavior is now "grant, then settings" (see AppDelegate).
                 list = [
-                    .init(id: .openScreenRecordingSettings, title: "Grant access…", role: .primary),
-                    .init(id: .reviewPermissions, title: "Review permissions…", role: .standard),
+                    .init(id: .openScreenRecordingSettings, title: String(localized: "Grant access…"), role: .primary),
+                    .init(id: .reviewPermissions, title: String(localized: "Review permissions…"), role: .standard),
                 ]
             }
         case .settingsReset:
-            list = [.init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive)]
+            list = [.init(id: .suppressAdvisory, title: String(localized: "Don’t show again"), role: .destructive)]
         case .oversizedText:
             // No "Disable capture" remedy here: unlike images, there is no text-capture toggle to
             // turn off, so raising the cap or muting the advisory are the only moves.
             list = [
-                .init(id: .raiseLimit, title: "Raise limit", role: .primary),
-                .init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive),
+                .init(id: .raiseLimit, title: String(localized: "Raise limit"), role: .primary),
+                .init(id: .suppressAdvisory, title: String(localized: "Don’t show again"), role: .destructive),
             ]
         case .decryptFailure:
             // No affirmative remedy: repair/re-key flows are fenced out of this plan (fix-21 F).
-            list = [.init(id: .suppressAdvisory, title: "Don’t show again", role: .destructive)]
+            list = [.init(id: .suppressAdvisory, title: String(localized: "Don’t show again"), role: .destructive)]
         case .secureEnclaveFallback:
             // No affirmative remedy AND no suppress action (the `storeWrite` precedent): the kind's
             // `isSuppressible == false` makes this the only place the no-mute guarantee needs to hold,
             // and it holds by construction -- there is nothing here to draw as "Don't show again".
             list = []
         }
-        list.append(.init(id: .later, title: "Later", role: .cancel))
+        list.append(.init(id: .later, title: String(localized: "Later"), role: .cancel))
         return list
     }
 
@@ -231,70 +232,82 @@ public struct UserNotice: Identifiable, Sendable, Equatable {
     public var title: String {
         switch detail {
         case .oversizedWatchedImage:
-            return count > 1 ? "\(count) folder images not saved" : "Folder image not saved"
+            return count > 1 ? String(localized: "\(count) folder images not saved")
+                : String(localized: "Folder image not saved")
         case .oversizedImage:
-            return count > 1 ? "\(count) items not captured" : "Screenshot not saved"
+            return count > 1 ? String(localized: "\(count) items not captured")
+                : String(localized: "Screenshot not saved")
         case .captureFailed(let reason, _):
             // A store-write failure can hit ANY clip (text included), so it must not claim
             // "Screenshot"; only the image-read failure is screenshot-specific.
             switch reason {
-            case .originalFileNeeded: return "Original file needed"
-            case .oversizedMedia: return "Media not saved"
-            case .unreadable: return "Screenshot not captured"
-            case .storeWrite: return "Couldn’t save to history"
+            case .originalFileNeeded: return String(localized: "Original file needed")
+            case .oversizedMedia: return String(localized: "Media not saved")
+            case .unreadable: return String(localized: "Screenshot not captured")
+            case .storeWrite: return String(localized: "Couldn’t save to history")
             }
         case .watchedFolderAccessLost:
-            return "Folder access needed"
+            return String(localized: "Folder access needed")
         case .permissionNeeded(let capability):
             switch capability {
-            case .clipboard:       return "Clipboard access needed"
-            case .screenRecording: return "Recording mask needs permission"
+            case .clipboard:       return String(localized: "Clipboard access needed")
+            case .screenRecording: return String(localized: "Recording mask needs permission")
             }
         case .settingsReset:
-            return "Some settings were reset"
+            return String(localized: "Some settings were reset")
         case .oversizedText:
-            return count > 1 ? "\(count) items not captured" : "Copy not saved"
+            return count > 1 ? String(localized: "\(count) items not captured") : String(localized: "Copy not saved")
         case .decryptFailure:
-            return count == 1 ? "1 record can’t be read" : "\(count) records can’t be read"
+            return count == 1 ? String(localized: "1 record can’t be read")
+                : String(localized: "\(count) records can’t be read")
         case .secureEnclaveFallback:
-            return "History encryption downgraded"
+            return String(localized: "History encryption downgraded")
         }
     }
 
     public var message: String {
         switch detail {
         case .oversizedWatchedImage(let limitBytes):
-            return "An image in a watched folder exceeded the \(Self.formatBytes(limitBytes)) capture limit."
+            let limit = Self.formatBytes(limitBytes)
+            return String(localized: "An image in a watched folder exceeded the \(limit) capture limit.")
         case .oversizedImage(let limitBytes, let sourceApp):
             let limit = Self.formatBytes(limitBytes)
-            let from = sourceApp.map { " from \($0)" } ?? ""
-            return "An image\(from) was over the \(limit) capture limit and wasn’t saved."
+            guard let sourceApp else {
+                return String(localized: "An image was over the \(limit) capture limit and wasn’t saved.")
+            }
+            return String(localized: "An image from \(sourceApp) was over the \(limit) capture limit and wasn’t saved.")
         case .captureFailed(let reason, _):
             switch reason {
-            case .originalFileNeeded: return "A proxy needs a file path. Copy the file in Finder. No full-size copy was saved."
-            case .oversizedMedia: return "This media exceeds the capture limit. Copy the original in Finder and use proxy copy."
-            case .unreadable: return "CopyFrost couldn’t read the image data, so it wasn’t saved."
-            case .storeWrite: return "CopyFrost couldn’t save it to history, so it wasn’t captured."
+            case .originalFileNeeded:
+                return String(localized: "A proxy needs a file path. Copy the file in Finder. No full-size copy was saved.")
+            case .oversizedMedia:
+                return String(localized: "This media exceeds the capture limit. Copy the original in Finder and use proxy copy.")
+            case .unreadable:
+                return String(localized: "CopyFrost couldn’t read the image data, so it wasn’t saved.")
+            case .storeWrite:
+                return String(localized: "CopyFrost couldn’t save it to history, so it wasn’t captured.")
             }
         case .watchedFolderAccessLost(_, let folderDisplayName):
-            return "CopyFrost can’t read \(folderDisplayName), so it can’t save new items from that folder."
+            return String(localized: "CopyFrost can’t read \(folderDisplayName), so it can’t save new items from that folder.")
         case .permissionNeeded(let capability):
             switch capability {
             case .clipboard:
-                return "Allow clipboard access for CopyFrost in Privacy & Security, then make a new copy."
+                return String(localized: "Allow clipboard access for CopyFrost in Privacy & Security, then make a new copy.")
             case .screenRecording:
-                return "Screen Recording access helps CopyFrost warn you about some recorders. Manual masking works without detection."
+                return String(localized: "Screen Recording access helps CopyFrost warn you about some recorders. Manual masking works without detection.")
             }
         case .settingsReset:
-            return "CopyFrost couldn’t read part of your saved settings and reset those to safe defaults. Check Settings to confirm your preferences."
+            return String(localized: "CopyFrost couldn’t read part of your saved settings and reset those to safe defaults. Check Settings to confirm your preferences.")
         case .oversizedText(let limitBytes, let sourceApp):
             let limit = Self.formatBytes(limitBytes)
-            let from = sourceApp.map { " from \($0)" } ?? ""
-            return "A copy\(from) was over the \(limit) capture limit and wasn’t saved."
+            guard let sourceApp else {
+                return String(localized: "A copy was over the \(limit) capture limit and wasn’t saved.")
+            }
+            return String(localized: "A copy from \(sourceApp) was over the \(limit) capture limit and wasn’t saved.")
         case .decryptFailure:
-            return "Some history records could not be decrypted. They may be damaged or saved under a different encryption key. You can delete them from History."
+            return String(localized: "Some history records could not be decrypted. They may be damaged or saved under a different encryption key. You can delete them from History.")
         case .secureEnclaveFallback:
-            return "CopyFrost could not use this Mac’s Secure Enclave to protect your clipboard history and fell back to software encryption. Verify the app is signed and installed normally to restore hardware protection."
+            return String(localized: "CopyFrost could not use this Mac’s Secure Enclave to protect your clipboard history and fell back to software encryption. Verify the app is signed and installed normally to restore hardware protection.")
         }
     }
 

@@ -42,7 +42,7 @@ public struct ActivityFilterRule: Identifiable, Hashable, Codable, Sendable {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty, trimmed.utf8.count <= 256, trimmed.count <= 44,
               trimmed.rangeOfCharacter(from: .controlCharacters) == nil else { return false }
-        let reserved = ["All", "Audio"] + ActivityFilterCatalog.builtIns.map(\.name)
+        let reserved = ["All", "Audio"] + ActivityFilterCatalog.builtIns.map(\.englishName)
         return !(reserved + names).contains {
             $0.trimmingCharacters(in: .whitespacesAndNewlines).caseInsensitiveCompare(trimmed) == .orderedSame
         }
@@ -86,7 +86,7 @@ public struct ActivityFilterRule: Identifiable, Hashable, Codable, Sendable {
                     tests.append { sample in
                         let field: String
                         switch condition.field {
-                        case .app: field = sample.app
+                        case .app: return WatcherSource.searchNames(sample.app).contains { !$0.isEmpty && matcher.matches($0) }
                         case .fileName: field = sample.fileName
                         case .fileExtension: field = sample.fileExtension
                         default: field = sample.text

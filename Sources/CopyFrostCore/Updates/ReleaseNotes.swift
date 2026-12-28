@@ -17,9 +17,21 @@ public struct ReleaseNotes: Codable, Equatable, Sendable {
         public let symbol: String?
 
         fileprivate init(_ text: String) {
+            self.init(text, title: nil, symbol: nil)
+        }
+
+        private init(_ text: String, title: String?, symbol: String?) {
             self.text = text
-            title = nil
-            symbol = nil
+            self.title = title
+            self.symbol = symbol
+        }
+
+        /// The notes are data, so the catalog holds them under their English texts.
+        fileprivate var translated: Item {
+            func lookUp(_ text: String) -> String {
+                Bundle.main.localizedString(forKey: text, value: text, table: nil)
+            }
+            return Item(lookUp(text), title: title.map(lookUp), symbol: symbol)
         }
 
         public init(from decoder: Decoder) throws {
@@ -71,8 +83,8 @@ public struct ReleaseNotes: Codable, Equatable, Sendable {
         guard let entry = versions[version], Self.isReleaseVersion(version) else { return nil }
 
         func readable(_ item: Item) -> Bool { item.text.contains { !$0.isWhitespace } }
-        let features = entry.featureItems.filter(readable)
-        let fixes = entry.fixItems.filter(readable)
+        let features = entry.featureItems.filter(readable).map(\.translated)
+        let fixes = entry.fixItems.filter(readable).map(\.translated)
         guard !features.isEmpty || !fixes.isEmpty else { return nil }
         return Entry(featureItems: features, fixItems: fixes, date: entry.date)
     }

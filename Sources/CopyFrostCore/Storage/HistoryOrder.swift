@@ -359,8 +359,8 @@ extension ClipStore {
         }) ?? 0
         guard count > 0 else { return nil }
         return count == 1
-            ? "One record can’t be read. Delete it from History or Clean Up History, then try again."
-            : "\(count.formatted()) records can’t be read. Delete them from History or Clean Up History, then try again."
+            ? String(localized: "One record can’t be read. Delete it from History or Clean Up History, then try again.")
+            : String(localized: "\(count) records can’t be read. Delete them from History or Clean Up History, then try again.")
     }
 
     public func planCapacity(maxItems: Int) async throws -> CapacityPlan {

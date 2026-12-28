@@ -240,7 +240,8 @@ extension AppDelegate {
         modalDepth += 1
         Task {
             defer { modalDepth -= 1 }
-            await reportFailure(HistoryExportPanel.message(for: .unavailable))
+            await reportFailure(HistoryExportPanel.message(for: .unavailable),
+                                logged: "The item expired or changed. Select it again in History.")
         }
     }
 
@@ -254,12 +255,12 @@ extension AppDelegate {
             }
         } else if attempt.destination != .allowed {
             let message = attempt.destination == .watched
-                ? "Choose a folder CopyFrost doesn’t watch. Saving here could add the copy to History again."
-                : "CopyFrost couldn’t verify the destination against watched folders. Check folder access and try again."
+                ? LocalizedStringResource("Choose a folder CopyFrost doesn’t watch. Saving here could add the copy to History again.")
+                : LocalizedStringResource("CopyFrost couldn’t verify the destination against watched folders. Check folder access and try again.")
             modalDepth += 1
             Task {
                 defer { modalDepth -= 1 }
-                await reportFailure(message)
+                await reportFailure(localized: message)
             }
         }
     }
@@ -268,9 +269,9 @@ extension AppDelegate {
         modalDepth += 1
         defer { modalDepth -= 1 }
         let alert = NSAlert.question(
-            "Default folder unavailable",
-            "Choose a destination for this copy. Your default folder will stay the same.",
-            choices: ["Choose destination…"])
+            String(localized: "Default folder unavailable"),
+            String(localized: "Choose a destination for this copy. Your default folder will stay the same."),
+            choices: [String(localized: "Choose destination…")])
         return await contentDialog.run(alert) == .alertSecondButtonReturn
     }
 

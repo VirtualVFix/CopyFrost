@@ -34,6 +34,64 @@ rg -n 'Text\(|Button\(|Label\(|Toggle\(|Picker\(|Menu\(|\.help\(|accessibility(L
 - [ ] Preserve product names, file names, user-created labels and payloads verbatim. Keep content out of localization keys, prompts, screenshots, logs and fixtures. Use synthetic stand-ins for dynamic arguments. Never send actual clipboard data to translation services. No safety claims beyond the tested behavior. Keep the three community exclusion markers, protected write metadata, masking and redaction rules for all renderers including VoiceOver.
 - [ ] Check navigation and Settings search by stable destination IDs. Include localized search terms and synonyms. Check previously stored logs and settings after changing language. Review user-facing defaults, help, expiry, date and file-size formatting, menu and keyboard shortcut names, accessibility values, permission strings, status notices, signed-service failures, About and release notes. Keep authoritative third-party licenses intact.
 
+## Texts in the Swift code
+All translations are in one String Catalog, `Sources/CopyFrostApp/Resources/Localizable.xcstrings`. It belongs to the app bundle, where SwiftUI and `String(localized:)` look by default, so every module can use it without naming a bundle. The English text stands in the code and is the key. A text without a translation shows its English, and a changed English text loses its old translations by itself.
+
+| Case | Write |
+|---|---|
+| A literal in `Text`, `Button`, `Toggle`, `.help` or `.accessibilityLabel` | `Text("Open history")`. SwiftUI looks it up. |
+| Text that is passed on as a `String`: a parameter of our own view, a model, a menu item, an alert, an error | `String(localized: "Open history")` |
+| One English word with two meanings, such as Pause for saving and Pause for a video | A key with a dot for each meaning: `String(localized: "media.pause", defaultValue: "Pause", comment: "Button that pauses a video")` |
+| A number and a noun | Keep the English choice and pass the number as an `Int`: `count == 1 ? String(localized: "1 item") : String(localized: "\(count) items")`. The catalog has the plural forms of each language. Only one number in a text can have plural forms, so pass a second one as `total.formatted()`. |
+| A sentence with a value | One whole message: `String(localized: "Removed from \(app)")`. Never join parts of a sentence with `+`. |
+| Two complete sentences in a row | `[first, second].asSentences`, because Japanese and Chinese have no space there. `asSpokenParts` does the same for parts of a VoiceOver label. |
+| Separate facts in a row, such as `Safari · 2 min ago` | Translate each fact and join them with the separator |
+| A short or unclear label | Add `comment:` with the place and what it does |
+| What a person copied, named or chose, file names, app names | `Text(verbatim:)` or the plain value |
+| Saved values, raw values of an enum, identifiers, SQL, log lines, keys, code, units in a format | Stay as they are. Give an enum a property for its shown name and never show or compare the shown name as data. |
+
+macOS shows a blank, unreviewed or outdated entry of the catalog as it is, so none may be in there.
+
+The widths in the design were measured with English labels. Never give a control with text a plain `.frame(width:)`:
+
+| Control | Write | What a longer label does |
+|---|---|---|
+| A button | `ReviewButtonStyle(width: 104)` | The button grows and gets the usual padding |
+| A popup | `.popupWidth(150)` | It grows to its longest choice |
+| Another control with one label | `DesignWidth(120) { … }` | The same as a button |
+| A segmented control | `.frame(minWidth: 181).fixedSize(horizontal: true, vertical: false)` | It grows with its words |
+| Two groups of controls in one row | `SplitRow { … }` | The second group goes under the first |
+| Another row that can't grow any more | `ViewThatFits` with a second arrangement | The row wraps, and no label is cut |
+
+The root view of a popover needs `.fixedSize(horizontal: false, vertical: true)`. Without it the popover keeps its height when a text starts to wrap, and the last rows are cut.
+
+An `HStack` that gets exactly its ideal width still offers each part an equal share, so a text beside a wide part can be cut. Give the text that must stay whole, such as a remaining time, `.layoutPriority(1)`.
+
+The left column of the setup window scrolls, so a text that no longer fits is below the edge and nothing looks cut. In pictures of steps 4 and 5, check that the last line is there: the hint under Appearance and the one about large files.
+
+`ViewThatFits` makes a copy of its content for each arrangement. Keep a control with keyboard focus out of it, and a text that changes by itself, such as a countdown: the row would keep the size of the old text.
+
+## Update the translations
+Xcode doesn't collect the texts of the package's own modules for the app's catalog, so two scripts do it. Only `guest_check.py` builds the app, in the guest. The full check compares the texts of the app with the catalog too.
+
+| Step | Command |
+|---|---|
+| Find texts that no translation can reach | `python3 -B scripts/check_translations.py code PATH` |
+| List every text of the app | `python3 -B scripts/guest_check.py texts --tree DIR` |
+| Add the new texts to the catalog and take out the old ones | `python3 -B scripts/check_translations.py sync texts.json` |
+| See the difference without a change | `python3 -B scripts/check_translations.py sync --check texts.json` |
+| Check the work of a translator | `python3 -B scripts/check_translations.py try de FILE` |
+| Put reviewed translations in | `python3 -B scripts/check_translations.py add de FILE` |
+| Check the whole catalog and see what is missing | `python3 -B scripts/check_translations.py catalog` |
+| Take screenshots in a language | `python3 -B scripts/guest_check.py shots --tree DIR --language de light:history:before:n` |
+| Find English and cut-off texts in them | `python3 -B scripts/check_translations.py screens de FOLDER` |
+
+`FILE` is JSON with the English key and the translation. A text with a number has its plural forms instead: `{"%lld items": {"one": "…", "other": "…"}}`. The clipboard permission text of macOS is in `InfoPlist.xcstrings`. The texts of What's New come from `release-notes.json`, where they stay in English.
+
+A translator and a reviewer are never the same person or agent. The person who puts the texts into the catalog is the only one who edits it.
+
+When they disagree about a word that macOS uses too, such as the name of a key, count it in the texts of macOS. They are in the `.loctable` files below `/System/Library` and `/System/Applications`, property lists with one part per language (`zh_TW`, `pt_BR`). In Taiwan, for example, macOS writes 空白鍵 for the Space key and never 空格鍵.
+
 ## Native layout and correction loop
 
 Use the [guest runbook](copyfrost-tart.md) with the manager's single queue and the [native fixture guide](copyfrost-tests.md). Compare English, each requested locale and the widest state in every affected control family. A prototype or a passing view-model assertion supplies no native fit verdict.

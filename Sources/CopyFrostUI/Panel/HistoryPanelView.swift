@@ -174,21 +174,28 @@ public struct HistoryPanelView: View {
             if editing { clearPresentation() }
         }
         .sheet(item: $previewController.expirationTarget) { target in
-            CustomExpirationPicker(label: "Selected item", initial: .weeks(2)) {
+            CustomExpirationPicker(label: Self.selectedItem, initial: .weeks(2)) {
                 previewController.applyExpiration($0, to: target)
             }
             .background(ProtectedWindowAttachment())
         }
         .question(isPresented: $previewController.confirmDiscard,
                   while: previewController.$confirmDiscard.eraseToAnyPublisher(),
-                  ask: { .question("Discard your changes?", "The stored item is unchanged.", cancel: "Keep editing",
-                                   choices: ["Discard changes"], removing: "Discard changes") },
+                  ask: { Self.discardQuestion },
                   onConfirm: { previewController.dismiss() })
         .onPreferenceChange(SelectedRowFrameKey.self) { selectedRowFrame = $0 }
         .onPreferenceChange(StripKeyboardFocus.self) { stripFocus = $0 }
         .onPreferenceChange(PeekTabStop.self) { peekTabStops = $0 }
         .onPreferenceChange(LoadedThumbnailKey.self) { headerThumbnail = $0 }
         .paperNestAppearance(viewModel.settings.appAppearance)
+    }
+
+    // These stand outside the body, which is too long for the type checker with them.
+    private static let selectedItem = String(localized: "Selected item")
+    private static var discardQuestion: NSAlert {
+        let discard = String(localized: "Discard changes")
+        return .question(String(localized: "Discard your changes?"), String(localized: "The stored item is unchanged."),
+                         cancel: String(localized: "Keep editing"), choices: [discard], removing: discard)
     }
 
     private func clearPresentation() {
@@ -406,7 +413,7 @@ public struct HistoryPanelView: View {
             ProgressView("Loading history…")
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
         case .failed:
-            HistoryEmptyState(icon: "exclamationmark.triangle", title: "Couldn’t load history") {
+            HistoryEmptyState(icon: "exclamationmark.triangle", title: String(localized: "Couldn’t load history")) {
                 Button("Try again") { Task { await viewModel.reload() } }
                     .buttonStyle(ReviewButtonStyle(primary: true))
             }
@@ -681,7 +688,8 @@ public struct HistoryPanelView: View {
                         Image(systemName: "xmark").font(.system(size: 9, weight: .medium))
                     }
                     .buttonStyle(ReviewIconStyle(size: 20))
-                    .accessibilityLabel("Clear search")
+                    .accessibilityLabel(String(localized: "clear.search", defaultValue: "Clear search",
+                                               comment: "Button that empties the search field"))
                     .accessibilityIdentifier("history.clearSearch")
                 } else if !previewController.isEditing && !viewModel.isMaskedForRecording {
                     Button { request(.focusSearch) } label: {
@@ -724,6 +732,18 @@ public struct HistoryPanelView: View {
         .accessibilityLabel("Close history")
     }
 
+    /// Cancel stands beside it, and some languages have one word for both.
+    private static var undoHint: String {
+        String(localized: "editor.undo", defaultValue: "Undo",
+               comment: "Key hint in the text editor. Cancel is next to it, so use a different word, such as Undo Typing")
+    }
+
+    private var compactEditorHints: String {
+        let cancel = String(localized: "Cancel")
+        let save = String(localized: "Save changes")
+        return "Esc \(cancel)   ⌘S \(save)   ⌘Z \(Self.undoHint)"
+    }
+
     private var viewOptionsPopover: some View {
         let binding = viewModel.settingsBinding
         let controls = ViewSettingsControls(settings: binding, canPaste: !viewModel.showsAccessibilityHint)
@@ -760,20 +780,20 @@ public struct HistoryPanelView: View {
                         .padding(.vertical, 3)
                         .modifier(PopoverRow())
                     SettingsRow("Markdown") { controls.markdownPicker }.modifier(PopoverRow())
-                    SettingsRow("Font and size") {
+                    SettingsRow(String(localized: "Font and size")) {
                         HStack(spacing: fontGap) {
-                            MenuField("Font", selection: binding.contentFont,
-                                      choices: ContentFont.allCases.map { ($0, $0.rawValue.capitalized) })
+                            MenuField(String(localized: "Font"), selection: binding.contentFont,
+                                      choices: ContentFont.allCases.map { ($0, $0.displayLabel) })
                                 .frame(width: fontWidth)
                                 .accessibilityIdentifier("view.font")
-                            MenuField("Size", selection: binding.contentFontSize,
-                                      choices: AppSettings.contentFontSizeRange.map { ($0, "\($0) pt") })
+                            MenuField(String(localized: "Size"), selection: binding.contentFontSize,
+                                      choices: AppSettings.contentFontSizeRange.map { ($0, String(localized: "\($0.formatted()) pt")) })
                                 .frame(width: sizeWidth)
                                 .accessibilityIdentifier("view.fontSize")
                         }
                     }
                     .modifier(PopoverRow())
-                    SettingsRow("Appearance") {
+                    SettingsRow(String(localized: "Appearance")) {
                         Group {
                             if let appearanceControl {
                                 appearanceControl(binding)
@@ -781,7 +801,8 @@ public struct HistoryPanelView: View {
                                 controls.appearancePicker
                             }
                         }
-                        .frame(width: fontWidth + fontGap + sizeWidth)
+                        .frame(minWidth: fontWidth + fontGap + sizeWidth)
+                        .fixedSize(horizontal: true, vertical: false)
                         .font(.system(size: 11.5))
                     }
                     // The footer's line closes the last row.
@@ -791,13 +812,14 @@ public struct HistoryPanelView: View {
                 .padding(.top, 1)
             }
             PaperNestFill(role: \.edge).frame(height: 1)
-            HStack(spacing: 11) {
+            SplitRow(spacing: 11) {
                 Button("Reset font") { ContentFontControls(settings: binding).reset() }.buttonStyle(.link).foregroundStyle(LinkInk())
-                Spacer()
-                Button("Restore size") { windowAnchor.panel?.resetHistorySize() }.buttonStyle(.link).foregroundStyle(LinkInk())
-                Button("Done") { showViewOptions = false }
-                    .keyboardShortcut(.defaultAction)
-                    .accessibilityIdentifier("history.viewOptions.done")
+                HStack(spacing: 11) {
+                    Button("Restore size") { windowAnchor.panel?.resetHistorySize() }.buttonStyle(.link).foregroundStyle(LinkInk())
+                    Button("Done") { showViewOptions = false }
+                        .keyboardShortcut(.defaultAction)
+                        .accessibilityIdentifier("history.viewOptions.done")
+                }
             }
             .padding(.horizontal, 2)
             .padding(.top, 6)
@@ -993,12 +1015,12 @@ public struct HistoryPanelView: View {
             if previewController.isEditing {
                 ViewThatFits(in: .horizontal) {
                     HStack(spacing: 10) {
-                        ShortcutHint(binding: "Esc", action: "Cancel")
-                        ShortcutHint(binding: "⌘S", action: "Save changes")
-                        ShortcutHint(binding: "⌘Z", action: "Undo")
-                        ShortcutHint(binding: "⇧⌘Z", action: "Redo")
+                        ShortcutHint(binding: "Esc", action: String(localized: "Cancel"))
+                        ShortcutHint(binding: "⌘S", action: String(localized: "Save changes"))
+                        ShortcutHint(binding: "⌘Z", action: Self.undoHint)
+                        ShortcutHint(binding: "⇧⌘Z", action: String(localized: "Redo"))
                     }.fixedSize()
-                    Text("Esc Cancel   ⌘S Save changes   ⌘Z Undo")
+                    Text(verbatim: compactEditorHints)
                 }
                 Spacer(minLength: 0)
             } else if viewModel.loadState == .loaded && viewModel.hasCurrentResults, let row = selectedRow {
@@ -1012,7 +1034,7 @@ public struct HistoryPanelView: View {
                 Text(itemCountLabel(0))
                     .accessibilityIdentifier("history.itemCount")
                 Spacer(minLength: 0)
-                footerLink("Capture settings")
+                footerLink(String(localized: "Capture settings"))
                     .accessibilityIdentifier("history.captureSettings")
             } else {
                 Spacer()
@@ -1057,7 +1079,7 @@ public struct HistoryPanelView: View {
     private func footerButton(_ action: HistoryFooterAction, title: String, binding: String,
                               target: RowActionTarget, layout: FooterLayout) -> some View {
         HistoryFooterLink(title: title, binding: binding, showsTitle: layout != .keys,
-                          helpTitle: action == .more ? "More actions" : nil) {
+                          helpTitle: action == .more ? String(localized: "More actions") : nil) {
             guard allowsFooterAction(action, on: target), let window = windowAnchor.panel,
                   window.isVisible, window.attachedSheet == nil else { return }
             switch action {
@@ -1074,14 +1096,14 @@ public struct HistoryPanelView: View {
     private func shortcuts(for row: HistoryRow, layout: FooterLayout) -> some View {
         let keys = viewModel.settings.shortcuts
         let target = viewModel.actionTarget(for: row)
-        let verb = viewModel.pastes ? "Paste" : "Copy"
+        let verb = viewModel.pastes ? String(localized: "Paste") : String(localized: "Copy")
         let canDeliver = row.isAvailable && !viewModel.isMaskedForRecording
         let spacing: CGFloat = layout == .full ? (paneOn ? 12 : 6) : 4
         return HStack(spacing: spacing) {
             HStack(spacing: 3) {
                 if layout == .full {
                     ShortcutHint(binding: "↑")
-                    ShortcutHint(binding: "↓", action: "Select")
+                    ShortcutHint(binding: "↓", action: String(localized: "Select"))
                 } else {
                     ShortcutHint(binding: "↑↓")
                 }
@@ -1097,7 +1119,7 @@ public struct HistoryPanelView: View {
                     .accessibilityValue(keys[.paste].label)
                     .accessibilityIdentifier("history.deliveryHint")
                 if layout == .full && row.hasPlainText {
-                    ShortcutHint(binding: keys[.plain].label, action: "As text")
+                    ShortcutHint(binding: keys[.plain].label, action: String(localized: "As text"))
                 }
             }
             if viewModel.allowsPeek && row.isAvailable {
@@ -1112,17 +1134,20 @@ public struct HistoryPanelView: View {
                 }
             }
             if canDeliver {
-                let title = viewModel.pastes ? "Numbered paste shortcuts" : "Numbered copy shortcuts"
+                let title = viewModel.pastes ? String(localized: "Numbered paste shortcuts")
+                    : String(localized: "Numbered copy shortcuts")
                 footerLink(title, for: row)
                     .accessibilityIdentifier("history.numberedShortcuts")
             }
             if HistoryFooterAction.pin.isVisible(in: viewModel) {
-                footerButton(.pin, title: row.pinned ? "Unpin" : "Pin", binding: keys[.pin].label,
+                footerButton(.pin, title: row.pinned ? String(localized: "Unpin") : String(localized: "Pin"),
+                             binding: keys[.pin].label,
                              target: target, layout: layout)
                     .accessibilityIdentifier("history.pinHint")
             }
             if HistoryFooterAction.delete.isVisible(in: viewModel) {
-                footerButton(.delete, title: "Delete", binding: keys[.remove].label, target: target, layout: layout)
+                footerButton(.delete, title: String(localized: "Delete"), binding: keys[.remove].label,
+                             target: target, layout: layout)
                     .accessibilityIdentifier("history.deleteHint")
             }
             Spacer(minLength: 0)
@@ -1133,10 +1158,11 @@ public struct HistoryPanelView: View {
                     .accessibilityIdentifier("history.itemCount")
             }
             if HistoryFooterAction.more.isVisible(in: viewModel) {
-                footerButton(.more, title: "More", binding: keys[.actions].label, target: target, layout: layout)
+                footerButton(.more, title: String(localized: "More"), binding: keys[.actions].label,
+                             target: target, layout: layout)
                     .accessibilityIdentifier("history.moreHint")
             } else {
-                ShortcutHint(binding: keys[.actions].label, action: layout == .keys ? nil : "More")
+                ShortcutHint(binding: keys[.actions].label, action: layout == .keys ? nil : String(localized: "More"))
                     .accessibilityElement(children: .combine)
                     .accessibilityLabel("More")
                     .accessibilityValue(keys[.actions].label)
@@ -1198,14 +1224,14 @@ struct HistoryEmptyMessage: Equatable {
 
     static func make(filtered: Bool, singleBestMatch: Bool, paused: Bool, awaitingSetup: Bool) -> Self {
         if filtered {
-            return Self(title: "No matching items", guidance: singleBestMatch
-                ? "Each copy has one best filter. Check All or allow multiple matches in Filters."
-                : "Try a different search or clear the selected category.")
+            return Self(title: String(localized: "No matching items"), guidance: singleBestMatch
+                ? String(localized: "Each copy has one best filter. Check All or allow multiple matches in Filters.")
+                : String(localized: "Try a different search or clear the selected category."))
         }
-        return Self(title: "No history yet", guidance: awaitingSetup
-            ? "Finish or skip setup to start saving new copies."
-            : paused ? "Choose Resume in the menu bar to save new copies."
-            : "Copy something to see it here. Pinned items stay until you unpin them.")
+        return Self(title: String(localized: "No history yet"), guidance: awaitingSetup
+            ? String(localized: "Finish or skip setup to start saving new copies.")
+            : paused ? String(localized: "Choose Resume in the menu bar to save new copies.")
+            : String(localized: "Copy something to see it here. Pinned items stay until you unpin them."))
     }
 }
 

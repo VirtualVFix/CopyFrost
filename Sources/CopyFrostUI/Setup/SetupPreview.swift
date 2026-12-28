@@ -34,14 +34,14 @@ struct SetupPreviewFrame<Sample: View>: View {
     var body: some View {
         Color.clear
             .overlay { sample.padding(.horizontal, inset).padding(.vertical, 15) }
-            .samplePreviewGround(label: "Enlarge " + title, identifier: "setup.preview.enlarge", enlarge: enlarge)
+            .samplePreviewGround(label: String(localized: "Enlarge \(title)"), identifier: "setup.preview.enlarge", enlarge: enlarge)
             .aspectRatio(Self.size.width / Self.size.height, contentMode: .fit)
             .frame(maxWidth: Self.size.width)
     }
 }
 
 struct SetupEnlargedPreview<Sample: View>: View {
-    var note = "Preview of the current selection. Changes are applied only after review."
+    var note = String(localized: "Preview of the current selection. Changes are applied only after review.")
     let close: () -> Void
     @ViewBuilder let sample: Sample
     @Environment(\.paperNestPalette) private var palette
@@ -95,24 +95,29 @@ struct SetupPrivacySample: Equatable {
         locked = afterLock && settings.lockOnScreenLock
         masked = manual || settings.recordingMode == .excludeAndMask && detected
         if afterLock {
-            message = Message(title: "You’re back on your Mac", detail: "A screen lock alone leaves CopyFrost unlocked.",
+            message = Message(title: String(localized: "You’re back on your Mac"),
+                              detail: String(localized: "A screen lock alone leaves CopyFrost unlocked."),
                               symbol: "lock.open")
         } else if detected {
             let detail = switch settings.recordingMode {
-            case .excludeAndMask: "Masking is on. Compatible recorders omit this window."
-            case .exclude: "Compatible recorders omit this window. Check the recording."
-            case .manualMask: manual ? "Manual masking is on." : "Manual masking is off. Items stay visible."
+            case .excludeAndMask: String(localized: "Masking is on. Compatible recorders omit this window.")
+            case .exclude: String(localized: "Compatible recorders omit this window. Check the recording.")
+            case .manualMask: manual ? String(localized: "Manual masking is on.")
+                : String(localized: "Manual masking is off. Items stay visible.")
             }
-            message = Message(title: "Screen recording detected", detail: detail,
+            message = Message(title: String(localized: "Screen recording detected"), detail: detail,
                               symbol: "exclamationmark.triangle", warning: true)
         } else {
-            message = Message(title: masked ? "Manual masking is on" : "No recording detected",
-                              detail: masked ? "Reveal one record at a time." : "History stays visible.",
+            message = Message(title: masked ? String(localized: "Manual masking is on") : String(localized: "No recording detected"),
+                              detail: masked ? String(localized: "Reveal one record at a time.") : String(localized: "History stays visible."),
                               symbol: "checkmark.shield")
         }
     }
 
-    var title: String { afterLock ? "After Mac unlock" : masked ? "Masked preview" : "Privacy preview" }
+    var title: String {
+        afterLock ? String(localized: "After Mac unlock")
+            : masked ? String(localized: "Masked preview") : String(localized: "Privacy preview")
+    }
 }
 
 /// The capture and privacy samples: one plain window with five fixed records and no actions.
@@ -137,7 +142,9 @@ struct SetupSampleWindow: View {
     }
 
     struct Record: Identifiable, Equatable {
+        /// English in every language, so it can identify the record.
         let id: String
+        let name: String
         let type: PrimaryType
         let detail: String
         var included = true
@@ -145,24 +152,36 @@ struct SetupSampleWindow: View {
 
     nonisolated static func records(_ snapshot: SetupSnapshot) -> [Record] {
         let settings = snapshot.settings
-        let proxy = settings.proxyPolicy.largeFilesEnabled && settings.proxyPolicy.thresholdBytes <= 126_000_000
+        let movieBytes = 126_000_000, audioSeconds = 8
+        let proxy = settings.proxyPolicy.largeFilesEnabled && settings.proxyPolicy.thresholdBytes <= movieBytes
         let time = settings.categoryTTLs[.credential] ?? .minutes(10)
+        let movie: [String] = [String(localized: "Video"), proxy ? String(localized: "Proxy") : String(localized: "Full copy"),
+                               ByteCountFormatter.string(fromByteCount: Int64(movieBytes), countStyle: .decimal)]
+        let audio: [String] = [String(localized: "Audio"), String(localized: "\(audioSeconds) sec")]
+        let secret: [String] = [String(localized: "Secret"),
+                                time == .forever ? String(localized: "Never expires") : time.selectionTitle]
         return [
-            Record(id: "Review notes", type: .text, detail: "Text"),
-            Record(id: "Evening sail.jpg", type: .image, detail: "Image",
+            Record(id: "Review notes", name: String(localized: "Review notes", comment: "Made-up sample record in Setup"),
+                   type: .text, detail: String(localized: "Text")),
+            Record(id: "Evening sail.jpg",
+                   name: String(localized: "Evening sail.jpg", comment: "Made-up sample record in Setup"),
+                   type: .image, detail: String(localized: "Image"),
                    included: snapshot.keepsMedia(\.captureClipboardImages)),
-            Record(id: "Harbor cut.mp4", type: .video,
-                   detail: proxy ? "Video · Proxy · 126 MB" : "Video · Full copy · 126 MB",
+            Record(id: "Harbor cut.mp4",
+                   name: String(localized: "Harbor cut.mp4", comment: "Made-up sample record in Setup"),
+                   type: .video, detail: movie.joined(separator: " · "),
                    included: snapshot.keepsMedia(\.captureVideo)),
-            Record(id: "Low Tide.wav", type: .music, detail: "Audio · 8 sec",
+            Record(id: "Low Tide.wav", name: String(localized: "Low Tide.wav", comment: "Made-up sample record in Setup"),
+                   type: .music, detail: audio.joined(separator: " · "),
                    included: snapshot.keepsMedia(\.captureAudio)),
-            Record(id: "Protected item", type: .credential,
-                   detail: time == .forever ? "Secret · Never expires" : "Secret · " + time.selectionTitle)
+            Record(id: "Protected item", name: String(localized: "Protected item"), type: .credential,
+                   detail: secret.joined(separator: " · "))
         ]
     }
 
     nonisolated static func captureFooter(_ settings: AppSettings) -> String {
-        settings.proxyPolicy.largeFilesEnabled ? "Proxies from " + settings.proxyPolicy.sizeLabel : "Full file copies"
+        settings.proxyPolicy.largeFilesEnabled ? String(localized: "Proxies from \(settings.proxyPolicy.sizeLabel)")
+            : String(localized: "Full file copies")
     }
 }
 
@@ -264,7 +283,8 @@ private struct SampleWindowContent: View {
     }
 
     private var titleBar: some View {
-        SampleTitleBar(title: privacy == nil ? "History · Capture preview" : "History · Privacy preview")
+        SampleTitleBar(title: String(localized: "History") + " · " +
+            (privacy == nil ? String(localized: "Capture preview") : String(localized: "Privacy preview")))
     }
 
     private var line: some View { palette.edge.frame(height: 1) }
@@ -273,10 +293,11 @@ private struct SampleWindowContent: View {
         HStack(spacing: 12) {
             Image(systemName: privacy == nil ? "clipboard" : "checkmark.shield")
                 .font(.system(size: 17)).foregroundStyle(palette.link).frame(width: 20)
-            Text(privacy == nil ? "Sample copies" : privacy?.afterLock == true ? "After Mac unlock" : "Privacy preview")
+            Text(privacy == nil ? String(localized: "Sample copies")
+                    : privacy?.afterLock == true ? String(localized: "After Mac unlock") : String(localized: "Privacy preview"))
                 .fontWeight(.semibold)
             Spacer()
-            Text(privacy == nil ? "\(settings.maxItems) unpinned + pins" : "Sample items")
+            Text(privacy == nil ? String(localized: "\(settings.maxItems) unpinned + pins") : String(localized: "Sample items"))
         }
         .font(.system(size: 16)).padding(.horizontal, 19).frame(height: 55)
     }
@@ -292,9 +313,9 @@ private struct SampleWindowContent: View {
         return HStack(spacing: 12) {
             tile(record, masked: masked)
             VStack(alignment: .leading, spacing: 2) {
-                Text(masked ? "••••••••••" : record.id).font(.system(size: 17, weight: .semibold))
+                Text(masked ? "••••••••••" : record.name).font(.system(size: 17, weight: .semibold))
                     .frame(minHeight: 23)
-                Text(masked ? "Masked record" : record.detail).font(.system(size: 15)).foregroundStyle(palette.dim)
+                Text(masked ? String(localized: "Masked record") : record.detail).font(.system(size: 15)).foregroundStyle(palette.dim)
                     .frame(minHeight: 20.5)
             }
             Spacer(minLength: 4)
@@ -332,7 +353,8 @@ private struct SampleWindowContent: View {
     }
 
     private func badge(_ included: Bool) -> some View {
-        Text(included ? "Included" : "Skipped").font(.system(size: 14, weight: .medium))
+        Text(included ? String(localized: "sample.included", defaultValue: "Included", comment: "Badge of a sample copy that History keeps, the other one is Skipped")
+             : String(localized: "Skipped")).font(.system(size: 14, weight: .medium))
             .foregroundStyle(included ? palette.link : palette.dim)
             .padding(.horizontal, 9).padding(.vertical, 4)
             .background(included ? Color.accentColor.opacity(scheme == .dark ? 0.208 : 0.086) : palette.subtle,
@@ -345,12 +367,14 @@ private struct SampleWindowContent: View {
             if privacy == nil {
                 Text(SetupSampleWindow.captureFooter(settings))
                 Spacer()
-                button(settings.pastes(allowed: status.canPaste) ? "Paste" : "Copy", size: 14, height: 31, width: 95)
+                button(settings.pastes(allowed: status.canPaste) ? String(localized: "Paste") : String(localized: "Copy"),
+                       size: 14, height: 31, width: 95)
             } else {
-                Text(!settings.requireTouchIDForCredentials ? "Reveal without verification" :
-                        settings.credentialRevealPolicy == .everyTime ? "Verify every reveal" : "Verify once after unlocking")
+                Text(!settings.requireTouchIDForCredentials ? String(localized: "Reveal without verification") :
+                        settings.credentialRevealPolicy == .everyTime ? String(localized: "Verify every reveal")
+                        : String(localized: "Verify once after unlocking"))
                 Spacer()
-                Text(settings.lockOnScreenLock ? "Locks with macOS" : "Separate lock")
+                Text(settings.lockOnScreenLock ? String(localized: "Locks with macOS") : String(localized: "Separate lock"))
             }
         }
         .font(.system(size: 16)).foregroundStyle(palette.dim)
@@ -366,7 +390,7 @@ private struct SampleWindowContent: View {
             Text("You unlocked your Mac. Unlock CopyFrost separately to see your saved items.")
                 .font(.system(size: 17)).foregroundStyle(palette.dim).multilineTextAlignment(.center)
                 .frame(maxWidth: 390)
-            button("Unlock CopyFrost", size: 16, height: 38, width: 148).accessibilityHidden(true)
+            button(String(localized: "Unlock CopyFrost"), size: 16, height: 38, width: 148).accessibilityHidden(true)
         }.frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 

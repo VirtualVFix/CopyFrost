@@ -265,10 +265,10 @@ struct TerminalWidthPicker: View {
     }
 
     private func columns(_ count: Int) -> String {
-        count == 1 ? "1 column" : "\(count) columns"
+        count == 1 ? String(localized: "1 column") : String(localized: "\(count) columns")
     }
 
-    private var current: String { width.columnCount.map(columns) ?? "Keep paragraphs" }
+    private var current: String { width.columnCount.map(columns) ?? String(localized: "Keep paragraphs") }
 
     @ViewBuilder private var choices: some View {
         Button("Keep paragraphs") { width = .keepParagraphs }
@@ -283,7 +283,7 @@ struct TerminalWidthPicker: View {
 
     var body: some View {
         // Settings rows draw their popups lower than the review window does.
-        MenuField(title: "Line width", value: current, height: forReview ? 28 : 25,
+        MenuField(title: String(localized: "Line width"), value: current, height: forReview ? 28 : 25,
                   fill: forReview ? \.panel : \.chrome) { choices }
         .frame(width: forReview ? 129 : 131)
         .accessibilityLabel("Line width")
@@ -298,7 +298,7 @@ struct TerminalWidthPicker: View {
                 TransformTile(symbol: "terminal", size: 35)
                 VStack(alignment: .leading, spacing: 3) {
                     Text("Custom line width").font(.system(size: 16, weight: .bold))
-                    Text(forReview ? "For this result only" : "Default for Terminal copies")
+                    Text(forReview ? String(localized: "For this result only") : String(localized: "Default for Terminal copies"))
                         .foregroundStyle(.secondary)
                 }
             }
@@ -317,7 +317,7 @@ struct TerminalWidthPicker: View {
                 Button("Cancel") { editing = false }
                     .buttonStyle(ReviewButtonStyle())
                     .keyboardShortcut(.cancelAction)
-                Button(forReview ? "Use width" : "Save width") {
+                Button(forReview ? String(localized: "Use width") : String(localized: "Save width")) {
                     guard let valid else { return }
                     width = .columns(valid)
                     editing = false
@@ -334,7 +334,8 @@ struct TerminalWidthPicker: View {
     }
 
     private func sampleOutput(columns: Int) -> String? {
-        let sample = "Reviewed the menu, keyboard shortcuts and history preview. The default width stays in place until you save a new one."
+        let sample = String(localized: "Reviewed the menu, keyboard shortcuts and history preview. The default width stays in place until you save a new one.",
+                            comment: "Made-up sample text. Keep line breaks, tabs and markers.")
         var options = TransformOptions()
         options.terminalWidth = .columns(columns)
         return try? BuiltinTransform.terminalLayout.apply(sample, options: options)
@@ -354,12 +355,12 @@ struct TerminalWidthPicker: View {
 
 func lineCountLabel(_ text: String) -> String {
     let count = text.utf8.count(where: { $0 == 10 }) + 1
-    return count == 1 ? "1 line" : "\(count) lines"
+    return count == 1 ? String(localized: "1 line") : String(localized: "\(count) lines")
 }
 
 struct ColorFormatPicker: View {
     @Binding var format: TransformColorFormat
-    var title = "Output format"
+    var title = String(localized: "Output format")
     var height: CGFloat = 28
     var fill: KeyPath<PaperNestPalette, Color> = \.panel
 

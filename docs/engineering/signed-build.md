@@ -8,6 +8,7 @@ The Release editor offers **Steps**. The **Code** editor and its tests are avail
 |---|---|---|
 | `make run`, `make run-signed`, SwiftPM or the standalone VS Code launch profiles | A command-line executable. A local development signature can keep its identity stable. | Unavailable. No embedded service. |
 | `make app` or `make app-release` with no team | A compilation check with signing disabled. | Unavailable. |
+| `make run-app-local` | The Release app without a team, installed in `/Applications` and opened, to try a first start. It has no sandbox. `make reset-app-local` deletes its history, settings and key after a question. | Unavailable. |
 | `make app-signed` | The Xcode Release app, checked against the selected Apple team. | Requires valid signing, the expected entitlements and a successful service connection. |
 | `make run-app-signed` | The same build, followed by opening the checked bundle. | Verify with a sample below. |
 | `make archive` | The signed Release archive for App Store Connect, with the same checks. | Same as `make app-signed`. |

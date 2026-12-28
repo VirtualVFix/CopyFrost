@@ -140,12 +140,12 @@ enum StripOption: Hashable {
 
     func title(pastes: Bool) -> String {
         switch self {
-        case .rows(1): "One row"
-        case .rows(let count): "Up to \(count) rows"
-        case .icons: "Show item icons"
-        case .pasteOnClick: pastes ? "Paste on click" : "Copy on click"
-        case .automaticPeek: "Automatic Peek"
-        case .settings: "Quick strip settings…"
+        case .rows(1): String(localized: "One row")
+        case .rows(let count): String(localized: "Up to \(count) rows")
+        case .icons: String(localized: "Show item icons")
+        case .pasteOnClick: pastes ? String(localized: "Paste on click") : String(localized: "Copy on click")
+        case .automaticPeek: String(localized: "Automatic Peek")
+        case .settings: String(localized: "Quick strip settings…")
         }
     }
 
@@ -201,6 +201,7 @@ struct StripOptionsPopover: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            Color.clear.frame(width: 215, height: 0)
             Text("Quick strip")
                 .font(.system(size: 11.5, weight: .medium))
                 .foregroundStyle(palette.dim)
@@ -213,8 +214,8 @@ struct StripOptionsPopover: View {
                 command(option)
             }
         }
+        .fixedSize(horizontal: true, vertical: false)
         .padding(5)
-        .frame(width: 225)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("strip.options")
         // Outside the element, or the fill's overreach widens its frame.

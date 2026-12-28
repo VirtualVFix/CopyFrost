@@ -128,7 +128,7 @@ public enum MediaPreviewSupport {
         guard width > 0, height > 0, frames > 0, frames <= 24_000_000 / width / height
         else { throw MediaPreviewError.tooLarge }
         var metadata = source.metadata
-        metadata.format = PasteboardUTI.fileExtension(forUTI: identifier)?.uppercased() ?? "Image"
+        metadata.format = PasteboardUTI.fileExtension(forUTI: identifier)?.uppercased() ?? String(localized: "Image")
         metadata.width = width
         metadata.height = height
         metadata.frames = frames

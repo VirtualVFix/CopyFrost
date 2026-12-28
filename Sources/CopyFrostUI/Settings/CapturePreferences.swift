@@ -25,14 +25,16 @@ struct HistoryLimitSection: View {
     static func savedLine(_ saved: Int, counts: ClipStore.CapacityCounts?) -> String {
         let limit = String(localized: "Saved limit · \(saved.formatted())")
         guard let counts else { return limit }
-        return limit + String(localized: " · \(counts.unpinned.formatted()) unpinned · \(counts.pinned.formatted()) pinned")
+        let unpinned = String(localized: "\(counts.unpinned) unpinned")
+        let pinned = String(localized: "\(counts.pinned) pinned")
+        return "\(limit) · \(unpinned) · \(pinned)"
     }
 
     static func limitNote(draft: Int, saved: Int, counts: ClipStore.CapacityCounts?) -> String {
         let excess = max(0, (counts?.unpinned ?? 0) - draft)
         if excess == 1 { return String(localized: "1 oldest unpinned record would be removed.") }
         guard excess == 0 else {
-            return String(localized: "\(excess.formatted()) oldest unpinned records would be removed.")
+            return String(localized: "\(excess) oldest unpinned records would be removed.")
         }
         return String(localized: "Current limit · \(saved.formatted())")
     }
@@ -41,12 +43,12 @@ struct HistoryLimitSection: View {
         let bounds = AppSettings.historySliderRange
         let valid = Int(draft).map(AppSettings.maxItemsRange.contains) == true
         let needsHistory = blocked && valid && (Int(draft) ?? saved) < saved
-        SettingsGroup("History size") {
+        SettingsGroup(String(localized: "History size")) {
             VStack(alignment: .leading, spacing: 7) {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(verbatim: Self.savedLine(saved, counts: shownCounts)).settingsNote()
                         .accessibilityIdentifier("capture.limit-saved")
-                    SettingsRow("Unpinned records") {
+                    SettingsRow(String(localized: "Unpinned records")) {
                         TextField("Items", text: $draft)
                             .settingsNumberBox(width: 75, focus: $draftFocused)
                             .onSubmit { commit() }
@@ -175,7 +177,7 @@ struct SizeLimitField: View {
                     draft.restore()
                     return .handled
                 }
-                .accessibilityLabel(title + ", MB")
+                .accessibilityLabel(String(localized: "\(title), MB"))
                 .accessibilityHint(draft.note)
                 .accessibilityIdentifier(identifier)
             Text("MB").accessibilityHidden(true)
@@ -194,11 +196,11 @@ struct SizeLimitField: View {
 extension CaptureSource {
     var menuName: String {
         switch self {
-        case .images: "Images"
-        case .videos: "Videos"
-        case .audio: "Audio"
-        case .imageFolders: "Image folders"
-        case .videoFolders: "Video folders"
+        case .images: String(localized: "Images")
+        case .videos: String(localized: "Videos")
+        case .audio: String(localized: "Audio")
+        case .imageFolders: String(localized: "Image folders")
+        case .videoFolders: String(localized: "Video folders")
         }
     }
 }
@@ -226,7 +228,7 @@ struct CaptureMediaSwitch: View {
     }
 
     var body: some View {
-        SettingsSwitch("Capture media", note: note, isOn: master)
+        SettingsSwitch(String(localized: "Capture media"), note: note, isOn: master)
             .disabled(!configured)
             .accessibilityIdentifier("capture.media")
     }
@@ -239,7 +241,15 @@ struct ProxyCaptureSection: View {
     @FocusState private var sizeFocused: Bool
 
     private enum Rule: String, CaseIterable {
-        case off = "Off", all = "All media", specific = "Choose types"
+        case off, all, specific
+
+        var title: String {
+            switch self {
+            case .off: String(localized: "Off")
+            case .all: String(localized: "All media")
+            case .specific: String(localized: "Choose types")
+            }
+        }
     }
 
     private var rule: Binding<Rule> {
@@ -261,22 +271,27 @@ struct ProxyCaptureSection: View {
     }
 
     var removeOnBinSwitch: SettingsSwitch {
-        SettingsSwitch("Remove references when moved to Bin", note: "A later restore won’t bring a removed reference back.",
+        SettingsSwitch(String(localized: "Remove references when moved to Bin"),
+                       note: String(localized: "A later restore won’t bring a removed reference back."),
                        isOn: $settings.proxyPolicy.removeOnBin)
     }
 
     var removeOnDeleteSwitch: SettingsSwitch {
-        SettingsSwitch("Remove references after deletion", note: "Only after the original is confirmed deleted.",
+        SettingsSwitch(String(localized: "Remove references after deletion"),
+                       note: String(localized: "Only after the original is confirmed deleted."),
                        isOn: $settings.proxyPolicy.removeOnDelete)
     }
 
     var body: some View {
-        SettingsGroup("Proxy copy", note: "Either rule can create a proxy. Only new copies are affected. Preview and paste need the original file. A missing path never triggers a full copy. Click Proxy in the preview to show the file in Finder.") {
-            SettingsSwitch("Large files", note: "At or above this size, store an encrypted reference without the file contents.",
+        SettingsGroup(String(localized: "Proxy copy"),
+                      note: String(localized: "Either rule can create a proxy. Only new copies are affected. Preview and paste need the original file. A missing path never triggers a full copy. Click Proxy in the preview to show the file in Finder.")) {
+            SettingsSwitch(String(localized: "Large files"),
+                           note: String(localized: "At or above this size, store an encrypted reference without the file contents."),
                            isOn: $settings.proxyPolicy.largeFilesEnabled)
                 .accessibilityIdentifier("capture.proxy.large")
             if settings.proxyPolicy.largeFilesEnabled {
-                SettingsRow("Size limit", note: threshold == nil ? "Enter a positive whole number of megabytes." : nil) {
+                SettingsRow(String(localized: "Size limit"),
+                            note: threshold == nil ? String(localized: "Enter a positive whole number of megabytes.") : nil) {
                     TextField("MB", text: $size).settingsNumberBox(width: 70, focus: $sizeFocused)
                         .accessibilityLabel("Proxy size in MB")
                         .accessibilityIdentifier("capture.proxy.size")
@@ -290,14 +305,15 @@ struct ProxyCaptureSection: View {
                     }
                 }
             }
-            SettingsRow("Media of any size", note: "Use proxies for images, videos and audio with a verified original file, even below the size limit.") {
-                MenuField("Media of any size", selection: rule, choices: Rule.allCases.map { ($0, $0.rawValue) })
+            SettingsRow(String(localized: "Media of any size"),
+                        note: String(localized: "Use proxies for images, videos and audio with a verified original file, even below the size limit.")) {
+                MenuField(String(localized: "Media of any size"), selection: rule, choices: Rule.allCases.map { ($0, $0.title) })
                     .accessibilityIdentifier("capture.proxy.media")
             }
             if rule.wrappedValue == .specific {
                 HStack(spacing: 12) {
                     ForEach([PrimaryType.image, .video, .music], id: \.self) { type in
-                        Toggle(type == .music ? "Audio" : CaptureAnimationCategoryList.settingsLabel(for: type),
+                        Toggle(type == .music ? String(localized: "Audio") : CaptureAnimationCategoryList.settingsLabel(for: type),
                                isOn: Binding(get: { settings.proxyPolicy.mediaTypes.contains(type) }, set: { enabled in
                             if enabled { settings.proxyPolicy.mediaTypes.insert(type) }
                             else { settings.proxyPolicy.mediaTypes.remove(type) }
@@ -312,7 +328,8 @@ struct ProxyCaptureSection: View {
         }
         .onAppear { size = String(settings.proxyPolicy.thresholdBytes / ProxyPolicy.bytesPerMB) }
         .onChange(of: settings.proxyPolicy.thresholdBytes) { _, value in size = String(value / ProxyPolicy.bytesPerMB) }
-        SettingsGroup("Proxy cleanup", note: "Both start off. Keep unavailable references and pins. Cleanup affects future changes only and never deletes the original file.") {
+        SettingsGroup(String(localized: "Proxy cleanup"),
+                      note: String(localized: "Both start off. Keep unavailable references and pins. Cleanup affects future changes only and never deletes the original file.")) {
             removeOnBinSwitch
                 .accessibilityIdentifier("capture.proxy.removeOnBin")
             removeOnDeleteSwitch

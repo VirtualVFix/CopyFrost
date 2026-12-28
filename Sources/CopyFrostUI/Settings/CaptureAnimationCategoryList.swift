@@ -4,6 +4,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 
 import CopyFrostCore
+import Foundation
 
 /// The settings-facing category labels + the checklist's enabled-state, shared by the General-tab
 /// capture-animation checklist, the Security-tab TTL list, and the Sync-tab list so the same names
@@ -17,18 +18,18 @@ enum CaptureAnimationCategoryList {
 
     static func settingsLabel(for type: PrimaryType) -> String {
         switch type {
-        case .text:         return "Text"
-        case .link:         return "Links"
-        case .image:        return "Images"
-        case .file:         return "Files"
-        case .color:        return "Colors"
-        case .code:         return "Code"
-        case .data:         return "Data"
-        case .video:        return "Videos"
-        case .music:        return "Music"
-        case .credential:   return "Secrets"
-        case .personalInfo: return "Personal"
-        case .other:        return "Other"
+        case .text:         return String(localized: "Text")
+        case .link:         return String(localized: "Links")
+        case .image:        return String(localized: "Images")
+        case .file:         return String(localized: "Files")
+        case .color:        return String(localized: "Colors")
+        case .code:         return String(localized: "Code")
+        case .data:         return String(localized: "Data")
+        case .video:        return String(localized: "Videos")
+        case .music:        return String(localized: "Music")
+        case .credential:   return String(localized: "Secrets")
+        case .personalInfo: return String(localized: "Personal")
+        case .other:        return String(localized: "Other")
         }
     }
 

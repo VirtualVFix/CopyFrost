@@ -20,7 +20,7 @@ struct MenuSymbolPicker: View {
     @Environment(\.isEnabled) private var enabled
 
     var body: some View {
-        SettingsGroup("Menu bar icon set", compact: scope == .setup,
+        SettingsGroup(String(localized: "Menu bar icon set"), compact: scope == .setup,
                       rows: scope == .setup ? .init(padding: 5, titleWeight: .regular, wideSeparators: true,
                                               border: 0, headingHeight: 16) : nil) {
             HStack(spacing: 6) {
@@ -163,7 +163,7 @@ struct MenuAnimationExamples: View {
             .padding(.trailing, 12)
             .background(.primary.opacity(0.055), in: RoundedRectangle(cornerRadius: 9))
             .accessibilityElement(children: .combine)
-            .accessibilityLabel(preset.title + ", " + selected.title + ". " + selected.hint(for: preset))
+            .accessibilityLabel([preset.title, selected.title, selected.hint(for: preset)].asSpokenParts)
             .accessibilityIdentifier("animation.preview")
             Grid(horizontalSpacing: 6, verticalSpacing: 6) {
                 let examples = MenuAnimationExample.all
@@ -229,7 +229,21 @@ struct MenuAnimationExample: Identifiable, Sendable {
         .map { Self(activity: $0) }
     let activity: MenuBarController.Activity
     var id: String { "animation.example." + name }
-    var title: String { name.capitalized }
+    var title: String {
+        switch activity {
+        case .capture: String(localized: "Capture")
+        case .paste: String(localized: "Paste")
+        case .copy: String(localized: "Copy")
+        case .pin: String(localized: "Pin")
+        case .unpin: String(localized: "Unpin")
+        case .delete: String(localized: "Delete")
+        case .lock: String(localized: "Lock")
+        case .unlock: String(localized: "Unlock")
+        case .pause: String(localized: "capture.pause", defaultValue: "Pause", comment: "Stop saving copies for now")
+        case .resume: String(localized: "capture.resume", defaultValue: "Resume", comment: "Start saving copies again")
+        case .warning: String(localized: "Warning")
+        }
+    }
 
     private var name: String {
         switch activity {
@@ -251,20 +265,20 @@ struct MenuAnimationExample: Identifiable, Sendable {
         switch activity {
         case .capture:
             switch preset {
-            case .fox: "The fox dips her head to pick up the new item. Her eye glows green."
-            case .paws: "All four toes turn green on capture."
-            case .clipboard: "A green dot confirms a new capture."
+            case .fox: String(localized: "The fox dips her head to pick up the new item. Her eye glows green.")
+            case .paws: String(localized: "All four toes turn green on capture.")
+            case .clipboard: String(localized: "A green dot confirms a new capture.")
             }
-        case .paste: "The return arrow means CopyFrost sent the Paste command."
-        case .copy: "Two sheets indicate a copy to the clipboard."
-        case .pin: "The pin marks an item kept in History."
-        case .unpin: "A crossed-out pin shows that the item was unpinned."
-        case .delete: "The trash can confirms removal from History."
-        case .lock: "The lock stays visible while History is locked."
-        case .unlock: "An open lock confirms access to History."
-        case .pause: "Pause bars stay visible while capture is paused."
-        case .resume: "The play symbol confirms that capture resumed."
-        case .warning: "An amber triangle flags a warning."
+        case .paste: String(localized: "The return arrow means CopyFrost sent the Paste command.")
+        case .copy: String(localized: "Two sheets indicate a copy to the clipboard.")
+        case .pin: String(localized: "The pin marks an item kept in History.")
+        case .unpin: String(localized: "A crossed-out pin shows that the item was unpinned.")
+        case .delete: String(localized: "The trash can confirms removal from History.")
+        case .lock: String(localized: "The lock stays visible while History is locked.")
+        case .unlock: String(localized: "An open lock confirms access to History.")
+        case .pause: String(localized: "Pause bars stay visible while capture is paused.")
+        case .resume: String(localized: "The play symbol confirms that capture resumed.")
+        case .warning: String(localized: "An amber triangle flags a warning.")
         }
     }
 

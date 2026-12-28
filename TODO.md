@@ -44,7 +44,8 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [ ] Close the Add Rule sheet when History locks
 
 ## Design and languages
-- [ ] Translate the app, only English ships now ([language guide](docs/engineering/language-guide.md))
+- [ ] Let native speakers read the eleven translations, the open questions are in the [word lists](docs/engineering/words/README.md)
+- [ ] Listen to the app with VoiceOver in at least one long language and one without spaces
 - [ ] Finish the Code editor for filters and transforms, now Debug only
 - [ ] Decide when New Filter and New Transform go into Release, then check and enable them
 
@@ -52,7 +53,6 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [ ] Ordinary long links are hidden as Secrets. Proposal: hide a link only when one of its parts looks like a token
 - [ ] The app pastes a hidden secret after authentication without showing it, the design asks to reveal it first
 - [ ] A History search by app name also finds protected records. Proposal: skip them
-- [ ] Translate the sample records in Setup or keep them in English
 - [ ] Code from other people: the contributor agreement went away with CONTRIBUTING.md. Without one, a pull request comes in under the GPL only and can't go into the App Store version. Proposal: ask each author for permission before a merge
 - [ ] Help still says "Link coming soon" for Getting Started and Frequently Asked Questions. Proposal: open the [tutorial](docs/release/docs/tutorial.md) and the [answers](docs/release/docs/faq.md) on `main`, and hide Website and Rate until they have an address
 - [ ] Reset All Settings also deletes custom filters and doesn't say so. Proposal: keep them, as it keeps custom transforms, and say so

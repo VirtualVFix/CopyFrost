@@ -110,18 +110,18 @@ extension AppDelegate {
                     pulse(.copy)
                     panel.hide()
                 case .eventCreationFailed, .targetUnavailable:
-                    await reportFailure("Copied to the clipboard. Press ⌘V in the intended app.")
+                    await reportFailure(localized: "Copied to the clipboard. Press ⌘V in the intended app.")
                 case .unsupportedFormat, .writeFailed:
-                    await reportFailure("Could not copy this format. Select another item or format.")
+                    await reportFailure(localized: "Could not copy this format. Select another item or format.")
                 case .clipboardChanged:
-                    await reportFailure("The clipboard changed. Paste was cancelled.")
+                    await reportFailure(localized: "The clipboard changed. Paste was cancelled.")
                 case .cancelled, .cancelledAfterWrite:
                     break
                 }
             } catch is CancellationError {
                 return
             } catch {
-                if visible() { await reportFailure("Could not transform this file. Check its contents, size and availability.") }
+                if visible() { await reportFailure(localized: "Could not transform this file. Check its contents, size and availability.") }
             }
         }
     }

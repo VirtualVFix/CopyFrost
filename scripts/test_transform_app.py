@@ -24,6 +24,25 @@ project = Path(__file__).resolve().parents[1]
 notices = ("copyfrost-gpl.txt", "grdb-license.txt", "keyboardshortcuts-license.txt")
 
 
+def as_xcode_writes(values):
+    """A compiled .strings file: UTF-16, although its first line says UTF-8."""
+    return plistlib.dumps(values).decode("utf-8").encode("utf-16")
+
+
+def install_languages(resources):
+    """The translations of the catalogs, as a build would put them into the app."""
+    forms = runpy.run_path(str(Path(__file__).with_name("check_translations.py")))["FORMS"]
+    for name in ("Localizable", "InfoPlist"):
+        catalog = project / "Sources/CopyFrostApp/Resources" / (name + ".xcstrings")
+        strings = json.loads(catalog.read_text(encoding="utf-8"))["strings"]
+        for language in forms:
+            folder = resources / (language + ".lproj")
+            folder.mkdir(parents=True, exist_ok=True)
+            values = {key: entry["localizations"][language].get("stringUnit", {}).get("value", "plural")
+                      for key, entry in strings.items() if language in entry.get("localizations", {})}
+            (folder / (name + ".strings")).write_bytes(as_xcode_writes(values))
+
+
 def install_notices(contents):
     core = contents / "Resources/CopyFrost_CopyFrostCore.bundle/Contents/Resources"
     core.mkdir(parents=True)
@@ -159,6 +178,7 @@ class TransformBundleTests(unittest.TestCase):
         install_notices(contents)
         resources = contents / "Resources"
         catalog = self.install_artwork()
+        install_languages(resources)
         privacy = project / "Sources/CopyFrostApp/Resources/PrivacyInfo.xcprivacy"
         shutil.copyfile(privacy, resources / privacy.name)
         def simulate(args, **kwargs):
@@ -298,6 +318,61 @@ class TransformBundleTests(unittest.TestCase):
         self.app_rights["keychain-access-groups"] = [team + ".ai.copyfrost.Other"]
         with self.assertRaisesRegex(ValueError, "Keychain group"):
             check(self.app, team)
+
+
+class LanguageCheck(unittest.TestCase):
+    def setUp(self):
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        self.resources = Path(folder.name)
+        install_languages(self.resources)
+
+    def run_check(self):
+        with patch("builtins.print"):
+            guest["check_languages"](self.resources)
+
+    def test_an_app_with_every_translation_passes(self):
+        self.run_check()
+
+    def test_a_missing_or_an_extra_language_stops_the_check(self):
+        (self.resources / "sv.lproj").mkdir()
+        with self.assertRaisesRegex(SystemExit, "Unexpected languages"):
+            self.run_check()
+        (self.resources / "sv.lproj").rmdir()
+        shutil.rmtree(self.resources / "nl.lproj")
+        with self.assertRaisesRegex(SystemExit, "Unexpected languages"):
+            self.run_check()
+
+    def test_a_changed_or_a_missing_translation_stops_the_check(self):
+        path = self.resources / "de.lproj/Localizable.strings"
+        complete = plistlib.loads(path.read_bytes().decode("utf-16").encode("utf-8"))
+        for name, values in (("changed", dict(complete, Settings="Alt")),
+                             ("missing", {key: value for key, value in complete.items() if key != "Settings"})):
+            with self.subTest(name):
+                path.write_bytes(as_xcode_writes(values))
+                with self.assertRaisesRegex(SystemExit, "Localizable texts missing or changed in the app for de"):
+                    self.run_check()
+
+
+class TextCheck(unittest.TestCase):
+    def run_check(self, count, differs):
+        saved = []
+        script = {"collect": lambda folder: dict.fromkeys(range(count)),
+                  "sync": lambda found, save=True: saved.append(save) or int(differs)}
+        with patch("runpy.run_path", return_value=script), patch("builtins.print"):
+            guest["check_texts"](Path("unused"))
+        return saved
+
+    def test_texts_that_match_the_catalog_pass_without_writing_it(self):
+        self.assertEqual(self.run_check(1001, False), [False])
+
+    def test_a_catalog_that_differs_from_the_app_stops_the_check(self):
+        with self.assertRaisesRegex(SystemExit, "differs from the app"):
+            self.run_check(1001, True)
+
+    def test_a_build_that_lists_too_few_texts_stops_the_check(self):
+        with self.assertRaisesRegex(SystemExit, "only 1000 texts"):
+            self.run_check(1000, False)
 
 
 if __name__ == "__main__":

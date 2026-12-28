@@ -43,12 +43,16 @@ struct SourceAppRule: Identifiable, Equatable {
         config.rulesByBundleID.map { bundleID, transform in
             let installed = CaptureTab.appDisplayName(forBundleID: bundleID, lookup: lookup)
             let known = installed == bundleID ? config.ruleAppNames[bundleID] : installed
-            let notes = [known == nil ? "Not installed." : nil,
-                         config.transform(withID: transform) == nil
-                            ? "Paused while this transform is off." : nil].compactMap { $0 }
-            return SourceAppRule(id: bundleID, name: known ?? bundleID, transform: transform,
-                                 note: notes == ["Not installed."] ? "Not installed"
-                                    : notes.isEmpty ? nil : notes.joined(separator: " "))
+            let paused: String? = config.transform(withID: transform) == nil
+                ? String(localized: "Paused while this transform is off.") : nil
+            let note: String? = if known != nil {
+                paused
+            } else if let paused {
+                [String(localized: "Not installed."), paused].asSentences
+            } else {
+                String(localized: "Not installed")
+            }
+            return SourceAppRule(id: bundleID, name: known ?? bundleID, transform: transform, note: note)
         }
         .sorted {
             let order = $0.name.localizedCaseInsensitiveCompare($1.name)
@@ -63,7 +67,7 @@ struct TransformRuleDraft: Equatable {
 
     func issue(in config: TransformConfig) -> String? {
         guard let app, config.rulesByBundleID[app.bundleID] != nil else { return nil }
-        return "This app already has a rule."
+        return String(localized: "This app already has a rule.")
     }
 
     func applied(to config: TransformConfig) -> TransformConfig? {
@@ -98,9 +102,10 @@ struct TransformRulePrompt: View {
             Text("Choose the app you copied from. You can review each result before pasting.")
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             VStack(spacing: 0) {
-                row("Source app") {
-                    Button(draft.app?.name ?? "Choose…") {
-                        if let app = SourceApp.choose(prompt: "Choose", message: "Choose the app you copied from.") {
+                row(String(localized: "Source app")) {
+                    Button(draft.app?.name ?? String(localized: "Choose…")) {
+                        if let app = SourceApp.choose(prompt: String(localized: "Choose"),
+                                                      message: String(localized: "Choose the app you copied from.")) {
                             draft.app = app
                         }
                     }
@@ -110,7 +115,7 @@ struct TransformRulePrompt: View {
                     .accessibilityIdentifier("transforms.rule.choose")
                 }
                 Divider().padding(.horizontal, 10)
-                row("Transform") {
+                row(String(localized: "Transform")) {
                     Picker("Transform to apply", selection: $draft.transform) {
                         ForEach(config.availableTransforms(), id: \.id) { transform in
                             Text(transform.displayTitle).tag(Optional(transform.id))

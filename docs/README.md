@@ -52,6 +52,7 @@ When two documents disagree, the code wins for what the app does today, and the 
 |---|---|
 | [engineering/localization.md](engineering/localization.md) | How a text gets into the app and when it's translated |
 | [engineering/language-guide.md](engineering/language-guide.md) | Which languages are planned, and the wording of each |
+| [engineering/words](engineering/words/README.md) | Which words each translation uses |
 
 ## Plans and history
 These documents describe the state at their date. They aren't updated.

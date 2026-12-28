@@ -438,8 +438,9 @@ public actor HistoryQuery: RevealBypassing {
                     ? row["source_app_name"] : nil
                 let keyID = UUID(uuidString: row["key_id"]) ?? crypto.keyID
                 let damagedImage = type == .image && !protected && !fileBacked && damagedImages.contains(id)
+                let sourceNames = needle.isEmpty ? [] : WatcherSource.searchNames(source)
                 // Its file name is hidden, so a search must not find it by that name.
-                if damagedImage, !needle.isEmpty, pattern || source.map(matcher.matches) != true { continue }
+                if damagedImage, !needle.isEmpty, pattern || !sourceNames.contains(where: matcher.matches) { continue }
                 var preview: (preview: String, unreadable: Bool)? = damagedImage ? ("", true) : nil
                 var matchedText: String?
                 let visibleReference = includePreviews && !protected && !legacy && fileBacked
@@ -452,10 +453,10 @@ public actor HistoryQuery: RevealBypassing {
                 }
                 if !needle.isEmpty, protected {
                     // Keep the existing literal source lookup separate from content and pattern matching.
-                    guard source?.lowercased().contains(needle.lowercased()) == true else { continue }
+                    guard sourceNames.contains(where: { $0.lowercased().contains(needle.lowercased()) }) else { continue }
                 } else if !needle.isEmpty {
                     let name: String? = fileBacked ? fileLabel : row["file_name"]
-                    let sourceHit = source.map(matcher.matches) == true
+                    let sourceHit = sourceNames.contains(where: matcher.matches)
                     if sourceHit || name.map(matcher.matches) == true {
                         // Unreadable rows hide their metadata. Verify new metadata hits before counting.
                         if !fileBacked, pattern || !sourceHit, row["has_text"] as Bool {

@@ -196,11 +196,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             startupItem = item
             item.button?.title = "CopyFrost ⚠"
             let menu = NSMenu()
-            menu.addItem(withTitle: "History unavailable. Capture stopped.", action: nil, keyEquivalent: "")
-            menu.addItem(withTitle: "Check Keychain access and the installed app.", action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: String(localized: "History unavailable. Capture stopped."), action: nil, keyEquivalent: "")
+            menu.addItem(withTitle: String(localized: "Check Keychain access and the installed app."), action: nil, keyEquivalent: "")
             menu.addItem(.separator())
-            menu.addItem(withTitle: "Retry", action: #selector(retryStartup), keyEquivalent: "r").target = self
-            menu.addItem(withTitle: "Quit CopyFrost", action: #selector(NSApplication.terminate(_:)),
+            menu.addItem(withTitle: String(localized: "Retry"), action: #selector(retryStartup), keyEquivalent: "r").target = self
+            menu.addItem(withTitle: String(localized: "Quit CopyFrost"), action: #selector(NSApplication.terminate(_:)),
                          keyEquivalent: "q").target = NSApp
             item.menu = menu
             Self.log.error("History startup failed: \(String(describing: type(of: error)), privacy: .public)")
@@ -218,7 +218,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         guard !session.isLocked else { openPanel(); return }
         let ticket = session.generation
         settingsAuthorization = Task { [weak self] in
-            guard await SystemAuthGate().authenticate(reason: "change your clipboard protection"),
+            guard await SystemAuthGate().authenticate(reason: String(localized: "change your clipboard protection")),
                   let self, self.session.permitsDelivery(ticket), self.settings == current else { return }
             self.apply(settings: proposed)
         }
@@ -993,7 +993,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             return
         }
         guard let url = await FolderAccess.presentPicker(
-            message: "Choose the folder again to resume watching it with your existing capture settings."
+            message: String(localized: "Choose the folder again to resume watching it with your existing capture settings.")
         ) else {
             Self.grantLog.info("grant: folder \(folderID, privacy: .public) picker cancelled; notice kept")
             return
@@ -1029,11 +1029,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     /// "Grant Access…" never reads as a silent no-op. The access-lost notice stays up on purpose:
     /// access really did fail, and the user can retry or turn folder watching off from it.
     private func presentFolderGrantFailed(folderName: String) async {
-        let alert = NSAlert.question("CopyFrost still can’t read “\(folderName)”.", """
+        let alert = NSAlert.question(String(localized: "CopyFrost still can’t read “\(folderName)”."), String(localized: """
             macOS didn’t grant access to that folder, so CopyFrost can’t resume watching it. \
             Try choosing it again, or turn off folder watching. If this keeps happening, the app \
             may not be signed with folder-access permissions on this Mac.
-            """, cancel: "OK", choices: [])
+            """), cancel: String(localized: "OK"), choices: [])
         modalDepth += 1
         defer { modalDepth -= 1 }
         _ = await contentDialog.run(alert)
@@ -1321,7 +1321,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                               self.modalDepth == 0 else { return }
                         self.modalDepth += 1
                         defer { self.modalDepth -= 1 }
-                        await self.reportFailure(message)
+                        await self.reportFailure(message, logged: "This source app rule can’t transform a caption.")
                         return
                     case .review(let choice):
                         guard let engine = self.transformEngine, let text = request.plainText else { return }
@@ -1432,27 +1432,31 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                     self.appLog?.info("paste", LogMessage.copyToClipboard(request: request))
                     self.panel?.hide()
                 case .eventCreationFailed, .targetUnavailable:
-                    await self.reportFailure("Copied to the clipboard. Press ⌘V in the intended app.")
+                    await self.reportFailure(localized: "Copied to the clipboard. Press ⌘V in the intended app.")
                 case .unsupportedFormat, .writeFailed:
-                    await self.reportFailure("Could not copy this format. Select another item or format.")
+                    await self.reportFailure(localized: "Could not copy this format. Select another item or format.")
                 case .clipboardChanged:
-                    await self.reportFailure("The clipboard changed. Paste was cancelled.")
+                    await self.reportFailure(localized: "The clipboard changed. Paste was cancelled.")
                 case .cancelled, .cancelledAfterWrite:
                     break
                 }
             } catch {
                 if valid() {
-                    await self.reportFailure("Could not prepare this item. Try again without a transform.")
+                    await self.reportFailure(localized: "Could not prepare this item. Try again without a transform.")
                 }
             }
         }
     }
 
-    /// Names nothing from History, so a lock leaves it open.
-    func reportFailure(_ message: String) async {
-        appLog?.error("history", message)
+    func reportFailure(localized message: LocalizedStringResource) async {
+        await reportFailure(String(localized: message), logged: message.key)
+    }
+
+    /// Names nothing from History, so a lock leaves it open. `logged` is the English log line.
+    func reportFailure(_ message: String, logged: String) async {
+        appLog?.error("history", logged)
         guard !session.isLocked else { return }
-        let alert = NSAlert.question("CopyFrost", message, cancel: "OK", choices: [])
+        let alert = NSAlert.question("CopyFrost", message, cancel: String(localized: "OK"), choices: [])
         _ = await ContentDialog.modal { alert.runModal() }
     }
 
@@ -1474,14 +1478,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    private static let unconfirmedChangeMessage = "Could not update history. The change was not confirmed."
+    private static let unconfirmedChangeMessage =
+        LocalizedStringResource("Could not update history. The change was not confirmed.")
 
     func mutate(
         _ operation: @escaping @MainActor (ClipStore, HistoryQuery, @escaping @Sendable () -> Bool) async throws -> Bool
     ) {
         guard let store, let query = historyQuery, !session.isLocked else { return }
         guard !applyingLimit else {
-            Task { await reportFailure(Self.unconfirmedChangeMessage) }
+            Task { await reportFailure(localized: Self.unconfirmedChangeMessage) }
             return
         }
         cancelDelivery()
@@ -1499,7 +1504,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             } catch is CancellationError {
                 return
             } catch {
-                await self.reportFailure(Self.unconfirmedChangeMessage)
+                await self.reportFailure(localized: Self.unconfirmedChangeMessage)
                 await self.refreshPanelIfNeeded()
             }
         }
@@ -1515,7 +1520,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
                     self.modalDepth += 1
                     defer { self.modalDepth -= 1 }
                     guard await self.allowRemoval(plan.removalCount, protected: plan.includesProtected,
-                                                  action: "Unpin and remove items?", confirmation: "Unpin",
+                                                  action: String(localized: "Unpin and remove items?"),
+                                                  confirmation: String(localized: "Unpin"),
                                                   formerPin: plan.removesFormerPin) else { return false }
                 }
                 guard valid(), self.settings.maxItems == cap else { return false }
@@ -1848,7 +1854,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         // clipped on the right (most visible on the wide Logs tab).
         hosting.sizingOptions = [.minSize, .maxSize]
         let window = NSWindow(contentViewController: hosting)
-        window.title = "CopyFrost Settings"
+        window.title = String(localized: "CopyFrost Settings")
         // .resizable so the min/ideal/max frame is actually usable; open at the ideal within bounds.
         window.styleMask = [.titled, .closable, .miniaturizable, .resizable]
         window.setContentSize(NSSize(width: SettingsLayout.windowIdealWidth, height: SettingsLayout.windowIdealHeight))
@@ -1901,7 +1907,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             return
         }
         let window = NSWindow(contentViewController: NSHostingController(rootView: makeAboutView()))
-        window.title = "About CopyFrost"
+        window.title = String(localized: "About CopyFrost")
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         self.aboutWindow = window
@@ -1964,7 +1970,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             return
         }
         let window = NSWindow(contentViewController: NSHostingController(rootView: acknowledgements(focus: focus)))
-        window.title = "Acknowledgements"
+        window.title = String(localized: "Acknowledgements")
         window.styleMask = [.titled, .closable]
         window.isReleasedWhenClosed = false
         self.acknowledgementsWindow = window

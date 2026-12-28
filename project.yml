@@ -142,6 +142,8 @@ targets:
       - path: UITestHost
       - path: Sources/CopyFrostApp/Resources/Assets.xcassets
         buildPhase: resources
+      - path: Sources/CopyFrostApp/Resources/Localizable.xcstrings
+        buildPhase: resources
     dependencies:
       - package: CopyFrost
         product: CopyFrostCore

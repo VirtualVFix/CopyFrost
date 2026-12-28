@@ -125,9 +125,9 @@ struct ReviewImpact: View {
     var body: some View {
         VStack(spacing: 8) {
             HStack(alignment: .firstTextBaseline) {
-                figure(removed, "to delete")
+                figure(removed, String(localized: "to delete", comment: "Follows the large number of items"))
                 Spacer()
-                figure(kept, "to keep")
+                figure(kept, String(localized: "to keep", comment: "Follows the large number of items"))
             }
             GeometryReader { bar in
                 Rectangle().fill(Color.accentColor)
@@ -158,7 +158,8 @@ struct ReviewFacts: View {
 
     var body: some View {
         Grid(alignment: .leadingFirstTextBaseline, horizontalSpacing: 14, verticalSpacing: 11) {
-            ForEach(facts) { fact in
+            // Two translated labels can be equal, so they don't identify a row.
+            ForEach(Array(facts.enumerated()), id: \.offset) { _, fact in
                 GridRow {
                     Text(fact.label).foregroundStyle(.secondary)
                     Text(verbatim: fact.value).fixedSize(horizontal: false, vertical: true)
@@ -187,10 +188,10 @@ struct RecordPager: View {
                 Text(page.label).monospacedDigit()
                     .accessibilityAddTraits(.updatesFrequently)
                 Spacer(minLength: 6)
-                button(.first, "«", "First page", 0)
-                button(.previous, "‹", "Previous page", page.index - 1)
-                button(.next, "›", "Next page", page.index + 1)
-                button(.last, "»", "Last page", page.last)
+                button(.first, "«", String(localized: "First page"), 0)
+                button(.previous, "‹", String(localized: "Previous page"), page.index - 1)
+                button(.next, "›", String(localized: "Next page"), page.index + 1)
+                button(.last, "»", String(localized: "Last page"), page.last)
             }
             .font(.system(size: 12))
             .accessibilityElement(children: .contain)
@@ -210,7 +211,7 @@ struct RecordPager: View {
         .focused($focus, equals: move)
         .disabled(target == page.index || !(0...page.last).contains(target))
         .accessibilityLabel(label)
-        .accessibilityIdentifier("pages." + label.split(separator: " ")[0].lowercased())
+        .accessibilityIdentifier("pages.\(move)")
     }
 }
 
@@ -239,14 +240,14 @@ struct ReviewRecordList: View {
                         .font(.system(size: 8))
                         .frame(width: 9)
                         .accessibilityHidden(true)
-                    Text("\(title) (\(count.formatted()))").fontWeight(.medium)
+                    Text(verbatim: "\(title) (\(count.formatted()))").fontWeight(.medium)
                 }
                 .padding(.vertical, 3)
                 .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
             .modifier(PaperNestForeground(role: \.link))
-            .accessibilityValue(expanded ? "Expanded" : "Collapsed")
+            .accessibilityValue(expanded ? String(localized: "Expanded") : String(localized: "Collapsed"))
             .accessibilityIdentifier("review.records")
             if expanded {
                 VStack(alignment: .leading, spacing: 6) {
@@ -329,7 +330,8 @@ struct CleanupDialogView: View {
     }
 
     private func delete(_ count: Int) -> some View {
-        Button("Delete \(CleanupText.items(count))", role: .destructive) {
+        let title = count == 1 ? String(localized: "Delete 1 item") : String(localized: "Delete \(count) items")
+        return Button(title, role: .destructive) {
             Task { await model.commit() }
         }
         .buttonStyle(ReviewButtonStyle(primary: true, minWidth: 76))
@@ -354,7 +356,7 @@ struct CleanupDialogView: View {
                 ReviewImpact(removed: count, kept: review.total - count)
             }
             ReviewFacts(facts: CleanupText.facts(review)).padding(.top, 2)
-            ReviewRecordList(title: "Selected records", count: count) { index in
+            ReviewRecordList(title: String(localized: "Selected records"), count: count) { index in
                 let record = review.records[index]
                 return ReviewLine(id: record.id, title: CleanupText.title(record), detail: CleanupText.detail(record),
                                   exact: CleanupText.detail(record, exact: true))
@@ -379,7 +381,7 @@ struct CleanupDialogView: View {
     }
 
     private func protectedConfirmation(_ review: HistoryCleanupReview) -> some View {
-        ReviewSheet(title: "Delete protected records?", symbol: nil, tint: .red) {
+        ReviewSheet(title: String(localized: "Delete protected records?"), symbol: nil, tint: .red) {
             Text(CleanupText.protectedNote(review.protectedCount)).reviewNote()
             message
         } actions: {
@@ -391,7 +393,8 @@ struct CleanupDialogView: View {
     }
 
     private func progress(_ count: Int) -> some View {
-        ReviewSheet(title: "Removing \(CleanupText.items(count))…", symbol: nil, tint: .red) {
+        let title = count == 1 ? String(localized: "Removing 1 item…") : String(localized: "Removing \(count) items…")
+        return ReviewSheet(title: title, symbol: nil, tint: .red) {
             ProgressView().progressViewStyle(.linear)
                 .accessibilityLabel("Removing History records")
             Text("Original files and your current clipboard stay unchanged.").reviewNote()
@@ -400,16 +403,21 @@ struct CleanupDialogView: View {
     }
 
     private var savingNote: String {
-        if historyFull { return "Not enough storage. Saving is paused." }
-        return savesCopies ? "New copies are saved automatically." : "Saving new copies stays paused."
+        if historyFull { return String(localized: "Not enough storage. Saving is paused.") }
+        return savesCopies ? String(localized: "New copies are saved automatically.")
+            : String(localized: "Saving new copies stays paused.")
     }
 
     private func finished(_ receipt: HistoryCleanupReceipt) -> some View {
-        ReviewSheet(title: "\(CleanupText.items(receipt.removedIDs.count)) removed", symbol: "checkmark.circle.fill",
-                    tint: Color(red: 39/255, green: 151/255, blue: 80/255)) {
+        let removed = receipt.removedIDs.count, remaining = receipt.remainingCount
+        let title = removed == 1 ? String(localized: "1 item removed") : String(localized: "\(removed) items removed")
+        let left = remaining == 1
+            ? String(localized: "1 item left in History. No original files were deleted.")
+            : String(localized: "\(remaining) items left in History. No original files were deleted.")
+        return ReviewSheet(title: title, symbol: "checkmark.circle.fill",
+                           tint: Color(red: 39/255, green: 151/255, blue: 80/255)) {
             VStack(spacing: 0) {
-                Text("\(CleanupText.items(receipt.remainingCount)) left in History. No original files were deleted.")
-                    .reviewNote()
+                Text(left).reviewNote()
                 Text(savingNote).reviewNote()
             }
         } actions: {

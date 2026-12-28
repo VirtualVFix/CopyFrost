@@ -132,7 +132,7 @@ public struct HistoryExportSource: Sendable {
             source.preparedIdentity = try await HistoryExportWriter.prepareIdentity(for: original)
             try source.checkAccess()
             source.formats = [.videoFrame]
-            source.suggestedBase = "Video frame"
+            source.suggestedBase = String(localized: "Video frame", comment: "Suggested file name, no slash or colon")
             return source
         }
         let request = try await source.request()
@@ -142,14 +142,14 @@ public struct HistoryExportSource: Sendable {
         source.formats = HistoryExportFormat.choices(for: request, row: row)
         guard let first = source.formats.first else { throw HistoryExportError.unsupported }
         if source.isProtected {
-            source.suggestedBase = "Protected item"
+            source.suggestedBase = String(localized: "Protected item", comment: "Suggested file name, no slash or colon")
         } else if source.isPersonal {
-            source.suggestedBase = "Personal item"
+            source.suggestedBase = String(localized: "Personal item", comment: "Suggested file name, no slash or colon")
         } else if let file = request.fileReference?.capturedName ?? row.fileName,
                   let name = try? first.filename(base: (file as NSString).deletingPathExtension) {
             source.suggestedBase = (name as NSString).deletingPathExtension
         } else {
-            source.suggestedBase = "CopyFrost item"
+            source.suggestedBase = String(localized: "CopyFrost item", comment: "Suggested file name, no slash or colon")
         }
         return source
     }

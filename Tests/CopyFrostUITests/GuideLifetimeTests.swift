@@ -161,10 +161,11 @@ final class GuideLifetimeTests: XCTestCase {
         XCTAssertTrue(try part(of: app, from: "func applicationDidFinishLaunching(", to: "retryStartup()")
             .contains("_ = OpenMenus.shared"))
         let menus = try appSource("CopyFrostMenus")
+        XCTAssertTrue(menus.contains("transforms.identifier = Self.transformMenu"))
         XCTAssertTrue(try part(of: menus, from: "func menuWillOpen(", to: "func menuDidClose(")
-            .contains(#"if menu.title == "Transform Text" { OpenMenus.shared.menuBarShowsNames = true }"#))
+            .contains("if menu.identifier == Self.transformMenu { OpenMenus.shared.menuBarShowsNames = true }"))
         XCTAssertTrue(try part(of: menus, from: "func menuDidClose(", to: "private var selected")
-            .contains(#"if menu.title == "Transform Text" { OpenMenus.shared.menuBarShowsNames = false }"#))
+            .contains("if menu.identifier == Self.transformMenu { OpenMenus.shared.menuBarShowsNames = false }"))
     }
 
     func testTheFilterSlideOffersTheActivitySetsOfTheRealCatalog() {

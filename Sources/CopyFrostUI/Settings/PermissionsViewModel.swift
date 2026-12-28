@@ -13,9 +13,11 @@ import CopyFrostCore
 extension AppSettings {
     /// "Images · 2 selected / Videos · 0 selected, off": every list's size, and which switch is off.
     var watchedFoldersDetail: String {
-        WatchedMedia.allCases.map { media in
-            (media == .images ? "Images" : "Videos") + " · \(folders(for: media).count) selected"
-                + (watchesFolders(for: media) ? "" : ", off")
+        WatchedMedia.allCases.map { media -> String in
+            let name = media == .images ? String(localized: "Images") : String(localized: "Videos")
+            let count = folders(for: media).count
+            let selected = watchesFolders(for: media) ? String(localized: "\(count) selected") : String(localized: "\(count) selected, off")
+            return "\(name) · \(selected)"
         }.joined(separator: " / ")
     }
 }
@@ -30,10 +32,10 @@ public enum PermissionGroup: Int, CaseIterable, Identifiable, Sendable {
     public var id: Int { rawValue }
     public var title: String {
         switch self {
-        case .appManaged:    return "Managed by CopyFrost"
-        case .systemManaged: return "Managed by macOS"
-        case .alwaysOn:      return "App protections"
-        case .notInUse:      return "Not in use yet"
+        case .appManaged:    return String(localized: "Managed by CopyFrost")
+        case .systemManaged: return String(localized: "Managed by macOS")
+        case .alwaysOn:      return String(localized: "App protections")
+        case .notInUse:      return String(localized: "Not in use yet")
         }
     }
 }
@@ -102,7 +104,7 @@ public struct FolderAccessSummary: Equatable, Sendable {
     /// Nil while every folder of a switched-on list can be read.
     var accessNote: String? {
         guard needingAccess > 0 else { return nil }
-        return needingAccess == 1 ? "Access needed for 1 folder." : "Access needed for \(needingAccess) folders."
+        return needingAccess == 1 ? String(localized: "Access needed for 1 folder.") : String(localized: "Access needed for \(needingAccess) folders.")
     }
 
     public init(from statuses: [WatchedFolderHealth]) {
@@ -247,37 +249,36 @@ public final class PermissionsViewModel: ObservableObject {
         loginItemOn: Bool, folderSummary: FolderAccessSummary, settings: AppSettings
     ) -> [PermissionRow] {
         var rows = [
-            PermissionRow(id: .launchAtLogin, group: .appManaged, title: "Launch at login",
-                          detail: "Start CopyFrost when you log in.",
+            PermissionRow(id: .launchAtLogin, group: .appManaged, title: String(localized: "Launch at login"),
+                          detail: String(localized: "Start CopyFrost when you log in."),
                           status: launchAtLoginStatus(loginItemOn: loginItemOn, wantsLaunch: settings.launchAtLogin),
                           control: .toggle,
                           systemImage: "power", systemSettingsURL: nil, logName: "Launch at login"),
-            PermissionRow(id: .captureImages, group: .appManaged, title: "Save copied images",
-                          detail: "Includes screenshots copied to the clipboard.",
+            PermissionRow(id: .captureImages, group: .appManaged, title: String(localized: "Save copied images"),
+                          detail: String(localized: "Includes screenshots copied to the clipboard."),
                           status: nil, control: .toggle,
                           systemImage: "photo", systemSettingsURL: nil, logName: "Save copied images"),
-            PermissionRow(id: .captureVideos, group: .appManaged, title: "Save copied videos",
-                          detail: "Includes screen recordings copied to the clipboard.",
+            PermissionRow(id: .captureVideos, group: .appManaged, title: String(localized: "Save copied videos"),
+                          detail: String(localized: "Includes screen recordings copied to the clipboard."),
                           status: nil, control: .toggle,
                           systemImage: "video", systemSettingsURL: nil, logName: "Save copied videos"),
-            PermissionRow(id: .watchFolders, group: .appManaged, title: "Watched folders",
-                          detail: ([settings.watchedFoldersDetail] + [folderSummary.accessNote].compactMap { $0 })
-                              .joined(separator: ". "),
+            PermissionRow(id: .watchFolders, group: .appManaged, title: String(localized: "Watched folders"),
+                          detail: ([settings.watchedFoldersDetail] + [folderSummary.accessNote].compactMap { $0 }).asSpokenParts,
                           status: watchedFoldersStatus(folderSummary, settings: settings),
                           control: .folderHealth(folderSummary),
                           systemImage: "folder", systemSettingsURL: nil, logName: "Watch folders"),
-            PermissionRow(id: .touchIDReveal, group: .appManaged, title: "Authenticate for protected items",
-                          detail: "Same setting as Security.",
+            PermissionRow(id: .touchIDReveal, group: .appManaged, title: String(localized: "Authenticate for protected items"),
+                          detail: String(localized: "Same setting as Security."),
                           status: nil, control: .toggle,
                           systemImage: "touchid", systemSettingsURL: nil, logName: "Touch ID reveal"),
-            PermissionRow(id: .ignoredApps, group: .appManaged, title: "Ignored apps",
-                          detail: "Never capture from these apps.",
+            PermissionRow(id: .ignoredApps, group: .appManaged, title: String(localized: "Ignored apps"),
+                          detail: String(localized: "Never capture from these apps."),
                           status: .info, control: .ignoreCount(IgnoredApp.count(settings.deniedBundleIDs)),
                           systemImage: "nosign", systemSettingsURL: nil, logName: "Ignored apps"),
         ]
         #if COPYFROST_AUTO_PASTE
-        rows.insert(PermissionRow(id: .autoPaste, group: .appManaged, title: "Paste into active app",
-                                  detail: "Off by default. CopyFrost presses ⌘V for you and needs Accessibility. Choose which rows paste on click in View.",
+        rows.insert(PermissionRow(id: .autoPaste, group: .appManaged, title: String(localized: "Paste into active app"),
+                                  detail: String(localized: "Off by default. CopyFrost presses ⌘V for you and needs Accessibility. Choose which rows paste on click in View."),
                                   status: nil, control: .toggle,
                                   systemImage: "doc.on.clipboard", systemSettingsURL: nil, logName: "Paste into active app"), at: 1)
         #endif
@@ -295,8 +296,8 @@ public final class PermissionsViewModel: ObservableObject {
 
     #if COPYFROST_AUTO_PASTE
     static func accessibilityDetail(pastes: Bool) -> String {
-        pastes ? "Lets CopyFrost press ⌘V in the app you used last. Until you allow it, press ⌘V yourself."
-            : "Only Paste into active app needs it. macOS asks when you turn that on."
+        pastes ? String(localized: "Lets CopyFrost press ⌘V in the app you used last. Until you allow it, press ⌘V yourself.")
+            : String(localized: "Only Paste into active app needs it. macOS asks when you turn that on.")
     }
     #endif
 
@@ -305,19 +306,19 @@ public final class PermissionsViewModel: ObservableObject {
     private static func systemManagedRows(accessibility: Bool, pastes: Bool,
                                           clipboard: PasteboardAccess) -> [PermissionRow] {
         var rows = [
-            PermissionRow(id: .clipboard, group: .systemManaged, title: "Clipboard",
+            PermissionRow(id: .clipboard, group: .systemManaged, title: String(localized: "Clipboard"),
                           detail: clipboardDetail(clipboard), status: clipboardStatus(clipboard),
                           control: .systemSettings, systemImage: "doc.on.clipboard",
                           systemSettingsURL: clipboardURL, logName: "Clipboard access")
         ]
         #if COPYFROST_AUTO_PASTE
         let missing = pastes && !accessibility
-        rows.insert(PermissionRow(id: .accessibility, group: .systemManaged, title: "Accessibility",
+        rows.insert(PermissionRow(id: .accessibility, group: .systemManaged, title: String(localized: "Accessibility"),
                                   detail: accessibilityDetail(pastes: pastes),
                                   status: accessibility ? .on : missing ? .attention : .notNeeded,
                                   control: .requestAndSystemSettings,
                                   systemImage: "accessibility", systemSettingsURL: accessibilityURL,
-                                  logName: "Accessibility", badge: missing ? "Not granted" : nil), at: 0)
+                                  logName: "Accessibility", badge: missing ? String(localized: "Not granted") : nil), at: 0)
         #endif
         return rows
     }
@@ -329,26 +330,27 @@ public final class PermissionsViewModel: ObservableObject {
     }()
 
     static func sandboxDetail(verified: Bool) -> String {
-        verified ? "This copy of CopyFrost has the App Sandbox entitlement."
-                 : "The App Sandbox entitlement could not be verified for this build."
+        verified ? String(localized: "This copy of CopyFrost has the App Sandbox entitlement.")
+                 : String(localized: "The App Sandbox entitlement could not be verified for this build.")
     }
 
     static func sandboxBadge(verified: Bool) -> String? {
-        verified ? nil : "Unverified"
+        verified ? nil : String(localized: "Unverified")
     }
 
     private static func alwaysOnRows() -> [PermissionRow] {
-        func row(_ id: PermissionRowID, _ title: String, _ detail: String, _ image: String,
+        func row(_ id: PermissionRowID, _ title: String, logName: String, _ detail: String, _ image: String,
                  badge: String? = nil) -> PermissionRow {
             PermissionRow(id: id, group: .alwaysOn, title: title, detail: detail, status: .info,
-                          control: .readOnly, systemImage: image, systemSettingsURL: nil, logName: title,
+                          control: .readOnly, systemImage: image, systemSettingsURL: nil, logName: logName,
                           badge: badge)
         }
         return [
-            row(.sandbox, "App Sandbox", sandboxDetail(verified: hasSandboxEntitlement), "shield.lefthalf.filled",
+            row(.sandbox, String(localized: "App Sandbox"), logName: "App Sandbox",
+                sandboxDetail(verified: hasSandboxEntitlement), "shield.lefthalf.filled",
                 badge: sandboxBadge(verified: hasSandboxEntitlement)),
-            row(.encryption, "History encryption",
-                "Contents are encrypted on this Mac. Some metadata remains readable.", "lock"),
+            row(.encryption, String(localized: "History encryption"), logName: "History encryption",
+                String(localized: "Contents are encrypted on this Mac. Some metadata remains readable."), "lock"),
         ]
     }
 
@@ -377,11 +379,11 @@ public final class PermissionsViewModel: ObservableObject {
     /// "denied" (the honesty invariant: a wrong "denied" misleads the user about their own clipboard).
     static func clipboardDetail(_ access: PasteboardAccess) -> String {
         switch access {
-        case .allow:         return "Capture checks the system decision before reading a new copy."
-        case .ask:           return "macOS is set to ask, so CopyFrost reads nothing. Choose Allow in System Settings to save new copies."
-        case .deny:          return "Reading the clipboard is turned off in System Settings."
-        case .systemDefault: return "No choice yet. macOS may ask when CopyFrost first reads the clipboard."
-        case .unknown:       return "Managed by macOS 15.4+."
+        case .allow:         return String(localized: "Capture checks the system decision before reading a new copy.")
+        case .ask:           return String(localized: "macOS is set to ask, so CopyFrost reads nothing. Choose Allow in System Settings to save new copies.")
+        case .deny:          return String(localized: "Reading the clipboard is turned off in System Settings.")
+        case .systemDefault: return String(localized: "No choice yet. macOS may ask when CopyFrost first reads the clipboard.")
+        case .unknown:       return String(localized: "Managed by macOS 15.4+.")
         }
     }
 

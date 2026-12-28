@@ -670,7 +670,8 @@ public final class HistoryPanelViewModel: ObservableObject {
               row.primaryType == .color, row.canTransformText, row.isAvailable,
               availableTransforms.contains(where: { $0.id == transform }) else { return }
         lastTransformID = transform
-        deliverGated(id: id, reason: "review a color", pasting: pastes, colorFormat: format) { [weak self] in
+        let reason = String(localized: "review a color")
+        deliverGated(id: id, reason: reason, pasting: pastes, colorFormat: format) { [weak self] in
             self?.onPaste(id, false, transform)
         }
     }
@@ -908,7 +909,7 @@ public final class HistoryPanelViewModel: ObservableObject {
                     self.unlockID = nil
                 }
             }
-            guard !Task.isCancelled, await self.authenticate(reason: "unlock your clipboard history"),
+            guard !Task.isCancelled, await self.authenticate(reason: String(localized: "unlock your clipboard history")),
                   !Task.isCancelled, self.unlockID == attempt, self.isLocked, !self.isPanelHidden
             else { return }
             let destination = self.unlockDestination
@@ -1019,7 +1020,7 @@ public final class HistoryPanelViewModel: ObservableObject {
         let needsAuth = row.isProtected && settings.requireTouchIDForCredentials &&
             (settings.credentialRevealPolicy == .everyTime || !revealGrant)
         if needsAuth {
-            guard await authenticate(reason: "reveal a stored credential"), valid() else { return }
+            guard await authenticate(reason: String(localized: "reveal a stored credential")), valid() else { return }
         }
         guard let visible = try? await query.previewRow(for: id, revision: revision, now: now()),
               valid(), visible.isAvailable else { return }
@@ -1192,7 +1193,8 @@ public final class HistoryPanelViewModel: ObservableObject {
         correctionTask?.cancel()
         let current = generation
         correctionTask = Task { [weak self] in
-            guard let self, !Task.isCancelled, await self.authenticate(reason: "move an item out of Secrets"),
+            guard let self, !Task.isCancelled,
+                  await self.authenticate(reason: String(localized: "move an item out of Secrets")),
                   !Task.isCancelled, self.generation == current,
                   let live = try? await self.query.deliveryRow(for: rowID, now: self.now()),
                   !Task.isCancelled, live.revision == revision, self.generation == current,
@@ -2007,13 +2009,14 @@ public final class HistoryPanelViewModel: ObservableObject {
     }
 
     static func rowMatches(_ row: HistoryRow, needle: String, contentIDs: Set<UUID>?) -> Bool {
+        let source = WatcherSource.shownName(row.sourceAppName)
         if HistoryTextMatch.isPattern(needle) {
             guard !row.isProtected, !row.unreadable else { return false }
-            let metadata = [row.sourceAppName, row.referenceName].compactMap { $0 }
+            let metadata = [source, row.referenceName].compactMap { $0 }
             if metadata.contains(where: { HistoryTextMatch.matches($0, query: needle) }) { return true }
             return contentIDs?.contains(row.id) ?? HistoryTextMatch.matches(row.preview, query: needle)
         }
-        if row.sourceAppName?.lowercased().contains(needle) == true { return true }
+        if source?.lowercased().contains(needle) == true { return true }
         guard !row.isProtected else { return false }
         if row.referenceName?.lowercased().contains(needle) == true { return true }
         return contentIDs?.contains(row.id) ?? row.preview.lowercased().contains(needle)
@@ -2169,7 +2172,7 @@ public func maskedDisplay(
         return .masked(count: SecretMaskDefaults.recordingCount)
     }
     if row.requiresRecopy {
-        return row.isProtected ? .masked(count: SecretMaskDefaults.hiddenCount) : .text("Copy the original file again in Finder")
+        return row.isProtected ? .masked(count: SecretMaskDefaults.hiddenCount) : .text(String(localized: "Copy the original file again in Finder"))
     }
     if let revealedText {
         return .text(revealedText)
@@ -2187,7 +2190,7 @@ public func maskedDisplay(
     if row.primaryType == .image {
         return .image
     }
-    return .text(row.preview.isEmpty ? "(empty)" : row.preview)
+    return .text(row.preview.isEmpty ? String(localized: "(empty)") : row.preview)
 }
 
 /// The display name for an image clip: its stored filename (a watched-folder screenshot's real
@@ -2195,7 +2198,7 @@ public func maskedDisplay(
 /// row captured before the name column. Plaintext metadata, never clipboard content.
 public func imageDisplayName(for row: HistoryRow) -> String {
     if let name = row.fileName, !name.isEmpty { return name }
-    return "Image"
+    return String(localized: "Image")
 }
 
 public func isSecretShaped(_ row: HistoryRow) -> Bool {
@@ -2221,7 +2224,7 @@ public func detailDisplay(
     case .masked: return .masked(secretMaskSpec(charCount: nil, fragments: fragments))
     case .image: return .image
     case .unreadable: return .unreadable
-    case .text(let text): return .text(text.isEmpty ? "(empty)" : text)
+    case .text(let text): return .text(text.isEmpty ? String(localized: "(empty)") : text)
     }
 }
 
@@ -2296,19 +2299,19 @@ public enum CategoryFilter: CaseIterable, Identifiable, Hashable, RawRepresentab
     public var label: String {
         switch self {
         case let .activity(_, title): return title
-        case .all: return "All"
-        case .proxies: return "Proxies"
-        case .data: return "Data"
-        case .file: return "Files"
-        case .color: return "Colors"
-        case .video: return "Video"
-        case .music: return "Music"
-        case .text: return "Text"
-        case .link: return "Links"
-        case .image: return "Images"
-        case .code: return "Code"
-        case .credential: return "Secrets"
-        case .personalInfo: return "Personal"
+        case .all: return String(localized: "filter.all", defaultValue: "All", comment: "The filter All, which shows every record")
+        case .proxies: return String(localized: "Proxies")
+        case .data: return String(localized: "Data")
+        case .file: return String(localized: "Files")
+        case .color: return String(localized: "Colors")
+        case .video: return String(localized: "Video")
+        case .music: return String(localized: "Music")
+        case .text: return String(localized: "Text")
+        case .link: return String(localized: "Links")
+        case .image: return String(localized: "Images")
+        case .code: return String(localized: "Code")
+        case .credential: return String(localized: "Secrets")
+        case .personalInfo: return String(localized: "Personal", comment: "Filter of records with personal details")
         }
     }
 
