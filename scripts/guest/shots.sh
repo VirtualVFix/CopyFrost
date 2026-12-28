@@ -18,6 +18,11 @@ shift
 host="$G/dd/Build/Products/Debug/CopyFrostUITestHost.app/Contents/MacOS/CopyFrostUITestHost"
 test -x "$host"
 if pgrep -x CopyFrost >/dev/null || pgrep -x CopyFrostUITestHost >/dev/null; then echo 'Existing session, not starting'; exit 75; fi
+# A language and its region, such as "de de_DE", so that dates and numbers follow it too.
+spoken=()
+if [ -n "${COPYFROST_SHOT_LANGUAGE:-}" ]; then
+  spoken=(-AppleLanguages "(${COPYFROST_SHOT_LANGUAGE% *})" -AppleLocale "${COPYFROST_SHOT_LANGUAGE#* }")
+fi
 pid=
 finish_fixture(){
  if [ -n "$pid" ]; then
@@ -123,6 +128,8 @@ run_case(){
   local flag=()
   local opt=()
   local delay="4.25"
+  # A language round takes a hundred scenes. Two equal pictures in a row still prove that each one has settled.
+  [ ${#spoken[@]} -eq 0 ] || delay=2.25
   local name="$appearance-$scene-$variant"
   case "$appearance" in
     systemdark) appearance=dark; opt=(--fixture-system-theme);;
@@ -246,9 +253,18 @@ run_case(){
     opt+=(--fixture-scroll "$offset")
     delay=2
   fi
-  local win="" verify="" attempt matched=0
+  # In another language the names for VoiceOver go into the .launch file too.
+  if [ ${#spoken[@]} -gt 0 ]; then
+    case "$variant" in
+      do-save|do-savepanel) ;;
+      do-*) flag[${#flag[@]}-1]+=';names' ;;
+      *) flag+=(--fixture-steps names) ;;
+    esac
+  fi
+  local win="" verify="" attempt matched=0 steps=0
   for word in ${flag[@]+"${flag[@]}"}; do
     if [[ "$word" = "--fixture-match" ]]; then matched=1;fi
+    if [[ "$word" = "--fixture-steps" ]]; then steps=1;fi
   done
   local testline="" geometry="" wid="" after="" stable=0 frame expected=""
   # A popover opened by a step may reach past the strip.
@@ -267,7 +283,7 @@ run_case(){
   fi
   for attempt in 1 2 3; do
     if /usr/bin/pgrep -x CopyFrost >/dev/null || /usr/bin/pgrep -x CopyFrostUITestHost >/dev/null;then exit 75;fi
-    COPYFROST_UI_GUEST="$TEST_RUNNER_COPYFROST_UI_GUEST" "$host" --debug-allow-screen-capture --fixture-gallery --fixture-design --fixture-scene "$scene" --fixture-appearance "$appearance" ${flag[@]+"${flag[@]}"} ${opt[@]+"${opt[@]}"} > "$evidence/$name.launch" 2>&1 &
+    COPYFROST_UI_GUEST="$TEST_RUNNER_COPYFROST_UI_GUEST" "$host" --debug-allow-screen-capture --fixture-gallery --fixture-design --fixture-scene "$scene" --fixture-appearance "$appearance" ${flag[@]+"${flag[@]}"} ${opt[@]+"${opt[@]}"} ${spoken[@]+"${spoken[@]}"} > "$evidence/$name.launch" 2>&1 &
     pid=$!
     for count in $(seq 1 84); do
       kill -0 "$pid" 2>/dev/null || break
@@ -275,14 +291,13 @@ run_case(){
       sleep .2
     done
     testline="";geometry=""
-    case "$variant" in
-      do-*)
-        for check in $(seq 1 150); do
-          if grep -Eq '^CN_(STEPS done|FIXTURE_MISMATCH)' "$evidence/$name.launch"|| ! kill -0 "$pid" 2>/dev/null;then break;fi
-          sleep .1
-        done
-        sleep 1 ;;
-    esac
+    if [ "$steps" -eq 1 ]; then
+      for check in $(seq 1 150); do
+        if grep -Eq '^CN_(STEPS done|FIXTURE_MISMATCH)' "$evidence/$name.launch"|| ! kill -0 "$pid" 2>/dev/null;then break;fi
+        sleep .1
+      done
+    fi
+    if [[ "$variant" = do-* ]]; then sleep 1;fi
     if [ "$matched" -eq 1 ]; then
       for check in $(seq 1 100); do
         if grep -q '^CN_SAMPLE ' "$evidence/$name.launch"|| ! kill -0 "$pid" 2>/dev/null;then break;fi
@@ -308,7 +323,7 @@ run_case(){
     fi
     if kill -0 "$pid" 2>/dev/null && verify=$("$G/window" "$pid"); then
       local qualified=yes
-      if [[ "$variant" = do-* ]] && ! grep -q '^CN_STEPS done' "$evidence/$name.launch";then qualified=no;fi
+      if [ "$steps" -eq 1 ] && ! grep -q '^CN_STEPS done' "$evidence/$name.launch";then qualified=no;fi
       if [ "$matched" -eq 1 ] && ! [[ "$testline" =~ ^CN_SAMPLE[[:space:]][a-zA-Z]+[[:space:]]verified$ ]];then qualified=no;fi
       if [[ "$offset" =~ ^[0-9]+$ ]] && ! [[ "$geometry" =~ ^CN_SCROLL([[:space:]][0-9]+){7}$ ]];then qualified=no;fi
       if [ "$qualified" = yes ];then

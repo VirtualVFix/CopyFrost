@@ -108,6 +108,36 @@ def check_artwork(info, resources, renditions):
             "Found retired application artwork.")
 
 
+def check_languages(resources):
+    """The app holds every translation of the catalogs, in the languages of the project and in no other."""
+    project = Path(__file__).resolve().parents[1]
+    languages = runpy.run_path(str(Path(__file__).with_name("check_translations.py")))["FORMS"]
+    found = {path.stem for path in resources.glob("*.lproj")} - {"en", "Base"}
+    require(found == set(languages), "Unexpected languages in the app: " + ", ".join(sorted(found)))
+    for catalog in ("Localizable", "InfoPlist"):
+        strings = json.loads((project / "Sources/CopyFrostApp/Resources" / (catalog + ".xcstrings")).read_text(encoding="utf-8"))["strings"]
+        for language in languages:
+            bundled = {}
+            for path in (resources / (language + ".lproj")).glob(catalog + ".strings*"):
+                bundled.update(plistlib.loads(path.read_bytes()))
+            reviewed = {key: entry["localizations"][language] for key, entry in strings.items()
+                        if language in entry.get("localizations", {})}
+            changed = [key for key, entry in reviewed.items() if key not in bundled or
+                       "%" not in key and "stringUnit" in entry and bundled[key] != entry["stringUnit"]["value"]]
+            require(reviewed and not changed, "%s texts missing or changed in the app for %s: %s" % (catalog, language, changed[:5]))
+    print("Languages verified:", ", ".join(sorted(languages)), flush=True)
+
+
+def check_texts(intermediates):
+    """Every text of the Release app is in the catalog, and no other one."""
+    script = runpy.run_path(str(Path(__file__).with_name("check_translations.py")))
+    found = script["collect"](intermediates)
+    require(len(found) > 1000, "The compiler listed only %d texts." % len(found))
+    require(script["sync"](found, save=False) == 0,
+            "The String Catalog differs from the app. Run guest_check.py texts and check_translations.py sync.")
+    print("Texts of the app verified:", len(found), flush=True)
+
+
 def check_product(root, configuration):
     project = Path(__file__).resolve().parents[1]
     app = root / "dd/Build/Products" / configuration / "CopyFrost.app"
@@ -136,6 +166,7 @@ def check_product(root, configuration):
     require(plistlib.loads((resources / privacy.name).read_bytes()) == plistlib.loads(privacy.read_bytes()),
             "The bundled privacy manifest differs from the reviewed copy.")
     check_licenses(contents)
+    check_languages(resources)
     require(not list(contents.rglob("*UITest*")), "Test fixture found in the app.")
     require(not list(contents.rglob("EveningSail.*")), "Synthetic media found in the app.")
     if configuration == "Release":
@@ -204,10 +235,11 @@ def main():
                 "-derivedDataPath", root / "dd", "-scmProvider", "system",
                 "-disableAutomaticPackageResolution", "-onlyUsePackageVersionsFromResolvedFile",
                 "-skipPackageUpdates", "-jobs", "2", "-destination", "generic/platform=macOS",
-                "CODE_SIGNING_ALLOWED=NO", "-configuration", configuration, "build")
+                "CODE_SIGNING_ALLOWED=NO", "SWIFT_EMIT_LOC_STRINGS=YES", "-configuration", configuration, "build")
             check_product(root, configuration)
             run("flags-" + configuration, "/usr/bin/python3", "-I", "-B", "scripts/check-build-flags.py", "product",
                 root / "dd/Build/Products" / configuration / "CopyFrost.app", "--configuration", configuration.lower())
+        check_texts(root / "dd/Build/Intermediates.noindex")
         check_pins(root / "dd/SourcePackages/checkouts")
     if args.full:
         run("native", "./scripts/test-native-ui.sh", root)

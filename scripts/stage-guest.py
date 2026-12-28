@@ -16,7 +16,8 @@ FILES = ("Package.swift", "Package.resolved", "project.yml", "LICENSE", "Makefil
          "scripts/check-build-flags.py", "scripts/check-transform-app.py", "scripts/test_transform_app.py",
          "scripts/generate-project.sh",
          "scripts/test-native-ui.sh", "scripts/native_ui_result.py",
-         "scripts/test_native_ui_result.py", "scripts/verify-guest.py")
+         "scripts/test_native_ui_result.py", "scripts/verify-guest.py",
+         "scripts/check_translations.py")
 SUFFIXES = {".swift", ".c", ".h", ".plist", ".entitlements", ".json", ".png",
             ".txt", ".xcprivacy", ".strings", ".xcstrings", ".icns"}
 
