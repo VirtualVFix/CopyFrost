@@ -21,6 +21,7 @@ import support
 import tour
 import transforms
 import login
+import language
 import paste
 import telemetry
 import peek
@@ -118,6 +119,7 @@ def runtime():
     source = panel.apply(source, replace)
     source = login.apply(source, replace)
     source = paste.apply(source, replace)
+    source = language.apply(source, replace)
     source = replace(source, "navigate(location.hash.slice(1)||'setup');\n})();", read('studio/help.js') + read('studio/limit-review.js') + read('studio/pin-order.js') + read('studio/large-cleanup.js') + read('studio/adapter.js') + '\n})();')
     return source
 

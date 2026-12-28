@@ -61,6 +61,7 @@ Facts use the formal polite style (합니다) and instructions use 하세요. Na
 | Remove | 제거 | |
 | Clear | 지우기 | |
 | Reset | 재설정 | |
+| restart (CopyFrost) | 재실행 | macOS says "재시동" for the Mac. |
 | Restore | 복원 | |
 | Save | 저장 | Same word as capture. |
 | Basic | 기본 | |

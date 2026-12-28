@@ -34,6 +34,17 @@ final class HistoryOpeningTests: XCTestCase {
         XCTAssertEqual(try Data(contentsOf: path), fixture)
     }
 
+    func testTheCheckWaitsForALockedHistory() throws {
+        let path = try scratchFolder().appendingPathComponent("history.sqlite")
+        let store = try ClipStore(databasePath: path.path, crypto: CryptoBox(key: SymmetricKey(size: .bits256), keyID: UUID()))
+        try store.dbQueue.write { try insertItems(1, in: $0) }
+        try holdLock(on: path.path, .exclusive)
+
+        var required: Bool?
+        XCTAssertNoThrow(required = try HistoryOpening.requiresExistingKey(at: path))
+        XCTAssertEqual(required, true)
+    }
+
     private func scratchFolder() throws -> URL {
         let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)

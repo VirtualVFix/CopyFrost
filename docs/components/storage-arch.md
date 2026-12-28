@@ -139,6 +139,9 @@ flowchart TD
   silently destroying the existing row. See [capture-arch](capture-arch.md) for how the coordinator
   handles the throw (logs the error TYPE only, posts the non-suppressible
   `.storeWriteFailed` notice, destroys nothing).
+- **A locked file is waited for.** While CopyFrost restarts itself, the old and the new copy can have the
+  history open for a moment. The store and the check before it (`HistoryOpening`) wait up to two seconds for
+  a lock. SQLite would fail at once, and the new copy would start without a history.
 
 ### Decided semantics worth knowing
 

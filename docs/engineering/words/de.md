@@ -62,6 +62,7 @@ The texts say du, and commands are infinitives at the end of the phrase ("Verlau
 | Remove | entfernen | Takes something off a list. |
 | Clear | löschen / aufheben | "löschen" for a search, "aufheben" for a selection. |
 | Reset | zurücksetzen | |
+| restart (CopyFrost) | neu starten | |
 | Restore | wiederherstellen | |
 | Save | sichern / speichern | "sichern" writes a file or a setting (Apple). "speichern" for copies kept in History. |
 | Basic | Basis | |

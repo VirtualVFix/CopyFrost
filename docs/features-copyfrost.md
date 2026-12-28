@@ -53,6 +53,7 @@ This is the list of what the app does today, with the place in the code to start
 | Permissions and their real state | [PermissionsViewModel](../Sources/CopyFrostUI/Settings/PermissionsViewModel.swift) | [permission-deferral-arch](components/permission-deferral-arch.md) |
 | Start at login | [LoginItemController](../Sources/CopyFrostUI/LoginItem/LoginItemController.swift) | [ui-design](ui-design.md) |
 | Twelve languages, English for a text without a translation | [Localizable.xcstrings](../Sources/CopyFrostApp/Resources/Localizable.xcstrings), [check_translations.py](../scripts/check_translations.py) | [localization](engineering/localization.md) |
+| A language for CopyFrost alone, in use after a restart | [AppLanguage](../Sources/CopyFrostCore/Models/AppLanguage.swift), [AppLanguageSettings](../Sources/CopyFrostUI/Settings/AppLanguageSettings.swift), [AppDelegate+Restart](../Sources/CopyFrostApp/AppDelegate+Restart.swift) | [ui-settings-arch](components/ui-settings-arch.md) |
 | Notices with actions | [NoticeCenter](../Sources/CopyFrostCore/Notifications/NoticeCenter.swift) | [notifications-arch](components/notifications-arch.md) |
 
 ## Using an item

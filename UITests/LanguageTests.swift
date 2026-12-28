@@ -14,7 +14,7 @@ final class LanguageTests: XCTestCase {
     private let sections = ["general", "view", "activities", "filters", "transforms", "capture", "cleanup",
                             "security", "keyboard", "permissions", "telemetry", "logs"]
 
-    private func launch(_ scene: String, _ language: String) throws -> XCUIApplication {
+    private func launch(_ scene: String, _ language: String, _ flags: [String] = []) throws -> XCUIApplication {
         continueAfterFailure = false
         guard Guest.isEnabled else { throw Failure.unauthorized }
         let app = XCUIApplication(bundleIdentifier: Guest.hostID)
@@ -23,7 +23,8 @@ final class LanguageTests: XCTestCase {
             throw Failure.alreadyRunning
         }
         app.launchEnvironment[Guest.variable] = Guest.name
-        app.launchArguments = Guest.fixtureArguments(scene, "light") + ["-AppleLanguages", "(\(language))"]
+        app.launchArguments = Guest.fixtureArguments(scene, "light") + flags
+            + ["-AppleLanguages", "(\(language))"]
         app.launch()
         let hosts = NSRunningApplication.runningApplications(withBundleIdentifier: Guest.hostID)
         guard hosts.count == 1, let host = hosts.first else { throw Failure.missingHost }
@@ -53,6 +54,62 @@ final class LanguageTests: XCTestCase {
             XCTAssertTrue(window.buttons["settings.section." + section].exists, "\(language) \(section)")
         }
         finish(app)
+    }
+
+    /// The popup names every language in itself, so this list is the same in every running language.
+    private let languages = ["Deutsch", "English", "Español", "Français", "Italiano", "Nederlands",
+                             "Português (Brasil)", "Русский", "한국어", "日本語", "简体中文", "繁體中文"]
+
+    private func openLanguages(_ app: XCUIApplication, _ window: XCUIElement) -> XCUIElement {
+        let popup = window.descendants(matching: .any)["general.language"]
+        XCTAssertTrue(popup.waitForExistence(timeout: 6) && popup.isHittable, "general.language")
+        popup.click()
+        XCTAssertTrue(app.menuItems["English"].waitForExistence(timeout: 3))
+        return popup
+    }
+
+    private func pick(_ title: String, _ app: XCUIApplication) {
+        let item = app.menuItems[title]
+        XCTAssertTrue(item.waitForExistence(timeout: 3) && item.isEnabled, title)
+        item.click()
+    }
+
+    func testChoosingALanguageOffersARestartUntilItIsTakenBack() throws {
+        let app = try launch("settings-general", "en", ["--fixture-gallery", "--fixture-part", "startup"])
+        let window = app.windows.firstMatch
+        let restart = window.buttons["general.restart"]
+        _ = openLanguages(app, window)
+        for name in ["Same as macOS"] + languages {
+            XCTAssertTrue(app.menuItems[name].exists, name)
+        }
+        XCTAssertFalse(restart.exists)
+        pick("Deutsch", app)
+        XCTAssertTrue(restart.waitForExistence(timeout: 5))
+        XCTAssertTrue(window.staticTexts["Restart CopyFrost to use Deutsch"].exists)
+        restart.click()
+        XCTAssertTrue(app.windows["fixture.restart"].waitForExistence(timeout: 5))
+        _ = openLanguages(app, app.windows["fixture.restart"])
+        pick("Same as macOS", app)
+        XCTAssertTrue(app.windows["fixture.restart"].buttons["general.restart"].waitForNonExistence(timeout: 5))
+        finish(app)
+    }
+
+    /// Identifiers only: the translations of the new texts come later.
+    func testLanguagePopupInGermanAndJapanese() throws {
+        for (language, own) in [("de", "Deutsch"), ("ja", "日本語")] {
+            let app = try launch("settings-general", language, ["--fixture-gallery", "--fixture-part", "startup"])
+            let window = app.windows.firstMatch
+            let restart = window.buttons["general.restart"]
+            _ = openLanguages(app, window)
+            XCTAssertTrue(app.menuItems[own].exists, language)
+            XCTAssertFalse(restart.exists, language)
+            pick("English", app)
+            XCTAssertTrue(restart.waitForExistence(timeout: 5), language)
+            _ = openLanguages(app, window)
+            pick(own, app)
+            XCTAssertTrue(restart.waitForNonExistence(timeout: 5), language)
+            finish(app)
+        }
     }
 
     func testSidebarInGermanFrenchAndSpanish() throws {
@@ -85,17 +142,28 @@ final class LanguageTests: XCTestCase {
 
     func testSearchFindsTheSamePaneWithGermanJapaneseAndRussianWords() throws {
         for (language, word) in [("de", "Bildschirmaufnahme"), ("ja", "画面収録"), ("ru", "Запись экрана")] {
-            let app = try launch("settings-general", language)
-            let field = app.descendants(matching: .any)["settings.search"]
-            XCTAssertTrue(field.waitForExistence(timeout: 6), language)
-            field.click()
-            field.typeText(word)
-            let result = app.descendants(matching: .any)["settings.result.security.recording"]
-            XCTAssertTrue(result.waitForExistence(timeout: 5), "\(language) \(word)")
-            result.click()
-            app.assertSettingsPart("security.recording")
-            finish(app)
+            try checkSearch(language, word, finds: "security.recording", in: "security.recording")
         }
+    }
+
+    /// Someone in an app they can't read types the name of their own language.
+    func testTheLanguagePopupIsFoundByTheOwnNameOfEveryLanguage() throws {
+        for (language, word) in [("ja", "Русский"), ("ru", "日本語"), ("de", "français")] {
+            try checkSearch(language, word, finds: "general.language", in: "general.startup")
+        }
+    }
+
+    private func checkSearch(_ language: String, _ word: String, finds item: String, in part: String) throws {
+        let app = try launch("settings-general", language)
+        let field = app.descendants(matching: .any)["settings.search"]
+        XCTAssertTrue(field.waitForExistence(timeout: 6), language)
+        field.click()
+        field.typeText(word)
+        let result = app.descendants(matching: .any)["settings.result." + item]
+        XCTAssertTrue(result.waitForExistence(timeout: 5), "\(language) \(word)")
+        result.click()
+        app.assertSettingsPart(part)
+        finish(app)
     }
 
     func testDeleteQuestionInGermanKeepsTheRow() throws {

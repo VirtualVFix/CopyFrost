@@ -218,7 +218,10 @@ def sync(found, path=CATALOG, release_notes=NOTES, save=True):
                 languages.clear()
                 entry.pop("shouldTranslate", None)
             languages["en"] = {"stringUnit": {"state": "new", "value": text["value"]}}
-        if not re.search(r"[^\W\d_]", VALUE.sub("", text["value"] or key)):
+        if entry.get("localizations", {}).keys() - {"en"}:
+            # A comma or a space between two values can differ in a language too.
+            entry.pop("shouldTranslate", None)
+        elif not re.search(r"[^\W\d_]", VALUE.sub("", text["value"] or key)):
             entry["shouldTranslate"] = False
     for key in notes(release_notes):
         if key not in found:
@@ -245,6 +248,9 @@ def catalog(path=CATALOG):
             print("%r is no longer in the app" % key)
             bad += 1
         languages = entry.get("localizations", {})
+        if key not in shown and languages.keys() - {"en"}:
+            print("%r has translations but is marked as not translated" % key)
+            bad += 1
         english = languages.get("en", {}).get("stringUnit", {}).get("value")
         for language, translation in languages.items():
             if language == "en":

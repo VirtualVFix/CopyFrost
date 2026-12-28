@@ -134,7 +134,7 @@ final class VisualFixture {
             initial: settings, config: libraryConfig, fallbackPanes: options.fallbackPanes,
             logs: logs, part: options.settingsPart,
             blocked: options.locked || masked, historyFull: options.historyFull, cleanup: cleanup,
-            store: history.store, granted: options.design,
+            store: history.store, granted: options.design, language: options.language,
             previewHistory: previewHistory,
             changed: { [weak self] in self?.settings = $0 },
             signal: { [weak self] action in self?.window?.setAccessibilityIdentifier("fixture." + action) }
@@ -493,6 +493,7 @@ private struct FixtureSettings: View {
     let cleanup: HistoryCleanupController
     private let store: ClipStore
     private let granted: Bool
+    private let language: AppLanguageModel
     @State private var counts: ClipStore.CapacityCounts?
     let changed: (AppSettings) -> Void
     let previewHistory: ((AppSettings, TransformConfig, String?) -> Void)?
@@ -501,7 +502,7 @@ private struct FixtureSettings: View {
 
     init(initial: AppSettings, config: TransformConfig, fallbackPanes: Bool,
          logs: LogsViewModel?, part: String?, blocked: Bool, historyFull: Bool, cleanup: HistoryCleanupController,
-         store: ClipStore, granted: Bool,
+         store: ClipStore, granted: Bool, language: String?,
          previewHistory: ((AppSettings, TransformConfig, String?) -> Void)?,
          changed: @escaping (AppSettings) -> Void, signal: @escaping (String) -> Void) {
         self.signal = signal
@@ -512,6 +513,7 @@ private struct FixtureSettings: View {
         self.cleanup = cleanup
         self.store = store
         self.granted = granted
+        self.language = Self.languages(chosen: language, signal: signal)
         self.changed = changed
         _settings = State(initialValue: initial)
         _transforms = State(initialValue: config)
@@ -524,6 +526,20 @@ private struct FixtureSettings: View {
             loginItemEnabled: { initial.launchAtLogin }, settingsSnapshot: { initial },
             requestAccessibilityPrompt: { false }, openURL: { _ in }
         )
+    }
+
+    /// Preferences of their own, so a test never changes the language of the host. The launch language stands for macOS.
+    private static func languages(chosen: String?, signal: @escaping (String) -> Void) -> AppLanguageModel {
+        let suite = "ai.copyfrost.fixture.language"
+        let defaults = UserDefaults(suiteName: suite) ?? .standard
+        defaults.removePersistentDomain(forName: suite)
+        let language = AppLanguage(defaults: defaults, domain: suite, system: { Bundle.main.preferredLocalizations })
+        let model = AppLanguageModel(language, restart: { signal("restart") })
+        if let chosen {
+            language.choice = chosen
+            model.refresh()
+        }
+        return model
     }
 
     var body: some View {
@@ -539,7 +555,7 @@ private struct FixtureSettings: View {
             contentBlocked: blocked, onSetup: { signal("setup") }, onUpdates: { signal("updates") },
             onAbout: fallbackPanes ? nil : { signal("about") },
             cleanup: cleanup, savesCopies: !historyFull, historyFull: historyFull,
-            historyCounts: counts, initialPart: part
+            historyCounts: counts, language: language, initialPart: part
         )
         .logs { logs }
         .onChange(of: settings) { _, value in changed(value) }

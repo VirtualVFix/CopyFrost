@@ -49,7 +49,8 @@ struct SettingsRoot: View {
            onAbout: { delegate.showAbout() },
             cleanup: delegate.cleanup, savesCopies: delegate.session.canCapture && !delegate.historyFull,
             historyFull: delegate.historyFull, limitReceipt: delegate.limitReceipt,
-            historyCounts: delegate.historyCounts, hidesCustomNames: delegate.recording.isDetected)
+            historyCounts: delegate.historyCounts, hidesCustomNames: delegate.recording.isDetected,
+            language: delegate.language)
         #if COPYFROST_LOGS
         .logs { delegate.makeLogsViewModel() }
         #endif

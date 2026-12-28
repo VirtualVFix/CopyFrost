@@ -337,6 +337,7 @@ public struct SettingsView: View {
     private let limitReceipt: String?
     private let historyCounts: ClipStore.CapacityCounts?
     private let hidesCustomNames: Bool
+    private let language: AppLanguageModel?
     public nonisolated static func hasPart(_ id: String, in section: SettingsSection) -> Bool {
         SettingsPart.slugs(for: section).contains(id)
     }
@@ -368,8 +369,9 @@ public struct SettingsView: View {
                 onAbout: (() -> Void)? = nil,
                 cleanup: HistoryCleanupController? = nil, savesCopies: Bool = false, historyFull: Bool = false,
                 limitReceipt: String? = nil, historyCounts: ClipStore.CapacityCounts? = nil,
-                hidesCustomNames: Bool = false,
+                hidesCustomNames: Bool = false, language: AppLanguageModel? = nil,
                 initialPart: String? = nil) {
+        self.language = language
         self.onSetup = onSetup
         self.onUpdates = onUpdates
         self.onAbout = onAbout
@@ -837,7 +839,7 @@ public struct SettingsView: View {
         switch section {
         case .general, .sync:
             GeneralTab(settings: $settings, contentBlocked: contentBlocked, onReset: onReset,
-                       onSetup: onSetup, onUpdates: onUpdates)
+                       onSetup: onSetup, onUpdates: onUpdates, language: language)
         case .view:
             ViewTab(settings: $settings, onRestoreSize: onRestoreSize, onOpenHistory: onOpenHistory,
                     onOpenQuickStrip: onOpenQuickStrip, canPaste: canPaste)
@@ -893,6 +895,7 @@ struct GeneralTab: View {
     let onReset: (() -> Void)?
     var onSetup: (() -> Void)? = nil
     var onUpdates: (() -> Void)? = nil
+    var language: AppLanguageModel? = nil
     @Environment(\.settingsPart) private var part
 
     var body: some View {
@@ -982,6 +985,7 @@ struct GeneralTab: View {
     @ViewBuilder private var startup: some View {
         SettingsGroup(String(localized: "General")) {
             SettingsSwitch(String(localized: "Launch CopyFrost at login"), isOn: $settings.launchAtLogin)
+            if let language { LanguageRows(model: language) }
             SettingsSwitch(String(localized: "Animate the menu icon on copy"), isOn: $settings.captureAnimationEnabled)
                 .accessibilityIdentifier("general.animate")
             if CaptureAnimationCategoryList.controlsEnabled(settings) {

@@ -60,6 +60,7 @@ Explanations use です and ます, and labels are short nouns or plain verbs. Q
 | Remove | 削除 | Same word as Delete. |
 | Clear | 消去 / 解除 | "消去" for a search, "解除" for a selection. |
 | Reset | リセット | |
+| restart (CopyFrost) | 再起動 | |
 | Restore | 戻す / 復元 | "戻す" goes back to a value or default. "復元" brings back choices or a layout. |
 | Save | 保存 | Same word as capture. |
 | Basic | 基本 | |

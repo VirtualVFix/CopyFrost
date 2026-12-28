@@ -1,9 +1,10 @@
 # CopyFrost design updates
 
-25 December 2026 · Current prototype. Open a row to try its sample. The studio builds on the current CopyFrost gallery. The notes below identify additional design changes. Native verification is separate.
+28 December 2026 · Current prototype. Open a row to try its sample. The studio builds on the current CopyFrost gallery. The notes below identify additional design changes. Native verification is separate.
 
 | Example | What changed |
 | --- | --- |
+| [General · Language](../studio.html#preferences-settings-startup) | A Language popup below the login switch chooses the language of CopyFrost alone, or the one of macOS. Every language has its own name. A new language is used after a restart, and [a row with Restart Now](../studio.html#feature-language) says so. General opens again in the new language. Reset All Settings keeps the choice. |
 | [History · Row menu](../studio.html#match-secret) | The menu of a row names the app in quotes, Never capture from “Slack”, like the preview's More. A protected record says Never capture from this app and asks Ignore this app?, also after a reveal. While History is masked for a recording no menu offers the command, not even on [a revealed row](../studio.html#match-reveal-one). |
 | [History · Video](../studio.html#match-video) | The line under the player and the item details say MP4, as the app does. |
 | [Setup · Review](../studio.html#setup-6) | The list has a line above and below Menu bar icon set, like every other row. |

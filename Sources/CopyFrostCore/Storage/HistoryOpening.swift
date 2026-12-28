@@ -11,6 +11,9 @@ public enum HistoryOpening {
         case incompleteStore
     }
 
+    /// After a restart the old copy can still finish a write. SQLite would fail at once.
+    static let wait: TimeInterval = 2
+
     /// Check read-only before Keychain creation or schema migrations can change either side.
     public static func requiresExistingKey(at url: URL) throws -> Bool {
         do {
@@ -37,6 +40,7 @@ public enum HistoryOpening {
         defer { sqlite3_close(connection) }
         var code = sqlite3_open_v2(url.path, &connection, SQLITE_OPEN_READWRITE, nil)
         if code == SQLITE_OK {
+            sqlite3_busy_timeout(connection, Int32(wait * 1000))
             code = sqlite3_exec(connection, "SELECT 1 FROM sqlite_master LIMIT 1", nil, nil, nil)
         }
         guard code == SQLITE_OK else { throw DatabaseError(resultCode: ResultCode(rawValue: code)) }
@@ -45,6 +49,7 @@ public enum HistoryOpening {
     private static func holdsRecords(at url: URL) throws -> Bool {
         var config = Configuration()
         config.readonly = true
+        config.busyMode = .timeout(wait)
         let dbQueue = try DatabaseQueue(path: url.path, configuration: config)
         return try dbQueue.read { db in
             guard try db.tableExists("items") else {

@@ -99,6 +99,7 @@ Use sample data only. An open line needs a person. `make run` is enough except f
 ### Settings
 - [x] With copied images off, an image is neither saved nor reported. Tests: `testClipboardImageDisabledSkipsWithoutContentRead`, `testClipboardImageDisabledBeatsOversizeCheck`
 - [x] Capture has whole-number fields for the maximum image size (1-50 MB) and text size (1-16 MB). Test: `testCaptureLimitFieldsSaveRestoreAndExplain`
+- [x] A language chosen in General is in use after Restart Now, and Same as macOS brings the old one back. Tests: `testANewLanguageIsInUseAfterRestartNow`, `testChoosingALanguageOffersARestartUntilItIsTakenBack`
 - [x] Damaged saved settings give one settings reset notice. Test: `testSecurityRelevantFallbackMapsToOneSettingsResetNotice`
 
 ### Watched folders
@@ -127,6 +128,7 @@ Build it as the [signed build guide](docs/engineering/signed-build.md) says.
 - [ ] Keychain migration. How: start with an older key item. See: History still opens and no second key appears on the next start.
 - [ ] Secure Enclave fallback. How: run an unsigned Release build. See: a fallback notice that can't be muted. Doc: [notifications-arch](docs/components/notifications-arch.md)
 - [ ] Custom transform. How: run a test in the transform editor. See: a result from the transform service.
+- [ ] Language. How: in Settings, General, Startup & icons choose Deutsch and press Restart Now. See: one German copy with General open, and the same choice in System Settings, Language & Region. Doc: [ui-settings-arch](docs/components/ui-settings-arch.md)
 - [ ] Debug, then Release in one account. See: whether the Keychain asks for a password.
 
 ## Done

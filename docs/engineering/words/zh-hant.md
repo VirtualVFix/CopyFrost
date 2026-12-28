@@ -65,6 +65,7 @@ The wording is for Taiwan and addresses the reader as 你. Names stand in 「」
 | Remove | 移除 | |
 | Clear | 清除 | |
 | Reset | 重置 | |
+| restart (CopyFrost) | 重新啟動 | macOS says "重新開機" for the Mac. |
 | Restore | 回復 / 復原 / 還原 | "回復" for settings, "復原" for getting a file back, "還原" for Terminal layout. "還原" is also Undo. |
 | Save | 儲存 | |
 | Basic | 基本 | |

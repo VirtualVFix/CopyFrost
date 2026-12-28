@@ -60,6 +60,7 @@ The texts say você, so guidance uses third-person imperatives, and commands are
 | Remove | remover | |
 | Clear | limpar | |
 | Reset | redefinir | |
+| restart (CopyFrost) | reabrir | macOS says "Reiniciar" for the Mac. |
 | Restore | restaurar | |
 | Save | salvar | "guardar" shows up where the sense is keeping: media, folder access. |
 | Basic | Básico | |

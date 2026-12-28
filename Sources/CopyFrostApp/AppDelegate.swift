@@ -143,6 +143,12 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     let pasteAccess = PasteAccessQuestion()
     let loginItems = LoginItemController(manager: SMAppServiceLoginItemManager())
     let loginItemOffer = LoginItemOffer()
+    private(set) lazy var language = AppLanguageModel(
+        onChoose: { [weak self] in self?.appLog?.info("settings", "Setting changed: Language \($0 ?? "same as macOS")") },
+        restart: { [weak self] in self?.restart() })
+    /// The quit in progress opens CopyFrost again.
+    var restarting = false
+    var openingAgain = false
     private let settingsStore = SettingsStore()
     /// The paste-transform engine and its persisted config (feature-06). The engine runs off the
     /// main actor; the config holds the user scripts + per-source-app rules loaded in bootstrap.
@@ -168,6 +174,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
     func applicationDidFinishLaunching(_ notification: Notification) {
         NSApp.setActivationPolicy(.accessory)
         _ = OpenMenus.shared
+        // Remembers the language of this launch, whatever is chosen later.
+        _ = language
         retryStartup()
     }
 
@@ -177,12 +185,17 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
             panel?.makeKeyAndOrderFront(nil)
             return .terminateCancel
         }
+        guard !restarting else { return openAgain() }
+        closeForQuit()
+        return .terminateNow
+    }
+
+    func closeForQuit() {
         limitReview.dismiss()
         cleanup.close()
         cancelHistoryExport()
         endContentPresentation()
         fileMonitor.stop()
-        return .terminateNow
     }
 
     @objc private func retryStartup() {
@@ -333,6 +346,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         DebugUsage.shared.refresh()
         #endif
         reconcileProxies()
+        language.refresh()
         // The user may come back from allowing Accessibility in System Settings.
         SetupView.refreshStatus(in: setupWindow)
         panelVM?.showsAccessibilityHint = !AccessibilityPermission.isGranted
@@ -720,6 +734,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
         if settings.setupState == .pending && !session.isLocked { openSetup() }
         else { runUpdateNotesCheckAtLaunch() }
+        reopenGeneral()
     }
 
     /// Build (or rebuild after lock/degrade) the in-memory search index in the
@@ -1448,14 +1463,15 @@ final class AppDelegate: NSObject, NSApplicationDelegate, ObservableObject {
         }
     }
 
-    func reportFailure(localized message: LocalizedStringResource) async {
-        await reportFailure(String(localized: message), logged: message.key)
+    func reportFailure(localized message: LocalizedStringResource, locked: Bool = false) async {
+        await reportFailure(String(localized: message), logged: message.key, locked: locked)
     }
 
     /// Names nothing from History, so a lock leaves it open. `logged` is the English log line.
-    func reportFailure(_ message: String, logged: String) async {
+    /// `locked` shows it while CopyFrost is locked too.
+    func reportFailure(_ message: String, logged: String, locked: Bool = false) async {
         appLog?.error("history", logged)
-        guard !session.isLocked else { return }
+        guard locked || !session.isLocked else { return }
         let alert = NSAlert.question("CopyFrost", message, cancel: String(localized: "OK"), choices: [])
         _ = await ContentDialog.modal { alert.runModal() }
     }
