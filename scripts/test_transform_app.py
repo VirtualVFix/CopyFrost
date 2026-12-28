@@ -24,6 +24,11 @@ project = Path(__file__).resolve().parents[1]
 notices = ("copyfrost-gpl.txt", "grdb-license.txt", "keyboardshortcuts-license.txt")
 
 
+def as_xcode_writes(values):
+    """A compiled .strings file: UTF-16, although its first line says UTF-8."""
+    return plistlib.dumps(values).decode("utf-8").encode("utf-16")
+
+
 def install_languages(resources):
     """The translations of the catalogs, as a build would put them into the app."""
     forms = runpy.run_path(str(Path(__file__).with_name("check_translations.py")))["FORMS"]
@@ -35,7 +40,7 @@ def install_languages(resources):
             folder.mkdir(parents=True, exist_ok=True)
             values = {key: entry["localizations"][language].get("stringUnit", {}).get("value", "plural")
                       for key, entry in strings.items() if language in entry.get("localizations", {})}
-            (folder / (name + ".strings")).write_bytes(plistlib.dumps(values))
+            (folder / (name + ".strings")).write_bytes(as_xcode_writes(values))
 
 
 def install_notices(contents):
@@ -340,11 +345,11 @@ class LanguageCheck(unittest.TestCase):
 
     def test_a_changed_or_a_missing_translation_stops_the_check(self):
         path = self.resources / "de.lproj/Localizable.strings"
-        complete = plistlib.loads(path.read_bytes())
+        complete = plistlib.loads(path.read_bytes().decode("utf-16").encode("utf-8"))
         for name, values in (("changed", dict(complete, Settings="Alt")),
                              ("missing", {key: value for key, value in complete.items() if key != "Settings"})):
             with self.subTest(name):
-                path.write_bytes(plistlib.dumps(values))
+                path.write_bytes(as_xcode_writes(values))
                 with self.assertRaisesRegex(SystemExit, "Localizable texts missing or changed in the app for de"):
                     self.run_check()
 

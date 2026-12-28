@@ -4,6 +4,7 @@
 """On-demand checks for a reviewed CopyFrost source snapshot in the offline test VM."""
 
 import argparse
+import codecs
 import hashlib
 import json
 import os
@@ -119,7 +120,11 @@ def check_languages(resources):
         for language in languages:
             bundled = {}
             for path in (resources / (language + ".lproj")).glob(catalog + ".strings*"):
-                bundled.update(plistlib.loads(path.read_bytes()))
+                data = path.read_bytes()
+                if data.startswith((codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)):
+                    # Xcode writes UTF-16 but says UTF-8 in the first line, and plistlib refuses that.
+                    data = data.decode("utf-16").encode("utf-8")
+                bundled.update(plistlib.loads(data))
             reviewed = {key: entry["localizations"][language] for key, entry in strings.items()
                         if language in entry.get("localizations", {})}
             changed = [key for key, entry in reviewed.items() if key not in bundled or
