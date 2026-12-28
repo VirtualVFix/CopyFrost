@@ -2,7 +2,7 @@
 // Copyright (C) 2026 CopyFrost.
 // SPDX-License-Identifier: GPL-3.0-or-later
 
-// Print the id and frame of the fixture host's largest window above the desktop, or fail when it is off screen.
+// Print the id and frame of the fixture host's largest window above the desktop, or fail when it is off screen or covered.
 
 import AppKit
 import CoreGraphics
@@ -35,5 +35,15 @@ b = b.intersection(d.insetBy(dx: -1, dy: -1)).integral
 guard d.width>0,d.height>0,d.insetBy(dx:-1,dy:-1).contains(b) else {
     print("outside",Int(b.origin.x),Int(b.origin.y),Int(b.size.width),Int(b.size.height),Int(d.width),Int(d.height))
     exit(4)
+}
+// A question of macOS above the window would get into the picture. The Dock and the menu bar are on layer 20 and higher.
+for info in windows {
+    if info[kCGWindowNumber as String] as? Int == chosen.0 { break }
+    guard info[kCGWindowOwnerPID as String] as? Int32 != pid, (info[kCGWindowLayer as String] as? Int ?? 0) < 20,
+          (info[kCGWindowAlpha as String] as? Double ?? 0) > 0.2,
+          let bounds = info[kCGWindowBounds as String] as? NSDictionary,
+          let rect = CGRect(dictionaryRepresentation: bounds as CFDictionary), rect.intersects(b) else { continue }
+    print("covered by", info[kCGWindowOwnerName as String] as? String ?? "another app")
+    exit(5)
 }
 print(chosen.0,Int(b.minX),Int(b.minY),Int(b.width),Int(b.height),Int(d.width),Int(d.height))
