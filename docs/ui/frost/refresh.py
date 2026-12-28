@@ -575,7 +575,7 @@ def studio(work, cwebp, out):
 ALIASES = {old: [new, 1] for old, new in {
     "history-after": "history-pinned", "history-layout": "history-view-options", "peek-keyboard": "peek-keyboard",
     "media-menu-before": "menu", "strip-options": "strip-options", "strip-peek": "strip-peek",
-    "image-info": "history-details", "proxy-history-bin": "proxy-bin", "settings-general-before": "general-0",
+    "image-info": "history-details", "proxy-history-bin": "proxy-bin", "settings-general-before": "general-0", "updates-0": "updates-1",
 }.items()}
 
 

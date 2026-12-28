@@ -16577,76 +16577,6 @@
         }
       }
     },
-    "Activity set" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktivitätsset"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conjunto de actividades"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ensemble d’activités"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set di attività"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アクティビティセット"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "용도별 세트"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activiteitenset"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conjunto de atividades"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Набор задач"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用途组合"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用途組合"
-          }
-        }
-      }
-    },
     "Activity sets" : {
       "localizations" : {
         "de" : {
@@ -30633,76 +30563,6 @@
         }
       }
     },
-    "Choose an activity. Combining several updates your two Custom lists when you apply." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle eine Aktivität. Kombinierst du mehrere, werden beim Übernehmen deine zwei eigenen Listen aktualisiert."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige una actividad. Al combinar varias, se actualizan tus dos listas personalizadas cuando aplicas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez une activité. Si vous en combinez plusieurs, vos deux listes « Personnalisé » sont mises à jour à l’application."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli un’attività. Se ne combini diverse, quando applichi aggiorni i due elenchi “Personalizzato”."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アクティビティを選んでください。複数を組み合わせて適用すると、2つの「カスタム」リストが更新されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "용도를 선택하세요. 여러 개를 결합하면 적용할 때 사용자 설정 목록 두 개가 업데이트됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kies een activiteit. Combineer je er meer, dan worden je twee lijsten ‘Aangepast’ bijgewerkt als je de wijzigingen toepast."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolha uma atividade. Ao combinar várias, suas duas listas Personalizado são atualizadas quando você aplica."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите задачу. Если объединить несколько, при применении обновятся оба ваших списка «Свои»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选取一种用途。组合多种用途时，应用后会更新两个自定列表。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選擇一種用途。組合多種時，套用後會更新你的兩個「自訂」清單。"
-          }
-        }
-      }
-    },
     "Choose an app CopyFrost should never capture from." : {
       "localizations" : {
         "de" : {
@@ -30979,6 +30839,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇目的地⋯"
+          }
+        }
+      }
+    },
+    "Choose filters based on your activity. The ones that suit it appear above History." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle Filter passend zu deiner Aktivität. Sie erscheinen über dem Verlauf."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige filtros según tu actividad. Los adecuados aparecen sobre el historial."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez les filtres selon votre activité. Ceux qui lui conviennent s’affichent au-dessus de l’historique."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli i filtri in base alla tua attività. Quelli adatti compaiono sopra la Cronologia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクティビティに合わせてフィルタを選びます。合うフィルタが履歴の上に表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "용도에 맞는 필터를 선택하세요. 선택한 용도의 필터가 기록 위에 표시됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies filters die bij je activiteit passen. Ze staan dan boven de geschiedenis."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha filtros de acordo com a sua atividade. Os mais adequados aparecem acima do Histórico."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите фильтры под свою задачу. Подходящие появятся над историей."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据你的用途选取筛选条件。适合的筛选条件会显示在历史记录上方。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依照你的用途選擇過濾條件。適合的過濾條件會顯示在歷史記錄上方。"
           }
         }
       }
@@ -31825,6 +31755,76 @@
         }
       }
     },
+    "Choose transforms based on your activity. The ones that suit it appear at the top of the Transform menu." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle Umwandlungen passend zu deiner Aktivität. Sie stehen ganz oben im Menü „Umwandeln“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige transformaciones según tu actividad. Las adecuadas aparecen al principio del menú “Transformar”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez les transformations selon votre activité. Elles s’affichent en haut du menu « Transformer »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli le trasformazioni in base alla tua attività. Quelle adatte compaiono in cima al menu “Trasforma”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクティビティに合わせて変換を選びます。合う変換が「変換」メニューの先頭に表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "용도에 맞는 변환을 선택하세요. 선택한 용도의 변환이 ‘변환’ 메뉴 맨 위에 표시됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies omzettingen die bij je activiteit passen. Ze staan dan bovenaan in het menu ‘Zet om’."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha transformações de acordo com a sua atividade. As mais adequadas aparecem no topo do menu “Transformar”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите преобразования под свою задачу. Подходящие появятся в начале меню «Преобразовать»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据你的用途选取转换。适合的转换会显示在“转换”菜单顶部。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依照你的用途選擇轉換。適合的轉換會顯示在「轉換」選單最上方。"
+          }
+        }
+      }
+    },
     "Choose types" : {
       "localizations" : {
         "de" : {
@@ -31961,76 +31961,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請選擇儲存另一個 PNG 檔案的位置。影片維持不變。"
-          }
-        }
-      }
-    },
-    "Choose which filters appear above History. Each set pins the filters that suit one kind of work." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle, welche Filter über dem Verlauf erscheinen. Jedes Set pinnt die Filter an, die zu einer Art von Arbeit passen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige qué filtros aparecen sobre el historial. Cada conjunto fija los filtros adecuados para un tipo de trabajo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez les filtres affichés au-dessus de l’historique. Chaque ensemble épingle ceux qui conviennent à un type de travail."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli quali filtri compaiono sopra la Cronologia. Ogni set mette in evidenza i filtri adatti a un tipo di lavoro."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "履歴の上に表示するフィルタを選びます。各セットは、仕事の種類に合うフィルタを固定します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "기록 위에 표시할 필터를 선택하세요. 각 세트는 작업 종류에 맞는 필터를 고정합니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kies welke filters boven de geschiedenis staan. Elke set maakt de filters vast die bij een soort werk passen."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolha quais filtros aparecem acima do Histórico. Cada conjunto fixa os filtros que servem a um tipo de trabalho."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите, какие фильтры показывать над историей. В каждом наборе закреплены фильтры для своего вида работы."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选取历史记录上方显示的筛选条件。每个组合置顶适合某类工作的筛选条件。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選擇哪些過濾條件顯示在歷史記錄上方。每個組合釘選適合某類工作的過濾條件。"
           }
         }
       }
@@ -105169,76 +105099,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "參照，%@"
-          }
-        }
-      }
-    },
-    "Put often-used actions at the top of Transform. The menu shows compatible pins for the selected item." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Setze häufig genutzte Aktionen an den Anfang von „Umwandeln“. Das Menü zeigt angepinnte Aktionen, die zum gewählten Eintrag passen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pon las acciones que más usas al principio de “Transformar”. El menú muestra las fijadas compatibles con el elemento seleccionado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Placez les actions fréquentes en haut de « Transformer ». Le menu montre les actions épinglées compatibles avec l’élément sélectionné."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metti le azioni più usate in cima a “Trasforma”. Il menu mostra quelle in evidenza compatibili con l’elemento selezionato."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "よく使う操作を「変換」の先頭に置きます。メニューには、選択した項目で使える固定操作が表示されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "자주 쓰는 동작을 ‘변환’ 맨 위에 두세요. 메뉴에는 선택한 항목과 호환되는 고정 동작이 표시됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zet veelgebruikte acties bovenaan in ‘Zet om’. Het menu toont passende vastgemaakte acties voor het geselecteerde onderdeel."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coloque as ações mais usadas no topo de “Transformar”. O menu mostra as fixadas compatíveis com o item selecionado."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поставьте частые действия в начало меню «Преобразовать». Для выбранной записи меню показывает подходящие закреплённые."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将常用操作放在“转换”顶部。菜单会显示与所选项目兼容的置顶操作。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "將常用動作放在「轉換」最上方。選單會顯示與所選項目相容的釘選動作。"
           }
         }
       }

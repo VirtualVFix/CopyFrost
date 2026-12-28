@@ -66,9 +66,9 @@ final class SetupAndTourTests: XCTestCase {
         XCTAssertTrue(controls.identifiers.contains("updates.automatic"))
     }
 
-    func testCurrentReleaseOffersSixSlideButtonsAndSeparateSetupAndApplyActions() throws {
+    func testCurrentReleaseOffersFiveSlideButtonsAndSeparateSetupAndApplyActions() throws {
         let buttons = try currentReleaseControls().buttons
-        let slides = Set((1...6).map { "updates.slide.\($0)" })
+        let slides = Set((1...5).map { "updates.slide.\($0)" })
         XCTAssertEqual(buttons.filter { $0.hasPrefix("updates.slide.") }, slides)
         XCTAssertTrue(buttons.contains("updates.setup"), "Set Up CopyFrost must be available from the tour")
         XCTAssertEqual(TourSlide.appearance.title, "CopyFrost in Light and Dark")

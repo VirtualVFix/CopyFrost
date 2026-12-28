@@ -4,6 +4,7 @@
 
 | Example | What changed |
 | --- | --- |
+| [What’s New · Five slides](../studio.html#slide-1) | The slide Activity sets is gone, because Favorite filters shows the same choices and the same preview. What’s New opens with Favorite filters. Its text and the one of [Favorite transforms](../studio.html#slide-2) say to choose by activity. Several activities at once stay in [Setup](../studio.html#setup-0). [Settings](../studio.html#sets) still applies one activity to both lists or to one. |
 | [General · Language](../studio.html#preferences-settings-startup) | A Language popup below the login switch chooses the language of CopyFrost alone, or the one of macOS. Every language has its own name. A new language is used after a restart, and [a row with Restart Now](../studio.html#feature-language) says so. General opens again in the new language. Reset All Settings keeps the choice. |
 | [History · Row menu](../studio.html#match-secret) | The menu of a row names the app in quotes, Never capture from “Slack”, like the preview's More. A protected record says Never capture from this app and asks Ignore this app?, also after a reveal. While History is masked for a recording no menu offers the command, not even on [a revealed row](../studio.html#match-reveal-one). |
 | [History · Video](../studio.html#match-video) | The line under the player and the item details say MP4, as the app does. |

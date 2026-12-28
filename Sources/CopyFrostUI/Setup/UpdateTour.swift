@@ -7,7 +7,6 @@ import Foundation
 
 /// The app commits one explicitly selected action against its current settings.
 public enum TourChange: Equatable, Sendable {
-    case activities(ids: [String], filters: [String], transforms: [String])
     case filters(SetupPins)
     case transforms(SetupPins)
     case textFormat(SetupTextFormat)
@@ -16,14 +15,6 @@ public enum TourChange: Equatable, Sendable {
 
     public func apply(to snapshot: inout SetupSnapshot) {
         switch self {
-        case let .activities(ids, filters, transforms):
-            snapshot.activities = ids
-            for library in SetupLibrary.allCases {
-                snapshot[library].ids = library == .filters ? filters : transforms
-                snapshot[library].suggestedBy = ids
-                snapshot[library].usesCustom = false
-                if ids.count > 1 { snapshot[library].saveCustom() }
-            }
         case .filters(let pins): Self.use(pins, in: &snapshot.filters)
         case .transforms(let pins): Self.use(pins, in: &snapshot.transforms)
         case .textFormat(let format): snapshot.textFormat = format
@@ -69,11 +60,10 @@ public struct WhatsNewTour {
 }
 
 enum TourSlide: Int, CaseIterable {
-    case activities, filters, transforms, save, layout, appearance
+    case filters, transforms, save, layout, appearance
 
     var title: String {
         switch self {
-        case .activities: String(localized: "Activity sets")
         case .filters: String(localized: "Favorite filters")
         case .transforms: String(localized: "Favorite transforms")
         case .save: String(localized: "Save any record to a file")
@@ -85,9 +75,8 @@ enum TourSlide: Int, CaseIterable {
     /// The keys in these lines are the ones History answers to.
     func detail(_ settings: AppSettings) -> String {
         switch self {
-        case .activities: String(localized: "Choose an activity. Combining several updates your two Custom lists when you apply.")
-        case .filters: String(localized: "Choose which filters appear above History. Each set pins the filters that suit one kind of work.")
-        case .transforms: String(localized: "Put often-used actions at the top of Transform. The menu shows compatible pins for the selected item.")
+        case .filters: String(localized: "Choose filters based on your activity. The ones that suit it appear above History.")
+        case .transforms: String(localized: "Choose transforms based on your activity. The ones that suit it appear at the top of the Transform menu.")
         case .save: String(localized: "Choose Save to File from an item’s More menu or press \(RowMenuEntry.KeyHint.save.shortcut(in: settings.shortcuts).label). Verified proxies save a complete copy of the original.")
         case .layout: String(localized: "Keep a preview beside the list, expand one item with \(settings.shortcuts[.peek].label), or use compact cards in Quick strip.")
         case .appearance: String(localized: "Match CopyFrost to macOS or keep it in Light or Dark. The Ice Fold icon follows the app unless you choose a separate look in View.")
@@ -97,7 +86,6 @@ enum TourSlide: Int, CaseIterable {
     /// The name above the choices.
     var label: String {
         switch self {
-        case .activities: String(localized: "Activity set")
         case .filters: String(localized: "Pinned filters")
         case .transforms: String(localized: "Pinned transforms")
         case .save: String(localized: "Default for text")
@@ -108,7 +96,6 @@ enum TourSlide: Int, CaseIterable {
 
     var symbol: String {
         switch self {
-        case .activities: "square.stack.3d.up"
         case .filters: "slider.horizontal.3"
         case .transforms: "wand.and.stars"
         case .save: "square.and.arrow.down"
@@ -119,7 +106,6 @@ enum TourSlide: Int, CaseIterable {
 
     var action: String {
         switch self {
-        case .activities: String(localized: "Use both lists")
         case .filters, .transforms: String(localized: "Use these pins")
         case .save: String(localized: "Apply format")
         case .layout: String(localized: "Use this view")
@@ -132,7 +118,7 @@ enum TourSlide: Int, CaseIterable {
         switch self {
         case .filters: .filters
         case .transforms: .transforms
-        case .activities, .save, .layout, .appearance: nil
+        case .save, .layout, .appearance: nil
         }
     }
 
@@ -188,13 +174,11 @@ struct TourDraft {
     private var choseAppearance = false
     let catalog: SetupCatalog
 
-    init(snapshot: SetupSnapshot, catalog: SetupCatalog, slide: TourSlide = .activities) {
+    init(snapshot: SetupSnapshot, catalog: SetupCatalog, slide: TourSlide = .filters) {
         self.catalog = catalog
         current = snapshot
         self.slide = slide
         switch slide {
-        case .activities:
-            selected = snapshot.activities.isEmpty ? [catalog.basic.id] : snapshot.activities
         case .filters, .transforms:
             let pins = slide == .filters ? snapshot.filters : snapshot.transforms
             let source = pins.suggestedBy ?? snapshot.activities
@@ -207,7 +191,7 @@ struct TourDraft {
 
     var choices: [SetupChoice] {
         switch slide {
-        case .activities, .filters, .transforms: ([catalog.basic] + catalog.activities).map(\.choice)
+        case .filters, .transforms: ([catalog.basic] + catalog.activities).map(\.choice)
         case .save: SetupTextFormat.allCases.map(\.choice)
         case .layout: SetupLayout.allCases.map(\.choice)
         case .appearance: Self.appearances.map(\.setupChoice)
@@ -220,13 +204,7 @@ struct TourDraft {
         guard choices.contains(where: { $0.id == id }) else { return }
         if slide == .appearance { choseAppearance = true }
         applied = false
-        if slide == .activities, id != catalog.basic.id {
-            selected.removeAll { $0 == catalog.basic.id }
-            if selected.contains(id) { selected.removeAll { $0 == id } } else { selected.append(id) }
-            if selected.isEmpty { selected = [catalog.basic.id] }
-        } else {
-            selected = [id]
-        }
+        selected = [id]
     }
 
     mutating func chooseCustom() {
@@ -242,10 +220,6 @@ struct TourDraft {
 
     var change: TourChange? {
         switch slide {
-        case .activities:
-            let ids = selected.filter { $0 != catalog.basic.id }
-            return .activities(ids: ids, filters: catalog.suggestions(.filters, for: ids),
-                               transforms: catalog.suggestions(.transforms, for: ids))
         case .filters: return .filters(pins(.filters))
         case .transforms: return .transforms(pins(.transforms))
         case .save:
