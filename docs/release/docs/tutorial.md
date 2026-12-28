@@ -28,7 +28,7 @@ You choose how CopyFrost works before it saves anything. The setup opens the fir
 
 ![The Capture step, with switches for pasting, images, videos, audio and links to large files](images/tutorial/copy-setup-4.webp "Paste into active app is off here, so CopyFrost only copies")
 
-CopyFrost now saves what you copy. **Skip setup** starts with the default choices instead: it leaves out what you chose in the guide and doesn't start CopyFrost at login. Nothing is saved before you finish or skip.
+CopyFrost now saves what you copy. **Skip setup** starts with the default choices instead: it leaves out what you chose in the setup and doesn't start CopyFrost at login. Nothing is saved before you finish or skip.
 
 - If you close the window instead, choose **Continue setup** in the menu later.
 - You can change every choice later in Settings, or open the setup again with **Set Up CopyFrost…** in the menu.
@@ -61,7 +61,7 @@ Anything you copied earlier is a few keys away.
 
 In a search `*` stands for any text and `?` for one character. A search with one of them has to match the whole text, so use `*invoice*` to find the word anywhere.
 
-Two things a search doesn't find. A hidden item comes up only for the name of its app, and never with `*` or `?`. And when one of your words has just one or two letters, CopyFrost looks only at the beginning of each item.
+The search has two limits. A hidden item comes up only for the name of its app, and never with `*` or `?`. And when one of your words has just one or two letters, CopyFrost looks only at the beginning of each item.
 
 ### Find a picture by its words
 1. Open **Settings → Capture → Images, video & audio**.
@@ -116,9 +116,9 @@ The same choices are in **Settings → View**.
 The menu gives you the latest copies without opening History.
 
 1. Click the CopyFrost icon in the menu bar.
-2. Click the copy button on the row you want.
+2. Click the button with the arrow on the row you want, or the copy button if **Paste into active app** is off.
 
-You see five items, the pinned ones first and then the newest, with buttons to copy, pin, protect or delete them.
+You see five items, the pinned ones first and then the newest, with buttons to paste or copy, pin, protect or delete them.
 
 ![The CopyFrost menu with five recent items, the buttons Pause, Lock and Settings, and the Capture media switch](images/tutorial/menu.webp "Recent items on top, controls below")
 
@@ -146,9 +146,13 @@ Items that aren't pinned expire, except colors. Text, code and data go after sev
 
 To give one item a time of its own, open its menu and choose **Set expiration**: **1 hour**, **1 day**, **7 days**, **30 days**, **Never** or **Custom…**.
 
-![The list with the Set expiration menu of one item open](images/tutorial/history-expiry.webp "A new time counts from now")
+![Six protected items in the list, each with the time it has left, from 29 days down to less than a minute](images/tutorial/history-expiry.webp "Each item shows the time it has left")
 
-To change the times for a whole type, open **Settings → Security → Expiration**.
+A new time counts from the moment you set it.
+
+To change the time for a whole type, open **Settings → Security → Expiration by type**. It's for new items. Items you already have keep theirs.
+
+![The settings of the times, with one row for each type](images/tutorial/pane-expiration.webp "One time for each type")
 
 ### Make room
 History keeps 25 items plus your pins. When it's full, the oldest item makes room for the new one. Change the number in **Settings → Capture → History & limits → History size**.
@@ -159,7 +163,7 @@ To delete many items at once:
 2. Filter by time, type, app or text.
 3. Choose **Review selection…**, check the list and confirm.
 
-![The review before a cleanup, listing the items that will be removed](images/tutorial/cleanup-review.webp "You see the list before anything is deleted")
+![The review before a cleanup, listing the items that will be removed](images/tutorial/cleanup-review.webp "You see what goes before anything is deleted")
 
 Hidden items start unchecked, and your original files stay where they are.
 
@@ -228,8 +232,8 @@ The examples show the text before and after.
 
 | Transform | What it does |
 |---|---|
-| JSON pretty-print | Puts JSON on several indented lines |
-| JSON minify | Puts JSON on one line without spaces |
+| JSON pretty-print | Puts JSON on several indented lines and sorts the keys |
+| JSON minify | Puts JSON on one line without spaces and sorts the keys |
 | Color format… | Writes a color as HEX, RGB, HSL, HSV or CMYK: `#0A84FF` becomes `rgb(10, 132, 255)` |
 | Make CSS variable | `#0A84FF` becomes `--color: #0A84FF;` |
 | Wrap as a code block | Puts the marks of a Markdown code block around the text |
@@ -346,8 +350,11 @@ CopyFrost uses the language and the look of your Mac until you choose others.
 
 It comes in twelve languages: English, German, Japanese, French, Spanish, Simplified and Traditional Chinese, Korean, Russian, Italian, Portuguese (Brazil) and Dutch. To give CopyFrost a language of its own:
 
-1. Open **System Settings → General → Language & Region → Applications**.
-2. Add CopyFrost and pick the language.
+1. Open **Settings → General → Startup & icons**.
+2. Pick one under **Language**.
+3. Click **Restart Now**.
+
+![The settings for the start of CopyFrost, with the menu Language](images/tutorial/pane-language.webp "The language is in Settings, General")
 
 ![History in German](images/tutorial/history-de.webp "Buttons, filters and hints follow the language, your copies don't change")
 
