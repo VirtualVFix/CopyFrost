@@ -130,7 +130,7 @@ class RepositoryTests(unittest.TestCase):
             self.assertIsNone(found, "%s: %s" % (path, found and found[0]))
             if path.endswith(".md"):
                 text = data.decode()
-                links = build_main.re.findall(r"\]\((?!https?:|#)([^)#]+)", text)
+                links = build_main.re.findall(r"\]\((?!https?:|#)([^)#\s]+)", text)
                 links += build_main.re.findall(r"\b(?:src|srcset|href)=\"(?!https?:|#)([^\"#]+)", text)
                 for link in links:
                     target = os.path.normpath(os.path.join(os.path.dirname(path), link))

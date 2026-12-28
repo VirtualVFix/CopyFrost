@@ -97,6 +97,10 @@ class SiteTests(unittest.TestCase):
                       "<figcaption>Press <kbd>⌘V</kbd></figcaption></figure>\n<p>More.</p>", body)
         self.assertNotIn("figure", site_tool.convert(text % "missing", self.site)[1])
 
+    def test_single_keys_are_key_caps(self):
+        self.assertEqual(site_tool.inline("↑ ↓"), "<kbd>↑</kbd> <kbd>↓</kbd>")
+        self.assertEqual(site_tool.inline("press **⌫**."), "press <strong><kbd>⌫</kbd></strong>.")
+
     def test_an_unknown_link_stops(self):
         with self.assertRaises(SystemExit):
             site_tool.convert("# A\n\nText\n\n## B\n\n[plan](plan.md)")

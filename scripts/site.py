@@ -38,7 +38,7 @@ LINKS = {
     "SUPPORT.md": "index.html#help", "building.md": BLOB + "docs/building.md",
     "local-history.md": BLOB + "docs/engineering/local-history.md",
 }
-KEYS = re.compile(r"[⌃⌥⇧⌘]+(?:Return|[A-Z0-9.↑↓⌫])|(?<=[ (|>])[⌃⌥⇧⌘⌫↑↓](?=[ ,.)|<]|$)")
+KEYS = re.compile(r"[⌃⌥⇧⌘]+(?:Return|[A-Z0-9.↑↓⌫])|(?<![^ (|>*])[⌃⌥⇧⌘⌫↑↓](?=[ ,.)|<*]|$)")
 
 
 def anchor(text):
