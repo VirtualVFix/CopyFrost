@@ -6,7 +6,7 @@
     "target": "Preview an activity without committing it. Apply the chosen side or both, preserve the other list on a one-sided change and retain each saved Custom order. In Setup, stage changes until Finish. Several activities share the Custom list there, so the review step says when a saved Custom list will be replaced. In Settings, show the new active list immediately.",
     "invariant": "Changing an activity never rewrites History, capture permissions or the contents of a transform. An unavailable activity cannot silently replace a saved selection. An intentionally empty list stays empty.",
     "example": "Start with Custom transforms, preview Code and apply only its filters. Open the History picker to verify the new filter list. Return to Transforms and verify that the Custom order is intact.",
-    "scenes": ["sets", "filters", "transforms", "setup-0", "setup-1", "setup-2", "setup-mix", "setup-custom", "setup-custom-transforms", "history-custom", "guide-0", "updates-mix", "slide-0", "slide-1", "slide-2", "set-basic", "set-code", "set-ai", "set-docs", "set-writing", "set-data", "set-design", "set-video", "set-audio", "set-media"],
+    "scenes": ["sets", "filters", "transforms", "setup-0", "setup-1", "setup-2", "setup-mix", "setup-custom", "setup-custom-transforms", "history-custom", "guide-0", "slide-1", "slide-2", "set-basic", "set-code", "set-ai", "set-docs", "set-writing", "set-data", "set-design", "set-video", "set-audio", "set-media"],
     "related": ["ui.setup.custom", "app.filters.assignment", "ui.transforms.actions"],
     "source": [
       ["Sources/CopyFrostUI/Setup/SetupActivitySelection.swift", "func applying(_ action: Action, to snapshot: SetupSnapshot)"],

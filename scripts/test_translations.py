@@ -214,6 +214,16 @@ class CatalogChecks(Folder):
         self.assertEqual(result, 0, output)
         self.assertIn("1 of 1 texts", output)
 
+    def test_an_entry_marked_as_not_translated_may_not_hold_translations(self):
+        english = {**entry(en=unit("%@ / %@", "new")), "shouldTranslate": False}
+        result, output = self.run_catalog({"Open": complete(), "count.of": english})
+        self.assertEqual(result, 0, output)
+        marked = {**entry(en=unit("%@, %@", "new"), ja=unit("%1$@\u3001%2$@")), "shouldTranslate": False}
+        result, output = self.run_catalog({"Open": complete(), "count.of": english, "text.list": marked})
+        self.assertEqual(result, 1, output)
+        self.assertIn("'text.list' has translations but is marked as not translated", output)
+        self.assertNotIn("'count.of'", output)
+
     def test_a_fault_in_one_chinese_script_does_not_hide_the_other(self):
         item = complete()
         item["localizations"]["zh-Hans"] = unit("")
@@ -591,6 +601,14 @@ class SyncChecks(Folder):
                                    "%lld items": {}, "中": {}})
         self.assertEqual({key for key, item in stored.items() if item.get("shouldTranslate") is False},
                          {"%lld × %lld", "%@: %lf", "•••", "a.b"})
+
+    def test_a_translated_text_without_letters_stays_translatable(self):
+        translated = entry(en=unit("%@, %@", "new"), ja=unit("%1$@\u3001%2$@"))
+        for name, item in (("unmarked", translated), ("marked", {**translated, "shouldTranslate": False})):
+            with self.subTest(name):
+                stored, _ = self.sync({"text.list": item}, {"text.list": {"value": "%@, %@"}})
+                self.assertNotIn("shouldTranslate", stored["text.list"])
+                self.assertEqual(stored["text.list"]["localizations"]["ja"], unit("%1$@\u3001%2$@"))
 
     def test_should_translate_false_set_by_hand_stays(self):
         stored, _ = self.sync({"CopyFrost": {"shouldTranslate": False}}, {"CopyFrost": {}})

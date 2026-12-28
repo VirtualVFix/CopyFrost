@@ -60,6 +60,7 @@ The texts say tu, and commands are imperatives ("Sblocca cronologia"). Quotes ar
 | Remove | rimuovi | |
 | Clear | cancella | |
 | Reset | reimposta | |
+| restart (CopyFrost) | riaprire | macOS says "Riavvia" for the Mac. |
 | Restore | ripristina / recupera | "recupera" for getting an original file back. "Ripristina" is also Redo. |
 | Save | salva | |
 | Basic | Base | |

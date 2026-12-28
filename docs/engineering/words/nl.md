@@ -60,6 +60,7 @@ The texts say je, and buttons and menus use Apple's imperatives (Kopieer, Plak, 
 | Remove | verwijder | Same word as Delete. |
 | Clear | wis | |
 | Reset | opnieuw instellen | The button is "Stel opnieuw in". |
+| restart (CopyFrost) | opnieuw openen | macOS says "Herstart" for the Mac. |
 | Restore | herstel | "terugzetten" for getting a file back. "Herstel" is also Undo. |
 | Save | bewaar | |
 | Basic | Basis | |

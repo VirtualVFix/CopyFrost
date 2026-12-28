@@ -60,6 +60,7 @@ The texts say вы with a small letter, and commands are infinitives. Quotes are
 | Remove | удалить / убрать | "убрать" for a mask or a filter taken away. |
 | Clear | очистить / сбросить | "Очистить" a search, "Сбросить" search and filters together. A selection is "Снять выбор". |
 | Reset | сбросить | |
+| restart (CopyFrost) | перезапустить | macOS says "Перезагрузить" for the Mac. |
 | Restore | восстановить / вернуть | "вернуть" for going back to suggested or earlier choices. |
 | Save | сохранить | |
 | Basic | Базовый | |

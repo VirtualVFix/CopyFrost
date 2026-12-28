@@ -86,18 +86,17 @@ The sidebar lists General, View, Activity sets, Filters, Transforms, Capture, Cl
 ### About, help forms and What's New
 These windows stand on the same opaque plate as Settings, with a line under the title bar. About shows the mark, product name, version, one-line description, the encryption statement, Website, Source and License, What's New and Acknowledgements, Set Up CopyFrost and Settings, and the license line. Acknowledgements has a tab for each license, and **Done** and Escape close it. These windows and Setup open centered and whole inside the visible part of the screen.
 
-What's New opens as a tour of six slides:
+What's New opens as a tour of five slides:
 
 | Slide | Choice | Apply button | Link |
 | --- | --- | --- | --- |
-| Activity sets | Basic or one or more activities | Use both lists | |
-| Favorite filters | A set of filters for the History bar | Use these pins | Filter settings |
-| Favorite transforms | One set of pinned transforms, or the saved Custom one | Use these pins | **Edit pins…** |
+| Favorite filters | An activity, whose filters go to the History bar, or the saved Custom list | Use these pins | Filter settings |
+| Favorite transforms | An activity, whose transforms are pinned, or the saved Custom list | Use these pins | **Edit pins…** |
 | Save any record to a file | Default format for text | Apply format | |
 | Choose your view | How History opens | Use this view | **Open History** |
 | CopyFrost in Light and Dark | System, Light or Dark | Apply appearance | |
 
-- Beside the choices is a preview of the choice before it is applied: the sample History on the filter, transform, activity and layout slides, a sample Save to File window, or the icon in Light and Dark. A preview can be enlarged.
+- Beside the choices is a preview of the choice before it is applied: the sample History on the filter, transform and layout slides, a sample Save to File window, or the icon in Light and Dark. A preview can be enlarged.
 - The arrows and dots under the slide and the Left and Right keys move between slides. Moving drops a choice that was not applied.
 - A choice is saved only when its Apply button is pressed. The **Show after updates** checkbox takes effect at once.
 - The tour reads the current settings and never History, files or folders. The sample Save window opens no panel.

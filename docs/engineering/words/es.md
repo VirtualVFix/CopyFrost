@@ -60,6 +60,7 @@ The texts say tú, and commands are infinitives. Quotes are “ ”, questions a
 | Remove | eliminar / quitar | "quitar" takes something off a list or out of a text. "eliminar" for destroying. |
 | Clear | borrar | |
 | Reset | restablecer | |
+| restart (CopyFrost) | reiniciar | |
 | Restore | restaurar | |
 | Save | guardar | Same word as capture. |
 | Basic | Básico | |

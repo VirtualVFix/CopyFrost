@@ -339,3 +339,18 @@ silently dodge the change-logging coverage). `CaptureCoordinatorTests` pins that
 reports the escalated committed type on both the insert and dedup-bump paths.
 `MenuBarIconStateTests` pins the fixed capturing visual. The General-tab checklist render and the
 live greying are verified by hand in the running app.
+
+## The language of the app
+General has a Language popup under Startup & icons: "Same as macOS" first, then every language of the app by its own name. The names and their order are the same in every language, so a person finds their own language in an app they can't read.
+
+| Type | File | Role |
+|---|---|---|
+| `AppLanguage` | `Sources/CopyFrostCore/Models/AppLanguage.swift` | Reads and writes the choice, and says which language the next launch uses. |
+| `AppLanguageModel`, `LanguageRows` | `Sources/CopyFrostUI/Settings/AppLanguageSettings.swift` | The popup, and the restart row while another language waits. |
+| `AppDelegate.restart()` | `Sources/CopyFrostApp/AppDelegate+Restart.swift` | Quits the usual way, opens the new copy and shows General again. |
+
+- The choice is `AppleLanguages` in the app's own preferences, the value that Language & Region in System Settings writes for an app. Both places show the same choice. It isn't part of `AppSettings`, so Reset All Settings keeps it, as it keeps the login item.
+- `UserDefaults` also answers with the languages of the Mac for this key. `AppLanguage` reads the app's own domain, so an app without a choice shows "Same as macOS".
+- macOS picks the language when an app starts. A running app keeps its texts, so the restart row stays until the running language and the choice are the same.
+- An unsaved edit in History can cancel the restart, as it cancels Quit. The old copy quits as soon as macOS reports the new one. For that moment both can have the history open, so the store waits up to two seconds for a lock instead of failing. A second click or a Quit in between opens no further copy.
+- When macOS can't open the new copy, the old one keeps running and says so.

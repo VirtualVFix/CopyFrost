@@ -35,7 +35,7 @@ rg -n 'Text\(|Button\(|Label\(|Toggle\(|Picker\(|Menu\(|\.help\(|accessibility(L
 - [ ] Check navigation and Settings search by stable destination IDs. Include localized search terms and synonyms. Check previously stored logs and settings after changing language. Review user-facing defaults, help, expiry, date and file-size formatting, menu and keyboard shortcut names, accessibility values, permission strings, status notices, signed-service failures, About and release notes. Keep authoritative third-party licenses intact.
 
 ## Texts in the Swift code
-All translations are in one String Catalog, `Sources/CopyFrostApp/Resources/Localizable.xcstrings`. It belongs to the app bundle, where SwiftUI and `String(localized:)` look by default, so every module can use it without naming a bundle. The English text stands in the code and is the key. A text without a translation shows its English, and a changed English text loses its old translations by itself.
+All translations are in one String Catalog, `Sources/CopyFrostApp/Resources/Localizable.xcstrings`. It belongs to the app bundle, where SwiftUI and `String(localized:)` look by default, so every module can use it without naming a bundle. The English text stands in the code and is the key. A text without a translation shows its English, and a changed English text loses its old translations by itself. People choose the language in Settings, and [the settings page](../components/ui-settings-arch.md) says how that works.
 
 | Case | Write |
 |---|---|

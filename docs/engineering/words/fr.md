@@ -60,6 +60,7 @@ The texts say vous, and commands are infinitives. Quotes are « » with a no-bre
 | Remove | supprimer / retirer | "retirer" for taking items out of History in bulk, and in a few other places. |
 | Clear | effacer | A selection is "Tout désélectionner". |
 | Reset | réinitialiser | |
+| restart (CopyFrost) | relancer | macOS says "Redémarrer" for the Mac. |
 | Restore | rétablir | |
 | Save | enregistrer | |
 | Basic | base | |

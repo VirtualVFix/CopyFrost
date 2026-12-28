@@ -16577,76 +16577,6 @@
         }
       }
     },
-    "Activity set" : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Aktivitätsset"
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conjunto de actividades"
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Ensemble d’activités"
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Set di attività"
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アクティビティセット"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "용도별 세트"
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Activiteitenset"
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Conjunto de atividades"
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Набор задач"
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用途组合"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "用途組合"
-          }
-        }
-      }
-    },
     "Activity sets" : {
       "localizations" : {
         "de" : {
@@ -30633,76 +30563,6 @@
         }
       }
     },
-    "Choose an activity. Combining several updates your two Custom lists when you apply." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle eine Aktivität. Kombinierst du mehrere, werden beim Übernehmen deine zwei eigenen Listen aktualisiert."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige una actividad. Al combinar varias, se actualizan tus dos listas personalizadas cuando aplicas."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez une activité. Si vous en combinez plusieurs, vos deux listes « Personnalisé » sont mises à jour à l’application."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli un’attività. Se ne combini diverse, quando applichi aggiorni i due elenchi “Personalizzato”."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "アクティビティを選んでください。複数を組み合わせて適用すると、2つの「カスタム」リストが更新されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "용도를 선택하세요. 여러 개를 결합하면 적용할 때 사용자 설정 목록 두 개가 업데이트됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kies een activiteit. Combineer je er meer, dan worden je twee lijsten ‘Aangepast’ bijgewerkt als je de wijzigingen toepast."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolha uma atividade. Ao combinar várias, suas duas listas Personalizado são atualizadas quando você aplica."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите задачу. Если объединить несколько, при применении обновятся оба ваших списка «Свои»."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选取一种用途。组合多种用途时，应用后会更新两个自定列表。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選擇一種用途。組合多種時，套用後會更新你的兩個「自訂」清單。"
-          }
-        }
-      }
-    },
     "Choose an app CopyFrost should never capture from." : {
       "localizations" : {
         "de" : {
@@ -30979,6 +30839,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "選擇目的地⋯"
+          }
+        }
+      }
+    },
+    "Choose filters based on your activity. The ones that suit it appear above History." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle Filter passend zu deiner Aktivität. Sie erscheinen über dem Verlauf."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige filtros según tu actividad. Los adecuados aparecen sobre el historial."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez les filtres selon votre activité. Ceux qui lui conviennent s’affichent au-dessus de l’historique."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli i filtri in base alla tua attività. Quelli adatti compaiono sopra la Cronologia."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクティビティに合わせてフィルタを選びます。合うフィルタが履歴の上に表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "용도에 맞는 필터를 선택하세요. 선택한 용도의 필터가 기록 위에 표시됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies filters die bij je activiteit passen. Ze staan dan boven de geschiedenis."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha filtros de acordo com a sua atividade. Os mais adequados aparecem acima do Histórico."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите фильтры под свою задачу. Подходящие появятся над историей."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据你的用途选取筛选条件。适合的筛选条件会显示在历史记录上方。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依照你的用途選擇過濾條件。適合的過濾條件會顯示在歷史記錄上方。"
           }
         }
       }
@@ -31825,6 +31755,76 @@
         }
       }
     },
+    "Choose transforms based on your activity. The ones that suit it appear at the top of the Transform menu." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wähle Umwandlungen passend zu deiner Aktivität. Sie stehen ganz oben im Menü „Umwandeln“."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Elige transformaciones según tu actividad. Las adecuadas aparecen al principio del menú “Transformar”."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Choisissez les transformations selon votre activité. Elles s’affichent en haut du menu « Transformer »."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Scegli le trasformazioni in base alla tua attività. Quelle adatte compaiono in cima al menu “Trasforma”."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "アクティビティに合わせて変換を選びます。合う変換が「変換」メニューの先頭に表示されます。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "용도에 맞는 변환을 선택하세요. 선택한 용도의 변환이 ‘변환’ 메뉴 맨 위에 표시됩니다."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Kies omzettingen die bij je activiteit passen. Ze staan dan bovenaan in het menu ‘Zet om’."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Escolha transformações de acordo com a sua atividade. As mais adequadas aparecem no topo do menu “Transformar”."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Выберите преобразования под свою задачу. Подходящие появятся в начале меню «Преобразовать»."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "根据你的用途选取转换。适合的转换会显示在“转换”菜单顶部。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "依照你的用途選擇轉換。適合的轉換會顯示在「轉換」選單最上方。"
+          }
+        }
+      }
+    },
     "Choose types" : {
       "localizations" : {
         "de" : {
@@ -31961,76 +31961,6 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "請選擇儲存另一個 PNG 檔案的位置。影片維持不變。"
-          }
-        }
-      }
-    },
-    "Choose which filters appear above History. Each set pins the filters that suit one kind of work." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Wähle, welche Filter über dem Verlauf erscheinen. Jedes Set pinnt die Filter an, die zu einer Art von Arbeit passen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Elige qué filtros aparecen sobre el historial. Cada conjunto fija los filtros adecuados para un tipo de trabajo."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Choisissez les filtres affichés au-dessus de l’historique. Chaque ensemble épingle ceux qui conviennent à un type de travail."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Scegli quali filtri compaiono sopra la Cronologia. Ogni set mette in evidenza i filtri adatti a un tipo di lavoro."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "履歴の上に表示するフィルタを選びます。各セットは、仕事の種類に合うフィルタを固定します。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "기록 위에 표시할 필터를 선택하세요. 각 세트는 작업 종류에 맞는 필터를 고정합니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Kies welke filters boven de geschiedenis staan. Elke set maakt de filters vast die bij een soort werk passen."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Escolha quais filtros aparecem acima do Histórico. Cada conjunto fixa os filtros que servem a um tipo de trabalho."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Выберите, какие фильтры показывать над историей. В каждом наборе закреплены фильтры для своего вида работы."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "选取历史记录上方显示的筛选条件。每个组合置顶适合某类工作的筛选条件。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "選擇哪些過濾條件顯示在歷史記錄上方。每個組合釘選適合某類工作的過濾條件。"
           }
         }
       }
@@ -42050,6 +41980,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "CopyFrost 無法讀取影像資料，因此未儲存。"
+          }
+        }
+      }
+    },
+    "CopyFrost couldn’t restart. Quit CopyFrost and open it again." : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost konnte nicht neu starten. Beende CopyFrost und öffne die App erneut."
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost no ha podido reiniciarse. Sal de CopyFrost y vuelve a abrirlo."
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost n’a pas pu se relancer. Quittez CopyFrost, puis rouvrez-le."
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost non è riuscito a riaprirsi. Esci da CopyFrost e aprilo di nuovo."
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrostを再起動できませんでした。CopyFrostを終了して、もう一度開いてください。"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost를 재실행하지 못했습니다. CopyFrost를 종료한 다음 다시 여세요."
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost kan niet opnieuw worden geopend. Stop CopyFrost en open het zelf weer."
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Não foi possível reabrir o CopyFrost. Encerre o CopyFrost e abra-o de novo."
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost не смог перезапуститься. Завершите CopyFrost и откройте его снова."
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost 无法重新开启。请退出 CopyFrost，然后再次打开。"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost 無法重新啟動。請結束 CopyFrost，然後再次打開。"
           }
         }
       }
@@ -73092,6 +73092,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "黃昏湖景.png"
+          }
+        }
+      }
+    },
+    "Language" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Sprache"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idioma"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Langue"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Lingua"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "言語"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "언어"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Taal"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Idioma"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Язык"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "语言"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "語言"
           }
         }
       }
@@ -105033,76 +105103,6 @@
         }
       }
     },
-    "Put often-used actions at the top of Transform. The menu shows compatible pins for the selected item." : {
-      "localizations" : {
-        "de" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Setze häufig genutzte Aktionen an den Anfang von „Umwandeln“. Das Menü zeigt angepinnte Aktionen, die zum gewählten Eintrag passen."
-          }
-        },
-        "es" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Pon las acciones que más usas al principio de “Transformar”. El menú muestra las fijadas compatibles con el elemento seleccionado."
-          }
-        },
-        "fr" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Placez les actions fréquentes en haut de « Transformer ». Le menu montre les actions épinglées compatibles avec l’élément sélectionné."
-          }
-        },
-        "it" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Metti le azioni più usate in cima a “Trasforma”. Il menu mostra quelle in evidenza compatibili con l’elemento selezionato."
-          }
-        },
-        "ja" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "よく使う操作を「変換」の先頭に置きます。メニューには、選択した項目で使える固定操作が表示されます。"
-          }
-        },
-        "ko" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "자주 쓰는 동작을 ‘변환’ 맨 위에 두세요. 메뉴에는 선택한 항목과 호환되는 고정 동작이 표시됩니다."
-          }
-        },
-        "nl" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Zet veelgebruikte acties bovenaan in ‘Zet om’. Het menu toont passende vastgemaakte acties voor het geselecteerde onderdeel."
-          }
-        },
-        "pt-BR" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Coloque as ações mais usadas no topo de “Transformar”. O menu mostra as fixadas compatíveis com o item selecionado."
-          }
-        },
-        "ru" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "Поставьте частые действия в начало меню «Преобразовать». Для выбранной записи меню показывает подходящие закреплённые."
-          }
-        },
-        "zh-Hans" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "将常用操作放在“转换”顶部。菜单会显示与所选项目兼容的置顶操作。"
-          }
-        },
-        "zh-Hant" : {
-          "stringUnit" : {
-            "state" : "translated",
-            "value" : "將常用動作放在「轉換」最上方。選單會顯示與所選項目相容的釘選動作。"
-          }
-        }
-      }
-    },
     "Quick Strip" : {
       "localizations" : {
         "de" : {
@@ -113566,6 +113566,146 @@
         }
       }
     },
+    "Restart CopyFrost to use %@" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "CopyFrost neu starten, um %@ zu verwenden"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reinicia CopyFrost para usar %@"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancez CopyFrost pour utiliser %@"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riapri CopyFrost per usare %@"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "%@を使用するにはCopyFrostを再起動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "‘%@’ 언어를 사용하려면 CopyFrost 재실행"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open CopyFrost opnieuw om %@ te gebruiken"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reabra o CopyFrost para usar %@"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапустите CopyFrost, чтобы включить «%@»"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新开启 CopyFrost 以使用“%@”"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "重新啟動 CopyFrost 以使用「%@」"
+          }
+        }
+      }
+    },
+    "Restart Now" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Jetzt neu starten"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reiniciar ahora"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Relancer maintenant"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Riapri ora"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "今すぐ再起動"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "지금 재실행"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Open nu opnieuw"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Reabrir agora"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Перезапустить сейчас"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即重新开启"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "立即重新啟動"
+          }
+        }
+      }
+    },
     "Restart track" : {
       "localizations" : {
         "de" : {
@@ -120576,6 +120716,76 @@
           "stringUnit" : {
             "state" : "translated",
             "value" : "SVG 檔案或標記"
+          }
+        }
+      }
+    },
+    "Same as macOS" : {
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Wie macOS"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Igual que macOS"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Comme macOS"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Come macOS"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOSと同じ"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "macOS와 동일"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Zelfde als macOS"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Igual ao macOS"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "Как в macOS"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "与 macOS 相同"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "與 macOS 相同"
           }
         }
       }
@@ -176253,7 +176463,7 @@
       }
     },
     "size.bytes" : {
-      "comment" : "Size below 1,000 bytes, with the short unit",
+      "comment" : "Number of bytes with the short unit, such as 384 B",
       "extractionState" : "extracted_with_value",
       "localizations" : {
         "de" : {
@@ -178208,6 +178418,77 @@
                 }
               }
             }
+          }
+        }
+      }
+    },
+    "translation locale restart english german french spanish italian dutch portuguese russian korean japanese chinese" : {
+      "comment" : "Search words, separated by spaces",
+      "localizations" : {
+        "de" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "übersetzung lokalisierung neustart neu starten englisch deutsch französisch spanisch italienisch niederländisch portugiesisch russisch koreanisch japanisch chinesisch"
+          }
+        },
+        "es" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "traducción lengua reiniciar inglés alemán francés español italiano neerlandés holandés portugués ruso coreano japonés chino"
+          }
+        },
+        "fr" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "traduction langues relancer redémarrer anglais allemand français espagnol italien néerlandais portugais russe coréen japonais chinois"
+          }
+        },
+        "it" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "traduzione localizzazione riavvia riapri inglese tedesco francese spagnolo italiano olandese portoghese russo coreano giapponese cinese"
+          }
+        },
+        "ja" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻訳 ローカライズ 表示言語 再起動 英語 ドイツ語 フランス語 スペイン語 イタリア語 オランダ語 ポルトガル語 ロシア語 韓国語 日本語 中国語"
+          }
+        },
+        "ko" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "번역 현지화 재시작 재실행 영어 독일어 프랑스어 스페인어 이탈리아어 네덜란드어 포르투갈어 러시아어 한국어 일본어 중국어"
+          }
+        },
+        "nl" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "vertaling lokalisatie herstart herstarten engels duits frans spaans italiaans nederlands portugees russisch koreaans japans chinees"
+          }
+        },
+        "pt-BR" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "tradução localização língua reiniciar reabrir inglês alemão francês espanhol italiano holandês português russo coreano japonês chinês"
+          }
+        },
+        "ru" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "перевод локализация перезапуск перезапустить английский немецкий французский испанский итальянский нидерландский голландский португальский русский корейский японский китайский"
+          }
+        },
+        "zh-Hans" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻译 本地化 重启 重新启动 英语 德语 法语 西班牙语 意大利语 荷兰语 葡萄牙语 俄语 韩语 日语 中文"
+          }
+        },
+        "zh-Hant" : {
+          "stringUnit" : {
+            "state" : "translated",
+            "value" : "翻譯 在地化 重新啟動 重開 英文 德文 法文 西班牙文 義大利文 荷蘭文 葡萄牙文 俄文 韓文 日文 中文"
           }
         }
       }

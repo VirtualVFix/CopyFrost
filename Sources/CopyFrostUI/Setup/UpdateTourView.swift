@@ -69,13 +69,13 @@ final class TourSession: NSObject {
         case .filters: tour.onEditFilter == nil ? nil : .editFilter
         case .transforms: tour.onEditPins == nil ? nil : .editPins
         case .layout: tour.onOpenHistory == nil ? nil : .openHistory
-        case .activities, .save, .appearance: nil
+        case .save, .appearance: nil
         }
     }
 
     func isEnabled(_ action: TourAction) -> Bool {
         switch action {
-        case .back: draft.slide != .activities
+        case .back: draft.slide != .filters
         case .next: draft.slide != .appearance
         default: true
         }
@@ -199,7 +199,7 @@ struct UpdateTourView<Footnote: View>: View {
                 Text(slide.label).font(.system(size: 12.5, weight: .semibold)).padding(.bottom, 2)
                     .accessibilityAddTraits(.isHeader)
                 Spacer()
-                if slide == .activities || slide.library != nil {
+                if slide.library != nil {
                     chip(String(localized: "Basic"), label: String(localized: "Use Basic"), selected: draft.selected == [draft.catalog.basic.id]) {
                         session.draft.choose(draft.catalog.basic.id)
                     }
@@ -223,7 +223,7 @@ struct UpdateTourView<Footnote: View>: View {
     private var tiles: some View {
         let shown = draft.choices.filter { $0.id != draft.catalog.basic.id }
         let tones: [UInt32] = switch slide {
-        case .activities, .filters, .transforms: []
+        case .filters, .transforms: []
         case .save: [0x087ceb, 0x728096, 0x178778]
         case .layout: [0x087ceb]
         case .appearance: [0x087ceb, 0xd18a08, 0x5f5ec7]
@@ -236,7 +236,6 @@ struct UpdateTourView<Footnote: View>: View {
         }
         let columns = slide == .layout ? 2 : 3
         let height: CGFloat = switch slide {
-        case .activities: 70.5
         case .filters, .transforms: 64.5
         case .layout: 91
         case .save, .appearance: 97
@@ -273,10 +272,7 @@ struct UpdateTourView<Footnote: View>: View {
             HStack {
                 Text(draft.choice?.name ?? String(localized: "Custom")).font(.system(size: 13, weight: .semibold))
                 Spacer()
-                if slide == .activities {
-                    SettingsBadge(text: String(localized: "\(draft.preview.filters.ids.count) filters") + " · "
-                                  + String(localized: "\(draft.preview.transforms.ids.count) transforms"), color: .accentColor)
-                } else if let library = slide.library {
+                if let library = slide.library {
                     SettingsBadge(text: library.pinned(draft.preview[library].ids.count), color: .accentColor)
                 }
             }

@@ -39,6 +39,11 @@ WORK = ROOT / "reports/gallery"
 TONES = ("light", "dark")
 VIEWPORT = (1090, 800)
 PACK_BYTES = 3_000_000
+# The languages of the app next to English, and the screens of scenes.csv that the page shows in each of them.
+LANGUAGES = {"nl": "Dutch", "fr": "French", "de": "German", "it": "Italian", "ja": "Japanese", "ko": "Korean",
+             "pt-BR": "Portuguese (Brazil)", "ru": "Russian", "zh-Hans": "Simplified Chinese", "es": "Spanish",
+             "zh-Hant": "Traditional Chinese"}
+LANGUAGE_SCREENS = {"general-1": "General", "menu": "Status menu", "history": "History", "strip": "Quick strip"}
 
 
 def scenes(only=None):
@@ -51,11 +56,17 @@ def scenes(only=None):
     for row in rows:
         if bool(row["reason"]) == bool(row["native"]) or not (row["design"] or row["native"]):
             raise SystemExit(row["id"] + ": give a reason exactly when there is no native scene")
+        row.update(base=row["id"], language="")
+    english = {row["id"]: row for row in rows}
+    for language, name in LANGUAGES.items():
+        for screen, title in LANGUAGE_SCREENS.items():
+            rows.append(dict(english[screen], id=f"{language}-{screen}", language=language, title=f"{title} in {name}",
+                             section="Languages: " + name, note="The design stays in English."))
     if only:
-        wanted = only.split(",")
-        if missing := set(wanted) - set(ids):
+        wanted = set(only.split(","))
+        if missing := wanted - {row["id"] for row in rows} - {"languages"}:
             raise SystemExit("Unknown ids: " + ", ".join(sorted(missing)))
-        rows = [row for row in rows if row["id"] in wanted]
+        rows = [row for row in rows if row["id"] in wanted or row["language"] and "languages" in wanted]
     return rows
 
 
@@ -190,7 +201,7 @@ def render(rows, work):
             if browser.run("!!window.studio"):
                 break
         known = set(browser.run("window.studio.catalog.map(x=>x.id)"))
-        wanted = [row for row in rows if row["design"]]
+        wanted = [row for row in rows if row["design"] and not row["language"]]
         if missing := sorted({row["design"] for row in wanted} - known):
             raise SystemExit("The studio has no example named: " + ", ".join(missing))
         for number, row in enumerate(wanted, 1):
@@ -239,9 +250,9 @@ def render(rows, work):
         print("  " + line)
 
 
-def shot_command(arguments, out, tree):
+def shot_command(arguments, out, tree, language=""):
     return [sys.executable, str(tree / "scripts/guest_check.py"), "shots", "--tree", str(tree),
-            "--out", str(out), *arguments]
+            "--out", str(out), *(["--language", language] if language else []), *arguments]
 
 
 def verified(folder):
@@ -251,15 +262,20 @@ def verified(folder):
 
 
 def shoot(rows, work, batch, tree, dry_run):
-    native = [row["native"] for row in rows if row["native"]]
+    native = {}
+    for row in rows:
+        if row["native"]:
+            native.setdefault(row.get("language", ""), []).append(row["native"])
+    jobs = [(language, scenes[first:first + batch]) for language, scenes in native.items()
+            for first in range(0, len(scenes), batch)]
     started = datetime.datetime.now().strftime("%m%d-%H%M%S")
     failed, run = [], 0
-    for first in range(0, len(native), batch):
-        pending = [f"{tone}:{scene}" for scene in native[first:first + batch] for tone in TONES]
+    for language, some in jobs:
+        pending = [f"{tone}:{scene}" for scene in some for tone in TONES]
         while pending:
             run += 1
             out = work / "shots" / f"{started}-{run:02}"
-            command = shot_command(pending, out, tree)
+            command = shot_command(pending, out, tree, language)
             if dry_run:
                 print(" ".join(command))
                 break
@@ -273,7 +289,7 @@ def shoot(rows, work, batch, tree, dry_run):
             broken = [a for a in missing if "No verified window for " + "-".join(a.split(":")[:3]) in text]
             if not broken:
                 raise SystemExit("The VM job failed before any scene could be blamed. See " + str(log))
-            failed += broken
+            failed += [f"{language} {scene}".strip() for scene in broken]
             pending = [a for a in missing if a not in broken]
     if failed:
         print("No verified window, fix these and rerun them with --ids:", " ".join(failed))
@@ -285,7 +301,12 @@ HOST_WINDOWS = {"showsave"}
 
 def native_names(row):
     scene, variant, _ = row["native"].split(":")
-    return {tone: f"{tone}-{scene}-{variant}" for tone in TONES}
+    return {tone: spoken(row.get("language"), f"{tone}-{scene}-{variant}") for tone in TONES}
+
+
+def spoken(language, name):
+    """The pictures of all languages have the same file names, so the language goes in front."""
+    return f"{language}/{name}" if language else name
 
 
 def screen_status(row, natives):
@@ -308,7 +329,7 @@ def older_build(commit):
 
 
 def native_images(folders):
-    """PNG name to (path, app commit, run). A later run replaces an earlier one."""
+    """Name of a picture to (path, app commit, run). A later run replaces an earlier one."""
     images = {}
     for folder in folders:
         result = folder / "result.json"
@@ -317,7 +338,7 @@ def native_images(folders):
         data = json.loads(result.read_text())
         commit = data["commit"] + ("+edits" if data["uncommitted"] else "")
         for name in verified(folder):
-            images[name] = (folder / "shots" / (name + ".png"), commit, folder.name)
+            images[spoken(data.get("language"), name)] = (folder / "shots" / (name + ".png"), commit, folder.name)
     return images
 
 
@@ -371,11 +392,14 @@ def page(work, folders, cwebp, app_commit=None):
     for row in rows:
         status = screen_status(row, natives)
         entry = dict(id=row["id"], title=row["title"], group=row["section"], note=row["note"], left=[], right=[],
-                     reason=row["reason"], status=status)
+                     reason=row["reason"], status=status, language=row["language"])
         for side, kind, directory in (("left", "frost", "design-frames"), ("right", "native", "native-frames")):
             if not (row["design"] if side == "left" else row["native"] and status != "waiting"):
                 continue
-            key = ("design-" if side == "left" else "native-") + row["id"]
+            key = "design-" + row["base"] if side == "left" else "native-" + row["id"]
+            entry[side] = [key]
+            if key in frames:
+                continue
             frame = dict(title=row["title"], kind=kind, points={})
             if side == "left":
                 frame["url"] = "studio.html#" + row["design"]
@@ -399,7 +423,6 @@ def page(work, folders, cwebp, app_commit=None):
                 frame["points"][tone] = [width / 2, height / 2]
                 trace[f"{side}/{tone}/{row['id']}"] = dict(commit=commit, run=run, png=digest)
             frames[key] = frame
-            entry[side] = [key]
             if side == "right" and any(older_build(frame[t + "Commit"]) for t in TONES):
                 entry["note"] = " ".join(filter(None, [entry["note"], "App picture from an older build."]))
         entries.append(entry)
@@ -552,16 +575,17 @@ def studio(work, cwebp, out):
 ALIASES = {old: [new, 1] for old, new in {
     "history-after": "history-pinned", "history-layout": "history-view-options", "peek-keyboard": "peek-keyboard",
     "media-menu-before": "menu", "strip-options": "strip-options", "strip-peek": "strip-peek",
-    "image-info": "history-details", "proxy-history-bin": "proxy-bin", "settings-general-before": "general-0",
+    "image-info": "history-details", "proxy-history-bin": "proxy-bin", "settings-general-before": "general-0", "updates-0": "updates-1",
 }.items()}
 
 
 def summary(index):
     entries = index["entries"]
     count = lambda status: sum(e["status"] == status for e in entries)
+    spoken_in = len({e["language"] for e in entries if e["language"]})
     images = {side: sum(tone in f for f in index["frames"].values() if f["kind"] == side for tone in TONES)
               for side in ("frost", "native")}
-    return (f"{len(entries)} screens, {count('pair')} paired, {count('unpaired')} design only, "
+    return (f"{len(entries)} screens, {spoken_in} more languages, {count('pair')} paired, {count('unpaired')} design only, "
             f"{count('native')} native only, {count('waiting')} without a native picture; images design {images['frost']}, native {images['native']}; "
             f"app {index['appCommit']}, design {index['designCommit']}")
 
@@ -570,7 +594,9 @@ def gallery():
     """Bring the counts and dates of the four gallery blocks up to date."""
     text = (UI / "compare.html").read_text(encoding="utf-8")
     index = json.JSONDecoder().raw_decode(text.split('<script id="index" type="application/json">')[1])[0]
-    count = {s: sum(e["status"] == s for e in index["entries"]) for s in ("pair", "unpaired", "native", "waiting")}
+    english = [e for e in index["entries"] if not e["language"]]
+    languages = {e["language"] for e in index["entries"] if e["language"]}
+    count = {s: sum(e["status"] == s for e in english) for s in ("pair", "unpaired", "native", "waiting")}
     path = UI / "gallery.html"
     body = path.read_text(encoding="utf-8")
 
@@ -585,6 +611,7 @@ def gallery():
         return f'datetime="{iso}">{date.day} {date:%b %Y}'
 
     parts = [f"{count['pair']} screens side by side", f"{count['unpaired']} design only", f"{count['native']} app only"]
+    parts.append(f"{len(LANGUAGE_SCREENS)} screens in {len(languages)} languages")
     if count["waiting"]:
         parts.append(f"{count['waiting']} without a picture of the app")
     swap(r'(<span id="compare-count">)[^<]*(</span>)', ", ".join(parts))
@@ -600,7 +627,7 @@ def gallery():
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     parser.add_argument("step", choices=("design", "shots", "page", "gallery", "all", "studio", "readme-shots", "readme"))
-    parser.add_argument("--ids", help="comma-separated screen ids for design and shots")
+    parser.add_argument("--ids", help="comma-separated screen ids for design and shots; languages stands for all screens in other languages")
     parser.add_argument("--work", type=Path, default=WORK, help="local images and caches, kept out of git")
     parser.add_argument("--shots", type=Path, action="append", help="guest_check result folder, repeatable; default: all under --work")
     parser.add_argument("--app-commit", help="one commit for the page header, when later commits change no picture")

@@ -134,9 +134,9 @@ final class RealAppTests: XCTestCase {
         root.descendants(matching: .any).matching(identifier: id).firstMatch
     }
 
-    private func waitUntil(_ message: String, file: StaticString = #filePath, line: UInt = #line,
-                           _ ready: () -> Bool) {
-        let deadline = Date(timeIntervalSinceNow: 6)
+    private func waitUntil(_ message: String, timeout: TimeInterval = 6, file: StaticString = #filePath,
+                           line: UInt = #line, _ ready: () -> Bool) {
+        let deadline = Date(timeIntervalSinceNow: timeout)
         while !ready() {
             guard Date() < deadline else { return XCTFail(message, file: file, line: line) }
             RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
@@ -397,6 +397,67 @@ final class RealAppTests: XCTestCase {
         XCTAssertTrue(panel.waitForNonExistence(timeout: 5))
         _ = try openHistory(app)
         check("Opened again")
+    }
+
+    // MARK: - Language
+
+    private var running: [NSRunningApplication] {
+        NSRunningApplication.runningApplications(withBundleIdentifier: RealApp.bundleID).filter { !$0.isTerminated }
+    }
+
+    /// Presses Restart Now and returns the copy that took over, which XCUITest didn't launch itself.
+    private func restart(_ app: XCUIApplication, twice: Bool = false) throws -> XCUIApplication {
+        let old = try XCTUnwrap(running.first?.processIdentifier)
+        let button = try control(element(app, "general.restart"))
+        if twice { button.doubleClick() } else { button.click() }
+        waitUntil("Another copy takes over", timeout: 20) {
+            let now = self.running.map(\.processIdentifier)
+            return !now.isEmpty && !now.contains(old)
+        }
+        // The second click must not leave a second copy, which could start later than the first.
+        var most = running.count
+        let deadline = Date(timeIntervalSinceNow: twice ? 5 : 0)
+        while Date() < deadline {
+            RunLoop.current.run(until: Date(timeIntervalSinceNow: 0.1))
+            most = max(most, running.count)
+        }
+        XCTAssertEqual(most, 1, "Never more than one copy")
+        let new = XCUIApplication(bundleIdentifier: RealApp.bundleID)
+        // Settings comes back by itself, without a click or an activation from here.
+        XCTAssertTrue(element(new, "settings.search").waitForExistence(timeout: 20), "Settings is open again")
+        XCTAssertEqual(running.count, 1, "Exactly one copy runs")
+        XCTAssertNotEqual(running.first?.processIdentifier, old)
+        return new
+    }
+
+    private func openLanguages(_ app: XCUIApplication) throws {
+        try control(element(app, "general.language")).click()
+        try control(app.menuItems["Deutsch"])
+    }
+
+    func testANewLanguageIsInUseAfterRestartNow() throws {
+        let app = try launchPastSetup()
+        // Teardowns run last first: every copy ends before the data is erased.
+        addTeardownBlock { @MainActor in
+            self.running.forEach { $0.forceTerminate() }
+            self.waitUntil("No copy is left") { self.running.isEmpty }
+        }
+        app.typeKey(",", modifierFlags: .command)
+        try control(element(app, "settings.part.general.startup")).click()
+        try openLanguages(app)
+        try control(app.menuItems["Deutsch"]).click()
+
+        let german = try restart(app, twice: true)
+        let section = try control(element(german, "settings.section.general"))
+        XCTAssertEqual(section.label, "Allgemein")
+        XCTAssertEqual(try RealApp.preference("AppleLanguages")?.filter { !$0.isWhitespace }, "(de)")
+
+        try openLanguages(german)
+        // XCUITest can't click a menu item of a copy it didn't launch, only the place where it is.
+        try control(german.menuItems["Wie macOS"]).coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).click()
+        let english = try restart(german)
+        XCTAssertEqual(try control(element(english, "settings.section.general")).label, "General")
+        XCTAssertNil(try RealApp.preference("AppleLanguages"))
     }
 
     // MARK: - Settings, setup and notices

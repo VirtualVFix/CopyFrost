@@ -137,7 +137,7 @@ struct FixtureConfiguration {
     let legacyMedia: Bool
     enum Comparison: String {
         case allProxies, filterProxies, inBin, deleted, unavailable, stripProxies, stripStatus
-        case mixed, secret, personal, document, plainFile, swift, python, html, yaml, xml, json
+        case mixed, secret, personal, document, plainFile, swift, python, html, yaml, xml, json, tidy
         case stripPeek, later, third, fourth, oneRow, photo, manualCopy
         case setBasic, setCode, setAI, setDocs, setWriting, setData, setDesign, setVideo, setAudio, setMedia
 
@@ -166,7 +166,7 @@ struct FixtureConfiguration {
 
         var sample: Int {
             switch self {
-            case .allProxies, .filterProxies, .stripProxies, .deleted, .json: 2
+            case .allProxies, .filterProxies, .stripProxies, .deleted, .json, .tidy: 2
             case .inBin, .unavailable, .stripStatus, .plainFile: 1
             case .mixed: 8
             case .secret: 6
@@ -236,6 +236,8 @@ struct FixtureConfiguration {
     let recordsOpenMenus: Bool
     let settingsOffset: Int?
     let settingsPart: String?
+    /// Chosen in the popup already, so the row that asks for a restart shows.
+    let language: String?
     let originalStatus: FileAvailability?
     let sample: ReviewSample?
     var loadsMedia: Bool { scene.includesMedia || gallery }
@@ -249,7 +251,7 @@ struct FixtureConfiguration {
             switch key {
             case "--fixture-appearance", "--fixture-scene", "--fixture-state", "--fixture-strip-rows", "--fixture-original",
                  "--fixture-strip-count", "--fixture-scroll", "--fixture-match", "--fixture-part", "--fixture-steps",
-                 "--fixture-sample":
+                 "--fixture-sample", "--fixture-language":
                 guard arguments.indices.contains(index + 1) else { throw Failure.invalidLaunch }
                 values[key] = arguments[index + 1]
             case "--fixture-filtered", "--fixture-no-icons", "--fixture-recording", "--fixture-mask",
@@ -347,6 +349,8 @@ struct FixtureConfiguration {
         } else {
             settingsPart = nil
         }
+        language = values["--fixture-language"]
+        if language != nil && settingsPart != "startup" { throw Failure.invalidLaunch }
         if let position = values["--fixture-scroll"] {
             guard gallery, scene.section != nil, let offset = Int(position), (0...20_000).contains(offset)
             else { throw Failure.invalidLaunch }

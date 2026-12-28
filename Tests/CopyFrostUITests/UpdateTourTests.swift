@@ -27,10 +27,11 @@ final class UpdateTourTests: XCTestCase {
         let session = try XCTUnwrap(root.tourSession)
         XCTAssertNil(root.versionIdentifier)
         XCTAssertTrue(root.suppressAutoPopup)
+        XCTAssertEqual(session.draft.slide, .filters)
         session.draft.choose("code")
         XCTAssertEqual(session.draft.preview.filters.ids, ["code", "link"])
         session.perform(.next)
-        XCTAssertEqual(session.draft.slide, .filters)
+        XCTAssertEqual(session.draft.slide, .transforms)
         session.perform(.back)
         XCTAssertEqual(session.draft.current, current)
         XCTAssertEqual(session.draft.preview.filters.ids, current.filters.ids)
@@ -53,7 +54,7 @@ final class UpdateTourTests: XCTestCase {
         XCTAssertEqual(changes, [.textFormat(.markdown)])
         XCTAssertEqual(current.layout, GuideFixture.snapshot.layout)
         session.reset()
-        XCTAssertEqual(session.draft.slide, .activities)
+        XCTAssertEqual(session.draft.slide, .filters)
         XCTAssertEqual(session.draft.current.textFormat, .markdown)
     }
 
@@ -66,7 +67,7 @@ final class UpdateTourTests: XCTestCase {
         XCTAssertTrue(session.isEnabled(.next))
         XCTAssertEqual(session.footer, [.setup, .next], "The footer has no Back button")
         session.perform(.back)
-        XCTAssertEqual(session.draft.slide, .activities)
+        XCTAssertEqual(session.draft.slide, .filters)
         session.perform(.go(.appearance))
         XCTAssertTrue(session.isEnabled(.back))
         XCTAssertFalse(session.isEnabled(.next))
@@ -88,7 +89,7 @@ final class UpdateTourTests: XCTestCase {
             links.append(session.link)
             if let link = session.link { session.perform(link) }
         }
-        XCTAssertEqual(links, [nil, .editFilter, .editPins, nil, .openHistory, nil])
+        XCTAssertEqual(links, [.editFilter, .editPins, nil, .openHistory, nil])
         XCTAssertEqual(opened, ["filters", "pins", "history"])
 
         let bare = TourSession(tour: WhatsNewTour(catalog: GuideFixture.catalog, snapshot: { GuideFixture.snapshot },
@@ -106,34 +107,27 @@ final class UpdateTourTests: XCTestCase {
                        "Keep a preview beside the list, expand one item with Space, or use compact cards in Quick strip.")
         settings.shortcuts.bindings[.peek] = LocalShortcut(key: "y", modifiers: .option)
         XCTAssertTrue(TourSlide.layout.detail(settings).contains("expand one item with ⌥Y,"))
-        XCTAssertEqual(TourSlide.activities.detail(settings),
-                       "Choose an activity. Combining several updates your two Custom lists when you apply.")
         XCTAssertEqual(TourSlide.appearance.detail(settings), "Match CopyFrost to macOS or keep it in Light or Dark. "
                        + "The Ice Fold icon follows the app unless you choose a separate look in View.")
     }
 
-    func testCombinedActivitiesPreserveOrderAndDeduplicateBothCustomLists() async {
-        var saved = GuideFixture.snapshot
-        var received: TourChange?
-        let config = WhatsNewTour(catalog: GuideFixture.catalog, snapshot: { saved }, onApply: { change in
-            received = change
-            change.apply(to: &saved)
-            return true
-        }, onSetup: {})
-        let session = TourSession(tour: config, dismiss: {})
+    func testTheTourHasFiveSlidesAndPinsOneSetAtATime() {
+        XCTAssertEqual(TourSlide.allCases.map(\.title),
+                       ["Favorite filters", "Favorite transforms", "Save any record to a file", "Choose your view",
+                        "CopyFrost in Light and Dark"])
+        XCTAssertFalse(TourSlide.allCases.map(\.title).contains("Activity sets"))
+        XCTAssertEqual(TourSlide.allCases.map(\.identifier), (1...5).map { "updates.slide.\($0)" })
+        XCTAssertEqual(TourSlide.filters.identifier, "updates.slide.1")
+
+        let tour = WhatsNewTour(catalog: GuideFixture.catalog, snapshot: { GuideFixture.snapshot },
+                                onApply: { _ in XCTFail("Choosing must not apply"); return false }, onSetup: {})
+        let session = TourSession(tour: tour, dismiss: {})
+        XCTAssertEqual(session.draft.slide, .filters)
+        session.perform(.go(.filters))
         session.draft.choose("code")
         session.draft.choose("writing")
-        let proposed = session.draft.preview
-        XCTAssertEqual(proposed.filters.ids, ["code", "link", "text"])
-        XCTAssertEqual(proposed.filters.custom, proposed.filters.ids)
-        XCTAssertEqual(proposed.transforms.ids, [GuideFixture.pretty, GuideFixture.trim, GuideFixture.quotes])
-        XCTAssertEqual(proposed.transforms.custom, proposed.transforms.ids)
-        XCTAssertEqual(session.draft.current, GuideFixture.snapshot)
-        session.perform(.apply)
-        await session.commit.task?.value
-        XCTAssertEqual(received, .activities(ids: ["code", "writing"], filters: proposed.filters.ids,
-                                             transforms: proposed.transforms.ids))
-        XCTAssertEqual(session.draft.current, proposed)
+        XCTAssertEqual(session.draft.selected, ["writing"])
+        XCTAssertEqual(session.draft.preview.filters.ids, ["text", "link"])
     }
 
     func testFiltersAndTransformsOfferTheSameSetsAndNeverSingleItems() {
@@ -144,9 +138,14 @@ final class UpdateTourTests: XCTestCase {
         XCTAssertEqual(filters.selected, ["basic"])
         XCTAssertEqual(TourSlide.filters.title, "Favorite filters")
         XCTAssertEqual(TourSlide.filters.detail(.default),
-                       "Choose which filters appear above History. Each set pins the filters that suit one kind of work.")
+                       "Choose filters based on your activity. The ones that suit it appear above History.")
         XCTAssertEqual(TourSlide.filters.label, "Pinned filters")
         XCTAssertEqual(TourSlide.filters.action, "Use these pins")
+        XCTAssertEqual(TourSlide.transforms.title, "Favorite transforms")
+        XCTAssertEqual(TourSlide.transforms.detail(.default), "Choose transforms based on your activity. "
+                       + "The ones that suit it appear at the top of the Transform menu.")
+        XCTAssertEqual(TourSlide.transforms.label, "Pinned transforms")
+        XCTAssertEqual(TourSlide.transforms.action, "Use these pins")
 
         var custom = start
         custom.filters.usesCustom = true

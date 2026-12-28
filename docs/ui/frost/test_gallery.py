@@ -114,7 +114,9 @@ class GalleryTests(unittest.TestCase):
         index = json.JSONDecoder().raw_decode(
             read("compare.html").split('<script id="index" type="application/json">')[1])[0]
         card = self.gallery.cards["compare"]
-        self.assertIn(f"{sum(e['status'] == 'pair' for e in index['entries'])} screens", card["text"])
+        english = [e for e in index["entries"] if not e["language"]]
+        self.assertIn(f"{sum(e['status'] == 'pair' for e in english)} screens", card["text"])
+        self.assertIn(f"in {len({e['language'] for e in index['entries']} - {''})} languages", card["text"])
         self.assertEqual(card["times"], [index["date"]])
 
 

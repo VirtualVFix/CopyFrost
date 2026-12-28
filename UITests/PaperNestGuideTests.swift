@@ -350,20 +350,19 @@ final class PaperNestGuideTests: XCTestCase {
         let window = try require(app.windows.matching(identifier: "fixture.guide.tour.0.match.side.auto").firstMatch).frame
         XCTAssertEqual(window.width, 894, accuracy: 1)
         XCTAssertEqual(window.height - 570, 28, accuracy: 6)
-        try check(element(app, "updates.choice.code"), CGSize(width: 118.3, height: 70.5))
-        for slide in [2, 3] {
+        for slide in [1, 2] {
             try click(element(app, "updates.slide.\(slide)"))
             try check(element(app, "updates.choice.code"), CGSize(width: 118.3, height: 64.5))
             try check(element(app, "setup.preview.enlarge"), CGSize(width: 440, height: 318))
-            let custom = try require(app.buttons[slide == 2 ? "Custom filters" : "Custom transforms"])
+            let custom = try require(app.buttons[slide == 1 ? "Custom filters" : "Custom transforms"])
             XCTAssertLessThan(custom.frame.maxY, element(app, "updates.apply").frame.minY)
             XCTAssertFalse(element(app, "updates.choice.todo").exists, "Never a single filter")
         }
-        try click(element(app, "updates.slide.2"))
+        try click(element(app, "updates.slide.1"))
         try click(element(app, "updates.choice.code"))
         try click(element(app, "updates.apply"))
         try require(app.buttons["Applied"])
-        try click(element(app, "updates.slide.3"))
+        try click(element(app, "updates.slide.2"))
         XCTAssertTrue(app.buttons["Use Basic"].isSelected, "Applying filters leaves the transforms alone")
     }
 
@@ -499,7 +498,7 @@ final class PaperNestGuideTests: XCTestCase {
 
     func testRejectedTourKeepsPreviewAndAllowsANewSelection() throws {
         let app = try launch("tour", "light", rejectOnce: true)
-        try click(element(app, "updates.slide.4"))
+        try click(element(app, "updates.slide.3"))
         try click(app.buttons["Markdown"])
         let apply = element(app, "updates.apply")
         try click(apply)
@@ -544,7 +543,7 @@ final class PaperNestGuideTests: XCTestCase {
         let applied = "fixture.guide.tour.1.markdown.side.auto"
         let manual = "fixture.guide.tour.1.markdown.side.manual"
         let apply = element(app, "updates.apply")
-        let headings = ["Activity sets", "Favorite filters", "Favorite transforms",
+        let headings = ["Favorite filters", "Favorite transforms",
                         "Save any record to a file", "Choose your view", "CopyFrost in Light and Dark"]
         try require(element(app, "updates.version"))
         XCTAssertFalse(try require(element(app, "updates.back")).isEnabled)
@@ -563,16 +562,15 @@ final class PaperNestGuideTests: XCTestCase {
                 XCTAssertFalse(text(app, "Group snippets, structured data").exists)
                 try click(element(app, "updates.slide.2"))
                 try require(app.staticTexts[heading])
-            case 2:
                 try click(app.buttons["Writing"])
                 try require(text(app, "Separate drafts, links and quotes"))
-            case 3:
+            case 2:
                 try require(element(app, "Review notes.rtf"))
                 try click(app.buttons["Markdown"])
                 try require(element(app, "Review notes.md"))
                 try require(element(app, initial))
-                try click(element(app, "updates.slide.5"))
-                try require(app.staticTexts[headings[4]])
+                try click(element(app, "updates.slide.4"))
+                try require(app.staticTexts[headings[3]])
                 try click(element(app, "updates.back"))
                 try require(element(app, "Review notes.rtf"))
                 XCTAssertFalse(element(app, "Review notes.md").exists)
@@ -583,16 +581,16 @@ final class PaperNestGuideTests: XCTestCase {
                 XCTAssertFalse(apply.isEnabled)
                 try click(element(app, "updates.automatic"))
                 try require(element(app, manual))
-            case 4:
+            case 3:
                 try click(app.buttons["Quick strip"])
                 try require(text(app, "Browse cards and press Space to peek."))
-            case 5:
+            case 4:
                 try click(app.buttons["Dark"])
                 try require(text(app, "Keep CopyFrost in Dark as macOS changes"))
                 XCTAssertFalse(element(app, "updates.next").exists)
             default: break
             }
-            let expected = index < 3 ? initial : manual
+            let expected = index < 2 ? initial : manual
             try capture(app, windowID: expected, anchor: "updates.setup", name: "\(appearance)-slide-\(index)")
             if index < headings.count - 1 { try click(element(app, "updates.next")) }
         }
@@ -602,7 +600,7 @@ final class PaperNestGuideTests: XCTestCase {
         try click(element(app, "setup.skip"))
         try require(element(app, manual))
         XCTAssertFalse(element(app, "fixture.guide.resume").exists)
-        try click(element(app, "updates.slide.6"))
+        try click(element(app, "updates.slide.5"))
         try click(element(app, "updates.continue"))
         XCTAssertTrue(element(app, manual).waitForNonExistence(timeout: 5))
     }

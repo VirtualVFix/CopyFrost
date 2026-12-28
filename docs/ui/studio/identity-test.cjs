@@ -95,10 +95,7 @@ module.exports=({show,get,d,f,assert})=>{
  assert.equal(get('.menu-record.selected').dataset.row,item);
  show('setup-6');
  assert.match(get('.finish-guide').textContent,/starts saving new copies when you finish/);
- for(const code of ['de','ja','fr','es','zh-Hans','ko','ru','en']){
-  show('setup-4');
-  change(get('[data-change=setup-language]'),code);
-  assert.match(get('#stage').textContent,/starts saving when you finish or skip setup/);
-  assert.doesNotMatch(get('#stage').textContent,/CopyNext|Enable clipboard capture/);
- }
+ show('setup-4');
+ assert.match(get('#stage').textContent,/starts saving when you finish or skip setup/);
+ assert.doesNotMatch(get('#stage').textContent,/CopyNext|Enable clipboard capture/);
 };

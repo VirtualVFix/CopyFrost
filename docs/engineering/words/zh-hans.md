@@ -60,6 +60,7 @@ The texts address the reader as 你, not 您. Sentences use full-width punctuati
 | Remove | 移除 | |
 | Clear | 清除 | |
 | Reset | 还原 | |
+| restart (CopyFrost) | 重新开启 | macOS says "重新启动" for the Mac. |
 | Restore | 恢复 | |
 | Save | 存储 | Apple's word for Save, not "保存". |
 | Basic | 基础 | |

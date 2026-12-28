@@ -258,9 +258,9 @@ def problems(text):
     return list(dict.fromkeys(line.replace(JOB + "/work/", "").strip()[:420] for line in keep))
 
 
-def report(out, name, manifest, state, ok, lines, started):
+def report(out, name, manifest, state, ok, lines, started, **more):
     commit, dirty = state
-    result = dict(name=name, passed=ok, commit=commit, uncommitted=dirty, manifest=manifest, seconds=round(time.time() - started), summary=lines)
+    result = dict(name=name, passed=ok, commit=commit, uncommitted=dirty, manifest=manifest, seconds=round(time.time() - started), **more, summary=lines)
     (out / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print("\n".join(lines))
     print(("PASS " if ok else "FAIL ") + name, commit + ("+edits" if dirty else ""), "manifest", manifest[:12],
@@ -509,7 +509,7 @@ exit $code""", timeout=7200)
     ok = r.returncode == 0 and len(images) == len(args.scene)
     if not ok:
         lines.append(text[-900:])
-    report(out, name, manifest, state, ok, lines, started)
+    report(out, name, manifest, state, ok, lines, started, language=args.language)
 
 
 def app_texts(args, out, name):

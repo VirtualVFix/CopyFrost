@@ -88,7 +88,7 @@ final class SettingsPartTests: XCTestCase {
     func testEveryGroupedDestinationRoutesByStableID() {
         var expected: [String: [String]] = [
             "setup": ["general.setup", "general.save", "general.updates", "general.whatsNew"],
-            "startup": ["general.login", "general.app", "general.animations", "general.symbol"],
+            "startup": ["general.login", "general.language", "general.app", "general.animations", "general.symbol"],
             "delivery": ["general.recent"],
             "reset": ["general.muted", "general.reset"],
             "layout": ["view.appearance", "view.icon", "view.wrap", "view.layout"],

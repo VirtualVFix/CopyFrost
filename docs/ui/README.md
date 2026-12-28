@@ -33,7 +33,7 @@ Without Git, choose **Code → Download ZIP** on GitHub and open the same file.
 | Block | Page | What you see |
 |---|---|---|
 | Design studio and specification | `studio.html` | The current design of every screen, to click through, with the rules behind each control |
-| Design vs. native app | `compare.html` | Each screen of the design next to the same window of the real app, in Light and Dark. This page is too large for the repository. [Its guide](frost/README.md) shows how to make it. |
+| Design vs. native app | `compare.html` | Each screen of the design next to the same window of the real app, in Light and Dark. General, the status menu, History and the Quick strip are there in all eleven other languages too, next to the English design. This page is too large for the repository. [Its guide](frost/README.md) shows how to make it. |
 | Artwork and icons | `copyfrost.html` | The four app icons, the three wallpapers and the animated menu bar symbols |
 | Initial design | `initial-design.html`, `icons.html` | The first screens and icon ideas, from before the app was called CopyFrost. For reference only. |
 

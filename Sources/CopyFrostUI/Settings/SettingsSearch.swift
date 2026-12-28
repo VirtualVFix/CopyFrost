@@ -70,6 +70,11 @@ struct SettingsSearch {
             .init(.general, "login", "Launch CopyFrost at login", "General",
                   LocalizedStringResource("startup start automatically",
                       comment: "Search words, separated by spaces")),
+            .init(.general, "language", "Language", "General",
+                  LocalizedStringResource("translation locale restart english german french spanish italian dutch portuguese russian korean japanese chinese",
+                      comment: "Search words, separated by spaces"),
+                  // Someone who can't read the current language finds it by the name of their own.
+                  libraryNames: AppLanguage().available.map(AppLanguage.name)),
             .init(.general, "app", "App settings", "General",
                   LocalizedStringResource("preferences application",
                       comment: "Search words, separated by spaces")),

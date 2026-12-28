@@ -3,7 +3,7 @@
     "id": "app.lifecycle.setup",
     "title": "Launch, setup and saved choices",
     "current": "Swift checks saved settings and the stored capture state at launch. Setup has seven steps and stages changes in a draft. Finished steps show a white check on a green circle, and VoiceOver reads \"Finished\" as their value. Only the current step is selected. Closing the window or locking on a first run keeps the draft in memory and leaves setup pending, and only the Skip button skips. A mask or a detected recording replaces the names of custom rules in the open guide, and a lock closes it. One short message says what Finish, Skip or closing a reopened guide did, and it names a pause that stays or missing storage. The application owns the commit and any required capacity or protection reviews. The Capture step starts with \"Using saved items\" and its switch \"Paste into active app\", off on a new install, with a note that says who presses ⌘V. Without the permission the note says that macOS asks at Finish, or, when Finish will not ask, that items are copied until Accessibility is allowed. The guide and the Review page follow that order, with the choice before the History limit. Setup shows a sample History with fixed made-up records. It reads no store, runs no rule and takes no focus or clicks.",
-    "target": "Start with the existing settings when reopening Setup. Show effects on synthetic records only. Back and forward preserve the draft. Skip on a new install uses Basic. Saving starts on Finish or Skip, not at launch. Closing the guide leaves setup pending. Cancelling an existing setup discards its draft. The Capture step starts with the group \"Using saved items\", before Clipboard and Storage. It has the switch \"Paste into active app\", off on a new install, with a note that says who presses ⌘V. When a reopened setup already had it on without permission, the note reads \"Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V.\" The Review page repeats the choice. Its list draws a line between any two rows. Finish asks macOS for permission only when a first setup ends with the switch on or a reopened setup turned it on, and Skip never asks. On Finish, check permissions and ask before removing records. On all seven steps, the progress row shows every step before the current one with a white check on a green circle. The current step stays blue with its number. Manager default, owner can change: Close on a first run keeps the draft and shows no message, and the reminder in the menu and in History says what is left. Its button is \"Continue setup\", because Resume names the capture action only. The window is 894 points wide with 652 points below the title bar, and every step fits without scrolling. Only a smaller screen may scroll the choices. While History is masked or a recording is detected, custom rules appear in Setup and its samples as \"Custom filter\" and \"Custom transform\", without their descriptions.",
+    "target": "Start with the existing settings when reopening Setup. Show effects on synthetic records only. Back and forward preserve the draft. Skip on a new install uses Basic. Setup opens in the language of the app: the one of the Mac on a new install, or the one chosen in General. No step has a language choice of its own. Saving starts on Finish or Skip, not at launch. Closing the guide leaves setup pending. Cancelling an existing setup discards its draft. The Capture step starts with the group \"Using saved items\", before Clipboard and Storage. It has the switch \"Paste into active app\", off on a new install, with a note that says who presses ⌘V. When a reopened setup already had it on without permission, the note reads \"Until you allow Accessibility, CopyFrost copies the item for you to paste with ⌘V.\" The Review page repeats the choice. Its list draws a line between any two rows. Finish asks macOS for permission only when a first setup ends with the switch on or a reopened setup turned it on, and Skip never asks. On Finish, check permissions and ask before removing records. On all seven steps, the progress row shows every step before the current one with a white check on a green circle. The current step stays blue with its number. Manager default, owner can change: Close on a first run keeps the draft and shows no message, and the reminder in the menu and in History says what is left. Its button is \"Continue setup\", because Resume names the capture action only. The window is 894 points wide with 652 points below the title bar, and every step fits without scrolling. Only a smaller screen may scroll the choices. While History is masked or a recording is detected, custom rules appear in Setup and its samples as \"Custom filter\" and \"Custom transform\", without their descriptions.",
     "invariant": "Preserve pause, ongoing recording protection, ignored apps, stored limits, media choices and unrelated settings. Never commit a stale or rejected removal plan. Quitting stops capture.",
     "example": "Start from a masked History, apply unchanged setup, then check every row is still hidden. Repeat with an ignored application, non-default size limits and a deliberate pause.",
     "scenes": [
@@ -293,16 +293,14 @@
   {
     "id": "ui.lifecycle.updates",
     "title": "Release notes and the feature tour",
-    "current": "The app resolves bundled version notes and presents a reusable window with an interactive tour. Setup and the tour use separate drafts. The tour has six slides for activity sets, filters, transforms, the save format, the layout and the appearance. The filters and transforms slides offer the activity sets with Basic and Custom. The first use of Custom copies the current pins. A choice is saved only when applied, and the tour reads settings but never History, files or folders. An open window closes when History becomes masked or locked, and opening it then shows the release notes alone.",
-    "target": "Open the window manually even when automatic display is off. Show the actual fallback version when exact notes are absent. A slide can preview a change without applying it. The filters and transforms slides both offer the activity sets, with Basic beside the heading and Custom below, and never a single filter or transform. The filters slide is called Favorite filters. Its description reads \"Choose which filters appear above History. Each set pins the filters that suit one kind of work.\", its heading is Pinned filters and its button is Use these pins. The preview shows the filter bar of the chosen set, the summary shows how many filters it pins, and applying it changes the filters only. A slide shows a link only when the app has a place for it: Build a filter or Manage filters, Edit pins and Open History. Release notes and the version stand beside Show after updates. The appearance slide shows both icons with round corners. The window is 894 points wide with 570 points below the title bar. Keep the draft editable after a rejected change.",
+    "current": "The app resolves bundled version notes and presents a reusable window with an interactive tour. Setup and the tour use separate drafts. The tour has five slides for filters, transforms, the save format, the layout and the appearance. The filters and transforms slides offer the activity sets with Basic and Custom. The first use of Custom copies the current pins. A choice is saved only when applied, and the tour reads settings but never History, files or folders. An open window closes when History becomes masked or locked, and opening it then shows the release notes alone.",
+    "target": "Open the window manually even when automatic display is off. Show the actual fallback version when exact notes are absent. A slide can preview a change without applying it. The first two slides choose filters and transforms by activity. There is no slide of its own for activity sets, because it would show the same choices. Both offer the activity sets, with Basic beside the heading and Custom below, one at a time and never a single filter or transform. Several activities at once are for Setup. Settings > Activity sets applies one activity to both lists or to one. The filters slide is called Favorite filters. Its description reads \"Choose filters based on your activity. The ones that suit it appear above History.\", its heading is Pinned filters and its button is Use these pins. The transforms slide says \"Choose transforms based on your activity. The ones that suit it appear at the top of the Transform menu.\" The preview shows the filter bar of the chosen set, the summary shows how many filters it pins, and applying it changes the filters only. A slide shows a link only when the app has a place for it: Build a filter or Manage filters, Edit pins and Open History. Release notes and the version stand beside Show after updates. The appearance slide shows both icons with round corners. The window is 894 points wide with 570 points below the title bar. Keep the draft editable after a rejected change.",
     "invariant": "Visiting slides or closing a preview cannot change pinned choices, delivery or folder access. An explicit Apply affects only the advertised choice.",
     "example": "On the filters slide choose Code. Check the preview and the count, change slides without applying and check that Basic is still selected. Preview a layout and change slides without Apply. Check the original layout. Return, apply Quick strip and inspect History. Disable automatic display and open the tour from About.",
     "scenes": [
       "updates",
       "feature-updates",
-      "updates-mix",
       "updates-strip",
-      "slide-0",
       "slide-1",
       "slide-2",
       "slide-3",
@@ -443,5 +441,68 @@
         "permission states are simulated"
       ]
     ]
+  },
+  {
+    "id": "ui.settings.language",
+    "title": "Language of the app",
+    "current": "Swift shows the popup in General > Startup & icons and stores the choice as AppleLanguages in the app's own preferences. The names come from macOS. The model remembers the language of the launch and shows the restart row while the choice leads to another one. Restart Now goes through the normal quit, so an unsaved edit can stop it. The new copy starts when nothing objects, and the old one ends as soon as macOS reports the new one. A second click opens no further copy, and the history waits up to two seconds for a lock while both are open. The new copy opens General again. If macOS can't open it, the app stays open and says so.",
+    "target": "General > Startup & icons has a Language popup between Launch CopyFrost at login and Animate the menu icon on copy. It lists Same as macOS and then every language of the app by its own name, in one fixed order, so a person who can't read the current language still finds theirs. Same as macOS is the default. The popup and System Settings > Language & Region > Applications change the same value. A new language is used after a restart. While the choice differs from the language in use, a second row says Restart CopyFrost to use Deutsch with a Restart Now button. The row goes away when the language in use is chosen again, by its name or through Same as macOS. Restart Now quits like the Quit command and opens General again in the new language. If a person keeps an unsaved edit open, nothing restarts and the row stays. Reset All Settings leaves the language alone, as it leaves the login item. General is the only place in the app with this choice, so Setup doesn't have it. The search finds the popup by language, locale, the names of the languages in English and in the language in use, and by their own names. The prototype itself stays in English.",
+    "invariant": "Changing the language never touches records, keys, saved choices or the text of the log. The app never restarts by itself. A language macOS or the person chose that the app doesn't have shows English.",
+    "example": "Open General > Startup & icons and choose Deutsch. Check that the row with Restart Now appears and that the page stays in English. Choose Same as macOS and check that the row is gone. Choose Deutsch again and press Restart Now. Check that General opens in German with Deutsch in the popup.",
+    "scenes": [
+      "preferences-settings-startup",
+      "feature-language",
+      "settings"
+    ],
+    "related": [
+      "ui.settings.layout",
+      "ui.settings.navigation",
+      "app.lifecycle.login"
+    ],
+    "source": [
+      [
+        "Sources/CopyFrostCore/Models/AppLanguage.swift",
+        "public struct AppLanguage"
+      ],
+      [
+        "Sources/CopyFrostUI/Settings/AppLanguageSettings.swift",
+        "final class AppLanguageModel"
+      ],
+      [
+        "Sources/CopyFrostApp/AppDelegate+Restart.swift",
+        "func openAgain()"
+      ],
+      [
+        "docs/ui/studio/language.py",
+        "Restart CopyFrost to use "
+      ]
+    ],
+    "tests": [
+      [
+        "docs/ui/studio/language-test.cjs",
+        "Another language waits for a restart"
+      ],
+      [
+        "Tests/CopyFrostCoreTests/AppLanguageTests.swift",
+        "testTheValueMacOSWroteCountsAsTheChoice"
+      ],
+      [
+        "Tests/CopyFrostUITests/AppLanguageSettingsTests.swift",
+        "testARestartWaitsOnlyWhileTheChoiceDiffersFromTheRunningLanguage"
+      ],
+      [
+        "Tests/CopyFrostCoreTests/ClipStoreBusyTests.swift",
+        "testASecondStoreWaitsForTheLockAndOpens"
+      ],
+      [
+        "UITests/LanguageTests.swift",
+        "testChoosingALanguageOffersARestartUntilItIsTakenBack"
+      ],
+      [
+        "UITests/RealAppTests.swift",
+        "testANewLanguageIsInUseAfterRestartNow"
+      ]
+    ],
+    "testGap": "The restart in a signed app needs the signed build. A small sandboxed test app restarted the same way in the guest."
   }
 ]

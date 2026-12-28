@@ -3,6 +3,23 @@ module.exports=({show,get,d,f,assert})=>{
  const choose=(action,v)=>get('[data-do='+action+'][data-v="'+v+'"]').click();
  const tiles=()=>[...d.querySelectorAll('.story-cards .activity-tile')].map(el=>el.dataset.v);
  const chips=()=>[...d.querySelectorAll('.story-image .chip')].map(el=>el.textContent);
+ // Five slides. The first two choose filters and transforms by activity, so there is no third one for activities.
+ const slides=()=>[...d.querySelectorAll('.story .page-dot')].map(el=>el.getAttribute('aria-label')||el.title);
+ show('updates');
+ assert.equal(get('.story h1').textContent,'Favorite filters');
+ assert.deepEqual(slides(),['Favorite filters','Favorite transforms','Save any record to a file','Choose your view','CopyFrost in Light and Dark']);
+ assert.equal(get('.step-count').textContent,'1 of 5');
+ assert.ok(get('.pager [aria-label="Previous slide"]').disabled);
+ assert.equal(get('.story-heading p').textContent,'Choose filters based on your activity. The ones that suit it appear above History.');
+ get('.pager [aria-label="Next slide"]').click();
+ assert.equal(get('.story h1').textContent,'Favorite transforms');assert.equal(get('.step-count').textContent,'2 of 5');
+ assert.equal(get('.story-heading p').textContent,'Choose transforms based on your activity. The ones that suit it appear at the top of the Transform menu.');
+ show('slide-5');
+ assert.equal(get('.step-count').textContent,'5 of 5');assert.ok(get('.pager [aria-label="Next slide"]').disabled);
+ assert.ok(get('.window-foot [data-do=end-news]'));
+ // A second activity replaces the first. Several at once are for Setup.
+ show('slide-1');choose('story-choice','code');choose('story-choice','writing');
+ assert.deepEqual([...d.querySelectorAll('.story-cards [aria-pressed=true]')].map(el=>el.dataset.v),['writing']);
  // Filters and transforms offer the same sets, never a single filter or transform.
  show('slide-2');const sets=tiles();
  assert.equal(sets.length,9);
@@ -28,8 +45,8 @@ module.exports=({show,get,d,f,assert})=>{
  choose('story-choice','custom-filters');
  assert.ok(get('[data-v=custom-filters][aria-pressed=true]'));
  // A slide links only to a place the app can open. The notes and their version stand in the footer.
- const links=[0,1,2,3,4,5].map(i=>{show('slide-'+i);return get('.story-apply .link')?.textContent??''});
- assert.deepEqual(links,['','Build a filter…','Edit pins…','','Open History','']);
+ const links=[1,2,3,4,5].map(i=>{show('slide-'+i);return get('.story-apply .link')?.textContent??''});
+ assert.deepEqual(links,['Build a filter…','Edit pins…','','Open History','']);
  assert.equal(get('.window-foot .news-notes summary').textContent,'Release notes');
  assert.match(get('.window-foot').textContent,/Show after updates.*Version 1\.0/s);
  // Setup: the choices for Quick strip share a line.
