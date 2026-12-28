@@ -2,7 +2,9 @@
 
 **Related**:
 
-> [Prompts for the site](../prompts/site.md): briefs for the manager, the curators, the film and the review  
+> [Style of the page](site-style.md): color, type, space, motion and words  
+> [Films](site-film.md): the opening, the film, music and sounds  
+> [Prompts for the site](../prompts/site.md): briefs for a change, a film, sounds and the review  
 > [Delivery](copyfrost-delivery.md): the roles and the way of a change  
 > [Branches](branches.md): the check of every commit, also for the branch `site`  
 > [Tutorial](../release/docs/tutorial.md), [answers](../release/docs/faq.md): the source of the help pages
@@ -14,14 +16,16 @@ The site has one job: a person who has never heard of CopyFrost should want it, 
 
 - [scripts/site.py](../../scripts/site.py): makes the help pages, checks, takes pictures, shows the site on this Mac
 - [scripts/test_site.py](../../scripts/test_site.py): tests of the tool
+- [scripts/site_pictures.py](../../scripts/site_pictures.py): takes the pictures of the app in the test Mac and cuts them
+- [site-pictures.csv](site-pictures.csv): the list of these pictures
 - [PRIVACY.md](../../PRIVACY.md): the limit of every privacy promise
 
 ## Where it lives
 | Place | Holds |
 |---|---|
 | Branch `site` | The finished pages, nothing else. It shares no history with `dev` and is never merged. GitHub Pages publishes it. |
-| Branch `claude/site-variants` | Drafts to choose from. It stays on this Mac. |
-| `dev` | This guide, the prompts, the agents, the skill and the tool |
+| Branch `claude/site-variants` | The page in work, the original it was made from, the draft Fox, and the sources of the films in `media-src/`. It stays on this Mac. |
+| `dev` | The guides, the prompts, the agents, the skills and the tools |
 
 The worktree is `~/projects/CopyFrost-worktrees/site`. The owner sees every version on this Mac first. A push of `site` publishes it at once, so it needs the owner's word each time.
 
@@ -49,7 +53,7 @@ The picture that ties it together is frost. Copying freezes a thing in place. A 
 - No prices, no "free", no "buy". No comparison with other apps and no names of them.
 - No Apple logo and no App Store badge until the app can be downloaded there. Before that the button is plain text.
 - No invented reviews, numbers of users, awards or press. We have none yet. The demo, the public source and exact privacy facts have to earn the trust.
-- Not "all secrets" and not "100 %". The app recognizes keys, card numbers and long random strings. A short password that a person made up is saved as ordinary text. So never write "hides your passwords" or "what looks like a password". Write "copies your password manager marks as confidential are never saved" and "keys, card numbers and long random passwords are hidden", and name the limit in the privacy part.
+- Not "all secrets" and not "100 %". Never write "hides your passwords", "long random passwords" or "what looks like a password", because the app misses ordinary ones. These sentences are checked, so use them as they are: "Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes." "Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield to protect one." "Copies your password manager marks as confidential are never saved."
 - "The contents are encrypted" is true. "Everything is encrypted" is not.
 - macOS 26 and later has a clipboard history in Spotlight. Never write that a Mac can't do this. Say what CopyFrost adds, and answer the question in the FAQ.
 - No "never lose a copy" and no "unlimited": History starts with 25 items plus pins. "Gone after 10 minutes" means gone from this history, not from the clipboard.
@@ -62,7 +66,7 @@ Each part carries `data-part` with its name, so that the check finds it.
 | Part | Must do |
 |---|---|
 | `hero` | The first five seconds |
-| `demo` | Let the visitor see or do the main thing: lose, find, paste |
+| `demo` | The tour: one window that does the daily work, scene by scene |
 | `why` | The everyday moments in which this app saves time or trouble |
 | `features` | The five to seven best features with a picture each, and the rest as a list |
 | `privacy` | What is kept, hidden, skipped and for how long, with a link to the policy |
@@ -75,24 +79,26 @@ Each part carries `data-part` with its name, so that the check finds it.
 ```sh
 python3 -B scripts/site.py pages SITE
 python3 -B scripts/site.py check SITE
-python3 -B scripts/site.py shoot SITE reports/site-pictures
+python3 -B scripts/site.py shoot SITE reports/site-screens
 python3 -B scripts/site.py serve SITE
 ```
 
 ## Design
-- The site belongs to the app: ice blue, night blue, paper, the folded fox, soft light. Real windows, not drawings of windows.
-- One strong idea per page, everything around it is quiet.
-- One orchestrated moment when the page opens. After that motion answers what the visitor does. No fade-in on every block.
-- Give each block the layout its content needs. A grid of equal cards is the last choice.
-- The site is dark, whatever the Mac is set to, and shows the app in Light and Dark: a switch with System, Light and Dark changes the pictures of the app, never the site. (Owner, 2026-12-27.)
-- On a phone the pictures are cut to the part that matters, because a whole Mac window is unreadable there.
+The look is settled: [the style guide](site-style.md) for the page, [the film guide](site-film.md) for everything that moves by itself. A change stays inside it. A new look is a decision of the owner, and then it starts as a copy, so that the version they liked stays as it was.
 
-### Pictures and films
-- Windows come from the native pictures of the comparison page, cut by `make_shots.py` in the site worktree. Nothing inside a window is changed.
-- An imitation of the app that a visitor can use says so: "Interactive demo with made-up items".
-- Films are made in the tab `cl_media`, see [the prompts](../prompts/site.md). Sources stay out of the branch `site`.
-- Films have music and sounds, composed for them in code: no samples, no libraries, no known tunes. A film with sound starts only on a click and can be muted. A loop that starts by itself is silent.
-- Each film has a poster that sells the app on its own, a text description and a way to stop it. With reduced motion the poster stays, also when the browser refuses to play (Low Power Mode does).
+### Pictures of the app
+Every window comes from the real app, taken in the test Mac with made-up items. Nothing inside a window is changed.
+
+```sh
+python3 -B scripts/site_pictures.py shoot reports/site-pictures
+python3 -B scripts/site_pictures.py cut reports/site-pictures SITE/shared/app
+```
+
+The first command queues for the test Mac and takes only what is missing. To take a picture again after a change of the app, delete its original in `reports/site-pictures/` or give a new folder. Both take names, so one picture doesn't need the whole round. A new picture is one line in [the list](site-pictures.csv): its name, the scene, light and dark, with Paste or Copy, and a language if it isn't English. All languages go in one round. The scenes are in `scripts/guest/shots.sh`. A menu that reaches past the window is cut out with it, without the desktop of the test Mac.
+
+Look at every new picture before it goes on the site. The Debug buttons **New filter…** and **New transform…**, a note about full storage and the state of an old macOS in Permissions have been in pictures before.
+
+The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, because it's also read on GitHub. In the document a picture is a line of its own: `![what it shows](images/tutorial/NAME.webp "what to look at")`. Then `site_pictures.py tutorial reports/site-pictures` cuts every picture that the document names, and `site.py pages` puts them on the site.
 
 ## Technical rules
 | Topic | Rule |
@@ -102,16 +108,18 @@ python3 -B scripts/site.py serve SITE
 | Code | Plain HTML, CSS and JavaScript without a build step. It also works when the file is opened directly. |
 | Fonts | At most four `woff2` files with an open license, kept beside them. San Francisco may come from the system (`system-ui`), never as a file or in a film. |
 | Links to GitHub | No `labels=` or `assignees=`: visitors without rights get a 404. The report form sets its label. |
-| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, a loop up to 4.5 MB, the film up to 15 MB |
+| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB |
 | Access | Keyboard, visible focus, contrast 4.5 to 1, alternative texts, headings in order, reduced motion, works at 200 % zoom |
 | Sizes | Checked at 1728, 1280 and 390 px. It never scrolls sideways. |
 | Without scripts | All text and links are there |
 
 ## The way of a change
-1. **Brief.** The site manager names the angle, the parts, the material and what is out.
-2. **Build.** A curator owns one folder. It writes the text first, then the page, then looks at its own pictures and fixes them.
+A word, a picture or a wrong fact: the session changes it itself, checks and shows it. Anything larger goes this way:
+
+1. **Brief.** The site manager writes down the owner's words, what stays, the facts and who owns which file.
+2. **Build.** A curator owns its files. It writes the text first, then the page, then looks at its own pictures and fixes them. Two curators can work at once when one has the tour and the other the part below it.
 3. **Check.** `site.py check` is clean.
-4. **Review.** One pass by `copyfrost-site-reviewer`, who didn't build it: first impression, truth, look, access. A HOLD is fixed and looked at once more.
+4. **Review.** One pass by `copyfrost-site-reviewer`, who didn't build it: first impression, truth, style, access. A HOLD is fixed and looked at once more.
 5. **Show.** The owner gets an address on this Mac. Only the owner accepts a page.
 6. **Publish.** After the owner's word: commit on `site`, check, push, then open the live page.
 

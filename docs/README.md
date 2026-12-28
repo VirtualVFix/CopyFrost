@@ -45,6 +45,8 @@ When two documents disagree, the code wins for what the app does today, and the 
 | Document | Answers |
 |---|---|
 | [engineering/site.md](engineering/site.md) | What the site has to say and show, its rules, and how it is checked and published |
+| [engineering/site-style.md](engineering/site-style.md) | The look of the page: color, type, space, motion, words, and where to change what |
+| [engineering/site-film.md](engineering/site-film.md) | The opening, the film, music and sounds, and how to change one second |
 | [prompts/site.md](prompts/site.md) | The briefs for its curators, films and review |
 
 ## Languages

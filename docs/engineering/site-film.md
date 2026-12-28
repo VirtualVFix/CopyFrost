@@ -1,0 +1,85 @@
+# Films of the web site
+
+**Related**:
+
+> [Web site](site.md): message, parts and the way of a change  
+> [Style of the page](site-style.md): the look that the films share  
+> [Prompts for the site](../prompts/site.md): briefs for picture, sound and review
+
+There are two kinds of films. The **opening** runs without sound behind the first words of the page. The **film** has music and sounds and is made for the App Store and for sharing. Both look like the page: one night, one window, one shot. This guide says how they look and sound, and how to change one second without a new film.
+
+## Links
+**Internal**:
+
+- `media-src/` in the site worktree: scenes, scores and tools, with a README that has every command
+- [scripts/site_pictures.py](../../scripts/site_pictures.py): takes the app pictures that the films use
+- [site-pictures.csv](site-pictures.csv): the list of these pictures
+
+## Files
+| File in `shared/video/` | Size | Length | Limit | Sound |
+|---|---|---|---|---|
+| `opening.mp4`, `opening.webm` | 2560x1600, 60 fps | 40 to 46 s | 8,000 KB each | None |
+| `opening-small.mp4` | 1280x800, 60 fps | The same | 2,500 KB | None |
+| `film.mp4`, `film.webm`, `film.vtt` | 1920x1080, 30 fps | 55 to 65 s | 15,000 KB each | Yes |
+| `film-short.mp4` | 1920x1080, 30 fps | 15 to 30 s | 8,000 KB | Yes |
+
+The opening and the film have a poster that shows the app and works on its own. 1 KB is 1000 bytes. The short film in the form that Apple asks for has about 33 MB and stays out of the repository.
+
+## The look
+- **One shot.** Nothing is cut. A thing changes into the next one: a row opens, a window turns, frost grows over it.
+- **Place.** The window stands on the right, tilted a little in space, with one soft shadow. The words stand on the left on calm, almost black ground. Frost grows from the right edge.
+- **Words.** Red Hat Display 600, white, two short lines, the small ice blue bar above them. One thought at a time. They stand for at least 1.5 s. The opening has no words, because the headline of the page lies over it.
+- **Camera.** Slow, with few moves. It never stops hard. It never comes so close that a picture is larger than its own pixels.
+- **Rest.** After each change the picture rests for at least 1.2 s. When a film gets too full, take a moment out. Don't make it faster.
+- **The eye.** The eye of the fox turns green once, as the last beat, when everything is saved and still. It stays white before that. It holds for about 1.5 s and fades while the opening begins again. (Owner, 2026-12-28.)
+- **The app.** Real pictures, or rows set again after them. **Paste into active app** is on, so the buttons say Paste. The key that melts is a made-up one and shows dots from its first frame.
+- **Lists.** Rows have a thin line between them, always, also while they move up, get filtered or make room. This was wrong once and is the first thing to check. (Owner, 2026-12-28.)
+
+## The story
+Loss, relief, use, calm. A copy is pushed out and falls. Frost holds it, and it becomes a row of History. Then the app does its daily work, one thing after the other. At the end a key melts, the pin stays, and the eye turns green.
+
+A new feature of the app gets a place in the middle part only when it can be seen in three seconds without words. Everything else belongs to the page or the tutorial.
+
+## Sound
+The owner turned down two rounds on 28 December 2026. The first sound had a bell or a click for each small event and no line to follow. The second was calm music that ignored the picture: only 8 of the 24 changes on the screen had a strong moment in it, and it sounded muffled. Since then:
+
+- **The music is written to the picture.** Something in the music itself changes where the picture changes: a new chord, a bass note, drums that come in or stop, a filter that opens. At least 19 of 24 picture changes have a strong accent within 60 ms. The melting key is the exception, there things stop.
+- **It has a pulse and never falls apart.** Between two changes something always carries on. No click, bell or tick for a small event.
+- **It has an arc.** Thin at the start, the widest place where the window turns Light, a break for the screenshot, nearly nothing while the key melts, home at the end.
+- **It's as bright as a finished production**, within 6 dB in every range. A soft piece is soft in its notes, not in its highs.
+- **The tempo follows the film.** Find a pace where every change falls on a beat or between two beats, and bend it by about 2 percent. More is heard as stumbling. Drums, chords and bass use the same grid, or an attack is heard twice.
+- **Whooshes for the camera are a file of their own**, in the key of the music and quiet, so that they can be left out. The piece has to fit without them.
+- **Where it comes from.** Music written in code, with recorded instruments that are CC0 or public domain. A finished track by another musician is fine when it's CC0 and the license was read at its source. The source is noted beside the score. No known tunes, and nothing from a model that makes music.
+- **Level.** -17 to -16 LUFS, true peak under -1.5 dBTP.
+
+Nobody here can listen. So the match with the picture, doubled attacks, jumps in the tempo, wrong notes and the color are measured, and the owner listens before a film is published. The owner chooses among several tracks on a local page that plays each one with the silent film, from the start at every switch.
+
+The score takes its times by name from the timeline of the picture. When a time changes, both follow, and a piece can move to another film.
+
+## Change something
+1. Find the time in `timeline.cjs` of the scene. Change the number, the text or the picture there.
+2. Render single frames around the change first and look at them. Then render only the part that changed, from one still moment to the next.
+3. Look at a sheet with two frames for each second, and at the seam of the opening: last frame beside the first one.
+4. Encode, check size and quality, write the poster and the captions again.
+5. Write the score again and compare the events, when the film has sound.
+6. Update the description of the opening in the page (`#loop-text`) and the captions file. People who can't see or hear the film get the same story.
+7. Run `site.py check`, and play the page once at each of the three sizes.
+
+The README in `media-src/` has the command for each step, and a table of the mistakes that were made with the check that finds each of them.
+
+Three things that cost the most time so far:
+
+- All pictures of one scene come from the same build. A window made from old and new pictures says Copy in one second and Paste in the next.
+- A sheen, a flare or a caption that runs on into the rest makes the film restless. Whatever belongs to a change ends with the change.
+- The names and the order of the events stay as they are, because the scores find their moments by them.
+
+## Check before you hand over
+- The lines between the rows are there in every frame.
+- No Copy button, no Telemetry, no Logs, no real name, no real key.
+- No picture larger than its pixels, no jump of one frame, no text for less than 1.5 s.
+- The eye turns green once, at the end.
+- With the sound off everything is still clear.
+- Level, peak and sync are measured, and the numbers are in the hand-over.
+
+## App Store
+Apple takes up to three previews for a Mac app: 15 to 30 s, 1920x1080, up to 30 fps, up to 500 MB. Its rules say that a preview may only use recordings of the app itself, with words and sound added. Our films are drawn after the real app, so Apple may refuse them. The short film has the right form. If it's refused, record the same moments from the signed app and lay the words and the score over them.

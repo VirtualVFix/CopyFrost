@@ -1,0 +1,127 @@
+# Style of the web site
+
+**Related**:
+
+> [Web site](site.md): message, parts, checks and publishing  
+> [Films](site-film.md): the same style in moving pictures  
+> [Prompts for the site](../prompts/site.md): briefs for a change
+
+The page is one night with one window in it. Everything new has to look as if it had always been there. The owner chose this look on 2026-12-28 from many drafts, so a change of the page stays inside it. A new look is a decision of the owner.
+
+## Color
+| Name in `take.css` | Value | Use |
+|---|---|---|
+| `--night` | `#010a20` | The ground |
+| `--deep` | `#04173a` | A section that stands out from the ground |
+| `--ice` | `#f3f8ff` | Heads and what matters most |
+| `--haze` | `#b4c9e6` | Quiet text |
+| `--dim` | `#8fabd2` | The least important words |
+| `--blue` | `#8fd0ff` | Accents: the bar above a head, marks, focus |
+
+- The page is dark, whatever the Mac is set to. The app is shown in Light and Dark. The page never names System as a theme.
+- **Green belongs to the fox.** Her eye turns green when something is saved or finished. Nothing else on the page is green.
+- Small text has a contrast of 4.5 to 1 or more, controls and marks 3 to 1.
+
+## Type
+Red Hat Display for heads, Albert Sans for text, no third font. Heads are short, two sentences at most, with the small bar in ice blue above them (30 x 3 px). Text columns have 45 to 70 characters. Keys are written as `kbd`. No capitals as labels, no small labels above heads, no single word of a head in another color.
+
+## Space and order
+- All sections share one grid: the same left edge, the same place for the head, the same distance to the content and to the next section.
+- One thing per section. Somebody who reads only the heads understands the page.
+- Space and the ground tell sections apart. Boxes and lines around everything don't.
+- No grid of equal cards, no three columns of prose.
+
+## Pictures of the app
+- Real windows, large enough to read, with one soft shadow. Take them with `scripts/site_pictures.py`, never by hand. The list is in [site-pictures.csv](site-pictures.csv).
+- **Paste into active app** is on in every picture, so the buttons say Paste. Only the first sections of the tutorial show Copy, because that's how the app starts. The page says once that the option is off at first. (Owner, 2026-12-28.)
+- Never show the list on the left of Settings: the test app is a developer build and lists pages that no released app has. The tool cuts it off.
+- The windows in the tour are drawn by `window.js`, so that they can move. They follow the real pictures closely. When the app changes, change both.
+- On a phone a picture is cut to the part that matters.
+
+## Motion
+- Slow and soft. Things change into each other. After a change the picture rests for at least 1.2 s.
+- The page moves only when the visitor asks for it. **Play the tour**, the Play button and Space start it. Scrolling, arrow keys and a click on a step move to a scene, play it once and stay there. (Owner, 2026-12-28.)
+- Nothing fades in while the visitor scrolls the lower part.
+- With reduced motion every scene stands still in its complete picture, and all controls still work.
+
+## Words
+Plain, short, from the visitor's side. Names as they are in the app. A feature is a moment: "Fix it before you paste it." No dashes as punctuation, no arrows after links, no jokes about ice in every line. The rules for claims are in [the site guide](site.md).
+
+## Where to change what
+The files are in the folder of the page. Paths that start with `docs/`, `scripts/` or `PRIVACY.md` are on `dev`.
+
+**The tour and the opening:**
+
+| To change | Edit |
+|---|---|
+| The words of a scene | `index.html`, `<section class="scene" id="...">`, inside `.say`. The words for Paste with the switch off are in `flip()` of `take.js`. |
+| Order and names of the scenes | Three places in one order: the sections and the `.line` list in `index.html`, and `IDS` in `take.js`. The classes `l` and `r low` choose the side of the words. |
+| The number of scenes | Also `11*var(--d)` (twice) and `repeat(11` in `take.css`, and `TIME`, `state`, `way` (wide and tall) and `wish` in `take.js` |
+| How long a scene takes | `TIME` in `take.js`: seconds of play, seconds of rest |
+| What the window shows, and when | `state(id, c)` in `take.js`, where `c` is the second. The green eye is in `SAVED`, slowed scenes in `PACE`, key caps in `CAPS`. |
+| The pointer | One for all scenes. When, where and the press are in `HANDS` of `take.js`, its places in `point()` and, for the setup, in `SPOTS`. |
+| What lights up under the pointer | `touch()` in `window.js`, and `.over` and `.down` in `window.css` and `menu.css` |
+| Which scenes say Copy and which say Paste | `paste:` in `state()`. All scenes before Paste say Copy, because the option is still off there. |
+| When the switch in **Paste** goes on | `FLIP`, `PICK` (Return) and `OWN` (⌘V with the switch off) in `take.js` |
+| Place and size of the pressed keys | `desk.keys` and `cap` in `measure()`, the look in `.keys` of `take.css` |
+| Place of the melting ice | `desk.block` in `measure()`, and `--low` of `#key` on a phone |
+| The steps in **Customize** | In `take.js`: `STEP_AT` (when each comes), `DONE_AT` (when something is chosen), `SETUP` and `AFTER` (the pictures) |
+| An item in the drawn list | `ITEMS` in `window.js` and its place in `BASE` |
+| A set of filters | `SETS` (its filters) and `MENUS.sets` (the names) in `window.js` |
+| The result of a transform | `PRETTY` and `above()` in `window.js` |
+| The menu | `menu.js`: `draw()` for the look, `act()` for clicks. What plays is in `SCRIPT` and `HANDS.menu` of `take.js`. |
+| The camera | `way` in `measure()` of `take.js`, first wide, then tall: `P(x, y, size, turn)` |
+| The speed of a change of scene | `GOING` and `GLIDE` in `take.js` |
+| The bar on top | The links in `header.bar` of `index.html`, the look in `take.css` (`.moves .bar.on`, `--bar`) |
+| Space and the arrow keys | `toggle()`, `arrow()` and the `keydown` listener in `take.js`. The hint is `.hint` in `index.html`. |
+| Wheel and touch | `flow.js`. `PUSH` says how soon a second flick counts as a second step. |
+| The **Top** button | `top.js`, and `.to-top` in `take.css` |
+| The scroll bar | `::-webkit-scrollbar` in `take.css`, and the `@supports not` line below it for Firefox |
+| The opening | `<video id="loop">` in `index.html`: the files, `data-window`, `data-eye`, `data-back` and the text in `#loop-text`. The numbers come with a new film. |
+| The still pictures for people without motion | `<figure class="still">` in each scene |
+
+**The part below the tour:**
+
+| To change | Edit |
+|---|---|
+| A choice in **What else it does** | Its `<li>` in `.groups` of `index.html`: the words, `data-src` (the dark picture), `data-say` (the line below it), `data-alt`. Add `data-tones="both"` only when the `-light.webp` is there too, and `data-new` as long as the picture isn't there: the page hides the choice until it comes. Remove `data-new` then, or every visitor loads that picture early. |
+| A group of choices | A `<div class="group">` with an `h3`, the `ul` and one `figure`, which people without scripts see. `below.js` stays as it is. |
+| A picture | A line in [site-pictures.csv](site-pictures.csv), then `scripts/site_pictures.py`. A dialog finds its own crop for the phone, other sizes need `data-cut="x y w"` in the `<li>` (left, top and width as parts of 1). |
+| The link below **Transforms** | The `<p>` after its list. It leads to section 8 of the tutorial. |
+| A language | The `<li lang="..">` in the group of languages, its heading, the last answer in `#faq`, and section 13 of the tutorial. `data-least="2"` on the list hides the group while only one language has a picture. |
+| The times of the ice bars | `<dl class="ice">` in `index.html` and `--long` in `.ice>:nth-child(n)` of `below.css`. The same times stand in `PRIVACY.md`, the tutorial and `#faq`. |
+| A privacy statement | The head of `#privacy` or a `<div><dt><dd>` in `.facts`. `PRIVACY.md` has to say the same. |
+| A step of the first minute | An `<li>` in `.steps`. The number comes from the CSS. The picture of **Capture** in step 1 is `<figure class="cut">`, its crop `.cut div` and `.cut img` in `below.css`. |
+| A question | A `<details>` in one of the two `.rows` in `#faq`, four in each. About 36 characters fit on one line at 1280. The long answer goes into `docs/release/docs/faq.md`. |
+| A link in **Tell us**, the button, the icon | `<section class="part end" id="help">` inside `<footer>`. A link is an `<li>` without `labels=` in the address. |
+| The footer | `<footer>` in `index.html` and `<footer class="small">` in `help.template.html` |
+| The help pages | The document, then `site.py pages`. Their list of contents comes from the `##` heads. |
+| Distances | `--gap`, `--air`, `--name` and `--first` at the top of `below.css` |
+| Grounds and colors | The class `deep` on a section. The colors are at the top of `take.css`. |
+
+## Traps
+- The first `figure` of the showcase becomes its window. Without the `img` and the `figcaption` in it, the showcase stands still.
+- `take.js` listens to `.switch` and `data-shot`. The switch for Light and Dark in the showcase is therefore called `.tone`.
+- `below.css` also styles the help pages. Look at `tutorial.html` after a change of a distance or the footer.
+- The ice bars are styled by their place. A new or moved row gets the length of another one, and the melting block is always the first. Its melting edge is a drawn mask in `.ice>:nth-child(1)::after`.
+- `site.py check` forbids `fetch(`. A missing picture is found by loading it.
+- The text color of `<footer>` reaches into the last section, and `.end` sets it back.
+- `.steps .hang` needs its row of `100%`. Without it the keys slide down.
+- The head of section 8 of the tutorial is the target of a link. When it changes, the link below **Transforms** breaks.
+- `tutorial.html`, `faq.html` and `privacy.html` are written by `site.py pages`. Changes by hand are lost. A picture that is missing is left out of the page, and only the output of the command says so.
+- `.scene.on` is the current scene, `.here` shows its words. The words wait for the window to leave their place. A fixed delay in the CSS brings text over the window back.
+- A window with alpha 0 isn't drawn again. A change in `state()` shows only when `wish()` gives it alpha.
+- `scrollbar-color` next to `::-webkit-scrollbar` wins, and the color under the pointer is lost.
+- `take.css` and `below.css` share one page. Classes in the drawn window begin with `cf-`, so that a rule for the page can't reach them.
+- A tall screen is decided twice with the same numbers: `tall` in `take.js` and the media queries in `take.css`.
+- A longer head can push the last line into the frost on a phone. Look at 375x667 and 390x844, then set `--low`.
+- Any own movement of 4 px or more ends the play of the tour, and the scene it lands on stays. Test it with real wheel events: a flick with a long tail, a click during the tail, a push of a few pixels, each while playing and at rest, then wait 10 s.
+- A click during the tail of a scroll must not forget the running movement (`settled()` in `flow.js`), or the tail goes one step further.
+- `stirred` in `flow.js` starts long ago, not at 0. Otherwise a link into the page is taken back in the first 1.2 s.
+- The pointer finds things by `offsetLeft`. Something moved with `translate` in the drawn window is missed, so center it with `margin: auto`.
+- `Pane.above()` runs last in `draw()`, because a menu hangs on a button that has to be there first.
+- The keys take their height from the words. A longer text in Paste, Screenshot or Edit moves them up in all scenes and makes the chart smaller.
+- The drawn window has only the dark look. A light one would need its colors again.
+- The row that changes is the selected one, and the preview beside it is its own.
+- `night.js` and `ice-things.js` hold pictures as text, because WebGL can't read picture files when the page is opened from the disk. They count towards the limit of the code.
+- On a busy Mac the clock of the tour runs slower than real time. A test waits for a scene, not for seconds, closes its browser in a `finally`, and has a time limit of its own.

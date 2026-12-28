@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyFrost films and sounds"
+  short_description: "Make or change the opening, the film, its music and sounds"
+  default_prompt: "Use $copyfrost-site-film to change the CopyFrost opening or film, or to compose its sound."

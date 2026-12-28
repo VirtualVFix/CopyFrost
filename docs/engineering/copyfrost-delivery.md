@@ -50,7 +50,8 @@ The owner approved these models and efforts. Aliases in agent files and Agent to
 | VM and screenshot checks | `copyfrost-ui` | Sonnet 5.6 | high |
 | Docs for both branches | `copyfrost-docs-writer` | Sonnet 5.6 | medium |
 | Fact check of docs, by another agent | `copyfrost-reviewer` with `model: sonnet` | Sonnet 5.6 | high |
-| [Web site](site.md) draft or part, up to four | `copyfrost-site-curator` | Opus 5.6 | high |
+| [Web site](site.md) part, up to three | `copyfrost-site-curator` | Opus 5.6 | high |
+| Opening, [film](site-film.md) or its sound | `copyfrost-site-film` | Opus 5.6 | high |
 | Web site review | `copyfrost-site-reviewer` | Opus 5.6 | high |
 | Product films | herdr tab `cl_media`, started by the owner | Fable 5.2, helpers on Sonnet or Opus | high |
 | Gallery, spec edits | `general-purpose` or `copyfrost-spec-author` with `model: sonnet` | Sonnet 5.6 | medium |
