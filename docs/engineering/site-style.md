@@ -43,6 +43,8 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 - The page moves only when the visitor asks for it. **Play the tour**, the Play button and Space start it. Scrolling, arrow keys and a click on a step move to a scene, play it once and stay there. (Owner, 2026-12-28.)
 - Nothing fades in while the visitor scrolls the lower part.
 - **Nothing holds the visitor back.** The page scrolls as far and as fast as they want, also through all scenes at once. A small push leads to the next one. No scroll snapping. (Owner, 2026-12-28.)
+- **The tour has an end.** The last scene presses **Finish setup**, the small preview grows into the History window, and the page says "Enjoy!". **Down** beside **Top** leads past the tour at any time. (Owner, 2026-12-29.)
+- **Play is glass in winter.** Frost creeps over the button while the tour rests, and it melts from the middle when it plays. It's frost on a pane, not a block of ice, and the word stays easy to read. (Owner, 2026-12-29.)
 - With reduced motion every scene stands still in its complete picture, and all controls still work.
 
 ## Words
@@ -57,9 +59,10 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 |---|---|
 | The words of a scene | `index.html`, `<section class="scene" id="...">`, inside `.say`. The words for Paste with the switch off are in `flip()` of `take.js`. |
 | Order and names of the scenes | Three places in one order: the sections and the `.line` list in `index.html`, and `IDS` in `take.js`. The classes `l` and `r low` choose the side of the words. |
-| The number of scenes | Also `11*var(--d)` (twice) and `repeat(11` in `take.css`, and `TIME`, `state`, `way` (wide and tall) and `wish` in `take.js` |
+| The number of scenes | Also `12*var(--d)` (twice) and `repeat(12` in `take.css`, and `TIME`, `state`, `way` (wide and tall) and `wish` in `take.js` |
 | How long a scene takes | `TIME` in `take.js`: seconds of play, seconds of rest |
 | What the window shows, and when | `state(id, c)` in `take.js`, where `c` is the second. The green eye is in `SAVED`, slowed scenes in `PACE`, key caps in `CAPS`. In **Transform**, `ASK` is the question before the item is replaced and `TIDY` the moment it is. |
+| The last scene | `FINISH` (the press) and `OPEN` (the window stands) in `take.js`. `small()` is the place of the preview in the setup, where the window begins to grow. |
 | The pointer | One for all scenes. When, where and the press are in `HANDS` of `take.js`, its places in `point()` and, for the setup, in `SPOTS`. |
 | What lights up under the pointer | `touch()` in `window.js`, and `.over` and `.down` in `window.css` and `menu.css` |
 | Which scenes say Copy and which say Paste | `paste:` in `state()`. All scenes before Paste say Copy, because the option is still off there. |
@@ -76,7 +79,8 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 | The bar on top | The links in `header.bar` of `index.html`, the look in `take.css` (`.moves .bar.on`, `--bar`) |
 | Space and the arrow keys | `toggle()`, `arrow()` and the `keydown` listener in `take.js`. The hint is `.hint` in `index.html`. |
 | Wheel and touch | `flow.js`. `LITTLE` is the push that counts, `QUIET` how long the page stands before it rests on a scene, and a scene that would pass in less than `RUSH` isn't shown. |
-| The **Top** button | `top.js`, and `.to-top` in `take.css` |
+| The **Top** and **Down** buttons | `top.js` and `skip()` in `flow.js`. The look is `.to-top` and `.to-down` in `take.css`: words on a wide screen, arrows on a phone. |
+| The **Play** button | `.onward` in `index.html` and `take.css`. The frost is `rime.js`: `GROW` and `MELT` are its seconds, `thick` how much of it lies where. The warm light is `.onward::after`. |
 | The scroll bar | `::-webkit-scrollbar` in `take.css`, and the `@supports not` line below it for Firefox |
 | The opening | `<video id="loop">` in `index.html`: the files, `data-window`, `data-eye`, `data-back` and the text in `#loop-text`. The numbers come with a new film. |
 | The still pictures for people without motion | `<figure class="still">` in each scene |
@@ -100,7 +104,22 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 | Distances | `--gap`, `--air`, `--name` and `--first` at the top of `below.css` |
 | Grounds and colors | The class `deep` on a section. The colors are at the top of `take.css`. |
 
+## Sizes
+`tools/fit.cjs` in `media-src/` of the site worktree goes to every scene in a window of any size and names what is cut, covered or too wide. It runs in Chrome and in the engines of Safari and Firefox. Look at its pictures too.
+
+| Group | Sizes to run after a change of the layout |
+|---|---|
+| Phones | `320x568t` `360x640t` `390x664t` `430x932t` |
+| Phones on their side | `667x375t` `844x390t` |
+| Tablets | `744x1133t` `820x1180t` `1180x820t` |
+| Laptops | `1280x640` `1366x650` `1440x790` `1512x982` |
+| Large | `1920x1080` `2560x1440` `3440x1440` `3840x2160` |
+
+On a phone the editor moves past the edge in **Edit**, because the text in it would be too small to read otherwise.
+
 ## Traps
+- The controls of the line stand on the middle between its frost and the names, 14 px below the line. The button reaches 9 px above it, so the window ends higher than the line. `measure()` knows that by the 80 and the .885.
+- On a very wide screen the column of words has a limit, `col` in `measure()`. Without it the paragraphs drift away from their head.
 - The first `figure` of the showcase becomes its window. Without the `img` and the `figcaption` in it, the showcase stands still.
 - `take.js` listens to `.switch` and `data-shot`. Don't use these names in the part below.
 - `below.css` also styles the help pages. Look at `tutorial.html` after a change of a distance or the footer.

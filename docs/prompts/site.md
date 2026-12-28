@@ -26,7 +26,7 @@ Fill in the brackets. The rules of the guides apply to each of these and aren't 
 
 ## A new scene of the tour
 
-> Add the scene [id, name, head] after [scene]. The visitor should think [one sentence]. In the window: [the steps, as the app does them]. Look at the real pictures [names] and draw the window after them. It ends in a complete picture, each change rests for at least 1.2 s, and the text fits beside the window at 1280 px and below it on a phone. Update the line of scenes, the still picture for people without motion, and the total time. Test scrolling, a click on the name, both arrow keys, Space, a reload in the middle and a link straight to the scene.
+> Add the scene [id, name, head] after [scene]. The visitor should think [one sentence]. In the window: [the steps, as the app does them]. Look at the real pictures [names] and draw the window after them. It ends in a complete picture, each change rests for at least 1.2 s, and the text fits beside the window at 1280 px and below it on a phone. Update the line of scenes, the still picture for people without motion, and the total time. Run tools/fit.cjs for the sizes in site-style.md. Test scrolling, a click on the name, both arrow keys, Space, a reload in the middle and a link straight to the scene.
 
 ## A section below the tour
 
@@ -46,7 +46,7 @@ Fill in the brackets. The rules of the guides apply to each of these and aren't 
 
 ## Review
 
-> Review [folder] at [address or pictures]. You didn't build it. First look at the first view for five seconds and write down what the app does and why you'd want it, before you read anything else. Then check truth, style, access and the three sizes. Return a verdict for each: ACCEPT or HOLD, with the place, the effect on a visitor and the smallest fix. Name the strongest and the weakest part. Don't edit.
+> Review [folder] at [address or pictures]. You didn't build it. First look at the first view for five seconds and write down what the app does and why you'd want it, before you read anything else. Then check truth, style, access and the sizes in site-style.md. Return a verdict for each: ACCEPT or HOLD, with the place, the effect on a visitor and the smallest fix. Name the strongest and the weakest part. Don't edit.
 
 ## Handoff
 
