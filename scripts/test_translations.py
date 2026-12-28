@@ -62,9 +62,9 @@ class Folder(unittest.TestCase):
     def save(self, strings):
         self.path.write_text(json.dumps({"sourceLanguage": "en", "strings": strings, "version": "1.0"}), encoding="utf-8")
 
-    def run_catalog(self, strings, keys=None):
+    def run_catalog(self, strings):
         self.save(strings)
-        return quiet(check.catalog, keys, path=self.path)
+        return quiet(check.catalog, path=self.path)
 
 
 class FaultChecks(unittest.TestCase):
@@ -208,12 +208,6 @@ class CatalogChecks(Folder):
         result, output = self.run_catalog({"Open": item})
         self.assertEqual(result, 1)
         self.assertIn("sv 'Open' is not a language of the project", output)
-
-    def test_a_key_of_the_app_that_the_catalog_lacks_is_a_fault(self):
-        result, output = self.run_catalog({"Open": complete()}, keys=["Open", "Close"])
-        self.assertEqual(result, 1)
-        self.assertIn("'Close' is in the app but not in the catalog", output)
-        self.assertNotIn("'Open' is in the app", output)
 
     def test_texts_that_are_not_translated_are_not_counted(self):
         result, output = self.run_catalog({"Open": complete(), "CopyFrost": {"shouldTranslate": False}})
@@ -398,7 +392,328 @@ class UnreachedChecks(unittest.TestCase):
         self.assertEqual(found('RowView(\n    "Open history")'), ["Open history"])
 
 
+class ScreenChecks(Folder):
+    CATALOG = {
+        "Open history": entry(de=unit("Verlauf öffnen")),
+        "%@ in History": entry(de=unit("%@ im Verlauf")),
+        "Choose what CopyFrost saves from the clipboard.": entry(
+            de=unit("Wähle, was CopyFrost aus der Zwischenablage sichert.")),
+        "Settings": entry(de=unit("Einstellungen")),
+        "Search settings": entry(de=unit("Einstellungen durchsuchen")),
+        "Export…": entry(de=unit("Exportieren…")),
+        "General": entry(de=unit("General")),
+        "media.pause": entry(en=unit("Pause video"), de=unit("Video anhalten")),
+    }
+
+    def look(self, *lines, spoken=None, name="general"):
+        self.save(self.CATALOG)
+        folder = self.path.parent
+        (folder / (name + ".txt")).write_text("\n".join(lines) + "\n", encoding="utf-8")
+        (folder / (name + ".png")).touch()
+        if spoken is not None:
+            (folder / (name + ".launch")).write_text(spoken, encoding="utf-8")
+        return quiet(check.screens, "de", folder, path=self.path)
+
+    def assertNothing(self, result, output):
+        self.assertEqual((result, output), (0, "0 places to look at\n"))
+
+    def test_an_english_line_is_reported_with_its_picture(self):
+        result, output = self.look("Verlauf öffnen", "Open history")
+        self.assertEqual(result, 1)
+        self.assertEqual(output, "general\n  shows English: Open history\n1 places to look at\n")
+
+    def test_translated_lines_are_not_reported(self):
+        self.assertNothing(*self.look("Verlauf öffnen", "Einstellungen", "Video anhalten", "Safari im Verlauf"))
+
+    def test_the_english_value_of_a_dotted_key_is_what_counts(self):
+        result, output = self.look("Pause video")
+        self.assertEqual(result, 1)
+        self.assertIn("shows English: Pause video", output)
+
+    def test_an_english_text_with_a_value_is_reported(self):
+        result, output = self.look("Safari in History")
+        self.assertEqual(result, 1)
+        self.assertIn("shows English: Safari in History", output)
+
+    def test_a_wrapped_piece_of_an_english_sentence_is_reported(self):
+        result, output = self.look("CopyFrost saves from the")
+        self.assertEqual(result, 1)
+        self.assertIn("shows English: CopyFrost saves from the", output)
+
+    def test_a_wrapped_piece_of_a_translation_is_not_reported(self):
+        self.assertNothing(*self.look("Wähle, was CopyFrost aus", "der Zwischenablage sichert."))
+
+    def test_a_cut_off_translation_is_reported_with_its_whole_text(self):
+        for mark in ("…", "..."):
+            with self.subTest(mark):
+                result, output = self.look("Einstellung" + mark)
+                self.assertEqual(result, 1)
+                self.assertIn("cuts off: Einstellung… (Einstellungen)", output)
+
+    def test_a_text_that_ends_with_dots_on_purpose_is_not_reported(self):
+        self.assertNothing(*self.look("Exportieren…", "Exportieren..."))
+
+    def test_a_word_that_is_the_same_in_both_languages_is_not_reported(self):
+        self.assertNothing(*self.look("General", "GENERAL"))
+
+    def test_a_translation_that_reads_like_english_of_another_text_is_not_reported(self):
+        self.CATALOG = {"Gift": entry(de=unit("Geschenk")), "Poison": entry(de=unit("Gift"))}
+        self.assertNothing(*self.look("Gift"))
+
+    def test_a_piece_that_english_and_a_translation_share_is_not_reported(self):
+        self.CATALOG = {"Open the CopyFrost menu bar item": entry(de=unit("Zeige das CopyFrost menu bar item"))}
+        self.assertNothing(*self.look("CopyFrost menu bar item"))
+
+    def test_a_wrapped_line_that_ends_with_dots_inside_a_translation_is_not_reported(self):
+        self.CATALOG = {"Wait a moment": entry(de=unit("Bitte warten… gleich geht es weiter")),
+                        "Wait for the copy": entry(de=unit("Bitte warten auf die Kopie"))}
+        self.assertNothing(*self.look("Bitte warten…"))
+
+    def test_spoken_names_of_the_launch_file_are_read(self):
+        result, output = self.look("Verlauf öffnen", spoken="other line\nCN_NAME Open history\nCN_NAME Einstellungen\n")
+        self.assertEqual(result, 1)
+        self.assertEqual(output, "general\n  says English: Open history\n1 places to look at\n")
+
+    def test_a_line_that_stands_twice_is_reported_once(self):
+        _, output = self.look("Open history", "Open history")
+        self.assertIn("1 places to look at", output)
+
+    def test_every_picture_is_read(self):
+        self.look("Open history", name="a")
+        _, output = self.look("Safari in History", name="b")
+        self.assertIn("a\n  shows English: Open history", output)
+        self.assertIn("b\n  shows English: Safari in History", output)
+        self.assertIn("2 places to look at", output)
+
+    def test_a_folder_without_pictures_is_a_failure(self):
+        self.save(self.CATALOG)
+        folder = self.path.parent
+        result, output = quiet(check.screens, "de", folder, path=self.path)
+        self.assertEqual((result, output), (1, "No pictures in %s\n" % folder))
+
+    def test_a_text_without_its_picture_does_not_count(self):
+        self.save(self.CATALOG)
+        (self.path.parent / "general.txt").write_text("Open history\n", encoding="utf-8")
+        result, output = quiet(check.screens, "de", self.path.parent, path=self.path)
+        self.assertEqual(result, 1)
+        self.assertIn("No pictures", output)
+        self.assertNotIn("shows English", output)
+
+    def test_a_picture_without_its_text_is_a_failure(self):
+        self.save(self.CATALOG)
+        folder = self.path.parent
+        for name in ("general", "view"):
+            (folder / (name + ".png")).touch()
+        (folder / "general.txt").write_text("Open history\n", encoding="utf-8")
+        result, output = quiet(check.screens, "de", folder, path=self.path)
+        self.assertEqual((result, output), (1, "Pictures without their texts: view\n"))
+
+    def test_the_result_folder_of_a_shots_job_and_its_shots_folder_both_work(self):
+        self.save(self.CATALOG)
+        shots = self.path.parent / "result" / "shots"
+        shots.mkdir(parents=True)
+        (shots / "general.txt").write_text("Open history\n", encoding="utf-8")
+        (shots / "general.png").touch()
+        for folder in (shots.parent, shots):
+            with self.subTest(folder.name):
+                result, output = quiet(check.screens, "de", folder, path=self.path)
+                self.assertEqual(result, 1)
+                self.assertIn("general\n  shows English: Open history", output)
+
+    def test_a_picture_without_names_for_voiceover_is_reported(self):
+        result, output = self.look("Verlauf \u00f6ffnen", spoken="other line\n")
+        self.assertEqual(result, 1)
+        self.assertEqual(output, "general\n  has no names for VoiceOver\n1 places to look at\n")
+
+    def test_a_save_panel_of_macos_needs_no_names_for_voiceover(self):
+        for name in ("files-do-save", "files-do-savepanel"):
+            with self.subTest(name):
+                self.assertNothing(*self.look("Verlauf \u00f6ffnen", spoken="", name=name))
+
+
+class SyncChecks(Folder):
+    def setUp(self):
+        super().setUp()
+        self.notes = self.path.parent / "release-notes.json"
+
+    def texts(self, found):
+        return {key: {"comments": [], "places": [], "value": None, **more} for key, more in found.items()}
+
+    def compare(self, strings, found):
+        """`sync --check`: the result and the output. The catalog must stay as it was."""
+        self.save(strings)
+        self.notes.write_text(json.dumps({"versions": {}}), encoding="utf-8")
+        before = self.path.read_bytes()
+        answer = quiet(check.sync, self.texts(found), path=self.path, release_notes=self.notes, save=False)
+        self.assertEqual(self.path.read_bytes(), before)
+        return answer
+
+    def sync(self, strings, found, notes=()):
+        self.save(strings)
+        features = [{"title": title, "text": text} for title, text in notes]
+        self.notes.write_text(json.dumps({"versions": {"1.0": {"features": features, "fixes": []}}}), encoding="utf-8")
+        result, output = quiet(check.sync, self.texts(found), path=self.path, release_notes=self.notes)
+        self.assertEqual(result, 0, output)
+        return json.loads(self.path.read_text(encoding="utf-8"))["strings"], output
+
+    def test_a_new_text_is_added_with_its_comment(self):
+        stored, output = self.sync({}, {"Open": {"comments": ["Menu item", "Button"]}})
+        self.assertEqual(stored, {"Open": {"comment": "Menu item\nButton"}})
+        self.assertIn("New: 'Open'", output)
+
+    def test_a_text_that_is_gone_is_removed_and_printed(self):
+        stored, output = self.sync({"Old": entry(de=unit("Alt")), "Open": {}}, {"Open": {}, "Close": {}})
+        self.assertEqual(sorted(stored), ["Close", "Open"])
+        self.assertIn("Gone: 'Old'", output)
+        self.assertIn("New: 'Close'", output)
+        self.assertNotIn("'Open'", output)
+        self.assertIn("2 texts", output)
+
+    def test_translations_of_a_text_that_stays_are_kept(self):
+        before = {"Open": {**entry(de=unit("Öffnen"), ru=unit("Открыть")), "comment": "Old place"}}
+        stored, _ = self.sync(before, {"Open": {"comments": ["New place"]}})
+        self.assertEqual(stored["Open"], {**entry(de=unit("Öffnen"), ru=unit("Открыть")), "comment": "New place"})
+
+    def test_a_dotted_key_keeps_its_translations_while_the_english_stays(self):
+        before = {"media.pause": entry(en=unit("Pause", "new"), de=unit("Anhalten"))}
+        stored, _ = self.sync(before, {"media.pause": {"value": "Pause"}})
+        self.assertEqual(stored["media.pause"]["localizations"],
+                         {"de": unit("Anhalten"), "en": unit("Pause", "new")})
+        self.assertEqual(stored["media.pause"]["extractionState"], "extracted_with_value")
+
+    def test_a_dotted_key_with_new_english_loses_its_translations(self):
+        before = {"media.pause": entry(en=unit("Pause", "new"), de=unit("Anhalten"), ru=unit("Пауза"))}
+        stored, _ = self.sync(before, {"media.pause": {"value": "Pause video"}})
+        self.assertEqual(stored["media.pause"]["localizations"], {"en": unit("Pause video", "new")})
+
+    def test_a_text_without_letters_is_not_translated(self):
+        stored, _ = self.sync({}, {"%lld × %lld": {}, "%@: %lf": {}, "•••": {}, "a.b": {"value": "%@ / %@"},
+                                   "%lld items": {}, "中": {}})
+        self.assertEqual({key for key, item in stored.items() if item.get("shouldTranslate") is False},
+                         {"%lld × %lld", "%@: %lf", "•••", "a.b"})
+
+    def test_should_translate_false_set_by_hand_stays(self):
+        stored, _ = self.sync({"CopyFrost": {"shouldTranslate": False}}, {"CopyFrost": {}})
+        self.assertIs(stored["CopyFrost"]["shouldTranslate"], False)
+
+    def test_release_notes_are_added_as_manual_texts(self):
+        stored, output = self.sync({}, {}, notes=[("Faster search", "Search opens at once.")])
+        self.assertEqual(sorted(stored), ["Faster search", "Search opens at once."])
+        for item in stored.values():
+            self.assertEqual(item["extractionState"], "manual")
+            self.assertEqual(item["comment"], "What\u2019s New, from release-notes.json")
+        self.assertIn("New: 'Faster search'", output)
+
+    def test_a_release_note_keeps_its_translations(self):
+        before = {"Faster search": {**entry(de=unit("Schnellere Suche")), "extractionState": "manual"}}
+        stored, output = self.sync(before, {}, notes=[("Faster search", "Search opens at once.")])
+        self.assertEqual(stored["Faster search"]["localizations"], {"de": unit("Schnellere Suche")})
+        self.assertNotIn("Gone", output)
+
+    def test_other_english_of_a_dotted_key_is_named(self):
+        before = {"media.pause": entry(en=unit("Pause", "new")), "media.play": entry(en=unit("Play", "new"))}
+        _, output = self.sync(before, {"media.pause": {"value": "Pause video"}, "media.play": {"value": "Play"},
+                                       "media.stop": {"value": "Stop"}})
+        self.assertEqual(output, "New: 'media.stop'\nChanged: 'media.pause'\n3 texts\n")
+
+    def test_new_english_decides_again_whether_a_text_is_translated(self):
+        before = {"count.of": {**entry(en=unit("%@ / %@", "new")), "shouldTranslate": False},
+                  "app.name": {**entry(en=unit("CopyFrost", "new")), "shouldTranslate": False}}
+        stored, _ = self.sync(before, {"count.of": {"value": "%@ of %@"}, "app.name": {"value": "CopyFrost"}})
+        self.assertNotIn("shouldTranslate", stored["count.of"])
+        self.assertIs(stored["app.name"]["shouldTranslate"], False)
+
+    def test_new_english_without_letters_is_no_longer_translated(self):
+        before = {"count.of": entry(en=unit("%@ of %@", "new"), de=unit("%@ von %@"))}
+        stored, _ = self.sync(before, {"count.of": {"value": "%@ / %@"}})
+        self.assertIs(stored["count.of"]["shouldTranslate"], False)
+
+    def test_check_finds_a_new_a_gone_and_a_changed_text(self):
+        pause = {"media.pause": entry(en=unit("Pause", "new"))}
+        for name, strings, found, line in (
+                ("new", {}, {"Open": {}}, "New: 'Open'"),
+                ("gone", {"Open": {}}, {}, "Gone: 'Open'"),
+                ("changed", pause, {"media.pause": {"value": "Pause video"}}, "Changed: 'media.pause'")):
+            with self.subTest(name):
+                result, output = self.compare(strings, found)
+                self.assertEqual(result, 1)
+                self.assertIn(line, output)
+
+    def test_check_accepts_a_catalog_that_fits_the_app(self):
+        before = {"Open": entry(de=unit("\u00d6ffnen")), "media.pause": entry(en=unit("Pause", "new"))}
+        result, output = self.compare(before, {"Open": {"comments": ["Moved"]}, "media.pause": {"value": "Pause"}})
+        self.assertEqual((result, output), (0, "2 texts\n"))
+
+    def test_the_command_saves_unless_it_only_checks(self):
+        self.file.write_text(json.dumps(self.texts({"Open": {}})), encoding="utf-8")
+        for flags, save in (([], True), (["--check"], False)):
+            with self.subTest(flags), mock.patch.object(check, "sync", return_value=1) as sync, \
+                    mock.patch("sys.argv", ["check_translations.py", "sync", *flags, str(self.file)]):
+                self.assertEqual(check.main(), 1)
+                sync.assert_called_once_with(self.texts({"Open": {}}), save=save)
+
+
+class CollectChecks(Folder):
+    def setUp(self):
+        super().setUp()
+        self.project = self.path.parent / "project"
+        self.build = self.path.parent / "build"
+        for name in ("First.swift", "Second.swift"):
+            source = self.project / "Sources/App" / name
+            source.parent.mkdir(parents=True, exist_ok=True)
+            source.touch()
+
+    def compiled(self, source, *items, configuration="Release", arch="arm64"):
+        """One .stringsdata file of the compiler. An item is (key, comment, value, line)."""
+        folder = self.build / "Intermediates.noindex/App.build" / configuration / "App.build" / arch
+        folder.mkdir(parents=True, exist_ok=True)
+        rows = [{"key": key, "comment": comment, "value": value, "location": {"startingLine": line}}
+                for key, comment, value, line in items]
+        name = source.rpartition("/")[2].replace(".swift", ".stringsdata")
+        (folder / name).write_text(json.dumps({"source": "/build/copy/" + source, "tables": {"Localizable": rows}}),
+                                   encoding="utf-8")
+
+    def collected(self):
+        return check.collect(self.build, project=self.project)
+
+    def test_the_texts_of_a_release_build_are_read_with_comments_and_places(self):
+        self.compiled("Sources/App/First.swift", ("Open", "Button", None, 3), ("media.pause", "", "Pause", 9))
+        self.assertEqual(self.collected(), {
+            "Open": {"comments": ["Button"], "places": ["Sources/App/First.swift:3"], "value": None},
+            "media.pause": {"comments": [], "places": ["Sources/App/First.swift:9"], "value": "Pause"}})
+
+    def test_only_files_of_a_release_folder_count(self):
+        self.compiled("Sources/App/First.swift", ("Debug only", "", None, 1), configuration="Debug")
+        self.compiled("Sources/App/Second.swift", ("Open", "", None, 2))
+        self.assertEqual(list(self.collected()), ["Open"])
+
+    def test_a_source_that_left_the_project_does_not_count(self):
+        self.compiled("Sources/App/Gone.swift", ("Old", "", None, 1))
+        self.assertEqual(self.collected(), {})
+
+    def test_the_sources_of_other_packages_do_not_count(self):
+        self.compiled("checkouts/Other/Sources/Other/File.swift", ("Theirs", "", None, 1))
+        self.assertEqual(self.collected(), {})
+
+    def test_comments_and_places_are_listed_once(self):
+        for arch in ("arm64", "x86_64"):
+            self.compiled("Sources/App/First.swift", ("Open", "Button", "Open", 3), arch=arch)
+        self.compiled("Sources/App/Second.swift", ("Open", "Button", None, 7))
+        text = self.collected()["Open"]
+        self.assertEqual(text["comments"], ["Button"])
+        self.assertEqual(sorted(text["places"]), ["Sources/App/First.swift:3", "Sources/App/Second.swift:7"])
+        self.assertEqual(text["value"], "Open")
+
+    def test_a_value_stays_when_a_later_use_of_the_text_has_none(self):
+        self.compiled("Sources/App/First.swift", ("media.pause", "", "Pause", 1), ("media.pause", "", None, 2))
+        self.assertEqual(self.collected()["media.pause"]["value"], "Pause")
+
+
 class RealCatalogChecks(unittest.TestCase):
+    def test_the_app_catalog_is_complete_and_without_faults(self):
+        result, output = quiet(check.catalog)
+        self.assertEqual(result, 0, output)
+
     def test_every_catalog_is_json_with_english_as_the_source(self):
         files = sorted(RESOURCES.glob("*.xcstrings"))
         self.assertIn(check.CATALOG, files)

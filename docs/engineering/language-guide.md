@@ -10,11 +10,11 @@ Use this list for translation choices, assignments and coverage reports. The app
 |---|---|
 | Launch plan | English (`en`), German (`de`), Japanese (`ja`), French (`fr`), Spanish (`es`), Simplified Chinese (`zh-Hans`), Korean (`ko`) |
 | Also in the setup prototype | Russian (`ru`) |
-| Additional translation targets | Italian (`it`), Traditional Chinese (`zh-Hant`), Portuguese (`pt`), Dutch (`nl`) |
+| Additional translation targets | Italian (`it`), Traditional Chinese (`zh-Hant`), Portuguese for Brazil (`pt-BR`), Dutch (`nl`) |
 
-Current decision (2026-12-24): the approved CopyFrost changes ship in English only for now. Their translations are deferred until the owner assigns them.
+Current state (2026-12-28): the owner assigned all eleven languages and the app has them. Portuguese is the Brazilian variant (`pt-BR`), which macOS also shows to a reader from Portugal. Each language had one translation, one independent review of every text and one of its screens. No native speaker has read them yet, and nobody has checked them with VoiceOver. Texts that only a Debug build shows stay English.
 
-“All project languages” covers English and the eleven translation targets above. Keep the two Chinese scripts distinct. Count Portuguese once in language inventories and record the requested regional variant for translation and testing. If a variant matters and the brief leaves it open, resolve it with the lead before translating those strings.
+“All project languages” covers English and the eleven translation targets above. Keep the two Chinese scripts distinct. Count Portuguese once in language inventories. The texts of the app are Brazilian, so a form from Portugal is a fault. A second variant (`pt-PT`) would be a new language and needs the owner's word.
 
 ## Decide what the text must do
 
@@ -43,47 +43,47 @@ Use a direct verb for an action and a short phrase for a state. Match capitaliza
 
 ### German · de
 
-Use concise infinitives for actions. In guidance use the familiar singular consistently with the wizard and Apple's Mac help. Check noun capitalization, compound nouns, case after prepositions, separable verbs, German quotation marks („…“) and decimal commas. Replace stacked nouns and passive constructions such as “Die Durchführung des … erfolgt” with a verb. Flag “problemlos”, “ganz einfach”, “nahtlos” and “Bitte beachten Sie” when they add no meaning. Check long compound labels at the narrowest width and ensure a final negation remains visible. [Bearbeiten → Kopieren / Einsetzen](https://support.apple.com/de-de/102553)
+Use concise infinitives for actions. In guidance use the familiar singular consistently with the wizard and Apple's Mac help. Check noun capitalization, compound nouns, case after prepositions, separable verbs, German quotation marks („…“) and decimal commas. Replace stacked nouns and passive constructions such as “Die Durchführung des … erfolgt” with a verb. Flag “problemlos”, “ganz einfach”, “nahtlos” and “Bitte beachten Sie” when they add no meaning. Check long compound labels at the narrowest width and ensure a final negation remains visible. [Bearbeiten → Kopieren / Einsetzen](https://support.apple.com/de-de/102553) The words the app uses are in [Words in German](words/de.md).
 
 ### Japanese · ja
 
-Use short conventional action labels and consistent です・ます explanations. Omit an obvious subject. Check particles around product names and variables, counters such as 件 for records, and distinctions between a setting and a completed action. Avoid repeated あなた, 簡単に, シームレスに, 〜することができます and excessive お願いいたします. Use 「」 and Japanese punctuation where natural. Keep code, units and shortcuts legible. Check line starts for closing punctuation and line ends for opening marks. A button rarely needs a final 。 [編集 → コピー / ペースト](https://support.apple.com/ja-jp/102553)
+Use short conventional action labels and consistent です・ます explanations. Omit an obvious subject. Check particles around product names and variables, counters such as 件 for records, and distinctions between a setting and a completed action. Avoid repeated あなた, 簡単に, シームレスに, 〜することができます and excessive お願いいたします. Use 「」 and Japanese punctuation where natural. Keep code, units and shortcuts legible. Check line starts for closing punctuation and line ends for opening marks. A button rarely needs a final 。 [編集 → コピー / ペースト](https://support.apple.com/ja-jp/102553) The words the app uses are in [Words in Japanese](words/ja.md).
 
 ### French · fr
 
-Use infinitives for actions and consistent vous in explanatory text. Check elision, gender, accents on capitals, agreement and count-sensitive phrasing, including zero. Use typographic apostrophes and locale-appropriate nonbreaking spaces with « … » and double punctuation. Review Canadian French separately when selected. Flag “en toute simplicité”, “de manière fluide”, “veuillez noter que” and repeated “vous pouvez”. Distinguish clearing a search field from deleting saved entries. [Édition → Copier / Coller](https://support.apple.com/fr-fr/102553)
+Use infinitives for actions and consistent vous in explanatory text. Check elision, gender, accents on capitals, agreement and count-sensitive phrasing, including zero. Use typographic apostrophes and locale-appropriate nonbreaking spaces with « … » and double punctuation. Review Canadian French separately when selected. Flag “en toute simplicité”, “de manière fluide”, “veuillez noter que” and repeated “vous pouvez”. Distinguish clearing a search field from deleting saved entries. [Édition → Copier / Coller](https://support.apple.com/fr-fr/102553) The words the app uses are in [Words in French](words/fr.md).
 
 ### Spanish · es
 
-Use infinitives for commands and a consistent direct voice in instructions. Prefer a neutral solution where Spain and Latin America differ, then check regional system terms separately. Check opening ¿ and ¡, accents, agreement, pronouns and singular versus plural verbs with countdowns. Avoid English heading capitalization, “de forma sencilla”, “sin problemas”, “cabe destacar que” and repeated “puedes”. Review the object of borrar, eliminar and desmarcar before choosing a destructive label. [Edición → Copiar / Pegar](https://support.apple.com/es-es/102553)
+Use infinitives for commands and a consistent direct voice in instructions. Prefer a neutral solution where Spain and Latin America differ, then check regional system terms separately. Check opening ¿ and ¡, accents, agreement, pronouns and singular versus plural verbs with countdowns. Avoid English heading capitalization, “de forma sencilla”, “sin problemas”, “cabe destacar que” and repeated “puedes”. Review the object of borrar, eliminar and desmarcar before choosing a destructive label. [Edición → Copiar / Pegar](https://support.apple.com/es-es/102553) The words the app uses are in [Words in Spanish](words/es.md).
 
 ### Simplified Chinese · zh-Hans
 
-Use compact verb–object actions, Simplified characters and consistent macOS terminology. Check measure words such as 项 or 条, negation, time units and whether a phrase means an action or a completed state. Avoid redundant 您可以, 轻松, 一键, 无缝, 为您 and mechanical 进行…操作. Use full-width Chinese punctuation in sentences and preserve literal symbols in code and shortcuts. Do not insert spaces between Chinese characters. Verify CJK and Latin boundaries in the actual font. Compare the localized Mac Copy menu with the design's 复制 before adopting either term for a specific action. [编辑 → 拷贝 / 粘贴](https://support.apple.com/zh-cn/102553)
+Use compact verb–object actions, Simplified characters and consistent macOS terminology. Check measure words such as 项 or 条, negation, time units and whether a phrase means an action or a completed state. Avoid redundant 您可以, 轻松, 一键, 无缝, 为您 and mechanical 进行…操作. Use full-width Chinese punctuation in sentences and preserve literal symbols in code and shortcuts. Do not insert spaces between Chinese characters. Verify CJK and Latin boundaries in the actual font. Compare the localized Mac Copy menu with the design's 复制 before adopting either term for a specific action. [编辑 → 拷贝 / 粘贴](https://support.apple.com/zh-cn/102553) The words the app uses are in [Words in Simplified Chinese](words/zh-hans.md).
 
 ### Korean · ko
 
-Use concise action nouns on controls and a consistent polite style in guidance. Check spacing, counters, particles and endings after variable names and numbers. Prefer rephrasing to displaying mechanical 은(는), 이(가) or (으)로 constructions. Avoid repeated 사용자는, 손쉽게, 원활하게, 간편하게 and 할 수 있습니다 when a direct instruction is clearer. Check word breaks, mixed Hangul and Latin text and the baseline beside keycaps. Review the spoken action as well as the visible label. [편집 → 복사 / 붙여넣기](https://support.apple.com/ko-kr/102553)
+Use concise action nouns on controls and a consistent polite style in guidance. Check spacing, counters, particles and endings after variable names and numbers. Prefer rephrasing to displaying mechanical 은(는), 이(가) or (으)로 constructions. Avoid repeated 사용자는, 손쉽게, 원활하게, 간편하게 and 할 수 있습니다 when a direct instruction is clearer. Check word breaks, mixed Hangul and Latin text and the baseline beside keycaps. Review the spoken action as well as the visible label. [편집 → 복사 / 붙여넣기](https://support.apple.com/ko-kr/102553) The words the app uses are in [Words in Korean](words/ko.md).
 
 ### Russian · ru
 
-Prefer infinitives for actions and direct, consistent instructions. Check case after verbs and prepositions, aspect, agreement, and the difference between an action and a past result. Test 1, 2, 5, 11, 21, 22, 25 and 101 with each noun. Use «…», appropriate nonbreaking spaces and a consistent ё policy. Avoid “данный”, “осуществить”, “с лёгкостью”, “позволяет вам” and impersonal chains such as “будет произведено удаление”. Preserve natural Russian syntax when a variable cannot be declined. [Правка → Копировать / Вставить](https://support.apple.com/ru-ru/102553)
+Prefer infinitives for actions and direct, consistent instructions. Check case after verbs and prepositions, aspect, agreement, and the difference between an action and a past result. Test 1, 2, 5, 11, 21, 22, 25 and 101 with each noun. Use «…», appropriate nonbreaking spaces and a consistent ё policy. Avoid “данный”, “осуществить”, “с лёгкостью”, “позволяет вам” and impersonal chains such as “будет произведено удаление”. Preserve natural Russian syntax when a variable cannot be declined. [Правка → Копировать / Вставить](https://support.apple.com/ru-ru/102553) The words the app uses are in [Words in Russian](words/ru.md).
 
 ### Italian · it
 
-Use short imperatives for commands and consistent direct instructions. Check articles, elision, accents and agreement around counts and file names. Distinguish the clipboard (Appunti) from saved history. Verify whether a command removes a reference or deletes the file before choosing Rimuovi or Elimina. Check long confirmations at the minimum width. [Modifica → Copia / Incolla](https://support.apple.com/it-it/102553)
+Use short imperatives for commands and consistent direct instructions. Check articles, elision, accents and agreement around counts and file names. Distinguish the clipboard (Appunti) from saved history. Verify whether a command removes a reference or deletes the file before choosing Rimuovi or Elimina. Check long confirmations at the minimum width. [Modifica → Copia / Incolla](https://support.apple.com/it-it/102553) The words the app uses are in [Words in Italian](words/it.md).
 
 ### Traditional Chinese · zh-Hant
 
-Use concise verb–object labels and review terminology in the requested region. For Taiwan, check 剪貼板 for the clipboard and 貼上 for Paste. Converting characters from Simplified Chinese can leave the wrong command or vocabulary. Check counters, negation, full-width punctuation, line breaks around 「」 and mixed Latin text. Review Hong Kong terminology separately when assigned. [編輯 → 拷貝 / 貼上](https://support.apple.com/zh-tw/102553)
+Use concise verb–object labels and review terminology in the requested region. For Taiwan, check 剪貼板 for the clipboard and 貼上 for Paste. Converting characters from Simplified Chinese can leave the wrong command or vocabulary. Check counters, negation, full-width punctuation, line breaks around 「」 and mixed Latin text. Review Hong Kong terminology separately when assigned. [編輯 → 拷貝 / 貼上](https://support.apple.com/zh-tw/102553) The words the app uses are in [Words in Traditional Chinese](words/zh-hant.md).
 
 ### Portuguese · pt
 
-Use infinitives for commands. Check agreement, contractions, accents and plural forms with zero, one and several items. Keep the form of address and system terminology consistent within each variant. For example, Apple uses “Pressione” in Brazil and “Prima” in Portugal for a keyboard instruction. Check the names of modifier keys and the clipboard in the same region. [Brazil (`pt-BR`) · Editar → Copiar / Colar](https://support.apple.com/pt-br/102553) · [Portugal (`pt-PT`) · Editar → Copiar / Colar](https://support.apple.com/pt-pt/102553)
+Use infinitives for commands. Check agreement, contractions, accents and plural forms with zero, one and several items. Keep the form of address and system terminology consistent within each variant. For example, Apple uses “Pressione” in Brazil and “Prima” in Portugal for a keyboard instruction. Check the names of modifier keys and the clipboard in the same region. [Brazil (`pt-BR`) · Editar → Copiar / Colar](https://support.apple.com/pt-br/102553) · [Portugal (`pt-PT`) · Editar → Copiar / Colar](https://support.apple.com/pt-pt/102553) The words the app uses are in [Words in Brazilian Portuguese](words/pt-br.md).
 
 ### Dutch · nl
 
-Use concise imperatives on controls and consistent je in explanations. Check compound nouns, separable verbs, articles and word order around placeholders. Keep the distinction between the clipboard (klembord) and its history (klembordgeschiedenis). Check long compounds at narrow widths and keep the object visible on destructive actions. [Wijzig → Kopieer / Plak](https://support.apple.com/nl-nl/102553)
+Use concise imperatives on controls and consistent je in explanations. Check compound nouns, separable verbs, articles and word order around placeholders. Keep the distinction between the clipboard (klembord) and its history (klembordgeschiedenis). Check long compounds at narrow widths and keep the object visible on destructive actions. [Wijzig → Kopieer / Plak](https://support.apple.com/nl-nl/102553) The words the app uses are in [Words in Dutch](words/nl.md).
 
 ## Record the decision
 

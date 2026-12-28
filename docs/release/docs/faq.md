@@ -17,7 +17,7 @@ Any Mac with macOS 15 Sequoia or later, with Apple silicon or Intel.
 
 **Which languages does it have?**
 
-English only for now.
+English, German, Japanese, French, Spanish, Simplified and Traditional Chinese, Korean, Russian, Italian, Portuguese (Brazil) and Dutch. CopyFrost uses the language of your Mac. To pick another one for CopyFrost alone, open **System Settings → General → Language & Region → Applications** and add it there.
 
 **How do I open the history without the menu?**
 

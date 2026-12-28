@@ -49,6 +49,7 @@ The pictures show the real app with made-up items.
 - **Protects secrets.** Items it recognizes as passwords or keys are hidden, and they expire after 10 minutes. Copies that a password manager marks as confidential are never saved.
 - **Changes the format.** Turn a copy into plain text, format JSON, sort lines or convert a color. The original stays as it is unless you replace it.
 - **Leaves you in charge.** Pause saving, lock the history with ⌃⌥⌘L or ignore an app.
+- **Comes in twelve languages.** English, German, Japanese, French, Spanish, Simplified and Traditional Chinese, Korean, Russian, Italian, Portuguese (Brazil) and Dutch.
 
 ## Quick start
 1. Start CopyFrost and go through the setup, or choose **Skip setup**. Nothing is saved before that.
