@@ -20,7 +20,7 @@ There are two kinds of films. The **opening** runs without sound behind the firs
 |---|---|---|---|---|
 | `opening.mp4`, `opening.webm` | 2560x1600, 60 fps | 40 to 46 s | 8,000 KB each | None |
 | `opening-small.mp4` | 1280x800, 60 fps | The same | 2,500 KB | None |
-| `film.mp4`, `film.webm`, `film.vtt` | 1920x1080, 30 fps | 55 to 65 s | 15,000 KB each | Yes |
+| `film.mp4`, `film.webm`, `film.vtt` | 1920x1080, 30 fps | 55 to 66 s | 15,000 KB each | Yes |
 | `film-short.mp4` | 1920x1080, 30 fps | 15 to 30 s | 8,000 KB | Yes |
 
 The opening and the film have a poster that shows the app and works on its own. 1 KB is 1000 bytes. The short film in the form that Apple asks for has about 33 MB and stays out of the repository.
