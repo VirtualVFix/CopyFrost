@@ -87,6 +87,16 @@ class SiteTests(unittest.TestCase):
         questions = len(re.findall(r"^\*\*.+\*\*$", (ROOT / site_tool.PAGES["faq.html"][0]).read_text("utf-8"), re.M))
         self.assertEqual((self.site / "faq.html").read_text("utf-8").count("<h3 "), questions)
 
+    def test_a_picture_becomes_a_figure(self):
+        images = self.site / "images/tutorial"
+        images.mkdir(parents=True)
+        (images / "a.webp").write_bytes(b"RIFF\0\0\0\0WEBPVP8X" + bytes(8) + (1439).to_bytes(3, "little") + (1119).to_bytes(3, "little"))
+        text = '# A\n\n## B\nLook.\n\n![The "list"](images/tutorial/%s.webp "Press ⌘V")\n\nMore.'
+        _, body, _ = site_tool.convert(text % "a", self.site)
+        self.assertIn('<figure><img src="img/tutorial/a.webp" alt="The &quot;list&quot;" width="1440" height="1120" loading="lazy">'
+                      "<figcaption>Press <kbd>⌘V</kbd></figcaption></figure>\n<p>More.</p>", body)
+        self.assertNotIn("figure", site_tool.convert(text % "missing", self.site)[1])
+
     def test_an_unknown_link_stops(self):
         with self.assertRaises(SystemExit):
             site_tool.convert("# A\n\nText\n\n## B\n\n[plan](plan.md)")

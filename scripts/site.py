@@ -18,6 +18,7 @@ import http.server
 import os
 from pathlib import Path
 import re
+import shutil
 import sys
 from urllib.parse import unquote, urlsplit
 
@@ -73,7 +74,34 @@ def table(lines):
     return '<div class="table"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, body)
 
 
-def convert(text):
+PICTURE = re.compile(r'!\[([^\]]+)\]\((images/[\w./-]+\.webp)(?: "([^"]+)")?\)')
+
+
+def size_of(path):
+    """Width and height from the head of a WebP file."""
+    data = path.read_bytes()[:30]
+    number = lambda start, length: int.from_bytes(data[start:start + length], "little")
+    kind = data[12:16]
+    if data[:4] != b"RIFF" or kind not in (b"VP8X", b"VP8L", b"VP8 "):
+        raise SystemExit("Not a WebP picture: " + str(path))
+    if kind == b"VP8X":
+        return number(24, 3) + 1, number(27, 3) + 1
+    if kind == b"VP8L":
+        return (number(21, 4) & 0x3FFF) + 1, (number(21, 4) >> 14 & 0x3FFF) + 1
+    return number(26, 2) & 0x3FFF, number(28, 2) & 0x3FFF
+
+
+def figure(match, folder):
+    """A picture of a document. On the site it lies in img/ instead of images/."""
+    path = folder / match[2]
+    if not path.is_file():
+        return ""
+    caption = "<figcaption>%s</figcaption>" % inline(match[3]) if match[3] else ""
+    return '<figure><img src="%s" alt="%s" width="%d" height="%d" loading="lazy">%s</figure>' % (
+        match[2].replace("images/", "img/", 1), escape(match[1]), *size_of(path), caption)
+
+
+def convert(text, folder=ROOT):
     """Turn the Markdown of our own documents into HTML. Return the title, the body and the headings."""
     text = re.sub(r"<!-- dev only >>> -->.*?<!-- <<< dev only -->\n?", "", text, flags=re.S)
     # The links to related documents at the top are the navigation of the site.
@@ -96,6 +124,8 @@ def convert(text):
             words = inline(first[2:-2])
             headings.append((3, anchor(words), words))
             body.append('<h3 id="%s">%s</h3>' % (anchor(words), words))
+        elif len(lines) == 1 and (match := PICTURE.fullmatch(first)):
+            body.append(figure(match, folder))
         else:
             body.append(blocks(lines))
     return title, "\n".join(body), headings
@@ -117,9 +147,17 @@ def blocks(lines):
 
 
 def write_pages(site):
-    template = (site / "help.template.html").read_text("utf-8")
+    template, missing = (site / "help.template.html").read_text("utf-8"), []
     for name, (source, description) in PAGES.items():
-        title, body, headings = convert((ROOT / source).read_text("utf-8"))
+        text, folder = (ROOT / source).read_text("utf-8"), (ROOT / source).parent
+        for _, target, _ in PICTURE.findall(text):
+            copy = site / target.replace("images/", "img/", 1)
+            if (folder / target).is_file():
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(folder / target, copy)
+            else:
+                missing.append(target)
+        title, body, headings = convert(text, folder)
         title = title.removeprefix("CopyFrost ").capitalize()
         contents = "".join('<li class="level-%d"><a href="#%s">%s</a></li>' % entry for entry in headings if entry[0] == 2)
         page = template
@@ -128,6 +166,8 @@ def write_pages(site):
             page = page.replace("{{%s}}" % key, value)
         (site / name).write_text(page, "utf-8")
         print("wrote %s, %d sections" % (name, sum(1 for entry in headings if entry[0] == 2)))
+    if missing:
+        raise SystemExit("These pictures are missing, so the pages don't show them: " + ", ".join(missing))
 
 
 # Checks
