@@ -117,8 +117,149 @@ final class SettingsComponentLayoutTests: XCTestCase {
                           translated: moveOut("Aus den Geheimnissen verschieben …"), "move out")
         assertDesignWidth(64, english: Text("Cancel"), translated: Text("Abbrechen und schließen"), "cancel")
         assertDesignWidth(106, english: Text("Save changes"), translated: Text("Änderungen sichern"), "save")
-        assertDesignWidth(145, english: setUp("Set Up CopyFrost…"),
+        assertDesignWidth(168, english: setUp("Set Up CopyFrost…"),
                           translated: setUp("CopyFrost neu einrichten …"), "set up")
+    }
+
+    /// The width of a label alone, in the font that the style gives it.
+    private func labelWidth(_ label: some View, _ style: ReviewButtonStyle) -> CGFloat {
+        width(label.font(.system(size: style.metrics.fontSize, weight: .medium)).lineLimit(1))
+    }
+
+    private func delivery(_ title: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: "doc.on.doc")
+            Text(verbatim: title)
+        }
+        .font(.system(size: 12, weight: .medium))
+    }
+
+    private func plain(_ title: String) -> some View {
+        Text(verbatim: title).font(.system(size: 12, weight: .medium))
+    }
+
+    func testPreviewButtonsGrowForALabelThatOnlyJustFits() {
+        func check(_ label: some View, _ style: ReviewButtonStyle, _ design: CGFloat, grows: Bool, _ name: String,
+                   file: StaticString = #filePath, line: UInt = #line) {
+            let text = labelWidth(label, style)
+            let button = width(Button(action: {}) { label }.buttonStyle(style))
+            if grows {
+                XCTAssertGreaterThanOrEqual(button, text + 16, "Cramped: \(name)", file: file, line: line)
+            } else {
+                XCTAssertEqual(button, design, accuracy: 0.5, name, file: file, line: line)
+            }
+            let roomy = abs(button - design) <= 0.5 && design - text >= 16
+            XCTAssertTrue(roomy || button > design + 0.5,
+                          "\(name): button \(button), label \(text)", file: file, line: line)
+        }
+        check(delivery("Copy"), .previewDelivery, 80, grows: false, "Copy")
+        check(delivery("Kopieren"), .previewDelivery, 80, grows: true, "Kopieren")
+        check(plain("Copy as text"), .previewPlain, 104, grows: false, "Copy as text")
+        check(plain("Paste as text"), .previewPlain, 104, grows: false, "Paste as text")
+        check(plain("Kopieer als tekst"), .previewPlain, 104, grows: true, "Kopieer als tekst")
+    }
+
+    func testDesignWidthKeepsItsPaddingMinusThreeAroundTheLabel() {
+        func held(_ label: CGFloat, padding: CGFloat) -> CGFloat {
+            width(DesignWidth(80, padding: padding) { Color.clear.frame(width: label, height: 10) })
+        }
+        // Standard padding 11 needs 8 points on each side, compact padding 8 needs 5.
+        for (padding, fits): (CGFloat, CGFloat) in [(11, 64), (8, 70)] {
+            XCTAssertEqual(held(fits, padding: padding), 80, accuracy: 0.5, "padding \(padding)")
+            XCTAssertEqual(held(fits + 1, padding: padding), fits + 1 + 2 * padding, accuracy: 0.5,
+                           "padding \(padding)")
+        }
+    }
+
+    func testEveryEnglishLabelKeepsTheDesignWidth() {
+        func button(_ name: String, _ style: ReviewButtonStyle, _ design: CGFloat, _ label: some View,
+                    file: StaticString = #filePath, line: UInt = #line) {
+            XCTAssertEqual(width(Button(action: {}) { label }.buttonStyle(style)), design, accuracy: 0.5,
+                           "\(name): label \(labelWidth(label, style))", file: file, line: line)
+        }
+        func compact(_ design: CGFloat) -> ReviewButtonStyle { ReviewButtonStyle(compact: true, width: design) }
+        func standard(_ design: CGFloat) -> ReviewButtonStyle { ReviewButtonStyle(width: design) }
+        func symbol(_ name: String, _ title: String, spacing: CGFloat = 5) -> some View {
+            HStack(spacing: spacing) {
+                Image(systemName: name)
+                Text(verbatim: title)
+            }
+            .font(.system(size: 12, weight: .medium))
+        }
+
+        // Keyboard shortcut editor, preview editor and activity log.
+        button("shortcut cancel", standard(64), 64, Text(verbatim: "Cancel"))
+        button("shortcut save", standard(51), 51, Text(verbatim: "Save"))
+        button("editor cancel", standard(64), 64, Text(verbatim: "Cancel"))
+        button("editor save changes", standard(106), 106, Text(verbatim: "Save changes"))
+        button("editor save file", standard(106), 106, Text(verbatim: "Save file…"))
+        button("logs retry", compact(96), 96, Text(verbatim: "Retry loading"))
+        button("logs export", compact(84), 84, Label("Export…", systemImage: "doc.text"))
+        button("logs clear", compact(94), 94, Label("Clear All…", systemImage: "trash"))
+        button("export cancel", standard(64), 64, Text(verbatim: "Cancel"))
+        button("export save", standard(104), 104, Text(verbatim: "Save JSON…"))
+
+        // The pager has symbols for titles, not page numbers.
+        for title in ["«", "‹", "›", "»"] {
+            button("page \(title)", compact(28), 28, Text(verbatim: title))
+        }
+
+        // Preview.
+        for (icon, title) in [("eye", "Reveal…"), ("eye.slash", "Hide again")] {
+            button(title, standard(104), 104, symbol(icon, title).fixedSize())
+        }
+        button("move out", standard(168), 168, moveOut("Move out of Secrets…"))
+        button("locate", standard(122), 122, Text(verbatim: "Locate original…"))
+        button("proxy", ReviewButtonStyle(rowHeight: 26, width: 77), 77, symbol("folder", "Proxy"))
+        for title in ["Copy", "Paste"] {
+            let icon = HStack(spacing: 5) {
+                if title == "Paste" {
+                    Image(systemName: "return").font(.system(size: 9, weight: .medium))
+                } else {
+                    Image(systemName: "doc.on.doc")
+                }
+                Text(verbatim: title)
+            }
+            .font(.system(size: 12, weight: .medium))
+            button(title, .previewDelivery, 80, icon)
+        }
+        button("Copy as text", .previewPlain, 104, plain("Copy as text"))
+        button("Paste as text", .previewPlain, 104, plain("Paste as text"))
+
+        // The setup sample gives its labels no font of their own.
+        button("sample Copy", .previewDelivery, 80, Label("Copy", systemImage: "doc.on.doc"))
+        button("sample Paste", .previewDelivery, 80, Label("Paste", systemImage: "return"))
+        button("sample Copy as text", .previewPlain, 104, Text(verbatim: "Copy as text"))
+        button("sample Paste as text", .previewPlain, 104, Text(verbatim: "Paste as text"))
+
+        // Setup tour, What's New and About.
+        button("tour done", standard(94), 94, Text(verbatim: "Done"))
+        button("tour next", standard(94), 94, Text(verbatim: "Next"))
+        button("what's new", standard(80), 80, Text(verbatim: "Continue"))
+        button("website", standard(94), 94, Text(verbatim: "Website"))
+        button("source", standard(94), 94,
+               HStack(spacing: 6) {
+                   Image(systemName: "chevron.left.forwardslash.chevron.right")
+                       .font(.system(size: 11, weight: .medium))
+                   Text(verbatim: "Source")
+               })
+        button("license", standard(94), 94, Text(verbatim: "License"))
+        button("about set up", standard(168), 168, setUp("Set Up CopyFrost…"))
+        button("about settings", standard(122), 122,
+               HStack(spacing: 6) {
+                   Image(systemName: "gearshape").font(.system(size: 14))
+                   Text(verbatim: "Settings…")
+               })
+
+        // DesignWidth used directly.
+        XCTAssertEqual(width(PreviewTransformLabel()), 120, accuracy: 0.5, "transform")
+        let more = DesignWidth(76) {
+            HStack(spacing: 5) {
+                Image(systemName: "ellipsis")
+                Text(verbatim: "More")
+            }
+        }
+        XCTAssertEqual(width(more.font(.system(size: 12.5, weight: .medium))), 76, accuracy: 0.5, "more")
     }
 
     func testModeSegmentsStayEqualAndGrowWithTheLongerLabel() {

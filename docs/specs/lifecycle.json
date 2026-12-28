@@ -205,7 +205,7 @@
     "id": "ui.appearance.product",
     "title": "Identity, appearance and About",
     "current": "The product, the package and the repository are named CopyFrost. Ice Fold and Paper Fox are the current artwork. The design gallery retains alternate concepts for comparison. The bundled icon files have transparent rounded corners.",
-    "target": "Keep the History search header free of an app icon. Show the effective icon in an empty side preview and About. Follow the selected app appearance or the explicit icon override. Every place that draws the icon shows it with the round corners of the app icon file, a radius of 22.3% of its width, never as a plain square. Distinguish fixed Dark and System Dark. Suppress decorative backgrounds for reduced transparency and increased contrast.",
+    "target": "Keep the History search header free of an app icon. Show the effective icon in an empty side preview and About. Follow the selected app appearance or the explicit icon override. Every place that draws the icon shows it with the round corners of the app icon file, a radius of 22.3% of its width, never as a plain square. Distinguish fixed Dark and System Dark. Suppress decorative backgrounds for reduced transparency and increased contrast. The lower buttons of About are 168 points wide for Set Up CopyFrost… and 122 for Settings…, together as wide as the three above, and they grow with a longer translation.",
     "invariant": "Switching themes preserves selection and settings. Keep the GPL and MIT acknowledgements intact. App identity is independent of the menu symbol. Website remains pending in the studio. The source link retains the project destination.",
     "example": "Compare empty History and About in each appearance. Change the menu symbol and verify the app artwork remains unchanged. Open and dismiss acknowledgements.",
     "scenes": [
@@ -242,6 +242,10 @@
       [
         "docs/ui/activities.html",
         "function cfEmptyPreview()"
+      ],
+      [
+        "Sources/CopyFrostUI/About/AboutView.swift",
+        "ReviewButtonStyle(width: 168)"
       ]
     ],
     "tests": [
@@ -256,6 +260,14 @@
       [
         "docs/ui/studio/alerts-test.cjs",
         "border-radius:22.3%"
+      ],
+      [
+        "Tests/CopyFrostUITests/SettingsComponentLayoutTests.swift",
+        "testEveryEnglishLabelKeepsTheDesignWidth"
+      ],
+      [
+        "docs/ui/studio/identity-test.cjs",
+        "[168,122]"
       ]
     ]
   },

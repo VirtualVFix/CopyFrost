@@ -150,3 +150,8 @@ body>.review-head, .review-nav, .review-foot, main>:not(#desktop) { display:none
 .wizard .review-grid .login-choice{margin-top:14px}
 .wizard .review-grid .login-choice .form-row>div:first-child{max-width:none}
 .wizard .review-grid .login-choice .form-row>:last-child{margin-left:auto}
+
+/* About: the longer label has the wider button, and the row stays as wide as the three buttons above it. */
+#desktop .about-body .about-guide .btn[data-do=replay]{width:168px}
+#desktop .about-body .about-guide .btn[data-do=route]{width:122px}
+@media (max-width:450px){#desktop .about-body .about-guide .btn[data-do]{width:auto}}

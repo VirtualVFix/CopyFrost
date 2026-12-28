@@ -11,6 +11,10 @@ module.exports=({show,get,d,f,assert})=>{
  assert.match(get('.about img').src,/copyfrost\/ice-fold-dark.png/);
  assert.equal(get('.about-links a').getAttribute('href'),'https://github.com/VirtualVFix/CopyFrost');
  assert.ok(get('.about-links [data-v=website]'));
+ // Set Up CopyFrost… has room on both sides, and the row is as wide as the three buttons above it.
+ const width=q=>[...get('.about').querySelectorAll(q)].map(el=>parseFloat(el.ownerDocument.defaultView.getComputedStyle(el).width));
+ assert.deepEqual(width('.about-guide .btn'),[168,122]);
+ assert.equal(168+8+122,width('.about-links .btn').reduce((sum,w)=>sum+w,16));
  assert.ok(get('#menubar .menu-icon').dataset.symbol==='fox');
  f.studio.theme('light','polar-cut','drift','paw');
  assert.match(get('.about img').src,/polar-cut-light.png/);

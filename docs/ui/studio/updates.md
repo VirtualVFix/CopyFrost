@@ -4,6 +4,7 @@
 
 | Example | What changed |
 | --- | --- |
+| [About · Lower buttons](../studio.html#about) | Set Up CopyFrost… is 168 points wide and Settings… 122, so the longer label no longer touches the edges. The row stays as wide as the three buttons above it. |
 | [What’s New · Five slides](../studio.html#slide-1) | The slide Activity sets is gone, because Favorite filters shows the same choices and the same preview. What’s New opens with Favorite filters. Its text and the one of [Favorite transforms](../studio.html#slide-2) say to choose by activity. Several activities at once stay in [Setup](../studio.html#setup-0). [Settings](../studio.html#sets) still applies one activity to both lists or to one. |
 | [General · Language](../studio.html#preferences-settings-startup) | A Language popup below the login switch chooses the language of CopyFrost alone, or the one of macOS. Every language has its own name. A new language is used after a restart, and [a row with Restart Now](../studio.html#feature-language) says so. General opens again in the new language. Reset All Settings keeps the choice. |
 | [Setup · No language popup](../studio.html#setup-0) | The popup in the corner of the setup window is gone, with its translations. It had seven of the eleven languages, and the app never had it. Setup opens in the language of the Mac. The choice for CopyFrost alone is in [General](../studio.html#preferences-settings-startup). |

@@ -56,7 +56,7 @@ The widths in the design were measured with English labels. Never give a control
 
 | Control | Write | What a longer label does |
 |---|---|---|
-| A button | `ReviewButtonStyle(width: 104)` | The button grows and gets the usual padding |
+| A button | `ReviewButtonStyle(width: 104)` | The button keeps its width while the label leaves 8 points on each side, 5 in a compact one. Then it grows and gets the usual padding |
 | A popup | `.popupWidth(150)` | It grows to its longest choice |
 | Another control with one label | `DesignWidth(120) { … }` | The same as a button |
 | A segmented control | `.frame(minWidth: 181).fixedSize(horizontal: true, vertical: false)` | It grows with its words |

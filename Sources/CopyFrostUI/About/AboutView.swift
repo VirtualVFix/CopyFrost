@@ -94,14 +94,15 @@ public struct AboutView: View {
                 HStack(spacing: 8) {
                     if let onSetup {
                         Button(action: onSetup) { iconTitle("sparkle", AboutCopy.setup) }
+                            .buttonStyle(ReviewButtonStyle(width: 168))
                             .accessibilityIdentifier("about.setup")
                     }
                     if let onSettings {
                         Button(action: onSettings) { iconTitle("gearshape", String(localized: "Settings…")) }
+                            .buttonStyle(ReviewButtonStyle(width: 122))
                             .accessibilityIdentifier("about.settings")
                     }
                 }
-                .buttonStyle(ReviewButtonStyle(width: 145))
             }
             Text(verbatim: AboutCopy.license)
                 .modifier(PaperNestForeground(role: \.dim))
