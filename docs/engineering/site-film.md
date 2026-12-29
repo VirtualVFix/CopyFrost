@@ -21,7 +21,7 @@ There are three kinds of films. The **opening** runs without sound behind the fi
 | `opening.mp4`, `opening.webm` | 2560x1600, 60 fps | 40 to 46 s | 8,000 KB each | None |
 | `opening-small.mp4` | 1280x800, 60 fps | The same | 2,500 KB | None |
 | `tour-short.mp4` | 1920x1080, 30 fps | 29.5 to 29.97 s | 8,000 KB | Yes, after the owner's choice |
-| `tour.mp4`, `tour.webm`, `tour.vtt` | 1920x1080, 30 fps | 76 to 84 s | 15,000 KB each | Yes, after the owner's choice |
+| `tour.mp4`, `tour.webm`, `tour.vtt` | 1920x1080, 30 fps | 80 to 88 s | 15,000 KB each | Yes, after the owner's choice |
 | `film.mp4`, `film.webm`, `film.vtt` | 1920x1080, 30 fps | 55 to 66 s | 15,000 KB each | Yes |
 | `film-short.mp4` | 1920x1080, 30 fps | 15 to 30 s | 8,000 KB | Yes |
 
@@ -47,7 +47,9 @@ A new feature of the app gets a place in the middle part only when it can be see
 `media-src/tour-film/` opens the real page with a clock that stands still between two pictures, puts a film look over it and takes one picture for each frame. So the film shows exactly what the page shows, and a change of the page needs a new take, not a new scene.
 
 - **Times.** `timeline.cjs` says which scene comes when and how fast it runs. The short one leaves scenes out before it makes them too fast to read: it has no **Transform**. Nothing in it runs faster than 1.75 times the page.
-- **Film look.** The bar, the Play button, Top, Down and the pause button are gone. Each scene has one line of two rows, and it stands for at least 1.9 s.
+- **Film look.** The bar, the Play button, Top, Down and the pause button are gone. Each scene has one line of two rows, and it stands for at least 1.7 s.
+- **Words beside the window.** On the left they begin at the edge of the picture. On the right they stand in the middle of the free space, under the large keys, with about 150 px to the window and to the edge. Right at the window they looked squeezed, with a hole beside them. (Owner, 2026-12-29.)
+- **Light or Dark** is a scene that only the films have, because the page shows the two looks below the tour. A line of light sweeps over the window, it stands in Light for a second or two, and a second line turns it Dark again. Both films need it. (Owner, 2026-12-29.)
 - **The eye** turns green once, in the scene of the screenshot. The page also does it in **Edit** and **Key and pin**, and the film look holds it down there.
 - **The end** is the end of the tour: **Finish setup**, the window, "Enjoy!", then the icon and the name.
 
@@ -56,18 +58,21 @@ A change of `TIME`, `PACE`, `HANDS`, `FINISH` or `OPEN` in `take.js` moves the f
 ## Sound
 The owner turned down two rounds on 28 December 2026. The first sound had a bell or a click for each small event and no line to follow. The second was calm music that ignored the picture: only 8 of the 24 changes on the screen had a strong moment in it, and it sounded muffled. Since then:
 
-- **The music is written to the picture.** Something in the music itself changes where the picture changes: a new chord, a bass note, drums that come in or stop, a filter that opens. At least 19 of 24 picture changes have a strong accent within 60 ms. The melting key is the exception, there things stop.
-- **It has a pulse and never falls apart.** Between two changes something always carries on. No click, bell or tick for a small event.
+- **The music is written to the picture.** Something in the music itself changes where the picture changes: a new chord, a bass note, drums that come in or stop, a filter that opens. At least 9 of 10 picture changes have a strong accent within 60 ms. The melting key is the exception, there things stop.
+- **Small actions are played, too.** A typed letter, a pick in a list, a step of the setup or a second of the countdown gets a note, a chord or a drum of the song itself. `cues.cjs` writes them into `cues.json` as `acts`, beside the big changes.
+- **It has a pulse and never falls apart.** Between two changes something always carries on. No click, bell or tick is laid on top of a small event.
 - **It has an arc.** Thin at the start, the widest place where the window turns Light, a break for the screenshot, nearly nothing while the key melts, home at the end.
 - **It's as bright as a finished production**, within 6 dB in every range. A soft piece is soft in its notes, not in its highs.
-- **The tempo follows the film.** Find a pace where every change falls on a beat or between two beats, and bend it by about 2 percent. More is heard as stumbling. Drums, chords and bass use the same grid, or an attack is heard twice.
+- **The tempo follows the film.** Find a pace where every change falls on a beat or between two beats within 50 ms, and bend it by 1 to 2 percent. More is heard as stumbling. Drums, chords and bass use the same grid, or an attack is heard twice.
 - **Whooshes for the camera are a file of their own**, in the key of the music and quiet, so that they can be left out. The piece has to fit without them.
 - **Where it comes from.** Music written in code, with recorded instruments that are CC0 or public domain. A finished track by another musician is fine when it's CC0 and the license was read at its source. The source is noted beside the score. No known tunes, and nothing from a model that makes music.
 - **Level.** -17 to -16 LUFS, true peak under -1.5 dBTP.
 
 Nobody here can listen. So the match with the picture, doubled attacks, jumps in the tempo, wrong notes and the color are measured, and the owner listens before a film is published. The owner chooses among several tracks on a local page that plays each one with the silent film, from the start at every switch.
 
-**One song, several films.** A finished song is cut to another film at its bars: whole passages move, and no passage runs more than 2 percent faster or slower. The original and the film it was written for stay as they are, so the owner can always compare. A cut never plays a song with a film it wasn't cut for. That went wrong once, and nobody can judge the match then.
+**One song, several films.** A song is written again for each film, action by action. It keeps its key, its sound, its groove and its tune. Cutting a finished song to another film was tried and turned down: a cut puts a bar line on a scene, but it can't play a click or a letter. (Owner, 2026-12-29.) The original and the film it was written for stay as they are, so the owner can always compare. No song plays with a film it wasn't written for.
+
+The score is a table with one cell for each action: the chord, the bass, the notes struck with it, the tune after it, how full the groove is and how loud. An action that a film doesn't have is left out, and a phrase ends where the next cell begins. So one table makes the song of the long film and of the short one, and a change of the film moves the music with it.
 
 The score takes its times by name from the timeline of the picture. When a time changes, both follow, and a piece can move to another film.
 

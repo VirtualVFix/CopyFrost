@@ -18,7 +18,7 @@ The page is one night with one window in it. Everything new has to look as if it
 | `--dim` | `#8fabd2` | The least important words |
 | `--blue` | `#8fd0ff` | Accents: the bar above a head, marks, focus |
 
-- The page is dark, whatever the Mac is set to, and so is the app in it. The opening shows Light once, and the tour names it. **What else it does** has no switch for it. The page never names System as a theme. (Owner, 2026-12-28.)
+- The page is dark, whatever the Mac is set to, and so is the app in it. The opening shows Light once, and **What else it does** has a group **Light and dark** that turns the app's window from one to the other. The page itself never changes its look and never names System as a theme. (Owner, 2026-12-28 and 2026-12-29.)
 - **Green belongs to the fox.** Her eye turns green at the moment something is saved, first of all a screenshot. Nothing else that the page draws is green, except a switch that is on. It looks like the switch in the menu of the app (`#1fae4b`, off a half clear grey). (Owner, 2026-12-28, the switch 2026-12-29.)
 - Small text has a contrast of 4.5 to 1 or more, controls and marks 3 to 1.
 
