@@ -1,13 +1,13 @@
 # CopyFrost design updates
 
-28 December 2026 · Current prototype. Open a row to try its sample. The studio builds on the current CopyFrost gallery. The notes below identify additional design changes. Native verification is separate.
+29 December 2026 · Current prototype. Open a row to try its sample. The studio builds on the current CopyFrost gallery. The notes below identify additional design changes. Native verification is separate.
 
 | Example | What changed |
 | --- | --- |
+| [General · Language](../studio.html#settings) | The Language popup moved from Startup & icons to Setup & files. It is the first row there, and General opens with this page. It chooses the language of CopyFrost alone, or the one of macOS. Every language has its own name. A new language is used after a restart, and [a row with Restart Now](../studio.html#feature-language) says so. General opens again in the new language. Reset All Settings keeps the choice. |
 | [About · Lower buttons](../studio.html#about) | Set Up CopyFrost… is 168 points wide and Settings… 122, so the longer label no longer touches the edges. The row stays as wide as the three buttons above it. |
 | [What’s New · Five slides](../studio.html#slide-1) | The slide Activity sets is gone, because Favorite filters shows the same choices and the same preview. What’s New opens with Favorite filters. Its text and the one of [Favorite transforms](../studio.html#slide-2) say to choose by activity. Several activities at once stay in [Setup](../studio.html#setup-0). [Settings](../studio.html#sets) still applies one activity to both lists or to one. |
-| [General · Language](../studio.html#preferences-settings-startup) | A Language popup below the login switch chooses the language of CopyFrost alone, or the one of macOS. Every language has its own name. A new language is used after a restart, and [a row with Restart Now](../studio.html#feature-language) says so. General opens again in the new language. Reset All Settings keeps the choice. |
-| [Setup · No language popup](../studio.html#setup-0) | The popup in the corner of the setup window is gone, with its translations. It had seven of the eleven languages, and the app never had it. Setup opens in the language of the Mac. The choice for CopyFrost alone is in [General](../studio.html#preferences-settings-startup). |
+| [Setup · No language popup](../studio.html#setup-0) | The popup in the corner of the setup window is gone, with its translations. It had seven of the eleven languages, and the app never had it. Setup opens in the language of the Mac. The choice for CopyFrost alone is in [General](../studio.html#settings). |
 | [History · Row menu](../studio.html#match-secret) | The menu of a row names the app in quotes, Never capture from “Slack”, like the preview's More. A protected record says Never capture from this app and asks Ignore this app?, also after a reveal. While History is masked for a recording no menu offers the command, not even on [a revealed row](../studio.html#match-reveal-one). |
 | [History · Video](../studio.html#match-video) | The line under the player and the item details say MP4, as the app does. |
 | [Setup · Review](../studio.html#setup-6) | The list has a line above and below Menu bar icon set, like every other row. |
