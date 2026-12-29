@@ -16,7 +16,7 @@ Effective 26 December 2026. This policy covers the CopyFrost app for Mac from th
 | Settings | Your choices, custom filters and transforms, shortcuts, ignored apps and permission to read folders you selected. |
 | A local log | Times and types of app events, such as an error or a notice, without the contents of your copies. |
 
-- The contents of copies are encrypted with AES-256-GCM. The key is stored in the Keychain and doesn't leave this Mac.
+- The contents of copies are encrypted with AES-256-GCM. The key is stored in the Keychain and doesn't leave your Mac.
 - The facts about a copy, the settings and the log aren't encrypted by CopyFrost. Other protections of your Mac, such as FileVault, still apply to them.
 - Search, detection of secrets and personal details, and reading text in images all run on your Mac.
 
@@ -50,7 +50,7 @@ You can take back a permission at any time in System Settings → Privacy & Secu
 
 Data leaves CopyFrost only when you or macOS move it:
 
-- When you copy or paste an item, macOS and the other app receive it. With Handoff turned on, macOS can offer an ordinary copy to your other Apple devices. CopyFrost asks macOS to keep protected items on this Mac.
+- When you copy or paste an item, macOS and the other app receive it. With Handoff turned on, macOS can offer an ordinary copy to your other Apple devices. CopyFrost asks macOS to keep protected items on your Mac.
 - When you save an item or the log as a file, that file is yours to manage.
 - When you open a link, such as Support, your browser opens the website and that website's privacy policy applies.
 - If you share analytics with app developers in macOS, Apple can send the developer crash reports. Apple's privacy policy covers this.

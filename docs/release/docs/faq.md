@@ -66,7 +66,7 @@ CopyFrost keeps a link to large files and to media files, not a second copy. If 
 ## Passwords and privacy
 **Does CopyFrost send my data anywhere?**
 
-No. It has no account, no sync and no analytics, and it makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on this Mac.
+No. It has no account, no sync and no analytics, and it makes no network connections. When you put an ordinary item back on the clipboard, macOS can share it with your other Apple devices through Handoff. CopyFrost asks macOS to keep protected items on your Mac.
 
 **Why isn't a password from my password manager in History?**
 

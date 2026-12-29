@@ -61,7 +61,7 @@ CopyFrost can press ⌘V for you. That is off until you turn it on. The [tutoria
 
 ## Privacy in short
 - No account, no analytics, no ads, no sync.
-- The contents of your copies are encrypted with AES-256-GCM. The key stays in the Keychain of this Mac.
+- The contents of your copies are encrypted with AES-256-GCM. The key is stored in the Keychain and doesn't leave your Mac.
 - Some facts are not encrypted by CopyFrost: the type, time, size and source app of a copy, the file name of some items, the settings and the app's log.
 - Detection isn't perfect. Pause saving, or ignore an app, when you need to be sure.
 
