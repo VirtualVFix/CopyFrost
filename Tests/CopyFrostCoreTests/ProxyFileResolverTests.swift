@@ -130,8 +130,15 @@ final class ProxyFileResolverTests: XCTestCase {
 }
 
 extension XCTestCase {
+    /// A new name each time, without digits. About one UUID in 8,000 passes the card number check,
+    /// and the capture code then files the copy as a credential.
+    func syntheticName() -> String {
+        let letters = Array("GHIJKLMNOP")
+        return String(UUID().uuidString.map { $0.wholeNumberValue.map { letters[$0] } ?? $0 })
+    }
+
     func makeSyntheticDirectory() throws -> URL {
-        let root = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
+        let root = FileManager.default.temporaryDirectory.appendingPathComponent(syntheticName(), isDirectory: true)
         try FileManager.default.createDirectory(at: root, withIntermediateDirectories: false)
         addTeardownBlock { try? FileManager.default.removeItem(at: root) }
         return root

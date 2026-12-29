@@ -24,7 +24,9 @@ final class WatchedMoviePreviewTests: XCTestCase {
         let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent()
             .deletingLastPathComponent().deletingLastPathComponent()
         let sample = root.appendingPathComponent("UITestHost/Samples/EveningSail.mp4")
-        let folderURL = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        // No digits: a random name that passes the card number check would make the movie a credential.
+        let name = "movies-" + UUID().uuidString.filter(\.isLetter)
+        let folderURL = FileManager.default.temporaryDirectory.appendingPathComponent(name)
         try FileManager.default.createDirectory(at: folderURL, withIntermediateDirectories: false)
         defer { try? FileManager.default.removeItem(at: folderURL) }
         let folder = WatchedFolder(displayName: "Example", bookmarkData: Data())

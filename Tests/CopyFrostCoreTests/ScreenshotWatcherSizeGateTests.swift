@@ -72,7 +72,7 @@ final class ScreenshotWatcherSizeGateTests: XCTestCase {
     // also fails for a missing file). Pins the error path's fail-closed direction for the stable check.
     func testAwaitStableSizeReturnsFalseForMissingFile() async {
         let missing = FileManager.default.temporaryDirectory
-            .appendingPathComponent("copyfrost-nonexistent-\(UUID().uuidString).png")
+            .appendingPathComponent("copyfrost-nonexistent-\(syntheticName()).png")
         let stable = await ScreenshotWatcher.awaitStableSize(at: missing)
         XCTAssertFalse(stable, "an unstatable (missing) file is never treated as size-stable")
     }
