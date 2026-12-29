@@ -223,7 +223,7 @@ run_case(){
     settings-general:settings0) opt+=(--fixture-part setup) ;;
     settings-general:settings1) opt+=(--fixture-part startup) ;;
     # The design chooses Deutsch. A German round needs another language, or nothing waits for a restart.
-    settings-general:language) opt+=(--fixture-part startup --fixture-language "$([[ "${COPYFROST_SHOT_LANGUAGE:-}" == de* ]] && echo ja || echo de)") ;;
+    settings-general:language) opt+=(--fixture-part setup --fixture-language "$([[ "${COPYFROST_SHOT_LANGUAGE:-}" == de* ]] && echo ja || echo de)") ;;
     settings-general:settings2) opt+=(--fixture-part delivery) ;;
     settings-general:settings3) opt+=(--fixture-part reset) ;;
     settings-view:settings0) opt+=(--fixture-part layout) ;;

@@ -341,7 +341,7 @@ reports the escalated committed type on both the insert and dedup-bump paths.
 live greying are verified by hand in the running app.
 
 ## The language of the app
-General has a Language popup under Startup & icons: "Same as macOS" first, then every language of the app by its own name. The names and their order are the same in every language, so a person finds their own language in an app they can't read.
+General opens with Setup & files, and the first row there is the Language popup: "Same as macOS" first, then every language of the app by its own name. The names and their order are the same in every language, so a person finds their own language in an app they can't read.
 
 | Type | File | Role |
 |---|---|---|

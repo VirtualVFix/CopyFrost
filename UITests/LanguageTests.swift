@@ -75,7 +75,7 @@ final class LanguageTests: XCTestCase {
     }
 
     func testChoosingALanguageOffersARestartUntilItIsTakenBack() throws {
-        let app = try launch("settings-general", "en", ["--fixture-gallery", "--fixture-part", "startup"])
+        let app = try launch("settings-general", "en", ["--fixture-gallery"])
         let window = app.windows.firstMatch
         let restart = window.buttons["general.restart"]
         _ = openLanguages(app, window)
@@ -97,7 +97,7 @@ final class LanguageTests: XCTestCase {
     /// Identifiers only: the translations of the new texts come later.
     func testLanguagePopupInGermanAndJapanese() throws {
         for (language, own) in [("de", "Deutsch"), ("ja", "日本語")] {
-            let app = try launch("settings-general", language, ["--fixture-gallery", "--fixture-part", "startup"])
+            let app = try launch("settings-general", language, ["--fixture-gallery"])
             let window = app.windows.firstMatch
             let restart = window.buttons["general.restart"]
             _ = openLanguages(app, window)
@@ -149,12 +149,15 @@ final class LanguageTests: XCTestCase {
     /// Someone in an app they can't read types the name of their own language.
     func testTheLanguagePopupIsFoundByTheOwnNameOfEveryLanguage() throws {
         for (language, word) in [("ja", "Русский"), ("ru", "日本語"), ("de", "français")] {
-            try checkSearch(language, word, finds: "general.language", in: "general.startup")
+            // General opens on the page that has the popup, so the search starts from another one.
+            try checkSearch(language, word, finds: "general.language", in: "general.setup", from: "general.startup")
         }
     }
 
-    private func checkSearch(_ language: String, _ word: String, finds item: String, in part: String) throws {
+    private func checkSearch(_ language: String, _ word: String, finds item: String, in part: String,
+                             from start: String? = nil) throws {
         let app = try launch("settings-general", language)
+        if let start { app.selectSettingsPart(start) }
         let field = app.descendants(matching: .any)["settings.search"]
         XCTAssertTrue(field.waitForExistence(timeout: 6), language)
         field.click()

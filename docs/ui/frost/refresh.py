@@ -43,7 +43,7 @@ PACK_BYTES = 3_000_000
 LANGUAGES = {"nl": "Dutch", "fr": "French", "de": "German", "it": "Italian", "ja": "Japanese", "ko": "Korean",
              "pt-BR": "Portuguese (Brazil)", "ru": "Russian", "zh-Hans": "Simplified Chinese", "es": "Spanish",
              "zh-Hant": "Traditional Chinese"}
-LANGUAGE_SCREENS = {"general-1": "General", "menu": "Status menu", "history": "History", "strip": "Quick strip"}
+LANGUAGE_SCREENS = {"general-0": "General", "menu": "Status menu", "history": "History", "strip": "Quick strip"}
 
 
 def scenes(only=None):

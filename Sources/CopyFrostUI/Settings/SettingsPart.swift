@@ -88,8 +88,8 @@ struct SettingsPart: Identifiable, Hashable, Sendable {
 
     // Search IDs predate pane links. In particular, view.rows edits the Quick strip row limit.
     private static let all: [Self] = [
-        .init(.general, "setup", "Setup & files", "setup", "save", "updates", "whatsNew"),
-        .init(.general, "startup", "Startup & icons", "login", "language", "app", "animations", "symbol"),
+        .init(.general, "setup", "Setup & files", "language", "setup", "save", "updates", "whatsNew"),
+        .init(.general, "startup", "Startup & icons", "login", "app", "animations", "symbol"),
         .init(.general, "delivery",
               AppSettings.offersAutoPaste ? LocalizedStringResource("Menu & paste") : LocalizedStringResource("Menu"),
               "promote", "recent", "delivery"),

@@ -341,7 +341,7 @@ struct FixtureConfiguration {
             settingsPart = nil
         }
         language = values["--fixture-language"]
-        if language != nil && settingsPart != "startup" { throw Failure.invalidLaunch }
+        if language != nil && settingsPart != "setup" { throw Failure.invalidLaunch }
         if let position = values["--fixture-scroll"] {
             guard gallery, scene.section != nil, let offset = Int(position), (0...20_000).contains(offset)
             else { throw Failure.invalidLaunch }

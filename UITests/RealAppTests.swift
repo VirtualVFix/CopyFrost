@@ -425,6 +425,8 @@ final class RealAppTests: XCTestCase {
         let new = XCUIApplication(bundleIdentifier: RealApp.bundleID)
         // Settings comes back by itself, without a click or an activation from here.
         XCTAssertTrue(element(new, "settings.search").waitForExistence(timeout: 20), "Settings is open again")
+        XCTAssertTrue(element(new, "settings.part.general.setup").wait(for: \.isSelected, toEqual: true, timeout: 5),
+                      "Settings is open on Setup & files")
         XCTAssertEqual(running.count, 1, "Exactly one copy runs")
         XCTAssertNotEqual(running.first?.processIdentifier, old)
         return new
@@ -443,7 +445,6 @@ final class RealAppTests: XCTestCase {
             self.waitUntil("No copy is left") { self.running.isEmpty }
         }
         app.typeKey(",", modifierFlags: .command)
-        try control(element(app, "settings.part.general.startup")).click()
         try openLanguages(app)
         try control(app.menuItems["Deutsch"]).click()
 

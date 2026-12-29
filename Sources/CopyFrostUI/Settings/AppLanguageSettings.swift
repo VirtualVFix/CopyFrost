@@ -62,7 +62,7 @@ struct LanguageRows: View {
         if let name = model.pending {
             SettingsRow(String(localized: "Restart CopyFrost to use \(name)")) {
                 Button("Restart Now", action: model.restart)
-                    .buttonStyle(ReviewButtonStyle(.settingsSmall))
+                    .buttonStyle(ReviewButtonStyle(.settingsRow))
                     .accessibilityIdentifier("general.restart")
             }
         }
