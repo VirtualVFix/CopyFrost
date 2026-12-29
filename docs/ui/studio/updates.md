@@ -1,9 +1,10 @@
 # CopyFrost design updates
 
-29 December 2026 · Current prototype. Open a row to try its sample. The studio builds on the current CopyFrost gallery. The notes below identify additional design changes. Native verification is separate.
+30 December 2026 · Current prototype. Open a row to try its sample. The studio builds on the current CopyFrost gallery. The notes below identify additional design changes. Native verification is separate.
 
 | Example | What changed |
 | --- | --- |
+| [Settings · Room for translations](../studio.html#settings) | The studio shows English. In the other languages the widths here are minimums: a button, popup or group of segments grows with its words, and a crowded row wraps instead of cutting a label. The category popup in Transforms stops at 160 points. The columns History and Menu of the row buttons are at least 68 points wide, and the sidebar makes room for its longest word. In [History](../studio.html#match-secret) a narrow protected row leaves out Protected and keeps the time. In [the menu](../studio.html#feature-alerts-menu) the title of an alert wraps. In [Setup](../studio.html#setup-4) the left column scrolls when its text is longer. |
 | [General · Language](../studio.html#settings) | The Language popup moved from Startup & icons to Setup & files. It is the first row there, and General opens with this page. It chooses the language of CopyFrost alone, or the one of macOS. Every language has its own name. A new language is used after a restart, and [a row with Restart Now](../studio.html#feature-language) says so. General opens again in the new language. Reset All Settings keeps the choice. |
 | [About · Lower buttons](../studio.html#about) | Set Up CopyFrost… is 168 points wide and Settings… 122, so the longer label no longer touches the edges. The row stays as wide as the three buttons above it. |
 | [What’s New · Five slides](../studio.html#slide-1) | The slide Activity sets is gone, because Favorite filters shows the same choices and the same preview. What’s New opens with Favorite filters. Its text and the one of [Favorite transforms](../studio.html#slide-2) say to choose by activity. Several activities at once stay in [Setup](../studio.html#setup-0). [Settings](../studio.html#sets) still applies one activity to both lists or to one. |

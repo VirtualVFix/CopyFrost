@@ -1,6 +1,6 @@
 # CopyFrost verification
 
-[Gallery](../ui/gallery.html#home) · [Interactive design](../ui/activities.html) · [Design changes](../ui/design-compare.html#diff/dark/frost/cf-history) · [Design vs. native app](../ui/compare.html#compare/dark-cf-history) · [Change notes](../ui/copyfrost-notes.md)
+[Gallery](../ui/gallery.html#home) · [Design studio](../ui/studio.html) · [Design changes](../ui/design-compare.html#diff/dark/frost/cf-history) · [Design vs. native app](../ui/compare.html#compare/dark-cf-history) · [Change notes](../ui/copyfrost-notes.md)
 
 This is a local Swift development build with synthetic test data. The review does not authorize distribution. The project still requires a signed upgrade and device verification before using personal History. The [signed build instructions](signed-build.md) describe the separate checks.
 
@@ -93,7 +93,7 @@ A background page could leave the menu bar pin visible indefinitely while animat
 
 ### Image and navigation evidence
 
-The [interactive design](../ui/activities.html) and [gallery](../ui/gallery.html) link to both comparisons. The [design comparison](../ui/design-compare.html#diff/dark/frost/cf-history) passed 3,201 navigation and display checks. The [native comparison](../ui/compare.html#compare/dark-cf-history) passed 1,328, including all 208 positions in Dark, Light, System dark and System light. These totals count individual page states and interactions. They do not add to the Swift or Xcode test counts.
+The interactive design of 23 December and the [gallery](../ui/gallery.html) link to both comparisons. The [design comparison](../ui/design-compare.html#diff/dark/frost/cf-history) passed 3,201 navigation and display checks. The [native comparison](../ui/compare.html#compare/dark-cf-history) passed 1,328, including all 208 positions in Dark, Light, System dark and System light. These totals count individual page states and interactions. They do not add to the Swift or Xcode test counts.
 
 The navigation driver first read a newly requested image before WebKit finished decoding it. The revised check waits for decoded pixels within a fixed timeout. It then verifies the requested screen, image hashes, selected appearance and positive rendered dimensions. All 6,643 WebKit states in 80 groups passed with 1,715 screenshots in the complete web record. Reconstructing the 44 current image packs from the PNG originals reproduced 2,062 display copies exactly.
 

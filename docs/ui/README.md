@@ -91,7 +91,7 @@ The newest decision in [updates.md](studio/updates.md) wins over older pages and
 ## Files
 | Path | Holds |
 |---|---|
-| `studio.html`, `studio/` | The studio. `studio/build.py` puts the prototype together as `studio/snapshot.js`. |
+| `studio.html`, `studio/` | The studio. `studio/build.py` takes `studio/base.html`, the page the prototype started from, applies the changes of the other modules and writes `studio/snapshot.js`. |
 | `gallery.html`, `assets/` | The gallery, and the pictures of this page |
 | `copyfrost.html`, `copyfrost/` | The artwork: app icons and wallpapers in Light and Dark |
 | `frost/` | The list of compared screens and the scripts that take the pictures |

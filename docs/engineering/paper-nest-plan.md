@@ -2,7 +2,7 @@
 
 22 December 2026 · Swift on macOS 15 and later
 
-This pass implements the approved Paper Nest changes, updates [the design comparison](../ui/design-compare.html) and refreshes [the native comparison](../ui/compare.html) from a verified Swift build. The [Swift reference](../ui/gallery.html#swift-review/all) still defines unchanged controls. The [interactive proposal](../ui/activities.html) documents new behavior. The owner decisions below supersede earlier previews.
+This pass implements the approved Paper Nest changes, updates [the design comparison](../ui/design-compare.html) and refreshes [the native comparison](../ui/compare.html) from a verified Swift build. The [Swift reference](../ui/gallery.html#swift-review/all) still defines unchanged controls. The interactive proposal of that time documents new behavior. The owner decisions below supersede earlier previews.
 
 [Implementation record](paper-nest-results.md) · [Verification report](paper-nest-verification.md)
 
