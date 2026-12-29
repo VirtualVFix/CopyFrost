@@ -23,10 +23,8 @@ There are three kinds of films. The **opening** runs without sound behind the fi
 | `opening-tall.mp4` | 1280x960, 60 fps | The same | 3,500 KB | None |
 | `tour-short.mp4` | 1920x1080, 30 fps | 29.5 to 29.97 s | 8,000 KB | Yes, after the owner's choice |
 | `tour.mp4`, `tour.webm`, `tour.vtt` | 1920x1080, 30 fps | 80 to 88 s | 15,000 KB each | Yes, after the owner's choice |
-| `film.mp4`, `film.webm`, `film.vtt` | 1920x1080, 30 fps | 55 to 66 s | 15,000 KB each | Yes |
-| `film-short.mp4` | 1920x1080, 30 fps | 15 to 30 s | 8,000 KB | Yes |
 
-The opening and the film have a poster that shows the app and works on its own. 1 KB is 1000 bytes. The short film in the form that Apple asks for has about 33 MB and stays out of the repository.
+The opening and the long film have a poster that shows the app and works on its own. 1 KB is 1000 bytes. The short film in the form that Apple asks for has about 33 MB and stays out of the repository.
 
 ## The look
 - **One shot.** Nothing is cut. A thing changes into the next one: a row opens, a window turns, frost grows over it.
@@ -39,7 +37,7 @@ The opening and the film have a poster that shows the app and works on its own. 
 - **What plays, moves.** A video in a preview shows its real clip, not a still with a knob that moves. The clip is the one of the test app.
 - **Rest.** After each change the picture rests for at least 1.2 s. When a film gets too full, take a moment out. Don't make it faster.
 - **The eye.** The eye of the fox turns green once: at the moment the screenshot lands in the list without a copy. It holds for about 2 s, then fades. It stays white before and after that, also at the end. (Owner, 2026-12-28, instead of the end of the film.)
-- **A transform is used, not only shown.** The film clicks **Replace item...**, then **Replace stored item**, and the row in the list holds the result from then on. (Owner, 2026-12-28.)
+- **A transform is used, not only shown.** The opening clicks **Replace item...**, then **Replace stored item**, and the row in the list holds the result from then on. (Owner, 2026-12-28.)
 - **The app.** Real pictures, or rows set again after them. **Paste into active app** is on, so the buttons say Paste. The key that melts is a made-up one and shows dots from its first frame.
 - **Lists.** Rows have a thin line between them, always, also while they move up, get filtered or make room. This was wrong once and is the first thing to check. (Owner, 2026-12-28.)
 

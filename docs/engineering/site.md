@@ -25,7 +25,7 @@ The site has one job: a person who has never heard of CopyFrost should want it, 
 | Place | Holds |
 |---|---|
 | Branch `site` | The finished pages, nothing else. It shares no history with `dev` and is never merged. GitHub Pages publishes it. |
-| Branch `claude/site-variants` | The page in work, the original it was made from, the draft Fox, and the sources of the films in `media-src/`. It stays on this Mac. |
+| Branch `claude/site-variants` | The page in work, the original it was made from, an overview of the variants, and the sources of the films in `media-src/`. It stays on this Mac. |
 | `dev` | The guides, the prompts, the agents, the skills and the tools |
 
 The worktree is `~/projects/CopyFrost-worktrees/site`. The owner sees every version on this Mac first. A push of `site` publishes it at once, so it needs the owner's word each time.
