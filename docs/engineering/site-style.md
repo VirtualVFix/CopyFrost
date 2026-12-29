@@ -44,7 +44,7 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 - Nothing fades in while the visitor scrolls the lower part.
 - **Nothing holds the visitor back.** The page scrolls as far and as fast as they want, also through all scenes at once. A small push leads to the next one. No scroll snapping. (Owner, 2026-12-28.)
 - **The tour has an end.** The last scene presses **Finish setup**, the small preview grows into the History window, and the page says "Enjoy!". **Down** beside **Top** leads past the tour at any time. (Owner, 2026-12-29.)
-- **Play is glass in winter.** Frost creeps over the button while the tour rests, and it melts from the middle when it plays. It's frost on a pane, not a block of ice, and the word stays easy to read. (Owner, 2026-12-29.)
+- **Play is glass in winter.** Frost creeps over the button while the tour rests, and it melts from the middle when it plays. The button **Pause motion** in the opening does the same. It's frost on a pane, not a block of ice, and the word stays easy to read. (Owner, 2026-12-29.)
 - With reduced motion every scene stands still in its complete picture, and all controls still work.
 
 ## Words
@@ -80,7 +80,7 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 | Space and the arrow keys | `toggle()`, `arrow()` and the `keydown` listener in `take.js`. The hint is `.hint` in `index.html`. |
 | Wheel and touch | `flow.js`. `LITTLE` is the push that counts, `QUIET` how long the page stands before it rests on a scene, and a scene that would pass in less than `RUSH` isn't shown. |
 | The **Top** and **Down** buttons | `top.js` and `skip()` in `flow.js`. The look is `.to-top` and `.to-down` in `take.css`: words on a wide screen, arrows on a phone. |
-| The **Play** button | `.onward` in `index.html` and `take.css`. The frost is `rime.js`: `GROW` and `MELT` are its seconds, `thick` how much of it lies where. The warm light is `.onward::after`. |
+| The **Play** button, and the button of the opening | `.onward` and `.pause` in `index.html` and `take.css`. They share their rules. The frost is `rime.js`: `GROW` and `MELT` are its seconds, `thick` how much of it lies where. The warm light is `.onward::after`. |
 | The scroll bar | `::-webkit-scrollbar` in `take.css`, and the `@supports not` line below it for Firefox |
 | The opening | `<video id="loop">` in `index.html`: the files, `data-window`, `data-eye`, `data-back` and the text in `#loop-text`. The numbers come with a new film. |
 | The still pictures for people without motion | `<figure class="still">` in each scene |
