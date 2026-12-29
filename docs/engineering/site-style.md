@@ -37,6 +37,7 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 - Never show the list on the left of Settings: the test app is a developer build and lists pages that no released app has. The tool cuts it off.
 - The windows in the tour are drawn by `window.js`, so that they can move. They follow the real pictures closely. When the app changes, change both.
 - On a phone a picture is cut to the part that matters.
+- **On a phone the tour shows the whole window**, about as large as the pictures in **What else it does**, and the camera moves near for what matters in a scene. A window cut at the edge of the screen hid the part that the words were about. (Owner, 2026-12-29.)
 
 ## Motion
 - Slow and soft. Things change into each other. After a change the picture rests for at least 1.2 s.
@@ -45,6 +46,9 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 - **Nothing holds the visitor back.** The page scrolls as far and as fast as they want, also through all scenes at once. A small push leads to the next one. No scroll snapping. (Owner, 2026-12-28.)
 - **The tour has an end.** The last scene presses **Finish setup**, the small preview grows into the History window, and the page says "Enjoy!". **Down** beside **Top** leads past the tour at any time. (Owner, 2026-12-29.)
 - **Play is glass in winter.** Frost creeps over the button while the tour rests, and it melts from the middle when it plays. The button **Pause motion** in the opening does the same. It stands in the lower right corner, where **Top** and **Down** are in the tour, so it doesn't cover the app. On a phone it's a sign without words. It's frost on a pane, not a block of ice, and the word stays easy to read. (Owner, 2026-12-29.)
+- **All buttons freeze, not only Play.** Frost grows on a button when it has been in full view for a moment, one after the other in a row, and it melts under the pointer, the focus or a finger. A chosen tab stays clear, so the choice is easy to see. A button that leaves the screen starts again the next time. (Owner, 2026-12-29.)
+- **A small fox walks on the line of the tour.** She walks ahead of the frost while the tour plays, and she sniffs, listens, hops or shakes herself where the scene gives a reason. After a pause she sits down and falls asleep. She's about 30 px high, never covers words, and sits still with reduced motion. (Owner, 2026-12-29.)
+- **Nothing in the tour selects itself.** A pointer goes to the row or the button and presses it, also in the first and the last scene. (Owner, 2026-12-29.)
 - **A preview that can play, plays.** In **What else it does** the previews **Video** and **Audio** start when the visitor picks them, once and without sound. A click plays and pauses. With reduced motion they wait for the click. (Owner, 2026-12-29.)
 - With reduced motion every scene stands still in its complete picture, and all controls still work.
 
@@ -83,7 +87,11 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 | The **Top** and **Down** buttons | `top.js` and `skip()` in `flow.js`. The look is `.to-top` and `.to-down` in `take.css`: words on a wide screen, arrows on a phone. |
 | The **Play** button, and the button of the opening | `.onward` and `.pause` in `index.html` and `take.css`. They share their rules. The frost is `rime.js`: `GROW` and `MELT` are its seconds, `thick` how much of it lies where. The warm light is `.onward::after`. |
 | The scroll bar | `::-webkit-scrollbar` in `take.css`, and the `@supports not` line below it for Firefox |
-| The opening | `<video id="loop">` in `index.html`: the files, `data-window`, `data-eye`, `data-back` and the text in `#loop-text`. The numbers come with a new film. |
+| The opening | `<video id="loop">` in `index.html`: the files, `data-window`, `data-eye`, `data-back` and the text in `#loop-text`. The numbers come with a new film. Its place on upright and lying screens is `.loop` with `--loop`, `--words`, `--fade` and `--rise` in `take.css`. |
+| The near shots on a phone on its side | `SHOTS` in `take.js`: second, place in the window, how near |
+| The small fox | `pup.js` (how she moves), `pup-looks.js` (how she looks), `pup.css` (size). `TRICKS` in `take.js` says what she does in which scene. `fox.html` beside the drafts shows every movement. |
+| The frost on the buttons | `CFFrost` in `rime.js`: `FIRST`, `NEXT` and `AGAIN` are its waits. The list of the buttons is in `take.js` and `below.js`. |
+| The App Store buttons | `data-store-link` in `index.html`. They can be pressed and do nothing until the app has its page there. |
 | The still pictures for people without motion | `<figure class="still">` in each scene |
 
 **The part below the tour:**
@@ -107,6 +115,14 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 | Grounds and colors | The class `deep` on a section. The colors are at the top of `take.css`. |
 
 ## Sizes
+There are three layouts, and the shape of the window decides, not its width alone. The same numbers stand in `take.css` and in `UPRIGHT` and `LYING` of `take.js`:
+
+| Layout | When | What it does |
+|---|---|---|
+| Upright | Narrower than 1079 to 1000 | The window above the words, `opening-tall.mp4` |
+| Lying | Wider than that, and at most 500 px high or 759 px wide | Words beside a small window, near shots, `opening-small.mp4` |
+| Wide | Everything else | Words beside the window |
+
 `tools/fit.cjs` in `media-src/` of the site worktree goes to every scene in a window of any size and names what is cut, covered or too wide. It runs in Chrome and in the engines of Safari and Firefox. Look at its pictures too.
 
 | Group | Sizes to run after a change of the layout |
@@ -117,9 +133,13 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 | Laptops | `1280x640` `1366x650` `1440x790` `1512x982` |
 | Large | `1920x1080` `2560x1440` `3440x1440` `3840x2160` |
 
-On a phone the editor moves past the edge in **Edit**, because the text in it would be too small to read otherwise.
+In **Find**, **Filter**, **Transform** and **Edit** a phone shows a part of the window for some seconds, because the text in it would be too small to read otherwise.
+
+Turn the phone, too, on the first screen and in the tour, in both directions. A check that opens each size on a fresh page misses what the turn leaves behind.
 
 ## Traps
+- The veil of the first screen is a mask on the window when the screen is upright and on the frost when it isn't. Turning the phone changes which one it is, so `paint()` clears the other. Without that the tour ran without a window on a phone that had been turned.
+- Two masks on one element add up unless `mask-composite` says `intersect`.
 - The controls of the line stand on the middle between its frost and the names, 14 px below the line. The button reaches 9 px above it, so the window ends higher than the line. `measure()` knows that by the 80 and the .885.
 - On a very wide screen the column of words has a limit, `col` in `measure()`. Without it the paragraphs drift away from their head.
 - The first `figure` of the showcase becomes its window. Without the `img` and the `figcaption` in it, the showcase stands still.
@@ -135,7 +155,6 @@ On a phone the editor moves past the edge in **Edit**, because the text in it wo
 - A window with alpha 0 isn't drawn again. A change in `state()` shows only when `wish()` gives it alpha.
 - `scrollbar-color` next to `::-webkit-scrollbar` wins, and the color under the pointer is lost.
 - `take.css` and `below.css` share one page. Classes in the drawn window begin with `cf-`, so that a rule for the page can't reach them.
-- A tall screen is decided twice with the same numbers: `tall` in `take.js` and the media queries in `take.css`.
 - A longer head can push the last line into the frost on a phone. Look at 375x667 and 390x844, then set `--low`.
 - Any own movement of 4 px or more ends the play of the tour, and the scene it lands on stays. Test it with real wheel events: a flick with a long tail, a click during the tail, a push of a few pixels, each while playing and at rest, then wait 10 s.
 - The page is put on a scene only when nothing has moved for 160 ms and no finger is on the glass. Putting it there earlier fights with the tail of a flick, and that's what "I can't scroll fast" was.

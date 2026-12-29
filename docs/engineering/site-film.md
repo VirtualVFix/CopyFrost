@@ -18,8 +18,9 @@ There are three kinds of films. The **opening** runs without sound behind the fi
 ## Files
 | File in `shared/video/` | Size | Length | Limit | Sound |
 |---|---|---|---|---|
-| `opening.mp4`, `opening.webm` | 2560x1600, 60 fps | 40 to 52 s | 8,000 KB each | None |
+| `opening.mp4`, `opening.webm` | 2560x1600, 60 fps | 40 to 54 s | 8,000 KB each | None |
 | `opening-small.mp4` | 1280x800, 60 fps | The same | 2,500 KB | None |
+| `opening-tall.mp4` | 1280x960, 60 fps | The same | 3,500 KB | None |
 | `tour-short.mp4` | 1920x1080, 30 fps | 29.5 to 29.97 s | 8,000 KB | Yes, after the owner's choice |
 | `tour.mp4`, `tour.webm`, `tour.vtt` | 1920x1080, 30 fps | 80 to 88 s | 15,000 KB each | Yes, after the owner's choice |
 | `film.mp4`, `film.webm`, `film.vtt` | 1920x1080, 30 fps | 55 to 66 s | 15,000 KB each | Yes |
@@ -33,6 +34,8 @@ The opening and the film have a poster that shows the app and works on its own. 
 - **Words.** Red Hat Display 600, white, two short lines, the small ice blue bar above them. One thought at a time. They stand for at least 1.5 s. The opening has no words, because the headline of the page lies over it.
 - **Camera.** Slow, with few moves. It never stops hard. It never comes so close that a picture is larger than its own pixels.
 - **Keys.** A pressed key is a white cap with dark letters, the same in the opening, the tour and the films. It stands above the app, or beside it with free space around it. Dark caps close to the window looked like a part of it. (Owner, 2026-12-29.)
+- **A click is a pointer and a pressed control.** The pointer of the tour glides to the button, the button lights up under it and goes down with the press. No rings around the pointer. Nothing in the list selects itself: the pointer or a key does it. (Owner, 2026-12-29.)
+- **Upright screens have their own cut.** The scene draws the same story with `?tall=1`, with the window in the middle and larger. A crop of the wide film left an empty half on a small phone. (Owner, 2026-12-29.)
 - **What plays, moves.** A video in a preview shows its real clip, not a still with a knob that moves. The clip is the one of the test app.
 - **Rest.** After each change the picture rests for at least 1.2 s. When a film gets too full, take a moment out. Don't make it faster.
 - **The eye.** The eye of the fox turns green once: at the moment the screenshot lands in the list without a copy. It holds for about 2 s, then fades. It stays white before and after that, also at the end. (Owner, 2026-12-28, instead of the end of the film.)
@@ -49,7 +52,7 @@ A new feature of the app gets a place in the middle part only when it can be see
 `media-src/tour-film/` opens the real page with a clock that stands still between two pictures, puts a film look over it and takes one picture for each frame. So the film shows exactly what the page shows, and a change of the page needs a new take, not a new scene.
 
 - **Times.** `timeline.cjs` says which scene comes when and how fast it runs. The short one leaves scenes out before it makes them too fast to read: it has no **Transform**. Nothing in it runs faster than 1.75 times the page.
-- **Film look.** The bar, the Play button, Top, Down and the pause button are gone. Each scene has one line of two rows, and it stands for at least 1.7 s.
+- **Film look.** The bar, the line with its fox, the Play button, Top, Down and the pause button are gone. Each scene has one line of two rows, and it stands for at least 1.7 s.
 - **Words beside the window.** On the left they begin at the edge of the picture. On the right they stand in the middle of the free space, under the large keys, with about 150 px to the window and to the edge. Right at the window they looked squeezed, with a hole beside them. (Owner, 2026-12-29.)
 - **Light or Dark** is a scene that only the films have, because the page shows the two looks below the tour. A line of light sweeps over the window, it stands in Light for a second or two, and a second line turns it Dark again. Both films need it. (Owner, 2026-12-29.)
 - **The eye** turns green once, in the scene of the screenshot. The page also does it in **Edit** and **Key and pin**, and the film look holds it down there.
@@ -82,7 +85,7 @@ The score takes its times by name from the timeline of the picture. When a time 
 1. Find the time in `timeline.cjs` of the scene. Change the number, the text or the picture there.
 2. Render single frames around the change first and look at them. Then render only the part that changed, from one still moment to the next.
 3. Look at a sheet with two frames for each second, and at the seam of the opening: last frame beside the first one.
-4. Encode, check size and quality, write the poster and the captions again.
+4. Encode, check size and quality, write the poster and the captions again. A change of the opening needs both cuts, the wide and the upright one.
 5. Write the score again and compare the events, when the film has sound.
 6. Update the description of the opening in the page (`#loop-text`) and the captions file. People who can't see or hear the film get the same story.
 7. Run `site.py check`, and play the page once at each of the three sizes.

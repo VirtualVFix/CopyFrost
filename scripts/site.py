@@ -185,7 +185,7 @@ WORDS = (
     ("dash", "[—–](?!\\d)"),
 )
 KILOBYTE = 1000
-LIMITS = {"image": 500, "loop": 8000, "film": 15000, "code": 270, "fonts": 260, "start": 1800}
+LIMITS = {"image": 500, "loop": 8000, "film": 15000, "code": 320, "fonts": 260, "start": 1800}
 
 
 class Page(HTMLParser):
