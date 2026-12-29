@@ -18,6 +18,17 @@ module.exports=({w,$,get,d,f,assert})=>{
  };
  const change=field=>field.dispatchEvent(new f.Event('change',{bubbles:true}));
  const escape=()=>d.activeElement.dispatchEvent(new f.KeyboardEvent('keydown',{key:'Escape',bubbles:true,cancelable:true}));
+ // Notes show the date of the list, and a second example in a note is a button, not Markdown.
+ choose('match-history');
+ $('.tabs button:nth-child(4)').click();
+ assert.equal($('#panel .label').textContent,w.snapshot.updated);
+ assert.match(w.snapshot.updated,/^\d+ \w+ \d{4}$/);
+ assert.doesNotMatch($('#changes').textContent,/\]\(/);
+ const reference=$('#changes p [data-scene=match-reveal-one]');
+ assert.equal(reference.textContent,'a revealed row');
+ reference.click();
+ assert.equal(w.location.hash,'#match-reveal-one');
+ $('.tabs button').click();
  choose('history-limit-review');
  assert.match($('#name').textContent,/100/);
  $('#inspect').click();
