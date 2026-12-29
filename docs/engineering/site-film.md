@@ -18,7 +18,7 @@ There are three kinds of films. The **opening** runs without sound behind the fi
 ## Files
 | File in `shared/video/` | Size | Length | Limit | Sound |
 |---|---|---|---|---|
-| `opening.mp4`, `opening.webm` | 2560x1600, 60 fps | 40 to 46 s | 8,000 KB each | None |
+| `opening.mp4`, `opening.webm` | 2560x1600, 60 fps | 40 to 52 s | 8,000 KB each | None |
 | `opening-small.mp4` | 1280x800, 60 fps | The same | 2,500 KB | None |
 | `tour-short.mp4` | 1920x1080, 30 fps | 29.5 to 29.97 s | 8,000 KB | Yes, after the owner's choice |
 | `tour.mp4`, `tour.webm`, `tour.vtt` | 1920x1080, 30 fps | 80 to 88 s | 15,000 KB each | Yes, after the owner's choice |
@@ -32,6 +32,8 @@ The opening and the film have a poster that shows the app and works on its own. 
 - **Place.** The window stands on the right, tilted a little in space, with one soft shadow. The words stand on the left on calm, almost black ground. Frost grows from the right edge.
 - **Words.** Red Hat Display 600, white, two short lines, the small ice blue bar above them. One thought at a time. They stand for at least 1.5 s. The opening has no words, because the headline of the page lies over it.
 - **Camera.** Slow, with few moves. It never stops hard. It never comes so close that a picture is larger than its own pixels.
+- **Keys.** A pressed key is a white cap with dark letters, the same in the opening, the tour and the films. It stands above the app, or beside it with free space around it. Dark caps close to the window looked like a part of it. (Owner, 2026-12-29.)
+- **What plays, moves.** A video in a preview shows its real clip, not a still with a knob that moves. The clip is the one of the test app.
 - **Rest.** After each change the picture rests for at least 1.2 s. When a film gets too full, take a moment out. Don't make it faster.
 - **The eye.** The eye of the fox turns green once: at the moment the screenshot lands in the list without a copy. It holds for about 2 s, then fades. It stays white before and after that, also at the end. (Owner, 2026-12-28, instead of the end of the film.)
 - **A transform is used, not only shown.** The film clicks **Replace item...**, then **Replace stored item**, and the row in the list holds the result from then on. (Owner, 2026-12-28.)

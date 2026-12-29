@@ -44,7 +44,8 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 - Nothing fades in while the visitor scrolls the lower part.
 - **Nothing holds the visitor back.** The page scrolls as far and as fast as they want, also through all scenes at once. A small push leads to the next one. No scroll snapping. (Owner, 2026-12-28.)
 - **The tour has an end.** The last scene presses **Finish setup**, the small preview grows into the History window, and the page says "Enjoy!". **Down** beside **Top** leads past the tour at any time. (Owner, 2026-12-29.)
-- **Play is glass in winter.** Frost creeps over the button while the tour rests, and it melts from the middle when it plays. The button **Pause motion** in the opening does the same. It's frost on a pane, not a block of ice, and the word stays easy to read. (Owner, 2026-12-29.)
+- **Play is glass in winter.** Frost creeps over the button while the tour rests, and it melts from the middle when it plays. The button **Pause motion** in the opening does the same. It stands in the lower right corner, where **Top** and **Down** are in the tour, so it doesn't cover the app. On a phone it's a sign without words. It's frost on a pane, not a block of ice, and the word stays easy to read. (Owner, 2026-12-29.)
+- **A preview that can play, plays.** In **What else it does** the previews **Video** and **Audio** start when the visitor picks them, once and without sound. A click plays and pauses. With reduced motion they wait for the click. (Owner, 2026-12-29.)
 - With reduced motion every scene stands still in its complete picture, and all controls still work.
 
 ## Words
@@ -90,6 +91,7 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 | To change | Edit |
 |---|---|
 | A choice in **What else it does** | Its `<li>` in `.groups` of `index.html`: the words, `data-src` (the picture), `data-say` (the line below it, one line at 1280), `data-alt`. Add `data-new` as long as the picture isn't there: the page hides the choice until it comes. Remove `data-new` then, or every visitor loads that picture early. |
+| A preview that plays | `data-live="video"` or `data-live="audio"` in the `<li>`, and `playing.js`: the clip, and what is drawn over the picture while it plays. `KIND` has the places in `video-dark` and `music-dark`. Measure them again when one of these pictures is taken anew. |
 | A group of choices | A `<div class="group">` with an `h3`, a `<div class="choices">` with the `ul` and the link, and one `figure`, which people without scripts see. A group with one choice shows no buttons. `below.js` stays as it is. |
 | A picture | A line in [site-pictures.csv](site-pictures.csv), then `scripts/site_pictures.py`. A dialog finds its own crop for the phone, other sizes need `data-cut="x y w"` in the `<li>` (left, top and width as parts of 1). |
 | A link to the tutorial | The `a.quiet` in `.choices`, in the row of the buttons. Every group has one, to its own section. |
