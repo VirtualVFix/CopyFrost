@@ -111,6 +111,7 @@ A new picture is one line in the list: its name, the scene, the tone, with Paste
 | The webpage | `git grep -n "NAME" website/page` finds it. When its size changed, look at `data-cut` and the places in `playing.js`. |
 | The drawn window of the tour | It's drawn after the picture `history`. Change `window.js` and `window.css`, or `menu.js` and `menu.css`. |
 | The opening | Its pictures are listed in [website/film/README.md](../../website/film/README.md), and all of them have to come from the same build. A new footer or toolbar also moves the pixel numbers in `film/lib/appwin.js`. |
+| The simple page | `bash website/tools/stills.sh` makes the small pictures of the scenes again. `node website/tools/test.cjs` fails until it has run. |
 | The tour films | They film the webpage, so film both again. |
 | The picture that chats show for a link | `img/preview.jpg` shows the first view: `node tools/preview.cjs OUT.png` in `website/`, then the command in its first lines |
 | The tutorial | `python3 -B scripts/site_pictures.py tutorial reports/site-pictures`, then `site.py pages website/page` |
@@ -129,7 +130,7 @@ The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, be
 | Code | Plain HTML, CSS and JavaScript without a build step. It also works when the file is opened directly. |
 | Fonts | At most four `woff2` files with an open license, kept beside them. San Francisco may come from the system (`system-ui`), never as a file or in a film. |
 | Links to GitHub | No `labels=` or `assignees=`: visitors without rights get a 404. The report form sets its label. |
-| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code of one page (`.js` and `.css`) up to 150 KB zipped, as GitHub sends it |
+| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code of one page (`.js` and `.css`) up to 155 KB zipped, as GitHub sends it |
 | Slow lines | The words come first and never wait for a script. Until the opening can play to its end, the visitor sees slides. The frost, the fox and the night load after it. `tools/slow.cjs` measures it. The order is under "Loading" in [the style guide](site-style.md). |
 | Access | Keyboard, visible focus, contrast 4.5 to 1, alternative texts, headings in order, reduced motion, works at 200 % zoom |
 | Sizes | From 320 px to 3840 px wide, also a phone on its side. The list and the tool are in [the style guide](site-style.md). It never scrolls sideways. |

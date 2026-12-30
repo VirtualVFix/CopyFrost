@@ -12,7 +12,8 @@
 <link rel="stylesheet" href="menu.css">
 <link rel="stylesheet" href="pup.css">
 <link rel="stylesheet" href="below.css">
-<script>document.documentElement.classList.add('scripts');if(!matchMedia('(prefers-reduced-motion: reduce)').matches)document.documentElement.classList.add('moves')</script>
+<!-- soon: the page opens as a simple one, and the tour takes its place when all of it is here (take.js). It's of another height, so the page itself remembers where the visitor was. -->
+<script>document.documentElement.classList.add('scripts');if(!matchMedia('(prefers-reduced-motion: reduce)').matches){document.documentElement.classList.add('soon');history.scrollRestoration='manual'}</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -153,7 +154,7 @@
       <h2>The clipboard holds one thing. CopyFrost keeps the rest.</h2>
       <p>Text, links, pictures, code and files wait in one list, on your Mac.</p>
     </div>
-    <figure class="still"><img src="../shared/app/copy-history-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window: a list of copies with the pinned ones first, and the selected text beside it."></figure>
+    <figure class="still"><img src="../shared/app/copy-history-dark.webp" data-small="img/still/copy-history-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window: a list of copies with the pinned ones first, and the selected text beside it."></figure>
   </section>
 
   <section class="scene r low" id="find">
@@ -163,7 +164,7 @@
       <p>From any app. The search looks in your texts, in file names and in the names of apps.</p>
       <p class="fine">Return copies it, and you press <kbd>⌘V</kbd>. Turn on <b>Paste into active app</b>, and Return pastes it for you.</p>
     </div>
-    <figure class="still"><img src="../shared/app/copy-search-dark.webp" loading="lazy" width="1440" height="1120" alt="The word review in the search field leaves five of seventeen items, each with the word marked."></figure>
+    <figure class="still"><img src="../shared/app/copy-search-dark.webp" data-small="img/still/copy-search-dark.webp" loading="lazy" width="1440" height="1120" alt="The word review in the search field leaves five of seventeen items, each with the word marked."></figure>
   </section>
 
   <section class="scene l" id="filter">
@@ -172,7 +173,7 @@
       <p>Click <b>Images</b>, and the list shows your pictures. The button on the left changes the filters to fit your work.</p>
       <p class="fine">Sets for code, documents, writing, design and more are built in. Or choose your own.</p>
     </div>
-    <figure class="still"><img src="../shared/app/copy-set-docs-dark.webp" loading="lazy" width="1440" height="1120" alt="The set Documents: filters for PDFs, presentations, spreadsheets and Markdown above the list. Three documents are left, and a PDF is open beside them."></figure>
+    <figure class="still"><img src="../shared/app/copy-set-docs-dark.webp" data-small="img/still/copy-set-docs-dark.webp" loading="lazy" width="1440" height="1120" alt="The set Documents: filters for PDFs, presentations, spreadsheets and Markdown above the list. Three documents are left, and a PDF is open beside them."></figure>
   </section>
 
   <section class="scene r low" id="paste">
@@ -182,7 +183,7 @@
       <label class="flip with-moves"><input type="checkbox" role="switch"><i></i><b>Paste into active app</b></label>
       <p class="fine">It’s off at first. Turn it on in step 5 of the setup, or in Settings, General. macOS then asks for the Accessibility permission.</p>
     </div>
-    <figure class="still"><img src="img/paste-dark.webp" loading="lazy" width="1600" height="950" alt="A letter to Alex. Below the line Here is what the team wrote this morning stands the text that CopyFrost pasted at the cursor."></figure>
+    <figure class="still"><img src="img/paste-dark.webp" data-small="img/still/paste-dark.webp" loading="lazy" width="1600" height="950" alt="A letter to Alex. Below the line Here is what the team wrote this morning stands the text that CopyFrost pasted at the cursor."></figure>
   </section>
 
   <section class="scene l" id="menu">
@@ -192,7 +193,7 @@
       <p class="fine with-moves">This menu works here, too. Try it.</p>
       <p class="told" role="status"></p>
     </div>
-    <figure class="still"><img src="../shared/app/menu-dark.webp" loading="lazy" width="760" height="1126" alt="The menu of CopyFrost: five items with the pinned ones first, each with its buttons. Below them Pause, Lock and Settings."></figure>
+    <figure class="still"><img src="../shared/app/menu-dark.webp" data-small="img/still/menu-dark.webp" loading="lazy" width="760" height="1126" alt="The menu of CopyFrost: five items with the pinned ones first, each with its buttons. Below them Pause, Lock and Settings."></figure>
   </section>
 
   <section class="scene r low" id="screenshot">
@@ -201,7 +202,7 @@
       <p>Nobody pressed <kbd>⌘C</kbd>. When the file lands in a folder you chose, it’s in your history, too.</p>
       <p class="fine">Turn it on in Settings, Capture: <b>Watch folders for images</b>. Then add a folder, for example Desktop. History links to the file, so keep it.</p>
     </div>
-    <figure class="still"><img src="img/shot-dark.webp" loading="lazy" width="1600" height="950" alt="A screenshot lies on the desktop as a file, and its row, with the badge Proxy, is in the History window with a large preview. The eye of the fox is green."></figure>
+    <figure class="still"><img src="img/shot-dark.webp" data-small="img/still/shot-dark.webp" loading="lazy" width="1600" height="950" alt="A screenshot lies on the desktop as a file, and its row, with the badge Proxy, is in the History window with a large preview. The eye of the fox is green."></figure>
   </section>
 
   <section class="scene l" id="transform">
@@ -210,7 +211,7 @@
       <p>JSON on one line becomes lines you can read. You see the result first. Then paste it, or replace the item with it.</p>
       <p class="fine">More transforms are built in. They change a color from HEX to RGB, for example, or make CSV from a table.</p>
     </div>
-    <figure class="still"><img src="../shared/app/pretty-json-dark.webp" loading="lazy" width="1100" height="940" alt="The transform JSON pretty-print: the original on one line above, the result on readable lines below."></figure>
+    <figure class="still"><img src="../shared/app/pretty-json-dark.webp" data-small="img/still/pretty-json-dark.webp" loading="lazy" width="1100" height="940" alt="The transform JSON pretty-print: the original on one line above, the result on readable lines below."></figure>
   </section>
 
   <section class="scene r low" id="edit">
@@ -219,7 +220,7 @@
       <p>The pencil opens the copy where it is. Change a word, press <kbd>⌘S</kbd>, and it’s saved.</p>
       <p class="fine">For text, Markdown and code. <kbd>⌘Z</kbd> takes a change back.</p>
     </div>
-    <figure class="still"><img src="../shared/app/edit-markdown-dark.webp" loading="lazy" width="1440" height="1120" alt="A copied note is being edited in the History window, with the buttons Cancel and Save changes below it."></figure>
+    <figure class="still"><img src="../shared/app/edit-markdown-dark.webp" data-small="img/still/edit-markdown-dark.webp" loading="lazy" width="1440" height="1120" alt="A copied note is being edited in the History window, with the buttons Cancel and Save changes below it."></figure>
   </section>
 
   <section class="scene l" id="views">
@@ -227,7 +228,7 @@
       <h2>Four ways to look at it.</h2>
       <ul class="pick"><li><b>Side preview</b><span>The item opens beside the list.</span></li><li><b>Space peek</b><span>Space opens it inside the list.</span></li><li><b>List only</b><span>Just the list, nothing beside it.</span></li><li><b>Quick strip</b><span>Browse cards and press Space to peek.</span></li></ul>
     </div>
-    <figure class="still four"><img src="../shared/app/code-swift-dark.webp" loading="lazy" width="1440" height="1120" alt="Side preview: the list, and the selected code beside it."><img src="../shared/app/peek-keyboard-dark.webp" loading="lazy" width="1040" height="1120" alt="Space peek: the selected text is open inside the list."><img src="../shared/app/history-list-dark.webp" loading="lazy" width="1040" height="1120" alt="List only: just the list of copies."><img src="../shared/app/strip-dark.webp" loading="lazy" width="1968" height="348" alt="Quick strip: nine copies as cards in a row."></figure>
+    <figure class="still four"><img src="../shared/app/code-swift-dark.webp" data-small="img/still/code-swift-dark.webp" loading="lazy" width="1440" height="1120" alt="Side preview: the list, and the selected code beside it."><img src="../shared/app/peek-keyboard-dark.webp" data-small="img/still/peek-keyboard-dark.webp" loading="lazy" width="1040" height="1120" alt="Space peek: the selected text is open inside the list."><img src="../shared/app/history-list-dark.webp" data-small="img/still/history-list-dark.webp" loading="lazy" width="1040" height="1120" alt="List only: just the list of copies."><img src="../shared/app/strip-dark.webp" data-small="img/still/strip-dark.webp" loading="lazy" width="1968" height="348" alt="Quick strip: nine copies as cards in a row."></figure>
   </section>
 
   <section class="scene r low" id="key">
@@ -235,7 +236,7 @@
       <h2>The key melts. The pin stays.</h2>
       <p>A copied key hides behind dots and leaves your history after 10 minutes. What you pin stays until you unpin it.</p>
     </div>
-    <figure class="still"><img src="../shared/app/secret-dark.webp" loading="lazy" width="1440" height="1120" alt="A protected key in the list: dots instead of the text, and the note left 9 min."></figure>
+    <figure class="still"><img src="../shared/app/secret-dark.webp" data-small="img/still/secret-dark.webp" loading="lazy" width="1440" height="1120" alt="A protected key in the list: dots instead of the text, and the note left 9 min."></figure>
   </section>
 
   <section class="scene l" id="customize">
@@ -246,7 +247,7 @@
       <p>Pick Code, and History gets filters for code, JSON and errors.</p>
       <p class="fine">The setup asks this in seven steps. Skip it if you like, and change every choice later.</p>
     </div>
-    <figure class="still"><img src="../shared/app/setup-0-dark.webp" loading="lazy" width="1788" height="1360" alt="Step 1 of 7 of the setup: nine activities to choose from, with a small preview of History."></figure>
+    <figure class="still"><img src="../shared/app/setup-0-dark.webp" data-small="img/still/setup-0-dark.webp" loading="lazy" width="1788" height="1360" alt="Step 1 of 7 of the setup: nine activities to choose from, with a small preview of History."></figure>
   </section>
 
   <section class="scene l" id="enjoy">
@@ -254,11 +255,20 @@
       <h2>Enjoy!</h2>
       <p>Finish the setup, and what you copy from then on waits here.</p>
     </div>
-    <figure class="still"><img src="../shared/app/photo-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window with your copies in a list. A photo of a boat at sunset is selected and stands large beside it."></figure>
+    <figure class="still"><img src="../shared/app/photo-dark.webp" data-small="img/still/photo-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window with your copies in a list. A photo of a boat at sunset is selected and stands large beside it."></figure>
   </section>
   </div>
   <span id="look"></span>
 </div>
+<!-- The simple page takes small pictures, once somebody scrolls, so the tour doesn't wait for them. Without scripts the browser brings the full ones. -->
+<script>if (document.documentElement.classList.contains('soon')) {
+  const page = document.documentElement, pictures = [...document.querySelectorAll('.still img')], near = new IntersectionObserver(seen => {
+    for (const { isIntersecting, target } of seen) if (isIntersecting) { near.unobserve(target); target.addEventListener('load', () => { target.dataset.here = 'yes'; }); target.fetchPriority = 'high'; target.src = target.dataset[page.classList.contains('soon') ? 'small' : 'src']; }
+  }, { rootMargin: '50% 0px' });
+  for (const picture of pictures) { picture.dataset.src = picture.getAttribute('src'); picture.src = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${picture.getAttribute('width')}' height='${picture.getAttribute('height')}'/>`; }
+  addEventListener('scroll', () => pictures.forEach(picture => near.observe(picture)), { once: true });
+  page.dataset.from = location.hash;
+}</script>
 
 <section class="more" id="more">
   <!-- Without a script this is a list with a picture for each group. below.js makes it a window that the visitor changes. -->
@@ -483,6 +493,7 @@
 <script src="window.js" defer></script>
 <script src="menu.js" defer></script>
 <script src="flow.js" defer></script>
+<script src="swipe.js" defer></script>
 <script src="opening.js" defer></script>
 <script src="later.js" defer></script>
 <script src="take.js" defer></script>

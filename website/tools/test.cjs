@@ -82,3 +82,12 @@ for (const name of FILMS) test(`${name} never stops, however slow the line is`, 
 });
 test('a fast line starts the opening at once', () => { for (const [name, kbit, most] of [['opening', 9000, 1.6], ['opening-small', 1600, 2.6], ['opening-tall', 1600, 3], ['opening-tall', 9000, 1]]) assert.ok(play(name, kbit).start <= most, `${name} at ${kbit}: ${play(name, kbit).start} s`); });
 for (const name of FILMS) test(`the page knows the weight of ${name}`, () => assert.ok(read('page/index.html').includes(`${name}.mp4" data-weight="${weight(file(name))}"`)));
+
+test('the small pictures of the simple page are made of those in the page', () => {
+  const { execFileSync } = require('node:child_process'), { mkdtempSync, readdirSync, rmSync } = require('node:fs'), out = mkdtempSync(path.join(require('node:os').tmpdir(), 'stills-')), now = path.join(__dirname, '../page/img/still');
+  try {
+    execFileSync('bash', [path.join(__dirname, 'stills.sh'), out]);
+    assert.deepEqual(readdirSync(now), readdirSync(out), 'run tools/stills.sh');
+    for (const name of readdirSync(out)) assert.ok(readFileSync(path.join(out, name)).equals(readFileSync(path.join(now, name))), `${name} is old: run tools/stills.sh`);
+  } finally { rmSync(out, { recursive: true }); }
+});

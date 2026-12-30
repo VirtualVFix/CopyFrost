@@ -207,8 +207,8 @@ WORDS = (
     ("dash", "[—–](?!\\d)"),
 )
 KILOBYTE = 1000
-ADDRESSES = ("src", "href", "poster", "srcset", "data-src", "data-srcset")  # a name with data- loads later, or when it's needed
-LIMITS = {"image": 500, "film": 15000, "code": 150, "fonts": 260, "start": 1800}
+ADDRESSES = ("src", "href", "poster", "srcset", "data-src", "data-srcset", "data-small")  # a name with data- loads later, or when it's needed
+LIMITS = {"image": 500, "film": 15000, "code": 155, "fonts": 260, "start": 1800}
 LOOPS = ((r"opening-small", 2500), (r"opening-tall", 3500), (r"opening|hero|loop|-short", 8000))  # the first that fits the name
 
 

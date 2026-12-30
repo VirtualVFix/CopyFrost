@@ -12,13 +12,12 @@
   way.setAttribute('aria-hidden', 'true'); way.append(canvas); list.append(way);
   let rows = [], snow = null, w = 0, h = 0, sharp = 1, key = '', left = 0, row = 0, want = null, plan = [], came = false, count = 0, trod = null;
 
-  // Where the blocks lie: they are drawn by the style sheet (::after), in the last column of a row.
+  // Where the blocks lie: each row of the list is one.
   function measure() {
     w = list.clientWidth; h = list.clientHeight; sharp = Math.min(3, devicePixelRatio || 1);
     const screen = document.documentElement.clientWidth - list.getBoundingClientRect().left, old = rows;
     const next = [...list.querySelectorAll(':scope>div')].map((box, i) => {
-      const own = getComputedStyle(box), ice = getComputedStyle(box, '::after'), px = text => text.split(' ').map(parseFloat), cols = px(own.gridTemplateColumns), lines = px(own.gridTemplateRows), wide = cols.length > 2;
-      const x0 = wide ? w - cols[2] : 0, x1 = Math.min(x0 + parseFloat(ice.width), screen + 20), y = box.offsetTop + parseFloat(own.paddingTop) + (wide ? 0 : lines[0] + parseFloat(own.rowGap));
+      const x0 = box.offsetLeft, x1 = Math.min(x0 + box.offsetWidth, screen + 20), y = box.offsetTop;
       return { x0, x1, y, lo: x0 + 15, hi: Math.min(x1 - 11, screen - 30), steps: old[i]?.steps || {}, marks: old[i]?.marks || [] };
     });
     const is = [w, h, sharp, ...next.flatMap(r => [r.x0, r.x1, r.y])].map(Math.round).join();

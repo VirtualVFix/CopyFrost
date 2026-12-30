@@ -36,20 +36,23 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 - **Paste into active app** is on in every picture, so the buttons say Paste. Only the first sections of the tutorial show Copy, because that's how the app starts. The page says once that the option is off at first. (Owner, 2026-12-28.)
 - Never show the list on the left of Settings: the test app is a developer build and lists pages that no released app has. The tool cuts it off.
 - The windows in the tour are drawn by `window.js`, so that they can move. They follow the real pictures closely. When the app changes, change both.
-- On a phone a picture is cut to the part that matters.
+- On a phone, and beside the list in a small horizontal window, a picture is cut to the part that matters.
 - **On a phone the tour shows the whole window**, about as large as the pictures in **What else it does**, and the camera moves near for what matters in a scene. A window cut at the edge of the screen hid the part that the words were about. (Owner, 2026-12-29.)
 
 ## Motion
 - Slow and soft. Things change into each other. After a change the picture rests for at least 1.2 s.
 - The page moves only when the visitor asks for it. **Play the tour**, the Play button and Space start it. A scroll from the top of the page starts it, too: it goes on by itself from the scene where that scroll ends. Any later scroll, the arrow keys and a click on a step move to a scene, play it once and stay there. (Owner, 2026-12-28 and 2026-12-30.)
+- **A finger can also go to the side.** On a phone or a tablet a swipe to the left leads to the next scene and one to the right leads back, with the same rules as a scroll. In **What else it does** it leads through all pictures, from one group to the next. What the finger moves follows it a little. Up and down always stays with the page, a finger on the line of scenes leads the fox, and a swipe from the edge of the screen belongs to the browser. (Owner, 2026-12-30.)
+- **Top leads to the top and shows nothing on the way.** On the simple page it doesn't drive past the scenes, it changes to the first screen softly. (Owner, 2026-12-30.)
 - Nothing fades in while the visitor scrolls the lower part.
 - **Nothing holds the visitor back.** The page scrolls as far and as fast as they want, also through all scenes at once. A small push leads to the next one. No scroll snapping. (Owner, 2026-12-28.)
 - **The tour has an end.** The last scene presses **Finish setup**, the small preview grows into the History window, and the page says "Enjoy!". **Down** beside **Top** leads past the tour at any time. (Owner, 2026-12-29.)
 - **Play is glass in winter.** Frost creeps over the button while the tour rests, and it melts from the middle when it plays. The button **Pause motion** in the opening does the same. It stands in the lower right corner, where **Top** and **Down** are in the tour, so it doesn't cover the app. On a phone it's a sign without words. It's frost on a pane, not a block of ice, and the word stays easy to read. (Owner, 2026-12-29.)
 - **All buttons freeze, not only Play.** Frost grows on a button when it has been in full view for a moment, one after the other in a row, and it melts under the pointer, the focus or a finger. A chosen tab stays clear, so the choice is easy to see. A button that leaves the screen starts again the next time. (Owner, 2026-12-29.)
 - **A small fox walks on the line of the tour.** The line is made of her steps in the snow: a row of paw prints is a scene, a gap is the leap to the next one, and at the end she dives into the snow. She sniffs, listens, hops or shakes herself where the scene gives a reason, and she reacts to the pointer. After a pause she sits down and falls asleep. She's about 20 px high, never covers words, and sits still with reduced motion. (Owner, 2026-12-29. Still open: whether she hunts the pointer or runs to it, and whether the steps are snow or light.)
-- **The time rows are stairs.** Snow lies on the blocks of ice in **How long a copy stays on ice**. The fox comes out of the snow on the shortest one, hops down to the last, and leaves her prints. Then she follows the pointer or a touch from step to step, around the end of the block above. She does it for about 12 seconds, then she's tired and sleeps where she is until the pointer has left the list and comes again. Only her last 20 prints stay, fresh snow covers the older ones. (Owner, 2026-12-29 and 2026-12-30.)
+- **The time rows are stairs.** The words stand in the blocks of ice in **How long a copy stays on ice**: what it is at the beginning, how long at the end, and on a phone one below the other. Snow lies on the blocks. The fox comes out of the snow on the shortest one, hops down to the last, and leaves her prints. Then she follows the pointer or a touch from step to step, around the end of the block above. She does it for about 12 seconds, then she's tired and sleeps where she is until the pointer has left the list and comes again. Only her last 20 prints stay, fresh snow covers the older ones. (Owner, 2026-12-29 and 2026-12-30.)
 - **Nothing in the tour selects itself.** A pointer goes to the row or the button and presses it, also in the first and the last scene. (Owner, 2026-12-29.)
+- **The picture is in view after each choice.** In a window that's wider than high, the list and the picture of **What else it does** stand side by side. In an upright one the picture stands above the list, in the middle. If it can't stay in view while the list scrolls, the page goes to it after a choice. (Owner, 2026-12-30.)
 - **A preview that can play, plays.** In **What else it does** the previews **Video** and **Audio** start when the visitor picks them, once and without sound. A click plays and pauses. With reduced motion they wait for the click. (Owner, 2026-12-29.)
 - **A press is seen.** The pointer reaches the control about 0.3 s before it lets go, and in that time the control lights up in the color of ice and gets a little smaller. On a phone the change is stronger. What the click does comes after the press, never on top of it. The row that is clicked is always in view: `state()` names it with `bring` when it isn't the selected one. (Owner, 2026-12-30.)
 - **The clock in the menu bar is the visitor's.** The menu bar of the tour shows the real day and time, a phone shows the time alone, and below 336 px there's no room for it. Without scripts, and in the films, it's Sunday 21:08. (Owner, 2026-12-30.)
@@ -58,13 +61,15 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 ## Loading
 A visitor on a train sees the words within a second or two, then pictures, and never a frozen film. (Owner, 2026-12-30.) The page loads in this order:
 
-1. The page, its styles, the fonts and one still picture of the opening. The words and links work from here on, without a script.
-2. The pictures of the tour, without the large ones of **Customize**. Whoever starts the tour earlier doesn't wait for the rest.
+1. The simple page: the words, its styles, the fonts and one still picture of the opening. Each scene of the tour stands below the last one, with one small picture (`img/still/`, 640 px, about 20 KB) that comes when the visitor gets near it. All links and buttons work from here on, without a script. **Play the tour** leads to the first scene, and the tour plays on from there when it's here.
+2. The scripts and pictures of the tour, without the large ones of **Customize**. Then the tour takes the place of the simple page, in one soft change, at the scene that the visitor sees. It waits until nothing moves and no finger is down. The first screen is the same in both, so nobody sees the change there or below the tour. If a part of the tour doesn't come, the simple page stays and gets its full pictures. (Owner, 2026-12-30.)
 3. The opening, behind the still picture. While it loads, up to five slides take turns. The film comes softly when so much of it is here that it plays to its end: `data-weight` in `index.html` says how much of the file each second needs, because some seconds are ten times as heavy as others. A slower line gets the smaller file, also when the large one turns out to be too slow. If the film stops on the way, the slides come back and stay until all of it is here. With Save Data or under 220 kbit/s one still picture stays until the visitor presses **Play motion**.
 4. The frost, the fox, the night and the ice, one after the other, when the opening needs the line no longer, or when the visitor has left the first screen. They add to the page, nothing waits for them.
-5. The pictures of **Customize**, and those below the tour when the visitor gets near them.
+5. The pictures of **Customize**, and those below the tour when the visitor gets near them. Whoever goes to **Customize** earlier gets them first. Until the large ones are there, it begins with the small picture of its first step.
 
-So something heavy that's new belongs in step 4 or 5: a script as `<script type="text/plain" data-for="GROUP" data-src="...">`, a picture with `data-src`. Then run `node tools/slow.cjs` in `website/`. Wanted with `fast3g` (1.6 Mbit/s): words within 1 s, the film within 4 s, no stops. With `slow3g` (400 kbit/s): words within 2 s, slides, no stops. With `mid` (750 kbit/s): no stops. After a new export of the opening, `node film/tools/weight.cjs shared/video/opening*.mp4` writes the new `data-weight`, and `node tools/test.cjs` fails until it's in the page.
+The classes on `<html>` say where the page is: `scripts` (they run), `soon` (the simple page, the tour will come), `moves` (the tour is on), `frosted` and `loaded`. With reduced motion there's neither `soon` nor `moves`, and the simple page is the page. So a rule for the first screen has to fit both: no `.moves` in it, unless only the tour needs it.
+
+So something heavy that's new belongs in step 4 or 5: a script as `<script type="text/plain" data-for="GROUP" data-src="...">`, a picture with `data-src`. Then run `node tools/slow.cjs` and `node tools/swap.cjs` in `website/`. Wanted with `fast3g` (1.6 Mbit/s): words within 1 s, the film within 4 s, no stops. With `slow3g` (400 kbit/s): words within 2 s, slides, no stops. With `mid` (750 kbit/s): no stops. After a new export of the opening, `node film/tools/weight.cjs shared/video/opening*.mp4` writes the new `data-weight`, and `node tools/test.cjs` fails until it's in the page.
 
 ## Words
 Plain, short, from the visitor's side. No counts that change with the next version: "and more in the tutorial", not "All 34". (Owner, 2026-12-28.) Names as they are in the app. A feature is a moment: "Fix it before you paste it." No dashes as punctuation, no arrows after links, no jokes about ice in every line. The rules for claims are in [the site guide](site.md).
@@ -99,6 +104,8 @@ The files are in `website/page/`. Paths that start with `docs/`, `scripts/` or `
 | The bar on top | The links in `header.bar` of `index.html`, `help.template.html` and `404.template.html`, the look in `take.css` (`.moves .bar.on`, `--bar`). It's full at 320 px, so look at that width after a new link. **Support** leads past the tour to `#support` in **Tell us**. |
 | Space and the arrow keys | `toggle()`, `arrow()` and the `keydown` listener in `take.js`. The hint is `.hint` in `index.html`. |
 | Wheel and touch | `flow.js`. `LITTLE` is the push that counts, `QUIET` how long the page stands before it rests on a scene, and a scene that would pass in less than `RUSH` isn't shown. |
+| A swipe to the side | `swipe.js`, for both places. `FAR` and `FLICK` are the px that count, `EDGE` the part that belongs to the browser. What it does is in `step` and `beside()` of `take.js`, and in `beside()` of `below.js`. |
+| The change from the simple page to the tour | `turn()`, `quiet()`, `pictures()` and `softly()` in `take.js`. The place after a reload is in `stand()` and `remember()`. |
 | The **Top** and **Down** buttons | `top.js` and `skip()` in `flow.js`. The look is `.to-top` and `.to-down` in `take.css`: words on a wide screen, arrows on a phone. |
 | The **Play** button, and the button of the opening | `.onward` and `.pause` in `index.html` and `take.css`. They share their rules. The frost is `rime.js`: `GROW` and `MELT` are its seconds, `thick` how much of it lies where. The warm light is `.onward::after`. |
 | The scroll bar | `::-webkit-scrollbar` in `take.css`, and the `@supports not` line below it for Firefox |
@@ -110,7 +117,7 @@ The files are in `website/page/`. Paths that start with `docs/`, `scripts/` or `
 | The stairs of snow | `stairs.js`: `cover()` is the snow on a block, `guide()` her way from step to step, `plan` her first walk. `KEEP` is the number of prints that stay, `STAMINA` the seconds until she's tired. The room over each block is `.scripts .ice>div` in `below.css`. |
 | The frost on the buttons | `CFFrost` in `rime.js`: `FIRST`, `NEXT` and `AGAIN` are its waits. The list of the buttons is in `take.js` and `below.js`. |
 | The App Store buttons | `data-store-link` in `index.html`. They can be pressed and do nothing until the app has its page there. |
-| The still pictures for people without motion | `<figure class="still">` in each scene |
+| The still pictures of the simple page | `<figure class="still">` in each scene, then `bash website/tools/stills.sh` for the small ones in `data-small` |
 
 **The part below the tour:**
 
@@ -122,13 +129,14 @@ The files are in `website/page/`. Paths that start with `docs/`, `scripts/` or `
 | A picture | A line in [site-pictures.csv](site-pictures.csv), then `scripts/site_pictures.py`. A dialog finds its own crop for the phone, other sizes need `data-cut="x y w"` in the `<li>` (left, top and width as parts of 1). |
 | A link to the tutorial | The `a.quiet` in `.choices`, in the row of the buttons. Every group has one, to its own section. |
 | A language | The `<li lang="..">` in the group of languages, its heading, the last answer in `#faq`, and section 13 of the tutorial. `data-least="2"` on the list hides the group while only one language has a picture. |
-| The times of the ice bars | `<dl class="ice">` in `index.html` and `--long` in `.ice>:nth-child(n)` of `below.css`. The same times stand in `PRIVACY.md`, the tutorial and `#faq`. |
+| The times of the ice bars | `<dl class="ice">` in `index.html` and `--long` in `.ice>div:nth-child(n)` of `below.css`, three times: for all windows, up to 560 px and up to 350 px. A block is never narrower than its words. The same times stand in `PRIVACY.md`, the tutorial and `#faq`. |
 | A privacy statement | The head of `#privacy` or a `<div><dt><dd>` in `.facts`. `PRIVACY.md` has to say the same. |
 | A step of the first minute | An `<li>` in `.steps`. The number comes from the CSS. The picture of **Capture** in step 1 is `<figure class="cut">`, its crop `.cut div` and `.cut img` in `below.css`. |
 | A question | A `<details>` in one of the two `.rows` in `#faq`, four in each. About 36 characters fit on one line at 1280. The long answer goes into `docs/release/docs/faq.md`. |
 | A link in **Tell us**, the button, the icon | `<section class="part end" id="help">` inside `<footer>`. The button stands under the icon, in `.app`. A link is an `<li>` without `labels=` in the address. |
 | The footer | `<footer>` in `index.html` and `<footer class="small">` in `help.template.html` |
 | The help pages | The document, then `site.py pages`. Their list of contents comes from the `##` heads. |
+| When the page goes to the picture | `look()` and `reveal()` in `below.js`. The two layouts are the last rules of `below.css`. |
 | Distances | `--gap`, `--air`, `--name` and `--first` at the top of `below.css` |
 | Grounds and colors | The class `deep` on a section. The colors are at the top of `take.css`. |
 
@@ -163,7 +171,9 @@ Turn the phone, too, on the first screen and in the tour, in both directions. A 
 - The first `figure` of the showcase becomes its window. Without the `img` and the `figcaption` in it, the showcase stands still.
 - `take.js` listens to `.switch` and `data-shot`. Don't use these names in the part below.
 - `below.css` also styles the help pages. Look at `tutorial.html` after a change of a distance or the footer.
-- The ice bars are styled by their place. A new or moved row gets the length of another one, and the melting block is always the first. Its melting edge is a drawn mask in `.ice>:nth-child(1)::after`.
+- The ice bars are styled by their place. A new or moved row gets the length of another one, and the melting block is always the first. Its melting edge is a drawn mask in `.ice>div:first-child`, and `--wet` is its height.
+- The picture of the ferns (`--ferns`) has hard edges. On a block of ice it's never narrower than the block, or a cut fern stands in the middle of it.
+- A `transform` or `translate` on the pictures in `.pane` is taken: `translate` is the crop on a phone, `transform` follows the finger.
 - `site.py check` forbids `fetch(`. A missing picture is found by loading it.
 - The text color of `<footer>` reaches into the last section, and `.end` sets it back.
 - `.steps .hang` needs its row of `100%`. Without it the keys slide down.

@@ -17,9 +17,10 @@
   view.append(pane, caption);
   first.remove();
   show.append(view);
-  let front = pane.firstChild, open = groups[0], turn = 0;
+  // side: the way of the swipe that brings the next picture, or 0
+  let front = pane.firstChild, open = groups[0], turn = 0, side = 0;
   front.className = 'on';
-  const live = CFPlaying(pane);
+  const live = CFPlaying(pane), calm = matchMedia('(prefers-reduced-motion: reduce)');
 
   const near = item => { if (item) Object.assign(new Image(), { onerror: () => drop(item), src: item.dataset.src }); };
 
@@ -33,7 +34,8 @@
   }
 
   function draw() {
-    const item = open.items[open.now], mine = ++turn, { src } = item.dataset;
+    const item = open.items[open.now], mine = ++turn, { src } = item.dataset, way = side;
+    side = 0;
     caption.textContent = item.dataset.say || open.list.dataset.say;
     view.setAttribute('aria-labelledby', open.tabs[open.now].id);
     if (front.getAttribute('src') === src) return;
@@ -47,8 +49,11 @@
       const old = front, sweep = item.parentNode.dataset.sweep !== undefined && old.dataset.list === open.list.id;
       front = next;
       next.dataset.list = open.list.id;
+      // After a swipe the new picture comes from its side, and the old one goes on to the other.
+      if (way) { next.style.setProperty('--off', way * 44 + 'px'); old.style.setProperty('--off', way * -44 + 'px'); }
       pane.append(next);
       next.getBoundingClientRect();
+      next.style.removeProperty('--off');
       // Light and Dark: the new look comes over the old one behind a line of light, as in the opening.
       pane.classList.toggle('sweep', sweep);
       next.className = 'on'; old.alt = '';
@@ -106,11 +111,16 @@
       tab.setAttribute('aria-controls', 'window');
       item.setAttribute('role', 'presentation');
       item.replaceChildren(tab);
-      tab.addEventListener('click', () => pick(group, group.tabs.indexOf(tab)));
+      // Whoever presses it with the keyboard stays where the focus is.
+      tab.addEventListener('click', event => { pick(group, group.tabs.indexOf(tab)); if (event.detail) soon(look); });
       for (const kind of ['pointerenter', 'focus']) tab.addEventListener(kind, () => near(item));
       return tab;
     });
-    group.head.addEventListener('click', () => { if (group !== open) unfold(group); });
+    // A group with choices shows them, the others show their picture.
+    group.head.addEventListener('click', event => {
+      if (group !== open) unfold(group); else if (!group.list.hidden) return;
+      if (event.detail) soon(group.list.hidden ? look : () => { if (getComputedStyle(view).position === 'sticky') reveal(); });
+    });
     for (const kind of ['pointerenter', 'focus']) group.head.addEventListener(kind, () => near(group.items[group.now]));
     group.list.addEventListener('keydown', event => {
       const last = group.tabs.length - 1, to = { ArrowRight: group.now === last ? 0 : group.now + 1, ArrowLeft: group.now ? group.now - 1 : last, Home: 0, End: last }[event.key];
@@ -119,6 +129,39 @@
       pick(group, to, true);
     });
   });
+  // A swipe goes through all the pictures, from the last one of a group to the first one of the next.
+  function beside(way) {
+    const i = open.now + way, group = open.items[i] ? open : groups[groups.indexOf(open) + way];
+    return group && [group, group === open ? i : way > 0 ? 0 : group.items.length - 1];
+  }
+  window.CFSwipe?.(show, {
+    pull(px, held) { pane.classList.toggle('held', held); pane.style.setProperty('--off', Math.max(-60, Math.min(60, px * (beside(-Math.sign(px)) ? .3 : .08))).toFixed(1) + 'px'); },
+    go(way) {
+      const [group, i] = beside(way) || [];
+      if (!group) return;
+      side = way;
+      if (group === open) pick(group, i); else { group.now = i; unfold(group); }
+      near(beside(way)?.[0].items[beside(way)[1]]);
+      soon(reveal);
+    },
+  });
+  const go = by => { if (Math.abs(by) > 1) scrollBy({ top: by, behavior: calm.matches ? 'instant' : 'smooth' }); };
+  // Where the picture stays in view while the list scrolls, the list follows it.
+  function reveal() {
+    if (getComputedStyle(view).position !== 'sticky') return look();
+    const frame = view.getBoundingClientRect(), head = open.head.getBoundingClientRect(), tab = open.list.hidden ? head : open.tabs[open.now].getBoundingClientRect();
+    // Below it stands the button Top.
+    const roof = (frame.left < head.right ? frame.bottom : 0) + 6, floor = innerHeight - 62;
+    // The chosen button has to be seen, and the name of its group if there's room for both.
+    go(Math.max(Math.min(0, head.top - roof), tab.bottom - floor));
+  }
+  // Everywhere else the page goes to the picture and the line under it, if they aren't in view.
+  function look() {
+    const { top, bottom, height } = view.getBoundingClientRect();
+    if ((Math.min(bottom, innerHeight) - Math.max(top, 0)) / height < .97) go(top - Math.max(14, (innerHeight - height) / 2));
+  }
+  const soon = act => requestAnimationFrame(() => requestAnimationFrame(act));
+
   dress(front, groups[0].items[0]);
   for (const group of groups) pick(group, 0);
   unfold(groups[0]);

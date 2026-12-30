@@ -30,7 +30,7 @@ async function run(browser, size, line) {
       const at = name => { (slow.marks[name] ||= []).push(Math.round(performance.now())); }, loop = document.querySelector('.loop'); let was = '';
       new MutationObserver(() => { const now = loop.classList.contains('rolls') ? 'film' : 'slide'; if (now !== was) at(was = now); }).observe(loop, { attributeFilter: ['class'] });
       for (const slide of document.querySelectorAll('.slides picture')) new MutationObserver(() => { if (slide.classList.contains('on') && was !== 'film') at('slides'); }).observe(slide, { attributeFilter: ['class'] });
-      for (const name of ['frosted', 'loaded']) { const watch = new MutationObserver(() => { if (document.documentElement.classList.contains(name)) { at(name); watch.disconnect(); } }); watch.observe(document.documentElement, { attributeFilter: ['class'] }); }
+      for (const name of ['moves', 'frosted', 'loaded']) { const watch = new MutationObserver(() => { if (document.documentElement.classList.contains(name)) { at(name); watch.disconnect(); } }); watch.observe(document.documentElement, { attributeFilter: ['class'] }); }
       for (const kind of ['play', 'playing', 'waiting', 'canplay', 'canplaythrough']) video.addEventListener(kind, () => { (slow.marks[kind] ||= []).push(Math.round(performance.now())); });
     });
   });
