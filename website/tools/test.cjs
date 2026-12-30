@@ -3,7 +3,7 @@
 const test = require('node:test'), assert = require('node:assert/strict'), { readFileSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 
-// flow.js with a clock of its own. A move is [ms, px], or [ms, px, true] for a notch of a wheel, or 'down' and 'up' for a finger.
+// flow.js with a clock of its own. A move is [ms, px], or [ms, px, true] for a notch of a wheel, or 'down', 'two' (a second finger, a zoom) and 'up' for fingers.
 const SCENE = 480, LAST = 12;
 function scroll(moves, { start = 0, first } = {}) {
   let now = 1e5, y = start, timers = [], count = 0, going = false;
@@ -26,7 +26,7 @@ function scroll(moves, { start = 0, first } = {}) {
   if (first) first(flow);
   for (const [ms, move, notch] of moves) {
     until(begin + ms);
-    if (move === 'down') emit('touchstart', {}); else if (move === 'up') emit('touchend', { touches: [] }); else if (move === 'next') flow.go(flow.goal + 1, true);
+    if (move === 'down' || move === 'two') emit('touchstart', { touches: move === 'two' ? [1, 1] : [1] }); else if (move === 'up') emit('touchend', { touches: [] }); else if (move === 'next') flow.go(flow.goal + 1, true);
     else { emit('wheel', { deltaY: notch ? move + .5 : move, deltaMode: 0 }); y = Math.max(0, y + move); emit('scroll', {}); }
   }
   until(begin + 1e4 + moves.at(-1)[0]);
@@ -50,6 +50,7 @@ for (const [name, moves, ...wanted] of [
   ['a long scroll from the top', steps(24, 100), 5, 'plays on'],
   ['a finger from the top', finger(0), 1, 'plays on'],
   ['a finger again after 3 s', [...finger(0), ...finger(3000, [90, 90, 90])], 2, 'stays'],
+  ['two fingers zoom in a scene', [...swipe(0), [3000, 'down'], [3030, 'two'], [3050, 150], [3066, 150], [3082, 150], [3400, 'up']], 1, 'plays on'],
   ['from the top past the tour', steps(60, 130), 13, 'stays'],
   ['the tour goes on by itself', [...swipe(0), [3000, 'next'], [6000, 'next']], 3, 'plays on'],
   ['the tour goes on by itself, then a swipe', [...swipe(0), [3000, 'next'], [6000, 'next'], ...swipe(9000)], 4, 'stays'],

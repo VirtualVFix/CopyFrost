@@ -3,11 +3,13 @@
 // This tool holds the tour back, does something on the simple page, lets the tour come, and looks if the visitor stays where they were.
 //   node tools/swap.cjs [ENGINE] [SIZES] [CASES] [OUT]      node tools/swap.cjs webkit 390x664t top,middle out/swap
 // CASES: top (the first screen doesn't change), middle, below (nothing moves), play (Play the tour, pressed before the tour is here), early (before any
-//        script is), up (Top leads to the first screen, not past the scenes), swipe,
-//        turn (a phone is turned in a section, in the tour and on the simple page), reload (in the tour and below it), broken (each script fails on its own). OUT gets a picture before and after.
+//        script is), up (Top leads to the first screen, not past the scenes), press (Top, pressed while the tour comes), swipe (one scroll with a wheel),
+//        turn (a phone is turned in a section, in the tour and on the simple page), reload (in the tour and below it), broken (each script fails on its own),
+//        calm (reduced motion: the simple page stays and gets its frost, fox and ice). OUT gets a picture before and after.
+// In top, middle and press every frame of the change is looked at: no words of another scene, and no opening behind a later scene.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
-const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = 'top,middle,below,play,early,up,swipe,turn,reload,broken', out = ''] = process.argv.slice(2);
-const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [];
+const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = 'top,middle,below,play,early,up,press,swipe,turn,reload,broken,calm', out = ''] = process.argv.slice(2);
+const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
 
 // What stands in the first view, and where
@@ -18,21 +20,35 @@ const view = page => page.evaluate(names => ({
   first: names.map(name => { const el = document.querySelector(name), box = el?.getBoundingClientRect(); return box?.width ? [box.left, box.top, box.width, box.height].map(Math.round).join(' ') : ''; }),
 }), FIRST);
 
+// Runs in the page: what each frame shows that belongs to another scene
+const watch = () => {
+  const strange = window.strange = {}, note = (what, much) => { const one = strange[what] ||= { frames: 0, much: 0 }; one.frames++; one.much = Math.max(one.much, much); };
+  const look = () => {
+    if (document.documentElement.classList.contains('moves')) {
+      const now = document.querySelector('.scene.on')?.id;
+      const others = [...document.querySelectorAll('.scene>.say')].filter(words => { const box = words.getBoundingClientRect(); return words.parentElement.id !== now && box.top < innerHeight && box.bottom > 0; }), most = Math.max(...others.map(words => +getComputedStyle(words).opacity));
+      if (most > .04) note('the words of other scenes', most);
+      const film = document.querySelector('.stage .loop'), much = +getComputedStyle(film).opacity; if (now !== 'top' && much > .04 && film.checkVisibility({ visibilityProperty: true })) note('the opening', much);
+    }
+    requestAnimationFrame(look);
+  }; look();
+};
 async function run(browser, size, what) {
   const touch = size.endsWith('t'), [width, height] = size.replace('t', '').split('x').map(Number), phone = touch && engine !== 'firefox', name = `${engine} ${size} ${what}`;
-  const context = await browser.newContext({ viewport: { width, height }, ...phone && { hasTouch: true, isMobile: true } }), page = (context.setDefaultTimeout(8000), await context.newPage()), errors = [], bad = text => faults.push(`${name}: ${text}`);
+  const context = await browser.newContext({ viewport: { width, height }, reducedMotion: what === 'calm' ? 'reduce' : 'no-preference', ...phone && { hasTouch: true, isMobile: true } }), page = (context.setDefaultTimeout(8000), await context.newPage()), errors = [], bad = text => faults.push(`${name}: ${text}`);
   const shot = async when => { if (out) await page.screenshot({ path: `${out}/${engine}-${size}-${what}-${when}.png` }); };
   page.on('pageerror', error => errors.push(error.message));
   // The skin of the fox is the last thing the tour waits for.
-  let let_go; const gate = new Promise(done => { let_go = done; }), hold = () => page.route(/folded-tail/, async route => { await gate; await route.continue().catch(() => {}); });
+  let let_go, gate = new Promise(done => { let_go = done; }), hold = () => page.route(/folded-tail/, async route => { await gate; await route.continue().catch(() => {}); });
   const tour = () => page.waitForFunction(() => document.documentElement.classList.contains('moves'), null, { timeout: 9000 }).then(() => true, () => false);
   const open = async (hash = '') => { await page.goto(address + hash); await wait(900); };
   const come = async () => { let_go(); if (!await tour()) bad('the tour never comes'); await wait(700); };
+  const clean = async () => { for (const [thing, { frames, much }] of Object.entries(await page.evaluate(() => strange))) bad(`${thing} can be seen for ${frames} frames of the change, up to ${Math.round(much * 100)} %`); };
   try {
     if (what === 'top') {
       await hold(); await open(); const before = await view(page); await page.evaluate(() => document.querySelector('.pause').click()); await wait(200); await shot('1');
       if (before.moves) bad('the tour is there at once');
-      await come(); const after = await view(page); await shot('2');
+      await page.evaluate(watch); await come(); await clean(); const after = await view(page); await shot('2');
       FIRST.forEach((item, i) => { if (before.first[i] !== after.first[i]) bad(`${item} moves from ${before.first[i] || 'nowhere'} to ${after.first[i] || 'nowhere'}`); });
       if (after.y) bad('the page has scrolled');
     }
@@ -40,7 +56,7 @@ async function run(browser, size, what) {
       await hold(); await open(); await page.evaluate(() => { document.querySelector('#transform').scrollIntoView(); }); await wait(700); await page.evaluate(() => scrollBy(0, -60)); await wait(900); const before = await view(page); await shot('1');
       if (!before.words.includes('transform')) bad(`the simple page shows ${before.words}`);
       const [picture] = await page.evaluate(() => [...document.querySelectorAll('#transform .still img')].map(image => image.complete && image.naturalWidth > 100)); if (!picture) bad('its picture is missing');
-      await come(); await wait(900); const after = await view(page); await shot('2');
+      await page.evaluate(watch); await come(); await clean(); await wait(900); const after = await view(page); await shot('2');
       if (after.scene !== 'transform' || !after.words.includes('transform')) bad(`the tour stands at ${after.scene} and shows ${after.words}`);
       if (after.playing) bad('the tour goes on by itself');
     }
@@ -72,9 +88,21 @@ async function run(browser, size, what) {
       }));
       if (seen.join() !== 'top') bad(`Top from ${from} shows ${seen}`); if (await page.evaluate(() => scrollY)) bad(`Top from ${from} doesn't reach the first screen`);
     }
+    if (what === 'press') for (const late of [0, 150, 350]) {
+      await page.unrouteAll(); await page.goto('about:blank'); gate = new Promise(done => { let_go = done; });
+      await hold(); await open(); await page.evaluate(() => document.querySelector('#edit').scrollIntoView({ behavior: 'instant' })); await wait(900); const { x, y, width: w, height: h } = await page.locator('.to-top').boundingBox();
+      await page.evaluate(watch); let_go(); await tour(); await wait(late); await clean(); await (phone ? page.touchscreen.tap(x + w / 2, y + h / 2) : page.mouse.click(x + w / 2, y + h / 2)); await wait(1500);
+      const after = await view(page); if (after.y || !after.words.includes('top')) bad(`Top, pressed ${late} ms after the tour came, leads to ${after.scene} at ${after.y} px and shows ${after.words}`);
+    }
+    if (what === 'calm') {
+      await open(); if (!await page.waitForFunction(() => document.documentElement.classList.contains('loaded'), null, { timeout: 9000 }).then(() => true, () => false)) bad('it never loads to the end');
+      const { moves, words } = await view(page); if (moves || !words.includes('top')) bad('the tour comes');
+      const there = await page.evaluate(async () => { document.querySelector('.ice').scrollIntoView({ block: 'center', behavior: 'instant' }); await new Promise(done => setTimeout(done, 1500)); return [...document.querySelectorAll('.ice canvas')].some(canvas => canvas.width > 100) && !!document.querySelector('.ice .pup'); });
+      if (!there) bad('the ice has no snow or no fox'); await shot('1');
+    }
     if (what === 'swipe') {
       // Whoever scrolls from the top starts the tour, on the simple page as well. Whoever goes on scrolling doesn't.
-      if (phone) return;
+      if (phone) { left_out.push(`${size} ${what}`); return; }
       await hold(); await open(); await page.mouse.move(width / 2, height / 2); for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, height / 6); await wait(16); } await wait(400);
       await come(); const after = await view(page); if (!after.playing || after.scene !== 'kept') bad(`after one swipe the tour stands at ${after.scene} and ${after.playing ? 'plays' : 'rests'}`);
     }
@@ -88,6 +116,8 @@ async function run(browser, size, what) {
       for (const name of ['.view .pane', '.ice>div:nth-child(2)', '#support']) { await go(name); await wait(700); await turned(name); }
     }
     if (what === 'reload') {
+      await hold(); await open(); await page.evaluate(() => document.querySelector('#edit').scrollIntoView({ behavior: 'instant' })); await wait(900); await page.reload(); await wait(1200);
+      const simple = await view(page); if (simple.moves || !simple.words.includes('edit')) bad(`a reload in Edit on the simple page shows ${simple.words}`); let_go(); await page.unrouteAll(); await page.goto('about:blank');
       await open(); await tour(); await page.evaluate(() => document.querySelector('.line a[href="#edit"]').click()); await wait(1200); await page.reload(); if (!await tour()) bad('the tour never comes'); await wait(1500);
       const again = await view(page); if (again.scene !== 'edit' || !again.words.includes('edit')) bad(`a reload in Edit leads to ${again.scene} and shows ${again.words}`);
       const at = () => page.evaluate(() => Math.round(document.querySelector('#more').getBoundingClientRect().top));
@@ -106,5 +136,5 @@ async function run(browser, size, what) {
 (async () => {
   const browser = await playwright[engine].launch(engine === 'chromium' ? { executablePath: exe, args: gpu } : {}), left = sizes.split(',').flatMap(size => cases.split(',').map(what => [size, what]));
   await Promise.all([0, 1, 2].map(async () => { while (left.length) await run(browser, ...left.shift()); })); await browser.close();
-  console.log(faults.join('\n') || `${engine} ${sizes}, ${cases}: no faults`); process.exit(faults.length ? 1 : 0);
+  console.log(faults.join('\n') || `${engine} ${sizes}, ${cases}: no faults`); if (left_out.length) console.log(`not done, because they need a mouse: ${left_out.join(', ')}`); process.exit(faults.length ? 1 : 0);
 })();

@@ -12,7 +12,9 @@
   const mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
   // How the visitor moves on the simple page. The first movement from the top starts the tour, as it does in the tour itself (flow.js).
-  const PAUSE = 200;
+  // SOON: if the tour comes later than that many ms after a scroll, the visitor is reading, and it waits. A press on Play the tour,
+  // which leaves its name in the address, starts it however late it comes.
+  const PAUSE = 200, SOON = 2000;
   let moves = 0, moved = -1e4, finger = false, starts = false;
   // To the scene beside this one, with an arrow key or a swipe. On the simple page the scenes stand one below the other.
   let step = (way, softly) => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: softly && !calm.matches ? 'smooth' : 'instant' }); };
@@ -30,7 +32,7 @@
     // A part that doesn't load is left out. A fault in it is told, and the next part comes.
     const part = (group, then = none) => CFLater.scripts(group).then(idle).then(() => true, none).then(here => here && then()).catch(error => setTimeout(() => { throw error; }));
     await new Promise(done => document.readyState === 'complete' ? done() : addEventListener('load', done, { once: true }));
-    const tour = root.classList.contains('soon') && await turn();
+    const tour = root.classList.contains('soon') ? await turn() : null;
     if (opening && window.CFLater) await new Promise(done => opening.load(done));
     if (tour?.runs()) await tour.setup();
     root.classList.add('frosted');
@@ -42,7 +44,8 @@
   }
 
   // The simple page becomes the tour, at a quiet moment and at the scene that is seen. Nobody sees it on the first screen, which is
-  // the same in both, or below the tour. In a scene it's a soft change. If something of the tour is missing, the simple page stays.
+  // the same in both, or below the tour. In a scene it's a soft change. Nothing moves to its new place (the class coming), or the
+  // words of all scenes would fade out on top of each other. If something of the tour is missing, the simple page stays.
   async function turn() {
     try {
       if (!(window.CFOpening && window.CFWindow && window.CFMenu && window.CFFlow && window.CFLater)) throw null;
@@ -52,15 +55,16 @@
       const take = one('.take'), i = seen(), change = () => {
         const from = next.getBoundingClientRect().top;
         root.style.overflowAnchor = 'none';
-        root.classList.replace('soon', 'moves');
+        root.classList.add('coming'); root.classList.replace('soon', 'moves');
         if (i === scenery.length) scrollTo({ top: scrollY + next.getBoundingClientRect().top - from, behavior: 'instant' });
-        tour = stage(i, starts && moves === 1);
-        root.style.overflowAnchor = '';
+        tour = stage(i, starts && moves === 1 && (location.hash || performance.now() - moved < SOON));
+        root.style.overflowAnchor = ''; remember();
+        requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('coming')));
       };
       if (scrollY < 2 || take.getBoundingClientRect().bottom < 0) change(); else await softly(change);
       return tour;
     } catch (error) {
-      root.classList.remove('soon', 'moves');
+      root.classList.remove('soon', 'moves', 'coming');
       // The simple page stays, so it gets its full pictures.
       for (const picture of all('.still img')) picture.src = picture.dataset.src;
       if (error) setTimeout(() => { throw error; });
@@ -69,7 +73,14 @@
   // One picture of the page turns into the next.
   async function softly(change) {
     if (calm.matches) change();
-    else if (document.startViewTransition) await document.startViewTransition(change).updateCallbackDone;
+    else if (document.startViewTransition) {
+      const fade = document.startViewTransition(change), over = () => setTimeout(() => { removeEventListener('pointerdown', end, true); removeEventListener('click', press, true); }, 300);
+      // While it fades, a press meets only the picture of the page. So the fade ends with it, and the press goes to what is there.
+      const end = event => { if (event.target === root) fade.skipTransition(); };
+      const press = event => { if (event.target !== root) return; const { clientX, clientY } = event; requestAnimationFrame(() => document.elementFromPoint(clientX, clientY)?.closest('a,button,summary,label')?.click()); };
+      addEventListener('pointerdown', end, true); addEventListener('click', press, true); fade.finished.then(over, over);
+      await fade.updateCallbackDone;
+    }
     else { change(); one('.take').animate([{ opacity: 0 }, { opacity: 1 }], 450); }
   }
   // What the tour begins with: the small pictures in the rows of the window, and the big fox. The pictures of the simple page that
@@ -88,14 +99,15 @@
   function stand() {
     const take = one('.take');
     let resting = 0, rested = 0, under = false;
-    // A reload leads back to where the visitor was: below the tour by the distance to its end, in the tour by the address. All
-    // scripts have run then, so the parts of the page have their height.
+    // A reload leads back to where the visitor was: in the tour by the address, everywhere else by the distance to its end. All
+    // scripts have run then, so the parts of the page have their height. The fonts may change it once more.
+    const back = after => scrollTo({ top: scrollY + next.getBoundingClientRect().top + after, behavior: 'instant' });
     addEventListener('DOMContentLoaded', () => {
       const after = history.state?.after, named = document.getElementById(location.hash.slice(1));
       // from: the scene that the address named when the page opened. Until now the visitor may have moved already.
       starts = !root.dataset.from && !Number.isFinite(after); moves = +(scrollY > 24); rested = scrollY;
       if (scrollY < 2 && !calm.matches) {
-        if (Number.isFinite(after)) scrollTo({ top: scrollY + next.getBoundingClientRect().top + after, behavior: 'instant' });
+        if (Number.isFinite(after)) { back(after); const at = scrollY; document.fonts?.ready.then(() => { if (Math.abs(scrollY - at) < 2) back(after); }); }
         else named?.scrollIntoView({ block: 'start', behavior: 'instant' });
       }
     }, { once: true });
@@ -129,6 +141,8 @@
         one('.tour').click();
       }
     });
+    // within: the simple page shows a scene of the tour, not what follows it.
+    new IntersectionObserver(([{ isIntersecting }]) => root.classList.toggle('within', isIntersecting), { rootMargin: '0px 0px -50% 0px' }).observe(take);
     // On the simple page a soft way to the top would drive past all scenes.
     addEventListener('gotop', event => { if (!root.classList.contains('moves')) { event.preventDefault(); softly(() => scrollTo({ top: 0, behavior: 'instant' })); } });
     // The words and the window go with the finger, the night and the big fox behind them stay. On the line a finger leads the small fox.
@@ -137,7 +151,7 @@
     } });
   }
   function remember() {
-    const by = -Math.round(next.getBoundingClientRect().top), after = by > -innerHeight / 2 ? by : undefined;
+    const by = -Math.round(next.getBoundingClientRect().top), after = by > -innerHeight / 2 || scrollY > 2 && !root.classList.contains('moves') ? by : undefined;
     if (after !== history.state?.after) try { history.replaceState(after === undefined ? null : { after }, ''); } catch { /* A browser may limit how often. */ }
   }
   // The scene that is seen on the simple page. One more stands for all that follows.
@@ -957,6 +971,8 @@
     measure();
     root.classList.add('touring');
     if (first <= LAST) flow.go(first, plays); else flow.find();
+    // It begins with the scene as it is. There's no way from the first screen that the visitor could have seen.
+    if (first && first <= LAST) { came = scene; kept = null; since = 9; ahead = waned = 0; box.classList.remove('leaving'); }
     addEventListener('hashchange', () => { const i = place(location.hash); if (i < 0) flow.free(); else if (i !== flow.goal) flow.go(i); });
     document.fonts?.ready.then(() => { measure(); flow.stay(); wake(); });
     paint(false); wake();

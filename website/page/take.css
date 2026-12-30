@@ -52,7 +52,7 @@ html:not(.moves,.soon) .with-moves,.soon .scenes .with-moves,:is(.moves,.soon) .
 .store{position:relative;display:inline-block;padding:15px 24px 16px;border-radius:11px;font:620 18px/1.2 Albert,system-ui,sans-serif;text-decoration:none;cursor:pointer;color:#f4f9ff;border:1px solid rgb(190 220 255/.28);background:linear-gradient(180deg,#25457a,#16305d);transition:filter .15s,scale .15s}
 .store:hover{filter:brightness(1.16)}
 /* Glass that freezes (rime.js). The frost and the warmth lie between the ground of the button and its word. */
-.rimed{isolation:isolate;overflow:hidden;text-shadow:0 0 6px #0b2350,0 0 2px #0b2350}
+.rimed{isolation:isolate;overflow:hidden;overflow:clip;text-shadow:0 0 6px #0b2350,0 0 2px #0b2350}
 .rimed canvas{position:absolute;inset:0;z-index:-1;width:100%;height:100%;pointer-events:none}
 .rimed::after{content:"";position:absolute;inset:-60% -10%;z-index:-1;background:radial-gradient(closest-side,rgb(255 160 76/.44),transparent);opacity:0;pointer-events:none}
 :is(.thaws,.onward[data-is=pause])::after{animation:warm 1.7s ease-out}
@@ -134,6 +134,7 @@ h1 span,.privacy h2 span,.last span{display:block}
 .still img{border-radius:12px}
 .soon .still img:not([data-here]){background:linear-gradient(150deg,#0c2350,#071533)}
 ::view-transition-group(root){animation-duration:.45s}
+.coming *,.coming ::before,.coming ::after{transition:none!important}
 .still>img:only-child{max-height:57vh;width:auto;margin:0 auto}
 .four{display:grid;grid-template-columns:repeat(24,1fr);gap:14px;align-items:start}
 .four img:nth-child(1){grid-column:1/11}.four img:nth-child(2){grid-column:11/18}.four img:nth-child(3){grid-column:18/25}.four img:nth-child(4){grid-column:1/25}
@@ -310,7 +311,9 @@ html:not(.touring) .pointer{visibility:hidden}
 .line .hint{display:flex;align-items:center;height:46px;margin:-9px 0 0 -2px}
 .line .hint>:last-child{display:flex;gap:4px}
 /* In the tour the buttons Top and Down stand at the end of the line. */
-.touring .to-top{right:calc(var(--side) + 82px);bottom:17px;height:38px;background:none;box-shadow:none;color:var(--haze)}
+/* On the simple page Top already has its place in the tour. Down will come beside it, and a press on Top must not meet Down. */
+.touring .to-top,.soon.within .to-top{right:calc(var(--side) + 82px);bottom:17px;height:38px}
+.touring .to-top{background:none;box-shadow:none;color:var(--haze)}
 .to-down{position:absolute;right:var(--side);bottom:17px;display:flex;align-items:center;gap:7px;height:38px;padding:0 11px 0 10px;border:0;border-radius:9px;background:none;color:var(--haze);font:600 15px/1.1 Albert,system-ui,sans-serif;cursor:pointer;transition:background-color .2s}
 .to-down::before{content:"";width:7px;height:7px;margin-top:-4px;border:solid currentColor;border-width:0 2px 2px 0;rotate:45deg}
 .touring .to-top:hover,.to-down:hover{color:#fff;background:rgb(24 52 100/.9)}
@@ -505,7 +508,7 @@ html:not(.touring) .pointer{visibility:hidden}
   .hero .fine{max-width:min(20em,100% - 54px)}
   .moves .line{padding-right:calc(var(--side) + 94px)}
   .to-top,.to-down{width:42px;justify-content:center;padding:0;gap:0;font-size:0}
-  .touring .to-top{right:calc(var(--side) + 46px)}
+  .touring .to-top,.soon.within .to-top{right:calc(var(--side) + 46px)}
   .to-top::before,.to-down::before{width:10px;height:10px}
   .moves .onward{width:92px;padding:0 8px 0 13px;gap:8px;font-size:15.5px}
 }

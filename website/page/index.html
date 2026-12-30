@@ -489,6 +489,8 @@
   </nav>
   <p>The app windows are real pictures or drawn after them, with made-up items. Time runs faster here. Mac and macOS are trademarks of Apple Inc.</p>
 </footer>
+<!-- A browser follows the name in the address only when all scripts are here. On a slow line that takes seconds. -->
+<script>if (document.documentElement.classList.contains('soon') && scrollY < 2 && history.state?.after === undefined) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });</script>
 <script src="top.js" defer></script>
 <script src="window.js" defer></script>
 <script src="menu.js" defer></script>
