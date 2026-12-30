@@ -708,17 +708,20 @@ final class CopyFrostPreviewTests: XCTestCase {
         return count
     }
 
-    /// The fixture's recorder appears three seconds after a menu opens, and the app's own detector has to notice it.
+    /// The fixture's recorder appears six seconds after a menu opens, and the app's own detector has to notice it.
+    /// It stays until F13, because one lookup can take ten seconds in the test Mac.
     func testOpenMenusCloseWhenARecordingStarts() throws {
         func check(_ app: XCUIApplication, _ name: String, _ title: String, returning anchor: String,
                    open: () -> Void) {
             open()
             let item = app.menuItems[title].firstMatch
             XCTAssertTrue(item.waitForExistence(timeout: 4), "\(name) must open")
-            XCTAssertTrue(item.waitForNonExistence(timeout: 8), "\(name) must not outlive the mask")
+            XCTAssertTrue(item.waitForNonExistence(timeout: 12), "\(name) must not outlive the mask")
             let back = app.descendants(matching: .any).matching(identifier: anchor).firstMatch
-            XCTAssertTrue(back.waitForNonExistence(timeout: 3), "\(name): History is masked")
-            XCTAssertTrue(back.waitForExistence(timeout: 8) && back.wait(for: \.isHittable, toEqual: true, timeout: 4), name)
+            XCTAssertTrue(back.waitForNonExistence(timeout: 4), "\(name): History is masked")
+            XCTAssertFalse(back.waitForExistence(timeout: 2), "\(name): the mask must hold")
+            app.typeKey(.F13, modifierFlags: [])
+            XCTAssertTrue(back.waitForExistence(timeout: 15) && back.wait(for: \.isHittable, toEqual: true, timeout: 4), name)
         }
         let app = try launch("history", ["--fixture-record-menus"])
         let filters = "history.filterSet"
