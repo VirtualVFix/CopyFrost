@@ -18,7 +18,7 @@
   // To the scene beside this one, with an arrow key or a swipe. This one is for scenes below each other.
   let step = way => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: 'instant' }); };
   const none = () => {}, FERNS = '../shared/art/ice-bloom-dark.webp', UPRIGHT = matchMedia('(max-aspect-ratio:1079/1000)');
-  const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.();
+  const next = one('#more'), parts = all('main>section'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.();
   calm.addEventListener('change', () => location.reload());
   stand();
   load();
@@ -56,8 +56,8 @@
       const { from, play, times, since } = root.dataset;
       // Play was pressed before the tour was here, or the visitor has made the first movement from the top (index.html counts).
       const plays = !(times > 1) && (!!play || times === '1' && !from);
-      // Whoever has read a scene already, or has stopped it, goes on seeing its end.
-      return stage(plays, !plays && performance.now() - since > 1200);
+      // Whoever has read a scene already, or has stopped it (since is 0 then), goes on seeing its end.
+      return stage(plays, !plays && performance.now() - since > 1200, since === '0');
     } catch (error) {
       root.classList.replace('posing', 'early');
       if (error) setTimeout(() => { throw error; });
@@ -78,15 +78,14 @@
     let resting = 0;
     // A reload leads back to where the visitor was: in the tour by the address, everywhere else by what remember() has kept. All
     // scripts have run then, so the parts of the page have their height. The fonts may change it once more.
-    let touched = false;
+    let touched = !!root.dataset.moved;
     for (const sign of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(sign, () => { touched = true; }, { once: true, passive: true, capture: true });
     addEventListener('DOMContentLoaded', () => {
       const { at, by } = history.state || {}, mark = at && document.getElementById(at), named = document.getElementById(location.hash.slice(1));
       const back = () => { if (!touched) scrollTo({ top: scrollY + mark.getBoundingClientRect().top + by, behavior: 'instant' }); };
-      if (scrollY < 2 && !calm.matches) {
-        if (mark) { back(); document.fonts?.ready.then(back); addEventListener('load', back, { once: true }); }
-        else named?.scrollIntoView({ block: 'start', behavior: 'instant' });
-      }
+      if (calm.matches) return;
+      if (mark && (scrollY < 2 || !take.contains(mark))) { back(); document.fonts?.ready.then(back); addEventListener('load', back, { once: true }); }
+      else if (scrollY < 2) named?.scrollIntoView({ block: 'start', behavior: 'instant' });
     }, { once: true });
     addEventListener('scroll', () => { clearTimeout(resting); resting = setTimeout(() => { remember(); keep(); }, 300); }, { passive: true });
     // When a phone is turned or a window gets another width, what was in the middle stays there. Not every browser does that by
@@ -112,7 +111,7 @@
   }
   // Where the visitor is, for a reload: a scene that isn't in the tour, or the part below it, and how far it has gone up.
   function remember() {
-    const below = next.getBoundingClientRect().top < innerHeight / 2, mark = below ? next : scrollY > 2 && !touring() ? scenery[seen()] : null;
+    const below = next.getBoundingClientRect().top < innerHeight / 2, mark = below ? parts.findLast(part => part.getBoundingClientRect().top < innerHeight / 2) : scrollY > 2 && !touring() ? scenery[seen()] : null;
     const at = mark?.id, by = mark && -Math.round(mark.getBoundingClientRect().top), was = history.state;
     if (at !== was?.at || by !== (was?.by ?? null)) try { history.replaceState(mark && { at, by }, ''); } catch { /* A browser may limit how often. */ }
   }
@@ -126,7 +125,7 @@
   }
 
   // plays: it goes on by itself from the scene it begins with. over: that scene has been seen.
-  function stage(plays, over) {
+  function stage(plays, over, halted) {
     const take = one('.take'), box = one('.stage'), win = one('.win'), glass = one('.glass'), room = one('.room'), sheets = one('.sheets');
     const part = name => one('.' + name, box), loop = one('#loop');
     const sky = part('sky'), fox = part('fox'), film = part('loop'), chart = part('chart'), cross = part('cross');
@@ -974,7 +973,11 @@
     root.classList.replace('early', 'posing');
     if (still) { still.classList.add('last'); still.animate([{ opacity: 1 }, { opacity: 0 }], 420).finished.then(faded, faded); }
     // It begins with the scene as it is: its words are there already.
-    if (flow.begin(plays)) { since = 9; if (over) clock = length(); }
+    if (flow.begin(plays)) {
+      since = 9;
+      // Of the seven steps only the first one has been seen. The others follow, or wait for a press on Play.
+      if (over && IDS[scene] === 'customize') { clock = pose('customize'); pinned = halted; } else if (over) clock = length();
+    }
     addEventListener('hashchange', () => { const i = place(location.hash); if (i < 0) flow.free(); else if (i !== flow.goal) flow.go(i); });
     document.fonts?.ready.then(() => { measure(); flow.stay(); wake(); });
     paint(false); wake();

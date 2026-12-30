@@ -267,20 +267,26 @@
   const early = call => event => { if (page.classList.contains('early')) call(event); }, below = () => one('#more').getBoundingClientRect().top < innerHeight / 2;
   // times: how often the visitor has moved the page. The first movement from the top starts the tour, as it does later. For take.js:
   // times, play, from (the place the page was opened at) and since (when the scene came into view, 0 after Pause).
-  let times = 0, last = -1e4, now = -1, step = 0, seen = null, own = false, titles = [];
+  let times = 0, last = -1e4, now = -1, step = 0, seen = null, own = false, turned = -1e4, rest = 0;
   page.dataset.from = history.state?.at || location.hash.slice(1);
   for (const picture of pictures) { picture.dataset.src = picture.getAttribute('src'); picture.src = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${picture.getAttribute('width')}' height='${picture.getAttribute('height')}'/>`; }
   const bring = scene => { const picture = scene?.querySelector('.still img'); if (!picture || picture.dataset.asked) return; picture.dataset.asked = 'yes'; picture.addEventListener('load', () => { picture.dataset.here = 'yes'; }); picture.loading = 'eager'; picture.fetchPriority = 'high'; picture.src = picture.dataset.small; };
   // When all scripts are here, a browser goes to the name in the address, even if the visitor has moved on since. So the name goes when
   // they do something, and the page keeps the place for a reload, as remember() in take.js does.
-  const leave = () => { const mark = below() ? one('#more') : scenes[Math.max(0, now)], by = below() ? -Math.round(mark.getBoundingClientRect().top) : 0; try { history.replaceState(mark === scenes[0] ? null : { at: mark.id, by }, '', location.pathname + location.search); } catch { /* A browser may limit how often. */ } };
+  const leave = early(() => {
+    const top = el => el.getBoundingClientRect().top, mark = below() ? [...document.querySelectorAll('main>section')].findLast(part => top(part) < innerHeight / 2) : scenes[Math.max(0, now)], by = below() ? -Math.round(top(mark)) : 0;
+    page.dataset.moved = 'yes';
+    try { history.replaceState(mark === scenes[0] ? null : { at: mark.id, by }, '', location.pathname + location.search); } catch { /* A browser may limit how often. */ }
+  });
+  // What is seen below the tour stays where it was, when a phone is turned and when the scripts change the height of what is above.
+  const stay = () => { const box = seen?.at.getBoundingClientRect(); if (box?.height) scrollBy({ top: box.top - seen.top, behavior: 'instant' }); };
   // On the line: the beginning of the scene if the tour plays, else its end
   const mark = () => { const link = now > 0 && one(`.line li:nth-child(${now})`); if (link) one('.line').style.setProperty('--done', (link.offsetLeft + (page.dataset.play ? 0 : link.offsetWidth)) / one('.line .way').offsetWidth); };
   const look = early(() => {
     take.style.setProperty('--w', page.clientWidth + 'px');
     // A phone was turned: the way is another one, the scene stays.
     const long = step; step = -parseFloat(getComputedStyle(scenes[1]).scrollMarginTop);
-    if (long && long !== step) { if (now > 0 && scrollY < long * (scenes.length - .5)) scrollTo({ top: now * step, behavior: 'instant' }); mark(); }
+    if (long && long !== step) { turned = performance.now(); if (seen) stay(); else if (now > 0) scrollTo({ top: now * step, behavior: 'instant' }); mark(); }
     const i = Math.min(scenes.length - 1, Math.round(scrollY / step)) || 0, named = document.getElementById(location.hash.slice(1));
     if (i === now) return;
     const first = now < 0;
@@ -289,27 +295,27 @@
     take.classList.toggle('at-top', !i); one('.bar').classList.toggle('on', i > 0); mark();
     document.querySelectorAll('.line a').forEach((link, k) => k === i - 1 ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current'));
     if (i) { bring(scenes[i]); bring(scenes[i + 1]); }
-    if (!first && (!named || scenes.includes(named) && named !== scenes[i])) leave();
+    if (!first && own !== 'place' && (!named || scenes.includes(named) && named !== scenes[i])) leave();
   });
   const plays = on => { page.dataset.play = on ? 'yes' : ''; play.dataset.is = on ? 'pause' : 'play'; play.firstElementChild.textContent = on ? 'Pause' : 'Play'; mark(); };
   // To a part of the page. The first scene comes with Play the tour, any other press ends the tour.
   const go = (to, tour) => {
-    const y = scrollY; page.dataset.times = times = tour ? 1 : 2; plays(tour); to.scrollIntoView({ block: 'start', behavior: 'instant' });
+    const y = scrollY, home = to === scenes[0]; page.dataset.times = times = tour ? 1 : home ? 0 : 2; if (home) page.dataset.from = ''; plays(tour); to.scrollIntoView({ block: 'start', behavior: 'instant' });
     own = scrollY !== y;
     if (!scenes.includes(to)) { to.tabIndex = -1; to.focus({ preventScroll: true }); }
   };
   const toggle = () => { if (!now) return go(scenes[1], true); plays(!page.dataset.play); page.dataset.times = times = page.dataset.play ? 1 : 2; if (!page.dataset.play) page.dataset.since = 0; };
   addEventListener('scroll', early(() => {
-    // own: the page has gone there by itself, after a press.
-    if (!own) { const time = performance.now(); if (time - last > 600) page.dataset.times = ++times; last = time; if (times > 1 && page.dataset.play) plays(false); }
-    own = false;
-    look();
+    // own: the page has gone there by itself, after a press or a turn of the phone.
+    if (!own && performance.now() - turned > 500) { const time = performance.now(); if (time - last > 600) page.dataset.times = ++times; last = time; if (times > 1 && page.dataset.play) plays(false); }
+    look(); own = false;
+    clearTimeout(rest); if (page.dataset.moved) rest = setTimeout(leave, 250);
+    // The first title in view, or the last one above. The heading of a part doesn't count: it sticks to the window.
     seen = null; if (!below()) return;
-    if (!titles.length || document.readyState === 'loading') titles = document.querySelectorAll('#more :is(h2,h3),#more~* :is(h2,h3,summary)');
-    for (const at of titles) { const { top } = at.getBoundingClientRect(); if (seen && (seen.top >= 0 || top > innerHeight)) break; seen = { at, top }; }
+    for (const at of document.querySelectorAll('main>section,main>section :is(h3,summary),footer')) { const { top } = at.getBoundingClientRect(); if (seen && (seen.top >= 0 || top > innerHeight)) break; seen = { at, top }; }
   }), { passive: true });
   addEventListener('resize', look);
-  for (const sign of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'focusin']) addEventListener(sign, early(leave), { once: true, passive: true, capture: true });
+  for (const sign of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'focusin']) addEventListener(sign, event => { if (!page.dataset.moved && !event.metaKey && !event.ctrlKey && !['Meta', 'Control', 'Alt', 'Shift'].includes(event.key)) leave(); }, { passive: true, capture: true });
   document.addEventListener('click', early(event => {
     const link = event.target.closest('a[href^="#"]'), to = link && document.getElementById(link.hash.slice(1));
     if (event.target.closest('.onward')) toggle();
@@ -322,8 +328,15 @@
     event.preventDefault(); if (event.repeat) return;
     if (!way) toggle(); else if (scenes[now + way]) go(scenes[now + way]);
   }));
-  // The scripts change the height of what follows the tour, and fold What else it does. The first title in view stays where it was.
-  addEventListener('DOMContentLoaded', early(() => { const box = seen?.at.getBoundingClientRect(); if (box?.height) scrollBy({ top: box.top - seen.top, behavior: 'instant' }); }));
+  // The whole page is read, but no script is here: to the place in the address, or to where a reload left it.
+  addEventListener('whole', early(() => {
+    const to = document.getElementById(page.dataset.from), { by } = history.state || {};
+    if (!to || scrollY > 2) return;
+    own = 'place'; to.scrollIntoView({ behavior: 'instant' });
+    if (by) { history.replaceState(history.state, '', location.pathname + location.search); scrollBy({ top: by, behavior: 'instant' }); }
+  }));
+  // The scripts fold What else it does.
+  addEventListener('DOMContentLoaded', early(stay));
   // Something is missing, so nobody took the page over: the scenes stand below each other, with their full pictures.
   addEventListener('load', early(() => { const inside = now > 0 && !below(); page.classList.remove('moves', 'early'); for (const picture of pictures) picture.src = picture.dataset.src; if (inside) scenes[now].scrollIntoView({ behavior: 'instant' }); }));
   look();
@@ -549,7 +562,7 @@
   <p>The app windows are real pictures or drawn after them, with made-up items. Time runs faster here. Mac and macOS are trademarks of Apple Inc.</p>
 </footer>
 <!-- A browser follows the name in the address only when all scripts are here. On a slow line that takes seconds. -->
-<script>if (document.documentElement.classList.contains('early') && scrollY < 2 && !history.state?.by) document.getElementById(document.documentElement.dataset.from)?.scrollIntoView({ behavior: 'instant' });</script>
+<script>dispatchEvent(new Event('whole'));</script>
 <script src="top.js" defer></script>
 <script src="window.js" defer></script>
 <script src="menu.js" defer></script>

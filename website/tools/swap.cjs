@@ -4,12 +4,12 @@
 // visitor stays where they were.
 //   node tools/swap.cjs [ENGINE] [SIZES] [CASES] [OUT]      node tools/swap.cjs webkit 390x664t top,middle out/swap
 // CASES: top (the first screen doesn't change), middle (a scene), below (nothing moves), play (Play the tour, pressed while it shows slides), later (the same after a scroll and a reload),
-//        early (Play and Pause, pressed before any script is here), moved (a name, the address, Play or the keys before the scripts, and then another place), up (Top leads to the first screen, not past the scenes), press (Top, pressed while the tour begins to move),
+//        early (Play and Pause, pressed before any script is here), moved (a name, the address, Play or the keys before the scripts, and then another place), soon (a reload and a turn of the phone before the scripts), steps (Customize, whose pictures come slowly), up (Top leads to the first screen, not past the scenes), press (Top, pressed while the tour begins to move),
 //        swipe (one scroll with a wheel), turn (a phone is turned in a section and in the tour), reload (in the tour and below it), broken (each script is missing once),
 //        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple in the address does). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
-const ALL = 'top,middle,below,play,later,early,moved,up,press,swipe,turn,reload,broken,calm,simple';
+const ALL = 'top,middle,below,play,later,early,moved,soon,steps,up,press,swipe,turn,reload,broken,calm,simple';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -36,6 +36,9 @@ const watch = () => {
       // One picture may fade into the next, but something is always there.
       const empty = [...document.querySelectorAll('.live:not(.gone),.gone,.here>.still,.still.last')].reduce((left, el) => left * (1 - clear(el)), 1);
       if (now !== 'top' && empty > .4) note('an empty stage', empty);
+      // A step of the setup without its picture is a dark window.
+      const sheet = [...document.querySelectorAll('.sheets>div')].filter(el => clear(el) > .5), still = 1 - clear(document.querySelector('.here>.still'));
+      if (now === 'customize' && clear(document.querySelector('.sheets')) > .5 && still > .5 && !sheet.some(el => el.querySelector('img').naturalWidth)) note('an empty window', still);
     }
     requestAnimationFrame(look);
   }; look();
@@ -53,7 +56,7 @@ async function run(browser, size, what) {
   const free = () => { for (const open of Object.values(gates)) open(); };
   // With something held back the page never says that it's ready.
   const commit = { waitUntil: 'commit' }, open = async (hash = '') => { await page.goto(address + hash, commit); await wait(1100); };
-  const clean = async () => { for (const [thing, { frames, much }] of Object.entries(await page.evaluate(() => strange))) bad(`${thing} can be seen for ${frames} frames, up to ${Math.round(much * 100)} %`); };
+  const clean = async (only = '') => { for (const [thing, { frames, much }] of Object.entries(await page.evaluate(() => strange))) if ((!only || thing === only) && !(thing === 'an empty window' && frames < 3)) bad(`${thing} can be seen for ${frames} frames, up to ${Math.round(much * 100)} %`); };
   const press = spot => phone ? page.tap(spot, { noWaitAfter: true }) : page.click(spot, { noWaitAfter: true }), click = spot => page.evaluate(spot => document.querySelector(spot).click(), spot);
   const at = (now, scene, playing, when) => { if (now.scene !== scene || now.words.join() !== scene || playing !== undefined && now.playing !== playing) bad(`${when}: the tour stands at ${now.scene}, shows ${now.words} and ${now.playing ? 'plays' : 'rests'}`); };
   try {
@@ -102,7 +105,7 @@ async function run(browser, size, what) {
     if (what === 'moved') {
       // A browser goes to the name in the address when the scripts are here. Whoever has moved on since stays where they are.
       const scroll = async by => { if (phone) await page.evaluate(by => { dispatchEvent(new Event('touchstart')); scrollBy({ top: by, behavior: 'instant' }); }, by); else { await page.mouse.move(width / 2, height / 3); await page.mouse.wheel(0, by); } await wait(500); };
-      const long = () => page.evaluate(() => -parseFloat(getComputedStyle(document.querySelector('#kept')).scrollMarginTop)), where = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('#more :is(h2,h3),#more~* :is(h2,h3,summary)')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top);
+      const long = () => page.evaluate(() => -parseFloat(getComputedStyle(document.querySelector('#kept')).scrollMarginTop)), where = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('main>section,main>section :is(h3,summary),footer')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top);
       const go = {
         'Play, then a scroll': ['', () => press('.tour'), 3, 'paste'], 'a name, then a scroll': ['', () => click('.line a[href="#filter"]'), 2, 'menu'], 'an address, then a scroll': ['#edit', null, 1, 'views'],
         'an address below the tour, then a scroll': ['#privacy', null, .8], 'the beginning of a list that folds': ['#more', null, -.1], 'the middle of a list that folds': ['#more', null, .8], 'Support, then a scroll up': ['', () => click('.bar a[href="#support"]'), -1.4], 'an address alone': ['#edit', null, 0, 'edit'],
@@ -118,6 +121,29 @@ async function run(browser, size, what) {
       // A screen reader moves the focus without a key.
       await page.unrouteAll(); await page.goto('about:blank'); await hold('posing', 'runs'); await open('#privacy'); await page.evaluate(() => document.querySelector('.facts summary').focus({ preventScroll: true })); await come('posing', 900);
       if (!await page.evaluate(() => document.activeElement.matches('.facts summary'))) bad('the focus of a screen reader is lost');
+    }
+    if (what === 'soon') {
+      // The headings stick to the window, so a title that doesn't says where the page is.
+      const title = () => page.evaluate(() => document.querySelector('.privacy h3').getBoundingClientRect().top), down = async by => { if (phone) await page.evaluate(by => { dispatchEvent(new Event('touchstart')); scrollBy({ top: by, behavior: 'instant' }); }, by); else { await page.mouse.move(width / 2, height / 2); await page.mouse.wheel(0, by); } await wait(700); };
+      await hold('posing', 'runs'); await open('#privacy'); await down(300); const before = await title(); await page.reload(commit); await wait(1100);
+      if (Math.abs(await title() - before) > 3) bad(`a reload moves the page by ${Math.round(await title() - before)} px`);
+      await come('posing', 900); if (Math.abs(await title() - before) > 12) bad(`after a reload the scripts move the page by ${Math.round(await title() - before)} px`);
+      if (touch) for (const late of [400, 1500]) {
+        await page.unrouteAll(); await page.goto('about:blank'); await page.setViewportSize({ width, height }); await hold('posing', 'runs'); await open(); await press('.tour'); await wait(late); await page.setViewportSize({ width: height, height: width }); await wait(700);
+        at(await view(page), 'kept', true, `turned after ${late} ms, early`); await come('posing', 900); at(await view(page), 'kept', true, `turned after ${late} ms`);
+      }
+      if (touch) {
+        await page.unrouteAll(); await page.goto('about:blank'); await page.setViewportSize({ width, height }); await hold('posing', 'runs'); await open('#privacy'); await down(60); const part = () => page.evaluate(() => document.querySelector('.privacy').getBoundingClientRect().top), place = await part();
+        await page.setViewportSize({ width: height, height: width }); await wait(700); if (Math.abs(await part() - place) > 60) bad(`a turn below the tour moves the page by ${Math.round(await part() - place)} px`);
+      }
+    }
+    if (what === 'steps') for (const way of ['read', 'paused', 'a press on its name']) {
+      // Only the first of the seven pictures comes at once.
+      await page.unrouteAll(); await page.goto('about:blank'); await hold('posing', 'runs'); await page.route(/still\/setup-(code|[1-9])/, async route => { await wait(2500); await route.continue().catch(() => {}); });
+      await open(way === 'a press on its name' ? '' : '#customize'); if (way === 'paused') { await press('.onward'); await wait(200); await press('.onward'); }
+      await wait(1000); await page.evaluate(watch); await come('posing', way === 'a press on its name' ? 300 : 3500); if (way === 'a press on its name') { await click('.line a[href="#customize"]'); await wait(3500); }
+      at(await view(page), 'customize', false, way); await shot(way.split(' ').pop()); await clean(way === 'a press on its name' ? 'an empty window' : '');
+      const { done } = await view(page); await wait(1500); const now = (await view(page)).done; if (way === 'paused' ? now !== done : now === done) bad(`${way}: the line stands at ${done}, then at ${now}`);
     }
     if (what === 'up') for (const from of ['#edit', '#support']) {
       await page.unrouteAll(); await page.goto('about:blank'); await hold('runs'); await open(); await click(from === '#edit' ? '.line a[href="#edit"]' : '.bar a[href="#support"]'); await wait(1900); await shot(from.slice(1));

@@ -73,7 +73,7 @@ html:not(.moves) .with-moves,.moves .without{display:none}
 .to-top:hover{background:#2a5596;color:#fff}
 .to-top canvas{transition:opacity .8s}
 .touring .to-top::after,.touring .to-top canvas{opacity:0;animation:none}
-h1:focus,.more h2:focus,#support:focus{outline:none}
+h1:focus,.more h2:focus,main>section:focus,#support:focus{outline:none}
 #support{scroll-margin-top:28px}
 
 /* While the tour is on, the head is the menu bar of a Mac: it shrinks, and the fox and the clock come. It leaves together with the stage. */
