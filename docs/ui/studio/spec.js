@@ -30,7 +30,7 @@ const flows=[
   ['Select a record|match-history','Choose Edit in the preview|match-edit-item','Change the draft','?Cancel → discard or keep editing','Save changes → return to the side preview']],
  [/^(feature-language|language|restart-language)$/,'','Language of the app',
   'Choose a language for CopyFrost alone, or keep the one of macOS. Every language has its own name. System Settings changes the same value. A new language is used after a restart, and General opens again. History and all settings stay as they are. This prototype stays in English.',
-  ['Open Startup & icons|preferences-settings-startup','Choose a language|feature-language','?Language in use → no restart needed','Restart Now → quit as usual','?Unsaved edit kept → nothing restarts','General opens in the new language']],
+  ['Open Setup & files|settings','Choose a language|feature-language','?Language in use → no restart needed','Restart Now → quit as usual','?Unsaved edit kept → nothing restarts','General opens in the new language']],
  [/^(cf-(setup|choose|general|motion|open|play|close|symbol|preview)|menu-icon-set)/,'','Menu bar icon set',
   'Choose Fox, Paws or Clipboard. Setup stages changes until Finish. General applies the choice immediately. The animation player uses sample events only.',
   ['Open Layout in Setup|setup-3','Review and finish|setup-6','Check General|preferences-settings-startup','Preview the symbol|frost-animations']],

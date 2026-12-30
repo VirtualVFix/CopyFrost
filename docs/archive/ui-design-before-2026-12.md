@@ -409,7 +409,7 @@ Press **Space** on any row to expand a preview without leaving the panel:
 │  │  https://github.com/virtualvfix/CopyFrost/pull/42   │  │
 │  │  Reviews welcome before EOD.                       │  │
 │  │                                                    │  │
-│  │  Maxim                                             │  │
+│  │  Alex                                              │  │
 │  │                                                    │  │
 │  │  ─────                                             │  │
 │  │  324 bytes · UTF-8 plain text + RTF                │  │

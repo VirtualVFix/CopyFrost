@@ -1,6 +1,6 @@
 # CopyFrost interface
 
-Use the [interactive design](ui/activities.html), [design changes](ui/design-compare.html) and [native comparison](ui/compare.html) for the current Swift candidate. The [verification record](engineering/copyfrost-verification.md) lists the build, controls, screenshots and remaining device checks. [Design](design.md) owns platform, security and storage.
+Use the [design studio](ui/studio.html), [design decisions](ui/studio/updates.md) and [native comparison](ui/compare.html) for the current Swift candidate. The [verification record](engineering/copyfrost-verification.md) lists the build, controls, screenshots and remaining device checks. [Design](design.md) owns platform, security and storage.
 
 The earlier screen inventory and its sketches are in the [archive](archive/ui-design-before-2026-12.md). The sections below keep their old numbers.
 

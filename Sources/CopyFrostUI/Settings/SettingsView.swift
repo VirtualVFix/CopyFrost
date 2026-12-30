@@ -909,6 +909,7 @@ struct GeneralTab: View {
 
     @ViewBuilder private var setup: some View {
         SettingsGroup(String(localized: "Get started"), compact: true) {
+            if let language { LanguageRows(model: language) }
             if let onSetup {
                 SettingsRow(String(localized: "Set up CopyFrost"),
                             note: String(localized: "Review activities, layout and privacy choices.")) {
@@ -985,7 +986,6 @@ struct GeneralTab: View {
     @ViewBuilder private var startup: some View {
         SettingsGroup(String(localized: "General")) {
             SettingsSwitch(String(localized: "Launch CopyFrost at login"), isOn: $settings.launchAtLogin)
-            if let language { LanguageRows(model: language) }
             SettingsSwitch(String(localized: "Animate the menu icon on copy"), isOn: $settings.captureAnimationEnabled)
                 .accessibilityIdentifier("general.animate")
             if CaptureAnimationCategoryList.controlsEnabled(settings) {

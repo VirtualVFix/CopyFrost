@@ -1,18 +1,19 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 module.exports=({show,get,d,f,assert})=>{
  const root=()=>get('.approved-surface').shadowRoot;
- const popup=()=>root().querySelector('[data-set=language]');
- const restart=()=>root().querySelector('[data-do=restart-language]');
- const title=()=>restart().closest('.cr-line').textContent.trim();
+ const popup=()=>get('.settings-body [data-change=language]');
+ const restart=()=>get('.settings-body [data-do=restart-language]');
+ const title=()=>restart().closest('.form-row').textContent.trim();
  const pick=name=>{popup().value=name;popup().dispatchEvent(new f.Event('change',{bubbles:true}))};
  const part=value=>get(`[data-do=setting-part][data-v=${value}]`).click();
 
- // The popup sits between the login switch and the animations and names every language by itself.
- show('preferences-settings-startup');
- const rows=[...popup().closest('.cr-box').querySelectorAll('.cr-line')].map(row=>row.textContent.trim());
- assert.ok(rows[0].startsWith('Launch CopyFrost at login'));
- assert.ok(rows[1].startsWith('Language'));
- assert.ok(rows[2].startsWith('Animate the menu icon on copy'));
+ // General opens with the popup in its first row. It names every language by itself.
+ show('settings');
+ const rows=()=>[...popup().closest('.form-box').querySelectorAll('.form-row')].map(row=>row.textContent.trim());
+ assert.equal(popup().closest('.field-group').querySelector('h3').textContent,'Get started');
+ assert.equal(popup().closest('.field-group'),get('.settings-body .field-group'));
+ assert.ok(rows()[0].startsWith('Language'));
+ assert.ok(rows()[1].startsWith('Set up CopyFrost'));
  assert.deepEqual([...popup().options].map(o=>o.textContent),['Same as macOS','Deutsch','English','Español','Français','Italiano',
   'Nederlands','Português (Brasil)','Русский','한국어','日本語','简体中文','繁體中文']);
  assert.equal(popup().value,'Same as macOS');assert.equal(popup().getAttribute('aria-label'),'Language');
@@ -23,7 +24,10 @@ module.exports=({show,get,d,f,assert})=>{
 
  // Another language waits for a restart. The choice stays while the person looks around.
  pick('Deutsch');assert.equal(title(),'Restart CopyFrost to use DeutschRestart Now');
- part('setup');part('startup');
+ assert.equal(rows()[1],title());
+ part('startup');
+ assert.equal(popup(),null);assert.ok(!root().textContent.includes('Language'));
+ part('setup');
  assert.equal(popup().value,'Deutsch');assert.ok(restart());
  pick('Same as macOS');assert.equal(restart(),null);
 
@@ -36,7 +40,7 @@ module.exports=({show,get,d,f,assert})=>{
  // Reset leaves it alone, as it does with the login item.
  part('reset');root().querySelector('[data-do=reset-settings]').click();
  root().querySelector('[data-do=apply-reset]').click();
- part('startup');assert.equal(popup().value,'日本語');assert.equal(restart(),null);
+ part('setup');assert.equal(popup().value,'日本語');assert.equal(restart(),null);
 
  // The example opens with the row that asks for the restart, and search leads to the popup.
  show('feature-language');
@@ -48,6 +52,11 @@ module.exports=({show,get,d,f,assert})=>{
   box.value=word;box.dispatchEvent(new f.Event('input',{bubbles:true}));
   assert.ok([...d.querySelectorAll('.setting-hit b')].some(el=>el.textContent==='Language'),word)
  }
+ show('preferences-settings-startup');
+ const field=get('[data-bind=settings-search]');
+ field.value='japanese';field.dispatchEvent(new f.Event('input',{bubbles:true}));
+ [...d.querySelectorAll('.setting-hit')].find(el=>el.querySelector('b').textContent==='Language').click();
+ assert.ok(popup());
  show('settings')
 
  // Setup opens in the language of the Mac, like the app. It has no choice of its own, on no step.

@@ -142,7 +142,8 @@ final class SettingsRouteTests: XCTestCase {
             (.viewOptions, "part.view.layout", "view.actions", "On row click", nil),
             (.stripOptions, "view.rows", "part.view.rows", nil, "Quick strip"),
             (.editPins, "part.transforms.pinned", "transforms.terminal", "Terminal copies", nil),
-            (.saveToFile, "general.save", "part.general.reset", nil, "Save to File")
+            (.saveToFile, "general.save", "part.general.reset", nil, "Save to File"),
+            (.language, "general.language", "part.general.reset", nil, "Get started")
         ]
         for (route, destination, sibling, before, after) in cases {
             if destination == "part.keyboard.keys" {

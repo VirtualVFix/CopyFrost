@@ -130,26 +130,27 @@ final class AppLanguageSettingsTests: XCTestCase {
         XCTAssertEqual(seen, [["de"]])
     }
 
-    func testSearchFindsTheLanguageInStartupAndIcons() throws {
+    func testSearchFindsTheLanguageUnderGetStarted() throws {
         for query in ["language", "japanese", "locale"] {
             XCTAssertTrue(SettingsSearch.matches(query).contains { $0.id == "general.language" }, query)
         }
         let item = try XCTUnwrap(SettingsSearch.catalog.first { $0.id == "general.language" })
         XCTAssertEqual(item.title, "Language")
-        XCTAssertEqual(item.group, "General")
+        XCTAssertEqual(item.group, "Get started")
         XCTAssertEqual(item.section, .general)
-        XCTAssertEqual(item.part?.slug, "startup")
+        XCTAssertEqual(item.part?.slug, "setup")
     }
 
-    /// The rows the Startup pane declares once the expected ones are there.
-    private func rows(_ language: AppLanguageModel?, waitingFor expected: Set<String>) async throws -> [String] {
+    /// The controls a General pane declares, top to bottom, once the expected ones are there.
+    private func rows(_ part: String, _ language: AppLanguageModel?,
+                      waitingFor expected: Set<String>) async throws -> [SettingsDeclaration] {
         _ = NSApplication.shared
-        let found = OSAllocatedUnfairLock(initialState: [String]())
+        let found = OSAllocatedUnfairLock(initialState: [SettingsDeclaration]())
         let host = NSHostingView(rootView: GeneralTab(settings: .constant(.default), contentBlocked: false,
-                                                      onReset: nil, language: language)
-            .environment(\.settingsPart, "startup")
+                                                      onReset: nil, onSetup: {}, language: language)
+            .environment(\.settingsPart, part)
             .onPreferenceChange(SettingsDeclarations.self) { value in
-                found.withLock { $0 = value.compactMap(\.control) }
+                found.withLock { $0 = value.filter { $0.control != nil } }
             })
         host.frame = NSRect(x: 0, y: 0, width: 690, height: 1600)
         let window = NSWindow(contentRect: host.frame, styleMask: [.titled], backing: .buffered, defer: false)
@@ -158,29 +159,42 @@ final class AppLanguageSettingsTests: XCTestCase {
         window.contentView = host
         for _ in 0..<100 {
             host.layoutSubtreeIfNeeded()
-            if expected.isSubset(of: found.withLock { Set($0) }) { break }
+            if expected.isSubset(of: found.withLock { Set($0.compactMap(\.control)) }) { break }
             try await Task.sleep(for: .milliseconds(10))
         }
         return found.withLock { $0 }
     }
 
-    func testStartupShowsTheLanguageRowsOnlyWithAModel() async throws {
-        let animate = "Animate the menu icon on copy"
+    func testGetStartedOpensWithTheLanguageRowsOnlyWithAModel() async throws {
+        let setUp = "Set up CopyFrost"
         let restart = "Restart CopyFrost to use Deutsch"
 
-        let without = try await rows(nil, waitingFor: [animate])
-        XCTAssertTrue(without.contains(animate), "The pane rendered")
-        XCTAssertFalse(without.contains("Language"))
+        let without = try await rows("setup", nil, waitingFor: [setUp]).compactMap(\.control)
+        XCTAssertEqual(without.first, setUp, "\(without)")
+        XCTAssertFalse(without.contains("Language"), "\(without)")
 
         let model = model()
-        let current = try await rows(model, waitingFor: [animate, "Language"])
-        XCTAssertTrue(current.contains("Language"), "\(current)")
-        XCTAssertFalse(current.contains { $0.hasPrefix("Restart CopyFrost") }, "\(current)")
+        let current = try await rows("setup", model, waitingFor: [setUp, "Language"])
+        XCTAssertEqual(Array(current.compactMap(\.control).prefix(2)), ["Language", setUp])
+        XCTAssertTrue(current.first?.groups.contains("Get started") == true, "\(current)")
 
         model.choose("de")
-        let waiting = try await rows(model, waitingFor: [animate, "Language", restart])
-        XCTAssertTrue(waiting.contains("Language"), "\(waiting)")
-        XCTAssertTrue(waiting.contains(restart), "\(waiting)")
+        let waiting = try await rows("setup", model, waitingFor: [setUp, "Language", restart])
+        XCTAssertEqual(Array(waiting.compactMap(\.control).prefix(3)), ["Language", restart, setUp])
+        for row in waiting.prefix(3) {
+            XCTAssertTrue(row.groups.contains("Get started"), "\(row)")
+        }
+    }
+
+    func testStartupHasNoLanguageRows() async throws {
+        let animate = "Animate the menu icon on copy"
+        let model = model()
+        model.choose("de")
+
+        let startup = try await rows("startup", model, waitingFor: [animate]).compactMap(\.control)
+        XCTAssertTrue(startup.contains(animate), "The pane rendered")
+        XCTAssertFalse(startup.contains("Language"), "\(startup)")
+        XCTAssertFalse(startup.contains { $0.hasPrefix("Restart CopyFrost") }, "\(startup)")
     }
 }
 #endif

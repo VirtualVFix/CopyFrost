@@ -24,7 +24,7 @@ final class ScreenshotWatcherDisableTests: XCTestCase {
         let (watcher, folder, store, tmp) = try makeEnabledWatcher()
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let target = tmp.appendingPathComponent("inflight-\(UUID().uuidString).png")
+        let target = tmp.appendingPathComponent("inflight-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: target, options: .atomic)
 
         // Drive the event without awaiting: its child task suspends inside awaitStableSize's 250 ms
@@ -46,7 +46,7 @@ final class ScreenshotWatcherDisableTests: XCTestCase {
         let (watcher, folder, store, tmp) = try makeEnabledWatcher()
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let target = tmp.appendingPathComponent("normal-\(UUID().uuidString).png")
+        let target = tmp.appendingPathComponent("normal-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: target, options: .atomic)
         await watcher.pumpForTesting(folderID: folder.id)
 
@@ -59,7 +59,7 @@ final class ScreenshotWatcherDisableTests: XCTestCase {
         let (watcher, folder, store, tmp) = try makeEnabledWatcher()
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let target = tmp.appendingPathComponent("reenable-\(UUID().uuidString).png")
+        let target = tmp.appendingPathComponent("reenable-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: target, options: .atomic)
 
         let pump = Task { await watcher.pumpForTesting(folderID: folder.id) }
@@ -76,7 +76,7 @@ final class ScreenshotWatcherDisableTests: XCTestCase {
         let (watcher, folder, store, tmp) = try makeEnabledWatcher()
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let target = tmp.appendingPathComponent("reenable-paused-\(UUID().uuidString).png")
+        let target = tmp.appendingPathComponent("reenable-paused-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: target, options: .atomic)
 
         let pump = Task { await watcher.pumpForTesting(folderID: folder.id) }
@@ -98,7 +98,7 @@ final class ScreenshotWatcherDisableTests: XCTestCase {
         let (watcher, folder, store, tmp) = try makeEnabledWatcher()
         defer { try? FileManager.default.removeItem(at: tmp) }
 
-        let first = tmp.appendingPathComponent("first-\(UUID().uuidString).png")
+        let first = tmp.appendingPathComponent("first-\(syntheticName()).png")
         try makeFakePNG(byteCount: 1024).write(to: first, options: .atomic)
         await watcher.pumpForTesting(folderID: folder.id)
         let afterControl = await store.captured
@@ -106,7 +106,7 @@ final class ScreenshotWatcherDisableTests: XCTestCase {
 
         await watcher.updateSettings(disabledSettings)
 
-        let second = tmp.appendingPathComponent("second-\(UUID().uuidString).png")
+        let second = tmp.appendingPathComponent("second-\(syntheticName()).png")
         try makeFakePNG(byteCount: 2048).write(to: second, options: .atomic)
         await watcher.pumpForTesting(folderID: folder.id)
 
@@ -131,7 +131,7 @@ final class ScreenshotWatcherDisableTests: XCTestCase {
     // screenshotAutoCaptureEnabled == false), so a mid-flight `updateSettings` disable is a real
     // enabled -> disabled transition.
     private func makeEnabledWatcher() throws -> (ScreenshotWatcher, WatchedFolder, DisableFakeStore, URL) {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-disable-\(UUID().uuidString)", isDirectory: true)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-disable-\(syntheticName())", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         let settings = enabledSettings
         let store = DisableFakeStore()

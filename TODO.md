@@ -128,7 +128,7 @@ Build it as the [signed build guide](docs/engineering/signed-build.md) says.
 - [ ] Keychain migration. How: start with an older key item. See: History still opens and no second key appears on the next start.
 - [ ] Secure Enclave fallback. How: run an unsigned Release build. See: a fallback notice that can't be muted. Doc: [notifications-arch](docs/components/notifications-arch.md)
 - [ ] Custom transform. How: run a test in the transform editor. See: a result from the transform service.
-- [ ] Language. How: in Settings, General, Startup & icons choose Deutsch and press Restart Now. See: one German copy with General open, and the same choice in System Settings, Language & Region. Doc: [ui-settings-arch](docs/components/ui-settings-arch.md)
+- [ ] Language. How: in Settings, General, Setup & files choose Deutsch and press Restart Now. See: one German copy with General open, and the same choice in System Settings, Language & Region. Doc: [ui-settings-arch](docs/components/ui-settings-arch.md)
 - [ ] Debug, then Release in one account. See: whether the Keychain asks for a password.
 
 ## Done

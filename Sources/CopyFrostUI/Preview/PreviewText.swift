@@ -363,7 +363,7 @@ private struct EqualSegments: Layout {
     let minimum: CGFloat
 
     private func width(_ subviews: Subviews) -> CGFloat {
-        DesignWidth(minimum, padding: 9).fitting(subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0)
+        DesignWidth(minimum, padding: 9, margin: 3).fitting(subviews.map { $0.sizeThatFits(.unspecified).width }.max() ?? 0)
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

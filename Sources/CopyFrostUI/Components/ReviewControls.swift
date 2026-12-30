@@ -102,14 +102,17 @@ struct ReviewButtonStyle: ButtonStyle {
 struct DesignWidth: Layout {
     let width: CGFloat
     let padding: CGFloat
+    /// The room that the label keeps on each side before the control grows.
+    let margin: CGFloat
 
-    init(_ width: CGFloat, padding: CGFloat = 11) {
+    init(_ width: CGFloat, padding: CGFloat = 11, margin: CGFloat? = nil) {
         self.width = width
         self.padding = padding
+        self.margin = margin ?? padding - 3
     }
 
     func fitting(_ label: CGFloat) -> CGFloat {
-        label + 6 <= width ? width : ceil(label) + 2 * padding
+        label + 2 * margin <= width ? width : ceil(label) + 2 * padding
     }
 
     func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {

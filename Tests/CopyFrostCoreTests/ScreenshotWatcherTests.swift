@@ -18,7 +18,7 @@ final class ScreenshotWatcherTests: XCTestCase {
     }
 
     func testViewChangeDuringStabilizationDoesNotLoseScreenshot() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(syntheticName())
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
@@ -40,7 +40,7 @@ final class ScreenshotWatcherTests: XCTestCase {
     }
 
     func testImmediateCaptureRevocationStopsPendingFolderRead() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(syntheticName())
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
@@ -83,7 +83,7 @@ final class ScreenshotWatcherTests: XCTestCase {
     }
 
     func testSlowWriterAndSameNameReplacementAreCapturedOnceEach() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(syntheticName())
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let target = tmp.appendingPathComponent("shot.png")
@@ -113,7 +113,7 @@ final class ScreenshotWatcherTests: XCTestCase {
     }
 
     func testFailedStoreWriteLeavesScreenshotEligibleForRetry() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent(syntheticName())
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
         let folder = WatchedFolder(displayName: "Shots", bookmarkData: Data())
@@ -138,7 +138,7 @@ final class ScreenshotWatcherTests: XCTestCase {
 
     func testLostWatchRebaselinesAndRejectsLinks() async throws {
         let fm = FileManager.default
-        let tmp = fm.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        let tmp = fm.temporaryDirectory.appendingPathComponent(syntheticName())
         let shots = tmp.appendingPathComponent("shots")
         let moved = tmp.appendingPathComponent("moved")
         try fm.createDirectory(at: shots, withIntermediateDirectories: true)
@@ -267,7 +267,7 @@ final class ScreenshotWatcherTests: XCTestCase {
     }
 
     func testWatcherIngestsNewlyWrittenFileFromTempDirectory() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-watcher-\(UUID().uuidString)", isDirectory: true)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-watcher-\(syntheticName())", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
@@ -296,7 +296,7 @@ final class ScreenshotWatcherTests: XCTestCase {
         )
 
         let pngBytes = makeFakePNG(byteCount: 1024)
-        let target = tmp.appendingPathComponent("shot-\(UUID().uuidString).png")
+        let target = tmp.appendingPathComponent("shot-\(syntheticName()).png")
         try pngBytes.write(to: target, options: .atomic)
 
         await watcher.pumpForTesting(folderID: folder.id)
@@ -323,7 +323,7 @@ final class ScreenshotWatcherTests: XCTestCase {
     // ui-12: an oversized watched screenshot fires the same advisory notice as the clipboard
     // path, carrying only the cap and the folder name (no content), and is not ingested.
     func testWatcherOversizedFileFiresAdvisoryNotice() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-watcher-big-\(UUID().uuidString)", isDirectory: true)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-watcher-big-\(syntheticName())", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
@@ -348,7 +348,7 @@ final class ScreenshotWatcherTests: XCTestCase {
             stabilizationWait: {}
         )
 
-        let target = tmp.appendingPathComponent("big-\(UUID().uuidString).png")
+        let target = tmp.appendingPathComponent("big-\(syntheticName()).png")
         try makeFakePNG(byteCount: 8192).write(to: target, options: .atomic)  // > 4 KB cap
 
         await watcher.pumpForTesting(folderID: folder.id)
@@ -367,7 +367,7 @@ final class ScreenshotWatcherTests: XCTestCase {
     // the watched folder, pump, then await the coordinator's OCR task: the extractor was
     // called and the recognized text was attached to the inserted image row.
     func testRelayedScreenshotRunsOCRThroughCaptureGates() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-watcher-ocr-\(UUID().uuidString)", isDirectory: true)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-watcher-ocr-\(syntheticName())", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 
@@ -386,7 +386,7 @@ final class ScreenshotWatcherTests: XCTestCase {
         let folder = WatchedFolder(displayName: tmp.lastPathComponent, bookmarkData: Data())
         let watcher = ScreenshotWatcher(coordinator: coordinator, settings: settings, directURL: tmp, folder: folder)
 
-        let target = tmp.appendingPathComponent("shot-\(UUID().uuidString).png")
+        let target = tmp.appendingPathComponent("shot-\(syntheticName()).png")
         let png = makeFakePNG(byteCount: 1024)
         try png.write(to: target, options: .atomic)
 
@@ -425,7 +425,7 @@ final class ScreenshotWatcherTests: XCTestCase {
     }
 
     func testReGrantingFolderAccessResolvesTheNotice() async throws {
-        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-regrant-\(UUID().uuidString)", isDirectory: true)
+        let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("copyfrost-regrant-\(syntheticName())", isDirectory: true)
         try FileManager.default.createDirectory(at: tmp, withIntermediateDirectories: true)
         defer { try? FileManager.default.removeItem(at: tmp) }
 

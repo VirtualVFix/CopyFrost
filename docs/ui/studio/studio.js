@@ -402,11 +402,15 @@ function specRecord(r){
  ${r.scenes.map(id=>lookup(id)?`<button data-scene="${esc(id)}">▶ ${esc(lookup(id).title)}</button>`:'').join('')}
  <h3>Evidence</h3>${refs(r.source)}<h3>Test references</h3>${refs(r.tests)}<p>${esc(r.testGap||'Test results require a matching run.')}</p></details>`
 }
+// A note can point to a second example. It opens like the title does.
+function updateText(body){
+ return esc(body).replace(/\[([^\]]+)\]\(\.\.\/studio\.html#([\w-]+)\)/g,'<button class="note-link" data-scene="$2">$1</button>')
+}
 function updateNotes(items){
- return items.map(([name,id,body])=>`<article class="change"><button data-scene="${esc(id)}">${esc(name)} ↗</button><p>${esc(body)}</p></article>`).join('')
+ return items.map(([name,id,body])=>`<article class="change"><button data-scene="${esc(id)}">${esc(name)} ↗</button><p>${updateText(body)}</p></article>`).join('')
 }
 function notes(){
- panel.innerHTML=`<div class="label">23 December 2026</div>
+ panel.innerHTML=`<div class="label">${esc(snapshot.updated)}</div>
  <h2>CopyFrost updates</h2>
  <p>Choose an update to try it with sample records.</p>
  <input id="find-change" type="search" aria-label="Search updates" placeholder="Find an update…">
@@ -415,7 +419,7 @@ function notes(){
  <a href="design-refresh.md" target="_blank" rel="noopener">Previous corrections ↗</a>
  <a href="swift-review-notes.md" target="_blank" rel="noopener">Desktop walkthrough ↗</a>
  <a href="design-compare.html" target="_blank" rel="noopener">Compare earlier designs ↗</a>
- <a href="compare.html" target="_blank" rel="noopener">Swift captures before this proposal ↗</a>
+ <a href="compare.html" target="_blank" rel="noopener">Compare with the Swift app ↗</a>
 
  <hr><div class="label">App and UI specifications</div>${snapshot.specs.map(specRecord).join('')}
  <hr><input type="search" aria-label="Search design decisions" placeholder="Search ${snapshot.decisions.length} decisions…"><div id="rules"></div>`;
