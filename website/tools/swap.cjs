@@ -55,7 +55,7 @@ async function run(browser, size, what) {
   const come = async (step, ms = 700) => { gates[step]?.(); if (!await comes(step)) bad(`it never is ${step}`); await wait(ms); };
   const free = () => { for (const open of Object.values(gates)) open(); };
   // With something held back the page never says that it's ready.
-  const commit = { waitUntil: 'commit' }, open = async (hash = '') => { await page.goto(address + hash, commit); await wait(1100); };
+  const commit = { waitUntil: 'commit' }, open = async (hash = '') => { await page.goto(address + hash, commit); await page.waitForFunction(() => document.querySelector('footer~script')); await wait(1100); };
   const clean = async (only = '') => { for (const [thing, { frames, much }] of Object.entries(await page.evaluate(() => strange))) if ((!only || thing === only) && !(thing === 'an empty window' && frames < 3)) bad(`${thing} can be seen for ${frames} frames, up to ${Math.round(much * 100)} %`); };
   const press = spot => phone ? page.tap(spot, { noWaitAfter: true }) : page.click(spot, { noWaitAfter: true }), click = spot => page.evaluate(spot => document.querySelector(spot).click(), spot);
   const at = (now, scene, playing, when) => { if (now.scene !== scene || now.words.join() !== scene || playing !== undefined && now.playing !== playing) bad(`${when}: the tour stands at ${now.scene}, shows ${now.words} and ${now.playing ? 'plays' : 'rests'}`); };
@@ -106,7 +106,10 @@ async function run(browser, size, what) {
       // A browser goes to the name in the address when the scripts are here. Whoever has moved on since stays where they are.
       const scroll = async by => { if (phone) await page.evaluate(by => { dispatchEvent(new Event('touchstart')); scrollBy({ top: by, behavior: 'instant' }); }, by); else { await page.mouse.move(width / 2, height / 3); await page.mouse.wheel(0, by); } await wait(500); };
       const long = () => page.evaluate(() => -parseFloat(getComputedStyle(document.querySelector('#kept')).scrollMarginTop)), where = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('main>section,main>section :is(h3,summary),footer')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top);
+      // A scrollbar and a search in the page scroll without any other sign, and Command with an arrow is no sign that something is wanted from the page.
+      const bar = by => () => page.evaluate(by => scrollBy({ top: by, behavior: 'instant' }), by);
       const go = {
+        'an address below the tour alone': ['#privacy', null, 0], 'the scrollbar': ['#privacy', bar(1500), 0], ...!phone && engine !== 'firefox' && { 'Command and an arrow': ['#privacy', () => page.keyboard.press('Meta+ArrowDown'), 0] },
         'Play, then a scroll': ['', () => press('.tour'), 3, 'paste'], 'a name, then a scroll': ['', () => click('.line a[href="#filter"]'), 2, 'menu'], 'an address, then a scroll': ['#edit', null, 1, 'views'],
         'an address below the tour, then a scroll': ['#privacy', null, .8], 'the beginning of a list that folds': ['#more', null, -.1], 'the middle of a list that folds': ['#more', null, .8], 'Support, then a scroll up': ['', () => click('.bar a[href="#support"]'), -1.4], 'an address alone': ['#edit', null, 0, 'edit'],
       };
@@ -128,13 +131,19 @@ async function run(browser, size, what) {
       await hold('posing', 'runs'); await open('#privacy'); await down(300); const before = await title(); await page.reload(commit); await wait(1100);
       if (Math.abs(await title() - before) > 3) bad(`a reload moves the page by ${Math.round(await title() - before)} px`);
       await come('posing', 900); if (Math.abs(await title() - before) > 12) bad(`after a reload the scripts move the page by ${Math.round(await title() - before)} px`);
+      // In a list that folds when the scripts come, and with another scroll after the reload.
+      for (const [from, by, more] of [['#more', 500, 0], ['#privacy', 300, 700]]) {
+        await page.unrouteAll(); await page.goto('about:blank'); await hold('posing', 'runs'); await open(from); await down(by); await page.reload(commit); await wait(1100); if (more) { await page.evaluate(by => scrollBy({ top: by, behavior: 'instant' }), more); await wait(500); }
+        const first = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('main>section :is(h3,summary)')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top), stood = await first(); await come('posing', 900);
+        if (Math.abs(await first() - stood) > 12) bad(`${from}: after a reload${more ? ' and a scroll' : ''} the scripts move the page by ${Math.round(await first() - stood)} px`);
+      }
       if (touch) for (const late of [400, 1500]) {
         await page.unrouteAll(); await page.goto('about:blank'); await page.setViewportSize({ width, height }); await hold('posing', 'runs'); await open(); await press('.tour'); await wait(late); await page.setViewportSize({ width: height, height: width }); await wait(700);
         at(await view(page), 'kept', true, `turned after ${late} ms, early`); await come('posing', 900); at(await view(page), 'kept', true, `turned after ${late} ms`);
       }
       if (touch) {
-        await page.unrouteAll(); await page.goto('about:blank'); await page.setViewportSize({ width, height }); await hold('posing', 'runs'); await open('#privacy'); await down(60); const part = () => page.evaluate(() => document.querySelector('.privacy').getBoundingClientRect().top), place = await part();
-        await page.setViewportSize({ width: height, height: width }); await wait(700); if (Math.abs(await part() - place) > 60) bad(`a turn below the tour moves the page by ${Math.round(await part() - place)} px`);
+        await page.unrouteAll(); await page.goto('about:blank'); await page.setViewportSize({ width, height }); await hold('posing', 'runs'); await open('#privacy'); await down(60); const part = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('main>section :is(h3,summary)')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top), place = await part();
+        await page.setViewportSize({ width: height, height: width }); await wait(700); if (Math.abs(await part() - place) > 3) bad(`a turn below the tour moves the page by ${Math.round(await part() - place)} px`);
       }
     }
     if (what === 'steps') for (const way of ['read', 'paused', 'a press on its name']) {

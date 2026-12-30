@@ -18,7 +18,7 @@
   // To the scene beside this one, with an arrow key or a swipe. This one is for scenes below each other.
   let step = way => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: 'instant' }); };
   const none = () => {}, FERNS = '../shared/art/ice-bloom-dark.webp', UPRIGHT = matchMedia('(max-aspect-ratio:1079/1000)');
-  const next = one('#more'), parts = all('main>section'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.();
+  const next = one('#more'), scenery = [one('#top'), ...all('.scenes>.scene')], opening = window.CFOpening?.();
   calm.addEventListener('change', () => location.reload());
   stand();
   load();
@@ -78,16 +78,17 @@
     let resting = 0;
     // A reload leads back to where the visitor was: in the tour by the address, everywhere else by what remember() has kept. All
     // scripts have run then, so the parts of the page have their height. The fonts may change it once more.
-    let touched = !!root.dataset.moved;
+    let touched = !!root.dataset.moved, left = null;
     for (const sign of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(sign, () => { touched = true; }, { once: true, passive: true, capture: true });
     addEventListener('DOMContentLoaded', () => {
-      const { at, by } = history.state || {}, mark = at && document.getElementById(at), named = document.getElementById(location.hash.slice(1));
-      const back = () => { if (!touched) scrollTo({ top: scrollY + mark.getBoundingClientRect().top + by, behavior: 'instant' }); };
+      const { by = 0 } = history.state || {}, mark = CFPlace.find(history.state || {}), named = document.getElementById(location.hash.slice(1));
+      const back = () => { if (!touched) { scrollTo({ top: scrollY + mark.getBoundingClientRect().top + by, behavior: 'instant' }); left = scrollY; } };
       if (calm.matches) return;
       if (mark && (scrollY < 2 || !take.contains(mark))) { back(); document.fonts?.ready.then(back); addEventListener('load', back, { once: true }); }
       else if (scrollY < 2) named?.scrollIntoView({ block: 'start', behavior: 'instant' });
     }, { once: true });
-    addEventListener('scroll', () => { clearTimeout(resting); resting = setTimeout(() => { remember(); keep(); }, 300); }, { passive: true });
+    // left: where the page was put. A scrollbar and a search in the page scroll without any other sign.
+    addEventListener('scroll', () => { if (left !== null && Math.abs(scrollY - left) > 100) touched = true; clearTimeout(resting); resting = setTimeout(() => { remember(); keep(); }, 300); }, { passive: true });
     // When a phone is turned or a window gets another width, what was in the middle stays there. Not every browser does that by
     // itself. Another height alone is the toolbar of a phone. In the tour the scene stays, see flow.js.
     let wide = root.clientWidth, kept = null;
@@ -109,11 +110,11 @@
       take.classList.toggle('pulled', held); take.style.setProperty('--pull', clamp(px * (step.ends?.(px) ? .08 : .3), -80, 80).toFixed(1) + 'px');
     } });
   }
-  // Where the visitor is, for a reload: a scene that isn't in the tour, or the part below it, and how far it has gone up.
+  // Where the visitor is, for a reload: a scene that isn't in the tour, and how far it has gone up, or a title below it.
   function remember() {
-    const below = next.getBoundingClientRect().top < innerHeight / 2, mark = below ? parts.findLast(part => part.getBoundingClientRect().top < innerHeight / 2) : scrollY > 2 && !touring() ? scenery[seen()] : null;
-    const at = mark?.id, by = mark && -Math.round(mark.getBoundingClientRect().top), was = history.state;
-    if (at !== was?.at || by !== (was?.by ?? null)) try { history.replaceState(mark && { at, by }, ''); } catch { /* A browser may limit how often. */ }
+    const mark = scrollY > 2 && !touring() ? scenery[seen()] : null, was = history.state;
+    const now = next.getBoundingClientRect().top < innerHeight / 2 ? CFPlace.keep() : mark && { at: mark.id, by: -Math.round(mark.getBoundingClientRect().top) };
+    if (now?.at !== was?.at || now?.nth !== was?.nth || now?.by !== was?.by) try { history.replaceState(now || null, ''); } catch { /* A browser may limit how often. */ }
   }
   // The scene that is seen if they stand one below the other. One more stands for all that follows.
   const seen = () => one('.take').getBoundingClientRect().bottom < innerHeight / 2 ? scenery.length : Math.max(0, scenery.findLastIndex(place => place.getBoundingClientRect().top < innerHeight / 2));
