@@ -4,12 +4,12 @@
 // visitor stays where they were.
 //   node tools/swap.cjs [ENGINE] [SIZES] [CASES] [OUT]      node tools/swap.cjs webkit 390x664t top,middle out/swap
 // CASES: top (the first screen doesn't change), middle (a scene), below (nothing moves), play (Play the tour, pressed while it shows slides), later (the same after a scroll and a reload),
-//        early (Play and Pause, pressed before any script is here), up (Top leads to the first screen, not past the scenes), press (Top, pressed while the tour begins to move),
+//        early (Play and Pause, pressed before any script is here), moved (a name, the address, Play or the keys before the scripts, and then another place), up (Top leads to the first screen, not past the scenes), press (Top, pressed while the tour begins to move),
 //        swipe (one scroll with a wheel), turn (a phone is turned in a section and in the tour), reload (in the tour and below it), broken (each script is missing once),
 //        calm (reduced motion: the scenes stay below each other, with frost, fox and ice), simple (what ?simple in the address does). OUT gets a picture before and after, but not from Firefox.
 // In top, middle, play and press every frame of the change is looked at: no words of another scene, no opening behind a later scene, no empty stage.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
-const ALL = 'top,middle,below,play,later,early,up,press,swipe,turn,reload,broken,calm,simple';
+const ALL = 'top,middle,below,play,later,early,moved,up,press,swipe,turn,reload,broken,calm,simple';
 const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = ALL, out = ''] = process.argv.slice(2);
 const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
@@ -96,6 +96,28 @@ async function run(browser, size, what) {
       // The press comes before any script is here.
       await page.unrouteAll(); await page.goto('about:blank'); await hold('posing', 'runs'); await open(); await press('.tour'); await wait(500); if (pause) { await press('.onward'); await wait(200); }
       at(await view(page), 'kept', !pause, 'early'); await shot('early'); for (const step of ['posing', 'runs']) { await come(step); at(await view(page), 'kept', !pause, step); await shot(step); }
+      // The scene that was stopped shows its end and doesn't play.
+      if (pause) { const { done } = await view(page); await wait(900); const now = (await view(page)).done; if (now !== done || done < .01) bad(`the stopped scene plays: ${done} of the line, then ${now}`); }
+    }
+    if (what === 'moved') {
+      // A browser goes to the name in the address when the scripts are here. Whoever has moved on since stays where they are.
+      const scroll = async by => { if (phone) await page.evaluate(by => { dispatchEvent(new Event('touchstart')); scrollBy({ top: by, behavior: 'instant' }); }, by); else { await page.mouse.move(width / 2, height / 3); await page.mouse.wheel(0, by); } await wait(500); };
+      const long = () => page.evaluate(() => -parseFloat(getComputedStyle(document.querySelector('#kept')).scrollMarginTop)), where = () => page.evaluate(() => (window.title ||= [...document.querySelectorAll('#more :is(h2,h3),#more~* :is(h2,h3,summary)')].find(title => title.getBoundingClientRect().top >= 0)).getBoundingClientRect().top);
+      const go = {
+        'Play, then a scroll': ['', () => press('.tour'), 3, 'paste'], 'a name, then a scroll': ['', () => click('.line a[href="#filter"]'), 2, 'menu'], 'an address, then a scroll': ['#edit', null, 1, 'views'],
+        'an address below the tour, then a scroll': ['#privacy', null, .8], 'the beginning of a list that folds': ['#more', null, -.1], 'the middle of a list that folds': ['#more', null, .8], 'Support, then a scroll up': ['', () => click('.bar a[href="#support"]'), -1.4], 'an address alone': ['#edit', null, 0, 'edit'],
+      };
+      for (const [when, [hash, first, scenes, end]] of Object.entries(go)) {
+        await page.unrouteAll(); await page.goto('about:blank'); await hold('posing', 'runs'); await open(hash); if (first) { await first(); await wait(400); } if (scenes) await scroll(scenes * await long());
+        const before = end ? 0 : await where(); if (end) at(await view(page), end, false, `${when}, early`); await come('posing', 900); if (end) at(await view(page), end, false, when); else if (Math.abs(await where() - before) > 12) bad(`${when}: the page moves by ${Math.round(await where() - before)} px`);
+      }
+      // The keys, and the focus stays where it was.
+      await page.unrouteAll(); await page.goto('about:blank'); await hold('posing', 'runs'); await open(); await page.keyboard.press('ArrowRight'); await wait(200); await page.keyboard.press('ArrowRight'); await wait(300); at(await view(page), 'find', false, 'two arrows, early');
+      await page.keyboard.press('ArrowLeft'); await page.keyboard.press('ArrowLeft'); await wait(700); await page.keyboard.press(' '); await wait(300); at(await view(page), 'kept', true, 'Space, early'); await page.focus('.onward'); await come('posing', 900); at(await view(page), 'kept', true, 'Space');
+      if (!await page.evaluate(() => document.activeElement.matches('.onward'))) bad('the focus is lost');
+      // A screen reader moves the focus without a key.
+      await page.unrouteAll(); await page.goto('about:blank'); await hold('posing', 'runs'); await open('#privacy'); await page.evaluate(() => document.querySelector('.facts summary').focus({ preventScroll: true })); await come('posing', 900);
+      if (!await page.evaluate(() => document.activeElement.matches('.facts summary'))) bad('the focus of a screen reader is lost');
     }
     if (what === 'up') for (const from of ['#edit', '#support']) {
       await page.unrouteAll(); await page.goto('about:blank'); await hold('runs'); await open(); await click(from === '#edit' ? '.line a[href="#edit"]' : '.bar a[href="#support"]'); await wait(1900); await shot(from.slice(1));

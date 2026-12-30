@@ -261,43 +261,71 @@
   </div>
   <span id="look"></span>
 </div>
-<!-- The tour before its scripts are here: the place of the page says which scene it is, and a small picture stands where the window will be. The names, Play and the scroll already do what they do later. Without scripts the browser brings the full pictures. -->
+<!-- The tour before its scripts are here: the place of the page says which scene it is, and a small picture stands where the window will be. The names, Play, the keys and the scroll already do what they do later. Without scripts the browser brings the full pictures. -->
 <script>if (document.documentElement.classList.contains('early')) {
-  const page = document.documentElement, one = name => document.querySelector(name), take = one('.take'), scenes = [...take.querySelectorAll('.scene')], play = one('.onward');
-  // times: how often the visitor has moved the page. The first movement from the top starts the tour, as it does later (take.js asks).
-  let times = 0, last = -1e4, now = -1, step = 0;
-  page.dataset.from = location.hash;
-  for (const picture of document.querySelectorAll('.still img')) { picture.dataset.src = picture.getAttribute('src'); picture.src = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${picture.getAttribute('width')}' height='${picture.getAttribute('height')}'/>`; }
+  const page = document.documentElement, one = name => document.querySelector(name), take = one('.take'), scenes = [...take.querySelectorAll('.scene')], play = one('.onward'), pictures = document.querySelectorAll('.still img');
+  const early = call => event => { if (page.classList.contains('early')) call(event); }, below = () => one('#more').getBoundingClientRect().top < innerHeight / 2;
+  // times: how often the visitor has moved the page. The first movement from the top starts the tour, as it does later. For take.js:
+  // times, play, from (the place the page was opened at) and since (when the scene came into view, 0 after Pause).
+  let times = 0, last = -1e4, now = -1, step = 0, seen = null, own = false, titles = [];
+  page.dataset.from = history.state?.at || location.hash.slice(1);
+  for (const picture of pictures) { picture.dataset.src = picture.getAttribute('src'); picture.src = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${picture.getAttribute('width')}' height='${picture.getAttribute('height')}'/>`; }
   const bring = scene => { const picture = scene?.querySelector('.still img'); if (!picture || picture.dataset.asked) return; picture.dataset.asked = 'yes'; picture.addEventListener('load', () => { picture.dataset.here = 'yes'; }); picture.loading = 'eager'; picture.fetchPriority = 'high'; picture.src = picture.dataset.small; };
-  const look = () => {
-    if (!page.classList.contains('early')) return;
+  // When all scripts are here, a browser goes to the name in the address, even if the visitor has moved on since. So the name goes when
+  // they do something, and the page keeps the place for a reload, as remember() in take.js does.
+  const leave = () => { const mark = below() ? one('#more') : scenes[Math.max(0, now)], by = below() ? -Math.round(mark.getBoundingClientRect().top) : 0; try { history.replaceState(mark === scenes[0] ? null : { at: mark.id, by }, '', location.pathname + location.search); } catch { /* A browser may limit how often. */ } };
+  // On the line: the beginning of the scene if the tour plays, else its end
+  const mark = () => { const link = now > 0 && one(`.line li:nth-child(${now})`); if (link) one('.line').style.setProperty('--done', (link.offsetLeft + (page.dataset.play ? 0 : link.offsetWidth)) / one('.line .way').offsetWidth); };
+  const look = early(() => {
     take.style.setProperty('--w', page.clientWidth + 'px');
     // A phone was turned: the way is another one, the scene stays.
     const long = step; step = -parseFloat(getComputedStyle(scenes[1]).scrollMarginTop);
-    if (long && long !== step && now > 0 && scrollY < long * (scenes.length - .5)) scrollTo({ top: now * step, behavior: 'instant' });
-    const i = Math.min(scenes.length - 1, Math.round(scrollY / step)) || 0;
+    if (long && long !== step) { if (now > 0 && scrollY < long * (scenes.length - .5)) scrollTo({ top: now * step, behavior: 'instant' }); mark(); }
+    const i = Math.min(scenes.length - 1, Math.round(scrollY / step)) || 0, named = document.getElementById(location.hash.slice(1));
     if (i === now) return;
-    now = i;
+    const first = now < 0;
+    now = i; page.dataset.since = performance.now();
     scenes.forEach((scene, k) => { scene.classList.toggle('on', k === i); scene.classList.toggle('here', k === i); });
-    take.classList.toggle('at-top', !i); one('.bar').classList.toggle('on', i > 0);
+    take.classList.toggle('at-top', !i); one('.bar').classList.toggle('on', i > 0); mark();
     document.querySelectorAll('.line a').forEach((link, k) => k === i - 1 ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current'));
     if (i) { bring(scenes[i]); bring(scenes[i + 1]); }
-  };
-  const plays = on => { page.dataset.play = on ? 'yes' : ''; play.dataset.is = on ? 'pause' : 'play'; play.firstElementChild.textContent = on ? 'Pause' : 'Play'; };
-  addEventListener('scroll', () => {
-    if (!page.classList.contains('early')) return;
-    const time = performance.now(); if (time - last > 600) page.dataset.times = ++times; last = time; if (times > 1) plays(false);
-    look();
-  }, { passive: true });
-  addEventListener('resize', look);
-  // Something is missing, so nobody took the page over: the scenes stand below each other, with their full pictures.
-  addEventListener('load', () => { if (!page.classList.contains('early')) return; const inside = now > 0 && scrollY < step * (scenes.length - .5); page.classList.remove('moves', 'early'); for (const picture of document.querySelectorAll('.still img')) picture.src = picture.dataset.src; if (inside) scenes[now].scrollIntoView({ behavior: 'instant' }); });
-  take.addEventListener('click', ({ target }) => {
-    if (!page.classList.contains('early')) return;
-    if (target.closest('.tour')) { times = 0; plays(true); }
-    else if (target.closest('.onward')) { plays(!page.dataset.play); page.dataset.times = times = page.dataset.play ? 1 : 2; }
-    else if (target.closest('.line a')) times = 2;
+    if (!first && (!named || scenes.includes(named) && named !== scenes[i])) leave();
   });
+  const plays = on => { page.dataset.play = on ? 'yes' : ''; play.dataset.is = on ? 'pause' : 'play'; play.firstElementChild.textContent = on ? 'Pause' : 'Play'; mark(); };
+  // To a part of the page. The first scene comes with Play the tour, any other press ends the tour.
+  const go = (to, tour) => {
+    const y = scrollY; page.dataset.times = times = tour ? 1 : 2; plays(tour); to.scrollIntoView({ block: 'start', behavior: 'instant' });
+    own = scrollY !== y;
+    if (!scenes.includes(to)) { to.tabIndex = -1; to.focus({ preventScroll: true }); }
+  };
+  const toggle = () => { if (!now) return go(scenes[1], true); plays(!page.dataset.play); page.dataset.times = times = page.dataset.play ? 1 : 2; if (!page.dataset.play) page.dataset.since = 0; };
+  addEventListener('scroll', early(() => {
+    // own: the page has gone there by itself, after a press.
+    if (!own) { const time = performance.now(); if (time - last > 600) page.dataset.times = ++times; last = time; if (times > 1 && page.dataset.play) plays(false); }
+    own = false;
+    look();
+    seen = null; if (!below()) return;
+    if (!titles.length || document.readyState === 'loading') titles = document.querySelectorAll('#more :is(h2,h3),#more~* :is(h2,h3,summary)');
+    for (const at of titles) { const { top } = at.getBoundingClientRect(); if (seen && (seen.top >= 0 || top > innerHeight)) break; seen = { at, top }; }
+  }), { passive: true });
+  addEventListener('resize', look);
+  for (const sign of ['wheel', 'touchstart', 'pointerdown', 'keydown', 'focusin']) addEventListener(sign, early(leave), { once: true, passive: true, capture: true });
+  document.addEventListener('click', early(event => {
+    const link = event.target.closest('a[href^="#"]'), to = link && document.getElementById(link.hash.slice(1));
+    if (event.target.closest('.onward')) toggle();
+    if (!to || event.metaKey || event.ctrlKey || event.shiftKey) return;
+    event.preventDefault(); go(to, link.matches('.tour'));
+  }));
+  addEventListener('keydown', early(event => {
+    const { key, target } = event, way = { ArrowLeft: -1, ArrowRight: 1 }[key];
+    if (event.altKey || event.ctrlKey || event.metaKey || event.shiftKey || below() || target.closest(way ? 'input' : 'a[href],button,input,summary') || !way && key !== ' ') return;
+    event.preventDefault(); if (event.repeat) return;
+    if (!way) toggle(); else if (scenes[now + way]) go(scenes[now + way]);
+  }));
+  // The scripts change the height of what follows the tour, and fold What else it does. The first title in view stays where it was.
+  addEventListener('DOMContentLoaded', early(() => { const box = seen?.at.getBoundingClientRect(); if (box?.height) scrollBy({ top: box.top - seen.top, behavior: 'instant' }); }));
+  // Something is missing, so nobody took the page over: the scenes stand below each other, with their full pictures.
+  addEventListener('load', early(() => { const inside = now > 0 && !below(); page.classList.remove('moves', 'early'); for (const picture of pictures) picture.src = picture.dataset.src; if (inside) scenes[now].scrollIntoView({ behavior: 'instant' }); }));
   look();
 }</script>
 
@@ -440,8 +468,8 @@
       <div><dt>Colors and pins</dt><dd>No time limit</dd></div>
     </dl>
     <div class="rows facts">
-      <details><summary><b>Times</b><span>You can change them.</span></summary><p>The history starts with room for 25 items plus your pins. When it’s full, the oldest item makes room earlier. An expired item leaves CopyFrost, but the clipboard itself keeps the last thing you copied, as always.</p></details>
-      <details><summary><b>Encrypted</b><span>The contents of your copies.</span></summary><p>With AES-256-GCM. The key is stored in the Keychain and doesn’t leave your Mac.</p><p>Not encrypted by CopyFrost: the type, time, size and source app of an item, some file names, your settings and the log. FileVault protects them while your Mac is off.</p></details>
+      <details><summary><b>Times and room</b><span>At first, room for 25 items plus your pins. You can change both.</span></summary><p>When the history is full, the oldest item makes room earlier. An expired item leaves CopyFrost, but the clipboard itself keeps the last thing you copied, as always.</p></details>
+      <details><summary><b>Encrypted contents</b><span>With a key that doesn’t leave your Mac.</span></summary><p>The contents of your copies, with AES-256-GCM. The key is stored in the Keychain.</p><p>Not encrypted by CopyFrost: the type, time, size and source app of an item, some file names, your settings and the log. FileVault protects them while your Mac is off.</p></details>
       <details><summary><b>Never saved</b><span>Copies marked as confidential, or from apps you ignore.</span></summary><p>Also not saved: anything you copied before the setup, or while CopyFrost was paused or locked.</p></details>
       <details><summary><b>What we can’t promise</b><span>That it recognizes a password, or that no recorder sees it.</span></summary><p>Keys, card numbers and most random strings of 20 characters or more are hidden, but a password can also be a plain word. The shield hides such an item with one click.</p><p>CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that.</p></details>
     </div>
@@ -521,7 +549,7 @@
   <p>The app windows are real pictures or drawn after them, with made-up items. Time runs faster here. Mac and macOS are trademarks of Apple Inc.</p>
 </footer>
 <!-- A browser follows the name in the address only when all scripts are here. On a slow line that takes seconds. -->
-<script>if (document.documentElement.classList.contains('early') && scrollY < 2 && !history.state?.at) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });</script>
+<script>if (document.documentElement.classList.contains('early') && scrollY < 2 && !history.state?.by) document.getElementById(document.documentElement.dataset.from)?.scrollIntoView({ behavior: 'instant' });</script>
 <script src="top.js" defer></script>
 <script src="window.js" defer></script>
 <script src="menu.js" defer></script>

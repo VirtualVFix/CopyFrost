@@ -15,8 +15,6 @@
   const asked = new URLSearchParams(location.search), held = asked.get('simple');
   // The page is the tour, or the scenes stand one below the other (reduced motion, or a script is missing).
   const touring = () => root.classList.contains('moves');
-  // A reload has led back to a place below the tour.
-  let returned = false;
   // To the scene beside this one, with an arrow key or a swipe. This one is for scenes below each other.
   let step = way => { if (seen() < scenery.length) scenery[seen() + way]?.scrollIntoView({ block: 'start', behavior: 'instant' }); };
   const none = () => {}, FERNS = '../shared/art/ice-bloom-dark.webp', UPRIGHT = matchMedia('(max-aspect-ratio:1079/1000)');
@@ -55,9 +53,11 @@
   function begin() {
     try {
       if (!(window.CFOpening && window.CFWindow && window.CFMenu && window.CFFlow && window.CFLater)) throw null;
-      const { from, play, times } = root.dataset;
+      const { from, play, times, since } = root.dataset;
       // Play was pressed before the tour was here, or the visitor has made the first movement from the top (index.html counts).
-      return stage(!(times > 1) && (!!play || times === '1' && !from && !returned));
+      const plays = !(times > 1) && (!!play || times === '1' && !from);
+      // Whoever has read a scene already, or has stopped it, goes on seeing its end.
+      return stage(plays, !plays && performance.now() - since > 1200);
     } catch (error) {
       root.classList.replace('posing', 'early');
       if (error) setTimeout(() => { throw error; });
@@ -83,7 +83,6 @@
     addEventListener('DOMContentLoaded', () => {
       const { at, by } = history.state || {}, mark = at && document.getElementById(at), named = document.getElementById(location.hash.slice(1));
       const back = () => { if (!touched) scrollTo({ top: scrollY + mark.getBoundingClientRect().top + by, behavior: 'instant' }); };
-      returned = !!mark;
       if (scrollY < 2 && !calm.matches) {
         if (mark) { back(); document.fonts?.ready.then(back); addEventListener('load', back, { once: true }); }
         else named?.scrollIntoView({ block: 'start', behavior: 'instant' });
@@ -126,8 +125,8 @@
     return way && plain(event) && !event.target.closest?.('input,select,textarea,[role=tab],[role=radio]') ? way : 0;
   }
 
-  // plays: it goes on by itself from the scene it begins with.
-  function stage(plays) {
+  // plays: it goes on by itself from the scene it begins with. over: that scene has been seen.
+  function stage(plays, over) {
     const take = one('.take'), box = one('.stage'), win = one('.win'), glass = one('.glass'), room = one('.room'), sheets = one('.sheets');
     const part = name => one('.' + name, box), loop = one('#loop');
     const sky = part('sky'), fox = part('fox'), film = part('loop'), chart = part('chart'), cross = part('cross');
@@ -971,11 +970,11 @@
     measure();
     root.classList.add('touring');
     // The still picture that was here until now fades over the first slide.
-    const still = one('.here>.still'), over = () => still.classList.remove('last');
+    const still = one('.here>.still'), faded = () => still.classList.remove('last');
     root.classList.replace('early', 'posing');
-    if (still) { still.classList.add('last'); still.animate([{ opacity: 1 }, { opacity: 0 }], 420).finished.then(over, over); }
+    if (still) { still.classList.add('last'); still.animate([{ opacity: 1 }, { opacity: 0 }], 420).finished.then(faded, faded); }
     // It begins with the scene as it is: its words are there already.
-    if (flow.begin(plays)) since = 9;
+    if (flow.begin(plays)) { since = 9; if (over) clock = length(); }
     addEventListener('hashchange', () => { const i = place(location.hash); if (i < 0) flow.free(); else if (i !== flow.goal) flow.go(i); });
     document.fonts?.ready.then(() => { measure(); flow.stay(); wake(); });
     paint(false); wake();

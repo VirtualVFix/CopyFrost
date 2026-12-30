@@ -55,7 +55,7 @@ From `website/`, with the first command still open:
 | `node tools/play.cjs` | If the first scroll plays the tour and the next one stops it, with a wheel, a trackpad and a finger | 1.5 min |
 | `node tools/fit.cjs OUT chrome 1440x790,390x664t` | Words that are cut or covered, at any window size. It also saves a picture of each scene, so look at them. It uses the installed Chrome. | 40 s a size |
 | `node tools/press.cjs OUT` | If the pointer of the tour hits what it presses, and the control shows that it's pressed, in 14 sizes. It saves a picture of every press. | 1 min |
-| `node tools/swap.cjs` | If a slow line shows the same page: first a still picture for each scene, then slides, then the moving tour, without a jump and without an empty stage. Also after a press on **Play the tour** or **Pause**, a reload, **Top**, a turn of the phone, when a script is missing, and with reduced motion. It looks at every frame | 2 min |
+| `node tools/swap.cjs` | If a slow line shows the same page: first a still picture for each scene, then slides, then the moving tour, without a jump and without an empty stage. Also after a press on **Play the tour** or **Pause**, a scroll or a key before the scripts are here, a reload, **Top**, a turn of the phone, when a script is missing, and with reduced motion. It looks at every frame | 2 min |
 | `node tools/swipe.cjs chromium 390x664t` | If a swipe to the side leads through the tour and the pictures below it, and if the picture is in view after each choice | 1 min a size |
 | `node tools/slow.cjs` | How the webpage loads on a bad line: when the words, the first picture, the opening and the tour are there, and how often the opening stops | 1.5 min |
 
