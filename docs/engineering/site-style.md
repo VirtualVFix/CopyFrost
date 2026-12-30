@@ -52,7 +52,7 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 - **Nothing in the tour selects itself.** A pointer goes to the row or the button and presses it, also in the first and the last scene. (Owner, 2026-12-29.)
 - **A preview that can play, plays.** In **What else it does** the previews **Video** and **Audio** start when the visitor picks them, once and without sound. A click plays and pauses. With reduced motion they wait for the click. (Owner, 2026-12-29.)
 - **A press is seen.** The pointer reaches the control about 0.3 s before it lets go, and in that time the control lights up in the color of ice and gets a little smaller. On a phone the change is stronger. What the click does comes after the press, never on top of it. The row that is clicked is always in view: `state()` names it with `bring` when it isn't the selected one. (Owner, 2026-12-30.)
-- **The clock in the menu bar is the visitor's.** The menu bar of the tour shows the real day and time, and a phone shows the time alone. Without scripts, and in the films, it's Sunday 21:08. (Owner, 2026-12-30.)
+- **The clock in the menu bar is the visitor's.** The menu bar of the tour shows the real day and time, a phone shows the time alone, and below 336 px there's no room for it. Without scripts, and in the films, it's Sunday 21:08. (Owner, 2026-12-30.)
 - With reduced motion every scene stands still in its complete picture, and all controls still work.
 
 ## Loading
@@ -60,11 +60,11 @@ A visitor on a train sees the words within a second or two, then pictures, and n
 
 1. The page, its styles, the fonts and one still picture of the opening. The words and links work from here on, without a script.
 2. The pictures of the tour, without the large ones of **Customize**. Whoever starts the tour earlier doesn't wait for the rest.
-3. The opening, behind the still picture. While it loads, up to five slides take turns. The film comes softly when so much of it is here that it plays to its end. If it stops on the way, the slides come back and stay until all of it is here. A slower line gets the smaller file. With Save Data or under 220 kbit/s one still picture stays until the visitor presses **Play motion**.
+3. The opening, behind the still picture. While it loads, up to five slides take turns. The film comes softly when so much of it is here that it plays to its end: `data-weight` in `index.html` says how much of the file each second needs, because some seconds are ten times as heavy as others. A slower line gets the smaller file, also when the large one turns out to be too slow. If the film stops on the way, the slides come back and stay until all of it is here. With Save Data or under 220 kbit/s one still picture stays until the visitor presses **Play motion**.
 4. The frost, the fox, the night and the ice, one after the other, when the opening needs the line no longer, or when the visitor has left the first screen. They add to the page, nothing waits for them.
 5. The pictures of **Customize**, and those below the tour when the visitor gets near them.
 
-So something heavy that's new belongs in step 4 or 5: a script as `<script type="text/plain" data-for="GROUP" data-src="...">`, a picture with `data-src`. Then run `node tools/slow.cjs` in `website/`. Wanted with `fast3g` (1.6 Mbit/s): words within 1 s, the film within 4 s, no stops. With `slow3g` (400 kbit/s): words within 2 s, slides, no stops.
+So something heavy that's new belongs in step 4 or 5: a script as `<script type="text/plain" data-for="GROUP" data-src="...">`, a picture with `data-src`. Then run `node tools/slow.cjs` in `website/`. Wanted with `fast3g` (1.6 Mbit/s): words within 1 s, the film within 4 s, no stops. With `slow3g` (400 kbit/s): words within 2 s, slides, no stops. With `mid` (750 kbit/s): no stops. After a new export of the opening, `node film/tools/weight.cjs shared/video/opening*.mp4` writes the new `data-weight`, and `node tools/test.cjs` fails until it's in the page.
 
 ## Words
 Plain, short, from the visitor's side. No counts that change with the next version: "and more in the tutorial", not "All 34". (Owner, 2026-12-28.) Names as they are in the app. A feature is a moment: "Fix it before you paste it." No dashes as punctuation, no arrows after links, no jokes about ice in every line. The rules for claims are in [the site guide](site.md).

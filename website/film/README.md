@@ -109,6 +109,7 @@ THREADS=2 LEVEL=5.1 POSTER=f00276.png bash tools/encode-loop.sh $F/op/frames $F/
 THREADS=2 bash tools/encode-small.sh $F/op/frames $F/op/opening-small.mp4 1280 360
 THREADS=2 bash tools/encode-small.sh $F/tall $F/op/opening-tall.mp4 1280 480 4.2
 cp $F/op/opening.mp4 $F/op/opening-small.mp4 $F/op/opening-tall.mp4 ../shared/video/
+node tools/weight.cjs ../shared/video/opening*.mp4     # the new data-weight for ../page/index.html
 bash tools/slides.sh $F/op/frames ../shared/video/opening 1920        # the poster and the slides
 bash tools/slides.sh $F/tall ../shared/video/opening-tall 1080
 ```

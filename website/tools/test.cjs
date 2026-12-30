@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// node tools/test.cjs     tests that need no browser: the scrolling of the tour, and if the films follow the page
+// node tools/test.cjs     tests that need no browser: the scrolling of the tour, the start of the opening, and if the films follow the page
 const test = require('node:test'), assert = require('node:assert/strict'), { readFileSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 
@@ -65,3 +65,20 @@ test('a moment that moved is found', () => {
   assert.deepEqual(behind({ tour: change(tour, 'FLIP = 3.3', 'FLIP = 3.4') }), ['FLIP in take.js']);
 });
 test('a new headline is found', () => assert.deepEqual(behind({ page: change(page, 'Click the fox.', 'Meet the fox.') }), ['the headline of menu: the films say "Click the fox."']));
+
+// The opening starts when it plays to its end. A line of so many kbit/s brings the real file, and the page asks every quarter of a second.
+const { pictures, weight } = require('../film/tools/weight.cjs'), { lasts } = (() => { const page = {}; page.window = page; vm.createContext(page); vm.runInContext(read('page/opening.js'), page); return page.CFOpening; })();
+const FILMS = ['opening', 'opening-small', 'opening-tall'], file = name => path.join(__dirname, '../shared/video', name + '.mp4');
+function play(name, kbit, told = true, late = .3) {
+  const film = pictures(file(name)), weights = weight(file(name)).split(' ').map(Number), bytes = s => Math.max(0, Math.min(film.bytes, (s - late) * kbit * 125));
+  // Chrome tells how many bytes are here as if every second weighed the same. Safari and Firefox tell the real second.
+  const here = s => told ? bytes(s) / film.bytes * film.seconds : (film.pictures.findLast(([, end]) => end <= bytes(s)) || [0])[0];
+  let start = .25;
+  while (!lasts(weights, film.seconds, 0, here(start), here(start) / start) && start < 1000) start += .25;
+  return { start, short: film.pictures.filter(([at, end]) => bytes(start + at) < end).length };
+}
+for (const name of FILMS) test(`${name} never stops, however slow the line is`, () => {
+  for (const kbit of [230, 300, 400, 500, 600, 750, 900, 1000, 1300, 1600, 2000, 2700, 3500, 5000, 9000, 12000]) for (const told of [true, false]) assert.deepEqual([kbit, told, play(name, kbit, told).short], [kbit, told, 0]);
+});
+test('a fast line starts the opening at once', () => { for (const [name, kbit, most] of [['opening', 9000, 1.6], ['opening-small', 1600, 2.6], ['opening-tall', 1600, 3], ['opening-tall', 9000, 1]]) assert.ok(play(name, kbit).start <= most, `${name} at ${kbit}: ${play(name, kbit).start} s`); });
+for (const name of FILMS) test(`the page knows the weight of ${name}`, () => assert.ok(read('page/index.html').includes(`${name}.mp4" data-weight="${weight(file(name))}"`)));

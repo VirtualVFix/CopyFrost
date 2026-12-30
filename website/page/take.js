@@ -798,7 +798,7 @@
     addEventListener('gotop', event => { event.preventDefault(); flow.home(); });
     // Down skips the rest of the tour. It stands beside Top, which comes from top.js.
     const down = Object.assign(document.createElement('button'), { type: 'button', className: 'to-down', textContent: 'Down', title: 'Skip the tour' }), next = one('#more h2');
-    const past = (place, head) => event => { event.preventDefault(); flow.skip(place); head.tabIndex = -1; head.focus({ preventScroll: true }); };
+    const past = (place, head) => event => { if (event.metaKey || event.ctrlKey || event.shiftKey) return; event.preventDefault(); flow.skip(place); head.tabIndex = -1; head.focus({ preventScroll: true }); };
     down.addEventListener('click', past(one('#more'), next));
     for (const link of all('.bar a[href="#support"]')) link.addEventListener('click', past(one('#support'), one('#support')));
     line.append(down);
