@@ -1,0 +1,175 @@
+# Style of the web site
+
+**Related**:
+
+> [Web site](site.md): message, parts, checks and publishing  
+> [Films](site-film.md): the same style in moving pictures  
+> [Prompts for the site](../prompts/site.md): briefs for a change
+
+The page is one night with one window in it. Everything new has to look as if it had always been there. The owner chose this look on 2026-12-28 from many drafts, so a change of the page stays inside it. A new look is a decision of the owner.
+
+## Color
+| Name in `take.css` | Value | Use |
+|---|---|---|
+| `--night` | `#010a20` | The ground |
+| `--deep` | `#04173a` | A section that stands out from the ground |
+| `--ice` | `#f3f8ff` | Heads and what matters most |
+| `--haze` | `#b4c9e6` | Quiet text |
+| `--dim` | `#8fabd2` | The least important words |
+| `--blue` | `#8fd0ff` | Accents: the bar above a head, marks, focus |
+
+- The page is dark, whatever the Mac is set to, and so is the app in it. The opening shows Light once, and **What else it does** has a group **Light and dark** that turns the app's window from one to the other. The page itself never changes its look and never names System as a theme. (Owner, 2026-12-28 and 2026-12-29.)
+- **Green belongs to the fox.** Her eye turns green at the moment something is saved, first of all a screenshot. Nothing else that the page draws is green, except a switch that is on. It looks like the switch in the menu of the app (`#1fae4b`, off a half clear grey). (Owner, 2026-12-28, the switch 2026-12-29.)
+- Small text has a contrast of 4.5 to 1 or more, controls and marks 3 to 1.
+
+## Type
+Red Hat Display for heads, Albert Sans for text, no third font. Heads are short, two sentences at most, with the small bar in ice blue above them (30 x 3 px). Text columns have 45 to 70 characters. Keys are written as `kbd`. No capitals as labels, no small labels above heads, no single word of a head in another color.
+
+## Space and order
+- All sections share one grid: the same left edge, the same place for the head, the same distance to the content and to the next section.
+- One thing per section. Somebody who reads only the heads understands the page.
+- Space and the ground tell sections apart. Boxes and lines around everything don't.
+- No grid of equal cards, no three columns of prose.
+
+## Pictures of the app
+- Real windows, large enough to read, with one soft shadow. Take them with `scripts/site_pictures.py`, never by hand. The list is in [site-pictures.csv](site-pictures.csv).
+- **Paste into active app** is on in every picture, so the buttons say Paste. Only the first sections of the tutorial show Copy, because that's how the app starts. The page says once that the option is off at first. (Owner, 2026-12-28.)
+- Never show the list on the left of Settings: the test app is a developer build and lists pages that no released app has. The tool cuts it off.
+- The windows in the tour are drawn by `window.js`, so that they can move. They follow the real pictures closely. When the app changes, change both.
+- On a phone a picture is cut to the part that matters.
+- **On a phone the tour shows the whole window**, about as large as the pictures in **What else it does**, and the camera moves near for what matters in a scene. A window cut at the edge of the screen hid the part that the words were about. (Owner, 2026-12-29.)
+
+## Motion
+- Slow and soft. Things change into each other. After a change the picture rests for at least 1.2 s.
+- The page moves only when the visitor asks for it. **Play the tour**, the Play button and Space start it. A scroll from the top of the page starts it, too: it goes on by itself from the scene where that scroll ends. Any later scroll, the arrow keys and a click on a step move to a scene, play it once and stay there. (Owner, 2026-12-28 and 2026-12-30.)
+- Nothing fades in while the visitor scrolls the lower part.
+- **Nothing holds the visitor back.** The page scrolls as far and as fast as they want, also through all scenes at once. A small push leads to the next one. No scroll snapping. (Owner, 2026-12-28.)
+- **The tour has an end.** The last scene presses **Finish setup**, the small preview grows into the History window, and the page says "Enjoy!". **Down** beside **Top** leads past the tour at any time. (Owner, 2026-12-29.)
+- **Play is glass in winter.** Frost creeps over the button while the tour rests, and it melts from the middle when it plays. The button **Pause motion** in the opening does the same. It stands in the lower right corner, where **Top** and **Down** are in the tour, so it doesn't cover the app. On a phone it's a sign without words. It's frost on a pane, not a block of ice, and the word stays easy to read. (Owner, 2026-12-29.)
+- **All buttons freeze, not only Play.** Frost grows on a button when it has been in full view for a moment, one after the other in a row, and it melts under the pointer, the focus or a finger. A chosen tab stays clear, so the choice is easy to see. A button that leaves the screen starts again the next time. (Owner, 2026-12-29.)
+- **A small fox walks on the line of the tour.** The line is made of her steps in the snow: a row of paw prints is a scene, a gap is the leap to the next one, and at the end she dives into the snow. She sniffs, listens, hops or shakes herself where the scene gives a reason, and she reacts to the pointer. After a pause she sits down and falls asleep. She's about 20 px high, never covers words, and sits still with reduced motion. (Owner, 2026-12-29. Still open: whether she hunts the pointer or runs to it, and whether the steps are snow or light.)
+- **The time rows are stairs.** Snow lies on the blocks of ice in **How long a copy stays on ice**. The fox comes out of the snow on the shortest one, hops down to the last, and leaves her prints. Then she follows the pointer or a touch from step to step, around the end of the block above. She does it for about 12 seconds, then she's tired and sleeps where she is until the pointer has left the list and comes again. Only her last 20 prints stay, fresh snow covers the older ones. (Owner, 2026-12-29 and 2026-12-30.)
+- **Nothing in the tour selects itself.** A pointer goes to the row or the button and presses it, also in the first and the last scene. (Owner, 2026-12-29.)
+- **A preview that can play, plays.** In **What else it does** the previews **Video** and **Audio** start when the visitor picks them, once and without sound. A click plays and pauses. With reduced motion they wait for the click. (Owner, 2026-12-29.)
+- With reduced motion every scene stands still in its complete picture, and all controls still work.
+
+## Words
+Plain, short, from the visitor's side. No counts that change with the next version: "and more in the tutorial", not "All 34". (Owner, 2026-12-28.) Names as they are in the app. A feature is a moment: "Fix it before you paste it." No dashes as punctuation, no arrows after links, no jokes about ice in every line. The rules for claims are in [the site guide](site.md).
+
+## Where to change what
+The files are in the folder of the page. Paths that start with `docs/`, `scripts/` or `PRIVACY.md` are on `dev`.
+
+**The tour and the opening:**
+
+| To change | Edit |
+|---|---|
+| The words of a scene | `index.html`, `<section class="scene" id="...">`, inside `.say`. The words for Paste with the switch off are in `flip()` of `take.js`. |
+| Order and names of the scenes | Three places in one order: the sections and the `.line` list in `index.html`, and `IDS` in `take.js`. The classes `l` and `r low` choose the side of the words. |
+| The number of scenes | Also `12*var(--d)` (twice) and `repeat(12` in `take.css`, and `TIME`, `state`, `way` (wide and tall) and `wish` in `take.js` |
+| How long a scene takes | `TIME` in `take.js`: seconds of play, seconds of rest |
+| What the window shows, and when | `state(id, c)` in `take.js`, where `c` is the second. The green eye is in `SAVED`, slowed scenes in `PACE`, key caps in `CAPS`. In **Transform**, `ASK` is the question before the item is replaced and `TIDY` the moment it is. |
+| The last scene | `FINISH` (the press) and `OPEN` (the window stands) in `take.js`. `small()` is the place of the preview in the setup, where the window begins to grow. |
+| The pointer | One for all scenes. When, where and the press are in `HANDS` of `take.js`, its places in `point()` and, for the setup, in `SPOTS`. |
+| What lights up under the pointer | `touch()` in `window.js`, and `.over` and `.down` in `window.css` and `menu.css` |
+| Which scenes say Copy and which say Paste | `paste:` in `state()`. All scenes before Paste say Copy, because the option is still off there. |
+| When the switch in **Paste** goes on | `FLIP`, `PICK` (Return) and `OWN` (⌘V with the switch off) in `take.js` |
+| Place and size of the pressed keys | `desk.keys` and `cap` in `measure()`, the look in `.keys` of `take.css` |
+| Place of the melting ice | `desk.block` in `measure()`, and `--low` of `#key` on a phone. It ends above the green eye (`sight`). |
+| The steps in **Customize** | In `take.js`: `STEP_AT` (when each comes), `DONE_AT` (when something is chosen), `SETUP` and `AFTER` (the pictures) |
+| An item in the drawn list | `ITEMS` in `window.js` and its place in `BASE` |
+| A set of filters | `SETS` (its filters) and `MENUS.sets` (the names) in `window.js` |
+| The result of a transform | `PRETTY` and `above()` in `window.js` |
+| The menu | `menu.js`: `draw()` for the look, `act()` for clicks. What plays is in `SCRIPT` and `HANDS.menu` of `take.js`. |
+| The camera | `way` in `measure()` of `take.js`, first wide, then tall: `P(x, y, size, turn)` |
+| The speed of a change of scene | `GOING` and `GLIDE` in `take.js` |
+| The bar on top | The links in `header.bar` of `index.html`, the look in `take.css` (`.moves .bar.on`, `--bar`) |
+| Space and the arrow keys | `toggle()`, `arrow()` and the `keydown` listener in `take.js`. The hint is `.hint` in `index.html`. |
+| Wheel and touch | `flow.js`. `LITTLE` is the push that counts, `QUIET` how long the page stands before it rests on a scene, and a scene that would pass in less than `RUSH` isn't shown. |
+| The **Top** and **Down** buttons | `top.js` and `skip()` in `flow.js`. The look is `.to-top` and `.to-down` in `take.css`: words on a wide screen, arrows on a phone. |
+| The **Play** button, and the button of the opening | `.onward` and `.pause` in `index.html` and `take.css`. They share their rules. The frost is `rime.js`: `GROW` and `MELT` are its seconds, `thick` how much of it lies where. The warm light is `.onward::after`. |
+| The scroll bar | `::-webkit-scrollbar` in `take.css`, and the `@supports not` line below it for Firefox |
+| The opening | `<video id="loop">` in `index.html`: the files, `data-window`, `data-eye`, `data-back` and the text in `#loop-text`. The numbers come with a new film. Its place on upright and lying screens is `.loop` with `--loop`, `--words`, `--fade` and `--rise` in `take.css`. |
+| The near shots on a phone on its side | `SHOTS` in `take.js`: second, place in the window, how near |
+| The line of the tour | `trail.js`: snow with paw prints, or steps of light. In the address, `?line=fire` shows the light, `?line=plain` the line from before the fox and `?line=fox` the same with the first, larger fox. The overview beside the drafts has all of them. The one the page starts with is `'snow'` at `track` in `take.js`. |
+| The small fox | `pup.js` (how she moves), `pup-looks.js` (how she looks), `pup.css` (size, `--u`). `TRICKS` in `take.js` says what she does in which scene. |
+| What she does when the pointer or a finger comes | `tease()` in `pup.js`. `hunt`: she sneaks up and dives after it. `chase`: she runs to it and sits down beside it. `?cursor=chase` in the address shows the second one. The pointer counts only inside the line, so a click on **Play** doesn't disturb her. |
+| The stairs of snow | `stairs.js`: `cover()` is the snow on a block, `guide()` her way from step to step, `plan` her first walk. `KEEP` is the number of prints that stay, `STAMINA` the seconds until she's tired. The room over each block is `.scripts .ice>div` in `below.css`. |
+| The frost on the buttons | `CFFrost` in `rime.js`: `FIRST`, `NEXT` and `AGAIN` are its waits. The list of the buttons is in `take.js` and `below.js`. |
+| The App Store buttons | `data-store-link` in `index.html`. They can be pressed and do nothing until the app has its page there. |
+| The still pictures for people without motion | `<figure class="still">` in each scene |
+
+**The part below the tour:**
+
+| To change | Edit |
+|---|---|
+| A choice in **What else it does** | Its `<li>` in `.groups` of `index.html`: the words, `data-src` (the picture), `data-say` (the line below it, one line at 1280), `data-alt`. Add `data-new` as long as the picture isn't there: the page hides the choice until it comes. Remove `data-new` then, or every visitor loads that picture early. |
+| A preview that plays | `data-live="video"` or `data-live="audio"` in the `<li>`, and `playing.js`: the clip, and what is drawn over the picture while it plays. `KIND` has the places in `video-dark` and `music-dark`. Measure them again when one of these pictures is taken anew. |
+| A group of choices | A `<div class="group">` with an `h3`, a `<div class="choices">` with the `ul` and the link, and one `figure`, which people without scripts see. A group with one choice shows no buttons. `below.js` stays as it is. |
+| A picture | A line in [site-pictures.csv](site-pictures.csv), then `scripts/site_pictures.py`. A dialog finds its own crop for the phone, other sizes need `data-cut="x y w"` in the `<li>` (left, top and width as parts of 1). |
+| A link to the tutorial | The `a.quiet` in `.choices`, in the row of the buttons. Every group has one, to its own section. |
+| A language | The `<li lang="..">` in the group of languages, its heading, the last answer in `#faq`, and section 13 of the tutorial. `data-least="2"` on the list hides the group while only one language has a picture. |
+| The times of the ice bars | `<dl class="ice">` in `index.html` and `--long` in `.ice>:nth-child(n)` of `below.css`. The same times stand in `PRIVACY.md`, the tutorial and `#faq`. |
+| A privacy statement | The head of `#privacy` or a `<div><dt><dd>` in `.facts`. `PRIVACY.md` has to say the same. |
+| A step of the first minute | An `<li>` in `.steps`. The number comes from the CSS. The picture of **Capture** in step 1 is `<figure class="cut">`, its crop `.cut div` and `.cut img` in `below.css`. |
+| A question | A `<details>` in one of the two `.rows` in `#faq`, four in each. About 36 characters fit on one line at 1280. The long answer goes into `docs/release/docs/faq.md`. |
+| A link in **Tell us**, the button, the icon | `<section class="part end" id="help">` inside `<footer>`. The button stands under the icon, in `.app`. A link is an `<li>` without `labels=` in the address. |
+| The footer | `<footer>` in `index.html` and `<footer class="small">` in `help.template.html` |
+| The help pages | The document, then `site.py pages`. Their list of contents comes from the `##` heads. |
+| Distances | `--gap`, `--air`, `--name` and `--first` at the top of `below.css` |
+| Grounds and colors | The class `deep` on a section. The colors are at the top of `take.css`. |
+
+## Sizes
+There are three layouts, and the shape of the window decides, not its width alone. The same numbers stand in `take.css` and in `UPRIGHT` and `LYING` of `take.js`:
+
+| Layout | When | What it does |
+|---|---|---|
+| Upright | Narrower than 1079 to 1000 | The window above the words, `opening-tall.mp4` |
+| Lying | Wider than that, and at most 500 px high or 759 px wide | Words beside a small window, near shots, `opening-small.mp4` |
+| Wide | Everything else | Words beside the window |
+
+`tools/fit.cjs` in `media-src/` of the site worktree goes to every scene in a window of any size and names what is cut, covered or too wide. It runs in Chrome and in the engines of Safari and Firefox. Look at its pictures too.
+
+| Group | Sizes to run after a change of the layout |
+|---|---|
+| Phones | `320x568t` `360x640t` `390x664t` `430x932t` |
+| Phones on their side | `667x375t` `844x390t` |
+| Tablets | `744x1133t` `820x1180t` `1180x820t` |
+| Laptops | `1280x640` `1366x650` `1440x790` `1512x982` |
+| Large | `1920x1080` `2560x1440` `3440x1440` `3840x2160` |
+
+In **Find**, **Filter**, **Transform** and **Edit** a phone shows a part of the window for some seconds, because the text in it would be too small to read otherwise.
+
+Turn the phone, too, on the first screen and in the tour, in both directions. A check that opens each size on a fresh page misses what the turn leaves behind.
+
+## Traps
+- The veil of the first screen is a mask on the window when the screen is upright and on the frost when it isn't. Turning the phone changes which one it is, so `paint()` clears the other. Without that the tour ran without a window on a phone that had been turned.
+- Two masks on one element add up unless `mask-composite` says `intersect`.
+- The controls of the line stand on the middle between its frost and the names, 14 px below the line. The button reaches 9 px above it, so the window ends higher than the line. `measure()` knows that by the 80 and the .885.
+- On a very wide screen the column of words has a limit, `col` in `measure()`. Without it the paragraphs drift away from their head.
+- The first `figure` of the showcase becomes its window. Without the `img` and the `figcaption` in it, the showcase stands still.
+- `take.js` listens to `.switch` and `data-shot`. Don't use these names in the part below.
+- `below.css` also styles the help pages. Look at `tutorial.html` after a change of a distance or the footer.
+- The ice bars are styled by their place. A new or moved row gets the length of another one, and the melting block is always the first. Its melting edge is a drawn mask in `.ice>:nth-child(1)::after`.
+- `site.py check` forbids `fetch(`. A missing picture is found by loading it.
+- The text color of `<footer>` reaches into the last section, and `.end` sets it back.
+- `.steps .hang` needs its row of `100%`. Without it the keys slide down.
+- The heads of the tutorial are the targets of the links in **What else it does**. When one changes, its link breaks, and `site.py check` says so.
+- `tutorial.html`, `faq.html` and `privacy.html` are written by `site.py pages`. Changes by hand are lost. A picture that is missing is left out of the page, and only the output of the command says so.
+- `.scene.on` is the current scene, `.here` shows its words. The words wait for the window to leave their place. A fixed delay in the CSS brings text over the window back.
+- A window with alpha 0 isn't drawn again. A change in `state()` shows only when `wish()` gives it alpha.
+- `scrollbar-color` next to `::-webkit-scrollbar` wins, and the color under the pointer is lost.
+- `take.css` and `below.css` share one page. Classes in the drawn window begin with `cf-`, so that a rule for the page can't reach them.
+- A longer head can push the last line into the frost on a phone. Look at 375x667 and 390x844, then set `--low`.
+- Any own movement of 4 px or more ends the play of the tour, and the scene it lands on stays. Test it with real wheel events: a flick with a long tail, a click during the tail, a push of a few pixels, each while playing and at rest, then wait 10 s.
+- A scroll of a few pixels that leads nowhere doesn't stop the tour, or the tail of the first swipe would do it. `LITTLE` and `TAIL` in `flow.js` are the limits.
+- The page is put on a scene only when nothing has moved for 160 ms and no finger is on the glass. Putting it there earlier fights with the tail of a flick, and that's what "I can't scroll fast" was.
+- The stage is pinned only from the first to the last scene. Outside that part, a jump of the page is seen, so `flow.js` never makes one there.
+- One notch of a mouse wheel can be 4 px on a Mac, less than any useful limit for a trackpad. Its deltas have a fraction, and `flow.js` tells the two apart by that.
+- A ring around something that moves in the same moment is left behind. The ring on the switch in **Customize** ends with the press, because the card below it grows then.
+- The pointer finds things by `offsetLeft`. Something moved with `translate` in the drawn window is missed, so center it with `margin: auto`.
+- `Pane.above()` runs last in `draw()`, because a menu hangs on a button that has to be there first.
+- The keys take their height from the words. A longer text in Paste, Screenshot or Edit moves them up in all scenes and makes the chart smaller.
+- The drawn window has only the dark look. A light one would need its colors again.
+- The row that changes is the selected one, and the preview beside it is its own.
+- `night.js` and `ice-things.js` hold pictures as text, because WebGL can't read picture files when the page is opened from the disk. They count towards the limit of the code.
+- On a busy Mac the clock of the tour runs slower than real time. A test waits for a scene, not for seconds, closes its browser in a `finally`, and has a time limit of its own.

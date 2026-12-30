@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyFrost web site"
+  short_description: "Create, check and show the public web site"
+  default_prompt: "Use $copyfrost-site to change or review the CopyFrost web site."

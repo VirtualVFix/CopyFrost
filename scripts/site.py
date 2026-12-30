@@ -1,0 +1,570 @@
+# Copyright (C) 2026 CopyFrost.
+# SPDX-License-Identifier: GPL-3.0-or-later
+"""Write, check and show the pages of the web site. SITE is the folder with index.html.
+
+pages SITE              write tutorial.html, faq.html and privacy.html from the documents of the app
+check SITE...           look for dead links, foreign requests, missing parts, heavy files and wrong claims
+publish SITE OUT        put the finished pages with all they need into OUT, the worktree of the branch site
+shoot SITE OUT [NAME]   take pictures of a page (index.html) on a wide screen, a laptop and a phone
+serve FOLDER [PORT]     show a folder on this Mac only, and print the address
+
+docs/engineering/site.md explains the site and its rules.
+"""
+
+import base64
+import concurrent.futures
+import gzip
+from html import escape
+from html.parser import HTMLParser
+import http.server
+import os
+from pathlib import Path
+import re
+import shutil
+import sys
+from urllib.parse import unquote, urlsplit
+
+ROOT = Path(__file__).resolve().parents[1]
+REPOSITORY = "https://github.com/VirtualVFix/CopyFrost"
+ADDRESS = "https://virtualvfix.github.io/CopyFrost/"  # until OUT has a CNAME file
+BLOB = REPOSITORY + "/blob/main/"
+
+# Pages made from the documents
+
+PAGES = {
+    "tutorial.html": ("docs/release/docs/tutorial.md", "How to use CopyFrost, from the first start to your own shortcuts."),
+    "faq.html": ("docs/release/docs/faq.md", "Short answers to common questions about CopyFrost."),
+    "privacy.html": ("PRIVACY.md", "What CopyFrost keeps on your Mac, what it skips and for how long."),
+}
+LINKS = {
+    "tutorial.md": "tutorial.html", "faq.md": "faq.html", "PRIVACY.md": "privacy.html", "README.md": "index.html",
+    "SUPPORT.md": "index.html#help", "building.md": BLOB + "docs/building.md",
+    "local-history.md": BLOB + "docs/engineering/local-history.md",
+}
+KEYS = re.compile(r"[⌃⌥⇧⌘]+(?:Return|[A-Z0-9.↑↓⌫])|(?<![^ (|>*])[⌃⌥⇧⌘⌫↑↓](?=[ ,.)|<*]|$)")
+
+
+def anchor(text):
+    return re.sub(r"[^a-z0-9]+", "-", re.sub(r"<[^>]+>|&\w+;|'", "", text).lower()).strip("-")
+
+
+def link(target):
+    if re.match(r"https?:|mailto:|#", target):
+        return target
+    name = target.split("/")[-1]
+    if name not in LINKS:
+        raise SystemExit("No page on the site for the link " + target)
+    return LINKS[name]
+
+
+def inline(text):
+    parts = re.split(r"(`[^`]+`)", text)
+    for number, part in enumerate(parts):
+        if part.startswith("`"):
+            parts[number] = "<code>%s</code>" % escape(part[1:-1])
+            continue
+        part = escape(part, quote=False)
+        part = KEYS.sub(lambda match: "<kbd>%s</kbd>" % match.group(), part)
+        part = re.sub(r"\[([^\]]+)\]\(([^)\s]+)\)", lambda match: '<a href="%s">%s</a>' % (link(match[2]), match[1]), part)
+        parts[number] = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", part)
+    return "".join(parts)
+
+
+def table(lines):
+    cells = [[cell.strip() for cell in line.strip().strip("|").split("|")] for line in lines]
+    head = "".join('<th scope="col">%s</th>' % inline(cell) for cell in cells[0])
+    body = "".join("<tr>%s</tr>" % "".join("<td>%s</td>" % inline(cell) for cell in row) for row in cells[2:])
+    return '<div class="table"><table><thead><tr>%s</tr></thead><tbody>%s</tbody></table></div>' % (head, body)
+
+
+PICTURE = re.compile(r'!\[([^\]]+)\]\((images/[\w./-]+\.webp)(?: "([^"]+)")?\)')
+
+
+def size_of(path):
+    """Width and height from the head of a WebP file."""
+    data = path.read_bytes()[:30]
+    number = lambda start, length: int.from_bytes(data[start:start + length], "little")
+    kind = data[12:16]
+    if data[:4] != b"RIFF" or kind not in (b"VP8X", b"VP8L", b"VP8 "):
+        raise SystemExit("Not a WebP picture: " + str(path))
+    if kind == b"VP8X":
+        return number(24, 3) + 1, number(27, 3) + 1
+    if kind == b"VP8L":
+        return (number(21, 4) & 0x3FFF) + 1, (number(21, 4) >> 14 & 0x3FFF) + 1
+    return number(26, 2) & 0x3FFF, number(28, 2) & 0x3FFF
+
+
+def figure(match, folder):
+    """A picture of a document. On the site it lies in img/ instead of images/."""
+    path = folder / match[2]
+    if not path.is_file():
+        return ""
+    caption = "<figcaption>%s</figcaption>" % inline(match[3]) if match[3] else ""
+    return '<figure><img src="%s" alt="%s" width="%d" height="%d" loading="lazy">%s</figure>' % (
+        match[2].replace("images/", "img/", 1), escape(match[1]), *size_of(path), caption)
+
+
+def convert(text, folder=ROOT):
+    """Turn the Markdown of our own documents into HTML. Return the title, the body and the headings."""
+    text = re.sub(r"<!-- dev only >>> -->.*?<!-- <<< dev only -->\n?", "", text, flags=re.S)
+    # The links to related documents at the top are the navigation of the site.
+    head, rest = text.split("\n## ", 1)
+    head = re.sub(r"^(?:\*\*[^*\n]+\*\*:\n\n)?(?:>.*\]\(.*\n)+", "", head, flags=re.M)
+    # A question right below a heading is a block of its own.
+    text = re.sub(r"^(#{2,3} .+)\n(?=\S)", r"\1\n\n", head + "\n## " + rest, flags=re.M)
+    title, body, headings = "", [], []
+    for block in re.split(r"\n{2,}", text.strip()):
+        lines = block.split("\n")
+        first = lines[0]
+        if first.startswith("# "):
+            title = first[2:]
+        elif match := re.match(r"(#{2,3}) (.+)", first):
+            level, words = len(match[1]), inline(match[2])
+            headings.append((level, anchor(words), words))
+            body.append('<h%d id="%s">%s</h%d>' % (level, anchor(words), words, level))
+        elif len(lines) == 1 and re.fullmatch(r'\*\*.+[?.]"?\*\*', first):
+            # A question of the answers page, or a complaint that needs an answer.
+            words = inline(first[2:-2])
+            headings.append((3, anchor(words), words))
+            body.append('<h3 id="%s">%s</h3>' % (anchor(words), words))
+        elif len(lines) == 1 and (match := PICTURE.fullmatch(first)):
+            body.append(figure(match, folder))
+        else:
+            body.append(blocks(lines))
+    return title, "\n".join(body), headings
+
+
+def blocks(lines):
+    if lines[0].startswith("|"):
+        return table(lines)
+    if lines[0].startswith("> "):
+        return "<blockquote><p>%s</p></blockquote>" % inline(" ".join(line.lstrip("> ") for line in lines))
+    for pattern, tag in ((r"\d+\. ", "ol"), (r"- ", "ul")):
+        if re.match(pattern, lines[0]):
+            return "<%s>%s</%s>" % (tag, "".join("<li>%s</li>" % inline(re.sub("^" + pattern, "", line)) for line in lines), tag)
+    # A list can follow its sentence without an empty line.
+    for number, line in enumerate(lines[1:], 1):
+        if re.match(r"\d+\. |- |\|", line):
+            return blocks(lines[:number]) + blocks(lines[number:])
+    return "<p>%s</p>" % inline(" ".join(lines))
+
+
+def write_pages(site):
+    template, missing = (site / "help.template.html").read_text("utf-8"), []
+    for name, (source, description) in PAGES.items():
+        text, folder = (ROOT / source).read_text("utf-8"), (ROOT / source).parent
+        for _, target, _ in PICTURE.findall(text):
+            copy = site / target.replace("images/", "img/", 1)
+            if (folder / target).is_file():
+                copy.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copyfile(folder / target, copy)
+            else:
+                missing.append(target)
+        title, body, headings = convert(text, folder)
+        title = title.removeprefix("CopyFrost ").capitalize()
+        contents = "".join('<li class="level-%d"><a href="#%s">%s</a></li>' % entry for entry in headings if entry[0] == 2)
+        page = template
+        for key, value in dict(title=title, description=description, name=name.removesuffix(".html"), body=body,
+                               contents="<ul>%s</ul>" % contents).items():
+            page = page.replace("{{%s}}" % key, value)
+        (site / name).write_text(page, "utf-8")
+        print("wrote %s, %d sections" % (name, sum(1 for entry in headings if entry[0] == 2)))
+    if missing:
+        raise SystemExit("These pictures are missing, so the pages don't show them: " + ", ".join(missing))
+
+
+# Checks
+
+# Hosts a visitor may be sent to. Nothing may be loaded from them.
+HOSTS = ("github.com", "apps.apple.com", "docs.github.com", "www.gnu.org", "copyfrost.app", "virtualvfix.github.io", "youtube.com", "www.youtube.com")
+PARTS = ("hero", "demo", "why", "features", "privacy", "tutorial", "faq", "help")
+WORDS = (
+    ("price", r"[$€£]\s?\d|\bpric(?:e|es|ing)\b|\bdiscount|\bfor free\b|\bfree (?:app|download|trial)\b|\bbuy now\b|\bpurchase"),
+    ("claim we can't keep", r"\bunhackable|\bmilitary[- ]grade|\bbank[- ](?:level|grade)|\b100 ?%|\bguarantee|\bimpossible\b|\bzero[- ]knowledge"
+                            r"|\blooks? like (?:a )?passwords?|\b(?:every|all) (?:of )?(?:your )?(?:passwords?|secrets?)\b|\bnever miss|\bcompletely (?:safe|secure|private)"
+                            r"|\bfully encrypted|\beverything is encrypted"),
+    ("word from the banned list", r"\b(?:seamless(?:ly)?|effortless(?:ly)?|supercharge|revolution\w*|game[- ]changer|cutting[- ]edge|unleash"
+                                  r"|unlock the|elevate|leverag\w+|robust|delve|empower\w*|next[- ]level|blazing\w*|simply\b)"),
+    ("dash", "[—–](?!\\d)"),
+)
+KILOBYTE = 1000
+LIMITS = {"image": 500, "loop": 8000, "film": 15000, "code": 150, "fonts": 260, "start": 1800}
+
+
+class Page(HTMLParser):
+    VOID = {"area", "base", "br", "col", "embed", "hr", "img", "input", "link", "meta", "source", "track", "wbr"}
+
+    def __init__(self, text):
+        super().__init__(convert_charrefs=True)
+        self.tags, self.ids, self.words, self.stack = [], set(), [], []
+        self.feed(text)
+
+    def handle_starttag(self, tag, attributes):
+        attributes = {key: value or "" for key, value in attributes}
+        self.tags.append((tag, attributes, self.getpos()[0], [name for name, _ in self.stack]))
+        if attributes.get("id"):
+            self.ids.add(attributes["id"])
+        for key in ("alt", "aria-label", "title", "content"):
+            if attributes.get(key) and tag != "link":
+                self.words.append((self.getpos()[0], attributes[key]))
+        if tag not in self.VOID:
+            self.stack.append((tag, attributes))
+
+    def handle_endtag(self, tag):
+        while self.stack and any(name == tag for name, _ in self.stack):
+            if self.stack.pop()[0] == tag:
+                break
+
+    def handle_data(self, data):
+        if data.strip() and not any(name in ("script", "style") for name, _ in self.stack):
+            self.words.append((self.getpos()[0], data))
+
+
+def files_of(value):
+    """The addresses in a srcset or in a plain attribute."""
+    return [part.split()[0] for part in value.split(",") if part.strip()]
+
+
+def check_site(site):
+    found, pages = [], {}
+    names = sorted(path for path in site.glob("*.html") if not path.name.endswith(".template.html"))
+    for path in names:
+        pages[path.resolve()] = Page(path.read_text("utf-8"))
+    if site.joinpath("index.html").resolve() not in pages:
+        return ["index.html is missing"]
+    for path, page in pages.items():
+        found += ["%s:%s %s" % (path.name, line, text) for line, text in check_page(site, path, page, pages)]
+    used = {part for _, attributes, _, _ in pages[site.joinpath("index.html").resolve()].tags
+            for part in attributes.get("data-part", "").split()}
+    found += ['index.html has no data-part="%s"' % part for part in PARTS if part not in used]
+    styles = "\n".join(path.read_text("utf-8") for path in reachable(site, pages) if path.suffix == ".css")
+    styles += "\n".join(path.read_text("utf-8") for path in names)
+    for path in reachable(site, pages):
+        if path.suffix == ".css":
+            found += ["%s leads nowhere: %s" % (path.name, target) for target in addresses_in(path)
+                      if not (path.parent / unquote(target)).is_file()]
+    if re.search(r"@keyframes|transition:|requestAnimationFrame", styles) and "prefers-reduced-motion" not in styles:
+        found.append("motion without a prefers-reduced-motion rule")
+    return found + weigh(site, pages)
+
+
+def check_page(site, path, page, pages):
+    tags = page.tags
+    one = lambda name: [entry for entry in tags if entry[0] == name]
+    if not any(attributes.get("lang") for _, attributes, _, _ in one("html")):
+        yield 1, "html without lang"
+    if len(one("h1")) != 1:
+        yield 1, "%d h1 headings" % len(one("h1"))
+    if not any(attributes.get("name") == "description" and attributes.get("content") for _, attributes, _, _ in one("meta")):
+        yield 1, "no description"
+    if not any(attributes.get("name") == "viewport" for _, attributes, _, _ in one("meta")):
+        yield 1, "no viewport"
+    level = 0
+    for tag, _, line, _ in tags:
+        if re.fullmatch("h[1-6]", tag):
+            if int(tag[1]) > level + 1:
+                yield line, "%s follows h%d" % (tag, level)
+            level = int(tag[1])
+    for tag, attributes, line, parents in tags:
+        for key in ("src", "href", "poster", "srcset", "data-src"):
+            for target in files_of(attributes[key]) if key == "srcset" and attributes.get(key) else [attributes.get(key)]:
+                if target:
+                    yield from ((line, text) for text in check_target(tag, key, target, path, page, pages))
+        if tag == "img" and "alt" not in attributes:
+            yield line, "img without alt"
+        if tag == "img" and not (attributes.get("width") and attributes.get("height")):
+            yield line, "img without width and height"
+        if tag == "video":
+            if not attributes.get("poster"):
+                yield line, "video without a poster"
+            if "autoplay" in attributes and not ("muted" in attributes and "playsinline" in attributes):
+                yield line, "autoplay needs muted and playsinline"
+            if not attributes.get("aria-label") and not attributes.get("aria-describedby"):
+                yield line, "video without a description"
+        if tag in ("iframe", "object", "embed", "form"):
+            yield line, tag + " isn't allowed"
+        if tag == "script" and attributes.get("type") == "module":
+            yield line, "module scripts don't run from a file, use defer"
+    for line, text in page.words:
+        for name, pattern in WORDS:
+            for match in re.finditer(pattern, text, re.I):
+                yield line, "%s: %s" % (name, match.group())
+
+
+def check_target(tag, key, target, path, page, pages):
+    parts = urlsplit(target)
+    if parts.scheme in ("data", "mailto"):
+        return
+    if parts.scheme or target.startswith("//"):
+        if tag not in ("a",) and not (tag in ("link", "meta") and key == "href"):
+            yield "loads %s" % target
+        elif parts.hostname not in HOSTS:
+            yield "leads to an unknown host: %s" % target
+        elif re.search(r"(^|&)(labels|assignees|milestone|projects)=", parts.query):
+            yield "labels need rights, GitHub shows visitors a 404: %s" % target
+        return
+    file = (path.parent / unquote(parts.path)).resolve() if parts.path else path.resolve()
+    if file.is_dir():
+        file = file / "index.html"
+    if not file.is_file():
+        yield "leads nowhere: %s" % target
+    elif parts.fragment and file.suffix == ".html":
+        other = pages.get(file)
+        if other and unquote(parts.fragment) not in other.ids:
+            yield "no such place: %s" % target
+
+
+def addresses_in(style):
+    """The files a style names, without those that lie in it."""
+    return [target for target in re.findall(r"url\([\"']?([^\"')]+)", style.read_text("utf-8")) if not re.match(r"data:|#|https?:|//", target)]
+
+
+def reachable(site, pages):
+    """Local files that the pages, their styles and their scripts name."""
+    found = set()
+    for path, page in pages.items():
+        for _, attributes, _, _ in page.tags:
+            for key in ("src", "href", "poster", "srcset", "data-src"):
+                for target in files_of(attributes.get(key, "")):
+                    file = (path.parent / unquote(urlsplit(target).path)).resolve()
+                    if not urlsplit(target).scheme and file.is_file():
+                        found.add(file)
+    for path in [path for path in found if path.suffix == ".css"]:
+        for target in addresses_in(path):
+            file = (path.parent / unquote(target)).resolve()
+            if file.is_file():
+                found.add(file)
+    return found
+
+
+def weigh(site, pages):
+    found, files = [], reachable(site, pages)
+    size = lambda path: path.stat().st_size / KILOBYTE
+    kind = lambda *suffixes: [path for path in files if path.suffix in suffixes]
+    for path in kind(".webp", ".png", ".jpg", ".avif", ".svg"):
+        if size(path) > LIMITS["image"]:
+            found.append("%s has %d KB" % (path.name, size(path)))
+    for path in kind(".mp4", ".webm"):
+        if size(path) > LIMITS["loop" if re.search("hero|loop", path.name) else "film"]:
+            found.append("%s has %d KB" % (path.name, size(path)))
+    # Code counts as it travels: for one page, and zipped.
+    for path, page in pages.items():
+        code = {path for path in reachable(site, {path: page}) if path.suffix in (".css", ".js")}
+        total = sum(len(gzip.compress(file.read_bytes())) for file in code) / KILOBYTE
+        if total > LIMITS["code"]:
+            found.append("%s loads %d KB of zipped code, the limit is %d" % (path.name, total, LIMITS["code"]))
+    if sum(map(size, kind(".woff2"))) > LIMITS["fonts"]:
+        found.append("fonts: %d KB together, the limit is %d" % (sum(map(size, kind(".woff2"))), LIMITS["fonts"]))
+    if kind(".woff", ".ttf", ".otf"):
+        found.append("fonts must be woff2")
+    index = pages[site.joinpath("index.html").resolve()]
+    early = {(site / unquote(urlsplit(target).path)).resolve() for tag, attributes, _, _ in index.tags
+             if attributes.get("loading") != "lazy" and "defer-media" not in attributes.get("class", "")
+             for key in ("src", "poster") if tag != "source" for target in files_of(attributes.get(key, ""))}
+    total = sum(size(path) for path in {*early, *kind(".css", ".js", ".woff2")} if path.is_file() and path.suffix not in (".mp4", ".webm"))
+    if total > LIMITS["start"]:
+        found.append("the first view loads %d KB, the limit is %d" % (total, LIMITS["start"]))
+    for path in kind(".js", ".css"):
+        text = path.read_text("utf-8")
+        for name in ("localStorage", "sessionStorage", "document.cookie", "navigator.clipboard", "sendBeacon", "XMLHttpRequest", "fetch("):
+            if name in text:
+                found.append("%s uses %s" % (path.name, name.rstrip("(")))
+        if re.search(r"url\([\"']?(?:https?:)?//|@import", text):
+            found.append("%s loads something from another place" % path.name)
+    return found
+
+
+# The public folder
+
+PUBLIC = (".html", ".css", ".js", ".md")
+SHARED = "../shared/"
+
+
+def link_preview(page, address, name):
+    """What a chat or a social network shows for a link to the page."""
+    title = re.search(r"<title>(.*?)</title>", page)[1]
+    about = re.search(r'<meta name="description" content="([^"]*)">', page)[1]
+    lines = ['<link rel="canonical" href="%s">' % (address + ("" if name == "index.html" else name))]
+    lines += ['<meta property="og:%s" content="%s">' % entry for entry in (
+        ("type", "website"), ("site_name", "CopyFrost"), ("title", title), ("description", about),
+        ("url", address + ("" if name == "index.html" else name)), ("image", address + "img/preview.jpg"),
+        ("image:width", "1200"), ("image:height", "630"), ("image:alt", "CopyFrost, a clipboard history for the Mac"))]
+    return page.replace("</head>", "\n".join([*lines, '<meta name="twitter:card" content="summary_large_image">', "</head>"]), 1)
+
+
+def named(path, text):
+    """If the pages or scripts name this shared file. Scripts add the folder, the tone and sometimes a number to the name of a window."""
+    window = path.stem.removesuffix("-dark")
+    return "%s/%s" % (path.parent.name, path.name) in text or (path.parent.name == "app" and window != path.stem and any(
+        quote + name + quote in text for quote in "'\"`" for name in {window, re.sub(r"(?<=-)\d+$", "", window)}))
+
+
+def publish(site, out):
+    found = check_site(site)
+    if found:
+        raise SystemExit("Fix these first:\n  " + "\n  ".join(found))
+    if not (out / ".git").exists() and out.exists() and any(out.iterdir()):
+        raise SystemExit("OUT must be empty or a worktree")
+    domain = out / "CNAME"
+    address = "https://%s/" % domain.read_text("utf-8").strip() if domain.is_file() else ADDRESS
+    files = {".nojekyll": b"", "LICENSE": (ROOT / "LICENSE").read_bytes()}
+    if domain.is_file():
+        files["CNAME"] = domain.read_bytes()
+    sources = [path for path in sorted(site.iterdir()) if path.suffix in PUBLIC and not path.name.endswith("help.template.html")]
+    words = "\n".join(path.read_text("utf-8") for path in sources)
+    for path in sources:
+        text = path.read_text("utf-8").replace(SHARED, "media/").replace("{{address}}", address)
+        if path.suffix == ".html" and not path.name.endswith(".template.html"):
+            text = link_preview(text, address, path.name)
+        files[path.name.replace(".template.html", ".html")] = text.encode()
+    for folder in ("img", "fonts"):
+        for path in sorted((site / folder).rglob("*")):
+            if path.is_file() and not path.name.startswith("."):
+                files[path.relative_to(site).as_posix()] = path.read_bytes()
+    shared = (site / SHARED).resolve()
+    for path in sorted(shared.rglob("*")):
+        if path.is_file() and named(path, words):
+            files["media/" + path.relative_to(shared).as_posix()] = path.read_bytes()
+    for path in out.rglob("*"):
+        name = path.relative_to(out).as_posix()
+        if path.is_file() and name.split("/")[0] != ".git" and name not in files:
+            path.unlink()
+    for name, data in files.items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        (out / name).write_bytes(data)
+    found = check_site(out)
+    print("%d files, %.1f MB in %s for %s" % (len(files), sum(map(len, files.values())) / 1e6, out, address))
+    if found:
+        raise SystemExit("The public folder has faults:\n  " + "\n  ".join(found))
+
+
+# Pictures
+
+SIZES = {"wide": (1728, 1000, 1), "laptop": (1280, 760, 1), "phone": (390, 844, 2)}
+WATCH = """window.__errors=[];addEventListener('error',e=>__errors.push(e.message||('did not load: '+(e.target.src||e.target.href))),true);
+addEventListener('unhandledrejection',e=>__errors.push(String(e.reason)));"""
+
+
+def shoot(site, out, name="index.html"):
+    """One picture of each screenful. The first view is taken three times, because it moves."""
+    sys.path.insert(0, str(ROOT / "docs/ui/frost"))
+    from refresh import Browser
+    out.mkdir(parents=True, exist_ok=True)
+    # Browsers start one after the other, because each needs two fixed file numbers for a moment.
+    browsers = {size: Browser() for size in SIZES}
+    with concurrent.futures.ThreadPoolExecutor() as pool:
+        for notes in pool.map(lambda size: shoot_size(browsers[size], size, site, out, name), SIZES):
+            print("\n".join(notes))
+
+
+def shoot_size(browser, size, site, out, name):
+    width, height, scale = SIZES[size]
+    try:
+        browser.call("Page.enable")
+        browser.call("Page.addScriptToEvaluateOnNewDocument", source=WATCH)
+        browser.call("Emulation.setDeviceMetricsOverride", width=width, height=height, deviceScaleFactor=scale, mobile=size == "phone")
+        wait = lambda seconds: browser.run("new Promise(done=>setTimeout(done,%d))" % (seconds * 1000))
+
+        def picture(label):
+            data = browser.call("Page.captureScreenshot", format="jpeg", quality=82)["data"]
+            (out / ("%s-%s-%s.jpg" % (Path(name).stem, size, label))).write_bytes(base64.b64decode(data))
+
+        browser.call("Page.navigate", url=(site / name).resolve().as_uri())
+        for moment in (0.6, 2.4, 5):
+            wait(moment)
+            picture("0-start-%s" % str(moment).replace(".", ""))
+        total = browser.run("document.documentElement.scrollHeight")
+        step, position, number = int(height * 0.88), 0, 0
+        while position + height < total and number < 40:
+            position, number = position + step, number + 1
+            browser.run("window.scrollTo({top:%d,behavior:'instant'})" % position)
+            wait(0.9)
+            picture("%02d" % number)
+        wide = browser.run("document.documentElement.scrollWidth")
+        note = "%s: %d px high, %d screens" % (size, total, number + 1)
+        return [note + (", scrolls sideways to %d px" % wide if wide > width else ""),
+                *("  " + error for error in browser.run("window.__errors"))]
+    finally:
+        browser.close()
+
+
+# Local view
+
+class Handler(http.server.SimpleHTTPRequestHandler):
+    """Safari plays a video only when the server can send a part of a file."""
+
+    def send_head(self):
+        match = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
+        path = Path(self.translate_path(self.path))
+        if not match or not path.is_file() or match.groups() == ("", ""):
+            return super().send_head()
+        size = path.stat().st_size
+        start = int(match[1]) if match[1] else max(0, size - int(match[2]))
+        end = min(int(match[2]) if match[1] and match[2] else size - 1, size - 1)
+        if start > end:
+            self.send_error(416)
+            return None
+        file = path.open("rb")
+        file.seek(start)
+        self.send_response(206)
+        self.send_header("Content-Type", self.guess_type(str(path)))
+        self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
+        self.send_header("Content-Length", str(end - start + 1))
+        self.end_headers()
+        self.left = end - start + 1
+        return file
+
+    def copyfile(self, source, output):
+        left = getattr(self, "left", None)
+        try:
+            if left is None:
+                return super().copyfile(source, output)
+            while left and (data := source.read(min(left, 1 << 16))):
+                output.write(data)
+                left -= len(data)
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+        finally:
+            self.left = None
+
+    def end_headers(self):
+        self.send_header("Accept-Ranges", "bytes")
+        self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
+    def log_message(self, *arguments):
+        pass
+
+
+def serve(folder, port=8765):
+    os.chdir(folder)
+    server = http.server.ThreadingHTTPServer(("127.0.0.1", int(port)), Handler)
+    print("http://127.0.0.1:%d/ shows %s. Stop it with Control-C." % (server.server_port, folder), flush=True)
+    server.serve_forever()
+
+
+def main(arguments):
+    if len(arguments) < 2 or arguments[0] not in ("pages", "check", "publish", "shoot", "serve"):
+        raise SystemExit(__doc__)
+    command, folder = arguments[0], Path(arguments[1]).resolve()
+    if command == "pages":
+        write_pages(folder)
+    elif command == "publish":
+        publish(folder, Path(arguments[2]).resolve())
+    elif command == "shoot":
+        shoot(folder, Path(arguments[2]).resolve(), *arguments[3:4])
+    elif command == "serve":
+        serve(folder, *arguments[2:3])
+    else:
+        failed = 0
+        for folder in arguments[1:]:
+            found = check_site(Path(folder).resolve())
+            failed += bool(found)
+            print("%s: %s" % (folder, "clean" if not found else "%d findings" % len(found)))
+            print("".join("  %s\n" % text for text in found), end="")
+        return bool(failed)
+
+
+if __name__ == "__main__":
+    sys.dont_write_bytecode = True
+    sys.exit(main(sys.argv[1:]))

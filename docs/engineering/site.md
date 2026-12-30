@@ -1,0 +1,147 @@
+# Web site
+
+**Related**:
+
+> [Style of the page](site-style.md): color, type, space, motion and words  
+> [Films](site-film.md): the opening, the film, music and sounds  
+> [Prompts for the site](../prompts/site.md): briefs for a change, a film, sounds and the review  
+> [Delivery](copyfrost-delivery.md): the roles and the way of a change  
+> [Branches](branches.md): the check of every commit, also for the branch `site`  
+> [Tutorial](../release/docs/tutorial.md), [answers](../release/docs/faq.md): the source of the help pages
+
+The site is at [virtualvfix.github.io/CopyFrost](https://virtualvfix.github.io/CopyFrost/). It has one job: a person who has never heard of CopyFrost should want it, and trust it, before they scroll. Later it sends them to the App Store. It also answers questions and takes reports. This guide says how to get there and what the pages must never do.
+
+## Links
+**Internal**:
+
+- [scripts/site.py](../../scripts/site.py): makes the help pages and the public folder, checks, takes pictures, shows the site on this Mac
+- [scripts/test_site.py](../../scripts/test_site.py): tests of the tool
+- [scripts/site_pictures.py](../../scripts/site_pictures.py): takes the pictures of the app in the test Mac and cuts them
+- [scripts/test_site_pictures.py](../../scripts/test_site_pictures.py): tests of that tool, without a test Mac
+- [site-pictures.csv](site-pictures.csv): the list of these pictures
+- [PRIVACY.md](../../PRIVACY.md): the limit of every privacy promise
+
+## Where it lives
+| Place | Holds |
+|---|---|
+| Branch `site` | The finished pages, nothing else. It shares no history with `dev` and is never merged. GitHub Pages publishes it. The tool writes it, nobody edits it by hand. |
+| Branch `claude/site-variants` | The page in work, the original it was made from, an overview of the variants, and the sources of the films in `media-src/`. It stays on this Mac. |
+| `dev` | The guides, the prompts, the agents, the skills and the tools |
+
+The page in work is in the worktree `~/projects/CopyFrost-worktrees/site`, the branch `site` in `~/projects/CopyFrost-worktrees/site-public`. The owner sees every version on this Mac first. A push of `site` publishes it at once, so it needs the owner's word each time.
+
+## The message
+| Step | What the visitor thinks | What we show |
+|---|---|---|
+| 1. Loss | "That happened to me today." | A copy that is pushed out by the next one and gone |
+| 2. Relief | "It was there all along." | One shortcut, one word, the lost thing |
+| 3. Desire | "I'd use this ten times a day." | Previews, numbers, transforms, pins, each in a real moment |
+| 4. Trust | "And my passwords?" | Secrets are hidden and leave after 10 minutes, nothing leaves the Mac |
+| 5. Action | "Where do I get it?" | One button, the same words everywhere |
+
+The picture that ties it together is frost. Copying freezes a thing in place. A pin keeps it frozen. Ordinary items thaw after some days. Secrets melt in ten minutes. Use it for the idea and the motion. Don't make every sentence a pun about ice.
+
+### First five seconds
+- The first view answers three questions without scrolling: what is it, what do I get, is it for my Mac.
+- The headline names the result for the person, in at most eight words. The product name isn't the headline.
+- The real app is visible and moving, or usable, within one second. It's large enough to read.
+- One main button. A second, quieter link may lead to the demo.
+- Nothing blocks the view: no cookie banner, no pop-up, no loader.
+
+### What the words must be
+- Plain, short, about the person. A feature is told as a moment: "Copy five things, then paste five things."
+- Every statement is true for the Release build. Its source is the tutorial, the answers, the privacy policy or the code. A curator lists the source of each one.
+- No prices, no "free", no "buy". No comparison with other apps and no names of them.
+- No Apple logo and no App Store badge until the app can be downloaded there. Before that the button is plain text.
+- No invented reviews, numbers of users, awards or press. We have none yet. The demo, the public source and exact privacy facts have to earn the trust.
+- Not "all secrets" and not "100 %". Never write "hides your passwords", "long random passwords" or "what looks like a password", because the app misses ordinary ones. These sentences are checked, so use them as they are: "Keys, card numbers and most random strings of 20 characters or more are hidden, and they leave the history after 10 minutes." "Other passwords look like ordinary text, so CopyFrost can miss them. Click the shield to protect one." "Copies your password manager marks as confidential are never saved."
+- "The contents are encrypted" is true. "Everything is encrypted" is not.
+- macOS 26 and later has a clipboard history in Spotlight. Never write that a Mac can't do this. Say what CopyFrost adds, and answer the question in the FAQ.
+- No "never lose a copy" and no "unlimited": History starts with 25 items plus pins. "Gone after 10 minutes" means gone from this history, not from the clipboard.
+- The password question is answered by the second screen, because it stops people from using any clipboard history.
+- The headline stands still. When it is a picture, the line below says plainly that this is a clipboard history for the Mac.
+
+## The parts
+Each part carries `data-part` with its name, so that the check finds it.
+
+| Part | Must do |
+|---|---|
+| `hero` | The first five seconds |
+| `demo` | The tour: one window that does the daily work, scene by scene |
+| `why` | The everyday moments in which this app saves time or trouble |
+| `features` | The five to seven best features with a picture each, and the rest as a list |
+| `privacy` | What is kept, hidden, skipped and for how long, with a link to the policy |
+| `tutorial` | The first three steps, and a link to the full tutorial |
+| `faq` | Six to eight questions that stop a person from trying it, and a link to all answers |
+| `help` | Report a bug, suggest a feature, send feedback, with a warning never to post clipboard content |
+
+`tutorial.html`, `faq.html` and `privacy.html` are made from the documents of the app. Change the document, never the page. `help.template.html` gives them the look of the site.
+
+```sh
+python3 -B scripts/site.py pages SITE
+python3 -B scripts/site.py check SITE
+python3 -B scripts/site.py shoot SITE reports/site-screens
+python3 -B scripts/site.py serve SITE
+```
+
+## Design
+The look is settled: [the style guide](site-style.md) for the page, [the film guide](site-film.md) for everything that moves by itself. A change stays inside it. A new look is a decision of the owner, and then it starts as a copy, so that the version they liked stays as it was.
+
+### Pictures of the app
+Every window comes from the real app, taken in the test Mac with made-up items. Nothing inside a window is changed.
+
+```sh
+python3 -B scripts/site_pictures.py shoot reports/site-pictures
+python3 -B scripts/site_pictures.py cut reports/site-pictures SITE/shared/app
+```
+
+The first command queues for the test Mac and takes only what is missing. To take a picture again after a change of the app, delete its original in `reports/site-pictures/` or give a new folder. Both take names, so one picture doesn't need the whole round. A new picture is one line in [the list](site-pictures.csv): its name, the scene, the tone, with Paste or Copy, and a language if it isn't English. The page is dark, so Light is only for the three pictures of the films that need it. All languages go in one round. The scenes are in `scripts/guest/shots.sh`. A menu that reaches past the window is cut out with it, without the desktop of the test Mac.
+
+Look at every new picture before it goes on the site. The Debug buttons **New filter…** and **New transform…**, a note about full storage and the state of an old macOS in Permissions have been in pictures before.
+
+The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, because it's also read on GitHub. In the document a picture is a line of its own: `![what it shows](images/tutorial/NAME.webp "what to look at")`. Then `site_pictures.py tutorial reports/site-pictures` cuts every picture that the document names, and `site.py pages` puts them on the site.
+
+## Technical rules
+| Topic | Rule |
+|---|---|
+| Requests | Nothing is loaded from another server: no fonts, scripts, counters, embedded players. A privacy app can't track its visitors. |
+| Storage | No cookies, no local storage, no access to the visitor's clipboard |
+| Code | Plain HTML, CSS and JavaScript without a build step. It also works when the file is opened directly. |
+| Fonts | At most four `woff2` files with an open license, kept beside them. San Francisco may come from the system (`system-ui`), never as a file or in a film. |
+| Links to GitHub | No `labels=` or `assignees=`: visitors without rights get a 404. The report form sets its label. |
+| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code of one page (`.js` and `.css`) up to 150 KB zipped, as GitHub sends it |
+| Access | Keyboard, visible focus, contrast 4.5 to 1, alternative texts, headings in order, reduced motion, works at 200 % zoom |
+| Sizes | From 320 px to 3840 px wide, also a phone on its side. The list and the tool are in [the style guide](site-style.md). It never scrolls sideways. |
+| Without scripts | All text and links are there |
+
+## The way of a change
+A word, a picture or a wrong fact: the session changes it itself, checks and shows it. Anything larger goes this way:
+
+1. **Brief.** The site manager writes down the owner's words, what stays, the facts and who owns which file.
+2. **Build.** A curator owns its files. It writes the text first, then the page, then looks at its own pictures and fixes them. Two curators can work at once when one has the tour and the other the part below it.
+3. **Check.** `site.py check` is clean.
+4. **Review.** One pass by `copyfrost-site-reviewer`, who didn't build it: first impression, truth, style, access. A HOLD is fixed and looked at once more.
+5. **Show.** The owner gets an address on this Mac. Only the owner accepts a page.
+6. **Publish.** After the owner's word, as described below. Then open the live page.
+
+## Publish
+GitHub Pages shows the branch `site` from its root folder. The draft has more than that: variants, films, sounds and the pictures of older pages. `publish` takes only the page and the files it names:
+
+```sh
+python3 -B scripts/site.py pages SITE
+python3 -B scripts/site.py publish SITE ~/projects/CopyFrost-worktrees/site-public
+```
+
+It stops when `check` finds a fault. It removes what the new version doesn't need, moves the shared files to `media/`, and adds the license, the page for a wrong address (from `404.template.html`) and what a chat shows for a link (with `img/preview.jpg`).
+
+1. Look at the public folder with `site.py serve`, from the folder above it, because the live address has a folder too.
+2. Commit in `site-public` with `TZ=UTC git commit`, and push the branch `site`. The [commit check](branches.md) reads every file. A new file at the top or a new font needs a line in `branch-files.json` on `dev` first.
+3. Wait until GitHub has built it, then open the live page on a wide window and at the size of a phone.
+
+### Move to a domain
+1. Set the DNS records of the domain, as [GitHub describes](https://docs.github.com/pages/configuring-a-custom-domain-for-your-github-pages-site).
+2. Put the domain into the file `CNAME` in `site-public`, for example `copyfrost.app`, and publish again. The tool keeps the file and uses the domain for all full addresses.
+3. Change the address in the readme files, in this guide and in `ADDRESS` of `site.py`. The old address leads to the new one.
+
+### Reports and ideas
+The links in `help` open a new issue with a title to complete. Discussions are off in the repository. When they are turned on, ideas and feedback can go there.
