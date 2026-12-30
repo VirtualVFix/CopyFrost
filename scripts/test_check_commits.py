@@ -259,6 +259,30 @@ class CheckTests(unittest.TestCase):
             self.assertIn("development detail", self.git("commit", "-m", "Two", ok=False))
         self.commit("Sources/A.swift", 'let apps = ["claude", "chatgpt"]\n')
 
+    def test_the_web_site_has_its_own_list_and_named_fonts(self):
+        names = json.loads((self.root / "scripts/branch-files.json").read_text())
+        names["site"].append("fonts/ice.woff2")
+        self.commit("scripts/branch-files.json", json.dumps(names))
+        self.git("checkout", "-q", "--orphan", "site")
+        self.assertIn("not listed for site", self.git("commit", "-m", "One", ok=False))
+        self.git("rm", "-rqf", "--cached", "scripts")
+        self.commit("index.html", "<p>Hello</p>\n")
+        for path, text, reason in (("Sources/A.swift", "let a = 1\n", "not listed for site"), ("index.html", "grey otter\n", "private word"),
+                                   ("index.html", "<!-- see CLAUDE.md -->\n", "development detail"),
+                                   ("media/a.woff2", b"wOF2\0\1", "can't be checked"), ("fonts/ice.woff2", b"PK\3\4\0", "can't be checked")):
+            self.write(path, text)
+            self.assertIn(reason, self.git("commit", "-m", "Two", ok=False))
+            self.git("reset", "-q", "--hard")
+        self.commit("fonts/ice.woff2", b"wOF2\0\1")
+        self.assertIn("2 commits are clean", self.check_from_dev("branch", "site", "site"))
+        remote = self.root.parent / "remote.git"
+        self.git("init", "-q", "--bare", str(remote))
+        self.git("push", "-q", str(remote), "site")
+
+    def check_from_dev(self, *arguments):
+        self.git("checkout", "-qf", "dev")
+        return self.check(*arguments)
+
     def test_pictures(self):
         def png(note):
             def chunk(kind, data):
