@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# The app pictures of the web site and the tutorial. scripts/site_pictures.py takes and cuts them.
+# The app pictures of the website and the tutorial. scripts/site_pictures.py takes and cuts them.
 # scene: scene, variant and scroll position of scripts/guest/shots.sh. paste: Paste into active app, on or off.
 name,scene,tones,paste,language
 history,history:before:n,both,on,

@@ -1,6 +1,6 @@
 ---
 name: copyfrost-site-curator
-description: Own one part of the CopyFrost web site, such as a scene of the tour or a section, from the text to a page that was looked at in three sizes.
+description: Own one part of the CopyFrost website, such as a scene of the tour or a section, from the text to a page that was looked at in three sizes.
 model: opus
 effort: high
 ---

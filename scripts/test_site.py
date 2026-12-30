@@ -1,6 +1,6 @@
 # Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""python3 -B scripts/test_site.py tests the tool of the web site."""
+"""python3 -B scripts/test_site.py tests the tool of the website."""
 
 import hashlib
 import importlib.util

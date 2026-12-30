@@ -6,7 +6,7 @@
 > [Build features](build-features.md): the flags that decide what a Release build has  
 > [Signed build](signed-build.md): how to build and archive the app
 
-The public repository has two branches for the app and one for the web site. Everything else stays on your Mac.
+The public repository has two branches for the app and one for the website. Everything else stays on your Mac.
 
 ## Links
 - [scripts/check_commits.py](../../scripts/check_commits.py)
@@ -18,7 +18,7 @@ The public repository has two branches for the app and one for the web site. Eve
 |---|---|---|
 | `dev` | The app, tests, design, specs and work notes | Accepted packages are merged into it |
 | `main` | The app as a Release build ships it: no debug code, no code of features that Release leaves out, no notes about development or AI tools. Its pages are for people who use the app. | Only `build_main.py` |
-| `site` | The finished pages of the [web site](site.md). It shares no history with the other two. A push publishes them. | Only `site.py publish`, after the owner's word |
+| `site` | The [website](site.md): its webpages, pictures and films. It shares no history with the other two. A push puts it online. | Only `site.py publish`, after the owner's word |
 
 `scripts/branch-files.json` lists the files and folders each branch may hold. A new top-level file or `docs/` folder needs a line there, or the commit stops. `.github/` is not on the list, because releases are built on the Mac and GitHub runs nothing. Package branches (`claude/<package>`) are never pushed. Curators commit there, and the manager merges each finished change into `dev` and pushes it. [Delivery](copyfrost-delivery.md) has the rules.
 
@@ -75,7 +75,7 @@ A commit stops for:
 - an author without the noreply address, or a time zone other than UTC
 - a missing or changed `LICENSE`, a license tag other than GPL-3.0, or source code with the header of another license
 - the place where a picture or a movie was taken
-- a binary file other than a picture or a movie, such as a zip or a PDF, because nobody can read what is in it. The web site may have fonts that `branch-files.json` names one by one.
+- a binary file other than a picture or a movie, such as a zip or a PDF, because nobody can read what is in it. The website may have fonts that `branch-files.json` names one by one.
 - a merge of a signed tag, because git copies the author of the tag. Merge the commit instead: `git merge 'v1.0^{commit}'`.
 - a file that `branch-files.json` doesn't list for the branch
 - on `main` and `site`, debug code or a note about development or AI tools

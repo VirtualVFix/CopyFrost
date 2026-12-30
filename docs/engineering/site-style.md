@@ -1,8 +1,8 @@
-# Style of the web site
+# Style of the website
 
 **Related**:
 
-> [Web site](site.md): message, parts, checks and publishing  
+> [Website](site.md): message, parts, checks and publishing  
 > [Films](site-film.md): the same style in moving pictures  
 > [Prompts for the site](../prompts/site.md): briefs for a change
 

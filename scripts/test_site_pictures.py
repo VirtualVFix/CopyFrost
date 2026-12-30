@@ -1,6 +1,6 @@
 # Copyright (C) 2026 CopyFrost.
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""python3 -B scripts/test_site_pictures.py tests the pictures of the web site, without the test Mac."""
+"""python3 -B scripts/test_site_pictures.py tests the pictures of the website, without the test Mac."""
 
 import contextlib
 import importlib.util

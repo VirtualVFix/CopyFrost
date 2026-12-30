@@ -1,6 +1,6 @@
 ---
 name: copyfrost-site-film
-description: Make or change the opening or the film of the CopyFrost web site, or its music and sounds, from the timeline to measured files.
+description: Make or change the opening or the film of the CopyFrost website, or its music and sounds, from the timeline to measured files.
 model: opus
 effort: high
 ---
