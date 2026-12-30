@@ -3,7 +3,7 @@
 // errors of scripts, broken pictures, requests to other places and pages that are too wide.
 //   node tools/visit.cjs [ENGINE] [SIZES] [ADDRESS]      node tools/visit.cjs chromium 1440x900,390x664t
 // ENGINE is chromium, webkit or firefox. t after a size means a touch screen.
-const pw = require('playwright-core'), { exe } = require('./browser.cjs');
+const pw = require('playwright-core'), { exe, gpu } = require('./browser.cjs');
 const [engine = 'chromium', sizes = '1440x900,390x664t', address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/'] = process.argv.slice(2);
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
@@ -15,7 +15,9 @@ async function visit(browser, size) {
   page.on('requestfailed', request => { const why = request.failure()?.errorText || ''; if (!/abort|cancel/i.test(why)) bad.add(`did not load: ${request.url()} ${why}`); });
   page.on('pageerror', error => bad.add('error: ' + error.message));
   page.on('console', message => { if (message.type() === 'error') bad.add('console: ' + message.text()); });
-  await page.goto(address); await wait(3000);
+  await page.goto(address);
+  // The opening begins as slides. The film takes their place when enough of it is here.
+  await page.waitForFunction(() => document.querySelector('.loop.rolls') && document.documentElement.classList.contains('loaded'), null, { timeout: 25000 }).catch(() => bad.add('not everything has loaded after 25 s')); await wait(400);
   const film = await page.evaluate(() => { const video = document.querySelector('video'); return video ? `${video.currentSrc.split('/').pop()} ${video.paused ? 'stands still' : 'plays'}` : 'none'; });
   if (!film.endsWith('plays')) bad.add('the opening: ' + film);
   const total = await page.evaluate(() => document.documentElement.scrollHeight), step = Math.max(height * .8, total / 45);
@@ -42,7 +44,7 @@ async function visit(browser, size) {
 }
 
 (async () => {
-  const browser = await pw[engine].launch(engine === 'chromium' ? { executablePath: exe } : {});
+  const browser = await pw[engine].launch(engine === 'chromium' ? { executablePath: exe, args: gpu } : {});
   const faults = await Promise.all(sizes.split(',').map(size => visit(browser, size)));
   await browser.close(); process.exitCode = faults.some(Boolean) ? 1 : 0;
 })();

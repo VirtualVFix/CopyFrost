@@ -17,3 +17,6 @@ function find() {
   process.exit(1);
 }
 exports.exe = find();
+// The night and the ice are drawn by the graphics chip, as in the browser of a visitor. Without this the processor draws them, and
+// every check takes many times as long.
+exports.gpu = process.platform === 'darwin' ? ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-webgl'] : [];

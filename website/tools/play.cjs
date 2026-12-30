@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Does the tour play as it should in a real browser? The first scroll from the top starts it, the next one stops it at that scene.
-//   node tools/play.cjs [ENGINE] [notch,swipe,far,touch] [ADDRESS]      about a minute, one case after the other
-const pw = require('playwright-core'), { exe } = require('./browser.cjs');
-const [engine = 'chromium', cases = engine === 'firefox' ? 'notch,swipe,far' : 'notch,swipe,far,touch', address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/'] = process.argv.slice(2);
+//   node tools/play.cjs [ENGINE] [notch,swipe,far,touch] [ADDRESS]      about a minute, one case after the other; touch needs chromium
+const pw = require('playwright-core'), { exe, gpu } = require('./browser.cjs');
+const [engine = 'chromium', cases = engine === 'chromium' ? 'notch,swipe,far,touch' : 'notch,swipe,far', address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/'] = process.argv.slice(2);
 const wait = ms => new Promise(done => setTimeout(done, ms));
 
 async function run(browser, name) {
@@ -52,7 +52,7 @@ async function run(browser, name) {
 }
 
 (async () => {
-  const browser = await pw[engine].launch(engine === 'chromium' ? { executablePath: exe } : {});
+  const browser = await pw[engine].launch(engine === 'chromium' ? { executablePath: exe, args: gpu } : {});
   const faults = []; for (const name of cases.split(',')) faults.push(await run(browser, name));
   await browser.close(); process.exitCode = faults.some(Boolean) ? 1 : 0;
 })();
