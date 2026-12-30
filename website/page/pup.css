@@ -20,7 +20,8 @@
 
 /* The line made of her steps (trail.js). She is smaller there, and stands in the middle of it. */
 .tread .track{display:none}
-.trail{position:absolute;left:-18px;top:-34px;width:calc(100% + 36px);height:48px;pointer-events:none}
+@keyframes snowfall{0%{opacity:0;translate:0 -7px}}
+.trail{animation:snowfall 1.2s ease-out;position:absolute;left:-18px;top:-34px;width:calc(100% + 36px);height:48px;pointer-events:none}
 .tread .pup{--u:.082px;top:3px}
 @media (max-width:759px),(max-height:500px){.tread .pup{--u:.068px}}
 

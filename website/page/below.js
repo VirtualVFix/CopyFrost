@@ -120,7 +120,7 @@
     });
   });
   dress(front, groups[0].items[0]);
-  for (const group of groups) { pick(group, 0); CFFrost(group.tabs); }
+  for (const group of groups) pick(group, 0);
   unfold(groups[0]);
   // data-new: a picture that may not be there yet. The page asks for it before the visitor arrives.
   new IntersectionObserver((seen, watch) => {

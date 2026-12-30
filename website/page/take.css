@@ -6,8 +6,12 @@
   color-scheme:dark;
   --night:#010a20; --deep:#04173a; --ice:#f3f8ff; --haze:#b4c9e6; --dim:#8fabd2; --blue:#8fd0ff;
   --side:clamp(20px,4.4vw,110px);
+  --ferns:url(../shared/art/ice-bloom-dark.webp);
+  --press:rgb(196 228 255/.42); /* the light on everything that is pressed */
   --head:"Red Hat Display",Albert,system-ui,sans-serif;
 }
+/* The ferns of ice are a large picture. On the product page they come after the first screen (take.js gives it the class). */
+.scripts:not(.frosted){--ferns:linear-gradient(transparent,transparent)}
 *{box-sizing:border-box}
 html{background:var(--night);color:var(--ice);-webkit-text-size-adjust:100%}
 /* The scroll bar: ice on the night. Browsers without the second form get the standard one. With both, the standard one would win. */
@@ -39,7 +43,7 @@ html:not(.moves) .with-moves,.moves .without{display:none}
 /* Head */
 .bar{position:absolute;z-index:8;inset:0 0 auto;display:flex;align-items:center;gap:clamp(28px,3.6vw,64px);padding:22px var(--side)}
 .bar a{text-decoration:none}
-.brand{display:flex;align-items:center;gap:11px;font-weight:640;font-size:18px;letter-spacing:-.01em}
+.brand{flex:none;display:flex;align-items:center;gap:11px;font-weight:640;font-size:18px;letter-spacing:-.01em}
 .bar nav{display:flex;gap:clamp(18px,1.9vw,32px);font-size:16px;color:#d3e3f8}
 .bar nav a:hover,.quiet:hover{color:#fff;text-decoration:underline}
 
@@ -65,7 +69,8 @@ html:not(.moves) .with-moves,.moves .without{display:none}
 .to-top:hover{background:#2a5596;color:#fff}
 .to-top canvas{transition:opacity .8s}
 .touring .to-top::after,.touring .to-top canvas{opacity:0;animation:none}
-h1:focus,.more h2:focus{outline:none}
+h1:focus,.more h2:focus,#support:focus{outline:none}
+#support{scroll-margin-top:28px}
 
 /* While the tour is on, the head is the menu bar of a Mac: it shrinks, and the fox and the clock come. It leaves together with the stage. */
 .tray{display:none}
@@ -97,7 +102,13 @@ h1:focus,.more h2:focus{outline:none}
 .stage{container-type:size;--most:1.939}
 .loop{position:absolute;right:0;bottom:0;width:min(100cqw,var(--most)*100cqh);aspect-ratio:8/5;
   --fade:max(0px,(100cqw - var(--most)*100cqh)*1.2);--rise:max(0px,(100cqh - 62.5cqw)*1.2);--cut:linear-gradient(90deg,transparent,#000 var(--fade)),linear-gradient(transparent,#000 var(--rise));-webkit-mask:var(--cut);-webkit-mask-composite:source-in;mask:var(--cut);mask-composite:intersect}
-.loop video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;object-position:100% 100%}
+.loop :is(video,img){position:absolute;inset:0;width:100%;height:100%;max-width:none;object-fit:cover;object-position:100% 100%}
+/* Still pictures until the film plays (opening.js). A few hundred bytes of it stand in the style, so there's never an empty place. */
+.slides{position:absolute;inset:0;isolation:isolate;background:url(data:image/webp;base64,UklGRsAAAABXRUJQVlA4ILQAAABwBQCdASowAB4APuliqU2pJaQiKq35IB0JYwDE2dwClBKjfK5oNmuLYoklWWsn6ZZYbhAAAP72dumP6MirAWnT0POonLprXXYw9nSGqEpdTGsxUDbN3xJtZjy0GgYYX5BxkQhPnJFOU0DUk+wJvrolcQvhihrjghGoRf1W/gbYmRIV93JV66AFbqBLAMPkCl9cUmpQ04icnEEHRMjJJ4EhIutxja0c10eYiqRSj5Vy+lV84AA=) 100% 100%/cover}
+.slides img{opacity:0;transition:opacity 0s .9s}
+.slides .on img{opacity:1;z-index:1;transition:opacity .9s}
+.loop video{opacity:0;transition:opacity .7s}
+.loop.rolls video{opacity:1}
 .loop::after{content:"";position:absolute;inset:0;background:linear-gradient(0deg,var(--night),transparent 20%)}
 .hero .say{position:relative;z-index:3;display:grid;align-content:safe center;justify-items:start;height:100vh;height:100svh;min-height:600px;max-height:1200px;padding:70px var(--side) 30px}
 h1{font-size:clamp(38px,min(4vw,9vh),86px);line-height:1.04;max-width:8.2em}
@@ -137,7 +148,7 @@ h1 span,.privacy h2 span,.last span{display:block}
 .flip i::after{content:"";position:absolute;left:2px;top:2px;width:30px;height:30px;border-radius:50%;background:#fff;box-shadow:0 1px 4px rgb(0 0 0/.4);transition:translate .2s}
 .flip input:checked+i{background:#1fae4b}
 .flip input:checked+i::after{translate:26px 0}
-.flip.down i{filter:brightness(.75);scale:.95}
+.flip.down i{box-shadow:inset 0 0 0 99px var(--press);scale:.9}
 .flip input:focus-visible+i{outline:3px solid #a8d4ff;outline-offset:3px}
 .flip b{font:600 clamp(19px,1.55vw,25px)/1.25 var(--head);letter-spacing:-.01em}
 .told{min-height:1.5em;color:#a9e6c4}
@@ -178,9 +189,14 @@ html{--d:60vh;--long:calc(12*var(--d) + 125vh);--bar:28px}
 .moves .pick .now span{max-height:4.4em;opacity:1}
 
 .sky,.live,.block{position:absolute;inset:0;width:100%;height:100%}
+/* A quiet night until the northern lights are here */
+.sky{opacity:0;transition:opacity 1.6s}
+.night .sky{opacity:1}
+.moves .stage::before{content:"";position:absolute;inset:0;background:radial-gradient(60% 60% at 74% 20%,#0a2a55,transparent),#02081c;transition:opacity .8s}
+.at-top .stage::before{opacity:0}
 .flat .sky{display:none!important}
 .flat.stage{background:radial-gradient(60% 60% at 74% 20%,#0a2a55,transparent),#02081c}
-.flat.stage::before{content:"";position:absolute;inset:0 0 0 45%;background:url(../shared/art/ice-bloom-dark.webp) 100% 50%/auto 100% no-repeat;opacity:.55;-webkit-mask:linear-gradient(90deg,transparent,#000 70%);mask:linear-gradient(90deg,transparent,#000 70%)}
+.flat.stage::before{left:45%;background:var(--ferns) 100% 50%/auto 100% no-repeat;opacity:.55;-webkit-mask:linear-gradient(90deg,transparent,#000 70%);mask:linear-gradient(90deg,transparent,#000 70%)}
 .fox{position:absolute;inset:0;width:100%;height:100%;mix-blend-mode:lighten;opacity:0;transform-origin:0 0;--below:linear-gradient(#000 42%,rgb(0 0 0/.16) 66%,rgb(0 0 0/.1));--side:linear-gradient(90deg,transparent,#000 calc(var(--near,0)*34%));-webkit-mask:var(--below),var(--side);-webkit-mask-composite:source-in;mask:var(--below),var(--side);mask-composite:intersect}
 .fox .eye{fill:#3fe08a}
 .fox .gleam{fill:#3fe08a;stroke:#3fe08a;stroke-width:9;filter:blur(13px)}
@@ -196,7 +212,7 @@ html{--d:60vh;--long:calc(12*var(--d) + 125vh);--bar:28px}
 .glass>.face{position:absolute;inset:0;isolation:isolate}
 .layer{position:absolute;inset:0;pointer-events:none}
 .probe{position:absolute;left:0;top:0}
-.rime{position:absolute;inset:0;pointer-events:none;opacity:0;background:url(../shared/art/ice-bloom-dark.webp) 100% 50%/auto 150%;mix-blend-mode:screen}
+.rime{position:absolute;inset:0;pointer-events:none;opacity:0;background:var(--ferns) 100% 50%/auto 150%;mix-blend-mode:screen}
 .rim{position:absolute;inset:-1px;border-radius:calc(13px*var(--z,1));pointer-events:none;border:1.5px solid rgb(210 240 255/.9);box-shadow:inset 0 0 30px rgb(150 215 255/.35),0 0 34px rgb(110 190 255/.5);opacity:var(--rim,0)}
 .sheets{width:894px;height:680px}
 .sheets>div{transition:transform .42s cubic-bezier(.25,.7,.2,1),filter .42s;width:894px;height:680px;border-radius:11px;background:#1e2029;box-shadow:0 24px 60px rgb(0 0 0/.55)}
@@ -206,12 +222,13 @@ html{--d:60vh;--long:calc(12*var(--d) + 125vh);--bar:28px}
 .did img~img{opacity:1}
 .hot{position:absolute;z-index:8;border-radius:9px;opacity:0}
 .hot.on{opacity:1;background:rgb(150 200 255/.13);box-shadow:inset 0 0 0 1.5px rgb(170 215 255/.75)}
-.hot.down{background:rgb(0 0 0/.3)}
+.hot.down{background:var(--press);scale:.95}
 /* The desktop around the window */
 .leaving .chart,.leaving .cross,.leaving .icon,.leaving .fly,.leaving .keys,.leaving .block,.leaving .sheets{transition:opacity .25s,visibility .25s}
 .paw{width:19px;height:19px;overflow:visible;border-radius:4px;transition:width .5s,height .5s}
 .big .paw{width:27px;height:27px}
-.big.open .paw{background:rgb(255 255 255/.2);box-shadow:0 0 0 5px rgb(255 255 255/.2)}
+.big .paw.down{background:var(--press);box-shadow:0 0 0 5px var(--press);scale:.9}
+.big.open .paw:not(.down){background:rgb(255 255 255/.2);box-shadow:0 0 0 5px rgb(255 255 255/.2)}
 .fixed,.fixed *{transition:none!important}
 .badge{opacity:0;scale:.4;transform-origin:19.7px 19.9px;transition:opacity .2s,scale .3s cubic-bezier(.3,1.6,.5,1)}
 .badge circle{fill:#0e1620}
@@ -295,7 +312,7 @@ html:not(.touring) .pointer{visibility:hidden}
 .track{position:absolute;inset:0 0 auto;height:1px;background:rgb(170 210 255/.24)}
 .track>i{position:absolute;left:0;bottom:0;width:100%;height:1px;transform:scaleX(var(--done,0));transform-origin:0 0;background:#dff1ff}
 .track::before{content:"";position:absolute;inset:auto 0 0;height:15px;clip-path:inset(0 calc(100% - var(--done,0)*100%) 0 0);mix-blend-mode:screen;-webkit-mask:linear-gradient(transparent,#000 90%);mask:linear-gradient(transparent,#000 90%);
-  background:url(../shared/art/ice-bloom-dark.webp) 0 34%/230px auto repeat-x,url(../shared/art/ice-bloom-dark.webp) 78px 72%/230px auto repeat-x,url(../shared/art/ice-bloom-dark.webp) 150px 52%/230px auto repeat-x;background-blend-mode:screen}
+  background:var(--ferns) 0 34%/230px auto repeat-x,var(--ferns) 78px 72%/230px auto repeat-x,var(--ferns) 150px 52%/230px auto repeat-x;background-blend-mode:screen}
 .track::after{content:"";position:absolute;left:calc(var(--done,0)*100%);bottom:-3px;width:7px;height:7px;margin-left:-4px;border-radius:50%;background:#eef8ff;box-shadow:0 0 14px 4px rgb(143 208 255/.8)}
 .at-top .line:not(:focus-within){opacity:0;pointer-events:none}
 
@@ -316,7 +333,8 @@ html:not(.touring) .pointer{visibility:hidden}
   .take{--low:.55;--words:474px;--loop:clamp(150px,100svh - var(--words),90vw)}
   /* The motion has a cut of its own for this format, 4:3, with the window in the middle. --words is what the words need. */
   .stage .loop{inset:46px 0 auto;margin:auto;translate:none;width:min(100%,var(--loop)*1.6);height:var(--loop);aspect-ratio:auto;--fade:max(0px,(100cqw - var(--loop)*1.6)*.7);--cut:linear-gradient(90deg,transparent,#000 var(--fade),#000 calc(100% - var(--fade)),transparent);-webkit-mask-composite:source-over;mask-composite:add}
-  .stage .loop video{object-position:50% 30%}
+  .stage .loop :is(video,img){object-position:50% 30%}
+  .slides{background:url(data:image/webp;base64,UklGRjYBAABXRUJQVlA4ICoBAACQCACdASowACQAPu1sqFAppiOiqrqsATAdiUAX3oh067dLd/ITHhd7UFNCQPCLOm5zfamp8DvdnzS/OA835d6/CZfvJYzBuYPbka+SgAD++l24a07XuYhvtTqxKPJydaChUQqNTdo9rZZEZlINlmtC2Qo8uTgfjKhmxbsAVN0ejfXKIc+9w5hesWNsz1pTQ37a/1gX5Rwj3BcYoM3z7PPa+9rPyB1FecCFqLt6PNyGxX9k7e+XGodhxXseRZ/pZDXIErzqxPcCPCgdvf7VfUHbA1cGBRqsICGGDpJkkG5ohKhWcb4f3dj2XazIxQfTWsxJS3+cvMYG87BHqr9z7n20gWHn3jC+hQ8XUhiLFdO3pIwZg87lKx8HgMgubHS8QeGJS7Ml+0K0AAAA) 50% 30%/cover}
   .loop::after{background:linear-gradient(0deg,var(--night),transparent 14%,transparent 90%,#02071a)}
   .hero .say,.moves .hero>.say{align-content:start;height:auto;min-height:100svh;max-height:none;padding:calc(var(--loop) + 66px) var(--side) 24px}
   h1{font-size:clamp(36px,10.6vw,74px)}
@@ -406,7 +424,8 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves .low>.say{padding-bottom:70px}
 }
 @media (max-height:300px) and (min-aspect-ratio:108/100){.moves #views .pick li:not(.now){display:none}}
-@media (max-width:380px){.bar{gap:14px}.bar nav{gap:13px;font-size:14px}.brand{gap:8px;font-size:17px}}
+@media (max-width:430px){.bar{gap:10px}.bar nav{gap:12px;font-size:14px}.brand{gap:6px;font-size:15px}.brand img{width:24px;height:24px}}
+@media (max-width:389px){.bar nav{gap:10px;font-size:13.5px}.brand{gap:5px}.brand img{width:22px;height:22px}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000){.take #customize{--low:.51}.moves #customize .pick li{padding:2px 0}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000) and (max-height:790px){.moves #customize .fine,.moves #find .caps+p{display:none}.moves #customize .pick li{padding:1px 0}.take #screenshot{--low:.57}}
 @media (max-width:759px) and (max-aspect-ratio:1079/1000) and (max-height:700px){
@@ -438,7 +457,8 @@ html:not(.touring) .pointer{visibility:hidden}
   .moves #views .pick li{break-inside:avoid}
   .moves #views .pick span{display:none}
 }
-@media (max-width:350px){.bar{gap:10px}.bar nav{gap:10px;font-size:13px}.brand{gap:6px;font-size:15px}.brand img{width:24px;height:24px}}
+@media (max-width:370px){.bar nav{gap:9px;font-size:13px}.brand{font-size:14px}}
+@media (max-width:350px){.bar .brand{gap:0;font-size:0}.brand img{width:26px;height:26px}}
 /* Twelve names need room. In a narrow window they are dots, and only the scene that plays has its name. */
 @media (max-width:1239px){
   .line ol{display:grid;grid-template-columns:repeat(12,minmax(0,1fr))}
@@ -473,5 +493,14 @@ html:not(.touring) .pointer{visibility:hidden}
   .to-top::before,.to-down::before{width:10px;height:10px}
   .moves .onward{width:92px;padding:0 8px 0 13px;gap:8px;font-size:15.5px}
 }
-@media (max-width:520px){.tray time{display:none}}
+@media (max-width:640px){.moves .bar.on{gap:14px}.moves .on nav{gap:13px}.big nav a,.big .brand,.moves .big .tray{font-size:14px}}
+/* The menu bar of a phone has the links, the fox and the time. The button Top leads to the first screen there. */
+@media (max-width:520px){
+  .tray time span{display:none}
+  .moves .tray{gap:9px}
+  .moves .bar.on{gap:0}
+  .on .brand{width:0;overflow:hidden;visibility:hidden}
+}
+@media (max-width:380px){.moves .on nav{gap:11px}.on nav a{font-size:13px}}
+@media (max-width:335px){.moves .on nav{gap:8px}.on nav a{font-size:12.5px}.tray time{display:none}}
 @media (prefers-reduced-motion:reduce){*{transition-duration:.01ms!important;animation-duration:.01ms!important}.pane.sweep::after{display:none}}

@@ -79,11 +79,14 @@ window.CFWindow = (() => {
       layer.innerHTML = '<div class="cf-menu" hidden></div><div class="cf-sheet" hidden></div>';
       [this.menu, this.sheet] = layer.children;
     }
-    // Where a thing in the window is, so that the pointer finds it: the middle of it, in points of the window
-    spot(name) {
+    // Where a thing in the window is, so that the pointer finds it: the middle of it, in points of the window. right: how far to
+    // the right in a button, a filter or an item of a menu.
+    spot(name, right = .5) {
       const [kind, text] = name.split(':'), has = (root, selector) => [...root.querySelectorAll(selector)].find(el => !text || el.firstChild.textContent.trim() === text || el.dataset.name === text);
       const el = kind === 'row' ? this.rows.get(text) : kind === 'item' ? has(this.menu, '.cf-item') : kind === 'sheet' ? has(this.sheet, '.cf-btn') : kind === 'chip' ? has(this.top, '.cf-chip') : has(this.root, kind);
-      return el?.offsetWidth ? this.middle(el) : null;
+      if (!el?.offsetWidth) return null;
+      const [x, y] = this.middle(el);
+      return [x + (el.matches('.cf-btn,.cf-item,.cf-chip,.cf-set') ? (right - .5) * el.offsetWidth : 0), y];
     }
     middle(el) {
       let x = el.offsetWidth / 2, y = el.offsetHeight / 2;
@@ -91,12 +94,12 @@ window.CFWindow = (() => {
       return [x, y];
     }
     // The thing under the pointer lights up, and it's pressed while the button is down. Menus and sheets cover the rest.
-    touch(x, y, down) {
+    // restless: the window is changing, so everything is measured again.
+    touch(x, y, down, restless) {
       const top = [this.sheet, this.menu].find(el => !el.hidden) || this.root;
-      const hit = x && [...top.querySelectorAll('.cf-row,.cf-set,.cf-chip,.cf-tool,.cf-act,.cf-btn,.cf-item')].findLast(el => {
-        const { offsetWidth: w, offsetHeight: h } = el, [mx, my] = w ? this.middle(el) : [];
-        return Math.abs(x - mx) < w / 2 && Math.abs(y - my) < h / 2;
-      });
+      if (!x) this.boxes = null;
+      else if (restless || this.boxes?.top !== top) this.boxes = { top, all: [...top.querySelectorAll('.cf-row,.cf-set,.cf-chip,.cf-tool,.cf-act,.cf-btn,.cf-item')].map(el => [el, el.offsetWidth / 2, el.offsetHeight / 2, ...(el.offsetWidth ? this.middle(el) : [])]) };
+      const hit = this.boxes?.all.findLast(([, w, h, mx, my]) => Math.abs(x - mx) < w && Math.abs(y - my) < h)?.[0];
       if (hit !== this.hot) this.hot?.classList.remove('over', 'down');
       this.hot = hit || null;
       this.hot?.classList.add('over');
@@ -189,7 +192,8 @@ window.CFWindow = (() => {
         this.list.scrollTop = row ? Math.max(0, Math.min(row.offsetTop - 26, this.peek.offsetTop + this.peek.offsetHeight - room)) : 0;
       }
       else {
-        const row = this.rows.get(state.sel);
+        // In a low window the list moves until the selected row is seen, or the one that the pointer is about to click.
+        const row = this.rows.get(state.bring || state.sel);
         this.list.scrollTop = row ? Math.max(0, Math.min(row.offsetTop, row.offsetTop + row.offsetHeight - room)) : 0;
       }
       this.view.hidden = !side;

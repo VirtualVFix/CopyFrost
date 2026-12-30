@@ -79,7 +79,7 @@
 
 /* Privacy. The bars are drawn, the times are written: they aren't to scale. The last one has no end. */
 .privacy{position:relative;isolation:isolate;overflow:clip}
-.privacy::before{content:"";position:absolute;z-index:-1;right:0;bottom:0;width:min(44%,760px);height:min(46%,620px);opacity:.42;background:url(../shared/art/ice-bloom-dark.webp) 100% 100%/auto 190% no-repeat;mask:radial-gradient(100% 100% at 100% 100%,#000 24%,transparent 82%)}
+.privacy::before{content:"";position:absolute;z-index:-1;right:0;bottom:0;width:min(44%,760px);height:min(46%,620px);opacity:.42;background:var(--ferns) 100% 100%/auto 190% no-repeat;mask:radial-gradient(100% 100% at 100% 100%,#000 24%,transparent 82%)}
 .privacy h2{line-height:1.2}
 .ice{position:relative;margin:14px 0 34px}
 .ice>div{--long:100%;display:grid;grid-template-columns:var(--first) clamp(128px,10.6vw,190px) minmax(0,1fr);align-items:center;padding:8px 0}
@@ -89,11 +89,11 @@
 .scripts .ice>div:first-child{padding-bottom:16px}
 .ice dd{font:var(--name);letter-spacing:-.01em}
 .ice>div::after{content:"";height:36px;width:var(--long);border-radius:9px 13px 11px 8px/12px 10px 14px 9px;
-  background:url(../shared/art/ice-bloom-dark.webp) var(--from,0) 88%/900px auto,linear-gradient(#c9dcfa,#93b6e6 46%,#5c9fdb 86%,#a4dcff);background-blend-mode:screen;
+  background:var(--ferns) var(--from,0) 88%/900px auto,linear-gradient(#c9dcfa,#93b6e6 46%,#5c9fdb 86%,#a4dcff);background-blend-mode:screen;
   box-shadow:inset 0 1px 1px rgb(255 255 255/.9),inset 0 -5px 8px -3px rgb(60 150 215/.75),inset 5px 0 7px -4px rgb(255 255 255/.8),inset -5px 0 7px -4px rgb(110 180 235/.8)}
 /* Secrets: the shortest block, and it melts. The same ice, cut by a shape with a wet lower edge and three drops. */
 .ice>:nth-child(1)::after{width:60px;height:54px;margin-bottom:-18px;border-radius:0;
-  background:url(../shared/art/ice-bloom-dark.webp) -590px 88%/900px auto,linear-gradient(#c9dcfa,#93b6e6 31%,#5c9fdb 52%,#bfe6ff 62%);
+  background:var(--ferns) -590px 88%/900px auto,linear-gradient(#c9dcfa,#93b6e6 31%,#5c9fdb 52%,#bfe6ff 62%);
   box-shadow:inset 0 1px 1px rgb(255 255 255/.9);mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 60 54'%3E%3Cpath d='M9 0H47Q60 0 60 12V26q0 6-6 6c-3 0-4 1-5 4s-4 3-5 0-2-5-6-5-6 2-9 2-3 1-4 5-5 4-6 0-2-7-5-7-4 3-7 3-7-3-7-8V10Q0 0 9 0ZM23 44c1 3 2 4 2 6a2 2 0 0 1-5 0c0-2 2-3 3-6M47 42q2 3 2 5a2 2 0 0 1-4 0q0-2 2-5M8 38q2 2 1 4a1 1 0 0 1-3 0q0-2 2-4'/%3E%3C/svg%3E")}
 .ice>:nth-child(2){--long:24%;--from:-560px}
 .ice>:nth-child(3){--long:50%;--from:-660px}
@@ -141,7 +141,7 @@
 
 /* The end: the app, Tell us and the links of the page, on one ground */
 footer{position:relative;isolation:isolate;overflow:hidden;padding:var(--air) var(--side) 44px;color:var(--haze);font-size:16px}
-footer::before{content:"";position:absolute;z-index:-1;inset:0;background:url(../shared/art/ice-bloom-dark.webp) 100% 60%/cover;opacity:.75;mask:linear-gradient(100deg,transparent 45%,#000)}
+footer::before{content:"";position:absolute;z-index:-1;inset:0;background:var(--ferns) 100% 60%/cover;opacity:.75;mask:linear-gradient(100deg,transparent 45%,#000)}
 .end{padding:0;grid-template-columns:minmax(0,1fr) clamp(280px,23vw,360px);align-items:center;font-size:18px;color:var(--ice)}
 .end h2{font-size:clamp(32px,3.6vw,64px);margin-bottom:26px;max-width:none}
 .end h3{margin:52px 0 16px}

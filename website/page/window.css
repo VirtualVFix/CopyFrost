@@ -96,7 +96,7 @@
 .cf-f { color: #74d6d0; }
 .cf-c { color: #969ba8; font-style: italic; }
 .cf-p { color: #a3a7b1; }
-.cf-photo { display: block; width: 100%; height: auto; border-radius: 7px; }
+.cf-photo { background: rgb(140 170 220 / .1); display: block; width: 100%; height: auto; border-radius: 7px; }
 .cf-note { margin: 11px 0 0; font-size: 12px; color: var(--dim); }
 .cf-facts { flex: none; display: flex; gap: 6px; padding: 6px 16px 15px; font-size: 12px; line-height: 15px; color: var(--dim); }
 .cf-do { flex: none; display: flex; align-items: center; gap: 7px; height: 51px; padding: 0 13px; border-top: 1px solid #33363f; }
@@ -200,9 +200,9 @@
 .cf-row.over[aria-selected=false] { background: rgb(255 255 255 / .05); }
 :is(.cf-set, .cf-chip, .cf-tool, .cf-act, .cf-btn).over { filter: brightness(1.22); }
 .cf .cf-tool.over { background: rgb(255 255 255 / .1); }
-:is(.cf-set, .cf-chip, .cf-tool, .cf-act).down { filter: brightness(1.7); scale: .94; }
-:is(.cf-btn, .cf-item).down { filter: brightness(.74); }
-.cf-btn.down { scale: .96; }
+.cf :is(.cf-set, .cf-chip, .cf-tool, .cf-act).down, .cf-layer :is(.cf-btn, .cf-item).down, .cf .cf-btn.down { filter: none; box-shadow: inset 0 0 0 99px var(--press); scale: .92; }
+.cf-layer .cf-item.down { scale: .97; }
+.cf .cf-row.down { box-shadow: inset 0 0 0 999px rgb(196 228 255 / .2); scale: .985; }
 
 /* The result of a transform, before anything is pasted */
 .cf .cf-top, .cf .cf-main, .cf .cf-foot { transition: opacity .3s; }

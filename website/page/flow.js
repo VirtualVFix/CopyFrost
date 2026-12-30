@@ -56,7 +56,8 @@ window.CFFlow = ({ last, place, enter, touched }) => {
   for (const end of ['touchend', 'touchcancel']) addEventListener(end, event => { if (!event.touches.length) { finger = false; wait(); } }, { passive: true });
   // The deltas of a mouse wheel have a fraction on a Mac, those of a trackpad don't.
   addEventListener('wheel', event => { if (event.ctrlKey) return; gliding = false; if (event.deltaMode || !Number.isInteger(event.deltaY)) notch = performance.now(); }, { passive: true });
-  addEventListener('scrollend', () => { gliding = false; });
+  // On the way out of the tour the jump to its last scene ends, too, and that isn't the end of the way.
+  addEventListener('scrollend', () => { if (goal !== AFTER || scrollY > place(last) + 2) gliding = false; });
 
   return {
     go(i, own) { way = null; gliding = false; choose(i, own); set(i); },
@@ -75,7 +76,7 @@ window.CFFlow = ({ last, place, enter, touched }) => {
       way = null; gliding = true;
       clearTimeout(limit);
       limit = setTimeout(() => { gliding = false; }, 2500);
-      choose(AFTER); set(last); next.scrollIntoView({ block: 'start', behavior: 'smooth' });
+      choose(AFTER); if (scrollY < place(last)) set(last); next.scrollIntoView({ block: 'start', behavior: 'smooth' });
     },
     // Where the browser has put the page while it loaded
     find() { const i = nearest(scrollY); if (i) choose(i); },

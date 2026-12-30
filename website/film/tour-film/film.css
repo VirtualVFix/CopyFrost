@@ -5,6 +5,9 @@
 .bar nav, .line, .to-top, .to-down, .skip, .pause, .onward { visibility: hidden !important; }
 .take .say > :not(h1):not(h2):not(.pick):not(.flip):not(.caps):not(.cm):not(.cub):not(.film-note) { display: none !important; }
 #top h1 span + span { display: none; }
+/* The still pictures of the opening are for slow lines. The film has the opening itself from its first frame on. */
+.loop .slides { display: none !important; }
+.loop video { opacity: 1 !important; transition: none !important; }
 
 /* The headlines, in the style of the last film: two short lines under a blue bar. They stand where the tour has its words. */
 .take .say h1, .take .say h2 { font-size: 68px; font-weight: 600; line-height: 1.1; letter-spacing: -.012em; max-width: none; text-wrap: nowrap; white-space: nowrap; color: #eef4ff; }

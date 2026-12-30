@@ -197,22 +197,23 @@ const TITLED = { was: 'Studio', now: 'Launch', rest: ' notes' };     // the word
 /* Where the pressed keys stand: the middle of them and their upper edge. Always above the thing they belong to,
    with night around them: over the slot, over the app while the camera is back, over the app while it is near. */
 const CAPS = { copy: [TRAY.x, 40], shot: [800, -236], save: [720, -152] };
-/* The way of the pointer, like HANDS in page/take.js: moments and places, and when it presses. What it presses
-   changes at that moment. A line is one appearance: the pointer comes at its first moment and goes at its last. */
+/* The way of the pointer, like HANDS in page/take.js: moments and places, and when it lets go of the button. What it presses
+   changes at that moment, so the press is seen before anything covers it: the pointer is there .28 s earlier.
+   A line is one appearance: the pointer comes at its first moment and goes at its last. */
 const mid = ([x, y, w, h], ox = 0, oy = 0) => [ox + x + w / 2, oy + y + h / 2];
 const rowY = (v, list) => 202 + APPWIN.MV0 + v - list + 60;
 const SPOT = {
-  far: [930, 1010], json: [350, 535], transform: [1206, 1003], choice: [1200, CHOICES.item + 6], replace: mid(REPLACE, REV.x, REV.y + 6), confirm: mid(CONFIRM, REV.x, REV.y + 6),
-  set: [100, 160], docs: [150, SETS.item + 6], low: [1160, -130], fox: [BAR.x + BAR.w - 128, BAR.y + 34],
+  far: [930, 1010], json: [350, 527], transform: [1268, 1003], choice: [1350, CHOICES.item + 1], replace: mid(REPLACE, REV.x + 72, REV.y + 2), confirm: mid(CONFIRM, REV.x + 100, REV.y + 2),
+  set: [150, 158], docs: [235, SETS.item + 1], low: [1160, -130], fox: [BAR.x + BAR.w - 128, BAR.y + 34],
   list: [470, 700], video: [350, rowY(APPWIN.M.sunset, 0)], play: [1047, 560], sound: [350, rowY(APPWIN.M.tide, APPWIN.M.atMusic - APPWIN.M.atPdf)], key: [350, rowY(APPWIN.M.key, APPWIN.M.atMusic - APPWIN.M.atPdf)],
   near: [1010, 640], pencil: [1198, 264], word: [745, 464], aside: [880, 640],
 };
 const HAND = [
-  [[T.json - 1.05, 'far'], [T.json - .16, 'json'], [T.json + .5, 'json'], [T.tf - .16, 'transform'], [T.tf + .3, 'transform'], [T.choose - .16, 'choice'], [T.choose + .75, 'choice'],
-    [T.ask - .16, 'replace'], [T.ask + .4, 'replace'], [T.repl - .16, 'confirm'], [T.repl + .5, 'confirm'], [T.sets - .16, 'set'], [T.sets + .25, 'set'], [T.docs - .16, 'docs'], [T.docs + .8, 'docs']],
-  [[T.click - 1, 'low'], [T.click - .16, 'fox'], [T.menuOut + .5, 'fox']],
-  [[T.down + .1, 'list'], [T.watch - .14, 'video'], [T.watch + .4, 'video'], [T.play - .16, 'play'], [T.play + .5, 'play'], [T.snd - .1, 'list'], [T.snd + .35, 'list'], [T.hear - .1, 'sound'], [T.hear + .4, 'sound'], [T.key - .16, 'key'], [T.key + .9, 'key']],
-  [[T.edit - 1, 'near'], [T.edit - .16, 'pencil'], [T.edit + .2, 'pencil'], [T.pick - .26, 'word'], [T.pick + .05, 'word'], [T.write, 'aside'], [T.write + .5, 'aside']],
+  [[T.json - 1.05, 'far'], [T.json - .28, 'json'], [T.json + .5, 'json'], [T.tf - .28, 'transform'], [T.tf + .3, 'transform'], [T.choose - .28, 'choice'], [T.choose + .75, 'choice'],
+    [T.ask - .28, 'replace'], [T.ask + .4, 'replace'], [T.repl - .28, 'confirm'], [T.repl + .5, 'confirm'], [T.sets - .28, 'set'], [T.sets + .25, 'set'], [T.docs - .28, 'docs'], [T.docs + .8, 'docs']],
+  [[T.click - 1, 'low'], [T.click - .28, 'fox'], [T.menuOut + .5, 'fox']],
+  [[T.down + .1, 'list'], [T.watch - .28, 'video'], [T.watch + .4, 'video'], [T.play - .28, 'play'], [T.play + .5, 'play'], [T.snd - .1, 'list'], [T.snd + .35, 'list'], [T.hear - .28, 'sound'], [T.hear + .4, 'sound'], [T.key - .28, 'key'], [T.key + .9, 'key']],
+  [[T.edit - 1, 'near'], [T.edit - .28, 'pencil'], [T.edit + .2, 'pencil'], [T.pick - .3, 'word'], [T.pick + .05, 'word'], [T.write, 'aside'], [T.write + .5, 'aside']],
 ];
 const PRESS = [T.json, T.tf, T.choose, T.ask, T.repl, T.sets, T.docs, T.click, T.menuOut, T.watch, T.play, T.hear, T.key, T.edit, T.pick - .18, T.pick];
 const EYE = { hold: 2.2, back: 0.7 };               // the eye is green from the landing of the screenshot: 0.3 s in, held, softly back
@@ -545,13 +546,13 @@ function handAt(t) {
   const way = HAND.find(w => t >= w[0][0] && t < w.at(-1)[0]); if (!way) return null;
   const i = way.findIndex(([at]) => at > t), [t0, a] = way[i - 1], [t1, b] = way[i], e = ss(t0, t1, t), from = SPOT[a], to = SPOT[b];
   return { x: lerp(from[0], to[0], e), y: lerp(from[1], to[1], e), op: ss(way[0][0], way[0][0] + 0.25, t) * (1 - ss(way.at(-1)[0] - 0.3, way.at(-1)[0], t)),
-    down: Math.max(...PRESS.map(at => ss(at - 0.1, at - 0.03, t) * (1 - ss(at + 0.07, at + 0.17, t)))) };
+    down: Math.max(...PRESS.map((at, i) => { const long = PRESS[i + 1] - at < 0.3 || at - PRESS[i - 1] < 0.3 ? 0.07 : 0.2; return ss(at - long - 0.04, at - long, t) * (1 - ss(at + 0.01, at + 0.1, t)); })) };
 }
 const within = (p, [x, y, w, h], ox = 0, oy = 0) => !!p && p.x > ox + x && p.x < ox + x + w && p.y > oy + y && p.y < oy + y + h;
-/* The looks of the tour (page/window.css, .over and .down): lighter under the pointer. Pressed, a button gets
-   darker and a tool lighter, and both get a little smaller. */
-const LOOKS = { button: [1.22, 0.82, 0.96], tool: [1.22, 1.7, 0.94], ghost: [1, 1.5, 0.94], glass: [1.1, 0.7, 1] };
-const looks = (kind, down) => { const [over, pressed, small] = LOOKS[kind]; return [lerp(over, pressed, down), lerp(1, small, down)]; };
+/* The looks of the tour (page/window.css, .over and .down): lighter under the pointer. Pressed, a control lights up in the
+   color of ice and gets smaller, so it's seen on a phone, too. */
+const LOOKS = { button: [1.22, 0.93], tool: [1.22, 0.92], ghost: [1, 0.92], glass: [1.1, 0.94] }, ICE = down => `rgba(196,228,255,${(0.42 * down).toFixed(3)})`;
+const looks = (kind, down) => { const [over, small] = LOOKS[kind]; return [over, lerp(1, small, down)]; };
 const bitC = APPWIN.cv(300, 120), bitG = bitC.getContext('2d');
 function touch(t, p) {
   if (!p) return;
@@ -566,22 +567,23 @@ function touch(t, p) {
     g.translate(x + w / 2, y + h / 2); g.scale(size, size); g.translate(-w / 2, -h / 2);
     g.beginPath(); g.roundRect(0, 0, w, h, round); g.clip(); g.filter = `brightness(${light.toFixed(3)})`; g.drawImage(bitC, 0, 0, w, h, 0, 0, w, h); g.filter = 'none';
     if (kind === 'ghost') { g.fillStyle = 'rgba(255,255,255,.1)'; g.fillRect(0, 0, w, h); }
+    if (p.down) { g.fillStyle = ICE(p.down); g.fillRect(0, 0, w, h); }
     g.restore();
   }
   // A row that isn't chosen yet gets a little lighter.
   const list = scrollAt(t) - 848, row = { json: [468, t < T.json], video: [rowY(M.sunset, 0) - 60, t > T.down + T.scrollDur - 0.1 && t < T.watch], sound: [rowY(M.tide, list) - 60, t > T.snd + 0.45 && t < T.hear], key: [rowY(M.key, list) - 60, t > T.hear && t < T.key] };
-  for (const name in row) { const [y, on] = row[name]; if (on && within(p, [0, y, 648, 118])) { g.fillStyle = 'rgba(255,255,255,.05)'; g.fillRect(0, y, 648, 116); } }
+  for (const name in row) { const [y, on] = row[name]; if (on && within(p, [0, y, 648, 118])) { g.fillStyle = `rgba(190,220,255,${.05 + .15 * p.down})`; g.fillRect(0, y, 648, 116); } }
 }
 /* An open menu: it opens at `from`, its item is clicked at `until`. */
 function showPop(e, from, until, t, p) {
   if (!show(e, t >= from && t < until + 0.24)) return;
   const on = eout((t - from) / 0.2), off = ss(until + 0.06, until + 0.24, t), { x, y, w, h, item } = e.at;
   e.style.opacity = on * (1 - off); e.style.transform = `translate3d(${x}px,${y}px,8px) scale(${0.97 + 0.03 * on})`;
-  const lit = e.firstChild; if (show(lit, within(p, [x, item - 22, w, 44]))) lit.style.filter = `brightness(${lerp(1, 0.74, p.down)})`;
+  const lit = e.firstChild; if (show(lit, within(p, [x, item - 22, w, 44]))) lit.style.boxShadow = `inset 0 0 0 40px ${ICE(p.down)}`;
 }
 function showPatch(e, on, down) {
   if (!show(e, on)) return;
-  const [light, size] = looks('button', down); e.firstChild.style.filter = `brightness(${light})`; e.firstChild.style.transform = `scale(${size})`;
+  const [light, size] = looks('button', down); e.firstChild.style.filter = `brightness(${light})`; e.firstChild.style.transform = `scale(${size})`; e.firstChild.style.boxShadow = `inset 0 0 0 60px ${ICE(down)}`;
 }
 
 function render(t) {
@@ -632,7 +634,7 @@ function render(t) {
     }
   }
   // the pointer lies over all of it, the two menus over the window
-  if (show(handEl, !!p)) { handEl.style.opacity = p.op; handEl.style.transform = `translate3d(${p.x}px,${p.y}px,18px) scale(${1 - 0.16 * p.down})`; }
+  if (show(handEl, !!p)) { handEl.style.opacity = p.op; handEl.style.transform = `translate3d(${p.x}px,${p.y}px,18px) scale(${(TALL ? 1.7 : 1) * (1 - 0.16 * p.down)})`; }
   showPop(choices, T.tf + 0.02, T.choose, t, p); showPop(sets, T.sets + 0.02, T.docs, t, p);
   // the window with the result of the transform
   const rIn = eio((t - T.rev) / 0.85), rOut = ss(T.repl + 0.02, T.repl + 0.32, t), revOn = t >= T.rev && rOut < 0.999;
@@ -655,7 +657,7 @@ function render(t) {
     bar.style.opacity = desk; bar.style.transform = `translate3d(${BAR.x}px,${BAR.y - 26 * (1 - desk)}px,2px)`;
     // the fox in the bar is pressed while her menu is open
     const hit = Math.max(ss(T.click - 0.06, T.click + 0.04, t) * (1 - ss(T.menuOut, T.menuOut + 0.3, t)), 0.5 * within(p, [SPOT.fox[0] - 40, BAR.y, 80, BAR.h]));
-    mbhit.style.background = `rgba(255,255,255,${0.2 * hit + 0.16 * (p ? p.down : 0)})`; mbhit.style.transform = `scale(${1 - 0.07 * (p ? p.down : 0)})`;
+    mbhit.style.background = `rgba(255,255,255,${0.2 * hit + 0.4 * (p ? p.down : 0)})`; mbhit.style.transform = `scale(${1 - 0.07 * (p ? p.down : 0)})`;
   }
   const mIn = eout((t - T.menu) / 0.42), mOut = ss(T.menuOut, T.menuOut + 0.32, t);
   const menuOn = t >= T.menu && mOut < 0.999;

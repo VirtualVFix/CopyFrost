@@ -18,6 +18,7 @@ import gzip
 from html import escape
 from html.parser import HTMLParser
 import http.server
+import io
 import os
 from pathlib import Path
 import re
@@ -206,6 +207,7 @@ WORDS = (
     ("dash", "[—–](?!\\d)"),
 )
 KILOBYTE = 1000
+ADDRESSES = ("src", "href", "poster", "srcset", "data-src", "data-srcset")  # a name with data- loads later, or when it's needed
 LIMITS = {"image": 500, "film": 15000, "code": 150, "fonts": 260, "start": 1800}
 LOOPS = ((r"opening-small", 2500), (r"opening-tall", 3500), (r"opening|hero|loop|-short", 8000))  # the first that fits the name
 
@@ -285,8 +287,8 @@ def check_page(site, path, page, pages):
                 yield line, "%s follows h%d" % (tag, level)
             level = int(tag[1])
     for tag, attributes, line, parents in tags:
-        for key in ("src", "href", "poster", "srcset", "data-src"):
-            for target in files_of(attributes[key]) if key == "srcset" and attributes.get(key) else [attributes.get(key)]:
+        for key in ADDRESSES:
+            for target in files_of(attributes[key]) if key.endswith("srcset") and attributes.get(key) else [attributes.get(key)]:
                 if target:
                     yield from ((line, text) for text in check_target(tag, key, target, path, page, pages))
         if tag == "img" and "alt" not in attributes:
@@ -343,8 +345,10 @@ def reachable(site, pages):
     found = set()
     for path, page in pages.items():
         for _, attributes, _, _ in page.tags:
-            for key in ("src", "href", "poster", "srcset", "data-src"):
+            for key in ADDRESSES:
                 for target in files_of(attributes.get(key, "")):
+                    if target.startswith("data:"):
+                        break
                     file = (path.parent / unquote(urlsplit(target).path)).resolve()
                     if not urlsplit(target).scheme and file.is_file():
                         found.add(file)
@@ -454,6 +458,8 @@ def publish(site, out):
         (out / name).write_bytes(data)
     found = check_site(out)
     print("%d files, %.1f MB in %s for %s" % (len(files), sum(map(len, files.values())) / 1e6, out, address))
+    if not (out / ".git").exists():
+        print("This folder is no worktree, so nothing in it goes online.")
     if found:
         raise SystemExit("The public folder has faults:\n  " + "\n  ".join(found))
 
@@ -511,11 +517,24 @@ def shoot_size(browser, size, site, out, name):
 # Local view
 
 class Handler(http.server.SimpleHTTPRequestHandler):
-    """Safari plays a video only when the server can send a part of a file."""
+    """Works like GitHub Pages: text travels zipped, a browser may keep a file and ask if it's still the same, and Safari gets
+    the parts of a video that it asks for."""
 
     def send_head(self):
         match = re.fullmatch(r"bytes=(\d*)-(\d*)", self.headers.get("Range", ""))
         path = Path(self.translate_path(self.path))
+        if path.is_dir() and self.path.split("?")[0].endswith("/"):
+            path = path / "index.html"
+        if path.suffix in (".html", ".css", ".js", ".svg") and path.is_file() and not match \
+                and "gzip" in self.headers.get("Accept-Encoding", "") and "If-Modified-Since" not in self.headers:
+            data = gzip.compress(path.read_bytes())
+            self.send_response(200)
+            self.send_header("Content-Type", self.guess_type(str(path)))
+            self.send_header("Content-Encoding", "gzip")
+            self.send_header("Content-Length", str(len(data)))
+            self.send_header("Last-Modified", self.date_time_string(path.stat().st_mtime))
+            self.end_headers()
+            return io.BytesIO(data)
         if not match or not path.is_file() or match.groups() == ("", ""):
             return super().send_head()
         size = path.stat().st_size
@@ -530,6 +549,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
         self.send_header("Content-Type", self.guess_type(str(path)))
         self.send_header("Content-Range", "bytes %d-%d/%d" % (start, end, size))
         self.send_header("Content-Length", str(end - start + 1))
+        self.send_header("Last-Modified", self.date_time_string(path.stat().st_mtime))
         self.end_headers()
         self.left = end - start + 1
         return file
@@ -549,7 +569,7 @@ class Handler(http.server.SimpleHTTPRequestHandler):
 
     def end_headers(self):
         self.send_header("Accept-Ranges", "bytes")
-        self.send_header("Cache-Control", "no-store")
+        self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
     def log_message(self, *arguments):

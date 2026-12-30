@@ -90,4 +90,4 @@ const CFFrost = (() => {
     (button.matches('.to-top') ? corner : sight).observe(button);
   });
 })();
-CFFrost(document.querySelectorAll('.store,.go,.to-top'));
+CFFrost(document.querySelectorAll('.store,.go,.to-top,.show [role=tab]'));

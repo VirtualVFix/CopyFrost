@@ -53,4 +53,5 @@
 /* Under the pointer, the visitor's or the one of the tour, and pressed */
 .cm :is(.cm-acts, .cm-quick, .cm-card) button:is(:hover, .over) { filter: brightness(1.3); }
 .cm :is(.cm-line, .cm-media, .cm-pick):is(:hover, .over) { background: rgb(120 150 200 / .16); border-radius: 5px; }
-.cm.cm button:is(:active, .down) { filter: brightness(.72); scale: .97; }
+.cm.cm button:is(:active, .down) { filter: none; box-shadow: inset 0 0 0 99px var(--press); scale: .94; }
+.cm.cm :is(.cm-pick, .cm-line, .cm-media):is(:active, .down) { scale: .985; }

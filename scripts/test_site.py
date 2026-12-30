@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """python3 -B scripts/test_site.py tests the tool of the website."""
 
+import gzip
 import hashlib
 import importlib.util
 from pathlib import Path
@@ -189,6 +190,25 @@ class SiteTests(unittest.TestCase):
         for ask, status, body in (("bytes=10-19", 206, bytes(range(10, 20))), ("bytes=-5", 206, bytes(range(95, 100))), (None, 200, bytes(range(100)))):
             with urllib.request.urlopen(urllib.request.Request(address, headers={"Range": ask} if ask else {})) as reply:
                 self.assertEqual((reply.status, reply.read()), (status, body))
+
+    def test_the_server_zips_text(self):
+        (self.site / "a.js").write_bytes(b"word " * 1000)
+        handler = lambda *arguments: site_tool.Handler(*arguments, directory=str(self.site))
+        server = site_tool.http.server.ThreadingHTTPServer(("127.0.0.1", 0), handler)
+        threading.Thread(target=server.serve_forever, daemon=True).start()
+        self.addCleanup(server.server_close)
+        self.addCleanup(server.shutdown)
+        ask = lambda **headers: urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:%d/a.js" % server.server_port, headers=headers))
+        with ask(**{"Accept-Encoding": "gzip"}) as reply:
+            data = reply.read()
+            self.assertEqual((reply.headers["Content-Encoding"], int(reply.headers["Content-Length"])), ("gzip", len(data)))
+            self.assertEqual(gzip.decompress(data), b"word " * 1000)
+        with ask() as reply:
+            self.assertEqual((reply.headers["Content-Encoding"], reply.read()), (None, b"word " * 1000))
+
+    def test_what_loads_later_is_checked_too(self):
+        self.finds("leads nowhere: gone.js", '<script type="text/plain" data-src="gone.js"></script>')
+        self.finds("leads nowhere: gone.webp", '<picture><source data-srcset="gone.webp"><img data-src="here.webp" alt="" width="1" height="1"></picture>')
 
 
 if __name__ == "__main__":

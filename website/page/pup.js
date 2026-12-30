@@ -201,23 +201,30 @@ const CFPup = (way, { trail = null, guide = null, temper = 'hunt', stamina = Inf
     draw(shut || (wink < .13 && wink > 0), close, asleep);
     if (!asleep && shown && !held) frame = requestAnimationFrame(step); else last = 0;
   }
+  // Most of her stands still most of the time. Only what is new is written.
+  const given = new Map();
+  function put(el, name, value) {
+    if (!given.has(el)) given.set(el, {});
+    const own = given.get(el);
+    if (own[name] !== value) el.setAttribute(name, own[name] = value);
+  }
   function draw(shut, close, curled) {
     const low = sole(), dark = curled || drowsy > 10.6;
     box.style.transform = `translate(${x.toFixed(2)}px,${(ground - up).toFixed(2)}px)`;
-    turn.setAttribute('transform', `translate(0 ${(sunk * 330).toFixed(1)}) scale(${turned.toFixed(3)} 1)`);
-    for (const { id, g, x: jx, y: jy, parent } of joints) g.setAttribute('transform', `translate(${jx} ${(parent ? jy : -low).toFixed(1)}) rotate(${now[id].toFixed(1)})`);
+    put(turn, 'transform', `translate(0 ${(sunk * 330).toFixed(1)}) scale(${turned.toFixed(3)} 1)`);
+    for (const { id, g, x: jx, y: jy, parent } of joints) put(g, 'transform', `translate(${jx} ${(parent ? jy : -low).toFixed(1)}) rotate(${now[id].toFixed(1)})`);
     // The head turns to the visitor: the one from the side gets narrow, and the one from the front comes.
     const s = Math.cos(face * Math.PI), facing = face > .5;
-    side.setAttribute('display', facing ? 'none' : 'inline'); front.setAttribute('display', facing ? 'inline' : 'none');
+    put(side, 'display', facing ? 'none' : 'inline'); put(front, 'display', facing ? 'inline' : 'none');
     if (facing) {
       const lean = now.root + now.chest + now.neck + now.head, [dx, dy] = close || [0, -60];
-      front.setAttribute('transform', `translate(16 6) rotate(${(-lean * .92).toFixed(1)}) scale(${(-s).toFixed(2)} 1)`);
-      for (const pupil of pupils) pupil.setAttribute('transform', `translate(${clamp(dx / 14, -6, 6) * dir} ${clamp(dy / 12, -4, 4)})`);
-    } else side.setAttribute('transform', `scale(${s.toFixed(2)} 1)`);
-    for (const eye of eyes) eye.setAttribute('display', shut ? 'none' : 'inline');
-    for (const lid of lids) lid.setAttribute('display', shut ? 'inline' : 'none');
+      put(front, 'transform', `translate(16 6) rotate(${(-lean * .92).toFixed(1)}) scale(${(-s).toFixed(2)} 1)`);
+      for (const pupil of pupils) put(pupil, 'transform', `translate(${clamp(dx / 14, -6, 6) * dir} ${clamp(dy / 12, -4, 4)})`);
+    } else put(side, 'transform', `scale(${s.toFixed(2)} 1)`);
+    for (const eye of eyes) put(eye, 'display', shut ? 'none' : 'inline');
+    for (const lid of lids) put(lid, 'display', shut ? 'inline' : 'none');
     box.classList.toggle('asleep', !!dark);
-    joints[0].g.setAttribute('display', dark ? 'none' : 'inline'); curl.setAttribute('display', dark ? 'inline' : 'none');
+    put(joints[0].g, 'display', dark ? 'none' : 'inline'); put(curl, 'display', dark ? 'inline' : 'none');
   }
   const run = { from: 0 };
   function wake() {

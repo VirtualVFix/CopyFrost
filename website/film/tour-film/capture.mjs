@@ -37,7 +37,9 @@ const browser = await chromium.launch({
   args: ['--allow-file-access-from-files', '--ignore-gpu-blocklist', '--enable-webgl', '--use-angle=metal',
     '--force-color-profile=srgb', '--disable-lcd-text', '--hide-scrollbars', '--autoplay-policy=no-user-gesture-required'],
 });
-const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, reducedMotion: 'no-preference', colorScheme: 'dark' });
+const page = await browser.newPage({ viewport: { width: W, height: H }, deviceScaleFactor: 1, reducedMotion: 'no-preference', colorScheme: 'dark',
+  // The clock in the menu bar shows the time of the visitor. In the film it's always the same one: clock.js begins at 21:08 in Berlin.
+  locale: 'en-GB', timezoneId: 'Europe/Berlin' });
 const said = [];
 page.on('console', m => { if (m.type() === 'error' || m.type() === 'warning') { said.push(m.text()); console.error('[page]', m.text()); } });
 page.on('pageerror', e => { said.push(e.message); console.error('[pageerror]', e.message); });
@@ -51,19 +53,19 @@ await page.addScriptTag({ content: readFileSync(path.join(here, 'film.js'), 'utf
 // Everything the page loads by itself gets its time, with the clock going on. On the first screen that changes nothing.
 const ready = await page.evaluate(async plan => {
   const loop = document.querySelector('#loop');
-  loop.preload = 'auto'; loop.load();
   await document.fonts.ready;
   await Promise.all(['600 68px "Red Hat Display"', '700 104px "Red Hat Display"', '500 42px "Red Hat Display"'].map(font => document.fonts.load(font)));
   tourFilm.setup(plan);
-  for (let i = 0; i < 60; i++) { tourClock.advance(0.04); await tourClock.wait(50); }
-  for (let i = 0; i < 100 && loop.readyState < 4; i++) await tourClock.wait(100);
+  // The page loads in steps: the opening, the tour, then the fox, the frost, the night and the ice. Until then its scenes stand still.
+  const all = () => document.documentElement.classList.contains('loaded') && document.querySelector('.loop').classList.contains('rolls') && loop.readyState > 3;
+  for (let i = 0; i < 900 && !(all() && i > 60); i++) { tourClock.advance(0.04); await tourClock.wait(50); }
   await Promise.all([...document.querySelectorAll('.stage img, .sheets img, #film-card img')].map(image => image.decode?.().catch(() => {})));
   tourClock.advance(0.04);
-  return { video: loop.readyState, src: loop.currentSrc.split('/').pop(), flat: document.querySelector('.stage').classList.contains('flat'),
+  return { all: all(), clock: document.querySelector('.tray time').textContent, video: loop.readyState, src: loop.currentSrc.split('/').pop(), flat: document.querySelector('.stage').classList.contains('flat'),
     scenes: [...document.querySelectorAll('.line a')].map(a => a.hash.slice(1)), col: getComputedStyle(document.querySelector('.take')).getPropertyValue('--col') };
 }, { words: T.WORDS, notes: T.NOTES, card: T.CARD, look: { ...film.look, words: T.LOOK.words, scene: T.LOOK.scene } });
 console.error('page ready:', JSON.stringify(ready));
-if (ready.video < 4 || ready.flat) { console.error('the loop or the night did not load'); await browser.close(); process.exit(1); }
+if (!ready.all || ready.flat) { console.error('the page did not get everything'); await browser.close(); process.exit(1); }
 // The scene of the page that a shot is filmed in, and the second of its clock.
 const sceneOf = id => id === 'look' ? T.LOOK.scene : id, secOf = (id, sec) => id === 'look' ? T.LOOK.page(sec) : sec;
 for (const { id } of film.shots) if (id !== 'top' && !ready.scenes.includes(sceneOf(id))) { console.error('the page has no scene ' + id); await browser.close(); process.exit(1); }
@@ -90,6 +92,8 @@ const step = given => page.evaluate(async ({ enter, id, sec, last, by, loop, car
   if (loop !== null && Math.abs(video.currentTime - loop) > 0.001) {
     await new Promise(seeked => { video.addEventListener('seeked', seeked, { once: true }); video.currentTime = loop; });
   }
+  // The page takes the second of the opening for the light in the night, so it has to know that the film is shown.
+  if (loop !== null && !document.querySelector('.loop').classList.contains('rolls')) console.error('the opening fell back to its still pictures');
   tourFilm.frame(id, card, sec, last);
   await tourClock.drawn();
   return tourFilm.words(id, card);
