@@ -57,7 +57,7 @@ Red Hat Display for heads, Albert Sans for text, no third font. Heads are short,
 Plain, short, from the visitor's side. No counts that change with the next version: "and more in the tutorial", not "All 34". (Owner, 2026-12-28.) Names as they are in the app. A feature is a moment: "Fix it before you paste it." No dashes as punctuation, no arrows after links, no jokes about ice in every line. The rules for claims are in [the site guide](site.md).
 
 ## Where to change what
-The files are in the folder of the page. Paths that start with `docs/`, `scripts/` or `PRIVACY.md` are on `dev`.
+The files are in `website/page/`. Paths that start with `docs/`, `scripts/` or `PRIVACY.md` begin at the top of the repository. [website/README.md](../../website/README.md) lists the scenes with their ids and headlines, and says what a change means for the films.
 
 **The tour and the opening:**
 
@@ -66,7 +66,7 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 | The words of a scene | `index.html`, `<section class="scene" id="...">`, inside `.say`. The words for Paste with the switch off are in `flip()` of `take.js`. |
 | Order and names of the scenes | Three places in one order: the sections and the `.line` list in `index.html`, and `IDS` in `take.js`. The classes `l` and `r low` choose the side of the words. |
 | The number of scenes | Also `12*var(--d)` (twice) and `repeat(12` in `take.css`, and `TIME`, `state`, `way` (wide and tall) and `wish` in `take.js` |
-| How long a scene takes | `TIME` in `take.js`: seconds of play, seconds of rest |
+| How long a scene takes | `TIME` in `take.js`: seconds of play, seconds of rest. Only the first number matters for the films. |
 | What the window shows, and when | `state(id, c)` in `take.js`, where `c` is the second. The green eye is in `SAVED`, slowed scenes in `PACE`, key caps in `CAPS`. In **Transform**, `ASK` is the question before the item is replaced and `TIDY` the moment it is. |
 | The last scene | `FINISH` (the press) and `OPEN` (the window stands) in `take.js`. `small()` is the place of the preview in the setup, where the window begins to grow. |
 | The pointer | One for all scenes. When, where and the press are in `HANDS` of `take.js`, its places in `point()` and, for the setup, in `SPOTS`. |
@@ -90,7 +90,7 @@ The files are in the folder of the page. Paths that start with `docs/`, `scripts
 | The scroll bar | `::-webkit-scrollbar` in `take.css`, and the `@supports not` line below it for Firefox |
 | The opening | `<video id="loop">` in `index.html`: the files, `data-window`, `data-eye`, `data-back` and the text in `#loop-text`. The numbers come with a new film. Its place on upright and lying screens is `.loop` with `--loop`, `--words`, `--fade` and `--rise` in `take.css`. |
 | The near shots on a phone on its side | `SHOTS` in `take.js`: second, place in the window, how near |
-| The line of the tour | `trail.js`: snow with paw prints, or steps of light. In the address, `?line=fire` shows the light, `?line=plain` the line from before the fox and `?line=fox` the same with the first, larger fox. The overview beside the drafts has all of them. The one the page starts with is `'snow'` at `track` in `take.js`. |
+| The line of the tour | `trail.js`: snow with paw prints, or steps of light. In the address, `?line=fire` shows the light, `?line=plain` the line from before the fox and `?line=fox` the same with the first, larger fox. The drafts on the owner's Mac have an overview of all of them. The one the page starts with is `'snow'` at `track` in `take.js`. |
 | The small fox | `pup.js` (how she moves), `pup-looks.js` (how she looks), `pup.css` (size, `--u`). `TRICKS` in `take.js` says what she does in which scene. |
 | What she does when the pointer or a finger comes | `tease()` in `pup.js`. `hunt`: she sneaks up and dives after it. `chase`: she runs to it and sits down beside it. `?cursor=chase` in the address shows the second one. The pointer counts only inside the line, so a click on **Play** doesn't disturb her. |
 | The stairs of snow | `stairs.js`: `cover()` is the snow on a block, `guide()` her way from step to step, `plan` her first walk. `KEEP` is the number of prints that stay, `STAMINA` the seconds until she's tired. The room over each block is `.scripts .ice>div` in `below.css`. |
@@ -127,7 +127,7 @@ There are three layouts, and the shape of the window decides, not its width alon
 | Lying | Wider than that, and at most 500 px high or 759 px wide | Words beside a small window, near shots, `opening-small.mp4` |
 | Wide | Everything else | Words beside the window |
 
-`tools/fit.cjs` in `media-src/` of the site worktree goes to every scene in a window of any size and names what is cut, covered or too wide. It runs in Chrome and in the engines of Safari and Firefox. Look at its pictures too.
+`website/tools/fit.cjs` goes to every scene in a window of any size and names what is cut, covered or too wide. It runs in Chrome and in the engines of Safari and Firefox. Look at its pictures too.
 
 | Group | Sizes to run after a change of the layout |
 |---|---|

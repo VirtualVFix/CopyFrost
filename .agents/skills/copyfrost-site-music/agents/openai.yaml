@@ -1,0 +1,4 @@
+interface:
+  display_name: "CopyFrost film music"
+  short_description: "Write and check songs for the films"
+  default_prompt: "Use $copyfrost-site-music to write or change a song for the CopyFrost films."

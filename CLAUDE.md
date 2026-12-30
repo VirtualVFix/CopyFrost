@@ -48,6 +48,7 @@ CopyFrost name.
 |-- Tests/                   # CopyFrostCoreTests, CopyFrostUITests (package tests)
 |-- UITestHost/              # synthetic host app for native UI tests
 |-- UITests/                 # XCUITest cases
+|-- website/                 # source of the website: webpage, opening, films, songs
 |-- docs/
 |   |-- README.md            # index of all documents
 |   |-- features-copyfrost.md # features with their code and build flags

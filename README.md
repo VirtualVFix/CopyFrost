@@ -23,7 +23,7 @@
 > [All documents](docs/README.md): every guide, sorted by topic  
 > [Open work](TODO.md): what is left before the first release, and later  
 > [README on main](https://github.com/VirtualVFix/CopyFrost/blob/main/README.md): the pages for people who use the app  
-> [Website source and build](docs/engineering/site.md): how the webpage, its tour and its films are made, checked and put online
+> [Website source and build](website/README.md): the webpage, its tour, films and songs, and how to change, rebuild and publish them
 
 CopyFrost is a clipboard history for macOS 15 and later. It lives in the menu bar, encrypts the contents of what it saves and keeps them on the Mac. This branch holds the work: the app with its debug code, all tests, the design, the specifications and the notes.
 

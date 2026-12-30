@@ -14,6 +14,7 @@ The site is at [virtualvfix.github.io/CopyFrost](https://virtualvfix.github.io/C
 ## Links
 **Internal**:
 
+- [website/README.md](../../website/README.md): the source of the website. Start there to change or rebuild something.
 - [scripts/site.py](../../scripts/site.py): makes the help pages and the folder that goes online, checks, takes pictures, shows the site on this Mac
 - [scripts/test_site.py](../../scripts/test_site.py): tests of the tool
 - [scripts/site_pictures.py](../../scripts/site_pictures.py): takes the pictures of the app in the test Mac and cuts them
@@ -24,11 +25,12 @@ The site is at [virtualvfix.github.io/CopyFrost](https://virtualvfix.github.io/C
 ## Where it lives
 | Place | Holds |
 |---|---|
-| Branch `site` | The website as visitors see it, nothing else. It shares no history with `dev` and is never merged. GitHub Pages publishes it. The tool writes it, nobody edits it by hand. |
-| Branch `claude/site-variants` | The webpage we work on, the original it was made from, an overview of the variants, and the sources of the films in `media-src/`. It stays on this Mac. |
-| `dev` | The guides, the prompts, the agents, the skills and the tools |
+| [`website/`](../../website/README.md) on `dev` | The source: the webpage, its app pictures, its opening, the films of its tour and their songs. Every change is made here. |
+| Branch `site` | The website as visitors see it, nothing else. It shares no history with `dev` and is never merged. GitHub Pages shows it. The tool writes it, nobody edits it by hand. |
+| Branch `claude/site-variants` | The drafts and turned-down variants of December 2026. It stays on the owner's Mac, and nothing is changed there any more. |
+| `docs/`, `scripts/`, `.agents/`, `.claude/` and `.codex/` on `dev` | The guides and prompts, the tools, the skills and agents |
 
-The webpage we work on is in the worktree `~/projects/CopyFrost-worktrees/site`, the branch `site` in `~/projects/CopyFrost-worktrees/site-public`. The owner sees every version on this Mac first. A push of `site` publishes it at once, so it needs the owner's word each time.
+`SITE` in the commands below is `website/page`, the folder with `index.html`. Work in a worktree of your own, like every change on `dev`. The owner sees every version on this Mac first. A push of `site` puts it online at once, so it needs the owner's word each time.
 
 ## The message
 | Step | What the visitor thinks | What we show |
@@ -78,11 +80,14 @@ Each part carries `data-part` with its name, so that the check finds it.
 `tutorial.html`, `faq.html` and `privacy.html` are made from the documents of the app. Change the document, never the page. `help.template.html` gives them the look of the site.
 
 ```sh
-python3 -B scripts/site.py pages SITE
-python3 -B scripts/site.py check SITE
-python3 -B scripts/site.py shoot SITE reports/site-screens
-python3 -B scripts/site.py serve SITE
+python3 -B scripts/site.py fonts website/page                      # once in a new clone, because dev doesn't keep fonts
+python3 -B scripts/site.py pages website/page                      # after a change of a document
+python3 -B scripts/site.py check website/page
+python3 -B scripts/site.py shoot website/page reports/site-screens # pictures on a wide screen, a laptop and a phone
+python3 -B scripts/site.py serve website                           # stays open, http://127.0.0.1:8791/page/
 ```
+
+`site.py` checks the files. The checks in real browsers are in `website/tools/`, and [website/README.md](../../website/README.md) says what each one finds.
 
 ## Design
 The look is settled: [the style guide](site-style.md) for the page, [the film guide](site-film.md) for everything that moves by itself. A change stays inside it. A new look is a decision of the owner, and then it starts as a copy, so that the version they liked stays as it was.
@@ -91,11 +96,24 @@ The look is settled: [the style guide](site-style.md) for the page, [the film gu
 Every window comes from the real app, taken in the test Mac with made-up items. Nothing inside a window is changed.
 
 ```sh
-python3 -B scripts/site_pictures.py shoot reports/site-pictures
-python3 -B scripts/site_pictures.py cut reports/site-pictures SITE/shared/app
+python3 -B scripts/site_pictures.py shoot reports/site-pictures history          # takes it in the test Mac
+python3 -B scripts/site_pictures.py cut reports/site-pictures website/shared/app history
 ```
 
-The first command queues for the test Mac and takes only what is missing. To take a picture again after a change of the app, delete its original in `reports/site-pictures/` or give a new folder. Both take names, so one picture doesn't need the whole round. A new picture is one line in [the list](site-pictures.csv): its name, the scene, the tone, with Paste or Copy, and a language if it isn't English. The page is dark, so Light is only for the three pictures of the films that need it. All languages go in one round. The scenes are in `scripts/guest/shots.sh`. A menu that reaches past the window is cut out with it, without the desktop of the test Mac.
+Without a name both commands do the whole [list](site-pictures.csv). The first one queues for the test Mac, about 1 minute a picture after the start, and **takes only what is missing**. So after a change of the app, first delete the old original, or give a new folder. An original is `reports/site-pictures/paste-on/TONE-SCENE-MOMENT.png` (`paste-off` for the ones with Copy, `paste-on-de` for a language): the picture `history`, dark, is `dark-history-before.png`. The scene and the moment are in the second column of the list. `history` is the window with the list and the preview, `history-list` the view that has only the list. A new clone has no originals.
+
+A new picture is one line in the list: its name, the scene, the tone, with Paste or Copy, and a language if it isn't English. The page is dark, so Light is only for the three pictures of the films that need it. All languages go in one round. The scenes are in `scripts/guest/shots.sh`. A menu that reaches past the window is cut out with it, without the desktop of the test Mac.
+
+**What else changes with a picture:**
+
+| Where it's used | What to do |
+|---|---|
+| The webpage | `git grep -n "NAME" website/page` finds it. When its size changed, look at `data-cut` and the places in `playing.js`. |
+| The drawn window of the tour | It's drawn after the picture `history`. Change `window.js` and `window.css`, or `menu.js` and `menu.css`. |
+| The opening | Its pictures are listed in [website/film/README.md](../../website/film/README.md), and all of them have to come from the same build. |
+| The tutorial | `python3 -B scripts/site_pictures.py tutorial reports/site-pictures`, then `site.py pages website/page` |
+| The readme and tutorial pictures on `main` | They come from another tool, see "The documents of each branch" in [branches](branches.md). |
+| The design | The studio and the specifications change first, see `AGENTS.md`. |
 
 Look at every new picture before it goes on the site. The Debug buttons **New filter…** and **New transform…**, a note about full storage and the state of an old macOS in Permissions have been in pictures before.
 
@@ -115,7 +133,7 @@ The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, be
 | Without scripts | All text and links are there |
 
 ## The way of a change
-A word, a picture or a wrong fact: the session changes it itself, checks and shows it. Anything larger goes this way:
+A word, a picture or a wrong fact: the session changes it itself, checks and shows it. The table "Change something" in [website/README.md](../../website/README.md) says which file it is and what else moves with it. Anything larger goes this way:
 
 1. **Brief.** The site manager writes down the owner's words, what stays, the facts and who owns which file.
 2. **Build.** A curator owns its files. It writes the text first, then the page, then looks at its own pictures and fixes them. Two curators can work at once when one has the tour and the other the part below it.
@@ -125,18 +143,37 @@ A word, a picture or a wrong fact: the session changes it itself, checks and sho
 6. **Publish.** After the owner's word, as described below. Then open the live page.
 
 ## Publish
-GitHub Pages shows the branch `site` from its root folder. The draft has more than that: variants, films, sounds and the pictures of older pages. `publish` takes only the page and the files it names:
+GitHub Pages shows the branch `site` from its root folder. The tool writes that branch from `website/`. It takes only the webpages and the files they name, moves the shared files to `media/`, and adds the license, the page for a wrong address (from `404.template.html`) and what a chat shows for a link (with `img/preview.jpg`). It removes what the new version doesn't need, and it stops when `check` finds a fault.
+
+**Once on a Mac**, the branch gets a folder of its own beside the repository:
 
 ```sh
-python3 -B scripts/site.py pages SITE
-python3 -B scripts/site.py publish SITE ~/projects/CopyFrost-worktrees/site-public
+git fetch origin site
+git worktree add ../CopyFrost-worktrees/site-public site
 ```
 
-It stops when `check` finds a fault. It removes what the new version doesn't need, moves the shared files to `media/`, and adds the license, the page for a wrong address (from `404.template.html`) and what a chat shows for a link (with `img/preview.jpg`).
+**Each time:**
 
-1. Look at that folder with `site.py serve`, from the folder above it, because the live address has a folder too.
-2. Commit in `site-public` with `TZ=UTC git commit`, and push the branch `site`. The [commit check](branches.md) reads every file. A new file at the top or a new font needs a line in `branch-files.json` on `dev` first.
-3. Wait until GitHub has built it, then open the live page on a wide window and at the size of a phone.
+1. Merge the change into `dev` first, so that the source of what is online is never lost.
+2. Write the branch and look at it. The live address has a folder too, so serve the folder above it. The page is then at `http://127.0.0.1:8792/site-public/`.
+
+   ```sh
+   python3 -B scripts/site.py pages website/page
+   python3 -B scripts/site.py publish website/page ../CopyFrost-worktrees/site-public
+   python3 -B scripts/site.py serve ../CopyFrost-worktrees 8792
+   ```
+3. Show it to the owner and ask if it may go online. Say what changed since the last time (`git -C ../CopyFrost-worktrees/site-public status --short`).
+4. After the yes, commit and push. The [commit check](branches.md) reads every file. A new file at the top or a new font needs a line in `scripts/branch-files.json` on `dev` first.
+
+   ```sh
+   cd ../CopyFrost-worktrees/site-public
+   git add -A
+   TZ=UTC git commit -m "What a visitor sees now"
+   git push origin site
+   ```
+
+   The push needs the GitHub login that owns the repository. When `gh auth status` shows another one as active, switch, push and switch back.
+5. GitHub needs a minute or two. Then look at the live page: `cd website && ADDRESS=https://virtualvfix.github.io/CopyFrost/ node tools/visit.cjs`, and open it once on a real phone if you can.
 
 ### Move to a domain
 1. Set the DNS records of the domain, as [GitHub describes](https://docs.github.com/pages/configuring-a-custom-domain-for-your-github-pages-site).
