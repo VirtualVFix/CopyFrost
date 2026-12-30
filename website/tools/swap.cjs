@@ -2,13 +2,13 @@
 // The page opens as a simple one, with a still picture beside each scene, and the tour takes its place when all of it is here.
 // This tool holds the tour back, does something on the simple page, lets the tour come, and looks if the visitor stays where they were.
 //   node tools/swap.cjs [ENGINE] [SIZES] [CASES] [OUT]      node tools/swap.cjs webkit 390x664t top,middle out/swap
-// CASES: top (the first screen doesn't change), middle, below (nothing moves), play (Play the tour, pressed before the tour is here), early (before any
+// CASES: top (the first screen doesn't change), middle, below (nothing moves), play (Play the tour, pressed before the tour is here), later (the same after a scroll and a reload), early (before any
 //        script is), up (Top leads to the first screen, not past the scenes), press (Top, pressed while the tour comes), swipe (one scroll with a wheel),
 //        turn (a phone is turned in a section, in the tour and on the simple page), reload (in the tour and below it), broken (each script fails on its own),
 //        calm (reduced motion: the simple page stays and gets its frost, fox and ice). OUT gets a picture before and after.
 // In top, middle and press every frame of the change is looked at: no words of another scene, and no opening behind a later scene.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
-const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = 'top,middle,below,play,early,up,press,swipe,turn,reload,broken,calm', out = ''] = process.argv.slice(2);
+const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = 'top,middle,below,play,later,early,up,press,swipe,turn,reload,broken,calm', out = ''] = process.argv.slice(2);
 const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [], left_out = [];
 if (out) mkdirSync(out, { recursive: true });
 
@@ -72,6 +72,15 @@ async function run(browser, size, what) {
       await come(); const after = await view(page); await shot('2');
       if (after.scene !== 'kept' || !after.playing) bad(`after the press the tour stands at ${after.scene} and ${after.playing ? 'plays' : 'rests'}`);
     }
+    if (what === 'later') {
+      // Whoever has looked around first, or has reloaded the page, and then presses Play the tour.
+      await hold(); await open(); await page.evaluate(() => scrollTo({ top: 1500, behavior: 'instant' })); await wait(700);
+      for (const first of ['', 'after a reload, ']) {
+        if (first) { await page.evaluate(() => scrollTo({ top: 1500, behavior: 'instant' })); await wait(700); await page.reload(); await wait(1000); }
+        await page.evaluate(() => document.querySelector('.to-top').click()); await wait(700); await (phone ? page.tap('.tour') : page.click('.tour')); await wait(2300);
+      }
+      await come(); const after = await view(page); if (after.scene !== 'kept' || !after.playing) bad(`a press on Play after a scroll and a reload: the tour stands at ${after.scene} and ${after.playing ? 'plays' : 'rests'}`);
+    }
     if (what === 'early') {
       // The press comes before any script is here.
       let run; const scripts = new Promise(done => { run = done; }); await page.route(/\.js$/, async route => { await scripts; await route.continue().catch(() => {}); });
@@ -92,6 +101,8 @@ async function run(browser, size, what) {
       await page.unrouteAll(); await page.goto('about:blank'); gate = new Promise(done => { let_go = done; });
       await hold(); await open(); await page.evaluate(() => document.querySelector('#edit').scrollIntoView({ behavior: 'instant' })); await wait(900); const { x, y, width: w, height: h } = await page.locator('.to-top').boundingBox();
       await page.evaluate(watch); let_go(); await tour(); await wait(late); await clean(); await (phone ? page.touchscreen.tap(x + w / 2, y + h / 2) : page.mouse.click(x + w / 2, y + h / 2)); await wait(1500);
+      // Without a screen Firefox draws about 10 pictures a second, so the words take longer there.
+      await page.waitForFunction(() => +getComputedStyle(document.querySelector('#top .say')).opacity > .9, null, { timeout: 7500 }).catch(() => {});
       const after = await view(page); if (after.y || !after.words.includes('top')) bad(`Top, pressed ${late} ms after the tour came, leads to ${after.scene} at ${after.y} px and shows ${after.words}`);
     }
     if (what === 'calm') {
@@ -116,8 +127,10 @@ async function run(browser, size, what) {
       for (const name of ['.view .pane', '.ice>div:nth-child(2)', '#support']) { await go(name); await wait(700); await turned(name); }
     }
     if (what === 'reload') {
-      await hold(); await open(); await page.evaluate(() => document.querySelector('#edit').scrollIntoView({ behavior: 'instant' })); await wait(900); await page.reload(); await wait(1200);
-      const simple = await view(page); if (simple.moves || !simple.words.includes('edit')) bad(`a reload in Edit on the simple page shows ${simple.words}`); let_go(); await page.unrouteAll(); await page.goto('about:blank');
+      await hold(); await open(); await page.evaluate(() => document.querySelector('#edit').scrollIntoView({ behavior: 'instant' })); await wait(900);
+      // It was a race once, so it's done some times.
+      for (let i = 0; i < 6; i++) { await page.reload(); await wait(700); const simple = await view(page); if (simple.moves || !simple.words.includes('edit')) bad(`reload ${i + 1} in Edit on the simple page shows ${simple.words}`); }
+      let_go(); await page.unrouteAll(); await page.goto('about:blank');
       await open(); await tour(); await page.evaluate(() => document.querySelector('.line a[href="#edit"]').click()); await wait(1200); await page.reload(); if (!await tour()) bad('the tour never comes'); await wait(1500);
       const again = await view(page); if (again.scene !== 'edit' || !again.words.includes('edit')) bad(`a reload in Edit leads to ${again.scene} and shows ${again.words}`);
       const at = () => page.evaluate(() => Math.round(document.querySelector('#more').getBoundingClientRect().top));

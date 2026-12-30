@@ -23,9 +23,11 @@ window.CFFlow = ({ last, place, enter, touched }) => {
   const arrive = (i, opens) => choose(i, opens && i > 0 && i <= last);
 
   // Whoever has zoomed in with two fingers moves around in one scene. It changes when they leave the tour below, or with a control.
-  let two = false;
-  const zoomed = () => (two || window.visualViewport?.scale > 1.02) && goal <= last && scrollY <= place(last) + 2;
-  window.visualViewport?.addEventListener('resize', () => { if (!two && visualViewport.scale <= 1.02 && goal && goal <= last && !way && !gliding) set(goal); });
+  let two = false, near = false;
+  const large = () => two || window.visualViewport?.scale > 1.02, zoomed = () => large() && goal <= last && scrollY <= place(last) + 2 && (near = true);
+  // Back at the usual size, the page goes back to that scene. That can be before the fingers are up, or after.
+  const whole = () => { if (!near || large()) return; near = false; if (goal && goal <= last && !gliding) { way = null; set(goal); } };
+  window.visualViewport?.addEventListener('resize', whole);
 
   addEventListener('scroll', () => {
     if (gliding || zoomed()) return;
@@ -58,7 +60,7 @@ window.CFFlow = ({ last, place, enter, touched }) => {
     if (y <= place(last) && to <= last) set(to);
   }
   addEventListener('touchstart', event => { finger = true; gliding = false; two = event.touches.length > 1; }, { passive: true });
-  for (const end of ['touchend', 'touchcancel']) addEventListener(end, event => { two = event.touches.length > 1; if (!event.touches.length) { finger = false; wait(); } }, { passive: true });
+  for (const end of ['touchend', 'touchcancel']) addEventListener(end, event => { two = event.touches.length > 1; if (!event.touches.length) { finger = false; whole(); wait(); } }, { passive: true });
   // The deltas of a mouse wheel have a fraction on a Mac, those of a trackpad don't.
   addEventListener('wheel', event => { if (event.ctrlKey) return; gliding = false; if (event.deltaMode || !Number.isInteger(event.deltaY)) notch = performance.now(); }, { passive: true });
   // On the way out of the tour the jump to its last scene ends, too, and that isn't the end of the way.

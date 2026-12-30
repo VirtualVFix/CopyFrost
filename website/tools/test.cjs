@@ -51,6 +51,7 @@ for (const [name, moves, ...wanted] of [
   ['a finger from the top', finger(0), 1, 'plays on'],
   ['a finger again after 3 s', [...finger(0), ...finger(3000, [90, 90, 90])], 2, 'stays'],
   ['two fingers zoom in a scene', [...swipe(0), [3000, 'down'], [3030, 'two'], [3050, 150], [3066, 150], [3082, 150], [3400, 'up']], 1, 'plays on'],
+  ['a swipe after a zoom', [...swipe(0), [3000, 'two'], [3050, 150], [3066, 150], [3082, 150], [3400, 'up'], ...swipe(5000)], 2, 'stays'],
   ['from the top past the tour', steps(60, 130), 13, 'stays'],
   ['the tour goes on by itself', [...swipe(0), [3000, 'next'], [6000, 'next']], 3, 'plays on'],
   ['the tour goes on by itself, then a swipe', [...swipe(0), [3000, 'next'], [6000, 'next'], ...swipe(9000)], 4, 'stays'],

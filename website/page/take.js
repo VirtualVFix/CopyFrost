@@ -12,8 +12,8 @@
   const mix = (a, b, t) => a + (b - a) * t;
   const calm = matchMedia('(prefers-reduced-motion: reduce)'), root = document.documentElement;
   // How the visitor moves on the simple page. The first movement from the top starts the tour, as it does in the tour itself (flow.js).
-  // SOON: if the tour comes later than that many ms after a scroll, the visitor is reading, and it waits. A press on Play the tour,
-  // which leaves its name in the address, starts it however late it comes.
+  // SOON: if the tour comes later than that many ms after a scroll, the visitor is reading, and it waits. After a press on Play the
+  // tour (data-play, set in index.html) it plays however late it comes, if the first scene is still the one that is seen.
   const PAUSE = 200, SOON = 2000;
   let moves = 0, moved = -1e4, finger = false, starts = false;
   // To the scene beside this one, with an arrow key or a swipe. On the simple page the scenes stand one below the other.
@@ -57,7 +57,7 @@
         root.style.overflowAnchor = 'none';
         root.classList.add('coming'); root.classList.replace('soon', 'moves');
         if (i === scenery.length) scrollTo({ top: scrollY + next.getBoundingClientRect().top - from, behavior: 'instant' });
-        tour = stage(i, starts && moves === 1 && (location.hash || performance.now() - moved < SOON));
+        tour = stage(i, i === 1 && !!root.dataset.play || starts && moves === 1 && performance.now() - moved < SOON);
         root.style.overflowAnchor = ''; remember();
         requestAnimationFrame(() => requestAnimationFrame(() => root.classList.remove('coming')));
       };
@@ -99,15 +99,17 @@
   function stand() {
     const take = one('.take');
     let resting = 0, rested = 0, under = false;
-    // A reload leads back to where the visitor was: in the tour by the address, everywhere else by the distance to its end. All
+    // A reload leads back to where the visitor was: in the tour by the address, everywhere else by what remember() has kept. All
     // scripts have run then, so the parts of the page have their height. The fonts may change it once more.
-    const back = after => scrollTo({ top: scrollY + next.getBoundingClientRect().top + after, behavior: 'instant' });
+    let touched = false;
+    for (const sign of ['wheel', 'touchstart', 'pointerdown', 'keydown']) addEventListener(sign, () => { touched = true; }, { once: true, passive: true, capture: true });
     addEventListener('DOMContentLoaded', () => {
-      const after = history.state?.after, named = document.getElementById(location.hash.slice(1));
+      const { at, by } = history.state || {}, mark = at && document.getElementById(at), named = document.getElementById(location.hash.slice(1));
+      const back = () => { if (!touched) scrollTo({ top: scrollY + mark.getBoundingClientRect().top + by, behavior: 'instant' }); };
       // from: the scene that the address named when the page opened. Until now the visitor may have moved already.
-      starts = !root.dataset.from && !Number.isFinite(after); moves = +(scrollY > 24); rested = scrollY;
+      starts = !root.dataset.from && !mark; moves = +(scrollY > 24); rested = scrollY;
       if (scrollY < 2 && !calm.matches) {
-        if (Number.isFinite(after)) { back(after); const at = scrollY; document.fonts?.ready.then(() => { if (Math.abs(scrollY - at) < 2) back(after); }); }
+        if (mark) { back(); document.fonts?.ready.then(back); addEventListener('load', back, { once: true }); }
         else named?.scrollIntoView({ block: 'start', behavior: 'instant' });
       }
     }, { once: true });
@@ -123,7 +125,7 @@
     function keep() {
       // Pictures come and go, their frame stays.
       const middle = innerHeight / 2, at = document.elementFromPoint(wide / 2, middle)?.closest(':not(img,canvas,video)'), box = at?.getBoundingClientRect();
-      kept = box?.height && !(root.classList.contains('moves') && take.contains(at)) ? { at, part: (middle - box.top) / box.height } : null;
+      kept = scrollY > 2 && box?.height && !(root.classList.contains('moves') && take.contains(at)) ? { at, part: (middle - box.top) / box.height } : null;
     }
     addEventListener('resize', () => {
       if (wide === (wide = root.clientWidth) || !kept) return;
@@ -150,9 +152,11 @@
       take.classList.toggle('pulled', held); take.style.setProperty('--pull', clamp(px * (step.ends?.(px) ? .08 : .3), -80, 80).toFixed(1) + 'px');
     } });
   }
+  // Where the visitor is, for a reload: the scene on the simple page, or the part below the tour, and how far it has gone up.
   function remember() {
-    const by = -Math.round(next.getBoundingClientRect().top), after = by > -innerHeight / 2 || scrollY > 2 && !root.classList.contains('moves') ? by : undefined;
-    if (after !== history.state?.after) try { history.replaceState(after === undefined ? null : { after }, ''); } catch { /* A browser may limit how often. */ }
+    const below = next.getBoundingClientRect().top < innerHeight / 2, mark = below ? next : scrollY > 2 && !root.classList.contains('moves') ? scenery[seen()] : null;
+    const at = mark?.id, by = mark && -Math.round(mark.getBoundingClientRect().top), was = history.state;
+    if (at !== was?.at || by !== (was?.by ?? null)) try { history.replaceState(mark && { at, by }, ''); } catch { /* A browser may limit how often. */ }
   }
   // The scene that is seen on the simple page. One more stands for all that follows.
   const seen = () => one('.take').getBoundingClientRect().bottom < innerHeight / 2 ? scenery.length : Math.max(0, scenery.findLastIndex(place => place.getBoundingClientRect().top < innerHeight / 2));
