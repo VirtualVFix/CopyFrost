@@ -8,12 +8,13 @@ import Combine
 import CopyFrostCore
 import CopyFrostUI
 
-/// Lets the app's own detector find a recorder three seconds after a menu opens. The recorder leaves again shortly
-/// after the menu closes, so one launch can try several menus. Nothing is recorded.
+/// Lets the app's own detector find a recorder six seconds after a menu opens. The recorder stays until the test
+/// presses F13, however long the test needs to see the mask, so one launch can try several menus. Nothing is recorded.
 @MainActor
 final class MenuRecordingFixture: NSObject {
     private var opened: Date?
-    private var closed: Date?
+    private var staying = false
+    private var release: Any?
     private var detector: ScreenRecordingDetector?
     private var mask: AnyCancellable?
 
@@ -32,17 +33,21 @@ final class MenuRecordingFixture: NSObject {
             model?.isMaskedForRecording = detected
         }
         detector.start(interval: 0.25)
+        release = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { [weak self] event in
+            guard event.specialKey == .f13 else { return event }
+            MainActor.assumeIsolated { self?.staying = false }
+            return nil
+        }
     }
 
     private var recording: Bool {
-        if let opened { return -opened.timeIntervalSinceNow > 3 }
-        return closed.map { -$0.timeIntervalSinceNow < 4 } ?? false
+        staying || opened.map { -$0.timeIntervalSinceNow > 6 } ?? false
     }
 
     @objc private func began() { opened = Date() }
 
     @objc private func ended() {
-        closed = recording ? Date() : nil
+        staying = recording
         opened = nil
     }
 }
