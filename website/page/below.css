@@ -83,33 +83,43 @@
 /* Privacy. The bars are drawn, the times are written: they aren't to scale. The last one has no end. */
 .privacy{position:relative;isolation:isolate;overflow:clip}
 .privacy::before{content:"";position:absolute;z-index:-1;right:0;bottom:0;width:min(44%,760px);height:min(46%,620px);opacity:.42;background:var(--ferns) 100% 100%/auto 190% no-repeat;mask:radial-gradient(100% 100% at 100% 100%,#000 24%,transparent 82%)}
+/* All of it fits one screen: the rows are small, and what they mean in detail opens on a click. */
+.privacy{padding-block:clamp(52px,5vw,84px)}
 .privacy h2{line-height:1.2}
-.ice{position:relative;margin:26px 0 34px}
+.ice{position:relative;margin:14px 0 26px}
 /* A block of ice with the words in it: what it is at its beginning, how long at its end. */
-.ice>div{--long:100%;box-sizing:border-box;display:flex;align-items:baseline;justify-content:space-between;gap:26px;width:var(--long);min-width:max-content;margin-top:12px;padding:13px 20px 15px 18px;border-radius:10px 14px 13px 9px/13px 11px 15px 10px;color:#051a42;text-shadow:0 1px 0 rgb(255 255 255/.45);
+.ice>div{--long:100%;box-sizing:border-box;display:flex;align-items:baseline;justify-content:space-between;gap:18px;width:var(--long);min-width:max-content;margin-top:7px;padding:5px 14px 6px 13px;border-radius:7px 10px 9px 6px/9px 8px 11px 7px;font-size:15px;line-height:17px;color:#051a42;text-shadow:0 1px 0 rgb(255 255 255/.45);
   /* The ferns grow from the end of a block, and their picture is never narrower than the block, so its edge isn't seen. */
   background:var(--ferns) 100% var(--from)/max(900px,100%) auto,linear-gradient(#c9dcfa,#9dbdea 46%,#6faae0 84%,#a4dcff);background-blend-mode:screen;
-  box-shadow:inset 0 1px 1px rgb(255 255 255/.9),inset 0 -5px 8px -3px rgb(60 150 215/.75),inset 5px 0 7px -4px rgb(255 255 255/.8),inset -5px 0 7px -4px rgb(110 180 235/.8)}
-.ice dt{font-weight:600}
-.ice dd{font:var(--name);letter-spacing:-.01em}
+  box-shadow:inset 0 1px 1px rgb(255 255 255/.9),inset 0 -4px 6px -3px rgb(60 150 215/.75),inset 4px 0 5px -3px rgb(255 255 255/.8),inset -4px 0 5px -3px rgb(110 180 235/.8)}
+.ice :is(dt,dd){font-weight:640}
 /* With the fox: room for her over each block, and for the snow on it (stairs.js). */
-.scripts .ice>div{margin-top:33px;padding-top:26px}
-.scripts .ice>div:first-child{margin-top:44px}
+.scripts .ice>div{margin-top:17px;padding-top:12px}
+.scripts .ice>div:first-child{margin-top:30px}
 /* Secrets: the shortest block, and it melts. The same ice, cut by a shape with a wet lower edge and its drops. */
-.ice>div:first-child{--long:36%;--from:88%;padding-bottom:38px;margin-bottom:-14px;border-radius:0;box-shadow:inset 0 1px 1px rgb(255 255 255/.9);--wet:26px;
+.ice>div:first-child{--long:36%;--from:88%;padding-bottom:23px;margin-bottom:-11px;border-radius:0;box-shadow:inset 0 1px 1px rgb(255 255 255/.9);--wet:15px;
   background-image:var(--ferns),linear-gradient(#c9dcfa,#9dbdea 34%,#6faae0 calc(100% - var(--wet) - 4px),#bfe6ff calc(100% - var(--wet) + 5px));
-  mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--wet) - 11px) no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 38' preserveAspectRatio='none'%3E%3Cpath d='M0 0H300V5Q300 14 290 14C283 14 281 15 279 19S274 24 272 19 268 14 262 14H226C219 14 217 16 215 22S209 29 207 22 203 14 196 14H167C161 14 160 16 158 19S154 22 152 19 149 14 143 14H112C105 14 103 16 101 23S95 31 93 23 89 14 82 14H53C47 14 46 16 44 19S39 23 37 19 34 14 28 14H10Q0 14 0 5ZM97 30q2.6 3.6 2.6 5.2a2.6 2.6 0 0 1-5.2 0q0-1.6 2.6-5.2M211 29q2.4 3.3 2.4 5a2.4 2.4 0 0 1-4.8 0q0-1.7 2.4-5M41 24q1.8 2.6 1.8 3.8a1.8 1.8 0 0 1-3.6 0q0-1.2 1.8-3.8'/%3E%3C/svg%3E") 0 100%/100% calc(var(--wet) + 12px) no-repeat}
+  mask:linear-gradient(#000 0 0) 0 0/100% calc(100% - var(--wet) - 7px) no-repeat,url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 300 38' preserveAspectRatio='none'%3E%3Cpath d='M0 0H300V5Q300 14 290 14C283 14 281 15 279 19S274 24 272 19 268 14 262 14H226C219 14 217 16 215 22S209 29 207 22 203 14 196 14H167C161 14 160 16 158 19S154 22 152 19 149 14 143 14H112C105 14 103 16 101 23S95 31 93 23 89 14 82 14H53C47 14 46 16 44 19S39 23 37 19 34 14 28 14H10Q0 14 0 5ZM97 30q2.6 3.6 2.6 5.2a2.6 2.6 0 0 1-5.2 0q0-1.6 2.6-5.2M211 29q2.4 3.3 2.4 5a2.4 2.4 0 0 1-4.8 0q0-1.7 2.4-5M41 24q1.8 2.6 1.8 3.8a1.8 1.8 0 0 1-3.6 0q0-1.2 1.8-3.8'/%3E%3C/svg%3E") 0 100%/100% calc(var(--wet) + 8px) no-repeat}
 .ice>div:nth-child(2){--long:56%;--from:95%}
 .ice>div:nth-child(3){--long:69%;--from:86%}
 .ice>div:nth-child(4){--long:83%;--from:93%}
 /* No end: it leaves the page. */
 .ice>div:nth-child(5){--long:calc(100% + var(--side) + 20px);--from:89%;padding-right:calc(var(--side) + 38px)}
-.note{color:#d3e2f6;max-width:38em}
-.facts{margin:64px 0 26px}
-.facts>div{display:grid;grid-template-columns:var(--first) minmax(0,1fr);padding:22px 0 24px}
-.facts dt{font:var(--name);letter-spacing:-.01em}
-.facts dd{color:#d3e2f6}
-.facts p+p{margin-top:.7em}
+:is(.faq,.facts) summary{position:relative;display:block;padding:14px 34px 15px 0;font:600 clamp(17px,1.3vw,21px)/1.3 var(--head);letter-spacing:-.01em;cursor:pointer;list-style:none}
+:is(.faq,.facts) summary::-webkit-details-marker{display:none}
+:is(.faq,.facts) summary::before,:is(.faq,.facts) summary::after{content:"";position:absolute;right:3px;top:calc(14px + .64em);width:15px;height:2px;margin-top:-1px;border-radius:1px;background:#9cc3f0;transition:rotate .25s}
+:is(.faq,.facts) summary::after{rotate:90deg}
+:is(.faq,.facts) [open] summary::after{rotate:0deg}
+:is(.faq,.facts) summary:hover{color:#fff}
+:is(.faq,.facts) summary:hover::before,:is(.faq,.facts) summary:hover::after{background:#fff}
+:is(.faq,.facts) details p{color:#d3e2f6;font-size:17px;line-height:1.5}
+:is(.faq,.facts) details p+p{margin-top:.6em}
+:is(.faq,.facts) details>p:last-child{padding-bottom:20px}
+.facts summary{display:grid;grid-template-columns:var(--first) minmax(0,1fr);align-items:baseline;padding-block:10px 11px}
+.facts summary::before,.facts summary::after{top:calc(10px + .64em)}
+.facts summary span{font:420 16px/1.4 Albert,system-ui,sans-serif;letter-spacing:0;color:#d3e2f6}
+.facts details>p{padding-right:34px;margin-left:var(--first)}
+.facts+.fine{margin-top:22px}
 
 /* Your first minute */
 .steps{counter-reset:step;display:grid;gap:88px}
@@ -132,16 +142,6 @@
 /* Before you try it: two columns of their own, so that an open answer moves only the questions below it */
 .faq{padding-block:clamp(52px,5vw,84px)}
 .two{display:grid;column-gap:var(--gap);align-items:start}
-.faq summary{position:relative;display:block;padding:14px 34px 15px 0;font:600 clamp(17px,1.3vw,21px)/1.3 var(--head);letter-spacing:-.01em;cursor:pointer;list-style:none}
-.faq summary::-webkit-details-marker{display:none}
-.faq summary::before,.faq summary::after{content:"";position:absolute;right:3px;top:calc(14px + .64em);width:15px;height:2px;margin-top:-1px;border-radius:1px;background:#9cc3f0;transition:rotate .25s}
-.faq summary::after{rotate:90deg}
-.faq [open] summary::after{rotate:0deg}
-.faq summary:hover{color:#fff}
-.faq summary:hover::before,.faq summary:hover::after{background:#fff}
-.faq details p{color:#d3e2f6;font-size:17px;line-height:1.5}
-.faq details p+p{margin-top:.6em}
-.faq details>p:last-child{padding-bottom:20px}
 @media (min-width:1280px),(min-width:720px) and (max-width:1000px){.two{grid-template-columns:repeat(2,minmax(0,1fr))}}
 
 /* The end: the app, Tell us and the links of the page, on one ground */
@@ -195,8 +195,10 @@ footer>p:last-child{font-size:15px;max-width:44em;color:#b5cae8}
   .view figcaption{min-height:46px;margin-top:12px;font-size:16px;line-height:1.4}
   .little ul{grid-template-columns:minmax(0,1fr);gap:12px}
   .privacy::before{width:90%;height:260px}
-  .facts{margin-top:44px}
-  .facts>div,.end li{grid-template-columns:minmax(0,1fr);gap:6px;padding:18px 0 20px}
+  .facts summary{grid-template-columns:minmax(0,1fr);gap:1px}
+  .facts details:not([open]) span{display:none}
+  .facts details>p{margin-left:0;padding-right:0}
+  .end li{grid-template-columns:minmax(0,1fr);gap:6px;padding:18px 0 20px}
   .steps{gap:64px}
   .steps li{padding-left:0}
   .steps li::before{position:static;display:block;margin:0 0 10px}
@@ -217,21 +219,18 @@ footer>p:last-child{font-size:15px;max-width:44em;color:#b5cae8}
   .end h3{margin-top:44px}
   footer::before{opacity:.35}
 }
-/* Too narrow for a name and a time in one line: they stand one below the other. */
+/* A name and its time need more of a narrow window, so the blocks are longer. */
 @media (max-width:560px){
-  .ice>div{flex-direction:column;justify-content:start;gap:1px;padding:11px 16px 12px 14px}
-  .ice dt{font-size:16px;line-height:1.3}
-  .scripts .ice>div{margin-top:32px;padding-top:23px}
-  .ice>div:first-child{--long:40%;padding-bottom:36px}
-  .ice>div:nth-child(2){--long:63%}
-  .ice>div:nth-child(3){--long:76%}
-  .ice>div:nth-child(4){--long:89%}
+  .ice>div:first-child{--long:52%}
+  .ice>div:nth-child(2){--long:76%}
+  .ice>div:nth-child(3){--long:83%}
+  .ice>div:nth-child(4){--long:92%}
 }
 @media (max-width:350px){
-  .ice dt{font-size:15px}
-  .ice>div{padding-inline:12px}
-  .ice>div:nth-child(3){--long:87%}
-  .ice>div:nth-child(4){--long:95%}
+  .ice>div{gap:10px;padding-inline:11px 12px;font-size:14px}
+  .ice>div:nth-child(2){--long:86%}
+  .ice>div:nth-child(3){--long:91%}
+  .ice>div:nth-child(4){--long:96%}
 }
 /* A window that is wider than high: the list and the picture stand side by side, and the picture stays in view while the list scrolls. */
 @media (min-width:600px) and (max-width:1000px) and (min-aspect-ratio:108/100),(max-width:1000px) and (max-height:500px) and (min-aspect-ratio:3/2){

@@ -12,8 +12,8 @@
 <link rel="stylesheet" href="menu.css">
 <link rel="stylesheet" href="pup.css">
 <link rel="stylesheet" href="below.css">
-<!-- soon: the page opens as a simple one, and the tour takes its place when all of it is here (take.js). It's of another height, so the page itself remembers where the visitor was. -->
-<script>document.documentElement.classList.add('scripts');if(!matchMedia('(prefers-reduced-motion: reduce)').matches){document.documentElement.classList.add('soon');history.scrollRestoration='manual'}</script>
+<!-- The page has its shape from the first moment on: moves is the tour, and early says that its scripts aren't here yet (the script after the scenes). What follows the tour gets its height from scripts, so the page itself remembers where the visitor was (take.js). -->
+<script>document.documentElement.classList.add('scripts');if(!matchMedia('(prefers-reduced-motion: reduce)').matches){document.documentElement.classList.add('moves','early');history.scrollRestoration='manual'}</script>
 </head>
 <body>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
@@ -125,7 +125,7 @@
     </div>
   </div>
 
-  <section class="scene hero here" id="top" data-part="hero">
+  <section class="scene hero here on" id="top" data-part="hero">
     <div class="say">
       <h1><span>You copied over it.</span> <span>It’s still here.</span></h1>
       <p class="lead">CopyFrost is a clipboard manager for your Mac. It keeps a history of what you copy and finds it again with one shortcut. Copies your password manager marks as confidential are never saved.</p>
@@ -148,8 +148,9 @@
     <p class="hint"><span class="unseen">Keys: Space plays and pauses, the left and right arrows go to the scene before and after.</span><span aria-hidden="true"><kbd>←</kbd><kbd>→</kbd></span></p>
   </nav>
 
+  <!-- --i is the number of the scene, so a link leads to its place in the tour before any script is here. -->
   <div class="scenes" data-part="features">
-  <section class="scene l" id="kept" data-part="why">
+  <section class="scene l" id="kept" style="--i:1" data-part="why">
     <div class="say">
       <h2>The clipboard holds one thing. CopyFrost keeps the rest.</h2>
       <p>Text, links, pictures, code and files wait in one list, on your Mac.</p>
@@ -157,7 +158,7 @@
     <figure class="still"><img src="../shared/app/copy-history-dark.webp" data-small="img/still/copy-history-dark.webp" loading="lazy" width="1440" height="1120" alt="The History window: a list of copies with the pinned ones first, and the selected text beside it."></figure>
   </section>
 
-  <section class="scene r low" id="find">
+  <section class="scene r low" id="find" style="--i:2">
     <div class="say">
       <h2>Type a word. There it is.</h2>
       <p class="caps"><kbd>⌥</kbd><kbd>⌘</kbd><kbd>V</kbd><span>opens it</span><kbd>↩</kbd><span>copies</span></p>
@@ -167,7 +168,7 @@
     <figure class="still"><img src="../shared/app/copy-search-dark.webp" data-small="img/still/copy-search-dark.webp" loading="lazy" width="1440" height="1120" alt="The word review in the search field leaves five of seventeen items, each with the word marked."></figure>
   </section>
 
-  <section class="scene l" id="filter">
+  <section class="scene l" id="filter" style="--i:3">
     <div class="say">
       <h2>Only what you need.</h2>
       <p>Click <b>Images</b>, and the list shows your pictures. The button on the left changes the filters to fit your work.</p>
@@ -176,7 +177,7 @@
     <figure class="still"><img src="../shared/app/copy-set-docs-dark.webp" data-small="img/still/copy-set-docs-dark.webp" loading="lazy" width="1440" height="1120" alt="The set Documents: filters for PDFs, presentations, spreadsheets and Markdown above the list. Three documents are left, and a PDF is open beside them."></figure>
   </section>
 
-  <section class="scene r low" id="paste">
+  <section class="scene r low" id="paste" style="--i:4">
     <div class="say">
       <h2>Pick it. It’s pasted.</h2>
       <p class="who" aria-live="polite">CopyFrost presses <kbd>⌘V</kbd> for you in the app you used last.</p>
@@ -186,7 +187,7 @@
     <figure class="still"><img src="img/paste-dark.webp" data-small="img/still/paste-dark.webp" loading="lazy" width="1600" height="950" alt="A letter to Alex. Below the line Here is what the team wrote this morning stands the text that CopyFrost pasted at the cursor."></figure>
   </section>
 
-  <section class="scene l" id="menu">
+  <section class="scene l" id="menu" style="--i:5">
     <div class="say">
       <h2>Click the fox.</h2>
       <p>Your pins and newest copies, and buttons for Pause and Lock.</p>
@@ -196,7 +197,7 @@
     <figure class="still"><img src="../shared/app/menu-dark.webp" data-small="img/still/menu-dark.webp" loading="lazy" width="760" height="1126" alt="The menu of CopyFrost: five items with the pinned ones first, each with its buttons. Below them Pause, Lock and Settings."></figure>
   </section>
 
-  <section class="scene r low" id="screenshot">
+  <section class="scene r low" id="screenshot" style="--i:6">
     <div class="say">
       <h2>A screenshot saves itself.</h2>
       <p>Nobody pressed <kbd>⌘C</kbd>. When the file lands in a folder you chose, it’s in your history, too.</p>
@@ -205,7 +206,7 @@
     <figure class="still"><img src="img/shot-dark.webp" data-small="img/still/shot-dark.webp" loading="lazy" width="1600" height="950" alt="A screenshot lies on the desktop as a file, and its row, with the badge Proxy, is in the History window with a large preview. The eye of the fox is green."></figure>
   </section>
 
-  <section class="scene l" id="transform">
+  <section class="scene l" id="transform" style="--i:7">
     <div class="say">
       <h2>Messy in. Clean out.</h2>
       <p>JSON on one line becomes lines you can read. You see the result first. Then paste it, or replace the item with it.</p>
@@ -214,7 +215,7 @@
     <figure class="still"><img src="../shared/app/pretty-json-dark.webp" data-small="img/still/pretty-json-dark.webp" loading="lazy" width="1100" height="940" alt="The transform JSON pretty-print: the original on one line above, the result on readable lines below."></figure>
   </section>
 
-  <section class="scene r low" id="edit">
+  <section class="scene r low" id="edit" style="--i:8">
     <div class="say">
       <h2>Fix it before you paste it.</h2>
       <p>The pencil opens the copy where it is. Change a word, press <kbd>⌘S</kbd>, and it’s saved.</p>
@@ -223,7 +224,7 @@
     <figure class="still"><img src="../shared/app/edit-markdown-dark.webp" data-small="img/still/edit-markdown-dark.webp" loading="lazy" width="1440" height="1120" alt="A copied note is being edited in the History window, with the buttons Cancel and Save changes below it."></figure>
   </section>
 
-  <section class="scene l" id="views">
+  <section class="scene l" id="views" style="--i:9">
     <div class="say">
       <h2>Four ways to look at it.</h2>
       <ul class="pick"><li><b>Side preview</b><span>The item opens beside the list.</span></li><li><b>Space peek</b><span>Space opens it inside the list.</span></li><li><b>List only</b><span>Just the list, nothing beside it.</span></li><li><b>Quick strip</b><span>Browse cards and press Space to peek.</span></li></ul>
@@ -231,7 +232,7 @@
     <figure class="still four"><img src="../shared/app/code-swift-dark.webp" data-small="img/still/code-swift-dark.webp" loading="lazy" width="1440" height="1120" alt="Side preview: the list, and the selected code beside it."><img src="../shared/app/peek-keyboard-dark.webp" data-small="img/still/peek-keyboard-dark.webp" loading="lazy" width="1040" height="1120" alt="Space peek: the selected text is open inside the list."><img src="../shared/app/history-list-dark.webp" data-small="img/still/history-list-dark.webp" loading="lazy" width="1040" height="1120" alt="List only: just the list of copies."><img src="../shared/app/strip-dark.webp" data-small="img/still/strip-dark.webp" loading="lazy" width="1968" height="348" alt="Quick strip: nine copies as cards in a row."></figure>
   </section>
 
-  <section class="scene r low" id="key">
+  <section class="scene r low" id="key" style="--i:10">
     <div class="say">
       <h2>The key melts. The pin stays.</h2>
       <p>A copied key hides behind dots and leaves your history after 10 minutes. What you pin stays until you unpin it.</p>
@@ -239,7 +240,7 @@
     <figure class="still"><img src="../shared/app/secret-dark.webp" data-small="img/still/secret-dark.webp" loading="lazy" width="1440" height="1120" alt="A protected key in the list: dots instead of the text, and the note left 9 min."></figure>
   </section>
 
-  <section class="scene l" id="customize">
+  <section class="scene l" id="customize" style="--i:11">
     <span id="setup"></span>
     <div class="say">
       <h2>Customize it for the way you work.</h2>
@@ -250,7 +251,7 @@
     <figure class="still"><img src="../shared/app/setup-0-dark.webp" data-small="img/still/setup-0-dark.webp" loading="lazy" width="1788" height="1360" alt="Step 1 of 7 of the setup: nine activities to choose from, with a small preview of History."></figure>
   </section>
 
-  <section class="scene l" id="enjoy">
+  <section class="scene l" id="enjoy" style="--i:12">
     <div class="say">
       <h2>Enjoy!</h2>
       <p>Finish the setup, and what you copy from then on waits here.</p>
@@ -260,16 +261,44 @@
   </div>
   <span id="look"></span>
 </div>
-<!-- The simple page takes small pictures, once somebody scrolls, so the tour doesn't wait for them. Without scripts the browser brings the full ones. -->
-<script>if (document.documentElement.classList.contains('soon')) {
-  const page = document.documentElement, pictures = [...document.querySelectorAll('.still img')], near = new IntersectionObserver(seen => {
-    for (const { isIntersecting, target } of seen) if (isIntersecting) { near.unobserve(target); target.addEventListener('load', () => { target.dataset.here = 'yes'; }); target.fetchPriority = 'high'; target.src = target.dataset[page.classList.contains('soon') ? 'small' : 'src']; }
-  }, { rootMargin: '50% 0px' });
-  // The shape is set, because until even such a small picture is there, the browser may show its text, and the page is shorter.
-  for (const picture of pictures) { picture.style.aspectRatio = `${picture.getAttribute('width')}/${picture.getAttribute('height')}`; picture.dataset.src = picture.getAttribute('src'); picture.src = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${picture.getAttribute('width')}' height='${picture.getAttribute('height')}'/>`; }
-  addEventListener('scroll', () => pictures.forEach(picture => near.observe(picture)), { once: true });
+<!-- The tour before its scripts are here: the place of the page says which scene it is, and a small picture stands where the window will be. The names, Play and the scroll already do what they do later. Without scripts the browser brings the full pictures. -->
+<script>if (document.documentElement.classList.contains('early')) {
+  const page = document.documentElement, one = name => document.querySelector(name), take = one('.take'), scenes = [...take.querySelectorAll('.scene')], play = one('.onward');
+  // times: how often the visitor has moved the page. The first movement from the top starts the tour, as it does later (take.js asks).
+  let times = 0, last = -1e4, now = -1, step = 0;
   page.dataset.from = location.hash;
-  document.querySelector('.tour').addEventListener('click', () => { page.dataset.play = 'yes'; });
+  for (const picture of document.querySelectorAll('.still img')) { picture.dataset.src = picture.getAttribute('src'); picture.src = `data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' width='${picture.getAttribute('width')}' height='${picture.getAttribute('height')}'/>`; }
+  const bring = scene => { const picture = scene?.querySelector('.still img'); if (!picture || picture.dataset.asked) return; picture.dataset.asked = 'yes'; picture.addEventListener('load', () => { picture.dataset.here = 'yes'; }); picture.loading = 'eager'; picture.fetchPriority = 'high'; picture.src = picture.dataset.small; };
+  const look = () => {
+    if (!page.classList.contains('early')) return;
+    take.style.setProperty('--w', page.clientWidth + 'px');
+    // A phone was turned: the way is another one, the scene stays.
+    const long = step; step = -parseFloat(getComputedStyle(scenes[1]).scrollMarginTop);
+    if (long && long !== step && now > 0 && scrollY < long * (scenes.length - .5)) scrollTo({ top: now * step, behavior: 'instant' });
+    const i = Math.min(scenes.length - 1, Math.round(scrollY / step)) || 0;
+    if (i === now) return;
+    now = i;
+    scenes.forEach((scene, k) => { scene.classList.toggle('on', k === i); scene.classList.toggle('here', k === i); });
+    take.classList.toggle('at-top', !i); one('.bar').classList.toggle('on', i > 0);
+    document.querySelectorAll('.line a').forEach((link, k) => k === i - 1 ? link.setAttribute('aria-current', 'true') : link.removeAttribute('aria-current'));
+    if (i) { bring(scenes[i]); bring(scenes[i + 1]); }
+  };
+  const plays = on => { page.dataset.play = on ? 'yes' : ''; play.dataset.is = on ? 'pause' : 'play'; play.firstElementChild.textContent = on ? 'Pause' : 'Play'; };
+  addEventListener('scroll', () => {
+    if (!page.classList.contains('early')) return;
+    const time = performance.now(); if (time - last > 600) page.dataset.times = ++times; last = time; if (times > 1) plays(false);
+    look();
+  }, { passive: true });
+  addEventListener('resize', look);
+  // Something is missing, so nobody took the page over: the scenes stand below each other, with their full pictures.
+  addEventListener('load', () => { if (!page.classList.contains('early')) return; const inside = now > 0 && scrollY < step * (scenes.length - .5); page.classList.remove('moves', 'early'); for (const picture of document.querySelectorAll('.still img')) picture.src = picture.dataset.src; if (inside) scenes[now].scrollIntoView({ behavior: 'instant' }); });
+  take.addEventListener('click', ({ target }) => {
+    if (!page.classList.contains('early')) return;
+    if (target.closest('.tour')) { times = 0; plays(true); }
+    else if (target.closest('.onward')) { plays(!page.dataset.play); page.dataset.times = times = page.dataset.play ? 1 : 2; }
+    else if (target.closest('.line a')) times = 2;
+  });
+  look();
 }</script>
 
 <section class="more" id="more">
@@ -410,12 +439,12 @@
       <div><dt>Links and files</dt><dd>30 days</dd></div>
       <div><dt>Colors and pins</dt><dd>No time limit</dd></div>
     </dl>
-    <p class="note">You can change these times. The history starts with room for 25 items plus your pins. When it’s full, the oldest item makes room earlier. An expired item leaves CopyFrost, but the clipboard itself keeps the last thing you copied, as always.</p>
-    <dl class="rows facts">
-      <div><dt>Encrypted</dt><dd><p>The contents of your copies, with AES-256-GCM. The key is stored in the Keychain and doesn’t leave your Mac.</p><p>Not encrypted by CopyFrost: the type, time, size and source app of an item, some file names, your settings and the log. FileVault protects them while your Mac is off.</p></dd></div>
-      <div><dt>Never saved</dt><dd><p>Copies that an app marks as confidential, copies from the apps you ignore, and anything you copied before the setup, or while CopyFrost was paused or locked.</p></dd></div>
-      <div><dt>What we can’t promise</dt><dd><p>That it knows a password when it sees one. Keys, card numbers and most random strings of 20 characters or more are hidden, but a password can also be a plain word. The shield hides such an item with one click.</p><p>That no recorder sees it. CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that.</p></dd></div>
-    </dl>
+    <div class="rows facts">
+      <details><summary><b>Times</b><span>You can change them.</span></summary><p>The history starts with room for 25 items plus your pins. When it’s full, the oldest item makes room earlier. An expired item leaves CopyFrost, but the clipboard itself keeps the last thing you copied, as always.</p></details>
+      <details><summary><b>Encrypted</b><span>The contents of your copies.</span></summary><p>With AES-256-GCM. The key is stored in the Keychain and doesn’t leave your Mac.</p><p>Not encrypted by CopyFrost: the type, time, size and source app of an item, some file names, your settings and the log. FileVault protects them while your Mac is off.</p></details>
+      <details><summary><b>Never saved</b><span>Copies marked as confidential, or from apps you ignore.</span></summary><p>Also not saved: anything you copied before the setup, or while CopyFrost was paused or locked.</p></details>
+      <details><summary><b>What we can’t promise</b><span>That it recognizes a password, or that no recorder sees it.</span></summary><p>Keys, card numbers and most random strings of 20 characters or more are hidden, but a password can also be a plain word. The shield hides such an item with one click.</p><p>CopyFrost asks macOS to leave its windows out of recordings, but some recorders ignore that.</p></details>
+    </div>
     <p class="fine">This page loads nothing from other servers and sets no cookies. GitHub, which hosts it, logs the IP addresses of visitors.</p>
   </div>
 </section>
@@ -492,7 +521,7 @@
   <p>The app windows are real pictures or drawn after them, with made-up items. Time runs faster here. Mac and macOS are trademarks of Apple Inc.</p>
 </footer>
 <!-- A browser follows the name in the address only when all scripts are here. On a slow line that takes seconds. -->
-<script>if (document.documentElement.classList.contains('soon') && scrollY < 2 && !history.state?.at) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });</script>
+<script>if (document.documentElement.classList.contains('early') && scrollY < 2 && !history.state?.at) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: 'instant' });</script>
 <script src="top.js" defer></script>
 <script src="window.js" defer></script>
 <script src="menu.js" defer></script>

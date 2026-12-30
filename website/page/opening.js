@@ -2,7 +2,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // The opening behind the first words. The page begins with a still picture of it. The film loads behind that picture and takes
 // its place softly, once so much of it is here that it plays to its end without a stop. Until then more still pictures come one
-// after the other, so on a slow line it's slides. If the line gets too slow on the way, the slides come back. It never freezes.
+// after the other, so on a slow line it's slides, as the tour is (take.js). If the line gets too slow on the way, the slides come
+// back. It never freezes.
 window.CFOpening = () => {
   'use strict';
   const one = selector => document.querySelector(selector), calm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -11,12 +12,12 @@ window.CFOpening = () => {
   // long it may hang. LOOK: how often all of this is asked.
   const SLIDE = 3.6, PATIENCE = 3, STALL = .5, LOOK = .25;
   // Kilobits per second. Below WIDE the smaller file is good enough for a large screen. Below LEAST the film comes only when the
-  // visitor asks for it.
+  // visitor asks for it, and it stays with the slides.
   const WIDE = 2600, LEAST = 220;
   // The large file has TRIAL seconds to come at a PACE of so many seconds of film per second. If it's slower, the smaller one comes.
   const TRIAL = 1.5, PACE = 1.2;
-  // quiet: no motion is wanted. near: the first screen is seen. may: the page is ready for the film.
-  let quiet = calm.matches, near = true, may = false, loading = false, shown = false, begun = 0, known = Infinity, hangs = 0, stopped = false, slow = false, chosen = null, at = 0, waited = 0, frost = null, then = null;
+  // quiet: no motion is wanted. near: the first screen is seen. turns: the slides may change. may: the page is ready for the film.
+  let quiet = calm.matches, near = true, turns = false, may = false, loading = false, shown = false, begun = 0, known = Infinity, hangs = 0, stopped = false, slow = false, chosen = null, at = 0, waited = 0, frost = null, then = null;
 
   // How fast the line was for what the page has loaded already. A file from the cache says nothing, but some browsers know the line.
   function speed() {
@@ -102,7 +103,7 @@ window.CFOpening = () => {
     const i = (at + 1) % slides.length, picture = slides[i], image = picture.querySelector('img');
     if (!i || picture.dataset.here) return slide(i);
     waited = 0;
-    if (!may || image.src) return;
+    if (!turns || image.src) return;
     for (const source of picture.querySelectorAll('source')) source.srcset = source.dataset.srcset;
     image.src = image.dataset.src;
     image.decode().then(() => { picture.dataset.here = 'yes'; if (!shown && !quiet && at === i - 1) slide(i); }, () => {});
@@ -126,12 +127,14 @@ window.CFOpening = () => {
   });
 
   return {
-    // The first pictures of the page are here. rest: loads everything else. It's called once the line is free.
+    // The first screen is here, so the slides may begin to change. Whoever saves data gets one picture.
+    turn() { if (navigator.connection?.saveData) { quiet = true; label(); } turns = true; },
+    // The film may come, too. rest: loads everything else. It's called once the line is free.
     load(rest) {
       then = rest;
-      if (navigator.connection?.saveData || speed() < LEAST) { quiet = true; label(); return done(); }
+      if (quiet || speed() < LEAST) return done();
       may = true;
-      if (quiet || !near) done(); else load();
+      if (near) load(); else done();
     },
     near(is) {
       if (is === near) return;

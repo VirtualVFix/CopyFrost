@@ -30,6 +30,5 @@
 .tread,.ice{touch-action:pan-y}
 .stairs{position:absolute;inset:0;pointer-events:none}
 .stairs canvas{position:absolute}
-.stairs .pup{--u:.092px;top:3px}
-@media (max-width:759px){.stairs .pup{--u:.08px}}
+.stairs .pup{--u:.068px;top:2px}
 @media (prefers-reduced-motion:reduce){.pup.asleep .curl{animation:none}}

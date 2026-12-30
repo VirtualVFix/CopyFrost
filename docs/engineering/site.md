@@ -129,7 +129,7 @@ A new picture is one line in the list: its name, the scene, the tone, with Paste
 | The webpage | `git grep -n "NAME" website/page` finds it. When its size changed, look at `data-cut` and the places in `playing.js`. |
 | The drawn window of the tour | It's drawn after the picture `history`. Change `window.js` and `window.css`, or `menu.js` and `menu.css`. |
 | The opening | Its pictures are listed in [website/film/README.md](../../website/film/README.md), and all of them have to come from the same build. A new footer or toolbar also moves the pixel numbers in `film/lib/appwin.js`. |
-| The simple page | `bash website/tools/stills.sh` makes the small pictures of the scenes again. `node website/tools/test.cjs` fails until it has run. |
+| The small pictures for slow lines | `bash website/tools/stills.sh` makes them again, those of the scenes and those of the setup. `node website/tools/test.cjs` fails until it has run. |
 | The tour films | They film the webpage, so film both again. |
 | The picture that chats show for a link | `img/preview.jpg` shows the first view: `node tools/preview.cjs OUT.png` in `website/`, then the command in its first lines |
 | The tutorial | `python3 -B scripts/site_pictures.py tutorial reports/site-pictures`, then `site.py pages website/page` |

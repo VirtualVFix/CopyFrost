@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // node tools/test.cjs     tests that need no browser: the scrolling of the tour, the start of the opening, and if the films follow the page
-const test = require('node:test'), assert = require('node:assert/strict'), { readFileSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
+const test = require('node:test'), assert = require('node:assert/strict'), { readFileSync, existsSync } = require('node:fs'), path = require('node:path'), vm = require('node:vm');
 const read = file => readFileSync(path.join(__dirname, '..', file), 'utf8');
 
 // flow.js with a clock of its own. A move is [ms, px], or [ms, px, true] for a notch of a wheel, or 'down', 'two' (a second finger, a zoom) and 'up' for fingers.
@@ -85,7 +85,18 @@ for (const name of FILMS) test(`${name} never stops, however slow the line is`, 
 test('a fast line starts the opening at once', () => { for (const [name, kbit, most] of [['opening', 9000, 1.6], ['opening-small', 1600, 2.6], ['opening-tall', 1600, 3], ['opening-tall', 9000, 1]]) assert.ok(play(name, kbit).start <= most, `${name} at ${kbit}: ${play(name, kbit).start} s`); });
 for (const name of FILMS) test(`the page knows the weight of ${name}`, () => assert.ok(read('page/index.html').includes(`${name}.mp4" data-weight="${weight(file(name))}"`)));
 
-test('the small pictures of the simple page are made of those in the page', () => {
+// What a slow line sees first (?simple) has to follow the tour, too.
+test('the slides end where their scene ends, and the page knows the place of each scene', () => {
+  const text = read('page/take.js'), html = read('page/index.html'), line = start => text.split('\n').find(row => row.trim().startsWith(start)), from = text.indexOf('const SLIDES = {');
+  const { TIME, SLIDES, IDS } = vm.runInNewContext([line('const IDS =').replace(/, LAST.*/, ';'), line('const TIME ='), line('const VIEWS ='), line('const ASK ='), line('const STEP_AT ='), line('const pasting =').replace(/pasting = [^,]+, /, ''), text.slice(from, text.indexOf('\n    };', from) + 7), '({ TIME, SLIDES, IDS })'].join('\n'));
+  for (const id of IDS) {
+    const slides = SLIDES[id]; assert.equal(slides.at(-1)[1], TIME[id][0], `the last slide of ${id}`); assert.equal(slides[0][0], 0, `the first slide of ${id}`);
+    slides.forEach(([at, second], i) => { if (i) assert.ok(at > slides[i - 1][0] && second > slides[i - 1][1], `slide ${i + 1} of ${id}`); });
+  }
+  assert.deepEqual([...html.matchAll(/<section class="scene[^"]*" id="(\w+)" style="--i:(\d+)"/g)].map(([, id, i]) => `${id} ${i}`), IDS.slice(1).map((id, i) => `${id} ${i + 1}`).join().split(','));
+  for (const [, name] of html.matchAll(/data-small="img\/still\/([^"]+)"/g)) assert.ok(existsSync(path.join(__dirname, '../page/img/still', name)), name);
+});
+test('the small pictures for a slow line are made of those in the page', () => {
   const { execFileSync } = require('node:child_process'), { mkdtempSync, readdirSync, rmSync } = require('node:fs'), out = mkdtempSync(path.join(require('node:os').tmpdir(), 'stills-')), now = path.join(__dirname, '../page/img/still');
   try {
     execFileSync('bash', [path.join(__dirname, 'stills.sh'), out]);
