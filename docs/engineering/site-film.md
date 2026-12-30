@@ -59,25 +59,27 @@ A new feature of the app gets a place in the middle part only when it can be see
 A change of `TIME`, `PACE`, `HANDS`, `FINISH` or `OPEN` in `take.js` moves the film, and with it the music. Say so before you change one.
 
 ## Sound
-The owner turned down two rounds on 28 December 2026. The first sound had a bell or a click for each small event and no line to follow. The second was calm music that ignored the picture: only 8 of the 24 changes on the screen had a strong moment in it, and it sounded muffled. Since then:
+The owner turned down three rounds in December 2026. The first sound had a bell or a click for each small event and no line to follow. The second was calm music that ignored the picture, and it sounded muffled. The third followed the picture so closely that the harmony was lost: chords changed after 3.5, 2, 1.5 or 7 beats, the tempo bent, and echoes rang on over the next chord. So the order is turned around:
 
-- **The music is written to the picture.** Something in the music itself changes where the picture changes: a new chord, a bass note, drums that come in or stop, a filter that opens. At least 9 of 10 picture changes have a strong accent within 60 ms. The melting key is the exception, there things stop.
-- **Small actions are played, too.** A typed letter, a pick in a list, a step of the setup or a second of the countdown gets a note, a chord or a drum of the song itself. `cues.cjs` writes them into `cues.json` as `acts`, beside the big changes.
-- **It has a pulse and never falls apart.** Between two changes something always carries on. No click, bell or tick is laid on top of a small event.
-- **It has an arc.** Thin at the start, the widest place where the window turns Light, a break for the screenshot, nearly nothing while the key melts, home at the end.
-- **It's as bright as a finished production**, within 6 dB in every range. A soft piece is soft in its notes, not in its highs.
-- **The tempo follows the film.** Find a pace where every change falls on a beat or between two beats within 50 ms, and bend it by 1 to 2 percent. More is heard as stumbling. Drums, chords and bass use the same grid, or an attack is heard twice.
-- **Whooshes for the camera are a file of their own**, in the key of the music and quiet, so that they can be left out. The piece has to fit without them.
-- **Where it comes from.** Music written in code, with recorded instruments that are CC0 or public domain. A finished track by another musician is fine when it's CC0 and the license was read at its source. The source is noted beside the score. No known tunes, and nothing from a model that makes music.
+- **First the beat, then the film, then the song.** The film is a table of beats (`FILMS` in `timeline.cjs` of the film): 120 a minute, four to a bar, phrases of four bars. The tempo never bends. When picture and music disagree, move the action to a beat, never the beat to an action.
+- **One chord at a time.** A chord stands for a whole bar, or half a bar before a new part. All players change on the same beat, and the pedal is lifted with the chord. No echo, no synth voices that are out of tune with each other, nothing that rings into the next chord.
+- **A tune that can be hummed.** It moves by small steps, stands on tones of the chord on every beat, and comes back. The chord before home stands before Light and before Enjoy!.
+- **Clicks and keys are quiet notes of the chord** that sounds at that moment, on the beat of the action. A typed letter is a sixteenth. They're a file of their own, so they can be left out. No whooshes and no noises.
+- **It has an arc.** A few notes at the start, the widest place where the window turns Light, no drums for the screenshot, nearly nothing while the key melts, home at the end.
+- **Where it comes from.** Music written in code, with recorded instruments that are CC0 or public domain. A finished track by another musician is fine when it has the pace of the film, it's CC0 and the license was read at its source. Whole bars may be left out where the chords go on. The source is noted beside the score. No known tunes, and nothing from a model that makes music.
 - **Level.** -17 to -16 LUFS, true peak under -1.5 dBTP.
 
-Nobody here can listen. So the match with the picture, doubled attacks, jumps in the tempo, wrong notes and the color are measured, and the owner listens before a film is published. The owner chooses among several tracks on a local page that plays each one with the silent film, from the start at every switch.
+Nobody here can listen. The kit measures instead, and the owner listens before a film is published. The owner chooses among several songs on a local page that plays each one with the silent film.
 
-**One song, several films.** A song is written again for each film, action by action. It keeps its key, its sound, its groove and its tune. Cutting a finished song to another film was tried and turned down: a cut puts a bar line on a scene, but it can't play a click or a letter. (Owner, 2026-12-29.) The original and the film it was written for stay as they are, so the owner can always compare. No song plays with a film it wasn't written for.
+| Check | Wanted | Why |
+|-------|--------|-----|
+| Notes against the chart (`harmony.mjs` on the song's `.json`) | No note on a beat outside its chord, no two notes a semitone apart for longer than 0.3 s, no thirds below A2 | This is what sounds wrong first |
+| Share of the finished sound that fits one plain chord (`harmony.mjs` on the sound file) | 79% or more | The songs that were turned down had 62 to 78%, a professional piece of this kind has 80% |
+| Attacks against the beat (`sync.mjs`) | 30 to 50 ms after the beat | A click is seen one or two frames after its beat. Sound that comes first feels wrong |
+| Tuning of each recorded note | Within 10 cents | Four of the recordings were 12 to 29 cents off |
+| Low and high range against a professional piece (`bright.sh`) | Below 250 Hz within 6 dB | A piano with thin basses sounds small |
 
-The score is a table with one cell for each action: the chord, the bass, the notes struck with it, the tune after it, how full the groove is and how loud. An action that a film doesn't have is left out, and a phrase ends where the next cell begins. So one table makes the song of the long film and of the short one, and a change of the film moves the music with it.
-
-The score takes its times by name from the timeline of the picture. When a time changes, both follow, and a piece can move to another film.
+The songs of the first film stay as they are, so the owner can always compare.
 
 ## Change something
 1. Find the time in `timeline.cjs` of the scene. Change the number, the text or the picture there.
