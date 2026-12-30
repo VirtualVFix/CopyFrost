@@ -86,6 +86,7 @@
   // On the simple page the scenes stand one below the other, and the arrow keys go from one to the next. It's also the page of those
   // who don't want motion.
   function stand() {
+    const take = one('.take');
     let resting = 0, rested = 0, under = false;
     // A reload leads back to where the visitor was: below the tour by the distance to its end, in the tour by the address. All
     // scripts have run then, so the parts of the page have their height.
@@ -102,8 +103,21 @@
       moved = performance.now();
       // When a font or a picture comes, the browser moves the page a little. That's not the visitor.
       if (!under && Math.abs(scrollY - rested) > 24) { under = true; moves++; }
-      clearTimeout(resting); resting = setTimeout(() => { rested = scrollY; under = false; remember(); }, 300);
+      clearTimeout(resting); resting = setTimeout(() => { rested = scrollY; under = false; remember(); keep(); }, 300);
     }, { passive: true });
+    // When a phone is turned or a window gets another width, what was in the middle stays there. Not every browser does that by
+    // itself. Another height alone is the toolbar of a phone. In the tour the scene stays, see flow.js.
+    let wide = root.clientWidth, kept = null;
+    function keep() {
+      // Pictures come and go, their frame stays.
+      const middle = innerHeight / 2, at = document.elementFromPoint(wide / 2, middle)?.closest(':not(img,canvas,video)'), box = at?.getBoundingClientRect();
+      kept = box?.height && !(root.classList.contains('moves') && take.contains(at)) ? { at, part: (middle - box.top) / box.height } : null;
+    }
+    addEventListener('resize', () => {
+      if (wide === (wide = root.clientWidth) || !kept) return;
+      const box = kept.at.getBoundingClientRect();
+      if (box.height) scrollTo({ top: scrollY + box.top + box.height * kept.part - innerHeight / 2, behavior: 'instant' });
+    });
     addEventListener('touchstart', () => { finger = true; }, { passive: true });
     for (const end of ['touchend', 'touchcancel']) addEventListener(end, event => { finger = event.touches.length > 0; }, { passive: true });
     addEventListener('keydown', event => {
@@ -118,7 +132,6 @@
     // On the simple page a soft way to the top would drive past all scenes.
     addEventListener('gotop', event => { if (!root.classList.contains('moves')) { event.preventDefault(); softly(() => scrollTo({ top: 0, behavior: 'instant' })); } });
     // The words and the window go with the finger, the night and the big fox behind them stay. On the line a finger leads the small fox.
-    const take = one('.take');
     window.CFSwipe?.(take, { not: '.line', go: way => step(way, true), pull(px, held) {
       take.classList.toggle('pulled', held); take.style.setProperty('--pull', clamp(px * (step.ends?.(px) ? .08 : .3), -80, 80).toFixed(1) + 'px');
     } });

@@ -69,6 +69,8 @@ A visitor on a train sees the words within a second or two, then pictures, and n
 
 The classes on `<html>` say where the page is: `scripts` (they run), `soon` (the simple page, the tour will come), `moves` (the tour is on), `frosted` and `loaded`. With reduced motion there's neither `soon` nor `moves`, and the simple page is the page. So a rule for the first screen has to fit both: no `.moves` in it, unless only the tour needs it.
 
+A rule for all scenes, such as `.moves .scene>.say`, hits the first screen too, but only in the tour. Then its words jump when the tour comes. `node tools/swap.cjs chromium 600x340t top` and the usual sizes show it.
+
 So something heavy that's new belongs in step 4 or 5: a script as `<script type="text/plain" data-for="GROUP" data-src="...">`, a picture with `data-src`. Then run `node tools/slow.cjs` and `node tools/swap.cjs` in `website/`. Wanted with `fast3g` (1.6 Mbit/s): words within 1 s, the film within 4 s, no stops. With `slow3g` (400 kbit/s): words within 2 s, slides, no stops. With `mid` (750 kbit/s): no stops. After a new export of the opening, `node film/tools/weight.cjs shared/video/opening*.mp4` writes the new `data-weight`, and `node tools/test.cjs` fails until it's in the page.
 
 ## Words
@@ -106,6 +108,7 @@ The files are in `website/page/`. Paths that start with `docs/`, `scripts/` or `
 | Wheel and touch | `flow.js`. `LITTLE` is the push that counts, `QUIET` how long the page stands before it rests on a scene, and a scene that would pass in less than `RUSH` isn't shown. |
 | A swipe to the side | `swipe.js`, for both places. `FAR` and `FLICK` are the px that count, `EDGE` the part that belongs to the browser. What it does is in `step` and `beside()` of `take.js`, and in `beside()` of `below.js`. |
 | The change from the simple page to the tour | `turn()`, `quiet()`, `pictures()` and `softly()` in `take.js`. The place after a reload is in `stand()` and `remember()`. |
+| The place when a phone is turned or a window gets another width | `keep()` in `take.js`, and `stay()` in `flow.js` for the tour |
 | The **Top** and **Down** buttons | `top.js` and `skip()` in `flow.js`. The look is `.to-top` and `.to-down` in `take.css`: words on a wide screen, arrows on a phone. |
 | The **Play** button, and the button of the opening | `.onward` and `.pause` in `index.html` and `take.css`. They share their rules. The frost is `rime.js`: `GROW` and `MELT` are its seconds, `thick` how much of it lies where. The warm light is `.onward::after`. |
 | The scroll bar | `::-webkit-scrollbar` in `take.css`, and the `@supports not` line below it for Firefox |

@@ -4,9 +4,9 @@
 //   node tools/swap.cjs [ENGINE] [SIZES] [CASES] [OUT]      node tools/swap.cjs webkit 390x664t top,middle out/swap
 // CASES: top (the first screen doesn't change), middle, below (nothing moves), play (Play the tour, pressed before the tour is here), early (before any
 //        script is), up (Top leads to the first screen, not past the scenes), swipe,
-//        reload (in the tour and below it), broken (each script fails on its own). OUT gets a picture before and after.
+//        turn (a phone is turned in a section, in the tour and on the simple page), reload (in the tour and below it), broken (each script fails on its own). OUT gets a picture before and after.
 const playwright = require('playwright-core'), { exe, gpu } = require('./browser.cjs'), { mkdirSync } = require('node:fs');
-const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = 'top,middle,below,play,early,up,swipe,reload,broken', out = ''] = process.argv.slice(2);
+const [engine = 'chromium', sizes = '1440x900,390x664t,844x390t', cases = 'top,middle,below,play,early,up,swipe,turn,reload,broken', out = ''] = process.argv.slice(2);
 const address = process.env.ADDRESS || 'http://127.0.0.1:8791/page/', wait = ms => new Promise(done => setTimeout(done, ms)), faults = [];
 if (out) mkdirSync(out, { recursive: true });
 
@@ -77,6 +77,15 @@ async function run(browser, size, what) {
       if (phone) return;
       await hold(); await open(); await page.mouse.move(width / 2, height / 2); for (let i = 0; i < 6; i++) { await page.mouse.wheel(0, height / 6); await wait(16); } await wait(400);
       await come(); const after = await view(page); if (!after.playing || after.scene !== 'kept') bad(`after one swipe the tour stands at ${after.scene} and ${after.playing ? 'plays' : 'rests'}`);
+    }
+    if (what === 'turn') {
+      // What stands in the middle is still in the window when it has another width, and again when it's turned back.
+      const top = name => page.evaluate(name => { const box = document.querySelector(name).getBoundingClientRect(); return Math.round((box.top + Math.min(box.height, 60) / 2) / innerHeight * 100); }, name);
+      const turned = async name => { for (const [side, now] of [['', { width: height, height: width }], [' and back', { width, height }]]) { await page.setViewportSize(now); await wait(700); const place = await top(name); if (place < 0 || place > 100) bad(`${name} is at ${place} % of the window after it was turned${side}`); } };
+      const go = name => page.evaluate(name => { const box = document.querySelector(name).getBoundingClientRect(); scrollTo({ top: scrollY + box.top - innerHeight * .45, behavior: 'instant' }); }, name);
+      await hold(); await open(); await go('#transform h2'); await wait(700); await turned('#transform h2'); await come();
+      await page.evaluate(() => document.querySelector('.line a[href="#edit"]').click()); await wait(1200); await turned('#edit h2'); const after = await view(page); if (after.scene !== 'edit') bad(`the turned tour stands at ${after.scene}`);
+      for (const name of ['.view .pane', '.ice>div:nth-child(2)', '#support']) { await go(name); await wait(700); await turned(name); }
     }
     if (what === 'reload') {
       await open(); await tour(); await page.evaluate(() => document.querySelector('.line a[href="#edit"]').click()); await wait(1200); await page.reload(); if (!await tour()) bad('the tour never comes'); await wait(1500);
