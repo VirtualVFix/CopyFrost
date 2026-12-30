@@ -2,6 +2,7 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 """python3 -B scripts/test_site.py tests the tool of the web site."""
 
+import hashlib
 import importlib.util
 from pathlib import Path
 import re
@@ -103,6 +104,49 @@ class SiteTests(unittest.TestCase):
     def test_single_keys_are_key_caps(self):
         self.assertEqual(site_tool.inline("↑ ↓"), "<kbd>↑</kbd> <kbd>↓</kbd>")
         self.assertEqual(site_tool.inline("press **⌫**."), "press <strong><kbd>⌫</kbd></strong>.")
+
+    def test_the_code_of_a_page_counts_zipped(self):
+        (self.site / "a.js").write_bytes(b"a" * 900_000)
+        self.write(head='<script defer src="a.js"></script>')
+        self.assertEqual(site_tool.check_site(self.site), [])
+        (self.site / "a.js").write_text("".join(hashlib.sha256(b"%d" % number).hexdigest() for number in range(5000)))
+        self.finds("zipped code", head='<script defer src="a.js"></script>')
+
+    def test_a_dead_address_in_a_style(self):
+        (self.site / "a.css").write_text("a{background:url(b.webp)}b{mask:url(data:image/svg+xml,a)}")
+        self.finds("a.css leads nowhere: b.webp", head='<link rel="stylesheet" href="a.css">')
+
+    def test_the_public_folder(self):
+        draft, out = self.site / "draft", self.site / "out"
+        for name in ("shared/app/menu-dark.webp", "shared/app/menu-light.webp", "shared/app/other-dark.webp", "shared/app/setup-3-dark.webp", "shared/video/tour.mp4",
+                     "shared/art/ice.webp", "shared/old/ice.webp", "draft/img/icon.webp", "draft/img/.DS_Store", "draft/fonts/a.txt"):
+            (self.site / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.site / name).write_bytes(b"1")
+        self.write('<p>Take the tour</p><img alt="" width="1" height="1" src="../shared/art/ice.webp"><script src="a.js"></script>', name="draft/index.html")
+        (draft / "a.js").write_text("show('menu'); show('setup-' + 3); // ../shared/app/${name}-dark.webp")
+        (draft / "help.template.html").write_text(TEMPLATE)
+        (draft / "404.template.html").write_text(HEAD % "" + '<body><h1>A</h1><a href="{{address}}">b</a></body></html>')
+        site_tool.publish(draft, out)
+        names = lambda: {path.relative_to(out).as_posix() for path in out.rglob("*") if path.is_file()}
+        expected = {".nojekyll", "LICENSE", "index.html", "404.html", "a.js", "img/icon.webp", "fonts/a.txt", "media/app/menu-dark.webp", "media/app/setup-3-dark.webp", "media/art/ice.webp"}
+        self.assertEqual(names(), expected)
+        page = (out / "index.html").read_text("utf-8")
+        self.assertIn('src="media/art/ice.webp"', page)
+        self.assertIn('<link rel="canonical" href="%s">' % site_tool.ADDRESS, page)
+        self.assertIn('href="%s"' % site_tool.ADDRESS, (out / "404.html").read_text("utf-8"))
+        self.assertIn("media/app/${name}", (out / "a.js").read_text("utf-8"))
+        with self.assertRaises(SystemExit):
+            site_tool.publish(draft, out)  # a folder with files that isn't a worktree
+        # The next time, old files go and the domain stays.
+        (out / ".git").write_text("gitdir: x")
+        (out / "old.css").write_text("a{}")
+        (out / "CNAME").write_text("example.org\n")
+        with self.assertRaises(SystemExit):
+            site_tool.publish(draft, out)  # example.org is no host of ours
+        self.assertEqual(names(), expected | {".git", "CNAME"})
+        (out / "CNAME").write_text("copyfrost.app\n")
+        site_tool.publish(draft, out)
+        self.assertIn('content="https://copyfrost.app/"', (out / "index.html").read_text("utf-8"))
 
     def test_an_unknown_link_stops(self):
         with self.assertRaises(SystemExit):

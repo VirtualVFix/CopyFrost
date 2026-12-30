@@ -15,7 +15,7 @@ Open work first, then the manual checklist, then what is done. A ticked check in
 - [ ] Check the paste permission in the signed app: an old Accessibility grant still counts, and System Settings lists CopyFrost ([device checks](docs/engineering/copyfrost-device-checks.md))
 - [ ] Make the first release
 - [ ] Choose a public support email, add it to [SUPPORT.md](SUPPORT.md) and decide if the Help forms ship in Release
-- [ ] Add the Website and App Store addresses to Help and About
+- [ ] Add the Website and App Store addresses to Help and About. The [web site](https://virtualvfix.github.io/CopyFrost/) is online, and its address changes when it gets a domain.
 - [ ] In the App Store version, let About say that the source code is under GPL and the app is under [separate terms](LICENSE-APPSTORE.md)
 
 ## App

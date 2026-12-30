@@ -4,6 +4,7 @@
 
 pages SITE              write tutorial.html, faq.html and privacy.html from the documents of the app
 check SITE...           look for dead links, foreign requests, missing parts, heavy files and wrong claims
+publish SITE OUT        put the finished pages with all they need into OUT, the worktree of the branch site
 shoot SITE OUT [NAME]   take pictures of a page (index.html) on a wide screen, a laptop and a phone
 serve FOLDER [PORT]     show a folder on this Mac only, and print the address
 
@@ -12,6 +13,7 @@ docs/engineering/site.md explains the site and its rules.
 
 import base64
 import concurrent.futures
+import gzip
 from html import escape
 from html.parser import HTMLParser
 import http.server
@@ -24,6 +26,7 @@ from urllib.parse import unquote, urlsplit
 
 ROOT = Path(__file__).resolve().parents[1]
 REPOSITORY = "https://github.com/VirtualVFix/CopyFrost"
+ADDRESS = "https://virtualvfix.github.io/CopyFrost/"  # until OUT has a CNAME file
 BLOB = REPOSITORY + "/blob/main/"
 
 # Pages made from the documents
@@ -173,7 +176,7 @@ def write_pages(site):
 # Checks
 
 # Hosts a visitor may be sent to. Nothing may be loaded from them.
-HOSTS = ("github.com", "apps.apple.com", "docs.github.com", "www.gnu.org", "copyfrost.app", "youtube.com", "www.youtube.com")
+HOSTS = ("github.com", "apps.apple.com", "docs.github.com", "www.gnu.org", "copyfrost.app", "virtualvfix.github.io", "youtube.com", "www.youtube.com")
 PARTS = ("hero", "demo", "why", "features", "privacy", "tutorial", "faq", "help")
 WORDS = (
     ("price", r"[$€£]\s?\d|\bpric(?:e|es|ing)\b|\bdiscount|\bfor free\b|\bfree (?:app|download|trial)\b|\bbuy now\b|\bpurchase"),
@@ -185,7 +188,7 @@ WORDS = (
     ("dash", "[—–](?!\\d)"),
 )
 KILOBYTE = 1000
-LIMITS = {"image": 500, "loop": 8000, "film": 15000, "code": 320, "fonts": 260, "start": 1800}
+LIMITS = {"image": 500, "loop": 8000, "film": 15000, "code": 150, "fonts": 260, "start": 1800}
 
 
 class Page(HTMLParser):
@@ -236,6 +239,10 @@ def check_site(site):
     found += ['index.html has no data-part="%s"' % part for part in PARTS if part not in used]
     styles = "\n".join(path.read_text("utf-8") for path in reachable(site, pages) if path.suffix == ".css")
     styles += "\n".join(path.read_text("utf-8") for path in names)
+    for path in reachable(site, pages):
+        if path.suffix == ".css":
+            found += ["%s leads nowhere: %s" % (path.name, target) for target in addresses_in(path)
+                      if not (path.parent / unquote(target)).is_file()]
     if re.search(r"@keyframes|transition:|requestAnimationFrame", styles) and "prefers-reduced-motion" not in styles:
         found.append("motion without a prefers-reduced-motion rule")
     return found + weigh(site, pages)
@@ -307,6 +314,11 @@ def check_target(tag, key, target, path, page, pages):
             yield "no such place: %s" % target
 
 
+def addresses_in(style):
+    """The files a style names, without those that lie in it."""
+    return [target for target in re.findall(r"url\([\"']?([^\"')]+)", style.read_text("utf-8")) if not re.match(r"data:|#|https?:|//", target)]
+
+
 def reachable(site, pages):
     """Local files that the pages, their styles and their scripts name."""
     found = set()
@@ -318,7 +330,7 @@ def reachable(site, pages):
                     if not urlsplit(target).scheme and file.is_file():
                         found.add(file)
     for path in [path for path in found if path.suffix == ".css"]:
-        for target in re.findall(r"url\([\"']?([^\"')]+)", path.read_text("utf-8")):
+        for target in addresses_in(path):
             file = (path.parent / unquote(target)).resolve()
             if file.is_file():
                 found.add(file)
@@ -335,10 +347,14 @@ def weigh(site, pages):
     for path in kind(".mp4", ".webm"):
         if size(path) > LIMITS["loop" if re.search("hero|loop", path.name) else "film"]:
             found.append("%s has %d KB" % (path.name, size(path)))
-    for name, suffixes in (("code", (".css", ".js")), ("fonts", (".woff2",))):
-        total = sum(map(size, kind(*suffixes)))
-        if total > LIMITS[name]:
-            found.append("%s: %d KB together, the limit is %d" % (name, total, LIMITS[name]))
+    # Code counts as it travels: for one page, and zipped.
+    for path, page in pages.items():
+        code = {path for path in reachable(site, {path: page}) if path.suffix in (".css", ".js")}
+        total = sum(len(gzip.compress(file.read_bytes())) for file in code) / KILOBYTE
+        if total > LIMITS["code"]:
+            found.append("%s loads %d KB of zipped code, the limit is %d" % (path.name, total, LIMITS["code"]))
+    if sum(map(size, kind(".woff2"))) > LIMITS["fonts"]:
+        found.append("fonts: %d KB together, the limit is %d" % (sum(map(size, kind(".woff2"))), LIMITS["fonts"]))
     if kind(".woff", ".ttf", ".otf"):
         found.append("fonts must be woff2")
     index = pages[site.joinpath("index.html").resolve()]
@@ -356,6 +372,70 @@ def weigh(site, pages):
         if re.search(r"url\([\"']?(?:https?:)?//|@import", text):
             found.append("%s loads something from another place" % path.name)
     return found
+
+
+# The public folder
+
+PUBLIC = (".html", ".css", ".js", ".md")
+SHARED = "../shared/"
+
+
+def link_preview(page, address, name):
+    """What a chat or a social network shows for a link to the page."""
+    title = re.search(r"<title>(.*?)</title>", page)[1]
+    about = re.search(r'<meta name="description" content="([^"]*)">', page)[1]
+    lines = ['<link rel="canonical" href="%s">' % (address + ("" if name == "index.html" else name))]
+    lines += ['<meta property="og:%s" content="%s">' % entry for entry in (
+        ("type", "website"), ("site_name", "CopyFrost"), ("title", title), ("description", about),
+        ("url", address + ("" if name == "index.html" else name)), ("image", address + "img/preview.jpg"),
+        ("image:width", "1200"), ("image:height", "630"), ("image:alt", "CopyFrost, a clipboard history for the Mac"))]
+    return page.replace("</head>", "\n".join([*lines, '<meta name="twitter:card" content="summary_large_image">', "</head>"]), 1)
+
+
+def named(path, text):
+    """If the pages or scripts name this shared file. Scripts add the folder, the tone and sometimes a number to the name of a window."""
+    window = path.stem.removesuffix("-dark")
+    return "%s/%s" % (path.parent.name, path.name) in text or (path.parent.name == "app" and window != path.stem and any(
+        quote + name + quote in text for quote in "'\"`" for name in {window, re.sub(r"(?<=-)\d+$", "", window)}))
+
+
+def publish(site, out):
+    found = check_site(site)
+    if found:
+        raise SystemExit("Fix these first:\n  " + "\n  ".join(found))
+    if not (out / ".git").exists() and out.exists() and any(out.iterdir()):
+        raise SystemExit("OUT must be empty or a worktree")
+    domain = out / "CNAME"
+    address = "https://%s/" % domain.read_text("utf-8").strip() if domain.is_file() else ADDRESS
+    files = {".nojekyll": b"", "LICENSE": (ROOT / "LICENSE").read_bytes()}
+    if domain.is_file():
+        files["CNAME"] = domain.read_bytes()
+    sources = [path for path in sorted(site.iterdir()) if path.suffix in PUBLIC and not path.name.endswith("help.template.html")]
+    words = "\n".join(path.read_text("utf-8") for path in sources)
+    for path in sources:
+        text = path.read_text("utf-8").replace(SHARED, "media/").replace("{{address}}", address)
+        if path.suffix == ".html" and not path.name.endswith(".template.html"):
+            text = link_preview(text, address, path.name)
+        files[path.name.replace(".template.html", ".html")] = text.encode()
+    for folder in ("img", "fonts"):
+        for path in sorted((site / folder).rglob("*")):
+            if path.is_file() and not path.name.startswith("."):
+                files[path.relative_to(site).as_posix()] = path.read_bytes()
+    shared = (site / SHARED).resolve()
+    for path in sorted(shared.rglob("*")):
+        if path.is_file() and named(path, words):
+            files["media/" + path.relative_to(shared).as_posix()] = path.read_bytes()
+    for path in out.rglob("*"):
+        name = path.relative_to(out).as_posix()
+        if path.is_file() and name.split("/")[0] != ".git" and name not in files:
+            path.unlink()
+    for name, data in files.items():
+        (out / name).parent.mkdir(parents=True, exist_ok=True)
+        (out / name).write_bytes(data)
+    found = check_site(out)
+    print("%d files, %.1f MB in %s for %s" % (len(files), sum(map(len, files.values())) / 1e6, out, address))
+    if found:
+        raise SystemExit("The public folder has faults:\n  " + "\n  ".join(found))
 
 
 # Pictures
@@ -464,11 +544,13 @@ def serve(folder, port=8765):
 
 
 def main(arguments):
-    if len(arguments) < 2 or arguments[0] not in ("pages", "check", "shoot", "serve"):
+    if len(arguments) < 2 or arguments[0] not in ("pages", "check", "publish", "shoot", "serve"):
         raise SystemExit(__doc__)
     command, folder = arguments[0], Path(arguments[1]).resolve()
     if command == "pages":
         write_pages(folder)
+    elif command == "publish":
+        publish(folder, Path(arguments[2]).resolve())
     elif command == "shoot":
         shoot(folder, Path(arguments[2]).resolve(), *arguments[3:4])
     elif command == "serve":

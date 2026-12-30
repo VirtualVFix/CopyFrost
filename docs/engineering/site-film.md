@@ -18,7 +18,7 @@ There are three kinds of films. The **opening** runs without sound behind the fi
 ## Files
 | File in `shared/video/` | Size | Length | Limit | Sound |
 |---|---|---|---|---|
-| `opening.mp4`, `opening.webm` | 2560x1600, 60 fps | 40 to 54 s | 8,000 KB each | None |
+| `opening.mp4` | 2560x1600, 60 fps | 40 to 54 s | 8,000 KB | None |
 | `opening-small.mp4` | 1280x800, 60 fps | The same | 2,500 KB | None |
 | `opening-tall.mp4` | 1280x960, 60 fps | The same | 3,500 KB | None |
 | `tour-short.mp4` | 1920x1080, 30 fps | 29.5 to 29.97 s | 8,000 KB | Yes, after the owner's choice |

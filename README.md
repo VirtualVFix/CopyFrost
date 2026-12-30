@@ -20,7 +20,8 @@
 > [Build features](docs/engineering/build-features.md): the flags, and how to add one  
 > [All documents](docs/README.md): every guide, sorted by topic  
 > [Open work](TODO.md): what is left before the first release, and later  
-> [README on main](https://github.com/VirtualVFix/CopyFrost/blob/main/README.md): the pages for people who use the app
+> [README on main](https://github.com/VirtualVFix/CopyFrost/blob/main/README.md): the pages for people who use the app  
+> [Web site](https://virtualvfix.github.io/CopyFrost/): the public page with a tour of the app, and [how it is made](docs/engineering/site.md)
 
 CopyFrost is a clipboard history for macOS 15 and later. It lives in the menu bar, encrypts the contents of what it saves and keeps them on the Mac. This branch holds the work: the app with its debug code, all tests, the design, the specifications and the notes.
 
@@ -31,11 +32,12 @@ CopyFrost is a clipboard history for macOS 15 and later. It lives in the menu ba
   </picture>
 </p>
 
-## Two branches
+## Branches
 | Branch | Holds | How it changes |
 |---|---|---|
 | `dev` | Everything for development | Finished changes are merged into it |
 | `main` | The app as a Release build ships it, and the pages for users | Only `scripts/build_main.py` writes it, from `dev` |
+| `site` | The finished pages of the [web site](https://virtualvfix.github.io/CopyFrost/) | Only `scripts/site.py publish` writes it. A push publishes it. |
 
 The user pages of `main` are kept in [docs/release](docs/release). [Branches](docs/engineering/branches.md) explains the split, the check of every commit and how a release branch is made.
 

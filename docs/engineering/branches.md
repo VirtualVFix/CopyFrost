@@ -18,7 +18,7 @@ The public repository has two branches for the app and one for the web site. Eve
 |---|---|---|
 | `dev` | The app, tests, design, specs and work notes | Accepted packages are merged into it |
 | `main` | The app as a Release build ships it: no debug code, no code of features that Release leaves out, no notes about development or AI tools. Its pages are for people who use the app. | Only `build_main.py` |
-| `site` | The finished pages of the [web site](site.md). It shares no history with the other two. A push publishes them. | The site manager, after the owner's word |
+| `site` | The finished pages of the [web site](site.md). It shares no history with the other two. A push publishes them. | Only `site.py publish`, after the owner's word |
 
 `scripts/branch-files.json` lists the files and folders each branch may hold. A new top-level file or `docs/` folder needs a line there, or the commit stops. `.github/` is not on the list, because releases are built on the Mac and GitHub runs nothing. Package branches (`claude/<package>`) are never pushed. Curators commit there, and the manager merges each finished change into `dev` and pushes it. [Delivery](copyfrost-delivery.md) has the rules.
 

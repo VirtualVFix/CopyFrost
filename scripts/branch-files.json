@@ -16,7 +16,10 @@
     "scripts/check-transform-app.py", "scripts/generate-project.sh"
   ],
   "site": [
-    ".nojekyll", "404.html", "CNAME", "LICENSE", "README.md", "faq.html", "help.template.html", "index.html", "privacy.html",
-    "robots.txt", "site.css", "site.js", "sitemap.xml", "tutorial.html", "fonts/OFL.txt", "media/"
+    ".nojekyll", "404.html", "CNAME", "LICENSE", "README.md", "faq.html", "index.html", "privacy.html", "tutorial.html",
+    "below.css", "below.js", "flow.js", "help.css", "help.js", "ice-things.js", "ice.js", "menu.css", "menu.js", "night.js", "playing.js",
+    "pup-looks.js", "pup.css", "pup.js", "rime.js", "sky.js", "stairs.js", "take.css", "take.js", "top.js", "trail.js", "window.css", "window.js",
+    "fonts/albert-sans-LICENSE.txt", "fonts/albert-sans-latin-wght-normal.woff2", "fonts/red-hat-display-LICENSE.txt", "fonts/red-hat-display-latin-wght-normal.woff2",
+    "img/", "media/"
   ]
 }

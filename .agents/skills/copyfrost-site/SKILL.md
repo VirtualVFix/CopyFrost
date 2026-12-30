@@ -13,4 +13,4 @@ Read AGENTS.md, CLAUDE.md, docs/engineering/site.md and docs/engineering/site-st
 6. When a fact changes, change it everywhere: the page, the documents, the drawn window, the description of the opening. List the film as open when it shows the old state.
 7. Look before you say it's done: `site.py shoot SITE OUT`, open the pictures, fix, repeat. Use the keys and the scroll wheel with real events. Then `site.py check SITE` until it's clean.
 8. Show it with `site.py serve FOLDER`. It answers on this Mac only.
-9. Commit on `site` only what the owner accepted. A push publishes the page, so ask the owner each time.
+9. Publish only what the owner accepted, with `site.py publish` as the guide describes. A push of `site` is public at once, so ask the owner each time. Look at the live page afterwards.

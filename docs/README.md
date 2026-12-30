@@ -42,6 +42,8 @@ When two documents disagree, the code wins for what the app does today, and the 
 | [prompts](prompts) | The briefs and start prompts for AI sessions |
 
 ## Web site
+The site is at [virtualvfix.github.io/CopyFrost](https://virtualvfix.github.io/CopyFrost/).
+
 | Document | Answers |
 |---|---|
 | [engineering/site.md](engineering/site.md) | What the site has to say and show, its rules, and how it is checked and published |

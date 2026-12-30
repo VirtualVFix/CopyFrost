@@ -9,12 +9,12 @@
 > [Branches](branches.md): the check of every commit, also for the branch `site`  
 > [Tutorial](../release/docs/tutorial.md), [answers](../release/docs/faq.md): the source of the help pages
 
-The site has one job: a person who has never heard of CopyFrost should want it, and trust it, before they scroll. Later it sends them to the App Store. It also answers questions and takes reports. This guide says how to get there and what the pages must never do.
+The site is at [virtualvfix.github.io/CopyFrost](https://virtualvfix.github.io/CopyFrost/). It has one job: a person who has never heard of CopyFrost should want it, and trust it, before they scroll. Later it sends them to the App Store. It also answers questions and takes reports. This guide says how to get there and what the pages must never do.
 
 ## Links
 **Internal**:
 
-- [scripts/site.py](../../scripts/site.py): makes the help pages, checks, takes pictures, shows the site on this Mac
+- [scripts/site.py](../../scripts/site.py): makes the help pages and the public folder, checks, takes pictures, shows the site on this Mac
 - [scripts/test_site.py](../../scripts/test_site.py): tests of the tool
 - [scripts/site_pictures.py](../../scripts/site_pictures.py): takes the pictures of the app in the test Mac and cuts them
 - [scripts/test_site_pictures.py](../../scripts/test_site_pictures.py): tests of that tool, without a test Mac
@@ -24,11 +24,11 @@ The site has one job: a person who has never heard of CopyFrost should want it, 
 ## Where it lives
 | Place | Holds |
 |---|---|
-| Branch `site` | The finished pages, nothing else. It shares no history with `dev` and is never merged. GitHub Pages publishes it. |
+| Branch `site` | The finished pages, nothing else. It shares no history with `dev` and is never merged. GitHub Pages publishes it. The tool writes it, nobody edits it by hand. |
 | Branch `claude/site-variants` | The page in work, the original it was made from, an overview of the variants, and the sources of the films in `media-src/`. It stays on this Mac. |
 | `dev` | The guides, the prompts, the agents, the skills and the tools |
 
-The worktree is `~/projects/CopyFrost-worktrees/site`. The owner sees every version on this Mac first. A push of `site` publishes it at once, so it needs the owner's word each time.
+The page in work is in the worktree `~/projects/CopyFrost-worktrees/site`, the branch `site` in `~/projects/CopyFrost-worktrees/site-public`. The owner sees every version on this Mac first. A push of `site` publishes it at once, so it needs the owner's word each time.
 
 ## The message
 | Step | What the visitor thinks | What we show |
@@ -109,7 +109,7 @@ The tutorial has pictures of its own in `docs/release/docs/images/tutorial/`, be
 | Code | Plain HTML, CSS and JavaScript without a build step. It also works when the file is opened directly. |
 | Fonts | At most four `woff2` files with an open license, kept beside them. San Francisco may come from the system (`system-ui`), never as a file or in a film. |
 | Links to GitHub | No `labels=` or `assignees=`: visitors without rights get a 404. The report form sets its label. |
-| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, code (`.js` and `.css`) up to 320 KB before it is zipped |
+| Weight | First view up to 1.8 MB without film, a picture up to 500 KB, the opening up to 8 MB, a film up to 15 MB, the code of one page (`.js` and `.css`) up to 150 KB zipped, as GitHub sends it |
 | Access | Keyboard, visible focus, contrast 4.5 to 1, alternative texts, headings in order, reduced motion, works at 200 % zoom |
 | Sizes | From 320 px to 3840 px wide, also a phone on its side. The list and the tool are in [the style guide](site-style.md). It never scrolls sideways. |
 | Without scripts | All text and links are there |
@@ -122,7 +122,26 @@ A word, a picture or a wrong fact: the session changes it itself, checks and sho
 3. **Check.** `site.py check` is clean.
 4. **Review.** One pass by `copyfrost-site-reviewer`, who didn't build it: first impression, truth, style, access. A HOLD is fixed and looked at once more.
 5. **Show.** The owner gets an address on this Mac. Only the owner accepts a page.
-6. **Publish.** After the owner's word: commit on `site`, check, push, then open the live page.
+6. **Publish.** After the owner's word, as described below. Then open the live page.
 
 ## Publish
-GitHub publishes the branch `site` from its root folder. It holds `CNAME` with the domain and an empty `.nojekyll`. The report form for faults has to be on `main`, and Discussions have to be turned on, before the links in `help` go live.
+GitHub Pages shows the branch `site` from its root folder. The draft has more than that: variants, films, sounds and the pictures of older pages. `publish` takes only the page and the files it names:
+
+```sh
+python3 -B scripts/site.py pages SITE
+python3 -B scripts/site.py publish SITE ~/projects/CopyFrost-worktrees/site-public
+```
+
+It stops when `check` finds a fault. It removes what the new version doesn't need, moves the shared files to `media/`, and adds the license, the page for a wrong address (from `404.template.html`) and what a chat shows for a link (with `img/preview.jpg`).
+
+1. Look at the public folder with `site.py serve`, from the folder above it, because the live address has a folder too.
+2. Commit in `site-public` with `TZ=UTC git commit`, and push the branch `site`. The [commit check](branches.md) reads every file. A new file at the top or a new font needs a line in `branch-files.json` on `dev` first.
+3. Wait until GitHub has built it, then open the live page on a wide window and at the size of a phone.
+
+### Move to a domain
+1. Set the DNS records of the domain, as [GitHub describes](https://docs.github.com/pages/configuring-a-custom-domain-for-your-github-pages-site).
+2. Put the domain into the file `CNAME` in `site-public`, for example `copyfrost.app`, and publish again. The tool keeps the file and uses the domain for all full addresses.
+3. Change the address in the readme files, in this guide and in `ADDRESS` of `site.py`. The old address leads to the new one.
+
+### Reports and ideas
+The links in `help` open a new issue with a title to complete. Discussions are off in the repository. When they are turned on, ideas and feedback can go there.

@@ -9,6 +9,7 @@
 
 **Table of contents**:
 
+> [Web site](https://virtualvfix.github.io/CopyFrost/): a tour of the app in your browser  
 > [Tutorial](docs/tutorial.md): from the first start to your own shortcuts  
 > [Questions and answers](docs/faq.md): short answers to common questions  
 > [Privacy policy](PRIVACY.md): what the app keeps and for how long  

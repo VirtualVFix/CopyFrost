@@ -350,11 +350,11 @@ CopyFrost uses the language and the look of your Mac until you choose others.
 
 It comes in twelve languages: English, German, Japanese, French, Spanish, Simplified and Traditional Chinese, Korean, Russian, Italian, Portuguese (Brazil) and Dutch. To give CopyFrost a language of its own:
 
-1. Open **Settings → General → Startup & icons**.
+1. Open **Settings → General → Setup & files**.
 2. Pick one under **Language**.
 3. Click **Restart Now**.
 
-![The settings for the start of CopyFrost, with the menu Language](images/tutorial/pane-language.webp "The language is in Settings, General")
+![The first page of the General settings, with the menu Language at the top](images/tutorial/pane-language.webp "The language is in Settings, General")
 
 ![History in German](images/tutorial/history-de.webp "Buttons, filters and hints follow the language, your copies don't change")
 
